@@ -120,6 +120,13 @@ def test_season_stats_follow_the_selection(client, service, source):
     assert all_["tiles"]["photos"] == 20 and creek["tiles"]["photos"] == 10
     assert creek["focus_property"] == pid and creek["selection"]["cameras"] == ["creek"]
     assert [p["name"] for p in all_["properties"]] == ["Main property", "River farm"]
+    # the week grid's per-property tabs: each selected property's coming week and feeder
+    assert sorted(all_["week"]) == ["1", str(pid)] and len(all_["week"]["1"]) == 8
+    assert list(creek["week"]) == [str(pid)] and list(creek["feeders"]) == [str(pid)]
+    client.put("/api/v1/feeder", headers=H, params={"property": pid},
+               json={"enabled": True, "since": "2026-10-01", "times": ["06:30"]})
+    again = client.get("/web/api/season", headers=H).json()     # the cache notices feeder changes
+    assert again["feeders"][str(pid)]["times"] == ["06:30"] and again["feeder"]["enabled"] is False
 
 
 def test_v1_database_migrates(tmp_path):

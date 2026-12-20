@@ -1,6 +1,14 @@
-"""Build a forecast.db from the old DeerCam pipeline's results, as if this server had processed the archive.
-For developing the web app and API, and for checking against DeerCam (HANDOFF step 6). Makes no network requests:
-the coming week's weather is made up.
+"""Build a forecast.db for developing the web app and API. Makes no network requests: weather is made up.
+
+--fake: made-up photos (small solid-color JPEGs) at three properties with five cameras, so the multi-property
+web UI has something to show. Needs nothing but this repo:
+
+    .venv/bin/python tools/demo_db.py /path/to/demo-data --fake
+    DATA_DIR=/path/to/demo-data PHOTO_SOURCE=local:/path/to/demo-data/photos WEATHER_ENABLED=false \
+        LAT=33.30 LON=-108.45 chforecast serve
+
+Otherwise: from the old DeerCam pipeline's results, as if this server had processed the archive (for checking
+against DeerCam, HANDOFF step 6):
 
     .venv/bin/python tools/demo_db.py /path/to/demo-data [--archive /path/to/DeerCamArchive]
     DATA_DIR=/path/to/demo-data PHOTO_SOURCE=local:/path/to/DeerCamArchive WEATHER_ENABLED=false \
@@ -14,6 +22,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import random
 import sqlite3
 import sys
 from datetime import datetime, timedelta
@@ -22,7 +31,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from chforecast import astro, db, forecast, pipeline  # noqa: E402
+from chforecast import astro, db, forecast, pipeline, places  # noqa: E402
 from chforecast.config import Settings  # noqa: E402
 from chforecast.sources import camera_of  # noqa: E402
 
@@ -37,7 +46,11 @@ def main():
     ap.add_argument("--archive", type=Path, default=Path("/path/to/DeerCamArchive"))
     ap.add_argument("--lat", type=float, default=33.30)
     ap.add_argument("--lon", type=float, default=-108.45)
+    ap.add_argument("--fake", action="store_true", help="made-up photos at several properties; no archive needed")
+    ap.add_argument("--days", type=int, default=60, help="--fake: days of photos")
     a = ap.parse_args()
+    if a.fake:
+        return fake(a)
     data = a.archive / "_analysis" / "data"
     ref_db = a.archive / "DeerCam.db"
     if not ref_db.exists():
@@ -51,6 +64,7 @@ def main():
     ref = sqlite3.connect(ref_db)
     ref.row_factory = sqlite3.Row
     now = db.now_local(s.zone)
+    point = places.place_of(con, s, 1).point
     sighted_ts = {r[0]: r[1] for r in ref.execute("SELECT image, min(date || 'T' || time) FROM sightings GROUP BY image")}
 
     with con:
@@ -92,15 +106,15 @@ def main():
         # recorded weather from the DeerCam Open-Meteo cache
         wx = json.loads((data / "weather.json").read_text())["hours"]
         con.executemany(
-            "INSERT INTO weather_hourly (ts, temp_f, humidity, precip_in, pressure_hpa, cloud_pct, wind_mph, final) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, 1)",
-            [(ts, w.get("temperature_2m"), w.get("relative_humidity_2m"), w.get("precipitation"),
+            "INSERT INTO weather_hourly (point, ts, temp_f, humidity, precip_in, pressure_hpa, cloud_pct, wind_mph, "
+            "final) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)",
+            [(point, ts, w.get("temperature_2m"), w.get("relative_humidity_2m"), w.get("precipitation"),
               w.get("pressure_msl"), w.get("cloud_cover"), w.get("wind_speed_10m")) for ts, w in wx.items()])
         # the automatic feeder, as configured in DeerCam
         cfg = json.loads((ROOT / "reference" / "deercam" / "config.json").read_text())
         af = cfg.get("auto_feeder") or cfg.get("feeder") or {}
         if af.get("times"):
-            con.execute("UPDATE feeder SET enabled = 1, since = ?, times = ?, seconds = ? WHERE id = 1",
+            con.execute("UPDATE feeders SET enabled = 1, since = ?, times = ?, seconds = ? WHERE property_id = 1",
                         (af.get("since"), json.dumps(af["times"]), af.get("seconds")))
         # made-up forecast weather for the next 8 days: a daily temperature swing and a front midweek
         start = datetime.now(s.zone).replace(tzinfo=None, minute=0, second=0, microsecond=0)
@@ -112,14 +126,139 @@ def main():
             fc.append((h.strftime("%Y-%m-%dT%H:00"), round(temp, 1), 0.05 if 3 <= day < 3.5 else 0.0,
                        1018 - (10 if 2.5 <= day < 3.5 else 0), 80 if 2.5 <= day < 4 else 20,
                        6 + 6 * (2.5 <= day < 3.5), now))
-        con.executemany("INSERT INTO weather_forecast (ts, temp_f, precip_in, pressure_hpa, cloud_pct, wind_mph, "
-                        "fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?)", fc)
+        con.executemany("INSERT INTO weather_forecast (point, ts, temp_f, precip_in, pressure_hpa, cloud_pct, "
+                        "wind_mph, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", [(point, *x) for x in fc])
 
     print(f"{len(photo_ids)} photos, {len(rows)} sightings ({missing} without a photo); grouping visits...",
           file=sys.stderr)
     with con:
         for (ts,) in con.execute("SELECT DISTINCT ts FROM sightings ORDER BY ts").fetchall():
-            pipeline.assign_visit(con, datetime.fromisoformat(ts), s)
+            pipeline.assign_visit(con, datetime.fromisoformat(ts), s, 1)
+    fc = forecast.rebuild(con, s)
+    n = con.execute("SELECT count(*) FROM visits").fetchone()[0]
+    print(f"{n} visits; forecast {fc['status']} for {sorted(fc['animals'])}", file=sys.stderr)
+
+
+# --------------------------------------------------------------------------- --fake
+# (name, lat/lon offset from --lat/--lon or None for the default location, cameras: id -> (name, busyness))
+FAKE_PROPS = [
+    ("Home farm", None, {"feeder": ("Feeder", 1.0), "trail": ("Trail", 0.5)}),
+    ("River farm", (0.3, 0.4), {"creek": ("Creek crossing", 0.7), "plot": ("Food plot", 0.6)}),
+    ("North lease", None, {"ridge": ("Ridge", 0.4)}),
+]
+FAKE_ANIMALS = [("doe", 1.0, (190, 150, 90)), ("buck", 0.35, (120, 90, 60)), ("turkey", 0.3, (60, 60, 70)),
+                ("raccoon", 0.25, (110, 110, 110)), ("coyote", 0.08, (170, 140, 110))]
+
+
+def fake_weather(h: datetime, seed: int) -> tuple:
+    """(temp_f, humidity, precip_in, pressure_hpa, cloud_pct, wind_mph): a daily swing plus slow fronts."""
+    d = h.toordinal() + h.hour / 24 + seed * 0.37
+    front = math.sin(d / 4.3 * 2 * math.pi)
+    temp = 42 + 11 * math.sin((h.hour - 9) / 24 * 2 * math.pi) - 9 * front - (h.toordinal() % 365) / 40
+    cloud = max(0, min(100, 45 + 50 * front))
+    return (round(temp, 1), 70, 0.04 if front > 0.8 else 0.0, round(1016 - 9 * front, 1), round(cloud),
+            round(6 + 5 * abs(front), 1))
+
+
+def fake(a):
+    """Made-up photos at several properties. Photos are real (tiny) files under data_dir/photos so the web app can
+    show them; serving with PHOTO_SOURCE pointed there queues nothing new."""
+    from PIL import Image
+    rnd = random.Random(7)
+    photos_dir = a.data_dir / "photos"
+    s = Settings(data_dir=a.data_dir, source=f"local:{photos_dir}", lat=a.lat, lon=a.lon, tz="America/Denver",
+                 weather_enabled=False)
+    if s.db_path.exists():
+        sys.exit(f"{s.db_path} exists: remove it first")
+    con = db.init(s.db_path)
+    now = db.now_local(s.zone)
+    today = datetime.now(s.zone).replace(tzinfo=None, minute=0, second=0, microsecond=0)
+    start = (today - timedelta(days=a.days)).replace(hour=0)
+    n_photos = n_sight = 0
+    with con:
+        for i, (pname, off, cams) in enumerate(FAKE_PROPS):
+            pid = 1 if i == 0 else None
+            loc = (None, None) if off is None else (round(a.lat + off[0], 2), round(a.lon + off[1], 2))
+            if pid == 1:
+                con.execute("UPDATE properties SET name = ?, lat = ?, lon = ? WHERE property_id = 1", (pname, *loc))
+            else:
+                pid = con.execute("INSERT INTO properties (name, lat, lon, created_at) VALUES (?, ?, ?, ?)",
+                                  (pname, *loc, now)).lastrowid
+                con.execute("INSERT OR IGNORE INTO feeders (property_id) VALUES (?)", (pid,))
+            pl = places.place_of(con, s, pid)
+            for cam, (cname, busy) in cams.items():
+                con.execute("INSERT INTO cameras (camera, property_id, name, created_at) VALUES (?, ?, ?, ?)",
+                            (cam, pid, cname, now))
+                (photos_dir / cam).mkdir(parents=True, exist_ok=True)
+                gaps = {start + timedelta(days=rnd.randrange(a.days)) for _ in range(2)} if cam == "ridge" else set()
+                for d in range(a.days + 1):
+                    day0 = start + timedelta(days=d)
+                    if any(g <= day0 < g + timedelta(days=4) for g in gaps):
+                        continue            # card full / battery dead: no camera coverage
+                    times = []
+                    for _ in range(rnd.randrange(1, 4)):                       # the camera's own heartbeat
+                        times.append((day0 + timedelta(minutes=rnd.randrange(1440)), None))
+                    for lab, rate, _ in FAKE_ANIMALS:
+                        for _ in range(int(rnd.random() < busy * rate) + int(rnd.random() < busy * rate / 2)):
+                            hr = rnd.choice([6, 7, 7, 8, 17, 17, 18, 18, 19, 22, 2]) if lab != "turkey" \
+                                else rnd.choice([8, 9, 10, 14, 15])
+                            t = day0 + timedelta(hours=hr, minutes=rnd.randrange(60))
+                            for k in range(rnd.randrange(1, 4)):                # a short burst of photos
+                                times.append((t + timedelta(minutes=2 * k), lab))
+                    for j, (t, lab) in enumerate(sorted(times, key=lambda x: x[0])):
+                        if t > today:
+                            continue
+                        color = next((c for x, _, c in FAKE_ANIMALS if x == lab), (70, 90, 60))
+                        rel = f"{cam}/{t:%Y%m%d_%H%M}_{j}.jpg"
+                        f = photos_dir / rel
+                        Image.new("RGB", (320, 180), color).save(f, "JPEG", quality=60)
+                        ir = not 6 <= t.hour < 18
+                        temp = round(fake_weather(t, i)[0] + rnd.uniform(-3, 3))
+                        ph = con.execute(
+                            "INSERT INTO photos (path, size, status, camera, profile, cam_time, ts, temp_f, ir, persons, "
+                            "queued_at, processed_at) VALUES (?, ?, 'done', ?, 'demo', ?, ?, ?, ?, ?, ?, ?)",
+                            (rel, f.stat().st_size, cam, t.strftime(ISO), t.strftime(ISO), temp, int(ir),
+                             int(lab is None and rnd.random() < 0.03), now, now)).lastrowid
+                        n_photos += 1
+                        if lab is None:
+                            continue
+                        n = rnd.choice([1, 1, 1, 2, 3]) if lab in ("doe", "turkey") else 1
+                        conf = round(rnd.uniform(0.55, 0.97), 2)
+                        con.execute("INSERT INTO detections (photo_id, cat, conf, x, y, w, h, label, label_prob, "
+                                    "label_source) VALUES (?, 'animal', ?, 0.3, 0.3, 0.3, 0.3, ?, ?, 'model')",
+                                    (ph, conf, lab, conf))
+                        con.execute("INSERT INTO sightings (photo_id, ts, camera, label, count, confidence, score, "
+                                    "id_source, light, moon) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                                    (ph, t.strftime(ISO), cam, lab, n, conf, conf,
+                                     "manual" if rnd.random() < 0.2 else "model",
+                                     astro.light(t, pl.lat, pl.lon, s.zone, ir), astro.moon_phase(t.date())))
+                        n_sight += 1
+        # weather for every location in use: recorded for the past, made up for the coming 8 days
+        points = {}
+        for pid, pl in places.places(con, s).items():
+            if pl.point:
+                points.setdefault(pl.point, pid)
+        for pt, seed in points.items():
+            h = start
+            while h < today:
+                con.execute("INSERT INTO weather_hourly (point, ts, temp_f, humidity, precip_in, pressure_hpa, "
+                            "cloud_pct, wind_mph, final) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)",
+                            (pt, h.strftime("%Y-%m-%dT%H:00"), *fake_weather(h, seed)))
+                h += timedelta(hours=1)
+            for k in range(8 * 24):
+                h = today + timedelta(hours=k)
+                w = fake_weather(h, seed)
+                con.execute("INSERT INTO weather_forecast (point, ts, temp_f, precip_in, pressure_hpa, cloud_pct, "
+                            "wind_mph, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                            (pt, h.strftime("%Y-%m-%dT%H:00"), w[0], w[2], w[3], w[4], w[5], now))
+        con.execute("UPDATE feeders SET enabled = 1, since = ?, times = '[\"06:30\", \"17:00\"]', seconds = 6 "
+                    "WHERE property_id = 1", ((start + timedelta(days=10)).date().isoformat(),))
+        for k in (5, 19, 33, 47):
+            con.execute("INSERT INTO refills (property_id, ts, note) VALUES (?, ?, ?)",
+                        (2 if k % 2 else 1, (start + timedelta(days=k, hours=15)).strftime(ISO), "Refilled feeder"))
+    print(f"{n_photos} photos, {n_sight} sightings at {len(FAKE_PROPS)} properties; grouping visits...", file=sys.stderr)
+    with con:
+        pipeline.regroup_all(con, s)
     fc = forecast.rebuild(con, s)
     n = con.execute("SELECT count(*) FROM visits").fetchone()[0]
     print(f"{n} visits; forecast {fc['status']} for {sorted(fc['animals'])}", file=sys.stderr)

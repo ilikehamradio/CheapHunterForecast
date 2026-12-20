@@ -53,10 +53,9 @@ def cmd_share(s: Settings, a):
     try:
         if a.action == "create":
             with con:
-                row, token = access.create(con, a.label, a.scope or ["forecast"], a.camera or None,
-                                           db.now_local(s.zone))
-            print(f"Share key {row['key_id']} for {row['label']!r}: {', '.join(row['scopes'])}"
-                  f" on {'all cameras' if row['cameras'] is None else ', '.join(row['cameras'])}")
+                row, token = access.create(con, a.label, a.scope or ["forecast"], db.now_local(s.zone),
+                                           properties=a.property or None, cameras=a.camera or None)
+            print(f"Share key {row['key_id']} for {row['label']!r}: {', '.join(row['scopes'])} on {_limits(con, row)}")
             print("Copy it now: it isn't stored and can't be shown again.\n")
             if s.public_url:
                 print(pairing.qr_text(s, token=token, role="share"))
@@ -72,6 +71,14 @@ def cmd_share(s: Settings, a):
         sys.exit(str(e))
 
 
+def _limits(con, row) -> str:
+    if row["properties"] is None and row["cameras"] is None:
+        return "all cameras"
+    names = {r[0]: r[1] for r in con.execute("SELECT property_id, name FROM properties")}
+    return ", ".join([f"every camera at {names.get(p, p)}" for p in row["properties"] or []]
+                     + [f"camera {c}" for c in row["cameras"] or []])
+
+
 def cmd_run_once(s: Settings, a):
     """Poll, drain the queue and rebuild the forecast once, then exit (for cron or testing)."""
     svc = _service(s)
@@ -84,7 +91,11 @@ def cmd_status(s: Settings, a):
     con = db.init(s.db_path)
     fc = forecast.latest(con)
     print(json.dumps({"queue": pipeline.queue_counts(con),
-                      "cameras": [dict(r) for r in con.execute("SELECT camera, name, clock FROM cameras")],
+                      "properties": [{**dict(p), "cameras": [dict(c) for c in con.execute(
+                          "SELECT camera, name, clock FROM cameras WHERE property_id = ? ORDER BY name",
+                          (p["property_id"],))]}
+                          for p in con.execute("SELECT property_id, name, lat, lon FROM properties ORDER BY property_id")],
+                      "cameras": [dict(r) for r in con.execute("SELECT camera, name, clock, property_id FROM cameras")],
                       "visits": con.execute("SELECT count(*) FROM visits").fetchone()[0],
                       "forecast": None if fc is None else {k: fc.get(k) for k in ("status", "built_at", "data_as_of")}},
                      indent=2))
@@ -123,7 +134,9 @@ def main(argv=None):
     q = ssub.add_parser("create", help="make a key and show it once")
     q.add_argument("label", help="who it is for")
     q.add_argument("--scope", action="append", choices=sorted(access.SCOPES), help="repeatable; default forecast")
-    q.add_argument("--camera", action="append", help="limit to this camera id; repeatable; default all")
+    q.add_argument("--property", action="append", type=int, metavar="ID",
+                   help="limit to every camera on this property, including ones added later; repeatable")
+    q.add_argument("--camera", action="append", help="limit to this camera id; repeatable; with neither, all cameras")
     q = ssub.add_parser("revoke", help="stop a key working")
     q.add_argument("key_id", type=int)
     sub.add_parser("run-once", help="poll, process and forecast once, then exit")

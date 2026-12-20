@@ -83,7 +83,7 @@ def group_log(sightings, labs, gap: timedelta) -> list[list]:
 
 def season(con, s, cameras=None) -> dict:
     """Season statistics for a camera selection (None: every camera). Weather, sun times and the feeder are the
-    first selected property's (the only one, usually)."""
+    first selected property's (the only one, usually); `week` and `feeders` have every selected property's."""
     zone = s.zone
     cp = places.camera_props(con)
     sel = set(cp) if cameras is None else set(cameras) & set(cp)
@@ -93,18 +93,22 @@ def season(con, s, cameras=None) -> dict:
                                      "AND ts IS NOT NULL ORDER BY ts") if r["camera"] in sel]
     cams = [dict(r) for r in con.execute("SELECT camera, name, note, clock, offset_hours, property_id, lat, lon "
                                          "FROM cameras ORDER BY name")]
-    fr = con.execute("SELECT enabled, since, times, seconds FROM feeders WHERE property_id = ?",
-                     (focus.property_id,)).fetchone()
-    feeder = {"property_id": focus.property_id, "enabled": bool(fr["enabled"]), "since": fr["since"],
-              "times": json.loads(fr["times"]), "seconds": fr["seconds"]} if fr else None
+    feeders = {r["property_id"]: {"property_id": r["property_id"], "enabled": bool(r["enabled"]), "since": r["since"],
+                                  "times": json.loads(r["times"]), "seconds": r["seconds"]}
+               for r in con.execute("SELECT property_id, enabled, since, times, seconds FROM feeders")
+               if r["property_id"] in pids}
+    allp = places.places(con, s)
     props = [{"property_id": q.property_id, "name": q.name, "location_set": q.has_location,
-              "own_location": q.own_location} for q in places.places(con, s).values()]
-    base = {"version": __version__, "tz": s.tz, "cameras": cams, "properties": props, "feeder": feeder,
+              "own_location": q.own_location} for q in allp.values()]
+    today = datetime.now(zone).date()
+    base = {"version": __version__, "tz": s.tz, "cameras": cams, "properties": props,
+            "feeder": feeders.get(focus.property_id), "feeders": feeders,
+            # the coming week at each selected property (sun times, daily weather) for the week grid's tabs
+            "week": {q: day_info(con, s, {}, today, today + timedelta(days=7), allp[q]) for q in pids},
             "selection": {"all": cameras is None, "cameras": sorted(sel), "properties": pids},
             "focus_property": focus.property_id, "location_set": focus.has_location,
             "groups": [], "names": {}, "log": {}, "days": {}, "people": [], "summary": [], "tod": {},
             "first": None, "last": None, "tiles": {"photos": len(photos)}}
-    today = datetime.now(zone).date()
     if not photos:
         base["days"] = day_info(con, s, {}, today, today + timedelta(days=7), focus)
         return base
