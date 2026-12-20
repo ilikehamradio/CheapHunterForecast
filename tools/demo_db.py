@@ -10,12 +10,13 @@ web UI has something to show. Needs nothing but this repo:
 Otherwise: from the old DeerCam pipeline's results, as if this server had processed the archive (for checking
 against DeerCam, HANDOFF step 6):
 
-    .venv/bin/python tools/demo_db.py /path/to/demo-data [--archive /path/to/DeerCamArchive]
+    .venv/bin/python tools/demo_db.py /path/to/demo-data --archive /path/to/DeerCamArchive
     DATA_DIR=/path/to/demo-data PHOTO_SOURCE=local:/path/to/DeerCamArchive WEATHER_ENABLED=false \
         LAT=33.30 LON=-108.45 chforecast serve     # TZ stays the archive cameras' zone (the default)
 
 Photos keep their archive paths and sizes, so serving with PHOTO_SOURCE at the archive queues nothing new and the
-web app can show the photos. Old camera ids map to new ones: feed -> main, trail2 -> trail_cam.
+web app can show the photos. New camera ids come from the archive's folders, as the server would derive them: the
+old `feed` camera (date-named card folders) becomes `main`, and the old `trail2` becomes its own folder's name.
 """
 from __future__ import annotations
 
@@ -35,8 +36,8 @@ from chforecast import astro, db, forecast, pipeline, places  # noqa: E402
 from chforecast.config import Settings  # noqa: E402
 from chforecast.sources import camera_of  # noqa: E402
 
-CAMS = {"main": ("Feed spot", "always_dst"), "trail_cam": ("Trail cam", "local")}
-OLD = {"feed": "main", "trail2": "trail_cam"}
+# archive mode: old DeerCam camera id -> (display name, clock)
+OLD_CAMS = {"feed": ("Main camera", "always_dst"), "trail2": ("Trail cam", "local")}
 ISO = "%Y-%m-%dT%H:%M:%S"
 # The demo location: inside a national forest wilderness, public land open to hunting, so every shot taken from
 # --fake data shows public land only. Property offsets in FAKE_PROPS stay small enough to keep them inside it.
@@ -47,7 +48,7 @@ ARCHIVE_TZ = "America/Denver"
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("data_dir", type=Path)
-    ap.add_argument("--archive", type=Path, default=Path("/path/to/DeerCamArchive"))
+    ap.add_argument("--archive", type=Path, help="the DeerCam archive folder (read only); needed without --fake")
     ap.add_argument("--lat", type=float, default=DEMO_LAT)
     ap.add_argument("--lon", type=float, default=DEMO_LON)
     ap.add_argument("--tz", help=f"time zone (default: {DEMO_TZ} for --fake, the demo location's zone; "
@@ -57,6 +58,8 @@ def main():
     a = ap.parse_args()
     if a.fake:
         return fake(a)
+    if a.archive is None:
+        ap.error("--archive is required without --fake")
     data = a.archive / "_analysis" / "data"
     ref_db = a.archive / "DeerCam.db"
     if not ref_db.exists():
@@ -74,9 +77,13 @@ def main():
     point = places.place_of(con, s, 1).point
     sighted_ts = {r[0]: r[1] for r in ref.execute("SELECT image, min(date || 'T' || time) FROM sightings GROUP BY image")}
 
+    # new camera id = the folder of the old camera's photos, as camera_of() derives it for any photo there
+    old_to_new = {old: camera_of(img) for old, img in ref.execute(
+        "SELECT camera, min(image) FROM sightings GROUP BY camera")}
+    cams = {old_to_new.get(old, old): (old, name, clock) for old, (name, clock) in OLD_CAMS.items()}
+
     with con:
-        for cam, (name, clock) in CAMS.items():
-            old = next(k for k, v in OLD.items() if v == cam)
+        for cam, (old, name, clock) in cams.items():
             note = (ref.execute("SELECT note FROM cameras WHERE camera = ?", (old,)).fetchone() or [""])[0] or ""
             con.execute("INSERT INTO cameras (camera, name, note, clock, created_at) VALUES (?, ?, ?, ?, ?)",
                         (cam, name, note, clock, now))
@@ -88,7 +95,7 @@ def main():
                     continue
                 cam = camera_of(p["path"])
                 ts = sighted_ts.get(p["path"]) or astro.corrected_time(
-                    datetime.fromisoformat(p["cam_time"]), CAMS[cam][1], 0, s.zone).strftime(ISO)
+                    datetime.fromisoformat(p["cam_time"]), cams[cam][2], 0, s.zone).strftime(ISO)
                 dets = p.get("dets") or []
                 persons = sum(1 for d in dets if d["cat"] == "person" and d["conf"] >= pipeline.PERSON_CONF)
                 pid = con.execute(
@@ -106,7 +113,7 @@ def main():
             if pid is None:
                 missing += 1
                 continue
-            rows.append((pid, r["date"] + "T" + r["time"], OLD[r["camera"]], r["label"], r["count"], r["confidence"],
+            rows.append((pid, r["date"] + "T" + r["time"], old_to_new[r["camera"]], r["label"], r["count"], r["confidence"],
                          r["confidence"], r["id_source"], r["light"], r["moon"]))
         con.executemany("INSERT INTO sightings (photo_id, ts, camera, label, count, confidence, score, id_source, "
                         "light, moon) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", rows)
@@ -149,7 +156,7 @@ def main():
 # --------------------------------------------------------------------------- --fake
 # (name, lat/lon offset from --lat/--lon or None for the default location, cameras: id -> (name, busyness))
 FAKE_PROPS = [
-    ("West Fork", None, {"feeder": ("Feeder", 1.0), "trail": ("Trail", 0.5)}),
+    ("West Fork", None, {"water": ("Water hole", 1.0), "trail": ("Trail", 0.5)}),
     ("Clear Creek", (0.02, 0.03), {"creek": ("Creek crossing", 0.7), "meadow": ("Meadow", 0.6)}),
     ("North ridge", None, {"ridge": ("Ridge", 0.4)}),
 ]
@@ -258,11 +265,12 @@ def fake(a):
                 con.execute("INSERT INTO weather_forecast (point, ts, temp_f, precip_in, pressure_hpa, cloud_pct, "
                             "wind_mph, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                             (pt, h.strftime("%Y-%m-%dT%H:00"), w[0], w[2], w[3], w[4], w[5], now))
-        con.execute("UPDATE feeders SET enabled = 1, since = ?, times = '[\"06:30\", \"17:00\"]', seconds = 6 "
-                    "WHERE property_id = 1", ((start + timedelta(days=10)).date().isoformat(),))
-        for k in (5, 19, 33, 47):
+        # No feeder anywhere: the demo is on public land, where baiting is banned or restricted in most places.
+        # Trips to the cameras only.
+        for k, note in ((5, "Swapped SD card"), (19, "Changed batteries"), (33, "Swapped SD card"),
+                        (47, "Checked cameras")):
             con.execute("INSERT INTO refills (property_id, ts, note) VALUES (?, ?, ?)",
-                        (2 if k % 2 else 1, (start + timedelta(days=k, hours=15)).strftime(ISO), "Refilled feeder"))
+                        (2 if k % 2 else 1, (start + timedelta(days=k, hours=15)).strftime(ISO), note))
     print(f"{n_photos} photos, {n_sight} sightings at {len(FAKE_PROPS)} properties; grouping visits...", file=sys.stderr)
     with con:
         pipeline.regroup_all(con, s)

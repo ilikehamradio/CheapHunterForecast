@@ -12,7 +12,7 @@ of the coming week, and shows the result in your browser and on the Forecast scr
 - **Your photos stay yours.** Photos and history stay on your server and in your own storage. Nothing is sent to
   the authors of this project.
 
-![The web app's report for three made-up properties: today's sunrise, shooting light, moon and feeder, the three best sits for buck in the coming week, and a week grid of hourly odds from cold to hot](docs/images/web-report-hero.webp)
+![The web app's report for three made-up properties: today's sunrise, shooting light, moon and newest photo, the three best sits for buck in the coming week, and a week grid of hourly odds from cold to hot](docs/images/web-report-hero.webp)
 
 > **Status: early development.** Expect breaking changes. No release or image has been published yet, so the
 > installer and `docker compose pull` have nothing to download until the first release; developers can build the
@@ -104,7 +104,7 @@ poller ─► queue (SQLite) ─► worker: time + temperature + IR from the pho
 REST API (/api/v1, bearer token) + web app ─► CheapHunter
 ```
 
-- **One folder per camera.** The top folder name is the camera id (`feeder/`, `creek/`). Card dumps named by date
+- **One folder per camera.** The top folder name is the camera id (`water/`, `creek/`). Card dumps named by date
   (`10-03-2026/`) or files at the top level belong to camera `main`.
 - **Properties** group cameras by where they are. Each has its own location (for weather and sun times; without
   one it uses the default `LAT`/`LON`), its own automatic feeder and its own refill log. With a single property you
