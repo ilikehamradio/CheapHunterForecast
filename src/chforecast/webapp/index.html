@@ -24,7 +24,9 @@
 <div id="app" hidden>
 <header class="top">
   <div><h1 id="title">Trail-cam forecast</h1><p class="sub" id="subtitle"></p></div>
+  <div class="selbox" id="selbox" hidden></div>
 </header>
+<div class="card selcustom" id="selcustom" hidden></div>
 <nav class="tabs" aria-label="Sections">
   <a href="#week" data-view="report">This week</a><a href="#log" data-view="report">Season log</a>
   <a href="#patterns" data-view="report">Patterns</a><a href="#bucks" data-view="report" id="navbucks">Bucks</a>
@@ -45,7 +47,7 @@
   advice: <b>check your state’s seasons, bag limits and legal shooting hours</b> (here: 30 min before sunrise to 30
   min after sunset).</p>
   <div id="best" class="best"></div>
-  <div class="card"><div class="scroll"><div id="weekgrid"></div></div>
+  <div class="card"><div id="weektabs"></div><div class="scroll"><div id="weekgrid"></div></div>
     <div class="legend2" id="weeklegend"></div></div>
 </section>
 

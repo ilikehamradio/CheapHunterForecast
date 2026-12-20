@@ -47,24 +47,90 @@ function nowT() {
 const today = () => { const n = nowT(); return n - n % DAY; };
 
 // ------------------------------------------------------------------ helpers from the season data
-const day = d => (S.days[d] || [0, null, null, null, null, null, null, null, ""]);
-function sunOf(t) { const d = day(iso(t)); if (!d[6]) return null; return [pt(iso(t) + "T" + d[6]), pt(iso(t) + "T" + d[7])]; }
-function shoot(t) { // the clock hour t..t+1 is inside sunrise-30 min .. sunset+30 min (by its middle)
-  const s = sunOf(t); const mid = t + 30 * 60e3; const h = new Date(t).getUTCHours();
+// D: one property's days (default: the focus property's, S.days); fd: one property's feeder (default S.feeder).
+const day = (d, D) => ((D || S.days)[d] || [0, null, null, null, null, null, null, null, ""]);
+function sunOf(t, D) { const d = day(iso(t), D); if (!d[6]) return null; return [pt(iso(t) + "T" + d[6]), pt(iso(t) + "T" + d[7])]; }
+function shoot(t, D) { // the clock hour t..t+1 is inside sunrise-30 min .. sunset+30 min (by its middle)
+  const s = sunOf(t, D); const mid = t + 30 * 60e3; const h = new Date(t).getUTCHours();
   if (!s) return h >= 6 && h < 18; return mid >= s[0] - 30 * 60e3 && mid <= s[1] + 30 * 60e3; }
 let PEOPLE = [];
-const AF = () => (S.feeder && S.feeder.enabled && S.feeder.times && S.feeder.times.length) ? S.feeder : null;
-const AUTO = () => AF() && AF().since ? pt(AF().since + "T00:00") : null;
-const DROPS = () => AF() ? AF().times.map(x => { const [h, m] = x.split(":").map(Number); return h * 60 + (m || 0); }).sort((a, b) => a - b) : [];
-const dropHour = t => AF() && (AUTO() === null || t >= AUTO() - DAY) && DROPS().some(m => Math.floor(m / 60) === new Date(t).getUTCHours());
-const dropTxt = () => DROPS().map(m => ampm(Math.floor(m / 60)).replace(/(am|pm)$/, (m % 60 ? ":" + pad(m % 60) : "") + "$1")).join(" · ");
+const AF = fd => { fd = fd === undefined ? S.feeder : fd; return (fd && fd.enabled && fd.times && fd.times.length) ? fd : null; };
+const AUTO = fd => AF(fd) && AF(fd).since ? pt(AF(fd).since + "T00:00") : null;
+const DROPS = fd => AF(fd) ? AF(fd).times.map(x => { const [h, m] = x.split(":").map(Number); return h * 60 + (m || 0); }).sort((a, b) => a - b) : [];
+const dropHour = (t, fd) => AF(fd) && (AUTO(fd) === null || t >= AUTO(fd) - DAY) && DROPS(fd).some(m => Math.floor(m / 60) === new Date(t).getUTCHours());
+const dropTxt = fd => DROPS(fd).map(m => ampm(Math.floor(m / 60)).replace(/(am|pm)$/, (m % 60 ? ":" + pad(m % 60) : "") + "$1")).join(" · ");
 function rate(r) { return r >= 1.5 ? ["much better than usual", "r5"] : r >= 1.15 ? ["better than usual", "r4"] : r > 0.87 ? ["about usual", "r3"] :
   r > 0.67 ? ["worse than usual", "r2"] : ["much worse than usual", "r1"]; }
 const qOfRatio = r => r < 0.6 ? 1 : r < 0.87 ? 2 : r < 1.15 ? 3 : r < 2 ? 4 : 5;
 const camName = c => { const x = S.cameras.find(k => k.camera === c); return x ? x.name : c; };
+const propName = id => { const x = (S.properties || []).find(p => p.property_id === +id); return x ? x.name : "Property " + id; };
+const manyProps = () => (S.properties || []).length > 1;
 const checked = src => src !== "model" && src !== "zero-shot";
 const groupsAll = () => { const g = S.groups.slice(); if (F && F.animals) Object.keys(F.animals).forEach(k => { if (!g.includes(k)) g.push(k); }); return g; };
 const nameOf = g => (S.names[g] || (F && F.animals[g] && F.animals[g].name) || g);
+
+// ------------------------------------------------------------------ camera selection
+// SEL: null = every camera, or {properties: [ids], cameras: [ids]}: the union of every camera on those properties
+// (including ones added later) and those cameras. The server resolves it; this only picks and remembers it.
+let SEL = (() => { try { const v = JSON.parse(store.get("sel")); return v && (v.properties || v.cameras) ? {properties: v.properties || [], cameras: v.cameras || []} : null; } catch (e) { return null; } })();
+const selQuery = () => !SEL ? "" : [SEL.cameras.length ? "cameras=" + SEL.cameras.map(encodeURIComponent).join(",") : "",
+  SEL.properties.length ? "properties=" + SEL.properties.join(",") : ""].filter(Boolean).join("&");
+function setSel(v) { SEL = v; store.set("sel", v ? JSON.stringify(v) : ""); }
+const propsWithCams = () => (S.properties || []).filter(p => S.cameras.some(c => c.property_id === p.property_id));
+const camsOf = pid => S.cameras.filter(c => c.property_id === pid);
+function selValue() {
+  if (!SEL) return "all";
+  if (SEL.properties.length === 1 && !SEL.cameras.length) return "p:" + SEL.properties[0];
+  if (SEL.cameras.length === 1 && !SEL.properties.length) return "c:" + SEL.cameras[0];
+  return "custom";
+}
+function selLabel() { // what the page shows, for the title when there are several properties
+  const v = selValue(), sel = S.selection || {};
+  if (v === "all") return propsWithCams().length > 1 ? "All properties" : null;
+  if (v.startsWith("p:")) return propName(v.slice(2));
+  if (v.startsWith("c:")) { const c = S.cameras.find(x => x.camera === v.slice(2)); return c ? c.name + (propsWithCams().length > 1 ? " · " + propName(c.property_id) : "") : null; }
+  const n = (sel.cameras || []).length, np = (sel.properties || []).length;
+  return n + " camera" + (n === 1 ? "" : "s") + (np > 1 ? " at " + np + " properties" : "");
+}
+function renderSelPicker() {
+  const box = $("selbox"), PW = propsWithCams(), multi = PW.length > 1;
+  box.hidden = !multi;   // one property: the page looks as it did before properties, every camera
+  if (box.hidden) { $("selcustom").hidden = true;
+    if (SEL) { setSel(null); reload().catch(() => {}); }   // e.g. the other properties were deleted
+    return; }
+  const cur = selValue(), opt = (v, l) => '<option value="' + esc(v) + '"' + (v === cur ? " selected" : "") + ">" + l + "</option>";
+  let o = opt("all", multi ? "All properties" : "All cameras");
+  PW.forEach(p => { if (multi) o += opt("p:" + p.property_id, esc(p.name) + " (all cameras)");
+    camsOf(p.property_id).forEach(c => { o += opt("c:" + c.camera, (multi ? "\u2003" : "") + esc(c.name)); }); });
+  o += opt("custom", cur === "custom" ? "Custom: " + esc(selLabel()) : "Custom…");
+  box.innerHTML = '<label class="selpick">Showing <select id="selpick" aria-label="Which cameras">' + o + "</select></label>";
+  $("selpick").onchange = e => { const v = e.target.value;
+    if (v === "custom") { openCustom(); return; }
+    $("selcustom").hidden = true;
+    setSel(v === "all" ? null : v[0] === "p" ? {properties: [+v.slice(2)], cameras: []} : {properties: [], cameras: [v.slice(2)]});
+    reload().catch(err => alert(err.message)); };
+}
+function openCustom() { // a checkbox tree: ticking a property ticks its cameras
+  const box = $("selcustom"), PW = propsWithCams(), multi = PW.length > 1, sel = new Set((S.selection || {}).cameras || []);
+  box.innerHTML = "<h4>Choose cameras</h4>" + PW.map(p => '<div class="seltree">' + (multi ? '<label class="ck"><input type="checkbox" data-p="' + p.property_id + '"> <b>' + esc(p.name) + "</b></label>" : "")
+      + '<div class="' + (multi ? "ind" : "") + '">' + camsOf(p.property_id).map(c => '<label class="ck"><input type="checkbox" data-c="' + esc(c.camera) + '" data-cp="' + p.property_id + '"' + (sel.has(c.camera) ? " checked" : "") + "> " + esc(c.name) + "</label>").join(" ") + "</div></div>").join("")
+    + '<div class="row"><button class="btn primary" type="button" id="selapply">Show</button><button class="btn" type="button" id="selcancel">Cancel</button><span class="msg"></span></div>';
+  box.hidden = false;
+  const cams = p => [...box.querySelectorAll('[data-cp="' + p + '"]')];
+  const sync = () => box.querySelectorAll("[data-p]").forEach(x => { const cs = cams(x.dataset.p), n = cs.filter(c => c.checked).length;
+    x.checked = n === cs.length; x.indeterminate = n > 0 && n < cs.length; });
+  box.querySelectorAll("[data-p]").forEach(x => x.onchange = () => { cams(x.dataset.p).forEach(c => c.checked = x.checked); sync(); });
+  box.querySelectorAll("[data-c]").forEach(x => x.onchange = sync); sync();
+  $("selcancel").onclick = () => { box.hidden = true; renderSelPicker(); };
+  $("selapply").onclick = () => {
+    const props = [], cs = [];
+    PW.forEach(p => { const all = cams(p.property_id), on = all.filter(c => c.checked);
+      if (multi && on.length === all.length) props.push(p.property_id); else on.forEach(c => cs.push(c.dataset.c)); });
+    if (!props.length && !cs.length) { const m = box.querySelector(".msg"); m.className = "msg err"; m.textContent = "Tick at least one camera."; return; }
+    const everything = (multi ? props.length === PW.length : cs.length === S.cameras.length);
+    setSel(everything ? null : {properties: props, cameras: cs}); box.hidden = true;
+    reload().catch(err => alert(err.message)); };
+}
 
 // ------------------------------------------------------------------ animal picker
 function picker() {
@@ -82,14 +148,15 @@ function setAnimal(a) { animal = a; store.set("animal", a); renderReport(); }
 function renderToday() {
   const n = nowT(), td = today(), s = sunOf(td), d = day(iso(td));
   const last = S.last ? pt(S.last + "T12:00") : null, stale = last === null ? null : Math.floor((td - last) / DAY);
+  const at = (S.selection && S.selection.properties.length > 1) ? " · " + esc(propName(S.focus_property)) : "";
   let h = '<div class="sbar"><div class="pick">' + picker() + "</div>"
-    + '<div class="stat"><div class="k">Today</div><div class="v">' + fmtDay(td) + '</div><div class="s">' + (s ? "Sunrise " + clock(s[0]) + " · sunset " + clock(s[1]) : "set LAT/LON for sun times") + "</div></div>"
+    + '<div class="stat"><div class="k">Today' + at + '</div><div class="v">' + fmtDay(td) + '</div><div class="s">' + (s ? "Sunrise " + clock(s[0]) + " · sunset " + clock(s[1]) : "set LAT/LON for sun times") + "</div></div>"
     + (s ? '<div class="stat"><div class="k">Shooting light (approx.)</div><div class="v">' + clock(s[0] - 30 * 60e3) + " – " + clock(s[1] + 30 * 60e3) + '</div><div class="s">verify with your state</div></div>' : "")
     + '<div class="stat"><div class="k">Moon</div><div class="v">' + esc(d[8] || "") + '</div><div class="s">tonight</div></div>';
   if (DROPS().length) {
     const mins = Math.floor((n - td) / 60e3); let nx = DROPS().find(m => m > mins); if (nx === undefined) nx = DROPS()[0] + 1440;
     const dm = nx - mins;
-    h += '<div class="stat"><div class="k">Feeder</div><div class="v">' + dropTxt() + '</div><div class="s">' + (AF().seconds ? AF().seconds + " s bursts · " : "") + "next drop in " + (dm >= 60 ? Math.floor(dm / 60) + " h " : "") + (dm % 60) + " min</div></div>";
+    h += '<div class="stat"><div class="k">Feeder' + at + '</div><div class="v">' + dropTxt() + '</div><div class="s">' + (AF().seconds ? AF().seconds + " s bursts · " : "") + "next drop in " + (dm >= 60 ? Math.floor(dm / 60) + " h " : "") + (dm % 60) + " min</div></div>";
   }
   h += '<div class="stat"><div class="k">Newest photo</div><div class="v">' + (last === null ? "none yet" : fmtDay(last)) + '</div><div class="s">'
     + (stale === null ? "" : stale > 3 ? stale + " days old: pull the cards to update" : "up to date") + "</div></div></div>";
@@ -97,53 +164,77 @@ function renderToday() {
 }
 
 // ------------------------------------------------------------------ this week
-function wxText(t) {
-  const fh = F && F._hours && F._hours[hkey(t)]; if (!fh || fh.temp_f == null) return "";
-  const prev = F._hours[hkey(t - 3 * H)]; let pr = "";
+const hourMap = hs => { const W = {}; (hs || []).forEach(h => W[h.ts.slice(0, 13)] = h); return W; };
+function wxText(t, W) {
+  W = W || (F && F._hours); const fh = W && W[hkey(t)]; if (!fh || fh.temp_f == null) return "";
+  const prev = W[hkey(t - 3 * H)]; let pr = "";
   if (fh.pressure_inhg != null) { pr = ", " + fh.pressure_inhg.toFixed(2) + " inHg";
     if (prev && prev.pressure_inhg != null) { const dd = fh.pressure_inhg - prev.pressure_inhg; pr += dd <= -0.03 ? " falling" : dd >= 0.03 ? " rising" : " steady"; } }
   return Math.round(fh.temp_f) + "°F" + pr + (fh.wind_mph != null ? ", wind " + Math.round(fh.wind_mph) + " mph" : "")
     + (fh.precip_in != null ? (fh.precip_in >= 0.01 ? ", rain" : fh.cloud_pct != null && fh.cloud_pct >= 70 ? ", overcast" : fh.cloud_pct != null && fh.cloud_pct < 30 ? ", clear" : ", dry") : "");
 }
-function renderWeek() {
-  const m = F && F.animals ? F.animals[animal] : null, td = today(), n = nowT();
-  if (!m || !m.hours || !m.hours.length) {
-    $("best").innerHTML = '<p class="note">' + (!m ? "Not enough " + esc(nameOf(animal).toLowerCase()) + " visits to forecast yet (it takes about a dozen). The season log below still shows every one."
-      : "No weather forecast yet, so no odds for the coming week (set LAT/LON and keep WEATHER_ENABLED on).") + "</p>";
-    $("weekgrid").innerHTML = ""; $("weeklegend").innerHTML = ""; return;
-  }
-  const P = {}; m.hours.forEach(x => P[x.ts.slice(0, 13)] = x.p);
-  const u = m.usual, u2 = 1 - (1 - u) * (1 - u), hrs = [];
+// One property's week: c = {pid, name, P: the animal's hourly odds, W: weather by hour, D: days (sun), fd: feeder}.
+function weekCtxs(m) {
+  const blocks = (F && F.properties) || [];
+  if (blocks.length < 2) return [{pid: null, name: "", P: m.hours || [], W: F._hours, D: S.days, fd: S.feeder}];
+  return blocks.map(b => ({pid: b.property_id, name: b.name, P: (b.animals[animal] || {}).hours || [], W: hourMap(b.hours),
+    D: (S.week && S.week[b.property_id]) || S.days, fd: S.feeders && S.feeders[b.property_id] !== undefined ? S.feeders[b.property_id] : null}));
+}
+function weekHours(c) {
+  const P = {}, td = today(), n = nowT(), hrs = []; c.P.forEach(x => P[x.ts.slice(0, 13)] = x.p);
   for (let d = 0; d < 7; d++) for (let h = 0; h < 24; h++) {
     const t = td + d * DAY + h * H, p = P[hkey(t)];
-    hrs.push({t, p: p === undefined ? null : p, ok: shoot(t) && shoot(t + H), past: t + H <= n});
+    hrs.push({t, p: p === undefined ? null : p, ok: shoot(t, c.D) && shoot(t + H, c.D), past: t + H <= n});
   }
+  return hrs;
+}
+function bestSits(hrs) { // the best non-overlapping 2-hour sits at one property: [[p, index of first hour], ...]
   const cand = [];
   for (let i = 0; i + 1 < hrs.length; i++) { const a = hrs[i], b = hrs[i + 1];
     if (a.past || a.p === null || b.p === null || (!night && !(a.ok && b.ok))) continue; cand.push([1 - (1 - a.p) * (1 - b.p), i]); }
   cand.sort((x, y) => y[0] - x[0]); const used = new Set(), top = [];
   for (const [p, i] of cand) { if (used.has(i) || used.has(i + 1) || used.has(i - 1)) continue; used.add(i); used.add(i + 1); top.push([p, i]); if (top.length >= 3) break; }
-  $("best").innerHTML = "<h3>Best sits for " + esc(nameOf(animal).toLowerCase()) + '</h3><div class="sits">' + (top.map(([p, i], k) => {
-    const x = hrs[i], h = new Date(x.t).getUTCHours(), r = p / u2, [w, cls] = rate(r);
-    return '<div class="sit ' + cls + '"><div class="rank">' + (k + 1) + '</div><div><div class="when">' + fmtDay(x.t) + " · " + ampm(h) + "–" + ampm((h + 2) % 24) + "</div>"
-      + '<div class="rt">' + w + " <b>×" + r.toFixed(1) + "</b>" + ((dropHour(x.t) || dropHour(x.t + H)) ? ' <span class="dnote">▼ feeder drops ' + ampm(dropHour(x.t) ? h : (h + 1) % 24) + "</span>" : "")
-      + '</div><div class="wx">about ' + Math.round(100 * p) + "% chance of a visit · " + esc(wxText(x.t) || "typical weather") + "</div></div></div>";
+  return top;
+}
+let weekProp = null;   // the property the week grid shows when the selection spans several
+function renderWeek() {
+  const m = F && F.animals ? F.animals[animal] : null;
+  const ctxs = m ? weekCtxs(m) : [], multi = ctxs.length > 1;
+  if (!m || !ctxs.some(c => c.P.length)) {
+    $("best").innerHTML = '<p class="note">' + (!m ? "Not enough " + esc(nameOf(animal).toLowerCase()) + " visits to forecast yet (it takes about a dozen). The season log below still shows every one."
+      : "No weather forecast yet, so no odds for the coming week (set LAT/LON and keep WEATHER_ENABLED on).") + "</p>";
+    $("weektabs").innerHTML = ""; $("weekgrid").innerHTML = ""; $("weeklegend").innerHTML = ""; return;
+  }
+  const u = m.usual, u2 = 1 - (1 - u) * (1 - u), weeks = ctxs.map(c => ({c, hrs: weekHours(c)}));
+  // best sits across every property in the selection, each naming its property
+  const top = weeks.flatMap(x => bestSits(x.hrs).map(([p, i]) => [p, i, x])).sort((a, b) => b[0] - a[0]).slice(0, 3);
+  $("best").innerHTML = "<h3>Best sits for " + esc(nameOf(animal).toLowerCase()) + '</h3><div class="sits">' + (top.map(([p, i, x], k) => {
+    const hx = x.hrs[i], fd = x.c.fd, h = new Date(hx.t).getUTCHours(), r = p / u2, [w, cls] = rate(r);
+    return '<div class="sit ' + cls + '"><div class="rank">' + (k + 1) + "</div><div>" + (multi ? '<div class="where">' + esc(x.c.name) + "</div>" : "") + '<div class="when">' + fmtDay(hx.t) + " · " + ampm(h) + "–" + ampm((h + 2) % 24) + "</div>"
+      + '<div class="rt">' + w + " <b>×" + r.toFixed(1) + "</b>" + ((dropHour(hx.t, fd) || dropHour(hx.t + H, fd)) ? ' <span class="dnote">▼ feeder drops ' + ampm(dropHour(hx.t, fd) ? h : (h + 1) % 24) + "</span>" : "")
+      + '</div><div class="wx">about ' + Math.round(100 * p) + "% chance of a visit · " + esc(wxText(hx.t, x.c.W) || "typical weather") + "</div></div></div>";
   }).join("") || '<p class="note">No shooting-light hours left this week.</p>') + "</div>";
-  const best = new Set(top.flatMap(([, i]) => [i, i + 1]));
-  let g = '<table class="wk"><thead><tr><th></th>' + [...Array(24).keys()].map(h => "<th" + (dropHour(td + h * H) ? ' class="drop" title="Feeder drops at ' + ampm(h) + '"' : "") + ">" + (h % 3 === 0 ? ampm(h) : "") + (dropHour(td + h * H) ? '<i class="dmark">▼</i>' : "") + "</th>").join("")
+  // the grid: one property at a time, with tabs when the selection spans several
+  if (multi && !ctxs.some(c => c.pid === weekProp)) weekProp = (top.length ? top[0][2].c : ctxs[0]).pid;
+  const cur = multi ? weeks.find(x => x.c.pid === weekProp) : weeks[0], c = cur.c, hrs = cur.hrs, fd = c.fd, td = today();
+  $("weektabs").innerHTML = multi ? '<div class="seg wtabs" role="group" aria-label="Property">' + ctxs.map(k => '<button type="button" data-wp="' + k.pid + '" aria-pressed="' + (k.pid === weekProp) + '">' + esc(k.name) + "</button>").join("") + "</div>" : "";
+  $("weektabs").querySelectorAll("[data-wp]").forEach(b => b.onclick = () => { weekProp = +b.dataset.wp; renderWeek(); });
+  if (!c.P.length) { $("weekgrid").innerHTML = '<p class="note">No odds for ' + esc(c.name) + " this week: no weather forecast there, or no " + esc(nameOf(animal).toLowerCase()) + " hours.</p>"; $("weeklegend").innerHTML = ""; return; }
+  const best = new Set(top.filter(x => x[2] === cur).flatMap(([, i]) => [i, i + 1]));
+  let g = '<table class="wk"><thead><tr><th></th>' + [...Array(24).keys()].map(h => "<th" + (dropHour(td + h * H, fd) ? ' class="drop" title="Feeder drops at ' + ampm(h) + '"' : "") + ">" + (h % 3 === 0 ? ampm(h) : "") + (dropHour(td + h * H, fd) ? '<i class="dmark">▼</i>' : "") + "</th>").join("")
     + '<th class="dsum">Day</th><th class="dsum">Weather</th></tr></thead><tbody>';
   for (let d = 0; d < 7; d++) {
     const row = hrs.slice(d * 24, d * 24 + 24), okH = row.filter(x => (night || x.ok) && x.p !== null);
-    const e = okH.reduce((s, x) => s + x.p, 0), ue = u * Math.max(1, okH.length), [dw, dc] = rate(e / ue), w = day(iso(row[0].t));
+    const e = okH.reduce((s, x) => s + x.p, 0), ue = u * Math.max(1, okH.length), [dw, dc] = rate(e / ue), w = day(iso(row[0].t), c.D);
     g += '<tr><th class="rh">' + (d === 0 ? "Today" : fmtDay(row[0].t)) + "</th>";
     row.forEach((x, j) => { const idx = d * 24 + j, h = new Date(x.t).getUTCHours();
       if (x.p === null) { g += '<td class="hq0' + (x.past ? " past" : "") + '" title="' + esc(fmtDay(x.t) + " " + ampm(h) + (x.past ? ": past" : ": no forecast")) + '"></td>'; return; }
       const r = x.p / u, q = qOfRatio(r);
-      g += '<td class="hq' + q + (x.ok || night ? "" : " off") + (x.past ? " past" : "") + (best.has(idx) ? " pk" : "") + '" title="' + esc(fmtDay(x.t) + " " + ampm(h) + ": " + rate(r)[0] + " (×" + r.toFixed(1) + "), about " + Math.round(100 * x.p) + "% · " + (x.ok ? "" : "outside shooting light · ") + (wxText(x.t) || "typical weather")) + '"></td>'; });
+      g += '<td class="hq' + q + (x.ok || night ? "" : " off") + (x.past ? " past" : "") + (best.has(idx) ? " pk" : "") + '" title="' + esc(fmtDay(x.t) + " " + ampm(h) + ": " + rate(r)[0] + " (×" + r.toFixed(1) + "), about " + Math.round(100 * x.p) + "% · " + (x.ok ? "" : "outside shooting light · ") + (wxText(x.t, c.W) || "typical weather")) + '"></td>'; });
     g += '<td class="dsum">' + (okH.length ? '<span class="tag ' + dc + '">' + dw.replace(" than usual", "") + "</span>" : "") + '</td><td class="dsum wxs">' + (w[1] != null ? w[2] + "–" + w[1] + "°F" + (w[3] >= 6 ? " · wind " + w[3] : "") + (w[4] >= 0.05 ? " · rain " + w[4] + "″" : "") : "") + "</td></tr>";
   }
   $("weekgrid").innerHTML = g + "</tbody></table>";
-  $("weeklegend").innerHTML = (DROPS().length ? '<span><i class="dmark">▼</i> feeder drop (' + dropTxt() + ")</span>" : "") + "<span>Compared with a usual hour of shooting light: <b>cold</b></span>"
+  $("weeklegend").innerHTML = (DROPS(fd).length ? '<span><i class="dmark">▼</i> feeder drop (' + dropTxt(fd) + ")</span>" : "") + "<span>Compared with a usual hour of shooting light: <b>cold</b></span>"
     + [[1, "much worse"], [2, "worse"], [3, "usual"], [4, "better"], [5, "×2 or more"]].map(([q, l]) => '<i class="hq' + q + '">' + l + "</i>").join("") + "<span><b>hot</b></span>"
     + "<span>Outlined = best sits. Faded = outside shooting light. Hover a square for details.</span>";
 }
@@ -304,21 +395,21 @@ function renderGalleries() {
 }
 function renderCameras() {
   const cams = (ST && ST.cameras) || S.cameras;
-  $("cameras").innerHTML = '<h2>Cameras</h2><p class="note">One folder per camera in the photo source. Rename them, add notes or fix their clocks in <a href="#settings">Settings</a>.</p>'
-    + '<div class="scroll"><table class="summary"><thead><tr><th>Camera</th><th>Folder</th><th>Photos</th><th>Newest photo</th><th>Clock</th><th>Note</th></tr></thead><tbody>'
-    + cams.map(c => { const k = S.cameras.find(x => x.camera === c.camera) || c; return "<tr><td>" + esc(k.name) + "</td><td><code>" + esc(c.camera) + "</code></td><td>" + (c.photos != null ? c.photos.toLocaleString() : "") + "</td><td>" + (c.last_photo ? esc(longTime(c.last_photo)) : "") + "</td><td>" + esc(clockName(k.clock)) + (k.offset_hours ? " " + (k.offset_hours > 0 ? "+" : "") + k.offset_hours + " h" : "") + "</td><td>" + esc(k.note || "") + "</td></tr>"; }).join("")
+  $("cameras").innerHTML = '<h2>Cameras</h2><p class="note">One folder per camera in the photo source. Rename them, ' + (manyProps() ? "move them to another property, " : "") + 'add notes or fix their clocks in <a href="#settings">Settings</a>.</p>'
+    + '<div class="scroll"><table class="summary"><thead><tr><th>Camera</th>' + (manyProps() ? "<th>Property</th>" : "") + '<th>Folder</th><th>Photos</th><th>Newest photo</th><th>Clock</th><th>Note</th></tr></thead><tbody>'
+    + cams.map(c => { const k = S.cameras.find(x => x.camera === c.camera) || c; return "<tr><td>" + esc(k.name) + "</td>" + (manyProps() ? "<td>" + esc(propName(k.property_id)) + "</td>" : "") + "<td><code>" + esc(c.camera) + "</code></td><td>" + (c.photos != null ? c.photos.toLocaleString() : "") + "</td><td>" + (c.last_photo ? esc(longTime(c.last_photo)) : "") + "</td><td>" + esc(clockName(k.clock)) + (k.offset_hours ? " " + (k.offset_hours > 0 ? "+" : "") + k.offset_hours + " h" : "") + "</td><td>" + esc(k.note || "") + "</td></tr>"; }).join("")
     + "</tbody></table></div>";
 }
 const clockName = c => ({local: "follows daylight saving", always_dst: "stays on daylight time", always_std: "stays on standard time"}[c] || c);
 function renderMethod() {
   const gap = CFG ? CFG.visit_gap_minutes : 10;
   $("method").innerHTML = '<h2>How it works</h2><ul class="method">'
-    + "<li>“This week” runs a model fitted on every hour the busiest camera ran" + (F && F.fit_hours ? " (" + F.fit_hours.toLocaleString() + " hours over " + F.fit_days + " days)" : "") + ". It weighs time of day, light, moon, air temperature and how long since people were at the spot (people the camera saw, plus refills you log). The page leads with “better/worse than usual” because the raw percentages are rough.</li>"
+    + "<li>“This week” runs a model fitted on every hour the selected cameras ran" + (F && F.fit_hours ? " (" + F.fit_hours.toLocaleString() + " hours over " + F.fit_days + " days)" : "") + ". It weighs time of day, light, moon, air temperature and how long since people were at the spot (people the camera saw, plus refills you log). The page leads with “better/worse than usual” because the raw percentages are rough.</li>"
     + "<li>The season log shows only what the cameras recorded.</li>"
     + "<li>Each photo’s time comes from EXIF or the file name, corrected for each camera’s clock setting (Settings → Cameras).</li>"
     + "<li>Animals are found with MegaDetector, and each animal box is labeled by the species classifier; “checked” photos were confirmed by eye.</li>"
     + "<li>A visit is a run of photos of the same animal no more than " + gap + " minutes apart. “Most at once” is the most of that animal in one frame, a minimum head count.</li>"
-    + "<li>Light: " + (S.location_set ? "sunrise/sunset ±1 h for the configured location." : "day/night from the camera’s IR mode; set LAT and LON to split out dawn and dusk.") + " Moon phase is computed from the date.</li>"
+    + "<li>Light: " + (S.location_set ? (manyProps() ? "sunrise/sunset ±1 h at each property’s location (the default location for properties without one)." : "sunrise/sunset ±1 h for the configured location.") : "day/night from the camera’s IR mode; set LAT and LON to split out dawn and dusk.") + " Moon phase is computed from the date.</li>"
     + '<li>Weather is hourly model data from <a href="https://open-meteo.com/" rel="noopener">Open-Meteo</a> (CC BY 4.0), fetched by this server for a point rounded to ~10 km.</li>'
     + "<li>Rates divide visits by the camera time spent in each condition. With a few months of data, differences of a few tenths are noise.</li>"
     + "<li>Forecast only: this server never sends live alerts. Check your state’s rules on trail cameras, baiting and shooting hours.</li></ul>";
@@ -339,47 +430,90 @@ document.addEventListener("keydown", e => { if (!BOX) return; if (e.key === "Esc
 
 // ------------------------------------------------------------------ settings
 function card(title, body) { return '<div class="card"><h3>' + esc(title) + "</h3>" + body + "</div>"; }
+const propOpts = sel => S.properties.map(p => '<option value="' + p.property_id + '"' + (p.property_id === sel ? " selected" : "") + ">" + esc(p.name) + "</option>").join("");
+const num = v => v === "" ? null : Number(v);
 function renderSettings() {
-  const fd = S.feeder || {};
-  const cams = '<p class="note">Changing a camera’s clock or offset reprocesses all of its photos (the detector has to run again). Names and notes change instantly.</p>'
+  const fd = S.feeder || {}, many = manyProps();
+  const cams = '<p class="note">Changing a camera’s clock or offset reprocesses all of its photos (the detector has to run again). Names and notes change instantly.'
+      + (many ? " Moving a camera to another property regroups its visits there and uses that property’s location for sun times and weather." : "") + "</p>"
     + S.cameras.map(c => '<form class="camform" data-cam="' + esc(c.camera) + '"><div class="row"><b>' + esc(c.camera) + "</b></div>"
       + '<table class="form"><tr><td>Name</td><td><input type="text" name="name" maxlength="80" value="' + esc(c.name) + '"></td></tr>'
+      + (many ? '<tr><td>Property</td><td><select name="property_id">' + propOpts(c.property_id) + "</select></td></tr>" : "")
       + '<tr><td>Note</td><td><input type="text" name="note" maxlength="500" value="' + esc(c.note || "") + '"></td></tr>'
       + '<tr><td>Clock</td><td><select name="clock">' + ["local", "always_dst", "always_std"].map(k => '<option value="' + k + '"' + (k === c.clock ? " selected" : "") + ">" + clockName(k) + "</option>").join("") + "</select></td></tr>"
-      + '<tr><td>Offset</td><td><input class="num" type="number" name="offset_hours" step="0.25" min="-24" max="24" value="' + (c.offset_hours || 0) + '"> hours</td></tr></table>'
+      + '<tr><td>Offset</td><td><input class="num" type="number" name="offset_hours" step="0.25" min="-24" max="24" value="' + (c.offset_hours || 0) + '"> hours</td></tr>'
+      + '<tr><td>Location</td><td><input class="num" type="number" name="lat" step="any" min="-90" max="90" placeholder="lat" aria-label="Latitude" value="' + (c.lat == null ? "" : c.lat) + '"> <input class="num" type="number" name="lon" step="any" min="-180" max="180" placeholder="lon" aria-label="Longitude" value="' + (c.lon == null ? "" : c.lon) + '"> <small class="note">optional; filled from photo GPS</small></td></tr></table>'
       + '<div class="row"><button class="btn primary" type="submit">Save</button><span class="msg"></span></div></form>').join("<hr>") || '<p class="note">No cameras yet: they appear when photos are found.</p>';
   const feeder = '<form id="feederform"><p class="note">An automatic feeder’s drop times are shown on the forecast. Record keeping only: check your state’s baiting rules.</p>'
+    + (many ? '<div class="row"><label>Property <select name="property">' + propOpts(fd.property_id || 1) + "</select></label></div>" : "")
     + '<div class="row"><label><input type="checkbox" name="enabled"' + (fd.enabled ? " checked" : "") + "> Automatic feeder in use</label></div>"
     + '<div class="row"><label>Since <input type="date" name="since" value="' + esc(fd.since || "") + '"></label></div>'
     + '<div class="row"><label>Drop times <input type="text" name="times" placeholder="06:30, 17:00" value="' + esc((fd.times || []).join(", ")) + '"></label></div>'
     + '<div class="row"><label>Burst <input class="num" type="number" name="seconds" min="0" max="600" value="' + (fd.seconds == null ? "" : fd.seconds) + '"> seconds</label></div>'
     + '<div class="row"><button class="btn primary" type="submit">Save</button><span class="msg"></span></div></form>';
   const refills = '<p class="note">Log trips to the spot (refills, card pulls) the camera may have missed. They count toward “since people were there” in the forecast.</p>'
-    + '<form id="refillform" class="row"><input type="datetime-local" name="ts" required><input type="text" name="note" maxlength="200" placeholder="note (optional)"><button class="btn primary" type="submit">Add</button><span class="msg"></span></form><div id="refills"></div>';
-  $("setgrid").innerHTML = card("Photo source", '<div id="srccard"><p class="spin">Loading…</p></div>') + card("Cameras", cams) + card("Feeder", feeder) + card("Visits to the spot", refills)
+    + '<form id="refillform" class="row">' + (many ? '<select name="property_id" aria-label="Property">' + propOpts(S.focus_property || 1) + "</select>" : "")
+    + '<input type="datetime-local" name="ts" required><input type="text" name="note" maxlength="200" placeholder="note (optional)"><button class="btn primary" type="submit">Add</button><span class="msg"></span></form><div id="refills"></div>';
+  $("setgrid").innerHTML = card("Photo source", '<div id="srccard"><p class="spin">Loading…</p></div>') + card("Properties", '<div id="props"><p class="spin">Loading…</p></div>') + card("Cameras", cams) + card("Feeder", feeder) + card("Visits to the spot", refills)
     + card("Pair CheapHunter (admin)", '<div id="pair"><p class="spin">Loading…</p></div>') + card("Share read-only access", '<div id="share"><p class="spin">Loading…</p></div>') + card("Server", '<div id="server"><p class="spin">Loading…</p></div>')
     + card("Server settings", '<div id="config"><p class="spin">Loading…</p></div>');
   document.querySelectorAll("form.camform").forEach(f => f.onsubmit = async e => { e.preventDefault(); const c = S.cameras.find(x => x.camera === f.dataset.cam), msg = f.querySelector(".msg");
-    const body = {name: f.name.value.trim(), note: f.note.value.trim(), clock: f.clock.value, offset_hours: parseFloat(f.offset_hours.value) || 0};
+    const body = {name: f.elements.name.value.trim(), note: f.elements.note.value.trim(), clock: f.elements.clock.value, offset_hours: parseFloat(f.elements.offset_hours.value) || 0};
+    const lat = num(f.elements.lat.value), lon = num(f.elements.lon.value);
+    if ((lat === null) !== (lon === null)) { msg.className = "msg err"; msg.textContent = "Give both latitude and longitude, or neither"; return; }
+    if (lat !== c.lat || lon !== c.lon) { body.lat = lat; body.lon = lon; }
+    if (f.elements.property_id && +f.elements.property_id.value !== c.property_id) body.property_id = +f.elements.property_id.value;
     if ((body.clock !== c.clock || body.offset_hours !== (c.offset_hours || 0)) && !confirm("Changing the clock reprocesses every photo from " + c.camera + ". Until that finishes its visits disappear from the log. Continue?")) return;
     try { await api("api/v1/cameras/" + encodeURIComponent(c.camera), {method: "PATCH", body}); msg.className = "msg okmsg"; msg.textContent = "Saved"; await reload(); } catch (err) { msg.className = "msg err"; msg.textContent = err.message; } });
-  $("feederform").onsubmit = async e => { e.preventDefault(); const f = e.target, msg = f.querySelector(".msg");
-    const times = f.times.value.split(/[ ,;]+/).filter(Boolean);
+  const ff = $("feederform"), feederPid = () => ff.elements.property ? +ff.elements.property.value : 1;
+  if (ff.elements.property) ff.elements.property.onchange = async () => { const msg = ff.querySelector(".msg");
+    try { const x = await api("api/v1/feeder?property=" + feederPid());
+      ff.elements.enabled.checked = x.enabled; ff.elements.since.value = x.since || ""; ff.elements.times.value = x.times.join(", "); ff.elements.seconds.value = x.seconds == null ? "" : x.seconds; msg.textContent = ""; }
+    catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
+  ff.onsubmit = async e => { e.preventDefault(); const f = e.target, msg = f.querySelector(".msg");
+    const times = f.elements.times.value.split(/[ ,;]+/).filter(Boolean);
     if (times.some(x => !/^([01]?\d|2[0-3]):[0-5]\d$/.test(x))) { msg.className = "msg err"; msg.textContent = "Times look like 06:30, 17:00"; return; }
-    try { await api("api/v1/feeder", {method: "PUT", body: {enabled: f.enabled.checked, since: f.since.value || null, times: times.map(x => x.padStart(5, "0")), seconds: f.seconds.value === "" ? null : +f.seconds.value}});
-      msg.className = "msg okmsg"; msg.textContent = "Saved"; await reload(); } catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
+    try { await api("api/v1/feeder" + (f.elements.property ? "?property=" + feederPid() : ""), {method: "PUT", body: {enabled: f.elements.enabled.checked, since: f.elements.since.value || null, times: times.map(x => x.padStart(5, "0")), seconds: f.elements.seconds.value === "" ? null : +f.elements.seconds.value}});
+      msg.className = "msg okmsg"; msg.textContent = "Saved"; const keep = feederPid(); await reload(); if ($("feederform").elements.property && keep !== ($("feederform").elements.property.value | 0)) { $("feederform").elements.property.value = keep; $("feederform").elements.property.onchange(); } } catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
   $("refillform").onsubmit = async e => { e.preventDefault(); const f = e.target, msg = f.querySelector(".msg");
-    try { await api("api/v1/refills", {method: "POST", body: {ts: f.ts.value.length === 16 ? f.ts.value + ":00" : f.ts.value, note: f.note.value.trim()}}); f.reset(); msg.textContent = ""; loadRefills(); } catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
-  loadRefills(); loadPair(); loadShare(); loadServer(); loadSources(); loadAdminSettings();
+    const body = {ts: f.elements.ts.value.length === 16 ? f.elements.ts.value + ":00" : f.elements.ts.value, note: f.elements.note.value.trim()};
+    if (f.elements.property_id) body.property_id = +f.elements.property_id.value;
+    try { await api("api/v1/refills", {method: "POST", body}); f.elements.ts.value = ""; f.elements.note.value = ""; msg.textContent = ""; loadRefills(); } catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
+  loadProps(); loadRefills(); loadPair(); loadShare(); loadServer(); loadSources(); loadAdminSettings();
+}
+// properties: places with their own cameras, location (weather, sun times), feeder and refills
+async function loadProps() {
+  const ps = await api("api/v1/properties"), box = $("props");
+  const loc = p => '<input class="num" type="number" name="lat" step="any" min="-90" max="90" placeholder="lat" aria-label="Latitude" value="' + (p && p.lat != null ? p.lat : "") + '"> '
+    + '<input class="num" type="number" name="lon" step="any" min="-180" max="180" placeholder="lon" aria-label="Longitude" value="' + (p && p.lon != null ? p.lon : "") + '">';
+  box.innerHTML = '<p class="note">Group cameras by where they are. Each property has its own location (for weather and sun times), feeder and refill log; visits never span properties. Leave the location empty to use the default location (Server settings). New cameras start on the first property.</p>'
+    + ps.map(p => '<form class="propform" data-id="' + p.property_id + '"><table class="form"><tr><td>Name</td><td><input type="text" name="name" maxlength="80" required value="' + esc(p.name) + '"></td></tr>'
+      + '<tr><td>Note</td><td><input type="text" name="note" maxlength="500" value="' + esc(p.note || "") + '"></td></tr>'
+      + "<tr><td>Location</td><td>" + loc(p) + (p.lat == null ? ' <small class="note">default location</small>' : "") + "</td></tr>"
+      + '<tr><td>Cameras</td><td class="note">' + (p.cameras.length ? p.cameras.map(c => esc(c.name)).join(", ") : "none: move cameras here in the Cameras card") + "</td></tr></table>"
+      + '<div class="row"><button class="btn primary" type="submit">Save</button>' + (p.default ? '<span class="note">The first property can’t be deleted.</span>' : '<button class="btn danger" type="button" data-delprop>Delete</button>') + '<span class="msg"></span></div></form>').join("<hr>")
+    + '<hr><form id="newprop"><h4>New property</h4><div class="row"><input type="text" name="name" maxlength="80" required placeholder="Name, e.g. River farm" aria-label="Name">' + loc(null) + '<button class="btn primary" type="submit">Add</button><span class="msg"></span></div></form>';
+  const latlon = (f, msg) => { const lat = num(f.elements.lat.value), lon = num(f.elements.lon.value);
+    if ((lat === null) !== (lon === null)) { msg.className = "msg err"; msg.textContent = "Give both latitude and longitude, or neither"; return null; } return {lat, lon}; };
+  box.querySelectorAll("form.propform").forEach(f => {
+    f.onsubmit = async e => { e.preventDefault(); const msg = f.querySelector(".msg"), ll = latlon(f, msg); if (!ll) return;
+      try { await api("api/v1/properties/" + f.dataset.id, {method: "PATCH", body: {name: f.elements.name.value.trim(), note: f.elements.note.value.trim(), ...ll}}); await reload(); }
+      catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
+    const del = f.querySelector("[data-delprop]");
+    if (del) del.onclick = async () => { const msg = f.querySelector(".msg"); if (!confirm("Delete “" + f.elements.name.value + "” with its feeder settings and refill log?")) return;
+      try { await api("api/v1/properties/" + f.dataset.id, {method: "DELETE"}); await reload(); } catch (err) { msg.className = "msg err"; msg.textContent = err.message; } }; });
+  $("newprop").onsubmit = async e => { e.preventDefault(); const f = e.target, msg = f.querySelector(".msg"), ll = latlon(f, msg); if (!ll) return;
+    try { await api("api/v1/properties", {method: "POST", body: {name: f.elements.name.value.trim(), ...ll}}); await reload(); }
+    catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
 }
 async function loadRefills() {
-  const r = await api("api/v1/refills");
-  $("refills").innerHTML = r.length ? '<table class="form">' + r.slice(0, 50).map(x => "<tr><td>" + esc(longTime(x.ts)) + "</td><td>" + esc(x.note) + '</td><td><button class="btn danger" type="button" data-del="' + x.refill_id + '">Delete</button></td></tr>').join("") + "</table>" : '<p class="note">None logged.</p>';
+  const r = await api("api/v1/refills"), many = manyProps();
+  $("refills").innerHTML = r.length ? '<table class="form">' + r.slice(0, 50).map(x => "<tr><td>" + esc(longTime(x.ts)) + "</td>" + (many ? "<td>" + esc(propName(x.property_id)) + "</td>" : "") + "<td>" + esc(x.note) + '</td><td><button class="btn danger" type="button" data-del="' + x.refill_id + '">Delete</button></td></tr>').join("") + "</table>" : '<p class="note">None logged.</p>';
   $("refills").querySelectorAll("[data-del]").forEach(b => b.onclick = async () => { await api("api/v1/refills/" + b.dataset.del, {method: "DELETE"}); loadRefills(); });
 }
 async function loadPair() {
   const p = await api("web/api/pairing");
-  $("pair").innerHTML = (p.svg ? '<div class="qr">' + p.svg + '</div><p class="note">In CheapHunter: Forecast → Pair server, then scan this.</p>' : '<p class="banner">Set <code>PUBLIC_URL</code> in .env (the address CheapHunter will use), restart, and the QR code appears here.</p>')
+  $("pair").innerHTML = (p.svg ? '<div class="qr">' + p.svg + '</div><p class="note">In CheapHunter: Forecast → Pair server, then scan this.</p>' : '<p class="banner">No QR code: ' + esc(p.error || "PUBLIC_URL is not set") + '. Set the address CheapHunter will use under Server settings → Public address, and the QR code appears here.</p>')
     + '<dl class="kv"><dt>URL</dt><dd>' + esc(p.url || "not set") + '</dd><dt>Token</dt><dd><code class="tok" id="tok">••••••••••••</code> <button class="btn" type="button" id="showtok">Show</button></dd></dl>'
     + '<div class="row"><button class="btn danger" type="button" id="rotate">New token</button><span class="note">Signs out every app and browser using the admin token; pair again afterwards. Share keys keep working.</span></div>';
   $("showtok").onclick = () => { const t = $("tok"); const shown = t.textContent === p.token; t.textContent = shown ? "••••••••••••" : p.token; $("showtok").textContent = shown ? "Show" : "Hide"; };
@@ -388,41 +522,56 @@ async function loadPair() {
 }
 // share keys: read-only keys for other people. The server enforces what they can reach; this only edits them.
 function shareFields(k, scopes) {
-  const all = !k || k.cameras == null, has = c => !all && k.cameras.includes(c);
+  const all = !k || (k.cameras == null && k.properties == null), many = manyProps();
+  const hasP = p => !all && (k.properties || []).includes(p), hasC = c => !all && (k.cameras || []).includes(c.camera);
   return '<div class="row">' + Object.entries(scopes).map(([s, d]) => '<label class="ck" title="' + esc(d) + '"><input type="checkbox" name="scope" value="' + esc(s) + '"'
       + (k ? (k.scopes.includes(s) ? " checked" : "") : (s === "forecast" ? " checked" : "")) + "> " + esc(d.split(":")[0]) + "</label>").join(" ") + "</div>"
-    + (S.cameras.length > 1 ? '<div class="row"><label class="ck"><input type="checkbox" name="allcams"' + (all ? " checked" : "") + "> All cameras</label> "
-      + S.cameras.map(c => '<label class="ck"><input type="checkbox" name="cam" value="' + esc(c.camera) + '"' + (has(c.camera) ? " checked" : "") + (all ? " disabled" : "") + "> " + esc(c.name) + "</label>").join(" ") + "</div>" : "");
+    + (S.cameras.length > 1 || many ? '<div class="row"><label class="ck"><input type="checkbox" name="allcams"' + (all ? " checked" : "") + "> All cameras</label></div>"
+      + (many ? '<div class="row"><span class="note">Properties:</span> ' + S.properties.map(p => '<label class="ck" title="Every camera there, including ones added later"><input type="checkbox" name="prop" value="' + p.property_id + '"' + (hasP(p.property_id) ? " checked" : "") + (all ? " disabled" : "") + "> " + esc(p.name) + "</label>").join(" ") + "</div>" : "")
+      + '<div class="row">' + (many ? '<span class="note">Cameras:</span> ' : "") + S.cameras.map(c => '<label class="ck"><input type="checkbox" name="cam" value="' + esc(c.camera) + '" data-cp="' + c.property_id + '"' + (hasC(c) || hasP(c.property_id) ? " checked" : "") + (all || hasP(c.property_id) ? " disabled" : "") + "> " + esc(c.name) + "</label>").join(" ") + "</div>" : "");
 }
 function shareBody(f) {
   const body = {scopes: [...f.querySelectorAll("[name=scope]:checked")].map(x => x.value)};
-  if (f.allcams) body.cameras = f.allcams.checked ? null : [...f.querySelectorAll("[name=cam]:checked")].map(x => x.value);
+  if (f.elements.allcams) {
+    const props = [...f.querySelectorAll("[name=prop]:checked")].map(x => +x.value);
+    body.properties = f.elements.allcams.checked ? null : props;
+    // cameras on a ticked property are covered by it (and are disabled): send only the others
+    body.cameras = f.elements.allcams.checked ? null : [...f.querySelectorAll("[name=cam]:checked")].filter(x => !props.includes(+x.dataset.cp)).map(x => x.value);
+  }
   return body;
 }
-function bindAllCams(f) { if (f.allcams) f.allcams.onchange = () => f.querySelectorAll("[name=cam]").forEach(x => x.disabled = f.allcams.checked); }
+function bindAllCams(f) {
+  if (!f.elements.allcams) return;
+  const sync = () => { const props = [...f.querySelectorAll("[name=prop]:checked")].map(x => +x.value);
+    f.querySelectorAll("[name=prop]").forEach(x => x.disabled = f.elements.allcams.checked);
+    f.querySelectorAll("[name=cam]").forEach(x => { const covered = props.includes(+x.dataset.cp);
+      if (covered) x.checked = true; else if (x.disabled && !f.elements.allcams.checked) x.checked = false;
+      x.disabled = f.elements.allcams.checked || covered; }); };
+  f.elements.allcams.onchange = sync; f.querySelectorAll("[name=prop]").forEach(x => x.onchange = sync);
+}
 async function loadShare() {
   const d = await api("api/v1/share-keys"), box = $("share");
   const keys = d.keys.map(k => '<form class="sharekey" data-id="' + k.key_id + '"><div class="row"><input type="text" name="label" maxlength="80" value="' + esc(k.label) + '" aria-label="Label">'
       + '<span class="note">…' + esc(k.hint) + " · made " + esc(longTime(k.created_at)) + " · " + (k.last_used_at ? "last used " + esc(longTime(k.last_used_at)) : "never used") + "</span></div>"
       + shareFields(k, d.scopes) + '<div class="row"><button class="btn primary" type="submit">Save</button><button class="btn danger" type="button" data-revoke>Revoke</button><span class="msg"></span></div></form>').join("<hr>");
   box.innerHTML = '<p class="note">Give someone a key that can only <b>read</b> what you tick: never settings, pairing, photos or this web app. Change what a key can see at any time; revoke it to cut it off.'
-      + (S.cameras.length > 1 ? " Camera limits apply to visits and sightings; the forecast isn’t split by camera yet." : "") + "</p>"
+      + (S.cameras.length > 1 || manyProps() ? " Limits apply to the forecast, visits and sightings." + (manyProps() ? " A property limit also covers cameras added to that property later." : "") : "") + "</p>"
     + (keys || '<p class="note">No share keys yet.</p>') + "<hr>"
     + '<form id="newshare"><h4>New share key</h4><div class="row"><input type="text" name="label" maxlength="80" required placeholder="Who it’s for, e.g. Neighbor" aria-label="Label"></div>'
     + shareFields(null, d.scopes) + '<div class="row"><button class="btn primary" type="submit">Make key</button><span class="msg"></span></div></form><div id="newkey"></div>';
   box.querySelectorAll("form.sharekey").forEach(f => { bindAllCams(f);
     f.onsubmit = async e => { e.preventDefault(); const msg = f.querySelector(".msg");
-      try { await api("api/v1/share-keys/" + f.dataset.id, {method: "PATCH", body: {label: f.label.value.trim(), ...shareBody(f)}}); msg.className = "msg okmsg"; msg.textContent = "Saved"; }
+      try { await api("api/v1/share-keys/" + f.dataset.id, {method: "PATCH", body: {label: f.elements.label.value.trim(), ...shareBody(f)}}); msg.className = "msg okmsg"; msg.textContent = "Saved"; }
       catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
-    f.querySelector("[data-revoke]").onclick = async () => { if (!confirm("Revoke “" + f.label.value + "”? Anything using this key stops working right away.")) return;
+    f.querySelector("[data-revoke]").onclick = async () => { if (!confirm("Revoke “" + f.elements.label.value + "”? Anything using this key stops working right away.")) return;
       try { await api("api/v1/share-keys/" + f.dataset.id, {method: "DELETE"}); loadShare(); } catch (err) { alert(err.message); } }; });
   const nf = $("newshare"); bindAllCams(nf);
   nf.onsubmit = async e => { e.preventDefault(); const msg = nf.querySelector(".msg");
-    try { const k = await api("api/v1/share-keys", {method: "POST", body: {label: nf.label.value.trim(), ...shareBody(nf)}});
+    try { const k = await api("api/v1/share-keys", {method: "POST", body: {label: nf.elements.label.value.trim(), ...shareBody(nf)}});
       await loadShare();
       $("newkey").innerHTML = '<div class="banner"><b>Copy this key now: it won’t be shown again.</b>'
-        + (k.qr_svg ? '<div class="qr">' + k.qr_svg + '</div><p class="note">In CheapHunter: Forecast → Pair server, then scan this.</p>' : "")
-        + '<dl class="kv"><dt>For</dt><dd>' + esc(k.label) + "</dd><dt>URL</dt><dd>" + esc(k.pairing.url || "PUBLIC_URL not set") + '</dd><dt>Key</dt><dd><code class="tok">' + esc(k.token) + "</code></dd></dl></div>"; }
+        + (k.qr_svg ? '<div class="qr">' + k.qr_svg + '</div><p class="note">In CheapHunter: Forecast → Pair server, then scan this.</p>' : '<p class="note">No QR code: ' + esc(k.pairing_error || "") + ". The key still works typed into the app by hand.</p>")
+        + '<dl class="kv"><dt>For</dt><dd>' + esc(k.label) + "</dd><dt>URL</dt><dd>" + esc((k.pairing && k.pairing.url) || "no https PUBLIC_URL yet") + '</dd><dt>Key</dt><dd><code class="tok">' + esc(k.token) + "</code></dd></dl></div>"; }
     catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
 }
 async function loadServer() {
@@ -443,7 +592,7 @@ async function loadServer() {
 const SET_FIELDS = [
   ["lat", "Default latitude", "number", "For weather and sun times; rounded to ~10 km before any weather request. Used by properties without their own location."],
   ["lon", "Default longitude", "number", ""],
-  ["public_url", "Public address", "text", "The address CheapHunter uses to reach this server; goes into the pairing QR code."],
+  ["public_url", "Public address", "text", "The address CheapHunter uses to reach this server; goes into the pairing QR code. https://, or http:// to a private/local IP on your home network."],
   ["poll_minutes", "Check for new photos every (min)", "number", ""],
   ["visit_gap_minutes", "Visit gap (min)", "number", "Photos closer than this form one visit. Changing it regroups every visit."],
   ["min_animal_conf", "Minimum animal confidence", "number", "Detections below this are ignored (applies to new photos)."],
@@ -578,16 +727,21 @@ function renderBanners() {
 function renderReport() {
   if (!groupsAll().includes(animal)) animal = groupsAll().includes("buck") ? "buck" : (groupsAll()[0] || "any");
   PEOPLE = S.people.map(pt).sort((a, b) => a - b);
-  const main = S.cameras.find(c => c.camera === "main") || S.cameras[0];
-  $("title").textContent = main ? main.name : "Trail-cam forecast"; document.title = $("title").textContent + " · forecast";
-  $("subtitle").textContent = (S.cameras.map(c => c.name).join(" + ") || "No cameras yet") + (S.first ? " · photos " + fmtDay(pt(S.first + "T00:00")) + " – " + fmtDay(pt(S.last + "T00:00")) + ", " + S.last.slice(0, 4) : "")
+  const main = S.cameras.find(c => c.camera === "main") || S.cameras[0], sl = propsWithCams().length > 1 ? selLabel() : null;
+  const shown = S.selection && !S.selection.all ? S.cameras.filter(c => S.selection.cameras.includes(c.camera)) : S.cameras;
+  $("title").textContent = sl || (main ? main.name : "Trail-cam forecast"); document.title = $("title").textContent + " · forecast";
+  $("subtitle").textContent = (shown.map(c => c.name).join(" + ") || "No cameras yet") + (S.first ? " · photos " + fmtDay(pt(S.first + "T00:00")) + " – " + fmtDay(pt(S.last + "T00:00")) + ", " + S.last.slice(0, 4) : "")
     + (F && F.built_at ? " · forecast built " + longTime(F.built_at) : "");
-  renderToday(); renderWeek(); renderLog(); renderPatterns(); renderGalleries(); renderCameras(); renderMethod(); renderBanners();
+  renderSelPicker(); renderToday(); renderWeek(); renderLog(); renderPatterns(); renderGalleries(); renderCameras(); renderMethod(); renderBanners();
   $("foot").innerHTML = "CheapHunter Forecast " + esc(S.version) + " · runs on your own server · weather data by Open-Meteo (CC BY 4.0)";
 }
 function prepForecast(f) { f._hours = {}; (f.hours || []).forEach(h => f._hours[h.ts.slice(0, 13)] = h); return f; }
 async function reload() {
-  const [s, f, st] = await Promise.all([api("web/api/season"), api("api/v1/forecast?days=8"), api("api/v1/status")]);
+  const q = selQuery();
+  let s, f, st;
+  try { [s, f, st] = await Promise.all([api("web/api/season" + (q ? "?" + q : "")), api("api/v1/forecast?days=8" + (q ? "&" + q : "")), api("api/v1/status")]); }
+  catch (err) { // a remembered selection whose camera or property is gone: back to everything
+    if (SEL && /^no (camera|property)/.test(err.message)) { setSel(null); return reload(); } throw err; }
   S = s; F = prepForecast(f); ST = st;
   if (!CFG) CFG = await api("web/api/config");
   renderReport(); if (view() === "settings") renderSettings();
