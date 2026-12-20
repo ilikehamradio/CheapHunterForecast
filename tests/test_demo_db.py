@@ -13,7 +13,7 @@ def test_fake_demo_db(tmp_path):
     assert r.returncode == 0, r.stderr
     con = sqlite3.connect(tmp_path / "forecast.db")
     assert [x[0] for x in con.execute("SELECT name FROM properties ORDER BY property_id")] == [
-        "Home farm", "River farm", "North lease"]
+        "West Fork", "Clear Creek", "North ridge"]
     # visits never span properties, and every property got a forecast of its own
     for pid, cams in con.execute("SELECT property_id, group_concat(DISTINCT cameras) FROM visits GROUP BY 1"):
         own = {c for (c,) in con.execute("SELECT camera FROM cameras WHERE property_id = ?", (pid,))}

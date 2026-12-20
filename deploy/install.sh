@@ -347,8 +347,8 @@ else
     [[ -z $zone || $zone == UTC || $zone == Etc/UTC ]] && zone=America/Denver
     ask TZ "Time zone of your cameras" "$zone"
     (( INTERACTIVE )) && note "Rough camera location for weather and sunrise times (rounded to ~10 km; blank to skip)."
-    ask LAT "Latitude, e.g. 40.0" ""
-    ask LON "Longitude, e.g. -90.0" ""
+    ask LAT "Latitude, e.g. 33.30" ""
+    ask LON "Longitude, e.g. -108.45" ""
     ask PHOTO_SOURCE "Photo source: local:/photos, or rclone:<remote>:<folder> (see docs/sources.md)" "local:/photos"
     if [[ $PHOTO_SOURCE == local:* ]]; then
         ask PHOTO_DIR "Folder on this machine that holds the photos (one subfolder per camera)" "$INSTALL_DIR/photos"

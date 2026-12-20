@@ -4,7 +4,7 @@ How to use the web app day to day. It's the page at your server's address (see t
 [setup guide](setup-guide.md#4-sign-in-to-the-web-app) to sign in). The CheapHunter phone app shows the same
 forecast on its Forecast screen.
 
-All screenshots here come from made-up demo data: three properties ("Home farm", "River farm", "North lease") and
+All screenshots here come from made-up demo data: three properties ("West Fork", "Clear Creek", "North ridge") and
 five cameras.
 
 - [The report](#the-report): [the header and camera picker](#choosing-properties-and-cameras), [today](#today),
@@ -17,7 +17,7 @@ five cameras.
 
 ## The report
 
-![The top of the web app: the title All properties, the camera picker, section tabs, the animal buttons, the today bar with sunrise, shooting light, moon, feeder and newest photo, then This week with the three best sits for buck and the week grid for River farm](images/web-report-hero.webp)
+![The top of the web app: the title All properties, the camera picker, section tabs, the animal buttons, the today bar with sunrise, shooting light, moon, feeder and newest photo, then This week with the three best sits for buck and the week grid for Clear Creek](images/web-report-hero.webp)
 
 The tabs along the top jump to each part of the page: **This week**, **Season log**, **Patterns**, **Bucks**,
 **Photos**, **How it works** and **Settings**. The small cold-to-hot color bar is the same on every chart: blue is
@@ -34,7 +34,7 @@ With two or more cameras, a **Showing** list appears in the top right. Pick:
 - One camera.
 - **Custom…**: tick any mix of properties and cameras, then **Show**.
 
-![The Custom camera picker: Home farm with Feeder and Trail, River farm with Creek crossing and Food plot, North lease with Ridge, each with a checkbox, and Show and Cancel buttons](images/web-camera-picker.webp)
+![The Custom camera picker: West Fork with Feeder and Trail, Clear Creek with Creek crossing and Meadow, North ridge with Ridge, each with a checkbox, and Show and Cancel buttons](images/web-camera-picker.webp)
 
 Everything on the page follows your choice: the forecast, the season log, the patterns and the photos. The browser
 remembers it. One model per animal is fitted on all the selected cameras' history together, then each property gets
@@ -54,7 +54,7 @@ and how fresh the newest photo is (if it's more than 3 days old, it's time to pu
 
 ### This week
 
-![This week: a note that the odds are a guide and not legal advice, with a reminder to check your state's regulations; the three best sits for buck at River farm, each with date, time, rating, chance and weather; and the week grid with tabs for each property](images/web-best-sits-and-week.webp)
+![This week: a note that the odds are a guide and not legal advice, with a reminder to check your state's regulations; the three best sits for buck at Clear Creek, each with date, time, rating, chance and weather; and the week grid with tabs for each property](images/web-best-sits-and-week.webp)
 
 **Best sits** are the best 2-hour windows in the next 7 days for the chosen animal, inside shooting light. Each
 shows:
@@ -126,7 +126,7 @@ connect each kind is in the [setup guide](setup-guide.md#2-connect-your-photos).
 
 ### Properties
 
-![The Properties card: Home farm, River farm and North lease, each with a name, note, optional location and its cameras, plus a form for a new property](images/settings-properties.webp)
+![The Properties card: West Fork, Clear Creek and North ridge, each with a name, note, optional location and its cameras, plus a form for a new property](images/settings-properties.webp)
 
 A **property** groups cameras by where they are. Each property has its own name, a note, an optional location (for
 weather and sun times; empty means the default location from Server settings), its own feeder and its own trip
@@ -183,7 +183,7 @@ The QR code the CheapHunter app scans, with the server address and the admin tok
 settings, pairing, photos or this web app, and it can't change anything. That limit is built into the server, not a
 per-key setting.
 
-![The share keys card: two existing keys (Hunting buddy with Forecast on all cameras, and Neighbor with Forecast and Activity on River farm, showing the state-law notice), and the New share key form](images/settings-share-keys.webp)
+![The share keys card: two existing keys (Hunting buddy with Forecast on all cameras, and Neighbor with Forecast and Activity on Clear Creek, showing the state-law notice), and the New share key form](images/settings-share-keys.webp)
 
 For each key you choose:
 

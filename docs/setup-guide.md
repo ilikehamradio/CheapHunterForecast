@@ -57,7 +57,7 @@ buying a domain.
    |---|---|
    | Install Docker now? | Only asked if Docker isn't installed. Yes installs it with Docker's official script (get.docker.com). |
    | Time zone of your cameras | e.g. `America/Denver`. Use the zone your cameras' clocks are set to. |
-   | Latitude, Longitude | Your hunting area, roughly, e.g. `40.0` and `-90.0`. Two decimals is plenty: it's rounded to about 10 km before any weather request. Leave blank to skip (no weather or sun times until you set it). |
+   | Latitude, Longitude | Your hunting area, roughly, e.g. `33.30` and `-108.45`. Two decimals is plenty: it's rounded to about 10 km before any weather request. Leave blank to skip (no weather or sun times until you set it). |
    | Photo source | Press Enter for `local:/photos` now. You can connect cloud storage later in the web app ([step 2](#2-connect-your-photos)). |
    | Folder that holds the photos | Press Enter for the suggestion, or give a folder on this machine. |
    | HTTPS address | Press Enter for **`sslip`**: a free name like `203-0-113-5.sslip.io` made from the VM's public IP. Or type your own domain, e.g. `forecast.example.com` (point its DNS A record at the VM first). |
@@ -118,8 +118,8 @@ route itself.)
 
    ```sh
    TZ=America/Denver
-   LAT=40.0
-   LON=-90.0
+   LAT=33.30
+   LON=-108.45
    PUBLIC_URL=https://forecast.example.com     # the address your proxy serves
    TRUSTED_PROXIES=172.16.0.0/12               # your proxy's IP or Docker network
    BIND_ADDR=127.0.0.1                         # if the proxy runs on this same machine
@@ -432,7 +432,7 @@ Every change to the system (installing packages, starting Docker, creating the i
 containers) is listed and needs a yes first. It never opens firewall ports, changes groups or deletes anything.
 
 **Answers up front.** Each answer can be set as a variable, e.g.
-`curl -fsSL .../install.sh | sudo DOMAIN=forecast.example.com LAT=40.0 LON=-90.0 TZ=America/Denver bash`:
+`curl -fsSL .../install.sh | sudo DOMAIN=forecast.example.com LAT=33.30 LON=-108.45 TZ=America/Denver bash`:
 
 | Variable | Meaning |
 |---|---|
@@ -453,7 +453,7 @@ naming the variable, before anything is changed. A fully unattended new install,
 
 ```sh
 curl -fsSL .../install.sh | sudo CHF_NONINTERACTIVE=1 CHF_YES=1 DOMAIN=none \
-    PUBLIC_URL=https://forecast.example.com BIND_ADDR=127.0.0.1 TZ=America/Denver LAT=40.0 LON=-90.0 bash
+    PUBLIC_URL=https://forecast.example.com BIND_ADDR=127.0.0.1 TZ=America/Denver LAT=33.30 LON=-108.45 bash
 ```
 
 and an unattended update: `curl -fsSL .../install.sh | sudo CHF_NONINTERACTIVE=1 CHF_UPDATE=1 bash`.
