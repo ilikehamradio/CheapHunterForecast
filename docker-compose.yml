@@ -3,7 +3,8 @@
 #
 #   Behind your own reverse proxy (NPM, Traefik, nginx...):  docker compose up -d
 #   Built-in HTTPS via Caddy (set DOMAIN in .env):           docker compose --profile https up -d
-#   Update:                                                  docker compose pull && docker compose up -d
+#   Update:                                                  run deploy/install.sh again (it fetches the newer
+#                                                            release's docker-compose.yml), or see docs/setup-guide.md
 #
 # Needs Docker Compose 2.23.1 or newer (`docker compose version`) for the inline `configs: content:` below.
 # Settings live in .env. See docs/setup-guide.md and docs/reverse-proxy.md. To change this file, put your changes
@@ -12,9 +13,10 @@ name: cheaphunter-forecast
 
 services:
   forecast:
-    # Published for linux/amd64 and linux/arm64. Tags: X.Y.Z (one release), X.Y, X (newest X.*.*), latest.
-    # CHF_IMAGE_TAG in .env pins a version, e.g. 0.2.1. Developers: compose.dev.yml builds it from source.
-    image: ghcr.io/ilikehamradio/cheaphunter-forecast:${CHF_IMAGE_TAG:-0}
+    # Published for linux/amd64 and linux/arm64. Each release's copy of this file names that release's exact
+    # version (tools/release.sh sets it), so `docker compose pull` never upgrades by surprise. CHF_IMAGE_TAG in .env
+    # runs another version instead, e.g. 0.2.1. Developers: compose.dev.yml builds it from source.
+    image: ghcr.io/ilikehamradio/cheaphunter-forecast:${CHF_IMAGE_TAG:-0.1.0}
     restart: unless-stopped
     env_file: .env
     environment:

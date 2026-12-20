@@ -3,23 +3,27 @@
 #
 #   1. checks for Docker and Docker Compose 2.23.1+, and offers to install them only if nothing Docker-like is there
 #   2. creates the install folder (default /opt/cheaphunter-forecast)
-#   3. downloads docker-compose.yml and .env.example from a release (no git, no source code)
+#   3. downloads docker-compose.yml and .env.example from its own release (no git, no source code)
 #   4. writes .env from your answers
 #   5. docker compose pull && docker compose up -d   (with --profile https for the built-in HTTPS)
 #   6. docker compose exec forecast chforecast pair  (the QR code for the CheapHunter app)
 #
-#   curl -fsSL https://raw.githubusercontent.com/ilikehamradio/CheapHunterForecast/master/deploy/install.sh | sudo bash
+#   curl -fsSL https://github.com/ilikehamradio/CheapHunterForecast/releases/latest/download/install.sh | sudo bash
 #
 # Read it first if you prefer: download it, look it over, then `sudo bash install.sh`. It asks before every change
 # to the system, and never removes or replaces an existing Docker setup, container or volume.
 #
-# Running it again on an existing install is the update: it keeps .env and the data volumes, downloads the newer
-# docker-compose.yml (the old one is kept as docker-compose.yml.old if it differs), pulls and restarts.
+# Each release attaches its own copy of this script, which installs that release (CHF_VERSION below): the
+# docker-compose.yml and .env.example come from the same release, and that docker-compose.yml names the exact image
+# version. Running the latest installer again on an existing install is the update: it keeps .env and the data
+# volumes, downloads the newer docker-compose.yml (the old one is kept as docker-compose.yml.old if it differs),
+# pulls and restarts.
 #
 # Every answer can be given up front (see docs/setup-guide.md, "Installer reference"):
 #   INSTALL_DIR       install folder (default /opt/cheaphunter-forecast)
-#   CHF_REF           release tag to install, e.g. v0.2.0 (default: the latest release)
-#   CHF_RAW_BASE      where to download the files from (default https://raw.githubusercontent.com/<repo>)
+#   CHF_REF           release tag to install, e.g. v0.2.0 (default: this installer's own, v$CHF_VERSION)
+#   CHF_RAW_BASE      where to download the files from: $CHF_RAW_BASE/$CHF_REF/docker-compose.yml and so on
+#                     (default https://github.com/<repo>/releases/download, the release assets)
 #   TZ LAT LON        time zone and rough location of the cameras
 #   PHOTO_SOURCE      local:/photos (with PHOTO_DIR=/host/folder) or rclone:<remote>:<folder>
 #   DOMAIN            your domain, "sslip" for a free <ip>.sslip.io name, or "none" for your own proxy / no HTTPS
@@ -34,13 +38,13 @@
 #   CHF_SKIP_PULL=1   use an image already on this machine instead of pulling (testing, offline)
 set -euo pipefail
 
+CHF_VERSION="0.1.0"    # the release this installer belongs to (tools/release.sh sets it)
 REPO=ilikehamradio/CheapHunterForecast
 PROJECT=${COMPOSE_PROJECT_NAME:-cheaphunter-forecast}     # `name:` in docker-compose.yml
 MIN_COMPOSE=2.23.1                                         # inline `configs: content:`
 INSTALL_DIR=${INSTALL_DIR:-/opt/cheaphunter-forecast}
-CHF_RAW_BASE=${CHF_RAW_BASE:-https://raw.githubusercontent.com/$REPO}
-CHF_RELEASES_URL=${CHF_RELEASES_URL:-https://github.com/$REPO/releases/latest}
-CHF_REF=${CHF_REF:-}
+CHF_RAW_BASE=${CHF_RAW_BASE:-https://github.com/$REPO/releases/download}
+CHF_REF=${CHF_REF:-v$CHF_VERSION}
 CHF_TTY=${CHF_TTY:-/dev/tty}     # where answers are read from (tests point this at a file)
 
 if [[ -t 2 ]]; then B=$'\033[1m' Y=$'\033[33m' R=$'\033[31m' N=$'\033[0m'; else B='' Y='' R='' N=''; fi
@@ -307,18 +311,18 @@ fi
 (( running - own_running > 0 )) && note "$((running - own_running)) other container(s) running on this machine; that's fine."
 
 # ======================================================================== the release
-if [[ -z $CHF_REF ]]; then
-    loc=$(curl -fsS -o /dev/null -w '%{redirect_url}' "$CHF_RELEASES_URL" 2>/dev/null || true)
-    [[ $loc == */tag/* ]] || die "couldn't find a published release of CheapHunter Forecast ($CHF_RELEASES_URL). Until there is one there's nothing to install; set CHF_REF=<tag> to pick one."
-    CHF_REF=${loc##*/tag/}
-fi
 [[ $CHF_REF =~ ^[A-Za-z0-9._/-]+$ ]] || die "CHF_REF looks wrong: $CHF_REF"
 say "Release $CHF_REF"
 dl=$(mktemp -d)
 trap 'rm -rf "$dl"' EXIT
-for f in docker-compose.yml .env.example; do
-    curl -fsSL "$CHF_RAW_BASE/$CHF_REF/$f" -o "$dl/$f" || die "couldn't download $CHF_RAW_BASE/$CHF_REF/$f"
-done
+src=$CHF_RAW_BASE/$CHF_REF
+curl -fsSL "$src/docker-compose.yml" -o "$dl/docker-compose.yml" \
+    || die "couldn't download $src/docker-compose.yml. Is $CHF_REF a published release?"
+# Release assets can't start with a dot, so the release attaches .env.example as env.example. A git tree (e.g.
+# CHF_RAW_BASE=https://raw.githubusercontent.com/<repo>) has .env.example.
+curl -fsSL "$src/env.example" -o "$dl/.env.example" 2>/dev/null \
+    || curl -fsSL "$src/.env.example" -o "$dl/.env.example" \
+    || die "couldn't download $src/env.example (or .env.example)"
 if ! grep -q '^services:' "$dl/docker-compose.yml" || ! grep -q 'cheaphunter-forecast' "$dl/docker-compose.yml"; then
     die "the downloaded docker-compose.yml doesn't look right ($CHF_RAW_BASE/$CHF_REF)"
 fi
@@ -519,4 +523,4 @@ fi
 "${DC[@]}" exec -T forecast chforecast pair || true
 echo
 echo "Dashboard: ${PUBLIC_URL:-http://<this-machine>:$HTTP_PORT}/"
-echo "Folder:    $INSTALL_DIR    Logs: ${DC[*]} logs -f    Update: run this installer again"
+echo "Folder:    $INSTALL_DIR    Logs: ${DC[*]} logs -f    Update: run the installer one-liner again"

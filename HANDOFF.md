@@ -45,21 +45,31 @@ Deploy files (reworked 2026-12-20, branch `deploy`): a whole install is `docker-
 - `Dockerfile`: python 3.12-slim-bookworm, tesseract, rclone 1.68 release binary, PUID/PGID via
   `deploy/entrypoint.sh` + setpriv, healthcheck, OCI labels (source, GPL-3.0-or-later). 674 MB (GAMEPLAN goal was
   300-400 MB, mostly onnxruntime + numpy).
-- `docker-compose.yml` (user-facing): image only, `ghcr.io/ilikehamradio/cheaphunter-forecast:${CHF_IMAGE_TAG:-0}`,
-  no `build:`; project `name: cheaphunter-forecast`; `caddy` under `profiles: ["https"]` with its Caddyfile inline
+- `docker-compose.yml` (user-facing): image only, `ghcr.io/ilikehamradio/cheaphunter-forecast:${CHF_IMAGE_TAG:-0.1.0}`
+  (the exact release version, set by `tools/release.sh`: no surprise upgrades on `docker compose pull`), no `build:`; project `name: cheaphunter-forecast`; `caddy` under `profiles: ["https"]` with its Caddyfile inline
   (top-level `configs:` + `content:`, so **Compose 2.23.1+**; `{$$DOMAIN}` reaches Caddy as `{$DOMAIN}`); a guard in
   Caddy's command refuses an empty DOMAIN (a `:?` interpolation check would break the non-https route, which the old
   file did). Named volumes `cheaphunter-forecast-data`, `cheaphunter-caddy-data`, `cheaphunter-caddy-config`.
   `deploy/Caddyfile` is gone.
 - `compose.dev.yml`: adds `build: .` for developers (`docker compose -f docker-compose.yml -f compose.dev.yml up --build`).
-- `.github/workflows/ci.yml`: pytest on push/PR. `.github/workflows/image.yml`: on `v*` tags or manual dispatch on a
-  tag, runs ci, then buildx multi-arch (amd64, arm64) to ghcr.io with tags X.Y.Z, X.Y, X, latest. The publish job is
-  guarded by `github.event.repository.private == false`: **nothing is published while the repo is private.**
-- `deploy/install.sh`: no git. Detects Docker/Compose (version, v1, Podman, snap, Desktop, rootless, daemon down,
+- Releases (branch `release`): the version lives in pyproject.toml, `__init__.__version__`, the compose image tag and
+  install.sh's `CHF_VERSION`. `tools/release.sh X.Y.Z` sets all four, runs pytest, commits "Release vX.Y.Z" and an
+  annotated tag, never pushes (refuses dirty tree, non-semver, existing tag). `tools/check_version.sh [TAG]` checks
+  they agree (and match the tag); tested in `tests/test_release_tools.py`.
+- `.github/workflows/ci.yml`: version check + pytest on push/PR. `.github/workflows/image.yml`: on `v*` tags or
+  manual dispatch on a tag: `version` (tag vs files) and ci, then `publish` (buildx multi-arch amd64/arm64 to
+  ghcr.io, tags X.Y.Z, X.Y, X, latest), then `release` (gh release create, generated notes, assets install.sh,
+  docker-compose.yml and env.example, because asset names can't start with a dot; pre-releases not "latest").
+  publish and release are guarded by `github.event.repository.private == false`: **nothing is published while the
+  repo is private**, and release needs publish, so a release never points at a missing image.
+- `deploy/install.sh`: no git. One-liner: `curl -fsSL https://github.com/ilikehamradio/CheapHunterForecast/releases/latest/download/install.sh | sudo bash`.
+  Detects Docker/Compose (version, v1, Podman, snap, Desktop, rootless, daemon down,
   socket permission), busy ports (offers the own-proxy route when 80/443 are taken), existing install/volumes/
-  containers; asks before every system change; downloads only docker-compose.yml + .env.example for `CHF_REF`
-  (default: latest release via the github.com/.../releases/latest redirect); `docker compose pull` (no local build:
-  exits with a message if no image) + `up -d`; `chforecast pair`. Re-running = update (keeps .env and volumes).
+  containers; asks before every system change; downloads only docker-compose.yml + .env.example (asset
+  `env.example`, falls back to `.env.example` for git-tree bases) from its own release, `v$CHF_VERSION` (overridable
+  with `CHF_REF`); `docker compose pull` (no local build: exits with a message if no image) + `up -d`;
+  `chforecast pair`. Re-running the latest installer = update to the latest release (keeps .env and volumes;
+  `CHF_IMAGE_TAG` in .env still pins).
   Non-interactive mode via env vars, fail-safe. Test hooks: `CHF_RAW_BASE`, `CHF_REF`, `INSTALL_DIR`, `CHF_TTY`,
   `CHF_SKIP_PULL`, `CHF_OS_RELEASE`, `COMPOSE_PROJECT_NAME`. Reference in docs/setup-guide.md.
 
@@ -70,7 +80,9 @@ Caddy with `DOMAIN=localhost` (internal CA, no ACME, loopback ports); the instal
 server (fresh non-interactive, fresh interactive with https, update, and ~25 detection/fail-safe branches with PATH
 shims). **Not tested:** a real `docker compose pull` (no image published), the get.docker.com and apt/dnf install
 branches (only up to their prompts), a real VM, a real Let's Encrypt certificate, buildx multi-arch, the workflows
-on GitHub (actionlint only).
+on GitHub (actionlint only), the release job and real release-asset downloads (the release flow was tested with
+tools/release.sh in a throwaway clone and the installer against a local server laid out like release assets:
+fresh v0.1.0, pinned and unpinned update via a v0.2.0 installer, git-tree fallback, missing release).
 
 Dev data: `tools/demo_db.py <dir> --fake` builds a made-up database with three properties and five cameras
 (tiny solid-color JPEGs under `<dir>/photos`, made-up weather, no network, no archive): the quickest way to see the
@@ -107,7 +119,7 @@ scale); `/visits` with a camera-limited selection keeps only visits seen entirel
 ## Next steps, in order
 
 1. ~~Get the tests green.~~ Done: the two failures were test bugs (sun-time bound, visit-gap times).
-2. ~~**Deploy files**~~ Done, see above. Still to do: tag the first release once the repo is public (the image workflow then publishes), and test the installer on a real VM.
+2. ~~**Deploy files**~~ Done, see above. Still to do: once the repo is public, cut v0.1.0 (`tools/release.sh 0.1.0`, then `git push --atomic origin master v0.1.0`; docs/setup-guide.md "Releasing"), and test the installer on a real VM.
 3. ~~**docs/reverse-proxy.md:**~~ Done. NPM step by step (content drafted in GAMEPLAN), plus Traefik, Caddy, nginx/SWAG,
    Cloudflare Tunnel, Tailscale, and a troubleshooting table. Include the NPM answer below.
 4. ~~**docs/sources.md:**~~ Done (Dropbox App Folder needs rclone's write scopes enabled; truly read-only needs our own client). rclone setup per provider (Dropbox App Folder first), headless OAuth flow.
