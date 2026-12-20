@@ -393,3 +393,36 @@ def test_time_zone_is_a_web_setting(svc, source):
     assert Service(again, detector=None, classifier=None, source=source).settings.tz == "America/Chicago"
     r = c.delete("/web/api/admin/settings/tz").json()
     assert s.tz == "America/Denver" and "tz" not in r["overridden"]
+
+
+def test_models_dir_from_env_is_what_the_wizard_and_loader_use(tmp_path, monkeypatch, source):
+    """A models folder mounted outside the data volume (Portainer: /opt/...:/models:ro with MODELS_DIR=/models)."""
+    from chforecast import models
+    mdir = tmp_path / "mounted-models"
+    mdir.mkdir()
+    (mdir / "embedder.onnx").write_bytes(b"x")
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("MODELS_DIR", str(mdir))
+    s = Settings.from_env()
+    assert s.models_dir == mdir
+    monkeypatch.delenv("MODELS_DIR")
+    assert Settings.from_env().models_dir == tmp_path / "data" / "models"
+    seen = []
+    monkeypatch.setattr(models, "load", lambda d: (seen.append(d), (None, None))[1])
+    s.weather_enabled = False
+    sv = Service(s, source=source)
+    assert seen == [mdir] and sv.detector is None
+    sv.firstrun = firstrun.FirstRun(s, net=DOCKER)
+    c = client(app_for(sv))
+    assert c.post("/web/api/setup/claim", json={}).status_code == 200        # home network
+    info = c.get("/web/api/setup/info").json()
+    assert info["models_dir"] == str(mdir) and info["models"] == ["embedder.onnx"]
+    assert info["detector_installed"] is False
+
+
+def test_setup_wizard_points_cloud_users_to_the_guide():
+    from pathlib import Path
+    js = (Path(__file__).resolve().parents[1] / "src/chforecast/webapp/setup.js").read_text()
+    assert "Photos from cloud storage" in js and "docs/setup-guide.md" in js and "Settings → Photo source" in js
+    guide = (Path(__file__).resolve().parents[1] / "docs/setup-guide.md").read_text()
+    assert "### Photos from cloud storage" in guide        # the heading the wizard names

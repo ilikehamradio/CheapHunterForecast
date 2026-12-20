@@ -7,10 +7,14 @@ then do the rest in order.
   - [Route A: a fresh cloud VM, with built-in HTTPS](#route-a-a-fresh-cloud-vm-with-built-in-https)
   - [Route B: behind a reverse proxy you already run](#route-b-behind-a-reverse-proxy-you-already-run)
   - [Route C: a box on your home network (Raspberry Pi, old PC, NAS)](#route-c-a-box-on-your-home-network)
-  - [Route D: just Docker, no settings (Portainer, a NAS app store)](#route-d-just-docker-no-settings)
+  - [Route D: just Docker, no settings (a NAS app store, your own compose file)](#route-d-just-docker-no-settings)
+  - [Portainer (stacks)](#portainer-stacks)
 - [First run: set it up in the browser](#first-run-set-it-up-in-the-browser)
 - [2. Connect your photos](#2-connect-your-photos)
+  - [A folder on the machine, or a NAS share](#a-folder-on-the-machine-or-a-nas-share)
+  - [Photos from cloud storage (Dropbox, Google Drive, OneDrive and more)](#photos-from-cloud-storage)
 - [3. Install the models](#3-install-the-models)
+  - [Models in a folder on the host (Portainer, NAS)](#models-in-a-folder-on-the-host)
 - [4. Sign in to the web app](#4-sign-in-to-the-web-app)
 - [5. Pair the CheapHunter app](#5-pair-the-cheaphunter-app)
 - [6. Share with someone (optional)](#6-share-with-someone-optional)
@@ -22,21 +26,27 @@ You need a 64-bit Linux machine (x86 or ARM) that can run Docker: a $5-a-month c
 OS), an old PC or a NAS that runs containers. 2 GB of memory is enough to start. All commands below run on that
 machine, in a terminal (over SSH for a VM).
 
-> **Status:** early development. No release or image has been published yet. Until the first release, the
-> installer one-liner fails at once: `releases/latest/download/install.sh` answers 404, so `curl` stops with an
-> error like `curl: (22) The requested URL returned error: 404` and nothing runs. `docker compose pull` finds no
-> image either. To try it before then, [build the image from source](#building-from-source). The installer and the Docker Compose steps
-> have been tested on a development machine, not yet end to end on a real VM. If something here doesn't match what
-> you see, please open an issue.
+> **Status:** early development. This guide is written for when releases are published: then the installer
+> downloads everything, and the server image is `ghcr.io/ilikehamradio/cheaphunter-forecast:<version>` (the
+> versions are on the [Releases](https://github.com/ilikehamradio/CheapHunterForecast/releases) page).
+>
+> **No release published yet?** Then there is nothing to download: the installer one-liner stops at once with
+> `curl: (22) The requested URL returned error: 404`, and `docker compose pull` or Portainer finds no image. Build
+> the image yourself on the server instead: [Building from source](#building-from-source) (Docker Compose) or
+> [Portainer: build the image first](#if-no-release-is-published-yet-build-the-image-first). Everything after that
+> is the same. The installer and the Docker Compose steps have been tested on a development machine, not yet end to
+> end on a real VM. If something here doesn't match what you see, please open an issue.
 
 ## 1. Install the server
 
-Every route ends up with the same thing: an install folder (`/opt/cheaphunter-forecast`) holding
+Routes A to D end up with the same thing: an install folder (`/opt/cheaphunter-forecast`) holding
 **`docker-compose.yml`** and an optional **`.env`**, the server image from `ghcr.io`, and the Docker volumes for its
 data. The installer only automates the manual steps: it downloads those two files from a release, fills in `.env`
 from your answers, and runs `docker compose pull`, `docker compose up -d` and
 `docker compose exec forecast chforecast setup-link`. No git, no source code on the server, and nothing is built
 there. Either way you need **Docker Compose 2.24 or newer** (`docker compose version`); the installer checks.
+[Portainer](#portainer-stacks) needs none of that: you paste a stack into its web page, and the same volume holds
+the data.
 
 **No settings are required.** A new server starts with none, prints a setup link to its log, and you finish in the
 browser ([First run](#first-run-set-it-up-in-the-browser)): location, time zone, address, photos. Everything in
@@ -190,8 +200,8 @@ on a Pi than on a PC, but it keeps up with a few cameras. A 32-bit OS isn't supp
 
 ### Route D: just Docker, no settings
 
-For Portainer stacks, a NAS's container app, or anyone who'd rather write the compose file themselves. This is the
-whole thing:
+For a NAS's container app, or anyone who'd rather write the compose file themselves. **Using Portainer?** Its
+section, with ready-made stacks, is next: [Portainer (stacks)](#portainer-stacks). This is the whole thing:
 
 ```yaml
 services:
@@ -206,9 +216,14 @@ services:
     # networks: [proxy-net]          # optional: your reverse proxy's network (forward it to forecast:80)
 volumes:
   forecast-data:
+    name: cheaphunter-forecast-data  # the name the rest of this guide uses
 ```
 
-Start it, then read the setup link from its log (Portainer: the container's **Logs**):
+No release published yet? Build the image first ([Building from source](#building-from-source), or
+`docker build -t cheaphunter-forecast:0.1.0 .` in a clone of the repo) and use `image: cheaphunter-forecast:0.1.0`
+with `pull_policy: never`.
+
+Start it, then read the setup link from its log:
 
 ```sh
 docker compose up -d
@@ -224,6 +239,225 @@ The server runs as user 1000, not root, and listens on port 80 inside the contai
 (it sets `net.ipv4.ip_unprivileged_port_start=0` in containers). On a runtime that doesn't, such as some Podman
 setups, add `sysctls: {net.ipv4.ip_unprivileged_port_start: 0}` to the service (the published
 `docker-compose.yml` has it), or set `LISTEN_PORT=8080` and publish `"80:8080"` instead.
+
+### Portainer (stacks)
+
+[Portainer](https://www.portainer.io/) runs the server as a **stack**: a compose file you paste into its web page.
+No terminal is needed for the stack itself, and **no settings**: you set the server up in the browser afterwards.
+
+1. [Get the image](#portainer-step-1-the-image) (once releases are published, Portainer downloads it by itself).
+2. Pick the stack that fits, below, and change the marked lines.
+3. In Portainer: **Stacks → Add stack**, name it `cheaphunter-forecast`, choose **Web editor**, paste the stack.
+   **Leave the "Environment variables" section empty**: nothing is needed there. Click **Deploy the stack**.
+4. [Set up the reverse proxy](#portainer-nginx-proxy-manager) (if you use one), then
+   [open the setup link](#portainer-the-setup-link).
+5. [Connect your photos](#photos-from-cloud-storage) and [install the models](#models-in-a-folder-on-the-host).
+
+| Your situation | Stack |
+|---|---|
+| Photos in cloud storage (Dropbox, Google Drive, OneDrive and more), and a reverse proxy in Docker (Nginx Proxy Manager, Traefik...) | [Stack 1](#stack-1-cloud-photos-behind-a-reverse-proxy) |
+| Photos in a folder on this machine or a NAS share, and a reverse proxy in Docker | [Stack 2](#stack-2-a-photo-folder-behind-a-reverse-proxy) |
+| No reverse proxy: reach it at `http://192.168.1.50` on your home network | [Stack 3](#stack-3-no-reverse-proxy-port-80) |
+
+<a id="portainer-step-1-the-image"></a>
+
+#### Step 1: the image
+
+**Releases published (the normal case).** The stacks below use the published image,
+`ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.0`. Change `0.1.0` to the newest version on the
+[Releases](https://github.com/ilikehamradio/CheapHunterForecast/releases) page. Portainer downloads it when you
+deploy.
+
+#### If no release is published yet: build the image first
+
+Before the first release there is no image to download, and Portainer's stack editor can't build one from the
+source code. Build it once on the server, in a terminal (it takes a few minutes; you need `git`):
+
+```sh
+git clone https://github.com/ilikehamradio/CheapHunterForecast && cd CheapHunterForecast
+docker build -t cheaphunter-forecast:0.1.0 .
+```
+
+Then, in the stack you paste, replace the `image:` line with these two lines, so Portainer uses the image you built
+and doesn't look for it online:
+
+```yaml
+    image: cheaphunter-forecast:0.1.0
+    pull_policy: never
+```
+
+The `0.1.0` here is only a name for your build; keep it the same in the stack. Once releases are published, switch
+to the published image: see [Updating the stack](#portainer-updating-the-stack).
+
+#### Stack 1: cloud photos, behind a reverse proxy
+
+Photos come from cloud storage you connect later in the web app, so no photo folder is mounted: `/photos` is an
+empty placeholder volume. The reverse proxy (Nginx Proxy Manager, say) reaches the server over a shared Docker
+network, so no port is published on the host.
+
+```yaml
+services:
+  forecast:
+    image: ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.0   # the newest version on the Releases page
+    container_name: cheaphunter-forecast
+    restart: unless-stopped
+    environment:
+      MODELS_DIR: /models                    # only because of the models folder below
+    volumes:
+      - forecast-data:/data                  # everything the server keeps: keep this volume
+      - no-photos:/photos:ro                 # stays empty: the photos come from the cloud
+      - /opt/cheaphunter-forecast/models:/models:ro   # the model files (step 3); create this folder first
+    networks:
+      - proxy-net                            # your reverse proxy's network: change the name here...
+networks:
+  proxy-net:                                 # ...and here
+    external: true
+volumes:
+  forecast-data:
+    name: cheaphunter-forecast-data
+  no-photos:
+    name: cheaphunter-no-photos
+```
+
+- **`proxy-net`** is the name of the Docker network your reverse proxy is on: replace it in both places. Find it in
+  Portainer under **Networks** (a proxy deployed as a stack named `npm` is usually on `npm_default`). Or make a new
+  one for proxied apps (**Networks → Add network**, name `proxy-net`, driver `bridge`) and connect the proxy's
+  container to it too (**Containers →** your proxy **→ Connected networks → Join a network**). The stack fails
+  with `network proxy-net declared as external, but could not be found` until the network exists.
+- **The models folder** is optional: it's the easiest way to get the model files in without a terminal into the
+  container ([Models in a folder on the host](#models-in-a-folder-on-the-host)). Create the folder on the server
+  first (`sudo mkdir -p /opt/cheaphunter-forecast/models`); it may stay empty until you have the models. Without
+  it, delete the `environment:` and `MODELS_DIR` lines and the `/models` line, and copy the models into the data
+  volume instead ([step 3](#3-install-the-models)).
+- **`MODELS_DIR`** is the only setting, and only because of that folder. Every other setting is made in the web app.
+
+#### Stack 2: a photo folder, behind a reverse proxy
+
+The same, with your photo folder (one subfolder per camera) mounted read-only. Change `/path/to/photos` to the
+folder on the server; a NAS share must be mounted on the server first.
+
+```yaml
+services:
+  forecast:
+    image: ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.0   # the newest version on the Releases page
+    container_name: cheaphunter-forecast
+    restart: unless-stopped
+    environment:
+      MODELS_DIR: /models                    # only because of the models folder below
+    volumes:
+      - forecast-data:/data                  # everything the server keeps: keep this volume
+      - /path/to/photos:/photos:ro           # your photo folder, read-only: one subfolder per camera
+      - /opt/cheaphunter-forecast/models:/models:ro   # the model files (step 3); create this folder first
+    networks:
+      - proxy-net                            # your reverse proxy's network: change the name here...
+networks:
+  proxy-net:                                 # ...and here
+    external: true
+volumes:
+  forecast-data:
+    name: cheaphunter-forecast-data
+```
+
+The server runs as user 1000, so the photos must be readable by that user (they usually are: `ls -ln` shows the
+owner's number). Add `PUID` and `PGID` under `environment:` to run it as another user.
+
+#### Stack 3: no reverse proxy, port 80
+
+For a server on your home network, reached over plain `http://` at its address (see
+[Route C](#route-c-a-box-on-your-home-network) for what that means). Port 80 on the server is published; use
+`"8080:80"` if something else already has port 80, and the address becomes `http://192.168.1.50:8080`.
+
+```yaml
+services:
+  forecast:
+    image: ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.0   # the newest version on the Releases page
+    container_name: cheaphunter-forecast
+    restart: unless-stopped
+    environment:
+      MODELS_DIR: /models                    # only because of the models folder below
+    ports:
+      - "80:80"                              # or "8080:80" if port 80 is taken
+    volumes:
+      - forecast-data:/data                  # everything the server keeps: keep this volume
+      - no-photos:/photos:ro                 # cloud photos; or /path/to/photos:/photos:ro for a folder
+      - /opt/cheaphunter-forecast/models:/models:ro   # the model files (step 3); create this folder first
+volumes:
+  forecast-data:
+    name: cheaphunter-forecast-data
+  no-photos:
+    name: cheaphunter-no-photos
+```
+
+Don't forward this port on your router to the internet. For access from anywhere, use a reverse proxy with HTTPS
+(Stack 1 or 2) or Tailscale ([reverse-proxy.md](reverse-proxy.md#tailscale-only-nothing-public)).
+
+<a id="portainer-nginx-proxy-manager"></a>
+
+#### Nginx Proxy Manager
+
+With Stack 1 or 2, and Nginx Proxy Manager (NPM) on the same Docker network:
+
+1. **Hosts → Proxy Hosts → Add Proxy Host.** Domain name `forecast.example.com` (point its DNS at your server
+   first). Scheme `http`, Forward Hostname / IP **`cheaphunter-forecast`** (the container name from the stack),
+   Forward Port **`80`**. Turn on **Block Common Exploits**.
+2. **SSL tab:** **Request a new SSL Certificate** (Let's Encrypt), and turn on **Force SSL** and **HTTP/2 Support**.
+   Save.
+3. Check it: `https://forecast.example.com/api/v1/health` in a browser shows `{"ok":true,...}`.
+
+Nothing else is needed: the server already trusts NPM's forwarding headers, because Docker networks use private
+addresses. Other proxies, Access Lists and SSO are in [reverse-proxy.md](reverse-proxy.md). (If NPM runs on the
+host instead of in Docker, it can't reach a container network: use Stack 3 with `"127.0.0.1:8080:80"` under
+`ports:` and forward NPM to `127.0.0.1:8080`.)
+
+<a id="portainer-the-setup-link"></a>
+
+#### The setup link
+
+In Portainer, open **Containers → cheaphunter-forecast → Logs**. Near the top is a line like
+
+```
+http://YOUR-SERVER-ADDRESS/setup?code=7KQ-M3X-9TD
+```
+
+Put your server's address in place of `YOUR-SERVER-ADDRESS`: `https://forecast.example.com/setup?code=7KQ-M3X-9TD`
+behind NPM, or `http://192.168.1.50/setup?code=7KQ-M3X-9TD` with Stack 3. Open it and follow
+[First run](#first-run-set-it-up-in-the-browser). From a device on your home network the setup page may not even
+ask for the code. In the photos step, a cloud user sees "No photos found in the photo folder yet": that's the empty
+placeholder, and it's expected. Click **Continue**, finish setup, then connect the cloud storage:
+[Photos from cloud storage](#photos-from-cloud-storage).
+
+<a id="portainer-commands"></a>
+
+#### Commands, without docker compose
+
+This guide's commands start with `docker compose exec forecast`. With Portainer, run the part after that in the
+container's console instead: **Containers → cheaphunter-forecast → Console → Connect**, then type e.g.
+`chforecast setup-link` or `chforecast backup --keep 7`. From a terminal on the server, `docker exec` does the same:
+
+```sh
+docker exec cheaphunter-forecast chforecast setup-link
+docker exec cheaphunter-forecast chforecast backup --keep 7
+docker cp cheaphunter-forecast:/data/backups/. ./backups      # copy the backups off the volume
+```
+
+<a id="portainer-updating-the-stack"></a>
+
+#### Updating the stack
+
+Everything the server keeps is in the volume `cheaphunter-forecast-data`, and an update leaves it alone. Make a
+backup first anyway ([Backups](#backups)).
+
+1. **Stacks → cheaphunter-forecast → Editor.**
+2. Change the version in the `image:` line to the new one, e.g. `ghcr.io/ilikehamradio/cheaphunter-forecast:0.2.0`.
+3. Click **Update the stack**, with **Re-pull image and redeploy** turned on.
+
+With an image you built yourself: on the server, `cd CheapHunterForecast && git pull`, then
+`docker build -t cheaphunter-forecast:0.2.0 .`, and put that name in the stack (keep `pull_policy: never`; leave
+re-pull off). Moving from your own build to the published image: replace the two lines with the published
+`image:` line. The data volume carries over either way.
+
+Don't delete the stack to update it, and never delete the volume `cheaphunter-forecast-data` under **Volumes**:
+that's your database, admin token and cloud sign-ins. (The `cheaphunter-no-photos` volume is always empty.)
 
 ## First run: set it up in the browser
 
@@ -263,7 +497,9 @@ Then six short steps, made for a phone as much as a computer:
 3. **Your server's address** (`PUBLIC_URL`), filled in from the address the page is open on. A plain `http://`
    address gets the usual warning.
 4. **Your photos:** the camera folders in `/photos` and how many photos each holds. No folder yet? It shows how to
-   mount one, or connect cloud storage afterwards in **Settings → Photo source**.
+   mount one. **Photos in the cloud** (Dropbox, Google Drive, OneDrive and more)? This step finds nothing ("No
+   photos found"), which is expected: click **Continue**, finish setup, then follow
+   [Photos from cloud storage](#photos-from-cloud-storage).
 5. **Animal detection:** whether the models are installed. If not, photos wait in the queue until they are
    ([step 3](#3-install-the-models)).
 6. **Done:** the pairing QR code for the CheapHunter app and your **admin token**, with Show and Copy. Save the token
@@ -331,49 +567,89 @@ docker compose up -d          # add --profile https with built-in HTTPS
 The folder is mounted read-only at `/photos` inside the container. Photos can live on a NAS share; the server's own
 data volume can't (see [Backups](#backups)). The folder must be readable by the user the server runs as
 (`PUID`/`PGID` in `.env`, set by the installer to your own user). In the web app, **Settings → Photo source →
-Folder on this server** lets you pick a subfolder and check it.
+Folder on this server** lets you pick a subfolder and check it. With Portainer, the folder goes in the stack
+instead: [Stack 2](#stack-2-a-photo-folder-behind-a-reverse-proxy).
 
-### Cloud storage, from the web app
+<a id="cloud-storage-from-the-web-app"></a>
 
-Open the web app ([step 4](#4-sign-in-to-the-web-app)) → **Settings → Photo source**.
+### Photos from cloud storage
+
+Your photos can stay in **Dropbox, Google Drive, OneDrive, an S3-compatible bucket, Backblaze B2** or the other
+storage listed in **Settings → Photo source** ([docs/sources.md](sources.md) has each one). You connect it in the web app, after the first setup; nothing about it goes in `.env` or the
+stack. The server lists the folder every few minutes and reads new photos from it; it doesn't keep copies of them
+(only small thumbnails of the photos you look at).
+
+**Tip: do this on a computer, not a phone.** The sign-in for Dropbox, Google Drive and OneDrive ends with copying an
+address from the browser's address bar back into the page, which is fiddly on a phone.
+
+**1. Start without a photo folder.** Install with no photo folder: leave `PHOTO_DIR` in `.env` empty (or answer
+the installer's photo question with the default), or use the `no-photos` volume in Portainer
+([Stack 1](#stack-1-cloud-photos-behind-a-reverse-proxy)). Then `/photos` is an empty placeholder. In the setup
+page's **Your photos** step that shows as "No photos found in the photo folder yet". That's expected: click
+**Continue** and finish setup.
+
+**2. Open Settings → Photo source.** After setup, click **Open my forecast**, then **Settings** at the top. The
+first card, **Photo source**, shows what the server reads now (`local:/photos`, the empty placeholder) and a button
+for each kind of storage.
 
 ![The Photo source card in Settings, showing the current source local:/photos and buttons to connect Dropbox, Google Drive, OneDrive, S3-compatible storage or Backblaze B2](images/settings-photo-source.webp)
 
-**Dropbox, Google Drive or OneDrive:**
+**3a. Dropbox, Google Drive or OneDrive: sign in.**
 
-1. Click the provider, keep the suggested name, and click **Start sign-in**. For **Google Drive**, first paste
-   your own Google OAuth client's ID and secret under **Use your own Google OAuth client**: rclone's shared client
-   stops working during 2026. Making one is free; see
-   [docs/sources.md](sources.md#your-own-google-oauth-client).
+1. Click the provider. Keep the suggested **Name on this server** (it's only a label).
+   - **Google Drive:** first make your own free Google OAuth client and paste its **Client ID** and
+     **Client secret** under **Use your own Google OAuth client**. Why: rclone, the tool the server uses to talk to
+     cloud storage, has a shared Google client that is being retired and stops working during 2026. Your own client
+     takes about ten minutes, costs nothing and is used only by you. Step by step:
+     **[Your own Google OAuth client](sources.md#your-own-google-oauth-client)**.
+   - **Dropbox:** works as is. Optional, for a Dropbox app that can see only one folder:
+     [Dropbox (start here)](sources.md#dropbox-start-here), then paste its App key and App secret under
+     **Use your own Dropbox app**.
+   - **OneDrive:** works as is.
 
    ![The Google Drive form: a name for the connection, the open "Use your own Google OAuth client" section with Client ID and Client secret fields, and a Start sign-in button](images/settings-cloud-drive-start.webp)
 
-   ![The Dropbox form: a name for the connection on this server, an optional own Dropbox app, and a Start sign-in button](images/settings-cloud-dropbox-start.webp)
-
-2. Click **Open the ... sign-in page**. Sign in with your own account and approve.
-3. Your browser then lands on an address starting with `http://localhost:53682/` that **doesn't load**. That's
-   expected: the server has no browser of its own, so you carry the approval back by hand. Copy the whole address
-   from the address bar, paste it into the box and click **Finish**.
+2. Click **Start sign-in**, then **Open the ... sign-in page**. It opens the provider's own sign-in page in a new
+   tab. Sign in with your own account and approve.
+3. The tab then goes to an address starting with `http://localhost:53682/` that **doesn't load** ("This site
+   can't be reached" or similar). **That's expected**, not an error: the approval is in that address, and the server
+   has no browser of its own to receive it, so you carry it back by hand. Copy the **whole** address from the
+   address bar (it's long, with `state=` and `code=` in it), switch back to the web app's tab, paste it into the box
+   and click **Finish**. If it says no sign-in is waiting, or the address doesn't belong to this sign-in, click
+   **Cancel** and start again (the provider's approval only lasts a few minutes).
 
    ![Step two of the sign-in: three numbered instructions, a button to open the sign-in page, and a box to paste the localhost:53682 address into, with a Finish button](images/settings-cloud-dropbox-finish.webp)
 
-4. Pick the folder whose subfolders are your cameras, click **Check this folder** (it counts the photos per camera),
-   then **Use as photo source**.
-
-Google Drive and OneDrive are connected read-only. Dropbox, through rclone's own app, gets the access rclone asks
-for, although the server only reads; for a Dropbox app that sees just one folder, follow
-[docs/sources.md](sources.md#dropbox-start-here) and paste its app key and secret under **Use your own Dropbox app**.
-
-**S3-compatible storage or Backblaze B2:** click it, paste a key that can **only read** the one bucket, click
-**Connect**, then pick the folder as above.
+**3b. Any other storage (S3-compatible, Backblaze B2 and the rest of the list): fill in the form.** Pick your
+provider, fill in its form and connect (the button at the bottom of the form). Use a login or key that can **only
+read** your photos where the provider offers one. What each provider's fields mean, and how to make a read-only key,
+is in **[docs/sources.md](sources.md)**.
 
 ![The Backblaze B2 form: name on this server, account and key fields, and Connect and Cancel buttons](images/settings-cloud-b2.webp)
 
-Sign-in tokens and keys stay on your server, in the data volume (`/data/rclone/rclone.conf`, readable only by the
-server). They're never shown in the web app or sent anywhere else. With a cloud source, leave `PHOTO_DIR` in `.env`
-empty: then no folder from the host is mounted (`/photos` is an empty placeholder volume). Each provider's API
-terms are linked in [data-sources.md](data-sources.md#cloud-storage-through-rclone). More options (rclone in a terminal, other
-providers, troubleshooting) are in **[docs/sources.md](sources.md)**.
+**4. Choose the folder.** Right after connecting, the page lists your storage's folders. Click your way to the
+folder whose **subfolders are your cameras** (one folder per camera, as [above](#2-connect-your-photos)). Click
+**Check this folder**: it counts the photos in each camera folder (a big cloud folder can take a minute). If the
+numbers look right, click **Use as photo source** and confirm. The server starts reading the new photos within a few
+minutes; the queue on **Settings → Server** shows them coming in.
+
+The connection then appears under **Connected storage** in the same card: **Choose folder** picks another folder,
+**Remove** deletes the connection and its sign-in from the server.
+
+**Read-only.** The server only lists and reads your photos: it never uploads, moves, changes or deletes anything in
+your storage. Google Drive and OneDrive are connected with read-only permission. Dropbox, through rclone's own app,
+gets the access rclone asks for, but the server still only reads (your own Dropbox app limits it to one folder).
+With key- or password-based storage, a read-only key or login enforces it.
+
+**Where the sign-in is kept.** The sign-in token or key is stored only on your server, in the data volume
+(`/data/rclone/rclone.conf`, readable only by the server). It's never shown in the web app, returned by the API or
+sent anywhere but to that provider. It's included in `chforecast backup` ([Backups](#backups)), so a restore
+reconnects your storage; keep backups private for that reason.
+
+If the photos stop coming in (a "Can't read the photo source" banner), the sign-in has usually expired or the folder
+was moved: connect again, or see [sources.md: Troubleshooting](sources.md#troubleshooting). Each provider's API
+terms are linked in [data-sources.md](data-sources.md#cloud-storage-through-rclone). More options (rclone in a
+terminal, other providers) are in **[docs/sources.md](sources.md)**.
 
 ## 3. Install the models
 
@@ -403,7 +679,8 @@ Copy the `data/models` folder to the server, for example into `/tmp` (this makes
 scp -r data/models you@server:/tmp/
 ```
 
-Then, on the server, copy it into the data volume and restart:
+Then, on the server, copy it into the data volume and restart (with Portainer, use
+[a models folder on the host](#models-in-a-folder-on-the-host) instead):
 
 ```sh
 cd /opt/cheaphunter-forecast
@@ -416,6 +693,42 @@ model installed" banner is gone. Photos start being processed; the page updates 
 
 The models are MegaDetector (Microsoft AI for Good Lab, Apache-2.0) and BioCLIP (Imageomics Institute, MIT). See
 [tools/export/README.md](../tools/export/README.md) for their licenses and how to credit them.
+
+<a id="models-in-a-folder-on-the-host"></a>
+
+### Models in a folder on the host
+
+Instead of copying the models into the data volume, you can keep them in a folder on the server and mount it into
+the container. That's the easy way with Portainer or a NAS app, where `docker compose cp` isn't at hand. The
+[Portainer stacks](#portainer-stacks) already have it.
+
+1. On the server, make the folder and put the files in it (from the `scp` above):
+
+   ```sh
+   sudo mkdir -p /opt/cheaphunter-forecast/models
+   sudo cp /tmp/models/* /opt/cheaphunter-forecast/models/
+   sudo chmod -R a+rX /opt/cheaphunter-forecast/models      # the server (user 1000) must be able to read them
+   ```
+
+2. Mount it read-only and tell the server where it is, with `MODELS_DIR`. In a Portainer stack or your own compose
+   file, under the `forecast` service:
+
+   ```yaml
+       environment:
+         MODELS_DIR: /models
+       volumes:
+         - /opt/cheaphunter-forecast/models:/models:ro
+   ```
+
+   With the published `docker-compose.yml`, put the same lines in a `docker-compose.override.yml` next to it
+   (Compose adds the volume to the existing ones).
+3. Restart the container (Portainer: **Containers → cheaphunter-forecast → Restart**). The models are loaded when
+   the server starts, so restart whenever the files change.
+
+**What you should see:** the setup page's **Animal detection** step says "The animal detector is installed", and
+**Settings → Server** says **Detector: installed**. If not, the server's log says why (no `megadetector.onnx` in
+`/models`, or a file it can't read). With models in a host folder, back that folder up yourself, and don't use
+`chforecast backup --models` (a restore can't write into the read-only folder).
 
 ## 4. Sign in to the web app
 
@@ -520,7 +833,8 @@ Your photos aren't in it: they stay in your own folder or cloud.
 ### Make a backup
 
 `chforecast backup` is safe while the server runs: it copies the database with SQLite's online backup API, which
-gives a consistent snapshot even while new photos are being processed. From the install folder:
+gives a consistent snapshot even while new photos are being processed. From the install folder (with Portainer,
+use the [container's console or `docker exec`](#portainer-commands)):
 
 ```sh
 docker compose exec forecast chforecast backup --keep 7
@@ -580,7 +894,7 @@ backup included them.
 
 ## Updates
 
-Run the installer one-liner again. It always fetches the newest release's installer, which installs that release:
+With Portainer, see [Updating the stack](#portainer-updating-the-stack). Otherwise, run the installer one-liner again. It always fetches the newest release's installer, which installs that release:
 on an existing install it asks "Update it?", then downloads that release's `docker-compose.yml` (the previous one
 is kept as `docker-compose.yml.old` if it changed), pulls the new image and restarts the containers. Your `.env`
 and the data volumes are kept; if the new `.env.example` has settings your `.env` doesn't, it lists them (their
@@ -735,6 +1049,9 @@ Look at the logs first: `docker compose logs -f forecast` (Ctrl+C to stop watchi
 | The one-liner fails with `curl: (22) The requested URL returned error: 404` | No release is published yet, so `releases/latest/download/install.sh` doesn't exist (or the URL has a typo). See [Building from source](#building-from-source). |
 | Installer: "couldn't download …/docker-compose.yml. Is vX.Y.Z a published release?" | That release tag (`CHF_REF`, or the installer's own) has no files attached, or the network is down. Nothing was changed. Use the newest release's installer. |
 | Installer: "couldn't download the server image" | The release's image isn't published (yet), or the network is down. The installer never builds locally; see [Building from source](#building-from-source). |
+| Portainer: `pull access denied`, `manifest unknown` or `not found` for the image | The version isn't published (yet), or has a typo. Check the [Releases](https://github.com/ilikehamradio/CheapHunterForecast/releases) page, or [build the image first](#if-no-release-is-published-yet-build-the-image-first). A self-built image needs `pull_policy: never`. |
+| Portainer: `network proxy-net declared as external, but could not be found` | The network named in the stack doesn't exist. Use your proxy's network name in both places, or create it ([Stack 1](#stack-1-cloud-photos-behind-a-reverse-proxy)). |
+| NPM shows "502 Bad Gateway" | NPM can't reach the server: both must be on the same Docker network, and the forward host must be the container name (`cheaphunter-forecast` in the Portainer stacks) with port 80. |
 | `docker compose` complains about `configs` or `content`, or the installer says Compose is too old | Docker Compose is older than 2.24. Update the compose plugin ([installer reference](#installer-reference)). |
 | Caddy keeps restarting, log says "set DOMAIN in .env" | Built-in HTTPS needs `DOMAIN` in `.env`. Set it, or start without `--profile https`. |
 | Banner "No detector model installed", photos waiting | Install the models ([step 3](#3-install-the-models)) and restart the container. |

@@ -32,7 +32,9 @@ Then `docker compose up -d`. For a NAS share, mount it on the host first (or use
 
 ## Cloud folders: from the web app (easiest)
 
-Open the web app → **Settings → Photo source** and pick Dropbox, Google Drive, OneDrive, S3 or B2.
+Open the web app → **Settings → Photo source** and pick Dropbox, Google Drive, OneDrive, S3 or B2. The full
+walkthrough, with screenshots and from a server with no photo folder (including Portainer), is in the setup guide:
+[Photos from cloud storage](setup-guide.md#photos-from-cloud-storage). In short:
 
 - **Dropbox, Google Drive, OneDrive:** click **Start sign-in**, then **Open the sign-in page**, sign in and approve.
   Your browser then lands on a `http://localhost:53682/...` address that doesn't load. That's expected: copy the

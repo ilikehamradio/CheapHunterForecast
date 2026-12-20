@@ -14,10 +14,11 @@ of the coming week, and shows the result in your browser and on the Forecast scr
 
 ![The web app's report for three made-up properties: today's sunrise, shooting light, moon and newest photo, the three best sits for buck in the coming week, and a week grid of hourly odds from cold to hot](docs/images/web-report-hero.webp)
 
-> **Status: early development.** Expect breaking changes. No release or image has been published yet, so the
-> installer and `docker compose pull` have nothing to download until the first release; developers can build the
-> image from source ([setup guide](docs/setup-guide.md#building-from-source)). The Docker Compose setup and the
-> installer have been tested on a development machine, but not yet end to end on a real VM.
+> **Status: early development.** Expect breaking changes. These instructions are for published releases. Until
+> the first release there is nothing to download (the installer, `docker compose pull` and Portainer find nothing),
+> so build the image yourself on the server: [Building from source](docs/setup-guide.md#building-from-source), or
+> [for Portainer](docs/setup-guide.md#if-no-release-is-published-yet-build-the-image-first). The Docker Compose
+> setup and the installer have been tested on a development machine, but not yet end to end on a real VM.
 
 ## Features
 
@@ -43,7 +44,12 @@ with Docker Engine and **Docker Compose 2.24 or newer** (`docker compose version
 **No settings are required:** a new server prints a setup link to its log, and you set it up in the browser, on
 your phone or computer (location, time zone, address, photos). The server listens on port 80.
 
-**Smallest possible setup** (Portainer, a NAS's container app, or `docker compose up -d`):
+**Portainer (stacks).** Ready-to-paste stacks (photos from the cloud or a folder, behind Nginx Proxy Manager or on
+port 80, with a models folder), how to build the image before a release is published, and how to update are in the
+setup guide: **[Portainer (stacks)](docs/setup-guide.md#portainer-stacks)**. Photos in Dropbox, Google Drive,
+OneDrive or other cloud storage: **[Photos from cloud storage](docs/setup-guide.md#photos-from-cloud-storage)**.
+
+**Smallest possible setup** (a NAS's container app, or `docker compose up -d`):
 
 ```yaml
 services:
@@ -57,6 +63,7 @@ services:
     # networks: [proxy-net]                   # optional: your reverse proxy's network; forward it to forecast:80
 volumes:
   forecast-data:
+    name: cheaphunter-forecast-data
 ```
 
 Then `docker compose logs forecast` shows the setup link: `http://YOUR-SERVER-ADDRESS/setup?code=XXX-XXX-XXX`. From a
@@ -97,8 +104,10 @@ building the image from source.
 
 ## Guides
 
-- **[Setup guide](docs/setup-guide.md):** step by step for a cloud VM, behind your own reverse proxy, or on a
-  Raspberry Pi at home; connecting photos; models; pairing the app; backups, updates and troubleshooting.
+- **[Setup guide](docs/setup-guide.md):** step by step for a cloud VM, behind your own reverse proxy, on a
+  Raspberry Pi at home, or as a [Portainer stack](docs/setup-guide.md#portainer-stacks); connecting photos (a folder,
+  or [cloud storage](docs/setup-guide.md#photos-from-cloud-storage)); models; pairing the app; backups, updates and
+  troubleshooting.
 - **[User guide](docs/user-guide.md):** the report, the forecast and what it means, settings, and share keys.
 - [Photo sources](docs/sources.md): folder layout, every cloud provider, rclone in a terminal.
 - [Reverse proxies](docs/reverse-proxy.md): Nginx Proxy Manager, Traefik, Caddy, nginx/SWAG, Cloudflare Tunnel,

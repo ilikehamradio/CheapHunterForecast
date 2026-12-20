@@ -34,6 +34,10 @@ of setup or Settings.
 
 ## Nginx Proxy Manager
 
+Running the server as a Portainer stack? The stacks in
+[Portainer (stacks)](setup-guide.md#portainer-stacks) already join the proxy's network with no published port;
+skip step 1 and forward to the container name, `cheaphunter-forecast`.
+
 1. **Same Docker network.** Find NPM's network (`docker network ls`; often `npm_default` or `nginx-proxy-manager_default`)
    and create `docker-compose.override.yml` next to `docker-compose.yml`:
 

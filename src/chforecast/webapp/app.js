@@ -588,7 +588,7 @@ async function loadServer() {
     + "<dt>Last check</dt><dd>" + esc(ST.last_poll ? longTime(ST.last_poll) : "not yet") + " (every " + ST.poll_minutes + " min)</dd>"
     + (ST.last_poll_error ? '<dt>Source error</dt><dd class="err">' + esc(ST.last_poll_error) + "</dd>" : "")
     + "<dt>Photos</dt><dd>" + q.done.toLocaleString() + " done · " + q.pending.toLocaleString() + " waiting · " + q.errors + " failed · " + q.duplicates + " duplicates</dd>"
-    + "<dt>Detector</dt><dd>" + (ST.detector_installed ? "installed" : '<span class="err">missing: photos wait until data/models/megadetector.onnx exists</span>') + "</dd>"
+    + "<dt>Detector</dt><dd>" + (ST.detector_installed ? "installed" : '<span class="err">missing: photos wait until megadetector.onnx is in ' + esc(CFG.models_dir) + '</span>') + "</dd>"
     + "<dt>Classifier</dt><dd>" + esc(ST.classifier === "Unclassified" ? "none (animals are not split by species)" : ST.classifier) + "</dd>"
     + "<dt>Forecast built</dt><dd>" + esc(ST.forecast_built_at ? longTime(ST.forecast_built_at) : "not yet") + "</dd></dl>"
     + '<div class="row"><button class="btn" type="button" id="logout">Sign out of this browser</button></div>';
