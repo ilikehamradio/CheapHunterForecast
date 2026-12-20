@@ -33,7 +33,20 @@ class Principal:
     key_id: int | None = None
     label: str = ""
     scopes: frozenset[str] = frozenset()
-    cameras: tuple[str, ...] | None = None  # None: every camera
+    properties: tuple[int, ...] | None = None  # every camera on these properties, including ones added later
+    cameras: tuple[str, ...] | None = None     # plus these cameras; both None: every camera
+
+    @property
+    def limited(self) -> bool:
+        return not self.admin and (self.properties is not None or self.cameras is not None)
+
+    def allowed(self, con) -> set[str] | None:
+        """The camera ids this key may see; None: all of them."""
+        if not self.limited:
+            return None
+        props = set(self.properties or ())
+        return {r[0] for r in con.execute("SELECT camera, property_id FROM cameras")
+                if r[1] in props or r[0] in (self.cameras or ())}
 
     @property
     def admin(self) -> bool:
@@ -46,6 +59,7 @@ class Principal:
         if self.admin:
             return {"role": "admin"}
         return {"role": "share", "key_id": self.key_id, "label": self.label, "scopes": sorted(self.scopes),
+                "properties": None if self.properties is None else list(self.properties),
                 "cameras": None if self.cameras is None else list(self.cameras)}
 
 
@@ -56,9 +70,13 @@ def _hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def _json(v):
+    return None if v is None else json.loads(v)
+
+
 def _row(r) -> dict:
     return {"key_id": r["key_id"], "label": r["label"], "hint": r["hint"], "scopes": json.loads(r["scopes"]),
-            "cameras": None if r["cameras"] is None else json.loads(r["cameras"]),
+            "properties": _json(r["properties"]), "cameras": _json(r["cameras"]),
             "created_at": r["created_at"], "last_used_at": r["last_used_at"]}
 
 
@@ -71,23 +89,36 @@ def check_scopes(scopes) -> list[str]:
     return sorted(set(scopes))
 
 
-def check_cameras(cameras) -> list[str] | None:
-    if cameras is None:
-        return None
-    cams = sorted({c for c in cameras if c})
-    if not cams:
-        raise ValueError("pick at least one camera, or leave cameras empty for all of them")
-    return cams
+def check_limits(con, properties, cameras) -> tuple[list[int] | None, list[str] | None]:
+    """None for both: every camera. Otherwise at least one property or camera, all of them existing."""
+    if properties is None and cameras is None:
+        return None, None
+    props = sorted(set(properties or ()))
+    cams = sorted({c for c in cameras or () if c})
+    if not props and not cams:
+        raise ValueError("pick at least one property or camera, or leave both empty for every camera")
+    known = {r[0] for r in con.execute("SELECT property_id FROM properties")}
+    if set(props) - known:
+        raise ValueError(f"no property {sorted(set(props) - known)}")
+    known = {r[0] for r in con.execute("SELECT camera FROM cameras")}
+    if set(cams) - known:
+        raise ValueError(f"no camera {sorted(set(cams) - known)}")
+    return (props or None), (cams or None)
 
 
-def create(con, label: str, scopes, cameras, now: str) -> tuple[dict, str]:
+def _dump(v):
+    return None if v is None else json.dumps(v)
+
+
+def create(con, label: str, scopes, now: str, properties=None, cameras=None) -> tuple[dict, str]:
     """Returns (the key's row, the key itself). The key is not stored and can't be shown again."""
-    scopes, cameras = check_scopes(scopes), check_cameras(cameras)
+    scopes = check_scopes(scopes)
+    properties, cameras = check_limits(con, properties, cameras)
     token = PREFIX + secrets.token_urlsafe(32)
-    kid = con.execute("INSERT INTO share_keys (label, token_hash, hint, scopes, cameras, created_at) "
-                      "VALUES (?, ?, ?, ?, ?, ?)",
-                      (label.strip(), _hash(token), token[-4:], json.dumps(scopes),
-                       None if cameras is None else json.dumps(cameras), now)).lastrowid
+    kid = con.execute("INSERT INTO share_keys (label, token_hash, hint, scopes, properties, cameras, created_at) "
+                      "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                      (label.strip(), _hash(token), token[-4:], json.dumps(scopes), _dump(properties),
+                       _dump(cameras), now)).lastrowid
     return get(con, kid), token
 
 
@@ -103,18 +134,21 @@ def list_keys(con) -> list[dict]:
 _ALL = object()
 
 
-def update(con, key_id: int, label: str | None = None, scopes=None, cameras=_ALL) -> dict | None:
-    """Change a key's label, scopes or cameras; it keeps the same key. cameras=None means every camera."""
-    if get(con, key_id) is None:
+def update(con, key_id: int, label: str | None = None, scopes=None, properties=_ALL, cameras=_ALL) -> dict | None:
+    """Change a key's label, scopes or limits; it keeps the same key. properties and cameras both None: every
+    camera. Leave one out to keep it."""
+    cur = get(con, key_id)
+    if cur is None:
         return None
     if label is not None:
         con.execute("UPDATE share_keys SET label = ? WHERE key_id = ?", (label.strip(), key_id))
     if scopes is not None:
         con.execute("UPDATE share_keys SET scopes = ? WHERE key_id = ?", (json.dumps(check_scopes(scopes)), key_id))
-    if cameras is not _ALL:
-        cams = check_cameras(cameras)
-        con.execute("UPDATE share_keys SET cameras = ? WHERE key_id = ?",
-                    (None if cams is None else json.dumps(cams), key_id))
+    if properties is not _ALL or cameras is not _ALL:
+        props, cams = check_limits(con, cur["properties"] if properties is _ALL else properties,
+                                   cur["cameras"] if cameras is _ALL else cameras)
+        con.execute("UPDATE share_keys SET properties = ?, cameras = ? WHERE key_id = ?",
+                    (_dump(props), _dump(cams), key_id))
     return get(con, key_id)
 
 
@@ -128,8 +162,9 @@ def lookup(con, token: str) -> Principal | None:
     r = con.execute("SELECT * FROM share_keys WHERE token_hash = ?", (_hash(token),)).fetchone()
     if r is None:
         return None
-    cams = None if r["cameras"] is None else tuple(json.loads(r["cameras"]))
-    return Principal("share", r["key_id"], r["label"], frozenset(json.loads(r["scopes"])), cams)
+    props, cams = _json(r["properties"]), _json(r["cameras"])
+    return Principal("share", r["key_id"], r["label"], frozenset(json.loads(r["scopes"])),
+                     None if props is None else tuple(props), None if cams is None else tuple(cams))
 
 
 def needs_touch(last_used_at: str | None, now: str) -> bool:

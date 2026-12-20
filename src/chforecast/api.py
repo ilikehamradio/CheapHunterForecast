@@ -9,13 +9,14 @@ from __future__ import annotations
 
 import json
 import secrets
+from collections import defaultdict
 from datetime import datetime, timedelta
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from . import admin_web, API_VERSION, __version__, access, db, forecast, pairing, web
+from . import API_VERSION, __version__, access, admin_web, db, forecast, pairing, pipeline, places, web
 from .pipeline import queue_counts
 
 ISO_RE = r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$"
@@ -26,11 +27,29 @@ class CameraPatch(BaseModel):
     note: str | None = Field(None, max_length=500)
     clock: str | None = Field(None, pattern="^(local|always_dst|always_std)$")
     offset_hours: float | None = Field(None, ge=-24, le=24)
+    property_id: int | None = None                   # move the camera to this property
+    lat: float | None = Field(None, ge=-90, le=90)   # where the camera is; send both as null to clear
+    lon: float | None = Field(None, ge=-180, le=180)
 
 
 class Refill(BaseModel):
     ts: str = Field(..., pattern=ISO_RE)
     note: str = Field("", max_length=200)
+    property_id: int = 1
+
+
+class PropertyNew(BaseModel):
+    name: str = Field(..., min_length=1, max_length=80)
+    note: str = Field("", max_length=500)
+    lat: float | None = Field(None, ge=-90, le=90)   # None: use the server's default location
+    lon: float | None = Field(None, ge=-180, le=180)
+
+
+class PropertyPatch(BaseModel):
+    name: str | None = Field(None, min_length=1, max_length=80)
+    note: str | None = Field(None, max_length=500)
+    lat: float | None = Field(None, ge=-90, le=90)   # send both as null to go back to the default location
+    lon: float | None = Field(None, ge=-180, le=180)
 
 
 class Feeder(BaseModel):
@@ -43,13 +62,15 @@ class Feeder(BaseModel):
 class ShareKeyNew(BaseModel):
     label: str = Field(..., min_length=1, max_length=80)
     scopes: list[str] = Field(..., min_length=1, max_length=len(access.SCOPES))
-    cameras: list[str] | None = Field(None, max_length=200)   # None: every camera
+    properties: list[int] | None = Field(None, max_length=200)  # every camera on these, now and later
+    cameras: list[str] | None = Field(None, max_length=200)     # plus these; both None: every camera
 
 
 class ShareKeyPatch(BaseModel):
     label: str | None = Field(None, min_length=1, max_length=80)
     scopes: list[str] | None = Field(None, min_length=1, max_length=len(access.SCOPES))
-    cameras: list[str] | None = Field(None, max_length=200)   # sent as null: every camera; left out: unchanged
+    properties: list[int] | None = Field(None, max_length=200)  # left out: unchanged
+    cameras: list[str] | None = Field(None, max_length=200)     # both sent as null: every camera
 
 
 def create_app(service) -> FastAPI:
@@ -114,10 +135,12 @@ def create_app(service) -> FastAPI:
     def status():
         c = con()
         q = queue_counts(c)
-        fc = c.execute("SELECT built_at, data_as_of FROM forecasts ORDER BY forecast_id DESC LIMIT 1").fetchone()
+        fc = c.execute("SELECT built_at, data_as_of FROM forecasts WHERE selection = '' "
+                       "ORDER BY forecast_id DESC LIMIT 1").fetchone()
         last = c.execute("SELECT max(ts) FROM photos WHERE status = 'done'").fetchone()[0]
         cams = [dict(r) for r in c.execute(
-            "SELECT c.camera, c.name, c.clock, c.offset_hours, count(p.photo_id) AS photos, max(p.ts) AS last_photo "
+            "SELECT c.camera, c.name, c.property_id, c.clock, c.offset_hours, count(p.photo_id) AS photos, "
+            "max(p.ts) AS last_photo "
             "FROM cameras c LEFT JOIN photos p ON p.camera = c.camera AND p.status = 'done' GROUP BY c.camera")]
         return {"version": __version__, "api_version": API_VERSION, "data_as_of": last,
                 "forecast_built_at": fc["built_at"] if fc else None,
@@ -125,101 +148,235 @@ def create_app(service) -> FastAPI:
                           "duplicates": q.get("duplicate", 0)},
                 "cameras": cams, "location_set": s.has_location, **service.status_extra()}
 
-    @app.get(v1 + "/forecast", dependencies=[Depends(scope("forecast"))])
-    def get_forecast(animal: str | None = None, days: int = Query(7, ge=1, le=16)):
-        fc = forecast.latest(con())
+    # ---------------------------------------------------------------- camera selections
+    def csv(v: str | None) -> list[str]:
+        return [x.strip() for x in (v or "").split(",") if x.strip()]
+
+    def pick(p: access.Principal, cameras: str | None, properties: str | None) -> list[str] | None:
+        """The cameras a request selects (see places.resolve); None: every camera."""
+        try:
+            props = [int(x) for x in csv(properties)]
+        except ValueError:
+            raise HTTPException(422, "properties are numbers, comma-separated")
+        try:
+            return places.resolve(con(), csv(cameras), props, p.allowed(con()))
+        except LookupError as e:
+            raise HTTPException(404, str(e))
+        except PermissionError as e:
+            raise HTTPException(403, str(e))
+
+    SEL_DOC = {"cameras": Query(None, description="camera ids, comma-separated"),
+               "properties": Query(None, description="property ids, comma-separated; adds all their cameras")}
+
+    @app.get(v1 + "/forecast")
+    def get_forecast(animal: str | None = None, days: int = Query(7, ge=1, le=16),
+                     cameras: str | None = SEL_DOC["cameras"], properties: str | None = SEL_DOC["properties"],
+                     p: access.Principal = Depends(scope("forecast"))):
+        """Forecast for a camera selection: every camera the key can see by default. The top level describes the
+        first property in the selection (the only one, usually); properties[] has each one's hours and windows,
+        and each animal's windows are the best sits across all of them."""
+        fc = forecast.get(con(), s, pick(p, cameras, properties))
         if fc is None:
-            return {"status": "building", "animals": {}, "hours": []}
-        if fc.get("hours"):
-            first = datetime.fromisoformat(fc["hours"][0]["ts"]).replace(hour=0)
+            return {"status": "building", "animals": {}, "hours": [], "properties": []}
+        hours = fc.get("hours") or next((q["hours"] for q in fc.get("properties", []) if q["hours"]), [])
+        if hours:
+            first = datetime.fromisoformat(hours[0]["ts"]).replace(hour=0)
             cut = (first + timedelta(days=days)).isoformat()
-            fc["hours"] = [h for h in fc["hours"] if h["ts"] < cut]
-            for a in fc["animals"].values():
-                a["hours"] = [h for h in a["hours"] if h["ts"] < cut]
-                a["windows"] = [w for w in a["windows"] if w["start"] < cut]
+            for blk in [fc, *fc.get("properties", [])]:
+                blk["hours"] = [h for h in blk["hours"] if h["ts"] < cut]
+                for a in blk["animals"].values():
+                    a["hours"] = [h for h in a.get("hours", []) if h["ts"] < cut]
+                    a["windows"] = [w for w in a["windows"] if w["start"] < cut]
         if animal:
             if animal not in fc["animals"]:
                 raise HTTPException(404, f"no forecast for {animal!r}; have {sorted(fc['animals'])}")
             fc["animals"] = {animal: fc["animals"][animal]}
+            for q in fc.get("properties", []):
+                q["animals"] = {k: v for k, v in q["animals"].items() if k == animal}
         return fc
 
+    @app.get(v1 + "/properties")
+    def get_properties(p: access.Principal = Depends(principal)):
+        """Properties and their cameras that this key can see. Locations and notes are for the admin only."""
+        c = con()
+        allowed = p.allowed(c)
+        cams = defaultdict(list)
+        for r in c.execute("SELECT camera, property_id, name, lat, lon FROM cameras ORDER BY name"):
+            if allowed is None or r["camera"] in allowed:
+                cams[r["property_id"]].append({"camera": r["camera"], "name": r["name"],
+                                               **({"lat": r["lat"], "lon": r["lon"]} if p.admin else {})})
+        out = []
+        for pl in places.places(c, s).values():
+            if not p.admin and not cams.get(pl.property_id):
+                continue
+            d = {"property_id": pl.property_id, "name": pl.name, "cameras": cams.get(pl.property_id, [])}
+            if p.admin:
+                r = c.execute("SELECT note, lat, lon FROM properties WHERE property_id = ?", (pl.property_id,)).fetchone()
+                d.update(note=r["note"], lat=r["lat"], lon=r["lon"], default=pl.property_id == places.DEFAULT_PROPERTY)
+            out.append(d)
+        return out
+
+    @app.post(v1 + "/properties", dependencies=[Depends(admin)], status_code=201)
+    def add_property(body: PropertyNew):
+        loc = latlon(body.lat, body.lon)
+        with service.writer() as c:
+            pid = c.execute("INSERT INTO properties (name, note, lat, lon, created_at) VALUES (?, ?, ?, ?, ?)",
+                            (body.name.strip(), body.note, *loc, db.now_local(s.zone))).lastrowid
+            c.execute("INSERT OR IGNORE INTO feeders (property_id) VALUES (?)", (pid,))
+        return property_out(pid)
+
+    @app.patch(v1 + "/properties/{property_id}", dependencies=[Depends(admin)])
+    def patch_property(property_id: int, body: PropertyPatch):
+        got = body.model_fields_set
+        with service.writer() as c:
+            if not c.execute("SELECT 1 FROM properties WHERE property_id = ?", (property_id,)).fetchone():
+                raise HTTPException(404, "no such property")
+            if body.name is not None:
+                c.execute("UPDATE properties SET name = ? WHERE property_id = ?", (body.name.strip(), property_id))
+            if body.note is not None:
+                c.execute("UPDATE properties SET note = ? WHERE property_id = ?", (body.note, property_id))
+            if {"lat", "lon"} & got:
+                c.execute("UPDATE properties SET lat = ?, lon = ? WHERE property_id = ?",
+                          (*latlon(body.lat, body.lon), property_id))
+                cams = [r[0] for r in c.execute("SELECT camera FROM cameras WHERE property_id = ?", (property_id,))]
+                pipeline.relight(c, s, cams)
+        service.request_forecast()
+        return property_out(property_id)
+
+    @app.delete(v1 + "/properties/{property_id}", dependencies=[Depends(admin)], status_code=204)
+    def del_property(property_id: int):
+        if property_id == places.DEFAULT_PROPERTY:
+            raise HTTPException(409, "the first property can't be deleted: new cameras land there. Rename it instead.")
+        with service.writer() as c:
+            if not c.execute("SELECT 1 FROM properties WHERE property_id = ?", (property_id,)).fetchone():
+                raise HTTPException(404, "no such property")
+            if c.execute("SELECT 1 FROM cameras WHERE property_id = ?", (property_id,)).fetchone():
+                raise HTTPException(409, "move this property's cameras to another property first")
+            users = [k["label"] for k in access.list_keys(c) if property_id in (k["properties"] or [])]
+            if users:   # removing it could leave a key with no limit, which would mean every camera
+                raise HTTPException(409, f"share key(s) {', '.join(users)} use this property: edit or revoke them first")
+            c.execute("DELETE FROM refills WHERE property_id = ?", (property_id,))
+            c.execute("DELETE FROM feeders WHERE property_id = ?", (property_id,))
+            c.execute("DELETE FROM properties WHERE property_id = ?", (property_id,))
+        service.request_forecast()
+
+    def latlon(lat, lon) -> tuple:
+        if (lat is None) != (lon is None):
+            raise HTTPException(422, "give both latitude and longitude, or neither")
+        return lat, lon
+
+    def property_out(pid: int) -> dict:
+        r = con().execute("SELECT property_id, name, note, lat, lon FROM properties WHERE property_id = ?",
+                          (pid,)).fetchone()
+        return {**dict(r), "default": pid == places.DEFAULT_PROPERTY}
+
+    def need_property(c, pid: int):
+        if not c.execute("SELECT 1 FROM properties WHERE property_id = ?", (pid,)).fetchone():
+            raise HTTPException(404, "no such property")
+
+    # ---------------------------------------------------------------- activity
     @app.get(v1 + "/visits")
     def visits(frm: str | None = Query(None, alias="from", pattern=ISO_RE), to: str | None = Query(None, pattern=ISO_RE),
-               camera: str | None = None, limit: int = Query(500, ge=1, le=5000),
+               camera: str | None = None, cameras: str | None = SEL_DOC["cameras"],
+               properties: str | None = SEL_DOC["properties"], limit: int = Query(500, ge=1, le=5000),
                p: access.Principal = Depends(scope("activity"))):
+        sel = pick(p, ",".join(filter(None, [camera, cameras])) or None, properties)
         where, args = ["1 = 1"], []
         if frm:
             where.append("start_ts >= ?"); args.append(frm)
         if to:
             where.append("start_ts < ?"); args.append(to)
-        if camera:
-            where.append("instr(',' || cameras || ',', ',' || ? || ',') > 0"); args.append(camera)
-        if p.cameras is not None:
-            # only visits seen entirely by the key's cameras: a visit's counts mix every camera that saw it
-            hidden = [r[0] for r in con().execute("SELECT camera FROM cameras")
-                      if r[0] not in p.cameras]
-            for cam in hidden:
+        if sel is not None:
+            # only visits seen entirely by selected cameras: a visit's counts mix every camera that saw it
+            for cam in set(places.camera_props(con())) - set(sel):
                 where.append("instr(',' || cameras || ',', ',' || ? || ',') = 0"); args.append(cam)
-        rows = con().execute("SELECT visit_id, start_ts, end_ts, photos, animals_max, bucks, does, cameras FROM visits "
-                             f"WHERE {' AND '.join(where)} ORDER BY start_ts DESC LIMIT ?", (*args, limit)).fetchall()
+            if camera:
+                where.append("instr(',' || cameras || ',', ',' || ? || ',') > 0"); args.append(camera)
+        rows = con().execute("SELECT visit_id, property_id, start_ts, end_ts, photos, animals_max, bucks, does, cameras "
+                             f"FROM visits WHERE {' AND '.join(where)} ORDER BY start_ts DESC LIMIT ?",
+                             (*args, limit)).fetchall()
         return [{**dict(r), "animals_max": json.loads(r["animals_max"]), "cameras": r["cameras"].split(",")}
                 for r in rows]
 
     @app.get(v1 + "/sightings")
     def sightings(frm: str | None = Query(None, alias="from", pattern=ISO_RE),
                   to: str | None = Query(None, pattern=ISO_RE), camera: str | None = None,
+                  cameras: str | None = SEL_DOC["cameras"], properties: str | None = SEL_DOC["properties"],
                   label: str | None = None, limit: int = Query(1000, ge=1, le=10000),
                   p: access.Principal = Depends(scope("activity"))):
+        sel = pick(p, ",".join(filter(None, [camera, cameras])) or None, properties)
         where, args = ["1 = 1"], []
-        for cond, val in (("s.ts >= ?", frm), ("s.ts < ?", to), ("s.camera = ?", camera), ("s.label = ?", label)):
+        for cond, val in (("s.ts >= ?", frm), ("s.ts < ?", to), ("s.label = ?", label)):
             if val:
                 where.append(cond); args.append(val)
-        if p.cameras is not None:
-            where.append(f"s.camera IN ({','.join('?' * len(p.cameras))})"); args.extend(p.cameras)
+        if sel is not None:
+            where.append(f"s.camera IN ({','.join('?' * len(sel))})" if sel else "0"); args.extend(sel)
         rows = con().execute(
             "SELECT s.sighting_id, s.visit_id, s.ts, s.camera, s.label, s.count, s.confidence, s.id_source, "
-            "s.light, s.moon, w.temp_f AS air_temp_f, w.pressure_hpa, w.wind_mph, w.precip_in, w.cloud_pct "
-            "FROM sightings s LEFT JOIN weather_hourly w ON w.ts = substr(s.ts, 1, 13) || ':00' "
-            f"WHERE {' AND '.join(where)} ORDER BY s.ts DESC LIMIT ?", (*args, limit)).fetchall()
+            f"s.light, s.moon FROM sightings s WHERE {' AND '.join(where)} ORDER BY s.ts DESC LIMIT ?",
+            (*args, limit)).fetchall()
+        # each sighting gets the recorded weather at its own property's location
+        pls, cp = places.places(con(), s), places.camera_props(con())
+        wx = {}
+        for pt in {pls[cp.get(r["camera"], 1)].point for r in rows} - {None}:
+            for w in con().execute("SELECT ts, temp_f, pressure_hpa, wind_mph, precip_in, cloud_pct FROM weather_hourly "
+                                   "WHERE point = ?", (pt,)):
+                wx[pt, w["ts"]] = w
         out = []
         for r in rows:
             d = dict(r)
-            p = d.pop("pressure_hpa")
-            d["pressure_inhg"] = None if p is None else round(p * 0.02953, 2)
+            w = wx.get((pls[cp.get(r["camera"], 1)].point, r["ts"][:13] + ":00"))
+            d.update(air_temp_f=w and w["temp_f"], wind_mph=w and w["wind_mph"], precip_in=w and w["precip_in"],
+                     cloud_pct=w and w["cloud_pct"],
+                     pressure_inhg=None if not w or w["pressure_hpa"] is None else round(w["pressure_hpa"] * 0.02953, 2))
             out.append(d)
         return out
 
+    # ---------------------------------------------------------------- cameras, refills, feeders (admin)
+    CAM_COLS = "camera, name, note, clock, offset_hours, property_id, lat, lon"
+
     @app.get(v1 + "/cameras", dependencies=[Depends(admin)])
-    def cameras():
-        return [dict(r) for r in con().execute("SELECT camera, name, note, clock, offset_hours FROM cameras")]
+    def get_cameras():
+        return [dict(r) for r in con().execute(f"SELECT {CAM_COLS} FROM cameras")]
 
     @app.patch(v1 + "/cameras/{camera}", dependencies=[Depends(admin)])
     def patch_camera(camera: str, body: CameraPatch):
-        changes = body.model_dump(exclude_none=True)
+        changes = body.model_dump(exclude_none=True, exclude={"property_id", "lat", "lon"})
+        got = body.model_fields_set
         with service.writer() as c:
             if not c.execute("SELECT 1 FROM cameras WHERE camera = ?", (camera,)).fetchone():
                 raise HTTPException(404, "no such camera")
             for k, v in changes.items():
                 c.execute(f"UPDATE cameras SET {k} = ? WHERE camera = ?", (v, camera))
+            if {"lat", "lon"} & got:
+                c.execute("UPDATE cameras SET lat = ?, lon = ? WHERE camera = ?", (*latlon(body.lat, body.lon), camera))
+            if body.property_id is not None:
+                need_property(c, body.property_id)
+                pipeline.move_camera(c, camera, body.property_id, s)
+                service.request_forecast()
             if {"clock", "offset_hours"} & changes.keys():
                 # timestamps depend on the clock setting: reprocess this camera's photos
                 c.execute("UPDATE photos SET status = 'queued', attempts = 0 WHERE camera = ? AND status = 'done'",
                           (camera,))
                 service.reset_camera(c, camera)
         service.wake()
-        return dict(con().execute("SELECT camera, name, note, clock, offset_hours FROM cameras WHERE camera = ?",
-                                  (camera,)).fetchone())
+        return dict(con().execute(f"SELECT {CAM_COLS} FROM cameras WHERE camera = ?", (camera,)).fetchone())
 
     @app.get(v1 + "/refills", dependencies=[Depends(admin)])
-    def refills():
-        return [dict(r) for r in con().execute("SELECT refill_id, ts, note FROM refills ORDER BY ts DESC")]
+    def refills(property: int | None = Query(None, description="one property; default all")):
+        q, args = "SELECT refill_id, property_id, ts, note FROM refills", ()
+        if property is not None:
+            q, args = q + " WHERE property_id = ?", (property,)
+        return [dict(r) for r in con().execute(q + " ORDER BY ts DESC", args)]
 
     @app.post(v1 + "/refills", dependencies=[Depends(admin)], status_code=201)
     def add_refill(body: Refill):
         with service.writer() as c:
-            rid = c.execute("INSERT INTO refills (ts, note) VALUES (?, ?)", (body.ts, body.note)).lastrowid
+            need_property(c, body.property_id)
+            rid = c.execute("INSERT INTO refills (property_id, ts, note) VALUES (?, ?, ?)",
+                            (body.property_id, body.ts, body.note)).lastrowid
         service.request_forecast()
-        return {"refill_id": rid, "ts": body.ts, "note": body.note}
+        return {"refill_id": rid, "property_id": body.property_id, "ts": body.ts, "note": body.note}
 
     @app.delete(v1 + "/refills/{refill_id}", dependencies=[Depends(admin)], status_code=204)
     def del_refill(refill_id: int):
@@ -228,18 +385,24 @@ def create_app(service) -> FastAPI:
         service.request_forecast()
 
     @app.get(v1 + "/feeder", dependencies=[Depends(admin)])
-    def get_feeder():
-        r = con().execute("SELECT enabled, since, times, seconds FROM feeder WHERE id = 1").fetchone()
-        return {"enabled": bool(r["enabled"]), "since": r["since"], "times": json.loads(r["times"]),
-                "seconds": r["seconds"]}
+    def get_feeder(property: int = Query(places.DEFAULT_PROPERTY)):
+        r = con().execute("SELECT enabled, since, times, seconds FROM feeders WHERE property_id = ?",
+                          (property,)).fetchone()
+        if r is None:
+            raise HTTPException(404, "no such property")
+        return {"property_id": property, "enabled": bool(r["enabled"]), "since": r["since"],
+                "times": json.loads(r["times"]), "seconds": r["seconds"]}
 
     @app.put(v1 + "/feeder", dependencies=[Depends(admin)])
-    def put_feeder(body: Feeder):
+    def put_feeder(body: Feeder, property: int = Query(places.DEFAULT_PROPERTY)):
         with service.writer() as c:
-            c.execute("UPDATE feeder SET enabled = ?, since = ?, times = ?, seconds = ? WHERE id = 1",
-                      (int(body.enabled), body.since, json.dumps(body.times), body.seconds))
+            need_property(c, property)
+            c.execute("INSERT INTO feeders (property_id, enabled, since, times, seconds) VALUES (?, ?, ?, ?, ?) "
+                      "ON CONFLICT(property_id) DO UPDATE SET enabled = excluded.enabled, since = excluded.since, "
+                      "times = excluded.times, seconds = excluded.seconds",
+                      (property, int(body.enabled), body.since, json.dumps(body.times), body.seconds))
         service.request_forecast()          # the forecast assumes feed is always out once a feeder is in
-        return body
+        return {"property_id": property, **body.model_dump()}
 
     # ---------------------------------------------------------------- share keys (admin only)
     def share_out(row: dict, token: str | None = None) -> dict:
@@ -258,7 +421,8 @@ def create_app(service) -> FastAPI:
     def create_share_key(body: ShareKeyNew):
         try:
             with service.writer() as c:
-                row, token = access.create(c, body.label, body.scopes, body.cameras, db.now_local(s.zone))
+                row, token = access.create(c, body.label, body.scopes, db.now_local(s.zone), body.properties,
+                                           body.cameras)
         except ValueError as e:
             raise HTTPException(422, str(e))
         return share_out(row, token)
@@ -266,8 +430,9 @@ def create_app(service) -> FastAPI:
     @app.patch(v1 + "/share-keys/{key_id}", dependencies=[Depends(admin)])
     def patch_share_key(key_id: int, body: ShareKeyPatch):
         kw = {"label": body.label, "scopes": body.scopes}
-        if "cameras" in body.model_fields_set:
-            kw["cameras"] = body.cameras
+        for k in ("properties", "cameras"):
+            if k in body.model_fields_set:
+                kw[k] = getattr(body, k)
         try:
             with service.writer() as c:
                 row = access.update(c, key_id, **kw)

@@ -9,15 +9,26 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS properties (   -- hunting locations; each camera belongs to one
+    property_id  INTEGER PRIMARY KEY,        -- 1 always exists: new cameras land there
+    name         TEXT NOT NULL,
+    note         TEXT NOT NULL DEFAULT '',
+    lat          REAL,                       -- NULL: use the server's LAT/LON
+    lon          REAL,
+    created_at   TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS cameras (
     camera       TEXT PRIMARY KEY,           -- id: the photo's top folder in the source, or 'main'
+    property_id  INTEGER NOT NULL DEFAULT 1 REFERENCES properties(property_id),
+    lat          REAL,                       -- where the camera is, if known (photo GPS or set by hand)
+    lon          REAL,
     name         TEXT NOT NULL,
     note         TEXT NOT NULL DEFAULT '',
     clock        TEXT NOT NULL DEFAULT 'local',  -- local | always_dst | always_std
@@ -56,6 +67,7 @@ CREATE TABLE IF NOT EXISTS detections (
 CREATE INDEX IF NOT EXISTS detections_photo ON detections(photo_id);
 CREATE TABLE IF NOT EXISTS visits (          -- photos of any animal no more than the visit gap apart
     visit_id      INTEGER PRIMARY KEY,
+    property_id   INTEGER NOT NULL DEFAULT 1,  -- photos at different properties are never one visit
     start_ts      TEXT NOT NULL,
     end_ts        TEXT NOT NULL,
     photos        INTEGER NOT NULL,
@@ -65,7 +77,7 @@ CREATE TABLE IF NOT EXISTS visits (          -- photos of any animal no more tha
     best_photo_id INTEGER REFERENCES photos(photo_id),
     cameras       TEXT NOT NULL              -- comma-separated camera ids
 );
-CREATE INDEX IF NOT EXISTS visits_start ON visits(start_ts);
+CREATE INDEX IF NOT EXISTS visits_start ON visits(property_id, start_ts);
 CREATE INDEX IF NOT EXISTS visits_end ON visits(end_ts);
 CREATE TABLE IF NOT EXISTS sightings (       -- one row per photo x species
     sighting_id INTEGER PRIMARY KEY,
@@ -85,29 +97,35 @@ CREATE INDEX IF NOT EXISTS sightings_ts ON sightings(ts);
 CREATE INDEX IF NOT EXISTS sightings_visit ON sightings(visit_id);
 CREATE INDEX IF NOT EXISTS sightings_label_ts ON sightings(label, ts);
 CREATE TABLE IF NOT EXISTS weather_hourly (  -- Open-Meteo, recorded
-    ts        TEXT PRIMARY KEY,              -- local hour 'YYYY-MM-DDTHH:00'
+    point     TEXT NOT NULL,                 -- 'lat,lon' rounded to 0.1 degree (weather.point)
+    ts        TEXT NOT NULL,                 -- local hour 'YYYY-MM-DDTHH:00'
     temp_f    REAL, humidity REAL, precip_in REAL, pressure_hpa REAL, cloud_pct REAL, wind_mph REAL,
-    final     INTEGER NOT NULL DEFAULT 0     -- 1 = from the archive, won't change
+    final     INTEGER NOT NULL DEFAULT 0,    -- 1 = from the archive, won't change
+    PRIMARY KEY (point, ts)
 );
 CREATE TABLE IF NOT EXISTS weather_forecast (
-    ts        TEXT PRIMARY KEY,
+    point     TEXT NOT NULL,
+    ts        TEXT NOT NULL,
     temp_f    REAL, precip_in REAL, pressure_hpa REAL, cloud_pct REAL, wind_mph REAL,
-    fetched_at TEXT NOT NULL
+    fetched_at TEXT NOT NULL,
+    PRIMARY KEY (point, ts)
 );
 CREATE TABLE IF NOT EXISTS refills (
-    refill_id INTEGER PRIMARY KEY,
-    ts        TEXT NOT NULL,
-    note      TEXT NOT NULL DEFAULT ''
+    refill_id   INTEGER PRIMARY KEY,
+    property_id INTEGER NOT NULL DEFAULT 1,
+    ts          TEXT NOT NULL,
+    note        TEXT NOT NULL DEFAULT ''
 );
-CREATE TABLE IF NOT EXISTS feeder (
-    id      INTEGER PRIMARY KEY CHECK (id = 1),
+CREATE TABLE IF NOT EXISTS feeders (         -- automatic feeder schedule, one per property
+    property_id INTEGER PRIMARY KEY,
     enabled INTEGER NOT NULL DEFAULT 0,
     since   TEXT,
     times   TEXT NOT NULL DEFAULT '[]',      -- JSON ["06:30", "17:00"]
     seconds INTEGER
 );
-CREATE TABLE IF NOT EXISTS forecasts (
+CREATE TABLE IF NOT EXISTS forecasts (    -- cache of built forecasts, one row per camera selection
     forecast_id INTEGER PRIMARY KEY,
+    selection   TEXT NOT NULL DEFAULT '',    -- sorted camera ids, comma-separated; '' = every camera
     built_at    TEXT NOT NULL,
     data_as_of  TEXT,
     payload     TEXT NOT NULL                -- JSON served by /api/v1/forecast
@@ -118,7 +136,8 @@ CREATE TABLE IF NOT EXISTS share_keys (      -- read-only keys the admin hands o
     token_hash   TEXT NOT NULL UNIQUE,       -- SHA-256 of the key; the key itself is never stored
     hint         TEXT NOT NULL,              -- its last 4 characters, to tell keys apart
     scopes       TEXT NOT NULL,              -- JSON ["forecast", ...]
-    cameras      TEXT,                       -- JSON ["camera id", ...]; NULL = every camera
+    properties   TEXT,                       -- JSON [property_id, ...]: all their cameras, now and later
+    cameras      TEXT,                       -- JSON ["camera id", ...]; both NULL = every camera
     created_at   TEXT NOT NULL,
     last_used_at TEXT
 );
@@ -143,17 +162,54 @@ def connect(path: Path | str) -> sqlite3.Connection:
     return con
 
 
+def _columns(con, table) -> set[str]:
+    return {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
+
+
+def _migrate_1_to_2(con):
+    """Properties. Weather is a cache keyed by location now: the old tables are dropped and refetched."""
+    for table, col, decl in (("cameras", "property_id", "INTEGER NOT NULL DEFAULT 1"), ("cameras", "lat", "REAL"),
+                             ("cameras", "lon", "REAL"), ("visits", "property_id", "INTEGER NOT NULL DEFAULT 1"),
+                             ("refills", "property_id", "INTEGER NOT NULL DEFAULT 1"),
+                             ("share_keys", "properties", "TEXT"), ("forecasts", "selection", "TEXT NOT NULL DEFAULT ''")):
+        if table in _tables(con) and col not in _columns(con, table):
+            con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
+    con.execute("DROP TABLE IF EXISTS weather_hourly")
+    con.execute("DROP TABLE IF EXISTS weather_forecast")
+    con.execute("DELETE FROM meta WHERE key = 'forecast_wx_fetched'")
+    if "feeder" in _tables(con):
+        con.execute("CREATE TABLE IF NOT EXISTS feeders (property_id INTEGER PRIMARY KEY, "
+                    "enabled INTEGER NOT NULL DEFAULT 0, since TEXT, times TEXT NOT NULL DEFAULT '[]', seconds INTEGER)")
+        con.execute("INSERT OR IGNORE INTO feeders SELECT 1, enabled, since, times, seconds FROM feeder WHERE id = 1")
+        con.execute("DROP TABLE feeder")
+
+
+def _tables(con) -> set[str]:
+    return {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+
+
+MIGRATIONS = {1: _migrate_1_to_2}
+
+
 def init(path: Path | str) -> sqlite3.Connection:
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     con = connect(path)
     with con:
+        version = None
+        if "meta" in _tables(con):
+            row = con.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()
+            version = int(row[0]) if row else None
+        if version is not None and version > SCHEMA_VERSION:
+            raise RuntimeError(f"database schema {version} is newer than this version ({SCHEMA_VERSION})")
+        while version is not None and version < SCHEMA_VERSION:
+            MIGRATIONS[version](con)
+            version += 1
         con.executescript(SCHEMA)
-        row = con.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()
-        if row is None:
-            con.execute("INSERT INTO meta VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),))
-        elif int(row[0]) > SCHEMA_VERSION:
-            raise RuntimeError(f"database schema {row[0]} is newer than this version ({SCHEMA_VERSION})")
-        con.execute("INSERT OR IGNORE INTO feeder (id) VALUES (1)")
+        con.execute("INSERT INTO meta VALUES ('schema_version', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    (str(SCHEMA_VERSION),))
+        con.execute("INSERT OR IGNORE INTO properties (property_id, name, created_at) VALUES (1, 'Main property', ?)",
+                    (datetime.now().isoformat(timespec="seconds"),))
+        con.execute("INSERT OR IGNORE INTO feeders (property_id) SELECT property_id FROM properties")
     return con
 
 

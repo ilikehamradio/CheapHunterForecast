@@ -14,6 +14,7 @@ ADMIN = {"X-API-Token": "test-token"}
 # key, however many scopes it has. Add a route here only if it is read-only and safe to hand out.
 SHARE_ROUTES = {
     ("GET", "/api/v1/whoami"): None,           # any valid key
+    ("GET", "/api/v1/properties"): None,       # any valid key: only what it can see, no locations
     ("GET", "/api/v1/forecast"): "forecast",
     ("GET", "/api/v1/visits"): "activity",
     ("GET", "/api/v1/sightings"): "activity",
@@ -27,9 +28,16 @@ def client(service):
     return TestClient(create_app(service))
 
 
-def make_key(client, scopes=("forecast",), cameras=None, label="Neighbor"):
+def add_cameras(service, *cams):
+    with service.writer() as c:
+        for cam in cams:
+            c.execute("INSERT OR IGNORE INTO cameras (camera, name, created_at) VALUES (?, ?, '2026-01-01')",
+                      (cam, cam.title()))
+
+
+def make_key(client, scopes=("forecast",), cameras=None, label="Neighbor", properties=None):
     r = client.post("/api/v1/share-keys", headers=ADMIN, json={"label": label, "scopes": list(scopes),
-                                                               "cameras": cameras})
+                                                               "cameras": cameras, "properties": properties})
     assert r.status_code == 201, r.text
     return r.json()
 
@@ -63,13 +71,14 @@ def test_scopes_limit_what_a_key_reads(client):
     assert client.get("/api/v1/visits", headers=hdr(act_only)).status_code == 200
 
 
-def test_whoami_tells_admin_from_share(client):
+def test_whoami_tells_admin_from_share(client, service):
+    add_cameras(service, "north")
     assert client.get("/api/v1/whoami").status_code == 401
     assert client.get("/api/v1/whoami", headers=ADMIN).json() == {"role": "admin"}
     key = make_key(client, scopes=("forecast",), cameras=["north"])
     me = client.get("/api/v1/whoami", headers=hdr(key)).json()
     assert me == {"role": "share", "key_id": key["key_id"], "label": "Neighbor", "scopes": ["forecast"],
-                  "cameras": ["north"]}
+                  "properties": None, "cameras": ["north"]}
 
 
 def test_share_key_cant_sign_in_to_the_web_app(client):
@@ -94,7 +103,8 @@ def test_key_is_shown_once_and_stored_hashed(client, service):
     assert key["token"] not in [str(v) for v in dict(stored).values()]
 
 
-def test_edit_and_revoke(client):
+def test_edit_and_revoke(client, service):
+    add_cameras(service, "north")
     key = make_key(client, scopes=("forecast",))
     kid = key["key_id"]
     r = client.patch(f"/api/v1/share-keys/{kid}", headers=ADMIN, json={"scopes": ["forecast", "activity"],
@@ -104,7 +114,7 @@ def test_edit_and_revoke(client):
     r = client.patch(f"/api/v1/share-keys/{kid}", headers=ADMIN, json={"cameras": ["north"]})
     assert r.json()["cameras"] == ["north"] and r.json()["label"] == "Hunting club"
     r = client.patch(f"/api/v1/share-keys/{kid}", headers=ADMIN, json={"cameras": None})
-    assert r.json()["cameras"] is None
+    assert r.json()["cameras"] is None and r.json()["properties"] is None
     r = client.patch(f"/api/v1/share-keys/{kid}", headers=ADMIN, json={"label": "x"})
     assert r.json()["cameras"] is None and r.json()["scopes"] == ["activity", "forecast"]   # left out: unchanged
     assert client.patch(f"/api/v1/share-keys/{kid}", headers=ADMIN, json={"scopes": ["settings"]}).status_code == 422
@@ -133,8 +143,8 @@ def test_camera_limit_filters_activity(client, service, source):
     assert s and {x["camera"] for x in s} == {"north"}
     v = client.get("/api/v1/visits", headers=hdr(key)).json()
     assert v and all(x["cameras"] == ["north"] for x in v)
-    # asking for another camera gets nothing, not an error
-    assert client.get("/api/v1/sightings", headers=hdr(key), params={"camera": "south"}).json() == []
+    # asking for a camera the key can't see is refused, not quietly emptied
+    assert client.get("/api/v1/sightings", headers=hdr(key), params={"camera": "south"}).status_code == 403
     assert len(client.get("/api/v1/sightings", headers=ADMIN).json()) == 10
 
 

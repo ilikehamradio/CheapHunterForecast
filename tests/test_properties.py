@@ -1,0 +1,161 @@
+"""Properties: cameras grouped by hunting location, forecasts for any camera selection, per-property data."""
+from datetime import datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+
+from chforecast import db, forecast
+from chforecast.api import create_app
+
+H = {"X-API-Token": "test-token"}
+
+
+@pytest.fixture
+def client(service):
+    return TestClient(create_app(service))
+
+
+def two_properties(client, service, source, days=20):
+    """Property 1 ('Main property') has cameras north and south; property 2 ('River farm') has camera creek."""
+    start = datetime(2026, 11, 1)
+    for d in range(days):
+        source.add(f"north/{d:02d}.jpg", start + timedelta(days=d, hours=6))
+        source.add(f"south/{d:02d}.jpg", start + timedelta(days=d, hours=6, minutes=10))   # same deer, 10 min later
+        source.add(f"creek/{d:02d}.jpg", start + timedelta(days=d, hours=6, minutes=5))
+        source.add(f"creek/{d:02d}b.jpg", start + timedelta(days=d, hours=17))
+    service.poll_once()
+    service.work_once()
+    pid = client.post("/api/v1/properties", headers=H, json={"name": "River farm"}).json()["property_id"]
+    assert client.patch("/api/v1/cameras/creek", headers=H, json={"property_id": pid}).status_code == 200
+    return pid
+
+
+def test_new_install_has_one_default_property(client):
+    props = client.get("/api/v1/properties", headers=H).json()
+    assert [(p["property_id"], p["name"], p["default"]) for p in props] == [(1, "Main property", True)]
+    assert client.delete("/api/v1/properties/1", headers=H).status_code == 409
+
+
+def test_visits_never_span_properties(client, service, source):
+    pid = two_properties(client, service, source)
+    v = client.get("/api/v1/visits", headers=H, params={"from": "2026-11-03", "to": "2026-11-04"}).json()
+    # north + south 10 min apart are one visit on property 1; creek at 06:05 is its own visit on property 2
+    by_prop = sorted((x["property_id"], x["cameras"]) for x in v)
+    assert by_prop == [(1, ["north", "south"]), (pid, ["creek"]), (pid, ["creek"])]
+
+
+def test_forecast_for_any_selection(client, service, source):
+    pid = two_properties(client, service, source)
+    forecast.rebuild(service.reader(), service.settings)
+    everything = client.get("/api/v1/forecast", headers=H).json()
+    assert everything["selection"]["all"] and everything["selection"]["properties"] == [1, pid]
+    assert [p["property_id"] for p in everything["properties"]] == [1, pid]
+    assert everything["animals"]["doe"]["n_visits"] == 20 + 40     # one per day on 1, two per day on 2
+    one = client.get("/api/v1/forecast", headers=H, params={"properties": str(pid)}).json()
+    assert one["selection"]["cameras"] == ["creek"] and one["animals"]["doe"]["n_visits"] == 40
+    cam = client.get("/api/v1/forecast", headers=H, params={"cameras": "north"}).json()
+    assert cam["selection"]["cameras"] == ["north"] and cam["animals"]["doe"]["n_visits"] == 20
+    mixed = client.get("/api/v1/forecast", headers=H, params={"cameras": "north", "properties": str(pid)}).json()
+    assert mixed["selection"]["cameras"] == ["creek", "north"] and mixed["selection"]["properties"] == [1, pid]
+    assert client.get("/api/v1/forecast", headers=H, params={"cameras": "nope"}).status_code == 404
+    assert client.get("/api/v1/forecast", headers=H, params={"properties": "x"}).status_code == 422
+
+
+def test_share_key_limited_to_a_property(client, service, source):
+    pid = two_properties(client, service, source)
+    forecast.rebuild(service.reader(), service.settings)
+    key = client.post("/api/v1/share-keys", headers=H, json={"label": "Neighbor", "scopes": ["forecast", "activity"],
+                                                            "properties": [pid]}).json()
+    k = {"X-API-Token": key["token"]}
+    props = client.get("/api/v1/properties", headers=k).json()
+    assert [(p["property_id"], [c["camera"] for c in p["cameras"]]) for p in props] == [(pid, ["creek"])]
+    assert "lat" not in props[0] and "note" not in props[0]
+    fc = client.get("/api/v1/forecast", headers=k).json()            # default: everything the key can see
+    assert fc["selection"]["cameras"] == ["creek"]
+    assert client.get("/api/v1/forecast", headers=k, params={"properties": "1"}).status_code == 403
+    assert client.get("/api/v1/forecast", headers=k, params={"cameras": "north"}).status_code == 403
+    assert {x["camera"] for x in client.get("/api/v1/sightings", headers=k).json()} == {"creek"}
+    # a camera moved onto the property later is covered too
+    client.patch("/api/v1/cameras/south", headers=H, json={"property_id": pid})
+    assert client.get("/api/v1/forecast", headers=k).json()["selection"]["cameras"] == ["creek", "south"]
+    # a property a key uses can't be deleted out from under it
+    client.patch("/api/v1/cameras/creek", headers=H, json={"property_id": 1})
+    client.patch("/api/v1/cameras/south", headers=H, json={"property_id": 1})
+    assert client.delete(f"/api/v1/properties/{pid}", headers=H).status_code == 409
+
+
+def test_property_crud_and_camera_location(client, service, source):
+    r = client.post("/api/v1/properties", headers=H, json={"name": "Ridge", "lat": 38.5})
+    assert r.status_code == 422                                     # both or neither
+    pid = client.post("/api/v1/properties", headers=H, json={"name": "Ridge", "lat": 38.5, "lon": -90.4}).json()["property_id"]
+    r = client.patch(f"/api/v1/properties/{pid}", headers=H, json={"name": "North ridge", "lat": None, "lon": None})
+    assert r.json()["name"] == "North ridge" and r.json()["lat"] is None
+    source.add("stand/a.jpg", datetime(2026, 11, 1, 7))
+    service.poll_once()
+    service.work_once()
+    r = client.patch("/api/v1/cameras/stand", headers=H, json={"lat": 38.51, "lon": -90.41, "property_id": pid})
+    assert (r.json()["lat"], r.json()["property_id"]) == (38.51, pid)
+    assert client.delete(f"/api/v1/properties/{pid}", headers=H).status_code == 409   # has a camera
+    client.patch("/api/v1/cameras/stand", headers=H, json={"property_id": 1})
+    assert client.delete(f"/api/v1/properties/{pid}", headers=H).status_code == 204
+    assert client.patch("/api/v1/cameras/stand", headers=H, json={"property_id": 99}).status_code == 404
+
+
+def test_refills_and_feeders_are_per_property(client):
+    pid = client.post("/api/v1/properties", headers=H, json={"name": "River farm"}).json()["property_id"]
+    client.post("/api/v1/refills", headers=H, json={"ts": "2026-11-02T08:00", "property_id": pid})
+    client.post("/api/v1/refills", headers=H, json={"ts": "2026-11-03T08:00"})
+    assert [r["property_id"] for r in client.get("/api/v1/refills", headers=H, params={"property": pid}).json()] == [pid]
+    body = {"enabled": True, "since": "2026-10-01", "times": ["06:30"], "seconds": 5}
+    assert client.put("/api/v1/feeder", headers=H, params={"property": pid}, json=body).status_code == 200
+    assert client.get("/api/v1/feeder", headers=H, params={"property": pid}).json()["enabled"] is True
+    assert client.get("/api/v1/feeder", headers=H).json()["enabled"] is False
+    assert client.post("/api/v1/refills", headers=H, json={"ts": "2026-11-02T08:00", "property_id": 99}).status_code == 404
+
+
+def test_season_stats_follow_the_selection(client, service, source):
+    pid = two_properties(client, service, source, days=5)
+    all_ = client.get("/web/api/season", headers=H).json()
+    creek = client.get("/web/api/season", headers=H, params={"properties": str(pid)}).json()
+    assert all_["tiles"]["photos"] == 20 and creek["tiles"]["photos"] == 10
+    assert creek["focus_property"] == pid and creek["selection"]["cameras"] == ["creek"]
+    assert [p["name"] for p in all_["properties"]] == ["Main property", "River farm"]
+
+
+def test_v1_database_migrates(tmp_path):
+    import sqlite3
+    path = tmp_path / "old.db"
+    con = sqlite3.connect(path)
+    con.executescript("""
+        CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        INSERT INTO meta VALUES ('schema_version', '1'), ('forecast_wx_fetched', '2026-01-01T00:00:00');
+        CREATE TABLE cameras (camera TEXT PRIMARY KEY, name TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
+            clock TEXT NOT NULL DEFAULT 'local', offset_hours REAL NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+        INSERT INTO cameras (camera, name, created_at) VALUES ('feeder', 'Feeder', '2026-01-01');
+        CREATE TABLE visits (visit_id INTEGER PRIMARY KEY, start_ts TEXT NOT NULL, end_ts TEXT NOT NULL,
+            photos INTEGER NOT NULL, animals_max TEXT NOT NULL, bucks INTEGER NOT NULL, does INTEGER NOT NULL,
+            best_photo_id INTEGER, cameras TEXT NOT NULL);
+        CREATE TABLE refills (refill_id INTEGER PRIMARY KEY, ts TEXT NOT NULL, note TEXT NOT NULL DEFAULT '');
+        INSERT INTO refills (ts) VALUES ('2026-11-01T08:00:00');
+        CREATE TABLE feeder (id INTEGER PRIMARY KEY CHECK (id = 1), enabled INTEGER NOT NULL DEFAULT 0, since TEXT,
+            times TEXT NOT NULL DEFAULT '[]', seconds INTEGER);
+        INSERT INTO feeder VALUES (1, 1, '2026-10-01', '["06:30"]', 6);
+        CREATE TABLE weather_hourly (ts TEXT PRIMARY KEY, temp_f REAL, humidity REAL, precip_in REAL,
+            pressure_hpa REAL, cloud_pct REAL, wind_mph REAL, final INTEGER NOT NULL DEFAULT 0);
+        CREATE TABLE weather_forecast (ts TEXT PRIMARY KEY, temp_f REAL, precip_in REAL, pressure_hpa REAL,
+            cloud_pct REAL, wind_mph REAL, fetched_at TEXT NOT NULL);
+        CREATE TABLE forecasts (forecast_id INTEGER PRIMARY KEY, built_at TEXT NOT NULL, data_as_of TEXT,
+            payload TEXT NOT NULL);
+        CREATE TABLE share_keys (key_id INTEGER PRIMARY KEY, label TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
+            hint TEXT NOT NULL, scopes TEXT NOT NULL, cameras TEXT, created_at TEXT NOT NULL, last_used_at TEXT);
+    """)
+    con.close()
+    con = db.init(path)
+    assert db.get_meta(con, "schema_version") == "2" and db.get_meta(con, "forecast_wx_fetched") is None
+    assert con.execute("SELECT property_id FROM cameras").fetchone()[0] == 1
+    assert con.execute("SELECT property_id FROM refills").fetchone()[0] == 1
+    assert tuple(con.execute("SELECT enabled, since, seconds FROM feeders WHERE property_id = 1").fetchone()) == (1, "2026-10-01", 6)
+    assert con.execute("SELECT name FROM properties").fetchone()[0] == "Main property"
+    assert "point" in {r[1] for r in con.execute("PRAGMA table_info(weather_hourly)")}
+    assert "feeder" not in {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    db.init(path).close()                                             # running again changes nothing

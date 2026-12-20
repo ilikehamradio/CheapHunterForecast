@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 
-from . import __version__, astro, forecast, pairing, weather
+from . import __version__, astro, forecast, pairing, places, weather
 from .models import DEER, LABELS, square_crop
 
 COOKIE = "chf_token"
@@ -81,20 +81,32 @@ def group_log(sightings, labs, gap: timedelta) -> list[list]:
              v["best"]["id_source"], v["best"]["temp_f"]] for v in out]
 
 
-def season(con, s) -> dict:
+def season(con, s, cameras=None) -> dict:
+    """Season statistics for a camera selection (None: every camera). Weather, sun times and the feeder are the
+    first selected property's (the only one, usually)."""
     zone = s.zone
-    photos = con.execute("SELECT ts, camera, temp_f, ir, persons FROM photos WHERE status = 'done' AND ts IS NOT NULL "
-                         "ORDER BY ts").fetchall()
-    cams = [dict(r) for r in con.execute("SELECT camera, name, note, clock, offset_hours FROM cameras")]
-    fr = con.execute("SELECT enabled, since, times, seconds FROM feeder WHERE id = 1").fetchone()
-    feeder = {"enabled": bool(fr["enabled"]), "since": fr["since"], "times": json.loads(fr["times"]),
-              "seconds": fr["seconds"]}
-    base = {"version": __version__, "tz": s.tz, "cameras": cams, "feeder": feeder, "location_set": s.has_location,
+    cp = places.camera_props(con)
+    sel = set(cp) if cameras is None else set(cameras) & set(cp)
+    pids = sorted({cp[c] for c in sel}) or [places.DEFAULT_PROPERTY]
+    focus = places.place_of(con, s, pids[0])
+    photos = [r for r in con.execute("SELECT ts, camera, temp_f, ir, persons FROM photos WHERE status = 'done' "
+                                     "AND ts IS NOT NULL ORDER BY ts") if r["camera"] in sel]
+    cams = [dict(r) for r in con.execute("SELECT camera, name, note, clock, offset_hours, property_id, lat, lon "
+                                         "FROM cameras ORDER BY name")]
+    fr = con.execute("SELECT enabled, since, times, seconds FROM feeders WHERE property_id = ?",
+                     (focus.property_id,)).fetchone()
+    feeder = {"property_id": focus.property_id, "enabled": bool(fr["enabled"]), "since": fr["since"],
+              "times": json.loads(fr["times"]), "seconds": fr["seconds"]} if fr else None
+    props = [{"property_id": q.property_id, "name": q.name, "location_set": q.has_location,
+              "own_location": q.own_location} for q in places.places(con, s).values()]
+    base = {"version": __version__, "tz": s.tz, "cameras": cams, "properties": props, "feeder": feeder,
+            "selection": {"all": cameras is None, "cameras": sorted(sel), "properties": pids},
+            "focus_property": focus.property_id, "location_set": focus.has_location,
             "groups": [], "names": {}, "log": {}, "days": {}, "people": [], "summary": [], "tod": {},
             "first": None, "last": None, "tiles": {"photos": len(photos)}}
     today = datetime.now(zone).date()
     if not photos:
-        base["days"] = day_info(con, s, {}, today, today + timedelta(days=7))
+        base["days"] = day_info(con, s, {}, today, today + timedelta(days=7), focus)
         return base
     P = [(datetime.strptime(r["ts"], ISO), r) for r in photos]
     first, last = P[0][0].date(), P[-1][0].date()
@@ -117,11 +129,12 @@ def season(con, s) -> dict:
             if lastp is None or t - lastp >= timedelta(hours=1):
                 people.append(t)
             lastp = t
-    people += [datetime.fromisoformat(r[0]) for r in con.execute("SELECT ts FROM refills")]
+    people += [datetime.fromisoformat(r[0]) for r in con.execute("SELECT ts, property_id FROM refills")
+               if r[1] in pids]
     base["people"] = sorted(t.strftime(ISO) for t in people)
 
     # per-hour conditions for "best light / temp / moon"
-    rec = weather.recorded(con)
+    rec = weather.recorded(con, focus.point)
     cam_temp = defaultdict(list)
     for t, r in P:
         if r["temp_f"] is not None:
@@ -134,18 +147,22 @@ def season(con, s) -> dict:
         v = cam_temp.get(h)
         return sorted(v)[len(v) // 2] if v else None
 
-    hour_light = {h: astro.light(h + timedelta(minutes=30), s.lat, s.lon, zone, not 6 <= h.hour < 18) for h in act}
+    hour_light = {h: astro.light(h + timedelta(minutes=30), focus.lat, focus.lon, zone, not 6 <= h.hour < 18)
+                  for h in act}
     hour_band = {h: forecast.temp_band(hour_temp(h)) for h in act}
     ex_light, ex_temp = Counter(hour_light.values()), Counter(b for b in hour_band.values() if b)
     ex_moon = Counter(astro.moon_bucket(d) for d in cov)
 
-    sightings = con.execute("SELECT s.photo_id, s.ts, s.camera, s.label, s.count, s.confidence, s.score, "
-                            "s.id_source, s.light, p.temp_f FROM sightings s JOIN photos p USING (photo_id) "
-                            "ORDER BY s.ts").fetchall()
+    sightings = [r for r in con.execute("SELECT s.photo_id, s.ts, s.camera, s.label, s.count, s.confidence, "
+                                        "s.score, s.id_source, s.light, p.temp_f FROM sightings s "
+                                        "JOIN photos p USING (photo_id) ORDER BY s.ts") if r["camera"] in sel]
     present = {r["label"] for r in sightings}
     defs = group_defs(present)
     gap = timedelta(minutes=s.visit_gap_minutes)
-    logs = {g: group_log(sightings, labs, gap) for g, (_, labs) in defs.items()}
+    # visits never span properties: group each property's sightings on their own, then merge by start time
+    logs = {g: sorted((v for q in pids for v in group_log([r for r in sightings if cp[r["camera"]] == q], labs, gap)),
+                      key=lambda v: v[0])
+            for g, (_, labs) in defs.items()}
     first_light = {}
     for r in sightings:
         first_light.setdefault((r["ts"], r["label"]), r["light"])
@@ -187,18 +204,19 @@ def season(con, s) -> dict:
     if "buck" in logs and "doe" in logs:
         base["bucks_does"] = {g: [len({datetime.strptime(v[0], ISO).date() for v in logs[g]
                                        if int(v[0][11:13]) == h}) for h in range(24)] for g in ("buck", "doe")}
-    base["tiles"].update(visits=con.execute("SELECT count(*) FROM visits").fetchone()[0], camera_days=len(cov),
+    n_visits = sum(1 for (cs,) in con.execute("SELECT cameras FROM visits") if set(cs.split(",")) <= sel)
+    base["tiles"].update(visits=n_visits, camera_days=len(cov),
                          **{g: len(logs.get(g, [])) for g in ("deer_all", "buck", "doe")})
-    base["days"] = day_info(con, s, cov, first, max(last, today) + timedelta(days=7))
+    base["days"] = day_info(con, s, cov, first, max(last, today) + timedelta(days=7), focus)
     return base
 
 
-def day_info(con, s, cov, first: date, last: date) -> dict:
-    """Per day: [camera hours, max temp, min temp, max wind, rain, mean cloud, sunrise, sunset, moon phase]."""
+def day_info(con, s, cov, first: date, last: date, place) -> dict:
+    """Per day at place: [camera hours, max temp, min temp, max wind, rain, mean cloud, sunrise, sunset, moon phase]."""
     wx = defaultdict(list)
-    for r in con.execute("SELECT ts, temp_f, wind_mph, precip_in, cloud_pct FROM weather_hourly WHERE ts >= ? "
-                         "UNION ALL SELECT ts, temp_f, wind_mph, precip_in, cloud_pct FROM weather_forecast "
-                         "WHERE ts >= ?", (first.isoformat(), first.isoformat())):
+    for r in con.execute("SELECT ts, temp_f, wind_mph, precip_in, cloud_pct FROM weather_hourly WHERE point = ? "
+                         "AND ts >= ? UNION ALL SELECT ts, temp_f, wind_mph, precip_in, cloud_pct FROM weather_forecast "
+                         "WHERE point = ? AND ts >= ?", (place.point, first.isoformat(), place.point, first.isoformat())):
         wx[r["ts"][:10]].append(r)
     out = {}
     d = first
@@ -210,8 +228,8 @@ def day_info(con, s, cov, first: date, last: date) -> dict:
         rain = [r["precip_in"] for r in rows if r["precip_in"] is not None]
         cloud = [r["cloud_pct"] for r in rows if r["cloud_pct"] is not None]
         rise = sset = None
-        if s.has_location:
-            r0, r1 = astro.sun_times(d, s.lat, s.lon, s.zone)
+        if place.has_location:
+            r0, r1 = astro.sun_times(d, place.lat, place.lon, s.zone)
             rise, sset = r0.strftime("%H:%M"), r1.strftime("%H:%M")
         out[k] = [cov.get(d, 0), round(max(temps)) if temps else None, round(min(temps)) if temps else None,
                   round(max(winds)) if winds else None, round(sum(rain), 2) if rain else None,
@@ -247,7 +265,7 @@ def router(service, admin, resolve) -> APIRouter:
     Every route here is admin-only: the web app shows settings and photos, which share keys never reach."""
     s = service.settings
     r = APIRouter(prefix="/web/api", tags=["web app"])
-    cache = {"key": None, "data": None}
+    cache = {"key": None, "data": {}}       # data: selection key -> season stats, for one fingerprint
     lock = threading.Lock()
     thumbs = s.data_dir / "thumbs"
 
@@ -255,8 +273,13 @@ def router(service, admin, resolve) -> APIRouter:
         return (tuple(c.execute("SELECT count(*), max(sighting_id) FROM sightings").fetchone()),
                 tuple(c.execute("SELECT count(*), max(processed_at) FROM photos WHERE status = 'done'").fetchone()),
                 tuple(c.execute("SELECT count(*), max(refill_id) FROM refills").fetchone()),
-                c.execute("SELECT group_concat(camera || name || note || clock || offset_hours) FROM cameras").fetchone()[0],
-                tuple(c.execute("SELECT enabled, since, times, seconds FROM feeder").fetchone()),
+                c.execute("SELECT group_concat(camera || name || note || clock || offset_hours || property_id) "
+                          "FROM cameras").fetchone()[0],
+                c.execute("SELECT group_concat(property_id || name || ifnull(lat, '') || ifnull(lon, '')) "
+                          "FROM properties").fetchone()[0],
+                c.execute("SELECT group_concat(property_id || enabled || ifnull(since, '') || times) "
+                          "FROM feeders").fetchone()[0],
+                (s.lat, s.lon),
                 c.execute("SELECT max(fetched_at) FROM weather_forecast").fetchone()[0],
                 datetime.now(s.zone).date())
 
@@ -279,13 +302,22 @@ def router(service, admin, resolve) -> APIRouter:
         return {"ok": True}
 
     @r.get("/season", dependencies=[Depends(admin)])
-    def get_season():
+    def get_season(cameras: str | None = None, properties: str | None = None):
         c = service.reader()
-        key = fingerprint(c)
+        try:
+            sel = places.resolve(c, [x for x in (cameras or "").split(",") if x],
+                                 [int(x) for x in (properties or "").split(",") if x])
+        except ValueError:
+            raise HTTPException(422, "properties are numbers, comma-separated")
+        except LookupError as e:
+            raise HTTPException(404, str(e))
+        key, sk = fingerprint(c), places.selection_key(sel)
         with lock:
             if cache["key"] != key:
-                cache.update(key=key, data=season(c, s))
-            return cache["data"]
+                cache.update(key=key, data={})
+            if sk not in cache["data"]:
+                cache["data"][sk] = season(c, s, sel)
+            return cache["data"][sk]
 
     @r.get("/photos/{pid}/thumb", dependencies=[Depends(admin)])
     def thumb(pid: int):

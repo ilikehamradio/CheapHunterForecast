@@ -11,7 +11,7 @@ from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import PurePosixPath
 
-from . import astro, db
+from . import astro, db, places
 from .config import Settings
 from .extract import read_photo
 from .models import square_crop
@@ -97,6 +97,9 @@ def process_one(con, source, detector, classifier, s: Settings) -> bool:
                         "persons = ?, error = NULL, processed_at = ? WHERE photo_id = ?",
                         (facts.profile, facts.cam_time.strftime(ISO), ts.strftime(ISO), facts.temp_f,
                          int(facts.ir), persons, db.now_local(s.zone), pid))
+            if facts.gps:                     # fill in where the camera is, unless someone set it already
+                con.execute("UPDATE cameras SET lat = ?, lon = ? WHERE camera = ? AND lat IS NULL",
+                            (*facts.gps, row["camera"]))
             add_sightings(con, pid, ts, row["camera"], bool(facts.ir), labeled, s)
         return True
     except Exception as e:                    # bad file, network hiccup: retry a few times, then give up
@@ -120,21 +123,24 @@ def add_sightings(con, pid, ts: datetime, camera, ir, labeled, s: Settings):
             best[label] = (score, prob, src)
     if not counts:
         return
-    lt = astro.light(ts, s.lat, s.lon, s.zone, ir)
+    pid_ = places.property_of_camera(con, camera)
+    pl = places.place_of(con, s, pid_)
+    lt = astro.light(ts, pl.lat, pl.lon, s.zone, ir)
     moon = astro.moon_phase(ts.date())
     con.executemany(
         "INSERT INTO sightings (photo_id, ts, camera, label, count, confidence, score, id_source, light, moon) "
         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [(pid, ts.strftime(ISO), camera, lab, n, best[lab][1], best[lab][0], best[lab][2], lt, moon)
          for lab, n in sorted(counts.items())])
-    assign_visit(con, ts, s)
+    assign_visit(con, ts, s, pid_)
 
 
-def assign_visit(con, ts: datetime, s: Settings):
+def assign_visit(con, ts: datetime, s: Settings, property_id: int):
+    """Put the unassigned sightings at ts on this property's cameras into a visit, merging visits they bridge."""
     gap = timedelta(minutes=s.visit_gap_minutes)
     lo, hi = (ts - gap).strftime(ISO), (ts + gap).strftime(ISO)
-    hits = [r[0] for r in con.execute("SELECT visit_id FROM visits WHERE start_ts <= ? AND end_ts >= ? "
-                                      "ORDER BY visit_id", (hi, lo))]
+    hits = [r[0] for r in con.execute("SELECT visit_id FROM visits WHERE property_id = ? AND start_ts <= ? "
+                                      "AND end_ts >= ? ORDER BY visit_id", (property_id, hi, lo))]
     t = ts.strftime(ISO)
     if hits:
         keep = hits[0]
@@ -142,9 +148,10 @@ def assign_visit(con, ts: datetime, s: Settings):
             con.execute("UPDATE sightings SET visit_id = ? WHERE visit_id = ?", (keep, other))
             con.execute("DELETE FROM visits WHERE visit_id = ?", (other,))
     else:
-        keep = con.execute("INSERT INTO visits (start_ts, end_ts, photos, animals_max, bucks, does, cameras) "
-                           "VALUES (?, ?, 0, '{}', 0, 0, '')", (t, t)).lastrowid
-    con.execute("UPDATE sightings SET visit_id = ? WHERE visit_id IS NULL AND ts = ?", (keep, t))
+        keep = con.execute("INSERT INTO visits (property_id, start_ts, end_ts, photos, animals_max, bucks, does, "
+                           "cameras) VALUES (?, ?, ?, 0, '{}', 0, 0, '')", (property_id, t, t)).lastrowid
+    con.execute("UPDATE sightings SET visit_id = ? WHERE visit_id IS NULL AND ts = ? "
+                "AND camera IN (SELECT camera FROM cameras WHERE property_id = ?)", (keep, t, property_id))
     refresh_visit(con, keep)
 
 
@@ -188,11 +195,56 @@ def reset_camera(con, camera: str, s: Settings):
 def regroup(con, vids, s: Settings):
     """Rebuild the given visits from their remaining sightings (a visit may shrink, split or vanish)."""
     for vid in vids:
+        r = con.execute("SELECT property_id FROM visits WHERE visit_id = ?", (vid,)).fetchone()
+        if r is None:
+            continue
         ts_list = sorted({r[0] for r in con.execute("SELECT ts FROM sightings WHERE visit_id = ?", (vid,))})
         con.execute("UPDATE sightings SET visit_id = NULL WHERE visit_id = ?", (vid,))
         con.execute("DELETE FROM visits WHERE visit_id = ?", (vid,))
         for t in ts_list:
-            assign_visit(con, datetime.strptime(t, ISO), s)
+            assign_visit(con, datetime.strptime(t, ISO), s, r[0])
+
+
+def regroup_property(con, property_id: int, s: Settings):
+    """Rebuild every visit on one property from its sightings (its cameras or the visit gap changed)."""
+    con.execute("UPDATE sightings SET visit_id = NULL WHERE visit_id IN "
+                "(SELECT visit_id FROM visits WHERE property_id = ?)", (property_id,))
+    con.execute("DELETE FROM visits WHERE property_id = ?", (property_id,))
+    ts_list = [r[0] for r in con.execute(
+        "SELECT DISTINCT ts FROM sightings WHERE visit_id IS NULL AND camera IN "
+        "(SELECT camera FROM cameras WHERE property_id = ?) ORDER BY ts", (property_id,))]
+    for t in ts_list:
+        assign_visit(con, datetime.strptime(t, ISO), s, property_id)
+
+
+def regroup_all(con, s: Settings):
+    for (pid,) in con.execute("SELECT property_id FROM properties").fetchall():
+        regroup_property(con, pid, s)
+
+
+def move_camera(con, camera: str, property_id: int, s: Settings):
+    """Put a camera on another property: its sightings get that property's sun times and join its visits."""
+    old = places.property_of_camera(con, camera)
+    if old == property_id:
+        return
+    con.execute("UPDATE cameras SET property_id = ? WHERE camera = ?", (property_id, camera))
+    relight(con, s, [camera])
+    regroup_property(con, old, s)
+    regroup_property(con, property_id, s)
+
+
+def relight(con, s: Settings, cameras=None):
+    """Recompute dawn/day/dusk/night for sightings (cameras None: all), after a location changed."""
+    pls = places.places(con, s)
+    cp = places.camera_props(con)
+    q = "SELECT s.sighting_id, s.ts, s.camera, p.ir FROM sightings s JOIN photos p USING (photo_id)"
+    for r in con.execute(q).fetchall():
+        if cameras is not None and r["camera"] not in cameras:
+            continue
+        pl = pls.get(cp.get(r["camera"], places.DEFAULT_PROPERTY)) or pls[places.DEFAULT_PROPERTY]
+        con.execute("UPDATE sightings SET light = ? WHERE sighting_id = ?",
+                    (astro.light(datetime.strptime(r["ts"], ISO), pl.lat, pl.lon, s.zone, bool(r["ir"])),
+                     r["sighting_id"]))
 
 
 def queue_counts(con) -> dict:

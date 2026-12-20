@@ -89,12 +89,15 @@ class Service:
         if "poll_minutes" in changed:
             self._poll_now.set()
         if {"lat", "lon"} & changed:
-            with self.writer() as con:                 # weather was fetched for the old point
-                con.execute("DELETE FROM weather_hourly")
-                con.execute("DELETE FROM weather_forecast")
+            # weather is cached per point, so nothing to drop; properties without their own location moved,
+            # so their sightings' dawn/day/dusk/night change
+            with self.writer() as con:
+                cams = [r[0] for r in con.execute("SELECT c.camera FROM cameras c JOIN properties p "
+                                                  "USING (property_id) WHERE p.lat IS NULL OR p.lon IS NULL")]
+                pipeline.relight(con, s, cams)
         if "visit_gap_minutes" in changed:
             with self.writer() as con:
-                regroup_all(con, s)
+                pipeline.regroup_all(con, s)
         if {"lat", "lon", "weather_enabled", "visit_gap_minutes"} & changed:
             self.request_forecast()
 
@@ -164,10 +167,3 @@ class Service:
         for t in self._threads:
             t.join(max(0.0, deadline - time.monotonic()))
 
-
-def regroup_all(con, s: Settings):
-    """Rebuild every visit (after the visit gap changed)."""
-    con.execute("UPDATE sightings SET visit_id = NULL")
-    con.execute("DELETE FROM visits")
-    for (ts,) in con.execute("SELECT DISTINCT ts FROM sightings ORDER BY ts").fetchall():
-        pipeline.assign_visit(con, datetime.fromisoformat(ts), s)

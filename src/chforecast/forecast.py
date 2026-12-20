@@ -1,6 +1,6 @@
 """Hunting forecast: per-animal model of P(a visit starts in a given hour), applied to the weather forecast.
 
-Fitted on every hour the main camera was running (visits and misses). Features are kept small on purpose: a
+Fitted on every hour the selected cameras were running (visits and misses), per property. Features are kept small on purpose: a
 Nov-to-Dec 2026 backtest on the original archive showed pressure, wind, rain, cloud and weekday added noise,
 not skill. Features: 2-hour time block, light, air temperature band, moon, and time since people were last
 at the spot (person detections plus logged refills; a stand-in for feed refills).
@@ -15,7 +15,7 @@ from datetime import datetime, timedelta
 
 import numpy as np
 
-from . import astro, db, weather
+from . import astro, db, places, weather
 from .models import DEER, LABELS
 
 ISO = "%Y-%m-%dT%H:%M:%S"
@@ -118,98 +118,133 @@ def group_visits(times: list[datetime], gap: timedelta) -> list[datetime]:
     return starts
 
 
-def build(con, s, days=7) -> dict:
+def update_weather(con, s):
+    """Network: recorded and forecast weather for every location that has cameras. Run by rebuild(), never by
+    build(), so building a forecast for a new camera selection on request never waits on the network."""
+    pls = places.places(con, s)
+    first: dict[str, str] = {}
+    for pid, ts in con.execute("SELECT c.property_id, min(p.ts) FROM photos p JOIN cameras c USING (camera) "
+                               "WHERE p.status = 'done' AND p.ts IS NOT NULL GROUP BY c.property_id"):
+        pt = pls[pid].point if pid in pls else None
+        if pt and ts:
+            first[pt] = min(first.get(pt, ts), ts)
+    today = datetime.now(s.zone).date()
+    for pt, ts in first.items():
+        weather.update_recorded(con, s, pt, datetime.fromisoformat(ts).date(), today)
+        weather.update_forecast(con, s, pt)
+
+
+def build(con, s, cameras=None, days=7) -> dict:
+    """Forecast for a camera selection (None: every camera). One model per animal is fitted on every running hour
+    of every property in the selection (more data, shared effects); each property then gets its own hourly odds
+    from its own weather and sun times. Photos at different properties are never one visit."""
     zone = s.zone
     now = datetime.now(zone).replace(tzinfo=None, minute=0, second=0, microsecond=0)
-    photos = con.execute("SELECT ts, camera, temp_f, ir, persons FROM photos WHERE status = 'done' AND ts IS NOT NULL "
-                         "ORDER BY ts").fetchall()
-    base = {"built_at": db.now_local(zone), "api_version": 1, "animals": {}, "hours": [],
+    pls = places.places(con, s)
+    cp = places.camera_props(con)
+    sel = set(cp) if cameras is None else set(cameras) & set(cp)
+    names = {r[0]: r[1] for r in con.execute("SELECT camera, name FROM cameras")}
+    base = {"built_at": db.now_local(zone), "api_version": 1, "animals": {}, "hours": [], "properties": [],
+            "selection": {"all": cameras is None, "cameras": sorted(sel),
+                          "properties": sorted({cp[c] for c in sel})},
             "notes": ["Forecast only. Shooting hours shown are approximate (sunrise-30 min to sunset+30 min): "
                       "check your state's regulations."]}
+    photos = [r for r in con.execute("SELECT ts, camera, temp_f, ir, persons FROM photos WHERE status = 'done' "
+                                     "AND ts IS NOT NULL ORDER BY ts") if r["camera"] in sel]
     if not photos:
         base["status"] = "no_data"
         return base
     P = [(datetime.strptime(r["ts"], ISO), r) for r in photos]
     base["data_as_of"] = P[-1][0].strftime(ISO)
+    sightings = [r for r in con.execute("SELECT ts, camera, label FROM sightings") if r["camera"] in sel]
+    refills = defaultdict(list)
+    for ts, pid in con.execute("SELECT ts, property_id FROM refills"):
+        refills[pid].append(datetime.fromisoformat(ts))
+    feeders = {r["property_id"]: r for r in con.execute("SELECT property_id, enabled, since FROM feeders")}
+    gap = timedelta(minutes=s.visit_gap_minutes)
 
-    sightings = con.execute("SELECT ts, camera, label FROM sightings").fetchall()
-    by_cam = Counter(r["camera"] for r in sightings)
-    main = by_cam.most_common(1)[0][0] if by_cam else Counter(r["camera"] for _, r in P).most_common(1)[0][0]
-    act = active_hours([t for t, r in P if r["camera"] == main])
-    if not act:
+    blocks = []        # one per property in the selection that has running hours
+    for pid in sorted({cp[c] for c in sel}):
+        pl = pls[pid]
+        Pp = [(t, r) for t, r in P if cp[r["camera"]] == pid]
+        cams = sorted({r["camera"] for _, r in Pp})
+        act = sorted(set().union(*(active_hours([t for t, r in Pp if r["camera"] == c]) for c in cams)))
+        if not act:
+            continue
+        rec, fc = weather.recorded(con, pl.point), weather.forecast(con, pl.point)
+        cam_temp = defaultdict(list)
+        for t, r in Pp:
+            if r["temp_f"] is not None:
+                cam_temp[t.replace(minute=0, second=0)].append(r["temp_f"])
+        trips, last = [], None
+        for t, r in Pp:
+            if r["persons"]:
+                if last is None or t - last >= timedelta(hours=1):
+                    trips.append(t)
+                last = t
+        people = sorted(set(trips) | set(refills.get(pid, [])))
+
+        def row(h, wx, pl=pl, cam_temp=cam_temp, people=people):
+            w = wx.get(h)
+            temp = w["temp_f"] if w and w.get("temp_f") is not None else (
+                float(np.median(cam_temp[h])) if cam_temp.get(h) else None)
+            return {"block": f"{(h.hour // 2) * 2:02d}",
+                    "light": astro.light(h + timedelta(minutes=30), pl.lat, pl.lon, zone, not (6 <= h.hour < 18)),
+                    "temp": temp_band(temp), "moon": astro.moon_bucket(h.date()),
+                    "since": since_bucket(since_people(h, people))}
+
+        rows = [row(h, rec) for h in act]
+        fut = sorted(h for h in fc if now <= h < now + timedelta(days=days))
+        frows = [row(h, fc) for h in fut]
+        Xf, cols = encode(frows)
+        # An automatic feeder keeps feed out: from its start date, use the average effect of the fed periods
+        # ("since people were there" under 5 days) instead of counting from the last visit. Same rule as DeerCam.
+        fr = feeders.get(pid)
+        auto = datetime.fromisoformat(fr["since"]) if fr and fr["enabled"] and fr["since"] else None
+        if auto is not None and fut:
+            since_cols = [cols.index(("since", b)) for _, b in SINCE]
+            fed_cols = [cols.index(("since", b)) for _, b in SINCE[:-1]]
+            for i, h in enumerate(fut):
+                if h >= auto:
+                    Xf[i, since_cols] = 0
+                    Xf[i, fed_cols] = 1 / len(fed_cols)
+        act_days = sorted({h.date() for h in act})
+        recent_days = set(act_days[-RECENT_DAYS:])
+        blocks.append({"pl": pl, "cams": cams, "act": act, "rows": rows, "rec": rec, "fc": fc, "fut": fut,
+                       "frows": frows, "Xf": Xf, "auto": auto, "act_days": act_days, "recent_days": recent_days,
+                       "shoot": [astro.shooting_light(h, pl.lat, pl.lon, zone) for h in act],
+                       "fshoot": [astro.shooting_light(h, pl.lat, pl.lon, zone) for h in fut],
+                       "recent": [h.date() in recent_days for h in act],
+                       "sightings": [r for r in sightings if cp[r["camera"]] == pid]})
+    if not blocks:
         base["status"] = "no_data"
         return base
 
-    # weather and per-hour conditions
-    weather.update_recorded(con, s, act[0].date(), now.date())
-    weather.update_forecast(con, s)
-    rec, fc = weather.recorded(con), weather.forecast(con)
-    cam_temp = defaultdict(list)
-    for t, r in P:
-        if r["temp_f"] is not None:
-            cam_temp[t.replace(minute=0, second=0)].append(r["temp_f"])
-
-    def hour_temp(h, wx):
-        w = wx.get(h)
-        if w and w.get("temp_f") is not None:
-            return w["temp_f"]
-        v = cam_temp.get(h)
-        return float(np.median(v)) if v else None
-
-    people_trips, last = [], None
-    for t, r in P:
-        if r["persons"]:
-            if last is None or t - last >= timedelta(hours=1):
-                people_trips.append(t)
-            last = t
-    refills = [datetime.fromisoformat(r[0]) for r in con.execute("SELECT ts FROM refills")]
-    people = sorted(set(people_trips) | set(refills))
-
-    def row(h, wx):
-        return {"block": f"{(h.hour // 2) * 2:02d}",
-                "light": astro.light(h + timedelta(minutes=30), s.lat, s.lon, zone, not (6 <= h.hour < 18)),
-                "temp": temp_band(hour_temp(h, wx)), "moon": astro.moon_bucket(h.date()),
-                "since": since_bucket(since_people(h, people))}
-
-    rows = [row(h, rec) for h in act]
+    rows = [r for b in blocks for r in b["rows"]]
     X, cols = encode(rows)
-    fut = sorted(h for h in fc if now <= h < now + timedelta(days=days))
-    frows = [row(h, fc) for h in fut]
-    Xf, _ = encode(frows)
-    # An automatic feeder keeps feed out: from its start date, use the average effect of the fed periods
-    # ("since people were there" under 5 days) instead of counting from the last visit. Same rule as DeerCam.
-    fr = con.execute("SELECT enabled, since FROM feeder WHERE id = 1").fetchone()
-    auto = datetime.fromisoformat(fr["since"]) if fr and fr["enabled"] and fr["since"] else None
-    if auto is not None and len(fut):
-        since_cols = [cols.index(("since", b)) for _, b in SINCE]
-        fed_cols = [cols.index(("since", b)) for _, b in SINCE[:-1]]
-        for i, h in enumerate(fut):
-            if h >= auto:
-                Xf[i, since_cols] = 0
-                Xf[i, fed_cols] = 1 / len(fed_cols)
-    shoot = np.array([astro.shooting_light(h, s.lat, s.lon, zone) for h in act])
-    fshoot = [astro.shooting_light(h, s.lat, s.lon, zone) for h in fut]
-    act_days = sorted({h.date() for h in act})
-    recent_days = set(act_days[-RECENT_DAYS:])
-    recent = np.array([h.date() in recent_days for h in act])
-    gap = timedelta(minutes=s.visit_gap_minutes)
+    shoot = np.array([x for b in blocks for x in b["shoot"]])
+    recent = np.array([x for b in blocks for x in b["recent"]])
+    n_days = sum(len(b["act_days"]) for b in blocks)
+    n_recent = sum(len(b["recent_days"]) for b in blocks)
 
     labels_present = {r["label"] for r in sightings}
     groups = dict(GROUPS)
     for lab in sorted(labels_present - set(DEER) - {"none"}):
         groups[lab] = (LABELS.get(lab, lab), (lab,))
     groups["any"] = ("Any animal", tuple(labels_present - {"none"}))
-    act_set = set(act)
+    per_prop = [{} for _ in blocks]
     for g, (name, labs) in groups.items():
-        times = [datetime.strptime(r["ts"], ISO) for r in sightings if r["label"] in labs and r["camera"] == main]
-        starts = Counter(t.replace(minute=0, second=0) for t in group_visits(times, gap))
-        y = np.array([1.0 if starts.get(h) else 0.0 for h in act])
+        ys = []
+        for b in blocks:
+            times = [datetime.strptime(r["ts"], ISO) for r in b["sightings"] if r["label"] in labs]
+            starts = Counter(t.replace(minute=0, second=0) for t in group_visits(times, gap))
+            ys += [1.0 if starts.get(h) else 0.0 for h in b["act"]]
+        y = np.array(ys)
         n = int(y.sum())
         if n < MIN_VISITS or n == len(y):
             continue
-        w, b = fit_logistic(X, y)
-        p_hist = 1 / (1 + np.exp(-(X @ w + b)))
-        pf = 1 / (1 + np.exp(-(Xf @ w + b))) if len(fut) else np.array([])
+        w, b0 = fit_logistic(X, y)
+        p_hist = 1 / (1 + np.exp(-(X @ w + b0)))
         usual = float(p_hist[shoot].mean()) if shoot.any() else float(p_hist.mean())
         seen = {f: Counter(r.get(f) for r in rows) for f, _ in FEATURES}
         effects = {}
@@ -218,28 +253,56 @@ def build(con, s, days=7) -> dict:
             if len(ok) >= 2:
                 m = np.mean([c for _, c in ok])
                 effects[f] = [{"value": v, "x": round(math.exp(c - m), 2), "hours": seen[f][v]} for v, c in ok]
+        all_windows = []
+        for i, b in enumerate(blocks):
+            pf = 1 / (1 + np.exp(-(b["Xf"] @ w + b0))) if b["fut"] else np.array([])
+            win = windows(b["fut"], pf, b["fshoot"])
+            for x in win:
+                x.update(property_id=b["pl"].property_id, property=b["pl"].name)
+            all_windows += win
+            per_prop[i][g] = {"hours": [{"ts": h.strftime(ISO), "p": round(float(p), 4),
+                                         "heat": heat(float(p) / usual if usual else 1.0)}
+                                        for h, p in zip(b["fut"], pf)],
+                              "windows": win}
         base["animals"][g] = {
             "name": name, "n_visits": n, "usual": round(usual, 4),
-            "season_per_day": round(n / max(1, len(act_days)), 2),
-            "recent_per_day": round(float(y[recent].sum()) / max(1, len(recent_days)), 2),
+            "season_per_day": round(n / max(1, n_days), 2),
+            "recent_per_day": round(float(y[recent].sum()) / max(1, n_recent), 2),
             "effects": effects,
-            "hours": [{"ts": h.strftime(ISO), "p": round(float(p), 4),
-                       "heat": heat(float(p) / usual if usual else 1.0)} for h, p in zip(fut, pf)],
-            "windows": windows(fut, pf, fshoot),
+            # best sits across every property in the selection, each naming its property
+            "windows": sorted(all_windows, key=lambda x: -x["p"])[:5],
         }
-    base["hours"] = [{"ts": h.strftime(ISO), "light": r["light"], "shooting_light": sh,
-                      "temp_f": fc[h].get("temp_f"), "wind_mph": fc[h].get("wind_mph"),
-                      "precip_in": fc[h].get("precip_in"), "cloud_pct": fc[h].get("cloud_pct"),
-                      "pressure_inhg": None if fc[h].get("pressure_hpa") is None
-                      else round(fc[h]["pressure_hpa"] * 0.02953, 2),
-                      "moon": astro.moon_phase(h.date())}
-                     for h, r, sh in zip(fut, frows, fshoot)]
-    base.update(status="ok" if base["animals"] else "not_enough_visits", fit_camera=main,
-                fit_hours=len(act), fit_days=len(act_days), weather_hours_used=len(act_set & set(rec)))
-    if auto is not None:
-        base["notes"].append(f"Automatic feeder in since {auto:%Y-%m-%d}: the forecast assumes feed is always out.")
-    if not fut:
-        base["notes"].append("No weather forecast available (no location set, or the weather fetch failed).")
+    for i, b in enumerate(blocks):
+        pl, fc = b["pl"], b["fc"]
+        notes = []
+        if b["auto"] is not None:
+            notes.append(f"Automatic feeder in since {b['auto']:%Y-%m-%d}: the forecast assumes feed is always out.")
+        if not b["fut"]:
+            notes.append("No weather forecast available (no location set, or the weather fetch failed).")
+        base["properties"].append({
+            "property_id": pl.property_id, "name": pl.name, "location_set": pl.has_location,
+            "cameras": [{"camera": c, "name": names.get(c, c)} for c in b["cams"]],
+            "fit_hours": len(b["act"]), "fit_days": len(b["act_days"]),
+            "weather_hours_used": len(set(b["act"]) & set(b["rec"])), "notes": notes,
+            "hours": [{"ts": h.strftime(ISO), "light": r["light"], "shooting_light": sh,
+                       "temp_f": fc[h].get("temp_f"), "wind_mph": fc[h].get("wind_mph"),
+                       "precip_in": fc[h].get("precip_in"), "cloud_pct": fc[h].get("cloud_pct"),
+                       "pressure_inhg": None if fc[h].get("pressure_hpa") is None
+                       else round(fc[h]["pressure_hpa"] * 0.02953, 2),
+                       "moon": astro.moon_phase(h.date())}
+                      for h, r, sh in zip(b["fut"], b["frows"], b["fshoot"])],
+            "animals": per_prop[i]})
+    # The top-level hours and each animal's hours are for the first property (the only one, usually): older
+    # clients keep working. properties[] has every property's.
+    first = base["properties"][0]
+    base["hours"] = first["hours"]
+    for g, a in base["animals"].items():
+        a["hours"] = first["animals"][g]["hours"]
+    base["notes"] += [n for p in base["properties"] for n in p["notes"]
+                      if len(base["properties"]) == 1 or not n.startswith("No weather")]
+    base.update(status="ok" if base["animals"] else "not_enough_visits",
+                fit_hours=sum(p["fit_hours"] for p in base["properties"]), fit_days=n_days,
+                weather_hours_used=sum(p["weather_hours_used"] for p in base["properties"]))
     return base
 
 
@@ -263,16 +326,45 @@ def windows(hours, p, shoot, width=2, top=5):
     return out
 
 
+
+
+def _store(con, key: str, payload: dict):
+    con.execute("INSERT INTO forecasts (selection, built_at, data_as_of, payload) VALUES (?, ?, ?, ?)",
+                (key, payload["built_at"], payload.get("data_as_of"), json.dumps(payload)))
+
+
 def rebuild(con, s) -> dict:
+    """Fetch weather, then build the every-camera forecast and one per property. Other selections are built when
+    first asked for (get) and kept until the next rebuild."""
+    update_weather(con, s)
     payload = build(con, s)
+    props = {}
+    for cam, pid in places.camera_props(con).items():
+        props.setdefault(pid, []).append(cam)
+    extra = [build(con, s, cams) for cams in props.values()] if len(props) > 1 else []
     with con:
-        con.execute("INSERT INTO forecasts (built_at, data_as_of, payload) VALUES (?, ?, ?)",
-                    (payload["built_at"], payload.get("data_as_of"), json.dumps(payload)))
-        con.execute("DELETE FROM forecasts WHERE forecast_id NOT IN "
-                    "(SELECT forecast_id FROM forecasts ORDER BY forecast_id DESC LIMIT 5)")
+        con.execute("DELETE FROM forecasts")
+        _store(con, "", payload)
+        for p in extra:
+            _store(con, places.selection_key(p["selection"]["cameras"]), p)
+    return payload
+
+
+def get(con, s, cameras=None) -> dict | None:
+    """The forecast for a camera selection (None: every camera). None until the first rebuild has run."""
+    key = places.selection_key(cameras)
+    r = con.execute("SELECT payload FROM forecasts WHERE selection = ? ORDER BY forecast_id DESC LIMIT 1",
+                    (key,)).fetchone()
+    if r:
+        return json.loads(r[0])
+    if latest(con) is None:
+        return None
+    payload = build(con, s, cameras)
+    with con:
+        _store(con, key, payload)
     return payload
 
 
 def latest(con) -> dict | None:
-    r = con.execute("SELECT payload FROM forecasts ORDER BY forecast_id DESC LIMIT 1").fetchone()
+    r = con.execute("SELECT payload FROM forecasts WHERE selection = '' ORDER BY forecast_id DESC LIMIT 1").fetchone()
     return json.loads(r[0]) if r else None

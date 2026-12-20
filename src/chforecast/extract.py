@@ -1,4 +1,4 @@
-"""Per-photo facts read from the image itself: camera time, temperature (OCR), infrared flag."""
+"""Per-photo facts read from the image itself: camera time, temperature (OCR), infrared flag, GPS."""
 from __future__ import annotations
 
 import io
@@ -23,6 +23,24 @@ class PhotoFacts:
     temp_f: int | None
     ir: bool
     image: Image.Image          # decoded RGB, half resolution (enough for detection at 640 px)
+    gps: tuple[float, float] | None = None   # (lat, lon) if the camera geotags (many cellular cams do)
+
+
+def _exif_gps(exif) -> tuple[float, float] | None:
+    try:
+        g = exif.get_ifd(0x8825)
+        if not g or 2 not in g or 4 not in g:
+            return None
+
+        def deg(v, ref):
+            d = float(v[0]) + float(v[1]) / 60 + float(v[2]) / 3600
+            return -d if str(ref).upper() in ("S", "W") else d
+        lat, lon = deg(g[2], g.get(1, "N")), deg(g[4], g.get(3, "E"))
+    except (TypeError, ValueError, ZeroDivisionError, IndexError):
+        return None
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180) or (lat == 0 and lon == 0):
+        return None
+    return round(lat, 5), round(lon, 5)
 
 
 def _exif_time(exif) -> datetime | None:
@@ -99,4 +117,4 @@ def read_photo(data: bytes, filename: str) -> PhotoFacts:
     if prof.temp_box:
         a, b, c, d = prof.temp_box
         temp = ocr_temp(im.crop((int(a * im.width), int(b * im.height), int(c * im.width), int(d * im.height))))
-    return PhotoFacts(prof.name, cam_time, temp, _is_ir(im, prof.ir_skip_top_rows), im)
+    return PhotoFacts(prof.name, cam_time, temp, _is_ir(im, prof.ir_skip_top_rows), im, _exif_gps(exif))
