@@ -1,0 +1,6 @@
+# Used by the compose `https` profile. Caddy gets a Let's Encrypt certificate for $DOMAIN automatically
+# (ports 80 and 443 must reach this machine) and sends X-Forwarded-For/-Proto to the app.
+{$DOMAIN} {
+	encode gzip
+	reverse_proxy forecast:8080
+}

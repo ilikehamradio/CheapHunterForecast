@@ -1,0 +1,35 @@
+# CheapHunter Forecast. The single source of truth: deploy/install.sh writes .env and runs this same file.
+#
+#   Behind your own reverse proxy (NPM, Traefik, nginx...):  docker compose up -d
+#   Fresh VM, built-in HTTPS via Caddy:                      docker compose --profile https up -d
+#
+# Settings live in .env (copy .env.example). See docs/reverse-proxy.md.
+services:
+  forecast:
+    image: ghcr.io/ilikehamradio/cheaphunter-forecast:0
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATA_DIR: /data
+    ports:
+      # BIND_ADDR=127.0.0.1 keeps plain HTTP off the internet (install.sh sets it with the https profile)
+      - "${BIND_ADDR:-0.0.0.0}:${HTTP_PORT:-8080}:8080"
+    volumes:
+      - ./data:/data                        # SQLite db, API token, models, rclone config
+      - ${PHOTO_DIR:-./photos}:/photos:ro   # local or NAS photo folder, read-only (ignored for rclone sources)
+
+  caddy:                                    # built-in HTTPS, only for people WITHOUT their own proxy
+    image: caddy:2
+    profiles: ["https"]
+    restart: unless-stopped
+    depends_on: [forecast]
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env (your domain, or an sslip.io name like 203-0-113-5.sslip.io)}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy/data:/data
+      - ./caddy/config:/config

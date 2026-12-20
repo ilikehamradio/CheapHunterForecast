@@ -1,0 +1,35 @@
+# CheapHunter Forecast: API, poller and worker in one container. Multi-arch (amd64, arm64):
+#   docker buildx build --platform linux/amd64,linux/arm64 -t ghcr.io/ilikehamradio/cheaphunter-forecast:0 .
+FROM python:3.12-slim-bookworm
+
+ARG RCLONE_VERSION=v1.68.2
+ARG TARGETARCH
+
+# tesseract: temperature-bar OCR. rclone: cloud photo sources (the Debian package is too old, so use the release).
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends tesseract-ocr ca-certificates curl unzip \
+ && arch="${TARGETARCH:-$(dpkg --print-architecture)}" \
+ && curl -fsSLo /tmp/rclone.zip "https://downloads.rclone.org/${RCLONE_VERSION}/rclone-${RCLONE_VERSION}-linux-${arch}.zip" \
+ && unzip -j /tmp/rclone.zip '*/rclone' -d /usr/local/bin \
+ && chmod 755 /usr/local/bin/rclone \
+ && rm /tmp/rclone.zip \
+ && apt-get purge -y curl unzip && apt-get autoremove -y \
+ && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+COPY pyproject.toml README.md LICENSE ./
+COPY src ./src
+RUN pip install --no-cache-dir . && rm -rf /root/.cache
+
+COPY deploy/entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod 755 /usr/local/bin/entrypoint.sh
+
+ENV DATA_DIR=/data PHOTO_SOURCE=local:/photos PUID=1000 PGID=1000 PYTHONUNBUFFERED=1
+VOLUME ["/data"]
+EXPOSE 8080
+
+HEALTHCHECK --interval=1m --timeout=5s --start-period=30s \
+  CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/api/v1/health', timeout=4).status == 200 else 1)"
+
+ENTRYPOINT ["entrypoint.sh"]
+CMD ["chforecast", "serve", "--host", "0.0.0.0", "--port", "8080"]

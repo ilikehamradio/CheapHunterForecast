@@ -47,7 +47,12 @@ Then open `http://<host>:8080/` for the dashboard. See [docs/reverse-proxy.md](d
 already run Nginx Proxy Manager, Traefik, Caddy or similar, and [docs/sources.md](docs/sources.md) for reading
 photos from Dropbox, Google Drive or another cloud instead of a local folder.
 
-For a fresh VM with no proxy, `docker compose --profile https up -d` adds Caddy with automatic HTTPS.
+For a fresh VM with no proxy, `docker compose --profile https up -d` adds Caddy with automatic HTTPS (set `DOMAIN`
+in `.env`). Or let the installer do all of it (Docker, `.env`, HTTPS with a free sslip.io name, the QR code):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/ilikehamradio/CheapHunterForecast/master/deploy/install.sh | sudo bash
+```
 
 ## Models
 

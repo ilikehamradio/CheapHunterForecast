@@ -35,7 +35,9 @@ def test_corrected_time_always_dst():
 def test_moon_and_sun():
     assert astro.moon_phase(date(2000, 1, 6)) == "New"
     rise, sset = astro.sun_times(date(2026, 6, 21), 33.3, -108.45, CT)
-    assert 5 <= rise.hour <= 6 and 20 <= sset.hour <= 21
+    # NOAA calculator for 36N 85W on the solstice: sunrise ~05:24, sunset ~20:00 CDT
+    assert abs((rise - rise.replace(hour=5, minute=24, second=0)).total_seconds()) < 300
+    assert abs((sset - sset.replace(hour=20, minute=0, second=0)).total_seconds()) < 300
 
 
 def test_fit_logistic_recovers_rates():

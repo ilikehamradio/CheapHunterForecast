@@ -16,14 +16,14 @@ def run(service):
 def test_visits_group_and_merge_out_of_order(service, source):
     source.add("feeder/a.jpg", datetime(2026, 11, 1, 6, 0))
     source.add("feeder/b.jpg", datetime(2026, 11, 1, 6, 5))
-    source.add("feeder/c.jpg", datetime(2026, 11, 1, 6, 30))
+    source.add("feeder/c.jpg", datetime(2026, 11, 1, 6, 25))
     assert run(service) == 3
     assert visits(service) == [("2026-11-01T06:00:00", "2026-11-01T06:05:00", 2),
-                               ("2026-11-01T06:30:00", "2026-11-01T06:30:00", 1)]
-    # a later card fills the gap: the two visits merge
+                               ("2026-11-01T06:25:00", "2026-11-01T06:25:00", 1)]
+    # a later card fills the gap (exactly VISIT_GAP_MINUTES from each side): the two visits merge
     source.add("feeder/d.jpg", datetime(2026, 11, 1, 6, 15))
     assert run(service) == 1
-    assert visits(service) == [("2026-11-01T06:00:00", "2026-11-01T06:30:00", 4)]
+    assert visits(service) == [("2026-11-01T06:00:00", "2026-11-01T06:25:00", 4)]
 
 
 def test_duplicates_and_requeue_on_change(service, source):

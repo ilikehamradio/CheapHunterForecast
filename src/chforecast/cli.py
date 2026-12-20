@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import sys
 
 from . import __version__, db, forecast, pairing, pipeline
@@ -71,8 +72,19 @@ def cmd_retry(s: Settings, a):
     print(f"requeued {n} photos")
 
 
+def drop_root():
+    """`docker compose exec` runs commands as root: switch to PUID:PGID (set in the image) so files written to
+    /data, like a rotated api_token, stay readable by the server."""
+    if os.name != "posix" or os.getuid() != 0 or "PUID" not in os.environ:
+        return
+    os.setgroups([])
+    os.setgid(int(os.environ.get("PGID", os.environ["PUID"])))
+    os.setuid(int(os.environ["PUID"]))
+
+
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="chforecast", description="CheapHunter Forecast server")
+    drop_root()
+    ap =argparse.ArgumentParser(prog="chforecast", description="CheapHunter Forecast server")
     ap.add_argument("--version", action="version", version=__version__)
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("serve", help="run the API, poller and worker")
