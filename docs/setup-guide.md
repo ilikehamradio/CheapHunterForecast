@@ -174,7 +174,7 @@ The server needs one folder whose **subfolders are your cameras**:
 
 ```
 trailcam/
-  feeder/        <- camera "feeder"
+  water/         <- camera "water"
     2026-11-02/IMG_0001.JPG
   creek/         <- camera "creek"
     IMG_0001.JPG

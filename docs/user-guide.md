@@ -17,7 +17,7 @@ five cameras.
 
 ## The report
 
-![The top of the web app: the title All properties, the camera picker, section tabs, the animal buttons, the today bar with sunrise, shooting light, moon, feeder and newest photo, then This week with the three best sits for buck and the week grid for Clear Creek](images/web-report-hero.webp)
+![The top of the web app: the title All properties, the camera picker, section tabs, the animal buttons, the today bar with sunrise, shooting light, moon and newest photo, then This week with the three best sits for buck at West Fork and Clear Creek and the week grid for West Fork](images/web-report-hero.webp)
 
 The tabs along the top jump to each part of the page: **This week**, **Season log**, **Patterns**, **Bucks**,
 **Photos**, **How it works** and **Settings**. The small cold-to-hot color bar is the same on every chart: blue is
@@ -34,7 +34,7 @@ With two or more cameras, a **Showing** list appears in the top right. Pick:
 - One camera.
 - **Custom…**: tick any mix of properties and cameras, then **Show**.
 
-![The Custom camera picker: West Fork with Feeder and Trail, Clear Creek with Creek crossing and Meadow, North ridge with Ridge, each with a checkbox, and Show and Cancel buttons](images/web-camera-picker.webp)
+![The Custom camera picker: West Fork with Water hole and Trail, Clear Creek with Creek crossing and Meadow, North ridge with Ridge, each with a checkbox, and Show and Cancel buttons](images/web-camera-picker.webp)
 
 Everything on the page follows your choice: the forecast, the season log, the patterns and the photos. The browser
 remembers it. One model per animal is fitted on all the selected cameras' history together, then each property gets
@@ -54,7 +54,7 @@ and how fresh the newest photo is (if it's more than 3 days old, it's time to pu
 
 ### This week
 
-![This week: a note that the odds are a guide and not legal advice, with a reminder to check your state's regulations; the three best sits for buck at Clear Creek, each with date, time, rating, chance and weather; and the week grid with tabs for each property](images/web-best-sits-and-week.webp)
+![This week: a note that the odds are a guide and not legal advice, with a reminder to check your state's regulations; the three best sits for buck at West Fork and Clear Creek, each with date, time, rating, chance and weather; and the week grid with tabs for each property](images/web-best-sits-and-week.webp)
 
 **Best sits** are the best 2-hour windows in the next 7 days for the chosen animal, inside shooting light. Each
 shows:
@@ -157,7 +157,7 @@ disappear from the log until that finishes.
 
 ### Feeder
 
-![The Feeder card: property, automatic feeder in use, since date, drop times 06:30 and 17:00, burst 6 seconds, and Save](images/settings-feeder.webp)
+![The Feeder card, not in use in the public-land demo: property, an unticked automatic feeder in use box, since date, drop times, burst seconds, and Save](images/settings-feeder.webp)
 
 If a property has an automatic feeder, enter when it started and its drop times. Drops show on the today bar and as
 ▼ marks in the week grid, and the forecast takes the feeder into account. **Record keeping only**: baiting and
@@ -165,7 +165,7 @@ feeding are illegal for hunting in some states and counties, and in many CWD zon
 
 ### Visits to the spot
 
-![Visits to the spot: a form with property, date and time, and note, and a list of logged refills with Delete buttons](images/settings-visits.webp)
+![Visits to the spot: a form with property, date and time, and note, and a list of logged trips (SD card swaps, battery changes, camera checks) with Delete buttons](images/settings-visits.webp)
 
 Log trips the cameras may have missed: refills, card pulls, checking a stand. They count toward "since people were
 there", which the forecast uses: it learns from your own photos how visits change in the hours and days after

@@ -11,8 +11,8 @@ reads files: it never writes, moves or deletes anything there. It checks for new
 
 ## How to lay out the folders
 
-- **One folder per camera.** The top folder's name is the camera's id: `feeder/`, `creek/`, `ridge/`. Folders
-  inside it are fine (`feeder/2026-11-02/...`).
+- **One folder per camera.** The top folder's name is the camera's id: `water/`, `creek/`, `ridge/`. Folders
+  inside it are fine (`water/2026-11-02/...`).
 - Card dumps named by date (`10-03-2026/`) and photos at the top level belong to camera `main`.
 - Only `.jpg` and `.jpeg` files are read. Folders starting with `.` or `_` are skipped, so `_trash/` or `_old/` are
   ignored.

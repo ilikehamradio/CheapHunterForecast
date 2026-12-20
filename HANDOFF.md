@@ -5,7 +5,7 @@ original personal pipeline this is ported from is in [reference/deercam/](refere
 
 ## Background
 
-- Started from **DeerCamArchive** (`/path/to/DeerCamArchive`): a personal trail-cam pipeline (MegaDetector, OCR of
+- Started from **DeerCamArchive** (a local folder, `/path/to/DeerCamArchive` below): a personal trail-cam pipeline (MegaDetector, OCR of
   the Browning temperature bar, Open-Meteo weather, Claude-assisted labeling, a logistic forecast, an HTML report).
   It now writes `DeerCam.db` (SQLite) instead of CSVs. `bash update export-csv` rebuilds the CSVs.
 - Decided: the mass-market version is **self-hosted open-source software only**. A Docker container polls the
@@ -86,8 +86,8 @@ fresh v0.1.0, pinned and unpinned update via a v0.2.0 installer, git-tree fallba
 
 Dev data: `tools/demo_db.py <dir> --fake` builds a made-up database with three properties and five cameras
 (tiny solid-color JPEGs under `<dir>/photos`, made-up weather, no network, no archive): the quickest way to see the
-multi-property web UI. `tools/demo_db.py <dir>` builds a forecast.db from the DeerCam archive (`/path/to/DeerCamArchive`, needs
-archive synced): all 18,840 photos with detections, 20,886 sightings, the weather cache and the feeder config, plus a
+multi-property web UI. `tools/demo_db.py <dir>` builds a forecast.db from the DeerCam archive (`--archive /path/to/DeerCamArchive`, read
+only): all 18,840 photos with detections, 20,886 sightings, the weather cache and the feeder config, plus a
 made-up weather forecast. It reproduces DeerCam's **858 visits exactly** and the report's season table. Serve it with
 `PHOTO_SOURCE=local:/path/to/DeerCamArchive` to see real photos; nothing gets requeued (sizes match).
 
@@ -130,7 +130,7 @@ scale); `/visits` with a camera-limited selection keeps only visits seen entirel
 6. **Validate against the real archive** (visits and season stats already match via `tools/demo_db.py`; what's left is running the real pipeline once models exist): point `PHOTO_SOURCE=local:/path/to/DeerCamArchive` at it with
    `TZ=America/Denver`, set cameras `main` (Browning, `always_dst`) and `trail_cam` (Ubia, `local`), and
    compare visits and forecast with `reference/deercam/DeerCam.db` (858 visits, 20,886 sightings).
-   Camera id mapping: the old `feed` is the new `main` (date folders); the old `trail2` is the new `trail_cam`.
+   Camera id mapping: the old `feed` is the new `main` (date folders); the old `trail2` is the new `trail_cam` (the second camera's folder; use its real folder name). `tools/demo_db.py` derives both from the folders.
 7. CheapHunter side: the Forecast screen plus QR pairing (React app in the CheapHunter repo).
 8. Later: push upload from the CheapHunter app (chunked), a camera clock auto-check (IR switch vs sunrise), more
    camera profiles.
@@ -164,4 +164,4 @@ scale); `/visits` with a camera-limited selection keeps only visits seen entirel
   any public release.**
 - `reference/claude-memory-deercam.md` is the Claude memory note from the DeerCam sessions, for context.
 - In DeerCamArchive, `update` isn't executable (`chmod +x update`), and its README/STATUS still say
-  `/path/to/DeerCamArchive`.
+  an old download folder.
