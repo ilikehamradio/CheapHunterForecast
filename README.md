@@ -122,7 +122,16 @@ Everything the server keeps is in one Docker volume, `cheaphunter-forecast-data`
 cloud sign-ins). Your photo folder stays a read-only mount of your own folder. The install folder holds only
 `docker-compose.yml` and `.env` (keep a copy of `.env`); with built-in HTTPS, the certificates are in the
 `cheaphunter-caddy-data` volume and are simply requested again if lost. `docker compose down` keeps the volumes;
-only `docker compose down -v` deletes them. See [Backups](docs/setup-guide.md#backups).
+only `docker compose down -v` deletes them.
+
+**Keep the data volume on a local disk**, not on a NAS share mounted over SMB/CIFS or NFS: SQLite's locking and WAL
+mode aren't reliable on network filesystems and the database can be corrupted. Photos on a NAS are fine.
+
+**Back up** while the server runs with `docker compose exec forecast chforecast backup --keep 7`: a consistent
+snapshot of the database (SQLite's online backup API) plus the API token and cloud sign-ins, written to
+`/data/backups/`. Copy it off the machine with `docker compose cp forecast:/data/backups/. ./backups`. Photos, models,
+thumbnails and `.env` aren't included. Restore with `chforecast restore` after stopping the server. Details and the
+full restore procedure: [Backups](docs/setup-guide.md#backups).
 
 ## Models
 
@@ -170,6 +179,7 @@ also be changed in the web app (Settings → Server settings), which overrides `
 | `CAMERA_CLOCK` | `local` | Default clock mode for new cameras: `local`, `always_dst` (never falls back) or `always_std` |
 | `PUID`, `PGID` | `1000` | User and group the server runs as in the container (Docker Compose) |
 | `BIND_ADDR`, `HTTP_PORT` | `0.0.0.0`, `8080` | Host address and port for plain HTTP (Docker Compose) |
+| `BACKUP_DIR` | `/data/backups` | Default folder for `chforecast backup` |
 | `DOMAIN` | none | Your domain or `<ip-with-dashes>.sslip.io`, for the built-in HTTPS (`--profile https`) |
 
 ## Commands
@@ -187,6 +197,11 @@ chforecast share revoke ID   stop a share key working
 chforecast run-once          poll, process and forecast once, then exit
 chforecast status            queue, properties and their cameras, forecast summary
 chforecast retry             requeue photos that failed
+chforecast backup [DEST] [--keep N] [--models]
+                             consistent backup (database, API token, cloud sign-ins) to a .tar.gz, safe while
+                             running; default BACKUP_DIR or /data/backups; --keep N deletes all but the newest N
+chforecast restore FILE [--force]
+                             put a backup back; stop the server first
 ```
 
 ## Privacy

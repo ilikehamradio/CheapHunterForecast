@@ -7,7 +7,7 @@ import logging
 import os
 import sys
 
-from . import __version__, access, db, forecast, pairing, pipeline
+from . import __version__, access, backup, db, forecast, pairing, pipeline
 from .config import Settings
 
 
@@ -134,6 +134,29 @@ def cmd_retry(s: Settings, a):
     print(f"requeued {n} photos")
 
 
+def cmd_backup(s: Settings, a):
+    """Consistent copy of the database plus the token and cloud sign-ins; see backup.py for what is left out."""
+    try:
+        out, removed = backup.create(s, a.dest, keep=a.keep, models=a.models)
+    except backup.BackupError as e:
+        sys.exit(f"backup failed: {e}")
+    print(f"backup written: {out} ({out.stat().st_size / 1e6:.1f} MB)")
+    for p in removed:
+        print(f"removed old backup: {p}")
+    print("Not included: photos, models (unless --models), thumbnails, .env. Copy the file off this machine too.",
+          file=sys.stderr)
+
+
+def cmd_restore(s: Settings, a):
+    try:
+        names = backup.restore(s, a.archive, force=a.force)
+    except backup.BackupError as e:
+        sys.exit(f"restore failed: {e}")
+    print("restored: " + ", ".join(names))
+    if s.api_token and "api_token" in names:
+        print("Note: API_TOKEN is set in .env, so it is used instead of the restored api_token file.", file=sys.stderr)
+
+
 def drop_root():
     """`docker compose exec` runs commands as root: switch to PUID:PGID (set in the image) so files written to
     /data, like a rotated api_token, stay readable by the server."""
@@ -146,7 +169,8 @@ def drop_root():
 
 def main(argv=None):
     drop_root()
-    ap =argparse.ArgumentParser(prog="chforecast", description="CheapHunter Forecast server")
+    os.umask(os.umask(0o022) | 0o022)       # `docker compose exec` starts with umask 0: never make files world-writable
+    ap = argparse.ArgumentParser(prog="chforecast", description="CheapHunter Forecast server")
     ap.add_argument("--version", action="version", version=__version__)
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("serve", help="run the API, poller and worker")
@@ -168,11 +192,21 @@ def main(argv=None):
     sub.add_parser("run-once", help="poll, process and forecast once, then exit")
     sub.add_parser("status", help="print queue and forecast status")
     sub.add_parser("retry", help="requeue photos that failed")
+    p = sub.add_parser("backup", help="back up the database, API token and cloud sign-ins to a .tar.gz",
+                       description="Safe while the server runs. Not included: photos, models (unless --models), "
+                                   "thumbnails and .env.")
+    p.add_argument("dest", nargs="?", help="folder or .tar.gz file; default BACKUP_DIR, else DATA_DIR/backups")
+    p.add_argument("--keep", type=int, metavar="N", help="then delete all but the newest N backups in that folder")
+    p.add_argument("--models", action="store_true", help="include the models folder (large)")
+    p = sub.add_parser("restore", help="put a backup back (stop the server first)")
+    p.add_argument("archive", help="a .tar.gz made by chforecast backup")
+    p.add_argument("--force", action="store_true", help="replace an existing database")
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     s = Settings.from_env()
     {"serve": cmd_serve, "pair": cmd_pair, "run-once": cmd_run_once, "status": cmd_status,
-     "retry": cmd_retry, "share": cmd_share}[a.cmd](s, a)
+     "retry": cmd_retry, "share": cmd_share,
+     "backup": cmd_backup, "restore": cmd_restore}[a.cmd](s, a)
 
 
 if __name__ == "__main__":
