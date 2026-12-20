@@ -74,7 +74,10 @@ Models aren't bundled yet. Put them in `data/models/`:
 | `megadetector.onnx` | MegaDetector exported to ONNX | Yes. Without it, photos wait in the queue. |
 | `embedder.onnx` + `classifier.json` | Image encoder and a linear species classifier | No. Without them every animal is labeled "animal" and the forecast covers "any animal" only. |
 
-`tools/export_models.py` (coming) will build these. Use MegaDetector weights under MIT or Apache-2.0 terms.
+Build them with the export tool in [tools/export/](tools/export/README.md). It runs in its own environment
+(PyTorch CPU); the server itself needs only ONNX Runtime. The default detector is MegaDetector v6
+`MDV6-apa-rtdetr-c` (Apache-2.0); the embedder is BioCLIP (MIT). The classifier is trained on your own labeled
+crops.
 
 ## Settings
 
@@ -170,6 +173,9 @@ cookie only) do, so you can look at your photos on your own server.
   nothing about them leaves your server.
 - Weather data from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), fetched directly by your server for
   personal, non-commercial use.
+- Models aren't shipped in this repo. The export tool downloads MegaDetector v6 (Microsoft AI for Good Lab,
+  `MDV6-apa-rtdetr` weights under Apache-2.0, RT-DETRv2 code under Apache-2.0) and BioCLIP (Imageomics, MIT).
+  No Ultralytics (AGPL) code or weights are used. See [tools/export/README.md](tools/export/README.md).
 
 ## License
 

@@ -1,0 +1,256 @@
+"""models.py preprocessing and decoding, with fake ONNX sessions (no model files needed), and the export tool's
+classifier helpers."""
+import importlib.util
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from chforecast import models
+from chforecast.models import Classifier, Detector, Unclassified
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class FakeSession:
+    """Stands in for onnxruntime.InferenceSession: records the input, returns a fixed output."""
+
+    def __init__(self, output, meta=None):
+        self.output = np.asarray(output, np.float32)
+        self.meta = meta or {}
+        self.seen = None
+
+    def get_inputs(self):
+        return [SimpleNamespace(name="images")]
+
+    def get_modelmeta(self):
+        return SimpleNamespace(custom_metadata_map=self.meta)
+
+    def run(self, _names, feeds):
+        self.seen = feeds["images"]
+        out = self.output(self.seen) if callable(self.output) else self.output
+        return [out]
+
+
+def v8(boxes):
+    """[(cx, cy, w, h, animal, person, vehicle), ...] -> [1, 7, N] (YOLOv8 / RT-DETR export layout)."""
+    return np.asarray(boxes, np.float32).T[None]
+
+
+# --------------------------------------------------------------------------- detector input
+def test_letterbox_input_is_centered_on_gray():
+    sess = FakeSession(v8([(0, 0, 1, 1, 0, 0, 0)]))
+    im = Image.new("RGB", (320, 180), (255, 0, 0))
+    assert Detector(None, session=sess).detect(im) == []
+    x = sess.seen
+    assert x.shape == (1, 3, 640, 640) and x.dtype == np.float32
+    # 320x180 -> 640x360, padded 140 px top and bottom with gray 114
+    assert np.allclose(x[0, :, :140, :], 114 / 255) and np.allclose(x[0, :, 500:, :], 114 / 255)
+    assert np.allclose(x[0, 0, 140:500, :], 1.0) and np.allclose(x[0, 1:, 140:500, :], 0.0)
+
+
+def test_stretch_input_fills_the_square():
+    sess = FakeSession(v8([(0, 0, 1, 1, 0, 0, 0)]), meta={"chf.resize": "stretch"})
+    det = Detector(None, session=sess)
+    assert det.stretch
+    det.detect(Image.new("RGB", (320, 180), (0, 255, 0)))
+    x = sess.seen
+    assert x.shape == (1, 3, 640, 640)
+    assert np.allclose(x[0, 1], 1.0) and np.allclose(x[0, 0], 0.0)     # no gray bars anywhere
+
+
+def test_grayscale_photo_is_accepted():
+    sess = FakeSession(v8([(0, 0, 1, 1, 0, 0, 0)]))
+    Detector(None, session=sess).detect(Image.new("L", (64, 48), 30))
+    assert sess.seen.shape == (1, 3, 640, 640)
+
+
+# --------------------------------------------------------------------------- detector output
+def test_letterbox_boxes_map_back_to_the_photo():
+    # photo 320x180 -> scale 2, pad y 140. A box covering x 0.25..0.75, y 0.5..1.0 of the photo is
+    # x 160..480, y 140+180..140+360 = 320..500 on the canvas.
+    sess = FakeSession(v8([(320, 410, 320, 180, 0.9, 0.05, 0.0)]))
+    d, = Detector(None, session=sess).detect(Image.new("RGB", (320, 180)))
+    assert d.cat == "animal" and d.conf == pytest.approx(0.9)
+    assert d.bbox == pytest.approx((0.25, 0.5, 0.5, 0.5), abs=1e-3)
+
+
+def test_stretch_boxes_map_back_per_axis():
+    # stretched: x scale 2, y scale 640/180. Box x 0.25..0.75 -> 160..480, y 0.5..1.0 -> 320..640.
+    sess = FakeSession(v8([(320, 480, 320, 320, 0.0, 0.8, 0.0)]), meta={"chf.resize": "stretch"})
+    d, = Detector(None, session=sess).detect(Image.new("RGB", (320, 180)))
+    assert d.cat == "person" and d.conf == pytest.approx(0.8)
+    assert d.bbox == pytest.approx((0.25, 0.5, 0.5, 0.5), abs=1e-3)
+
+
+def test_yolov5_layout_multiplies_objectness():
+    # [1, N, 5+nc]: cx, cy, w, h, objectness, then class scores
+    out = np.array([[[320, 320, 100, 100, 0.5, 0.9, 0.1, 0.0]] * 10], np.float32)
+    out[0, 1:, 4] = 0.0                                    # only the first row has objectness
+    d, = Detector(None, session=FakeSession(out)).detect(Image.new("RGB", (640, 640)))
+    assert d.conf == pytest.approx(0.45)
+    assert d.bbox == pytest.approx((270 / 640, 270 / 640, 100 / 640, 100 / 640), abs=1e-3)
+
+
+def test_threshold_and_nms():
+    sess = FakeSession(v8([
+        (320, 320, 200, 200, 0.9, 0, 0),
+        (325, 322, 200, 200, 0.7, 0, 0),                   # duplicate of the first: suppressed
+        (100, 100, 50, 50, 0.6, 0, 0),                     # separate box: kept
+        (500, 500, 50, 50, 0.05, 0, 0),                    # below the 0.10 floor: dropped
+        (320, 320, 200, 200, 0, 0.5, 0),                   # same place, other class: kept (NMS is per class)
+    ]))
+    dets = Detector(None, session=sess).detect(Image.new("RGB", (640, 640)))
+    assert sorted((d.cat, d.conf) for d in dets) == [("animal", 0.6), ("animal", 0.9), ("person", 0.5)]
+
+
+@pytest.mark.parametrize("n", [1, 3, 6, 7, 300])
+def test_v8_layout_with_few_boxes(n):
+    # regression: the old shape guess (rows < cols) read a [7, N<7] output as YOLOv5 [N, 8] and crashed
+    sess = FakeSession(v8([(320, 320, 100, 100, 0.9, 0, 0)] + [(0, 0, 1, 1, 0, 0, 0)] * (n - 1)))
+    d, = Detector(None, session=sess).detect(Image.new("RGB", (640, 640)))
+    assert d.cat == "animal" and d.conf == pytest.approx(0.9)
+
+
+def test_layout_from_metadata_wins():
+    # a [7, 8] output is ambiguous by shape; chf.layout settles it
+    out = v8([(320, 320, 100, 100, 0.9, 0, 0)] + [(0, 0, 1, 1, 0, 0, 0)] * 7)
+    d, = Detector(None, session=FakeSession(out, meta={"chf.layout": "xywh_scores"})).detect(
+        Image.new("RGB", (640, 640)))
+    assert d.conf == pytest.approx(0.9)
+
+
+def test_empty_output():
+    assert Detector(None, session=FakeSession(np.zeros((1, 7, 0)))).detect(Image.new("RGB", (64, 64))) == []
+    assert Detector(None, session=FakeSession(np.zeros((1, 0, 8)))).detect(Image.new("RGB", (64, 64))) == []
+
+
+def test_boxes_are_clipped_to_the_photo():
+    sess = FakeSession(v8([(0, 0, 200, 200, 0.9, 0, 0)]))
+    d, = Detector(None, session=sess).detect(Image.new("RGB", (640, 640)))
+    assert d.bbox[:2] == (0.0, 0.0) and d.bbox[2] == pytest.approx(100 / 640, abs=1e-3)
+
+
+# --------------------------------------------------------------------------- classifier
+def probe(tmp_path, classes=("buck", "doe"), coef=((1, 0, 0), (0, 1, 0)), intercept=(0, 0)):
+    p = tmp_path / "classifier.json"
+    p.write_text(json.dumps({"classes": list(classes), "coef": [list(c) for c in coef],
+                             "intercept": list(intercept)}))
+    return p
+
+
+class EmbedSession(FakeSession):
+    def get_inputs(self):
+        return [SimpleNamespace(name="pixels")]
+
+    def run(self, _names, feeds):
+        self.seen = feeds["pixels"]
+        return [self.output[None]]
+
+
+def test_embed_preprocess_and_l2_normalization(tmp_path):
+    sess = EmbedSession(np.array([3.0, 4.0, 0.0]))
+    clf = Classifier(None, probe(tmp_path), session=sess)
+    v = clf.embed(Image.new("RGB", (300, 150), (255, 255, 255)))
+    assert np.linalg.norm(v) == pytest.approx(1.0) and v == pytest.approx([0.6, 0.8, 0.0])
+    x = sess.seen
+    assert x.shape == (1, 3, 224, 224) and x.dtype == np.float32
+    assert x[0, :, 0, 0] == pytest.approx((1 - Classifier.MEAN) / Classifier.STD, rel=1e-5)
+
+
+def test_embed_accepts_grayscale_crops(tmp_path):
+    sess = EmbedSession(np.array([1.0, 0.0, 0.0]))
+    Classifier(None, probe(tmp_path), session=sess).embed(Image.new("L", (40, 90), 128))
+    assert sess.seen.shape == (1, 3, 224, 224)
+
+
+def test_classify_softmax_over_probe(tmp_path):
+    clf = Classifier(None, probe(tmp_path, coef=((5, 0, 0), (0, 5, 0))), session=EmbedSession(np.array([0.0, 2.0, 0.0])))
+    lab, p, src = clf.classify(Image.new("RGB", (50, 50)))
+    assert lab == "doe" and src == "model" and p == pytest.approx(np.exp(5) / (np.exp(5) + 1))
+
+
+def test_load_without_models_falls_back(tmp_path):
+    det, cls = models.load(tmp_path)
+    assert det is None and isinstance(cls, Unclassified)
+    assert cls.classify(None) == ("animal", 1.0, "unclassified")
+
+
+# --------------------------------------------------------------------------- export tool (classifier side)
+@pytest.fixture(scope="module")
+def export():
+    spec = importlib.util.spec_from_file_location("export_models", ROOT / "tools" / "export" / "export_models.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_label_files_user_csv_wins(export, tmp_path):
+    (tmp_path / "a.csv").write_text("crop_id,label,source,note\nx#0,doe,a,\ny#0,Buck,a,\nz#0,unicorn,a,\n")
+    (tmp_path / "user.csv").write_text("crop_id,label,source,note\nx#0,buck,user,\n")
+    (tmp_path / "b.csv").write_text("crop_id,label,source,note\nx#0,raccoon,b,\n")
+    assert export.load_labels(tmp_path) == {"x#0": "buck", "y#0": "buck"}
+
+
+def test_embeddings_last_id_wins(export, tmp_path):
+    np.savez(tmp_path / "chunk00000.npz", ids=np.array(["a#0", "b#0"]), vecs=np.eye(2, 512, dtype=np.float16))
+    np.savez(tmp_path / "chunk00001.npz", ids=np.array(["a#0"]), vecs=np.full((1, 512), 0.5, np.float16))
+    index, V = export.load_embeddings(tmp_path)
+    assert V.dtype == np.float32 and V.shape == (3, 512)
+    assert index == {"a#0": 2, "b#0": 1}
+
+
+def test_training_set_is_l2_normalized_and_drops_rare_classes(export):
+    rng = np.random.default_rng(0)
+    V = rng.normal(size=(8, 512)).astype(np.float32) * 3
+    index = {f"c{i}": i for i in range(8)}
+    labels = {f"c{i}": lab for i, lab in enumerate(["doe"] * 4 + ["buck"] * 3 + ["fox"])}
+    labels["missing"] = "doe"                              # no embedding: ignored
+    X, y, ids = export.training_set(index, V, labels)
+    assert sorted(set(y)) == ["buck", "doe"] and len(y) == 7 and "c7" not in ids
+    assert np.linalg.norm(X, axis=1) == pytest.approx(np.ones(7), rel=1e-5)
+
+
+def test_probe_json_round_trips_into_classifier(export, tmp_path):
+    fake = SimpleNamespace(classes_=np.array(["buck", "doe", "raccoon"]),
+                           coef_=np.array([[1.0, 0, 0], [0, 1.0, 0], [0, 0, 1.0]]), intercept_=np.zeros(3))
+    p = tmp_path / "classifier.json"
+    p.write_text(json.dumps(export.probe_json(fake, 3)))
+    clf = Classifier(None, p, session=EmbedSession(np.array([0.0, 0.0, 9.0])))
+    assert clf.classes == ["buck", "doe", "raccoon"] and clf.W.shape == (3, 3)
+    assert clf.classify(Image.new("RGB", (30, 30)))[0] == "raccoon"
+
+
+def test_trained_probe_matches_sklearn(export, tmp_path):
+    pytest.importorskip("sklearn")
+    rng = np.random.default_rng(1)
+    centers = rng.normal(size=(3, 16))
+    y = np.repeat(["buck", "doe", "fox"], [40, 30, 5])
+    X = export.l2(centers[np.searchsorted(["buck", "doe", "fox"], y)] + rng.normal(scale=0.3, size=(75, 16)))
+    clf = export.make_clf(y).fit(X, y)
+    assert clf.class_weight["fox"] > clf.class_weight["buck"]          # sqrt weights favor rare classes
+    p = tmp_path / "classifier.json"
+    p.write_text(json.dumps(export.probe_json(clf, len(y))))
+    data = json.loads(p.read_text())
+    z = X @ np.asarray(data["coef"]).T + np.asarray(data["intercept"])
+    assert (np.asarray(data["classes"])[z.argmax(1)] == clf.predict(X)).all()
+
+
+def test_detector_head_layout_decodes_in_models(export):
+    torch = pytest.importorskip("torch")
+
+    class Net(torch.nn.Module):                            # RT-DETR output: normalized cxcywh + class logits
+        def forward(self, x):
+            boxes = torch.tensor([[[0.5, 0.75, 0.5, 0.5], [0.1, 0.1, 0.05, 0.05]]])
+            logits = torch.tensor([[[3.0, -5.0, -5.0], [-5.0, -5.0, -5.0]]])
+            return {"pred_boxes": boxes, "pred_logits": logits}
+
+    out = export.detector_head(Net())(torch.zeros(1, 3, 640, 640)).numpy()
+    assert out.shape == (1, 7, 2)
+    assert out[0, :4, 0] == pytest.approx([320, 480, 320, 320])
+    d, = Detector(None, session=FakeSession(out, meta={"chf.resize": "stretch"})).detect(Image.new("RGB", (320, 180)))
+    assert d.conf == pytest.approx(1 / (1 + np.exp(-3)), abs=1e-3)
+    assert d.bbox == pytest.approx((0.25, 0.5, 0.5, 0.5), abs=1e-3)

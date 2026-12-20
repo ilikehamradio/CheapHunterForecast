@@ -89,8 +89,10 @@ scale); `/visits` with a camera-limited selection keeps only visits seen entirel
 3. ~~**docs/reverse-proxy.md:**~~ Done. NPM step by step (content drafted in GAMEPLAN), plus Traefik, Caddy, nginx/SWAG,
    Cloudflare Tunnel, Tailscale, and a troubleshooting table. Include the NPM answer below.
 4. ~~**docs/sources.md:**~~ Done (Dropbox App Folder needs rclone's write scopes enabled; truly read-only needs our own client). rclone setup per provider (Dropbox App Folder first), headless OAuth flow.
-5. **tools/export_models.py:** export MegaDetector (MIT or Apache variant, **not** Ultralytics AGPL weights unless
-   we accept that) to ONNX, and train the buck/doe linear probe from `reference/deercam/labels/` plus the crops.
+5. ~~**Model export**~~ Done (branch `onnx-export`): `tools/export/` exports MegaDetector v6 `MDV6-apa-rtdetr-c`
+   (Apache-2.0, no Ultralytics) and BioCLIP to ONNX and trains the probe (held-out 84.5% exact, 94.1% species).
+   `verify_models.py` checks them against PyTorch and the archive. RT-DETR scores run higher than MDv5a's and it
+   finds more small animals, so revisit `MIN_ANIMAL_CONF` (0.4, tuned for v5a) in step 6.
 6. **Validate against the real archive** (visits and season stats already match via `tools/demo_db.py`; what's left is running the real pipeline once models exist): point `PHOTO_SOURCE=local:/path/to/DeerCamArchive` at it with
    `TZ=America/Denver`, set cameras `main` (Browning, `always_dst`) and `trail_cam` (Ubia, `local`), and
    compare visits and forecast with `reference/deercam/DeerCam.db` (858 visits, 20,886 sightings).
