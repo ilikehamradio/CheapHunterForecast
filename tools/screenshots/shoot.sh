@@ -44,7 +44,7 @@ cleanup() {
 trap cleanup EXIT
 
 echo "==> Demo data in $WORK"
-"$PY" "$ROOT/tools/demo_db.py" "$WORK/data" --fake --lat 40.0 --lon -90.0 2>&1 | tail -1
+"$PY" "$ROOT/tools/demo_db.py" "$WORK/data" --fake --lat 33.30 --lon -108.45 --tz America/Denver 2>&1 | tail -1
 
 # Placeholder models so the Server card reads "installed". They only load: every demo photo is already processed,
 # so neither ever runs. (onnxruntime's own tiny sample model stands in for both ONNX files.)
@@ -56,7 +56,7 @@ echo '{"classes": ["doe", "buck"], "coef": [[0], [0]], "intercept": [0, 0]}' > "
 
 # Made-up settings only: an example host, a fake admin token, round-number coordinates.
 export DATA_DIR="$WORK/data" MODELS_DIR="$WORK/models" PHOTO_SOURCE="local:$WORK/data/photos" \
-    WEATHER_ENABLED=false LAT=40.0 LON=-90.0 TZ=America/Denver \
+    WEATHER_ENABLED=false LAT=33.30 LON=-108.45 TZ=America/Denver \
     PUBLIC_URL=https://forecast.example.com API_TOKEN=demo-admin-token-not-a-real-secret \
     HOME="$WORK" RCLONE_CONFIG="$WORK/none.conf" ALLOWED_ORIGINS="http://127.0.0.1:$APP_PORT"
 export PYTHONPATH="$ROOT/src"          # this checkout's code, even with a shared venv

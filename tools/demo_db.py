@@ -5,14 +5,14 @@ web UI has something to show. Needs nothing but this repo:
 
     .venv/bin/python tools/demo_db.py /path/to/demo-data --fake
     DATA_DIR=/path/to/demo-data PHOTO_SOURCE=local:/path/to/demo-data/photos WEATHER_ENABLED=false \
-        LAT=33.30 LON=-108.45 chforecast serve
+        LAT=33.30 LON=-108.45 TZ=America/Denver chforecast serve
 
 Otherwise: from the old DeerCam pipeline's results, as if this server had processed the archive (for checking
 against DeerCam, HANDOFF step 6):
 
     .venv/bin/python tools/demo_db.py /path/to/demo-data [--archive /path/to/DeerCamArchive]
     DATA_DIR=/path/to/demo-data PHOTO_SOURCE=local:/path/to/DeerCamArchive WEATHER_ENABLED=false \
-        LAT=33.30 LON=-108.45 chforecast serve
+        LAT=33.30 LON=-108.45 chforecast serve     # TZ stays the archive cameras' zone (the default)
 
 Photos keep their archive paths and sizes, so serving with PHOTO_SOURCE at the archive queues nothing new and the
 web app can show the photos. Old camera ids map to new ones: feed -> main, trail2 -> trail_cam.
@@ -38,14 +38,20 @@ from chforecast.sources import camera_of  # noqa: E402
 CAMS = {"main": ("Feed spot", "always_dst"), "trail_cam": ("Trail cam", "local")}
 OLD = {"feed": "main", "trail2": "trail_cam"}
 ISO = "%Y-%m-%dT%H:%M:%S"
+# The demo location: inside a national forest wilderness, public land open to hunting, so every shot taken from
+# --fake data shows public land only. Property offsets in FAKE_PROPS stay small enough to keep them inside it.
+DEMO_LAT, DEMO_LON, DEMO_TZ = 33.30, -108.45, "America/Denver"
+ARCHIVE_TZ = "America/Denver"
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("data_dir", type=Path)
     ap.add_argument("--archive", type=Path, default=Path("/path/to/DeerCamArchive"))
-    ap.add_argument("--lat", type=float, default=33.30)
-    ap.add_argument("--lon", type=float, default=-108.45)
+    ap.add_argument("--lat", type=float, default=DEMO_LAT)
+    ap.add_argument("--lon", type=float, default=DEMO_LON)
+    ap.add_argument("--tz", help=f"time zone (default: {DEMO_TZ} for --fake, the demo location's zone; "
+                    f"{ARCHIVE_TZ} for the archive, its cameras' zone)")
     ap.add_argument("--fake", action="store_true", help="made-up photos at several properties; no archive needed")
     ap.add_argument("--days", type=int, default=60, help="--fake: days of photos")
     a = ap.parse_args()
@@ -56,7 +62,7 @@ def main():
     if not ref_db.exists():
         ref_db = ROOT / "reference" / "deercam" / "DeerCam.db"
     a.data_dir.mkdir(parents=True, exist_ok=True)
-    s = Settings(data_dir=a.data_dir, source=f"local:{a.archive}", lat=a.lat, lon=a.lon, tz="America/Denver",
+    s = Settings(data_dir=a.data_dir, source=f"local:{a.archive}", lat=a.lat, lon=a.lon, tz=a.tz or ARCHIVE_TZ,
                  weather_enabled=False)
     if s.db_path.exists():
         sys.exit(f"{s.db_path} exists: remove it first")
@@ -143,9 +149,9 @@ def main():
 # --------------------------------------------------------------------------- --fake
 # (name, lat/lon offset from --lat/--lon or None for the default location, cameras: id -> (name, busyness))
 FAKE_PROPS = [
-    ("Home farm", None, {"feeder": ("Feeder", 1.0), "trail": ("Trail", 0.5)}),
-    ("River farm", (0.3, 0.4), {"creek": ("Creek crossing", 0.7), "plot": ("Food plot", 0.6)}),
-    ("North lease", None, {"ridge": ("Ridge", 0.4)}),
+    ("West Fork", None, {"feeder": ("Feeder", 1.0), "trail": ("Trail", 0.5)}),
+    ("Clear Creek", (0.02, 0.03), {"creek": ("Creek crossing", 0.7), "meadow": ("Meadow", 0.6)}),
+    ("North ridge", None, {"ridge": ("Ridge", 0.4)}),
 ]
 FAKE_ANIMALS = [("doe", 1.0, (190, 150, 90)), ("buck", 0.35, (120, 90, 60)), ("turkey", 0.3, (60, 60, 70)),
                 ("raccoon", 0.25, (110, 110, 110)), ("coyote", 0.08, (170, 140, 110))]
@@ -167,7 +173,7 @@ def fake(a):
     from PIL import Image
     rnd = random.Random(7)
     photos_dir = a.data_dir / "photos"
-    s = Settings(data_dir=a.data_dir, source=f"local:{photos_dir}", lat=a.lat, lon=a.lon, tz="America/Denver",
+    s = Settings(data_dir=a.data_dir, source=f"local:{photos_dir}", lat=a.lat, lon=a.lon, tz=a.tz or DEMO_TZ,
                  weather_enabled=False)
     if s.db_path.exists():
         sys.exit(f"{s.db_path} exists: remove it first")

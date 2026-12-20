@@ -34,10 +34,10 @@ def test_corrected_time_always_dst():
 
 def test_moon_and_sun():
     assert astro.moon_phase(date(2000, 1, 6)) == "New"
-    rise, sset = astro.sun_times(date(2026, 6, 21), 33.3, -108.45, CT)
-    # NOAA calculator for 36N 85W on the solstice: sunrise ~05:24, sunset ~20:00 CDT
-    assert abs((rise - rise.replace(hour=5, minute=24, second=0)).total_seconds()) < 300
-    assert abs((sset - sset.replace(hour=20, minute=0, second=0)).total_seconds()) < 300
+    rise, sset = astro.sun_times(date(2026, 6, 21), 33.3, -108.45, ZoneInfo("America/Denver"))
+    # NOAA solar equations for 33.3N 108.45W on the solstice: sunrise ~06:04, sunset ~20:25 MDT
+    assert abs((rise - rise.replace(hour=6, minute=4, second=0)).total_seconds()) < 300
+    assert abs((sset - sset.replace(hour=20, minute=25, second=0)).total_seconds()) < 300
 
 
 def test_fit_logistic_recovers_rates():

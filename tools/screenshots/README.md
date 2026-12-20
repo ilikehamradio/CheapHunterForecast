@@ -15,7 +15,9 @@ What it does:
 2. Adds two made-up share keys, and placeholder model files (onnxruntime's tiny sample model) so the Server card
    reads "installed". The placeholders only load: every demo photo is already processed, so they never run.
 3. Starts the server on `127.0.0.1:8765` with fake settings only: `PUBLIC_URL=https://forecast.example.com`, a
-   fake admin token, round-number coordinates, weather off.
+   fake admin token, weather off, and the demo location (33.30, -108.45, `America/Denver`): inside the Gila
+   Wilderness, Gila National Forest, New Mexico. That is public land open to hunting, and both demo locations
+   (the default and the one property with its own) lie inside it, so no shot ever points at private land.
 4. Drives a headless Chromium with a **fresh, throwaway profile** that may only reach the local server
    (`shoot.cjs`). Paths of the temporary folder are shown as the Docker paths (`/photos`, `/data`), and the script
    refuses to save a shot that still shows them. The new share key's text is replaced with an obviously made-up one.
@@ -50,5 +52,6 @@ Other settings: `SHOTS_PORT` (default 8765), `SHOTS_APP_PORT` (4173), `SHOTS_WID
 ## Rules for new shots
 
 The repo is public. Shots come from `--fake` data only, never from a real archive or a real server. Nothing
-personal may appear: no real names, camera ids, coordinates, paths, tokens or keys. Keep each image small
+personal may appear: no real names, camera ids, coordinates, paths, tokens or keys. Any location shown must be the
+public-land demo location above, never private land. Keep each image small
 (under about 200 KB) and give it alt text where it's used.
