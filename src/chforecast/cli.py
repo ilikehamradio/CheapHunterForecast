@@ -24,9 +24,22 @@ def cmd_serve(s: Settings, a):
     app = create_app(svc)
     app.router.on_startup.append(svc.start)
     app.router.on_shutdown.append(svc.stop)
-    print_pairing(s)
+    print_serve_hint(s)
     uvicorn.run(app, host=a.host, port=a.port, proxy_headers=True, forwarded_allow_ips=s.trusted_proxies,
                 log_level="info")
+
+
+def print_serve_hint(s: Settings) -> None:
+    """At startup, say how to pair without printing the token: server output ends up in `docker compose logs`."""
+    problem = pairing.url_problem(s.public_url)
+    if problem:
+        print(f"No pairing QR code: {problem}. The web app still works at this server's address.", file=sys.stderr)
+        return
+    warning = pairing.url_warning(s.public_url)
+    if warning:
+        print(f"Warning: {warning}", file=sys.stderr)
+    print("To pair CheapHunter, open Settings in the web app, or run `chforecast pair` "
+          "(in Docker: docker compose exec forecast chforecast pair).", file=sys.stderr)
 
 
 def print_pairing(s: Settings) -> bool:

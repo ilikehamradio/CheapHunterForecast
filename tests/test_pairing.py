@@ -124,6 +124,19 @@ def test_cli_pair_and_share_warn_for_http(settings, monkeypatch, capsys):
     assert out.err == "" and "Token: test-token" in out.out
 
 
+def test_serve_startup_never_prints_the_token(settings, capsys):
+    """Server output lands in `docker compose logs`, so startup only says how to pair (CLAUDE.md rule 6)."""
+    for url in (HTTPS, PUBLIC_HTTP, ""):
+        settings.public_url = url
+        cli.print_serve_hint(settings)
+        out = capsys.readouterr()
+        assert "test-token" not in out.out + out.err
+        assert "Token:" not in out.out + out.err
+    settings.public_url = HTTPS
+    cli.print_serve_hint(settings)
+    assert "chforecast pair" in capsys.readouterr().err
+
+
 @pytest.fixture
 def client(service):
     return TestClient(create_app(service))
