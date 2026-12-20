@@ -15,7 +15,7 @@ linked terms are what count.
 | Service | When | What we send |
 |---|---|---|
 | [Open-Meteo](#open-meteo-weather) | While the server runs, with weather on (`WEATHER_ENABLED=true`, the default) | Coordinates rounded to 0.1° (~10 km), a time zone name, a date range, the weather variables and units, and a User-Agent |
-| [Your cloud storage, through rclone](#cloud-storage-through-rclone) | While the server runs, only with an `rclone:` photo source | Your own sign-in token or key, and list/read requests for your photo folder |
+| [Your cloud storage or own server, through rclone](#cloud-storage-through-rclone) | While the server runs, only with an `rclone:` photo source (and once when you check an SFTP server's key) | Your own sign-in token, key or password, and list/read requests for your photo folder |
 | [GitHub (github.com, its release download host)](#github-and-ghcrio) | Installing and updating | Plain anonymous downloads of `install.sh`, `docker-compose.yml`, `env.example` |
 | [ghcr.io](#github-and-ghcrio) | `docker compose pull` | Anonymous image pull |
 | [Docker Hub](#docker-hub-caddy-image) | `docker compose pull` with built-in HTTPS | Anonymous pull of `caddy:2` |
@@ -74,14 +74,20 @@ Only when your photo source is `rclone:<remote>:<folder>`. With a local folder, 
 - **rclone** (<https://rclone.org/>, MIT license) is a program inside the image that talks to the providers. It
   sends no telemetry. The image's rclone is downloaded at build time from `downloads.rclone.org` (see
   [Build and release](#build-and-release-ci-only)).
-- **Who you talk to:** your own provider: Dropbox, Google Drive, Microsoft OneDrive, any S3-compatible storage,
-  Backblaze B2, or anything else rclone supports. Their API terms:
+- **Who you talk to:** only the storage **you** connect, which is your own service or account: Dropbox, Google
+  Drive, Microsoft OneDrive, any S3-compatible storage (Amazon S3, Cloudflare R2, Wasabi, MinIO, ...), Backblaze B2,
+  your own or your host's Nextcloud, ownCloud or Seafile, a WebDAV, SFTP, FTP/FTPS or SMB server (often your own
+  NAS), or anything else rclone supports (pasted as **Other**). It's contacted only to list your photo folder and
+  read your photos, at the address you enter; the server never writes there. No third party is involved and nothing
+  goes to this project. Self-hosted servers (Nextcloud, ownCloud, Seafile, WebDAV, SFTP, FTP, SMB, MinIO) have no API
+  terms beyond your own or your host's; if someone else runs the server for you, their terms apply. Hosted APIs:
   - Dropbox: Developer Terms and Conditions, <https://www.dropbox.com/developers/terms>
   - Google Drive: Google APIs Terms of Service, <https://developers.google.com/terms>, and the
     [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy)
   - OneDrive: Microsoft APIs Terms of Use, <https://learn.microsoft.com/en-us/legal/microsoft-apis/terms-of-use>
   - Amazon S3: <https://aws.amazon.com/service-terms/>; Backblaze B2: <https://www.backblaze.com/company/policy/terms-of-service>;
-    other S3-compatible providers: their own terms.
+    Cloudflare R2: <https://www.cloudflare.com/terms/>; Wasabi: <https://wasabi.com/legal/>;
+    other S3-compatible providers and anything pasted as **Other**: their own terms.
 
   These terms bind whoever registered the API app. Signing in through rclone's built-in apps uses the rclone
   project's registration; using your own app (a Dropbox app with App folder access, your own Google client id)
@@ -90,9 +96,19 @@ Only when your photo source is `rclone:<remote>:<folder>`. With a local folder, 
 - **Sign-in:** the provider's official OAuth flow, run by rclone (`rclone config create ... config_is_local=true`,
   see `src/chforecast/connect.py`). You open the provider's own sign-in page in your own browser, approve, and paste
   the `http://localhost:53682/...` address back; the server never sees your password and never opens a browser.
-  S3 and B2 use an access key you create; make it read-only for one bucket ([sources.md](sources.md)).
-- **Tokens and client secrets:** stored only on your server, in the data volume at `/data/rclone/rclone.conf`
-  (mode 0600), as rclone keeps them. They're never returned by the API or shown in the web app (an own OAuth
+  S3 and B2 use an access key you create; make it read-only for one bucket. Nextcloud and ownCloud use an app
+  password you create, Seafile a password or API token, WebDAV, FTP and SMB a user name and password, SFTP a password
+  or private key: each the provider's own sign-in, typed by you, with no credential scraping. A read-only login is
+  best ([sources.md](sources.md#read-only-is-best)).
+- **SFTP host keys:** before you connect an SFTP server, the server opens one connection to the address you typed
+  and reads its host key (the start of the SSH handshake only: no login, no password sent), so you can confirm its
+  fingerprint. The confirmed key is kept in `/data/rclone/ssh/` and checked on every connection.
+- **Unencrypted connections:** plain FTP and `http://` addresses send your password and photos unencrypted; the web
+  app allows them only after a warning (stronger for addresses outside your home network) and your explicit tick.
+- **Tokens, client secrets, passwords and keys:** stored only on your server, in the data volume at
+  `/data/rclone/rclone.conf` (mode 0600), as rclone keeps them; SFTP private keys and trusted host keys in
+  `/data/rclone/ssh/` (mode 0600). Passwords are obscured with `rclone obscure`, which rclone requires; **obscuring
+  is not encryption**, so anyone who can read `/data` or a backup can recover them. They're never returned by the API or shown in the web app (an own OAuth
   client's secret shows as `••••••••`), and they're left out of the logs and error messages. Backups include the file
   (so a restore keeps you signed in), which is why backups are mode 0600 too.
 - **Rate limits:** set by each provider, and for rclone's built-in apps shared by every rclone user. rclone's
@@ -103,7 +119,8 @@ Only when your photo source is `rclone:<remote>:<folder>`. With a local folder, 
 - **Caching and redistribution:** the server reads your own files. It keeps small thumbnails of your photos
   (`/data/thumbs`, a cache) and what it detected; it never writes, moves or deletes anything in your storage, and
   photos are never served through the CheapHunter API or to share keys.
-- **What we send:** your token or key, and list and read requests for the folder you chose.
+- **What we send:** your token, key or password (to that storage only), and list and read requests for the folder
+  you chose. rclone identifies itself with its own default User-Agent (`rclone/<version>`) to HTTP-based storage.
 
 ## GitHub and ghcr.io
 

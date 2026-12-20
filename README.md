@@ -109,7 +109,8 @@ building the image from source.
   or [cloud storage](docs/setup-guide.md#photos-from-cloud-storage)); models; pairing the app; backups, updates and
   troubleshooting.
 - **[User guide](docs/user-guide.md):** the report, the forecast and what it means, settings, and share keys.
-- [Photo sources](docs/sources.md): folder layout, every cloud provider, rclone in a terminal.
+- [Photo sources](docs/sources.md): folder layout, what to enter for each provider (cloud, Nextcloud, SFTP, FTP,
+  SMB, S3...), rclone in a terminal.
 - [Reverse proxies](docs/reverse-proxy.md): Nginx Proxy Manager, Traefik, Caddy, nginx/SWAG, Cloudflare Tunnel,
   Tailscale.
 - [API](docs/api.md): the REST API the CheapHunter app uses.
@@ -125,7 +126,7 @@ building the image from source.
 ## How it works
 
 ```
-your photo folder (local, NAS, or any rclone remote: Dropbox, Google Drive, OneDrive, S3...)
+your photo folder (local, NAS, or any rclone remote: Dropbox, Google Drive, OneDrive, Nextcloud, SFTP, SMB, S3...)
         │  listed every POLL_MINUTES, read-only
         ▼
 poller ─► queue (SQLite) ─► worker: time + temperature + IR from the photo
@@ -287,11 +288,14 @@ chforecast recount [--no-requeue]
 
 - Photos, detections, visits and settings stay on your server and in your own storage. There's no analytics, no
   telemetry and no account with this project.
-- The server contacts only what its features need: your photo source (your folder, or your own cloud storage
-  through rclone, with your own sign-in), and Open-Meteo for weather, sending only coordinates rounded to about
+- The server contacts only what its features need: your photo source (your folder, or your own cloud storage or
+  server, such as Nextcloud, a NAS over SFTP/FTP/SMB or an S3 bucket, through rclone, with your own sign-in, only to
+  list and read your photos), and Open-Meteo for weather, sending only coordinates rounded to about
   10 km, the time zone and a date range. Every outside service, its terms and exactly what is sent are listed in
   [docs/data-sources.md](docs/data-sources.md).
-- Cloud sign-in tokens and keys stay on the server and are never returned by the API. Share keys are stored only as
+- Cloud sign-in tokens, storage passwords and keys stay on the server (in `/data/rclone`; passwords obscured as
+  rclone stores them, which is not encryption, so keep `/data` and backups private) and are never returned by the
+  API, shown again in the web app or written to logs. Share keys are stored only as
   a hash. The admin token isn't printed at startup, so it stays out of `docker compose logs`; get it at the end
   of setup, from Settings in the web app or with `docker compose exec forecast chforecast pair`. What a new server
   logs is its one-time setup code, which stops working once setup is done.
@@ -351,7 +355,7 @@ This project isn't affiliated with or endorsed by any of the projects or service
   ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), fetched directly by your server under Open-Meteo's
   free, non-commercial terms; running it for a business needs an Open-Meteo subscription
   ([data sources](docs/data-sources.md#open-meteo-weather)).
-- **rclone** (MIT) connects cloud storage. **Caddy** (Apache-2.0) provides the built-in HTTPS, with certificates
+- **rclone** (MIT) connects cloud storage and your own servers (Nextcloud, SFTP, FTP, SMB, S3...). **Caddy** (Apache-2.0) provides the built-in HTTPS, with certificates
   from Let's Encrypt, and **sslip.io** the free host names.
 - The report, the forecast model and the camera handling are ported from **DeerCam**, an earlier personal
   trail-camera pipeline.

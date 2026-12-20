@@ -9,7 +9,7 @@ LABEL org.opencontainers.image.title="CheapHunter Forecast" \
       org.opencontainers.image.licenses="GPL-3.0-or-later" \
       org.opencontainers.image.source="https://github.com/ilikehamradio/CheapHunterForecast"
 
-ARG RCLONE_VERSION=v1.68.2
+ARG RCLONE_VERSION=v1.76.1
 ARG TARGETARCH
 
 # tesseract: temperature-bar OCR. rclone: cloud photo sources (the Debian package is too old, so use the release).

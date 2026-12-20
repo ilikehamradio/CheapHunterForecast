@@ -80,6 +80,7 @@ class RcloneSource:
 
     def __init__(self, remote: str, config: Path | None = None):
         self.remote = remote.rstrip("/")
+        self.config = config
         self.env = dict(os.environ)
         if config:
             self.env["RCLONE_CONFIG"] = str(config)
@@ -90,7 +91,10 @@ class RcloneSource:
     def _run(self, *args, binary=False):
         r = subprocess.run(["rclone", *args], capture_output=True, env=self.env, timeout=3600)
         if r.returncode:
-            raise RuntimeError(f"rclone {args[0]} failed: {r.stderr.decode(errors='replace').strip()[:500]}")
+            from ..connect import conf_secrets, friendly, scrub          # shown in the web app: no secrets in it
+            err = r.stderr.decode(errors="replace").strip()
+            err = scrub(err, conf_secrets(self.config) if self.config else ())
+            raise RuntimeError(f"rclone {args[0]} failed: {friendly(err.splitlines()[-1] if err else '')[:500]}")
         return r.stdout if binary else r.stdout.decode()
 
     def list(self) -> list[Entry]:

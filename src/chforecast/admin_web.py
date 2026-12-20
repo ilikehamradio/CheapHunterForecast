@@ -1,19 +1,33 @@
 """Admin routes of the web app: server settings and connecting the photo source. Every route needs the admin
-token (share keys get 403). Nothing here returns an rclone token or key.
+token (share keys get 403). Nothing here returns an rclone token, password or key, and a malformed request to the
+photo-source routes gets a 400 that doesn't echo what was sent (validation_handler), not FastAPI's 422 that would.
 """
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
-from . import db, firstrun, pairing, settings_store
-from .connect import KEYED, OAUTH, ConnectError, Rclone, browse_local, check_name, clean_path
+from . import db, firstrun, hostkey, pairing, providers, settings_store
+from .connect import OAUTH, ConnectError, Rclone, browse_local, check_name, clean_path
 from .sources import open_source
 
 LOCAL_BASE = Path("/photos")
+SOURCES_PREFIX = "/web/api/admin/sources"
+
+
+async def validation_handler(request: Request, exc: RequestValidationError):
+    """FastAPI's 422 quotes the input back, which here could be a password: answer 400 with where and what only."""
+    if request.url.path.startswith(SOURCES_PREFIX):
+        return JSONResponse({"detail": "; ".join(
+            f"{'.'.join(str(x) for x in e.get('loc', ())[1:]) or 'body'}: {e.get('msg', 'invalid')}"
+            for e in exc.errors())[:500]}, status_code=400)
+    return await request_validation_exception_handler(request, exc)
 
 
 class SettingsPatch(BaseModel):
@@ -63,10 +77,20 @@ class OAuthFinish(BaseModel):
     url: str = Field(..., max_length=4000)
 
 
-class KeyedRemote(BaseModel):
+class NewRemote(BaseModel):
     provider: str
-    name: str = Field(..., max_length=32)
-    fields: dict[str, str] = Field(default_factory=dict)
+    name: str
+    fields: dict = Field(default_factory=dict)      # checked by providers.build, never echoed
+
+
+class RawRemote(BaseModel):
+    name: str = ""
+    config: str                                      # length checked in the route
+
+
+class HostKeyCheck(BaseModel):
+    host: str
+    port: int | str = 22
 
 
 class SourceTest(BaseModel):
@@ -138,7 +162,7 @@ def router(service, admin) -> APIRouter:
         return {"current": s.source, "remotes": remotes, "error": err, "pending": rc.pending(),
                 "local_base": str(LOCAL_BASE) if LOCAL_BASE.is_dir() else None,
                 "oauth": {k: v[2] for k, v in OAUTH.items()},
-                "keyed": {k: {"label": v[3], "fields": v[2]} for k, v in KEYED.items()}}
+                "providers": providers.specs_out(), "groups": providers.GROUPS}
 
     @r.post("/sources/oauth/start")
     def oauth_start(body: OAuthStart):
@@ -162,12 +186,39 @@ def router(service, admin) -> APIRouter:
         return {"ok": True}
 
     @r.post("/sources/remotes")
-    def add_keyed(body: KeyedRemote):
+    def add_remote(body: NewRemote):
+        """Check the form, save the remote and list its first folder (the connection test). On failure nothing is
+        kept and the error never quotes a secret."""
         try:
-            rc.create_keyed(body.provider, body.name, body.fields)
+            return rc.add(body.provider, body.name, body.fields)
         except ConnectError as e:
             fail(e)
-        return {"name": body.name}
+
+    @r.post("/sources/remotes/raw")
+    def add_raw(body: RawRemote):
+        """"Other": a pasted rclone config section, for any backend rclone has."""
+        if len(body.config) > 32 * 1024 or len(body.name) > 32:
+            raise HTTPException(400, "that config is too long")
+        try:
+            return rc.add_raw(body.name, body.config)
+        except ConnectError as e:
+            fail(e)
+
+    @r.post("/sources/sftp/hostkey")
+    def sftp_hostkey(body: HostKeyCheck):
+        """The SFTP server's host key fingerprint, for the user to confirm before it's trusted. Only the start of
+        the SSH handshake is made: nothing is logged in to."""
+        try:
+            plan = providers.build("sftp", {"host": body.host, "port": str(body.port), "user": "x", "pass": "x"})
+            k = hostkey.scan(plan.host, plan.port)
+        except (providers.FormError, hostkey.HostKeyError) as e:
+            fail(e)
+        return {"host": plan.host, "port": plan.port, "fingerprint": k["fingerprint"], "key_type": k["key_type"]}
+
+    @r.get("/sources/plain-warning")
+    def plain_warning(host: str = "", kind: str = "ftp"):
+        """How strongly to warn about sending a password unencrypted: milder for a private or local address."""
+        return providers.plain_warning(kind, host[:253])
 
     @r.delete("/sources/remotes/{name}")
     def delete_remote(name: str):

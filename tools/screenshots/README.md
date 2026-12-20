@@ -29,8 +29,10 @@ What it does:
    pressed.
 6. Converts the shots to WebP (at most 1280 px wide), then stops the server and deletes the temporary folder.
 
-The cloud-storage wizard is only shown in its local states. "Start sign-in" is never pressed, and no provider page
-is ever opened.
+The cloud-storage wizard is only shown in its local states. "Start sign-in" and "Test connection" are never
+pressed, and no provider page is ever opened. The password forms are filled with example values only
+(`cloud.example.com`, `nas.example.lan`, `192.168.1.20`). The SFTP fingerprint step is shown by answering the page's
+host-key request inside the browser with an obviously made-up fingerprint, so no SSH server is asked.
 
 ## Phone app shots (optional)
 

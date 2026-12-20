@@ -661,10 +661,13 @@ async function loadSources() {
     + '<p class="note">The server only lists and reads photos: it never changes or deletes anything in your storage.</p>';
   if (SRC.error) h += '<p class="err">' + esc(SRC.error) + "</p>";
   const rem = SRC.remotes;
-  if (rem.length) h += "<h4>Connected storage</h4><table class=\"form\">" + rem.map(r => "<tr><td><b>" + esc(r.name) + "</b></td><td>" + esc(r.type) + clientText(r) + (r.connected ? "" : ' <span class="err">sign-in not finished</span>') + '</td><td><button class="btn" type="button" data-pick="' + esc(r.name) + '">Choose folder</button> <button class="btn danger" type="button" data-delremote="' + esc(r.name) + '">Remove</button></td></tr>').join("") + "</table>";
-  h += '<h4>Connect</h4><div class="row">' + (SRC.local_base ? '<button class="btn" type="button" data-pick="local">Folder on this server</button>' : "")
-    + Object.entries(SRC.oauth).map(([k, l]) => '<button class="btn" type="button" data-oauth="' + k + '">' + esc(l) + "</button>").join("")
-    + Object.entries(SRC.keyed).map(([k, x]) => '<button class="btn" type="button" data-keyed="' + k + '">' + esc(x.label) + "</button>").join("") + "</div>"
+  if (rem.length) h += "<h4>Connected storage</h4><table class=\"form\">" + rem.map(r => "<tr><td><b>" + esc(r.name) + "</b></td><td>" + esc(r.label || r.type) + remoteText(r) + clientText(r) + (r.connected ? "" : ' <span class="err">sign-in not finished</span>') + '</td><td><button class="btn" type="button" data-pick="' + esc(r.name) + '">Choose folder</button> <button class="btn danger" type="button" data-delremote="' + esc(r.name) + '">Remove</button></td></tr>').join("") + "</table>";
+  const prov = SRC.providers || {};
+  h += '<h4>Connect</h4><div class="row"><span class="note">Sign in:</span>' + (SRC.local_base ? '<button class="btn" type="button" data-pick="local">Folder on this server</button>' : "")
+    + Object.entries(SRC.oauth).map(([k, l]) => '<button class="btn" type="button" data-oauth="' + k + '">' + esc(l) + "</button>").join("") + "</div>"
+    + (SRC.groups || []).map(g => '<div class="row"><span class="note">' + esc(g) + ":</span>" + Object.entries(prov).filter(([, x]) => x.group === g)
+      .map(([k, x]) => '<button class="btn" type="button" data-prov="' + k + '">' + esc(x.label) + "</button>").join("") + "</div>").join("")
+    + '<div class="row"><span class="note">Advanced:</span><button class="btn" type="button" data-rawremote="1">Other (any rclone remote)</button></div>'
     + '<div id="srcwizard"></div>';
   $("srccard").innerHTML = h;
   const root = $("srccard");
@@ -672,13 +675,19 @@ async function loadSources() {
   root.querySelectorAll("[data-delremote]").forEach(b => b.onclick = async () => { if (!confirm("Remove " + b.dataset.delremote + " and its sign-in from this server?")) return;
     try { await api("web/api/admin/sources/remotes/" + encodeURIComponent(b.dataset.delremote), {method: "DELETE"}); loadSources(); } catch (err) { alert(err.message); } });
   root.querySelectorAll("[data-oauth]").forEach(b => b.onclick = () => oauthWizard(b.dataset.oauth));
-  root.querySelectorAll("[data-keyed]").forEach(b => b.onclick = () => keyedWizard(b.dataset.keyed));
+  root.querySelectorAll("[data-prov]").forEach(b => b.onclick = () => providerWizard(b.dataset.prov));
+  root.querySelector("[data-rawremote]").onclick = rawWizard;
   if (SRC.pending) oauthWizard(SRC.pending.provider, true);
 }
 function ownClientHelp(provider) {
   if (provider === "dropbox") return '<details><summary>Use your own Dropbox app (App folder: the server sees only Apps/&lt;app name&gt;)</summary><p class="note">Create it at dropbox.com/developers/apps with the permissions in docs/sources.md and redirect URI <code>http://localhost:53682/</code>. Without it, rclone’s own app is used and can see your whole Dropbox (the server still only reads).</p>';
   if (provider === "drive") return '<details open><summary>Use your own Google OAuth client (recommended)</summary><p class="note">rclone’s shared Google client is being retired and stops working during 2026. In Google Cloud, enable the Google Drive API and create an OAuth client of type <b>Desktop app</b> (steps in docs/sources.md, or <a href="https://rclone.org/drive/#making-your-own-client-id" target="_blank" rel="noopener noreferrer">rclone’s guide</a>), then paste its client ID and secret here. Leave both empty to use rclone’s shared client while it still works.</p>';
   return '<details><summary>Use your own client ID (optional)</summary>';
+}
+function remoteText(r) {
+  if (!("detail" in r)) return "";
+  return (r.detail ? ' <span class="note">· <code>' + esc(r.detail.length > 60 ? r.detail.slice(0, 58) + "…" : r.detail) + "</code></span>" : "")
+    + (r.secret_set ? ' <span class="note">· secret ••••••••</span>' : "");
 }
 function clientText(r) {
   if (!("client_id" in r)) return "";
@@ -711,16 +720,79 @@ function oauthWizard(provider, resume) {
     catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
   $("oacancel").onclick = async () => { await api("web/api/admin/sources/oauth/cancel", {method: "POST", body: {}}); loadSources(); };
 }
-function keyedWizard(provider) {
-  const k = SRC.keyed[provider], w = $("srcwizard");
-  w.innerHTML = '<div class="card"><h4>' + esc(k.label) + '</h4><p class="note">Use a key that can only read the one bucket.</p><form id="kform"><table class="form">'
-    + '<tr><td>Name on this server</td><td><input type="text" name="name" value="' + freeName(provider) + '" maxlength="32"></td></tr>'
-    + k.fields.map(f => "<tr><td>" + esc(f.replace(/_/g, " ")) + '</td><td><input type="' + (/secret|key$/.test(f) && f !== "access_key_id" ? "password" : "text") + '" name="' + f + '"></td></tr>').join("")
-    + '</table><div class="row"><button class="btn primary" type="submit">Connect</button><button class="btn" type="button" id="kcancel">Cancel</button><span class="msg"></span></div></form></div>';
+const READ_ONLY_NOTE = '<p class="note">The server only lists and reads photos. Best: an account, key or share that can only read the camera folder.</p>';
+function fieldRow(f) {
+  const id = ' name="' + esc(f.name) + '"', ph = f.placeholder ? ' placeholder="' + esc(f.placeholder) + '"' : "";
+  let input;
+  if (f.kind === "select") input = "<select" + id + ">" + f.choices.map(([v, l]) => '<option value="' + esc(v) + '"' + (v === f.default ? " selected" : "") + ">" + esc(l) + "</option>").join("") + "</select>";
+  else if (f.kind === "check") input = '<label><input type="checkbox"' + id + "> " + esc(f.label) + "</label>";
+  else if (f.kind === "textarea") input = "<textarea" + id + ph + ' rows="4" cols="44" spellcheck="false" autocomplete="off"></textarea><br><input type="file" data-loadinto="' + esc(f.name) + '">';
+  else input = '<input type="' + (f.secret ? "password" : f.kind === "number" ? "number" : "text") + '"' + id + ph + (f.default ? ' value="' + esc(f.default) + '"' : "")
+    + (f.secret ? ' autocomplete="new-password"' : ' autocomplete="off" spellcheck="false"') + (f.kind === "number" ? ' class="num" min="1" max="65535"' : "") + ">";
+  return "<tr><td>" + (f.kind === "check" ? "" : esc(f.label) + (f.required ? " *" : "")) + "</td><td>" + input + (f.help ? '<br><span class="note">' + esc(f.help) + "</span>" : "") + "</td></tr>";
+}
+function providerWizard(provider) {
+  const k = SRC.providers[provider], w = $("srcwizard");
+  w.innerHTML = '<div class="card"><h4>' + esc(k.label) + '</h4><p class="note">' + esc(k.note) + ' More in docs/sources.md (“' + esc(k.label.replace(/ \(.*/, "")) + '”).</p>'
+    + '<form id="kform" autocomplete="off"><table class="form"><tr><td>Name on this server</td><td><input type="text" name="name" value="' + freeName(provider) + '" maxlength="32"></td></tr>'
+    + k.fields.map(fieldRow).join("") + "</table>"
+    + (k.plain ? '<div id="plainbox" hidden><p class="banner bad" id="plaintext"></p><label><input type="checkbox" name="plain_ok"> Send it unencrypted</label></div>' : "")
+    + (k.hostkey ? '<div id="hkbox" hidden></div>' : "")
+    + READ_ONLY_NOTE
+    + '<div class="row"><button class="btn primary" type="submit" id="ksubmit">Test connection</button><button class="btn" type="button" id="kcancel">Cancel</button><span class="msg"></span></div></form></div>';
+  const f = $("kform"), msg = f.querySelector(".msg");
+  let fp = null;                                    // SFTP: the fingerprint the user confirmed
   $("kcancel").onclick = () => { w.innerHTML = ""; };
-  $("kform").onsubmit = async e => { e.preventDefault(); const f = e.target, msg = f.querySelector(".msg"), fields = {};
-    k.fields.forEach(n => fields[n] = f.elements[n].value);
-    try { const r = await api("web/api/admin/sources/remotes", {method: "POST", body: {provider, name: f.elements.name.value.trim(), fields}}); await loadSources(); pickFolder(r.name, ""); }
+  f.querySelectorAll("[data-loadinto]").forEach(inp => inp.onchange = () => { const file = inp.files[0]; if (!file) return;
+    if (file.size > 16384) { msg.className = "msg err"; msg.textContent = "That file is too big for a key"; return; }
+    const rd = new FileReader(); rd.onload = () => { f.elements[inp.dataset.loadinto].value = rd.result; inp.value = ""; }; rd.readAsText(file); });
+  // plain FTP or http://: show the warning, scaled to the address, and ask for the tick
+  const plainHost = () => {
+    if (k.plain === "ftp") return f.elements.security.value === "none" ? f.elements.host.value.trim() : null;
+    const v = ((f.elements.url || f.elements.endpoint || {}).value || "").trim();
+    if (!/^http:\/\//i.test(v)) return null;
+    try { return new URL(v).hostname; } catch (e) { return ""; }
+  };
+  const checkPlain = async () => { if (!k.plain) return; const h = plainHost(), box = $("plainbox");
+    if (h === null) { box.hidden = true; f.elements.plain_ok.checked = false; return; }
+    const r = await api("web/api/admin/sources/plain-warning?kind=" + k.plain + "&host=" + encodeURIComponent(h));
+    $("plaintext").textContent = r.warning; box.hidden = false; };
+  if (k.plain) ["security", "host", "url", "endpoint"].forEach(n => { if (f.elements[n]) f.elements[n].addEventListener("change", checkPlain); });
+  if (k.hostkey) ["host", "port"].forEach(n => f.elements[n].addEventListener("input", () => { fp = null; $("hkbox").hidden = true; $("ksubmit").textContent = "Test connection"; }));
+  const values = () => { const out = {}; k.fields.forEach(x => { const el = f.elements[x.name]; out[x.name] = x.kind === "check" ? el.checked : el.value; });
+    if (k.plain) out.plain_ok = f.elements.plain_ok.checked; return out; };
+  f.onsubmit = async e => { e.preventDefault(); msg.className = "msg"; msg.textContent = "";
+    if (k.hostkey && !fp) {                         // first step for SFTP: show the server's key and ask
+      msg.textContent = "Asking the server for its key…";
+      try { const r = await api("web/api/admin/sources/sftp/hostkey", {method: "POST", body: {host: f.elements.host.value, port: f.elements.port.value || "22"}});
+        const box = $("hkbox"); box.hidden = false; msg.textContent = "";
+        box.innerHTML = '<div class="banner"><p>The server at <b>' + esc(r.host) + ":" + r.port + "</b> identifies itself with this " + esc(r.key_type) + ' key:</p><p><code>' + esc(r.fingerprint) + "</code></p>"
+          + '<p class="note">Check it’s really your server: compare this with the fingerprint your server shows (on the server: <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code>, or your NAS’s SSH settings; your own computer showed it too the first time you used ssh). '
+          + "If it matches, this server will trust that key from now on and refuse a different one, so nobody else can pretend to be your server. If it doesn’t match, stop here.</p>"
+          + '<label><input type="checkbox" id="hkok"> It matches: trust this server</label></div>';
+        $("hkok").onchange = () => { fp = $("hkok").checked ? r.fingerprint : null; $("ksubmit").textContent = fp ? "Trust and test connection" : "Test connection"; };
+        $("ksubmit").textContent = "Test connection"; fp = null; msg.textContent = "Tick “It matches” to go on.";
+      } catch (err) { msg.className = "msg err"; msg.textContent = err.message; }
+      return;
+    }
+    const fields = values(); if (fp) fields.host_key_fingerprint = fp;
+    msg.textContent = "Connecting…";
+    try { const r = await api("web/api/admin/sources/remotes", {method: "POST", body: {provider, name: f.elements.name.value.trim(), fields}});
+      k.fields.forEach(x => { if (x.secret) f.elements[x.name].value = ""; });
+      await loadSources(); pickFolder(r.name, r.start); }
+    catch (err) { msg.className = "msg err"; msg.textContent = err.message; await checkPlain(); } };
+}
+function rawWizard() {
+  const w = $("srcwizard");
+  w.innerHTML = '<div class="card"><h4>Other (any rclone remote)</h4><p class="note">For anything else rclone supports: pCloud, Box, Mega, Proton Drive, Koofr, Jottacloud, … Set the remote up with <code>rclone config</code> on any computer, then paste its section from <code>rclone.conf</code> (<code>rclone config file</code> shows where). Passwords stay as rclone wrote them (obscured). Secrets are stored only on this server and never shown again. '
+    + 'More in docs/sources.md (“Other”).</p>'
+    + '<form id="rform" autocomplete="off"><table class="form"><tr><td>Name on this server</td><td><input type="text" name="name" placeholder="from the [section] line" maxlength="32"></td></tr>'
+    + '<tr><td>rclone config section</td><td><textarea name="config" rows="7" cols="52" spellcheck="false" placeholder="[mypcloud]\ntype = pcloud\ntoken = {…}"></textarea></td></tr></table>'
+    + READ_ONLY_NOTE + '<div class="row"><button class="btn primary" type="submit">Test connection</button><button class="btn" type="button" id="rcancel">Cancel</button><span class="msg"></span></div></form></div>';
+  $("rcancel").onclick = () => { w.innerHTML = ""; };
+  $("rform").onsubmit = async e => { e.preventDefault(); const f = e.target, msg = f.querySelector(".msg"); msg.className = "msg"; msg.textContent = "Connecting…";
+    try { const r = await api("web/api/admin/sources/remotes/raw", {method: "POST", body: {name: f.elements.name.value.trim(), config: f.elements.config.value}});
+      f.elements.config.value = ""; await loadSources(); pickFolder(r.name, r.start); }
     catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
 }
 async function pickFolder(remote, path) {

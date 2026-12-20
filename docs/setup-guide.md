@@ -574,8 +574,11 @@ instead: [Stack 2](#stack-2-a-photo-folder-behind-a-reverse-proxy).
 
 ### Photos from cloud storage
 
-Your photos can stay in **Dropbox, Google Drive, OneDrive, an S3-compatible bucket, Backblaze B2** or the other
-storage listed in **Settings → Photo source** ([docs/sources.md](sources.md) has each one). You connect it in the web app, after the first setup; nothing about it goes in `.env` or the
+Your photos can stay in **Dropbox, Google Drive, OneDrive**, your own **Nextcloud, ownCloud or Seafile**, a NAS or
+server over **SFTP, FTP/FTPS, SMB (Windows/Samba share) or WebDAV**, an **S3-compatible bucket** (AWS, Cloudflare
+R2, Wasabi, MinIO, Backblaze...), **Backblaze B2**, or anything else rclone supports, all listed in
+**Settings → Photo source** ([docs/sources.md](sources.md) has a section for each:
+[what to enter for each provider](sources.md#what-to-enter-for-each-provider)). You connect it in the web app, after the first setup; nothing about it goes in `.env` or the
 stack. The server lists the folder every few minutes and reads new photos from it; it doesn't keep copies of them
 (only small thumbnails of the photos you look at).
 
@@ -592,7 +595,7 @@ page's **Your photos** step that shows as "No photos found in the photo folder y
 first card, **Photo source**, shows what the server reads now (`local:/photos`, the empty placeholder) and a button
 for each kind of storage.
 
-![The Photo source card in Settings, showing the current source local:/photos and buttons to connect Dropbox, Google Drive, OneDrive, S3-compatible storage or Backblaze B2](images/settings-photo-source.webp)
+![The Photo source card in Settings, showing the current source local:/photos and rows of buttons: sign in to Dropbox, Google Drive or OneDrive; your own server or NAS (Nextcloud, ownCloud, WebDAV, Seafile, SFTP, FTP/FTPS, SMB); object storage (S3-compatible, Backblaze B2); and Other (any rclone remote)](images/settings-photo-source.webp)
 
 **3a. Dropbox, Google Drive or OneDrive: sign in.**
 
@@ -620,12 +623,21 @@ for each kind of storage.
 
    ![Step two of the sign-in: three numbered instructions, a button to open the sign-in page, and a box to paste the localhost:53682 address into, with a Finish button](images/settings-cloud-dropbox-finish.webp)
 
-**3b. Any other storage (S3-compatible, Backblaze B2 and the rest of the list): fill in the form.** Pick your
-provider, fill in its form and connect (the button at the bottom of the form). Use a login or key that can **only
-read** your photos where the provider offers one. What each provider's fields mean, and how to make a read-only key,
-is in **[docs/sources.md](sources.md)**.
+**3b. Any other storage (Nextcloud, SFTP, SMB, S3 and the rest of the list): fill in the form.** Pick your
+provider, fill in its form and click **Test connection**. The server signs in, lists the top folders, and keeps the
+connection only if that worked; otherwise it shows why (wrong password, address not found, ...) and keeps nothing.
+Use a login, key or share that can **only read** your photos where the provider offers one. What each provider's
+fields mean, where to find them, and how to make a read-only login, is in
+**[docs/sources.md](sources.md#what-to-enter-for-each-provider)**. Two forms ask one more thing:
 
-![The Backblaze B2 form: name on this server, account and key fields, and Connect and Cancel buttons](images/settings-cloud-b2.webp)
+- **SFTP** shows the server's key fingerprint first. Check it against your server's and tick **It matches** before
+  connecting ([why](sources.md#sftp-ssh)).
+- **Plain FTP or an `http://` address** sends your password unencrypted. The form warns you (more strongly for an
+  address on the internet than on your home network) and connects only if you tick **Send it unencrypted**.
+
+![The Nextcloud form: name on this server, server address, user name and app password fields, the read-only advice, and Test connection and Cancel buttons](images/settings-cloud-nextcloud.webp)
+
+![The SFTP form after asking the server for its key: the fingerprint, how to check it, and the "It matches: trust this server" tick box](images/settings-cloud-sftp-fingerprint.webp)
 
 **4. Choose the folder.** Right after connecting, the page lists your storage's folders. Click your way to the
 folder whose **subfolders are your cameras** (one folder per camera, as [above](#2-connect-your-photos)). Click
@@ -641,9 +653,11 @@ your storage. Google Drive and OneDrive are connected with read-only permission.
 gets the access rclone asks for, but the server still only reads (your own Dropbox app limits it to one folder).
 With key- or password-based storage, a read-only key or login enforces it.
 
-**Where the sign-in is kept.** The sign-in token or key is stored only on your server, in the data volume
-(`/data/rclone/rclone.conf`, readable only by the server). It's never shown in the web app, returned by the API or
-sent anywhere but to that provider. It's included in `chforecast backup` ([Backups](#backups)), so a restore
+**Where the sign-in is kept.** The sign-in token, key or password is stored only on your server, in the data volume
+(`/data/rclone/rclone.conf`, readable only by the server; SFTP keys in `/data/rclone/ssh/`). Passwords are
+*obscured* the way rclone stores them, which hides them from a glance but is not encryption: anyone who can read the
+file can recover them. They're never shown in the web app (a saved password shows as `••••••••`), returned by the
+API or sent anywhere but to that provider. It's included in `chforecast backup` ([Backups](#backups)), so a restore
 reconnects your storage; keep backups private for that reason.
 
 If the photos stop coming in (a "Can't read the photo source" banner), the sign-in has usually expired or the folder
@@ -849,7 +863,7 @@ or a `.tar.gz` name to write somewhere else, e.g. `chforecast backup /data/backu
 |---|---|
 | `forecast.db`: settings made in the web app, properties, cameras, visits, sightings, refills, share keys, forecasts | Your photos (they're yours, often large: back them up on their own) |
 | `api_token`: the admin token, so the app stays paired | `models/` (large; add `--models` to include them, or copy them again from where you exported them) |
-| `rclone/rclone.conf`: cloud storage sign-ins | `thumbs/` (a cache, rebuilt when needed) and older backups |
+| `rclone/rclone.conf` and `rclone/ssh/`: cloud and storage sign-ins, passwords, SFTP keys | `thumbs/` (a cache, rebuilt when needed) and older backups |
 | | `.env` (it's on the host next to `docker-compose.yml`: keep a copy of it yourself) |
 
 The backup holds your admin token and cloud sign-ins, so it is readable only by its owner (mode 0600). Keep the

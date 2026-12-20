@@ -6,6 +6,7 @@ const { chromium } = require("playwright");
 
 const [base, token, out, profile, work] = process.argv.slice(2);
 const FAKE_SHARE_KEY = "chs_EXAMPLE-made-up-share-key-for-the-docs-0000";
+const FAKE_FINGERPRINT = "SHA256:EXAMPLEmadeUpFingerprintForTheDocs0000000000";
 
 async function main() {
   const ctx = await chromium.launchPersistentContext(profile, {
@@ -120,9 +121,30 @@ async function main() {
   await page.click('[data-oauth="drive"]');
   await page.locator("#oastart").waitFor();
   await shot("settings-cloud-drive-start", page.locator("#srcwizard .card"));
-  await page.click('[data-keyed="b2"]');
+  // password and key forms: filled with example values only; "Test connection" is never pressed
+  await page.click('[data-prov="nextcloud"]');
   await page.locator("#kform").waitFor();
-  await shot("settings-cloud-b2", page.locator("#srcwizard .card"));
+  await page.fill('#kform [name="url"]', "https://cloud.example.com/remote.php/dav/files/hunter/");
+  await page.fill('#kform [name="user"]', "hunter");
+  await shot("settings-cloud-nextcloud", page.locator("#srcwizard .card"));
+  // SFTP's fingerprint step: the host-key request is answered in the page with a made-up key, no server is asked
+  await page.route("**/web/api/admin/sources/sftp/hostkey", (r) => r.fulfill({ contentType: "application/json",
+    body: JSON.stringify({ host: "nas.example.lan", port: 22, key_type: "ssh-ed25519", fingerprint: FAKE_FINGERPRINT }) }));
+  await page.click('[data-prov="sftp"]');
+  await page.locator("#kform").waitFor();
+  await page.fill('#kform [name="host"]', "nas.example.lan");
+  await page.fill('#kform [name="user"]', "trailcam");
+  await page.click("#ksubmit");
+  await page.locator("#hkok").waitFor();
+  await shot("settings-cloud-sftp-fingerprint", page.locator("#srcwizard .card"));
+  // plain FTP to a home-network address: the milder warning and the tick box (asked of the local demo server only)
+  await page.click('[data-prov="ftp"]');
+  await page.locator("#kform").waitFor();
+  await page.fill('#kform [name="host"]', "192.168.1.20");
+  await page.selectOption('#kform [name="security"]', "none");
+  await page.locator("#plainbox:not([hidden])").waitFor();
+  await shot("settings-cloud-ftp-plain", page.locator("#srcwizard .card"));
+  await page.click("#kcancel");
 
   // dark theme, for the README
   await page.goto(base + "/#week");

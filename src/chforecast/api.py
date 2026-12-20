@@ -532,6 +532,7 @@ def create_app(service) -> FastAPI:
 
     app.include_router(web.router(service, admin, resolve))
     app.include_router(admin_web.router(service, admin))
+    app.add_exception_handler(admin_web.RequestValidationError, admin_web.validation_handler)
     app.include_router(setup_web.router(service, admin, fr))
 
     @app.get(firstrun.SETUP_PATH, include_in_schema=False)

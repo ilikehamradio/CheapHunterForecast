@@ -8,9 +8,15 @@ load on their own computer; they paste that address back, and we pass it on to t
 rclone never gets a chance to open a browser: it runs with a PATH holding only itself. Tokens, and an own OAuth
 client's secret, stay in data/rclone/rclone.conf (mode 0600), as rclone keeps them. They are never returned by the
 API, and rclone's output is scrubbed of them before it goes into an error message.
+
+Password and key sources (Nextcloud, ownCloud, WebDAV, Seafile, SFTP, FTP, SMB, S3, B2: providers.py, and "Other",
+a pasted rclone section): `rclone config create ... --non-interactive --obscure`, then one listing of the first
+folder as the connection test; a remote that fails it is removed again. SFTP host keys are trusted on first use only
+after the user confirms the fingerprint (hostkey.py); they and any private key go in data/rclone/ssh (mode 0600).
 """
 from __future__ import annotations
 
+import configparser
 import json
 import os
 import re
@@ -23,6 +29,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path, PurePosixPath
 
+from . import hostkey, providers
+
 AUTH_PORT = 53682
 NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 LINK_RE = re.compile(r"http://127\.0\.0\.1:%d/auth\?state=[A-Za-z0-9_-]+" % AUTH_PORT)
@@ -33,15 +41,13 @@ OAUTH = {
     "onedrive": ("onedrive", {"access_scopes": "Files.Read Files.Read.All Sites.Read.All offline_access"},
                  "OneDrive (read-only)"),
 }
-KEYED = {
-    # provider: (rclone type, fixed options, fields the user fills in, label)
-    "s3": ("s3", {"provider": "Other", "env_auth": "false"},
-           ["access_key_id", "secret_access_key", "endpoint", "region"], "S3-compatible (AWS, R2, Wasabi...)"),
-    "b2": ("b2", {}, ["account", "key"], "Backblaze B2"),
-}
-SECRET_FIELDS = {"secret_access_key", "key", "client_secret", "token", "pass", "password"}
+SECRET_FIELDS = {"secret_access_key", "key", "client_secret", "token", "pass", "password", "key_file_pass",
+                 "key_pem", "library_key", "auth_token", "bearer_token", "session_token", "password2", "api_key",
+                 "access_token", "refresh_token", "sse_customer_key", "app_password"}
 GOOGLE_CLIENT_SUFFIX = ".apps.googleusercontent.com"
-_SECRET_LINE = re.compile(r"\b(%s)\b(\s*[=:]\s*).*" % "|".join(sorted(SECRET_FIELDS)), re.I)
+_SECRET_LINE = re.compile(r"\b(%s)\b(\s*[=:]\s*).*" % "|".join(sorted(SECRET_FIELDS, key=len, reverse=True)), re.I)
+_URL_USERINFO = re.compile(r"(?<=://)[^/\s@]+@")
+NET_FLAGS = ("--contimeout", "15s", "--timeout", "60s", "--retries", "1", "--low-level-retries", "2")
 
 
 class ConnectError(Exception):
@@ -72,23 +78,45 @@ class Rclone:
         return {"PATH": str(self.bin_dir), "HOME": str(self.dir), "RCLONE_CONFIG": str(self.conf),
                 "LANG": "C.UTF-8"}
 
-    def run(self, *args, timeout=120) -> str:
+    def run(self, *args, timeout=120, secrets=()) -> str:
+        """rclone's output. A failure raises ConnectError with rclone's last line, scrubbed of secrets: the ones
+        given, the ones in rclone.conf, and anything that looks like one."""
         env = self.env()
         r = subprocess.run(["rclone", *args], capture_output=True, env=env, timeout=timeout,
                            executable=str(self.bin_dir / "rclone"))
         self.secure()
+        out = r.stdout.decode(errors="replace")
+        err = ""
         if r.returncode:
-            raise ConnectError(r.stderr.decode(errors="replace").strip().splitlines()[-1][:300]
-                               if r.stderr.strip() else f"rclone {args[0]} failed")
-        return r.stdout.decode(errors="replace")
-
+            err = (r.stderr.decode(errors="replace").strip().splitlines() or [f"rclone {args[0]} failed"])[-1]
+        elif args[:2] == ("config", "create") and out.lstrip().startswith("{"):
+            try:                                        # --non-interactive reports a refused option here
+                err = json.loads(out).get("Error") or ""
+            except ValueError:
+                pass
+        if err:
+            raise ConnectError(friendly(scrub(err, [*secrets, *conf_secrets(self.conf)]))[:300])
+        return out
     def secure(self):
         if self.conf.exists():
             os.chmod(self.conf, 0o600)
 
+    @property
+    def ssh_dir(self) -> Path:
+        return self.dir / "ssh"
+
+    def backends(self) -> dict:
+        """{rclone type: {option: is_secret}}, from rclone itself."""
+        if not hasattr(self, "_backends"):
+            info = json.loads(self.run("config", "providers"))
+            self._backends = {b["Name"]: {o["Name"]: bool(o.get("IsPassword") or o.get("Sensitive")
+                                                          or o["Name"] in SECRET_FIELDS)
+                                          for o in b.get("Options", [])} for b in info}
+        return self._backends
+
     # ------------------------------------------------------------------ remotes
     def remotes(self) -> list[dict]:
-        """Configured remotes: name, type and whether sign-in finished. No secrets."""
+        """Configured remotes: name, type, whether sign-in finished, and what identifies it. No secrets."""
         if not self.conf.exists():
             return []
         dump = json.loads(self.run("config", "dump") or "{}")
@@ -100,27 +128,94 @@ class Rclone:
                 # the client id is public (it's in every sign-in URL); the secret is only ever reported as set
                 r.update(connected=bool(opts.get("token")), client_id=opts.get("client_id", ""),
                          client_secret_set=bool(opts.get("client_secret")))
+            else:
+                r.update(label=type_label(typ, opts), detail=describe(opts),
+                         secret_set=any(opts.get(k) for k in SECRET_FIELDS) or bool(opts.get("key_file")))
             out.append(r)
         return out
+
+    def exists(self, name: str) -> bool:
+        return bool(self.conf.exists() and name in json.loads(self.run("config", "dump") or "{}"))
 
     def delete(self, name: str):
         check_name(name)
         self.run("config", "delete", name)
+        for ext in (".key", ".known_hosts"):
+            (self.ssh_dir / (name + ext)).unlink(missing_ok=True)
 
-    def create_keyed(self, provider: str, name: str, fields: dict) -> None:
-        if provider not in KEYED:
-            raise ConnectError(f"unknown provider {provider!r}")
-        check_name(name)
-        typ, fixed, allowed, _ = KEYED[provider]
-        opts = dict(fixed)
-        for k in allowed:
-            v = str(fields.get(k, "")).strip()
-            if v:
-                opts[k] = v
+    def _create(self, name: str, typ: str, opts: dict, secrets=(), obscure=True):
         args = ["config", "create", name, typ]
         for k, v in opts.items():
             args += [k, v]
-        self.run(*args, "--non-interactive")
+        args.append("--non-interactive")
+        if obscure:          # always for our forms; a pasted section is left to rclone, as it may be obscured already
+            args.append("--obscure")
+        self.run(*args, secrets=secrets)
+
+    def add(self, provider: str, name: str, fields: dict) -> dict:
+        """Check the form, create the remote, and list its first folder ("Test connection"). If that fails, the
+        remote is removed again and the error (scrubbed) is raised. Returns {name, start, listing}."""
+        check_name(name)
+        try:
+            plan = providers.build(provider, fields)
+        except providers.FormError as e:
+            raise ConnectError(str(e))
+        if self.exists(name):
+            raise ConnectError(f"a remote called {name!r} already exists: remove it first or pick another name")
+        opts = dict(plan.opts)
+        if plan.type == "sftp":
+            opts.update(self._sftp_files(name, plan, fields))
+        return self._create_and_test(name, plan.type, opts, plan.start, plan.secrets, obscure=True)
+
+    def add_raw(self, name: str, text: str) -> dict:
+        """"Other": a pasted rclone config section, checked against rclone's own backend and option list."""
+        try:
+            pasted_name, opts = providers.parse_section(text)
+            name = (name or "").strip() or pasted_name
+            check_name(name)
+            typ, opts, secrets = providers.check_section(opts, self.backends())
+        except providers.FormError as e:
+            raise ConnectError(scrub(str(e)))
+        if self.exists(name):
+            raise ConnectError(f"a remote called {name!r} already exists: remove it first or pick another name")
+        return self._create_and_test(name, typ, opts, "", secrets, obscure=False)
+
+    def _create_and_test(self, name, typ, opts, start, secrets, obscure) -> dict:
+        try:
+            self._create(name, typ, opts, secrets, obscure)
+            listing = self.browse(name, start, secrets=secrets)
+        except (ConnectError, subprocess.TimeoutExpired) as e:
+            try:
+                self.delete(name)
+            except ConnectError:
+                pass
+            msg = "it took too long to answer" if isinstance(e, subprocess.TimeoutExpired) else str(e)
+            raise ConnectError("couldn't connect: " + scrub(msg, secrets))
+        return {"name": name, "start": listing["path"], "listing": listing}
+
+    def _sftp_files(self, name: str, plan, fields: dict) -> dict:
+        """Trust on first use, confirmed: the host key is read again now and must be the one the user confirmed.
+        It goes into a known_hosts file of this remote's own, and the private key (if any) into a key file; both
+        mode 0600 in /data/rclone/ssh, named in rclone.conf relative to it so a restored backup still works."""
+        want = str(fields.get("host_key_fingerprint") or "").strip()
+        if not want:
+            raise ConnectError("check the server's key fingerprint first")
+        try:
+            key = hostkey.scan(plan.host, plan.port)
+        except hostkey.HostKeyError as e:
+            raise ConnectError(str(e))
+        if key["fingerprint"] != want:
+            raise ConnectError("the server's key changed since you checked it: check the fingerprint again")
+        self.env()
+        self.ssh_dir.mkdir(exist_ok=True)
+        os.chmod(self.ssh_dir, 0o700)
+        _write_private(self.ssh_dir / f"{name}.known_hosts", hostkey.known_hosts_line(plan.host, plan.port, key))
+        out = {"known_hosts_file": "${RCLONE_CONFIG_DIR}/ssh/%s.known_hosts" % name,
+               "host_key_algorithms": key["algorithm"]}
+        if plan.key_pem:
+            _write_private(self.ssh_dir / f"{name}.key", plan.key_pem)
+            out["key_file"] = "${RCLONE_CONFIG_DIR}/ssh/%s.key" % name
+        return out
 
     # ------------------------------------------------------------------ sign-in flow
     def start_oauth(self, provider: str, name: str, client_id: str = "", client_secret: str = "") -> str:
@@ -226,12 +321,12 @@ class Rclone:
             pass
 
     # ------------------------------------------------------------------ browsing
-    def browse(self, remote: str, path: str = "") -> dict:
+    def browse(self, remote: str, path: str = "", secrets=()) -> dict:
         check_name(remote)
         path = clean_path(path)
         target = f"{remote}:{path}"
-        items = json.loads(self.run("lsjson", "--max-depth", "1", "--no-modtime", "--no-mimetype", target,
-                                    timeout=120) or "[]")
+        items = json.loads(self.run("lsjson", "--max-depth", "1", "--no-modtime", "--no-mimetype", *NET_FLAGS,
+                                    target, timeout=120, secrets=secrets) or "[]")
         dirs = sorted(i["Name"] for i in items if i.get("IsDir"))
         jpgs = sum(1 for i in items if not i.get("IsDir") and i["Name"].lower().endswith((".jpg", ".jpeg")))
         return {"path": path, "dirs": dirs, "jpgs": jpgs}
@@ -269,10 +364,81 @@ def own_client(provider: str, client_id: str = "", client_secret: str = "") -> d
 
 def scrub(text: str, secrets=()) -> str:
     """rclone output with secrets taken out, before it goes into an error message."""
-    for v in secrets:
-        if v:
-            text = text.replace(v, "***")
+    for v in sorted((str(v) for v in secrets if v and len(str(v)) >= 3), key=len, reverse=True):
+        text = text.replace(v, "***")
+    text = _URL_USERINFO.sub("***@", text)
     return _SECRET_LINE.sub(r"\1\2***", text)
+
+
+def conf_secrets(conf: Path) -> list[str]:
+    """The secret values in rclone.conf (as stored: obscured passwords, keys, tokens), to scrub from messages."""
+    out = []
+    try:
+        cp = configparser.ConfigParser(interpolation=None, strict=False)
+        cp.read(conf)
+    except (OSError, configparser.Error):
+        return out
+    for sec in cp.sections():
+        out += [v for k, v in cp[sec].items() if k in SECRET_FIELDS and v]
+    return out
+
+
+FRIENDLY = (
+    ("knownhosts: key mismatch", "the server's host key isn't the one you trusted. If you changed or reinstalled the "
+                                 "server, remove this connection and add it again; otherwise someone may be "
+                                 "pretending to be your server"),
+    ("knownhosts: key is unknown", "the server's host key isn't the one you trusted"),
+    ("unable to authenticate", "the server refused the user name, password or key"),
+    ("530 ", "the FTP server refused the user name or password"),
+    ("failed to verify certificate", "the server's TLS certificate isn't trusted (self-signed, or made for another "
+                                     "name); for your own NAS, tick “self-signed certificate”"),
+    ("401 Unauthorized", "the server refused the user name or password (401)"),
+    ("InvalidAccessKeyId", "the access key ID isn't known to this storage"),
+    ("SignatureDoesNotMatch", "the secret access key is wrong"),
+    ("connection refused", "nothing answered at that address and port"),
+    ("no such host", "the server's name couldn't be found"),
+    ("i/o timeout", "the server didn't answer in time"),
+)
+
+
+_LOG_PREFIX = re.compile(r"^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d )?([A-Z]+ ?: )?(Fatal error: )?"
+                         r"(Failed to create file system for \"[^\"]*\": )?(NewFs: )?")
+
+
+def friendly(msg: str) -> str:
+    """rclone's last error line without its log prefix, with a plain explanation in front of the common ones."""
+    msg = _LOG_PREFIX.sub("", msg.strip(), count=1)
+    for needle, text in FRIENDLY:
+        if needle.lower() in msg.lower():
+            return f"{text} ({msg[-160:]})"
+    return msg
+
+
+def type_label(typ: str, opts: dict) -> str:
+    if typ == "webdav":
+        return {"nextcloud": "Nextcloud", "owncloud": "ownCloud"}.get(opts.get("vendor", ""), "WebDAV")
+    if typ == "s3":
+        return dict(providers.S3_PROVIDERS).get(opts.get("provider", ""), "S3")
+    spec = next((v for v in providers.PROVIDERS.values() if v.type == typ), None)
+    return spec.label if spec else typ
+
+
+def describe(opts: dict) -> str:
+    """user@host:port or the address, from the options that aren't secret."""
+    if opts.get("host"):
+        hp = opts["host"] + (":" + opts["port"] if opts.get("port") else "")
+        return (opts["user"] + "@" if opts.get("user") else "") + hp
+    parts = [scrub(opts[k]) for k in ("url", "endpoint", "account", "library", "region") if opts.get(k)]
+    return " · ".join(parts)
+
+
+def _write_private(path: Path, text: str):
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.unlink(missing_ok=True)
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(text)
+    os.replace(tmp, path)
 
 
 def check_name(name: str):

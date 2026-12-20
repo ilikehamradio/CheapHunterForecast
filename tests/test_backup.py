@@ -215,3 +215,21 @@ def test_cli_raises_umask_0(env, monkeypatch):
         assert os.umask(0o022) == 0o022
     finally:
         os.umask(old)
+
+
+def test_sftp_keys_are_backed_up_and_restored_private(env, tmp_path, settings):
+    """SFTP sources keep their trusted host key and private key in rclone/ssh: a restore must bring them back."""
+    ssh = env.data_dir / "rclone" / "ssh"
+    ssh.mkdir()
+    (ssh / "nas.key").write_text("-----BEGIN OPENSSH PRIVATE KEY-----\nfake\n")
+    (ssh / "nas.known_hosts").write_text("nas ssh-ed25519 AAAAfake\n")
+    (ssh / "stray.txt").write_text("not ours")
+    out, _ = backup.create(env, str(tmp_path / "b.tar.gz"))
+    assert {"rclone/ssh/nas.key", "rclone/ssh/nas.known_hosts"} <= set(names(out))
+    assert "rclone/ssh/stray.txt" not in names(out)
+    fresh = type(settings)(data_dir=tmp_path / "new")
+    backup.restore(fresh, str(out))
+    key = fresh.data_dir / "rclone" / "ssh" / "nas.key"
+    assert key.read_text().startswith("-----BEGIN") and stat.S_IMODE(key.stat().st_mode) == 0o600
+    assert stat.S_IMODE(key.parent.stat().st_mode) == 0o700
+    assert stat.S_IMODE((fresh.data_dir / "rclone").stat().st_mode) == 0o700

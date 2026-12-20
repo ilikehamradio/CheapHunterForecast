@@ -2,7 +2,8 @@
 
 Included: forecast.db (a consistent copy made with SQLite's online backup API, safe while the server runs and
 writes in WAL mode; it holds the settings, properties, cameras, visits, share keys and forecasts), api_token and
-rclone/rclone.conf (cloud sign-ins). Both secrets are why the archive is mode 0600.
+rclone/rclone.conf (cloud sign-ins and storage passwords) with rclone/ssh/ (SFTP sources' trusted host keys and
+private keys). These secrets are why the archive is mode 0600.
 
 Not included: photos (yours, read-only to the server, often large: back them up separately), models/ (large; copy
 them again from where you exported them, or pass --models), thumbs/ (a cache, rebuilt on demand), .env (it lives
@@ -25,6 +26,7 @@ PREFIX = "forecast-backup-"
 SUFFIX = ".tar.gz"
 NAME_RE = re.compile(re.escape(PREFIX) + r"(\d{8}-\d{6})(?:-(\d+))?" + re.escape(SUFFIX) + "$")
 SECRETS = ("api_token", "rclone/rclone.conf")      # small files copied as they are, when present
+SSH_RE = re.compile(r"^rclone/ssh/[A-Za-z0-9_-]{1,32}\.(key|known_hosts)$")   # SFTP sources (connect.py)
 DB_NAME = "forecast.db"
 
 
@@ -90,6 +92,11 @@ def create(s, dest: str | None = None, keep: int | None = None, models: bool = F
                 p = s.data_dir / rel
                 if p.is_file():
                     tar.add(p, rel, filter=_private)
+            ssh = s.data_dir / "rclone" / "ssh"
+            for p in sorted(ssh.iterdir()) if ssh.is_dir() else ():
+                rel = f"rclone/ssh/{p.name}"
+                if p.is_file() and SSH_RE.match(rel):
+                    tar.add(p, rel, filter=_private)
             if models and s.models_dir.is_dir():
                 for p in sorted(s.models_dir.rglob("*")):
                     if p.is_file():
@@ -126,8 +133,12 @@ def rotate(d: Path, keep: int) -> list[Path]:
 ALLOWED = {DB_NAME, *SECRETS, "BACKUP-INFO.txt"}
 
 
+def _secret(name: str) -> bool:
+    return name in SECRETS or bool(SSH_RE.match(name))
+
+
 def _allowed(name: str) -> bool:
-    return name in ALLOWED or (name.startswith("models/") and ".." not in name.split("/"))
+    return name in ALLOWED or bool(SSH_RE.match(name)) or (name.startswith("models/") and ".." not in name.split("/"))
 
 
 def restore(s, archive: str, force: bool = False) -> list[str]:
@@ -162,10 +173,11 @@ def restore(s, archive: str, force: bool = False) -> list[str]:
             if m.name == DB_NAME:
                 for side in ("-wal", "-shm", "-journal"):
                     Path(str(dst) + side).unlink(missing_ok=True)
-            if m.name in SECRETS:
+            if _secret(m.name):
                 os.chmod(Path(tmp) / m.name, 0o600)
             if m.name.startswith("rclone/"):
                 os.chmod(dst.parent, 0o700)
+                os.chmod(s.data_dir / "rclone", 0o700)
             shutil.move(Path(tmp) / m.name, dst)
             restored.append(m.name)
     return restored

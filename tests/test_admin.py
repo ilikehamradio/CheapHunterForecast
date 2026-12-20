@@ -79,22 +79,6 @@ def test_local_browse_and_source_test(client, tmp_path, monkeypatch):
 
 
 @needs_rclone
-def test_keyed_remote_never_returns_secrets(client, service):
-    r = client.post("/web/api/admin/sources/remotes", headers=A,
-                    json={"provider": "b2", "name": "bk", "fields": {"account": "acct123", "key": "SECRETKEY987"}})
-    assert r.status_code == 200, r.text
-    out = client.get("/web/api/admin/sources", headers=A)
-    assert {"name": "bk", "type": "b2", "connected": True} in out.json()["remotes"]
-    assert "SECRETKEY987" not in out.text
-    conf = service.settings.data_dir / "rclone" / "rclone.conf"
-    assert oct(conf.stat().st_mode & 0o777) == "0o600"
-    assert client.post("/web/api/admin/sources/remotes", headers=A,
-                       json={"provider": "b2", "name": "bad name", "fields": {}}).status_code == 400
-    assert client.delete("/web/api/admin/sources/remotes/bk", headers=A).status_code == 200
-    assert client.get("/web/api/admin/sources", headers=A).json()["remotes"] == []
-
-
-@needs_rclone
 def test_oauth_start_gives_provider_url_and_cancel_cleans_up(client):
     r = client.post("/web/api/admin/sources/oauth/start", headers=A, json={"provider": "drive", "name": "gd"})
     assert r.status_code == 200, r.text

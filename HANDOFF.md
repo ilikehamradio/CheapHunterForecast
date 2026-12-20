@@ -45,7 +45,7 @@ python3 -m venv .venv && .venv/bin/pip install -e '.[dev]' && .venv/bin/python -
 ```
 
 Deploy files (reworked 2026-12-20, branch `deploy`): a whole install is `docker-compose.yml` + `.env`.
-- `Dockerfile`: python 3.12-slim-bookworm, tesseract, rclone 1.68 release binary, PUID/PGID via
+- `Dockerfile`: python 3.12-slim-bookworm, tesseract, rclone 1.76.1 release binary, PUID/PGID via
   `deploy/entrypoint.sh` + setpriv, healthcheck, OCI labels (source, GPL-3.0-or-later). 674 MB (GAMEPLAN goal was
   300-400 MB, mostly onnxruntime + numpy).
 - `docker-compose.yml` (user-facing): image only, `ghcr.io/ilikehamradio/cheaphunter-forecast:${CHF_IMAGE_TAG:-0.1.0}`
@@ -108,6 +108,16 @@ the provider URL, and pastes back the localhost address their browser lands on, 
 rclone runs with a PATH holding only itself (it can never open a browser). Tokens never leave `data/rclone/rclone.conf`
 (0600). `admin_web.py` holds the `/web/api/admin/*` routes (admin token only). The actual provider sign-in hasn't
 been tried end to end: by the user's rule, no real accounts are used in testing.
+Password and key sources (2026-12-20): `providers.py` has the form specs and checks for Nextcloud, ownCloud, WebDAV,
+Seafile, SFTP, FTP/FTPS, SMB, S3 (custom endpoints) and B2; "Other" takes a pasted rclone section, checked against
+`rclone config providers` (no `local`/`alias`/wrappers by path, no `ssh`/`*_command` options). `Rclone.add` runs
+`config create --non-interactive --obscure`, then lists the first folder as the connection test and removes the
+remote if that fails. SFTP: `hostkey.py` reads the host key (handshake start only, stdlib), the user confirms the
+fingerprint, it goes in `data/rclone/ssh/<name>.known_hosts` (+ `<name>.key`), referenced as `${RCLONE_CONFIG_DIR}/ssh/...`
+and backed up. Plain FTP/http needs `plain_ok` after a LAN/public-scaled warning. Source-route validation errors are
+400 without the input (`admin_web.validation_handler`). Tests: `test_sources_providers.py` (fake rclone, exact command
+lines), `test_sources_live.py` (`rclone serve` WebDAV/SFTP/FTP/S3 on 127.0.0.1; CI installs the Dockerfile's rclone),
+`tools/test_sources_docker.sh` (Samba, SeaweedFS S3, pure-ftpd FTPS containers). Seafile is covered by mocks only.
 
 Multiple properties (2026-12-20, merged): schema v2, `places.py`, selections in the forecast, visits, sightings
 and season stats, per-property feeders and refills, property limits on share keys. Web app: a selection picker in
