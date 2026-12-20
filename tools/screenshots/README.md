@@ -40,6 +40,11 @@ against the plain-http demo server, so its one-time http question appears and is
 gets `ALLOWED_ORIGINS=http://127.0.0.1:4173` so the browser build may call it. The app's first-start disclaimer is
 accepted in the throwaway profile.
 
+The `app-*.webp` images in `docs/images/` are currently taken from the Android app on an emulator instead (an
+AOSP system image with no accounts, paired with a `--fake` demo server, the status bar in demo mode, the
+navigation bar cropped off, 780 px wide). `phone.cjs` writes browser versions of `app-pair`, `app-http-question`
+and `app-forecast`: give `shoot.sh` another output folder if you want to keep the emulator ones.
+
 ## Requirements
 
 - This repo's Python environment (`.venv`, or set `PYTHON=/path/to/python`).
