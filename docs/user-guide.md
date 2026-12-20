@@ -5,13 +5,14 @@ How to use the web app day to day. It's the page at your server's address (see t
 forecast on its Forecast screen.
 
 All screenshots here come from made-up demo data: three properties ("West Fork", "Clear Creek", "North ridge") and
-five cameras.
+five cameras. The app shots come from an Android emulator paired with a demo server.
 
 - [The report](#the-report): [the header and camera picker](#choosing-properties-and-cameras), [today](#today),
   [this week](#this-week), [season log](#season-log), [patterns](#patterns), [bucks and photos](#bucks-and-photos)
 - [Settings](#settings): [photo source](#photo-source), [properties](#properties), [cameras](#cameras),
   [feeder](#feeder), [visits to the spot](#visits-to-the-spot), [pairing](#pair-cheaphunter),
   [share keys](#share-keys), [server](#server-and-server-settings)
+- [In the CheapHunter app](#in-the-cheaphunter-app): cameras, recent activity, share keys, offline
 - [What the forecast means, and its limits](#what-the-forecast-means-and-its-limits)
 - [Regulations](#regulations)
 
@@ -224,6 +225,38 @@ cameras, and whether to fetch weather. They're saved on the server and apply rig
 confidence or the repeat filter recounts every photo from the boxes already stored, in the background (photos with
 boxes that were never classified at the new value go through the models again). **Recount now** does the same by
 hand and shows when it last ran and what changed. The time zone and the models stay in `.env`.
+
+## In the CheapHunter app
+
+Pairing is in the [setup guide](setup-guide.md#5-pair-the-cheaphunter-app). After that, the app's **Forecast**
+screen shows the same forecast as the web app. It reads only forecast and activity text: never photos.
+
+**Properties and cameras.** The top row picks **All properties** or one property. Once a selection holds two or
+more cameras, a second row picks **All cameras** or one camera, like the web app's camera picker. Below them are
+the animal buttons, the best sits and the coming week.
+
+<img src="images/app-forecast-camera.webp" width="320" alt="The app's Forecast screen with West Fork and its Water hole camera chosen: the best sits for any deer at that camera and the next 7 days as colored hour squares"> <img src="images/app-forecast-dark.webp" width="320" alt="The same screen in the dark theme">
+
+**Recent activity.** Further down, **Recent activity** lists the last 14 days for the current selection: sightings
+per animal and the visits, newest first, each with its time and camera. It's text only, with no photos. It
+always starts with the state-law notice, and it loads only when you open it or pull down to refresh: the app never
+checks in the background or sends alerts. Admins see it; a share key sees it only if you ticked **Activity** for
+that key.
+
+<img src="images/app-activity.webp" width="320" alt="The app's Recent activity screen: the notice that some states restrict sharing recent game sightings or trail-camera data during hunting season and that you're responsible for following your state's laws, then the last 14 days at Clear Creek (doe 55, buck 22, raccoon 11, coyote 5, turkey 5 sightings) and a list of visits with date, time and camera">
+
+**With a share key.** Someone who pairs with a [share key](#share-keys) sees only what that key allows. The
+example key "Neighbor" (Forecast and Activity, limited to Clear Creek) gets no property row, only the Clear Creek
+cameras, and no Server card, visit logging or web control panel link. The pairing screen names the key and what it
+may read.
+
+<img src="images/app-guest.webp" width="320" alt="The app paired with the Neighbor share key: only All cameras, Creek crossing and Meadow to choose from, the animal buttons, the best sits and the next 7 days"> <img src="images/app-guest-key.webp" width="320" alt="The app's Forecast server screen with a share key: key Neighbor, activity and forecast, limited to 1 property, Read-only share, connection Not encrypted (http)">
+
+**When something's wrong.** If you revoke a key, its app says the server no longer accepts it and offers **Pair
+again**; it shows no old forecast. If the server can't be reached, the app shows the forecast it saved last time,
+marked **Offline** with the time it was saved, and picks up again once the server answers.
+
+<img src="images/app-revoked.webp" width="320" alt="The app after its share key was revoked: The server didn't accept this key. It may have been changed or revoked: pair again, with a Pair again button"> <img src="images/app-offline.webp" width="320" alt="The app with the server stopped: Offline, showing the forecast saved Dec 20, 2026, 3:00 PM; Couldn't reach the server, check your signal and the address; then the saved best sits">
 
 ## What the forecast means, and its limits
 

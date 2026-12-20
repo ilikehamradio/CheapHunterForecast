@@ -85,7 +85,7 @@ building the image from source.
 - [Model export](tools/export/README.md): building the model files, and their licenses.
 
 <p>
-<img src="docs/images/app-forecast.webp" width="260" alt="The CheapHunter app's Forecast screen paired with the server: property and animal choices, the five best sits with date, time, property and chance, and the next 7 days as colored hour squares">
+<img src="docs/images/app-forecast.webp" width="260" alt="The CheapHunter app's Forecast screen paired with the server: property, camera and animal choices, the five best sits with date, time, property and chance, and the next 7 days as colored hour squares">
 <img src="docs/images/settings-pairing.webp" width="420" alt="The web app's pairing card: a QR code for the CheapHunter app, the server address and the hidden admin token">
 </p>
 

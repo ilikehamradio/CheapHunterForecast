@@ -314,20 +314,25 @@ boxes that were never classified at the new value go through the models again). 
    ![The Pair CheapHunter card: a QR code, the URL https://forecast.example.com, the hidden token with a Show button, and a New token button](images/settings-pairing.webp)
 
 2. In the CheapHunter app: **Forecast → Pair server → Scan QR code**, and scan it. No camera handy? Use **Read QR
-   code from a photo**, paste the pairing text, or type the address and key by hand.
+   code from a photo**, paste the pairing text, or tap **Enter by hand** and type the address and key.
 
-   ![The app's Forecast server screen: Scan QR code, Read QR code from a photo, a box to paste the pairing text, and Enter by hand](images/app-pair.webp)
+   <img src="images/app-pair.webp" width="320" alt="The app's Forecast server screen: Scan QR code, Read QR code from a photo, a box to paste the pairing text, and the address http://192.168.1.20:8080 and a hidden key typed by hand above a Pair button">
 
 3. **The app always tries `https://` first.** If your server answers only over plain `http://` (Route C), the app
    asks you once before using it. On a private home address it's one question, *"Use an unencrypted connection?"*:
    tap **Use http**. For any other address it warns more strongly and asks twice. Your answer is remembered, and
    the app switches to https by itself if the server gets it later.
 
-   ![The app asking: Use an unencrypted connection? The server didn't answer over https but does over plain http; usually fine on your home network. Buttons Cancel and Use http](images/app-http-question.webp)
+   <img src="images/app-http-question.webp" width="320" alt="The app asking: Use an unencrypted connection? 192.168.1.20:8080 didn't answer over https, but it does over plain http; usually fine on your home network. Buttons Cancel and Use http">
 
-4. The app opens its Forecast screen with your best sits and the coming week.
+4. The app opens its Forecast screen with your best sits and the coming week. The gear at the top opens the
+   pairing screen again: it shows the server, whether the key is the admin key or a share key, and whether the
+   connection is encrypted, with **Re-check**, **Stop using http** and **Unpair**.
 
-   ![The app's Forecast screen: property and animal choices, the five best sits with dates, times, property and chance of a visit, and the next 7 days as colored hour squares](images/app-forecast.webp)
+   <img src="images/app-forecast.webp" width="320" alt="The app's Forecast screen: Not encrypted (http), property and camera choices, the animal choices, the five best sits with dates, times, property and chance of a visit, and the start of the next 7 days"> <img src="images/app-paired.webp" width="320" alt="The app's Forecast server screen when paired: server http://192.168.1.20:8080, key Admin (full access), connection Not encrypted (http) with the date you agreed, and Re-check connection and key, Stop using http and Unpair">
+
+Using the forecast in the app (cameras, recent activity, share keys, offline) is in the
+[user guide](user-guide.md#in-the-cheaphunter-app).
 
 No QR code? `PUBLIC_URL` isn't set. Set it under **Settings → Server settings → Public address** (or in `.env`),
 and the QR code appears.
