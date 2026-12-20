@@ -1,0 +1,133 @@
+// Takes the documentation screenshots. Run through shoot.sh, which starts a demo server first:
+//   node shoot.cjs BASE_URL ADMIN_TOKEN OUT_DIR PROFILE_DIR WORK_DIR
+// Uses a fresh, throwaway Chromium profile and talks only to BASE_URL (a local demo server). The cloud-storage
+// wizard is shown in its local states only: no sign-in is ever started.
+const { chromium } = require("playwright");
+
+const [base, token, out, profile, work] = process.argv.slice(2);
+const FAKE_SHARE_KEY = "chs_EXAMPLE-made-up-share-key-for-the-docs-0000";
+
+async function main() {
+  const ctx = await chromium.launchPersistentContext(profile, {
+    headless: true,
+    viewport: { width: 1280, height: 900 },
+    deviceScaleFactor: 1,
+    colorScheme: "light",
+    timezoneId: "America/Denver",
+    locale: "en-US",
+  });
+  // never let the page reach anything but the local demo server
+  await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+  const page = ctx.pages()[0] || (await ctx.newPage());
+  const shot = async (name, el) => {
+    // refuse to save a shot that shows the temporary folder (it holds the local user's home path)
+    const leak = await page.evaluate((w) => document.body.innerText.includes(w)
+      || [...document.querySelectorAll("input")].some((i) => i.value.includes(w)), work);
+    if (leak) throw new Error(`${name}: the page shows the work folder path`);
+    await (el || page).screenshot({ path: `${out}/${name}.png`, animations: "disabled" });
+  };
+  const card = (title) => page.locator("#setgrid > .card").filter({ has: page.locator(`h3:text-is("${title}")`) });
+  const settle = () => page.waitForLoadState("networkidle").then(() => page.waitForTimeout(400));
+  // The demo server runs from a temporary folder: show the paths a Docker install has instead (/photos, /data).
+  const scrub = () => page.evaluate((w) => {
+    const swap = (t) => t.split(w + "/data/photos").join("/photos").split(w + "/models").join("/data/models")
+      .split(w + "/data").join("/data").split(w).join("/data");
+    const it = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n; (n = it.nextNode());) if (n.nodeValue.includes(w)) n.nodeValue = swap(n.nodeValue);
+    document.querySelectorAll("input").forEach((i) => { if (i.value.includes(w)) i.value = swap(i.value); });
+  }, work);
+
+  // ---------------------------------------------------------------- sign-in screen
+  await page.goto(base + "/");
+  await page.locator("#token").waitFor();
+  await shot("web-sign-in", page.locator("#login"));
+
+  await page.fill("#token", token);
+  await page.click("#loginform button[type=submit]");
+  await page.locator("#app:not([hidden])").waitFor();
+  await page.locator("#weekgrid table").waitFor();
+  await settle();
+
+  // ---------------------------------------------------------------- report
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await shot("web-report-hero");
+  await shot("web-best-sits-and-week", page.locator("#week"));
+
+  // the camera picker's custom tree (a native <select> list doesn't show in screenshots)
+  await page.selectOption("#selpick", "custom");
+  await page.locator("#selcustom:not([hidden])").waitFor();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const top = await page.locator("header.top").boundingBox();
+  const tree = await page.locator("#selcustom").boundingBox();
+  await page.screenshot({ path: `${out}/web-camera-picker.png`,
+    clip: { x: 0, y: top.y - 8, width: 1280, height: tree.y + tree.height - top.y + 16 } });
+  await page.click("#selcancel");
+
+  // season log, with a busy day opened
+  await page.locator("#log").scrollIntoViewIfNeeded();
+  const busy = page.locator("#cal td.cd .cn").last();
+  await busy.click();
+  await settle();
+  await shot("web-season-log", page.locator("#log"));
+  await shot("web-patterns", page.locator("#patterns"));
+
+  // ---------------------------------------------------------------- settings
+  await page.goto(base + "/#settings");
+  await page.locator("#srccard dl").waitFor();
+  await page.locator("#server dl").waitFor();
+  await page.locator("#share form#newshare").waitFor();
+  await page.locator("#config form").waitFor();
+  await settle();
+  await scrub();
+  // the demo runs with WEATHER_ENABLED=false (no network); show the default, on
+  await page.locator('#setform [name="weather_enabled"]').check();
+
+  await shot("settings-photo-source", card("Photo source"));
+  await shot("settings-properties", card("Properties"));
+  await shot("settings-cameras", card("Cameras"));
+  await shot("settings-feeder", card("Feeder"));
+  await shot("settings-visits", card("Visits to the spot"));
+  await shot("settings-pairing", card("Pair CheapHunter (admin)"));
+  await shot("settings-server-status", card("Server"));
+  await shot("settings-server-settings", card("Server settings"));
+
+  // share keys: the activity notice shows when the scope is ticked on the new-key form
+  const nf = page.locator("#newshare");
+  await nf.locator('input[name=label]').fill("Hunting buddy 2");
+  await nf.locator('[name=scope][value="activity"]').check();
+  await shot("settings-share-keys", card("Share read-only access"));
+  await nf.locator("button[type=submit]").click();
+  await page.locator("#newkey .banner").waitFor();
+  // the demo server made a real (throwaway) key: show an obviously made-up one instead
+  await page.evaluate((k) => { document.querySelector("#newkey code.tok").textContent = k; }, FAKE_SHARE_KEY);
+  await shot("settings-new-share-key", page.locator("#newkey .banner"));
+
+  // cloud storage wizard, local states only. Clicking a provider just shows its form; "Start sign-in" is never
+  // pressed. Step 2 is revealed in the page without contacting anyone, with a dummy button in place of the link.
+  await page.click('[data-oauth="dropbox"]');
+  await page.locator("#oastart").waitFor();
+  await shot("settings-cloud-dropbox-start", page.locator("#srcwizard .card"));
+  await page.evaluate(() => {
+    document.getElementById("oastart").hidden = true;
+    document.getElementById("oastep2").hidden = false;
+    document.getElementById("oalink").innerHTML = '<a class="btn primary" href="#" onclick="return false">Open the Dropbox sign-in page</a>';
+  });
+  await shot("settings-cloud-dropbox-finish", page.locator("#srcwizard .card"));
+  await page.click('[data-keyed="b2"]');
+  await page.locator("#kform").waitFor();
+  await shot("settings-cloud-b2", page.locator("#srcwizard .card"));
+
+  // dark theme, for the README
+  await page.goto(base + "/#week");
+  await page.click("#theme");
+  await page.locator("#weekgrid table").waitFor();
+  await settle();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await shot("web-report-dark");
+  await page.click("#theme");   // leave the (throwaway) profile in light mode
+
+  await ctx.close();
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

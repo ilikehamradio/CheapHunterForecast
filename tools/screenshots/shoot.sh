@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# Re-shoot the documentation screenshots in docs/images/ from made-up demo data. See tools/screenshots/README.md.
+#
+#   tools/screenshots/shoot.sh [OUT_DIR]          (default: docs/images)
+#
+# Optional phone shots: CHEAPHUNTER_APP=/path/to/cheapHunter (a checkout with a built web app in dist/, from
+# `npm run build:web`) also serves that build locally with `vite preview` and pairs it with the demo server.
+#
+# Builds a throwaway demo database (tools/demo_db.py --fake) in a temporary folder, starts the server on
+# 127.0.0.1 with fake settings, drives a headless Chromium with a fresh profile, converts the shots to WebP and
+# stops everything again. Never touches a real archive, a real account or your browser profile.
+set -euo pipefail
+
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+OUT=$(realpath -m "${1:-$ROOT/docs/images}")
+TOOLS=${SHOTS_TOOLS:-$HOME/.cache/chforecast-screenshots}   # Playwright and its Chromium live here, not in the repo
+PY=${PYTHON:-$ROOT/.venv/bin/python}
+PORT=${SHOTS_PORT:-8765}
+WIDTH=${SHOTS_WIDTH:-1280}
+QUALITY=${SHOTS_QUALITY:-80}
+
+command -v node >/dev/null || { echo "needs node and npm" >&2; exit 1; }
+command -v magick >/dev/null || { echo "needs ImageMagick 7 (magick) for the WebP conversion" >&2; exit 1; }
+[[ -x $PY ]] || { echo "no Python venv at $PY: set PYTHON=/path/to/python (with this repo installed)" >&2; exit 1; }
+
+export PLAYWRIGHT_BROWSERS_PATH="$TOOLS/browsers"
+if [[ ! -d $TOOLS/node_modules/playwright ]]; then
+    echo "==> Installing Playwright into $TOOLS (once)"
+    mkdir -p "$TOOLS"
+    (cd "$TOOLS" && npm init -y >/dev/null && npm install --silent playwright)
+fi
+(cd "$TOOLS" && npx playwright install chromium-headless-shell >/dev/null)
+
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/chf-shots.XXXXXX")
+SERVER="" APP=""
+APP_PORT=${SHOTS_APP_PORT:-4173}
+cleanup() {
+    for pid in $APP $SERVER; do
+        kill "$pid" 2>/dev/null || true
+        wait "$pid" 2>/dev/null || true
+    done
+    rm -rf "$WORK"
+}
+trap cleanup EXIT
+
+echo "==> Demo data in $WORK"
+"$PY" "$ROOT/tools/demo_db.py" "$WORK/data" --fake --lat 40.0 --lon -90.0 2>&1 | tail -1
+
+# Placeholder models so the Server card reads "installed". They only load: every demo photo is already processed,
+# so neither ever runs. (onnxruntime's own tiny sample model stands in for both ONNX files.)
+SAMPLE=$("$PY" -c 'import onnxruntime, pathlib; print(pathlib.Path(onnxruntime.__file__).parent / "datasets" / "sigmoid.onnx")')
+mkdir -p "$WORK/models"
+cp "$SAMPLE" "$WORK/models/megadetector.onnx"
+cp "$SAMPLE" "$WORK/models/embedder.onnx"
+echo '{"classes": ["doe", "buck"], "coef": [[0], [0]], "intercept": [0, 0]}' > "$WORK/models/classifier.json"
+
+# Made-up settings only: an example host, a fake admin token, round-number coordinates.
+export DATA_DIR="$WORK/data" MODELS_DIR="$WORK/models" PHOTO_SOURCE="local:$WORK/data/photos" \
+    WEATHER_ENABLED=false LAT=40.0 LON=-90.0 TZ=America/Denver \
+    PUBLIC_URL=https://forecast.example.com API_TOKEN=demo-admin-token-not-a-real-secret \
+    HOME="$WORK" RCLONE_CONFIG="$WORK/none.conf" ALLOWED_ORIGINS="http://127.0.0.1:$APP_PORT"
+export PYTHONPATH="$ROOT/src"          # this checkout's code, even with a shared venv
+CHF="$PY -m chforecast.cli"
+$CHF share create "Hunting buddy" >/dev/null
+$CHF share create "Neighbor" --scope forecast --scope activity --property 2 >/dev/null
+
+echo "==> Server on 127.0.0.1:$PORT"
+$CHF serve --host 127.0.0.1 --port "$PORT" >"$WORK/server.log" 2>&1 &
+SERVER=$!
+for _ in $(seq 60); do
+    curl -fs "http://127.0.0.1:$PORT/api/v1/health" >/dev/null 2>&1 && break
+    sleep 0.5
+done
+curl -fs "http://127.0.0.1:$PORT/api/v1/health" >/dev/null || { cat "$WORK/server.log" >&2; exit 1; }
+
+echo "==> Shooting"
+mkdir -p "$WORK/png" "$OUT"
+NODE_PATH="$TOOLS/node_modules" node "$ROOT/tools/screenshots/shoot.cjs" \
+    "http://127.0.0.1:$PORT" "$API_TOKEN" "$WORK/png" "$WORK/profile" "$WORK"
+
+if [[ -n ${CHEAPHUNTER_APP:-} ]]; then
+    [[ -f $CHEAPHUNTER_APP/dist/index.html ]] || { echo "no $CHEAPHUNTER_APP/dist: run npm run build:web there first" >&2; exit 1; }
+    echo "==> Phone app from $CHEAPHUNTER_APP/dist on 127.0.0.1:$APP_PORT"
+    # vite preview only serves dist/ (with the single-page-app fallback); it writes nothing
+    (cd "$CHEAPHUNTER_APP" && exec npx vite preview --host 127.0.0.1 --port "$APP_PORT" --strictPort) >"$WORK/app.log" 2>&1 &
+    APP=$!
+    for _ in $(seq 60); do curl -fs "http://127.0.0.1:$APP_PORT/" >/dev/null 2>&1 && break; sleep 0.5; done
+    NODE_PATH="$TOOLS/node_modules" node "$ROOT/tools/screenshots/phone.cjs" \
+        "http://127.0.0.1:$APP_PORT" "http://127.0.0.1:$PORT" "$API_TOKEN" "$WORK/png" "$WORK/phone-profile"
+fi
+
+echo "==> Converting to WebP in $OUT"
+for f in "$WORK"/png/*.png; do
+    name=$(basename "$f" .png)
+    magick "$f" -resize "${WIDTH}x>" -strip -quality "$QUALITY" -define webp:method=6 "$OUT/$name.webp"
+    printf '  %-34s %s\n' "$name.webp" "$(du -h "$OUT/$name.webp" | cut -f1)"
+done
+du -ch "$OUT"/*.webp | tail -1

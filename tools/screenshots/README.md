@@ -1,0 +1,54 @@
+# Documentation screenshots
+
+`shoot.sh` re-makes every image in [docs/images/](../../docs/images/) from **made-up demo data**. Run it again
+whenever the web app's look changes.
+
+```sh
+tools/screenshots/shoot.sh                 # writes docs/images/*.webp
+tools/screenshots/shoot.sh /tmp/shots      # or somewhere else, to compare first
+```
+
+What it does:
+
+1. Builds a throwaway database with `tools/demo_db.py --fake` in a temporary folder: three made-up properties,
+   five cameras, tiny solid-color "photos", made-up weather. No archive, no network, no real data.
+2. Adds two made-up share keys, and placeholder model files (onnxruntime's tiny sample model) so the Server card
+   reads "installed". The placeholders only load: every demo photo is already processed, so they never run.
+3. Starts the server on `127.0.0.1:8765` with fake settings only: `PUBLIC_URL=https://forecast.example.com`, a
+   fake admin token, round-number coordinates, weather off.
+4. Drives a headless Chromium with a **fresh, throwaway profile** that may only reach the local server
+   (`shoot.cjs`). Paths of the temporary folder are shown as the Docker paths (`/photos`, `/data`), and the script
+   refuses to save a shot that still shows them. The new share key's text is replaced with an obviously made-up one.
+5. Converts the shots to WebP (at most 1280 px wide), then stops the server and deletes the temporary folder.
+
+The cloud-storage wizard is only shown in its local states. "Start sign-in" is never pressed, and no provider page
+is ever opened.
+
+## Phone app shots (optional)
+
+With a checkout of the CheapHunter app that has a built web app in `dist/` (`npm run build:web` there), also run:
+
+```sh
+CHEAPHUNTER_APP=/path/to/cheapHunter tools/screenshots/shoot.sh
+```
+
+This serves that `dist/` with `vite preview` on `127.0.0.1:4173` (it only reads), and `phone.cjs` pairs it with
+the demo server at a phone-sized viewport by pasting the pairing text. The app tries https first, which fails
+against the plain-http demo server, so its one-time http question appears and is captured too. The demo server
+gets `ALLOWED_ORIGINS=http://127.0.0.1:4173` so the browser build may call it. The app's first-start disclaimer is
+accepted in the throwaway profile.
+
+## Requirements
+
+- This repo's Python environment (`.venv`, or set `PYTHON=/path/to/python`).
+- Node.js with npm, and ImageMagick 7 (`magick`).
+- Playwright and its headless Chromium are installed on first run into `~/.cache/chforecast-screenshots`
+  (override with `SHOTS_TOOLS=/some/dir`), never into the repo.
+
+Other settings: `SHOTS_PORT` (default 8765), `SHOTS_APP_PORT` (4173), `SHOTS_WIDTH` (1280), `SHOTS_QUALITY` (80).
+
+## Rules for new shots
+
+The repo is public. Shots come from `--fake` data only, never from a real archive or a real server. Nothing
+personal may appear: no real names, camera ids, coordinates, paths, tokens or keys. Keep each image small
+(under about 200 KB) and give it alt text where it's used.
