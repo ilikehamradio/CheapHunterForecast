@@ -83,6 +83,8 @@ building the image from source.
   Tailscale.
 - [API](docs/api.md): the REST API the CheapHunter app uses.
 - [Model export](tools/export/README.md): building the model files, and their licenses.
+- [Outside services and data sources](docs/data-sources.md): every service the server and installer contact,
+  their terms, attribution, limits, and exactly what is sent.
 
 <p>
 <img src="docs/images/app-forecast.webp" width="260" alt="The CheapHunter app's Forecast screen paired with the server: property, camera and animal choices, the five best sits with date, time, property and chance, and the next 7 days as colored hour squares">
@@ -184,7 +186,7 @@ also be changed in the web app (Settings → Server settings), which overrides `
 | Variable | Default | Meaning |
 |---|---|---|
 | `PHOTO_SOURCE` | `local:/photos` | `local:<path>` or `rclone:<remote>:<path>` |
-| `PHOTO_DIR` | `./photos` | Host folder mounted read-only at `/photos` (Docker Compose) |
+| `PHOTO_DIR` | empty | Host folder mounted read-only at `/photos`, for `local:/photos` (Docker Compose). An absolute path, or one starting with `./`. Empty (rclone sources): nothing from the host is mounted |
 | `LAT`, `LON` | none | Rough location of your cameras, for weather and sunrise. Rounded to ~10 km before any weather request. |
 | `TZ` | `America/Denver` | Time zone of your cameras |
 | `POLL_MINUTES` | `5` | How often the source is checked for new photos |
@@ -201,6 +203,22 @@ also be changed in the web app (Settings → Server settings), which overrides `
 | `BIND_ADDR`, `HTTP_PORT` | `0.0.0.0`, `8080` | Host address and port for plain HTTP (Docker Compose) |
 | `BACKUP_DIR` | `/data/backups` | Default folder for `chforecast backup` |
 | `DOMAIN` | none | Your domain or `<ip-with-dashes>.sslip.io`, for the built-in HTTPS (`--profile https`) |
+
+## Development / running the tests
+
+```sh
+git clone https://github.com/ilikehamradio/CheapHunterForecast && cd CheapHunterForecast
+python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'    # Python 3.11 or newer
+.venv/bin/pytest                                              # the whole suite; needs no network or models
+tools/check_version.sh                                        # the version agrees across files
+docker compose -f docker-compose.yml -f compose.dev.yml up -d --build   # the image from this checkout
+```
+
+`compose.dev.yml` only adds `build: .`; everything else is the published `docker-compose.yml`
+([Building from source](docs/setup-guide.md#building-from-source)). The installer tests run `deploy/install.sh`
+against a fake `docker`; `tests/test_compose.py` runs `docker compose config` and is skipped without Docker.
+Screenshots for the docs come from made-up data: [tools/screenshots](tools/screenshots/README.md). CI
+(`.github/workflows/ci.yml`) runs the tests and the version check on every push.
 
 ## Commands
 
@@ -234,7 +252,8 @@ chforecast recount [--no-requeue]
   telemetry and no account with this project.
 - The server contacts only what its features need: your photo source (your folder, or your own cloud storage
   through rclone, with your own sign-in), and Open-Meteo for weather, sending only coordinates rounded to about
-  10 km and a date range.
+  10 km, the time zone and a date range. Every outside service, its terms and exactly what is sent are listed in
+  [docs/data-sources.md](docs/data-sources.md).
 - Cloud sign-in tokens and keys stay on the server and are never returned by the API. Share keys are stored only as
   a hash. The admin token isn't printed at startup, so it stays out of `docker compose logs`; get it from
   Settings in the web app or with `docker compose exec forecast chforecast pair`.
@@ -248,9 +267,10 @@ chforecast recount [--no-requeue]
   you agree to add the compose plugin); **api.ipify.org** once, only with the `sslip` option, to learn the VM's
   public IP for the sslip.io name. `docker compose pull` then downloads the server image from **ghcr.io** (GitHub)
   and, with built-in HTTPS, the Caddy image from **Docker Hub**. All of these are anonymous requests; no account is
-  needed or used. The built-in HTTPS gets its certificate from **Let's Encrypt**, and **sslip.io** answers DNS
-  lookups for its host names. The model export tool downloads the models from Zenodo and Hugging Face
-  (anonymously).
+  needed or used. The built-in HTTPS gets its certificate from **Let's Encrypt** (Caddy falls back to **ZeroSSL**
+  if that fails), and **sslip.io** answers DNS lookups for its host names. Certificates are published in public
+  Certificate Transparency logs, so the host name (with an sslip.io name, your server's IP address) becomes public.
+  The model export tool downloads the models from Zenodo and Hugging Face (anonymously).
 
 ## Your responsibility
 
@@ -286,8 +306,10 @@ This project isn't affiliated with or endorsed by any of the projects or service
   weights under Apache-2.0, and the RT-DETRv2 model code under Apache-2.0. No Ultralytics (AGPL) code or weights
   are used.
 - **BioCLIP** (Imageomics Institute, MIT) is the image encoder behind the species classifier.
-- **Weather data by [Open-Meteo](https://open-meteo.com/)** (CC BY 4.0), fetched directly by your server for
-  personal, non-commercial use.
+- **[Weather data by Open-Meteo.com](https://open-meteo.com/)**
+  ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), fetched directly by your server under Open-Meteo's
+  free, non-commercial terms; running it for a business needs an Open-Meteo subscription
+  ([data sources](docs/data-sources.md#open-meteo-weather)).
 - **rclone** (MIT) connects cloud storage. **Caddy** (Apache-2.0) provides the built-in HTTPS, with certificates
   from Let's Encrypt, and **sslip.io** the free host names.
 - The report, the forecast model and the camera handling are ported from **DeerCam**, an earlier personal
@@ -301,8 +323,9 @@ Models aren't shipped in this repo; each install builds its own copy. Their lice
 corresponding source for each tag lives. It's based on the official `python:3.12-slim-bookworm` image (Debian
 packages under their own free licenses, whose sources Debian publishes; Python under the PSF license) and adds
 Tesseract OCR (Apache-2.0), rclone (MIT), and the Python packages in `pyproject.toml` with their dependencies
-(FastAPI: MIT; Uvicorn, NumPy and qrcode: BSD-3-Clause; Pillow: MIT-CMU; ONNX Runtime: MIT). No models are in the
-image. The built-in HTTPS uses the official `caddy:2` image (Apache-2.0) unchanged.
+(FastAPI: MIT; Uvicorn, NumPy and qrcode: BSD-3-Clause; Pillow: MIT-CMU; ONNX Runtime: MIT; opentelemetry-api:
+Apache-2.0, pulled in by FastAPI, which sends nothing: without an OpenTelemetry SDK and exporter, which this image
+doesn't have, its calls do nothing). No models are in the image. The built-in HTTPS uses the official `caddy:2` image (Apache-2.0) unchanged.
 
 ## License
 

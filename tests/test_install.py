@@ -96,3 +96,46 @@ def test_install_from_a_file(setup):
     r = subprocess.run(["bash", str(INSTALL)], stdin=subprocess.DEVNULL, env=env, capture_output=True, text=True,
                        timeout=60)
     check_finished(r, inst)
+
+
+def env_line(inst: Path, key: str) -> str | None:
+    for line in (inst / ".env").read_text().splitlines():
+        if line.startswith(key + "="):
+            return line.split("=", 1)[1]
+    return None
+
+
+def test_local_source_gets_an_absolute_photo_folder(setup):
+    inst, env = setup
+    r = subprocess.run(["bash", str(INSTALL)], stdin=subprocess.DEVNULL, env=env, capture_output=True, text=True,
+                       timeout=60)
+    check_finished(r, inst)
+    assert env_line(inst, "PHOTO_DIR") == str(inst / "photos")
+    assert (inst / "photos").is_dir()
+
+
+def test_local_source_relative_photo_dir_is_made_absolute(setup, tmp_path):
+    inst, env = setup
+    r = subprocess.run(["bash", str(INSTALL)], stdin=subprocess.DEVNULL, env={**env, "PHOTO_DIR": "trailcam"},
+                       cwd=tmp_path, capture_output=True, text=True, timeout=60)
+    check_finished(r, inst)
+    assert env_line(inst, "PHOTO_DIR") == str(tmp_path / "trailcam")    # never a bare name (a volume name)
+
+
+def test_rclone_source_creates_no_photo_folder(setup):
+    inst, env = setup
+    r = subprocess.run(["bash", str(INSTALL)], stdin=subprocess.DEVNULL,
+                       env={**env, "PHOTO_SOURCE": "rclone:dropbox:"}, capture_output=True, text=True, timeout=60)
+    check_finished(r, inst)
+    assert env_line(inst, "PHOTO_SOURCE") == "rclone:dropbox:"
+    assert env_line(inst, "PHOTO_DIR") == ""          # docker-compose.yml then mounts the empty placeholder volume
+    assert not (inst / "photos").exists()
+
+
+def test_release_without_files_says_so_and_changes_nothing(setup):
+    inst, env = setup
+    r = subprocess.run(["bash", str(INSTALL)], stdin=subprocess.DEVNULL, env={**env, "CHF_REF": "v9.9.9"},
+                       capture_output=True, text=True, timeout=60)
+    assert r.returncode != 0
+    assert "couldn't download" in r.stderr and "Is v9.9.9 a published release" in r.stderr, r.stderr
+    assert not inst.exists()

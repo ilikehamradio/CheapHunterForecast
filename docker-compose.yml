@@ -19,14 +19,15 @@ services:
     image: ghcr.io/ilikehamradio/cheaphunter-forecast:${CHF_IMAGE_TAG:-0.1.0}
     restart: unless-stopped
     env_file: .env
-    environment:
-      DATA_DIR: /data
     ports:
       # BIND_ADDR=127.0.0.1 keeps plain HTTP off the internet (install.sh sets it with the https profile)
       - "${BIND_ADDR:-0.0.0.0}:${HTTP_PORT:-8080}:8080"
     volumes:
       - forecast-data:/data                 # named volume: SQLite db, API token, models, rclone config
-      - ${PHOTO_DIR:-./photos}:/photos:ro   # local or NAS photo folder, read-only (ignored for rclone sources)
+      # PHOTO_DIR in .env: your local or NAS photo folder, mounted read-only at /photos (for local:/photos). Give an
+      # absolute path or one starting with ./ (a bare name would mean a Docker volume). Unset or empty, e.g. for
+      # rclone sources: an empty placeholder volume, so no folder is created on the host.
+      - ${PHOTO_DIR:-no-photos}:/photos:ro
 
   caddy:                                    # built-in HTTPS, only for people WITHOUT their own proxy
     image: caddy:2
@@ -67,6 +68,8 @@ configs:
 volumes:
   forecast-data:
     name: cheaphunter-forecast-data
+  no-photos:                               # stays empty: mounted at /photos when PHOTO_DIR isn't set
+    name: cheaphunter-no-photos
   caddy-data:
     name: cheaphunter-caddy-data
   caddy-config:

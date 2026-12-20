@@ -45,6 +45,9 @@ Open the web app → **Settings → Photo source** and pick Dropbox, Google Driv
 Google Drive and OneDrive are connected read-only. Dropbox needs the write permissions rclone asks for (see below),
 but the server itself only ever lists and reads.
 
+With a cloud source, `PHOTO_DIR` in `.env` can stay empty: nothing from the host is mounted then. Each provider's
+API terms, and what the server sends, are in [data-sources.md](data-sources.md#cloud-storage-through-rclone).
+
 ## Cloud folders with rclone in a terminal
 
 The rclone settings live in `data/rclone/rclone.conf`, so they survive updates. Set up a remote once:
@@ -100,8 +103,10 @@ In `rclone config` choose type `drive`, and at **scope** choose **`drive.readonl
 **root_folder_id**, paste the id of your trail-cam folder (the last part of its URL in Drive) so rclone sees only
 that folder. Then `PHOTO_SOURCE=rclone:gdrive:`.
 
-rclone's built-in Google client is shared by every rclone user and gets slowed down at busy times. For steady use,
-[make your own client id](https://rclone.org/drive/#making-your-own-client-id) and paste it when asked.
+rclone's built-in Google client is shared by every rclone user and gets slowed down at busy times, and rclone's
+docs say it is being retired during 2026. [Make your own client id](https://rclone.org/drive/#making-your-own-client-id)
+and paste it when asked. (The web app's Google Drive button uses rclone's built-in client; if it stops working,
+set up the remote in a terminal as here, with your own client id.)
 
 ### OneDrive
 

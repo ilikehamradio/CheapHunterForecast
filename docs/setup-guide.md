@@ -20,9 +20,10 @@ You need a 64-bit Linux machine (x86 or ARM) that can run Docker: a $5-a-month c
 OS), an old PC or a NAS that runs containers. 2 GB of memory is enough to start. All commands below run on that
 machine, in a terminal (over SSH for a VM).
 
-> **Status:** early development. No release or image has been published yet: until the first release, the
-> installer stops with "couldn't find a published release" and `docker compose pull` finds nothing. To try it
-> before then, [build the image from source](#building-from-source). The installer and the Docker Compose steps
+> **Status:** early development. No release or image has been published yet. Until the first release, the
+> installer one-liner fails at once: `releases/latest/download/install.sh` answers 404, so `curl` stops with an
+> error like `curl: (22) The requested URL returned error: 404` and nothing runs. `docker compose pull` finds no
+> image either. To try it before then, [build the image from source](#building-from-source). The installer and the Docker Compose steps
 > have been tested on a development machine, not yet end to end on a real VM. If something here doesn't match what
 > you see, please open an issue.
 
@@ -82,7 +83,8 @@ in the [installer reference](#installer-reference).
 
 About sslip.io: it's a free public DNS service that turns `203-0-113-5.sslip.io` into the address `203.0.113.5`. It
 only answers DNS lookups; your traffic goes straight to your VM. To find the VM's public IP, the installer asks
-`api.ipify.org` once. If you'd rather not rely on either, use your own domain.
+`api.ipify.org` once. If you'd rather not rely on either, use your own domain. These services, their terms and
+what they're sent are listed in [data-sources.md](data-sources.md).
 
 From now on, run the `docker compose` commands in this guide from the install folder:
 
@@ -192,7 +194,8 @@ trailcam/
 
 ### A folder on the machine, or a NAS share
 
-Set `PHOTO_DIR` in `.env` to the folder (for a NAS, mount the share on the host first), then restart:
+Set `PHOTO_DIR` in `.env` to the folder, as an absolute path such as `/srv/trailcam` or a path starting with `./`
+(relative to the install folder). For a NAS, mount the share on the host first. Then restart:
 
 ```sh
 docker compose up -d          # add --profile https with built-in HTTPS
@@ -235,7 +238,9 @@ for, although the server only reads; for a Dropbox app that sees just one folder
 ![The Backblaze B2 form: name on this server, account and key fields, and Connect and Cancel buttons](images/settings-cloud-b2.webp)
 
 Sign-in tokens and keys stay on your server, in the data volume (`/data/rclone/rclone.conf`, readable only by the
-server). They're never shown in the web app or sent anywhere else. More options (rclone in a terminal, other
+server). They're never shown in the web app or sent anywhere else. With a cloud source, leave `PHOTO_DIR` in `.env`
+empty: then no folder from the host is mounted (`/photos` is an empty placeholder volume). Each provider's API
+terms are linked in [data-sources.md](data-sources.md#cloud-storage-through-rclone). More options (rclone in a terminal, other
 providers, troubleshooting) are in **[docs/sources.md](sources.md)**.
 
 ## 3. Install the models
@@ -260,7 +265,13 @@ That writes `data/models/megadetector.onnx` and `data/models/embedder.onnx`. The
 (`classifier.json`) is trained from your own labeled photos; how is in
 [tools/export/README.md](../tools/export/README.md).
 
-Copy the files to the server's install folder (e.g. with `scp -r data/models you@server:/tmp/`), then on the server:
+Copy the `data/models` folder to the server, for example into `/tmp` (this makes `/tmp/models` there):
+
+```sh
+scp -r data/models you@server:/tmp/
+```
+
+Then, on the server, copy it into the data volume and restart:
 
 ```sh
 cd /opt/cheaphunter-forecast
@@ -415,11 +426,11 @@ To back up every night, add a line like this to the host's crontab (`crontab -e`
 ### Restore
 
 On the same machine or a new one (install as usual first, with your saved `.env`), from the install folder, with
-the backup file in it:
+the backup file in `./backups/` (where the copy above puts it; on a new machine, copy it there first):
 
 ```sh
 docker compose stop forecast
-docker compose run --rm --no-deps -v "$PWD/forecast-backup-YYYYMMDD-HHMMSS.tar.gz:/restore.tar.gz:ro" \
+docker compose run --rm --no-deps -v "$PWD/backups/forecast-backup-YYYYMMDD-HHMMSS.tar.gz:/restore.tar.gz:ro" \
   forecast chforecast restore /restore.tar.gz --force
 docker compose start forecast
 ```
@@ -495,7 +506,7 @@ containers) is listed and needs a yes first. It never opens firewall ports, chan
 | Variable | Meaning |
 |---|---|
 | `INSTALL_DIR` | Install folder (default `/opt/cheaphunter-forecast`). It may already hold a `docker-compose.override.yml`. |
-| `TZ`, `LAT`, `LON`, `PHOTO_SOURCE`, `PHOTO_DIR`, `PUBLIC_URL`, `HTTP_PORT`, `BIND_ADDR` | As in `.env` |
+| `TZ`, `LAT`, `LON`, `PHOTO_SOURCE`, `PHOTO_DIR`, `PUBLIC_URL`, `HTTP_PORT`, `BIND_ADDR` | As in `.env`. `PHOTO_DIR` (default `<install folder>/photos`, created if missing) is asked for and used only with a `local:` source; with `rclone:` no host folder is made or mounted |
 | `DOMAIN` | Your domain, `sslip` for `<ip>.sslip.io`, or `none` for no built-in HTTPS |
 | `CHF_REF` | Release tag whose files to install, e.g. `v0.2.0` (default: the installer's own release). Better: run that release's own installer, `.../releases/download/v0.2.0/install.sh` |
 | `CHF_NONINTERACTIVE=1` | Never prompt (also the case with no terminal) |
@@ -589,7 +600,9 @@ Look at the logs first: `docker compose logs -f forecast` (Ctrl+C to stop watchi
 
 | What you see | What to do |
 |---|---|
-| Installer: "couldn't find a published release" or "couldn't download the server image" | No release or image is published yet (or the network is down). The installer never builds locally; see [Building from source](#building-from-source). |
+| The one-liner fails with `curl: (22) The requested URL returned error: 404` | No release is published yet, so `releases/latest/download/install.sh` doesn't exist (or the URL has a typo). See [Building from source](#building-from-source). |
+| Installer: "couldn't download …/docker-compose.yml. Is vX.Y.Z a published release?" | That release tag (`CHF_REF`, or the installer's own) has no files attached, or the network is down. Nothing was changed. Use the newest release's installer. |
+| Installer: "couldn't download the server image" | The release's image isn't published (yet), or the network is down. The installer never builds locally; see [Building from source](#building-from-source). |
 | `docker compose` complains about `configs` or `content`, or the installer says Compose is too old | Docker Compose is older than 2.23.1. Update the compose plugin ([installer reference](#installer-reference)). |
 | Caddy keeps restarting, log says "set DOMAIN in .env" | Built-in HTTPS needs `DOMAIN` in `.env`. Set it, or start without `--profile https`. |
 | Banner "No detector model installed", photos waiting | Install the models ([step 3](#3-install-the-models)) and restart the container. |

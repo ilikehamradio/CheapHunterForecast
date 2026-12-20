@@ -39,6 +39,11 @@ the selection. Each animal's `windows` are the best five sits across **all** sel
 animals{g: {hours, windows}}}]`. Before the first build: `{"status": "building", "animals": {}, "hours": [],
 "properties": []}`.
 
+**Weather attribution.** The weather in forecast responses (temperature, wind, rain, pressure, clouds) is
+[Open-Meteo](https://open-meteo.com/) data under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). A
+client that shows it must credit it next to it, e.g. "Weather data by Open-Meteo.com" with a link. See
+[data-sources.md](data-sources.md#open-meteo-weather).
+
 The pairing QR code holds `{"v": 1, "kind": "cheaphunter-forecast", "url", "token", "role"}`, where `role` is
 `admin` or `share`. There's no QR code while `PUBLIC_URL` is unset: a share key made then comes back with `pairing` and `qr_svg` set
 to `null` and a `pairing_error` message. With a plain `http://` address the pairing is made, and the response's

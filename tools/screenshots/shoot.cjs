@@ -24,7 +24,10 @@ async function main() {
     const leak = await page.evaluate((w) => document.body.innerText.includes(w)
       || [...document.querySelectorAll("input")].some((i) => i.value.includes(w)), work);
     if (leak) throw new Error(`${name}: the page shows the work folder path`);
-    await (el || page).screenshot({ path: `${out}/${name}.png`, animations: "disabled" });
+    // An element taller than the viewport is captured while scrolled, and the sticky tab bar would be drawn
+    // across it: element shots get the tab bar back in the normal flow, just for the capture.
+    await (el || page).screenshot({ path: `${out}/${name}.png`, animations: "disabled",
+      style: el ? "nav.tabs{position:static !important}" : undefined });
   };
   const card = (title) => page.locator("#setgrid > .card").filter({ has: page.locator(`h3:text-is("${title}")`) });
   const settle = () => page.waitForLoadState("networkidle").then(() => page.waitForTimeout(400));

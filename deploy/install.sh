@@ -321,7 +321,7 @@ dl=$(mktemp -d)
 trap 'rm -rf "$dl"' EXIT
 src=$CHF_RAW_BASE/$CHF_REF
 curl -fsSL "$src/docker-compose.yml" -o "$dl/docker-compose.yml" \
-    || die "couldn't download $src/docker-compose.yml. Is $CHF_REF a published release?"
+    || die "couldn't download $src/docker-compose.yml. Is $CHF_REF a published release (https://github.com/$REPO/releases), and is the network up? Nothing was changed."
 # Release assets can't start with a dot, so the release attaches .env.example as env.example. A git tree (e.g.
 # CHF_RAW_BASE=https://raw.githubusercontent.com/<repo>) has .env.example.
 curl -fsSL "$src/env.example" -o "$dl/.env.example" 2>/dev/null \
@@ -356,6 +356,10 @@ else
     ask PHOTO_SOURCE "Photo source: local:/photos, or rclone:<remote>:<folder> (see docs/sources.md)" "local:/photos"
     if [[ $PHOTO_SOURCE == local:* ]]; then
         ask PHOTO_DIR "Folder on this machine that holds the photos (one subfolder per camera)" "$INSTALL_DIR/photos"
+        # absolute, so docker-compose.yml never reads a bare name as a volume name
+        if [[ -n $PHOTO_DIR ]]; then PHOTO_DIR=$(realpath -m "$PHOTO_DIR"); fi
+    else
+        PHOTO_DIR=""     # nothing mounted from the host (docker-compose.yml's empty placeholder volume)
     fi
     ask DOMAIN "HTTPS address: your domain, 'sslip' for a free <ip>.sslip.io name (asks api.ipify.org for this machine's IP), or 'none' (own proxy, Tailscale, home network)" "sslip" required
     HTTP_PORT=${HTTP_PORT:-8080}
@@ -437,14 +441,15 @@ if [[ $MODE == fresh ]]; then
     note "- create $INSTALL_DIR with docker-compose.yml and .env.example from release $CHF_REF" \
          "- write $INSTALL_DIR/.env: TZ=$TZ LAT=${LAT:-} LON=${LON:-} PHOTO_SOURCE=$PHOTO_SOURCE" \
          "  DOMAIN=${DOMAIN:-(none)} PUBLIC_URL=${PUBLIC_URL:-(not set)} HTTP_PORT=$HTTP_PORT ${BIND_ADDR:+BIND_ADDR=$BIND_ADDR}"
-    [[ $PHOTO_SOURCE == local:* && ! -d $PHOTO_DIR ]] && note "- create the photo folder $PHOTO_DIR"
+    [[ $PHOTO_SOURCE == local:* && -n $PHOTO_DIR && ! -d $PHOTO_DIR ]] && note "- create the photo folder $PHOTO_DIR"
     if [[ -n $DOMAIN ]]; then
         note "- pull the server image and caddy:2, and start both: Caddy on ports 80 and 443, which asks Let's" \
              "  Encrypt for a certificate for $DOMAIN"
     else
         note "- pull the server image and start it on ${BIND_ADDR:-0.0.0.0}:$HTTP_PORT (no built-in HTTPS)"
     fi
-    note "- create the Docker volume cheaphunter-forecast-data${DOMAIN:+ (and cheaphunter-caddy-data, cheaphunter-caddy-config)}, unless it's already there"
+    vols=cheaphunter-forecast-data; [[ -z $PHOTO_DIR ]] && vols+=", cheaphunter-no-photos (empty, mounted at /photos)"
+    note "- create the Docker volumes $vols${DOMAIN:+, cheaphunter-caddy-data and cheaphunter-caddy-config}, unless they're already there"
     confirm CHF_YES "Go ahead?" y || die "stopped; nothing was changed"
 fi
 
@@ -466,7 +471,7 @@ if [[ $MODE == fresh ]]; then
     fi
     set_env TZ "$TZ"; set_env LAT "$LAT"; set_env LON "$LON"
     set_env PHOTO_SOURCE "$PHOTO_SOURCE"
-    if [[ $PHOTO_SOURCE == local:* ]]; then
+    if [[ $PHOTO_SOURCE == local:* && -n $PHOTO_DIR ]]; then
         mkdir -p "$PHOTO_DIR"
         set_env PHOTO_DIR "$PHOTO_DIR"
     fi

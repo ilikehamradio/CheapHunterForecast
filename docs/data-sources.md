@@ -1,0 +1,199 @@
+# Outside services and data sources
+
+Every service outside your own machine that the server, the installer or the built-in HTTPS contacts: who runs it,
+its terms, the attribution it asks for, its limits, whether its data may be cached and passed on, and exactly what
+we send. Back to the [README](../README.md).
+
+Nothing in this list goes to the authors of this project. There is no analytics, no telemetry and no account with
+us. All the requests below come from **your** server (or, for sign-ins, your own browser), and each one happens only
+because a feature you use needs it.
+
+These notes were checked against the services' own pages in December 2026. Terms change. Where a page didn't say
+something, or couldn't be fetched, this page says so; it guesses nothing. This is a summary, not legal advice: the
+linked terms are what count.
+
+| Service | When | What we send |
+|---|---|---|
+| [Open-Meteo](#open-meteo-weather) | While the server runs, with weather on (`WEATHER_ENABLED=true`, the default) | Coordinates rounded to 0.1° (~10 km), a time zone name, a date range, the weather variables and units, and a User-Agent |
+| [Your cloud storage, through rclone](#cloud-storage-through-rclone) | While the server runs, only with an `rclone:` photo source | Your own sign-in token or key, and list/read requests for your photo folder |
+| [GitHub (github.com, its release download host)](#github-and-ghcrio) | Installing and updating | Plain anonymous downloads of `install.sh`, `docker-compose.yml`, `env.example` |
+| [ghcr.io](#github-and-ghcrio) | `docker compose pull` | Anonymous image pull |
+| [Docker Hub](#docker-hub-caddy-image) | `docker compose pull` with built-in HTTPS | Anonymous pull of `caddy:2` |
+| [get.docker.com](#getdockercom-installer-only) | Installer, only if Docker is missing and you say yes | Download of Docker's install script, which then uses Docker's package repository |
+| [api.ipify.org](#apiipifyorg-installer-only) | Installer, only with the `sslip` answer | One request, to learn this machine's public IPv4 address |
+| [sslip.io](#sslipio) | With an `<ip>.sslip.io` name | DNS lookups for that name (from anyone who connects, and from the certificate authority) |
+| [Let's Encrypt (or ZeroSSL), via Caddy](#lets-encrypt-via-caddy) | Built-in HTTPS only | The host name, to get and renew its certificate |
+
+The model export tool (run once, on your own computer, not on the server) has its own list: PyPI,
+download.pytorch.org, Zenodo and Hugging Face. See [tools/export/README.md](../tools/export/README.md).
+
+## Open-Meteo (weather)
+
+- **Who:** Open-Meteo, run by OpenMeteo GmbH (Switzerland). <https://open-meteo.com/>
+- **Endpoints:** `https://api.open-meteo.com/v1/forecast` (16-day forecast and the last few days) and
+  `https://archive-api.open-meteo.com/v1/archive` (older recorded weather). See `src/chforecast/weather.py`.
+- **Terms:** <https://open-meteo.com/en/terms>. The free API is for **non-commercial use**. The terms list
+  "private or non-profit websites or apps that do not have subscriptions or advertising" and personal home
+  automation as non-commercial; apps with subscriptions or ads, and commercial products, are commercial and need
+  a paid plan. Each install of this server fetches weather for its own owner, which is personal, non-commercial
+  use. **If you run this server as part of a business, or sell access to it, you need an
+  [Open-Meteo API subscription](https://open-meteo.com/en/pricing).**
+- **Data license:** API data is under **CC BY 4.0** (<https://creativecommons.org/licenses/by/4.0/>), which
+  allows copying, storing, adapting and passing on the data, also commercially, with attribution. (The
+  non-commercial limit is on using the free API service, not on the data license.)
+- **Attribution:** Open-Meteo asks for "an attribution link next to any location where Open-Meteo data is
+  displayed", e.g. *Weather data by [Open-Meteo.com](https://open-meteo.com/)*. Where we show it: the footer of
+  every page of the web app ("Weather data by Open-Meteo.com", linked, with a link to CC BY 4.0), the web app's
+  "How it works" section, the README's Credits, and this page. The API passes weather on to the CheapHunter app
+  and to share-key holders; [docs/api.md](api.md) notes that a client showing it must credit Open-Meteo too.
+- **Rate limits (free tier):** 600 calls a minute, 5,000 an hour, 10,000 a day, 300,000 a month, per IP address.
+  The server stays far below that: one forecast call per location point at most every 3 hours, and recorded
+  weather only for days it doesn't have yet (final archive days are never fetched again).
+- **Caching:** the server stores what it fetches in its SQLite database (`weather_hourly`, `weather_forecast`),
+  keyed by the rounded point, so properties close together share one fetch. CC BY 4.0 allows this; the terms page
+  says nothing more specific about caching.
+- **What we send:** latitude and longitude **rounded to 0.1°** (about 10 km; `places.Place.point`), the time zone
+  name from `TZ` (e.g. `America/Denver`), the start and end dates, the names of the weather variables, the units,
+  and the User-Agent `cheaphunter-forecast/<version> (self-hosted)`. Open-Meteo also sees your server's IP address,
+  like any web request. Nothing about photos, cameras, properties or you.
+- **Their logging:** Open-Meteo's terms say its web server logs (which can contain the coordinates asked for) are
+  deleted after 90 days and not shared with third parties.
+- **Turn it off:** `WEATHER_ENABLED=false` (or **Settings → Server settings**). The forecast then has no weather.
+
+## Cloud storage, through rclone
+
+Only when your photo source is `rclone:<remote>:<folder>`. With a local folder, none of this is contacted.
+
+- **rclone** (<https://rclone.org/>, MIT license) is a program inside the image that talks to the providers. It
+  sends no telemetry. The image's rclone is downloaded at build time from `downloads.rclone.org` (see
+  [Build and release](#build-and-release-ci-only)).
+- **Who you talk to:** your own provider: Dropbox, Google Drive, Microsoft OneDrive, any S3-compatible storage,
+  Backblaze B2, or anything else rclone supports. Their API terms:
+  - Dropbox: Developer Terms and Conditions, <https://www.dropbox.com/developers/terms>
+  - Google Drive: Google APIs Terms of Service, <https://developers.google.com/terms>, and the
+    [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy)
+  - OneDrive: Microsoft APIs Terms of Use, <https://learn.microsoft.com/en-us/legal/microsoft-apis/terms-of-use>
+  - Amazon S3: <https://aws.amazon.com/service-terms/>; Backblaze B2: <https://www.backblaze.com/company/policy/terms-of-service>;
+    other S3-compatible providers: their own terms.
+
+  These terms bind whoever registered the API app. Signing in through rclone's built-in apps uses the rclone
+  project's registration; using your own app (a Dropbox app with App folder access, your own Google client id)
+  makes you the developer under those terms, for your own account only. This project registers no app and receives
+  nothing.
+- **Sign-in:** the provider's official OAuth flow, run by rclone (`rclone config create ... config_is_local=true`,
+  see `src/chforecast/connect.py`). You open the provider's own sign-in page in your own browser, approve, and paste
+  the `http://localhost:53682/...` address back; the server never sees your password and never opens a browser.
+  S3 and B2 use an access key you create; make it read-only for one bucket ([sources.md](sources.md)).
+- **Tokens:** stored only on your server, in the data volume at `/data/rclone/rclone.conf` (mode 0600). They're
+  never returned by the API or shown in the web app, and they're left out of the logs. Backups include the file
+  (so a restore keeps you signed in), which is why backups are mode 0600 too.
+- **Rate limits:** set by each provider, and for rclone's built-in apps shared by every rclone user. rclone's
+  docs note that its shared Google Drive client id is rate-limited and **is being retired during 2026**; for
+  Google Drive, [make your own client id](https://rclone.org/drive/#making-your-own-client-id) (see
+  [sources.md](sources.md#google-drive)). The server lists the folder every `POLL_MINUTES` (default 5) and reads
+  each new photo once.
+- **Caching and redistribution:** the server reads your own files. It keeps small thumbnails of your photos
+  (`/data/thumbs`, a cache) and what it detected; it never writes, moves or deletes anything in your storage, and
+  photos are never served through the CheapHunter API or to share keys.
+- **What we send:** your token or key, and list and read requests for the folder you chose.
+
+## GitHub and ghcr.io
+
+- **Who:** GitHub, Inc. (a Microsoft subsidiary).
+- **Terms:** [GitHub Terms of Service](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service),
+  [GitHub Terms for Additional Products and Features](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features)
+  (Packages, which includes ghcr.io), [Acceptable Use Policies](https://docs.github.com/en/site-policy/acceptable-use-policies/github-acceptable-use-policies),
+  [Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+- **Used for:** the installer one-liner and `install.sh`, `docker-compose.yml` and `env.example` from a release
+  (github.com, which redirects to its release download host), and the server image
+  `ghcr.io/ilikehamradio/cheaphunter-forecast` (`docker compose pull`).
+- **Rate limits:** GitHub says abuse or excessive requests can be throttled; it publishes no fixed number for
+  anonymous release downloads or public ghcr.io pulls that we could find. An install or update is a handful of
+  requests.
+- **Redistribution:** the files and the image are this project's own (GPL-3.0-or-later). The image contains
+  third-party software under its own licenses (README, "Credits").
+- **What we send:** anonymous HTTPS requests (your IP address, and curl's or Docker's default User-Agent). No
+  account or token is used.
+
+## Docker Hub (Caddy image)
+
+- **Who:** Docker, Inc. Image: the official `caddy:2` (Apache-2.0), only with built-in HTTPS.
+- **Terms:** [Docker Terms of Service](https://www.docker.com/legal/docker-terms-service/).
+- **Rate limits:** anonymous pulls are limited to 100 per 6 hours per IPv4 address (or IPv6 /64)
+  ([Docker docs](https://docs.docker.com/docker-hub/usage/)). An install pulls one image.
+- **What we send:** an anonymous pull. The server image's own base, `python:3.12-slim-bookworm`, is pulled from
+  Docker Hub only when the image is built (CI or `compose.dev.yml`), not on your server.
+
+## get.docker.com (installer only)
+
+- **Who:** Docker, Inc. The script's source is <https://github.com/docker/docker-install> (Apache-2.0).
+- **When:** only if Docker isn't installed, on Debian, Ubuntu, Raspberry Pi OS, Fedora, CentOS or RHEL, and only
+  after you answer yes (`CHF_INSTALL_DOCKER`). The script adds Docker's package repository
+  (`download.docker.com`) and installs the `docker-ce` packages from it.
+- **Terms:** the Docker Engine packages are open source (Apache-2.0); [Docker Terms of
+  Service](https://www.docker.com/legal/docker-terms-service/) cover Docker's sites. Docker says the script is
+  meant for quick installs and recommends its [manual install steps](https://docs.docker.com/engine/install/)
+  for production systems; you can always install Docker yourself first.
+- **Rate limits:** none published that we found.
+- **What we send:** plain downloads (your IP address, curl's and apt's or dnf's User-Agents).
+
+The installer may instead offer the compose plugin from your system's own package repository (`apt-get` or `dnf`),
+again only after asking.
+
+## api.ipify.org (installer only)
+
+- **Who:** ipify (<https://www.ipify.org/>), an open-source service by Randall Degges
+  (<https://github.com/rdegges/ipify-api>, MIT/Unlicense).
+- **Where and why:** `deploy/install.sh`, only on a fresh install when you answer **`sslip`** at the HTTPS
+  question: one `curl -fsS4 https://api.ipify.org` to learn this machine's public IPv4 address, which becomes the
+  name `<ip-with-dashes>.sslip.io` (`DOMAIN` in `.env`). Answer with your own domain or `none` and it's never
+  contacted.
+- **Terms:** its site publishes no terms of use; it says it can be used "without limit" and that "no visitor
+  information is ever logged". We couldn't verify either claim, or who runs the service today.
+- **What we send:** one anonymous request (your IP address, which is the answer; curl's User-Agent).
+
+## sslip.io
+
+- **Who:** sslip.io, a free wildcard DNS service (<https://sslip.io/>); its server code is
+  <https://github.com/cunnie/sslip.io> (Apache-2.0). Its website didn't load when this was checked, so we couldn't
+  read any terms, rate limits or privacy statement for it.
+- **What it does:** answers DNS lookups: `203-0-113-5.sslip.io` resolves to `203.0.113.5`. It only answers DNS;
+  your traffic goes straight to your server.
+- **When:** only with an `<ip>.sslip.io` name (the installer's `sslip` answer). With your own domain, your own DNS
+  provider answers instead.
+- **What it sees:** the lookups for your name, from whoever looks it up (the app, browsers, Let's Encrypt), which
+  contain your server's IP address. Nothing else.
+
+## Let's Encrypt, via Caddy
+
+- **Who:** Let's Encrypt, run by the non-profit Internet Security Research Group (ISRG).
+- **When:** only with built-in HTTPS (`docker compose --profile https`). Caddy (Apache-2.0) gets and renews the
+  certificate for `DOMAIN` with the ACME protocol.
+- **Terms:** the [Let's Encrypt Subscriber Agreement](https://letsencrypt.org/repository/) (v1.8 at the time of
+  writing) and the [privacy policy](https://letsencrypt.org/privacy/). By starting the https profile, you (the
+  server's owner) are the subscriber and accept that agreement. Caddy is set up without an email address, so
+  none is sent.
+- **Fallback:** if Let's Encrypt fails, Caddy by default tries **ZeroSSL**, another free certificate authority
+  ([Caddy docs](https://caddyserver.com/docs/automatic-https)). ZeroSSL's terms page refused automated requests,
+  so we couldn't check it; see <https://zerossl.com/>.
+- **Rate limits:** Let's Encrypt allows 50 certificates per registered domain per 7 days, 5 duplicate
+  certificates per exact name per 7 days and 5 failed validations per name per hour
+  ([rate limits](https://letsencrypt.org/docs/rate-limits/)). One server needs one certificate, renewed about
+  every two months. Whether sslip.io is on the Public Suffix List (so that each `<ip>.sslip.io` name counts as its
+  own registered domain) we couldn't confirm; sslip.io says Let's Encrypt has raised its limits.
+- **Public record:** every certificate is published in public Certificate Transparency logs, so the host name
+  becomes public, and with an sslip.io name that includes your server's IP address. Use Tailscale or your own
+  proxy ([reverse-proxy.md](reverse-proxy.md)) if that matters to you.
+- **What we send:** the host name, the ACME account key Caddy makes, and the validation answers on ports 80/443.
+
+## Build and release (CI only)
+
+Not contacted by your server, listed for completeness. Building the image (`.github/workflows/image.yml`, or
+`compose.dev.yml` on your own machine) downloads the `python:3.12-slim-bookworm` base from Docker Hub, Debian
+packages (Tesseract OCR) from Debian's mirrors, rclone from `downloads.rclone.org`, and the Python packages from
+PyPI. The release workflow pushes the image to ghcr.io and the release files to GitHub.
+
+## Keeping this page current
+
+A change that adds an outside service, or changes what is sent to one, updates this page, the README's Privacy
+and Credits sections and, when the web app shows the data, its attribution (CLAUDE.md, rules 2, 3 and 6).

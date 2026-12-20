@@ -19,6 +19,13 @@ def test_page_and_static_files_serve_without_data(client):
     assert client.get("/static/nope.js").status_code == 404
 
 
+def test_every_page_credits_open_meteo_with_links(client):
+    # CC BY 4.0, and Open-Meteo asks for an attribution link wherever its data is shown (docs/data-sources.md)
+    js = client.get("/static/app.js").text
+    assert 'href=\\"https://open-meteo.com/\\"' in js and "Weather data by Open-Meteo.com" in js
+    assert 'href=\\"https://creativecommons.org/licenses/by/4.0/\\"' in js
+
+
 def test_cookie_login_unlocks_web_and_api_routes(client):
     assert client.get("/web/api/season").status_code == 401
     assert client.post("/web/api/login", json={"token": "nope"}).status_code == 401

@@ -19,14 +19,14 @@ code and an optional feeding schedule, and get a hunting forecast as a screen in
 
 | Issue | Plan |
 |---|---|
-| Your liability | MIT or Apache-2.0 license with the "as is, no warranty" clause. Run nothing hosted. |
-| Bundled licenses | Use the MIT/Apache MegaDetector variants, not Ultralytics (AGPL). Ship a NOTICES file. |
+| Your liability | GPL-3.0-or-later (the same as CheapHunter), with its "as is, no warranty" sections 15 and 16. Run nothing hosted. |
+| Bundled licenses | Use the Apache-2.0 MegaDetector v6 (RT-DETR) weights and code, not Ultralytics (AGPL). Credits are in the README ("Credits"); model licenses and attributions in tools/export/README.md; outside services in docs/data-sources.md. |
 | Weather (Open-Meteo) | Each install fetches weather for its owner, which counts as personal, non-commercial use. Credit Open-Meteo. |
 | Cloud access | Users sign in to their own cloud with rclone. You hold no Google sign-in scope, so no paid security audit. |
 | Server exposure | No open ports by default. Tailscale or Cloudflare Tunnel, plus an API token. |
 | Baiting and camera laws | State notice in the docs and the app. Present feeding as optional. |
 | Shared Dropbox/Google app registration | You become the registered developer: follow Dropbox's developer terms and Google's API user data policy, and publish a short privacy policy ("runs on your server; we receive nothing"). Tokens and data never reach you. |
-| Install script | It runs with root access: pin versions, sign releases, publish checksums. |
+| Install script | It runs with root access. Done: each release's installer pins that release's files and image version, and asks before every change. Future work, not done yet: signed releases and published checksums. |
 | Cellular camera ingest | Real-time camera laws apply. Forecast only, plus the state notice. |
 | Claude labeling | Off by default. Users bring their own API key. The local classifier is the default. |
 | People in photos | Processing happens on the user's server. Blur or skip "person" detections. No face recognition. |
@@ -88,7 +88,8 @@ The user rents a cheap Linux VM and runs one command from the GitHub repo (not c
    scans it in CheapHunter. The plain text is shown too, for entering by hand.
 5. Walks through connecting the photo source (next section).
 
-Publish a checksum and a "read the script first" option for people who won't pipe a script into bash.
+A "read the script first" option exists (download it, read it, then `sudo bash install.sh`). Publishing checksums
+and signing releases is future work, not done yet.
 
 **Speed on a cheap VM: slow is fine, because nobody waits on it.**
 - Hetzner CX22 (2 vCPU, 4 GB, ~$4–6/month) with MegaDetector on ONNX CPU: about 1–3 seconds per photo with v5,
@@ -282,7 +283,7 @@ services:
 - Measure how well the classifier works on other cameras.
 
 **Phase 2: public release**
-- Publish the repo with license and NOTICES, NAS templates and the VPS script, state regulation notices, and
+- Publish the repo with its license and credits, NAS templates and the VPS script, state regulation notices, and
   "not supported, as is" wording in the README.
 
 ## Open questions
@@ -296,4 +297,4 @@ services:
 - Regional baseline: where does the training data come from beyond this one property (state agency rut data,
   volunteered counts)?
 - Default remote access: Tailscale (easiest) or Cloudflare Tunnel (no app on the phone, but needs a domain)?
-- License: MIT/Apache (most permissive), or AGPL to stop others reselling it as a hosted service?
+- License: decided, GPL-3.0-or-later (the same as CheapHunter).

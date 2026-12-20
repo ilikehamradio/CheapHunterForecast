@@ -753,7 +753,8 @@ function renderReport() {
   $("subtitle").textContent = (shown.map(c => c.name).join(" + ") || "No cameras yet") + (S.first ? " · photos " + fmtDay(pt(S.first + "T00:00")) + " – " + fmtDay(pt(S.last + "T00:00")) + ", " + S.last.slice(0, 4) : "")
     + (F && F.built_at ? " · forecast built " + longTime(F.built_at) : "");
   renderSelPicker(); renderToday(); renderWeek(); renderLog(); renderPatterns(); renderGalleries(); renderCameras(); renderMethod(); renderBanners();
-  $("foot").innerHTML = "CheapHunter Forecast " + esc(S.version) + " · runs on your own server · weather data by Open-Meteo (CC BY 4.0)"
+  $("foot").innerHTML = "CheapHunter Forecast " + esc(S.version) + " · runs on your own server · <a href=\"https://open-meteo.com/\" rel=\"noopener\">Weather data by Open-Meteo.com</a>"
+    + " (<a href=\"https://creativecommons.org/licenses/by/4.0/\" rel=\"noopener\">CC BY 4.0</a>)"
     + " · provided as is, without warranty: follow your state’s hunting, trail-camera and privacy laws (README: “Your responsibility”)";
 }
 function prepForecast(f) { f._hours = {}; (f.hours || []).forEach(h => f._hours[h.ts.slice(0, 13)] = h); return f; }
