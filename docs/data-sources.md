@@ -84,13 +84,14 @@ Only when your photo source is `rclone:<remote>:<folder>`. With a local folder, 
   see `src/chforecast/connect.py`). You open the provider's own sign-in page in your own browser, approve, and paste
   the `http://localhost:53682/...` address back; the server never sees your password and never opens a browser.
   S3 and B2 use an access key you create; make it read-only for one bucket ([sources.md](sources.md)).
-- **Tokens:** stored only on your server, in the data volume at `/data/rclone/rclone.conf` (mode 0600). They're
-  never returned by the API or shown in the web app, and they're left out of the logs. Backups include the file
+- **Tokens and client secrets:** stored only on your server, in the data volume at `/data/rclone/rclone.conf`
+  (mode 0600), as rclone keeps them. They're never returned by the API or shown in the web app (an own OAuth
+  client's secret shows as `••••••••`), and they're left out of the logs and error messages. Backups include the file
   (so a restore keeps you signed in), which is why backups are mode 0600 too.
 - **Rate limits:** set by each provider, and for rclone's built-in apps shared by every rclone user. rclone's
   docs note that its shared Google Drive client id is rate-limited and **is being retired during 2026**; for
   Google Drive, [make your own client id](https://rclone.org/drive/#making-your-own-client-id) (see
-  [sources.md](sources.md#google-drive)). The server lists the folder every `POLL_MINUTES` (default 5) and reads
+  [sources.md](sources.md#your-own-google-oauth-client)) and paste it in the web app or in `rclone config`. The server lists the folder every `POLL_MINUTES` (default 5) and reads
   each new photo once.
 - **Caching and redistribution:** the server reads your own files. It keeps small thumbnails of your photos
   (`/data/thumbs`, a cache) and what it detected; it never writes, moves or deletes anything in your storage, and

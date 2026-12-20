@@ -48,7 +48,7 @@ class OAuthStart(BaseModel):
     provider: str
     name: str = Field(..., max_length=32)
     client_id: str = Field("", max_length=300)
-    client_secret: str = Field("", max_length=300)
+    client_secret: str = ""         # length checked in the route: a 422 would echo the value back
 
 
 class OAuthFinish(BaseModel):
@@ -128,6 +128,8 @@ def router(service, admin) -> APIRouter:
 
     @r.post("/sources/oauth/start")
     def oauth_start(body: OAuthStart):
+        if len(body.client_secret) > 300:
+            raise HTTPException(400, "the client secret is too long")
         try:
             return {"auth_url": rc.start_oauth(body.provider, body.name, body.client_id, body.client_secret)}
         except ConnectError as e:

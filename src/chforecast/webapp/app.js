@@ -657,7 +657,7 @@ async function loadSources() {
     + '<p class="note">The server only lists and reads photos: it never changes or deletes anything in your storage.</p>';
   if (SRC.error) h += '<p class="err">' + esc(SRC.error) + "</p>";
   const rem = SRC.remotes;
-  if (rem.length) h += "<h4>Connected storage</h4><table class=\"form\">" + rem.map(r => "<tr><td><b>" + esc(r.name) + "</b></td><td>" + esc(r.type) + (r.connected ? "" : ' <span class="err">sign-in not finished</span>') + '</td><td><button class="btn" type="button" data-pick="' + esc(r.name) + '">Choose folder</button> <button class="btn danger" type="button" data-delremote="' + esc(r.name) + '">Remove</button></td></tr>').join("") + "</table>";
+  if (rem.length) h += "<h4>Connected storage</h4><table class=\"form\">" + rem.map(r => "<tr><td><b>" + esc(r.name) + "</b></td><td>" + esc(r.type) + clientText(r) + (r.connected ? "" : ' <span class="err">sign-in not finished</span>') + '</td><td><button class="btn" type="button" data-pick="' + esc(r.name) + '">Choose folder</button> <button class="btn danger" type="button" data-delremote="' + esc(r.name) + '">Remove</button></td></tr>').join("") + "</table>";
   h += '<h4>Connect</h4><div class="row">' + (SRC.local_base ? '<button class="btn" type="button" data-pick="local">Folder on this server</button>' : "")
     + Object.entries(SRC.oauth).map(([k, l]) => '<button class="btn" type="button" data-oauth="' + k + '">' + esc(l) + "</button>").join("")
     + Object.entries(SRC.keyed).map(([k, x]) => '<button class="btn" type="button" data-keyed="' + k + '">' + esc(x.label) + "</button>").join("") + "</div>"
@@ -671,14 +671,26 @@ async function loadSources() {
   root.querySelectorAll("[data-keyed]").forEach(b => b.onclick = () => keyedWizard(b.dataset.keyed));
   if (SRC.pending) oauthWizard(SRC.pending.provider, true);
 }
+function ownClientHelp(provider) {
+  if (provider === "dropbox") return '<details><summary>Use your own Dropbox app (App folder: the server sees only Apps/&lt;app name&gt;)</summary><p class="note">Create it at dropbox.com/developers/apps with the permissions in docs/sources.md and redirect URI <code>http://localhost:53682/</code>. Without it, rclone’s own app is used and can see your whole Dropbox (the server still only reads).</p>';
+  if (provider === "drive") return '<details open><summary>Use your own Google OAuth client (recommended)</summary><p class="note">rclone’s shared Google client is being retired and stops working during 2026. In Google Cloud, enable the Google Drive API and create an OAuth client of type <b>Desktop app</b> (steps in docs/sources.md, or <a href="https://rclone.org/drive/#making-your-own-client-id" target="_blank" rel="noopener noreferrer">rclone’s guide</a>), then paste its client ID and secret here. Leave both empty to use rclone’s shared client while it still works.</p>';
+  return '<details><summary>Use your own client ID (optional)</summary>';
+}
+function clientText(r) {
+  if (!("client_id" in r)) return "";
+  if (!r.client_id) return ' <span class="note">· rclone’s shared app' + (r.type === "drive" ? ' (stops working during 2026: reconnect with your own client)' : "") + "</span>";
+  return ' <span class="note">· own client <code>' + esc(r.client_id.length > 24 ? r.client_id.slice(0, 16) + "…" : r.client_id) + "</code>"
+    + (r.client_secret_set ? ", secret ••••••••" : "") + "</span>";
+}
 const freeName = base => { let n = base, i = 2; while (SRC.remotes.some(r => r.name === n)) n = base + i++; return n; };
 function oauthWizard(provider, resume) {
   const w = $("srcwizard"), label = SRC.oauth[provider];
   w.innerHTML = '<div class="card"><h4>' + esc(label) + "</h4>"
     + (resume ? '<p class="note">A sign-in is waiting. Paste the address below, or cancel and start again.</p>' :
       '<form id="oastart"><div class="row"><label>Name on this server <input type="text" name="name" value="' + freeName(provider) + '" maxlength="32"></label></div>'
-      + (provider === "dropbox" ? '<details><summary>Use your own Dropbox app (App folder: the server sees only Apps/&lt;app name&gt;)</summary><p class="note">Create it at dropbox.com/developers/apps with the permissions in docs/sources.md and redirect URI <code>http://localhost:53682/</code>. Without it, rclone’s own app is used and can see your whole Dropbox (the server still only reads).</p>' : '<details><summary>Use your own client ID (optional)</summary>')
-      + '<div class="row"><input type="text" name="client_id" placeholder="client ID / app key"><input type="password" name="client_secret" placeholder="client secret / app secret"></div></details>'
+      + ownClientHelp(provider)
+      + '<div class="row"><label>' + (provider === "dropbox" ? "App key" : "Client ID") + ' <input type="text" name="client_id" autocomplete="off" spellcheck="false" ' + (provider === "drive" ? 'placeholder="….apps.googleusercontent.com" style="min-width:340px"' : 'placeholder="optional"') + '></label>'
+      + '<label>' + (provider === "dropbox" ? "App secret" : "Client secret") + ' <input type="password" name="client_secret" autocomplete="new-password" placeholder="' + (provider === "drive" ? "" : "optional") + '"></label></div></details>'
       + '<div class="row"><button class="btn primary" type="submit">Start sign-in</button></div></form>')
     + '<div id="oastep2"' + (resume ? "" : " hidden") + '><ol class="note"><li>Open the sign-in page, sign in and approve.</li><li>Your browser then goes to a <code>localhost:53682</code> address that won’t load. That’s expected.</li><li>Copy that whole address from the address bar and paste it here.</li></ol>'
     + '<p id="oalink"></p><form id="oafinish" class="row"><input type="text" name="url" placeholder="http://localhost:53682/?state=…&code=…" style="flex:1;min-width:280px" required><button class="btn primary" type="submit">Finish</button></form></div>'
@@ -687,7 +699,7 @@ function oauthWizard(provider, resume) {
   const st = $("oastart");
   if (st) st.onsubmit = async e => { e.preventDefault(); msg.className = "msg"; msg.textContent = "Starting…";
     try { const r = await api("web/api/admin/sources/oauth/start", {method: "POST", body: {provider, name: st.name.value.trim(), client_id: st.client_id.value, client_secret: st.client_secret.value}});
-      st.hidden = true; $("oastep2").hidden = false; msg.textContent = "";
+      st.client_secret.value = ""; st.hidden = true; $("oastep2").hidden = false; msg.textContent = "";
       $("oalink").innerHTML = '<a class="btn primary" href="' + esc(r.auth_url) + '" target="_blank" rel="noopener noreferrer">Open the ' + esc(label.replace(/ \(.*/, "")) + " sign-in page</a>"; }
     catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
   $("oafinish").onsubmit = async e => { e.preventDefault(); msg.className = "msg"; msg.textContent = "Finishing…";

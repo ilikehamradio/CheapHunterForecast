@@ -117,6 +117,9 @@ async function main() {
     document.getElementById("oalink").innerHTML = '<a class="btn primary" href="#" onclick="return false">Open the Dropbox sign-in page</a>';
   });
   await shot("settings-cloud-dropbox-finish", page.locator("#srcwizard .card"));
+  await page.click('[data-oauth="drive"]');
+  await page.locator("#oastart").waitFor();
+  await shot("settings-cloud-drive-start", page.locator("#srcwizard .card"));
   await page.click('[data-keyed="b2"]');
   await page.locator("#kform").waitFor();
   await shot("settings-cloud-b2", page.locator("#srcwizard .card"));

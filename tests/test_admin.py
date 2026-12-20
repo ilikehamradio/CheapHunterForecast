@@ -109,3 +109,148 @@ def test_oauth_start_gives_provider_url_and_cancel_cleans_up(client):
     client.post("/web/api/admin/sources/oauth/cancel", headers=A)
     out = client.get("/web/api/admin/sources", headers=A).json()
     assert out["pending"] is None and out["remotes"] == []
+
+
+# ---------------------------------------------------------------- own OAuth client (Google Drive and the others)
+# A fake rclone stands in for the real one: it records its command lines, keeps its "remotes" in a JSON file, and
+# prints a local sign-in link like rclone's. Nothing is signed in to and no provider is contacted.
+GCID = "123456789012-fakeclientid.apps.googleusercontent.com"
+GSECRET = "GOCSPX-fake-secret-never-shown"
+
+FAKE_RCLONE = r'''#!{python}
+import json, os, sys, time
+from pathlib import Path
+d = Path({d!r}); state = d / "remotes.json"; log = d / "calls.jsonl"
+args = sys.argv[1:]
+with log.open("a") as f:
+    f.write(json.dumps(args) + "\n")
+rem = json.loads(state.read_text()) if state.exists() else {{}}
+if args[:2] == ["config", "dump"]:
+    print(json.dumps(rem))
+elif args[:2] == ["config", "delete"]:
+    rem.pop(args[2], None); state.write_text(json.dumps(rem))
+elif args[:2] == ["config", "create"]:
+    name, typ, rest = args[2], args[3], args[4:]
+    opts = dict(zip(rest[::2], rest[1::2])); opts.pop("config_is_local", None); opts["type"] = typ
+    rem[name] = opts; state.write_text(json.dumps(rem))
+    Path(os.environ["RCLONE_CONFIG"]).touch()      # the real one writes the remote here before sign-in finishes
+    if (d / "fail").exists():
+        # what a failing rclone might print: the config it was given, secret and all
+        print("[" + name + "]"); print("client_secret = " + opts.get("client_secret", "")); print("Error: " + opts.get("client_secret", ""))
+        sys.exit(1)
+    print("Please go to the following link: http://127.0.0.1:53682/auth?state=fakestate", flush=True)
+    time.sleep(60)
+'''
+
+
+@pytest.fixture
+def fake_rclone(tmp_path, monkeypatch):
+    import sys
+    from chforecast import connect
+    d = tmp_path / "fake-rclone"
+    d.mkdir()
+    exe = d / "rclone"
+    exe.write_text(FAKE_RCLONE.format(python=sys.executable, d=str(d)))
+    exe.chmod(0o755)
+    real_which = shutil.which
+    monkeypatch.setattr(connect.shutil, "which", lambda n, *a, **k: str(exe) if n == "rclone" else real_which(n, *a, **k))
+    seen = []
+    monkeypatch.setattr(connect, "_follow_once", lambda link: seen.append(link) or
+                        "https://accounts.google.com/o/oauth2/auth?client_id=x&state=fakestate")
+
+    def calls():
+        import json
+        log = d / "calls.jsonl"
+        return [json.loads(x) for x in log.read_text().splitlines()] if log.exists() else []
+    return d, calls, seen
+
+
+def test_own_client_options():
+    from chforecast.connect import ConnectError, own_client
+    assert own_client("drive") == {} and own_client("drive", "  ", " ") == {}
+    assert own_client("drive", f" {GCID} ", f" {GSECRET}\n") == {"client_id": GCID, "client_secret": GSECRET}
+    assert own_client("onedrive", "abc-123", "s3cr3t") == {"client_id": "abc-123", "client_secret": "s3cr3t"}
+    for bad in [("drive", GCID, ""), ("drive", "", GSECRET), ("drive", "not-google", GSECRET),
+                ("drive", GCID, "two words")]:
+        with pytest.raises(ConnectError) as e:
+            own_client(*bad)
+        assert GSECRET not in str(e.value)
+
+
+def test_scrub_takes_secrets_out_of_rclone_output():
+    from chforecast.connect import scrub
+    out = scrub(f"[gd] client_secret = {GSECRET} Error: bad {GSECRET}", [GSECRET])
+    assert GSECRET not in out and "client_secret = ***" in out
+    assert "token = ***" in scrub('token = {"access_token":"ya29.x"}')
+    assert scrub("nothing secret here") == "nothing secret here"
+
+
+def test_drive_sign_in_with_own_client_passes_it_to_rclone(client, fake_rclone, caplog):
+    import logging
+    caplog.set_level(logging.DEBUG)
+    d, calls, seen = fake_rclone
+    r = client.post("/web/api/admin/sources/oauth/start", headers=A,
+                    json={"provider": "drive", "name": "gd", "client_id": f" {GCID} ", "client_secret": f"{GSECRET} "})
+    assert r.status_code == 200, r.text
+    assert GSECRET not in r.text
+    assert seen == ["http://127.0.0.1:53682/auth?state=fakestate"]       # only rclone's local link is followed
+    create = [c for c in calls() if c[:2] == ["config", "create"]]
+    assert create == [["config", "create", "gd", "drive", "scope", "drive.readonly", "client_id", GCID,
+                       "client_secret", GSECRET, "config_is_local", "true"]]
+    out = client.get("/web/api/admin/sources", headers=A)
+    assert GSECRET not in out.text
+    assert out.json()["remotes"] == [{"name": "gd", "type": "drive", "connected": False, "client_id": GCID,
+                                      "client_secret_set": True}]
+    client.post("/web/api/admin/sources/oauth/cancel", headers=A)
+    assert client.get("/web/api/admin/sources", headers=A).json()["remotes"] == []
+    assert not any(GSECRET in rec.getMessage() for rec in caplog.records)
+
+
+def test_drive_sign_in_without_own_client_uses_rclones_default(client, fake_rclone):
+    d, calls, _ = fake_rclone
+    assert client.post("/web/api/admin/sources/oauth/start", headers=A,
+                       json={"provider": "drive", "name": "gd", "client_id": "", "client_secret": ""}).status_code == 200
+    assert [c for c in calls() if c[:2] == ["config", "create"]] == [
+        ["config", "create", "gd", "drive", "scope", "drive.readonly", "config_is_local", "true"]]
+    rem = client.get("/web/api/admin/sources", headers=A).json()["remotes"]
+    assert rem[0]["client_id"] == "" and rem[0]["client_secret_set"] is False
+    client.post("/web/api/admin/sources/oauth/cancel", headers=A)
+
+
+def test_own_client_secret_stays_out_of_errors(client, fake_rclone, caplog):
+    import logging
+    caplog.set_level(logging.DEBUG)
+    d, calls, _ = fake_rclone
+    (d / "fail").touch()
+    r = client.post("/web/api/admin/sources/oauth/start", headers=A,
+                    json={"provider": "drive", "name": "gd", "client_id": GCID, "client_secret": GSECRET})
+    assert r.status_code == 400 and "didn't start its sign-in" in r.text and "***" in r.text
+    assert GSECRET not in r.text
+    assert client.get("/web/api/admin/sources", headers=A).json()["remotes"] == []    # the half-made remote is gone
+    # bad input is refused before rclone runs, and the reply doesn't echo the secret
+    n = len(calls())
+    for body in [{"client_id": GCID, "client_secret": ""}, {"client_id": "x", "client_secret": GSECRET},
+                 {"client_id": GCID, "client_secret": GSECRET + "x" * 300}]:
+        r = client.post("/web/api/admin/sources/oauth/start", headers=A, json={"provider": "drive", "name": "gd2", **body})
+        assert r.status_code == 400 and GSECRET not in r.text, r.text
+    assert len(calls()) == n
+    assert not any(GSECRET in rec.getMessage() for rec in caplog.records)
+
+
+@needs_rclone
+def test_own_client_goes_into_rclone_conf_only(client, service):
+    """The real rclone, with a made-up client: its local link is read, Google is never contacted."""
+    import configparser
+    r = client.post("/web/api/admin/sources/oauth/start", headers=A,
+                    json={"provider": "drive", "name": "gd", "client_id": GCID, "client_secret": GSECRET})
+    assert r.status_code == 200, r.text
+    url = r.json()["auth_url"]
+    assert url.startswith("https://accounts.google.com/") and "client_id=" + GCID in url and GSECRET not in url
+    conf = service.settings.data_dir / "rclone" / "rclone.conf"
+    cp = configparser.ConfigParser()
+    cp.read(conf)
+    assert dict(cp["gd"]) == {"type": "drive", "scope": "drive.readonly", "client_id": GCID, "client_secret": GSECRET}
+    assert oct(conf.stat().st_mode & 0o777) == "0o600"
+    assert GSECRET not in client.get("/web/api/admin/sources", headers=A).text
+    client.post("/web/api/admin/sources/oauth/cancel", headers=A)
+    assert client.get("/web/api/admin/sources", headers=A).json()["remotes"] == []

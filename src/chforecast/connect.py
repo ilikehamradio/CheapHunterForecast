@@ -5,8 +5,9 @@ listener on the server (127.0.0.1:53682) and waits. We follow its local link to 
 hand that to the user. After approving, their browser is sent to http://localhost:53682/?code=... , which fails to
 load on their own computer; they paste that address back, and we pass it on to the waiting rclone on the server.
 
-rclone never gets a chance to open a browser: it runs with a PATH holding only itself. Tokens stay in
-data/rclone/rclone.conf (mode 0600) and are never returned by the API.
+rclone never gets a chance to open a browser: it runs with a PATH holding only itself. Tokens, and an own OAuth
+client's secret, stay in data/rclone/rclone.conf (mode 0600), as rclone keeps them. They are never returned by the
+API, and rclone's output is scrubbed of them before it goes into an error message.
 """
 from __future__ import annotations
 
@@ -39,6 +40,8 @@ KEYED = {
     "b2": ("b2", {}, ["account", "key"], "Backblaze B2"),
 }
 SECRET_FIELDS = {"secret_access_key", "key", "client_secret", "token", "pass", "password"}
+GOOGLE_CLIENT_SUFFIX = ".apps.googleusercontent.com"
+_SECRET_LINE = re.compile(r"\b(%s)\b(\s*[=:]\s*).*" % "|".join(sorted(SECRET_FIELDS)), re.I)
 
 
 class ConnectError(Exception):
@@ -92,11 +95,12 @@ class Rclone:
         out = []
         for name, opts in sorted(dump.items()):
             typ = opts.get("type", "")
+            r = {"name": name, "type": typ, "connected": True}
             if typ in ("dropbox", "drive", "onedrive"):
-                connected = bool(opts.get("token"))
-            else:
-                connected = True
-            out.append({"name": name, "type": typ, "connected": connected})
+                # the client id is public (it's in every sign-in URL); the secret is only ever reported as set
+                r.update(connected=bool(opts.get("token")), client_id=opts.get("client_id", ""),
+                         client_secret_set=bool(opts.get("client_secret")))
+            out.append(r)
         return out
 
     def delete(self, name: str):
@@ -124,16 +128,15 @@ class Rclone:
         if provider not in OAUTH:
             raise ConnectError(f"unknown provider {provider!r}")
         check_name(name)
+        client = own_client(provider, client_id, client_secret)
         with self._lock:
             self._cancel_locked()
             if any(r["name"] == name for r in self.remotes()):
                 raise ConnectError(f"a remote called {name!r} already exists: delete it first or pick another name")
             typ, fixed, _ = OAUTH[provider]
             opts = dict(fixed)
-            if client_id:
-                opts["client_id"] = client_id.strip()
-            if client_secret:
-                opts["client_secret"] = client_secret.strip()
+            opts.update(client)
+            secrets = [v for k, v in opts.items() if k in SECRET_FIELDS]
             args = ["rclone", "config", "create", name, typ]
             for k, v in opts.items():
                 args += [k, v]
@@ -154,11 +157,12 @@ class Rclone:
             if link is None:
                 proc.kill()
                 self._drop_unfinished(name)
-                raise ConnectError("rclone didn't start its sign-in: " + (" ".join(lines[-3:])[:300] or "no output"))
+                raise ConnectError("rclone didn't start its sign-in: "
+                                   + (scrub(" ".join(lines[-3:]), secrets)[:300] or "no output"))
             provider_url = _follow_once(link)
             state = urllib.parse.parse_qs(urllib.parse.urlparse(provider_url).query).get("state", [""])[0]
             self._flow = {"proc": proc, "lines": lines, "name": name, "provider": provider, "state": state,
-                          "started": time.monotonic()}
+                          "secrets": secrets, "started": time.monotonic()}
             return provider_url
 
     def finish_oauth(self, pasted: str) -> dict:
@@ -191,7 +195,7 @@ class Rclone:
             self.secure()
             if f["proc"].returncode != 0 or not any(r["name"] == f["name"] and r["connected"] for r in self.remotes()):
                 self._drop_unfinished(f["name"])
-                raise ConnectError("sign-in failed: " + " ".join(f["lines"][-3:])[:300])
+                raise ConnectError("sign-in failed: " + scrub(" ".join(f["lines"][-3:]), f["secrets"])[:300])
             return {"name": f["name"], "provider": f["provider"]}
 
     def cancel(self):
@@ -247,6 +251,28 @@ def browse_local(base: Path, path: str = "") -> dict:
         elif e.suffix.lower() in (".jpg", ".jpeg"):
             jpgs += 1
     return {"path": str(target.relative_to(root)) if target != root else "", "dirs": dirs, "jpgs": jpgs}
+
+
+def own_client(provider: str, client_id: str = "", client_secret: str = "") -> dict:
+    """The rclone options for a user's own OAuth client, or {} for rclone's built-in one."""
+    cid, secret = (client_id or "").strip(), (client_secret or "").strip()
+    if not cid and not secret:
+        return {}
+    if not cid or not secret:
+        raise ConnectError("give both the client ID and the client secret, or leave both empty")
+    if any(c.isspace() for c in cid + secret):
+        raise ConnectError("the client ID and secret have no spaces in them")
+    if provider == "drive" and not cid.endswith(GOOGLE_CLIENT_SUFFIX):
+        raise ConnectError(f"a Google client ID ends in {GOOGLE_CLIENT_SUFFIX}")
+    return {"client_id": cid, "client_secret": secret}
+
+
+def scrub(text: str, secrets=()) -> str:
+    """rclone output with secrets taken out, before it goes into an error message."""
+    for v in secrets:
+        if v:
+            text = text.replace(v, "***")
+    return _SECRET_LINE.sub(r"\1\2***", text)
 
 
 def check_name(name: str):

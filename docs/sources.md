@@ -45,6 +45,9 @@ Open the web app → **Settings → Photo source** and pick Dropbox, Google Driv
 Google Drive and OneDrive are connected read-only. Dropbox needs the write permissions rclone asks for (see below),
 but the server itself only ever lists and reads.
 
+For Google Drive, use your own Google OAuth client: rclone's shared one stops working during 2026. See
+[Your own Google OAuth client](#your-own-google-oauth-client).
+
 With a cloud source, `PHOTO_DIR` in `.env` can stay empty: nothing from the host is mounted then. Each provider's
 API terms, and what the server sends, are in [data-sources.md](data-sources.md#cloud-storage-through-rclone).
 
@@ -104,9 +107,37 @@ In `rclone config` choose type `drive`, and at **scope** choose **`drive.readonl
 that folder. Then `PHOTO_SOURCE=rclone:gdrive:`.
 
 rclone's built-in Google client is shared by every rclone user and gets slowed down at busy times, and rclone's
-docs say it is being retired during 2026. [Make your own client id](https://rclone.org/drive/#making-your-own-client-id)
-and paste it when asked. (The web app's Google Drive button uses rclone's built-in client; if it stops working,
-set up the remote in a terminal as here, with your own client id.)
+docs say it [is being retired and stops working during 2026](https://rclone.org/drive/#making-your-own-client-id).
+Make your own client (below) and paste its client ID and secret: in the web app under **Use your own Google OAuth
+client**, or at rclone's `client_id` and `client_secret` prompts. Left empty, rclone's shared client is used for as
+long as it works.
+
+#### Your own Google OAuth client
+
+It's free, takes about ten minutes, and is used only by you. Follow
+[rclone's guide](https://rclone.org/drive/#making-your-own-client-id) for the details; in short, in the
+[Google Cloud console](https://console.cloud.google.com/), signed in with your own Google account:
+
+1. Create a project (or pick one), and [enable](https://support.google.com/googleapi/answer/6158841) the
+   **Google Drive API** for it (**APIs & Services → Library**).
+2. **Google Auth platform → Branding / Audience:** set up the consent screen
+   ([Google's guide](https://developers.google.com/workspace/guides/configure-oauth-consent)). Choose **External**,
+   give it any name, and add your own address under **Test users**. Under **Data Access**, add the scope
+   `https://www.googleapis.com/auth/drive.readonly` (read-only; it's the scope the server asks for).
+3. **Google Auth platform → Clients → Create client**, application type **Desktop app**
+   ([Google's guide](https://developers.google.com/workspace/guides/create-credentials#desktop-app)). Copy the
+   **Client ID** (it ends in `.apps.googleusercontent.com`) and the **Client secret**. A Desktop app client needs no
+   redirect URI: rclone's `http://localhost:53682/` works as is.
+4. **Audience → Publish app.** While the app is left "In testing", Google makes the sign-in expire after a week.
+   Published but unverified is fine for your own use: Google shows a "Google hasn't verified this app" warning on
+   the sign-in page, which you can pass (**Advanced → Go to ...**), as it's your own app.
+5. In the web app, pick **Google Drive**, paste the client ID and secret under **Use your own Google OAuth
+   client**, and **Start sign-in**. The sign-in is still Google's own page in your own browser.
+
+The secret is stored only in `data/rclone/rclone.conf` (mode 0600), as rclone keeps it. The web app shows only
+the start of the client ID and `••••••••` for the secret, and the API never returns it. To move a Drive connection
+made with rclone's shared client to your own: connect again under a new name with your client, pick the same
+folder and **Use as photo source**, then remove the old one.
 
 ### OneDrive
 

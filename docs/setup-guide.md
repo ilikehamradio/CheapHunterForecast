@@ -214,7 +214,12 @@ Open the web app ([step 4](#4-sign-in-to-the-web-app)) → **Settings → Photo 
 
 **Dropbox, Google Drive or OneDrive:**
 
-1. Click the provider, keep the suggested name, and click **Start sign-in**.
+1. Click the provider, keep the suggested name, and click **Start sign-in**. For **Google Drive**, first paste
+   your own Google OAuth client's ID and secret under **Use your own Google OAuth client**: rclone's shared client
+   stops working during 2026. Making one is free; see
+   [docs/sources.md](sources.md#your-own-google-oauth-client).
+
+   ![The Google Drive form: a name for the connection, the open "Use your own Google OAuth client" section with Client ID and Client secret fields, and a Start sign-in button](images/settings-cloud-drive-start.webp)
 
    ![The Dropbox form: a name for the connection on this server, an optional own Dropbox app, and a Start sign-in button](images/settings-cloud-dropbox-start.webp)
 
