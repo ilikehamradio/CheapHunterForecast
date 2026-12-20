@@ -62,3 +62,16 @@ def test_refills_feeder_and_camera_patch(client, service, source):
     assert service.reader().execute("SELECT status FROM photos").fetchone()[0] == "queued"
     assert client.patch("/api/v1/cameras/nope", headers=H, json={"name": "x"}).status_code == 404
     assert client.patch("/api/v1/cameras/feeder", headers=H, json={"clock": "bogus"}).status_code == 422
+
+
+def test_camera_patch_with_unchanged_clock_keeps_photos(client, service, source):
+    # regression: the web form always sends clock and offset, and any such PATCH reprocessed every photo
+    source.add("feeder/a.jpg", datetime(2026, 1, 10, 7))
+    service.poll_once()
+    service.work_once()
+    r = client.patch("/api/v1/cameras/feeder", headers=H,
+                     json={"name": "Corn feeder", "note": "", "clock": "local", "offset_hours": 0})
+    assert r.json()["name"] == "Corn feeder"
+    assert service.reader().execute("SELECT status FROM photos").fetchone()[0] == "done"
+    client.patch("/api/v1/cameras/feeder", headers=H, json={"offset_hours": 1})
+    assert service.reader().execute("SELECT status FROM photos").fetchone()[0] == "queued"

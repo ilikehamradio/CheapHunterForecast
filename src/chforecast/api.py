@@ -344,8 +344,11 @@ def create_app(service) -> FastAPI:
         changes = body.model_dump(exclude_none=True, exclude={"property_id", "lat", "lon"})
         got = body.model_fields_set
         with service.writer() as c:
-            if not c.execute("SELECT 1 FROM cameras WHERE camera = ?", (camera,)).fetchone():
+            cur = c.execute("SELECT clock, offset_hours FROM cameras WHERE camera = ?", (camera,)).fetchone()
+            if cur is None:
                 raise HTTPException(404, "no such camera")
+            # the web form always sends the clock and offset: only a real change reprocesses the photos
+            changes = {k: v for k, v in changes.items() if k not in cur.keys() or v != cur[k]}
             for k, v in changes.items():
                 c.execute(f"UPDATE cameras SET {k} = ? WHERE camera = ?", (v, camera))
             if {"lat", "lon"} & got:
