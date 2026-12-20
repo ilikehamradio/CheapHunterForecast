@@ -1,0 +1,171 @@
+"""Detection and species classification, on ONNX Runtime (CPU).
+
+Model files live in MODELS_DIR (default /data/models) and are produced by tools/export_models.py:
+  megadetector.onnx      MegaDetector exported to ONNX (YOLO output layout, 3 classes: animal, person, vehicle)
+  embedder.onnx          BioCLIP image encoder (224x224 input, 512-d output)
+  classifier.json        linear probe on the embeddings: {"classes": [...], "coef": [[...]], "intercept": [...]}
+
+Without megadetector.onnx the worker doesn't process photos (they wait in the queue). Without the embedder or
+classifier, animal boxes are labeled "animal" (unclassified): the forecast then covers "any animal" only.
+"""
+from __future__ import annotations
+
+import json
+import logging
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+log = logging.getLogger(__name__)
+CATS = {0: "animal", 1: "person", 2: "vehicle"}
+MD_SIZE = 640
+MD_KEEP = 0.10
+
+
+@dataclass
+class Det:
+    cat: str
+    conf: float
+    bbox: tuple[float, float, float, float]   # normalized x, y, w, h (top-left origin)
+
+
+def square_crop(im: Image.Image, bbox, pad=0.08) -> Image.Image:
+    x, y, w, h = bbox
+    W, H = im.size
+    cx, cy = (x + w / 2) * W, (y + h / 2) * H
+    half = max(w * W, h * H) * (1 + 2 * pad) / 2
+    return im.crop((int(cx - half), int(cy - half), int(cx + half), int(cy + half)))
+
+
+def _session(path: Path):
+    import onnxruntime as ort
+    opts = ort.SessionOptions()
+    opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+    return ort.InferenceSession(str(path), opts, providers=["CPUExecutionProvider"])
+
+
+def _nms(boxes, scores, iou=0.45):
+    order = scores.argsort()[::-1]
+    keep = []
+    while order.size:
+        i = order[0]
+        keep.append(i)
+        xx1 = np.maximum(boxes[i, 0], boxes[order[1:], 0])
+        yy1 = np.maximum(boxes[i, 1], boxes[order[1:], 1])
+        xx2 = np.minimum(boxes[i, 2], boxes[order[1:], 2])
+        yy2 = np.minimum(boxes[i, 3], boxes[order[1:], 3])
+        inter = np.clip(xx2 - xx1, 0, None) * np.clip(yy2 - yy1, 0, None)
+        area = lambda b: (b[..., 2] - b[..., 0]) * (b[..., 3] - b[..., 1])
+        ov = inter / (area(boxes[i]) + area(boxes[order[1:]]) - inter + 1e-9)
+        order = order[1:][ov < iou]
+    return keep
+
+
+class Detector:
+    """MegaDetector on ONNX Runtime. Accepts YOLOv5-style output [1, N, 5+nc] (with objectness) and
+    YOLOv8/v9-style output [1, 4+nc, N] (no objectness)."""
+
+    def __init__(self, path: Path, size: int = MD_SIZE):
+        self.sess = _session(path)
+        self.input = self.sess.get_inputs()[0].name
+        self.size = size
+
+    def detect(self, im: Image.Image, threshold: float = MD_KEEP) -> list[Det]:
+        W, H = im.size
+        s = self.size / max(W, H)
+        nw, nh = int(round(W * s)), int(round(H * s))
+        canvas = Image.new("RGB", (self.size, self.size), (114, 114, 114))
+        px, py = (self.size - nw) // 2, (self.size - nh) // 2
+        canvas.paste(im.resize((nw, nh), Image.BILINEAR), (px, py))
+        x = np.asarray(canvas, dtype=np.float32).transpose(2, 0, 1)[None] / 255.0
+        out = self.sess.run(None, {self.input: x})[0][0]
+        if out.shape[0] < out.shape[1] and out.shape[0] <= 8:   # [4+nc, N] -> [N, 4+nc]
+            out = out.T
+            xywh, cls = out[:, :4], out[:, 4:]
+        else:                                                    # [N, 5+nc]
+            xywh, cls = out[:, :4], out[:, 5:] * out[:, 4:5]
+        cid = cls.argmax(1)
+        conf = cls[np.arange(len(cls)), cid]
+        m = conf >= threshold
+        if not m.any():
+            return []
+        xywh, conf, cid = xywh[m], conf[m], cid[m]
+        boxes = np.stack([xywh[:, 0] - xywh[:, 2] / 2, xywh[:, 1] - xywh[:, 3] / 2,
+                          xywh[:, 0] + xywh[:, 2] / 2, xywh[:, 1] + xywh[:, 3] / 2], 1)
+        dets = []
+        for c in np.unique(cid):
+            idx = np.where(cid == c)[0]
+            for k in _nms(boxes[idx], conf[idx]):
+                b = boxes[idx[k]]
+                x0, y0 = (b[0] - px) / s / W, (b[1] - py) / s / H
+                x1, y1 = (b[2] - px) / s / W, (b[3] - py) / s / H
+                x0, y0, x1, y1 = (float(np.clip(v, 0, 1)) for v in (x0, y0, x1, y1))
+                if x1 > x0 and y1 > y0:
+                    dets.append(Det(CATS.get(int(c), "animal"), round(float(conf[idx[k]]), 3),
+                                    (round(x0, 4), round(y0, 4), round(x1 - x0, 4), round(y1 - y0, 4))))
+        return dets
+
+
+class Classifier:
+    """BioCLIP embedding + linear probe. Labels: buck, doe, fawn, deer, turkey, ... (see LABELS)."""
+    MEAN = np.array([0.48145466, 0.4578275, 0.40821073], np.float32)
+    STD = np.array([0.26862954, 0.26130258, 0.27577711], np.float32)
+
+    def __init__(self, embedder: Path, probe: Path):
+        self.sess = _session(embedder)
+        self.input = self.sess.get_inputs()[0].name
+        p = json.loads(probe.read_text())
+        self.classes = p["classes"]
+        self.W = np.asarray(p["coef"], np.float32)
+        self.b = np.asarray(p["intercept"], np.float32)
+
+    def embed(self, crop: Image.Image) -> np.ndarray:
+        w, h = crop.size
+        s = 224 / min(w, h)
+        crop = crop.resize((max(224, round(w * s)), max(224, round(h * s))), Image.BICUBIC)
+        l, t = (crop.width - 224) // 2, (crop.height - 224) // 2
+        a = (np.asarray(crop.crop((l, t, l + 224, t + 224)), np.float32) / 255 - self.MEAN) / self.STD
+        v = self.sess.run(None, {self.input: a.transpose(2, 0, 1)[None]})[0][0]
+        return v / (np.linalg.norm(v) + 1e-9)
+
+    def classify(self, crop: Image.Image) -> tuple[str, float, str]:
+        z = self.W @ self.embed(crop) + self.b
+        p = np.exp(z - z.max())
+        p /= p.sum()
+        j = int(p.argmax())
+        return self.classes[j], float(p[j]), "model"
+
+
+class Unclassified:
+    def classify(self, crop) -> tuple[str, float, str]:
+        return "animal", 1.0, "unclassified"
+
+
+LABELS = {
+    "buck": "Buck", "doe": "Doe", "fawn": "Fawn (spotted)", "deer": "Deer (sex unknown)",
+    "turkey": "Turkey", "bear": "Black bear", "coyote": "Coyote", "raccoon": "Raccoon",
+    "rabbit": "Rabbit", "bird": "Bird (other)", "squirrel": "Squirrel", "opossum": "Opossum",
+    "fox": "Fox", "bobcat": "Bobcat", "hog": "Feral hog", "skunk": "Skunk", "armadillo": "Armadillo",
+    "dog": "Dog", "cat": "Cat", "other": "Other animal", "animal": "Animal (unclassified)",
+    "none": "Not an animal (false trigger)",
+}
+DEER = ("buck", "doe", "fawn", "deer")
+
+
+def load(models_dir: Path):
+    """Returns (detector or None, classifier)."""
+    det = None
+    md = models_dir / "megadetector.onnx"
+    if md.exists():
+        det = Detector(md)
+    else:
+        log.warning("no %s: photos will wait in the queue until a detector model is installed", md)
+    emb, probe = models_dir / "embedder.onnx", models_dir / "classifier.json"
+    if emb.exists() and probe.exists():
+        cls = Classifier(emb, probe)
+    else:
+        log.warning("no species classifier in %s: animals are labeled 'animal' (unclassified)", models_dir)
+        cls = Unclassified()
+    return det, cls

@@ -1,0 +1,69 @@
+from datetime import datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+
+from chforecast.api import create_app
+
+H = {"Authorization": "Bearer test-token"}
+
+
+@pytest.fixture
+def client(service):
+    return TestClient(create_app(service))
+
+
+def test_health_is_open_everything_else_needs_token(client):
+    assert client.get("/api/v1/health").json()["ok"]
+    assert client.get("/api/v1/status").status_code == 401
+    assert client.get("/api/v1/status", headers={"Authorization": "Bearer nope"}).status_code == 401
+    assert client.get("/api/v1/status", headers=H).status_code == 200
+    # alternate header, for proxies that use HTTP Basic auth in front of the API
+    both = {"Authorization": "Basic dXNlcjpwYXNz", "X-API-Token": "test-token"}
+    assert client.get("/api/v1/status", headers=both).status_code == 200
+
+
+def test_status_visits_and_forecast(client, service, source):
+    start = datetime(2026, 11, 1)
+    for d in range(20):                       # a dawn visit every day for 20 days
+        source.add(f"feeder/{d:02d}.jpg", start + timedelta(days=d, hours=6))
+        source.add(f"feeder/{d:02d}b.jpg", start + timedelta(days=d, hours=14))
+    service.poll_once()
+    service.work_once()
+    st = client.get("/api/v1/status", headers=H).json()
+    assert st["queue"]["done"] == 40 and st["queue"]["pending"] == 0
+    assert st["cameras"][0]["camera"] == "feeder"
+    v = client.get("/api/v1/visits", headers=H, params={"from": "2026-11-05", "to": "2026-11-06"}).json()
+    assert len(v) == 2 and v[0]["animals_max"] == {"doe": 1}
+    s = client.get("/api/v1/sightings", headers=H, params={"label": "doe", "limit": 5}).json()
+    assert len(s) == 5
+    fc = client.get("/api/v1/forecast", headers=H).json()
+    assert "doe" in fc["animals"] and fc["animals"]["doe"]["n_visits"] == 40
+    assert client.get("/api/v1/forecast", headers=H, params={"animal": "bear"}).status_code == 404
+
+
+def test_refills_feeder_and_camera_patch(client, service, source):
+    r = client.post("/api/v1/refills", headers=H, json={"ts": "2026-11-02T08:00", "note": "50 lb"})
+    assert r.status_code == 201
+    rid = r.json()["refill_id"]
+    assert client.get("/api/v1/refills", headers=H).json()[0]["note"] == "50 lb"
+    assert client.delete(f"/api/v1/refills/{rid}", headers=H).status_code == 204
+    assert client.post("/api/v1/refills", headers=H, json={"ts": "yesterday"}).status_code == 422
+
+    body = {"enabled": True, "since": "2026-10-01", "times": ["06:30", "17:00"], "seconds": 6}
+    assert client.put("/api/v1/feeder", headers=H, json=body).status_code == 200
+    assert client.get("/api/v1/feeder", headers=H).json()["times"] == ["06:30", "17:00"]
+
+    source.add("feeder/a.jpg", datetime(2026, 1, 10, 7))
+    service.poll_once()
+    service.work_once()
+    r = client.patch("/api/v1/cameras/feeder", headers=H, json={"name": "Corn feeder", "clock": "always_dst"})
+    assert r.json()["name"] == "Corn feeder"
+    assert service.reader().execute("SELECT status FROM photos").fetchone()[0] == "queued"
+    assert client.patch("/api/v1/cameras/nope", headers=H, json={"name": "x"}).status_code == 404
+    assert client.patch("/api/v1/cameras/feeder", headers=H, json={"clock": "bogus"}).status_code == 422
+
+
+def test_dashboard_serves_without_data(client):
+    r = client.get("/")
+    assert r.status_code == 200 and "CheapHunter Forecast" in r.text

@@ -1,0 +1,79 @@
+"""Settings, read from environment variables (see .env.example)."""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+
+def _f(name, default=None):
+    v = os.environ.get(name)
+    return float(v) if v not in (None, "") else default
+
+
+def _i(name, default):
+    v = os.environ.get(name)
+    return int(v) if v not in (None, "") else default
+
+
+def _b(name, default):
+    v = os.environ.get(name)
+    return default if v in (None, "") else v.strip().lower() in ("1", "true", "yes", "on")
+
+
+@dataclass
+class Settings:
+    data_dir: Path = Path("/data")
+    # photo source: "local:/photos" (a mounted folder) or "rclone:remote:path" (any rclone remote)
+    source: str = "local:/photos"
+    lat: float | None = None
+    lon: float | None = None
+    tz: str = "America/Denver"
+    poll_minutes: int = 5
+    visit_gap_minutes: int = 10
+    min_animal_conf: float = 0.4
+    camera_clock: str = "local"           # default for new cameras: local | always_dst | always_std
+    weather_enabled: bool = True
+    public_url: str = ""
+    trusted_proxies: str = "127.0.0.1"
+    api_token: str = ""                    # empty: generated on first start and kept in data_dir
+    cert_fingerprint: str = ""             # optional sha256 of a self-signed cert, put in the pairing QR code
+    models_dir: Path = field(default=None)  # type: ignore[assignment]
+
+    def __post_init__(self):
+        if self.models_dir is None:
+            self.models_dir = self.data_dir / "models"
+
+    @property
+    def zone(self) -> ZoneInfo:
+        return ZoneInfo(self.tz)
+
+    @property
+    def db_path(self) -> Path:
+        return self.data_dir / "forecast.db"
+
+    @property
+    def has_location(self) -> bool:
+        return self.lat is not None and self.lon is not None
+
+    @classmethod
+    def from_env(cls) -> "Settings":
+        data = Path(os.environ.get("DATA_DIR", "/data"))
+        models = os.environ.get("MODELS_DIR")
+        return cls(
+            data_dir=data,
+            source=os.environ.get("PHOTO_SOURCE", "local:/photos"),
+            lat=_f("LAT"), lon=_f("LON"),
+            tz=os.environ.get("TZ") or "America/Denver",
+            poll_minutes=_i("POLL_MINUTES", 5),
+            visit_gap_minutes=_i("VISIT_GAP_MINUTES", 10),
+            min_animal_conf=_f("MIN_ANIMAL_CONF", 0.4),
+            camera_clock=os.environ.get("CAMERA_CLOCK", "local"),
+            weather_enabled=_b("WEATHER_ENABLED", True),
+            public_url=os.environ.get("PUBLIC_URL", "").rstrip("/"),
+            trusted_proxies=os.environ.get("TRUSTED_PROXIES", "127.0.0.1"),
+            api_token=os.environ.get("API_TOKEN", ""),
+            cert_fingerprint=os.environ.get("CERT_FINGERPRINT", ""),
+            models_dir=Path(models) if models else data / "models",
+        )

@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CheapHunter Forecast</title>
+<style>
+  :root { --bg:#f6f5f1; --fg:#1d1d1b; --mute:#6b6b66; --card:#fff; --line:#e2e0d9;
+          --cold:#5b8fd1; --usual:#b9b7b0; --warm:#f0a04b; --hot:#d9482b; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161614; --fg:#ecebe6; --mute:#9a9992; --card:#21211e; --line:#34332f; --usual:#5a5954; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui, sans-serif; background:var(--bg); color:var(--fg); }
+  main { max-width: 860px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 28px 0 8px; }
+  .mute { color: var(--mute); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin: 10px 0; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .kpi b { display:block; font-size: 22px; font-variant-numeric: tabular-nums; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  th { font-weight: 600; color: var(--mute); font-size: 13px; }
+  .strip { display: flex; gap: 1px; height: 18px; margin: 6px 0 2px; }
+  .strip i { flex: 1; border-radius: 2px; }
+  .cold { background: var(--cold); } .usual { background: var(--usual); }
+  .warm { background: var(--warm); } .hot { background: var(--hot); }
+  input, button { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line);
+                  background: var(--card); color: var(--fg); }
+  button { cursor: pointer; }
+  .err { color: var(--hot); }
+  .legend span { display:inline-flex; align-items:center; gap:4px; margin-right: 12px; font-size: 13px; }
+  .legend i { width: 12px; height: 12px; border-radius: 2px; display: inline-block; }
+</style>
+</head>
+<body>
+<main>
+  <h1>CheapHunter Forecast</h1>
+  <div class="mute" id="sub">Self-hosted trail-camera forecast server</div>
+
+  <div class="card" id="login" hidden>
+    <p>Enter the API token (shown by <code>chforecast pair</code> or in the server log).</p>
+    <form id="tokform"><input id="tok" type="password" size="40" autocomplete="off" placeholder="API token">
+      <button>Open</button></form>
+    <p class="err" id="loginerr"></p>
+  </div>
+
+  <div id="app" hidden>
+    <div class="kpis">
+      <div class="card kpi"><span class="mute">Photos processed</span><b id="k-done">–</b></div>
+      <div class="card kpi"><span class="mute">Waiting in queue</span><b id="k-queue">–</b></div>
+      <div class="card kpi"><span class="mute">Latest photo</span><b id="k-asof" style="font-size:16px">–</b></div>
+      <div class="card kpi"><span class="mute">Forecast built</span><b id="k-built" style="font-size:16px">–</b></div>
+    </div>
+    <p class="err" id="warn"></p>
+
+    <h2>Best sit windows</h2>
+    <div class="legend mute"><span><i class="cold"></i>Below usual</span><span><i class="usual"></i>Usual</span>
+      <span><i class="warm"></i>Above usual</span><span><i class="hot"></i>Well above</span></div>
+    <div id="animals"></div>
+
+    <h2>Cameras</h2>
+    <div class="card"><table><thead><tr><th>Camera</th><th>Photos</th><th>Last photo</th><th>Clock</th></tr></thead>
+      <tbody id="cams"></tbody></table></div>
+
+    <p class="mute" id="notes"></p>
+    <p class="mute">Weather data by <a href="https://open-meteo.com/">Open-Meteo.com</a> (CC BY 4.0).
+      <button id="logout" style="float:right">Forget token</button></p>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = ts => ts ? new Date(ts).toLocaleString([], {weekday:"short", month:"short", day:"numeric", hour:"numeric", minute:"2-digit"}) : "–";
+const KEY = "chforecast-token";
+
+async function api(path) {
+  const r = await fetch("api/v1/" + path, {headers: {Authorization: "Bearer " + localStorage.getItem(KEY)}});
+  if (r.status === 401) throw Object.assign(new Error("Wrong token"), {auth: true});
+  if (!r.ok) throw new Error(path + ": HTTP " + r.status);
+  return r.json();
+}
+
+async function load() {
+  if (!localStorage.getItem(KEY)) { $("login").hidden = false; $("app").hidden = true; return; }
+  try {
+    const [st, fc] = await Promise.all([api("status"), api("forecast")]);
+    $("login").hidden = true; $("app").hidden = false;
+    $("sub").textContent = `Version ${st.version} · ${st.source}`;
+    $("k-done").textContent = st.queue.done.toLocaleString();
+    $("k-queue").textContent = st.queue.pending.toLocaleString();
+    $("k-asof").textContent = fmt(st.data_as_of);
+    $("k-built").textContent = fmt(st.forecast_built_at);
+    const warn = [];
+    if (!st.detector_installed) warn.push("No detector model installed: photos wait in the queue (see README, Models).");
+    if (!st.location_set) warn.push("No location set (LAT/LON): no weather, so no forecast.");
+    if (st.last_poll_error) warn.push("Photo source error: " + st.last_poll_error);
+    if (st.queue.errors) warn.push(`${st.queue.errors} photos failed; run "chforecast retry" to try again.`);
+    $("warn").textContent = warn.join(" ");
+    $("cams").innerHTML = st.cameras.map(c =>
+      `<tr><td>${esc(c.name)}</td><td>${c.photos.toLocaleString()}</td><td>${esc(fmt(c.last_photo))}</td><td>${esc(c.clock)}</td></tr>`).join("");
+    const animals = Object.entries(fc.animals || {});
+    $("animals").innerHTML = animals.length ? animals.map(([k, a]) => `
+      <div class="card"><b>${esc(a.name)}</b> <span class="mute">· ${a.n_visits} visits · ${a.season_per_day}/day this season, ${a.recent_per_day}/day lately</span>
+        <div class="strip" title="Next ${a.hours.length} hours">${a.hours.map(h => `<i class="${esc(h.heat)}" title="${esc(fmt(h.ts))}: ${(h.p*100).toFixed(1)}%"></i>`).join("")}</div>
+        <table><tbody>${a.windows.map(w => `<tr><td>${esc(fmt(w.start))}</td><td>${(w.p*100).toFixed(0)}% chance of a visit</td></tr>`).join("")}</tbody></table>
+      </div>`).join("")
+      : `<div class="card mute">${fc.status === "building" || fc.status === "no_data" ? "No forecast yet: waiting for processed photos."
+           : "Not enough visits yet to fit a forecast."}</div>`;
+    $("notes").textContent = (fc.notes || []).join(" ");
+  } catch (e) {
+    if (e.auth) { localStorage.removeItem(KEY); $("loginerr").textContent = "That token didn't work."; $("login").hidden = false; $("app").hidden = true; }
+    else $("warn").textContent = e.message;
+  }
+}
+$("tokform").onsubmit = ev => { ev.preventDefault(); localStorage.setItem(KEY, $("tok").value.trim()); load(); };
+$("logout").onclick = () => { localStorage.removeItem(KEY); load(); };
+load(); setInterval(load, 60000);
+</script>
+</body>
+</html>

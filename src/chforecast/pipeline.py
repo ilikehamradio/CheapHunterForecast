@@ -1,0 +1,199 @@
+"""Ingest (list the source, queue new photos) and the worker (process one photo at a time, commit each).
+
+Visits are kept up to date incrementally: a new animal photo joins every visit within the visit gap of it
+(merging them if it bridges two), or starts a new one. Photos may arrive in any order.
+"""
+from __future__ import annotations
+
+import json
+import logging
+from collections import Counter
+from datetime import datetime, timedelta
+from pathlib import PurePosixPath
+
+from . import astro, db
+from .config import Settings
+from .extract import read_photo
+from .models import square_crop
+from .sources import camera_of
+
+log = logging.getLogger(__name__)
+MAX_ATTEMPTS = 3
+PERSON_CONF = 0.5
+ISO = "%Y-%m-%dT%H:%M:%S"
+
+
+# --------------------------------------------------------------------------- ingest
+def ingest(con, source, s: Settings) -> int:
+    """Queue photos not seen before, or whose size changed. Returns how many were queued."""
+    known = {r["path"]: r["size"] for r in con.execute("SELECT path, size FROM photos")}
+    now = db.now_local(s.zone)
+    new = []
+    for e in source.list():
+        if known.get(e.path) != e.size:
+            new.append(e)
+    with con:
+        for e in new:
+            ensure_camera(con, camera_of(e.path), s)
+            if e.path in known:              # changed file: reprocess from scratch
+                pid = con.execute("SELECT photo_id FROM photos WHERE path = ?", (e.path,)).fetchone()[0]
+                remove_photo(con, pid, s)
+                con.execute("UPDATE photos SET size = ?, status = 'queued', attempts = 0, error = NULL, "
+                            "queued_at = ? WHERE photo_id = ?", (e.size, now, pid))
+            else:
+                con.execute("INSERT INTO photos (path, size, status, camera, queued_at) VALUES (?, ?, 'queued', ?, ?)",
+                            (e.path, e.size, camera_of(e.path), now))
+    if new:
+        log.info("ingest: queued %d photos from %s", len(new), source.describe())
+    return len(new)
+
+
+def ensure_camera(con, cam: str, s: Settings):
+    con.execute("INSERT OR IGNORE INTO cameras (camera, name, clock, created_at) VALUES (?, ?, ?, ?)",
+                (cam, cam.replace("_", " ").title() if cam != "main" else "Main camera", s.camera_clock,
+                 db.now_local(s.zone)))
+
+
+# --------------------------------------------------------------------------- worker
+def next_queued(con):
+    return con.execute("SELECT * FROM photos WHERE status = 'queued' ORDER BY path LIMIT 1").fetchone()
+
+
+def process_one(con, source, detector, classifier, s: Settings) -> bool:
+    """Process the next queued photo. Returns False when the queue is empty."""
+    row = next_queued(con)
+    if row is None:
+        return False
+    pid = row["photo_id"]
+    try:
+        facts = read_photo(source.read(row["path"]), PurePosixPath(row["path"]).name)
+        if facts.cam_time is None:
+            raise ValueError("no time in EXIF or file name")
+        cam = con.execute("SELECT clock, offset_hours FROM cameras WHERE camera = ?", (row["camera"],)).fetchone()
+        ts = astro.corrected_time(facts.cam_time, cam["clock"], cam["offset_hours"], s.zone)
+        dup = con.execute("SELECT photo_id FROM photos WHERE status = 'done' AND camera = ? AND cam_time = ? "
+                          "AND size = ? AND photo_id != ?",
+                          (row["camera"], facts.cam_time.strftime(ISO), row["size"], pid)).fetchone()
+        if dup:                               # the same card copied twice
+            with con:
+                con.execute("UPDATE photos SET status = 'duplicate', cam_time = ?, processed_at = ? WHERE photo_id = ?",
+                            (facts.cam_time.strftime(ISO), db.now_local(s.zone), pid))
+            return True
+        dets = detector.detect(facts.image)
+        labeled = []
+        for d in dets:
+            lab = None
+            if d.cat == "animal" and d.conf >= s.min_animal_conf:
+                lab = classifier.classify(square_crop(facts.image, d.bbox))
+            labeled.append((d, lab))
+        with con:
+            con.execute("DELETE FROM detections WHERE photo_id = ?", (pid,))
+            con.executemany(
+                "INSERT INTO detections (photo_id, cat, conf, x, y, w, h, label, label_prob, label_source) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [(pid, d.cat, d.conf, *d.bbox, *(lab or (None, None, None))) for d, lab in labeled])
+            persons = sum(1 for d in dets if d.cat == "person" and d.conf >= PERSON_CONF)
+            con.execute("UPDATE photos SET status = 'done', profile = ?, cam_time = ?, ts = ?, temp_f = ?, ir = ?, "
+                        "persons = ?, error = NULL, processed_at = ? WHERE photo_id = ?",
+                        (facts.profile, facts.cam_time.strftime(ISO), ts.strftime(ISO), facts.temp_f,
+                         int(facts.ir), persons, db.now_local(s.zone), pid))
+            add_sightings(con, pid, ts, row["camera"], bool(facts.ir), labeled, s)
+        return True
+    except Exception as e:                    # bad file, network hiccup: retry a few times, then give up
+        log.warning("photo %s: %s", row["path"], e)
+        with con:
+            con.execute("UPDATE photos SET attempts = attempts + 1, error = ?, "
+                        "status = CASE WHEN attempts + 1 >= ? THEN 'error' ELSE 'queued' END WHERE photo_id = ?",
+                        (repr(e)[:500], MAX_ATTEMPTS, pid))
+        return True
+
+
+def add_sightings(con, pid, ts: datetime, camera, ir, labeled, s: Settings):
+    counts, best = Counter(), {}
+    for d, lab in labeled:
+        if not lab or lab[0] == "none":
+            continue
+        label, prob, src = lab
+        counts[label] += 1
+        score = prob * d.conf
+        if score > best.get(label, (0,))[0]:
+            best[label] = (score, prob, src)
+    if not counts:
+        return
+    lt = astro.light(ts, s.lat, s.lon, s.zone, ir)
+    moon = astro.moon_phase(ts.date())
+    con.executemany(
+        "INSERT INTO sightings (photo_id, ts, camera, label, count, confidence, score, id_source, light, moon) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [(pid, ts.strftime(ISO), camera, lab, n, best[lab][1], best[lab][0], best[lab][2], lt, moon)
+         for lab, n in sorted(counts.items())])
+    assign_visit(con, ts, s)
+
+
+def assign_visit(con, ts: datetime, s: Settings):
+    gap = timedelta(minutes=s.visit_gap_minutes)
+    lo, hi = (ts - gap).strftime(ISO), (ts + gap).strftime(ISO)
+    hits = [r[0] for r in con.execute("SELECT visit_id FROM visits WHERE start_ts <= ? AND end_ts >= ? "
+                                      "ORDER BY visit_id", (hi, lo))]
+    t = ts.strftime(ISO)
+    if hits:
+        keep = hits[0]
+        for other in hits[1:]:
+            con.execute("UPDATE sightings SET visit_id = ? WHERE visit_id = ?", (keep, other))
+            con.execute("DELETE FROM visits WHERE visit_id = ?", (other,))
+    else:
+        keep = con.execute("INSERT INTO visits (start_ts, end_ts, photos, animals_max, bucks, does, cameras) "
+                           "VALUES (?, ?, 0, '{}', 0, 0, '')", (t, t)).lastrowid
+    con.execute("UPDATE sightings SET visit_id = ? WHERE visit_id IS NULL AND ts = ?", (keep, t))
+    refresh_visit(con, keep)
+
+
+def refresh_visit(con, vid):
+    rows = con.execute("SELECT photo_id, ts, camera, label, count, score FROM sightings WHERE visit_id = ?",
+                       (vid,)).fetchall()
+    if not rows:
+        con.execute("DELETE FROM visits WHERE visit_id = ?", (vid,))
+        return
+    mx, best = Counter(), {}
+    for r in rows:
+        mx[r["label"]] = max(mx[r["label"]], r["count"])
+        best[r["photo_id"]] = max(best.get(r["photo_id"], 0), r["score"])
+    cams = sorted({r["camera"] for r in rows})
+    con.execute("UPDATE visits SET start_ts = ?, end_ts = ?, photos = ?, animals_max = ?, bucks = ?, does = ?, "
+                "best_photo_id = ?, cameras = ? WHERE visit_id = ?",
+                (min(r["ts"] for r in rows), max(r["ts"] for r in rows), len(best),
+                 json.dumps(dict(mx.most_common())), mx.get("buck", 0), mx.get("doe", 0),
+                 max(best, key=best.get), ",".join(cams), vid))
+
+
+def remove_photo(con, pid, s: Settings):
+    """Drop a photo's results (when the file changed), splitting or shrinking its visit."""
+    vids = {r[0] for r in con.execute("SELECT DISTINCT visit_id FROM sightings WHERE photo_id = ? "
+                                      "AND visit_id IS NOT NULL", (pid,))}
+    con.execute("DELETE FROM sightings WHERE photo_id = ?", (pid,))
+    con.execute("DELETE FROM detections WHERE photo_id = ?", (pid,))
+    regroup(con, vids, s)
+
+
+def reset_camera(con, camera: str, s: Settings):
+    """Drop every result from one camera (its clock setting changed), so its photos can be reprocessed."""
+    vids = {r[0] for r in con.execute("SELECT DISTINCT visit_id FROM sightings WHERE camera = ? "
+                                      "AND visit_id IS NOT NULL", (camera,))}
+    con.execute("DELETE FROM sightings WHERE camera = ?", (camera,))
+    con.execute("DELETE FROM detections WHERE photo_id IN (SELECT photo_id FROM photos WHERE camera = ?)",
+                (camera,))
+    regroup(con, vids, s)
+
+
+def regroup(con, vids, s: Settings):
+    """Rebuild the given visits from their remaining sightings (a visit may shrink, split or vanish)."""
+    for vid in vids:
+        ts_list = sorted({r[0] for r in con.execute("SELECT ts FROM sightings WHERE visit_id = ?", (vid,))})
+        con.execute("UPDATE sightings SET visit_id = NULL WHERE visit_id = ?", (vid,))
+        con.execute("DELETE FROM visits WHERE visit_id = ?", (vid,))
+        for t in ts_list:
+            assign_visit(con, datetime.strptime(t, ISO), s)
+
+
+def queue_counts(con) -> dict:
+    return {r[0]: r[1] for r in con.execute("SELECT status, count(*) FROM photos GROUP BY status")}
