@@ -7,7 +7,7 @@ import logging
 import os
 import sys
 
-from . import __version__, access, backup, db, forecast, pairing, pipeline
+from . import __version__, access, backup, db, forecast, pairing, pipeline, recount, settings_store
 from .config import Settings
 
 
@@ -157,6 +157,21 @@ def cmd_restore(s: Settings, a):
         print("Note: API_TOKEN is set in .env, so it is used instead of the restored api_token file.", file=sys.stderr)
 
 
+def cmd_recount(s: Settings, a):
+    """Re-derive sightings and visits from the stored detections at the current settings (no models needed).
+    Safe while the server runs: short transactions, and the server rebuilds its forecast when it notices."""
+    con = db.init(s.db_path)
+    settings_store.apply(s, settings_store.load(con))     # the web app's settings win over .env, as in the server
+    st = recount.recount(con, s, requeue=not a.no_requeue)
+    print(json.dumps({"min_animal_conf": s.min_animal_conf, "repeat_filter": s.repeat_filter, **st}, indent=2))
+    if st["requeued"]:
+        print(f"{st['requeued']} photos need the models again (boxes at this threshold that were never classified, or "
+              "'none' boxes classified by an older version): they are queued, and the server reprocesses them.", file=sys.stderr)
+    elif st["needs_models"]:
+        print(f"{st['needs_models']} photos need the models again and were left as they were (--no-requeue).",
+              file=sys.stderr)
+
+
 def drop_root():
     """`docker compose exec` runs commands as root: switch to PUID:PGID (set in the image) so files written to
     /data, like a rotated api_token, stay readable by the server."""
@@ -201,12 +216,16 @@ def main(argv=None):
     p = sub.add_parser("restore", help="put a backup back (stop the server first)")
     p.add_argument("archive", help="a .tar.gz made by chforecast backup")
     p.add_argument("--force", action="store_true", help="replace an existing database")
+    p = sub.add_parser("recount", help="recount sightings and visits from stored detections (after changing "
+                       "MIN_ANIMAL_CONF or REPEAT_FILTER)")
+    p.add_argument("--no-requeue", action="store_true",
+                   help="leave photos that would need the models again as they are, instead of queueing them")
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     s = Settings.from_env()
     {"serve": cmd_serve, "pair": cmd_pair, "run-once": cmd_run_once, "status": cmd_status,
      "retry": cmd_retry, "share": cmd_share,
-     "backup": cmd_backup, "restore": cmd_restore}[a.cmd](s, a)
+     "backup": cmd_backup, "restore": cmd_restore, "recount": cmd_recount}[a.cmd](s, a)
 
 
 if __name__ == "__main__":

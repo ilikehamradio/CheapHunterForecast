@@ -9,7 +9,7 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -60,9 +60,12 @@ CREATE TABLE IF NOT EXISTS detections (
     cat          TEXT NOT NULL,              -- animal | person | vehicle
     conf         REAL NOT NULL,
     x REAL NOT NULL, y REAL NOT NULL, w REAL NOT NULL, h REAL NOT NULL,   -- normalized, top-left origin
-    label        TEXT,                       -- species label for animal boxes
+    label        TEXT,                       -- species label for animal boxes (the classifier's top class)
     label_prob   REAL,
-    label_source TEXT
+    label_source TEXT,
+    alt_label    TEXT,                       -- the classifier's runner-up class (models.counted_label)
+    alt_prob     REAL,
+    flag         TEXT                        -- 'repeat': a static false trigger, not counted (repeats.py)
 );
 CREATE INDEX IF NOT EXISTS detections_photo ON detections(photo_id);
 CREATE TABLE IF NOT EXISTS visits (          -- photos of any animal no more than the visit gap apart
@@ -188,7 +191,14 @@ def _tables(con) -> set[str]:
     return {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
 
 
-MIGRATIONS = {1: _migrate_1_to_2}
+def _migrate_2_to_3(con):
+    """The classifier's runner-up label and the repeat-detection flag on detections (recount.py)."""
+    for col, decl in (("alt_label", "TEXT"), ("alt_prob", "REAL"), ("flag", "TEXT")):
+        if "detections" in _tables(con) and col not in _columns(con, "detections"):
+            con.execute(f"ALTER TABLE detections ADD COLUMN {col} {decl}")
+
+
+MIGRATIONS = {1: _migrate_1_to_2, 2: _migrate_2_to_3}
 
 
 def init(path: Path | str) -> sqlite3.Connection:

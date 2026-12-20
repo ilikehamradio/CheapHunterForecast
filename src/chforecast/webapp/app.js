@@ -601,10 +601,19 @@ const SET_FIELDS = [
   ["public_url", "Public address", "text", "The address CheapHunter uses to reach this server; goes into the pairing QR code. Use https:// (plain http:// works, with a warning)."],
   ["poll_minutes", "Check for new photos every (min)", "number", ""],
   ["visit_gap_minutes", "Visit gap (min)", "number", "Photos closer than this form one visit. Changing it regroups every visit."],
-  ["min_animal_conf", "Minimum animal confidence", "number", "Detections below this are ignored (applies to new photos)."],
+  ["min_animal_conf", "Minimum animal confidence", "number", "Detections below this are ignored. Changing it recounts every photo from the stored detections; lowering it below the old value also reprocesses photos with boxes that were never classified."],
+  ["repeat_filter", "Ignore repeat detections", "bool", "Don’t count static objects the camera keeps mistaking for animals (a bucket, a stump). Their boxes are kept, just not counted."],
   ["camera_clock", "Clock for new cameras", "clock", ""],
   ["weather_enabled", "Fetch weather (Open-Meteo)", "bool", ""],
 ];
+function recountText(rc) {
+  if (!rc) return "";
+  if (rc.pending) return "Recount queued: it runs after any photos being processed. Reload to see the result.";
+  const l = rc.last;
+  if (!l) return "Not run yet.";
+  return "Last run " + longTime(l.at) + ": " + l.photos.toLocaleString() + " photos checked, " + l.changed.toLocaleString() + " changed"
+    + (l.requeued ? ", " + l.requeued + " sent back for processing" : "") + (l.repeat_marked ? ", " + l.repeat_marked + " repeat boxes ignored" : "") + (l.full ? "" : " (new photos only)") + ".";
+}
 async function loadAdminSettings() {
   let r;
   try { r = await api("web/api/admin/settings"); } catch (err) { $("config").innerHTML = '<p class="err">' + esc(err.message) + "</p>"; return; }
@@ -617,6 +626,9 @@ async function loadAdminSettings() {
     + '<table class="form">' + SET_FIELDS.map(f => "<tr><td>" + esc(f[1]) + (f[3] ? '<br><small class="note">' + esc(f[3]) + "</small>" : "") + "</td><td>" + input(f) + (warn[f[0]] ? '<br><small class="' + (/internet/.test(warn[f[0]]) ? "err" : "note") + '">' + esc(warn[f[0]]) + "</small>" : "")
       + (over.has(f[0]) ? ' <button type="button" class="btn" data-reset="' + f[0] + '" title=".env value: ' + esc(envTxt(f[0])) + '">Use .env</button>' : "") + "</td></tr>").join("") + "</table>"
     + '<div class="row"><button class="btn primary" type="submit">Save</button><span class="msg"></span></div></form>'
+    + '<h4>Recount</h4><p class="note">Works out sightings and visits again from the boxes already stored, at the settings above. No models needed; the server keeps running. It happens by itself when you change the confidence or the repeat filter.</p>'
+    + '<div class="row"><button class="btn" type="button" id="recount"' + (r.recount && r.recount.pending ? " disabled" : "") + ">Recount now</button>"
+    + '<span class="note" id="recountmsg">' + esc(recountText(r.recount)) + "</span></div>"
     + '<dl class="kv"><dt>Models</dt><dd>' + (CFG && CFG.models.length ? esc(CFG.models.join(", ")) : "none") + (CFG ? " in " + esc(CFG.models_dir) : "") + "</dd></dl>";
   const f = $("setform");
   f.onsubmit = async e => { e.preventDefault(); const msg = f.querySelector(".msg"), body = {};
@@ -631,6 +643,8 @@ async function loadAdminSettings() {
     if ("visit_gap_minutes" in body && !confirm("Changing the visit gap regroups every visit. Continue?")) return;
     try { await api("web/api/admin/settings", {method: "PUT", body}); msg.className = "msg okmsg"; msg.textContent = "Saved"; CFG = await api("web/api/config"); await reload(); }
     catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
+  $("recount").onclick = async () => { try { const x = await api("web/api/admin/recount", {method: "POST", body: {}});
+    $("recount").disabled = true; $("recountmsg").textContent = recountText(x.recount); } catch (err) { $("recountmsg").textContent = err.message; } };
   f.querySelectorAll("[data-reset]").forEach(b => b.onclick = async () => { await api("web/api/admin/settings/" + b.dataset.reset, {method: "DELETE"}); CFG = await api("web/api/config"); await reload(); });
 }
 

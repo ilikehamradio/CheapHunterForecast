@@ -234,6 +234,25 @@ def test_classify_softmax_over_probe(tmp_path):
     assert lab == "doe" and src == "model" and p == pytest.approx(np.exp(5) / (np.exp(5) + 1))
 
 
+def test_classify_full_gives_runner_up(tmp_path):
+    clf = Classifier(None, probe(tmp_path, classes=("buck", "none", "doe"), coef=((1, 0, 0), (0, 3, 0), (0, 2, 0)),
+                                 intercept=(0, 0, 0)), session=EmbedSession(np.array([0.0, 1.0, 0.0])))
+    lab, p, src, alt, p2 = clf.classify_full(Image.new("RGB", (50, 50)))
+    assert (lab, src, alt) == ("none", "model", "doe") and p > p2 > 0
+    assert clf.classify(Image.new("RGB", (50, 50))) == (lab, p, src)
+    assert models.classify_full(Unclassified(), None) == ("animal", 1.0, "unclassified", None, None)
+
+
+def test_counted_label_lets_a_strong_box_override_a_weak_none():
+    cl = models.counted_label
+    assert cl(0.95, "none", 0.40, "deer", 0.30) == ("deer", 0.30)          # sure box, unsure "none"
+    assert cl(0.95, "none", 0.60, "deer", 0.30) == ("none", 0.60)          # "none" sure enough
+    assert cl(0.70, "none", 0.40, "deer", 0.30) == ("none", 0.40)          # box not sure enough
+    assert cl(0.95, "none", 0.40, None, None) == ("none", 0.40)            # no runner-up stored (old rows)
+    assert cl(0.95, "doe", 0.40, "buck", 0.30) == ("doe", 0.40)            # only "none" is overridden
+    assert cl(models.NONE_OVERRIDE_CONF, "none", models.NONE_MIN_PROB - 0.01, "fox", 0.2) == ("fox", 0.2)
+
+
 def test_load_without_models_falls_back(tmp_path):
     det, cls = models.load(tmp_path)
     assert det is None and isinstance(cls, Unclassified)

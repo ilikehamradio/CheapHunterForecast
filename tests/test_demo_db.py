@@ -25,6 +25,16 @@ def test_fake_demo_db(tmp_path):
     assert not any("feed" in (c + n).lower() for c, n in con.execute("SELECT camera, name FROM cameras"))
     assert con.execute("SELECT count(*) FROM feeders WHERE enabled").fetchone()[0] == 0
     assert not any("feed" in n.lower() for (n,) in con.execute("SELECT note FROM refills"))
+    # the boxes match the sightings, so the server doesn't recount on start and a recount by hand changes nothing
+    from chforecast import db, recount
+    from chforecast.config import Settings
+    assert db.get_meta(con, "count_rules") == str(recount.RULES_VERSION)
+    before = con.execute("SELECT count(*), sum(count) FROM visits JOIN sightings USING (visit_id)").fetchone()
+    con.close()
+    con = db.connect(tmp_path / "forecast.db")
+    st = recount.recount(con, Settings(data_dir=tmp_path, tz="America/Denver", weather_enabled=False))
+    assert (st["changed"], st["repeat_marked"], st["requeued"]) == (0, 0, 0)
+    assert tuple(con.execute("SELECT count(*), sum(count) FROM visits JOIN sightings USING (visit_id)").fetchone()) == before
 
 
 def test_archive_camera_ids_come_from_folders(tmp_path):

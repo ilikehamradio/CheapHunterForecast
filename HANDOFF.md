@@ -20,22 +20,23 @@ original personal pipeline this is ported from is in [reference/deercam/](refere
 | Module | State |
 |---|---|
 | `config.py` | Settings from env vars. Done. |
-| `db.py` | SQLite schema **v2**, WAL: properties, cameras (`property_id`, `lat`, `lon`), photos, detections, visits (`property_id`), sightings, weather cached per `point` (lat/lon rounded to 0.1°), refills (`property_id`), `feeders` (one row per property), forecasts (one row per camera `selection`, `''` = all), share keys (`properties`, `cameras` limits), settings. `init()` runs `MIGRATIONS[1]` (`_migrate_1_to_2`, safe to run twice): adds the columns, turns the single `feeder` row into property 1's, drops the weather cache (refetched per point on the next rebuild). Every start ensures property 1 ("Main property") and a feeder row per property. |
+| `db.py` | SQLite schema **v3**, WAL: properties, cameras (`property_id`, `lat`, `lon`), photos, detections (`alt_label`/`alt_prob` runner-up, `flag`), visits (`property_id`), sightings, weather cached per `point` (lat/lon rounded to 0.1°), refills (`property_id`), `feeders` (one row per property), forecasts (one row per camera `selection`, `''` = all), share keys (`properties`, `cameras` limits), settings. `init()` runs `MIGRATIONS[1]` (`_migrate_1_to_2`, safe to run twice): adds the columns, turns the single `feeder` row into property 1's, drops the weather cache (refetched per point on the next rebuild); `MIGRATIONS[2]` (`_migrate_2_to_3`) adds the detection columns. Every start ensures property 1 ("Main property") and a feeder row per property. |
 | `places.py` | Properties and camera selections. `Place` (location falls back to the server's LAT/LON; `point` for weather), `resolve(con, cameras, properties, allowed)`: union of the cameras named and all cameras on the properties named; neither = everything the caller may see; unknown id → `LookupError` (404), outside a share key's limits → `PermissionError` (403); all cameras normalizes to `None`. |
 | `access.py` | Admin token vs read-only share keys (`chs_…`, SHA-256 stored), scopes `forecast`/`activity`, optional property and camera limits (a property limit covers cameras added later). |
 | `sources/` | `LocalSource`, `RcloneSource` (read-only), camera = top folder, Ubia thumbnail skip. Done. |
 | `profiles.py`, `extract.py` | Camera profiles (Browning BTC, Ubia), EXIF/file-name time, tesseract temperature OCR, IR flag. Done. |
 | `models.py` | MegaDetector ONNX detector (YOLOv5 and v8 output layouts), BioCLIP embed + linear probe classifier, `Unclassified` fallback. Code done; **no model files exist yet.** |
+| `recount.py`, `repeats.py` | Recount from stored detections (live-safe batches) and the repeat-detection filter (static false triggers marked `detections.flag = 'repeat'`, kept, not counted). See step 6b. |
 | `pipeline.py` | Ingest (queue new/changed files), worker (one photo per commit), incremental visits (merge/split, any order, never across properties: `assign_visit(…, property_id)`), duplicates, retries, `reset_camera`, `move_camera` (regroups both properties, recomputes light), `regroup_property`/`regroup_all`, `relight`. Done. |
 | `astro.py`, `weather.py`, `forecast.py` | Sun/moon/clock fixes, Open-Meteo into SQLite per point, the forecast (port of DeerCam `forecast.py`, numpy Newton logistic). `forecast.build(con, s, cameras)` fits one model per animal on the stacked hours of every selected property, then gives each property its own odds from its own weather, sun times, feeder and refills. `rebuild()` is the only network step (`update_weather`); it caches `''` plus one forecast per property; `get()` builds any other selection on first request from cached weather. |
 | `service.py` | Poller and worker threads, per-thread connections, wake/forecast signals. Covered by tests. |
 | `api.py` | `/api/v1` health, whoami, status, properties (CRUD), forecast/visits/sightings with `cameras=`/`properties=` selections, cameras (PATCH: property, lat/lon; reprocesses only on a real clock/offset change), refills and feeder per property, share keys; web app at `/`. The frozen shapes the mobile app uses (`/whoami`, `/properties`, `/forecast`) are in docs/api.md; don't change them without the PM. Token via `Authorization: Bearer` **or `X-API-Token`** (the latter lets an NPM Access List's Basic auth coexist). |
-| `cli.py` | `serve`, `pair [--rotate]`, `share [list] | create LABEL [--scope] [--property ID] [--camera ID] | revoke ID`, `run-once`, `status` (lists properties and their cameras), `retry`. Covered by `tests/test_cli.py`. Smoke-tested by hand. Drops to PUID:PGID when run as root (`docker compose exec`). |
+| `cli.py` | `serve`, `pair [--rotate]`, `share [list] | create LABEL [--scope] [--property ID] [--camera ID] | revoke ID`, `run-once`, `status` (lists properties and their cameras), `retry`, `recount [--no-requeue]`. Covered by `tests/test_cli.py`. Smoke-tested by hand. Drops to PUID:PGID when run as root (`docker compose exec`). |
 | `web.py`, `webapp/` | Browser web app at `/` (replaced `dashboard.html`): a live port of the DeerCam report (today bar, this week, season log + day view, patterns, what moves the odds, bucks vs does, buck and rare-visitor galleries, cameras, how it works) plus Settings (cameras, feeder, logged visits, pairing QR + token rotation, server status and .env values). Cookie sign-in (`/web/api/login`), season stats at `/web/api/season`, thumbnails cached in `data/thumbs/`. Photos are served only under `/web/api`, never `/api/v1`. Checked in headless Chromium against the demo DB. Individual-buck tagging: skipped for now (user's call). |
 | `pairing.py` | Token file plus QR payload `{v, kind, url, token, role, fp}`. **User rule (softened 2026-12-20):** plain `http://` still pairs (the app tries https first and asks before using http), but `url_warning` warns in the admin settings, the pairing card, new share keys (`pairing_warning`) and `chforecast pair`/`serve`/`share create`: mildly for a private/local IP literal (parsed with `urlsplit` + `ipaddress`; 10/8, 172.16/12, 192.168/16, 127/8, 169.254/16, ::1, fe80::/10, fc00::/7, `localhost`), strongly otherwise (hostnames, `.local`, public IPs, Tailscale 100.64/10). Only an unset or non-web `PUBLIC_URL` gives no pairing (`url_problem`). |
 
 Tests are in `tests/` (conftest with fake source, detector and classifier; basics, pipeline, API, web, admin,
-sharing, properties, pairing, CLI, demo DB). **All 96 pass** (2026-12-20). `uv` isn't installed on this machine, so:
+sharing, properties, pairing, CLI, demo DB). **All pass** (2026-12-20). `uv` isn't installed on this machine, so:
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -e '.[dev]' && .venv/bin/python -m pytest -q
@@ -133,8 +134,18 @@ scale); `/visits` with a camera-limited selection keeps only visits seen entirel
    MDv5a missed plus some static false triggers. Season: 936 visits vs 858, All deer 452/82 vs 434/79, Buck 251/65
    vs 232/61, Doe 316/72 vs 301/70; forecast top windows match for deer, doe, buck. `MIN_ANIMAL_CONF` 0.4 -> 0.6;
    nested-box suppression (`models.suppress_contained`, applied in `pipeline.counted`); damaged JPEGs are read as
-   far as they go. Open: a repeat-detection filter for static false triggers (a stick, the bucket), and the probe's
-   `none` class sometimes eats real animals.
+   far as they go.
+6b. ~~**Detection follow-ups**~~ Done (2026-12-20, schema 3): counting always works from the stored boxes
+   (`pipeline.labeled_from_rows`), so `recount.py` (`chforecast recount`, Settings > Recount now, automatic after a
+   `MIN_ANIMAL_CONF`/`REPEAT_FILTER` change and once after an upgrade via meta `count_rules`) re-derives sightings
+   and visits without the models, in short `BEGIN IMMEDIATE` batches; photos with never-classified boxes at the new
+   threshold (or old "none" boxes without a runner-up) are requeued. `repeats.py`: a box is a static false trigger
+   when the camera's other photos within 72 h (same IR mode, outside its own burst) number 10+, half or more have a
+   box on that spot (IoU 0.5, any stored score) and they span 3+ days; conf >= 0.9 never marked. Near-identical-box
+   rules (MegaDetector RDE style) were tried first and mostly caught deer feeding at the feeder. `models.counted_label`:
+   "none" gives way to the stored runner-up (`detections.alt_label`) when detector conf >= 0.8 and P(none) < 0.5.
+   Archive: visits 936 -> 919, All deer 452/82 -> 451/82, Buck 251/65 -> 252/65, Doe 316/72 unchanged, photo
+   precision 0.960 -> 0.962, recall 0.9994 -> 0.9996.
 7. CheapHunter side: the Forecast screen plus QR pairing (React app in the CheapHunter repo).
 8. Later: push upload from the CheapHunter app (chunked), a camera clock auto-check (IR switch vs sunrise), more
    camera profiles.

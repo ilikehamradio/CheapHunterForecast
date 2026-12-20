@@ -299,9 +299,11 @@ This token is the **admin** key: it can do everything. Keep it to yourself; give
 Then check **Settings → Server settings**: your location, the public address, how often to look for new photos.
 Changes made there are saved on the server and apply right away. They override `.env`; **Use .env** puts one back.
 The time zone and models stay in `.env`. **Minimum animal confidence** (default 0.6) is how sure the detector must
-be before a box counts as an animal; it applies to photos processed after you change it.
+be before a box counts as an animal; changing it recounts every photo from the boxes already stored (photos with
+boxes that were never classified at the new value go through the models again). **Ignore repeat detections**
+(default on) leaves out static objects the camera keeps mistaking for animals, like a bucket or a stump.
 
-![The Server settings card: default latitude and longitude, public address, check interval, visit gap, minimum animal confidence, clock for new cameras, and fetch weather, with a Save button](images/settings-server-settings.webp)
+![The Server settings card: default latitude and longitude, public address, check interval, visit gap, minimum animal confidence, ignore repeat detections, clock for new cameras and fetch weather, a Save button, and a Recount now button](images/settings-server-settings.webp)
 
 ## 5. Pair the CheapHunter app
 

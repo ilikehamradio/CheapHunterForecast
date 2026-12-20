@@ -153,6 +153,25 @@ animal. When sightings are counted, such a box is dropped if it lies almost enti
 same species (buck, doe, fawn and deer count as one), and covers at most a quarter of its area, so overlapping
 animals in a flock or at a feeder still count separately.
 
+Two more rules decide what counts:
+
+- **"Not an animal" needs some certainty.** The classifier can call a box "none" (a false trigger). When the detector
+  is at least 80% sure the box is an animal and the classifier is less than 50% sure it's nothing, the box counts as
+  the classifier's next guess instead. Close-ups (a turkey's back filling the frame) and legs at the frame edge are
+  where this helps.
+- **Repeat detections are ignored** (`REPEAT_FILTER`). Some objects get mistaken for an animal again and again: a
+  bucket, a stump, a stick at the frame edge. A box counts as one when the camera's other photos within 3 days
+  (same day or night mode, not the same burst of photos) number at least 10, at least half of them have a box on
+  the same spot, and those fall on at least 3 different days. A box the detector is 90% or more sure of is never
+  marked. An animal is only there during its own visit, even one that beds in the same place, so it isn't caught;
+  deer at a feeder stand in the same spot every day but only in a fraction of the photos. The boxes stay stored and
+  are only left out of the counts.
+
+Sightings and visits are always worked out from the stored boxes, so changing `MIN_ANIMAL_CONF` or `REPEAT_FILTER`
+(in the web app or `.env`) recounts every photo without running the models again (`chforecast recount` does the
+same by hand). Only lowering `MIN_ANIMAL_CONF` below a box that was never classified sends that photo back through
+the models.
+
 To check the pipeline against photos you have already sorted with another tool, see
 [tools/validate_archive.py](tools/validate_archive.py): it runs the real pipeline over an archive into a separate
 data folder and compares photos, species counts, visits and the forecast.
@@ -170,7 +189,8 @@ also be changed in the web app (Settings → Server settings), which overrides `
 | `TZ` | `America/Denver` | Time zone of your cameras |
 | `POLL_MINUTES` | `5` | How often the source is checked for new photos |
 | `VISIT_GAP_MINUTES` | `10` | Photos closer than this form one visit |
-| `MIN_ANIMAL_CONF` | `0.6` | Animal boxes below this detector confidence are ignored (applies to new photos). 0.6 suits MegaDetector v6; lower finds a few more faint animals and more false triggers |
+| `MIN_ANIMAL_CONF` | `0.6` | Animal boxes below this detector confidence are ignored. 0.6 suits MegaDetector v6; lower finds a few more faint animals and more false triggers. Changing it recounts every photo from the stored boxes; photos with boxes between the new and the old value that were never classified are processed again |
+| `REPEAT_FILTER` | `true` | Ignore repeat detections: static objects the camera keeps mistaking for animals (see [Models](#models)). Changing it recounts every photo |
 | `WEATHER_ENABLED` | `true` | Fetch weather from Open-Meteo |
 | `PUBLIC_URL` | none | The address CheapHunter uses to reach this server; goes into the pairing QR code. Use `https://`. Plain `http://` still pairs (the app tries https first and asks before using http) but the web app, `chforecast pair` and the settings warn, more strongly when the host isn't a private/local IP (10.x, 172.16-31.x, 192.168.x, 127.x, 169.254.x, `localhost`, IPv6 `::1`, `fe80::`, `fc00::/7`). No QR code while it's unset |
 | `ALLOWED_ORIGINS` | none | Browser origins (comma-separated) allowed to call `/api/v1` cross-origin (CORS), for a browser build of CheapHunter. Off by default; the phone app doesn't need it. The web app itself stays same-origin |
@@ -202,6 +222,10 @@ chforecast backup [DEST] [--keep N] [--models]
                              running; default BACKUP_DIR or /data/backups; --keep N deletes all but the newest N
 chforecast restore FILE [--force]
                              put a backup back; stop the server first
+chforecast recount [--no-requeue]
+                             work out sightings and visits again from the stored boxes at the current settings
+                             (safe while the server runs; it rebuilds the forecast when it notices). Photos that
+                             need the models again are queued, unless --no-requeue
 ```
 
 ## Privacy

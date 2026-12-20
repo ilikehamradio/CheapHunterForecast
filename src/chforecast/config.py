@@ -33,6 +33,7 @@ class Settings:
     poll_minutes: int = 5
     visit_gap_minutes: int = 10
     min_animal_conf: float = 0.6
+    repeat_filter: bool = True            # don't count static false triggers the camera sees again and again
     camera_clock: str = "local"           # default for new cameras: local | always_dst | always_std
     weather_enabled: bool = True
     public_url: str = ""
@@ -73,6 +74,7 @@ class Settings:
             poll_minutes=_i("POLL_MINUTES", 5),
             visit_gap_minutes=_i("VISIT_GAP_MINUTES", 10),
             min_animal_conf=_f("MIN_ANIMAL_CONF", 0.6),
+            repeat_filter=_b("REPEAT_FILTER", True),
             camera_clock=os.environ.get("CAMERA_CLOCK", "local"),
             weather_enabled=_b("WEATHER_ENABLED", True),
             public_url=os.environ.get("PUBLIC_URL", "").strip().rstrip("/"),  # https only for pairing (pairing.py)

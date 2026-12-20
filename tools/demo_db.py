@@ -32,7 +32,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from chforecast import astro, db, forecast, pipeline, places  # noqa: E402
+from chforecast import astro, db, forecast, pipeline, places, recount  # noqa: E402
 from chforecast.config import Settings  # noqa: E402
 from chforecast.sources import camera_of  # noqa: E402
 
@@ -148,6 +148,9 @@ def main():
     with con:
         for (ts,) in con.execute("SELECT DISTINCT ts FROM sightings ORDER BY ts").fetchall():
             pipeline.assign_visit(con, datetime.fromisoformat(ts), s, 1)
+        # the sightings are DeerCam's, not derived from these (unlabeled) boxes: keep the server from recounting
+        # them on start. A recount by hand would empty them; use validate_archive.py to recount an archive run.
+        db.set_meta(con, "count_rules", recount.RULES_VERSION)
     fc = forecast.rebuild(con, s)
     n = con.execute("SELECT count(*) FROM visits").fetchone()[0]
     print(f"{n} visits; forecast {fc['status']} for {sorted(fc['animals'])}", file=sys.stderr)
@@ -179,6 +182,7 @@ def fake(a):
     show them; serving with PHOTO_SOURCE pointed there queues nothing new."""
     from PIL import Image
     rnd = random.Random(7)
+    brnd = random.Random(8)                 # box positions only, so the rest of the demo stays as it was
     photos_dir = a.data_dir / "photos"
     s = Settings(data_dir=a.data_dir, source=f"local:{photos_dir}", lat=a.lat, lon=a.lon, tz=a.tz or DEMO_TZ,
                  weather_enabled=False)
@@ -238,13 +242,19 @@ def fake(a):
                             continue
                         n = rnd.choice([1, 1, 1, 2, 3]) if lab in ("doe", "turkey") else 1
                         conf = round(rnd.uniform(0.55, 0.97), 2)
-                        con.execute("INSERT INTO detections (photo_id, cat, conf, x, y, w, h, label, label_prob, "
-                                    "label_source) VALUES (?, 'animal', ?, 0.3, 0.3, 0.3, 0.3, ?, ?, 'model')",
-                                    (ph, conf, lab, conf))
+                        src = "manual" if rnd.random() < 0.2 else "model"
+                        # one box per animal, where a recount finds them again: at or above MIN_ANIMAL_CONF,
+                        # scattered (no repeat detections), too alike in size to count as nested boxes
+                        bconf = max(conf, s.min_animal_conf)
+                        con.executemany(
+                            "INSERT INTO detections (photo_id, cat, conf, x, y, w, h, label, label_prob, label_source) "
+                            "VALUES (?, 'animal', ?, ?, ?, ?, ?, ?, ?, ?)",
+                            [(ph, bconf, round(brnd.uniform(0.02, 0.7), 3), round(brnd.uniform(0.05, 0.7), 3),
+                              round(brnd.uniform(0.2, 0.28), 3), round(brnd.uniform(0.2, 0.28), 3), lab, conf, src)
+                             for _ in range(n)])
                         con.execute("INSERT INTO sightings (photo_id, ts, camera, label, count, confidence, score, "
                                     "id_source, light, moon) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                                    (ph, t.strftime(ISO), cam, lab, n, conf, conf,
-                                     "manual" if rnd.random() < 0.2 else "model",
+                                    (ph, t.strftime(ISO), cam, lab, n, conf, conf * bconf, src,
                                      astro.light(t, pl.lat, pl.lon, s.zone, ir), astro.moon_phase(t.date())))
                         n_sight += 1
         # weather for every location in use: recorded for the past, made up for the coming 8 days
@@ -274,6 +284,7 @@ def fake(a):
     print(f"{n_photos} photos, {n_sight} sightings at {len(FAKE_PROPS)} properties; grouping visits...", file=sys.stderr)
     with con:
         pipeline.regroup_all(con, s)
+        db.set_meta(con, "count_rules", recount.RULES_VERSION)    # counted already (a recount changes nothing)
     fc = forecast.rebuild(con, s)
     n = con.execute("SELECT count(*) FROM visits").fetchone()[0]
     print(f"{n} visits; forecast {fc['status']} for {sorted(fc['animals'])}", file=sys.stderr)

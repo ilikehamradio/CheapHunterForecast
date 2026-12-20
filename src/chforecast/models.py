@@ -25,6 +25,8 @@ MD_SIZE = 640
 MD_KEEP = 0.10
 CONTAIN = 0.9          # nested-box suppression (see suppress_contained): share of the inner box inside the outer
 CONTAIN_RATIO = 0.25   # ...and the inner box at most this share of the outer box's area
+NONE_OVERRIDE_CONF = 0.8  # a box the detector is this sure of is only "none" (false trigger)...
+NONE_MIN_PROB = 0.5       # ...when the classifier is at least this sure of "none" (counted_label)
 
 
 @dataclass
@@ -210,16 +212,40 @@ class Classifier:
         return v / (np.linalg.norm(v) + 1e-9)
 
     def classify(self, crop: Image.Image) -> tuple[str, float, str]:
+        return self.classify_full(crop)[:3]
+
+    def classify_full(self, crop: Image.Image) -> tuple[str, float, str, str | None, float | None]:
+        """The top class and the runner-up: (label, prob, "model", alt_label, alt_prob)."""
         z = self.W @ self.embed(crop) + self.b
         p = np.exp(z - z.max())
         p /= p.sum()
-        j = int(p.argmax())
-        return self.classes[j], float(p[j]), "model"
+        j, k = (int(i) for i in np.argsort(p)[::-1][:2]) if len(p) > 1 else (int(p.argmax()), None)
+        return (self.classes[j], float(p[j]), "model",
+                None if k is None else self.classes[k], None if k is None else float(p[k]))
 
 
 class Unclassified:
     def classify(self, crop) -> tuple[str, float, str]:
         return "animal", 1.0, "unclassified"
+
+
+def classify_full(classifier, crop) -> tuple:
+    """(label, prob, source, alt_label, alt_prob) from any classifier; alt is None when it gives only one."""
+    if hasattr(classifier, "classify_full"):
+        return tuple(classifier.classify_full(crop))
+    return (*classifier.classify(crop), None, None)
+
+
+def counted_label(conf: float, label: str | None, prob: float | None, alt_label: str | None = None,
+                  alt_prob: float | None = None) -> tuple[str | None, float | None]:
+    """The label a box counts as. The classifier's "none" (not an animal) wins unless the detector is sure it's an
+    animal (conf >= NONE_OVERRIDE_CONF) and the classifier isn't (P(none) < NONE_MIN_PROB): then the box takes the
+    runner-up label. On the validation archive "none" was right for most boxes, but close-ups (a turkey's back, a
+    raccoon filling the frame) and legs at the frame edge were the usual mistakes at high detector scores."""
+    if (label == "none" and alt_label and alt_label != "none" and conf >= NONE_OVERRIDE_CONF
+            and prob is not None and prob < NONE_MIN_PROB):
+        return alt_label, alt_prob
+    return label, prob
 
 
 LABELS = {
