@@ -94,10 +94,11 @@ function selLabel() { // what the page shows, for the title when there are sever
 }
 function renderSelPicker() {
   const box = $("selbox"), PW = propsWithCams(), multi = PW.length > 1;
-  box.hidden = !multi;   // one property: the page looks as it did before properties, every camera
+  box.hidden = S.cameras.length < 2;   // one property: "All cameras" plus each camera, no property level
   if (box.hidden) { $("selcustom").hidden = true;
-    if (SEL) { setSel(null); reload().catch(() => {}); }   // e.g. the other properties were deleted
+    if (SEL) { setSel(null); reload().catch(() => {}); }   // e.g. down to one camera
     return; }
+  if (!multi && SEL && SEL.properties.length) { setSel(null); reload().catch(() => {}); return; }   // no property level here
   const cur = selValue(), opt = (v, l) => '<option value="' + esc(v) + '"' + (v === cur ? " selected" : "") + ">" + l + "</option>";
   let o = opt("all", multi ? "All properties" : "All cameras");
   PW.forEach(p => { if (multi) o += opt("p:" + p.property_id, esc(p.name) + " (all cameras)");
@@ -727,7 +728,7 @@ function renderBanners() {
 function renderReport() {
   if (!groupsAll().includes(animal)) animal = groupsAll().includes("buck") ? "buck" : (groupsAll()[0] || "any");
   PEOPLE = S.people.map(pt).sort((a, b) => a - b);
-  const main = S.cameras.find(c => c.camera === "main") || S.cameras[0], sl = propsWithCams().length > 1 ? selLabel() : null;
+  const main = S.cameras.find(c => c.camera === "main") || S.cameras[0], sl = (propsWithCams().length > 1 || SEL) ? selLabel() : null;
   const shown = S.selection && !S.selection.all ? S.cameras.filter(c => S.selection.cameras.includes(c.camera)) : S.cameras;
   $("title").textContent = sl || (main ? main.name : "Trail-cam forecast"); document.title = $("title").textContent + " · forecast";
   $("subtitle").textContent = (shown.map(c => c.name).join(" + ") || "No cameras yet") + (S.first ? " · photos " + fmtDay(pt(S.first + "T00:00")) + " – " + fmtDay(pt(S.last + "T00:00")) + ", " + S.last.slice(0, 4) : "")

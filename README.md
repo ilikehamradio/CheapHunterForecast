@@ -29,7 +29,7 @@ REST API (/api/v1, bearer token) + status dashboard ─► CheapHunter
 - **Properties** group cameras by where they are ("Home farm", "River farm"). Each camera belongs to one property;
   new cameras land on the first one, and you move them in Settings. A property has its own location (for weather
   and sun times; without one it uses the default `LAT`/`LON`), its own automatic feeder and its own refill log. With
-  a single property nothing changes: the web app looks the same and you can ignore properties entirely.
+  a single property you can ignore properties entirely (with several cameras the web app still offers a camera picker).
 - **Visits:** photos with animals no more than `VISIT_GAP_MINUTES` apart form one visit. Photos can arrive in any
   order; visits merge and split as needed. A visit never spans two properties.
 - **The forecast** is a small per-animal model of "chance a visit starts this hour", using time of day, light,
@@ -37,7 +37,7 @@ REST API (/api/v1, bearer token) + status dashboard ─► CheapHunter
   refills). It's applied to the 16-day weather forecast. It works for any **selection** of cameras: everything, one
   property, one camera, or a mix. One model per animal is fitted on every selected property's history, then each
   property gets its own hourly odds from its own weather, sun times and feeder. The web app has a picker for this
-  (shown once there are two properties), and the API takes `cameras=` and `properties=`.
+  (shown once there are two cameras; with one property it lists "All cameras" and each camera), and the API takes `cameras=` and `properties=`.
 - **The API always serves the latest data.** SQLite runs in WAL mode, so the API reads while the worker writes.
   Every response reflects the last processed photo, and `/api/v1/status` shows how many are still queued.
 

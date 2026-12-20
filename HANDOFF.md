@@ -74,8 +74,8 @@ been tried end to end: by the user's rule, no real accounts are used in testing.
 
 Multiple properties (2026-12-20, merged): schema v2, `places.py`, selections in the forecast, visits, sightings
 and season stats, per-property feeders and refills, property limits on share keys. Web app: a selection picker in
-the header (All properties / a property / a camera / Custom checkbox tree; remembered in localStorage; hidden with a
-single property, so single-property installs look as before), week-grid tabs per property and best sits naming
+the header (All properties / a property / a camera / Custom checkbox tree; remembered in localStorage; shown from two cameras
+up, hidden with one; a single property gets "All cameras" plus each camera, without the property level), week-grid tabs per property and best sits naming
 their property when a selection spans several, and in Settings a Properties card, property and lat/lon on cameras,
 property selects on Feeder and Visits, property limits on share keys. `/web/api/season` adds `week` and `feeders`
 (each selected property's coming week and feeder) for the tabs. Checked with jsdom against `demo_db.py --fake`.
