@@ -15,7 +15,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from . import API_VERSION, __version__, access, db, forecast, pairing, web
+from . import admin_web, API_VERSION, __version__, access, db, forecast, pairing, web
 from .pipeline import queue_counts
 
 ISO_RE = r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$"
@@ -284,6 +284,7 @@ def create_app(service) -> FastAPI:
                 raise HTTPException(404, "no such share key")
 
     app.include_router(web.router(service, admin, resolve))
+    app.include_router(admin_web.router(service, admin))
 
     @app.get("/", include_in_schema=False)
     def index():

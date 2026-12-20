@@ -122,6 +122,10 @@ CREATE TABLE IF NOT EXISTS share_keys (      -- read-only keys the admin hands o
     created_at   TEXT NOT NULL,
     last_used_at TEXT
 );
+CREATE TABLE IF NOT EXISTS settings (        -- server settings changed in the web app; override .env (settings_store.py)
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL                      -- JSON
+);
 """
 
 

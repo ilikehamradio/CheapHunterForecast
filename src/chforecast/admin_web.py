@@ -1,0 +1,185 @@
+"""Admin routes of the web app: server settings and connecting the photo source. Every route needs the admin
+token (share keys get 403). Nothing here returns an rclone token or key.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field, field_validator
+
+from . import settings_store
+from .connect import KEYED, OAUTH, ConnectError, Rclone, browse_local, check_name, clean_path
+from .sources import open_source
+
+LOCAL_BASE = Path("/photos")
+
+
+class SettingsPatch(BaseModel):
+    source: str | None = Field(None, max_length=500)
+    lat: float | None = Field(None, ge=-90, le=90)
+    lon: float | None = Field(None, ge=-180, le=180)
+    public_url: str | None = Field(None, max_length=300)
+    poll_minutes: int | None = Field(None, ge=1, le=1440)
+    visit_gap_minutes: int | None = Field(None, ge=1, le=180)
+    min_animal_conf: float | None = Field(None, ge=0.05, le=0.95)
+    camera_clock: str | None = Field(None, pattern="^(local|always_dst|always_std)$")
+    weather_enabled: bool | None = None
+
+    @field_validator("source")
+    @classmethod
+    def _source(cls, v):
+        if v is not None and not (v.startswith("local:/") or v.startswith("rclone:")):
+            raise ValueError("must start with local:/ or rclone:")
+        return v
+
+    @field_validator("public_url")
+    @classmethod
+    def _url(cls, v):
+        if v and not (v.startswith("https://") or v.startswith("http://")):
+            raise ValueError("must start with https:// (or http:// on a private network)")
+        return v.rstrip("/") if v else v
+
+
+class OAuthStart(BaseModel):
+    provider: str
+    name: str = Field(..., max_length=32)
+    client_id: str = Field("", max_length=300)
+    client_secret: str = Field("", max_length=300)
+
+
+class OAuthFinish(BaseModel):
+    url: str = Field(..., max_length=4000)
+
+
+class KeyedRemote(BaseModel):
+    provider: str
+    name: str = Field(..., max_length=32)
+    fields: dict[str, str] = Field(default_factory=dict)
+
+
+class SourceTest(BaseModel):
+    source: str = Field(..., max_length=500)
+
+
+def router(service, admin) -> APIRouter:
+    s = service.settings
+    rc = Rclone(s.data_dir)
+    r = APIRouter(prefix="/web/api/admin", tags=["web app admin"], dependencies=[Depends(admin)])
+
+    def fail(e: Exception):
+        raise HTTPException(400, str(e))
+
+    def settings_out():
+        env = service.env_settings
+        over = settings_store.load(service.reader())
+        return {"values": settings_store.snapshot(s), "env": settings_store.snapshot(env),
+                "overridden": sorted(over), "env_names": settings_store.EDITABLE, "tz": s.tz}
+
+    @r.get("/settings")
+    def get_settings():
+        return settings_out()
+
+    @r.put("/settings")
+    def put_settings(body: SettingsPatch):
+        changes = body.model_dump(exclude_unset=True)
+        if ("lat" in changes) != ("lon" in changes):
+            raise HTTPException(422, "set LAT and LON together")
+        if changes.get("source"):
+            try:
+                open_source(changes["source"], s.data_dir)
+            except Exception as e:
+                fail(e)
+        service.update_settings(changes)
+        return settings_out()
+
+    @r.delete("/settings/{key}")
+    def reset_setting(key: str):
+        if key not in settings_store.EDITABLE:
+            raise HTTPException(404, "not an editable setting")
+        service.reset_setting(key)
+        return settings_out()
+
+    # ---------------------------------------------------------------- photo source
+    @r.get("/sources")
+    def sources():
+        try:
+            remotes = rc.remotes()
+        except ConnectError as e:
+            remotes, err = [], str(e)
+        else:
+            err = None
+        return {"current": s.source, "remotes": remotes, "error": err, "pending": rc.pending(),
+                "local_base": str(LOCAL_BASE) if LOCAL_BASE.is_dir() else None,
+                "oauth": {k: v[2] for k, v in OAUTH.items()},
+                "keyed": {k: {"label": v[3], "fields": v[2]} for k, v in KEYED.items()}}
+
+    @r.post("/sources/oauth/start")
+    def oauth_start(body: OAuthStart):
+        try:
+            return {"auth_url": rc.start_oauth(body.provider, body.name, body.client_id, body.client_secret)}
+        except ConnectError as e:
+            fail(e)
+
+    @r.post("/sources/oauth/finish")
+    def oauth_finish(body: OAuthFinish):
+        try:
+            return rc.finish_oauth(body.url)
+        except ConnectError as e:
+            fail(e)
+
+    @r.post("/sources/oauth/cancel")
+    def oauth_cancel():
+        rc.cancel()
+        return {"ok": True}
+
+    @r.post("/sources/remotes")
+    def add_keyed(body: KeyedRemote):
+        try:
+            rc.create_keyed(body.provider, body.name, body.fields)
+        except ConnectError as e:
+            fail(e)
+        return {"name": body.name}
+
+    @r.delete("/sources/remotes/{name}")
+    def delete_remote(name: str):
+        if s.source.startswith(f"rclone:{name}:"):
+            raise HTTPException(409, "this remote is the current photo source: switch source first")
+        try:
+            rc.delete(name)
+        except ConnectError as e:
+            fail(e)
+        return {"ok": True}
+
+    @r.get("/sources/browse")
+    def browse(remote: str, path: str = ""):
+        try:
+            if remote == "local":
+                if not LOCAL_BASE.is_dir():
+                    raise ConnectError(f"{LOCAL_BASE} isn't mounted (set PHOTO_DIR in .env)")
+                return browse_local(LOCAL_BASE, path)
+            return rc.browse(remote, path)
+        except ConnectError as e:
+            fail(e)
+
+    @r.post("/sources/test")
+    def test_source(body: SourceTest):
+        """List a candidate source without saving it: how many photos, in which camera folders."""
+        spec = body.source
+        try:
+            if spec.startswith("rclone:"):
+                name = spec[len("rclone:"):].split(":", 1)[0]
+                check_name(name)
+                clean_path(spec.split(":", 2)[2] if spec.count(":") >= 2 else "")
+            if spec.startswith("local:") and not Path(spec[len("local:"):]).is_dir():
+                raise ConnectError(f"no such folder on the server: {spec[len('local:'):]}")
+            src = open_source(spec, s.data_dir)
+            entries = src.list()
+        except Exception as e:
+            return {"ok": False, "error": str(e)[:500]}
+        from collections import Counter
+        from .sources import camera_of
+        cams = Counter(camera_of(e.path) for e in entries)
+        return {"ok": True, "photos": len(entries), "cameras": dict(cams.most_common(20))}
+
+    return r

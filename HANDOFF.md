@@ -57,6 +57,19 @@ The forecast now applies DeerCam's automatic-feeder rule (from the feeder's `sin
 effect instead of counting days since the last person). Without it every future hour was "much worse". Saving the
 feeder in the API now triggers a forecast rebuild.
 
+Admin panel (2026-12-20): `settings_store.py` keeps web-app settings in the `settings` table, overriding `.env`
+(which only gives starting values; "Use .env" resets one). `Service.update_settings()` applies them live: a new
+source is opened and polled at once, a visit-gap change regroups every visit, LAT/LON changes clear cached weather
+and rebuild the forecast. TZ, models and the admin token stay `.env`-only. `connect.py` connects cloud storage from
+the browser: `rclone config create … config_is_local=true` waits on 127.0.0.1:53682 on the server, the user opens
+the provider URL, and pastes back the localhost address their browser lands on, which the server passes on to rclone.
+rclone runs with a PATH holding only itself (it can never open a browser). Tokens never leave `data/rclone/rclone.conf`
+(0600). `admin_web.py` holds the `/web/api/admin/*` routes (admin token only). The actual provider sign-in hasn't
+been tried end to end: by the user's rule, no real accounts are used in testing.
+
+Working with a second session: multi-property support is in progress on branch `properties` (worktree
+a separate worktree), schema v2. It will rebase onto master.
+
 ## Next steps, in order
 
 1. ~~Get the tests green.~~ Done: the two failures were test bugs (sun-time bound, visit-gap times).

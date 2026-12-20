@@ -30,7 +30,22 @@ PHOTO_DIR=/mnt/nas/trailcam      # the host folder; docker-compose.yml mounts it
 
 Then `docker compose up -d`. For a NAS share, mount it on the host first (or use an rclone `smb` remote instead).
 
-## Cloud folders with rclone
+## Cloud folders: from the web app (easiest)
+
+Open the web app → **Settings → Photo source** and pick Dropbox, Google Drive, OneDrive, S3 or B2.
+
+- **Dropbox, Google Drive, OneDrive:** click **Start sign-in**, then **Open the sign-in page**, sign in and approve.
+  Your browser then lands on a `http://localhost:53682/...` address that doesn't load. That's expected: copy the
+  whole address from the address bar, paste it into the box and click **Finish**. (The server has no browser of
+  its own, so this is how the approval gets back to it.)
+- **S3 / B2:** paste a key that can only read the one bucket.
+- Then pick the folder whose subfolders are your cameras, click **Check this folder** to count the photos, and
+  **Use as photo source**.
+
+Google Drive and OneDrive are connected read-only. Dropbox needs the write permissions rclone asks for (see below),
+but the server itself only ever lists and reads.
+
+## Cloud folders with rclone in a terminal
 
 The rclone settings live in `data/rclone/rclone.conf`, so they survive updates. Set up a remote once:
 

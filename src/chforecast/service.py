@@ -9,7 +9,7 @@ import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 
-from . import db, forecast, models, pipeline
+from . import db, forecast, models, pipeline, settings_store
 from .config import Settings
 from .sources import open_source
 
@@ -20,8 +20,13 @@ FORECAST_EVERY = timedelta(hours=1)
 class Service:
     def __init__(self, settings: Settings, detector=None, classifier=None, source=None):
         self.settings = settings
-        db.init(settings.db_path).close()
+        self.env_settings = settings_store.env_copy(settings)     # before web-app overrides, for "reset"
+        con = db.init(settings.db_path)
+        settings_store.apply(settings, settings_store.load(con))
+        con.close()
         self.source = source or open_source(settings.source, settings.data_dir)
+        self._settings_lock = threading.Lock()
+        self._poll_now = threading.Event()
         if detector is None and classifier is None:
             detector, classifier = models.load(settings.models_dir)
         self.detector, self.classifier = detector, classifier or models.Unclassified()
@@ -55,6 +60,43 @@ class Service:
     def request_forecast(self):
         self._forecast_wanted.set()
         self._wake.set()
+
+    def update_settings(self, changes: dict):
+        """Save settings from the web app and apply them to the running server."""
+        with self._settings_lock:
+            old = settings_store.snapshot(self.settings)
+            with self.writer() as con:
+                settings_store.save(con, changes)
+            settings_store.apply(self.settings, changes)
+            self._after_settings(old)
+
+    def reset_setting(self, key: str):
+        with self._settings_lock:
+            old = settings_store.snapshot(self.settings)
+            with self.writer() as con:
+                settings_store.reset(con, key)
+            setattr(self.settings, key, getattr(self.env_settings, key))
+            self._after_settings(old)
+
+    def _after_settings(self, old: dict):
+        s = self.settings
+        changed = {k for k, v in settings_store.snapshot(s).items() if old[k] != v}
+        if "source" in changed:
+            self.source = open_source(s.source, s.data_dir)
+            self.last_poll_error = None
+            self._poll_now.set()
+            log.info("photo source is now %s", self.source.describe())
+        if "poll_minutes" in changed:
+            self._poll_now.set()
+        if {"lat", "lon"} & changed:
+            with self.writer() as con:                 # weather was fetched for the old point
+                con.execute("DELETE FROM weather_hourly")
+                con.execute("DELETE FROM weather_forecast")
+        if "visit_gap_minutes" in changed:
+            with self.writer() as con:
+                regroup_all(con, s)
+        if {"lat", "lon", "weather_enabled", "visit_gap_minutes"} & changed:
+            self.request_forecast()
 
     def reset_camera(self, con, camera: str):
         pipeline.reset_camera(con, camera, self.settings)
@@ -99,7 +141,8 @@ class Service:
     def _poll_loop(self):
         while not self._stop.is_set():
             self.poll_once()
-            self._stop.wait(self.settings.poll_minutes * 60)
+            self._poll_now.wait(self.settings.poll_minutes * 60)   # or sooner, when the source changes
+            self._poll_now.clear()
 
     def _work_loop(self):
         while not self._stop.is_set():
@@ -116,6 +159,15 @@ class Service:
     def stop(self, timeout: float = 10):
         self._stop.set()
         self._wake.set()
+        self._poll_now.set()
         deadline = time.monotonic() + timeout
         for t in self._threads:
             t.join(max(0.0, deadline - time.monotonic()))
+
+
+def regroup_all(con, s: Settings):
+    """Rebuild every visit (after the visit gap changed)."""
+    con.execute("UPDATE sightings SET visit_id = NULL")
+    con.execute("DELETE FROM visits")
+    for (ts,) in con.execute("SELECT DISTINCT ts FROM sightings ORDER BY ts").fetchall():
+        pipeline.assign_visit(con, datetime.fromisoformat(ts), s)

@@ -356,7 +356,7 @@ function renderSettings() {
     + '<div class="row"><button class="btn primary" type="submit">Save</button><span class="msg"></span></div></form>';
   const refills = '<p class="note">Log trips to the spot (refills, card pulls) the camera may have missed. They count toward “since people were there” in the forecast.</p>'
     + '<form id="refillform" class="row"><input type="datetime-local" name="ts" required><input type="text" name="note" maxlength="200" placeholder="note (optional)"><button class="btn primary" type="submit">Add</button><span class="msg"></span></form><div id="refills"></div>';
-  $("setgrid").innerHTML = card("Cameras", cams) + card("Feeder", feeder) + card("Visits to the spot", refills)
+  $("setgrid").innerHTML = card("Photo source", '<div id="srccard"><p class="spin">Loading…</p></div>') + card("Cameras", cams) + card("Feeder", feeder) + card("Visits to the spot", refills)
     + card("Pair CheapHunter (admin)", '<div id="pair"><p class="spin">Loading…</p></div>') + card("Share read-only access", '<div id="share"><p class="spin">Loading…</p></div>') + card("Server", '<div id="server"><p class="spin">Loading…</p></div>')
     + card("Server settings", '<div id="config"><p class="spin">Loading…</p></div>');
   document.querySelectorAll("form.camform").forEach(f => f.onsubmit = async e => { e.preventDefault(); const c = S.cameras.find(x => x.camera === f.dataset.cam), msg = f.querySelector(".msg");
@@ -370,7 +370,7 @@ function renderSettings() {
       msg.className = "msg okmsg"; msg.textContent = "Saved"; await reload(); } catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
   $("refillform").onsubmit = async e => { e.preventDefault(); const f = e.target, msg = f.querySelector(".msg");
     try { await api("api/v1/refills", {method: "POST", body: {ts: f.ts.value.length === 16 ? f.ts.value + ":00" : f.ts.value, note: f.note.value.trim()}}); f.reset(); msg.textContent = ""; loadRefills(); } catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
-  loadRefills(); loadPair(); loadShare(); loadServer();
+  loadRefills(); loadPair(); loadShare(); loadServer(); loadSources(); loadAdminSettings();
 }
 async function loadRefills() {
   const r = await api("api/v1/refills");
@@ -437,13 +437,133 @@ async function loadServer() {
     + "<dt>Forecast built</dt><dd>" + esc(ST.forecast_built_at ? longTime(ST.forecast_built_at) : "not yet") + "</dd></dl>"
     + '<div class="row"><button class="btn" type="button" id="logout">Sign out of this browser</button></div>';
   $("logout").onclick = async () => { await api("web/api/logout", {method: "POST", body: {}}); showLogin(); };
-  const yes = v => v ? "on" : "off";
-  $("config").innerHTML = '<p class="note">Set in <code>.env</code> on the server; restart the container after changing them.</p><dl class="kv">'
-    + "<dt>TZ</dt><dd>" + esc(CFG.tz) + "</dd><dt>LAT / LON</dt><dd>" + (CFG.lat == null ? "not set" : CFG.lat + ", " + CFG.lon + " (rounded)") + "</dd>"
-    + "<dt>PUBLIC_URL</dt><dd>" + esc(CFG.public_url || "not set") + "</dd><dt>POLL_MINUTES</dt><dd>" + CFG.poll_minutes + "</dd>"
-    + "<dt>VISIT_GAP_MINUTES</dt><dd>" + CFG.visit_gap_minutes + "</dd><dt>MIN_ANIMAL_CONF</dt><dd>" + CFG.min_animal_conf + "</dd>"
-    + "<dt>CAMERA_CLOCK</dt><dd>" + esc(clockName(CFG.camera_clock)) + " (for new cameras)</dd><dt>WEATHER_ENABLED</dt><dd>" + yes(CFG.weather_enabled) + "</dd>"
-    + "<dt>Models</dt><dd>" + (CFG.models.length ? esc(CFG.models.join(", ")) : "none") + " in " + esc(CFG.models_dir) + "</dd></dl>";
+}
+
+// ------------------------------------------------------------------ admin: server settings (editable)
+const SET_FIELDS = [
+  ["lat", "Default latitude", "number", "For weather and sun times; rounded to ~10 km before any weather request. Used by properties without their own location."],
+  ["lon", "Default longitude", "number", ""],
+  ["public_url", "Public address", "text", "The address CheapHunter uses to reach this server; goes into the pairing QR code."],
+  ["poll_minutes", "Check for new photos every (min)", "number", ""],
+  ["visit_gap_minutes", "Visit gap (min)", "number", "Photos closer than this form one visit. Changing it regroups every visit."],
+  ["min_animal_conf", "Minimum animal confidence", "number", "Detections below this are ignored (applies to new photos)."],
+  ["camera_clock", "Clock for new cameras", "clock", ""],
+  ["weather_enabled", "Fetch weather (Open-Meteo)", "bool", ""],
+];
+async function loadAdminSettings() {
+  let r;
+  try { r = await api("web/api/admin/settings"); } catch (err) { $("config").innerHTML = '<p class="err">' + esc(err.message) + "</p>"; return; }
+  const v = r.values, env = r.env, over = new Set(r.overridden);
+  const input = ([k, , type]) => type === "bool" ? '<input type="checkbox" name="' + k + '"' + (v[k] ? " checked" : "") + ">"
+    : type === "clock" ? '<select name="' + k + '">' + ["local", "always_dst", "always_std"].map(c => '<option value="' + c + '"' + (c === v[k] ? " selected" : "") + ">" + clockName(c) + "</option>").join("") + "</select>"
+    : '<input type="' + type + '" name="' + k + '"' + (type === "number" ? ' step="any" class="num"' : "") + ' value="' + esc(v[k] == null ? "" : v[k]) + '">';
+  const envTxt = k => { const e = env[k]; return e === null || e === "" ? "not set" : typeof e === "boolean" ? (e ? "on" : "off") : k === "camera_clock" ? clockName(e) : String(e); };
+  $("config").innerHTML = '<form id="setform"><p class="note">Saved on the server and applied right away. They override <code>.env</code>, which only sets the starting values. Time zone (' + esc(r.tz) + ") and models stay in .env.</p>"
+    + '<table class="form">' + SET_FIELDS.map(f => "<tr><td>" + esc(f[1]) + (f[3] ? '<br><small class="note">' + esc(f[3]) + "</small>" : "") + "</td><td>" + input(f)
+      + (over.has(f[0]) ? ' <button type="button" class="btn" data-reset="' + f[0] + '" title=".env value: ' + esc(envTxt(f[0])) + '">Use .env</button>' : "") + "</td></tr>").join("") + "</table>"
+    + '<div class="row"><button class="btn primary" type="submit">Save</button><span class="msg"></span></div></form>'
+    + '<dl class="kv"><dt>Models</dt><dd>' + (CFG && CFG.models.length ? esc(CFG.models.join(", ")) : "none") + (CFG ? " in " + esc(CFG.models_dir) : "") + "</dd></dl>";
+  const f = $("setform");
+  f.onsubmit = async e => { e.preventDefault(); const msg = f.querySelector(".msg"), body = {};
+    for (const [k, , type] of SET_FIELDS) {
+      const el = f.elements[k]; let x = type === "bool" ? el.checked : el.value.trim();
+      if (type === "number") x = x === "" ? null : Number(x);
+      if (k === "public_url" && x === "") x = "";
+      if (JSON.stringify(x) !== JSON.stringify(v[k])) body[k] = x;
+    }
+    if (("lat" in body) || ("lon" in body)) { body.lat = f.elements.lat.value === "" ? null : Number(f.elements.lat.value); body.lon = f.elements.lon.value === "" ? null : Number(f.elements.lon.value); }
+    if (!Object.keys(body).length) { msg.className = "msg"; msg.textContent = "Nothing changed"; return; }
+    if ("visit_gap_minutes" in body && !confirm("Changing the visit gap regroups every visit. Continue?")) return;
+    try { await api("web/api/admin/settings", {method: "PUT", body}); msg.className = "msg okmsg"; msg.textContent = "Saved"; CFG = await api("web/api/config"); await reload(); }
+    catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
+  f.querySelectorAll("[data-reset]").forEach(b => b.onclick = async () => { await api("web/api/admin/settings/" + b.dataset.reset, {method: "DELETE"}); CFG = await api("web/api/config"); await reload(); });
+}
+
+// ------------------------------------------------------------------ admin: photo source
+let SRC = null, PICK = null;
+async function loadSources() {
+  try { SRC = await api("web/api/admin/sources"); } catch (err) { $("srccard").innerHTML = '<p class="err">' + esc(err.message) + "</p>"; return; }
+  const cur = SRC.current;
+  let h = '<dl class="kv"><dt>Now reading</dt><dd><code>' + esc(cur) + "</code></dd></dl>"
+    + '<p class="note">The server only lists and reads photos: it never changes or deletes anything in your storage.</p>';
+  if (SRC.error) h += '<p class="err">' + esc(SRC.error) + "</p>";
+  const rem = SRC.remotes;
+  if (rem.length) h += "<h4>Connected storage</h4><table class=\"form\">" + rem.map(r => "<tr><td><b>" + esc(r.name) + "</b></td><td>" + esc(r.type) + (r.connected ? "" : ' <span class="err">sign-in not finished</span>') + '</td><td><button class="btn" type="button" data-pick="' + esc(r.name) + '">Choose folder</button> <button class="btn danger" type="button" data-delremote="' + esc(r.name) + '">Remove</button></td></tr>').join("") + "</table>";
+  h += '<h4>Connect</h4><div class="row">' + (SRC.local_base ? '<button class="btn" type="button" data-pick="local">Folder on this server</button>' : "")
+    + Object.entries(SRC.oauth).map(([k, l]) => '<button class="btn" type="button" data-oauth="' + k + '">' + esc(l) + "</button>").join("")
+    + Object.entries(SRC.keyed).map(([k, x]) => '<button class="btn" type="button" data-keyed="' + k + '">' + esc(x.label) + "</button>").join("") + "</div>"
+    + '<div id="srcwizard"></div>';
+  $("srccard").innerHTML = h;
+  const root = $("srccard");
+  root.querySelectorAll("[data-pick]").forEach(b => b.onclick = () => pickFolder(b.dataset.pick, ""));
+  root.querySelectorAll("[data-delremote]").forEach(b => b.onclick = async () => { if (!confirm("Remove " + b.dataset.delremote + " and its sign-in from this server?")) return;
+    try { await api("web/api/admin/sources/remotes/" + encodeURIComponent(b.dataset.delremote), {method: "DELETE"}); loadSources(); } catch (err) { alert(err.message); } });
+  root.querySelectorAll("[data-oauth]").forEach(b => b.onclick = () => oauthWizard(b.dataset.oauth));
+  root.querySelectorAll("[data-keyed]").forEach(b => b.onclick = () => keyedWizard(b.dataset.keyed));
+  if (SRC.pending) oauthWizard(SRC.pending.provider, true);
+}
+const freeName = base => { let n = base, i = 2; while (SRC.remotes.some(r => r.name === n)) n = base + i++; return n; };
+function oauthWizard(provider, resume) {
+  const w = $("srcwizard"), label = SRC.oauth[provider];
+  w.innerHTML = '<div class="card"><h4>' + esc(label) + "</h4>"
+    + (resume ? '<p class="note">A sign-in is waiting. Paste the address below, or cancel and start again.</p>' :
+      '<form id="oastart"><div class="row"><label>Name on this server <input type="text" name="name" value="' + freeName(provider) + '" maxlength="32"></label></div>'
+      + (provider === "dropbox" ? '<details><summary>Use your own Dropbox app (App folder: the server sees only Apps/&lt;app name&gt;)</summary><p class="note">Create it at dropbox.com/developers/apps with the permissions in docs/sources.md and redirect URI <code>http://localhost:53682/</code>. Without it, rclone’s own app is used and can see your whole Dropbox (the server still only reads).</p>' : '<details><summary>Use your own client ID (optional)</summary>')
+      + '<div class="row"><input type="text" name="client_id" placeholder="client ID / app key"><input type="password" name="client_secret" placeholder="client secret / app secret"></div></details>'
+      + '<div class="row"><button class="btn primary" type="submit">Start sign-in</button></div></form>')
+    + '<div id="oastep2"' + (resume ? "" : " hidden") + '><ol class="note"><li>Open the sign-in page, sign in and approve.</li><li>Your browser then goes to a <code>localhost:53682</code> address that won’t load. That’s expected.</li><li>Copy that whole address from the address bar and paste it here.</li></ol>'
+    + '<p id="oalink"></p><form id="oafinish" class="row"><input type="text" name="url" placeholder="http://localhost:53682/?state=…&code=…" style="flex:1;min-width:280px" required><button class="btn primary" type="submit">Finish</button></form></div>'
+    + '<div class="row"><button class="btn" type="button" id="oacancel">Cancel</button><span class="msg"></span></div></div>';
+  const msg = w.querySelector(".msg");
+  const st = $("oastart");
+  if (st) st.onsubmit = async e => { e.preventDefault(); msg.className = "msg"; msg.textContent = "Starting…";
+    try { const r = await api("web/api/admin/sources/oauth/start", {method: "POST", body: {provider, name: st.name.value.trim(), client_id: st.client_id.value, client_secret: st.client_secret.value}});
+      st.hidden = true; $("oastep2").hidden = false; msg.textContent = "";
+      $("oalink").innerHTML = '<a class="btn primary" href="' + esc(r.auth_url) + '" target="_blank" rel="noopener noreferrer">Open the ' + esc(label.replace(/ \(.*/, "")) + " sign-in page</a>"; }
+    catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
+  $("oafinish").onsubmit = async e => { e.preventDefault(); msg.className = "msg"; msg.textContent = "Finishing…";
+    try { const r = await api("web/api/admin/sources/oauth/finish", {method: "POST", body: {url: e.target.url.value}}); await loadSources(); pickFolder(r.name, ""); }
+    catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
+  $("oacancel").onclick = async () => { await api("web/api/admin/sources/oauth/cancel", {method: "POST", body: {}}); loadSources(); };
+}
+function keyedWizard(provider) {
+  const k = SRC.keyed[provider], w = $("srcwizard");
+  w.innerHTML = '<div class="card"><h4>' + esc(k.label) + '</h4><p class="note">Use a key that can only read the one bucket.</p><form id="kform"><table class="form">'
+    + '<tr><td>Name on this server</td><td><input type="text" name="name" value="' + freeName(provider) + '" maxlength="32"></td></tr>'
+    + k.fields.map(f => "<tr><td>" + esc(f.replace(/_/g, " ")) + '</td><td><input type="' + (/secret|key$/.test(f) && f !== "access_key_id" ? "password" : "text") + '" name="' + f + '"></td></tr>').join("")
+    + '</table><div class="row"><button class="btn primary" type="submit">Connect</button><button class="btn" type="button" id="kcancel">Cancel</button><span class="msg"></span></div></form></div>';
+  $("kcancel").onclick = () => { w.innerHTML = ""; };
+  $("kform").onsubmit = async e => { e.preventDefault(); const f = e.target, msg = f.querySelector(".msg"), fields = {};
+    k.fields.forEach(n => fields[n] = f.elements[n].value);
+    try { const r = await api("web/api/admin/sources/remotes", {method: "POST", body: {provider, name: f.elements.name.value.trim(), fields}}); await loadSources(); pickFolder(r.name, ""); }
+    catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
+}
+async function pickFolder(remote, path) {
+  const w = $("srcwizard"); PICK = {remote, path};
+  w.innerHTML = '<div class="card"><p class="spin">Listing…</p></div>';
+  let b;
+  try { b = await api("web/api/admin/sources/browse?remote=" + encodeURIComponent(remote) + "&path=" + encodeURIComponent(path)); }
+  catch (err) { w.innerHTML = '<div class="card"><p class="err">' + esc(err.message) + '</p><button class="btn" type="button" id="pkclose">Close</button></div>'; $("pkclose").onclick = () => { w.innerHTML = ""; }; return; }
+  const base = remote === "local" ? SRC.local_base : remote + ":", parts = b.path ? b.path.split("/") : [];
+  const spec = remote === "local" ? "local:" + SRC.local_base + (b.path ? "/" + b.path : "") : "rclone:" + remote + ":" + b.path;
+  w.innerHTML = '<div class="card"><h4>Choose the folder that holds one folder per camera</h4><div class="row crumbs"><a href="#" data-go="">' + esc(base) + "</a>"
+    + parts.map((p, i) => ' / <a href="#" data-go="' + esc(parts.slice(0, i + 1).join("/")) + '">' + esc(p) + "</a>").join("") + "</div>"
+    + '<p class="note">' + b.dirs.length + " folders · " + b.jpgs + " photos right here</p>"
+    + (b.dirs.length ? '<div class="chips">' + b.dirs.map(d => '<button type="button" class="chip" data-go="' + esc((b.path ? b.path + "/" : "") + d) + '">📁 ' + esc(d) + "</button>").join("") + "</div>" : "")
+    + '<div class="row"><button class="btn" type="button" id="pktest">Check this folder</button><button class="btn" type="button" id="pkclose">Close</button></div><div id="pkresult"></div></div>';
+  w.querySelectorAll("[data-go]").forEach(a => a.onclick = e => { e.preventDefault(); pickFolder(remote, a.dataset.go); });
+  $("pkclose").onclick = () => { w.innerHTML = ""; };
+  $("pktest").onclick = async () => { const out = $("pkresult"); out.innerHTML = '<p class="spin">Counting photos (can take a minute on a big cloud folder)…</p>';
+    const t = await api("web/api/admin/sources/test", {method: "POST", body: {source: spec}});
+    if (!t.ok) { out.innerHTML = '<p class="err">' + esc(t.error) + "</p>"; return; }
+    const cams = Object.entries(t.cameras);
+    out.innerHTML = "<p>" + t.photos.toLocaleString() + " photos" + (cams.length ? " in " + cams.length + " camera folder" + (cams.length > 1 ? "s" : "") + ": " + cams.map(([c, n]) => "<b>" + esc(c) + "</b> " + n.toLocaleString()).join(", ") : "") + "</p>"
+      + (t.photos ? "" : '<p class="note">No photos found here. Pick the folder whose subfolders are your cameras.</p>')
+      + '<div class="row"><button class="btn primary" type="button" id="pkuse">Use as photo source</button></div>';
+    $("pkuse").onclick = async () => { if (spec === SRC.current) { w.innerHTML = ""; return; }
+      if (!confirm("Read photos from " + spec + " from now on? Photos already processed are kept; new ones are queued.")) return;
+      try { await api("web/api/admin/settings", {method: "PUT", body: {source: spec}}); w.innerHTML = ""; await loadSources(); loadServer(); }
+      catch (err) { out.innerHTML += '<p class="err">' + esc(err.message) + "</p>"; } }; };
 }
 
 // ------------------------------------------------------------------ top level

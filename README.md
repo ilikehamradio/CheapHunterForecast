@@ -44,7 +44,9 @@ docker compose exec forecast chforecast pair     # QR code to scan in CheapHunte
 ```
 
 Then open `http://<host>:8080/` for the web app: the forecast, season log, patterns and photo galleries (a live
-version of the DeerCam report), plus settings for cameras, the feeder, logged visits and pairing. Sign in with the
+version of the DeerCam report), plus settings: the photo source (connect Dropbox, Google Drive, OneDrive, S3 or B2 from the browser), server
+settings (location, public address, polling, visit gap, weather), cameras, the feeder, logged visits, pairing and
+share keys. Sign in with the
 API token. See [docs/reverse-proxy.md](docs/reverse-proxy.md) if you
 already run Nginx Proxy Manager, Traefik, Caddy or similar, and [docs/sources.md](docs/sources.md) for reading
 photos from Dropbox, Google Drive or another cloud instead of a local folder.
