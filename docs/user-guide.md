@@ -1,0 +1,261 @@
+# User guide
+
+How to use the web app day to day. It's the page at your server's address (see the
+[setup guide](setup-guide.md#4-sign-in-to-the-web-app) to sign in). The CheapHunter phone app shows the same
+forecast on its Forecast screen.
+
+All screenshots here come from made-up demo data: three properties ("Home farm", "River farm", "North lease") and
+five cameras.
+
+- [The report](#the-report): [the header and camera picker](#choosing-properties-and-cameras), [today](#today),
+  [this week](#this-week), [season log](#season-log), [patterns](#patterns), [bucks and photos](#bucks-and-photos)
+- [Settings](#settings): [photo source](#photo-source), [properties](#properties), [cameras](#cameras),
+  [feeder](#feeder), [visits to the spot](#visits-to-the-spot), [pairing](#pair-cheaphunter),
+  [share keys](#share-keys), [server](#server-and-server-settings)
+- [What the forecast means, and its limits](#what-the-forecast-means-and-its-limits)
+- [Regulations](#regulations)
+
+## The report
+
+![The top of the web app: the title All properties, the camera picker, section tabs, the animal buttons, the today bar with sunrise, shooting light, moon, feeder and newest photo, then This week with the three best sits for buck and the week grid for River farm](images/web-report-hero.webp)
+
+The tabs along the top jump to each part of the page: **This week**, **Season log**, **Patterns**, **Bucks**,
+**Photos**, **How it works** and **Settings**. The small cold-to-hot color bar is the same on every chart: blue is
+quiet, red is busy. **◐ Theme** switches between light and dark.
+
+<img src="images/web-report-dark.webp" width="480" alt="The same report in the dark theme">
+
+### Choosing properties and cameras
+
+With two or more cameras, a **Showing** list appears in the top right. Pick:
+
+- **All properties** (or **All cameras** with a single property): everything.
+- A property, "(all cameras)": every camera there.
+- One camera.
+- **Custom…**: tick any mix of properties and cameras, then **Show**.
+
+![The Custom camera picker: Home farm with Feeder and Trail, River farm with Creek crossing and Food plot, North lease with Ridge, each with a checkbox, and Show and Cancel buttons](images/web-camera-picker.webp)
+
+Everything on the page follows your choice: the forecast, the season log, the patterns and the photos. The browser
+remembers it. One model per animal is fitted on all the selected cameras' history together, then each property gets
+its own odds from its own weather, sun times and feeder.
+
+### Animals
+
+The buttons under the tabs choose the animal: **All deer**, **Buck**, **Doe**, and **More…** for the rest (turkey,
+raccoon, coyote and so on, whatever your cameras have seen). Without a species classifier installed, there's only
+"any animal".
+
+### Today
+
+The cards under the animal buttons: today's sunrise and sunset, the approximate **shooting light** (30 minutes before
+sunrise to 30 minutes after sunset; *verify with your state*), the moon, the feeder's next drop if you set one up,
+and how fresh the newest photo is (if it's more than 3 days old, it's time to pull the cards).
+
+### This week
+
+![This week: a note that the odds are a guide and not legal advice, with a reminder to check your state's regulations; the three best sits for buck at River farm, each with date, time, rating, chance and weather; and the week grid with tabs for each property](images/web-best-sits-and-week.webp)
+
+**Best sits** are the best 2-hour windows in the next 7 days for the chosen animal, inside shooting light. Each
+shows:
+
+- the property (when your selection covers several),
+- a rating against a usual 2 hours of shooting light this season, from *much worse* to *much better than usual*,
+  with the multiple (×4.4 means about four times as likely as usual),
+- the rough chance of at least one visit in those 2 hours,
+- the forecast weather: temperature, air pressure and whether it's rising or falling, wind, rain or clear.
+
+The **week grid** shows every hour of the next 7 days. Each square is colored by how that hour compares with a usual
+hour of shooting light: dark blue *much worse*, light blue *worse*, yellow *usual*, orange *better*, red *×2 or more*.
+Outlined squares are the best sits. Faded squares are outside shooting light; tick **show night hours** to rate
+those too. A ▼ in the hour labels marks a feeder drop. Hover over a square for its details. On the right, each day
+gets an overall rating and its weather.
+
+When your selection spans several properties, the tabs above the grid switch between them.
+
+The page leads with "better or worse than usual" rather than raw percentages, because the percentages are rough.
+See [what the forecast means](#what-the-forecast-means-and-its-limits).
+
+### Season log
+
+![The season log: a calendar with one square per day shaded by buck visits, people marks and a weekly average, and the day card for one day with an hourly strip, weather, moon and two photos](images/web-season-log.webp)
+
+What the cameras actually recorded. Each square is a day, colored by the number of visits of the chosen animal (the
+small number). A **●** marks a day when people were at the spot (the cameras saw a person, or you logged a trip).
+Grey means no camera was running. The right column is the average per day for that week.
+
+Click a day to see its hours, the weather, the moon, and the photos of each visit. Click a photo to enlarge it; the
+arrow keys step through them. "Model guess 77%" on a photo means the species classifier's confidence; "checked"
+photos were confirmed by eye.
+
+A **visit** is a run of photos of the same animal no more than 10 minutes apart (the visit gap, changeable in
+[Server settings](#server-and-server-settings)). "Most at once" is the most of that animal in one photo: a minimum
+head count, not a herd size.
+
+### Patterns
+
+![Patterns: tiles with photo, visit and camera-day counts; a When to expect what table with each animal's best 2 hours, light, temperature and moon; a time-of-day table; and What moves the odds cards for each animal](images/web-patterns.webp)
+
+The whole season at a glance:
+
+- **When to expect what:** per animal, the number of visits, days seen, the best 2 hours of the day, and the light,
+  temperature and moon phase with the highest visit rate. "Best" divides visits by the camera time actually spent
+  in each condition, so a common condition doesn't win just by being common.
+- **Time of day:** the share of camera days with a visit starting in each hour. 25% at 7a means that animal showed
+  up between 7 and 8 am on 1 of every 4 days.
+- **What moves the odds:** what the forecast model learned. ×2 means twice as likely as average, ×0.5 half as
+  likely. "Since people were there" counts from the last person the cameras saw, or a trip you logged.
+
+### Bucks and photos
+
+**Bucks** (when you have buck photos) compares bucks and does by hour and shows a buck gallery. **Photos** shows the
+less common visitors, rarest first. Photos are only visible here, to you: the CheapHunter app and share keys never
+get photos.
+
+**How it works**, at the bottom, explains in short how the numbers are made for your data.
+
+## Settings
+
+The **Settings** tab holds a set of cards. Everything here needs the admin token.
+
+### Photo source
+
+Where the photos come from: a folder on the server, or cloud storage (Dropbox, Google Drive, OneDrive,
+S3-compatible, Backblaze B2). The server only lists and reads photos; it never changes or deletes anything. How to
+connect each kind is in the [setup guide](setup-guide.md#2-connect-your-photos).
+
+### Properties
+
+![The Properties card: Home farm, River farm and North lease, each with a name, note, optional location and its cameras, plus a form for a new property](images/settings-properties.webp)
+
+A **property** groups cameras by where they are. Each property has its own name, a note, an optional location (for
+weather and sun times; empty means the default location from Server settings), its own feeder and its own trip
+log. Visits never span two properties. New cameras land on the first property; move them under Cameras.
+
+A property is only your own label, note and location. The server doesn't look anything up about land or
+landowners.
+
+You can't delete the first property, a property that still has cameras, or one a share key is limited to.
+
+With one property, you can ignore properties entirely.
+
+### Cameras
+
+![The Cameras card: each camera with its folder id, name, property, note, clock setting, offset in hours, optional location and a Save button](images/settings-cameras.webp)
+
+One entry per camera folder. You can set:
+
+- **Name** and **Note**: change instantly. The folder name stays the camera's id.
+- **Property**: moving a camera regroups its visits there and uses that property's location.
+- **Clock**: how the camera's clock handles daylight saving time. *Follows daylight saving* (it changes with the
+  clocks), *stays on daylight time* or *stays on standard time* (it never changes; many trail cameras do this).
+- **Offset**: hours to add or subtract if the camera's clock is simply wrong.
+- **Location**: optional; filled from photo GPS when the photos have it.
+
+Changing the clock or offset reprocesses every photo from that camera (the detector runs again), so its visits
+disappear from the log until that finishes.
+
+### Feeder
+
+![The Feeder card: property, automatic feeder in use, since date, drop times 06:30 and 17:00, burst 6 seconds, and Save](images/settings-feeder.webp)
+
+If a property has an automatic feeder, enter when it started and its drop times. Drops show on the today bar and as
+▼ marks in the week grid, and the forecast takes the feeder into account. **Record keeping only**: baiting and
+feeding are illegal for hunting in some states and counties, and in many CWD zones. Check your state's rules.
+
+### Visits to the spot
+
+![Visits to the spot: a form with property, date and time, and note, and a list of logged refills with Delete buttons](images/settings-visits.webp)
+
+Log trips the cameras may have missed: refills, card pulls, checking a stand. They count toward "since people were
+there", which the forecast uses: it learns from your own photos how visits change in the hours and days after
+people were at the spot. People the cameras see count automatically.
+
+### Pair CheapHunter
+
+The QR code the CheapHunter app scans, with the server address and the admin token (hidden until you click
+**Show**). **New token** signs out every app and browser that uses the admin token. See
+[pairing in the setup guide](setup-guide.md#5-pair-the-cheaphunter-app).
+
+### Share keys
+
+**Share read-only access** gives someone a key that can only **read** what you tick. A share key can never reach
+settings, pairing, photos or this web app, and it can't change anything. That limit is built into the server, not a
+per-key setting.
+
+![The share keys card: two existing keys (Hunting buddy with Forecast on all cameras, and Neighbor with Forecast and Activity on River farm, showing the state-law notice), and the New share key form](images/settings-share-keys.webp)
+
+For each key you choose:
+
+- **Scopes.** **Forecast**: hourly odds and best sits. **Activity**: the visit and sighting history (never
+  photos). New keys get Forecast only.
+- **Which cameras.** **All cameras**, or tick properties and cameras. A property covers every camera there,
+  including ones you add later. Limits apply to the forecast, visits and sightings.
+
+Click **Make key**. The key and its QR code are shown **once**: the server keeps only a hash of it. Your partner
+scans the QR code in their CheapHunter app (Forecast → Pair server).
+
+![A newly made share key: the warning to copy it now, a QR code, who it is for, the URL and the key itself (a made-up example here)](images/settings-new-share-key.webp)
+
+You can rename a key, change its scopes and cameras at any time (it keeps working with the new limits), or
+**Revoke** it to cut it off at once. Each key shows when it was made and last used.
+
+> **About the Activity scope.** When you tick **Activity**, the web app reminds you: *Some states restrict sharing
+> recent game sightings or trail-camera data during hunting season. You're responsible for following your state's
+> laws.* Whether, when and with whom you share is your choice and your responsibility. Activity is off unless you
+> tick it.
+
+The same from the terminal: `chforecast share create`, `share list`, `share revoke` (see the
+[setup guide](setup-guide.md#6-share-with-someone-optional)).
+
+### Server and Server settings
+
+![The Server card: version, photo source, last check, photo counts, detector installed, classifier, forecast built, and a sign-out button](images/settings-server-status.webp)
+
+**Server** shows what the server is doing: the photo source and when it last looked, how many photos are done,
+waiting or failed, whether the detector and classifier are installed, and when the forecast was last built.
+**Sign out of this browser** forgets the token in this browser.
+
+**Server settings** changes the server's settings without editing files: the default location, the public address
+(used in the QR code), how often to check for new photos, the visit gap, the minimum animal confidence, the clock
+setting for new cameras, and whether to fetch weather. They're saved on the server and apply right away, overriding
+`.env`; **Use .env** goes back to the file's value. Changing the visit gap regroups every visit. The time zone and
+the models stay in `.env`.
+
+## What the forecast means, and its limits
+
+**What it is.** For each animal with enough history, the server fits a small statistical model of "the chance a
+visit starts in this hour". It looks at the time of day, light (dawn, day, dusk, night), the air temperature, the
+moon, how long since people were at the spot, and the feeder. Then it applies that model to the hourly weather
+forecast from Open-Meteo for each property. The forecast is rebuilt every hour and after new photos.
+
+**How to read it.** The ratings compare an hour or a 2-hour sit with a usual stretch of shooting light this season.
+"Much better than usual ×2" means the model expects about twice the usual chance of a visit. The percentages
+themselves are rough; trust the comparisons more than the exact numbers.
+
+**Its limits:**
+
+- **It only knows what your cameras saw, where they are.** A deer that passes 50 yards from the camera doesn't
+  count. More cameras and more months of photos make it better.
+- **It needs history.** An animal needs about a dozen visits before it gets a forecast at all. With a few months of
+  data, differences of a few tenths (×1.2 against ×1.4) are noise.
+- **It doesn't know** about the rut, crops being cut, hunting pressure next door, predators, or anything else your
+  cameras and the weather can't show.
+- **Weather forecasts get less reliable** the further out they go, and the forecast inherits that.
+- **Camera clocks matter.** A camera whose clock is an hour off shifts every visit. Check the clock settings under
+  [Cameras](#cameras).
+- **Shooting light is an approximation** (30 minutes before sunrise to 30 minutes after sunset), not your state's
+  legal shooting hours.
+
+It's a guide to help you choose when to sit, not a promise that anything will show up.
+
+**No live alerts.** The server builds forecasts from photos after the fact. It never sends "animal there now"
+alerts. Several states restrict using trail cameras, especially live-transmitting ones, to take game.
+
+## Regulations
+
+**Check your state's regulations.** You're responsible for following your state's and county's hunting rules,
+including seasons, bag limits, legal shooting hours, baiting and feeding rules, and rules on trail cameras, as well
+as privacy laws covering anyone your cameras record. The forecasts, ratings and shooting-light times in this app are
+estimates, not legal advice; your state's official rules govern. See "Your responsibility" in the
+[README](../README.md#your-responsibility).
