@@ -18,6 +18,9 @@ opened read-only and immutable, and nothing is ever written next to it.
     .venv/bin/python tools/validate_archive.py sheets DATA --deercam-db ARCHIVE/DeerCam.db --source local:ARCHIVE \\
         --conf 0.5 --out /some/dir
 
+Every step takes --tz, the cameras' time zone (default: the server's default zone). ARCHIVE is wherever the archive
+or a private copy of it lives, outside any repo; nothing here reads a fixed path.
+
 compare re-derives sightings and visits from the stored detections in an in-memory copy of forecast.db (the data
 dir is not changed), with the same code the worker uses (pipeline.labeled_from_rows, pipeline.add_sightings,
 models.suppress_contained). The repeat-detection filter (repeats.py) and the "none" override (models.counted_label)
@@ -572,7 +575,7 @@ def main(argv=None):
 
     def common(p):
         p.add_argument("data_dir", type=Path)
-        p.add_argument("--tz", default="America/Denver")
+        p.add_argument("--tz", default=Settings().tz, help="the cameras' time zone (default: the server default)")
         p.add_argument("--visit-gap", type=int, default=10, help="minutes")
         return p
 

@@ -8,3 +8,9 @@ __pycache__/
 *.egg-info/
 dist/
 /photos/
+
+# Private reference data (old DeerCam db, labels, configs with real locations) never goes in the repo
+reference/
+*.db
+DeerCam.db
+bucks.json

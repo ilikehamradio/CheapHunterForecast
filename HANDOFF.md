@@ -1,7 +1,9 @@
 # Handoff: where CheapHunter Forecast stands (2026-12-20)
 
 Read this first when resuming on another machine. The design is in [docs/GAMEPLAN.md](docs/GAMEPLAN.md). The
-original personal pipeline this is ported from is in [reference/deercam/](reference/deercam/).
+original personal pipeline this is ported from (DeerCam) is not in the repo: keep a private copy outside any repo
+and point the tools at it (`tools/demo_db.py --reference DIR` or `CHF_REFERENCE`, `tools/validate_archive.py
+--deercam-db`, `tools/export/export_models.py --labels`).
 
 ## Background
 
@@ -12,7 +14,7 @@ original personal pipeline this is ported from is in [reference/deercam/](refere
   user's own photo folder (local or rclone remote), processes photos, keeps SQLite in WAL mode, and serves a REST
   API that the CheapHunter app shows as a Forecast screen. No hosted service, no liability. The legal pass came
   out **low risk** (see GAMEPLAN "Legal summary").
-- The repo was created at `CheapHunterForecast`, private on GitHub as
+- The repo is on GitHub as
   `ilikehamradio/CheapHunterForecast`, branch `master`, GPL-3.0-or-later (same as CheapHunter).
 
 ## What's built (src/chforecast)
@@ -174,9 +176,8 @@ scale); `/visits` with a camera-limited selection keeps only visits seen entirel
 - Photos (31 GB), `_analysis/data/` (59 MB: `photos.jsonl` MegaDetector results, weather cache) and
   `_analysis/thumbs/` (46 MB) stay in the cloud backup of the archive folder. Sync it to the new machine if needed
   for step 5 or 6.
-- `reference/deercam/config.json` contains the real camera location (rounded). This repo is private; strip it
-  before ever making the repo public. The same goes for `DeerCam.db` and `labels/`. **Remove `reference/` before
-  any public release.**
-- `reference/claude-memory-deercam.md` is the Claude memory note from the DeerCam sessions, for context.
-- In DeerCamArchive, `update` isn't executable (`chmod +x update`), and its README/STATUS still say
-  an old download folder.
+- The old DeerCam folder (its `DeerCam.db`, `labels/`, `config.json` with a real camera location, and the memory
+  note from those sessions) was removed from the repo, and from its history before it goes public. It lives in a
+  private folder outside any repo; `reference/` is in `.gitignore` so it can't come back.
+- In DeerCamArchive, `update` isn't executable (`chmod +x update`), and its README/STATUS still name an old
+  download folder.

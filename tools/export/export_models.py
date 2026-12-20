@@ -56,7 +56,7 @@ BIOCLIP = "hf-hub:imageomics/bioclip"
 MD_SIZE = 640
 NUM_CLASSES = 3
 
-# Classifier training, as DeerCam did it (reference/deercam/deercam.py classify()).
+# Classifier training, as DeerCam did it (its deercam.py classify()).
 C = 4.0
 MAX_ITER = 3000
 MIN_PER_CLASS = 3

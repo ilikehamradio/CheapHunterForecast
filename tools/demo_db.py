@@ -10,9 +10,13 @@ web UI has something to show. Needs nothing but this repo:
 Otherwise: from the old DeerCam pipeline's results, as if this server had processed the archive (for checking
 against DeerCam, HANDOFF step 6):
 
-    .venv/bin/python tools/demo_db.py /path/to/demo-data --archive /path/to/DeerCamArchive
+    .venv/bin/python tools/demo_db.py /path/to/demo-data --archive /path/to/DeerCamArchive --tz Area/City \
+        [--reference /path/to/private/reference/deercam]
     DATA_DIR=/path/to/demo-data PHOTO_SOURCE=local:/path/to/DeerCamArchive WEATHER_ENABLED=false \
-        LAT=33.30 LON=-108.45 chforecast serve     # TZ stays the archive cameras' zone (the default)
+        LAT=33.30 LON=-108.45 TZ=Area/City chforecast serve     # TZ: the archive cameras' zone
+
+DeerCam.db and config.json (the automatic feeder) are read from the archive, or else from --reference (or the
+CHF_REFERENCE environment variable): a private copy of the old DeerCam folder, kept outside any repo.
 
 Photos keep their archive paths and sizes, so serving with PHOTO_SOURCE at the archive queues nothing new and the
 web app can show the photos. New camera ids come from the archive's folders, as the server would derive them: the
@@ -23,6 +27,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import random
 import sqlite3
 import sys
@@ -42,7 +47,6 @@ ISO = "%Y-%m-%dT%H:%M:%S"
 # The demo location: inside a national forest wilderness, public land open to hunting, so every shot taken from
 # --fake data shows public land only. Property offsets in FAKE_PROPS stay small enough to keep them inside it.
 DEMO_LAT, DEMO_LON, DEMO_TZ = 33.30, -108.45, "America/Denver"
-ARCHIVE_TZ = "America/Denver"
 
 
 def main():
@@ -52,7 +56,10 @@ def main():
     ap.add_argument("--lat", type=float, default=DEMO_LAT)
     ap.add_argument("--lon", type=float, default=DEMO_LON)
     ap.add_argument("--tz", help=f"time zone (default: {DEMO_TZ} for --fake, the demo location's zone; "
-                    f"{ARCHIVE_TZ} for the archive, its cameras' zone)")
+                    "for the archive, its cameras' zone; default: the server default)")
+    ap.add_argument("--reference", type=Path, default=os.environ.get("CHF_REFERENCE") or None,
+                    help="archive mode: private copy of the old DeerCam folder (DeerCam.db, config.json) for files "
+                    "the archive lacks; default $CHF_REFERENCE")
     ap.add_argument("--fake", action="store_true", help="made-up photos at several properties; no archive needed")
     ap.add_argument("--days", type=int, default=60, help="--fake: days of photos")
     a = ap.parse_args()
@@ -61,12 +68,12 @@ def main():
     if a.archive is None:
         ap.error("--archive is required without --fake")
     data = a.archive / "_analysis" / "data"
-    ref_db = a.archive / "DeerCam.db"
-    if not ref_db.exists():
-        ref_db = ROOT / "reference" / "deercam" / "DeerCam.db"
+    ref_db = find_ref(a, "DeerCam.db")
+    if ref_db is None:
+        ap.error("DeerCam.db not found in --archive or --reference")
     a.data_dir.mkdir(parents=True, exist_ok=True)
-    s = Settings(data_dir=a.data_dir, source=f"local:{a.archive}", lat=a.lat, lon=a.lon, tz=a.tz or ARCHIVE_TZ,
-                 weather_enabled=False)
+    s = Settings(data_dir=a.data_dir, source=f"local:{a.archive}", lat=a.lat, lon=a.lon,
+                 tz=a.tz or Settings().tz, weather_enabled=False)
     if s.db_path.exists():
         sys.exit(f"{s.db_path} exists: remove it first")
     con = db.init(s.db_path)
@@ -125,7 +132,8 @@ def main():
             [(point, ts, w.get("temperature_2m"), w.get("relative_humidity_2m"), w.get("precipitation"),
               w.get("pressure_msl"), w.get("cloud_cover"), w.get("wind_speed_10m")) for ts, w in wx.items()])
         # the automatic feeder, as configured in DeerCam
-        cfg = json.loads((ROOT / "reference" / "deercam" / "config.json").read_text())
+        cfg_path = find_ref(a, "config.json")
+        cfg = json.loads(cfg_path.read_text()) if cfg_path else {}
         af = cfg.get("auto_feeder") or cfg.get("feeder") or {}
         if af.get("times"):
             con.execute("UPDATE feeders SET enabled = 1, since = ?, times = ?, seconds = ? WHERE property_id = 1",
@@ -154,6 +162,14 @@ def main():
     fc = forecast.rebuild(con, s)
     n = con.execute("SELECT count(*) FROM visits").fetchone()[0]
     print(f"{n} visits; forecast {fc['status']} for {sorted(fc['animals'])}", file=sys.stderr)
+
+
+def find_ref(a, name: str) -> Path | None:
+    """An old DeerCam file: from the archive itself, else from the private --reference folder."""
+    for d in (a.archive, a.reference):
+        if d is not None and (Path(d) / name).is_file():
+            return Path(d) / name
+    return None
 
 
 # --------------------------------------------------------------------------- --fake

@@ -1,5 +1,5 @@
 // CheapHunter Forecast web app. Plain JS, no build step, no external requests.
-// The report views are a port of the DeerCam report (reference/deercam/report.py), fed live from the server.
+// The report views are a port of the DeerCam report (its report.py), fed live from the server.
 (function () {
 "use strict";
 const H = 3600e3, DAY = 24 * H, MON = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
