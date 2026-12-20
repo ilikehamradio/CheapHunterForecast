@@ -5,9 +5,14 @@ DATA_DIR, models and API_TOKEN stay .env-only.
 from __future__ import annotations
 
 import json
+import logging
+import sqlite3
 from dataclasses import replace
 
 from .config import Settings
+
+log = logging.getLogger(__name__)
+READ_TIMEOUT = 5           # seconds to wait for a locked database before going on with .env only
 
 # field on Settings -> .env name
 EDITABLE = {
@@ -34,6 +39,35 @@ def apply(s: Settings, overrides: dict) -> None:
     for k, v in overrides.items():
         if k in EDITABLE:
             setattr(s, k, v)
+
+
+def apply_saved(s: Settings, con=None) -> bool:
+    """Apply the settings saved in the web app to s: the one path the server (service.py) and every CLI command use.
+    Without a connection the database is opened read-only, and a missing, locked or unreadable database leaves s
+    as it is (with a warning), so backup and restore still work. True when the saved settings were read."""
+    if con is not None:
+        apply(s, load(con))
+        return True
+    if not s.db_path.exists():
+        return False
+    try:
+        ro = sqlite3.connect(s.db_path.resolve().as_uri() + "?mode=ro", uri=True, timeout=READ_TIMEOUT)
+        try:
+            saved = load(ro)
+        finally:
+            ro.close()
+    except sqlite3.Error as e:
+        log.warning("couldn't read the settings saved in the web app (%s): using .env only", e)
+        return False
+    apply(s, saved)
+    return True
+
+
+def load_settings() -> Settings:
+    """Settings from .env, then the web app's saved settings on top, as the server has them."""
+    s = Settings.from_env()
+    apply_saved(s)
+    return s
 
 
 def save(con, changes: dict) -> None:

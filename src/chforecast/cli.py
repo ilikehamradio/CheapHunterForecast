@@ -75,7 +75,6 @@ def unclaimed_stop(s: Settings) -> None:
 
 def cmd_setup_link(s: Settings, a):
     """The first-run setup link, for the installer or to find it again. Exit 3 when the server is set up already."""
-    _apply_db_settings(s)
     if firstrun.is_claimed(s):
         print("This server is already set up. Sign in with its admin token (`chforecast pair` shows it).",
               file=sys.stderr)
@@ -85,17 +84,6 @@ def cmd_setup_link(s: Settings, a):
         print(code)
         return
     print(firstrun.link_text(code, a.base or s.public_url, qr=not a.no_qr))
-
-
-def _apply_db_settings(s: Settings) -> None:
-    if s.db_path.exists():
-        con = db.connect(s.db_path)
-        try:
-            settings_store.apply(s, settings_store.load(con))
-        except Exception:
-            pass
-        finally:
-            con.close()
 
 
 def cmd_pair(s: Settings, a):
@@ -205,7 +193,6 @@ def cmd_recount(s: Settings, a):
     """Re-derive sightings and visits from the stored detections at the current settings (no models needed).
     Safe while the server runs: short transactions, and the server rebuilds its forecast when it notices."""
     con = db.init(s.db_path)
-    settings_store.apply(s, settings_store.load(con))     # the web app's settings win over .env, as in the server
     st = recount.recount(con, s, requeue=not a.no_requeue)
     print(json.dumps({"min_animal_conf": s.min_animal_conf, "repeat_filter": s.repeat_filter, **st}, indent=2))
     if st["requeued"]:
@@ -271,7 +258,8 @@ def main(argv=None):
                    help="leave photos that would need the models again as they are, instead of queueing them")
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    s = Settings.from_env()
+    # the web app's saved settings win over .env, as in the server; serve and run-once apply them in Service
+    s = Settings.from_env() if a.cmd in ("serve", "run-once") else settings_store.load_settings()
     {"serve": cmd_serve, "pair": cmd_pair, "setup-link": cmd_setup_link, "run-once": cmd_run_once, "status": cmd_status,
      "retry": cmd_retry, "share": cmd_share,
      "backup": cmd_backup, "restore": cmd_restore, "recount": cmd_recount}[a.cmd](s, a)

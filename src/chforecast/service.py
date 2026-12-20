@@ -22,7 +22,7 @@ class Service:
         self.settings = settings
         self.env_settings = settings_store.env_copy(settings)     # before web-app overrides, for "reset"
         con = db.init(settings.db_path)
-        settings_store.apply(settings, settings_store.load(con))
+        settings_store.apply_saved(settings, con)
         con.close()
         self.source = source or open_source(settings.source, settings.data_dir)
         self._settings_lock = threading.Lock()

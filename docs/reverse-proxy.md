@@ -156,7 +156,7 @@ set the server up with the setup link.)
 
 | Symptom | Likely cause |
 |---|---|
-| `chforecast pair` says `PUBLIC_URL is not set` | Set `PUBLIC_URL` in `.env`, then `docker compose up -d` |
+| `chforecast pair` says `PUBLIC_URL is not set` | Set the public address in **Settings → Server settings**, or `PUBLIC_URL` in `.env` and then `docker compose up -d` |
 | Warning that `PUBLIC_URL is plain http://` | The token goes with every request, unencrypted over http. On your home network that's a small risk; across the internet anyone along the way could read it. Use one of the HTTPS options above (Tailscale Serve gives `https://<machine>.<tailnet>.ts.net`) |
 | QR code points at the wrong address | `PUBLIC_URL` is wrong; change it and restart (the token stays the same) |
 | 502 Bad Gateway | Proxy and container aren't on the same Docker network, or wrong host name or port (it's `forecast:80`; older versions used 8080) |
