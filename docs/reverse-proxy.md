@@ -1,7 +1,7 @@
 # Running behind a reverse proxy
 
 Use this page if you already run Nginx Proxy Manager, Traefik, Caddy, nginx/SWAG, a Cloudflare Tunnel or Tailscale.
-If you don't, skip it: `docker compose --profile https up -d` (or `deploy/install.sh`) sets up HTTPS for you.
+If you don't, skip it: `docker compose --profile https up -d` (or the installer, `deploy/install.sh`) sets up HTTPS for you.
 
 ## What any proxy needs
 

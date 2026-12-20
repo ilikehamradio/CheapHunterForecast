@@ -14,8 +14,10 @@ of the coming week, and shows the result in your browser and on the Forecast scr
 
 ![The web app's report for three made-up properties: today's sunrise, shooting light, moon and feeder, the three best sits for buck in the coming week, and a week grid of hourly odds from cold to hot](docs/images/web-report-hero.webp)
 
-> **Status: early development.** Expect breaking changes. The Docker Compose setup and the installer haven't yet
-> been tested end to end on a real VM.
+> **Status: early development.** Expect breaking changes. No release or image has been published yet, so the
+> installer and `docker compose pull` have nothing to download until the first release; developers can build the
+> image from source ([setup guide](docs/setup-guide.md#building-from-source)). The Docker Compose setup and the
+> installer have been tested on a development machine, but not yet end to end on a real VM.
 
 ## Features
 
@@ -36,24 +38,37 @@ of the coming week, and shows the result in your browser and on the Forecast scr
 
 ## Quick start
 
-On a fresh Linux VM (Debian or Ubuntu) with ports 80 and 443 open, one command installs Docker, asks a few questions
-and starts the server with free automatic HTTPS:
+A whole install is two files, `docker-compose.yml` and `.env`, plus the Docker volumes they create. It needs Linux
+with Docker Engine and **Docker Compose 2.23.1 or newer** (`docker compose version`), on a 64-bit x86 or ARM machine.
+
+**With the installer.** On a fresh Linux VM (Debian or Ubuntu) with ports 80 and 443 open, one command checks for
+Docker (and offers to install it if it's missing), asks a few questions and starts the server with free automatic
+HTTPS:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/ilikehamradio/CheapHunterForecast/master/deploy/install.sh | sudo bash
 ```
 
-Or with Docker Compose yourself:
+It asks before every change to the system, notices an existing reverse proxy or install, and never removes
+anything. Run it again later to update.
+
+**By hand**, which is exactly what the installer does (pick the newest tag on the
+[Releases](https://github.com/ilikehamradio/CheapHunterForecast/releases) page):
 
 ```sh
-git clone https://github.com/ilikehamradio/CheapHunterForecast && cd CheapHunterForecast
-cp .env.example .env        # set TZ, LAT, LON, PUBLIC_URL and PHOTO_DIR
-docker compose up -d        # behind your own proxy; or: docker compose --profile https up -d (set DOMAIN)
-docker compose exec forecast chforecast pair     # QR code to scan in CheapHunter
+VERSION=v0.1.0
+sudo mkdir -p /opt/cheaphunter-forecast && cd /opt/cheaphunter-forecast
+sudo curl -fsSLO https://raw.githubusercontent.com/ilikehamradio/CheapHunterForecast/$VERSION/docker-compose.yml
+sudo curl -fsSLO https://raw.githubusercontent.com/ilikehamradio/CheapHunterForecast/$VERSION/.env.example
+sudo cp .env.example .env && sudo nano .env        # TZ, LAT, LON, PUBLIC_URL, PHOTO_DIR (and DOMAIN for HTTPS)
+sudo docker compose pull
+sudo docker compose up -d                           # behind your own proxy; built-in HTTPS: --profile https up -d
+sudo docker compose exec forecast chforecast pair   # QR code to scan in CheapHunter
 ```
 
 Then install the models (below), open the web app at your server's address and sign in with the token that
-`chforecast pair` shows. The [setup guide](docs/setup-guide.md) walks through every step.
+`chforecast pair` shows. The [setup guide](docs/setup-guide.md) walks through every step, including updates and
+building the image from source.
 
 ## Guides
 
@@ -101,8 +116,10 @@ REST API (/api/v1, bearer token) + web app ─► CheapHunter
   last processed photo.
 
 Everything the server keeps is in one Docker volume, `cheaphunter-forecast-data` (database, API token, models,
-cloud sign-ins). Your photo folder stays a read-only mount of your own folder. See
-[Backups](docs/setup-guide.md#backups).
+cloud sign-ins). Your photo folder stays a read-only mount of your own folder. The install folder holds only
+`docker-compose.yml` and `.env` (keep a copy of `.env`); with built-in HTTPS, the certificates are in the
+`cheaphunter-caddy-data` volume and are simply requested again if lost. `docker compose down` keeps the volumes;
+only `docker compose down -v` deletes them. See [Backups](docs/setup-guide.md#backups).
 
 ## Models
 
@@ -174,9 +191,15 @@ chforecast retry             requeue photos that failed
   (`/web/api/...`, admin token or its sign-in cookie only) do, so you can look at your photos on your own server.
 - People in photos are detected only so their trips count as disturbance. No faces are recognized and nothing about
   them leaves your server.
-- During setup, the installer downloads Docker (get.docker.com) and the code (GitHub), and with the `sslip` option
-  asks api.ipify.org once for the VM's public IP. The built-in HTTPS gets its certificate from Let's Encrypt. The
-  model export tool downloads the models from Zenodo and Hugging Face (anonymously).
+- During setup, the installer contacts only: **GitHub** (github.com to find the latest release, and
+  raw.githubusercontent.com for `docker-compose.yml` and `.env.example`); **get.docker.com** and Docker's package
+  repository, only if Docker isn't installed and you agree to install it (or your system's package repository, if
+  you agree to add the compose plugin); **api.ipify.org** once, only with the `sslip` option, to learn the VM's
+  public IP for the sslip.io name. `docker compose pull` then downloads the server image from **ghcr.io** (GitHub)
+  and, with built-in HTTPS, the Caddy image from **Docker Hub**. All of these are anonymous requests; no account is
+  needed or used. The built-in HTTPS gets its certificate from **Let's Encrypt**, and **sslip.io** answers DNS
+  lookups for its host names. The model export tool downloads the models from Zenodo and Hugging Face
+  (anonymously).
 
 ## Your responsibility
 
@@ -221,6 +244,14 @@ This project isn't affiliated with or endorsed by any of the projects or service
 
 Models aren't shipped in this repo; each install builds its own copy. Their licenses and attributions are in
 [tools/export/README.md](tools/export/README.md).
+
+**The published image** (`ghcr.io/ilikehamradio/cheaphunter-forecast`) is built from this repo's release tags by
+`.github/workflows/image.yml`; its `org.opencontainers.image.source` label points back here, where the
+corresponding source for each tag lives. It's based on the official `python:3.12-slim-bookworm` image (Debian
+packages under their own free licenses, whose sources Debian publishes; Python under the PSF license) and adds
+Tesseract OCR (Apache-2.0), rclone (MIT), and the Python packages in `pyproject.toml` with their dependencies
+(FastAPI: MIT; Uvicorn, NumPy and qrcode: BSD-3-Clause; Pillow: MIT-CMU; ONNX Runtime: MIT). No models are in the
+image. The built-in HTTPS uses the official `caddy:2` image (Apache-2.0) unchanged.
 
 ## License
 

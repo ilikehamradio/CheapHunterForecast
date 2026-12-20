@@ -1,0 +1,10 @@
+# For developers: build the image from this checkout instead of pulling the published one.
+#
+#   docker compose -f docker-compose.yml -f compose.dev.yml up -d --build
+#
+# The result is tagged with the same ghcr.io name, so plain `docker compose` commands use it until the next
+# `docker compose pull`. Add `--profile https` to test the built-in Caddy too.
+services:
+  forecast:
+    build: .
+    pull_policy: build

@@ -1,6 +1,13 @@
 # CheapHunter Forecast: API, poller and worker in one container. Multi-arch (amd64, arm64):
-#   docker buildx build --platform linux/amd64,linux/arm64 -t ghcr.io/ilikehamradio/cheaphunter-forecast:0 .
+#   docker buildx build --platform linux/amd64,linux/arm64 -t ghcr.io/ilikehamradio/cheaphunter-forecast:dev .
+# Releases are built and pushed by .github/workflows/image.yml. For a local build: compose.dev.yml.
 FROM python:3.12-slim-bookworm
+
+# Also set by the release workflow; source links the ghcr.io package to the repo.
+LABEL org.opencontainers.image.title="CheapHunter Forecast" \
+      org.opencontainers.image.description="Self-hosted trail-camera analysis and hunting forecast server for CheapHunter" \
+      org.opencontainers.image.licenses="GPL-3.0-or-later" \
+      org.opencontainers.image.source="https://github.com/ilikehamradio/CheapHunterForecast"
 
 ARG RCLONE_VERSION=v1.68.2
 ARG TARGETARCH

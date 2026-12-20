@@ -41,14 +41,36 @@ sharing, properties, pairing, CLI, demo DB). **All 96 pass** (2026-12-20). `uv` 
 python3 -m venv .venv && .venv/bin/pip install -e '.[dev]' && .venv/bin/python -m pytest -q
 ```
 
-Deploy files (built 2026-12-20): `Dockerfile` (python 3.12-slim, tesseract, rclone 1.68 release binary, PUID/PGID via
-`deploy/entrypoint.sh` + setpriv, healthcheck), `docker-compose.yml` (`forecast` + `caddy` under `profiles: ["https"]`,
-`BIND_ADDR`/`HTTP_PORT`/`DOMAIN` in `.env`), `deploy/Caddyfile`, `deploy/install.sh`. The image builds and runs here
-with plain `docker build` (674 MB; the GAMEPLAN goal was 300-400 MB, mostly onnxruntime + numpy). **Not yet tested:**
-`docker compose` itself (the compose plugin isn't installed on this machine), a buildx multi-arch build, the Caddy
-profile, and `install.sh` end to end on a real VM (only `bash -n` and its `.env` helper were tested). The installer
-clones the repo, so it needs the repo public (or credentials) and falls back to a local build until an image is
-published to ghcr.io.
+Deploy files (reworked 2026-12-20, branch `deploy`): a whole install is `docker-compose.yml` + `.env`.
+- `Dockerfile`: python 3.12-slim-bookworm, tesseract, rclone 1.68 release binary, PUID/PGID via
+  `deploy/entrypoint.sh` + setpriv, healthcheck, OCI labels (source, GPL-3.0-or-later). 674 MB (GAMEPLAN goal was
+  300-400 MB, mostly onnxruntime + numpy).
+- `docker-compose.yml` (user-facing): image only, `ghcr.io/ilikehamradio/cheaphunter-forecast:${CHF_IMAGE_TAG:-0}`,
+  no `build:`; project `name: cheaphunter-forecast`; `caddy` under `profiles: ["https"]` with its Caddyfile inline
+  (top-level `configs:` + `content:`, so **Compose 2.23.1+**; `{$$DOMAIN}` reaches Caddy as `{$DOMAIN}`); a guard in
+  Caddy's command refuses an empty DOMAIN (a `:?` interpolation check would break the non-https route, which the old
+  file did). Named volumes `cheaphunter-forecast-data`, `cheaphunter-caddy-data`, `cheaphunter-caddy-config`.
+  `deploy/Caddyfile` is gone.
+- `compose.dev.yml`: adds `build: .` for developers (`docker compose -f docker-compose.yml -f compose.dev.yml up --build`).
+- `.github/workflows/ci.yml`: pytest on push/PR. `.github/workflows/image.yml`: on `v*` tags or manual dispatch on a
+  tag, runs ci, then buildx multi-arch (amd64, arm64) to ghcr.io with tags X.Y.Z, X.Y, X, latest. The publish job is
+  guarded by `github.event.repository.private == false`: **nothing is published while the repo is private.**
+- `deploy/install.sh`: no git. Detects Docker/Compose (version, v1, Podman, snap, Desktop, rootless, daemon down,
+  socket permission), busy ports (offers the own-proxy route when 80/443 are taken), existing install/volumes/
+  containers; asks before every system change; downloads only docker-compose.yml + .env.example for `CHF_REF`
+  (default: latest release via the github.com/.../releases/latest redirect); `docker compose pull` (no local build:
+  exits with a message if no image) + `up -d`; `chforecast pair`. Re-running = update (keeps .env and volumes).
+  Non-interactive mode via env vars, fail-safe. Test hooks: `CHF_RAW_BASE`, `CHF_REF`, `INSTALL_DIR`, `CHF_TTY`,
+  `CHF_SKIP_PULL`, `CHF_OS_RELEASE`, `COMPOSE_PROJECT_NAME`. Reference in docs/setup-guide.md.
+
+Tested on this machine (Docker 29.10, compose plugin v5.8.1 installed user-locally in ~/.docker/cli-plugins):
+`docker compose config` (plain and https profile), the stack healthy on demo data in throwaway volumes,
+`chforecast pair` via exec, Caddy's rendered Caddyfile + `caddy adapt` with a dummy domain, and full HTTPS through
+Caddy with `DOMAIN=localhost` (internal CA, no ACME, loopback ports); the installer end to end against a local HTTP
+server (fresh non-interactive, fresh interactive with https, update, and ~25 detection/fail-safe branches with PATH
+shims). **Not tested:** a real `docker compose pull` (no image published), the get.docker.com and apt/dnf install
+branches (only up to their prompts), a real VM, a real Let's Encrypt certificate, buildx multi-arch, the workflows
+on GitHub (actionlint only).
 
 Dev data: `tools/demo_db.py <dir> --fake` builds a made-up database with three properties and five cameras
 (tiny solid-color JPEGs under `<dir>/photos`, made-up weather, no network, no archive): the quickest way to see the
@@ -85,7 +107,7 @@ scale); `/visits` with a camera-limited selection keeps only visits seen entirel
 ## Next steps, in order
 
 1. ~~Get the tests green.~~ Done: the two failures were test bugs (sun-time bound, visit-gap times).
-2. ~~**Deploy files**~~ Done, see above. Still to do: test on a VM with `docker compose`, the https profile and `install.sh`.
+2. ~~**Deploy files**~~ Done, see above. Still to do: tag the first release once the repo is public (the image workflow then publishes), and test the installer on a real VM.
 3. ~~**docs/reverse-proxy.md:**~~ Done. NPM step by step (content drafted in GAMEPLAN), plus Traefik, Caddy, nginx/SWAG,
    Cloudflare Tunnel, Tailscale, and a troubleshooting table. Include the NPM answer below.
 4. ~~**docs/sources.md:**~~ Done (Dropbox App Folder needs rclone's write scopes enabled; truly read-only needs our own client). rclone setup per provider (Dropbox App Folder first), headless OAuth flow.

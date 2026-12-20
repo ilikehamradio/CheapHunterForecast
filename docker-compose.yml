@@ -1,13 +1,20 @@
-# CheapHunter Forecast. The single source of truth: deploy/install.sh writes .env and runs this same file.
+# CheapHunter Forecast. A whole install is this file plus .env (copy .env.example); deploy/install.sh downloads the
+# same two files from a release and runs the same commands.
 #
 #   Behind your own reverse proxy (NPM, Traefik, nginx...):  docker compose up -d
-#   Fresh VM, built-in HTTPS via Caddy:                      docker compose --profile https up -d
+#   Built-in HTTPS via Caddy (set DOMAIN in .env):           docker compose --profile https up -d
+#   Update:                                                  docker compose pull && docker compose up -d
 #
-# Settings live in .env (copy .env.example). See docs/reverse-proxy.md.
+# Needs Docker Compose 2.23.1 or newer (`docker compose version`) for the inline `configs: content:` below.
+# Settings live in .env. See docs/setup-guide.md and docs/reverse-proxy.md. To change this file, put your changes
+# in docker-compose.override.yml next to it instead, so updates can replace this file.
+name: cheaphunter-forecast
+
 services:
   forecast:
-    image: ghcr.io/ilikehamradio/cheaphunter-forecast:0
-    build: .
+    # Published for linux/amd64 and linux/arm64. Tags: X.Y.Z (one release), X.Y, X (newest X.*.*), latest.
+    # CHF_IMAGE_TAG in .env pins a version, e.g. 0.2.1. Developers: compose.dev.yml builds it from source.
+    image: ghcr.io/ilikehamradio/cheaphunter-forecast:${CHF_IMAGE_TAG:-0}
     restart: unless-stopped
     env_file: .env
     environment:
@@ -25,14 +32,33 @@ services:
     restart: unless-stopped
     depends_on: [forecast]
     environment:
-      DOMAIN: ${DOMAIN:?set DOMAIN in .env (your domain, or an sslip.io name like 203-0-113-5.sslip.io)}
+      DOMAIN: ${DOMAIN:-}                   # read by Caddy as {$DOMAIN} (see configs below)
+    # Caddy's usual command, after a check: an empty DOMAIN would otherwise turn the site block into a confusing
+    # "unrecognized global option" error. (A `:?` check in DOMAIN above would also break the plain, non-https setup.)
+    command:
+      - sh
+      - -c
+      - '[ -n "$$DOMAIN" ] || { echo "set DOMAIN in .env: your domain, or an sslip.io name like 203-0-113-5.sslip.io" >&2; exit 1; }; exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile'
     ports:
       - "80:80"
       - "443:443"
+    configs:
+      - source: caddyfile
+        target: /etc/caddy/Caddyfile
     volumes:
-      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data                    # named volume: certificates
       - caddy-config:/config
+
+configs:
+  # Caddy gets a Let's Encrypt certificate for $DOMAIN automatically (ports 80 and 443 must reach this machine) and
+  # sends X-Forwarded-For/-Proto to the app. `$$` is Compose's escape for a literal `$`, so Caddy itself receives
+  # `{$DOMAIN}` and fills it in from its environment above.
+  caddyfile:
+    content: |
+      {$$DOMAIN} {
+      	encode gzip
+      	reverse_proxy forecast:8080
+      }
 
 # Named volumes keep the server's state out of the install folder. Fixed names so they survive renaming or moving
 # that folder. Back up with: docker run --rm -v cheaphunter-forecast-data:/data -v "$PWD":/out alpine tar czf /out/forecast-data.tgz -C /data .
