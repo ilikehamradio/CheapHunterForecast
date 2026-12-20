@@ -82,18 +82,20 @@ def process_one(con, source, detector, classifier, s: Settings) -> bool:
                             (facts.cam_time.strftime(ISO), db.now_local(s.zone), pid))
             return True
         dets = detector.detect(facts.image)
-        labeled = []
+        rows = []
         for d in dets:
-            lab = None
+            lab = (None,) * 5
             if d.cat == "animal" and d.conf >= s.min_animal_conf:
-                lab = classifier.classify(square_crop(facts.image, d.bbox))
-            labeled.append((d, lab))
+                lab = models.classify_full(classifier, square_crop(facts.image, d.bbox))
+            rows.append({"cat": d.cat, "conf": d.conf, "x": d.bbox[0], "y": d.bbox[1], "w": d.bbox[2], "h": d.bbox[3],
+                         "label": lab[0], "label_prob": lab[1], "label_source": lab[2], "alt_label": lab[3],
+                         "alt_prob": lab[4], "flag": None})
         with con:
             con.execute("DELETE FROM detections WHERE photo_id = ?", (pid,))
             con.executemany(
-                "INSERT INTO detections (photo_id, cat, conf, x, y, w, h, label, label_prob, label_source) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                [(pid, d.cat, d.conf, *d.bbox, *(lab or (None, None, None))) for d, lab in labeled])
+                "INSERT INTO detections (photo_id, cat, conf, x, y, w, h, label, label_prob, label_source, alt_label, "
+                "alt_prob) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [(pid, *(r[k] for k in DET_COLS)) for r in rows])
             persons = sum(1 for d in dets if d.cat == "person" and d.conf >= PERSON_CONF)
             con.execute("UPDATE photos SET status = 'done', profile = ?, cam_time = ?, ts = ?, temp_f = ?, ir = ?, "
                         "persons = ?, error = ?, processed_at = ? WHERE photo_id = ?",
@@ -102,7 +104,7 @@ def process_one(con, source, detector, classifier, s: Settings) -> bool:
             if facts.gps:                     # fill in where the camera is, unless someone set it already
                 con.execute("UPDATE cameras SET lat = ?, lon = ? WHERE camera = ? AND lat IS NULL",
                             (*facts.gps, row["camera"]))
-            add_sightings(con, pid, ts, row["camera"], bool(facts.ir), labeled, s)
+            add_sightings(con, pid, ts, row["camera"], bool(facts.ir), labeled_from_rows(rows, s), s)
         return True
     except Exception as e:                    # bad file, network hiccup: retry a few times, then give up
         log.warning("photo %s: %s", row["path"], e)
@@ -113,6 +115,39 @@ def process_one(con, source, detector, classifier, s: Settings) -> bool:
         return True
 
 
+DET_COLS = ("cat", "conf", "x", "y", "w", "h", "label", "label_prob", "label_source", "alt_label", "alt_prob")
+
+
+def labeled_from_rows(rows, s: Settings) -> list:
+    """Stored detections as (box, (label, prob, source) or None) pairs, the way they are counted: animal boxes at
+    MIN_ANIMAL_CONF and up that were classified and aren't flagged (a repeat detection, repeats.py) get their
+    counted label (models.counted_label: "none" may give way to the runner-up). The rest get None."""
+    out = []
+    for r in rows:
+        d = models.Det(r["cat"], r["conf"], (r["x"], r["y"], r["w"], r["h"]))
+        lab = None
+        if r["cat"] == "animal" and r["conf"] >= s.min_animal_conf and r["label"] is not None and not r["flag"]:
+            label, prob = models.counted_label(r["conf"], r["label"], r["label_prob"], r["alt_label"], r["alt_prob"])
+            lab = (label, prob, r["label_source"])
+        out.append((d, lab))
+    return out
+
+
+def needs_models(rows, s: Settings) -> bool:
+    """True if counting this photo at the current settings needs the models again: an animal box at MIN_ANIMAL_CONF
+    or up was never classified (it was below the threshold when processed), or a "none" box strong enough for
+    models.counted_label was classified before the runner-up label was stored."""
+    for r in rows:
+        if r["cat"] != "animal" or r["conf"] < s.min_animal_conf:
+            continue
+        if r["label"] is None:
+            return True
+        if (r["label"] == "none" and r["label_source"] == "model" and r["alt_label"] is None
+                and r["conf"] >= models.NONE_OVERRIDE_CONF):
+            return True
+    return False
+
+
 def counted(labeled, contain: float | None = models.CONTAIN) -> list:
     """The (box, label) pairs that count as animals: classified, not 'none', and not a duplicate box nested in a
     bigger box of the same species group (models.suppress_contained)."""
@@ -121,7 +156,8 @@ def counted(labeled, contain: float | None = models.CONTAIN) -> list:
                                      kind=lambda p: models.species_group(p[1][0]))
 
 
-def add_sightings(con, pid, ts: datetime, camera, ir, labeled, s: Settings, contain: float | None = models.CONTAIN):
+def sighting_values(labeled, contain: float | None = models.CONTAIN) -> list[tuple]:
+    """One (label, count, confidence, score, id_source) per species in the photo, sorted by label."""
     counts, best = Counter(), {}
     for d, lab in counted(labeled, contain):
         label, prob, src = lab
@@ -129,7 +165,12 @@ def add_sightings(con, pid, ts: datetime, camera, ir, labeled, s: Settings, cont
         score = prob * d.conf
         if score > best.get(label, (0,))[0]:
             best[label] = (score, prob, src)
-    if not counts:
+    return [(lab, n, best[lab][1], best[lab][0], best[lab][2]) for lab, n in sorted(counts.items())]
+
+
+def add_sightings(con, pid, ts: datetime, camera, ir, labeled, s: Settings, contain: float | None = models.CONTAIN):
+    vals = sighting_values(labeled, contain)
+    if not vals:
         return
     pid_ = places.property_of_camera(con, camera)
     pl = places.place_of(con, s, pid_)
@@ -138,8 +179,7 @@ def add_sightings(con, pid, ts: datetime, camera, ir, labeled, s: Settings, cont
     con.executemany(
         "INSERT INTO sightings (photo_id, ts, camera, label, count, confidence, score, id_source, light, moon) "
         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [(pid, ts.strftime(ISO), camera, lab, n, best[lab][1], best[lab][0], best[lab][2], lt, moon)
-         for lab, n in sorted(counts.items())])
+        [(pid, ts.strftime(ISO), camera, lab, n, conf, score, src, lt, moon) for lab, n, conf, score, src in vals])
     assign_visit(con, ts, s, pid_)
 
 

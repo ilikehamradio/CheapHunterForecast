@@ -158,7 +158,7 @@ def test_v1_database_migrates(tmp_path):
     """)
     con.close()
     con = db.init(path)
-    assert db.get_meta(con, "schema_version") == "2" and db.get_meta(con, "forecast_wx_fetched") is None
+    assert db.get_meta(con, "schema_version") == str(db.SCHEMA_VERSION) and db.get_meta(con, "forecast_wx_fetched") is None
     assert con.execute("SELECT property_id FROM cameras").fetchone()[0] == 1
     assert con.execute("SELECT property_id FROM refills").fetchone()[0] == 1
     assert tuple(con.execute("SELECT enabled, since, seconds FROM feeders WHERE property_id = 1").fetchone()) == (1, "2026-10-01", 6)

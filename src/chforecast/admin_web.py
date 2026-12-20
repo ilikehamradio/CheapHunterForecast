@@ -3,12 +3,13 @@ token (share keys get 403). Nothing here returns an rclone token or key.
 """
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
-from . import pairing, settings_store
+from . import db, pairing, settings_store
 from .connect import KEYED, OAUTH, ConnectError, Rclone, browse_local, check_name, clean_path
 from .sources import open_source
 
@@ -23,6 +24,7 @@ class SettingsPatch(BaseModel):
     poll_minutes: int | None = Field(None, ge=1, le=1440)
     visit_gap_minutes: int | None = Field(None, ge=1, le=180)
     min_animal_conf: float | None = Field(None, ge=0.05, le=0.95)
+    repeat_filter: bool | None = None
     camera_clock: str | None = Field(None, pattern="^(local|always_dst|always_std)$")
     weather_enabled: bool | None = None
 
@@ -76,7 +78,9 @@ def router(service, admin) -> APIRouter:
         over = settings_store.load(service.reader())
         return {"values": settings_store.snapshot(s), "env": settings_store.snapshot(env),
                 "overridden": sorted(over), "env_names": settings_store.EDITABLE, "tz": s.tz,
-                "warnings": {"public_url": pairing.url_warning(s.public_url)}}
+                "warnings": {"public_url": pairing.url_warning(s.public_url)},
+                "recount": {"pending": service.recount_pending,
+                            "last": json.loads(db.get_meta(service.reader(), "last_recount") or "null")}}
 
     @r.get("/settings")
     def get_settings():
@@ -93,6 +97,12 @@ def router(service, admin) -> APIRouter:
             except Exception as e:
                 fail(e)
         service.update_settings(changes)
+        return settings_out()
+
+    @r.post("/recount")
+    def start_recount():
+        """Recount sightings and visits from the stored detections, on the worker thread (recount.py)."""
+        service.request_recount()
         return settings_out()
 
     @r.delete("/settings/{key}")

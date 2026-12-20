@@ -9,7 +9,7 @@ import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 
-from . import db, forecast, models, pipeline, settings_store
+from . import db, forecast, models, pipeline, recount, settings_store
 from .config import Settings
 from .sources import open_source
 
@@ -34,10 +34,12 @@ class Service:
         self._stop = threading.Event()
         self._wake = threading.Event()
         self._forecast_wanted = threading.Event()
+        self._recount_wanted = threading.Event()
         self._threads: list[threading.Thread] = []
         self.last_poll: str | None = None
         self.last_poll_error: str | None = None
         self.last_forecast_at: datetime | None = None
+        self._forecast_stamp: str | None = None        # last_forecast_at in the server's time zone, as stored
 
     # ------------------------------------------------------------------ connections
     def reader(self):
@@ -60,6 +62,15 @@ class Service:
     def request_forecast(self):
         self._forecast_wanted.set()
         self._wake.set()
+
+    def request_recount(self):
+        """Recount every photo from its stored detections (recount.py) on the worker thread, soon."""
+        self._recount_wanted.set()
+        self._wake.set()
+
+    @property
+    def recount_pending(self) -> bool:
+        return self._recount_wanted.is_set()
 
     def update_settings(self, changes: dict):
         """Save settings from the web app and apply them to the running server."""
@@ -98,6 +109,8 @@ class Service:
         if "visit_gap_minutes" in changed:
             with self.writer() as con:
                 pipeline.regroup_all(con, s)
+        if {"min_animal_conf", "repeat_filter"} & changed:
+            self.request_recount()           # rebuilds the forecast when done
         if {"lat", "lon", "weather_enabled", "visit_gap_minutes"} & changed:
             self.request_forecast()
 
@@ -122,23 +135,44 @@ class Service:
         self.last_poll = db.now_local(self.settings.zone)
 
     def work_once(self) -> int:
-        """Drain the queue. Returns photos processed. Rebuilds the forecast when anything changed."""
+        """Drain the queue, then recount what needs it. Returns photos processed. Rebuilds the forecast when
+        anything changed."""
         n = 0
         con = self.reader()
+        started = db.now_local(self.settings.zone)
         if self.detector is not None:
             while not self._stop.is_set() and pipeline.process_one(con, self.source, self.detector,
                                                                   self.classifier, self.settings):
                 n += 1
                 if n % 100 == 0:
                     log.info("worker: %d photos processed, %s", n, pipeline.queue_counts(con))
+        recounted = False
+        try:
+            if self._recount_wanted.is_set():
+                self._recount_wanted.clear()
+                recount.recount(con, self.settings)
+                recounted = True
+            elif n and self.settings.repeat_filter:   # new photos can make (or unmake) repeats around them
+                around = [(r[0], r[1]) for r in con.execute(
+                    "SELECT camera, ts FROM photos WHERE status = 'done' AND ts IS NOT NULL AND processed_at >= ?",
+                    (started,))]
+                if around:
+                    recount.recount(con, self.settings, around=around)
+        except Exception:
+            log.exception("recount failed")
+        if recounted and pipeline.queue_counts(con).get("queued"):
+            self._wake.set()                          # photos that need the models again
+        changed_at = db.get_meta(con, "counts_changed_at")     # also set by `chforecast recount` in another process
+        stale = changed_at is not None and self._forecast_stamp is not None and changed_at > self._forecast_stamp
         due = self.last_forecast_at is None or datetime.now() - self.last_forecast_at >= FORECAST_EVERY
-        if n or due or self._forecast_wanted.is_set():
+        if n or due or stale or recounted or self._forecast_wanted.is_set():
             self._forecast_wanted.clear()
             try:
                 forecast.rebuild(con, self.settings)
             except Exception:
                 log.exception("forecast rebuild failed")
             self.last_forecast_at = datetime.now()
+            self._forecast_stamp = db.now_local(self.settings.zone)
         return n
 
     def _poll_loop(self):
@@ -154,6 +188,9 @@ class Service:
             self._wake.clear()
 
     def start(self):
+        con = self.reader()
+        if db.get_meta(con, "count_rules") != str(recount.RULES_VERSION):
+            self.request_recount()                    # first start after an upgrade that changed the rules
         for name, fn in (("poller", self._poll_loop), ("worker", self._work_loop)):
             t = threading.Thread(target=fn, name=name, daemon=True)
             t.start()

@@ -84,6 +84,23 @@ def test_derive_threshold_and_containment(data, tmp_path):
         va.derive(con, s(tmp_path), 0.2, None)                      # boxes under the run's floor have no label
 
 
+def test_rules_none_override_and_switches(data, deercam, tmp_path):
+    con = db.connect(data / "forecast.db")
+    with con:                     # 2.jpg's weak buck becomes a sure box the classifier called "none" (unsure)
+        con.execute("UPDATE detections SET conf = 0.9, label = 'none', label_prob = 0.4, alt_label = 'buck', "
+                    "alt_prob = 0.3 WHERE label = 'buck'")
+    con.close()
+    out = tmp_path / "r.json"
+    args = ["compare", str(data), "--deercam-db", str(deercam), "--camera-map", "old_a=a", "--json", str(out)]
+    va.main(args)
+    rep = json.loads(out.read_text())
+    assert rep["rules"]["none_override"] is True and rep["result"]["mine"]["class_animals"].get("buck") == 1
+    va.main(args + ["--none-override", "off", "--repeat", "off"])
+    rep = json.loads(out.read_text())
+    assert rep["rules"] == {"repeat_marked": 0, "none_override": False, "none_boxes_without_runner_up": 0}
+    assert "buck" not in rep["result"]["mine"]["class_animals"]
+
+
 def test_photo_agreement_and_species_visits():
     from collections import Counter
     mine = {"x": Counter(doe=1), "y": Counter(), "z": Counter(raccoon=1)}

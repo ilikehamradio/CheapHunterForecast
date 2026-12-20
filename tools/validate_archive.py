@@ -19,7 +19,9 @@ opened read-only and immutable, and nothing is ever written next to it.
         --conf 0.5 --out /some/dir
 
 compare re-derives sightings and visits from the stored detections in an in-memory copy of forecast.db (the data
-dir is not changed), with the same code the worker uses (pipeline.add_sightings, models.suppress_contained).
+dir is not changed), with the same code the worker uses (pipeline.labeled_from_rows, pipeline.add_sightings,
+models.suppress_contained). The repeat-detection filter (repeats.py) and the "none" override (models.counted_label)
+are on unless --repeat off / --none-override off; sheets --group repeat draws the photos with repeat boxes (cyan).
 The reference side is the same copy with DeerCam's sightings put in place of the server's, so visits, season
 stats and the forecast differ only by what the detector and classifier saw.
 """
@@ -31,15 +33,16 @@ import sqlite3
 import sys
 import time
 from collections import Counter, defaultdict
+from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from chforecast import db, forecast, models, pipeline, places  # noqa: E402
+from chforecast import db, forecast, models, pipeline, places, repeats  # noqa: E402
 from chforecast.config import Settings  # noqa: E402
-from chforecast.models import DEER, Det  # noqa: E402
+from chforecast.models import DEER  # noqa: E402
 
 ISO = "%Y-%m-%dT%H:%M:%S"
 SEASON = {"deer_all": DEER, "buck": ("buck",), "doe": ("doe",)}
@@ -132,15 +135,19 @@ def memory_copy(path: Path) -> sqlite3.Connection:
     src.backup(mem)
     src.close()
     mem.row_factory = sqlite3.Row
+    with mem:
+        db._migrate_2_to_3(mem)         # a run from before schema 3: add the columns the counting reads
     return mem
 
 
 def derive(con, s: Settings, conf: float, contain: float | None) -> int:
     """Rebuild sightings and visits from stored detections at MIN_ANIMAL_CONF = conf, with containment
-    suppression at contain (None: off). Returns how many counted animal boxes containment dropped."""
+    suppression at contain (None: off), the way the server counts them (pipeline.labeled_from_rows: repeat flags
+    and the "none" override included). Returns how many counted animal boxes containment dropped."""
     dropped = 0
+    s = replace(s, min_animal_conf=conf)
     dets = defaultdict(list)
-    for r in con.execute("SELECT * FROM detections"):
+    for r in con.execute("SELECT * FROM detections ORDER BY det_id"):
         dets[r["photo_id"]].append(r)
     with con:
         con.execute("DELETE FROM sightings")
@@ -148,21 +155,31 @@ def derive(con, s: Settings, conf: float, contain: float | None) -> int:
         for p in con.execute("SELECT photo_id, ts, camera, ir FROM photos WHERE status = 'done' AND ts IS NOT NULL "
                              "ORDER BY ts").fetchall():
             rows = dets.get(p["photo_id"], [])
-            ds = [Det(r["cat"], r["conf"], (r["x"], r["y"], r["w"], r["h"])) for r in rows]
-            lab = {id(d): (r["label"], r["label_prob"], r["label_source"]) for d, r in zip(ds, rows)
-                   if r["label"] is not None}
-            labeled = []
-            for d in ds:
-                if d.cat == "animal" and d.conf >= conf:
-                    if id(d) not in lab:
-                        raise SystemExit(f"box at conf {d.conf} has no label: --conf is below the run's floor")
-                    labeled.append((d, lab[id(d)]))
-                else:
-                    labeled.append((d, None))
+            if any(r["cat"] == "animal" and r["conf"] >= conf and r["label"] is None for r in rows):
+                raise SystemExit(f"a box at conf >= {conf} has no label: --conf is below the run's floor")
+            labeled = pipeline.labeled_from_rows(rows, s)
             dropped += len(pipeline.counted(labeled, None)) - len(pipeline.counted(labeled, contain))
             pipeline.add_sightings(con, p["photo_id"], datetime.strptime(p["ts"], ISO), p["camera"],
                                    bool(p["ir"]), labeled, s, contain)
     return dropped
+
+
+def apply_rules(base, s: Settings, a) -> dict:
+    """Set the repeat flags (repeats.find) on the in-memory copy, or clear them (--repeat off), and turn the "none"
+    override off if asked (--none-override off: the copy forgets the runner-up labels). Returns what was done, for
+    the report. A run from before schema 3 has no runner-up labels: run `chforecast recount` on a copy of its data
+    dir, then `run` again to reprocess the photos it queues."""
+    with base:
+        base.execute("UPDATE detections SET flag = NULL")
+        marked = repeats.find(base, s) if a.repeat else set()
+        base.executemany("UPDATE detections SET flag = ? WHERE det_id = ?", [(repeats.FLAG, d) for d in marked])
+    missing_alt = base.execute("SELECT count(*) FROM detections WHERE label = 'none' AND label_source = 'model' "
+                               "AND alt_label IS NULL AND conf >= ?", (models.NONE_OVERRIDE_CONF,)).fetchone()[0]
+    if not a.none_override:                 # without a runner-up, models.counted_label keeps "none"
+        with base:
+            base.execute("UPDATE detections SET alt_label = NULL, alt_prob = NULL WHERE label = 'none'")
+    return {"repeat_marked": len(marked), "none_override": a.none_override,
+            "none_boxes_without_runner_up": missing_alt}
 
 
 def read_deercam(path: Path, camera_map: dict) -> dict:
@@ -387,6 +404,12 @@ def floats(spec: str) -> list[float]:
     return out
 
 
+def on_off(v: str) -> bool:
+    if v.lower() not in ("on", "off"):
+        raise argparse.ArgumentTypeError("on or off")
+    return v.lower() == "on"
+
+
 def contain_arg(v: str):
     return None if v.lower() in ("off", "none", "0") else float(v)
 
@@ -394,6 +417,7 @@ def contain_arg(v: str):
 def cmd_compare(a):
     s = settings(a, Path("/nonexistent"))
     base = memory_copy(a.data_dir / "forecast.db")
+    rules = apply_rules(base, s, a)
     cmap = dict(x.split("=", 1) for x in a.camera_map)
     ref = read_deercam(a.deercam_db, cmap)
     # sanity: the server's corrected times must match DeerCam's for the same photos
@@ -416,7 +440,7 @@ def cmd_compare(a):
               "clock_check": {f"{c} {h:+g} h": n for (c, h), n in sorted(clock_off.items())},
               "deercam": {"visits_in_db": ref["visits"], **{k: v for k, v in ref_sum.items()
                                                            if k not in ("per_photo", "forecast")}},
-              "photo_facts": facts, "run": json.loads(db.get_meta(base, "validate_run") or "null")}
+              "photo_facts": facts, "run": json.loads(db.get_meta(base, "validate_run") or "null"), "rules": rules}
     res, _ = evaluate(base, s, ref, ref_sum, a.conf, a.contain, True)
     report["result"] = res
     if a.sweep:
@@ -442,6 +466,7 @@ def print_report(rep: dict):
         p(f"photo facts vs DeerCam scan: {rep['photo_facts']}")
     if rep.get("run"):
         p(f"run: {rep['run']}")
+    p(f"counting rules: {rep['rules']}")
     p(f"\nMIN_ANIMAL_CONF {r['conf']}, containment {r['contain']} ({r['contained_dropped']} boxes dropped)")
     p(f"photo animal/no animal vs DeerCam: {r['photo']}")
     p(f"labels on photos both call animal: {r['labels']}")
@@ -487,6 +512,7 @@ def cmd_sheets(a):
     from chforecast.sources import open_source
     s = settings(a, Path("/nonexistent"))
     base = memory_copy(a.data_dir / "forecast.db")
+    apply_rules(base, s, a)
     ref = read_deercam(a.deercam_db, dict(x.split("=", 1) for x in a.camera_map))
     derive(base, s, a.conf, a.contain)
     mine = summarize(base, s, False)["per_photo"]
@@ -494,7 +520,12 @@ def cmd_sheets(a):
     paths = [r[0] for r in base.execute("SELECT path FROM photos WHERE status = 'done'")]
     has = lambda c: any(k != "none" for k in c)  # noqa: E731
     groups = {"server_only": [p for p in paths if has(mine.get(p, {})) and not has(refp.get(p, {}))],
-              "deercam_only": [p for p in paths if has(refp.get(p, {})) and not has(mine.get(p, {}))]}
+              "deercam_only": [p for p in paths if has(refp.get(p, {})) and not has(mine.get(p, {}))],
+              "repeat": [r[0] for r in base.execute(
+                  "SELECT DISTINCT p.path FROM photos p JOIN detections d USING (photo_id) WHERE d.flag = ? "
+                  "AND d.conf >= ? ORDER BY p.path", (repeats.FLAG, a.conf))]}
+    if a.group:
+        groups = {k: v for k, v in groups.items() if k in a.group}
     src = open_source(a.source, Path("/nonexistent"))
     a.out.mkdir(parents=True, exist_ok=True)
     rnd = random.Random(1)
@@ -513,13 +544,14 @@ def cmd_sheets(a):
             im = full.resize((640, 360))
             dr = ImageDraw.Draw(im)
             for r in boxes:
-                col = "red" if r["conf"] >= a.conf else "yellow"
+                col = "cyan" if r["flag"] else "red" if r["conf"] >= a.conf else "yellow"
                 dr.rectangle((r["x"] * 640, r["y"] * 360, (r["x"] + r["w"]) * 640, (r["y"] + r["h"]) * 360),
                              outline=col, width=2)
             tile.paste(im, (0, 0))
             for j, r in enumerate([r for r in boxes if r["conf"] >= a.conf][:2]):   # zoomed crops, right side
                 crop = models.square_crop(full, (r["x"], r["y"], r["w"], r["h"])).resize((180, 180))
-                ImageDraw.Draw(crop).text((4, 150), f"{r['conf']:.2f} {r['label'] or ''}", fill="red", font=font)
+                ImageDraw.Draw(crop).text((4, 150), f"{r['conf']:.2f} {r['label'] or ''}{' R' if r['flag'] else ''}",
+                                          fill="red", font=font)
                 tile.paste(crop, (640 + (j % 2) * 160, 0 if j == 0 else 180))
             td = ImageDraw.Draw(tile)
             td.text((6, 4), path, fill="white", font=font)
@@ -562,6 +594,9 @@ def main(argv=None):
         p.add_argument("--camera-map", action="append", default=[], metavar="OLD=NEW")
         p.add_argument("--conf", type=float, default=Settings().min_animal_conf, help="MIN_ANIMAL_CONF to apply")
         p.add_argument("--contain", type=contain_arg, default=models.CONTAIN, help="a threshold, or off")
+        p.add_argument("--repeat", type=on_off, default=True, help="repeat-detection filter: on (default) or off")
+        p.add_argument("--none-override", type=on_off, default=True,
+                       help="let a strong detector score override the classifier's 'none': on (default) or off")
         if name == "compare":
             p.add_argument("--deercam-photos", type=Path, help="folder with DeerCam's photos*.jsonl, to compare "
                            "camera time, temperature and IR per photo")
@@ -573,6 +608,8 @@ def main(argv=None):
             p.add_argument("--out", type=Path, required=True)
             p.add_argument("--n", type=int, default=36, help="photos per group")
             p.add_argument("--floor", type=float, default=0.3, help="draw animal boxes from this confidence up")
+            p.add_argument("--group", action="append", choices=["server_only", "deercam_only", "repeat"],
+                           help="only these sheets; repeatable (default: all; repeat = photos with repeat boxes)")
     a = ap.parse_args(argv)
     {"prepare": cmd_prepare, "run": cmd_run, "compare": cmd_compare, "sheets": cmd_sheets}[a.cmd](a)
 

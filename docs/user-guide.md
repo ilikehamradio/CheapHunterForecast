@@ -217,10 +217,13 @@ waiting or failed, whether the detector and classifier are installed, and when t
 **Sign out of this browser** forgets the token in this browser.
 
 **Server settings** changes the server's settings without editing files: the default location, the public address
-(used in the QR code), how often to check for new photos, the visit gap, the minimum animal confidence, the clock
-setting for new cameras, and whether to fetch weather. They're saved on the server and apply right away, overriding
-`.env`; **Use .env** goes back to the file's value. Changing the visit gap regroups every visit. The time zone and
-the models stay in `.env`.
+(used in the QR code), how often to check for new photos, the visit gap, the minimum animal confidence, whether to
+ignore repeat detections (a bucket or stump the camera keeps mistaking for an animal), the clock setting for new
+cameras, and whether to fetch weather. They're saved on the server and apply right away, overriding `.env`;
+**Use .env** goes back to the file's value. Changing the visit gap regroups every visit. Changing the minimum
+confidence or the repeat filter recounts every photo from the boxes already stored, in the background (photos with
+boxes that were never classified at the new value go through the models again). **Recount now** does the same by
+hand and shows when it last ran and what changed. The time zone and the models stay in `.env`.
 
 ## What the forecast means, and its limits
 
