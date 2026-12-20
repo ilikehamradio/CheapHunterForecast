@@ -165,6 +165,10 @@ as Tailscale).
    anywhere, use Tailscale Serve (it gives you an `https://` address; see
    [reverse-proxy.md](reverse-proxy.md#tailscale-only-nothing-public)) instead.
 
+**Keep Docker's data on the box's own disk.** On a NAS, run the container on the NAS itself, with Docker's data on
+its internal disks; don't put the data volume on a share mounted over SMB/CIFS or NFS from another machine (SQLite's
+locking and WAL mode aren't reliable there: see [Why SQLite](#why-sqlite)). Photos on a share are fine.
+
 The image is published for 64-bit ARM too, so a Pi downloads it like any other machine. Processing photos is slower
 on a Pi than on a PC, but it keeps up with a few cameras. A 32-bit OS isn't supported.
 
@@ -194,8 +198,9 @@ Set `PHOTO_DIR` in `.env` to the folder (for a NAS, mount the share on the host 
 docker compose up -d          # add --profile https with built-in HTTPS
 ```
 
-The folder is mounted read-only at `/photos` inside the container. It must be readable by the user the server runs
-as (`PUID`/`PGID` in `.env`, set by the installer to your own user). In the web app, **Settings → Photo source →
+The folder is mounted read-only at `/photos` inside the container. Photos can live on a NAS share; the server's own
+data volume can't (see [Backups](#backups)). The folder must be readable by the user the server runs as
+(`PUID`/`PGID` in `.env`, set by the installer to your own user). In the web app, **Settings → Photo source →
 Folder on this server** lets you pick a subfolder and check it.
 
 ### Cloud storage, from the web app
@@ -355,28 +360,73 @@ docker compose exec forecast chforecast share revoke 3
 
 ## Backups
 
-Everything the server keeps (the database, the admin token, the models, cloud sign-ins) is in one Docker volume
-named **`cheaphunter-forecast-data`**. Your photos aren't in it: they stay in your own folder or cloud.
+Everything the server keeps is in one Docker volume named **`cheaphunter-forecast-data`**, mounted at `/data`.
+Your photos aren't in it: they stay in your own folder or cloud.
 
-Back it up (from the install folder):
+> **Keep the data volume on a local disk.** Not on a NAS share mounted over SMB/CIFS or NFS: SQLite's locking and
+> its WAL mode don't work reliably on network filesystems, which can corrupt the database. The default named volume
+> is on the machine's own disk, which is right. Back up *to* a NAS instead (below). See [Why SQLite](#why-sqlite).
+
+### Make a backup
+
+`chforecast backup` is safe while the server runs: it copies the database with SQLite's online backup API, which
+gives a consistent snapshot even while new photos are being processed. From the install folder:
+
+```sh
+docker compose exec forecast chforecast backup --keep 7
+```
+
+That writes `/data/backups/forecast-backup-YYYYMMDD-HHMMSS.tar.gz` inside the volume and, with `--keep 7`, deletes
+all but the newest 7 backups in that folder (it only ever deletes files named like its own backups). Give a folder
+or a `.tar.gz` name to write somewhere else, e.g. `chforecast backup /data/backups/before-update.tar.gz`, or set
+`BACKUP_DIR` in `.env` to change the default folder.
+
+| In the backup | Not in the backup |
+|---|---|
+| `forecast.db`: settings made in the web app, properties, cameras, visits, sightings, refills, share keys, forecasts | Your photos (they're yours, often large: back them up on their own) |
+| `api_token`: the admin token, so the app stays paired | `models/` (large; add `--models` to include them, or copy them again from where you exported them) |
+| `rclone/rclone.conf`: cloud storage sign-ins | `thumbs/` (a cache, rebuilt when needed) and older backups |
+| | `.env` (it's on the host next to `docker-compose.yml`: keep a copy of it yourself) |
+
+The backup holds your admin token and cloud sign-ins, so it is readable only by its owner (mode 0600). Keep the
+copies somewhere private.
+
+**Copy it off the machine.** A backup inside the volume doesn't help if the disk dies. Copy the folder out of the
+volume (`/.` copies the folder's contents, so running it again updates `./backups`; old copies there stay until
+you delete them), then to another machine, a NAS or cloud storage:
+
+```sh
+docker compose cp forecast:/data/backups/. ./backups
+```
+
+To back up every night, add a line like this to the host's crontab (`crontab -e`), with your install folder:
+
+```
+30 3 * * * cd /path/to/install && docker compose exec -T forecast chforecast backup --keep 7 && docker compose cp forecast:/data/backups/. ./backups
+```
+
+### Restore
+
+On the same machine or a new one (install as usual first, with your saved `.env`), from the install folder, with
+the backup file in it:
 
 ```sh
 docker compose stop forecast
-docker run --rm -v cheaphunter-forecast-data:/data -v "$PWD":/out alpine tar czf /out/forecast-data.tgz -C /data .
+docker compose run --rm --no-deps -v "$PWD/forecast-backup-YYYYMMDD-HHMMSS.tar.gz:/restore.tar.gz:ro" \
+  forecast chforecast restore /restore.tar.gz --force
 docker compose start forecast
 ```
 
-That makes `forecast-data.tgz` in the current folder; copy it somewhere else. To restore it on a new machine,
-install as usual, then:
+`restore` checks the archive and the database's integrity first, replaces the database (and removes its old
+`-wal`/`-shm` files, which must not be mixed with another copy), and puts back the token and cloud sign-ins.
+`--force` is needed when a database is already there. Stop the server first: never restore under a running server.
+If the file can't be read (`Permission denied`), the backup belongs to another user: run `chmod 644` on it for
+the restore, then `chmod 600` again. If `API_TOKEN` is set in `.env`, that token is used instead of the restored one.
+Then copy your models back into `/data/models/` (see [3. Install the models](#3-install-the-models)) unless the
+backup included them.
 
-```sh
-docker compose stop forecast
-docker run --rm -v cheaphunter-forecast-data:/data -v "$PWD":/in alpine sh -c "rm -rf /data/* && tar xzf /in/forecast-data.tgz -C /data"
-docker compose start forecast
-```
-
-Also keep a copy of your `.env`. `docker compose down` keeps the volume; only `docker compose down -v` deletes it.
-The HTTPS certificates live in `cheaphunter-caddy-data` and are simply requested again if lost.
+`docker compose down` keeps the volume; only `docker compose down -v` deletes it. The HTTPS certificates live in
+`cheaphunter-caddy-data` and are simply requested again if lost.
 
 ## Updates
 

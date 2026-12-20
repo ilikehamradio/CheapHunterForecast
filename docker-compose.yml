@@ -63,7 +63,7 @@ configs:
       }
 
 # Named volumes keep the server's state out of the install folder. Fixed names so they survive renaming or moving
-# that folder. Back up with: docker run --rm -v cheaphunter-forecast-data:/data -v "$PWD":/out alpine tar czf /out/forecast-data.tgz -C /data .
+# that folder. Back up with: docker compose exec forecast chforecast backup (see docs/setup-guide.md#backups).
 volumes:
   forecast-data:
     name: cheaphunter-forecast-data

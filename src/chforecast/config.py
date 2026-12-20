@@ -41,10 +41,13 @@ class Settings:
     cert_fingerprint: str = ""             # optional sha256 of a self-signed cert, put in the pairing QR code
     allowed_origins: str = ""              # comma-separated origins allowed to call /api/v1 from a browser (CORS)
     models_dir: Path = field(default=None)  # type: ignore[assignment]
+    backup_dir: Path = field(default=None)  # type: ignore[assignment]
 
     def __post_init__(self):
         if self.models_dir is None:
             self.models_dir = self.data_dir / "models"
+        if self.backup_dir is None:
+            self.backup_dir = self.data_dir / "backups"
 
     @property
     def zone(self) -> ZoneInfo:
@@ -78,4 +81,5 @@ class Settings:
             cert_fingerprint=os.environ.get("CERT_FINGERPRINT", ""),
             allowed_origins=os.environ.get("ALLOWED_ORIGINS", ""),
             models_dir=Path(models) if models else data / "models",
+            backup_dir=Path(os.environ["BACKUP_DIR"].strip()) if os.environ.get("BACKUP_DIR", "").strip() else None,
         )
