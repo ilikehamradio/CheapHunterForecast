@@ -12,8 +12,8 @@ If you don't, skip it: `docker compose --profile https up -d` (or `deploy/instal
   addresses in `TRUSTED_PROXIES` (IPs or subnets, comma-separated). On a Docker network, `172.16.0.0/12` covers the
   default subnets; `docker network inspect <network>` shows the exact one.
 - **`PUBLIC_URL`** set to the **https://** address CheapHunter will use, e.g. `https://forecast.example.com`. Plain
-  `http://` is accepted only for a private or local IP address (home network only, e.g. `http://192.168.1.5:8080`);
-  any other http address, including hostnames, `.local` names and Tailscale's 100.x addresses, gets no QR code. The pairing QR
+  `http://` still pairs, with a warning (the token travels unencrypted; the app asks before using http). The warning
+  is stronger for anything but a private or local IP such as `http://192.168.1.5:8080`. The pairing QR
   code is built from it, not from what the container sees.
 - **A subdomain**, such as `forecast.example.com`. Serving under a subpath (`example.com/forecast`) isn't supported.
 - **Leave `/api/` open to the app.** CheapHunter signs in with its own 256-bit token. It can't fill in a single
@@ -146,7 +146,7 @@ Don't publish anything to the internet. On the machine, run `tailscale serve --b
 | Symptom | Likely cause |
 |---|---|
 | `chforecast pair` says `PUBLIC_URL is not set` | Set `PUBLIC_URL` in `.env`, then `docker compose up -d` |
-| `PUBLIC_URL must be an https:// address` | The token goes with every request, so CheapHunter is paired only over HTTPS, or plain http to a private/local IP on your home network (`http://192.168.1.5:8080`). Use one of the HTTPS options above (Tailscale Serve gives `https://<machine>.<tailnet>.ts.net`). The web app keeps working over plain http meanwhile |
+| Warning that `PUBLIC_URL is plain http://` | The token goes with every request, unencrypted over http. On your home network that's a small risk; across the internet anyone along the way could read it. Use one of the HTTPS options above (Tailscale Serve gives `https://<machine>.<tailnet>.ts.net`) |
 | QR code points at the wrong address | `PUBLIC_URL` is wrong; change it and restart (the token stays the same) |
 | 502 Bad Gateway | Proxy and container aren't on the same Docker network, or wrong host name or port (it's `forecast:8080`) |
 | App gets 401 though the token is right | An Access List or SSO in front of `/api/` is taking the `Authorization` header |

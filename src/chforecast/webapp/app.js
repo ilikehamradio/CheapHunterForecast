@@ -513,7 +513,7 @@ async function loadRefills() {
 }
 async function loadPair() {
   const p = await api("web/api/pairing");
-  $("pair").innerHTML = (p.svg ? '<div class="qr">' + p.svg + '</div><p class="note">In CheapHunter: Forecast → Pair server, then scan this.</p>' : '<p class="banner">No QR code: ' + esc(p.error || "PUBLIC_URL is not set") + '. Set the address CheapHunter will use under Server settings → Public address, and the QR code appears here.</p>')
+  $("pair").innerHTML = (p.warning ? '<p class="banner' + (/internet/.test(p.warning) ? " bad" : "") + '">' + esc(p.warning) + "</p>" : "") + (p.svg ? '<div class="qr">' + p.svg + '</div><p class="note">In CheapHunter: Forecast → Pair server, then scan this.</p>' : '<p class="banner">No QR code: ' + esc(p.error || "PUBLIC_URL is not set") + '. Set the address CheapHunter will use under Server settings → Public address, and the QR code appears here.</p>')
     + '<dl class="kv"><dt>URL</dt><dd>' + esc(p.url || "not set") + '</dd><dt>Token</dt><dd><code class="tok" id="tok">••••••••••••</code> <button class="btn" type="button" id="showtok">Show</button></dd></dl>'
     + '<div class="row"><button class="btn danger" type="button" id="rotate">New token</button><span class="note">Signs out every app and browser using the admin token; pair again afterwards. Share keys keep working.</span></div>';
   $("showtok").onclick = () => { const t = $("tok"); const shown = t.textContent === p.token; t.textContent = shown ? "••••••••••••" : p.token; $("showtok").textContent = shown ? "Show" : "Hide"; };
@@ -569,9 +569,9 @@ async function loadShare() {
   nf.onsubmit = async e => { e.preventDefault(); const msg = nf.querySelector(".msg");
     try { const k = await api("api/v1/share-keys", {method: "POST", body: {label: nf.elements.label.value.trim(), ...shareBody(nf)}});
       await loadShare();
-      $("newkey").innerHTML = '<div class="banner"><b>Copy this key now: it won’t be shown again.</b>'
+      $("newkey").innerHTML = '<div class="banner"><b>Copy this key now: it won’t be shown again.</b>' + (k.pairing_warning ? '<p class="err">' + esc(k.pairing_warning) + "</p>" : "")
         + (k.qr_svg ? '<div class="qr">' + k.qr_svg + '</div><p class="note">In CheapHunter: Forecast → Pair server, then scan this.</p>' : '<p class="note">No QR code: ' + esc(k.pairing_error || "") + ". The key still works typed into the app by hand.</p>")
-        + '<dl class="kv"><dt>For</dt><dd>' + esc(k.label) + "</dd><dt>URL</dt><dd>" + esc((k.pairing && k.pairing.url) || "no https PUBLIC_URL yet") + '</dd><dt>Key</dt><dd><code class="tok">' + esc(k.token) + "</code></dd></dl></div>"; }
+        + '<dl class="kv"><dt>For</dt><dd>' + esc(k.label) + "</dd><dt>URL</dt><dd>" + esc((k.pairing && k.pairing.url) || "PUBLIC_URL not set") + '</dd><dt>Key</dt><dd><code class="tok">' + esc(k.token) + "</code></dd></dl></div>"; }
     catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
 }
 async function loadServer() {
@@ -592,7 +592,7 @@ async function loadServer() {
 const SET_FIELDS = [
   ["lat", "Default latitude", "number", "For weather and sun times; rounded to ~10 km before any weather request. Used by properties without their own location."],
   ["lon", "Default longitude", "number", ""],
-  ["public_url", "Public address", "text", "The address CheapHunter uses to reach this server; goes into the pairing QR code. https://, or http:// to a private/local IP on your home network."],
+  ["public_url", "Public address", "text", "The address CheapHunter uses to reach this server; goes into the pairing QR code. Use https:// (plain http:// works, with a warning)."],
   ["poll_minutes", "Check for new photos every (min)", "number", ""],
   ["visit_gap_minutes", "Visit gap (min)", "number", "Photos closer than this form one visit. Changing it regroups every visit."],
   ["min_animal_conf", "Minimum animal confidence", "number", "Detections below this are ignored (applies to new photos)."],
@@ -602,13 +602,13 @@ const SET_FIELDS = [
 async function loadAdminSettings() {
   let r;
   try { r = await api("web/api/admin/settings"); } catch (err) { $("config").innerHTML = '<p class="err">' + esc(err.message) + "</p>"; return; }
-  const v = r.values, env = r.env, over = new Set(r.overridden);
+  const v = r.values, env = r.env, over = new Set(r.overridden), warn = r.warnings || {};
   const input = ([k, , type]) => type === "bool" ? '<input type="checkbox" name="' + k + '"' + (v[k] ? " checked" : "") + ">"
     : type === "clock" ? '<select name="' + k + '">' + ["local", "always_dst", "always_std"].map(c => '<option value="' + c + '"' + (c === v[k] ? " selected" : "") + ">" + clockName(c) + "</option>").join("") + "</select>"
     : '<input type="' + type + '" name="' + k + '"' + (type === "number" ? ' step="any" class="num"' : "") + ' value="' + esc(v[k] == null ? "" : v[k]) + '">';
   const envTxt = k => { const e = env[k]; return e === null || e === "" ? "not set" : typeof e === "boolean" ? (e ? "on" : "off") : k === "camera_clock" ? clockName(e) : String(e); };
   $("config").innerHTML = '<form id="setform"><p class="note">Saved on the server and applied right away. They override <code>.env</code>, which only sets the starting values. Time zone (' + esc(r.tz) + ") and models stay in .env.</p>"
-    + '<table class="form">' + SET_FIELDS.map(f => "<tr><td>" + esc(f[1]) + (f[3] ? '<br><small class="note">' + esc(f[3]) + "</small>" : "") + "</td><td>" + input(f)
+    + '<table class="form">' + SET_FIELDS.map(f => "<tr><td>" + esc(f[1]) + (f[3] ? '<br><small class="note">' + esc(f[3]) + "</small>" : "") + "</td><td>" + input(f) + (warn[f[0]] ? '<br><small class="' + (/internet/.test(warn[f[0]]) ? "err" : "note") + '">' + esc(warn[f[0]]) + "</small>" : "")
       + (over.has(f[0]) ? ' <button type="button" class="btn" data-reset="' + f[0] + '" title=".env value: ' + esc(envTxt(f[0])) + '">Use .env</button>' : "") + "</td></tr>").join("") + "</table>"
     + '<div class="row"><button class="btn primary" type="submit">Save</button><span class="msg"></span></div></form>'
     + '<dl class="kv"><dt>Models</dt><dd>' + (CFG && CFG.models.length ? esc(CFG.models.join(", ")) : "none") + (CFG ? " in " + esc(CFG.models_dir) : "") + "</dd></dl>";

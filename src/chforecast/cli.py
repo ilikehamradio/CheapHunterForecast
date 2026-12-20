@@ -30,11 +30,14 @@ def cmd_serve(s: Settings, a):
 
 
 def print_pairing(s: Settings) -> bool:
-    """Show the pairing QR code; False (with the reason on stderr) unless PUBLIC_URL is an https:// address."""
+    """Show the pairing QR code (with a warning on stderr for plain http); False if PUBLIC_URL is unset or invalid."""
     problem = pairing.url_problem(s.public_url)
     if problem:
         print(f"No pairing QR code: {problem}. The web app still works at this server's address.", file=sys.stderr)
         return False
+    warning = pairing.url_warning(s.public_url)
+    if warning:
+        print(f"Warning: {warning}", file=sys.stderr)
     print("\nScan this in CheapHunter (Forecast > Pair server):\n")
     print(pairing.qr_text(s))
     p = pairing.payload(s)
@@ -60,10 +63,12 @@ def cmd_share(s: Settings, a):
                                            properties=a.property or None, cameras=a.camera or None)
             print(f"Share key {row['key_id']} for {row['label']!r}: {', '.join(row['scopes'])} on {_limits(con, row)}")
             print("Copy it now: it isn't stored and can't be shown again.\n")
-            problem = pairing.url_problem(s.public_url)
+            problem, warning = pairing.url_problem(s.public_url), pairing.url_warning(s.public_url)
             if problem:
                 print(f"No pairing QR code: {problem}. The key works if typed into the app by hand.\n")
             else:
+                if warning:
+                    print(f"Warning: {warning}\n")
                 print(pairing.qr_text(s, token=token, role="share"))
             print(f"  URL: {s.public_url or '(PUBLIC_URL not set)'}\n  Key: {token}\n")
         elif a.action == "revoke":

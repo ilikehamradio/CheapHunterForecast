@@ -37,8 +37,8 @@ class SettingsPatch(BaseModel):
     @classmethod
     def _url(cls, v):
         v = v.strip().rstrip("/") if v else v
-        if v and pairing.url_problem(v):      # CheapHunter is only ever paired with an https address
-            raise ValueError(pairing.HTTPS_ONLY)
+        if v and pairing.url_problem(v):      # http is accepted, with a warning (settings_out)
+            raise ValueError(pairing.INVALID)
         return v
 
 
@@ -75,7 +75,8 @@ def router(service, admin) -> APIRouter:
         env = service.env_settings
         over = settings_store.load(service.reader())
         return {"values": settings_store.snapshot(s), "env": settings_store.snapshot(env),
-                "overridden": sorted(over), "env_names": settings_store.EDITABLE, "tz": s.tz}
+                "overridden": sorted(over), "env_names": settings_store.EDITABLE, "tz": s.tz,
+                "warnings": {"public_url": pairing.url_warning(s.public_url)}}
 
     @r.get("/settings")
     def get_settings():

@@ -86,7 +86,7 @@ All settings are environment variables; see [.env.example](.env.example) for the
 | `LAT`, `LON` | none | Rough location of your cameras, for weather and sunrise. Rounded to ~10 km before any weather request. |
 | `TZ` | `America/Denver` | Time zone of your cameras |
 | `POLL_MINUTES` | `5` | How often the source is checked for new photos |
-| `PUBLIC_URL` | none | The address CheapHunter uses to reach this server; goes into the pairing QR code. Must be `https://`, or plain `http://` to a private/local IP address (10.x, 172.16-31.x, 192.168.x, 127.x, 169.254.x, `localhost`, IPv6 `::1`, `fe80::`, `fc00::/7`). No QR code otherwise; the web app itself works over http either way |
+| `PUBLIC_URL` | none | The address CheapHunter uses to reach this server; goes into the pairing QR code. Use `https://`. Plain `http://` still pairs (the app tries https first and asks before using http) but the web app, `chforecast pair` and the settings warn, more strongly when the host isn't a private/local IP (10.x, 172.16-31.x, 192.168.x, 127.x, 169.254.x, `localhost`, IPv6 `::1`, `fe80::`, `fc00::/7`). No QR code while it's unset |
 | `ALLOWED_ORIGINS` | none | Browser origins (comma-separated) allowed to call `/api/v1` cross-origin (CORS), for a browser build of CheapHunter. Off by default; the phone app doesn't need it. The web app itself stays same-origin |
 | `TRUSTED_PROXIES` | `127.0.0.1` | Proxy IPs or subnets whose `X-Forwarded-*` headers are trusted |
 | `API_TOKEN` | generated | The admin token. Leave empty: one is generated on first start and kept in `/data/api_token` |
@@ -147,8 +147,9 @@ animals{g: {hours, windows}}}]`. Before the first build: `{"status": "building",
 "properties": []}`.
 
 The pairing QR code holds `{"v": 1, "kind": "cheaphunter-forecast", "url", "token", "role"}`, where `role` is
-`admin` or `share`. It's only made when `PUBLIC_URL` is `https://` (or plain `http://` to a private/local IP); a
-share key made without one comes back with `pairing` and `qr_svg` set to `null` and a `pairing_error` message.
+`admin` or `share`. There's no QR code while `PUBLIC_URL` is unset: a share key made then comes back with `pairing` and `qr_svg` set
+to `null` and a `pairing_error` message. With a plain `http://` address the pairing is made, and the response's
+`pairing_warning` explains the risk.
 
 **Database.** Schema version 2 (properties) is applied on start. An existing version-1 database is migrated in
 place: every camera, visit and refill goes to property 1 ("Main property", renamed freely), the single feeder

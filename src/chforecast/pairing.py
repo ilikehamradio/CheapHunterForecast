@@ -34,10 +34,16 @@ def rotate_token(s) -> str:
     return tok
 
 
-HTTPS_ONLY = ("PUBLIC_URL must be an https:// address (plain http:// only for a private or local IP address, "
-              "e.g. http://192.168.1.5:8080); see docs/reverse-proxy.md")
 NOT_SET = "PUBLIC_URL is not set: set it to the https:// address CheapHunter will use; see docs/reverse-proxy.md"
-# plain http is allowed only to these IP literals (and "localhost"): a home server reached on the LAN
+INVALID = ("PUBLIC_URL must be a web address starting with https:// (or http://), e.g. https://forecast.example.com; "
+           "see docs/reverse-proxy.md")
+# plain http is still paired, with a warning. The app tries https first and asks before using http.
+WARN_LAN = ("PUBLIC_URL is plain http:// on your home network: the token travels unencrypted on the LAN, and "
+            "CheapHunter will ask before using it. Prefer https://; see docs/reverse-proxy.md")
+WARN_PUBLIC = ("PUBLIC_URL is plain http:// to an address that isn't a private or local IP: the token would travel "
+               "unencrypted across the internet, where anyone along the way could read it and control this server. "
+               "Use https://; see docs/reverse-proxy.md")
+# a private or local IP literal (or localhost): the milder warning
 LOCAL_NETS = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8",
                                                 "169.254.0.0/16", "::1/128", "fe80::/10", "fc00::/7")]
 
@@ -62,24 +68,32 @@ def local_host(host: str | None) -> bool:
     return any(ip in n for n in LOCAL_NETS if n.version == ip.version)
 
 
-def url_problem(url: str | None) -> str | None:
-    """Why this PUBLIC_URL can't go into a pairing, or None. The token travels with every request, so the app only
-    gets an https address, or plain http to a private/local IP on the home network. The web app itself works
-    over plain http either way."""
-    if not url:
-        return NOT_SET
+def _split(url: str):
+    """(scheme, host) of a usable address, or None."""
     try:
         u = urlsplit(url.strip())
-        host = u.hostname
         u.port                                              # raises on a malformed port
     except ValueError:
-        return HTTPS_ONLY
-    if not host or u.username is not None or u.password is not None:
-        return HTTPS_ONLY
-    scheme = u.scheme.lower()
-    if scheme == "https" or (scheme == "http" and local_host(host)):
         return None
-    return HTTPS_ONLY
+    scheme = u.scheme.lower()
+    if scheme not in ("http", "https") or not u.hostname or u.username is not None or u.password is not None:
+        return None
+    return scheme, u.hostname
+
+
+def url_problem(url: str | None) -> str | None:
+    """Why no pairing can be made from this PUBLIC_URL (unset or not a web address), or None."""
+    if not url:
+        return NOT_SET
+    return None if _split(url) else INVALID
+
+
+def url_warning(url: str | None) -> str | None:
+    """A warning for a usable PUBLIC_URL that isn't https (stronger off the home network), or None."""
+    parts = _split(url) if url else None
+    if parts is None or parts[0] == "https":
+        return None
+    return WARN_LAN if local_host(parts[1]) else WARN_PUBLIC
 
 
 def payload(s, token: str | None = None, role: str = "admin") -> dict:

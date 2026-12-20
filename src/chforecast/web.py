@@ -363,12 +363,13 @@ def router(service, admin, resolve) -> APIRouter:
 
     @r.get("/pairing", dependencies=[Depends(admin)])
     def get_pairing():
-        # the token is shown either way (it signs in browsers too); the QR code only with an https PUBLIC_URL
+        # the token is shown either way (it signs in browsers too); no QR code without a usable PUBLIC_URL
+        warning = pairing.url_warning(s.public_url)
         try:
             p = pairing.payload(s)
         except pairing.PairingError as e:
-            return {"url": s.public_url, "token": pairing.get_token(s), "svg": None, "error": str(e)}
-        return {**p, "svg": qr_svg(json.dumps(p, separators=(",", ":"))), "error": None}
+            return {"url": s.public_url, "token": pairing.get_token(s), "svg": None, "error": str(e), "warning": None}
+        return {**p, "svg": qr_svg(json.dumps(p, separators=(",", ":"))), "error": None, "warning": warning}
 
     @r.post("/pairing/rotate", dependencies=[Depends(admin)])
     def rotate(request: Request, response: Response):
