@@ -52,9 +52,9 @@ published to ghcr.io.
 
 1. ~~Get the tests green.~~ Done: the two failures were test bugs (sun-time bound, visit-gap times).
 2. ~~**Deploy files**~~ Done, see above. Still to do: test on a VM with `docker compose`, the https profile and `install.sh`.
-3. **docs/reverse-proxy.md:** NPM step by step (content drafted in GAMEPLAN), plus Traefik, Caddy, nginx/SWAG,
+3. ~~**docs/reverse-proxy.md:**~~ Done. NPM step by step (content drafted in GAMEPLAN), plus Traefik, Caddy, nginx/SWAG,
    Cloudflare Tunnel, Tailscale, and a troubleshooting table. Include the NPM answer below.
-4. **docs/sources.md:** rclone setup per provider (Dropbox App Folder first), headless OAuth flow.
+4. ~~**docs/sources.md:**~~ Done (Dropbox App Folder needs rclone's write scopes enabled; truly read-only needs our own client). rclone setup per provider (Dropbox App Folder first), headless OAuth flow.
 5. **tools/export_models.py:** export MegaDetector (MIT or Apache variant, **not** Ultralytics AGPL weights unless
    we accept that) to ONNX, and train the buck/doe linear probe from `reference/deercam/labels/` plus the crops.
 6. **Validate against the real archive:** point `PHOTO_SOURCE=local:/path/to/DeerCamArchive` at it with

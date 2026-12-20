@@ -1,0 +1,117 @@
+# Photo sources
+
+The server reads your trail-camera photos from one place, set by `PHOTO_SOURCE` in `.env`. It only ever lists and
+reads files: it never writes, moves or deletes anything there. It checks for new photos every `POLL_MINUTES`
+(default 5).
+
+| `PHOTO_SOURCE` | Where photos come from |
+|---|---|
+| `local:/photos` | A folder on the machine, mounted read-only (`PHOTO_DIR` in `.env`). The default. |
+| `rclone:<remote>:<folder>` | Any cloud rclone supports: Dropbox, Google Drive, OneDrive, S3, B2, WebDAV, SMB and more. |
+
+## How to lay out the folders
+
+- **One folder per camera.** The top folder's name is the camera's id: `feeder/`, `creek/`, `ridge/`. Folders
+  inside it are fine (`feeder/2026-11-02/...`).
+- Card dumps named by date (`10-03-2026/`) and photos at the top level belong to camera `main`.
+- Only `.jpg` and `.jpeg` files are read. Folders starting with `.` or `_` are skipped, so `_trash/` or `_old/` are
+  ignored.
+- Copying the same card twice is fine: duplicates are detected and counted once.
+- You can give a camera a display name later (API: `PATCH /api/v1/cameras/<id>`); the folder name stays the id.
+
+## Local folder or NAS share
+
+In `.env`:
+
+```sh
+PHOTO_SOURCE=local:/photos
+PHOTO_DIR=/mnt/nas/trailcam      # the host folder; docker-compose.yml mounts it read-only at /photos
+```
+
+Then `docker compose up -d`. For a NAS share, mount it on the host first (or use an rclone `smb` remote instead).
+
+## Cloud folders with rclone
+
+The rclone settings live in `data/rclone/rclone.conf`, so they survive updates. Set up a remote once:
+
+```sh
+docker compose run --rm forecast rclone config --config /data/rclone/rclone.conf
+```
+
+Then test it, and set `PHOTO_SOURCE`:
+
+```sh
+docker compose run --rm forecast rclone lsf --config /data/rclone/rclone.conf -R dropbox: | head
+# .env:  PHOTO_SOURCE=rclone:dropbox:            (the remote name, a colon, then the folder, if any)
+docker compose up -d
+```
+
+### Signing in from a server with no browser
+
+`rclone config` asks **"Use web browser to automatically authenticate rclone with remote?"**. On a VM or NAS,
+answer **n**. rclone then prints a command such as:
+
+```sh
+rclone authorize "dropbox" "<client id>" "<client secret>"
+```
+
+Run that on any computer with a web browser and [rclone installed](https://rclone.org/install/) (one file, no
+setup). It opens the sign-in page, and after you approve it prints a token. Paste the token back into the server's
+`rclone config` prompt. The token stays in your `data/` folder; nothing passes through this project.
+
+### Dropbox (start here)
+
+Use a Dropbox app with **App folder** access, so the server can only see one folder, `Apps/<app name>/`, and none
+of the rest of your Dropbox.
+
+1. Go to <https://www.dropbox.com/developers/apps> → **Create app** → **Scoped access** → **App folder**. Name it,
+   e.g. `TrailCamForecast-yourname` (the name must be unique across Dropbox).
+2. **Permissions tab:** tick `account_info.read`, `files.metadata.write`, `files.content.write`,
+   `files.content.read` and `sharing.write`, then **Submit**. rclone asks for these when it signs in and fails if
+   any are missing. The server itself only reads; the App folder is what limits what it can reach.
+3. **Settings tab:** add the redirect URI `http://localhost:53682/`. Copy the **App key** and **App secret**.
+4. Run `rclone config` as above: **n** (new remote), name `dropbox`, type `dropbox`, paste the App key as
+   `client_id` and the App secret as `client_secret`, keep the other defaults, and sign in as described in
+   [Signing in from a server with no browser](#signing-in-from-a-server-with-no-browser). Use the same client id
+   and secret in the `rclone authorize` command.
+5. Put one folder per camera in `Dropbox/Apps/<app name>/`. Inside the app folder they're the top level, so:
+   `PHOTO_SOURCE=rclone:dropbox:`
+
+A truly read-only Dropbox sign-in will need the server's own Dropbox client instead of rclone. That's planned.
+
+### Google Drive
+
+In `rclone config` choose type `drive`, and at **scope** choose **`drive.readonly`** (read-only). For
+**root_folder_id**, paste the id of your trail-cam folder (the last part of its URL in Drive) so rclone sees only
+that folder. Then `PHOTO_SOURCE=rclone:gdrive:`.
+
+rclone's built-in Google client is shared by every rclone user and gets slowed down at busy times. For steady use,
+[make your own client id](https://rclone.org/drive/#making-your-own-client-id) and paste it when asked.
+
+### OneDrive
+
+In `rclone config` choose type `onedrive`. In the advanced settings, set **access_scopes** to the read-only option,
+`Files.Read Files.Read.All Sites.Read.All offline_access`. Then `PHOTO_SOURCE=rclone:onedrive:TrailCam` (your
+folder's path).
+
+### S3, Backblaze B2, Cloudflare R2
+
+Create a key that can **only read** one bucket (B2: an application key restricted to the bucket with read-only
+access; S3: a policy with `s3:ListBucket` and `s3:GetObject` only). Then add an rclone remote of type `s3` or
+`b2` with it, and set `PHOTO_SOURCE=rclone:b2:my-trailcam-bucket`.
+
+### Anything else
+
+rclone supports WebDAV (Nextcloud), SMB, SFTP, Filen and dozens more: see <https://rclone.org/overview/>. Prefer a
+read-only login where the provider offers one.
+
+## Troubleshooting
+
+| Symptom | What to check |
+|---|---|
+| Dashboard shows a poll error mentioning `rclone lsjson failed` | Run the `rclone lsf` test above: the remote name, folder or sign-in is wrong |
+| `didn't find section in config file` | The remote name in `PHOTO_SOURCE` doesn't match the name you gave in `rclone config` |
+| Token expired or `invalid_grant` | Run `rclone config` again, choose the remote, **e** (edit), keep the settings and sign in again |
+| Dropbox: `invalid_scope` while signing in | A permission from Dropbox step 2 is missing; tick it, **Submit**, sign in again |
+| Photos show up under the wrong camera | They aren't in a per-camera top folder (see [How to lay out the folders](#how-to-lay-out-the-folders)) |
+| Nothing is processed, the queue keeps growing | No detector model installed yet (see the README's "Models") |
