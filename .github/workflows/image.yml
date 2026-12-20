@@ -1,0 +1,74 @@
+# Builds the server image for linux/amd64 and linux/arm64 and pushes it to ghcr.io, on a release tag (v1.2.3) or
+# by hand (Actions -> image -> Run workflow, choosing the tag under "Use workflow from").
+#
+# Tags pushed for v1.2.3: 1.2.3, 1.2, 1 and latest (pre-releases like v1.3.0-rc.1 get only their own tag).
+# docker-compose.yml uses the major tag (`:0` before 1.0), so `docker compose pull` gets fixes and features
+# without a breaking jump.
+#
+# NOT PUBLISHED WHILE THE REPO IS PRIVATE: the publish job only runs when github.event.repository.private is false.
+# A private repo would otherwise push a package (private by default, but still a release) before the project's
+# public-release review. Making the repo public is what turns publishing on.
+name: image
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: test
+    # Guard: never publish from a private repo, and only from a v* tag (also for manual runs).
+    if: github.event.repository.private == false && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          # ghcr.io names must be lowercase
+          images: ghcr.io/ilikehamradio/cheaphunter-forecast
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
+          flavor: |
+            latest=auto
+          # source links the GHCR package to this repo (and its README and license); licenses is set explicitly
+          # because GitHub reports the repo's license as plain GPL-3.0.
+          labels: |
+            org.opencontainers.image.title=CheapHunter Forecast
+            org.opencontainers.image.description=Self-hosted trail-camera analysis and hunting forecast server for CheapHunter
+            org.opencontainers.image.licenses=GPL-3.0-or-later
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.url=${{ github.server_url }}/${{ github.repository }}
+
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

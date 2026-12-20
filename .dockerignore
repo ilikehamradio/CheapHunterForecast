@@ -9,3 +9,4 @@ docs
 *.pyc
 .env
 **/.venv
+.github

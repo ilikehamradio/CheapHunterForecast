@@ -12,17 +12,27 @@ then do the rest in order.
 - [4. Sign in to the web app](#4-sign-in-to-the-web-app)
 - [5. Pair the CheapHunter app](#5-pair-the-cheaphunter-app)
 - [6. Share with someone (optional)](#6-share-with-someone-optional)
-- [Backups](#backups) · [Updates](#updates) · [Troubleshooting](#troubleshooting) · [Why SQLite](#why-sqlite)
+- [Backups](#backups) · [Updates](#updates) · [Installer reference](#installer-reference) ·
+  [Building from source](#building-from-source) · [Troubleshooting](#troubleshooting) · [Why SQLite](#why-sqlite)
 
-You need a Linux machine that can run Docker: a $5-a-month cloud VM, a Raspberry Pi 5 (64-bit OS), an old PC or a
-NAS that runs containers. 2 GB of memory is enough to start. All commands below run on that machine, in a terminal
-(over SSH for a VM).
+You need a 64-bit Linux machine (x86 or ARM) that can run Docker: a $5-a-month cloud VM, a Raspberry Pi 5 (64-bit
+OS), an old PC or a NAS that runs containers. 2 GB of memory is enough to start. All commands below run on that
+machine, in a terminal (over SSH for a VM).
 
-> **Status:** early development. The installer and the Docker Compose steps haven't yet been run end to end on a
-> real VM, and no prebuilt image is published yet, so the first start builds the image on your machine (a few
-> minutes). If something here doesn't match what you see, please open an issue.
+> **Status:** early development. No release or image has been published yet: until the first release, the
+> installer stops with "couldn't find a published release" and `docker compose pull` finds nothing. To try it
+> before then, [build the image from source](#building-from-source). The installer and the Docker Compose steps
+> have been tested on a development machine, not yet end to end on a real VM. If something here doesn't match what
+> you see, please open an issue.
 
 ## 1. Install the server
+
+Every route ends up with the same thing: an install folder (`/opt/cheaphunter-forecast`) holding
+**`docker-compose.yml`** and **`.env`**, the server image from `ghcr.io`, and the Docker volumes for its data. The
+installer only automates the manual steps: it downloads those two files from a release, fills in `.env` from your
+answers, and runs `docker compose pull`, `docker compose up -d` and `docker compose exec forecast chforecast pair`.
+No git, no source code on the server, and nothing is built there. Either way you need **Docker Compose 2.23.1 or
+newer** (`docker compose version`); the installer checks.
 
 ### Route A: a fresh cloud VM, with built-in HTTPS
 
@@ -31,7 +41,7 @@ buying a domain.
 
 1. **Create the VM.** Debian or Ubuntu, 1 or 2 CPUs, 2 GB of memory, 20 GB of disk.
 2. **Open ports 80 and 443** in your provider's firewall (often called "security group" or "firewall rules").
-   Let's Encrypt needs both to issue the certificate. Don't open 8080.
+   Let's Encrypt needs both to issue the certificate. Don't open 8080. (The installer doesn't touch firewalls.)
 3. **Run the installer:**
 
    ```sh
@@ -44,14 +54,16 @@ buying a domain.
 
    | Question | What to enter |
    |---|---|
+   | Install Docker now? | Only asked if Docker isn't installed. Yes installs it with Docker's official script (get.docker.com). |
    | Time zone of your cameras | e.g. `America/Denver`. Use the zone your cameras' clocks are set to. |
    | Latitude, Longitude | Your hunting area, roughly, e.g. `40.0` and `-90.0`. Two decimals is plenty: it's rounded to about 10 km before any weather request. Leave blank to skip (no weather or sun times until you set it). |
    | Photo source | Press Enter for `local:/photos` now. You can connect cloud storage later in the web app ([step 2](#2-connect-your-photos)). |
    | Folder that holds the photos | Press Enter for the suggestion, or give a folder on this machine. |
    | HTTPS address | Press Enter for **`sslip`**: a free name like `203-0-113-5.sslip.io` made from the VM's public IP. Or type your own domain, e.g. `forecast.example.com` (point its DNS A record at the VM first). |
+   | Go ahead? | It lists what it's about to do first. |
 
-   It installs Docker, writes the settings to `/opt/cheaphunter-forecast/.env`, starts the server with Caddy
-   (which gets the certificate), and prints a QR code.
+   It writes the settings to `/opt/cheaphunter-forecast/.env`, starts the server with Caddy (which gets the
+   certificate), and prints a QR code.
 
 5. **What you should see** at the end: a QR code, then lines like
 
@@ -63,8 +75,9 @@ buying a domain.
 
    A warning that no detector model is installed is normal at this point ([step 3](#3-install-the-models)).
 
-The installer is safe to run again: it keeps your `.env` and your data. To answer without prompts, set the values
-first, e.g. `curl ... | sudo DOMAIN=forecast.example.com LAT=40.0 LON=-90.0 TZ=America/Denver bash`.
+The installer is safe to run again: that's how you [update](#updates). It keeps your `.env` and your data. What it
+checks and asks, and how to answer everything up front (`curl ... | sudo DOMAIN=forecast.example.com ... bash`), is
+in the [installer reference](#installer-reference).
 
 About sslip.io: it's a free public DNS service that turns `203-0-113-5.sslip.io` into the address `203.0.113.5`. It
 only answers DNS lookups; your traffic goes straight to your VM. To find the VM's public IP, the installer asks
@@ -82,16 +95,20 @@ With built-in HTTPS, add `--profile https` whenever you run `docker compose up -
 ### Route B: behind a reverse proxy you already run
 
 If you already run Nginx Proxy Manager, Traefik, Caddy, nginx/SWAG, a Cloudflare Tunnel or Tailscale, let it
-handle HTTPS and skip the built-in Caddy.
+handle HTTPS and skip the built-in Caddy. (The installer notices when ports 80 and 443 are taken and offers this
+route itself.)
 
-1. **Install Docker** with the Compose plugin, if it isn't there yet (`docker compose version` should print a
-   version).
-2. **Get the code and the settings file:**
+1. **Install Docker** with the Compose plugin, if it isn't there yet. `docker compose version` should print 2.23.1
+   or newer.
+2. **Download the two files** from the newest release (the tag is on the
+   [Releases](https://github.com/ilikehamradio/CheapHunterForecast/releases) page):
 
    ```sh
-   sudo git clone https://github.com/ilikehamradio/CheapHunterForecast /opt/cheaphunter-forecast
-   cd /opt/cheaphunter-forecast
-   sudo cp .env.example .env
+   VERSION=v0.1.0
+   sudo mkdir -p /opt/cheaphunter-forecast && cd /opt/cheaphunter-forecast
+   sudo curl -fsSLO https://raw.githubusercontent.com/ilikehamradio/CheapHunterForecast/$VERSION/docker-compose.yml
+   sudo curl -fsSLO https://raw.githubusercontent.com/ilikehamradio/CheapHunterForecast/$VERSION/.env.example
+   sudo cp .env.example .env && sudo chmod 600 .env
    sudo nano .env
    ```
 
@@ -112,11 +129,14 @@ handle HTTPS and skip the built-in Caddy.
 4. **Start it:**
 
    ```sh
+   sudo docker compose pull
    sudo docker compose up -d
    ```
 
 5. **Point your proxy at it** (port 8080; host `forecast` on a shared Docker network, or `127.0.0.1`). Step-by-step
-   for each proxy, including Access Lists and SSO, is in **[docs/reverse-proxy.md](reverse-proxy.md)**.
+   for each proxy, including Access Lists and SSO, is in **[docs/reverse-proxy.md](reverse-proxy.md)**. Changes such
+   as joining the proxy's network go in a `docker-compose.override.yml` next to `docker-compose.yml`, so updates can
+   replace `docker-compose.yml` without losing them.
 6. **Check it:** `https://forecast.example.com/api/v1/health` in a browser should show `{"ok":true,...}`.
 
 The installer can do steps 1 to 4 for you: run it as in Route A and answer **`none`** at the HTTPS question. It
@@ -143,8 +163,8 @@ as Tailscale).
    anywhere, use Tailscale Serve (it gives you an `https://` address; see
    [reverse-proxy.md](reverse-proxy.md#tailscale-only-nothing-public)) instead.
 
-The first start builds the image on the Pi itself, which takes a while. Processing photos is slower on a Pi than
-on a PC, but it keeps up with a few cameras.
+The image is published for 64-bit ARM too, so a Pi downloads it like any other machine. Processing photos is slower
+on a Pi than on a PC, but it keeps up with a few cameras. A 32-bit OS isn't supported.
 
 ## 2. Connect your photos
 
@@ -357,17 +377,109 @@ The HTTPS certificates live in `cheaphunter-caddy-data` and are simply requested
 
 ## Updates
 
-Run the installer again: it updates the code, keeps your `.env` and data, and restarts the server. Or, if you
-cloned the code yourself (Route B):
+Run the installer again. On an existing install it asks "Update it?", then downloads `docker-compose.yml` for the
+newest release (the previous one is kept as `docker-compose.yml.old` if it changed), pulls the new image and
+restarts the containers. Your `.env` and the data volumes are kept; if the new `.env.example` has settings your
+`.env` doesn't, it lists them (their defaults apply until you add them).
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/ilikehamradio/CheapHunterForecast/master/deploy/install.sh | sudo bash
+```
+
+By hand, it's the same:
 
 ```sh
 cd /opt/cheaphunter-forecast
-sudo git pull
-sudo docker compose build forecast           # or `docker compose pull forecast` once a published image exists
+VERSION=v0.2.0      # the newest tag on the Releases page
+sudo curl -fsSLO https://raw.githubusercontent.com/ilikehamradio/CheapHunterForecast/$VERSION/docker-compose.yml
+sudo curl -fsSLO https://raw.githubusercontent.com/ilikehamradio/CheapHunterForecast/$VERSION/.env.example
+sudo docker compose pull
 sudo docker compose up -d                    # add --profile https with built-in HTTPS
 ```
 
-Database changes are applied automatically on start. Make a backup before a big update anyway.
+Between releases, `sudo docker compose pull && sudo docker compose up -d` alone is enough to get a newer image:
+`docker-compose.yml` follows the image's major version tag (`:0` before 1.0), so it never jumps to a breaking
+major version by itself. To stay on one exact version, set `CHF_IMAGE_TAG=0.2.1` in `.env`. Database changes are
+applied automatically on start. Make a backup before a big update anyway.
+
+Image tags, for each release `vX.Y.Z`: `X.Y.Z`, `X.Y`, `X` and `latest` (a pre-release such as `v1.3.0-rc.1` gets
+only its own tag). Images are built for `linux/amd64` and `linux/arm64`.
+
+## Installer reference
+
+What the installer checks before changing anything, and what it does about it:
+
+| It finds | What it does |
+|---|---|
+| Docker and Compose 2.23.1+ | Uses them. Nothing is reinstalled. |
+| Nothing Docker-like | Explains, then asks before installing Docker with get.docker.com (Debian, Ubuntu, Raspberry Pi OS, Fedora, CentOS, RHEL; needs sudo). |
+| An older Compose, or only `docker-compose` v1 | Explains. If your Docker package repository has the compose v2 plugin, it offers to install it (`apt-get` or `dnf`, after asking); v1 is left alone. Otherwise it tells you how and stops. A standalone `docker-compose` 2.23.1+ is used as is. |
+| Docker installed but not running | Offers `systemctl enable --now docker` (asks first). |
+| Docker it can't use (permission denied) | Stops: run it with sudo, or add yourself to the `docker` group yourself. It never changes groups. |
+| Podman, the Docker snap, Docker Desktop, rootless Docker | Explains the catch (untested, folder access, ports 80/443) and asks whether to go ahead anyway. It never replaces or removes them. Podman without a `docker` command: it stops. |
+| Ports 80/443 already in use (built-in HTTPS chosen) | Says what holds them (often a reverse proxy) and offers Route B instead: no Caddy, `BIND_ADDR=127.0.0.1`. |
+| `HTTP_PORT` (8080) in use | Asks for another port. |
+| An existing install in the folder | Offers to update it (keeps `.env` and the volumes) or to stop. |
+| An install running from another folder | Stops, and tells you to rerun with that folder. |
+| Existing `cheaphunter-*` volumes or containers | Tells you. They're reused, never deleted. |
+| Other containers | Mentions them; not a problem. |
+
+Every change to the system (installing packages, starting Docker, creating the install folder and starting
+containers) is listed and needs a yes first. It never opens firewall ports, changes groups or deletes anything.
+
+**Answers up front.** Each answer can be set as a variable, e.g.
+`curl -fsSL .../install.sh | sudo DOMAIN=forecast.example.com LAT=40.0 LON=-90.0 TZ=America/Denver bash`:
+
+| Variable | Meaning |
+|---|---|
+| `INSTALL_DIR` | Install folder (default `/opt/cheaphunter-forecast`). It may already hold a `docker-compose.override.yml`. |
+| `TZ`, `LAT`, `LON`, `PHOTO_SOURCE`, `PHOTO_DIR`, `PUBLIC_URL`, `HTTP_PORT`, `BIND_ADDR` | As in `.env` |
+| `DOMAIN` | Your domain, `sslip` for `<ip>.sslip.io`, or `none` for no built-in HTTPS |
+| `CHF_REF` | Release tag to install, e.g. `v0.2.0` (default: the latest release) |
+| `CHF_NONINTERACTIVE=1` | Never prompt (also the case with no terminal) |
+
+Yes/no answers take `1` or `0`: `CHF_YES` (go ahead with a new install), `CHF_UPDATE` (update an existing one),
+`CHF_INSTALL_DOCKER`, `CHF_INSTALL_COMPOSE`, `CHF_START_DOCKER`, `CHF_USE_OWN_PROXY` (ports 80/443 taken: use your
+own proxy), `CHF_PORTS_BUSY_OK` (update while a port is taken) and `CHF_ALLOW_UNSUPPORTED` (Podman, snap, Docker
+Desktop, rootless).
+
+**Without a terminal it fails safe.** Questions with a harmless default (time zone, location, photo source) take
+it, but `DOMAIN` must be given, and any yes/no question without its variable stops the installer with a message
+naming the variable, before anything is changed. A fully unattended new install, for example:
+
+```sh
+curl -fsSL .../install.sh | sudo CHF_NONINTERACTIVE=1 CHF_YES=1 DOMAIN=none \
+    PUBLIC_URL=https://forecast.example.com BIND_ADDR=127.0.0.1 TZ=America/Denver LAT=40.0 LON=-90.0 bash
+```
+
+and an unattended update: `curl -fsSL .../install.sh | sudo CHF_NONINTERACTIVE=1 CHF_UPDATE=1 bash`.
+
+For testing the installer itself: `CHF_RAW_BASE` (where to download the two files from, default
+`https://raw.githubusercontent.com/ilikehamradio/CheapHunterForecast`; the files are fetched from
+`$CHF_RAW_BASE/$CHF_REF/`), `CHF_SKIP_PULL=1` (use an image already on the machine instead of pulling), and
+`COMPOSE_PROJECT_NAME` (a throwaway project name).
+
+## Building from source
+
+For developing, or for trying the server before an image is published. In a clone of the repo:
+
+```sh
+git clone https://github.com/ilikehamradio/CheapHunterForecast && cd CheapHunterForecast
+cp .env.example .env                       # set at least PUBLIC_URL, LAT, LON
+docker compose -f docker-compose.yml -f compose.dev.yml up -d --build
+docker compose exec forecast chforecast pair
+```
+
+`compose.dev.yml` only adds `build: .` to the published `docker-compose.yml`, so everything else (volumes, ports,
+the `https` profile) is identical. The image it builds gets the same `ghcr.io/...` name, so later plain
+`docker compose` commands use it, until a `docker compose pull` replaces it. Note that the volumes have fixed names:
+a development stack on the same machine as a real install shares its data volume. Use another machine, or a
+`docker-compose.override.yml` that renames the volumes, to keep them apart. For a multi-arch build like the release
+workflow's: `docker buildx build --platform linux/amd64,linux/arm64 .`.
+
+Releases: pushing a tag `vX.Y.Z` runs `.github/workflows/image.yml`, which runs the tests, then builds and pushes
+the image to `ghcr.io` with the tags above. It publishes nothing while the GitHub repository is private.
+`.github/workflows/ci.yml` runs the tests on every push and pull request.
 
 ## Troubleshooting
 
@@ -376,6 +488,9 @@ Look at the logs first: `docker compose logs -f forecast` (Ctrl+C to stop watchi
 
 | What you see | What to do |
 |---|---|
+| Installer: "couldn't find a published release" or "couldn't download the server image" | No release or image is published yet (or the network is down). The installer never builds locally; see [Building from source](#building-from-source). |
+| `docker compose` complains about `configs` or `content`, or the installer says Compose is too old | Docker Compose is older than 2.23.1. Update the compose plugin ([installer reference](#installer-reference)). |
+| Caddy keeps restarting, log says "set DOMAIN in .env" | Built-in HTTPS needs `DOMAIN` in `.env`. Set it, or start without `--profile https`. |
 | Banner "No detector model installed", photos waiting | Install the models ([step 3](#3-install-the-models)) and restart the container. |
 | Banner "Can't read the photo source" | Local: check `PHOTO_DIR` exists and is readable by `PUID`/`PGID`. Cloud: the sign-in expired or the folder moved; see [sources.md](sources.md#troubleshooting). |
 | Banner "LAT and LON aren't set" | Set your location in **Settings → Server settings** (or `.env`). |
