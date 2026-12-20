@@ -112,6 +112,16 @@ CREATE TABLE IF NOT EXISTS forecasts (
     data_as_of  TEXT,
     payload     TEXT NOT NULL                -- JSON served by /api/v1/forecast
 );
+CREATE TABLE IF NOT EXISTS share_keys (      -- read-only keys the admin hands out (access.py)
+    key_id       INTEGER PRIMARY KEY,
+    label        TEXT NOT NULL,
+    token_hash   TEXT NOT NULL UNIQUE,       -- SHA-256 of the key; the key itself is never stored
+    hint         TEXT NOT NULL,              -- its last 4 characters, to tell keys apart
+    scopes       TEXT NOT NULL,              -- JSON ["forecast", ...]
+    cameras      TEXT,                       -- JSON ["camera id", ...]; NULL = every camera
+    created_at   TEXT NOT NULL,
+    last_used_at TEXT
+);
 """
 
 

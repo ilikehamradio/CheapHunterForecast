@@ -7,7 +7,7 @@ import logging
 import os
 import sys
 
-from . import __version__, db, forecast, pairing, pipeline
+from . import __version__, access, db, forecast, pairing, pipeline
 from .config import Settings
 
 
@@ -45,6 +45,31 @@ def cmd_pair(s: Settings, a):
         pairing.rotate_token(s)
         print("New token generated: the old one no longer works. Pair CheapHunter again.", file=sys.stderr)
     print_pairing(s)
+
+
+def cmd_share(s: Settings, a):
+    """Manage read-only share keys (the web app's Settings > Share read-only access does the same)."""
+    con = db.init(s.db_path)
+    try:
+        if a.action == "create":
+            with con:
+                row, token = access.create(con, a.label, a.scope or ["forecast"], a.camera or None,
+                                           db.now_local(s.zone))
+            print(f"Share key {row['key_id']} for {row['label']!r}: {', '.join(row['scopes'])}"
+                  f" on {'all cameras' if row['cameras'] is None else ', '.join(row['cameras'])}")
+            print("Copy it now: it isn't stored and can't be shown again.\n")
+            if s.public_url:
+                print(pairing.qr_text(s, token=token, role="share"))
+            print(f"  URL: {s.public_url or '(PUBLIC_URL not set)'}\n  Key: {token}\n")
+        elif a.action == "revoke":
+            with con:
+                if not access.revoke(con, a.key_id):
+                    sys.exit(f"no share key {a.key_id}")
+            print(f"revoked share key {a.key_id}")
+        else:
+            print(json.dumps(access.list_keys(con), indent=2))
+    except ValueError as e:
+        sys.exit(str(e))
 
 
 def cmd_run_once(s: Settings, a):
@@ -92,6 +117,15 @@ def main(argv=None):
     p.add_argument("--port", type=int, default=8080)
     p = sub.add_parser("pair", help="show the pairing QR code, URL and token")
     p.add_argument("--rotate", action="store_true", help="generate a new token first")
+    p = sub.add_parser("share", help="list, create or revoke read-only share keys")
+    ssub = p.add_subparsers(dest="action")
+    ssub.add_parser("list", help="list share keys (the default)")
+    q = ssub.add_parser("create", help="make a key and show it once")
+    q.add_argument("label", help="who it is for")
+    q.add_argument("--scope", action="append", choices=sorted(access.SCOPES), help="repeatable; default forecast")
+    q.add_argument("--camera", action="append", help="limit to this camera id; repeatable; default all")
+    q = ssub.add_parser("revoke", help="stop a key working")
+    q.add_argument("key_id", type=int)
     sub.add_parser("run-once", help="poll, process and forecast once, then exit")
     sub.add_parser("status", help="print queue and forecast status")
     sub.add_parser("retry", help="requeue photos that failed")
@@ -99,7 +133,7 @@ def main(argv=None):
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     s = Settings.from_env()
     {"serve": cmd_serve, "pair": cmd_pair, "run-once": cmd_run_once, "status": cmd_status,
-     "retry": cmd_retry}[a.cmd](s, a)
+     "retry": cmd_retry, "share": cmd_share}[a.cmd](s, a)
 
 
 if __name__ == "__main__":

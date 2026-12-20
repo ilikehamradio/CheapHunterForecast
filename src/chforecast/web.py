@@ -1,13 +1,12 @@
 """The browser web app: season statistics (a port of the DeerCam report), photos and settings.
 
-Routes live under /web/api and use the same token as the CheapHunter API, or a cookie set by /web/api/login so
-that <img> tags work. Photos are served only here: the CheapHunter API under /api/v1 stays photo-free.
+Routes live under /web/api and need the admin token: in a header, or the cookie /web/api/login sets so that <img>
+tags work. Share keys are refused here. Photos are served only here: the CheapHunter API under /api/v1 stays photo-free.
 """
 from __future__ import annotations
 
 import io
 import json
-import secrets
 import threading
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
@@ -243,7 +242,9 @@ def make_thumb(con, source, pid: int, size: int, crop: bool) -> bytes:
 
 
 # --------------------------------------------------------------------------- routes
-def router(service, auth) -> APIRouter:
+def router(service, admin, resolve) -> APIRouter:
+    """admin: the dependency that lets only the admin token through. resolve(token) -> access.Principal | None.
+    Every route here is admin-only: the web app shows settings and photos, which share keys never reach."""
     s = service.settings
     r = APIRouter(prefix="/web/api", tags=["web app"])
     cache = {"key": None, "data": None}
@@ -261,8 +262,13 @@ def router(service, auth) -> APIRouter:
 
     @r.post("/login")
     def login(body: Login, request: Request, response: Response):
-        if not secrets.compare_digest(body.token.strip(), pairing.get_token(s)):
+        p = resolve(body.token.strip())
+        if p is None:
             raise HTTPException(401, "wrong token")
+        if not p.admin:
+            # 403, not 401: the web app shows this message under the token box instead of "Wrong token."
+            raise HTTPException(403, "That's a read-only share key. It works in the CheapHunter app, not here: "
+                                     "the web app needs the server's admin token.")
         response.set_cookie(COOKIE, body.token.strip(), max_age=365 * 86400, httponly=True, samesite="strict",
                             secure=request.url.scheme == "https", path="/")
         return {"ok": True}
@@ -272,7 +278,7 @@ def router(service, auth) -> APIRouter:
         response.delete_cookie(COOKIE, path="/")
         return {"ok": True}
 
-    @r.get("/season", dependencies=[Depends(auth)])
+    @r.get("/season", dependencies=[Depends(admin)])
     def get_season():
         c = service.reader()
         key = fingerprint(c)
@@ -281,7 +287,7 @@ def router(service, auth) -> APIRouter:
                 cache.update(key=key, data=season(c, s))
             return cache["data"]
 
-    @r.get("/photos/{pid}/thumb", dependencies=[Depends(auth)])
+    @r.get("/photos/{pid}/thumb", dependencies=[Depends(admin)])
     def thumb(pid: int):
         f = thumbs / f"{pid}.jpg"
         if not f.exists():
@@ -292,12 +298,12 @@ def router(service, auth) -> APIRouter:
             tmp.replace(f)
         return FileResponse(f, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
 
-    @r.get("/photos/{pid}", dependencies=[Depends(auth)])
+    @r.get("/photos/{pid}", dependencies=[Depends(admin)])
     def photo(pid: int):
         data = make_thumb(service.reader(), service.source, pid, FULL_PX, crop=False)
         return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
 
-    @r.get("/photos/{pid}/info", dependencies=[Depends(auth)])
+    @r.get("/photos/{pid}/info", dependencies=[Depends(admin)])
     def photo_info(pid: int):
         c = service.reader()
         p = c.execute("SELECT photo_id, path, camera, cam_time, ts, temp_f, ir, persons FROM photos "
@@ -308,7 +314,7 @@ def router(service, auth) -> APIRouter:
                                              "WHERE photo_id = ?", (pid,))]
         return {**dict(p), "sightings": sights}
 
-    @r.get("/config", dependencies=[Depends(auth)])
+    @r.get("/config", dependencies=[Depends(admin)])
     def config():
         models_dir = s.models_dir
         return {"tz": s.tz, "lat": None if s.lat is None else round(s.lat, 1),
@@ -319,12 +325,12 @@ def router(service, auth) -> APIRouter:
                 "models": sorted(p.name for p in models_dir.glob("*")) if models_dir.exists() else [],
                 "models_dir": str(models_dir), "version": __version__}
 
-    @r.get("/pairing", dependencies=[Depends(auth)])
+    @r.get("/pairing", dependencies=[Depends(admin)])
     def get_pairing():
         p = pairing.payload(s)
         return {**p, "svg": qr_svg(json.dumps(p, separators=(",", ":"))) if s.public_url else None}
 
-    @r.post("/pairing/rotate", dependencies=[Depends(auth)])
+    @r.post("/pairing/rotate", dependencies=[Depends(admin)])
     def rotate(request: Request, response: Response):
         if s.api_token:
             raise HTTPException(409, "API_TOKEN is set in .env: change it there instead")

@@ -1,0 +1,145 @@
+"""Share keys: read-only, scoped, never reach settings, pairing, key management or the web app."""
+import re
+from datetime import datetime, timedelta
+
+import pytest
+from fastapi.routing import APIRoute
+from fastapi.testclient import TestClient
+
+from chforecast.api import create_app
+
+ADMIN = {"X-API-Token": "test-token"}
+
+# The only routes a share key may reach, and the scope each needs. Anything not listed must refuse every share
+# key, however many scopes it has. Add a route here only if it is read-only and safe to hand out.
+SHARE_ROUTES = {
+    ("GET", "/api/v1/whoami"): None,           # any valid key
+    ("GET", "/api/v1/forecast"): "forecast",
+    ("GET", "/api/v1/visits"): "activity",
+    ("GET", "/api/v1/sightings"): "activity",
+}
+OPEN_ROUTES = {("GET", "/api/v1/health"), ("POST", "/web/api/login"), ("POST", "/web/api/logout"),
+               ("GET", "/"), ("GET", "/static/{name}")}
+
+
+@pytest.fixture
+def client(service):
+    return TestClient(create_app(service))
+
+
+def make_key(client, scopes=("forecast",), cameras=None, label="Neighbor"):
+    r = client.post("/api/v1/share-keys", headers=ADMIN, json={"label": label, "scopes": list(scopes),
+                                                               "cameras": cameras})
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def hdr(key):
+    return {"Authorization": "Bearer " + key["token"]}
+
+
+def test_every_route_refuses_a_share_key_unless_listed(client):
+    key = make_key(client, scopes=("forecast", "activity"))
+    routes = [(m, r.path) for r in client.app.routes if isinstance(r, APIRoute) for m in r.methods if m != "HEAD"]
+    assert set(SHARE_ROUTES) <= set(routes)
+    for method, path in routes:
+        if (method, path) in OPEN_ROUTES:
+            continue
+        url = re.sub(r"\{[^}]+\}", "1", path)
+        code = client.request(method, url, headers=hdr(key), json={}).status_code
+        if (method, path) in SHARE_ROUTES:
+            assert code not in (401, 403), (method, path, code)
+        else:
+            assert code == 403, f"{method} {path} let a share key through ({code})"
+
+
+def test_scopes_limit_what_a_key_reads(client):
+    fc_only = make_key(client, scopes=("forecast",))
+    assert client.get("/api/v1/forecast", headers=hdr(fc_only)).status_code == 200
+    assert client.get("/api/v1/visits", headers=hdr(fc_only)).status_code == 403
+    assert client.get("/api/v1/sightings", headers=hdr(fc_only)).status_code == 403
+    act_only = make_key(client, scopes=("activity",))
+    assert client.get("/api/v1/forecast", headers=hdr(act_only)).status_code == 403
+    assert client.get("/api/v1/visits", headers=hdr(act_only)).status_code == 200
+
+
+def test_whoami_tells_admin_from_share(client):
+    assert client.get("/api/v1/whoami").status_code == 401
+    assert client.get("/api/v1/whoami", headers=ADMIN).json() == {"role": "admin"}
+    key = make_key(client, scopes=("forecast",), cameras=["north"])
+    me = client.get("/api/v1/whoami", headers=hdr(key)).json()
+    assert me == {"role": "share", "key_id": key["key_id"], "label": "Neighbor", "scopes": ["forecast"],
+                  "cameras": ["north"]}
+
+
+def test_share_key_cant_sign_in_to_the_web_app(client):
+    key = make_key(client)
+    r = client.post("/web/api/login", json={"token": key["token"]})
+    assert r.status_code == 403 and "share key" in r.json()["detail"]
+    assert "chf_token" not in r.cookies
+    # a hand-made cookie doesn't help either
+    client.cookies.set("chf_token", key["token"])
+    assert client.get("/web/api/season").status_code == 403
+    assert client.get("/web/api/pairing").status_code == 403
+
+
+def test_key_is_shown_once_and_stored_hashed(client, service):
+    key = make_key(client)
+    assert key["token"].startswith("chs_") and key["pairing"]["role"] == "share"
+    assert key["pairing"]["token"] == key["token"]
+    listed = client.get("/api/v1/share-keys", headers=ADMIN).json()
+    assert "token" not in listed["keys"][0] and listed["keys"][0]["hint"] == key["token"][-4:]
+    assert set(listed["scopes"]) == {"forecast", "activity"}
+    stored = service.reader().execute("SELECT * FROM share_keys").fetchone()
+    assert key["token"] not in [str(v) for v in dict(stored).values()]
+
+
+def test_edit_and_revoke(client):
+    key = make_key(client, scopes=("forecast",))
+    kid = key["key_id"]
+    r = client.patch(f"/api/v1/share-keys/{kid}", headers=ADMIN, json={"scopes": ["forecast", "activity"],
+                                                                       "label": "Hunting club"})
+    assert r.status_code == 200 and r.json()["scopes"] == ["activity", "forecast"]
+    assert client.get("/api/v1/visits", headers=hdr(key)).status_code == 200      # same key, new scope
+    r = client.patch(f"/api/v1/share-keys/{kid}", headers=ADMIN, json={"cameras": ["north"]})
+    assert r.json()["cameras"] == ["north"] and r.json()["label"] == "Hunting club"
+    r = client.patch(f"/api/v1/share-keys/{kid}", headers=ADMIN, json={"cameras": None})
+    assert r.json()["cameras"] is None
+    r = client.patch(f"/api/v1/share-keys/{kid}", headers=ADMIN, json={"label": "x"})
+    assert r.json()["cameras"] is None and r.json()["scopes"] == ["activity", "forecast"]   # left out: unchanged
+    assert client.patch(f"/api/v1/share-keys/{kid}", headers=ADMIN, json={"scopes": ["settings"]}).status_code == 422
+    assert client.patch("/api/v1/share-keys/999", headers=ADMIN, json={"label": "x"}).status_code == 404
+    assert client.delete(f"/api/v1/share-keys/{kid}", headers=ADMIN).status_code == 204
+    assert client.get("/api/v1/forecast", headers=hdr(key)).status_code == 401
+    assert client.delete(f"/api/v1/share-keys/{kid}", headers=ADMIN).status_code == 404
+
+
+def test_bad_keys_are_refused(client):
+    for body in ({"label": "a", "scopes": []}, {"label": "a", "scopes": ["admin"]}, {"label": "", "scopes": ["forecast"]},
+                 {"label": "a", "scopes": ["forecast"], "cameras": []}):
+        assert client.post("/api/v1/share-keys", headers=ADMIN, json=body).status_code == 422, body
+    assert client.get("/api/v1/forecast", headers={"X-API-Token": "chs_madeup"}).status_code == 401
+
+
+def test_camera_limit_filters_activity(client, service, source):
+    start = datetime(2026, 11, 1)
+    for d in range(5):
+        source.add(f"north/{d}.jpg", start + timedelta(days=d, hours=6))
+        source.add(f"south/{d}.jpg", start + timedelta(days=d, hours=18))
+    service.poll_once()
+    service.work_once()
+    key = make_key(client, scopes=("activity",), cameras=["north"])
+    s = client.get("/api/v1/sightings", headers=hdr(key)).json()
+    assert s and {x["camera"] for x in s} == {"north"}
+    v = client.get("/api/v1/visits", headers=hdr(key)).json()
+    assert v and all(x["cameras"] == ["north"] for x in v)
+    # asking for another camera gets nothing, not an error
+    assert client.get("/api/v1/sightings", headers=hdr(key), params={"camera": "south"}).json() == []
+    assert len(client.get("/api/v1/sightings", headers=ADMIN).json()) == 10
+
+
+def test_last_used_is_recorded(client, service):
+    key = make_key(client)
+    assert client.get("/api/v1/share-keys", headers=ADMIN).json()["keys"][0]["last_used_at"] is None
+    client.get("/api/v1/forecast", headers=hdr(key))
+    assert client.get("/api/v1/share-keys", headers=ADMIN).json()["keys"][0]["last_used_at"] is not None

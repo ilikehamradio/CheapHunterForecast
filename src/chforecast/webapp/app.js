@@ -357,7 +357,7 @@ function renderSettings() {
   const refills = '<p class="note">Log trips to the spot (refills, card pulls) the camera may have missed. They count toward “since people were there” in the forecast.</p>'
     + '<form id="refillform" class="row"><input type="datetime-local" name="ts" required><input type="text" name="note" maxlength="200" placeholder="note (optional)"><button class="btn primary" type="submit">Add</button><span class="msg"></span></form><div id="refills"></div>';
   $("setgrid").innerHTML = card("Cameras", cams) + card("Feeder", feeder) + card("Visits to the spot", refills)
-    + card("Pair CheapHunter", '<div id="pair"><p class="spin">Loading…</p></div>') + card("Server", '<div id="server"><p class="spin">Loading…</p></div>')
+    + card("Pair CheapHunter (admin)", '<div id="pair"><p class="spin">Loading…</p></div>') + card("Share read-only access", '<div id="share"><p class="spin">Loading…</p></div>') + card("Server", '<div id="server"><p class="spin">Loading…</p></div>')
     + card("Server settings", '<div id="config"><p class="spin">Loading…</p></div>');
   document.querySelectorAll("form.camform").forEach(f => f.onsubmit = async e => { e.preventDefault(); const c = S.cameras.find(x => x.camera === f.dataset.cam), msg = f.querySelector(".msg");
     const body = {name: f.name.value.trim(), note: f.note.value.trim(), clock: f.clock.value, offset_hours: parseFloat(f.offset_hours.value) || 0};
@@ -370,7 +370,7 @@ function renderSettings() {
       msg.className = "msg okmsg"; msg.textContent = "Saved"; await reload(); } catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
   $("refillform").onsubmit = async e => { e.preventDefault(); const f = e.target, msg = f.querySelector(".msg");
     try { await api("api/v1/refills", {method: "POST", body: {ts: f.ts.value.length === 16 ? f.ts.value + ":00" : f.ts.value, note: f.note.value.trim()}}); f.reset(); msg.textContent = ""; loadRefills(); } catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
-  loadRefills(); loadPair(); loadServer();
+  loadRefills(); loadPair(); loadShare(); loadServer();
 }
 async function loadRefills() {
   const r = await api("api/v1/refills");
@@ -381,10 +381,49 @@ async function loadPair() {
   const p = await api("web/api/pairing");
   $("pair").innerHTML = (p.svg ? '<div class="qr">' + p.svg + '</div><p class="note">In CheapHunter: Forecast → Pair server, then scan this.</p>' : '<p class="banner">Set <code>PUBLIC_URL</code> in .env (the address CheapHunter will use), restart, and the QR code appears here.</p>')
     + '<dl class="kv"><dt>URL</dt><dd>' + esc(p.url || "not set") + '</dd><dt>Token</dt><dd><code class="tok" id="tok">••••••••••••</code> <button class="btn" type="button" id="showtok">Show</button></dd></dl>'
-    + '<div class="row"><button class="btn danger" type="button" id="rotate">New token</button><span class="note">Signs out every paired app; pair again afterwards.</span></div>';
+    + '<div class="row"><button class="btn danger" type="button" id="rotate">New token</button><span class="note">Signs out every app and browser using the admin token; pair again afterwards. Share keys keep working.</span></div>';
   $("showtok").onclick = () => { const t = $("tok"); const shown = t.textContent === p.token; t.textContent = shown ? "••••••••••••" : p.token; $("showtok").textContent = shown ? "Show" : "Hide"; };
   $("rotate").onclick = async () => { if (!confirm("Make a new token? CheapHunter and other browsers will need it again.")) return;
     try { await api("web/api/pairing/rotate", {method: "POST", body: {}}); loadPair(); } catch (err) { alert(err.message); } };
+}
+// share keys: read-only keys for other people. The server enforces what they can reach; this only edits them.
+function shareFields(k, scopes) {
+  const all = !k || k.cameras == null, has = c => !all && k.cameras.includes(c);
+  return '<div class="row">' + Object.entries(scopes).map(([s, d]) => '<label class="ck" title="' + esc(d) + '"><input type="checkbox" name="scope" value="' + esc(s) + '"'
+      + (k ? (k.scopes.includes(s) ? " checked" : "") : (s === "forecast" ? " checked" : "")) + "> " + esc(d.split(":")[0]) + "</label>").join(" ") + "</div>"
+    + (S.cameras.length > 1 ? '<div class="row"><label class="ck"><input type="checkbox" name="allcams"' + (all ? " checked" : "") + "> All cameras</label> "
+      + S.cameras.map(c => '<label class="ck"><input type="checkbox" name="cam" value="' + esc(c.camera) + '"' + (has(c.camera) ? " checked" : "") + (all ? " disabled" : "") + "> " + esc(c.name) + "</label>").join(" ") + "</div>" : "");
+}
+function shareBody(f) {
+  const body = {scopes: [...f.querySelectorAll("[name=scope]:checked")].map(x => x.value)};
+  if (f.allcams) body.cameras = f.allcams.checked ? null : [...f.querySelectorAll("[name=cam]:checked")].map(x => x.value);
+  return body;
+}
+function bindAllCams(f) { if (f.allcams) f.allcams.onchange = () => f.querySelectorAll("[name=cam]").forEach(x => x.disabled = f.allcams.checked); }
+async function loadShare() {
+  const d = await api("api/v1/share-keys"), box = $("share");
+  const keys = d.keys.map(k => '<form class="sharekey" data-id="' + k.key_id + '"><div class="row"><input type="text" name="label" maxlength="80" value="' + esc(k.label) + '" aria-label="Label">'
+      + '<span class="note">…' + esc(k.hint) + " · made " + esc(longTime(k.created_at)) + " · " + (k.last_used_at ? "last used " + esc(longTime(k.last_used_at)) : "never used") + "</span></div>"
+      + shareFields(k, d.scopes) + '<div class="row"><button class="btn primary" type="submit">Save</button><button class="btn danger" type="button" data-revoke>Revoke</button><span class="msg"></span></div></form>').join("<hr>");
+  box.innerHTML = '<p class="note">Give someone a key that can only <b>read</b> what you tick: never settings, pairing, photos or this web app. Change what a key can see at any time; revoke it to cut it off.'
+      + (S.cameras.length > 1 ? " Camera limits apply to visits and sightings; the forecast isn’t split by camera yet." : "") + "</p>"
+    + (keys || '<p class="note">No share keys yet.</p>') + "<hr>"
+    + '<form id="newshare"><h4>New share key</h4><div class="row"><input type="text" name="label" maxlength="80" required placeholder="Who it’s for, e.g. Neighbor" aria-label="Label"></div>'
+    + shareFields(null, d.scopes) + '<div class="row"><button class="btn primary" type="submit">Make key</button><span class="msg"></span></div></form><div id="newkey"></div>';
+  box.querySelectorAll("form.sharekey").forEach(f => { bindAllCams(f);
+    f.onsubmit = async e => { e.preventDefault(); const msg = f.querySelector(".msg");
+      try { await api("api/v1/share-keys/" + f.dataset.id, {method: "PATCH", body: {label: f.label.value.trim(), ...shareBody(f)}}); msg.className = "msg okmsg"; msg.textContent = "Saved"; }
+      catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
+    f.querySelector("[data-revoke]").onclick = async () => { if (!confirm("Revoke “" + f.label.value + "”? Anything using this key stops working right away.")) return;
+      try { await api("api/v1/share-keys/" + f.dataset.id, {method: "DELETE"}); loadShare(); } catch (err) { alert(err.message); } }; });
+  const nf = $("newshare"); bindAllCams(nf);
+  nf.onsubmit = async e => { e.preventDefault(); const msg = nf.querySelector(".msg");
+    try { const k = await api("api/v1/share-keys", {method: "POST", body: {label: nf.label.value.trim(), ...shareBody(nf)}});
+      await loadShare();
+      $("newkey").innerHTML = '<div class="banner"><b>Copy this key now: it won’t be shown again.</b>'
+        + (k.qr_svg ? '<div class="qr">' + k.qr_svg + '</div><p class="note">In CheapHunter: Forecast → Pair server, then scan this.</p>' : "")
+        + '<dl class="kv"><dt>For</dt><dd>' + esc(k.label) + "</dd><dt>URL</dt><dd>" + esc(k.pairing.url || "PUBLIC_URL not set") + '</dd><dt>Key</dt><dd><code class="tok">' + esc(k.token) + "</code></dd></dl></div>"; }
+    catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
 }
 async function loadServer() {
   ST = await api("api/v1/status"); CFG = await api("web/api/config");

@@ -1,4 +1,4 @@
-"""API token and the pairing QR code that CheapHunter scans."""
+"""The admin API token and the pairing QR code that CheapHunter scans. Share keys live in access.py."""
 from __future__ import annotations
 
 import io
@@ -32,17 +32,19 @@ def rotate_token(s) -> str:
     return tok
 
 
-def payload(s) -> dict:
-    d = {"v": 1, "kind": "cheaphunter-forecast", "url": s.public_url, "token": get_token(s)}
+def payload(s, token: str | None = None, role: str = "admin") -> dict:
+    """What the pairing QR code holds. role tells the app which screens to show; the server enforces it anyway
+    (GET /api/v1/whoami says the same thing for a key typed in by hand)."""
+    d = {"v": 1, "kind": "cheaphunter-forecast", "url": s.public_url, "token": token or get_token(s), "role": role}
     if s.cert_fingerprint:
         d["fp"] = s.cert_fingerprint
     return d
 
 
-def qr_text(s) -> str:
+def qr_text(s, token: str | None = None, role: str = "admin") -> str:
     import qrcode
     q = qrcode.QRCode(border=1)
-    q.add_data(json.dumps(payload(s), separators=(",", ":")))
+    q.add_data(json.dumps(payload(s, token, role), separators=(",", ":")))
     out = io.StringIO()
     q.print_ascii(out=out, invert=True)
     return out.getvalue()

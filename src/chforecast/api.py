@@ -1,8 +1,9 @@
 """REST API for CheapHunter, plus the browser web app (web.py) at /.
 
 Every /api/v1 route except /health needs `Authorization: Bearer <token>` or `X-API-Token: <token>` (the web app's
-cookie works too). No /api/v1 route serves photos: CheapHunter doesn't need them. The web app's photo routes are
-under /web/api.
+cookie works too). The token is either the admin token, which can do everything, or a read-only share key the
+admin made (access.py), which can only read the routes its scopes allow. No /api/v1 route serves photos:
+CheapHunter doesn't need them. The web app's photo routes are under /web/api.
 """
 from __future__ import annotations
 
@@ -14,7 +15,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from . import API_VERSION, __version__, forecast, pairing, web
+from . import API_VERSION, __version__, access, db, forecast, pairing, web
 from .pipeline import queue_counts
 
 ISO_RE = r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$"
@@ -39,18 +40,61 @@ class Feeder(BaseModel):
     seconds: int | None = Field(None, ge=0, le=600)
 
 
+class ShareKeyNew(BaseModel):
+    label: str = Field(..., min_length=1, max_length=80)
+    scopes: list[str] = Field(..., min_length=1, max_length=len(access.SCOPES))
+    cameras: list[str] | None = Field(None, max_length=200)   # None: every camera
+
+
+class ShareKeyPatch(BaseModel):
+    label: str | None = Field(None, min_length=1, max_length=80)
+    scopes: list[str] | None = Field(None, min_length=1, max_length=len(access.SCOPES))
+    cameras: list[str] | None = Field(None, max_length=200)   # sent as null: every camera; left out: unchanged
+
+
 def create_app(service) -> FastAPI:
     """service: object with .settings, .reader() -> sqlite connection, .wake(), .status_extra()."""
     s = service.settings
     app = FastAPI(title="CheapHunter Forecast", version=__version__, docs_url="/api/docs", redoc_url=None,
                   openapi_url="/api/openapi.json")
 
-    def auth(request: Request):
+    def resolve(tok: str) -> access.Principal | None:
+        if not tok:
+            return None
+        if secrets.compare_digest(tok, pairing.get_token(s)):
+            return access.ADMIN
+        p = access.lookup(service.reader(), tok)
+        if p is not None:
+            now = db.now_local(s.zone)
+            last = service.reader().execute("SELECT last_used_at FROM share_keys WHERE key_id = ?",
+                                            (p.key_id,)).fetchone()
+            if last is not None and access.needs_touch(last[0], now):
+                with service.writer() as c:
+                    c.execute("UPDATE share_keys SET last_used_at = ? WHERE key_id = ?", (now, p.key_id))
+        return p
+
+    def principal(request: Request) -> access.Principal:
         # X-API-Token works alongside a proxy's username/password (e.g. an NPM Access List), which takes over
         # the Authorization header for HTTP Basic auth.
-        tok = web.request_token(request)
-        if not tok or not secrets.compare_digest(tok, pairing.get_token(s)):
+        p = resolve(web.request_token(request))
+        if p is None:
             raise HTTPException(401, "missing or wrong API token", headers={"WWW-Authenticate": "Bearer"})
+        return p
+
+    # Every route but /health depends on exactly one of these. admin: the admin token only. scope(x): the admin
+    # token, or a share key given scope x. tests/test_sharing.py fails if a route is reachable with a share key
+    # and isn't on its list of share routes.
+    def admin(p: access.Principal = Depends(principal)) -> access.Principal:
+        if not p.admin:
+            raise HTTPException(403, "this is a read-only share key: it can't do that")
+        return p
+
+    def scope(name: str):
+        def dep(p: access.Principal = Depends(principal)) -> access.Principal:
+            if not p.can(name):
+                raise HTTPException(403, f"this share key doesn't include {name!r}")
+            return p
+        return dep
 
     def con():
         return service.reader()
@@ -61,7 +105,12 @@ def create_app(service) -> FastAPI:
     def health():
         return {"ok": True, "version": __version__, "api_version": API_VERSION}
 
-    @app.get(v1 + "/status", dependencies=[Depends(auth)])
+    @app.get(v1 + "/whoami")
+    def whoami(p: access.Principal = Depends(principal)):
+        """Which kind of key this is, so a client can show the right screens. The server enforces it anyway."""
+        return p.describe()
+
+    @app.get(v1 + "/status", dependencies=[Depends(admin)])
     def status():
         c = con()
         q = queue_counts(c)
@@ -76,7 +125,7 @@ def create_app(service) -> FastAPI:
                           "duplicates": q.get("duplicate", 0)},
                 "cameras": cams, "location_set": s.has_location, **service.status_extra()}
 
-    @app.get(v1 + "/forecast", dependencies=[Depends(auth)])
+    @app.get(v1 + "/forecast", dependencies=[Depends(scope("forecast"))])
     def get_forecast(animal: str | None = None, days: int = Query(7, ge=1, le=16)):
         fc = forecast.latest(con())
         if fc is None:
@@ -94,29 +143,39 @@ def create_app(service) -> FastAPI:
             fc["animals"] = {animal: fc["animals"][animal]}
         return fc
 
-    @app.get(v1 + "/visits", dependencies=[Depends(auth)])
+    @app.get(v1 + "/visits")
     def visits(frm: str | None = Query(None, alias="from", pattern=ISO_RE), to: str | None = Query(None, pattern=ISO_RE),
-               camera: str | None = None, limit: int = Query(500, ge=1, le=5000)):
+               camera: str | None = None, limit: int = Query(500, ge=1, le=5000),
+               p: access.Principal = Depends(scope("activity"))):
         where, args = ["1 = 1"], []
         if frm:
             where.append("start_ts >= ?"); args.append(frm)
         if to:
             where.append("start_ts < ?"); args.append(to)
         if camera:
-            where.append("(',' || cameras || ',') LIKE ?"); args.append(f"%,{camera},%")
+            where.append("instr(',' || cameras || ',', ',' || ? || ',') > 0"); args.append(camera)
+        if p.cameras is not None:
+            # only visits seen entirely by the key's cameras: a visit's counts mix every camera that saw it
+            hidden = [r[0] for r in con().execute("SELECT camera FROM cameras")
+                      if r[0] not in p.cameras]
+            for cam in hidden:
+                where.append("instr(',' || cameras || ',', ',' || ? || ',') = 0"); args.append(cam)
         rows = con().execute("SELECT visit_id, start_ts, end_ts, photos, animals_max, bucks, does, cameras FROM visits "
                              f"WHERE {' AND '.join(where)} ORDER BY start_ts DESC LIMIT ?", (*args, limit)).fetchall()
         return [{**dict(r), "animals_max": json.loads(r["animals_max"]), "cameras": r["cameras"].split(",")}
                 for r in rows]
 
-    @app.get(v1 + "/sightings", dependencies=[Depends(auth)])
+    @app.get(v1 + "/sightings")
     def sightings(frm: str | None = Query(None, alias="from", pattern=ISO_RE),
                   to: str | None = Query(None, pattern=ISO_RE), camera: str | None = None,
-                  label: str | None = None, limit: int = Query(1000, ge=1, le=10000)):
+                  label: str | None = None, limit: int = Query(1000, ge=1, le=10000),
+                  p: access.Principal = Depends(scope("activity"))):
         where, args = ["1 = 1"], []
         for cond, val in (("s.ts >= ?", frm), ("s.ts < ?", to), ("s.camera = ?", camera), ("s.label = ?", label)):
             if val:
                 where.append(cond); args.append(val)
+        if p.cameras is not None:
+            where.append(f"s.camera IN ({','.join('?' * len(p.cameras))})"); args.extend(p.cameras)
         rows = con().execute(
             "SELECT s.sighting_id, s.visit_id, s.ts, s.camera, s.label, s.count, s.confidence, s.id_source, "
             "s.light, s.moon, w.temp_f AS air_temp_f, w.pressure_hpa, w.wind_mph, w.precip_in, w.cloud_pct "
@@ -130,11 +189,11 @@ def create_app(service) -> FastAPI:
             out.append(d)
         return out
 
-    @app.get(v1 + "/cameras", dependencies=[Depends(auth)])
+    @app.get(v1 + "/cameras", dependencies=[Depends(admin)])
     def cameras():
         return [dict(r) for r in con().execute("SELECT camera, name, note, clock, offset_hours FROM cameras")]
 
-    @app.patch(v1 + "/cameras/{camera}", dependencies=[Depends(auth)])
+    @app.patch(v1 + "/cameras/{camera}", dependencies=[Depends(admin)])
     def patch_camera(camera: str, body: CameraPatch):
         changes = body.model_dump(exclude_none=True)
         with service.writer() as c:
@@ -151,30 +210,30 @@ def create_app(service) -> FastAPI:
         return dict(con().execute("SELECT camera, name, note, clock, offset_hours FROM cameras WHERE camera = ?",
                                   (camera,)).fetchone())
 
-    @app.get(v1 + "/refills", dependencies=[Depends(auth)])
+    @app.get(v1 + "/refills", dependencies=[Depends(admin)])
     def refills():
         return [dict(r) for r in con().execute("SELECT refill_id, ts, note FROM refills ORDER BY ts DESC")]
 
-    @app.post(v1 + "/refills", dependencies=[Depends(auth)], status_code=201)
+    @app.post(v1 + "/refills", dependencies=[Depends(admin)], status_code=201)
     def add_refill(body: Refill):
         with service.writer() as c:
             rid = c.execute("INSERT INTO refills (ts, note) VALUES (?, ?)", (body.ts, body.note)).lastrowid
         service.request_forecast()
         return {"refill_id": rid, "ts": body.ts, "note": body.note}
 
-    @app.delete(v1 + "/refills/{refill_id}", dependencies=[Depends(auth)], status_code=204)
+    @app.delete(v1 + "/refills/{refill_id}", dependencies=[Depends(admin)], status_code=204)
     def del_refill(refill_id: int):
         with service.writer() as c:
             c.execute("DELETE FROM refills WHERE refill_id = ?", (refill_id,))
         service.request_forecast()
 
-    @app.get(v1 + "/feeder", dependencies=[Depends(auth)])
+    @app.get(v1 + "/feeder", dependencies=[Depends(admin)])
     def get_feeder():
         r = con().execute("SELECT enabled, since, times, seconds FROM feeder WHERE id = 1").fetchone()
         return {"enabled": bool(r["enabled"]), "since": r["since"], "times": json.loads(r["times"]),
                 "seconds": r["seconds"]}
 
-    @app.put(v1 + "/feeder", dependencies=[Depends(auth)])
+    @app.put(v1 + "/feeder", dependencies=[Depends(admin)])
     def put_feeder(body: Feeder):
         with service.writer() as c:
             c.execute("UPDATE feeder SET enabled = ?, since = ?, times = ?, seconds = ? WHERE id = 1",
@@ -182,7 +241,49 @@ def create_app(service) -> FastAPI:
         service.request_forecast()          # the forecast assumes feed is always out once a feeder is in
         return body
 
-    app.include_router(web.router(service, auth))
+    # ---------------------------------------------------------------- share keys (admin only)
+    def share_out(row: dict, token: str | None = None) -> dict:
+        out = dict(row)
+        if token:   # only when the key is made: it isn't stored, so it can't be shown again
+            p = pairing.payload(s, token=token, role="share")
+            out.update(token=token, pairing=p,
+                       qr_svg=web.qr_svg(json.dumps(p, separators=(",", ":"))) if s.public_url else None)
+        return out
+
+    @app.get(v1 + "/share-keys", dependencies=[Depends(admin)])
+    def list_share_keys():
+        return {"scopes": access.SCOPES, "keys": access.list_keys(con())}
+
+    @app.post(v1 + "/share-keys", dependencies=[Depends(admin)], status_code=201)
+    def create_share_key(body: ShareKeyNew):
+        try:
+            with service.writer() as c:
+                row, token = access.create(c, body.label, body.scopes, body.cameras, db.now_local(s.zone))
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        return share_out(row, token)
+
+    @app.patch(v1 + "/share-keys/{key_id}", dependencies=[Depends(admin)])
+    def patch_share_key(key_id: int, body: ShareKeyPatch):
+        kw = {"label": body.label, "scopes": body.scopes}
+        if "cameras" in body.model_fields_set:
+            kw["cameras"] = body.cameras
+        try:
+            with service.writer() as c:
+                row = access.update(c, key_id, **kw)
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        if row is None:
+            raise HTTPException(404, "no such share key")
+        return share_out(row)
+
+    @app.delete(v1 + "/share-keys/{key_id}", dependencies=[Depends(admin)], status_code=204)
+    def revoke_share_key(key_id: int):
+        with service.writer() as c:
+            if not access.revoke(c, key_id):
+                raise HTTPException(404, "no such share key")
+
+    app.include_router(web.router(service, admin, resolve))
 
     @app.get("/", include_in_schema=False)
     def index():

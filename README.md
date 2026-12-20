@@ -79,14 +79,18 @@ All settings are environment variables; see [.env.example](.env.example) for the
 | `POLL_MINUTES` | `5` | How often the source is checked for new photos |
 | `PUBLIC_URL` | none | The address CheapHunter uses to reach this server; goes into the pairing QR code |
 | `TRUSTED_PROXIES` | `127.0.0.1` | Proxy IPs or subnets whose `X-Forwarded-*` headers are trusted |
-| `API_TOKEN` | generated | Leave empty: a token is generated on first start and kept in `/data/api_token` |
+| `API_TOKEN` | generated | The admin token. Leave empty: one is generated on first start and kept in `/data/api_token` |
 | `CAMERA_CLOCK` | `local` | Default clock mode for new cameras: `local`, `always_dst` (never falls back) or `always_std` |
 
 ## Commands
 
 ```
 chforecast serve             run the API, poller and worker (what the container runs)
-chforecast pair [--rotate]   show the pairing QR code and token; --rotate issues a new token
+chforecast pair [--rotate]   show the admin pairing QR code and token; --rotate issues a new admin token
+chforecast share [list]      list read-only share keys
+chforecast share create LABEL [--scope forecast|activity ...] [--camera ID ...]
+                             make a share key and show it (and its QR code) once
+chforecast share revoke ID   stop a share key working
 chforecast run-once          poll, process and forecast once, then exit
 chforecast status            queue and forecast summary
 chforecast retry             requeue photos that failed
@@ -94,19 +98,32 @@ chforecast retry             requeue photos that failed
 
 ## API
 
-Interactive docs at `/api/docs`. Every route except `/api/v1/health` needs `Authorization: Bearer <token>`.
+Interactive docs at `/api/docs`. Every route except `/api/v1/health` needs `Authorization: Bearer <token>` (or
+`X-API-Token: <token>`). The token is one of two kinds:
 
-| Route | |
-|---|---|
-| `GET /api/v1/status` | version, `data_as_of`, queue counts, cameras, source health |
-| `GET /api/v1/forecast?days=7&animal=buck` | hourly chance per animal, hot/cold heat, best sit windows, weather |
-| `GET /api/v1/visits`, `/api/v1/sightings` | history, filter with `from`, `to`, `camera`, `label` |
-| `GET /api/v1/cameras`, `PATCH /api/v1/cameras/{id}` | rename, notes, clock fixes (reprocesses that camera) |
-| `GET/POST/DELETE /api/v1/refills` | feeder refills and other trips to the spot |
-| `GET/PUT /api/v1/feeder` | automatic feeder schedule |
+- **The admin token** can do everything: every route below, the browser web app, pairing and share keys.
+- **A share key** (starts with `chs_`) is read-only. The admin makes one per person in the web app (Settings >
+  Share read-only access) or with `chforecast share create`, ticks what it can read, can change that at any time,
+  and can revoke it. A share key never reaches settings, pairing, share-key management, photos, the web app or any
+  route that changes something. That limit is built in, not a per-key setting. The key is shown once; the server
+  stores only its hash.
 
-The CheapHunter API never serves photos. The browser web app's own routes (`/web/api/...`, same token or its sign-in
-cookie) do, so you can look at your photos on your own server.
+| Route | Who | |
+|---|---|---|
+| `GET /api/v1/whoami` | any key | `{"role": "admin"}` or `{"role": "share", "label", "scopes", "cameras"}`, so a client can show the right screens |
+| `GET /api/v1/forecast?days=7&animal=buck` | admin, `forecast` | hourly chance per animal, hot/cold heat, best sit windows, weather |
+| `GET /api/v1/visits`, `/api/v1/sightings` | admin, `activity` | history, filter with `from`, `to`, `camera`, `label`; a camera-limited key sees only its cameras |
+| `GET /api/v1/status` | admin | version, `data_as_of`, queue counts, cameras, source health |
+| `GET /api/v1/cameras`, `PATCH /api/v1/cameras/{id}` | admin | rename, notes, clock fixes (reprocesses that camera) |
+| `GET/POST/DELETE /api/v1/refills` | admin | feeder refills and other trips to the spot |
+| `GET/PUT /api/v1/feeder` | admin | automatic feeder schedule |
+| `GET/POST /api/v1/share-keys`, `PATCH/DELETE /api/v1/share-keys/{id}` | admin | list, make, edit and revoke share keys; the key itself is only in the `POST` response |
+
+The pairing QR code holds `{"v": 1, "kind": "cheaphunter-forecast", "url", "token", "role"}`, where `role` is
+`admin` or `share`.
+
+The CheapHunter API never serves photos. The browser web app's own routes (`/web/api/...`, admin token or its sign-in
+cookie only) do, so you can look at your photos on your own server.
 
 ## Legal and safety notes
 
