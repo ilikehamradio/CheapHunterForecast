@@ -27,6 +27,7 @@ async function api(path, opts) {
     headers: opts.body !== undefined ? {"Content-Type": "application/json"} : {},
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined});
   if (r.status === 401) { showLogin(); throw new Error("signed out"); }
+  if (r.status === 503 && !path.startsWith("web/api/setup")) { location.href = "setup"; throw new Error("setup not finished"); }
   if (!r.ok) { let m = r.status + " " + r.statusText; try { const j = await r.json(); m = j.detail ? (typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail)) : m; } catch (e) { /* not json */ } throw new Error(m); }
   return r.status === 204 ? null : r.json();
 }
@@ -598,6 +599,7 @@ async function loadServer() {
 const SET_FIELDS = [
   ["lat", "Default latitude", "number", "For weather and sun times; rounded to ~10 km before any weather request. Used by properties without their own location."],
   ["lon", "Default longitude", "number", ""],
+  ["tz", "Time zone", "tz", "Where the cameras are. Changing it fetches the weather again and reprocesses cameras whose clock is set to always-DST or always-standard time."],
   ["public_url", "Public address", "text", "The address CheapHunter uses to reach this server; goes into the pairing QR code. Use https:// (plain http:// works, with a warning)."],
   ["poll_minutes", "Check for new photos every (min)", "number", ""],
   ["visit_gap_minutes", "Visit gap (min)", "number", "Photos closer than this form one visit. Changing it regroups every visit."],
@@ -614,15 +616,17 @@ function recountText(rc) {
   return "Last run " + longTime(l.at) + ": " + l.photos.toLocaleString() + " photos checked, " + l.changed.toLocaleString() + " changed"
     + (l.requeued ? ", " + l.requeued + " sent back for processing" : "") + (l.repeat_marked ? ", " + l.repeat_marked + " repeat boxes ignored" : "") + (l.full ? "" : " (new photos only)") + ".";
 }
+let ZONES = [];
 async function loadAdminSettings() {
   let r;
-  try { r = await api("web/api/admin/settings"); } catch (err) { $("config").innerHTML = '<p class="err">' + esc(err.message) + "</p>"; return; }
+  try { r = await api("web/api/admin/settings"); if (!ZONES.length) ZONES = await api("web/api/admin/timezones"); } catch (err) { $("config").innerHTML = '<p class="err">' + esc(err.message) + "</p>"; return; }
   const v = r.values, env = r.env, over = new Set(r.overridden), warn = r.warnings || {};
   const input = ([k, , type]) => type === "bool" ? '<input type="checkbox" name="' + k + '"' + (v[k] ? " checked" : "") + ">"
+    : type === "tz" ? '<select name="' + k + '">' + (ZONES.includes(v[k]) ? ZONES : [v[k], ...ZONES]).map(z => '<option value="' + esc(z) + '"' + (z === v[k] ? " selected" : "") + ">" + esc(z.replace(/_/g, " ")) + "</option>").join("") + "</select>"
     : type === "clock" ? '<select name="' + k + '">' + ["local", "always_dst", "always_std"].map(c => '<option value="' + c + '"' + (c === v[k] ? " selected" : "") + ">" + clockName(c) + "</option>").join("") + "</select>"
     : '<input type="' + type + '" name="' + k + '"' + (type === "number" ? ' step="any" class="num"' : "") + ' value="' + esc(v[k] == null ? "" : v[k]) + '">';
   const envTxt = k => { const e = env[k]; return e === null || e === "" ? "not set" : typeof e === "boolean" ? (e ? "on" : "off") : k === "camera_clock" ? clockName(e) : String(e); };
-  $("config").innerHTML = '<form id="setform"><p class="note">Saved on the server and applied right away. They override <code>.env</code>, which only sets the starting values. Time zone (' + esc(r.tz) + ") and models stay in .env.</p>"
+  $("config").innerHTML = '<form id="setform"><p class="note">Saved on the server and applied right away. They override <code>.env</code>, which only sets the starting values. Models stay in the models folder.</p>'
     + '<table class="form">' + SET_FIELDS.map(f => "<tr><td>" + esc(f[1]) + (f[3] ? '<br><small class="note">' + esc(f[3]) + "</small>" : "") + "</td><td>" + input(f) + (warn[f[0]] ? '<br><small class="' + (/internet/.test(warn[f[0]]) ? "err" : "note") + '">' + esc(warn[f[0]]) + "</small>" : "")
       + (over.has(f[0]) ? ' <button type="button" class="btn" data-reset="' + f[0] + '" title=".env value: ' + esc(envTxt(f[0])) + '">Use .env</button>' : "") + "</td></tr>").join("") + "</table>"
     + '<div class="row"><button class="btn primary" type="submit">Save</button><span class="msg"></span></div></form>'
@@ -753,7 +757,7 @@ function renderBanners() {
   if (ST && !ST.detector_installed) b.push(["", "No detector model installed: new photos wait in the queue" + (ST.queue.pending ? " (" + ST.queue.pending.toLocaleString() + " waiting)" : "") + ". See the README’s “Models”."]);
   else if (ST && ST.queue.pending) b.push(["", ST.queue.pending.toLocaleString() + " photos waiting to be processed. The page updates as they finish."]);
   if (ST && ST.last_poll_error) b.push(["bad", "Can’t read the photo source: " + ST.last_poll_error]);
-  if (S && !S.location_set) b.push(["", "LAT and LON aren’t set, so there are no sun times, dawn/dusk or weather. Set them in .env and restart."]);
+  if (S && !S.location_set) b.push(["", "LAT and LON aren’t set, so there are no sun times, dawn/dusk or weather. Set them in Settings → Server settings."]);
   $("banners").innerHTML = b.map(([c, t]) => '<div class="banner ' + c + '">' + esc(t) + "</div>").join("");
 }
 function renderReport() {
@@ -804,5 +808,6 @@ async function start() {
     try { const st = await api("api/v1/status"); const changed = !ST || st.data_as_of !== ST.data_as_of || st.forecast_built_at !== ST.forecast_built_at || st.queue.done !== ST.queue.done;
       ST = st; if (changed) await reload(); else renderBanners(); } catch (e) { /* offline for a moment */ } }, 60e3);
 }
-start();
+// a new server shows the setup wizard (setup.js) instead, until someone has set it up
+(window.chfSetup ? window.chfSetup.check() : Promise.resolve(false)).then(taken => { if (!taken) start(); });
 })();

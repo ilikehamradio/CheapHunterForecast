@@ -106,13 +106,33 @@ class Service:
                 cams = [r[0] for r in con.execute("SELECT c.camera FROM cameras c JOIN properties p "
                                                   "USING (property_id) WHERE p.lat IS NULL OR p.lon IS NULL")]
                 pipeline.relight(con, s, cams)
+        if "tz" in changed:
+            self._after_tz()
         if "visit_gap_minutes" in changed:
             with self.writer() as con:
                 pipeline.regroup_all(con, s)
         if {"min_animal_conf", "repeat_filter"} & changed:
             self.request_recount()           # rebuilds the forecast when done
-        if {"lat", "lon", "weather_enabled", "visit_gap_minutes"} & changed:
+        if {"lat", "lon", "weather_enabled", "visit_gap_minutes", "tz"} & changed:
             self.request_forecast()
+
+    def _after_tz(self):
+        """A new time zone. Stored times are local wall-clock times, so: weather (fetched in the old zone's local
+        time) is dropped and fetched again; cameras whose clock mode depends on daylight saving time (always_dst,
+        always_std) get their photos reprocessed, as on a clock change; every sighting's dawn/day/dusk/night is
+        worked out again from the new zone's sun times. Cameras on 'local' keep their times: they show local time."""
+        s = self.settings
+        with self.writer() as con:
+            con.execute("DELETE FROM weather_hourly")
+            con.execute("DELETE FROM weather_forecast")
+            con.execute("DELETE FROM meta WHERE key LIKE 'forecast_wx_fetched%'")
+            for (cam,) in con.execute("SELECT camera FROM cameras WHERE clock != 'local'").fetchall():
+                con.execute("UPDATE photos SET status = 'queued', attempts = 0 WHERE camera = ? AND status = 'done'",
+                            (cam,))
+                self.reset_camera(con, cam)
+            pipeline.relight(con, s)
+        log.info("time zone is now %s", s.tz)
+        self.wake()
 
     def reset_camera(self, con, camera: str):
         pipeline.reset_camera(con, camera, self.settings)

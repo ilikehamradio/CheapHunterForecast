@@ -21,7 +21,13 @@ What it does:
 4. Drives a headless Chromium with a **fresh, throwaway profile** that may only reach the local server
    (`shoot.cjs`). Paths of the temporary folder are shown as the Docker paths (`/photos`, `/data`), and the script
    refuses to save a shot that still shows them. The new share key's text is replaced with an obviously made-up one.
-5. Converts the shots to WebP (at most 1280 px wide), then stops the server and deletes the temporary folder.
+5. For the first-run setup shots (`setup-*.webp`, `setup.cjs`), starts a second server on `127.0.0.1:8766`
+   (`SHOTS_SETUP_PORT`) that is new and unclaimed: an empty data folder, no admin token, no models, no location or
+   address, reading the same made-up photos. It walks the wizard with that server's own setup code at phone size
+   (390 px wide, 2x) and desktop size, enters the demo location and the example address `http://192.168.1.50`.
+   The "home network" shot pretends to come through a proxy from `192.168.1.20` and is only looked at, never
+   pressed.
+6. Converts the shots to WebP (at most 1280 px wide), then stops the server and deletes the temporary folder.
 
 The cloud-storage wizard is only shown in its local states. "Start sign-in" is never pressed, and no provider page
 is ever opened.

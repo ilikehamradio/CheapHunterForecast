@@ -7,7 +7,7 @@ import logging
 import os
 import sys
 
-from . import __version__, access, backup, db, forecast, pairing, pipeline, recount, settings_store
+from . import __version__, access, backup, db, firstrun, forecast, pairing, pipeline, recount, settings_store
 from .config import Settings
 
 
@@ -22,11 +22,18 @@ def cmd_serve(s: Settings, a):
     from .api import create_app
     svc = _service(s)
     app = create_app(svc)
-    app.router.on_startup.append(svc.start)
+    fr = app.state.firstrun
+    if fr.claimed():
+        firstrun.drop_code(s.data_dir)              # a leftover code from before a restore or `pair --rotate`
+        app.router.on_startup.append(svc.start)
+        print_serve_hint(s)
+    else:
+        # unclaimed: no polling or processing until the owner has set the server up (time zone first)
+        fr.on_claim.append(svc.start)
+        print(firstrun.link_text(firstrun.ensure_code(s.data_dir), s.public_url), file=sys.stderr, flush=True)
     app.router.on_shutdown.append(svc.stop)
-    print_serve_hint(s)
-    uvicorn.run(app, host=a.host, port=a.port, proxy_headers=True, forwarded_allow_ips=s.trusted_proxies,
-                log_level="info")
+    # proxy headers are read inside the app (api.py), after the real peer address is noted for the setup check
+    uvicorn.run(app, host=a.host, port=a.port, proxy_headers=False, log_level="info")
 
 
 def print_serve_hint(s: Settings) -> None:
@@ -58,7 +65,42 @@ def print_pairing(s: Settings) -> bool:
     return True
 
 
+def unclaimed_stop(s: Settings) -> None:
+    """Commands that hand out access wait until setup has given the server an owner."""
+    if not firstrun.is_claimed(s):
+        print(firstrun.link_text(firstrun.ensure_code(s.data_dir), s.public_url, qr=False), file=sys.stderr)
+        sys.exit("This server isn't set up yet: open the setup link above first. "
+                 "(To skip setup from this shell, run `chforecast pair --rotate`.)")
+
+
+def cmd_setup_link(s: Settings, a):
+    """The first-run setup link, for the installer or to find it again. Exit 3 when the server is set up already."""
+    _apply_db_settings(s)
+    if firstrun.is_claimed(s):
+        print("This server is already set up. Sign in with its admin token (`chforecast pair` shows it).",
+              file=sys.stderr)
+        sys.exit(3)
+    code = firstrun.ensure_code(s.data_dir)
+    if a.code_only:
+        print(code)
+        return
+    print(firstrun.link_text(code, a.base or s.public_url, qr=not a.no_qr))
+
+
+def _apply_db_settings(s: Settings) -> None:
+    if s.db_path.exists():
+        con = db.connect(s.db_path)
+        try:
+            settings_store.apply(s, settings_store.load(con))
+        except Exception:
+            pass
+        finally:
+            con.close()
+
+
 def cmd_pair(s: Settings, a):
+    if not a.rotate:
+        unclaimed_stop(s)
     if a.rotate:
         pairing.rotate_token(s)
         print("New token generated: the old one no longer works. Pair CheapHunter again.", file=sys.stderr)
@@ -68,6 +110,8 @@ def cmd_pair(s: Settings, a):
 
 def cmd_share(s: Settings, a):
     """Manage read-only share keys (the web app's Settings > Share read-only access does the same)."""
+    if a.action == "create":
+        unclaimed_stop(s)
     con = db.init(s.db_path)
     try:
         if a.action == "create":
@@ -190,7 +234,12 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("serve", help="run the API, poller and worker")
     p.add_argument("--host", default="0.0.0.0")
-    p.add_argument("--port", type=int, default=8080)
+    # the image sets LISTEN_PORT=80; without Docker, 8080 (a normal user can't listen on 80)
+    p.add_argument("--port", type=int, default=int(os.environ.get("LISTEN_PORT") or 8080))
+    p = sub.add_parser("setup-link", help="show the first-run setup link (exit 3 if the server is set up already)")
+    p.add_argument("--base", help="the server's address for the link, e.g. http://192.168.1.50 (default PUBLIC_URL)")
+    p.add_argument("--no-qr", action="store_true", help="no QR code")
+    p.add_argument("--code-only", action="store_true", help="print just the code")
     p = sub.add_parser("pair", help="show the pairing QR code, URL and token")
     p.add_argument("--rotate", action="store_true", help="generate a new token first")
     p = sub.add_parser("share", help="list, create or revoke read-only share keys")
@@ -223,7 +272,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     s = Settings.from_env()
-    {"serve": cmd_serve, "pair": cmd_pair, "run-once": cmd_run_once, "status": cmd_status,
+    {"serve": cmd_serve, "pair": cmd_pair, "setup-link": cmd_setup_link, "run-once": cmd_run_once, "status": cmd_status,
      "retry": cmd_retry, "share": cmd_share,
      "backup": cmd_backup, "restore": cmd_restore, "recount": cmd_recount}[a.cmd](s, a)
 

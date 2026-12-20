@@ -64,3 +64,20 @@ def source():
 def service(settings, source):
     from chforecast.service import Service
     return Service(settings, detector=FakeDetector(), classifier=FakeClassifier(), source=source)
+
+
+def api_routes(app) -> list[tuple[str, str]]:
+    """(method, path) of every API route, routers included. Newer FastAPI keeps included routers as one lazy
+    entry in app.routes, so walk into them."""
+    from fastapi.routing import APIRoute
+    out = []
+
+    def walk(routes, prefix=""):
+        for r in routes:
+            if isinstance(r, APIRoute):
+                out.extend((m, prefix + r.path) for m in r.methods if m != "HEAD")
+            elif hasattr(r, "original_router"):
+                ctx = getattr(r, "include_context", None)
+                walk(r.original_router.routes, prefix + (getattr(ctx, "prefix", "") or ""))
+    walk(app.routes)
+    return sorted(set(out))

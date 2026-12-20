@@ -1,6 +1,6 @@
 """Server settings changed in the web app. They are kept in the database and override .env, which only supplies the
 starting values. Applied to the running Settings object in place, so every reader sees the new value at once.
-TZ, DATA_DIR, models and API_TOKEN stay .env-only.
+DATA_DIR, models and API_TOKEN stay .env-only.
 """
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ EDITABLE = {
     "source": "PHOTO_SOURCE",
     "lat": "LAT",
     "lon": "LON",
+    "tz": "TZ",
     "public_url": "PUBLIC_URL",
     "poll_minutes": "POLL_MINUTES",
     "visit_gap_minutes": "VISIT_GAP_MINUTES",

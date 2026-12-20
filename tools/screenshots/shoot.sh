@@ -78,6 +78,21 @@ mkdir -p "$WORK/png" "$OUT"
 NODE_PATH="$TOOLS/node_modules" node "$ROOT/tools/screenshots/shoot.cjs" \
     "http://127.0.0.1:$PORT" "$API_TOKEN" "$WORK/png" "$WORK/profile" "$WORK"
 
+# First-run setup wizard: a second server, new and unclaimed (no API_TOKEN, an empty data folder, no models), that
+# reads the same made-up demo photos. Only its own setup code is used; nothing else is set but the demo folders.
+SETUP_PORT=${SHOTS_SETUP_PORT:-8766}
+mkdir -p "$WORK/setup-data" "$WORK/setup-models"
+echo "==> Unclaimed server for the setup shots on 127.0.0.1:$SETUP_PORT"
+env -u API_TOKEN -u PUBLIC_URL -u LAT -u LON -u TZ DATA_DIR="$WORK/setup-data" MODELS_DIR="$WORK/setup-models" \
+    "$PY" -m chforecast.cli serve --host 127.0.0.1 --port "$SETUP_PORT" >"$WORK/setup-server.log" 2>&1 &
+SERVER="$SERVER $!"
+for _ in $(seq 60); do
+    curl -fs "http://127.0.0.1:$SETUP_PORT/api/v1/health" >/dev/null 2>&1 && [[ -s $WORK/setup-data/setup_code ]] && break
+    sleep 0.5
+done
+NODE_PATH="$TOOLS/node_modules" node "$ROOT/tools/screenshots/setup.cjs" \
+    "http://127.0.0.1:$SETUP_PORT" "$(cat "$WORK/setup-data/setup_code")" "$WORK/png" "$WORK/setup-profile" "$WORK"
+
 if [[ -n ${CHEAPHUNTER_APP:-} ]]; then
     [[ -f $CHEAPHUNTER_APP/dist/index.html ]] || { echo "no $CHEAPHUNTER_APP/dist: run npm run build:web there first" >&2; exit 1; }
     echo "==> Phone app from $CHEAPHUNTER_APP/dist on 127.0.0.1:$APP_PORT"

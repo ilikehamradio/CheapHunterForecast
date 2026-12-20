@@ -7,6 +7,8 @@ then do the rest in order.
   - [Route A: a fresh cloud VM, with built-in HTTPS](#route-a-a-fresh-cloud-vm-with-built-in-https)
   - [Route B: behind a reverse proxy you already run](#route-b-behind-a-reverse-proxy-you-already-run)
   - [Route C: a box on your home network (Raspberry Pi, old PC, NAS)](#route-c-a-box-on-your-home-network)
+  - [Route D: just Docker, no settings (Portainer, a NAS app store)](#route-d-just-docker-no-settings)
+- [First run: set it up in the browser](#first-run-set-it-up-in-the-browser)
 - [2. Connect your photos](#2-connect-your-photos)
 - [3. Install the models](#3-install-the-models)
 - [4. Sign in to the web app](#4-sign-in-to-the-web-app)
@@ -30,11 +32,18 @@ machine, in a terminal (over SSH for a VM).
 ## 1. Install the server
 
 Every route ends up with the same thing: an install folder (`/opt/cheaphunter-forecast`) holding
-**`docker-compose.yml`** and **`.env`**, the server image from `ghcr.io`, and the Docker volumes for its data. The
-installer only automates the manual steps: it downloads those two files from a release, fills in `.env` from your
-answers, and runs `docker compose pull`, `docker compose up -d` and `docker compose exec forecast chforecast pair`.
-No git, no source code on the server, and nothing is built there. Either way you need **Docker Compose 2.23.1 or
-newer** (`docker compose version`); the installer checks.
+**`docker-compose.yml`** and an optional **`.env`**, the server image from `ghcr.io`, and the Docker volumes for its
+data. The installer only automates the manual steps: it downloads those two files from a release, fills in `.env`
+from your answers, and runs `docker compose pull`, `docker compose up -d` and
+`docker compose exec forecast chforecast setup-link`. No git, no source code on the server, and nothing is built
+there. Either way you need **Docker Compose 2.24 or newer** (`docker compose version`); the installer checks.
+
+**No settings are required.** A new server starts with none, prints a setup link to its log, and you finish in the
+browser ([First run](#first-run-set-it-up-in-the-browser)): location, time zone, address, photos. Everything in
+`.env` is optional and only gives starting values.
+
+The server listens on **port 80** in its container, and `docker-compose.yml` publishes it on the host's port 80
+(`HTTP_PORT` changes that; with the built-in HTTPS it's 8080 on 127.0.0.1, because Caddy has 80 and 443).
 
 ### Route A: a fresh cloud VM, with built-in HTTPS
 
@@ -57,25 +66,25 @@ buying a domain.
    | Question | What to enter |
    |---|---|
    | Install Docker now? | Only asked if Docker isn't installed. Yes installs it with Docker's official script (get.docker.com). |
-   | Time zone of your cameras | e.g. `America/Denver`. Use the zone your cameras' clocks are set to. |
-   | Latitude, Longitude | Your hunting area, roughly, e.g. `33.30` and `-108.45`. Two decimals is plenty: it's rounded to about 10 km before any weather request. Leave blank to skip (no weather or sun times until you set it). |
    | Photo source | Press Enter for `local:/photos` now. You can connect cloud storage later in the web app ([step 2](#2-connect-your-photos)). |
    | Folder that holds the photos | Press Enter for the suggestion, or give a folder on this machine. |
    | HTTPS address | Press Enter for **`sslip`**: a free name like `203-0-113-5.sslip.io` made from the VM's public IP. Or type your own domain, e.g. `forecast.example.com` (point its DNS A record at the VM first). |
    | Go ahead? | It lists what it's about to do first. |
 
    It writes the settings to `/opt/cheaphunter-forecast/.env`, starts the server with Caddy (which gets the
-   certificate), and prints a QR code.
+   certificate), and prints the setup link. Time zone and location are asked on the setup page.
 
-5. **What you should see** at the end: a QR code, then lines like
+5. **What you should see** at the end: the setup link, a QR code of it, and lines like
 
    ```
-     URL:   https://203-0-113-5.sslip.io
-     Token: (a long random string)
+       https://203-0-113-5.sslip.io/setup?code=7KQ-M3X-9TD
+   Setup code: 7KQ-M3X-9TD (works once). ...
    Dashboard: https://203-0-113-5.sslip.io/
    ```
 
-   A warning that no detector model is installed is normal at this point ([step 3](#3-install-the-models)).
+   Open the link (or scan the QR code with your phone's camera) and follow
+   [First run](#first-run-set-it-up-in-the-browser). A warning that no detector model is installed is normal at
+   this point ([step 3](#3-install-the-models)).
 
 The installer is safe to run again: that's how you [update](#updates). It keeps your `.env` and your data. What it
 checks and asks, and how to answer everything up front (`curl ... | sudo DOMAIN=forecast.example.com ... bash`), is
@@ -101,7 +110,7 @@ If you already run Nginx Proxy Manager, Traefik, Caddy, nginx/SWAG, a Cloudflare
 handle HTTPS and skip the built-in Caddy. (The installer notices when ports 80 and 443 are taken and offers this
 route itself.)
 
-1. **Install Docker** with the Compose plugin, if it isn't there yet. `docker compose version` should print 2.23.1
+1. **Install Docker** with the Compose plugin, if it isn't there yet. `docker compose version` should print 2.24
    or newer.
 2. **Download the two files** from the newest release (the version is on the
    [Releases](https://github.com/ilikehamradio/CheapHunterForecast/releases) page; a release attaches
@@ -116,19 +125,18 @@ route itself.)
    sudo nano .env
    ```
 
-3. **Fill in `.env`.** At least:
+3. **Fill in `.env`**, if you like (every line is optional; the setup page asks for location, time zone and
+   address):
 
    ```sh
-   TZ=America/Denver
-   LAT=33.30
-   LON=-108.45
-   PUBLIC_URL=https://forecast.example.com     # the address your proxy serves
-   TRUSTED_PROXIES=172.16.0.0/12               # your proxy's IP or Docker network
-   BIND_ADDR=127.0.0.1                         # if the proxy runs on this same machine
+   PUBLIC_URL=https://forecast.example.com     # the address your proxy serves: the setup link uses it
    PHOTO_DIR=/srv/trailcam                     # folder with one subfolder per camera, if local
+   BIND_ADDR=127.0.0.1                         # if the proxy runs on this same machine
+   HTTP_PORT=8080                              # if port 80 on this machine is taken (by the proxy, say)
    ```
 
-   Leave `DOMAIN` empty.
+   Leave `DOMAIN` empty. `TRUSTED_PROXIES` already covers the private address ranges, so a proxy in Docker or on
+   your network is trusted as it is.
 
 4. **Start it:**
 
@@ -137,11 +145,14 @@ route itself.)
    sudo docker compose up -d
    ```
 
-5. **Point your proxy at it** (port 8080; host `forecast` on a shared Docker network, or `127.0.0.1`). Step-by-step
+5. **Point your proxy at it**: `forecast:80` on a shared Docker network (or the container's name,
+   `cheaphunter-forecast-forecast-1`), or `127.0.0.1:HTTP_PORT` from a proxy on the host. Step-by-step
    for each proxy, including Access Lists and SSO, is in **[docs/reverse-proxy.md](reverse-proxy.md)**. Changes such
    as joining the proxy's network go in a `docker-compose.override.yml` next to `docker-compose.yml`, so updates can
    replace `docker-compose.yml` without losing them.
 6. **Check it:** `https://forecast.example.com/api/v1/health` in a browser should show `{"ok":true,...}`.
+7. **Set it up:** `sudo docker compose logs forecast` shows the setup link
+   (`https://forecast.example.com/setup?code=...`); see [First run](#first-run-set-it-up-in-the-browser).
 
 The installer can do steps 1 to 4 for you: run it as in Route A and answer **`none`** at the HTTPS question. It
 then asks for your `PUBLIC_URL` and doesn't start Caddy.
@@ -154,16 +165,19 @@ as Tailscale).
 
 1. **Give the box a fixed address** on your network (a DHCP reservation in your router), e.g. `192.168.1.50`.
 2. **Install** with the installer and answer **`none`** at the HTTPS question, then give
-   `http://192.168.1.50:8080` as the address:
+   `http://192.168.1.50` as the address (or leave it blank: the setup page fills it in):
 
    ```sh
    curl -fsSL https://github.com/ilikehamradio/CheapHunterForecast/releases/latest/download/install.sh | sudo bash
    ```
 
-   Or by hand, as in Route B steps 1 to 4, with `PUBLIC_URL=http://192.168.1.50:8080` and `BIND_ADDR=0.0.0.0`.
-3. **What you should see:** the QR code, and a warning that `PUBLIC_URL is plain http:// on your home network`.
-   That warning is expected here: on plain http your token travels unencrypted on your own network, which is a
-   small risk at home. Don't forward port 8080 on your router to the internet. If you later want to reach it from
+   Or by hand, as in [Route D](#route-d-just-docker-no-settings). If port 80 is taken on the box, the installer asks
+   for another port (say 8080); the address is then `http://192.168.1.50:8080`.
+3. **What you should see:** the setup link. Open `http://192.168.1.50/` from a phone or computer on the same
+   Wi-Fi: on your home network the setup page works without the code. Later you'll see a warning that
+   `PUBLIC_URL is plain http:// on your home network`. That warning is expected here: on plain http your token
+   travels unencrypted on your own network, which is a small risk at home. Don't forward the server's port on your
+   router to the internet. If you later want to reach it from
    anywhere, use Tailscale Serve (it gives you an `https://` address; see
    [reverse-proxy.md](reverse-proxy.md#tailscale-only-nothing-public)) instead.
 
@@ -173,6 +187,112 @@ locking and WAL mode aren't reliable there: see [Why SQLite](#why-sqlite)). Phot
 
 The image is published for 64-bit ARM too, so a Pi downloads it like any other machine. Processing photos is slower
 on a Pi than on a PC, but it keeps up with a few cameras. A 32-bit OS isn't supported.
+
+### Route D: just Docker, no settings
+
+For Portainer stacks, a NAS's container app, or anyone who'd rather write the compose file themselves. This is the
+whole thing:
+
+```yaml
+services:
+  forecast:
+    image: ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.0
+    restart: unless-stopped
+    ports:
+      - "80:80"                      # or "8080:80" if port 80 is taken
+    volumes:
+      - forecast-data:/data
+      - /path/to/your/photos:/photos:ro    # optional: one folder per camera inside
+    # networks: [proxy-net]          # optional: your reverse proxy's network (forward it to forecast:80)
+volumes:
+  forecast-data:
+```
+
+Start it, then read the setup link from its log (Portainer: the container's **Logs**):
+
+```sh
+docker compose up -d
+docker compose logs forecast
+```
+
+The log shows a link like `http://YOUR-SERVER-ADDRESS/setup?code=7KQ-M3X-9TD`: put your server's address in it
+(e.g. `http://192.168.1.50/setup?code=7KQ-M3X-9TD`). Every setting from `.env.example` still works as an
+`environment:` entry if you want one, but none is needed. Set `PUBLIC_URL` and the log shows the whole link and a
+QR code.
+
+The server runs as user 1000, not root, and listens on port 80 inside the container: Docker allows that by default
+(it sets `net.ipv4.ip_unprivileged_port_start=0` in containers). On a runtime that doesn't, such as some Podman
+setups, add `sysctls: {net.ipv4.ip_unprivileged_port_start: 0}` to the service (the published
+`docker-compose.yml` has it), or set `LISTEN_PORT=8080` and publish `"80:8080"` instead.
+
+## First run: set it up in the browser
+
+A new server has no owner: until someone sets it up, it answers only the setup page, `/api/v1/health` and its own
+page files, and every other request gets "setup not finished". The first person who proves it's theirs becomes the
+admin. There are three ways:
+
+- **The setup link** from the installer or the server's log, `https://your-server/setup?code=XXX-XXX-XXX`. The code
+  works once and stops working when setup is done. It isn't your admin token. After 5 wrong codes from one address
+  (or 10 from anywhere) the code is locked for 5 minutes. `sudo docker compose exec forecast chforecast setup-link`
+  shows the link again.
+- **From your home network, no code:** open the server's address from a phone or computer on the same network as
+  the server, and the page offers **Set up this server** straight away. This only counts when the server can tell
+  for sure: see [how the server knows you're at home](#how-the-server-knows-youre-at-home). Otherwise the page asks
+  for the code. Turn it off with `SETUP_ALLOW_LAN=false`.
+- **A shell on the server:** `sudo docker compose exec forecast chforecast pair --rotate` makes the admin token and
+  shows it, skipping the browser setup.
+
+<img src="images/setup-code.webp" width="300" alt="Phone-size setup page: Welcome to CheapHunter Forecast, the setup code filled in from the link, where to find it, and a Continue button"> <img src="images/setup-home-network.webp" width="300" alt="Phone-size setup page from the home network: You're on the same home network as the server, so you don't need a setup code, and a Set up this server button">
+
+Then six short steps, made for a phone as much as a computer:
+
+1. **Where are your cameras?** **Use my location** asks your browser (it only offers on an `https://` page or on
+   the server itself), rounds it to 2 decimals (about 1 km) on your device, and sends it only to your own server.
+   Or type latitude and longitude. You can skip it: there's no weather or sunrise and sunset until it's set.
+2. **Your time zone**, guessed from your device, with a search box. It's a setting in the web app now
+   (**Settings → Server settings**), like the others: `TZ` in `.env` only gives the starting value. Changing it
+   later fetches the weather again, re-works dawn/day/dusk/night and reprocesses cameras whose clock is set to
+   always-DST or always-standard time.
+3. **Your server's address** (`PUBLIC_URL`), filled in from the address the page is open on. A plain `http://`
+   address gets the usual warning.
+4. **Your photos:** the camera folders in `/photos` and how many photos each holds. No folder yet? It shows how to
+   mount one, or connect cloud storage afterwards in **Settings → Photo source**.
+5. **Animal detection:** whether the models are installed. If not, photos wait in the queue until they are
+   ([step 3](#3-install-the-models)).
+6. **Done:** the pairing QR code for the CheapHunter app and your **admin token**, with Show and Copy. Save the token
+   somewhere safe, like a password manager. This browser is signed in already.
+
+<img src="images/setup-location.webp" width="240" alt="Step 1 of 6, Where are your cameras: a Use my location button, latitude 33.30 and longitude -108.45, Save and continue, Skip for now"> <img src="images/setup-timezone.webp" width="240" alt="Step 2 of 6, Your time zone: a search box with denver typed, and America/Denver selected in the list"> <img src="images/setup-address.webp" width="240" alt="Step 3 of 6, Your server's address: http://192.168.1.50, with the warning that plain http on the home network travels unencrypted">
+
+<img src="images/setup-photos.webp" width="240" alt="Step 4 of 6, Your photos: 1,708 photos in 5 camera folders, water, creek, meadow, trail and ridge, with a Looks right button"> <img src="images/setup-models.webp" width="240" alt="Step 5 of 6, Animal detection: the models aren't installed yet, photos wait in the queue, how to build and copy them"> <img src="images/setup-done.webp" width="240" alt="Step 6 of 6, You're all set: the pairing QR code, the admin token hidden with Show and Copy buttons, a note to check your state's regulations, and Open my forecast">
+
+On a computer it's the same page, centered:
+
+![Desktop-size setup page, step 6 of 6: the pairing QR code, the admin token with Show and Copy, and Open my forecast](images/setup-desktop-done.webp)
+
+Nothing is contacted during setup but your own server: the location stays between your browser and the server, and
+no account is made anywhere.
+
+### How the server knows you're at home
+
+The setup page skips the code only if the visitor's real address is a private one (10.x, 172.16-31.x, 192.168.x
+or an IPv6 `fd..` address). Some connections look private without being from your home, so these never count:
+
+- **Docker's own port forwarding** (`docker-proxy`). A connection to a published port over IPv6, or from the server
+  machine itself, reaches the container from Docker's gateway address (e.g. `172.17.0.1`), whoever made it, and
+  carries no reliable forwarding header. The gateway is never proof, even with an `X-Forwarded-For` header, which
+  the visitor could have written. (A router's NAT loopback looks the same.) A reverse proxy installed directly on
+  the host comes from this address too, so with one, use the setup link.
+- **Tunnels and proxies** (Cloudflare Tunnel, Tailscale Funnel, ngrok, a proxy in Docker): they connect from a private
+  address but say who's really behind them in `X-Forwarded-For` (and `CF-Connecting-IP`), and that address
+  decides. A proxy or another container that sends no `X-Forwarded-For` doesn't count, nor does one that isn't in
+  `TRUSTED_PROXIES`.
+- **Carrier-grade NAT and Tailscale addresses** (`100.64.0.0/10`), loopback and link-local addresses.
+
+So a phone on your Wi-Fi opening `http://192.168.1.50/`, or a home-network visitor through Nginx Proxy Manager in
+Docker, gets in without the code; the internet, a tunnel's visitors and Docker's IPv6 forwarding don't. Behind a
+cloud load balancer that hides the visitor's address (one that connects from a private address without
+`X-Forwarded-For`), set `SETUP_ALLOW_LAN=false`.
 
 ## 2. Connect your photos
 
@@ -292,13 +412,13 @@ The models are MegaDetector (Microsoft AI for Good Lab, Apache-2.0) and BioCLIP 
 
 ## 4. Sign in to the web app
 
-Open the address from the installer in a browser:
+The browser you set the server up with is signed in already. In another browser, open the server's address:
 
 - Route A: `https://203-0-113-5.sslip.io/` (or your domain)
 - Route B: `https://forecast.example.com/`
-- Route C: `http://192.168.1.50:8080/`
+- Route C: `http://192.168.1.50/`
 
-It asks for the **API token**. To see it, run on the server:
+It asks for the **API token**: the admin token you saved at the end of setup. To see it again, run on the server:
 
 ```sh
 sudo docker compose exec forecast chforecast pair
@@ -314,7 +434,7 @@ This token is the **admin** key: it can do everything. Keep it to yourself; give
 
 Then check **Settings → Server settings**: your location, the public address, how often to look for new photos.
 Changes made there are saved on the server and apply right away. They override `.env`; **Use .env** puts one back.
-The time zone and models stay in `.env`. **Minimum animal confidence** (default 0.6) is how sure the detector must
+The models stay in the models folder. **Minimum animal confidence** (default 0.6) is how sure the detector must
 be before a box counts as an animal; changing it recounts every photo from the boxes already stored (photos with
 boxes that were never classified at the new value go through the models again). **Ignore repeat detections**
 (default on) leaves out static objects the camera keeps mistaking for animals, like a bucket or a stump.
@@ -489,14 +609,15 @@ What the installer checks before changing anything, and what it does about it:
 
 | It finds | What it does |
 |---|---|
-| Docker and Compose 2.23.1+ | Uses them. Nothing is reinstalled. |
+| Docker and Compose 2.24+ | Uses them. Nothing is reinstalled. |
 | Nothing Docker-like | Explains, then asks before installing Docker with get.docker.com (Debian, Ubuntu, Raspberry Pi OS, Fedora, CentOS, RHEL; needs sudo). |
-| An older Compose, or only `docker-compose` v1 | Explains. If your Docker package repository has the compose v2 plugin, it offers to install it (`apt-get` or `dnf`, after asking); v1 is left alone. Otherwise it tells you how and stops. A standalone `docker-compose` 2.23.1+ is used as is. |
+| An older Compose, or only `docker-compose` v1 | Explains. If your Docker package repository has the compose v2 plugin, it offers to install it (`apt-get` or `dnf`, after asking); v1 is left alone. Otherwise it tells you how and stops. A standalone `docker-compose` 2.24+ is used as is. |
 | Docker installed but not running | Offers `systemctl enable --now docker` (asks first). |
 | Docker it can't use (permission denied) | Stops: run it with sudo, or add yourself to the `docker` group yourself. It never changes groups. |
 | Podman, the Docker snap, Docker Desktop, rootless Docker | Explains the catch (untested, folder access, ports 80/443) and asks whether to go ahead anyway. It never replaces or removes them. Podman without a `docker` command: it stops. |
 | Ports 80/443 already in use (built-in HTTPS chosen) | Says what holds them (often a reverse proxy) and offers Route B instead: no Caddy, `BIND_ADDR=127.0.0.1`. |
-| `HTTP_PORT` (8080) in use | Asks for another port. |
+| `HTTP_PORT` (80, or 8080 with the built-in HTTPS) in use, e.g. by Nginx Proxy Manager | Explains, and asks for another port (suggesting the first free one of 8080-8089). Without a terminal it takes that free port and says so; if you gave `HTTP_PORT` yourself, it stops instead. On an update it asks before restarting. |
+| An install from before port 80 was the default (its `docker-compose.yml` said 8080, and `.env` has no `HTTP_PORT`) | Writes `HTTP_PORT=8080` to `.env`, so the server stays where it was. |
 | An existing install in the folder | Offers to update it (keeps `.env` and the volumes) or to stop. |
 | An install running from another folder | Stops, and tells you to rerun with that folder. |
 | Existing `cheaphunter-*` volumes or containers | Tells you. They're reused, never deleted. |
@@ -550,9 +671,8 @@ For developing, or for trying the server before an image is published. In a clon
 
 ```sh
 git clone https://github.com/ilikehamradio/CheapHunterForecast && cd CheapHunterForecast
-cp .env.example .env                       # set at least PUBLIC_URL, LAT, LON
-docker compose -f docker-compose.yml -f compose.dev.yml up -d --build
-docker compose exec forecast chforecast pair
+docker compose -f docker-compose.yml -f compose.dev.yml up -d --build   # .env optional
+docker compose exec forecast chforecast setup-link                       # then finish setup in the browser
 ```
 
 `compose.dev.yml` only adds `build: .` to the published `docker-compose.yml`, so everything else (volumes, ports,
@@ -608,7 +728,7 @@ Look at the logs first: `docker compose logs -f forecast` (Ctrl+C to stop watchi
 | The one-liner fails with `curl: (22) The requested URL returned error: 404` | No release is published yet, so `releases/latest/download/install.sh` doesn't exist (or the URL has a typo). See [Building from source](#building-from-source). |
 | Installer: "couldn't download …/docker-compose.yml. Is vX.Y.Z a published release?" | That release tag (`CHF_REF`, or the installer's own) has no files attached, or the network is down. Nothing was changed. Use the newest release's installer. |
 | Installer: "couldn't download the server image" | The release's image isn't published (yet), or the network is down. The installer never builds locally; see [Building from source](#building-from-source). |
-| `docker compose` complains about `configs` or `content`, or the installer says Compose is too old | Docker Compose is older than 2.23.1. Update the compose plugin ([installer reference](#installer-reference)). |
+| `docker compose` complains about `configs` or `content`, or the installer says Compose is too old | Docker Compose is older than 2.24. Update the compose plugin ([installer reference](#installer-reference)). |
 | Caddy keeps restarting, log says "set DOMAIN in .env" | Built-in HTTPS needs `DOMAIN` in `.env`. Set it, or start without `--profile https`. |
 | Banner "No detector model installed", photos waiting | Install the models ([step 3](#3-install-the-models)) and restart the container. |
 | Banner "Can't read the photo source" | Local: check `PHOTO_DIR` exists and is readable by `PUID`/`PGID`. Cloud: the sign-in expired or the folder moved; see [sources.md](sources.md#troubleshooting). |
@@ -621,6 +741,9 @@ Look at the logs first: `docker compose logs -f forecast` (Ctrl+C to stop watchi
 | Some photos "failed" | `docker compose exec forecast chforecast retry` queues them again. |
 | Photos under the wrong camera, or times off by an hour | Check the folder layout above, and each camera's clock setting in **Settings → Cameras** ([user guide](user-guide.md#cameras)). |
 | "database is locked" errors | The data volume is on a network share. Move it to a local disk ([Why SQLite](#why-sqlite)). |
+| The app or a page says "This server isn't set up yet" (503) | Nobody has finished the first setup step. Open the setup link: `docker compose exec forecast chforecast setup-link` shows it. |
+| The setup page asks for a code although you're at home | The server couldn't be sure you're on its home network (Docker's IPv6 or localhost forwarding, a proxy on the host, a tunnel, a Tailscale address: see [how the server knows](#how-the-server-knows-youre-at-home)). Use the setup link. |
+| "Too many wrong codes" | Wait 5 minutes (or restart the container), then copy the code again from the log. |
 | Forgot the admin token | `docker compose exec forecast chforecast pair` shows it (or `docker compose exec forecast cat /data/api_token`). |
 
 More for proxies: [reverse-proxy.md](reverse-proxy.md#troubleshooting). For cloud storage:

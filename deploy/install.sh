@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # CheapHunter Forecast installer. It does what the manual Docker Compose steps do, and nothing else:
 #
-#   1. checks for Docker and Docker Compose 2.23.1+, and offers to install them only if nothing Docker-like is there
+#   1. checks for Docker and Docker Compose 2.24+, and offers to install them only if nothing Docker-like is there
 #   2. creates the install folder (default /opt/cheaphunter-forecast)
 #   3. downloads docker-compose.yml and .env.example from its own release (no git, no source code)
-#   4. writes .env from your answers
+#   4. writes .env from your answers (only what the browser setup can't do: photo folder, HTTPS, port)
 #   5. docker compose pull && docker compose up -d   (with --profile https for the built-in HTTPS)
-#   6. docker compose exec forecast chforecast pair  (the QR code for the CheapHunter app)
+#   6. docker compose exec forecast chforecast setup-link  (the link and QR code that open the setup page; on an
+#      install that's set up already: chforecast pair, the QR code for the CheapHunter app)
 #
 #   curl -fsSL https://github.com/ilikehamradio/CheapHunterForecast/releases/latest/download/install.sh | sudo bash
 #
@@ -24,11 +25,13 @@
 #   CHF_REF           release tag to install, e.g. v0.2.0 (default: this installer's own, v$CHF_VERSION)
 #   CHF_RAW_BASE      where to download the files from: $CHF_RAW_BASE/$CHF_REF/docker-compose.yml and so on
 #                     (default https://github.com/<repo>/releases/download, the release assets)
-#   TZ LAT LON        time zone and rough location of the cameras
+#   TZ LAT LON        time zone and rough location of the cameras (optional: the setup page asks for them)
 #   PHOTO_SOURCE      local:/photos (with PHOTO_DIR=/host/folder) or rclone:<remote>:<folder>
 #   DOMAIN            your domain, "sslip" for a free <ip>.sslip.io name, or "none" for your own proxy / no HTTPS
 #   PUBLIC_URL        with DOMAIN=none: the address the app uses to reach the server
-#   HTTP_PORT         host port for plain HTTP (default 8080)
+#   HTTP_PORT         host port for plain HTTP (default 80; 8080 with the built-in HTTPS, which has 80 and 443).
+#                     If the default is busy, it asks for another; without a terminal it takes the first free one
+#                     of 8080-8089. A busy HTTP_PORT given here stops the installer.
 #   CHF_NONINTERACTIVE=1   never prompt; a missing answer to a yes/no question stops the installer
 #   Yes/no answers (1 = yes, 0 = no): CHF_YES (go ahead with the install), CHF_UPDATE (update an existing install),
 #   CHF_INSTALL_DOCKER (install Docker with get.docker.com), CHF_INSTALL_COMPOSE (install the compose plugin with
@@ -45,7 +48,7 @@ set -euo pipefail
 CHF_VERSION="0.1.0"    # the release this installer belongs to (tools/release.sh sets it)
 REPO=ilikehamradio/CheapHunterForecast
 PROJECT=${COMPOSE_PROJECT_NAME:-cheaphunter-forecast}     # `name:` in docker-compose.yml
-MIN_COMPOSE=2.23.1                                         # inline `configs: content:`
+MIN_COMPOSE=2.24.0                                         # inline `configs: content:`, optional env_file
 INSTALL_DIR=${INSTALL_DIR:-/opt/cheaphunter-forecast}
 CHF_RAW_BASE=${CHF_RAW_BASE:-https://github.com/$REPO/releases/download}
 CHF_REF=${CHF_REF:-v$CHF_VERSION}
@@ -88,6 +91,16 @@ confirm() {
     read -r -u 3 ans || true
     ans=${ans:-$def}
     [[ $ans == [yY]* ]]
+}
+
+# port_suffix: ":PORT" unless HTTP_PORT is http's own 80
+port_suffix() { [[ ${HTTP_PORT:-80} == 80 ]] || printf ':%s' "$HTTP_PORT"; }
+# lan_ip: this machine's address on its network (a local routing-table lookup; nothing is sent)
+lan_ip() {
+    local a=""
+    command -v ip >/dev/null 2>&1 && a=$(ip -4 route get 192.0.2.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") { print $(i + 1); exit }}')
+    [[ -z $a ]] && command -v hostname >/dev/null 2>&1 && a=$(hostname -I 2>/dev/null | awk '{print $1}')
+    printf '%s' "$a"
 }
 
 # version_ge A B: A >= B
@@ -262,7 +275,7 @@ find_compose
 if (( ${#DC[@]} == 0 )); then
     say "Docker Compose $MIN_COMPOSE or newer is needed"
     note "Found: ${compose_found:-no Docker Compose}." \
-         "docker-compose.yml keeps the Caddy settings inline, which needs Compose $MIN_COMPOSE or newer."
+         "docker-compose.yml keeps the Caddy settings inline and its .env optional, which needs Compose $MIN_COMPOSE or newer."
     cmd=""
     (( IS_ROOT )) && cmd=$(compose_package)
     if [[ -n $cmd ]]; then
@@ -344,15 +357,16 @@ if [[ $MODE == update ]]; then
     [[ -f $envfile ]] || envfile=$dl/.env.example
     DOMAIN=$(get_env DOMAIN "$envfile"); HTTP_PORT=$(get_env HTTP_PORT "$envfile")
     PHOTO_SOURCE=$(get_env PHOTO_SOURCE "$envfile"); PUBLIC_URL=$(get_env PUBLIC_URL "$envfile")
-    HTTP_PORT=${HTTP_PORT:-8080}
+    if [[ -z $HTTP_PORT ]] && grep -q 'HTTP_PORT:-8080' "$INSTALL_DIR/docker-compose.yml" 2>/dev/null; then
+        # an older docker-compose.yml published 8080 by default; the new one, 80. Keep this install where it was.
+        HTTP_PORT=8080
+        KEEP_8080=1
+    fi
+    [[ -n $HTTP_PORT ]] || { if [[ -n $DOMAIN ]]; then HTTP_PORT=8080; else HTTP_PORT=80; fi; }   # compose's default
 else
     say "Settings (Enter accepts the suggestion in brackets)"
-    zone=$(timedatectl show -p Timezone --value 2>/dev/null || true)
-    [[ -z $zone || $zone == UTC || $zone == Etc/UTC ]] && zone=America/Denver
-    ask TZ "Time zone of your cameras" "$zone"
-    (( INTERACTIVE )) && note "Rough camera location for weather and sunrise times (rounded to ~10 km; blank to skip)."
-    ask LAT "Latitude, e.g. 33.30" ""
-    ask LON "Longitude, e.g. -108.45" ""
+    (( INTERACTIVE )) && note "Time zone and camera location are asked on the setup page in your browser, at the end."
+    TZ=${TZ:-} LAT=${LAT:-} LON=${LON:-}      # given in the environment: written to .env; otherwise left to setup
     ask PHOTO_SOURCE "Photo source: local:/photos, or rclone:<remote>:<folder> (see docs/sources.md)" "local:/photos"
     if [[ $PHOTO_SOURCE == local:* ]]; then
         ask PHOTO_DIR "Folder on this machine that holds the photos (one subfolder per camera)" "$INSTALL_DIR/photos"
@@ -362,7 +376,7 @@ else
         PHOTO_DIR=""     # nothing mounted from the host (docker-compose.yml's empty placeholder volume)
     fi
     ask DOMAIN "HTTPS address: your domain, 'sslip' for a free <ip>.sslip.io name (asks api.ipify.org for this machine's IP), or 'none' (own proxy, Tailscale, home network)" "sslip" required
-    HTTP_PORT=${HTTP_PORT:-8080}
+    HTTP_PORT_GIVEN=${HTTP_PORT:-}
     BIND_ADDR=${BIND_ADDR:-}
     TRUSTED_PROXIES=${TRUSTED_PROXIES:-}
 fi
@@ -371,7 +385,12 @@ own_proxy() {   # switch a fresh install to the bring-your-own-proxy route
     DOMAIN=none
     BIND_ADDR=127.0.0.1
     TRUSTED_PROXIES=127.0.0.1,172.16.0.0/12
+    HTTP_PORT=${HTTP_PORT_GIVEN:-80}
 }
+if [[ $MODE == fresh ]]; then
+    # plain HTTP on 80 by default; with the built-in HTTPS, Caddy has 80 and 443, so the server's own port is 8080
+    if [[ -n $DOMAIN && $DOMAIN != none ]]; then HTTP_PORT=${HTTP_PORT_GIVEN:-8080}; else HTTP_PORT=${HTTP_PORT_GIVEN:-80}; fi
+fi
 
 # ---------------------------------------------------------------- ports
 busy=()
@@ -383,7 +402,7 @@ if (( ${#busy[@]} )); then
     say "Port(s) ${busy[*]} already in use, by $who"
     note "That's usually a reverse proxy you already run (Nginx Proxy Manager, Traefik, nginx, Caddy...)." \
          "The built-in HTTPS needs ports 80 and 443, so it can't run next to it. Recommended: let your proxy do" \
-         "HTTPS. Then the server listens on 127.0.0.1:$HTTP_PORT only, and you point your proxy at it" \
+         "HTTPS. Then the server listens on this machine only (127.0.0.1), and you point your proxy at it" \
          "(docs/reverse-proxy.md)."
     if [[ $MODE == update ]]; then
         confirm CHF_PORTS_BUSY_OK "Restart anyway (Caddy won't be able to start until they're free)?" n \
@@ -402,12 +421,25 @@ if port_busy "$HTTP_PORT" && ! port_ours "$HTTP_PORT"; then
             || die "stopped; nothing was changed. Free port $HTTP_PORT or change HTTP_PORT in $INSTALL_DIR/.env."
     else
         say "Port $HTTP_PORT is in use, by $who"
-        (( INTERACTIVE )) || die "port $HTTP_PORT is in use by $who. Set HTTP_PORT to a free port."
-        while port_busy "$HTTP_PORT"; do
-            unset HTTP_PORT
-            ask HTTP_PORT "Another port for the server's plain HTTP" "8081"
-            [[ $HTTP_PORT =~ ^[0-9]+$ ]] || HTTP_PORT=8080
+        note "The server's plain HTTP needs a free port on this machine. Port $HTTP_PORT is often taken by a" \
+             "reverse proxy (Nginx Proxy Manager, Traefik...) or another web server: that's fine, the server can use" \
+             "another port, and your proxy can still forward to it (docs/reverse-proxy.md)."
+        free=""
+        for p in 8080 8081 8082 8083 8084 8085 8086 8087 8088 8089; do
+            if ! port_busy "$p"; then free=$p; break; fi
         done
+        if (( ! INTERACTIVE )); then
+            [[ -z $HTTP_PORT_GIVEN ]] || die "port $HTTP_PORT (HTTP_PORT) is in use by $who. Set HTTP_PORT to a free port."
+            [[ -n $free ]] || die "port $HTTP_PORT is in use by $who, and so are 8080-8089. Set HTTP_PORT to a free port."
+            HTTP_PORT=$free
+            note "HTTP_PORT=$HTTP_PORT (the first free one; set HTTP_PORT to choose)"
+        else
+            while port_busy "$HTTP_PORT"; do
+                unset HTTP_PORT
+                ask HTTP_PORT "Another port for the server's plain HTTP" "${free:-8080}"
+                [[ $HTTP_PORT =~ ^[0-9]+$ ]] || HTTP_PORT=${free:-8080}
+            done
+        fi
     fi
 fi
 
@@ -419,7 +451,7 @@ if [[ $MODE == fresh ]]; then
         note "DOMAIN=$DOMAIN"
     fi
     if [[ $DOMAIN == none ]]; then
-        ask PUBLIC_URL "Address CheapHunter will use to reach this server, e.g. https://forecast.example.com or http://192.168.1.50:$HTTP_PORT (blank: set it later)" ""
+        ask PUBLIC_URL "Address CheapHunter will use to reach this server, e.g. https://forecast.example.com or http://192.168.1.50$(port_suffix) (blank: set it later)" ""
         # the server gives the full warning (pairing.url_warning); this is a heads-up
         if [[ -n $PUBLIC_URL && $PUBLIC_URL != https://?* ]]; then
             warn "PUBLIC_URL isn't https://, so the token travels unencrypted. See docs/reverse-proxy.md"
@@ -439,7 +471,7 @@ PROFILE=()
 if [[ $MODE == fresh ]]; then
     say "About to"
     note "- create $INSTALL_DIR with docker-compose.yml and .env.example from release $CHF_REF" \
-         "- write $INSTALL_DIR/.env: TZ=$TZ LAT=${LAT:-} LON=${LON:-} PHOTO_SOURCE=$PHOTO_SOURCE" \
+         "- write $INSTALL_DIR/.env: PHOTO_SOURCE=$PHOTO_SOURCE${TZ:+ TZ=$TZ}${LAT:+ LAT=$LAT LON=$LON}" \
          "  DOMAIN=${DOMAIN:-(none)} PUBLIC_URL=${PUBLIC_URL:-(not set)} HTTP_PORT=$HTTP_PORT ${BIND_ADDR:+BIND_ADDR=$BIND_ADDR}"
     [[ $PHOTO_SOURCE == local:* && -n $PHOTO_DIR && ! -d $PHOTO_DIR ]] && note "- create the photo folder $PHOTO_DIR"
     if [[ -n $DOMAIN ]]; then
@@ -469,7 +501,8 @@ if [[ $MODE == fresh ]]; then
     if (( ! IS_ROOT )) || [[ $owner != root ]]; then
         set_env PUID "$(id -u "$owner")"; set_env PGID "$(id -g "$owner")"
     fi
-    set_env TZ "$TZ"; set_env LAT "$LAT"; set_env LON "$LON"
+    [[ -n $TZ ]] && set_env TZ "$TZ"
+    [[ -n $LAT && -n $LON ]] && { set_env LAT "$LAT"; set_env LON "$LON"; }
     set_env PHOTO_SOURCE "$PHOTO_SOURCE"
     if [[ $PHOTO_SOURCE == local:* && -n $PHOTO_DIR ]]; then
         mkdir -p "$PHOTO_DIR"
@@ -485,6 +518,10 @@ else
     new=$(grep -o '^[A-Z_][A-Z0-9_]*=' .env.example | tr -d = | while read -r k; do
         grep -q "^$k=" .env || printf '%s ' "$k"; done)
     [[ -n $new ]] && note "New settings in .env.example that your .env doesn't have (the defaults apply): $new"
+    if [[ ${KEEP_8080:-0} == 1 ]]; then
+        set_env HTTP_PORT 8080
+        note "HTTP_PORT=8080 written to .env: the server stays on port 8080, as before (the new default is 80)."
+    fi
 fi
 "${DC[@]}" "${PROFILE[@]}" config -q || die "docker compose doesn't accept the settings in $INSTALL_DIR/.env (see above)"
 
@@ -506,7 +543,7 @@ say "Waiting for the server"
 healthy=0
 for _ in $(seq "${CHF_WAIT_TRIES:-60}"); do
     if "${DC[@]}" exec -T forecast python -c \
-        "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/v1/health', timeout=2)" >/dev/null 2>&1
+        "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/api/v1/health' % os.environ.get('LISTEN_PORT', '80'), timeout=2)" >/dev/null 2>&1
     then healthy=1; break; fi
     sleep 2
 done
@@ -529,8 +566,23 @@ if [[ -n $DOMAIN ]]; then
     echo "Ports 80 and 443 must be open to this machine for the HTTPS certificate (check your provider's firewall)."
 fi
 
-"${DC[@]}" exec -T forecast chforecast pair || true
+# A new server is set up in the browser: show its setup link (and QR code). Exit 3: it's set up already, so show
+# the pairing QR code for the CheapHunter app, as before.
+base=""
+if [[ -z ${PUBLIC_URL:-} && ${BIND_ADDR:-} != 127.0.0.1 ]]; then
+    ip_here=$(lan_ip)
+    [[ -n $ip_here ]] && base="http://$ip_here$(port_suffix)"
+fi
+rc=0
+"${DC[@]}" exec -T forecast chforecast setup-link ${base:+--base "$base"} || rc=$?
+if (( rc == 3 )); then
+    "${DC[@]}" exec -T forecast chforecast pair || true
+elif (( rc != 0 )); then
+    warn "couldn't get the setup link from the server; see: cd $INSTALL_DIR && ${DC[*]} logs forecast"
+elif [[ ${BIND_ADDR:-} == 127.0.0.1 && -z ${PUBLIC_URL:-} ]]; then
+    note "The server only listens on this machine (127.0.0.1:$HTTP_PORT): open the link through your proxy's address."
+fi
 echo
-echo "Dashboard: ${PUBLIC_URL:-http://<this-machine>:$HTTP_PORT}/"
+echo "Dashboard: ${PUBLIC_URL:-${base:-http://<this-machine>$(port_suffix)}}/"
 echo "Folder:    $INSTALL_DIR    Logs: ${DC[*]} logs -f    Update: run the installer one-liner again"
 }

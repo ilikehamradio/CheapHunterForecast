@@ -27,6 +27,13 @@ linked terms are what count.
 The model export tool (run once, on your own computer, not on the server) has its own list: PyPI,
 download.pytorch.org, Zenodo and Hugging Face. See [tools/export/README.md](../tools/export/README.md).
 
+**First-run setup adds no service.** The setup page, its code and its home-network check run entirely on your
+server. "Use my location" asks your own browser for its position (the browser may use its maker's location service
+for that, under the browser's own terms; the page itself contacts nobody), rounds it to 2 decimals on your device,
+and sends it only to your server, where it's stored like a location typed in Settings. The time zone is guessed from
+your browser's settings, offline. The installer finds this machine's network address for the setup link from its
+local routing table, without sending anything.
+
 ## Open-Meteo (weather)
 
 - **Who:** Open-Meteo, run by OpenMeteo GmbH (Switzerland). <https://open-meteo.com/>

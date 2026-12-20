@@ -2,7 +2,8 @@
 
 The REST API the CheapHunter app (and anything else you write) uses. Back to the [README](../README.md).
 
-Interactive docs at `/api/docs`. Every route except `/api/v1/health` needs `Authorization: Bearer <token>` (or
+Interactive docs at `/api/docs`. A new server answers almost nothing until it's set up: see
+[First-run setup](#first-run-setup). Every route except `/api/v1/health` needs `Authorization: Bearer <token>` (or
 `X-API-Token: <token>`). The token is one of two kinds:
 
 - **The admin token** can do everything: every route below, the browser web app, pairing and share keys.
@@ -48,6 +49,46 @@ The pairing QR code holds `{"v": 1, "kind": "cheaphunter-forecast", "url", "toke
 `admin` or `share`. There's no QR code while `PUBLIC_URL` is unset: a share key made then comes back with `pairing` and `qr_svg` set
 to `null` and a `pairing_error` message. With a plain `http://` address the pairing is made, and the response's
 `pairing_warning` explains the risk.
+
+## First-run setup
+
+A new server is **closed until it's set up**. Until the first setup step is done (or `API_TOKEN` is set, or an
+`api_token` file or data from an older version exists), it answers only:
+
+| Route | |
+|---|---|
+| `GET /api/v1/health` | as always |
+| `GET /setup` | the setup page (the web app); `GET /` redirects here, keeping the query string |
+| `GET /web/api/setup/status` | `{"claimed": false, "home_network": bool, "why": str|null, "locked_seconds": int, "version"}`; once claimed: `{"claimed": true, "signed_in": bool, "finished": bool|null}` |
+| `POST /web/api/setup/claim` | `{"code": "XXX-XXX-XXX"}`, or `{}` from the home network. 200 `{"ok": true, "how": "code"|"home network"}` makes the admin token, sets the web app's sign-in cookie and opens the server. 403 wrong code (with tries left) or not the home network; 429 locked out (`Retry-After`); 409 already set up |
+| `GET /static/...` | the page's files |
+
+Everything else, `/api/v1/*` included, returns **503** with
+`{"detail": "This server isn't set up yet. ...", "setup_required": true, "setup_url": "/setup"}`, whatever token
+is sent. A client that gets this should send its user to the setup page. After the claim, the setup page uses these
+admin-only routes besides the usual ones: `GET /web/api/setup/info` (current time zone, the zone list, location,
+address, photo source, model status), `GET /web/api/setup/check-url?url=` (`{problem, warning}` for an address) and
+`POST /web/api/setup/finish`. `GET /web/api/admin/timezones` lists the zones the `tz` setting accepts.
+
+**The setup link** is stable, for clients that want to accept it (scanned from a QR code, or pasted):
+
+```
+<server address>/setup?code=<CODE>
+```
+
+- `<server address>` is the server's base URL, `PUBLIC_URL` when it's set (`https://forecast.example.com`, or
+  `http://192.168.1.50:8080`), with no trailing slash and possibly a port. The path is always `/setup` at the root.
+- `<CODE>` is 9 characters in three groups of 3, joined by `-`, from Crockford's base32 alphabet
+  `0123456789ABCDEFGHJKMNPQRSTVWXYZ` (no I, L, O, U): 45 bits. The server ignores case, dashes and spaces, and reads
+  `O` as `0` and `I`/`L` as `1`. Regex for a link: `^(https?://[^/?#]+)/setup\?code=([0-9A-Za-z]{3}-?[0-9A-Za-z]{3}-?[0-9A-Za-z]{3})$`.
+- To claim from another client: `POST <server address>/web/api/setup/claim` with `{"code": "<CODE>"}`. The 200
+  response doesn't include the token; it's in the `chf_token` cookie it sets (HttpOnly, SameSite=Strict, Secure on
+  https). A client that keeps that cookie can then read `GET /web/api/pairing` for the pairing payload
+  (`url`, `token`, `role`) the same way the setup page does.
+- The code works once: after a claim (or any other way of setting the server up) it is deleted, and the claim route
+  answers 409.
+- Wrong codes: 5 from one address or 10 from anywhere within 15 minutes lock the code for 5 minutes (429). The
+  home-network claim isn't affected by the lock.
 
 ## Database
 

@@ -33,7 +33,7 @@ and point the tools at it (`tools/demo_db.py --reference DIR` or `CHF_REFERENCE`
 | `astro.py`, `weather.py`, `forecast.py` | Sun/moon/clock fixes, Open-Meteo into SQLite per point, the forecast (port of DeerCam `forecast.py`, numpy Newton logistic). `forecast.build(con, s, cameras)` fits one model per animal on the stacked hours of every selected property, then gives each property its own odds from its own weather, sun times, feeder and refills. `rebuild()` is the only network step (`update_weather`); it caches `''` plus one forecast per property; `get()` builds any other selection on first request from cached weather. |
 | `service.py` | Poller and worker threads, per-thread connections, wake/forecast signals. Covered by tests. |
 | `api.py` | `/api/v1` health, whoami, status, properties (CRUD), forecast/visits/sightings with `cameras=`/`properties=` selections, cameras (PATCH: property, lat/lon; reprocesses only on a real clock/offset change), refills and feeder per property, share keys; web app at `/`. The frozen shapes the mobile app uses (`/whoami`, `/properties`, `/forecast`) are in docs/api.md; don't change them without the PM. Token via `Authorization: Bearer` **or `X-API-Token`** (the latter lets an NPM Access List's Basic auth coexist). |
-| `cli.py` | `serve`, `pair [--rotate]`, `share [list] | create LABEL [--scope] [--property ID] [--camera ID] | revoke ID`, `run-once`, `status` (lists properties and their cameras), `retry`, `recount [--no-requeue]`. Covered by `tests/test_cli.py`. Smoke-tested by hand. Drops to PUID:PGID when run as root (`docker compose exec`). |
+| `cli.py` | `serve`, `setup-link`, `pair [--rotate]`, `share [list] | create LABEL [--scope] [--property ID] [--camera ID] | revoke ID`, `run-once`, `status` (lists properties and their cameras), `retry`, `recount [--no-requeue]`. Covered by `tests/test_cli.py`. Smoke-tested by hand. Drops to PUID:PGID when run as root (`docker compose exec`). |
 | `web.py`, `webapp/` | Browser web app at `/` (replaced `dashboard.html`): a live port of the DeerCam report (today bar, this week, season log + day view, patterns, what moves the odds, bucks vs does, buck and rare-visitor galleries, cameras, how it works) plus Settings (cameras, feeder, logged visits, pairing QR + token rotation, server status and .env values). Cookie sign-in (`/web/api/login`), season stats at `/web/api/season`, thumbnails cached in `data/thumbs/`. Photos are served only under `/web/api`, never `/api/v1`. Checked in headless Chromium against the demo DB. Individual-buck tagging: skipped for now (user's call). |
 | `pairing.py` | Token file plus QR payload `{v, kind, url, token, role, fp}`. **User rule (softened 2026-12-20):** plain `http://` still pairs (the app tries https first and asks before using http), but `url_warning` warns in the admin settings, the pairing card, new share keys (`pairing_warning`) and `chforecast pair`/`serve`/`share create`: mildly for a private/local IP literal (parsed with `urlsplit` + `ipaddress`; 10/8, 172.16/12, 192.168/16, 127/8, 169.254/16, ::1, fe80::/10, fc00::/7, `localhost`), strongly otherwise (hostnames, `.local`, public IPs, Tailscale 100.64/10). Only an unset or non-web `PUBLIC_URL` gives no pairing (`url_problem`). |
 
@@ -102,7 +102,7 @@ Admin panel (2026-12-20): `settings_store.py` keeps web-app settings in the `set
 (which only gives starting values; "Use .env" resets one). `Service.update_settings()` applies them live: a new
 source is opened and polled at once, a visit-gap change regroups every visit, LAT/LON changes clear cached weather
 and rebuild the forecast (weather is cached per point, so a LAT/LON change only recomputes light for cameras on
-properties without their own location). TZ, models and the admin token stay `.env`-only. `connect.py` connects cloud storage from
+properties without their own location). Models and the admin token stay `.env`-only (TZ is editable since first-run setup). `connect.py` connects cloud storage from
 the browser: `rclone config create … config_is_local=true` waits on 127.0.0.1:53682 on the server, the user opens
 the provider URL, and pastes back the localhost address their browser lands on, which the server passes on to rclone.
 rclone runs with a PATH holding only itself (it can never open a browser). Tokens never leave `data/rclone/rclone.conf`
@@ -118,6 +118,21 @@ property selects on Feeder and Visits, property limits on share keys. `/web/api/
 (each selected property's coming week and feeder) for the tabs. Checked with jsdom against `demo_db.py --fake`.
 Known limits: `forecast.get` builds an uncached selection in the request thread (fast for a few cameras, untested at
 scale); `/visits` with a camera-limited selection keeps only visits seen entirely by selected cameras (on purpose).
+
+First-run setup and port 80 (2026-12-20, branch `first-run`): zero env vars needed. `firstrun.py` (claim state,
+setup code, lockout, home-network detection), `setup_web.py` (routes), `webapp/setup.js` (the wizard). A new server
+is unclaimed (no API_TOKEN, no api_token file, no `setup_claimed` meta, no data rows) and `api.SetupGate` answers
+only `/setup`, `/web/api/setup/{status,claim}`, `/api/v1/health` and `/static/*` (503 `setup_required` otherwise).
+Claim by the code (`<base>/setup?code=XXX-XXX-XXX`, Crockford base32, 45 bits, in `/data/setup_code` 0600, printed
+by `serve` and `chforecast setup-link`), from a private address (see `lan_verdict`: Docker gateways never count,
+proxied requests need X-Forwarded-For from TRUSTED_PROXIES and every reported client home, hops without XFF don't
+count, CGNAT doesn't), or `chforecast pair --rotate`. Poller and worker start only after the claim. Proxy headers
+are now read inside the app (`PeerRecorder` -> uvicorn's `ProxyHeadersMiddleware`), `TRUSTED_PROXIES` defaults to
+the private ranges. `tz` is an editable setting (DB wins over env like the others; a change drops weather,
+relights, reprocesses always_dst/always_std cameras). The container listens on 80 (`LISTEN_PORT`), compose publishes
+`${HTTP_PORT:-80}` (8080 when DOMAIN is set), `sysctls` lets uid 1000 bind it; `.env` is optional
+(`required: false`, Compose 2.24). `tests/conftest.api_routes` walks included routers: newer FastAPI keeps them as
+one lazy entry, so the share-key route test had silently skipped every /web/api route.
 
 ## Next steps, in order
 

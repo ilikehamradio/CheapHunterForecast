@@ -1,0 +1,223 @@
+// First-run setup wizard (the server side is setup_web.py and firstrun.py). Plain JS, no external requests.
+// The first step proves this is the owner (the setup code, or the home network); the server then makes the admin
+// token and signs this browser in, so every later step is an ordinary admin call.
+(function () {
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const STEPS = ["claim", "location", "tz", "url", "photos", "models", "done"];
+let INFO = null, cur = 0;
+
+async function api(path, opts) {
+  opts = opts || {};
+  const r = await fetch(path, {method: opts.method || "GET", credentials: "same-origin",
+    headers: opts.body !== undefined ? {"Content-Type": "application/json"} : {},
+    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined});
+  let j = null; try { j = await r.json(); } catch (e) { /* empty */ }
+  if (!r.ok) { const d = j && j.detail; const e = new Error(typeof d === "string" ? d : d ? d.map(x => x.msg || "").join("; ") : r.status + " " + r.statusText); e.status = r.status; throw e; }
+  return j;
+}
+
+function page(step, title, body, acts) {
+  const n = STEPS.indexOf(step);
+  $("setup").innerHTML = (n > 0 ? '<div class="steps" aria-hidden="true">' + STEPS.slice(1).map((s, i) => "<i" + (i < n ? ' class="on"' : "") + "></i>").join("") + "</div>"
+      + '<p class="stepno">Step ' + n + " of " + (STEPS.length - 1) + "</p>" : "")
+    + (n === 0 ? "<h1>" : "<h2>") + esc(title) + (n === 0 ? "</h1>" : "</h2>") + body
+    + '<div class="err" id="serr" role="alert"></div><div class="acts">' + (acts || "") + "</div>";
+  window.scrollTo(0, 0);
+  const first = $("setup").querySelector("input:not([type=hidden]),button.primary"); if (first && window.innerWidth > 640) first.focus();
+}
+const err = m => { $("serr").textContent = m || ""; };
+const busy = (b, on) => { if (b) { b.disabled = on; } };
+function go(step) { cur = STEPS.indexOf(step); ({location: stepLocation, tz: stepTz, url: stepUrl, photos: stepPhotos, models: stepModels, done: stepDone})[step](); }
+const next = () => go(STEPS[cur + 1]);
+const backBtn = () => '<button class="btn" type="button" id="sback">Back</button>';
+function bindBack() { const b = $("sback"); if (b) b.onclick = () => go(STEPS[cur - 1]); }
+
+// ------------------------------------------------------------------ 0: prove it's the owner
+function stepClaim(st) {
+  const code = new URLSearchParams(location.search).get("code") || "";
+  const locked = st.locked_seconds > 0;
+  let body = "<p>Let’s get your trail-camera server ready. It takes about two minutes.</p>";
+  if (st.home_network && !code) {
+    body += '<p class="ok">You’re on the same home network as the server, so you don’t need a setup code.</p>';
+    page("claim", "Welcome to CheapHunter Forecast", body, '<button class="btn primary" type="button" id="sclaim">Set up this server</button>');
+    $("sclaim").onclick = () => claim({});
+    return;
+  }
+  body += "<p>Enter the setup code from your server" + (code ? " (it’s filled in from your link)" : "") + ".</p>"
+    + '<label class="f" for="scode">Setup code</label><input id="scode" class="codein" type="text" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="15" placeholder="XXX-XXX-XXX" value="' + esc(code) + '">'
+    + '<p class="note">Where to find it: the setup link at the end of the installer’s output, or in the server’s log (<code>docker compose logs forecast</code>). It looks like <code>…/setup?code=XXX-XXX-XXX</code>. The code works once.</p>'
+    + (st.home_network ? "" : '<p class="note">Setup without a code only works from a device on the server’s home network. ' + esc(st.why || "") + "</p>");
+  page("claim", "Welcome to CheapHunter Forecast", body, '<button class="btn primary" type="button" id="sclaim"' + (locked ? " disabled" : "") + ">Continue</button>");
+  if (locked) err("Too many wrong codes. Try again in " + Math.ceil(st.locked_seconds / 60) + " minutes.");
+  const go2 = () => { const v = $("scode").value.trim(); if (!v) { err("Enter the setup code."); return; } claim({code: v}); };
+  $("sclaim").onclick = go2;
+  $("scode").onkeydown = e => { if (e.key === "Enter") go2(); };
+}
+async function claim(body) {
+  const b = $("sclaim"); busy(b, true); err("");
+  try { await api("web/api/setup/claim", {method: "POST", body}); }
+  catch (e) { busy(b, false); err(e.message); return; }
+  history.replaceState(null, "", "setup");            // the code is used up: keep it out of the address bar
+  await loadInfo(); go("location");
+}
+async function loadInfo() { INFO = await api("web/api/setup/info"); }
+
+// ------------------------------------------------------------------ 1: location
+const round2 = x => Math.round(x * 100) / 100;
+function stepLocation() {
+  const geo = window.isSecureContext && navigator.geolocation;
+  page("location", "Where are your cameras?",
+    "<p>Used for sunrise and sunset times and the weather forecast. A rough spot is fine: it’s rounded to about 1 km on this device, and to about 10 km before any weather request. It only goes to your own server.</p>"
+    + (geo ? '<p><button class="btn" type="button" id="sgeo">📍 Use my location</button></p>'
+      : '<p class="note">“Use my location” only works on a secure (https://) page or on the server itself. Type the numbers instead: in a map app, press and hold the spot to see them.</p>')
+    + '<div class="two"><div><label class="f" for="slat">Latitude</label><input id="slat" type="text" inputmode="text" placeholder="e.g. 33.30" value="' + (INFO.lat == null ? "" : INFO.lat) + '"></div>'
+    + '<div><label class="f" for="slon">Longitude</label><input id="slon" type="text" inputmode="text" placeholder="e.g. -108.45" value="' + (INFO.lon == null ? "" : INFO.lon) + '"></div></div>'
+    + '<p class="note">Different properties can get their own locations later, in Settings.</p>',
+    backBtn() + '<button class="btn primary" type="button" id="snext">Save and continue</button><button class="skip" type="button" id="sskip">Skip for now</button>');
+  bindBack();
+  if (geo) $("sgeo").onclick = () => { err(""); $("sgeo").disabled = true; $("sgeo").textContent = "Finding you…";
+    navigator.geolocation.getCurrentPosition(p => { $("slat").value = round2(p.coords.latitude); $("slon").value = round2(p.coords.longitude); $("sgeo").disabled = false; $("sgeo").textContent = "📍 Use my location"; },
+      e => { $("sgeo").disabled = false; $("sgeo").textContent = "📍 Use my location"; err(e.code === 1 ? "Location access was turned down. Type the numbers instead, or allow location for this page." : "Couldn’t get your location. Type the numbers instead."); },
+      {enableHighAccuracy: false, timeout: 15000, maximumAge: 600000}); };
+  $("snext").onclick = async () => {
+    const a = $("slat").value.trim().replace(",", "."), o = $("slon").value.trim().replace(",", ".");
+    if (!a && !o) { skipLocation(); return; }
+    const lat = Number(a), lon = Number(o);
+    if (!a || !o || !isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) { err("Give both numbers: latitude between -90 and 90, longitude between -180 and 180."); return; }
+    try { await api("web/api/admin/settings", {method: "PUT", body: {lat: round2(lat), lon: round2(lon)}}); INFO.lat = round2(lat); INFO.lon = round2(lon); next(); } catch (e) { err(e.message); }
+  };
+  $("sskip").onclick = skipLocation;
+}
+function skipLocation() {
+  if (INFO.lat == null && !confirm("Without a location there’s no weather and no sunrise or sunset times in the forecast. You can add it later in Settings. Skip it?")) return;
+  next();
+}
+
+// ------------------------------------------------------------------ 2: time zone
+function stepTz() {
+  let guess = ""; try { guess = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) { /* old browser */ }
+  const zones = INFO.zones, pick = INFO.tz_saved ? INFO.tz : INFO.tz_env || (zones.includes(guess) ? guess : INFO.tz);
+  page("tz", "Your time zone",
+    "<p>Photo times, sunrise and the forecast all use this time zone. " + (INFO.tz_env ? "It’s set on the server (TZ in .env)." : guess && pick === guess ? "We guessed it from this device." : "") + "</p>"
+    + '<label class="f" for="stzq">Search</label><input id="stzq" type="text" placeholder="Type a city, e.g. Chicago" autocomplete="off">'
+    + '<label class="f" for="stz">Time zone</label><select id="stz" size="6"></select>'
+    + '<p class="note">Pick the zone where the cameras are. Changing it later in Settings works too: the weather is fetched again and the photos are sorted out by themselves.</p>',
+    backBtn() + '<button class="btn primary" type="button" id="snext">Save and continue</button>');
+  bindBack();
+  const sel = $("stz"), fill = q => { q = q.toLowerCase().replace(/\s+/g, "_");
+    const list = zones.filter(z => !q || z.toLowerCase().includes(q)), keep = sel.value || pick;
+    sel.innerHTML = list.slice(0, 400).map(z => '<option value="' + esc(z) + '"' + (z === keep ? " selected" : "") + ">" + esc(z.replace(/_/g, " ")) + "</option>").join("");
+    if (!sel.value && list.length) sel.value = list[0]; };
+  fill(""); sel.value = pick;
+  const o = sel.querySelector("option:checked"); if (o) o.scrollIntoView({block: "nearest"});
+  $("stzq").oninput = e => fill(e.target.value.trim());
+  $("snext").onclick = async () => { if (!sel.value) { err("Choose a time zone."); return; }
+    try { if (sel.value !== INFO.tz || !INFO.tz_saved) await api("web/api/admin/settings", {method: "PUT", body: {tz: sel.value}}); INFO.tz = sel.value; INFO.tz_saved = true; next(); } catch (e) { err(e.message); } };
+}
+
+// ------------------------------------------------------------------ 3: public address
+function stepUrl() {
+  const val = INFO.public_url || location.origin;
+  page("url", "Your server’s address",
+    "<p>The CheapHunter app uses this address to reach your server, and it goes into the pairing QR code. We filled in the address this page is open on.</p>"
+    + '<label class="f" for="surl">Address</label><input id="surl" type="url" inputmode="url" autocapitalize="off" spellcheck="false" value="' + esc(val) + '">'
+    + '<div id="surlwarn"></div>'
+    + '<p class="note">Best is an https:// address, from your own reverse proxy or the built-in HTTPS (see the setup guide). An address on your home network works too, with a warning.</p>',
+    backBtn() + '<button class="btn primary" type="button" id="snext">Save and continue</button><button class="skip" type="button" id="sskip">Set it later</button>');
+  bindBack();
+  let t = null;
+  const check = async () => { const u = $("surl").value.trim(); if (!u) { $("surlwarn").innerHTML = ""; return; }
+    try { const c = await api("web/api/setup/check-url?url=" + encodeURIComponent(u)); const m = c.problem || c.warning;
+      $("surlwarn").innerHTML = m ? '<p class="banner' + (c.problem || /internet/.test(m) ? " bad" : "") + '">' + esc(m) + "</p>" : ""; } catch (e) { /* ignore */ } };
+  $("surl").oninput = () => { clearTimeout(t); t = setTimeout(check, 350); }; check();
+  $("snext").onclick = async () => { const u = $("surl").value.trim().replace(/\/+$/, "");
+    if (!u) { next(); return; }
+    try { await api("web/api/admin/settings", {method: "PUT", body: {public_url: u}}); INFO.public_url = u; next(); } catch (e) { err(e.message); } };
+  $("sskip").onclick = next;
+}
+
+// ------------------------------------------------------------------ 4: photos
+async function stepPhotos() {
+  const local = INFO.source.startsWith("local:");
+  page("photos", "Your photos", '<p class="spin">Looking for photos…</p>', backBtn());
+  bindBack();
+  let t; try { t = await api("web/api/admin/sources/test", {method: "POST", body: {source: INFO.source}}); } catch (e) { t = {ok: false, error: e.message}; }
+  if (STEPS[cur] !== "photos") return;
+  const cams = t.ok ? Object.entries(t.cameras) : [];
+  const how = '<p>To use a folder on this computer or NAS, add it to the container in <code>docker-compose.yml</code> (one folder per camera inside it), then run <code>docker compose up -d</code> again:</p>'
+    + "<pre>volumes:\n  - /path/to/your/photos:/photos:ro</pre>"
+    + "<p>Photos in Dropbox, Google Drive or another cloud folder? Set that up after this, in <b>Settings → Photo source</b>.</p>";
+  let body;
+  if (t.ok && t.photos) {
+    body = "<p>Found <b>" + t.photos.toLocaleString() + " photos</b> in " + cams.length + " camera folder" + (cams.length === 1 ? "" : "s") + ":</p>"
+      + '<ul class="cams">' + cams.map(([c, n]) => "<li><span>📷 " + esc(c) + "</span><span>" + n.toLocaleString() + "</span></li>").join("") + "</ul>"
+      + "<p>Each folder becomes one camera. You can name the cameras and group them into properties later, in Settings.</p>"
+      + '<p class="note">The server only reads your photos. It never changes or deletes them.</p>';
+    page("photos", "Your photos", body, backBtn() + '<button class="btn primary" type="button" id="snext">Looks right</button>');
+  } else {
+    body = (local ? "<p>No photos found" + (INFO.photos_mounted ? " in the photo folder yet." : ": no photo folder is connected to the server.") + "</p>" + how
+      : "<p>The server reads photos from <code>" + esc(INFO.source_text) + "</code>, but couldn’t list any" + (t.error ? ": " + esc(t.error) : ".") + "</p><p>You can fix it after this, in <b>Settings → Photo source</b>.</p>")
+      + '<p class="note">That’s fine for now: the server checks for new photos every few minutes once it’s set up.</p>';
+    page("photos", "Your photos", body, backBtn() + '<button class="btn primary" type="button" id="snext">Continue</button><button class="skip" type="button" id="sagain">Check again</button>');
+    $("sagain").onclick = stepPhotos;
+  }
+  bindBack(); $("snext").onclick = next;
+}
+
+// ------------------------------------------------------------------ 5: models
+function stepModels() {
+  const ok = INFO.detector_installed, cls = INFO.classifier !== "Unclassified";
+  const body = ok
+    ? '<p class="ok">✓ The animal detector is installed.</p>' + (cls ? '<p class="ok">✓ The species classifier is installed (buck, doe and more).</p>'
+      : "<p>The species classifier isn’t installed, so animals are found and counted but not told apart (no buck or doe).</p>")
+    : "<p>The server finds animals in your photos with two AI models, and they aren’t installed yet. Nothing is lost: photos wait safely in the queue until they are.</p>"
+      + "<p>The models aren’t downloaded automatically. Build them once with the export tool (setup guide, step 3) on any computer, copy them into the server’s models folder (<code>" + esc(INFO.models_dir) + "</code>), and restart the server.</p>"
+      + '<p class="note">Everything else (the forecast pages, settings, pairing the app) works already.</p>';
+  page("models", "Animal detection", body, backBtn() + '<button class="btn primary" type="button" id="snext">Continue</button>');
+  bindBack(); $("snext").onclick = next;
+}
+
+// ------------------------------------------------------------------ 6: done
+async function stepDone() {
+  let p; try { p = await api("web/api/pairing"); } catch (e) { p = {error: e.message}; }
+  page("done", "You’re all set",
+    "<p>Your server is set up, and this browser is signed in.</p>"
+    + "<h3>Pair the CheapHunter app</h3>"
+    + (p.warning ? '<p class="banner' + (/internet/.test(p.warning) ? " bad" : "") + '">' + esc(p.warning) + "</p>" : "")
+    + (p.svg ? '<div class="qr">' + p.svg + '</div><p class="note">In the CheapHunter app: Forecast → Pair server, then scan this.</p>'
+      : '<p class="note">No QR code yet: the server’s address isn’t set. Add it in <b>Settings → Server settings → Public address</b>, and the QR code appears under Settings → Pairing.</p>')
+    + "<h3>Save your admin token</h3>"
+    + "<p>It’s the key to your server: it signs in other browsers and the app. Keep it somewhere safe, like a password manager, and don’t share it. (To let someone else see your forecast, make them a read-only share key in Settings instead.)</p>"
+    + '<div class="tokrow"><code id="stok">••••••••••••••••</code><button class="btn" type="button" id="sshow">Show</button><button class="btn" type="button" id="scopy">Copy</button></div>'
+    + '<p class="note">Forecasts are a guide, not a promise, and not legal advice: check your state’s regulations on seasons, legal shooting hours, baiting and trail cameras.</p>',
+    '<button class="btn primary" type="button" id="snext">Open my forecast</button>');
+  const tok = p.token || "";
+  $("sshow").onclick = () => { const s = $("stok").textContent === tok; $("stok").textContent = s ? "••••••••••••••••" : tok; $("sshow").textContent = s ? "Show" : "Hide"; };
+  $("scopy").onclick = async () => {
+    try { await navigator.clipboard.writeText(tok); $("scopy").textContent = "Copied"; }
+    catch (e) { $("stok").textContent = tok; $("sshow").textContent = "Hide"; const r = document.createRange(); r.selectNodeContents($("stok")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); $("scopy").textContent = "Selected: copy it"; } };
+  $("snext").onclick = async () => { try { await api("web/api/setup/finish", {method: "POST", body: {}}); } catch (e) { /* the forecast opens anyway */ } location.href = "./"; };
+}
+
+// ------------------------------------------------------------------ entry
+function alreadySetUp() {
+  page("claim", "This server is already set up", "<p>Sign in with its admin token to open the forecast. If you set it up, you saved the token at the end of setup; on the server, <code>docker compose exec forecast chforecast pair</code> shows it too.</p>",
+    '<button class="btn primary" type="button" id="snext">Sign in</button>');
+  $("snext").onclick = () => { location.href = "./"; };
+}
+async function check() {
+  const onSetup = /\/setup\/?$/.test(location.pathname);
+  let st; try { st = await api("web/api/setup/status"); } catch (e) { return false; }
+  if (!st.claimed) { show(); stepClaim(st); return true; }
+  if (!onSetup) return false;
+  show();
+  if (!st.signed_in) { alreadySetUp(); return true; }
+  try { await loadInfo(); } catch (e) { alreadySetUp(); return true; }
+  go(INFO.finished ? "done" : "location");
+  return true;
+}
+function show() { $("setup").hidden = false; $("login").hidden = true; $("app").hidden = true; document.title = "Set up · CheapHunter Forecast"; }
+window.chfSetup = {check};
+})();

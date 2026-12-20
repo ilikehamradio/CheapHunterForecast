@@ -1,13 +1,16 @@
-# CheapHunter Forecast. A whole install is this file plus .env (copy .env.example); deploy/install.sh downloads the
-# same two files from a release and runs the same commands.
+# CheapHunter Forecast. A whole install is this file, plus an optional .env (copy .env.example; every setting in it
+# is optional). deploy/install.sh downloads the same two files from a release and runs the same commands.
 #
-#   Behind your own reverse proxy (NPM, Traefik, nginx...):  docker compose up -d
+#   Start it:                                                docker compose up -d
+#                                                            then open the setup link from `docker compose logs forecast`
+#   Behind your own reverse proxy (NPM, Traefik, nginx...):  the same; point the proxy at forecast:80
 #   Built-in HTTPS via Caddy (set DOMAIN in .env):           docker compose --profile https up -d
 #   Update:                                                  run deploy/install.sh again (it fetches the newer
 #                                                            release's docker-compose.yml), or see docs/setup-guide.md
 #
-# Needs Docker Compose 2.23.1 or newer (`docker compose version`) for the inline `configs: content:` below.
-# Settings live in .env. See docs/setup-guide.md and docs/reverse-proxy.md. To change this file, put your changes
+# Needs Docker Compose 2.24 or newer (`docker compose version`) for the inline `configs: content:` and the optional
+# env_file below.
+# Settings, if any, live in .env. See docs/setup-guide.md and docs/reverse-proxy.md. To change this file, put your changes
 # in docker-compose.override.yml next to it instead, so updates can replace this file.
 name: cheaphunter-forecast
 
@@ -18,10 +21,17 @@ services:
     # runs another version instead, e.g. 0.2.1. Developers: compose.dev.yml builds it from source.
     image: ghcr.io/ilikehamradio/cheaphunter-forecast:${CHF_IMAGE_TAG:-0.1.0}
     restart: unless-stopped
-    env_file: .env
+    env_file:
+      - path: .env
+        required: false                     # no .env: every setting has a default, and setup runs in the browser
     ports:
-      # BIND_ADDR=127.0.0.1 keeps plain HTTP off the internet (install.sh sets it with the https profile)
-      - "${BIND_ADDR:-0.0.0.0}:${HTTP_PORT:-8080}:8080"
+      # The server listens on port 80 in the container. HTTP_PORT picks the host port: 80 by default, or 8080 when
+      # DOMAIN is set, because the built-in HTTPS (Caddy) then has host ports 80 and 443. BIND_ADDR=127.0.0.1 keeps
+      # plain HTTP off the network (install.sh sets it with the https profile).
+      - "${BIND_ADDR:-0.0.0.0}:${HTTP_PORT:-80${DOMAIN:+80}}:80"
+    sysctls:
+      # lets the server (uid PUID, not root) listen on port 80. Docker sets this by default; Podman may not.
+      net.ipv4.ip_unprivileged_port_start: 0
     volumes:
       - forecast-data:/data                 # named volume: SQLite db, API token, models, rclone config
       # PHOTO_DIR in .env: your local or NAS photo folder, mounted read-only at /photos (for local:/photos). Give an
@@ -60,7 +70,7 @@ configs:
     content: |
       {$$DOMAIN} {
       	encode gzip
-      	reverse_proxy forecast:8080
+      	reverse_proxy forecast:80
       }
 
 # Named volumes keep the server's state out of the install folder. Fixed names so they survive renaming or moving

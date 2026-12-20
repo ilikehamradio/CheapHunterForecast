@@ -1,0 +1,110 @@
+// Screenshots of the first-run setup wizard, at phone size and desktop size. Run through shoot.sh, which starts a
+// second, unclaimed demo server for it:
+//   node setup.cjs BASE_URL SETUP_CODE OUT_DIR PROFILE_DIR WORK_DIR
+// Fresh, throwaway Chromium contexts that may only reach BASE_URL (a local demo server). Location: the docs' demo
+// spot on public land (tools/screenshots/README.md). Address: an example home-network address.
+const { chromium } = require("playwright");
+
+const [base, code, out, profile, work] = process.argv.slice(2);
+const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+const DESKTOP = { viewport: { width: 1280, height: 860 }, deviceScaleFactor: 1 };
+
+async function context(browser, size, extra) {
+  const ctx = await browser.newContext({ ...size, colorScheme: "light", timezoneId: "America/Denver", locale: "en-US", ...extra });
+  await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+  return ctx;
+}
+
+async function main() {
+  const browser = await chromium.launch({ headless: true });
+  const shot = async (page, name) => {
+    const leak = await page.evaluate((w) => document.body.innerText.includes(w)
+      || [...document.querySelectorAll("input")].some((i) => i.value.includes(w)), work);
+    if (leak) throw new Error(`${name}: the page shows the work folder path`);
+    // the card and the theme button above it, without the empty page below
+    const vp = page.viewportSize(), full = await page.evaluate(() => document.documentElement.scrollHeight);
+    if (full > vp.height) await page.setViewportSize({ width: vp.width, height: full });   // all of a long card
+    const box = await page.locator("#setup").boundingBox();
+    const vw = vp.width, pad = vw < 600 ? 0 : 40;
+    const x = Math.max(0, box.x - pad), w = Math.min(vw - x, box.width + 2 * pad);
+    await page.screenshot({ path: `${out}/${name}.png`, animations: "disabled", fullPage: true,
+      clip: { x, y: 0, width: w, height: box.y + box.height + 16 } });
+    await page.setViewportSize(vp);
+  };
+  const settle = (page) => page.waitForLoadState("networkidle").then(() => page.waitForTimeout(300));
+  const scrub = (page) => page.evaluate((w) => {   // temporary demo paths as a Docker install shows them
+    const it = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n; (n = it.nextNode());) if (n.nodeValue.includes(w)) n.nodeValue = n.nodeValue.split(w + "/setup-models").join("/data/models").split(w + "/data/photos").join("/photos").split(w).join("/data");
+  }, work);
+
+  // From the home network, no code: the demo server sits on 127.0.0.1, so pretend to be a proxy passing on a
+  // home-network client (127.0.0.1 is a trusted proxy by default). Only looked at, never pressed.
+  let ctx = await context(browser, PHONE, { extraHTTPHeaders: { "X-Forwarded-For": "192.168.1.20" } });
+  let page = await ctx.newPage();
+  await page.goto(base + "/");
+  await page.locator("#setup:not([hidden]) #sclaim").waitFor();
+  await settle(page);
+  await shot(page, "setup-home-network");
+  await ctx.close();
+
+  // With the setup link, on a phone, through to the end
+  ctx = await context(browser, PHONE);
+  page = await ctx.newPage();
+  await page.goto(`${base}/setup?code=${code}`);
+  await page.locator("#scode").waitFor();
+  await settle(page);
+  await shot(page, "setup-code");
+  await page.click("#sclaim");
+  await page.locator("#slat").waitFor();
+  await page.fill("#slat", "33.30");
+  await page.fill("#slon", "-108.45");
+  await shot(page, "setup-location");
+  await page.click("#snext");
+  await page.locator("#stz").waitFor();
+  await page.fill("#stzq", "denver");
+  await page.waitForTimeout(200);
+  await shot(page, "setup-timezone");
+  await page.click("#snext");
+  await page.locator("#surl").waitFor();
+  await page.fill("#surl", "http://192.168.1.50");
+  await page.waitForTimeout(700);
+  await shot(page, "setup-address");
+  await page.click("#snext");
+  await page.locator("#setup .cams, #setup #sagain").first().waitFor();
+  await settle(page);
+  await scrub(page);
+  await shot(page, "setup-photos");
+  await page.click("#snext");
+  await page.locator("#setup h2:text-is('Animal detection')").waitFor();
+  await scrub(page);
+  await shot(page, "setup-models");
+  await page.click("#snext");
+  await page.locator("#stok").waitFor();
+  await settle(page);
+  await shot(page, "setup-done");
+
+  // desktop size, signed in already: the first and last steps
+  const state = await ctx.storageState();
+  await ctx.close();
+  ctx = await context(browser, DESKTOP, { storageState: state });
+  page = await ctx.newPage();
+  await page.goto(base + "/setup");
+  await page.locator("#slat").waitFor();
+  await page.fill("#slat", "33.30");
+  await page.fill("#slon", "-108.45");
+  await settle(page);
+  await shot(page, "setup-desktop-location");
+  await page.click("#snext");
+  for (const step of ["#stz", "#surl"]) { await page.locator(step).waitFor(); await page.click("#snext"); }
+  await page.locator("#setup .cams, #setup #sagain").first().waitFor();
+  await page.click("#snext");
+  await page.locator("#setup h2:text-is('Animal detection')").waitFor();
+  await page.click("#snext");
+  await page.locator("#stok").waitFor();
+  await settle(page);
+  await shot(page, "setup-desktop-done");
+  await ctx.close();
+  await browser.close();
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

@@ -38,12 +38,34 @@ of the coming week, and shows the result in your browser and on the Forecast scr
 
 ## Quick start
 
-A whole install is two files, `docker-compose.yml` and `.env`, plus the Docker volumes they create. It needs Linux
-with Docker Engine and **Docker Compose 2.23.1 or newer** (`docker compose version`), on a 64-bit x86 or ARM machine.
+A whole install is `docker-compose.yml` (plus an optional `.env`) and the Docker volumes it creates. It needs Linux
+with Docker Engine and **Docker Compose 2.24 or newer** (`docker compose version`), on a 64-bit x86 or ARM machine.
+**No settings are required:** a new server prints a setup link to its log, and you set it up in the browser, on
+your phone or computer (location, time zone, address, photos). The server listens on port 80.
+
+**Smallest possible setup** (Portainer, a NAS's container app, or `docker compose up -d`):
+
+```yaml
+services:
+  forecast:
+    image: ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.0
+    restart: unless-stopped
+    ports: ["80:80"]                          # "8080:80" if port 80 is taken
+    volumes:
+      - forecast-data:/data
+      - /path/to/your/photos:/photos:ro       # optional: one folder per camera inside
+    # networks: [proxy-net]                   # optional: your reverse proxy's network; forward it to forecast:80
+volumes:
+  forecast-data:
+```
+
+Then `docker compose logs forecast` shows the setup link: `http://YOUR-SERVER-ADDRESS/setup?code=XXX-XXX-XXX`. From a
+device on the same home network, just opening the server's address works too
+([First run](docs/setup-guide.md#first-run-set-it-up-in-the-browser)).
 
 **With the installer.** On a fresh Linux VM (Debian or Ubuntu) with ports 80 and 443 open, one command checks for
-Docker (and offers to install it if it's missing), asks a few questions and starts the server with free automatic
-HTTPS:
+Docker (and offers to install it if it's missing), asks a few questions, starts the server with free automatic
+HTTPS and ends with the setup link and a QR code of it:
 
 ```sh
 curl -fsSL https://github.com/ilikehamradio/CheapHunterForecast/releases/latest/download/install.sh | sudo bash
@@ -63,14 +85,14 @@ VERSION=v0.1.0
 sudo mkdir -p /opt/cheaphunter-forecast && cd /opt/cheaphunter-forecast
 sudo curl -fsSLO https://github.com/ilikehamradio/CheapHunterForecast/releases/download/$VERSION/docker-compose.yml
 sudo curl -fsSL -o .env.example https://github.com/ilikehamradio/CheapHunterForecast/releases/download/$VERSION/env.example
-sudo cp .env.example .env && sudo nano .env        # TZ, LAT, LON, PUBLIC_URL, PHOTO_DIR (and DOMAIN for HTTPS)
+sudo cp .env.example .env && sudo nano .env        # optional: PUBLIC_URL, PHOTO_DIR (and DOMAIN for HTTPS)
 sudo docker compose pull
 sudo docker compose up -d                           # behind your own proxy; built-in HTTPS: --profile https up -d
-sudo docker compose exec forecast chforecast pair   # QR code to scan in CheapHunter
+sudo docker compose exec forecast chforecast setup-link   # the setup link, and a QR code when PUBLIC_URL is set
 ```
 
-Then install the models (below), open the web app at your server's address and sign in with the token that
-`chforecast pair` shows. The [setup guide](docs/setup-guide.md) walks through every step, including updates and
+Then open the link, finish setup in the browser (it ends with the pairing QR code for CheapHunter and your admin
+token), and install the models (below). The [setup guide](docs/setup-guide.md) walks through every step, including updates and
 building the image from source.
 
 ## Guides
@@ -180,15 +202,16 @@ data folder and compares photos, species counts, visits and the forecast.
 
 ## Settings
 
-All settings are environment variables in `.env`; see [.env.example](.env.example) for the full list. Several can
-also be changed in the web app (Settings → Server settings), which overrides `.env`.
+Every setting is optional. They're environment variables (in `.env`, or `environment:` in your compose file); see
+[.env.example](.env.example) for the full list. Many can also be changed in the web app (the setup page, and
+Settings → Server settings), which overrides the environment: that only gives the starting values.
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `PHOTO_SOURCE` | `local:/photos` | `local:<path>` or `rclone:<remote>:<path>` |
 | `PHOTO_DIR` | empty | Host folder mounted read-only at `/photos`, for `local:/photos` (Docker Compose). An absolute path, or one starting with `./`. Empty (rclone sources): nothing from the host is mounted |
 | `LAT`, `LON` | none | Rough location of your cameras, for weather and sunrise. Rounded to ~10 km before any weather request. |
-| `TZ` | `America/Denver` | Time zone of your cameras |
+| `TZ` | `America/Denver` | Time zone of your cameras. Asked on the setup page (guessed from your browser) and editable in the web app |
 | `POLL_MINUTES` | `5` | How often the source is checked for new photos |
 | `VISIT_GAP_MINUTES` | `10` | Photos closer than this form one visit |
 | `MIN_ANIMAL_CONF` | `0.6` | Animal boxes below this detector confidence are ignored. 0.6 suits MegaDetector v6; lower finds a few more faint animals and more false triggers. Changing it recounts every photo from the stored boxes; photos with boxes between the new and the old value that were never classified are processed again |
@@ -196,11 +219,13 @@ also be changed in the web app (Settings → Server settings), which overrides `
 | `WEATHER_ENABLED` | `true` | Fetch weather from Open-Meteo |
 | `PUBLIC_URL` | none | The address CheapHunter uses to reach this server; goes into the pairing QR code. Use `https://`. Plain `http://` still pairs (the app tries https first and asks before using http) but the web app, `chforecast pair` and the settings warn, more strongly when the host isn't a private/local IP (10.x, 172.16-31.x, 192.168.x, 127.x, 169.254.x, `localhost`, IPv6 `::1`, `fe80::`, `fc00::/7`). No QR code while it's unset |
 | `ALLOWED_ORIGINS` | none | Browser origins (comma-separated) allowed to call `/api/v1` cross-origin (CORS), for a browser build of CheapHunter. Off by default; the phone app doesn't need it. The web app itself stays same-origin |
-| `TRUSTED_PROXIES` | `127.0.0.1` | Proxy IPs or subnets whose `X-Forwarded-*` headers are trusted |
-| `API_TOKEN` | generated | The admin token. Leave empty: one is generated on first start and kept in `/data/api_token` |
+| `TRUSTED_PROXIES` | private ranges | Proxy IPs or subnets whose `X-Forwarded-*` headers are trusted. Default `10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8,fc00::/7,::1`, so a proxy in Docker works as it is |
+| `SETUP_ALLOW_LAN` | `true` | First-run setup without the setup code from a device on the home network ([how it decides](docs/setup-guide.md#how-the-server-knows-youre-at-home)) |
+| `API_TOKEN` | made at setup | The admin token. Leave empty: one is made when you finish the first setup step and kept in `/data/api_token`. Set, it also counts as set up |
 | `CAMERA_CLOCK` | `local` | Default clock mode for new cameras: `local`, `always_dst` (never falls back) or `always_std` |
 | `PUID`, `PGID` | `1000` | User and group the server runs as in the container (Docker Compose) |
-| `BIND_ADDR`, `HTTP_PORT` | `0.0.0.0`, `8080` | Host address and port for plain HTTP (Docker Compose) |
+| `BIND_ADDR`, `HTTP_PORT` | `0.0.0.0`, `80` | Host address and port for plain HTTP (Docker Compose). `HTTP_PORT` is 8080 by default when `DOMAIN` is set, because Caddy then has 80 and 443 |
+| `LISTEN_PORT` | `80` in the image | The port the server listens on inside the container (`chforecast serve` without Docker: 8080) |
 | `BACKUP_DIR` | `/data/backups` | Default folder for `chforecast backup` |
 | `DOMAIN` | none | Your domain or `<ip-with-dashes>.sslip.io`, for the built-in HTTPS (`--profile https`) |
 
@@ -226,7 +251,10 @@ Run them in the container: `docker compose exec forecast chforecast ...`
 
 ```
 chforecast serve             run the API, poller and worker (what the container runs)
+chforecast setup-link [--base URL]
+                             show the first-run setup link and a QR code of it; exits 3 if set up already
 chforecast pair [--rotate]   show the admin pairing QR code and token; --rotate issues a new admin token
+                             (on a new server, --rotate also skips the browser setup)
 chforecast share [list]      list read-only share keys
 chforecast share create LABEL [--scope forecast|activity ...] [--property ID ...] [--camera ID ...]
                              make a share key and show it (and its QR code) once; --property covers every
@@ -255,8 +283,12 @@ chforecast recount [--no-requeue]
   10 km, the time zone and a date range. Every outside service, its terms and exactly what is sent are listed in
   [docs/data-sources.md](docs/data-sources.md).
 - Cloud sign-in tokens and keys stay on the server and are never returned by the API. Share keys are stored only as
-  a hash. The admin token isn't printed at startup, so it stays out of `docker compose logs`; get it from
-  Settings in the web app or with `docker compose exec forecast chforecast pair`.
+  a hash. The admin token isn't printed at startup, so it stays out of `docker compose logs`; get it at the end
+  of setup, from Settings in the web app or with `docker compose exec forecast chforecast pair`. What a new server
+  logs is its one-time setup code, which stops working once setup is done.
+- First-run setup contacts nothing outside your server. "Use my location" asks your browser (which may use its
+  maker's location service), rounds the position to 2 decimals (about 1 km) on your device, and sends it only to
+  your own server.
 - The CheapHunter API never serves photos, and share keys never reach photos. The browser web app's own routes
   (`/web/api/...`, admin token or its sign-in cookie only) do, so you can look at your photos on your own server.
 - People in photos are detected only so their trips count as disturbance. No faces are recognized and nothing about

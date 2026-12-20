@@ -59,3 +59,13 @@ def test_season_stats_and_thumbnails(client, service, source):
     paths = client.get("/api/openapi.json").json()["paths"]
     assert not any("photo" in p for p in paths if p.startswith("/api/v1"))
     assert any(p.startswith("/web/api/photos") for p in paths)
+
+
+@pytest.mark.skipif(__import__("shutil").which("node") is None, reason="needs node")
+def test_web_app_scripts_parse():
+    """A syntax error in a script leaves a blank page (it happened once while adding the setup wizard)."""
+    import subprocess
+    from chforecast.web import WEB_DIR
+    for f in sorted(WEB_DIR.glob("*.js")):
+        r = subprocess.run(["node", "--check", str(f)], capture_output=True, text=True)
+        assert r.returncode == 0, f"{f.name}: {r.stderr}"

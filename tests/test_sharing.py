@@ -3,10 +3,10 @@ import re
 from datetime import datetime, timedelta
 
 import pytest
-from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 from chforecast import access
+from tests.conftest import api_routes
 from chforecast.api import create_app
 
 ADMIN = {"X-API-Token": "test-token"}
@@ -21,7 +21,9 @@ SHARE_ROUTES = {
     ("GET", "/api/v1/sightings"): "activity",
 }
 OPEN_ROUTES = {("GET", "/api/v1/health"), ("POST", "/web/api/login"), ("POST", "/web/api/logout"),
-               ("GET", "/"), ("GET", "/static/{name}")}
+               ("GET", "/"), ("GET", "/static/{name}"),
+               # first-run setup: the page, whether the server has an owner, and the claim (409 once it has one)
+               ("GET", "/setup"), ("GET", "/web/api/setup/status"), ("POST", "/web/api/setup/claim")}
 
 
 @pytest.fixture
@@ -49,7 +51,7 @@ def hdr(key):
 
 def test_every_route_refuses_a_share_key_unless_listed(client):
     key = make_key(client, scopes=("forecast", "activity"))
-    routes = [(m, r.path) for r in client.app.routes if isinstance(r, APIRoute) for m in r.methods if m != "HEAD"]
+    routes = api_routes(client.app)
     assert set(SHARE_ROUTES) <= set(routes)
     for method, path in routes:
         if (method, path) in OPEN_ROUTES:

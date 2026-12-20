@@ -12,6 +12,8 @@
 <div class="viz-root">
 <button id="theme" type="button" aria-label="Switch light or dark theme">◐ Theme</button>
 
+<main id="setup" class="setup" hidden aria-live="polite"></main>
+
 <div id="login" class="login" hidden>
   <h1>Trail-cam forecast</h1>
   <p class="note">Enter the API token. Run <code>docker compose exec forecast chforecast pair</code> on the server to
@@ -86,6 +88,7 @@
   <button class="next" type="button" aria-label="Next photo">›</button>
 </div>
 
+<script src="static/setup.js"></script>
 <script src="static/app.js"></script>
 </body>
 </html>

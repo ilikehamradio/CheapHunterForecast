@@ -217,14 +217,17 @@ The same from the terminal: `chforecast share create`, `share list`, `share revo
 waiting or failed, whether the detector and classifier are installed, and when the forecast was last built.
 **Sign out of this browser** forgets the token in this browser.
 
-**Server settings** changes the server's settings without editing files: the default location, the public address
+**Server settings** changes the server's settings without editing files: the default location, the time zone, the
+public address
 (used in the QR code), how often to check for new photos, the visit gap, the minimum animal confidence, whether to
 ignore repeat detections (a bucket or stump the camera keeps mistaking for an animal), the clock setting for new
 cameras, and whether to fetch weather. They're saved on the server and apply right away, overriding `.env`;
 **Use .env** goes back to the file's value. Changing the visit gap regroups every visit. Changing the minimum
 confidence or the repeat filter recounts every photo from the boxes already stored, in the background (photos with
 boxes that were never classified at the new value go through the models again). **Recount now** does the same by
-hand and shows when it last ran and what changed. The time zone and the models stay in `.env`.
+hand and shows when it last ran and what changed. Changing the time zone fetches the weather again, works out
+dawn, day, dusk and night again, and reprocesses cameras whose clock is set to always-DST or always-standard time
+(cameras on local time keep their times). The models stay in the models folder.
 
 ## In the CheapHunter app
 

@@ -65,3 +65,36 @@ def test_relative_folder_is_relative_to_the_install_folder(tmp_path):
 def test_data_dir_comes_from_the_image(tmp_path):
     env = config(tmp_path, "")["services"]["forecast"].get("environment", {})
     assert "DATA_DIR" not in env       # the Dockerfile (ENV DATA_DIR=/data) and config.py both default to /data
+
+
+def raw_config(tmp_path: Path, env: dict, *args) -> dict:
+    shutil.copy(ROOT / "docker-compose.yml", tmp_path / "docker-compose.yml")
+    r = subprocess.run(["docker", "compose", *args, "config", "--format", "json"], cwd=tmp_path, capture_output=True,
+                       text=True, timeout=60, env={**clean_env(), **env})
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout)
+
+
+def test_runs_without_any_env_file(tmp_path):
+    """Zero settings: no .env at all. Port 80 on the host and in the container, the photo placeholder, no env."""
+    cfg = raw_config(tmp_path, {})
+    f = cfg["services"]["forecast"]
+    assert [(p["host_ip"], p["published"], p["target"]) for p in f["ports"]] == [("0.0.0.0", "80", 80)]
+    assert f["sysctls"] == {"net.ipv4.ip_unprivileged_port_start": "0"}
+    assert not f.get("environment")
+    assert photos_mount(cfg)["source"] == "no-photos"
+
+
+def test_https_profile_moves_the_server_off_port_80(tmp_path):
+    """With DOMAIN set Caddy has host ports 80 and 443; the server's own plain port moves to 8080, and Caddy reaches
+    it on the Docker network at forecast:80."""
+    cfg = raw_config(tmp_path, {"DOMAIN": "forecast.example.com", "BIND_ADDR": "127.0.0.1"}, "--profile", "https")
+    f, c = cfg["services"]["forecast"], cfg["services"]["caddy"]
+    assert [(p["host_ip"], p["published"]) for p in f["ports"]] == [("127.0.0.1", "8080")]
+    assert sorted(p["published"] for p in c["ports"]) == ["443", "80"]
+    assert "reverse_proxy forecast:80" in cfg["configs"]["caddyfile"]["content"]
+
+
+def test_http_port_still_wins(tmp_path):
+    cfg = config(tmp_path, "\nHTTP_PORT=8080\n")      # an older install's .env keeps its port
+    assert [(p["published"], p["target"]) for p in cfg["services"]["forecast"]["ports"]] == [("8080", 80)]

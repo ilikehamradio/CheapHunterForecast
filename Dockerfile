@@ -31,12 +31,14 @@ RUN pip install --no-cache-dir . && rm -rf /root/.cache
 COPY deploy/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod 755 /usr/local/bin/entrypoint.sh
 
-ENV DATA_DIR=/data PHOTO_SOURCE=local:/photos PUID=1000 PGID=1000 PYTHONUNBUFFERED=1
+# LISTEN_PORT: the port inside the container (80). The server runs as PUID, not root: Docker lets any user listen on
+# low ports in a container (net.ipv4.ip_unprivileged_port_start=0, also set in docker-compose.yml).
+ENV DATA_DIR=/data PHOTO_SOURCE=local:/photos PUID=1000 PGID=1000 PYTHONUNBUFFERED=1 LISTEN_PORT=80
 VOLUME ["/data"]
-EXPOSE 8080
+EXPOSE 80
 
 HEALTHCHECK --interval=1m --timeout=5s --start-period=30s \
-  CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/api/v1/health', timeout=4).status == 200 else 1)"
+  CMD python -c "import os,urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:%s/api/v1/health' % os.environ.get('LISTEN_PORT', '80'), timeout=4).status == 200 else 1)"
 
 ENTRYPOINT ["entrypoint.sh"]
-CMD ["chforecast", "serve", "--host", "0.0.0.0", "--port", "8080"]
+CMD ["chforecast", "serve", "--host", "0.0.0.0"]

@@ -1,5 +1,8 @@
 """REST API for CheapHunter, plus the browser web app (web.py) at /.
 
+A new server starts unclaimed (firstrun.py): until someone finishes the first step of setup, only /setup, its two
+public routes, /api/v1/health and the static files answer; everything else is 503 {"setup_required": true}.
+
 Every /api/v1 route except /health needs `Authorization: Bearer <token>` or `X-API-Token: <token>` (the web app's
 cookie works too). The token is either the admin token, which can do everything, or a read-only share key the
 admin made (access.py), which can only read the routes its scopes allow. No /api/v1 route serves photos:
@@ -15,9 +18,11 @@ from datetime import datetime, timedelta
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from starlette.middleware.cors import CORSMiddleware
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 from pydantic import BaseModel, Field
 
-from . import API_VERSION, __version__, access, admin_web, db, forecast, pairing, pipeline, places, web
+from . import (API_VERSION, __version__, access, admin_web, db, firstrun, forecast, pairing, pipeline, places, setup_web,
+               web)
 from .pipeline import queue_counts
 
 ISO_RE = r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$"
@@ -90,6 +95,50 @@ class ApiCORS:
         return await self.app(scope, receive, send)
 
 
+class PeerRecorder:
+    """Outermost: keeps the address that really connected (scope["chf.peer"]) before ProxyHeadersMiddleware replaces
+    the client with the one in X-Forwarded-For. The home-network check needs both (firstrun.lan_verdict)."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] in ("http", "websocket"):
+            c = scope.get("client")
+            scope["chf.peer"] = c[0] if c else None
+        return await self.app(scope, receive, send)
+
+
+SETUP_OPEN = ("/api/v1/health", firstrun.SETUP_PATH, "/web/api/setup/status", "/web/api/setup/claim")
+SETUP_REQUIRED = ("This server isn't set up yet. Open the setup link from the server's log or installer "
+                  "(it looks like https://your-server/setup?code=XXX-XXX-XXX), or open /setup from your home network.")
+
+
+class SetupGate:
+    """While the server is unclaimed, answer only the setup page and its API, /api/v1/health and static files."""
+
+    def __init__(self, app, fr):
+        self.app, self.fr = app, fr
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or self.fr.claimed():
+            return await self.app(scope, receive, send)
+        path = scope["path"]
+        if path in SETUP_OPEN or path.startswith("/static/"):
+            return await self.app(scope, receive, send)
+        if path == "/" and scope["method"] in ("GET", "HEAD"):
+            q = scope.get("query_string", b"").decode("latin1")
+            return await _send(send, 307, b"", [(b"location", (firstrun.SETUP_PATH + ("?" + q if q else "")).encode())])
+        body = json.dumps({"detail": SETUP_REQUIRED, "setup_required": True, "setup_url": firstrun.SETUP_PATH}).encode()
+        return await _send(send, 503, body, [(b"content-type", b"application/json"), (b"retry-after", b"60")])
+
+
+async def _send(send, status, body, headers):
+    await send({"type": "http.response.start", "status": status,
+                "headers": [*headers, (b"content-length", str(len(body)).encode()), (b"cache-control", b"no-store")]})
+    await send({"type": "http.response.body", "body": body})
+
+
 def create_app(service) -> FastAPI:
     """service: object with .settings, .reader() -> sqlite connection, .wake(), .status_extra()."""
     s = service.settings
@@ -98,6 +147,12 @@ def create_app(service) -> FastAPI:
     origins = [o.strip().rstrip("/") for o in s.allowed_origins.split(",") if o.strip()]
     if origins:     # off by default
         app.add_middleware(ApiCORS, origins=origins)
+    fr = getattr(service, "firstrun", None) or firstrun.FirstRun(s, allow_lan=s.setup_allow_lan)
+    service.firstrun = app.state.firstrun = fr
+    # outermost last: PeerRecorder -> ProxyHeadersMiddleware (X-Forwarded-For/-Proto from TRUSTED_PROXIES) -> SetupGate
+    app.add_middleware(SetupGate, fr=fr)
+    app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=s.trusted_proxies)
+    app.add_middleware(PeerRecorder)
 
     def resolve(tok: str) -> access.Principal | None:
         if not tok:
@@ -477,6 +532,11 @@ def create_app(service) -> FastAPI:
 
     app.include_router(web.router(service, admin, resolve))
     app.include_router(admin_web.router(service, admin))
+    app.include_router(setup_web.router(service, admin, fr))
+
+    @app.get(firstrun.SETUP_PATH, include_in_schema=False)
+    def setup_page():
+        return web.index_html()
 
     @app.get("/", include_in_schema=False)
     def index():

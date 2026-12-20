@@ -39,6 +39,10 @@ case $1 in
                 cat >/dev/null
                 case " $* " in
                     *" pair "*) echo "FAKE PAIRING CODE" ;;
+                    *" setup-link "*)
+                        # FAKE_UNCLAIMED=1: a new server, which prints its setup link; else set up already (exit 3)
+                        [[ ${FAKE_UNCLAIMED:-0} == 1 ]] || exit 3
+                        echo "FAKE SETUP LINK $*" ;;
                     *"/data/models/"*) exit 1 ;;
                 esac ;;
         esac ;;
@@ -139,3 +143,78 @@ def test_release_without_files_says_so_and_changes_nothing(setup):
     assert r.returncode != 0
     assert "couldn't download" in r.stderr and "Is v9.9.9 a published release" in r.stderr, r.stderr
     assert not inst.exists()
+
+
+def test_new_server_ends_with_the_setup_link(setup):
+    """A server nobody has set up yet: the installer ends with its setup link instead of the pairing code."""
+    inst, env = setup
+    r = subprocess.run(["bash"], input=INSTALL.read_text(), env={**env, "FAKE_UNCLAIMED": "1"}, capture_output=True,
+                       text=True, timeout=60)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "FAKE SETUP LINK" in r.stdout and "FAKE PAIRING CODE" not in r.stdout
+    assert "--base" not in r.stdout          # PUBLIC_URL is set: the server builds the link from it
+
+
+def test_new_server_without_public_url_gets_a_lan_address(setup):
+    inst, env = setup
+    env = {**env, "FAKE_UNCLAIMED": "1", "PUBLIC_URL": ""}
+    r = subprocess.run(["bash", str(INSTALL)], stdin=subprocess.DEVNULL, env=env, capture_output=True, text=True,
+                       timeout=60)
+    assert r.returncode == 0, r.stdout + r.stderr
+    line = next(x for x in r.stdout.splitlines() if "FAKE SETUP LINK" in x)
+    assert "--base http://" in line, line
+    assert ":" + env["HTTP_PORT"] in line
+
+
+SS_SHIM = r"""#!/usr/bin/env bash
+# port 80 is taken (say, by Nginx Proxy Manager); every other port is free
+for a in "$@"; do [[ $a == "sport = :80" ]] && { echo "LISTEN 0 4096 0.0.0.0:80 0.0.0.0:*"; exit 0; }; done
+exit 0
+"""
+
+
+def test_busy_port_80_without_a_terminal_takes_8080(setup, tmp_path):
+    inst, env = setup
+    ss = tmp_path / "bin" / "ss"
+    ss.write_text(SS_SHIM)
+    ss.chmod(0o755)
+    env = {k: v for k, v in env.items() if k != "HTTP_PORT"}
+    r = subprocess.run(["bash", str(INSTALL)], stdin=subprocess.DEVNULL, env=env, capture_output=True, text=True,
+                       timeout=60)
+    check_finished(r, inst)
+    assert "Port 80 is in use" in r.stdout and env_line(inst, "HTTP_PORT") == "8080"
+
+
+def test_busy_port_given_without_a_terminal_stops(setup, tmp_path):
+    inst, env = setup
+    ss = tmp_path / "bin" / "ss"
+    ss.write_text(SS_SHIM)
+    ss.chmod(0o755)
+    r = subprocess.run(["bash", str(INSTALL)], stdin=subprocess.DEVNULL, env={**env, "HTTP_PORT": "80"},
+                       capture_output=True, text=True, timeout=60)
+    assert r.returncode != 0 and "port 80 (HTTP_PORT) is in use" in r.stderr, r.stdout + r.stderr
+
+
+def test_default_port_is_80(setup):
+    inst, env = setup
+    env = {k: v for k, v in env.items() if k != "HTTP_PORT"}
+    r = subprocess.run(["bash", str(INSTALL)], stdin=subprocess.DEVNULL, env=env, capture_output=True, text=True,
+                       timeout=60)
+    if "Port 80 is in use" in r.stdout:
+        pytest.skip("port 80 is busy on this machine")
+    check_finished(r, inst)
+    assert env_line(inst, "HTTP_PORT") == "80"
+
+
+def test_update_of_an_old_8080_install_stays_on_8080(setup):
+    inst, env = setup
+    inst.mkdir()
+    old = (ROOT / "docker-compose.yml").read_text().replace("${HTTP_PORT:-80${DOMAIN:+80}}:80", "${HTTP_PORT:-8080}:8080")
+    assert "HTTP_PORT:-8080" in old
+    (inst / "docker-compose.yml").write_text(old)
+    (inst / ".env").write_text("PHOTO_SOURCE=local:/photos\nPUBLIC_URL=https://forecast.example.com\nLAT=33.30\n")
+    env = {k: v for k, v in env.items() if k != "HTTP_PORT"}
+    r = subprocess.run(["bash", str(INSTALL)], stdin=subprocess.DEVNULL, env={**env, "CHF_UPDATE": "1"},
+                       capture_output=True, text=True, timeout=60)
+    check_finished(r, inst)
+    assert env_line(inst, "HTTP_PORT") == "8080" and "stays on port 8080" in r.stdout

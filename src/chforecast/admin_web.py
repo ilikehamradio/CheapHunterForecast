@@ -9,7 +9,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
-from . import db, pairing, settings_store
+from . import db, firstrun, pairing, settings_store
 from .connect import KEYED, OAUTH, ConnectError, Rclone, browse_local, check_name, clean_path
 from .sources import open_source
 
@@ -20,6 +20,7 @@ class SettingsPatch(BaseModel):
     source: str | None = Field(None, max_length=500)
     lat: float | None = Field(None, ge=-90, le=90)
     lon: float | None = Field(None, ge=-180, le=180)
+    tz: str | None = Field(None, max_length=64)
     public_url: str | None = Field(None, max_length=300)
     poll_minutes: int | None = Field(None, ge=1, le=1440)
     visit_gap_minutes: int | None = Field(None, ge=1, le=180)
@@ -33,6 +34,13 @@ class SettingsPatch(BaseModel):
     def _source(cls, v):
         if v is not None and not (v.startswith("local:/") or v.startswith("rclone:")):
             raise ValueError("must start with local:/ or rclone:")
+        return v
+
+    @field_validator("tz")
+    @classmethod
+    def _tz(cls, v):
+        if v is not None and v not in firstrun.zones():
+            raise ValueError("not a time zone this server knows, e.g. America/Chicago")
         return v
 
     @field_validator("public_url")
@@ -82,6 +90,10 @@ def router(service, admin) -> APIRouter:
                 "recount": {"pending": service.recount_pending,
                             "last": json.loads(db.get_meta(service.reader(), "last_recount") or "null")}}
 
+    @r.get("/timezones")
+    def timezones():
+        return firstrun.zones()
+
     @r.get("/settings")
     def get_settings():
         return settings_out()
@@ -91,6 +103,8 @@ def router(service, admin) -> APIRouter:
         changes = body.model_dump(exclude_unset=True)
         if ("lat" in changes) != ("lon" in changes):
             raise HTTPException(422, "set LAT and LON together")
+        if "tz" in changes and not changes["tz"]:
+            raise HTTPException(422, "choose a time zone")
         if changes.get("source"):
             try:
                 open_source(changes["source"], s.data_dir)

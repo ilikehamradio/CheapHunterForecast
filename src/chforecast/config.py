@@ -37,7 +37,9 @@ class Settings:
     camera_clock: str = "local"           # default for new cameras: local | always_dst | always_std
     weather_enabled: bool = True
     public_url: str = ""
-    trusted_proxies: str = "127.0.0.1"
+    # private and local ranges: a proxy in Docker (NPM, Caddy, Traefik) works without settings (firstrun.py)
+    trusted_proxies: str = "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8,fc00::/7,::1"
+    setup_allow_lan: bool = True          # first-run setup without the code from a private (home network) address
     api_token: str = ""                    # empty: generated on first start and kept in data_dir
     cert_fingerprint: str = ""             # optional sha256 of a self-signed cert, put in the pairing QR code
     allowed_origins: str = ""              # comma-separated origins allowed to call /api/v1 from a browser (CORS)
@@ -78,7 +80,8 @@ class Settings:
             camera_clock=os.environ.get("CAMERA_CLOCK", "local"),
             weather_enabled=_b("WEATHER_ENABLED", True),
             public_url=os.environ.get("PUBLIC_URL", "").strip().rstrip("/"),  # https only for pairing (pairing.py)
-            trusted_proxies=os.environ.get("TRUSTED_PROXIES", "127.0.0.1"),
+            trusted_proxies=os.environ.get("TRUSTED_PROXIES", "").strip() or cls.trusted_proxies,
+            setup_allow_lan=_b("SETUP_ALLOW_LAN", True),
             api_token=os.environ.get("API_TOKEN", ""),
             cert_fingerprint=os.environ.get("CERT_FINGERPRINT", ""),
             allowed_origins=os.environ.get("ALLOWED_ORIGINS", ""),
