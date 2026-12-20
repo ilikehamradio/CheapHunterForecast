@@ -23,6 +23,9 @@ SCOPES = {
     "forecast": "Forecast: hourly odds and best sit windows",
     "activity": "Activity: visit and sighting history (no photos)",
 }
+# shown (never enforced) when a key gets the activity scope: the web app's share card and chforecast share create
+ACTIVITY_NOTICE = ("Some states restrict sharing recent game sightings or trail-camera data during hunting season. "
+                   "You're responsible for following your state's laws.")
 
 TOUCH_EVERY = timedelta(minutes=10)   # last_used_at is updated at most this often per key
 

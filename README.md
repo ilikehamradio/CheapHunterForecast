@@ -162,6 +162,22 @@ rebuild (needs network access and `WEATHER_ENABLED`).
 The CheapHunter API never serves photos. The browser web app's own routes (`/web/api/...`, admin token or its sign-in
 cookie only) do, so you can look at your photos on your own server.
 
+## Your responsibility
+
+- **No warranty.** This software is free software under the GPL-3.0-or-later and is provided **as is, without
+  warranty of any kind** (see [LICENSE](LICENSE), sections 15 and 16). You run it on your own server, at your own
+  risk.
+- **Follow your own state's laws.** You're responsible for complying with your state's (and county's) hunting
+  regulations, including seasons, bag limits, shooting hours, baiting and feeding rules, and rules on trail cameras,
+  as well as privacy laws covering anyone your cameras record.
+- **Forecasts and shooting times aren't authoritative.** The odds are statistical estimates from your own photos and
+  model weather. The shooting light shown (sunrise−30 min to sunset+30 min) is an approximation. Neither is legal
+  advice; your state's official rules govern.
+- **Sharing is your choice.** A share key with the **activity** scope lets someone else read your visit and sighting
+  history (never photos). Some states restrict sharing recent game sightings or trail-camera data during hunting
+  season. Whether, when and with whom you share is up to you, and you're responsible for it. The web app and
+  `chforecast share create` show this reminder when you give a key that scope; activity is off by default.
+
 ## Legal and safety notes
 
 - **Forecast only.** This software doesn't send live "animal there now" alerts. Several states restrict using

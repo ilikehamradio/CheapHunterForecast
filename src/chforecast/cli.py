@@ -62,6 +62,8 @@ def cmd_share(s: Settings, a):
                 row, token = access.create(con, a.label, a.scope or ["forecast"], db.now_local(s.zone),
                                            properties=a.property or None, cameras=a.camera or None)
             print(f"Share key {row['key_id']} for {row['label']!r}: {', '.join(row['scopes'])} on {_limits(con, row)}")
+            if "activity" in row["scopes"]:
+                print(f"Note: {access.ACTIVITY_NOTICE}")
             print("Copy it now: it isn't stored and can't be shown again.\n")
             problem, warning = pairing.url_problem(s.public_url), pairing.url_warning(s.public_url)
             if problem:

@@ -6,6 +6,7 @@ import pytest
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
+from chforecast import access
 from chforecast.api import create_app
 
 ADMIN = {"X-API-Token": "test-token"}
@@ -154,3 +155,10 @@ def test_last_used_is_recorded(client, service):
     assert client.get("/api/v1/share-keys", headers=ADMIN).json()["keys"][0]["last_used_at"] is None
     client.get("/api/v1/forecast", headers=hdr(key))
     assert client.get("/api/v1/share-keys", headers=ADMIN).json()["keys"][0]["last_used_at"] is not None
+
+
+def test_share_key_list_carries_the_activity_notice(client):
+    # the web app shows it (informational, nothing enforced) when a key gets the activity scope
+    d = client.get("/api/v1/share-keys", headers=ADMIN).json()
+    assert d["activity_notice"] == access.ACTIVITY_NOTICE and "state" in d["activity_notice"]
+    assert set(d["scopes"]) == {"forecast", "activity"}

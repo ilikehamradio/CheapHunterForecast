@@ -442,7 +442,7 @@ def create_app(service) -> FastAPI:
 
     @app.get(v1 + "/share-keys", dependencies=[Depends(admin)])
     def list_share_keys():
-        return {"scopes": access.SCOPES, "keys": access.list_keys(con())}
+        return {"scopes": access.SCOPES, "keys": access.list_keys(con()), "activity_notice": access.ACTIVITY_NOTICE}
 
     @app.post(v1 + "/share-keys", dependencies=[Depends(admin)], status_code=201)
     def create_share_key(body: ShareKeyNew):

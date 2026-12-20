@@ -62,3 +62,12 @@ def test_share_list_and_revoke(env, capsys):
     assert keys(s) == []
     with pytest.raises(SystemExit, match="no share key"):
         cli.main(["share", "revoke", "99"])
+
+
+def test_share_create_prints_the_activity_notice(env, capsys):
+    cli.main(["share", "create", "Neighbor", "--scope", "activity"])
+    assert access.ACTIVITY_NOTICE in capsys.readouterr().out
+    cli.main(["share", "create", "Buddy", "--scope", "forecast", "--scope", "activity"])
+    assert access.ACTIVITY_NOTICE in capsys.readouterr().out
+    cli.main(["share", "create", "Friend"])                          # forecast only: no notice
+    assert access.ACTIVITY_NOTICE not in capsys.readouterr().out

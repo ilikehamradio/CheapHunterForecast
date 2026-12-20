@@ -413,7 +413,8 @@ function renderMethod() {
     + "<li>Light: " + (S.location_set ? (manyProps() ? "sunrise/sunset ±1 h at each property’s location (the default location for properties without one)." : "sunrise/sunset ±1 h for the configured location.") : "day/night from the camera’s IR mode; set LAT and LON to split out dawn and dusk.") + " Moon phase is computed from the date.</li>"
     + '<li>Weather is hourly model data from <a href="https://open-meteo.com/" rel="noopener">Open-Meteo</a> (CC BY 4.0), fetched by this server for a point rounded to ~10 km.</li>'
     + "<li>Rates divide visits by the camera time spent in each condition. With a few months of data, differences of a few tenths are noise.</li>"
-    + "<li>Forecast only: this server never sends live alerts. Check your state’s rules on trail cameras, baiting and shooting hours.</li></ul>";
+    + "<li>Forecast only: this server never sends live alerts. Check your state’s rules on trail cameras, baiting and shooting hours.</li>"
+    + "<li>Your responsibility: forecasts and shooting times are estimates, not legal advice, and sharing activity with other people is your choice. See “Your responsibility” in the README.</li></ul>";
 }
 
 // ------------------------------------------------------------------ lightbox
@@ -522,11 +523,13 @@ async function loadPair() {
     try { await api("web/api/pairing/rotate", {method: "POST", body: {}}); loadPair(); } catch (err) { alert(err.message); } };
 }
 // share keys: read-only keys for other people. The server enforces what they can reach; this only edits them.
+let ACT_NOTICE = "";   // from the server: shown, never enforced, whenever a key gets the activity scope
 function shareFields(k, scopes) {
   const all = !k || (k.cameras == null && k.properties == null), many = manyProps();
   const hasP = p => !all && (k.properties || []).includes(p), hasC = c => !all && (k.cameras || []).includes(c.camera);
   return '<div class="row">' + Object.entries(scopes).map(([s, d]) => '<label class="ck" title="' + esc(d) + '"><input type="checkbox" name="scope" value="' + esc(s) + '"'
       + (k ? (k.scopes.includes(s) ? " checked" : "") : (s === "forecast" ? " checked" : "")) + "> " + esc(d.split(":")[0]) + "</label>").join(" ") + "</div>"
+    + '<p class="note actnote"' + (k && k.scopes.includes("activity") ? "" : " hidden") + ">" + esc(ACT_NOTICE) + "</p>"
     + (S.cameras.length > 1 || many ? '<div class="row"><label class="ck"><input type="checkbox" name="allcams"' + (all ? " checked" : "") + "> All cameras</label></div>"
       + (many ? '<div class="row"><span class="note">Properties:</span> ' + S.properties.map(p => '<label class="ck" title="Every camera there, including ones added later"><input type="checkbox" name="prop" value="' + p.property_id + '"' + (hasP(p.property_id) ? " checked" : "") + (all ? " disabled" : "") + "> " + esc(p.name) + "</label>").join(" ") + "</div>" : "")
       + '<div class="row">' + (many ? '<span class="note">Cameras:</span> ' : "") + S.cameras.map(c => '<label class="ck"><input type="checkbox" name="cam" value="' + esc(c.camera) + '" data-cp="' + c.property_id + '"' + (hasC(c) || hasP(c.property_id) ? " checked" : "") + (all || hasP(c.property_id) ? " disabled" : "") + "> " + esc(c.name) + "</label>").join(" ") + "</div>" : "");
@@ -542,6 +545,8 @@ function shareBody(f) {
   return body;
 }
 function bindAllCams(f) {
+  const act = f.querySelector('[name=scope][value="activity"]'), note = f.querySelector(".actnote");
+  if (act && note) act.addEventListener("change", () => { note.hidden = !act.checked; });
   if (!f.elements.allcams) return;
   const sync = () => { const props = [...f.querySelectorAll("[name=prop]:checked")].map(x => +x.value);
     f.querySelectorAll("[name=prop]").forEach(x => x.disabled = f.elements.allcams.checked);
@@ -551,7 +556,7 @@ function bindAllCams(f) {
   f.elements.allcams.onchange = sync; f.querySelectorAll("[name=prop]").forEach(x => x.onchange = sync);
 }
 async function loadShare() {
-  const d = await api("api/v1/share-keys"), box = $("share");
+  const d = await api("api/v1/share-keys"), box = $("share"); ACT_NOTICE = d.activity_notice || "";
   const keys = d.keys.map(k => '<form class="sharekey" data-id="' + k.key_id + '"><div class="row"><input type="text" name="label" maxlength="80" value="' + esc(k.label) + '" aria-label="Label">'
       + '<span class="note">…' + esc(k.hint) + " · made " + esc(longTime(k.created_at)) + " · " + (k.last_used_at ? "last used " + esc(longTime(k.last_used_at)) : "never used") + "</span></div>"
       + shareFields(k, d.scopes) + '<div class="row"><button class="btn primary" type="submit">Save</button><button class="btn danger" type="button" data-revoke>Revoke</button><span class="msg"></span></div></form>').join("<hr>");
@@ -734,7 +739,8 @@ function renderReport() {
   $("subtitle").textContent = (shown.map(c => c.name).join(" + ") || "No cameras yet") + (S.first ? " · photos " + fmtDay(pt(S.first + "T00:00")) + " – " + fmtDay(pt(S.last + "T00:00")) + ", " + S.last.slice(0, 4) : "")
     + (F && F.built_at ? " · forecast built " + longTime(F.built_at) : "");
   renderSelPicker(); renderToday(); renderWeek(); renderLog(); renderPatterns(); renderGalleries(); renderCameras(); renderMethod(); renderBanners();
-  $("foot").innerHTML = "CheapHunter Forecast " + esc(S.version) + " · runs on your own server · weather data by Open-Meteo (CC BY 4.0)";
+  $("foot").innerHTML = "CheapHunter Forecast " + esc(S.version) + " · runs on your own server · weather data by Open-Meteo (CC BY 4.0)"
+    + " · provided as is, without warranty: follow your state’s hunting, trail-camera and privacy laws (README: “Your responsibility”)";
 }
 function prepForecast(f) { f._hours = {}; (f.hours || []).forEach(h => f._hours[h.ts.slice(0, 13)] = h); return f; }
 async function reload() {
