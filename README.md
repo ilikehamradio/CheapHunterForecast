@@ -65,9 +65,30 @@ in `.env`). Or let the installer do all of it (Docker, `.env`, HTTPS with a free
 curl -fsSL https://raw.githubusercontent.com/ilikehamradio/CheapHunterForecast/master/deploy/install.sh | sudo bash
 ```
 
+### Data and backups
+
+Docker Compose keeps the server's state in named volumes, not in the install folder:
+
+| Volume | What |
+|---|---|
+| `cheaphunter-forecast-data` | SQLite database, API token, models, rclone config |
+| `cheaphunter-caddy-data`, `cheaphunter-caddy-config` | Caddy's certificates (https profile only) |
+
+Your photo folder (`PHOTO_DIR`) stays a read-only bind mount of your own folder. Back up the data volume with:
+
+```sh
+docker compose stop forecast
+docker run --rm -v cheaphunter-forecast-data:/data -v "$PWD":/out alpine tar czf /out/forecast-data.tgz -C /data .
+docker compose start forecast
+```
+
+`docker compose down` keeps the volumes. Only `docker compose down -v` deletes them.
+
 ## Models
 
-Models aren't bundled yet. Put them in `data/models/`:
+Models aren't bundled yet. They live in `/data/models/` inside the `cheaphunter-forecast-data` volume. Copy them in
+with `docker compose cp ./models/. forecast:/data/models/` (or into `$DATA_DIR/models/` when running without
+Docker):
 
 | File | What | Required |
 |---|---|---|

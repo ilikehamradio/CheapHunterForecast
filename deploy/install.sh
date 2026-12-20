@@ -150,13 +150,14 @@ for _ in $(seq 60); do
     sleep 2
 done
 
-if [[ "${PHOTO_SOURCE:-}" == rclone:* ]] && [[ ! -s data/rclone/rclone.conf ]]; then
+if [[ "${PHOTO_SOURCE:-}" == rclone:* ]] && ! docker compose exec -T forecast test -s /data/rclone/rclone.conf; then
     echo
     say "Connect your cloud folder (read-only) with:"
     echo "    cd $INSTALL_DIR && docker compose run --rm forecast rclone config --config /data/rclone/rclone.conf"
 fi
-if ! ls data/models/*.onnx >/dev/null 2>&1; then
-    warn "no detector model in $INSTALL_DIR/data/models yet: photos wait in the queue until one is installed"
+if ! docker compose exec -T forecast sh -c 'ls /data/models/*.onnx' >/dev/null 2>&1; then
+    warn "no detector model in the data volume yet: photos wait in the queue until one is installed"
+    echo "    Copy models in with: cd $INSTALL_DIR && docker compose cp ./models/. forecast:/data/models/"
 fi
 if [[ -n "${DOMAIN:-}" ]]; then
     echo "Ports 80 and 443 must be open to this machine for the HTTPS certificate (check your provider's firewall)."

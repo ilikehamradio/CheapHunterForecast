@@ -154,7 +154,7 @@ services:
     ports:
       - "8080:8080"                        # API + dashboard + setup page (plain HTTP)
     volumes:
-      - ./data:/data                       # SQLite db, rclone config, thumbnails, logs
+      - forecast-data:/data                # named volume: SQLite db, rclone config, thumbnails, logs
       - /path/to/photos:/photos:ro         # optional: a local or NAS folder as the photo source, read-only
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:8080/api/v1/health"]
@@ -165,7 +165,7 @@ services:
     profiles: ["https"]                    # off unless started with: docker compose --profile https up -d
     restart: unless-stopped
     ports: ["80:80", "443:443"]
-    volumes: ["./Caddyfile:/etc/caddy/Caddyfile", "./caddy:/data"]
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile", "caddy-data:/data"]
 ```
 
 **`.env` settings (documented in `.env.example`):**
