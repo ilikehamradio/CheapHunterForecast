@@ -13,7 +13,8 @@ then do the rest in order.
 - [5. Pair the CheapHunter app](#5-pair-the-cheaphunter-app)
 - [6. Share with someone (optional)](#6-share-with-someone-optional)
 - [Backups](#backups) · [Updates](#updates) · [Installer reference](#installer-reference) ·
-  [Building from source](#building-from-source) · [Troubleshooting](#troubleshooting) · [Why SQLite](#why-sqlite)
+  [Building from source](#building-from-source) · [Releasing](#releasing) · [Troubleshooting](#troubleshooting) ·
+  [Why SQLite](#why-sqlite)
 
 You need a 64-bit Linux machine (x86 or ARM) that can run Docker: a $5-a-month cloud VM, a Raspberry Pi 5 (64-bit
 OS), an old PC or a NAS that runs containers. 2 GB of memory is enough to start. All commands below run on that
@@ -45,7 +46,7 @@ buying a domain.
 3. **Run the installer:**
 
    ```sh
-   curl -fsSL https://raw.githubusercontent.com/ilikehamradio/CheapHunterForecast/master/deploy/install.sh | sudo bash
+   curl -fsSL https://github.com/ilikehamradio/CheapHunterForecast/releases/latest/download/install.sh | sudo bash
    ```
 
    Prefer to read it first? Download it, look it over, then run `sudo bash install.sh`.
@@ -100,14 +101,15 @@ route itself.)
 
 1. **Install Docker** with the Compose plugin, if it isn't there yet. `docker compose version` should print 2.23.1
    or newer.
-2. **Download the two files** from the newest release (the tag is on the
-   [Releases](https://github.com/ilikehamradio/CheapHunterForecast/releases) page):
+2. **Download the two files** from the newest release (the version is on the
+   [Releases](https://github.com/ilikehamradio/CheapHunterForecast/releases) page; a release attaches
+   `.env.example` as `env.example`, because release files can't start with a dot):
 
    ```sh
    VERSION=v0.1.0
    sudo mkdir -p /opt/cheaphunter-forecast && cd /opt/cheaphunter-forecast
-   sudo curl -fsSLO https://raw.githubusercontent.com/ilikehamradio/CheapHunterForecast/$VERSION/docker-compose.yml
-   sudo curl -fsSLO https://raw.githubusercontent.com/ilikehamradio/CheapHunterForecast/$VERSION/.env.example
+   sudo curl -fsSLO https://github.com/ilikehamradio/CheapHunterForecast/releases/download/$VERSION/docker-compose.yml
+   sudo curl -fsSL -o .env.example https://github.com/ilikehamradio/CheapHunterForecast/releases/download/$VERSION/env.example
    sudo cp .env.example .env && sudo chmod 600 .env
    sudo nano .env
    ```
@@ -153,7 +155,7 @@ as Tailscale).
    `http://192.168.1.50:8080` as the address:
 
    ```sh
-   curl -fsSL https://raw.githubusercontent.com/ilikehamradio/CheapHunterForecast/master/deploy/install.sh | sudo bash
+   curl -fsSL https://github.com/ilikehamradio/CheapHunterForecast/releases/latest/download/install.sh | sudo bash
    ```
 
    Or by hand, as in Route B steps 1 to 4, with `PUBLIC_URL=http://192.168.1.50:8080` and `BIND_ADDR=0.0.0.0`.
@@ -377,30 +379,32 @@ The HTTPS certificates live in `cheaphunter-caddy-data` and are simply requested
 
 ## Updates
 
-Run the installer again. On an existing install it asks "Update it?", then downloads `docker-compose.yml` for the
-newest release (the previous one is kept as `docker-compose.yml.old` if it changed), pulls the new image and
-restarts the containers. Your `.env` and the data volumes are kept; if the new `.env.example` has settings your
-`.env` doesn't, it lists them (their defaults apply until you add them).
+Run the installer one-liner again. It always fetches the newest release's installer, which installs that release:
+on an existing install it asks "Update it?", then downloads that release's `docker-compose.yml` (the previous one
+is kept as `docker-compose.yml.old` if it changed), pulls the new image and restarts the containers. Your `.env`
+and the data volumes are kept; if the new `.env.example` has settings your `.env` doesn't, it lists them (their
+defaults apply until you add them).
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/ilikehamradio/CheapHunterForecast/master/deploy/install.sh | sudo bash
+curl -fsSL https://github.com/ilikehamradio/CheapHunterForecast/releases/latest/download/install.sh | sudo bash
 ```
 
 By hand, it's the same:
 
 ```sh
 cd /opt/cheaphunter-forecast
-VERSION=v0.2.0      # the newest tag on the Releases page
-sudo curl -fsSLO https://raw.githubusercontent.com/ilikehamradio/CheapHunterForecast/$VERSION/docker-compose.yml
-sudo curl -fsSLO https://raw.githubusercontent.com/ilikehamradio/CheapHunterForecast/$VERSION/.env.example
+VERSION=v0.2.0      # the newest version on the Releases page
+sudo curl -fsSLO https://github.com/ilikehamradio/CheapHunterForecast/releases/download/$VERSION/docker-compose.yml
+sudo curl -fsSL -o .env.example https://github.com/ilikehamradio/CheapHunterForecast/releases/download/$VERSION/env.example
 sudo docker compose pull
 sudo docker compose up -d                    # add --profile https with built-in HTTPS
 ```
 
-Between releases, `sudo docker compose pull && sudo docker compose up -d` alone is enough to get a newer image:
-`docker-compose.yml` follows the image's major version tag (`:0` before 1.0), so it never jumps to a breaking
-major version by itself. To stay on one exact version, set `CHF_IMAGE_TAG=0.2.1` in `.env`. Database changes are
-applied automatically on start. Make a backup before a big update anyway.
+Each release's `docker-compose.yml` names its exact image version (e.g. `:0.2.0`), so `docker compose pull` on its
+own never upgrades you by surprise: it only fetches that same version again. Updating always means a newer
+`docker-compose.yml`, as above. To stay on (or try) another version, set `CHF_IMAGE_TAG=0.2.1` in `.env`; it wins
+over the version in `docker-compose.yml`, and the installer keeps it on updates (remove it to follow the releases
+again). Database changes are applied automatically on start. Make a backup before a big update anyway.
 
 Image tags, for each release `vX.Y.Z`: `X.Y.Z`, `X.Y`, `X` and `latest` (a pre-release such as `v1.3.0-rc.1` gets
 only its own tag). Images are built for `linux/amd64` and `linux/arm64`.
@@ -435,7 +439,7 @@ containers) is listed and needs a yes first. It never opens firewall ports, chan
 | `INSTALL_DIR` | Install folder (default `/opt/cheaphunter-forecast`). It may already hold a `docker-compose.override.yml`. |
 | `TZ`, `LAT`, `LON`, `PHOTO_SOURCE`, `PHOTO_DIR`, `PUBLIC_URL`, `HTTP_PORT`, `BIND_ADDR` | As in `.env` |
 | `DOMAIN` | Your domain, `sslip` for `<ip>.sslip.io`, or `none` for no built-in HTTPS |
-| `CHF_REF` | Release tag to install, e.g. `v0.2.0` (default: the latest release) |
+| `CHF_REF` | Release tag whose files to install, e.g. `v0.2.0` (default: the installer's own release). Better: run that release's own installer, `.../releases/download/v0.2.0/install.sh` |
 | `CHF_NONINTERACTIVE=1` | Never prompt (also the case with no terminal) |
 
 Yes/no answers take `1` or `0`: `CHF_YES` (go ahead with a new install), `CHF_UPDATE` (update an existing one),
@@ -454,10 +458,17 @@ curl -fsSL .../install.sh | sudo CHF_NONINTERACTIVE=1 CHF_YES=1 DOMAIN=none \
 
 and an unattended update: `curl -fsSL .../install.sh | sudo CHF_NONINTERACTIVE=1 CHF_UPDATE=1 bash`.
 
+**Which release it installs.** Each release attaches its own `install.sh`, with that release's version written
+in it (`CHF_VERSION`), and it downloads `docker-compose.yml` and `.env.example` from that same release
+(`.../releases/download/v<CHF_VERSION>/`). `releases/latest/download/install.sh` is always the newest release's
+installer, so the one-liner installs, or updates to, the newest release. Pre-releases are never "latest".
+
 For testing the installer itself: `CHF_RAW_BASE` (where to download the two files from, default
-`https://raw.githubusercontent.com/ilikehamradio/CheapHunterForecast`; the files are fetched from
-`$CHF_RAW_BASE/$CHF_REF/`), `CHF_SKIP_PULL=1` (use an image already on the machine instead of pulling), and
-`COMPOSE_PROJECT_NAME` (a throwaway project name).
+`https://github.com/ilikehamradio/CheapHunterForecast/releases/download`; they're fetched from
+`$CHF_RAW_BASE/$CHF_REF/`, as `env.example` or else `.env.example`, so a git tree such as
+`https://raw.githubusercontent.com/ilikehamradio/CheapHunterForecast` with `CHF_REF=master` works too),
+`CHF_SKIP_PULL=1` (use an image already on the machine instead of pulling), and `COMPOSE_PROJECT_NAME` (a throwaway
+project name).
 
 ## Building from source
 
@@ -477,9 +488,41 @@ a development stack on the same machine as a real install shares its data volume
 `docker-compose.override.yml` that renames the volumes, to keep them apart. For a multi-arch build like the release
 workflow's: `docker buildx build --platform linux/amd64,linux/arm64 .`.
 
-Releases: pushing a tag `vX.Y.Z` runs `.github/workflows/image.yml`, which runs the tests, then builds and pushes
-the image to `ghcr.io` with the tags above. It publishes nothing while the GitHub repository is private.
-`.github/workflows/ci.yml` runs the tests on every push and pull request.
+`.github/workflows/ci.yml` runs the tests, and checks that the version agrees across files, on every push and pull
+request.
+
+## Releasing
+
+For maintainers. The version lives in four places: `pyproject.toml`, `src/chforecast/__init__.py`, the image tag
+in `docker-compose.yml` and `CHF_VERSION` in `deploy/install.sh`. `tools/release.sh` sets them together, and
+`tools/check_version.sh` checks they agree (CI runs it on every push).
+
+1. On an up-to-date, clean `master`, with the changes for the release merged:
+
+   ```sh
+   tools/release.sh 0.2.0
+   ```
+
+   It refuses a dirty working tree, a version that isn't `X.Y.Z` (or `X.Y.Z-rc.1` style), and an existing tag.
+   It sets the version, runs the tests (undoing the change if they fail), commits `Release v0.2.0` and adds an
+   annotated tag `v0.2.0`. It pushes nothing.
+2. Look it over (`git show`), then push the commit and the tag together, as the script prints:
+
+   ```sh
+   git push --atomic origin master v0.2.0
+   ```
+
+3. The tag runs `.github/workflows/image.yml`: it checks the tag matches the four files, runs the tests, builds
+   and pushes the multi-arch image to `ghcr.io` (tags `X.Y.Z`, `X.Y`, `X` and `latest`; a pre-release gets only
+   its own), and only then creates the GitHub release, with generated notes and `install.sh`,
+   `docker-compose.yml` and `env.example` attached. A release therefore never points at an image that isn't
+   there. If a job fails, fix the cause and re-run the workflow for the same tag; a re-run refreshes the assets of
+   a release that already exists.
+
+Publishing and the release only run while the GitHub repository is public; in a private repository the workflow
+stops after the tests. After the first publish, check the package's visibility on `ghcr.io` (your GitHub profile,
+Packages, cheaphunter-forecast, Package settings): if it's private, make it public, or `docker compose pull` is
+refused.
 
 ## Troubleshooting
 

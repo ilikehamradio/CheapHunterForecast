@@ -46,20 +46,23 @@ Docker (and offers to install it if it's missing), asks a few questions and star
 HTTPS:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/ilikehamradio/CheapHunterForecast/master/deploy/install.sh | sudo bash
+curl -fsSL https://github.com/ilikehamradio/CheapHunterForecast/releases/latest/download/install.sh | sudo bash
 ```
 
 It asks before every change to the system, notices an existing reverse proxy or install, and never removes
-anything. Run it again later to update.
+anything. Each release ships its own installer, which installs that release; its `docker-compose.yml` names the
+exact image version, so nothing upgrades by surprise. Run the same command again later to update to the newest
+release (your `.env` and data are kept).
 
-**By hand**, which is exactly what the installer does (pick the newest tag on the
-[Releases](https://github.com/ilikehamradio/CheapHunterForecast/releases) page):
+**By hand**, which is exactly what the installer does (pick the newest version on the
+[Releases](https://github.com/ilikehamradio/CheapHunterForecast/releases) page; a release attaches `.env.example`
+as `env.example`):
 
 ```sh
 VERSION=v0.1.0
 sudo mkdir -p /opt/cheaphunter-forecast && cd /opt/cheaphunter-forecast
-sudo curl -fsSLO https://raw.githubusercontent.com/ilikehamradio/CheapHunterForecast/$VERSION/docker-compose.yml
-sudo curl -fsSLO https://raw.githubusercontent.com/ilikehamradio/CheapHunterForecast/$VERSION/.env.example
+sudo curl -fsSLO https://github.com/ilikehamradio/CheapHunterForecast/releases/download/$VERSION/docker-compose.yml
+sudo curl -fsSL -o .env.example https://github.com/ilikehamradio/CheapHunterForecast/releases/download/$VERSION/env.example
 sudo cp .env.example .env && sudo nano .env        # TZ, LAT, LON, PUBLIC_URL, PHOTO_DIR (and DOMAIN for HTTPS)
 sudo docker compose pull
 sudo docker compose up -d                           # behind your own proxy; built-in HTTPS: --profile https up -d
@@ -191,8 +194,8 @@ chforecast retry             requeue photos that failed
   (`/web/api/...`, admin token or its sign-in cookie only) do, so you can look at your photos on your own server.
 - People in photos are detected only so their trips count as disturbance. No faces are recognized and nothing about
   them leaves your server.
-- During setup, the installer contacts only: **GitHub** (github.com to find the latest release, and
-  raw.githubusercontent.com for `docker-compose.yml` and `.env.example`); **get.docker.com** and Docker's package
+- During setup, the installer contacts only: **GitHub** (github.com and its release download host, for the
+  installer itself and its release's `docker-compose.yml` and `.env.example`); **get.docker.com** and Docker's package
   repository, only if Docker isn't installed and you agree to install it (or your system's package repository, if
   you agree to add the compose plugin); **api.ipify.org** once, only with the `sslip` option, to learn the VM's
   public IP for the sslip.io name. `docker compose pull` then downloads the server image from **ghcr.io** (GitHub)

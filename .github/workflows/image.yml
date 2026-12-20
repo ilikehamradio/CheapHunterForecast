@@ -1,13 +1,21 @@
-# Builds the server image for linux/amd64 and linux/arm64 and pushes it to ghcr.io, on a release tag (v1.2.3) or
-# by hand (Actions -> image -> Run workflow, choosing the tag under "Use workflow from").
+# Releases the server on a version tag (v1.2.3, made by tools/release.sh), or by hand (Actions -> image -> Run
+# workflow, choosing the tag under "Use workflow from"):
 #
-# Tags pushed for v1.2.3: 1.2.3, 1.2, 1 and latest (pre-releases like v1.3.0-rc.1 get only their own tag).
-# docker-compose.yml uses the major tag (`:0` before 1.0), so `docker compose pull` gets fixes and features
-# without a breaking jump.
+#   1. version: the tag must match pyproject.toml, __init__.py, docker-compose.yml's image tag and install.sh's
+#      CHF_VERSION (tools/check_version.sh)
+#   2. test:    the test suite (ci.yml)
+#   3. publish: builds the image for linux/amd64 and linux/arm64 and pushes it to ghcr.io
+#   4. release: creates the GitHub release with generated notes and install.sh, docker-compose.yml and env.example
+#      (.env.example; asset names can't start with a dot) attached. It runs only after the image is pushed, so a
+#      release never points at a missing image.
 #
-# NOT PUBLISHED WHILE THE REPO IS PRIVATE: the publish job only runs when github.event.repository.private is false.
-# A private repo would otherwise push a package (private by default, but still a release) before the project's
-# public-release review. Making the repo public is what turns publishing on.
+# Image tags pushed for v1.2.3: 1.2.3, 1.2, 1 and latest (pre-releases like v1.3.0-rc.1 get only their own tag).
+# Each release's docker-compose.yml names its exact version (1.2.3), so `docker compose pull` never upgrades by
+# surprise; updating means running the latest release's install.sh, which brings the newer docker-compose.yml.
+#
+# NOT PUBLISHED WHILE THE REPO IS PRIVATE: publish and release only run when github.event.repository.private is
+# false. A private repo would otherwise push a package (private by default, but still a release) before the
+# project's public-release review. Making the repo public is what turns publishing on.
 name: image
 
 on:
@@ -19,11 +27,26 @@ permissions:
   contents: read
 
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the tag matches the version in the files
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          if [[ $REF == refs/tags/v* ]]; then
+            tools/check_version.sh "$REF"
+          else
+            echo "::warning::$REF isn't a v* tag: checking the files agree, but nothing will be published"
+            tools/check_version.sh
+          fi
+
   test:
     uses: ./.github/workflows/ci.yml
 
   publish:
-    needs: test
+    needs: [version, test]
     # Guard: never publish from a private repo, and only from a v* tag (also for manual runs).
     if: github.event.repository.private == false && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
@@ -72,3 +95,31 @@ jobs:
           annotations: ${{ steps.meta.outputs.annotations }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  release:
+    needs: publish
+    # Same guard as publish (needs: already skips this job when publish is skipped or fails; this says it plainly).
+    if: github.event.repository.private == false && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir dist
+          cp deploy/install.sh docker-compose.yml dist/
+          cp .env.example dist/env.example
+          flags=()
+          # a pre-release (v1.3.0-rc.1) must not become "latest": releases/latest/download/install.sh skips it
+          [[ $TAG == *-* ]] && flags=(--prerelease --latest=false)
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # a re-run: refresh the assets of the release made earlier
+            gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+              --title "$TAG" "${flags[@]}"
+          fi

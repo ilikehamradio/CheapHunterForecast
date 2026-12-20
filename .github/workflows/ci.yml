@@ -16,6 +16,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Versions agree
+        # pyproject.toml, __init__.py, docker-compose.yml and install.sh (tools/release.sh sets them together)
+        run: tools/check_version.sh
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
