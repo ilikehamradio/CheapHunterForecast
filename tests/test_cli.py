@@ -47,3 +47,18 @@ def test_status_lists_properties(env, capsys):
     st = json.loads(capsys.readouterr().out)
     assert [(p["property_id"], p["name"], [c["camera"] for c in p["cameras"]]) for p in st["properties"]] == [
         (1, "Main property", ["north"]), (pid, "River farm", ["creek"])]
+
+
+def test_share_list_and_revoke(env, capsys):
+    s, pid = env
+    cli.main(["share", "create", "Neighbor", "--property", str(pid), "--camera", "north"])
+    capsys.readouterr()
+    cli.main(["share", "list"])
+    listed = json.loads(capsys.readouterr().out)
+    assert [(k["label"], k["properties"], k["cameras"]) for k in listed] == [("Neighbor", [pid], ["north"])]
+    cli.main(["share"])                                               # list is the default
+    assert json.loads(capsys.readouterr().out) == listed
+    cli.main(["share", "revoke", str(listed[0]["key_id"])])
+    assert keys(s) == []
+    with pytest.raises(SystemExit, match="no share key"):
+        cli.main(["share", "revoke", "99"])
