@@ -107,6 +107,67 @@ def test_threshold_and_nms():
     assert sorted((d.cat, d.conf) for d in dets) == [("animal", 0.6), ("animal", 0.9), ("person", 0.5)]
 
 
+# --------------------------------------------------------------------------- containment suppression
+def D(conf, bbox, cat="animal"):
+    return models.Det(cat, conf, bbox)
+
+
+def test_nested_box_on_one_animal_is_dropped():
+    big, small = D(0.9, (0.2, 0.2, 0.4, 0.4)), D(0.6, (0.3, 0.3, 0.1, 0.1))    # small lies wholly inside big
+    assert models.suppress_contained([big, small], 0.9) == [big]
+
+
+def test_higher_scoring_inner_box_wins_and_order_is_kept():
+    big, small = D(0.5, (0.2, 0.2, 0.4, 0.4)), D(0.8, (0.3, 0.3, 0.1, 0.1))
+    other = D(0.7, (0.7, 0.7, 0.1, 0.1))
+    assert models.suppress_contained([big, other, small], 0.9) == [other, small]
+
+
+def test_partly_overlapping_boxes_are_both_kept():
+    # two animals side by side: 50% of the smaller box overlaps, below the threshold
+    a, b = D(0.9, (0.1, 0.1, 0.4, 0.4)), D(0.8, (0.4, 0.1, 0.2, 0.4))
+    assert models.suppress_contained([a, b], 0.9) == [a, b]
+    assert models.suppress_contained([a, b], 0.45, ratio=None) == [a]
+
+
+def test_nested_box_of_similar_size_is_kept():
+    # a second animal mostly hidden behind the first: nested, but too big to be a head or legs box
+    big, behind = D(0.9, (0.2, 0.2, 0.4, 0.4)), D(0.7, (0.3, 0.3, 0.25, 0.25))           # 39% of the area
+    assert models.suppress_contained([big, behind]) == [big, behind]
+    assert models.suppress_contained([big, behind], ratio=0.5) == [big]
+    assert models.suppress_contained([big, behind], ratio=None) == [big]
+
+
+def test_containment_by_species_group():
+    deer, head = D(0.9, (0.2, 0.2, 0.4, 0.4)), D(0.7, (0.25, 0.25, 0.1, 0.1))
+    labels = {id(deer): "doe", id(head): "deer"}
+    group = lambda d: models.species_group(labels[id(d)])  # noqa: E731
+    assert models.suppress_contained([deer, head], kind=group) == [deer]                # doe and deer: one group
+    labels[id(head)] = "raccoon"                                                         # a raccoon in front
+    assert models.suppress_contained([deer, head], kind=group) == [deer, head]
+
+
+def test_containment_is_per_class():
+    animal, person = D(0.9, (0.2, 0.2, 0.4, 0.4)), D(0.6, (0.3, 0.3, 0.1, 0.1), "person")
+    assert models.suppress_contained([animal, person], 0.9) == [animal, person]
+
+
+def test_containment_off_and_degenerate_boxes():
+    big, small = D(0.9, (0.2, 0.2, 0.4, 0.4)), D(0.6, (0.3, 0.3, 0.1, 0.1))
+    assert models.suppress_contained([big, small], None) == [big, small]
+    assert models.suppress_contained([big, small], 0) == [big, small]
+    flat = D(0.5, (0.3, 0.3, 0.0, 0.1))                                           # zero area: no division by 0
+    assert models.suppress_contained([big, flat], 0.9) == [big, flat]
+    assert models.suppress_contained([], 0.9) == []
+
+
+def test_detector_keeps_nested_boxes():
+    # containment needs species labels, so it runs when sightings are counted (pipeline.counted), not here
+    out = v8([(320, 320, 400, 400, 0.9, 0, 0), (300, 300, 80, 80, 0.6, 0, 0)])    # IoU 0.04: NMS keeps both
+    dets = Detector(None, session=FakeSession(out)).detect(Image.new("RGB", (640, 640)))
+    assert sorted(d.conf for d in dets) == [0.6, 0.9]
+
+
 @pytest.mark.parametrize("n", [1, 3, 6, 7, 300])
 def test_v8_layout_with_few_boxes(n):
     # regression: the old shape guess (rows < cols) read a [7, N<7] output as YOLOv5 [N, 8] and crashed

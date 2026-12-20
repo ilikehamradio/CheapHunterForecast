@@ -23,6 +23,8 @@ log = logging.getLogger(__name__)
 CATS = {0: "animal", 1: "person", 2: "vehicle"}
 MD_SIZE = 640
 MD_KEEP = 0.10
+CONTAIN = 0.9          # nested-box suppression (see suppress_contained): share of the inner box inside the outer
+CONTAIN_RATIO = 0.25   # ...and the inner box at most this share of the outer box's area
 
 
 @dataclass
@@ -62,6 +64,48 @@ def _nms(boxes, scores, iou=0.45):
         ov = inter / (area(boxes[i]) + area(boxes[order[1:]]) - inter + 1e-9)
         order = order[1:][ov < iou]
     return keep
+
+
+def _area(b):
+    return max(0.0, b[2]) * max(0.0, b[3])
+
+
+def suppress_contained(items: list, thr: float | None = CONTAIN, ratio: float | None = CONTAIN_RATIO,
+                       det=lambda x: x, kind=lambda x: x.cat) -> list:
+    """Drop boxes nested in a higher-scoring box of the same kind: at least thr of the inner box lies inside the
+    outer one, and the inner box is at most ratio of the outer box's area (None: any size). RT-DETR sometimes adds
+    a small box (a head, the legs, eye-shine) inside the box for the whole animal; their IoU is small, so NMS keeps
+    both and the animal is counted twice. The size limit and the kind keep real animals that overlap (a raccoon in
+    front of a deer, turkeys in a flock, raccoons in a pile): on the validation archive, dropping every nested box
+    removed about as many real animals as duplicates. items: anything det() turns into a Det; kind(item): what
+    must match (the detector class, or a species group). thr None or <= 0: no suppression. Keeps the input order."""
+    if not thr or thr <= 0 or len(items) < 2:
+        return list(items)
+    kept: list = []
+    for it in sorted(items, key=lambda it: -det(it).conf):
+        x, y, w, h = det(it).bbox
+        drop = False
+        for k in kept:
+            if kind(k) != kind(it):
+                continue
+            kx, ky, kw, kh = det(k).bbox
+            iw = min(x + w, kx + kw) - max(x, kx)
+            ih = min(y + h, ky + kh) - max(y, ky)
+            if iw <= 0 or ih <= 0:
+                continue
+            small, big = sorted((_area(det(it).bbox), _area(det(k).bbox)))
+            if small > 0 and iw * ih / small >= thr and (ratio is None or small <= ratio * big):
+                drop = True
+                break
+        if not drop:
+            kept.append(it)
+    order = {id(it): i for i, it in enumerate(items)}
+    return sorted(kept, key=lambda it: order[id(it)])
+
+
+def species_group(label: str) -> str:
+    """Labels that may be the same animal for nested-box suppression: buck, doe, fawn and deer are one group."""
+    return "deer" if label in DEER else label
 
 
 class Detector:

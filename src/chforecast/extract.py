@@ -11,7 +11,9 @@ from dataclasses import dataclass
 from datetime import datetime
 
 import numpy as np
-from PIL import Image, ImageOps
+import threading
+
+from PIL import Image, ImageFile, ImageOps
 
 from . import profiles
 
@@ -24,6 +26,7 @@ class PhotoFacts:
     ir: bool
     image: Image.Image          # decoded RGB, half resolution (enough for detection at 640 px)
     gps: tuple[float, float] | None = None   # (lat, lon) if the camera geotags (many cellular cams do)
+    damaged: bool = False       # the JPEG data is cut short or corrupt: only the readable part was decoded
 
 
 def _exif_gps(exif) -> tuple[float, float] | None:
@@ -99,6 +102,29 @@ def ocr_temp(bar_img: Image.Image) -> int | None:
     return val if val is not None and -40 <= val <= 120 else None
 
 
+_truncated_lock = threading.Lock()
+
+
+def _decode_half(data: bytes) -> tuple[Image.Image, bool]:
+    """Decodes at half resolution (enough for detection at 640 px). Returns (image, damaged). Trail cameras
+    sometimes write a photo only partly (battery, full card): the header and EXIF time are fine but the image data
+    stops early. Such a photo is decoded as far as it goes (the rest is gray) instead of failing, so its time
+    still counts as camera coverage and anything in the readable part is still found."""
+    def half():
+        im = Image.open(io.BytesIO(data))
+        im.draft("RGB", (im.width // 2, im.height // 2))      # fast half-resolution JPEG decode
+        return im.convert("RGB")
+    try:
+        return half(), False
+    except OSError:
+        with _truncated_lock:                                  # a process-wide Pillow switch: set it briefly
+            ImageFile.LOAD_TRUNCATED_IMAGES = True
+            try:
+                return half(), True
+            finally:
+                ImageFile.LOAD_TRUNCATED_IMAGES = False
+
+
 def read_photo(data: bytes, filename: str) -> PhotoFacts:
     im = Image.open(io.BytesIO(data))
     exif = im.getexif()
@@ -110,11 +136,9 @@ def read_photo(data: bytes, filename: str) -> PhotoFacts:
         cam_time = datetime(2000 + int(d[:2]), int(d[2:4]), int(d[4:]), int(t[:2]), int(t[2:4]), int(t[4:]))
     else:
         cam_time = _exif_time(exif)
-    W, H = im.size
-    im.draft("RGB", (W // 2, H // 2))                       # fast half-resolution JPEG decode
-    im = im.convert("RGB")
+    im, damaged = _decode_half(data)
     temp = None
     if prof.temp_box:
         a, b, c, d = prof.temp_box
         temp = ocr_temp(im.crop((int(a * im.width), int(b * im.height), int(c * im.width), int(d * im.height))))
-    return PhotoFacts(prof.name, cam_time, temp, _is_ir(im, prof.ir_skip_top_rows), im, _exif_gps(exif))
+    return PhotoFacts(prof.name, cam_time, temp, _is_ir(im, prof.ir_skip_top_rows), im, _exif_gps(exif), damaged)

@@ -126,11 +126,15 @@ scale); `/visits` with a camera-limited selection keeps only visits seen entirel
 5. ~~**Model export**~~ Done (branch `onnx-export`): `tools/export/` exports MegaDetector v6 `MDV6-apa-rtdetr-c`
    (Apache-2.0, no Ultralytics) and BioCLIP to ONNX and trains the probe (held-out 84.5% exact, 94.1% species).
    `verify_models.py` checks them against PyTorch and the archive. RT-DETR scores run higher than MDv5a's and it
-   finds more small animals, so revisit `MIN_ANIMAL_CONF` (0.4, tuned for v5a) in step 6.
-6. **Validate against the real archive** (visits and season stats already match via `tools/demo_db.py`; what's left is running the real pipeline once models exist): point `PHOTO_SOURCE=local:/path/to/DeerCamArchive` at it with
-   `TZ=America/Denver`, set cameras `main` (Browning, `always_dst`) and `trail_cam` (Ubia, `local`), and
-   compare visits and forecast with `reference/deercam/DeerCam.db` (858 visits, 20,886 sightings).
-   Camera id mapping: the old `feed` is the new `main` (date folders); the old `trail2` is the new `trail_cam` (the second camera's folder; use its real folder name). `tools/demo_db.py` derives both from the folders.
+   finds more small animals; `MIN_ANIMAL_CONF` is now 0.6 (step 6).
+6. ~~**Validate against the real archive**~~ Done (2026-12-20): `tools/validate_archive.py` (`prepare`, `run`,
+   `compare [--sweep]`, `sheets`) ran the real pipeline over all 18,840 archive photos and compared with DeerCam.
+   Photo-level animal/no-animal agreement 96%, recall 99.9%; the extra detections are mostly real small animals
+   MDv5a missed plus some static false triggers. Season: 936 visits vs 858, All deer 452/82 vs 434/79, Buck 251/65
+   vs 232/61, Doe 316/72 vs 301/70; forecast top windows match for deer, doe, buck. `MIN_ANIMAL_CONF` 0.4 -> 0.6;
+   nested-box suppression (`models.suppress_contained`, applied in `pipeline.counted`); damaged JPEGs are read as
+   far as they go. Open: a repeat-detection filter for static false triggers (a stick, the bucket), and the probe's
+   `none` class sometimes eats real animals.
 7. CheapHunter side: the Forecast screen plus QR pairing (React app in the CheapHunter repo).
 8. Later: push upload from the CheapHunter app (chunked), a camera clock auto-check (IR switch vs sunrise), more
    camera profiles.

@@ -293,7 +293,8 @@ This token is the **admin** key: it can do everything. Keep it to yourself; give
 
 Then check **Settings → Server settings**: your location, the public address, how often to look for new photos.
 Changes made there are saved on the server and apply right away. They override `.env`; **Use .env** puts one back.
-The time zone and models stay in `.env`.
+The time zone and models stay in `.env`. **Minimum animal confidence** (default 0.6) is how sure the detector must
+be before a box counts as an animal; it applies to photos processed after you change it.
 
 ![The Server settings card: default latitude and longitude, public address, check interval, visit gap, minimum animal confidence, clock for new cameras, and fetch weather, with a Save button](images/settings-server-settings.webp)
 

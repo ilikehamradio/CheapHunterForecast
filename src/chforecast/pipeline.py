@@ -14,6 +14,7 @@ from pathlib import PurePosixPath
 from . import astro, db, places
 from .config import Settings
 from .extract import read_photo
+from . import models
 from .models import square_crop
 from .sources import camera_of
 
@@ -21,6 +22,7 @@ log = logging.getLogger(__name__)
 MAX_ATTEMPTS = 3
 PERSON_CONF = 0.5
 ISO = "%Y-%m-%dT%H:%M:%S"
+DAMAGED = "damaged image: only the readable part was checked"   # kept in photos.error of a 'done' photo
 
 
 # --------------------------------------------------------------------------- ingest
@@ -94,9 +96,9 @@ def process_one(con, source, detector, classifier, s: Settings) -> bool:
                 [(pid, d.cat, d.conf, *d.bbox, *(lab or (None, None, None))) for d, lab in labeled])
             persons = sum(1 for d in dets if d.cat == "person" and d.conf >= PERSON_CONF)
             con.execute("UPDATE photos SET status = 'done', profile = ?, cam_time = ?, ts = ?, temp_f = ?, ir = ?, "
-                        "persons = ?, error = NULL, processed_at = ? WHERE photo_id = ?",
+                        "persons = ?, error = ?, processed_at = ? WHERE photo_id = ?",
                         (facts.profile, facts.cam_time.strftime(ISO), ts.strftime(ISO), facts.temp_f,
-                         int(facts.ir), persons, db.now_local(s.zone), pid))
+                         int(facts.ir), persons, DAMAGED if facts.damaged else None, db.now_local(s.zone), pid))
             if facts.gps:                     # fill in where the camera is, unless someone set it already
                 con.execute("UPDATE cameras SET lat = ?, lon = ? WHERE camera = ? AND lat IS NULL",
                             (*facts.gps, row["camera"]))
@@ -111,11 +113,17 @@ def process_one(con, source, detector, classifier, s: Settings) -> bool:
         return True
 
 
-def add_sightings(con, pid, ts: datetime, camera, ir, labeled, s: Settings):
+def counted(labeled, contain: float | None = models.CONTAIN) -> list:
+    """The (box, label) pairs that count as animals: classified, not 'none', and not a duplicate box nested in a
+    bigger box of the same species group (models.suppress_contained)."""
+    animals = [(d, lab) for d, lab in labeled if lab and lab[0] != "none"]
+    return models.suppress_contained(animals, contain, det=lambda p: p[0],
+                                     kind=lambda p: models.species_group(p[1][0]))
+
+
+def add_sightings(con, pid, ts: datetime, camera, ir, labeled, s: Settings, contain: float | None = models.CONTAIN):
     counts, best = Counter(), {}
-    for d, lab in labeled:
-        if not lab or lab[0] == "none":
-            continue
+    for d, lab in counted(labeled, contain):
         label, prob, src = lab
         counts[label] += 1
         score = prob * d.conf

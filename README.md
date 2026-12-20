@@ -139,6 +139,15 @@ The export tool runs in its own environment (PyTorch CPU); the server itself nee
 detector is MegaDetector v6 `MDV6-apa-rtdetr-c` (Apache-2.0); the embedder is BioCLIP (MIT). The classifier is
 trained on your own labeled crops.
 
+MegaDetector v6 sometimes draws a second, small box (a head, the legs, eye-shine) inside the box for the whole
+animal. When sightings are counted, such a box is dropped if it lies almost entirely inside a bigger box of the
+same species (buck, doe, fawn and deer count as one), and covers at most a quarter of its area, so overlapping
+animals in a flock or at a feeder still count separately.
+
+To check the pipeline against photos you have already sorted with another tool, see
+[tools/validate_archive.py](tools/validate_archive.py): it runs the real pipeline over an archive into a separate
+data folder and compares photos, species counts, visits and the forecast.
+
 ## Settings
 
 All settings are environment variables in `.env`; see [.env.example](.env.example) for the full list. Several can
@@ -152,7 +161,7 @@ also be changed in the web app (Settings → Server settings), which overrides `
 | `TZ` | `America/Denver` | Time zone of your cameras |
 | `POLL_MINUTES` | `5` | How often the source is checked for new photos |
 | `VISIT_GAP_MINUTES` | `10` | Photos closer than this form one visit |
-| `MIN_ANIMAL_CONF` | `0.4` | Detections below this confidence are ignored |
+| `MIN_ANIMAL_CONF` | `0.6` | Animal boxes below this detector confidence are ignored (applies to new photos). 0.6 suits MegaDetector v6; lower finds a few more faint animals and more false triggers |
 | `WEATHER_ENABLED` | `true` | Fetch weather from Open-Meteo |
 | `PUBLIC_URL` | none | The address CheapHunter uses to reach this server; goes into the pairing QR code. Use `https://`. Plain `http://` still pairs (the app tries https first and asks before using http) but the web app, `chforecast pair` and the settings warn, more strongly when the host isn't a private/local IP (10.x, 172.16-31.x, 192.168.x, 127.x, 169.254.x, `localhost`, IPv6 `::1`, `fe80::`, `fc00::/7`). No QR code while it's unset |
 | `ALLOWED_ORIGINS` | none | Browser origins (comma-separated) allowed to call `/api/v1` cross-origin (CORS), for a browser build of CheapHunter. Off by default; the phone app doesn't need it. The web app itself stays same-origin |
