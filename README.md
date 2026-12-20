@@ -87,6 +87,7 @@ All settings are environment variables; see [.env.example](.env.example) for the
 | `TZ` | `America/Denver` | Time zone of your cameras |
 | `POLL_MINUTES` | `5` | How often the source is checked for new photos |
 | `PUBLIC_URL` | none | The address CheapHunter uses to reach this server; goes into the pairing QR code. Must be `https://`, or plain `http://` to a private/local IP address (10.x, 172.16-31.x, 192.168.x, 127.x, 169.254.x, `localhost`, IPv6 `::1`, `fe80::`, `fc00::/7`). No QR code otherwise; the web app itself works over http either way |
+| `ALLOWED_ORIGINS` | none | Browser origins (comma-separated) allowed to call `/api/v1` cross-origin (CORS), for a browser build of CheapHunter. Off by default; the phone app doesn't need it. The web app itself stays same-origin |
 | `TRUSTED_PROXIES` | `127.0.0.1` | Proxy IPs or subnets whose `X-Forwarded-*` headers are trusted |
 | `API_TOKEN` | generated | The admin token. Leave empty: one is generated on first start and kept in `/data/api_token` |
 | `CAMERA_CLOCK` | `local` | Default clock mode for new cameras: `local`, `always_dst` (never falls back) or `always_std` |

@@ -39,6 +39,7 @@ class Settings:
     trusted_proxies: str = "127.0.0.1"
     api_token: str = ""                    # empty: generated on first start and kept in data_dir
     cert_fingerprint: str = ""             # optional sha256 of a self-signed cert, put in the pairing QR code
+    allowed_origins: str = ""              # comma-separated origins allowed to call /api/v1 from a browser (CORS)
     models_dir: Path = field(default=None)  # type: ignore[assignment]
 
     def __post_init__(self):
@@ -75,5 +76,6 @@ class Settings:
             trusted_proxies=os.environ.get("TRUSTED_PROXIES", "127.0.0.1"),
             api_token=os.environ.get("API_TOKEN", ""),
             cert_fingerprint=os.environ.get("CERT_FINGERPRINT", ""),
+            allowed_origins=os.environ.get("ALLOWED_ORIGINS", ""),
             models_dir=Path(models) if models else data / "models",
         )

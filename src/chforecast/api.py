@@ -14,6 +14,7 @@ from datetime import datetime, timedelta
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse
+from starlette.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from . import API_VERSION, __version__, access, admin_web, db, forecast, pairing, pipeline, places, web
@@ -73,11 +74,30 @@ class ShareKeyPatch(BaseModel):
     cameras: list[str] | None = Field(None, max_length=200)     # both sent as null: every camera
 
 
+class ApiCORS:
+    """CORS for /api/v1 only, so a browser build of CheapHunter on another origin can call the API with its token.
+    The web app (/, /web/api) stays same-origin. No credentials: the API uses a bearer token, not cookies."""
+
+    def __init__(self, app, origins: list[str]):
+        self.app = app
+        self.cors = CORSMiddleware(app, allow_origins=origins, allow_credentials=False,
+                                   allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+                                   allow_headers=["Authorization", "X-API-Token", "Content-Type"], max_age=600)
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope["path"].startswith("/api/v1/"):
+            return await self.cors(scope, receive, send)
+        return await self.app(scope, receive, send)
+
+
 def create_app(service) -> FastAPI:
     """service: object with .settings, .reader() -> sqlite connection, .wake(), .status_extra()."""
     s = service.settings
     app = FastAPI(title="CheapHunter Forecast", version=__version__, docs_url="/api/docs", redoc_url=None,
                   openapi_url="/api/openapi.json")
+    origins = [o.strip().rstrip("/") for o in s.allowed_origins.split(",") if o.strip()]
+    if origins:     # off by default
+        app.add_middleware(ApiCORS, origins=origins)
 
     def resolve(tok: str) -> access.Principal | None:
         if not tok:
