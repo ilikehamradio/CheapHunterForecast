@@ -168,8 +168,8 @@ chforecast retry             requeue photos that failed
   through rclone, with your own sign-in), and Open-Meteo for weather, sending only coordinates rounded to about
   10 km and a date range.
 - Cloud sign-in tokens and keys stay on the server and are never returned by the API. Share keys are stored only as
-  a hash. The admin token is printed with the pairing QR code when the server starts, so it appears in
-  `docker compose logs`: treat those logs as private.
+  a hash. The admin token isn't printed at startup, so it stays out of `docker compose logs`; get it from
+  Settings in the web app or with `docker compose exec forecast chforecast pair`.
 - The CheapHunter API never serves photos, and share keys never reach photos. The browser web app's own routes
   (`/web/api/...`, admin token or its sign-in cookie only) do, so you can look at your photos on your own server.
 - People in photos are detected only so their trips count as disturbance. No faces are recognized and nothing about

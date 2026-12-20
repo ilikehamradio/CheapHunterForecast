@@ -157,7 +157,8 @@ if [[ "${PHOTO_SOURCE:-}" == rclone:* ]] && ! docker compose exec -T forecast te
 fi
 if ! docker compose exec -T forecast sh -c 'ls /data/models/*.onnx' >/dev/null 2>&1; then
     warn "no detector model in the data volume yet: photos wait in the queue until one is installed"
-    echo "    Copy models in with: cd $INSTALL_DIR && docker compose cp ./models/. forecast:/data/models/"
+    echo "    Build them with tools/export (it writes data/models/), copy that folder here, then:"
+    echo "    cd $INSTALL_DIR && docker compose cp <copied folder>/. forecast:/data/models/ && docker compose restart forecast"
 fi
 if [[ -n "${DOMAIN:-}" ]]; then
     echo "Ports 80 and 443 must be open to this machine for the HTTPS certificate (check your provider's firewall)."
