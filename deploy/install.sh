@@ -111,7 +111,11 @@ if [[ $FRESH -eq 1 ]]; then
     fi
     if [[ "$DOMAIN" == none ]]; then
         set_env DOMAIN ""
-        ask PUBLIC_URL "Address CheapHunter will use to reach this server (e.g. https://forecast.example.com)" ""
+        ask PUBLIC_URL "Address CheapHunter will use: https://..., or http://<LAN IP>:<port> at home (e.g. https://forecast.example.com)" ""
+        # the server decides (pairing.url_problem); this only catches the obvious mistake early
+        if [[ -n "$PUBLIC_URL" && "$PUBLIC_URL" != https://?* && ! "$PUBLIC_URL" =~ ^http://(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|169\.254\.|\[) ]]; then
+            echo "Warning: PUBLIC_URL must be an https:// address (plain http:// only for a private or local IP); no pairing QR code until it is. See docs/reverse-proxy.md" >&2
+        fi
         set_env PUBLIC_URL "$PUBLIC_URL"
     else
         set_env DOMAIN "$DOMAIN"

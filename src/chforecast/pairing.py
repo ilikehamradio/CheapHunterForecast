@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import io
+import ipaddress
 import json
 import os
 import secrets
 from pathlib import Path
+from urllib.parse import urlsplit
 
 
 def token_path(data_dir: Path) -> Path:
@@ -32,9 +34,60 @@ def rotate_token(s) -> str:
     return tok
 
 
+HTTPS_ONLY = ("PUBLIC_URL must be an https:// address (plain http:// only for a private or local IP address, "
+              "e.g. http://192.168.1.5:8080); see docs/reverse-proxy.md")
+NOT_SET = "PUBLIC_URL is not set: set it to the https:// address CheapHunter will use; see docs/reverse-proxy.md"
+# plain http is allowed only to these IP literals (and "localhost"): a home server reached on the LAN
+LOCAL_NETS = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8",
+                                                "169.254.0.0/16", "::1/128", "fe80::/10", "fc00::/7")]
+
+
+class PairingError(ValueError):
+    pass
+
+
+def local_host(host: str | None) -> bool:
+    """A private or local IP literal, or localhost. Names (even .local) and other addresses, including
+    Tailscale's 100.64.0.0/10, are not."""
+    if not host:
+        return False
+    if host.lower() == "localhost":
+        return True
+    try:
+        ip = ipaddress.ip_address(host.split("%", 1)[0])   # an IPv6 zone (fe80::1%eth0) is fine
+    except ValueError:
+        return False
+    if ip.version == 6 and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    return any(ip in n for n in LOCAL_NETS if n.version == ip.version)
+
+
+def url_problem(url: str | None) -> str | None:
+    """Why this PUBLIC_URL can't go into a pairing, or None. The token travels with every request, so the app only
+    gets an https address, or plain http to a private/local IP on the home network. The web app itself works
+    over plain http either way."""
+    if not url:
+        return NOT_SET
+    try:
+        u = urlsplit(url.strip())
+        host = u.hostname
+        u.port                                              # raises on a malformed port
+    except ValueError:
+        return HTTPS_ONLY
+    if not host or u.username is not None or u.password is not None:
+        return HTTPS_ONLY
+    scheme = u.scheme.lower()
+    if scheme == "https" or (scheme == "http" and local_host(host)):
+        return None
+    return HTTPS_ONLY
+
+
 def payload(s, token: str | None = None, role: str = "admin") -> dict:
-    """What the pairing QR code holds. role tells the app which screens to show; the server enforces it anyway
+    """What the pairing QR code holds. Raises PairingError unless PUBLIC_URL is usable (url_problem). role tells the app which screens to show; the server enforces it anyway
     (GET /api/v1/whoami says the same thing for a key typed in by hand)."""
+    problem = url_problem(s.public_url)
+    if problem:
+        raise PairingError(problem)
     d = {"v": 1, "kind": "cheaphunter-forecast", "url": s.public_url, "token": token or get_token(s), "role": role}
     if s.cert_fingerprint:
         d["fp"] = s.cert_fingerprint

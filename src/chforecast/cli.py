@@ -29,22 +29,25 @@ def cmd_serve(s: Settings, a):
                 log_level="info")
 
 
-def print_pairing(s: Settings):
-    if not s.public_url:
-        print("PUBLIC_URL is not set: set it to the address CheapHunter will use, then run `chforecast pair`.",
-              file=sys.stderr)
-        return
+def print_pairing(s: Settings) -> bool:
+    """Show the pairing QR code; False (with the reason on stderr) unless PUBLIC_URL is an https:// address."""
+    problem = pairing.url_problem(s.public_url)
+    if problem:
+        print(f"No pairing QR code: {problem}. The web app still works at this server's address.", file=sys.stderr)
+        return False
     print("\nScan this in CheapHunter (Forecast > Pair server):\n")
     print(pairing.qr_text(s))
     p = pairing.payload(s)
     print(f"  URL:   {p['url']}\n  Token: {p['token']}\n")
+    return True
 
 
 def cmd_pair(s: Settings, a):
     if a.rotate:
         pairing.rotate_token(s)
         print("New token generated: the old one no longer works. Pair CheapHunter again.", file=sys.stderr)
-    print_pairing(s)
+    if not print_pairing(s):
+        sys.exit(1)
 
 
 def cmd_share(s: Settings, a):
@@ -57,7 +60,10 @@ def cmd_share(s: Settings, a):
                                            properties=a.property or None, cameras=a.camera or None)
             print(f"Share key {row['key_id']} for {row['label']!r}: {', '.join(row['scopes'])} on {_limits(con, row)}")
             print("Copy it now: it isn't stored and can't be shown again.\n")
-            if s.public_url:
+            problem = pairing.url_problem(s.public_url)
+            if problem:
+                print(f"No pairing QR code: {problem}. The key works if typed into the app by hand.\n")
+            else:
                 print(pairing.qr_text(s, token=token, role="share"))
             print(f"  URL: {s.public_url or '(PUBLIC_URL not set)'}\n  Key: {token}\n")
         elif a.action == "revoke":

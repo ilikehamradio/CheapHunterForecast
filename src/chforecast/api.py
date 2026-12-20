@@ -411,9 +411,13 @@ def create_app(service) -> FastAPI:
     def share_out(row: dict, token: str | None = None) -> dict:
         out = dict(row)
         if token:   # only when the key is made: it isn't stored, so it can't be shown again
-            p = pairing.payload(s, token=token, role="share")
-            out.update(token=token, pairing=p,
-                       qr_svg=web.qr_svg(json.dumps(p, separators=(",", ":"))) if s.public_url else None)
+            try:    # no pairing (QR code) unless PUBLIC_URL is https; the key itself still works
+                p = pairing.payload(s, token=token, role="share")
+            except pairing.PairingError as e:
+                out.update(token=token, pairing=None, qr_svg=None, pairing_error=str(e))
+            else:
+                out.update(token=token, pairing=p, qr_svg=web.qr_svg(json.dumps(p, separators=(",", ":"))),
+                           pairing_error=None)
         return out
 
     @app.get(v1 + "/share-keys", dependencies=[Depends(admin)])

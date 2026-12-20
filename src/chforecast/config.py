@@ -71,7 +71,7 @@ class Settings:
             min_animal_conf=_f("MIN_ANIMAL_CONF", 0.4),
             camera_clock=os.environ.get("CAMERA_CLOCK", "local"),
             weather_enabled=_b("WEATHER_ENABLED", True),
-            public_url=os.environ.get("PUBLIC_URL", "").rstrip("/"),
+            public_url=os.environ.get("PUBLIC_URL", "").strip().rstrip("/"),  # https only for pairing (pairing.py)
             trusted_proxies=os.environ.get("TRUSTED_PROXIES", "127.0.0.1"),
             api_token=os.environ.get("API_TOKEN", ""),
             cert_fingerprint=os.environ.get("CERT_FINGERPRINT", ""),

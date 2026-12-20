@@ -93,6 +93,7 @@ def test_share_key_cant_sign_in_to_the_web_app(client):
 
 
 def test_key_is_shown_once_and_stored_hashed(client, service):
+    service.settings.public_url = "https://forecast.example.com"
     key = make_key(client)
     assert key["token"].startswith("chs_") and key["pairing"]["role"] == "share"
     assert key["pairing"]["token"] == key["token"]

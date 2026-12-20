@@ -8,7 +8,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
-from . import settings_store
+from . import pairing, settings_store
 from .connect import KEYED, OAUTH, ConnectError, Rclone, browse_local, check_name, clean_path
 from .sources import open_source
 
@@ -36,9 +36,10 @@ class SettingsPatch(BaseModel):
     @field_validator("public_url")
     @classmethod
     def _url(cls, v):
-        if v and not (v.startswith("https://") or v.startswith("http://")):
-            raise ValueError("must start with https:// (or http:// on a private network)")
-        return v.rstrip("/") if v else v
+        v = v.strip().rstrip("/") if v else v
+        if v and pairing.url_problem(v):      # CheapHunter is only ever paired with an https address
+            raise ValueError(pairing.HTTPS_ONLY)
+        return v
 
 
 class OAuthStart(BaseModel):
