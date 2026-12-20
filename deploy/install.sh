@@ -37,6 +37,10 @@
 #   rootless Docker)
 #   CHF_SKIP_PULL=1   use an image already on this machine instead of pulling (testing, offline)
 set -euo pipefail
+# Under `curl ... | sudo bash` the script itself arrives on stdin, and bash reads it as it goes, so a command that
+# reads stdin (docker compose exec -T, for one) would swallow the rest of it. The braces make bash read the whole
+# script before it runs any of it; the closing one is the last line.
+{
 
 CHF_VERSION="0.1.0"    # the release this installer belongs to (tools/release.sh sets it)
 REPO=ilikehamradio/CheapHunterForecast
@@ -524,3 +528,4 @@ fi
 echo
 echo "Dashboard: ${PUBLIC_URL:-http://<this-machine>:$HTTP_PORT}/"
 echo "Folder:    $INSTALL_DIR    Logs: ${DC[*]} logs -f    Update: run the installer one-liner again"
+}
