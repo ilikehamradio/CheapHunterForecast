@@ -3,7 +3,7 @@
 Fitted on every hour the selected cameras were running (visits and misses), per property. Features are kept small on purpose: a
 Nov-to-Dec 2026 backtest on the original archive showed pressure, wind, rain, cloud and weekday added noise,
 not skill. Features: 2-hour time block, light, air temperature band, moon, and time since people were last
-at the spot (person detections plus logged refills; a stand-in for feed refills).
+at the spot (person detections plus logged visits to the spot: card pulls, refills, checks).
 """
 from __future__ import annotations
 

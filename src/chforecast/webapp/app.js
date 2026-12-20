@@ -264,7 +264,7 @@ function renderLog() {
     for (let k = 0; k < 7; k++) { const t = w + k * DAY, d = iso(t), cov = day(d)[0], n = (byDay[d] || []).length;
       const q = n ? Math.max(1, Math.min(5, Math.ceil(5 * n / mx))) : 0, future = t > today(), cls = future ? "fut" : cov === 0 ? "nocov" : "hq" + q;
       h += '<td class="cd ' + cls + (d === selDay ? " sel" : "") + '" data-d="' + d + '" tabindex="0" title="' + esc(fmtDay(t) + ": " + (cov ? n + " visit" + (n === 1 ? "" : "s") + (cov < 24 ? " (" + cov + " h of camera)" : "") : "no camera running")) + '">'
-        + '<span class="dn">' + new Date(t).getUTCDate() + "</span>" + (n ? '<span class="cn">' + n + "</span>" : "") + (pdays[d] ? '<span class="pmark" title="People at the feeder">●</span>' : "") + "</td>"; }
+        + '<span class="dn">' + new Date(t).getUTCDate() + "</span>" + (n ? '<span class="cn">' + n + "</span>" : "") + (pdays[d] ? '<span class="pmark" title="People at the camera">●</span>' : "") + "</td>"; }
     h += '<td class="wavg">' + (cd ? (c / cd).toFixed(1) : "") + "</td></tr>"; }
   h += "</tbody></table>";
   const lo = q => Math.floor(mx * (q - 1) / 5) + 1, keys = [];
@@ -292,7 +292,7 @@ function renderDay(d, byDay, pdays) {
   let h = '<div class="dayhead"><h3>' + fmtDay(t) + '</h3><div class="note">' + (cov ? (cov < 24 ? "Camera ran " + cov + " of 24 hours" : "Camera ran all day") : "No camera running")
     + (w[1] != null ? " · " + w[2] + "–" + w[1] + "°F" + (w[3] != null ? " · wind to " + w[3] + " mph" : "") + (w[4] ? " · rain " + w[4] + "″" : "") + (w[5] != null ? " · " + (w[5] < 30 ? "clear" : w[5] < 70 ? "partly cloudy" : "overcast") : "") : "")
     + " · " + esc(w[8]) + (s ? " · sunrise " + clock(s[0]) + ", sunset " + clock(s[1]) : "") + "</div>"
-    + (pdays[d] ? '<div class="note"><span class="pmark">●</span> People at the feeder: ' + pdays[d].map(clock).join(", ") + "</div>" : "") + "</div>";
+    + (pdays[d] ? '<div class="note"><span class="pmark">●</span> People at the camera: ' + pdays[d].map(clock).join(", ") + "</div>" : "") + "</div>";
   h += '<table class="hstrip"><tr>' + per.map((n, i) => '<td class="hq' + (n ? Math.max(1, Math.ceil(5 * n / mx)) : 0) + '" title="' + ampm(i) + ": " + n + " visit" + (n === 1 ? "" : "s") + (shoot(t + i * H) && shoot(t + i * H + H) ? "" : " (outside shooting light)") + '">' + (n || "") + "</td>").join("") + "</tr>"
     + '<tr class="lt">' + per.map((n, i) => "<td" + (shoot(t + i * H) && shoot(t + i * H + H) ? ' class="on"' : "") + "></td>").join("") + "</tr>"
     + '<tr class="hl">' + per.map((n, i) => "<td>" + (i % 3 === 0 ? ampm(i) : "") + (fedDay && dropHour(t + i * H) ? '<i class="dmark" title="Feeder drop">▼</i>' : "") + "</td>").join("") + "</tr></table>"
@@ -330,7 +330,7 @@ function oddsHtml() {
     if (a.season_per_day > 0) { const r = a.recent_per_day / a.season_per_day, word = r > 1.25 ? "busier than" : r < 0.8 ? "quieter than" : "about the same as";
       trend = '<p class="note">Last 2 weeks: ' + a.recent_per_day.toFixed(1) + " visit-hours a day, " + word + " the season average (" + a.season_per_day.toFixed(1) + ").</p>"; }
     return '<div class="fcard"><h4>' + esc(a.name) + ' <span class="count">' + a.n_visits + ' visit-hours</span></h4><div class="chips">' + (chips || '<span class="note">nothing stands out yet</span>') + "</div>" + trend + "</div>"; });
-  return '<section><h3>What moves the odds</h3><p class="note">From the forecast model, compared with the average for each factor: ×2 = twice as likely, ×0.5 = half as likely. “Since people were there” counts from the last person the cameras saw, or a logged refill.</p><div class="fgrid">' + cards.join("") + "</div></section>";
+  return '<section><h3>What moves the odds</h3><p class="note">From the forecast model, compared with the average for each factor: ×2 = twice as likely, ×0.5 = half as likely. “Since people were there” counts from the last person the cameras saw, or a logged visit.</p><div class="fgrid">' + cards.join("") + "</div></section>";
 }
 function renderPatterns() {
   const T = S.tiles, tile = (v, k) => '<div class="tile"><div class="v">' + Number(v || 0).toLocaleString() + '</div><div class="k">' + k + "</div></div>";
@@ -406,7 +406,7 @@ const clockName = c => ({local: "follows daylight saving", always_dst: "stays on
 function renderMethod() {
   const gap = CFG ? CFG.visit_gap_minutes : 10;
   $("method").innerHTML = '<h2>How it works</h2><ul class="method">'
-    + "<li>“This week” runs a model fitted on every hour the selected cameras ran" + (F && F.fit_hours ? " (" + F.fit_hours.toLocaleString() + " hours over " + F.fit_days + " days)" : "") + ". It weighs time of day, light, moon, air temperature and how long since people were at the spot (people the camera saw, plus refills you log). The page leads with “better/worse than usual” because the raw percentages are rough.</li>"
+    + "<li>“This week” runs a model fitted on every hour the selected cameras ran" + (F && F.fit_hours ? " (" + F.fit_hours.toLocaleString() + " hours over " + F.fit_days + " days)" : "") + ". It weighs time of day, light, moon, air temperature and how long since people were at the spot (people the camera saw, plus visits you log). The page leads with “better/worse than usual” because the raw percentages are rough.</li>"
     + "<li>The season log shows only what the cameras recorded.</li>"
     + "<li>Each photo’s time comes from EXIF or the file name, corrected for each camera’s clock setting (Settings → Cameras).</li>"
     + "<li>Animals are found with MegaDetector, and each animal box is labeled by the species classifier; “checked” photos were confirmed by eye.</li>"
@@ -454,7 +454,7 @@ function renderSettings() {
     + '<div class="row"><label>Drop times <input type="text" name="times" placeholder="06:30, 17:00" value="' + esc((fd.times || []).join(", ")) + '"></label></div>'
     + '<div class="row"><label>Burst <input class="num" type="number" name="seconds" min="0" max="600" value="' + (fd.seconds == null ? "" : fd.seconds) + '"> seconds</label></div>'
     + '<div class="row"><button class="btn primary" type="submit">Save</button><span class="msg"></span></div></form>';
-  const refills = '<p class="note">Log trips to the spot (refills, card pulls) the camera may have missed. They count toward “since people were there” in the forecast.</p>'
+  const refills = '<p class="note">Log trips to the spot (a card pull, a refill, a check) the camera may have missed. They count toward “since people were there” in the forecast.</p>'
     + '<form id="refillform" class="row">' + (many ? '<select name="property_id" aria-label="Property">' + propOpts(S.focus_property || 1) + "</select>" : "")
     + '<input type="datetime-local" name="ts" required><input type="text" name="note" maxlength="200" placeholder="note (optional)"><button class="btn primary" type="submit">Add</button><span class="msg"></span></form><div id="refills"></div>';
   $("setgrid").innerHTML = card("Photo source", '<div id="srccard"><p class="spin">Loading…</p></div>') + card("Properties", '<div id="props"><p class="spin">Loading…</p></div>') + card("Cameras", cams) + card("Feeder", feeder) + card("Visits to the spot", refills)
@@ -489,7 +489,7 @@ async function loadProps() {
   const ps = await api("api/v1/properties"), box = $("props");
   const loc = p => '<input class="num" type="number" name="lat" step="any" min="-90" max="90" placeholder="lat" aria-label="Latitude" value="' + (p && p.lat != null ? p.lat : "") + '"> '
     + '<input class="num" type="number" name="lon" step="any" min="-180" max="180" placeholder="lon" aria-label="Longitude" value="' + (p && p.lon != null ? p.lon : "") + '">';
-  box.innerHTML = '<p class="note">Group cameras by where they are. Each property has its own location (for weather and sun times), feeder and refill log; visits never span properties. Leave the location empty to use the default location (Server settings). New cameras start on the first property.</p>'
+  box.innerHTML = '<p class="note">Group cameras by where they are. Each property has its own location (for weather and sun times), feeder and visit log; visits never span properties. Leave the location empty to use the default location (Server settings). New cameras start on the first property.</p>'
     + ps.map(p => '<form class="propform" data-id="' + p.property_id + '"><table class="form"><tr><td>Name</td><td><input type="text" name="name" maxlength="80" required value="' + esc(p.name) + '"></td></tr>'
       + '<tr><td>Note</td><td><input type="text" name="note" maxlength="500" value="' + esc(p.note || "") + '"></td></tr>'
       + "<tr><td>Location</td><td>" + loc(p) + (p.lat == null ? ' <small class="note">default location</small>' : "") + "</td></tr>"
@@ -503,7 +503,7 @@ async function loadProps() {
       try { await api("api/v1/properties/" + f.dataset.id, {method: "PATCH", body: {name: f.elements.name.value.trim(), note: f.elements.note.value.trim(), ...ll}}); await reload(); }
       catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
     const del = f.querySelector("[data-delprop]");
-    if (del) del.onclick = async () => { const msg = f.querySelector(".msg"); if (!confirm("Delete “" + f.elements.name.value + "” with its feeder settings and refill log?")) return;
+    if (del) del.onclick = async () => { const msg = f.querySelector(".msg"); if (!confirm("Delete “" + f.elements.name.value + "” with its feeder settings and visit log?")) return;
       try { await api("api/v1/properties/" + f.dataset.id, {method: "DELETE"}); await reload(); } catch (err) { msg.className = "msg err"; msg.textContent = err.message; } }; });
   $("newprop").onsubmit = async e => { e.preventDefault(); const f = e.target, msg = f.querySelector(".msg"), ll = latlon(f, msg); if (!ll) return;
     try { await api("api/v1/properties", {method: "POST", body: {name: f.elements.name.value.trim(), ...ll}}); await reload(); }

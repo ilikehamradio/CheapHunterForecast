@@ -131,12 +131,12 @@ REST API (/api/v1, bearer token) + web app ─► CheapHunter
 - **One folder per camera.** The top folder name is the camera id (`water/`, `creek/`). Card dumps named by date
   (`10-03-2026/`) or files at the top level belong to camera `main`.
 - **Properties** group cameras by where they are. Each has its own location (for weather and sun times; without
-  one it uses the default `LAT`/`LON`), its own automatic feeder and its own refill log. With a single property you
-  can ignore them.
+  one it uses the default `LAT`/`LON`), its own automatic feeder and its own log of visits to the spot. With a single
+  property you can ignore them.
 - **Visits:** photos with animals no more than `VISIT_GAP_MINUTES` apart form one visit. Photos can arrive in any
   order; visits merge and split as needed. A visit never spans two properties.
 - **The forecast** is a small per-animal model of "chance a visit starts this hour", using time of day, light,
-  temperature band, moon and time since people were last at the spot (person detections and logged refills),
+  temperature band, moon and time since people were last at the spot (person detections and logged visits),
   applied to the 16-day weather forecast. It works for any selection of cameras: one model per animal is fitted on
   every selected property's history, then each property gets its own odds from its own weather, sun times and feeder.
 - **Always current.** SQLite runs in WAL mode, so the API reads while the worker writes. Every response reflects the
@@ -175,7 +175,7 @@ trained on your own labeled crops.
 MegaDetector v6 sometimes draws a second, small box (a head, the legs, eye-shine) inside the box for the whole
 animal. When sightings are counted, such a box is dropped if it lies almost entirely inside a bigger box of the
 same species (buck, doe, fawn and deer count as one), and covers at most a quarter of its area, so overlapping
-animals in a flock or at a feeder still count separately.
+animals in a flock or a group still count separately.
 
 Two more rules decide what counts:
 
@@ -188,8 +188,8 @@ Two more rules decide what counts:
   (same day or night mode, not the same burst of photos) number at least 10, at least half of them have a box on
   the same spot, and those fall on at least 3 different days. A box the detector is 90% or more sure of is never
   marked. An animal is only there during its own visit, even one that beds in the same place, so it isn't caught;
-  deer at a feeder stand in the same spot every day but only in a fraction of the photos. The boxes stay stored and
-  are only left out of the counts.
+  animals that come to the same spot every day stand there in only a fraction of the photos. The boxes stay stored
+  and are only left out of the counts.
 
 Sightings and visits are always worked out from the stored boxes, so changing `MIN_ANIMAL_CONF` or `REPEAT_FILTER`
 (in the web app or `.env`) recounts every photo without running the models again (`chforecast recount` does the

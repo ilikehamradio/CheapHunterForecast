@@ -168,7 +168,7 @@ feeding are illegal for hunting in some states and counties, and in many CWD zon
 
 ![Visits to the spot: a form with property, date and time, and note, and a list of logged trips (SD card swaps, battery changes, camera checks) with Delete buttons](images/settings-visits.webp)
 
-Log trips the cameras may have missed: refills, card pulls, checking a stand. They count toward "since people were
+Log trips the cameras may have missed: card pulls, refills, checking a stand. They count toward "since people were
 there", which the forecast uses: it learns from your own photos how visits change in the hours and days after
 people were at the spot. People the cameras see count automatically.
 

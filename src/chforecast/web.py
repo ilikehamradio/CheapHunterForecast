@@ -126,7 +126,7 @@ def season(con, s, cameras=None) -> dict:
     for h in act:
         hour_days[h.hour].add(h.date())
 
-    # people: person detections an hour or more apart, plus logged refills
+    # people: person detections an hour or more apart, plus logged visits to the spot
     people, lastp = [], None
     for t, r in P:
         if r["persons"]:

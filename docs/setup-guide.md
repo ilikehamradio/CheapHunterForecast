@@ -244,6 +244,13 @@ admin. There are three ways:
 
 <img src="images/setup-code.webp" width="300" alt="Phone-size setup page: Welcome to CheapHunter Forecast, the setup code filled in from the link, where to find it, and a Continue button"> <img src="images/setup-home-network.webp" width="300" alt="Phone-size setup page from the home network: You're on the same home network as the server, so you don't need a setup code, and a Set up this server button">
 
+**With the CheapHunter app in hand?** Scan or paste the setup link on the app's pairing screen (**Forecast → Pair
+server**). The app recognizes it, explains, and offers to open it in your browser. It opens only `https://` setup
+links: on plain `http://`, type the link into your browser yourself. Nothing is sent to the link by the app, and if
+you try to pair before setup is finished, the app says the server isn't set up yet.
+
+<img src="images/app-setup-link.webp" width="300" alt="The app after a setup link was pasted: This server isn't set up yet. Finish setup in your browser, then scan the pairing code it shows. Open the setup page on forecast.example.com in your browser? Buttons Cancel and Open setup"> <img src="images/app-setup-required.webp" width="300" alt="The app after trying to pair with http://192.168.1.50 before setup: This server isn't set up yet. Finish setup in your browser, then scan the pairing code it shows. Open the setup link from the server's log or the installer. An OK button">
+
 Then six short steps, made for a phone as much as a computer:
 
 1. **Where are your cameras?** **Use my location** asks your browser (it only offers on an `https://` page or on
@@ -452,20 +459,20 @@ boxes that were never classified at the new value go through the models again). 
 2. In the CheapHunter app: **Forecast → Pair server → Scan QR code**, and scan it. No camera handy? Use **Read QR
    code from a photo**, paste the pairing text, or tap **Enter by hand** and type the address and key.
 
-   <img src="images/app-pair.webp" width="320" alt="The app's Forecast server screen: Scan QR code, Read QR code from a photo, a box to paste the pairing text, and the address http://192.168.1.20:8080 and a hidden key typed by hand above a Pair button">
+   <img src="images/app-pair.webp" width="320" alt="The app's Forecast server screen: how to pair (scan the pairing QR code, or a new server's setup link), Scan QR code, Read QR code from a photo, a box to paste the pairing text, and the address http://192.168.1.50 and a hidden key typed by hand above a Pair button">
 
 3. **The app always tries `https://` first.** If your server answers only over plain `http://` (Route C), the app
    asks you once before using it. On a private home address it's one question, *"Use an unencrypted connection?"*:
    tap **Use http**. For any other address it warns more strongly and asks twice. Your answer is remembered, and
    the app switches to https by itself if the server gets it later.
 
-   <img src="images/app-http-question.webp" width="320" alt="The app asking: Use an unencrypted connection? 192.168.1.20:8080 didn't answer over https, but it does over plain http; usually fine on your home network. Buttons Cancel and Use http">
+   <img src="images/app-http-question.webp" width="320" alt="The app asking: Use an unencrypted connection? 192.168.1.50 didn't answer over https, but it does over plain http; usually fine on your home network. Buttons Cancel and Use http">
 
 4. The app opens its Forecast screen with your best sits and the coming week. The gear at the top opens the
    pairing screen again: it shows the server, whether the key is the admin key or a share key, and whether the
    connection is encrypted, with **Re-check**, **Stop using http** and **Unpair**.
 
-   <img src="images/app-forecast.webp" width="320" alt="The app's Forecast screen: Not encrypted (http), property and camera choices, the animal choices, the five best sits with dates, times, property and chance of a visit, and the start of the next 7 days"> <img src="images/app-paired.webp" width="320" alt="The app's Forecast server screen when paired: server http://192.168.1.20:8080, key Admin (full access), connection Not encrypted (http) with the date you agreed, and Re-check connection and key, Stop using http and Unpair">
+   <img src="images/app-forecast.webp" width="320" alt="The app's Forecast screen: Not encrypted (http), property and camera choices, the animal choices, the five best sits with dates, times, property and chance of a visit, and the start of the next 7 days"> <img src="images/app-paired.webp" width="320" alt="The app's Forecast server screen when paired: server http://192.168.1.50, key Admin (full access), connection Not encrypted (http) with the date you agreed, and Re-check connection and key, Stop using http and Unpair">
 
 Using the forecast in the app (cameras, recent activity, share keys, offline) is in the
 [user guide](user-guide.md#in-the-cheaphunter-app).

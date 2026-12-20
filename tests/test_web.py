@@ -26,6 +26,16 @@ def test_every_page_credits_open_meteo_with_links(client):
     assert 'href=\\"https://creativecommons.org/licenses/by/4.0/\\"' in js
 
 
+def test_general_text_does_not_assume_a_feeder(client):
+    # people marks and logged trips are about the camera spot; only the Feeder card itself talks about a feeder
+    page, js = client.get("/").text, client.get("/static/app.js").text
+    assert "people at the camera (a card pull, a refill, a check)" in page
+    assert "People at the camera" in js and "(a card pull, a refill, a check)" in js
+    for text in (page, js):
+        assert "at the feeder" not in text.lower() and "refills, card pulls" not in text
+        assert "refill log" not in text and "logged refill" not in text and "refills you log" not in text
+
+
 def test_cookie_login_unlocks_web_and_api_routes(client):
     assert client.get("/web/api/season").status_code == 401
     assert client.post("/web/api/login", json={"token": "nope"}).status_code == 401

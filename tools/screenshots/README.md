@@ -48,8 +48,13 @@ accepted in the throwaway profile.
 
 The `app-*.webp` images in `docs/images/` are currently taken from the Android app on an emulator instead (an
 AOSP system image with no accounts, paired with a `--fake` demo server, the status bar in demo mode, the
-navigation bar cropped off, 780 px wide). `phone.cjs` writes browser versions of `app-pair`, `app-http-question`
-and `app-forecast`: give `shoot.sh` another output folder if you want to keep the emulator ones.
+navigation bar cropped off, 780 px wide). The demo server runs in a scratch container on port 80 with no settings,
+claimed through its setup link, and the emulator routes the example address `http://192.168.1.50` to it, so the
+shots show a plain home-network address without a port. `app-setup-link` and `app-setup-required` show the app's
+first-run explanations: a pasted, made-up `https://forecast.example.com/setup?code=XXX-XXX-XXX` link (never
+opened), and a pairing attempt against the still-unclaimed server. `phone.cjs` writes browser versions of
+`app-pair`, `app-http-question` and `app-forecast`: give `shoot.sh` another output folder if you want to keep the
+emulator ones.
 
 ## Requirements
 
