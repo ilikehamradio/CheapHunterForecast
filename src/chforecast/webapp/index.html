@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Trail-cam forecast</title>
+<link rel="stylesheet" href="static/app.css">
+<script>(function(){var s=localStorage.getItem("chf-theme");if(s)document.documentElement.dataset.theme=s;})();</script>
+</head>
+<body>
+<div class="viz-root">
+<button id="theme" type="button" aria-label="Switch light or dark theme">◐ Theme</button>
+
+<div id="login" class="login" hidden>
+  <h1>Trail-cam forecast</h1>
+  <p class="note">Enter the API token. Run <code>docker compose exec forecast chforecast pair</code> on the server to
+  see it. This browser remembers it.</p>
+  <form id="loginform"><input id="token" type="password" autocomplete="current-password" placeholder="API token"
+   aria-label="API token" required><button class="btn primary" type="submit">Sign in</button></form>
+  <div class="err" id="loginerr"></div>
+</div>
+
+<div id="app" hidden>
+<header class="top">
+  <div><h1 id="title">Trail-cam forecast</h1><p class="sub" id="subtitle"></p></div>
+</header>
+<nav class="tabs" aria-label="Sections">
+  <a href="#week" data-view="report">This week</a><a href="#log" data-view="report">Season log</a>
+  <a href="#patterns" data-view="report">Patterns</a><a href="#bucks" data-view="report" id="navbucks">Bucks</a>
+  <a href="#photos" data-view="report">Photos</a><a href="#method" data-view="report">How it works</a>
+  <a href="#settings" data-view="settings">Settings</a>
+  <span class="navkey" title="Blue = cold, red = hot. Same on every chart."><b>cold</b><span class="ramp"><i class="hq1"></i><i class="hq2"></i><i class="hq3"></i><i class="hq4"></i><i class="hq5"></i></span><b>hot</b></span>
+</nav>
+<div id="banners"></div>
+
+<div id="view-report" class="view">
+<section id="today" class="status" aria-live="polite"></section>
+
+<section id="week">
+  <div class="sechead"><h2>This week</h2>
+    <div class="ctl"><label class="ck"><input type="checkbox" id="night"> show night hours</label></div></div>
+  <p class="note">The model’s odds for the next 7 days, from the camera history and the weather forecast. Ratings
+  compare each window with a usual stretch of shooting light this season. It’s a guide, not a promise, and not legal
+  advice: <b>check your state’s seasons, bag limits and legal shooting hours</b> (here: 30 min before sunrise to 30
+  min after sunset).</p>
+  <div id="best" class="best"></div>
+  <div class="card"><div class="scroll"><div id="weekgrid"></div></div>
+    <div class="legend2" id="weeklegend"></div></div>
+</section>
+
+<section id="log">
+  <div class="sechead"><h2>Season log</h2></div>
+  <p class="note">What the cameras actually saw. Each square is a day, shaded by visits of the chosen animal.
+  <span class="pmark">●</span> = people at the feeder (a refill, a card pull). Grey = no camera running. Click a day
+  for its hours, weather and photos.</p>
+  <div id="logsum" class="logsum"></div>
+  <div class="logwrap">
+    <div class="card"><div id="cal"></div></div>
+    <div class="card" id="daycard"></div>
+  </div>
+</section>
+
+<section id="patterns"></section>
+<section id="bucks"></section>
+<section id="photos"></section>
+<section id="cameras"></section>
+<section id="method"></section>
+</div>
+
+<div id="view-settings" class="view" hidden>
+<section id="settings"><h2>Settings</h2><div class="setgrid" id="setgrid"></div></section>
+</div>
+
+<p class="foot" id="foot"></p>
+</div>
+</div>
+
+<div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="Photo">
+  <button class="x" type="button" aria-label="Close">×</button>
+  <button class="prev" type="button" aria-label="Previous photo">‹</button>
+  <img alt="">
+  <div class="cap"></div>
+  <button class="next" type="button" aria-label="Next photo">›</button>
+</div>
+
+<script src="static/app.js"></script>
+</body>
+</html>

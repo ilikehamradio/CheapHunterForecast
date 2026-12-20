@@ -62,8 +62,3 @@ def test_refills_feeder_and_camera_patch(client, service, source):
     assert service.reader().execute("SELECT status FROM photos").fetchone()[0] == "queued"
     assert client.patch("/api/v1/cameras/nope", headers=H, json={"name": "x"}).status_code == 404
     assert client.patch("/api/v1/cameras/feeder", headers=H, json={"clock": "bogus"}).status_code == 422
-
-
-def test_dashboard_serves_without_data(client):
-    r = client.get("/")
-    assert r.status_code == 200 and "CheapHunter Forecast" in r.text

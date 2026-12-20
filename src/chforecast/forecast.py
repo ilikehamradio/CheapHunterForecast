@@ -176,6 +176,17 @@ def build(con, s, days=7) -> dict:
     fut = sorted(h for h in fc if now <= h < now + timedelta(days=days))
     frows = [row(h, fc) for h in fut]
     Xf, _ = encode(frows)
+    # An automatic feeder keeps feed out: from its start date, use the average effect of the fed periods
+    # ("since people were there" under 5 days) instead of counting from the last visit. Same rule as DeerCam.
+    fr = con.execute("SELECT enabled, since FROM feeder WHERE id = 1").fetchone()
+    auto = datetime.fromisoformat(fr["since"]) if fr and fr["enabled"] and fr["since"] else None
+    if auto is not None and len(fut):
+        since_cols = [cols.index(("since", b)) for _, b in SINCE]
+        fed_cols = [cols.index(("since", b)) for _, b in SINCE[:-1]]
+        for i, h in enumerate(fut):
+            if h >= auto:
+                Xf[i, since_cols] = 0
+                Xf[i, fed_cols] = 1 / len(fed_cols)
     shoot = np.array([astro.shooting_light(h, s.lat, s.lon, zone) for h in act])
     fshoot = [astro.shooting_light(h, s.lat, s.lon, zone) for h in fut]
     act_days = sorted({h.date() for h in act})
@@ -225,6 +236,8 @@ def build(con, s, days=7) -> dict:
                      for h, r, sh in zip(fut, frows, fshoot)]
     base.update(status="ok" if base["animals"] else "not_enough_visits", fit_camera=main,
                 fit_hours=len(act), fit_days=len(act_days), weather_hours_used=len(act_set & set(rec)))
+    if auto is not None:
+        base["notes"].append(f"Automatic feeder in since {auto:%Y-%m-%d}: the forecast assumes feed is always out.")
     if not fut:
         base["notes"].append("No weather forecast available (no location set, or the weather fetch failed).")
     return base

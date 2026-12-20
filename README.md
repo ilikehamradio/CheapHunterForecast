@@ -43,7 +43,9 @@ docker compose up -d
 docker compose exec forecast chforecast pair     # QR code to scan in CheapHunter
 ```
 
-Then open `http://<host>:8080/` for the dashboard. See [docs/reverse-proxy.md](docs/reverse-proxy.md) if you
+Then open `http://<host>:8080/` for the web app: the forecast, season log, patterns and photo galleries (a live
+version of the DeerCam report), plus settings for cameras, the feeder, logged visits and pairing. Sign in with the
+API token. See [docs/reverse-proxy.md](docs/reverse-proxy.md) if you
 already run Nginx Proxy Manager, Traefik, Caddy or similar, and [docs/sources.md](docs/sources.md) for reading
 photos from Dropbox, Google Drive or another cloud instead of a local folder.
 
@@ -103,7 +105,8 @@ Interactive docs at `/api/docs`. Every route except `/api/v1/health` needs `Auth
 | `GET/POST/DELETE /api/v1/refills` | feeder refills and other trips to the spot |
 | `GET/PUT /api/v1/feeder` | automatic feeder schedule |
 
-The API never serves photos.
+The CheapHunter API never serves photos. The browser web app's own routes (`/web/api/...`, same token or its sign-in
+cookie) do, so you can look at your photos on your own server.
 
 ## Legal and safety notes
 

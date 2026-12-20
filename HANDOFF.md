@@ -29,7 +29,7 @@ original personal pipeline this is ported from is in [reference/deercam/](refere
 | `service.py` | Poller and worker threads, per-thread connections, wake/forecast signals. Covered by tests. |
 | `api.py` | `/api/v1` health, status, forecast, visits, sightings, cameras (PATCH reprocesses), refills, feeder; dashboard at `/`. Token via `Authorization: Bearer` **or `X-API-Token`** (the latter lets an NPM Access List's Basic auth coexist). |
 | `cli.py` | `serve`, `pair [--rotate]`, `run-once`, `status`, `retry`. Smoke-tested by hand. Drops to PUID:PGID when run as root (`docker compose exec`). |
-| `dashboard.html` | Token-gated status and forecast page, no external assets. Served and JS syntax-checked; not yet viewed in a browser. Sends the token as `X-API-Token` so an NPM Access List on the whole host still works. |
+| `web.py`, `webapp/` | Browser web app at `/` (replaced `dashboard.html`): a live port of the DeerCam report (today bar, this week, season log + day view, patterns, what moves the odds, bucks vs does, buck and rare-visitor galleries, cameras, how it works) plus Settings (cameras, feeder, logged visits, pairing QR + token rotation, server status and .env values). Cookie sign-in (`/web/api/login`), season stats at `/web/api/season`, thumbnails cached in `data/thumbs/`. Photos are served only under `/web/api`, never `/api/v1`. Checked in headless Chromium against the demo DB. Individual-buck tagging: skipped for now (user's call). |
 | `pairing.py` | Token file plus QR payload `{v, kind, url, token, fp}`. Done. |
 
 Tests are in `tests/` (conftest with fake source, detector and classifier; basics, pipeline, API). **All 15 pass**
@@ -48,6 +48,15 @@ profile, and `install.sh` end to end on a real VM (only `bash -n` and its `.env`
 clones the repo, so it needs the repo public (or credentials) and falls back to a local build until an image is
 published to ghcr.io.
 
+Dev data: `tools/demo_db.py <dir>` builds a forecast.db from the DeerCam archive (`/path/to/DeerCamArchive`, needs
+archive synced): all 18,840 photos with detections, 20,886 sightings, the weather cache and the feeder config, plus a
+made-up weather forecast. It reproduces DeerCam's **858 visits exactly** and the report's season table. Serve it with
+`PHOTO_SOURCE=local:/path/to/DeerCamArchive` to see real photos; nothing gets requeued (sizes match).
+
+The forecast now applies DeerCam's automatic-feeder rule (from the feeder's `since` date it uses the average "fed"
+effect instead of counting days since the last person). Without it every future hour was "much worse". Saving the
+feeder in the API now triggers a forecast rebuild.
+
 ## Next steps, in order
 
 1. ~~Get the tests green.~~ Done: the two failures were test bugs (sun-time bound, visit-gap times).
@@ -57,7 +66,7 @@ published to ghcr.io.
 4. ~~**docs/sources.md:**~~ Done (Dropbox App Folder needs rclone's write scopes enabled; truly read-only needs our own client). rclone setup per provider (Dropbox App Folder first), headless OAuth flow.
 5. **tools/export_models.py:** export MegaDetector (MIT or Apache variant, **not** Ultralytics AGPL weights unless
    we accept that) to ONNX, and train the buck/doe linear probe from `reference/deercam/labels/` plus the crops.
-6. **Validate against the real archive:** point `PHOTO_SOURCE=local:/path/to/DeerCamArchive` at it with
+6. **Validate against the real archive** (visits and season stats already match via `tools/demo_db.py`; what's left is running the real pipeline once models exist): point `PHOTO_SOURCE=local:/path/to/DeerCamArchive` at it with
    `TZ=America/Denver`, set cameras `main` (Browning, `always_dst`) and `trail_cam` (Ubia, `local`), and
    compare visits and forecast with `reference/deercam/DeerCam.db` (858 visits, 20,886 sightings).
    Camera id mapping: the old `feed` is the new `main` (date folders); the old `trail2` is the new `trail_cam`.

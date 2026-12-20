@@ -1,20 +1,20 @@
-"""REST API for CheapHunter, plus a small status dashboard.
+"""REST API for CheapHunter, plus the browser web app (web.py) at /.
 
-Every /api/v1 route except /health needs `Authorization: Bearer <token>` or `X-API-Token: <token>`. No route serves photos: CheapHunter
-does not transmit trail-camera images (banned for hunting use in several states).
+Every /api/v1 route except /health needs `Authorization: Bearer <token>` or `X-API-Token: <token>` (the web app's
+cookie works too). No /api/v1 route serves photos: CheapHunter doesn't need them. The web app's photo routes are
+under /web/api.
 """
 from __future__ import annotations
 
 import json
 import secrets
 from datetime import datetime, timedelta
-from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from . import API_VERSION, __version__, forecast, pairing
+from . import API_VERSION, __version__, forecast, pairing, web
 from .pipeline import queue_counts
 
 ISO_RE = r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$"
@@ -48,8 +48,7 @@ def create_app(service) -> FastAPI:
     def auth(request: Request):
         # X-API-Token works alongside a proxy's username/password (e.g. an NPM Access List), which takes over
         # the Authorization header for HTTP Basic auth.
-        h = request.headers.get("authorization", "")
-        tok = request.headers.get("x-api-token", "") or (h[7:] if h.lower().startswith("bearer ") else "")
+        tok = web.request_token(request)
         if not tok or not secrets.compare_digest(tok, pairing.get_token(s)):
             raise HTTPException(401, "missing or wrong API token", headers={"WWW-Authenticate": "Bearer"})
 
@@ -180,10 +179,20 @@ def create_app(service) -> FastAPI:
         with service.writer() as c:
             c.execute("UPDATE feeder SET enabled = ?, since = ?, times = ?, seconds = ? WHERE id = 1",
                       (int(body.enabled), body.since, json.dumps(body.times), body.seconds))
+        service.request_forecast()          # the forecast assumes feed is always out once a feeder is in
         return body
 
-    @app.get("/", response_class=HTMLResponse)
-    def dashboard():
-        return (Path(__file__).parent / "dashboard.html").read_text()
+    app.include_router(web.router(service, auth))
+
+    @app.get("/", include_in_schema=False)
+    def index():
+        return web.index_html()
+
+    @app.get("/static/{name}", include_in_schema=False)
+    def static(name: str):
+        f = web.WEB_DIR / name
+        if "/" in name or name.startswith(".") or not f.is_file():
+            raise HTTPException(404)
+        return FileResponse(f, headers={"Cache-Control": "no-cache"})
 
     return app

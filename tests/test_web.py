@@ -1,0 +1,54 @@
+from datetime import datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+
+from chforecast.api import create_app
+
+
+@pytest.fixture
+def client(service):
+    return TestClient(create_app(service))
+
+
+def test_page_and_static_files_serve_without_data(client):
+    r = client.get("/")
+    assert r.status_code == 200 and "static/app.js" in r.text
+    assert client.get("/static/app.js").status_code == 200
+    assert client.get("/static/../api.py").status_code == 404
+    assert client.get("/static/nope.js").status_code == 404
+
+
+def test_cookie_login_unlocks_web_and_api_routes(client):
+    assert client.get("/web/api/season").status_code == 401
+    assert client.post("/web/api/login", json={"token": "nope"}).status_code == 401
+    r = client.post("/web/api/login", json={"token": "test-token"})
+    assert r.status_code == 200 and "chf_token" in r.cookies
+    assert client.get("/web/api/season").status_code == 200
+    assert client.get("/api/v1/status").status_code == 200
+    client.post("/web/api/logout")
+    client.cookies.clear()
+    assert client.get("/web/api/season").status_code == 401
+
+
+def test_season_stats_and_thumbnails(client, service, source):
+    start = datetime(2026, 11, 1)
+    for d in range(15):
+        source.add(f"feeder/{d:02d}.jpg", start + timedelta(days=d, hours=6))
+    service.poll_once()
+    service.work_once()
+    h = {"X-API-Token": "test-token"}
+    s = client.get("/web/api/season", headers=h).json()
+    assert s["groups"] == ["deer_all", "doe"]
+    assert len(s["log"]["doe"]) == 15 and s["tiles"]["camera_days"] >= 14
+    doe = next(r for r in s["summary"] if r["group"] == "doe")
+    assert doe["visits"] == 15 and doe["best_2h"][0] in (5, 6)
+    pid = s["log"]["doe"][0][4]
+    t = client.get(f"/web/api/photos/{pid}/thumb", headers=h)
+    assert t.status_code == 200 and t.headers["content-type"] == "image/jpeg"
+    assert client.get(f"/web/api/photos/{pid}", headers=h).status_code == 200
+    assert client.get("/web/api/photos/99999/thumb", headers=h).status_code == 404
+    # the CheapHunter API itself never serves photos
+    paths = client.get("/api/openapi.json").json()["paths"]
+    assert not any("photo" in p for p in paths if p.startswith("/api/v1"))
+    assert any(p.startswith("/web/api/photos") for p in paths)

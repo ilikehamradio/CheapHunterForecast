@@ -1,0 +1,349 @@
+"""The browser web app: season statistics (a port of the DeerCam report), photos and settings.
+
+Routes live under /web/api and use the same token as the CheapHunter API, or a cookie set by /web/api/login so
+that <img> tags work. Photos are served only here: the CheapHunter API under /api/v1 stays photo-free.
+"""
+from __future__ import annotations
+
+import io
+import json
+import secrets
+import threading
+from collections import Counter, defaultdict
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import FileResponse, HTMLResponse
+from PIL import Image, ImageOps
+from pydantic import BaseModel, Field
+
+from . import __version__, astro, forecast, pairing, weather
+from .models import DEER, LABELS, square_crop
+
+COOKIE = "chf_token"
+ISO = "%Y-%m-%dT%H:%M:%S"
+WEB_DIR = Path(__file__).parent / "webapp"
+THUMB_PX = 360
+FULL_PX = 1600
+MIN_EXPOSURE_H = 24          # condition buckets with less camera time than this don't count as "best"
+MAIN_GROUPS = ["deer_all", "buck", "doe", "fawn", "deer"]
+
+
+class Login(BaseModel):
+    token: str = Field(..., max_length=200)
+
+
+def request_token(request: Request) -> str:
+    h = request.headers.get("authorization", "")
+    return (request.headers.get("x-api-token", "") or (h[7:] if h.lower().startswith("bearer ") else "")
+            or request.cookies.get(COOKIE, ""))
+
+
+# --------------------------------------------------------------------------- season statistics
+def group_defs(labels_present: set[str]) -> dict[str, tuple[str, tuple[str, ...]]]:
+    g = {"deer_all": ("All deer", DEER), "buck": ("Buck", ("buck",)), "doe": ("Doe", ("doe",)),
+         "fawn": (LABELS["fawn"], ("fawn",)), "deer": (LABELS["deer"], ("deer",))}
+    for lab in sorted(labels_present - set(DEER) - {"none"}):
+        g[lab] = (LABELS.get(lab, lab.title()), (lab,))
+    return {k: v for k, v in g.items() if set(v[1]) & labels_present}
+
+
+def checked(id_source: str) -> bool:
+    return id_source not in ("model", "zero-shot")
+
+
+def rank(r):
+    return checked(r["id_source"]), r["score"]
+
+
+def group_log(sightings, labs, gap: timedelta) -> list[list]:
+    """Visits of one animal group: runs of its sightings no more than gap apart (any camera).
+    Each: [start, end, most at once, cameras, best photo id, its confidence, its id source, its camera temp].
+    The best photo is a hand-checked one if there is any, else the most confident."""
+    out, cur = [], None
+    for r in sightings:
+        if r["label"] not in labs:
+            continue
+        t = datetime.strptime(r["ts"], ISO)
+        if cur is None or t - cur["end"] > gap:
+            if cur:
+                out.append(cur)
+            cur = {"start": t, "end": t, "per_photo": Counter(), "cams": set(), "best": None}
+        cur["end"] = t
+        cur["per_photo"][r["photo_id"]] += r["count"]
+        cur["cams"].add(r["camera"])
+        if cur["best"] is None or rank(r) > rank(cur["best"]):
+            cur["best"] = r
+    if cur:
+        out.append(cur)
+    return [[v["start"].strftime(ISO), v["end"].strftime(ISO), max(v["per_photo"].values()),
+             ",".join(sorted(v["cams"])), v["best"]["photo_id"], round(v["best"]["confidence"], 2),
+             v["best"]["id_source"], v["best"]["temp_f"]] for v in out]
+
+
+def season(con, s) -> dict:
+    zone = s.zone
+    photos = con.execute("SELECT ts, camera, temp_f, ir, persons FROM photos WHERE status = 'done' AND ts IS NOT NULL "
+                         "ORDER BY ts").fetchall()
+    cams = [dict(r) for r in con.execute("SELECT camera, name, note, clock, offset_hours FROM cameras")]
+    fr = con.execute("SELECT enabled, since, times, seconds FROM feeder WHERE id = 1").fetchone()
+    feeder = {"enabled": bool(fr["enabled"]), "since": fr["since"], "times": json.loads(fr["times"]),
+              "seconds": fr["seconds"]}
+    base = {"version": __version__, "tz": s.tz, "cameras": cams, "feeder": feeder, "location_set": s.has_location,
+            "groups": [], "names": {}, "log": {}, "days": {}, "people": [], "summary": [], "tod": {},
+            "first": None, "last": None, "tiles": {"photos": len(photos)}}
+    today = datetime.now(zone).date()
+    if not photos:
+        base["days"] = day_info(con, s, {}, today, today + timedelta(days=7))
+        return base
+    P = [(datetime.strptime(r["ts"], ISO), r) for r in photos]
+    first, last = P[0][0].date(), P[-1][0].date()
+    base.update(first=first.isoformat(), last=last.isoformat())
+
+    # camera coverage: hours inside stretches with photos at least every 72 h, on any camera
+    by_cam = defaultdict(list)
+    for t, r in P:
+        by_cam[r["camera"]].append(t)
+    act = sorted(set().union(*(forecast.active_hours(ts) for ts in by_cam.values())))
+    cov = Counter(h.date() for h in act)
+    hour_days = defaultdict(set)
+    for h in act:
+        hour_days[h.hour].add(h.date())
+
+    # people: person detections an hour or more apart, plus logged refills
+    people, lastp = [], None
+    for t, r in P:
+        if r["persons"]:
+            if lastp is None or t - lastp >= timedelta(hours=1):
+                people.append(t)
+            lastp = t
+    people += [datetime.fromisoformat(r[0]) for r in con.execute("SELECT ts FROM refills")]
+    base["people"] = sorted(t.strftime(ISO) for t in people)
+
+    # per-hour conditions for "best light / temp / moon"
+    rec = weather.recorded(con)
+    cam_temp = defaultdict(list)
+    for t, r in P:
+        if r["temp_f"] is not None:
+            cam_temp[t.replace(minute=0, second=0)].append(r["temp_f"])
+
+    def hour_temp(h):
+        w = rec.get(h)
+        if w and w.get("temp_f") is not None:
+            return w["temp_f"]
+        v = cam_temp.get(h)
+        return sorted(v)[len(v) // 2] if v else None
+
+    hour_light = {h: astro.light(h + timedelta(minutes=30), s.lat, s.lon, zone, not 6 <= h.hour < 18) for h in act}
+    hour_band = {h: forecast.temp_band(hour_temp(h)) for h in act}
+    ex_light, ex_temp = Counter(hour_light.values()), Counter(b for b in hour_band.values() if b)
+    ex_moon = Counter(astro.moon_bucket(d) for d in cov)
+
+    sightings = con.execute("SELECT s.photo_id, s.ts, s.camera, s.label, s.count, s.confidence, s.score, "
+                            "s.id_source, s.light, p.temp_f FROM sightings s JOIN photos p USING (photo_id) "
+                            "ORDER BY s.ts").fetchall()
+    present = {r["label"] for r in sightings}
+    defs = group_defs(present)
+    gap = timedelta(minutes=s.visit_gap_minutes)
+    logs = {g: group_log(sightings, labs, gap) for g, (_, labs) in defs.items()}
+    first_light = {}
+    for r in sightings:
+        first_light.setdefault((r["ts"], r["label"]), r["light"])
+    order = [g for g in MAIN_GROUPS if logs.get(g)] + sorted(
+        (g for g in logs if g not in MAIN_GROUPS and logs[g] and g != "other"), key=lambda g: -len(logs[g]))
+    if logs.get("other"):
+        order.append("other")
+    base.update(groups=order, names={g: defs[g][0] for g in order}, log={g: logs[g] for g in order})
+
+    def best(counter, exposure, per, min_exp):
+        rates = [(counter[k] / exposure[k] * per, k) for k in exposure if exposure[k] >= min_exp and counter[k]]
+        return max(rates)[1] if rates else None
+
+    for g in order:
+        vs = logs[g]
+        starts = [datetime.strptime(v[0], ISO) for v in vs]
+        hd = defaultdict(set)
+        for t in starts:
+            hd[t.hour].add(t.date())
+        pct = [round(100 * len(hd[h]) / len(hour_days[h]), 1) if hour_days[h] else 0 for h in range(24)]
+        base["tod"][g] = pct
+        bh = max(range(24), key=lambda h: pct[h] + pct[(h + 1) % 24])
+        c_light, c_temp, c_moon = Counter(), Counter(), Counter()
+        for t, v in zip(starts, vs):
+            hk = t.replace(minute=0, second=0)
+            labs = defs[g][1]
+            c_light[next((first_light[(v[0], lab)] for lab in labs if (v[0], lab) in first_light),
+                         hour_light.get(hk, "Day"))] += 1
+            if hour_band.get(hk):
+                c_temp[hour_band[hk]] += 1
+            c_moon[astro.moon_bucket(t.date())] += 1
+        days_seen = len({t.date() for t in starts})
+        base["summary"].append({
+            "group": g, "name": defs[g][0], "visits": len(vs), "days_seen": days_seen,
+            "days_pct": round(100 * days_seen / max(1, len(cov))), "most": max(v[2] for v in vs),
+            "best_2h": [bh, (bh + 2) % 24], "best_light": best(c_light, ex_light, 24, MIN_EXPOSURE_H),
+            "best_temp": best(c_temp, ex_temp, 24, MIN_EXPOSURE_H), "best_moon": best(c_moon, ex_moon, 1, 1),
+            "last": vs[-1][0]})
+    if "buck" in logs and "doe" in logs:
+        base["bucks_does"] = {g: [len({datetime.strptime(v[0], ISO).date() for v in logs[g]
+                                       if int(v[0][11:13]) == h}) for h in range(24)] for g in ("buck", "doe")}
+    base["tiles"].update(visits=con.execute("SELECT count(*) FROM visits").fetchone()[0], camera_days=len(cov),
+                         **{g: len(logs.get(g, [])) for g in ("deer_all", "buck", "doe")})
+    base["days"] = day_info(con, s, cov, first, max(last, today) + timedelta(days=7))
+    return base
+
+
+def day_info(con, s, cov, first: date, last: date) -> dict:
+    """Per day: [camera hours, max temp, min temp, max wind, rain, mean cloud, sunrise, sunset, moon phase]."""
+    wx = defaultdict(list)
+    for r in con.execute("SELECT ts, temp_f, wind_mph, precip_in, cloud_pct FROM weather_hourly WHERE ts >= ? "
+                         "UNION ALL SELECT ts, temp_f, wind_mph, precip_in, cloud_pct FROM weather_forecast "
+                         "WHERE ts >= ?", (first.isoformat(), first.isoformat())):
+        wx[r["ts"][:10]].append(r)
+    out = {}
+    d = first
+    while d <= last:
+        k = d.isoformat()
+        rows = wx.get(k, [])
+        temps = [r["temp_f"] for r in rows if r["temp_f"] is not None]
+        winds = [r["wind_mph"] for r in rows if r["wind_mph"] is not None]
+        rain = [r["precip_in"] for r in rows if r["precip_in"] is not None]
+        cloud = [r["cloud_pct"] for r in rows if r["cloud_pct"] is not None]
+        rise = sset = None
+        if s.has_location:
+            r0, r1 = astro.sun_times(d, s.lat, s.lon, s.zone)
+            rise, sset = r0.strftime("%H:%M"), r1.strftime("%H:%M")
+        out[k] = [cov.get(d, 0), round(max(temps)) if temps else None, round(min(temps)) if temps else None,
+                  round(max(winds)) if winds else None, round(sum(rain), 2) if rain else None,
+                  round(sum(cloud) / len(cloud)) if cloud else None, rise, sset, astro.moon_phase(d)]
+        d += timedelta(days=1)
+    return out
+
+
+# --------------------------------------------------------------------------- photos
+def make_thumb(con, source, pid: int, size: int, crop: bool) -> bytes:
+    row = con.execute("SELECT path FROM photos WHERE photo_id = ? AND status = 'done'", (pid,)).fetchone()
+    if row is None:
+        raise HTTPException(404, "no such photo")
+    im = ImageOps.exif_transpose(Image.open(io.BytesIO(source.read(row["path"])))).convert("RGB")
+    if crop:
+        det = con.execute("SELECT x, y, w, h FROM detections WHERE photo_id = ? AND cat = 'animal' "
+                          "ORDER BY conf DESC LIMIT 1", (pid,)).fetchone()
+        if det:
+            im = square_crop(im, tuple(det), pad=0.35)
+        else:
+            side = min(im.size)
+            im = im.crop(((im.width - side) // 2, (im.height - side) // 2,
+                          (im.width + side) // 2, (im.height + side) // 2))
+    im.thumbnail((size, size))
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=82)
+    return buf.getvalue()
+
+
+# --------------------------------------------------------------------------- routes
+def router(service, auth) -> APIRouter:
+    s = service.settings
+    r = APIRouter(prefix="/web/api", tags=["web app"])
+    cache = {"key": None, "data": None}
+    lock = threading.Lock()
+    thumbs = s.data_dir / "thumbs"
+
+    def fingerprint(c):
+        return (tuple(c.execute("SELECT count(*), max(sighting_id) FROM sightings").fetchone()),
+                tuple(c.execute("SELECT count(*), max(processed_at) FROM photos WHERE status = 'done'").fetchone()),
+                tuple(c.execute("SELECT count(*), max(refill_id) FROM refills").fetchone()),
+                c.execute("SELECT group_concat(camera || name || note || clock || offset_hours) FROM cameras").fetchone()[0],
+                tuple(c.execute("SELECT enabled, since, times, seconds FROM feeder").fetchone()),
+                c.execute("SELECT max(fetched_at) FROM weather_forecast").fetchone()[0],
+                datetime.now(s.zone).date())
+
+    @r.post("/login")
+    def login(body: Login, request: Request, response: Response):
+        if not secrets.compare_digest(body.token.strip(), pairing.get_token(s)):
+            raise HTTPException(401, "wrong token")
+        response.set_cookie(COOKIE, body.token.strip(), max_age=365 * 86400, httponly=True, samesite="strict",
+                            secure=request.url.scheme == "https", path="/")
+        return {"ok": True}
+
+    @r.post("/logout")
+    def logout(response: Response):
+        response.delete_cookie(COOKIE, path="/")
+        return {"ok": True}
+
+    @r.get("/season", dependencies=[Depends(auth)])
+    def get_season():
+        c = service.reader()
+        key = fingerprint(c)
+        with lock:
+            if cache["key"] != key:
+                cache.update(key=key, data=season(c, s))
+            return cache["data"]
+
+    @r.get("/photos/{pid}/thumb", dependencies=[Depends(auth)])
+    def thumb(pid: int):
+        f = thumbs / f"{pid}.jpg"
+        if not f.exists():
+            data = make_thumb(service.reader(), service.source, pid, THUMB_PX, crop=True)
+            thumbs.mkdir(parents=True, exist_ok=True)
+            tmp = f.with_suffix(".tmp")
+            tmp.write_bytes(data)
+            tmp.replace(f)
+        return FileResponse(f, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+    @r.get("/photos/{pid}", dependencies=[Depends(auth)])
+    def photo(pid: int):
+        data = make_thumb(service.reader(), service.source, pid, FULL_PX, crop=False)
+        return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+    @r.get("/photos/{pid}/info", dependencies=[Depends(auth)])
+    def photo_info(pid: int):
+        c = service.reader()
+        p = c.execute("SELECT photo_id, path, camera, cam_time, ts, temp_f, ir, persons FROM photos "
+                      "WHERE photo_id = ?", (pid,)).fetchone()
+        if p is None:
+            raise HTTPException(404, "no such photo")
+        sights = [dict(x) for x in c.execute("SELECT label, count, confidence, id_source FROM sightings "
+                                             "WHERE photo_id = ?", (pid,))]
+        return {**dict(p), "sightings": sights}
+
+    @r.get("/config", dependencies=[Depends(auth)])
+    def config():
+        models_dir = s.models_dir
+        return {"tz": s.tz, "lat": None if s.lat is None else round(s.lat, 1),
+                "lon": None if s.lon is None else round(s.lon, 1), "source": service.source.describe(),
+                "poll_minutes": s.poll_minutes, "visit_gap_minutes": s.visit_gap_minutes,
+                "min_animal_conf": s.min_animal_conf, "camera_clock": s.camera_clock,
+                "weather_enabled": s.weather_enabled, "public_url": s.public_url,
+                "models": sorted(p.name for p in models_dir.glob("*")) if models_dir.exists() else [],
+                "models_dir": str(models_dir), "version": __version__}
+
+    @r.get("/pairing", dependencies=[Depends(auth)])
+    def get_pairing():
+        p = pairing.payload(s)
+        return {**p, "svg": qr_svg(json.dumps(p, separators=(",", ":"))) if s.public_url else None}
+
+    @r.post("/pairing/rotate", dependencies=[Depends(auth)])
+    def rotate(request: Request, response: Response):
+        if s.api_token:
+            raise HTTPException(409, "API_TOKEN is set in .env: change it there instead")
+        tok = pairing.rotate_token(s)
+        response.set_cookie(COOKIE, tok, max_age=365 * 86400, httponly=True, samesite="strict",
+                            secure=request.url.scheme == "https", path="/")
+        return {"ok": True}
+
+    return r
+
+
+def qr_svg(text: str) -> str:
+    import qrcode
+    import qrcode.image.svg
+    img = qrcode.make(text, image_factory=qrcode.image.svg.SvgPathImage, border=2)
+    buf = io.BytesIO()
+    img.save(buf)
+    return buf.getvalue().decode()
+
+
+def index_html() -> HTMLResponse:
+    return HTMLResponse((WEB_DIR / "index.html").read_text(), headers={"Cache-Control": "no-cache"})
