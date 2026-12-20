@@ -26,11 +26,18 @@ REST API (/api/v1, bearer token) + status dashboard ─► CheapHunter
 
 - **One folder per camera.** The top folder name is the camera id (`feeder/`, `creek/`). Card dumps named by date
   (`10-03-2026/`) or files at the top level belong to camera `main`.
+- **Properties** group cameras by where they are ("Home farm", "River farm"). Each camera belongs to one property;
+  new cameras land on the first one, and you move them in Settings. A property has its own location (for weather
+  and sun times; without one it uses the default `LAT`/`LON`), its own automatic feeder and its own refill log. With
+  a single property nothing changes: the web app looks the same and you can ignore properties entirely.
 - **Visits:** photos with animals no more than `VISIT_GAP_MINUTES` apart form one visit. Photos can arrive in any
-  order; visits merge and split as needed.
+  order; visits merge and split as needed. A visit never spans two properties.
 - **The forecast** is a small per-animal model of "chance a visit starts this hour", using time of day, light,
   temperature band, moon and time since people were last at the spot (person detections and logged feeder
-  refills). It's applied to the 16-day weather forecast.
+  refills). It's applied to the 16-day weather forecast. It works for any **selection** of cameras: everything, one
+  property, one camera, or a mix. One model per animal is fitted on every selected property's history, then each
+  property gets its own hourly odds from its own weather, sun times and feeder. The web app has a picker for this
+  (shown once there are two properties), and the API takes `cameras=` and `properties=`.
 - **The API always serves the latest data.** SQLite runs in WAL mode, so the API reads while the worker writes.
   Every response reflects the last processed photo, and `/api/v1/status` shows how many are still queued.
 
@@ -45,8 +52,8 @@ docker compose exec forecast chforecast pair     # QR code to scan in CheapHunte
 
 Then open `http://<host>:8080/` for the web app: the forecast, season log, patterns and photo galleries (a live
 version of the DeerCam report), plus settings: the photo source (connect Dropbox, Google Drive, OneDrive, S3 or B2 from the browser), server
-settings (location, public address, polling, visit gap, weather), cameras, the feeder, logged visits, pairing and
-share keys. Sign in with the
+settings (location, public address, polling, visit gap, weather), properties, cameras, the feeder, logged visits,
+pairing and share keys. Sign in with the
 API token. See [docs/reverse-proxy.md](docs/reverse-proxy.md) if you
 already run Nginx Proxy Manager, Traefik, Caddy or similar, and [docs/sources.md](docs/sources.md) for reading
 photos from Dropbox, Google Drive or another cloud instead of a local folder.
@@ -90,11 +97,12 @@ All settings are environment variables; see [.env.example](.env.example) for the
 chforecast serve             run the API, poller and worker (what the container runs)
 chforecast pair [--rotate]   show the admin pairing QR code and token; --rotate issues a new admin token
 chforecast share [list]      list read-only share keys
-chforecast share create LABEL [--scope forecast|activity ...] [--camera ID ...]
-                             make a share key and show it (and its QR code) once
+chforecast share create LABEL [--scope forecast|activity ...] [--property ID ...] [--camera ID ...]
+                             make a share key and show it (and its QR code) once; --property covers every
+                             camera on that property, including ones added later; neither: all cameras
 chforecast share revoke ID   stop a share key working
 chforecast run-once          poll, process and forecast once, then exit
-chforecast status            queue and forecast summary
+chforecast status            queue, properties and their cameras, forecast summary
 chforecast retry             requeue photos that failed
 ```
 
@@ -112,17 +120,39 @@ Interactive docs at `/api/docs`. Every route except `/api/v1/health` needs `Auth
 
 | Route | Who | |
 |---|---|---|
-| `GET /api/v1/whoami` | any key | `{"role": "admin"}` or `{"role": "share", "label", "scopes", "cameras"}`, so a client can show the right screens |
-| `GET /api/v1/forecast?days=7&animal=buck` | admin, `forecast` | hourly chance per animal, hot/cold heat, best sit windows, weather |
-| `GET /api/v1/visits`, `/api/v1/sightings` | admin, `activity` | history, filter with `from`, `to`, `camera`, `label`; a camera-limited key sees only its cameras |
-| `GET /api/v1/status` | admin | version, `data_as_of`, queue counts, cameras, source health |
-| `GET /api/v1/cameras`, `PATCH /api/v1/cameras/{id}` | admin | rename, notes, clock fixes (reprocesses that camera) |
-| `GET/POST/DELETE /api/v1/refills` | admin | feeder refills and other trips to the spot |
-| `GET/PUT /api/v1/feeder` | admin | automatic feeder schedule |
-| `GET/POST /api/v1/share-keys`, `PATCH/DELETE /api/v1/share-keys/{id}` | admin | list, make, edit and revoke share keys; the key itself is only in the `POST` response |
+| `GET /api/v1/whoami` | any key | `{"role": "admin"}` or `{"role": "share", "key_id", "label", "scopes", "properties", "cameras"}` (`null` = no limit), so a client can show the right screens |
+| `GET /api/v1/properties` | any key | `[{"property_id", "name", "cameras": [{"camera", "name"}]}]`, only what the key can see (a share key sees a property only if it can see one of its cameras). The admin also gets `note`, `lat`, `lon`, `default` and each camera's `lat`/`lon` |
+| `POST /api/v1/properties`, `PATCH/DELETE /api/v1/properties/{id}` | admin | add `{name, note?, lat?, lon?}` (lat and lon together or neither), rename or relocate (both `null`: back to the default location), delete (refused for the first property, one with cameras, or one a share key uses) |
+| `GET /api/v1/forecast?days=7&animal=buck&cameras=&properties=` | admin, `forecast` | hourly chance per animal, hot/cold heat, best sit windows, weather, for a camera selection (see below) |
+| `GET /api/v1/visits`, `/api/v1/sightings` | admin, `activity` | history, filter with `from`, `to`, `cameras`, `properties`, `label` (`camera=` still works); visits carry `property_id` |
+| `GET /api/v1/status` | admin | version, `data_as_of`, queue counts, cameras (with `property_id`), source health |
+| `GET /api/v1/cameras`, `PATCH /api/v1/cameras/{id}` | admin | rename, notes, `property_id` (move it), `lat`/`lon`, clock fixes (a clock or offset change reprocesses that camera) |
+| `GET /api/v1/refills?property=`, `POST/DELETE /api/v1/refills` | admin | feeder refills and other trips to the spot; `POST` takes `property_id` (default 1) |
+| `GET/PUT /api/v1/feeder?property=` | admin | one property's automatic feeder schedule (default property 1) |
+| `GET/POST /api/v1/share-keys`, `PATCH/DELETE /api/v1/share-keys/{id}` | admin | list, make, edit and revoke share keys, with optional `properties` and `cameras` limits; the key itself is only in the `POST` response |
+
+**Camera selections.** `cameras=a,b` and `properties=1,2` (comma-separated ids) select the union of the cameras
+named and every camera on the properties named. With neither, the selection is everything the key can see. An
+unknown id gives 404; an id outside a share key's limits gives 403 (not an empty result). A share key limited to
+some cameras sees only those, even when it names their property.
+
+**Forecast response.** The top level keeps its original shape (`status`, `built_at`, `data_as_of`, `hours`,
+`animals{g: {name, n_visits, usual, season_per_day, recent_per_day, effects, hours, windows}}`, `notes`,
+`fit_hours`, `fit_days`, `weather_hours_used`). `hours` and each animal's `hours` are for the **first property** in
+the selection. Each animal's `windows` are the best five sits across **all** selected properties, each with
+`property_id` and `property` (its name). Also included: `selection{all, cameras, properties}` and
+`properties[{property_id, name, location_set, cameras, fit_hours, fit_days, weather_hours_used, notes, hours,
+animals{g: {hours, windows}}}]`. Before the first build: `{"status": "building", "animals": {}, "hours": [],
+"properties": []}`.
 
 The pairing QR code holds `{"v": 1, "kind": "cheaphunter-forecast", "url", "token", "role"}`, where `role` is
-`admin` or `share`.
+`admin` or `share`. It's only made when `PUBLIC_URL` is `https://` (or plain `http://` to a private/local IP); a
+share key made without one comes back with `pairing` and `qr_svg` set to `null` and a `pairing_error` message.
+
+**Database.** Schema version 2 (properties) is applied on start. An existing version-1 database is migrated in
+place: every camera, visit and refill goes to property 1 ("Main property", renamed freely), the single feeder
+row becomes property 1's feeder, and the weather cache is dropped and refetched per location on the next forecast
+rebuild (needs network access and `WEATHER_ENABLED`).
 
 The CheapHunter API never serves photos. The browser web app's own routes (`/web/api/...`, admin token or its sign-in
 cookie only) do, so you can look at your photos on your own server.

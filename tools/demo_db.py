@@ -61,7 +61,8 @@ def main():
     if s.db_path.exists():
         sys.exit(f"{s.db_path} exists: remove it first")
     con = db.init(s.db_path)
-    ref = sqlite3.connect(ref_db)
+    # read-only and immutable: never writes to the archive (not even -wal/-shm files)
+    ref = sqlite3.connect(f"file:{ref_db}?mode=ro&immutable=1", uri=True)
     ref.row_factory = sqlite3.Row
     now = db.now_local(s.zone)
     point = places.place_of(con, s, 1).point

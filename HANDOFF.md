@@ -20,20 +20,22 @@ original personal pipeline this is ported from is in [reference/deercam/](refere
 | Module | State |
 |---|---|
 | `config.py` | Settings from env vars. Done. |
-| `db.py` | SQLite schema v1 (cameras, photos, detections, visits, sightings, weather, refills, feeder, forecasts), WAL. Done. |
+| `db.py` | SQLite schema **v2**, WAL: properties, cameras (`property_id`, `lat`, `lon`), photos, detections, visits (`property_id`), sightings, weather cached per `point` (lat/lon rounded to 0.1°), refills (`property_id`), `feeders` (one row per property), forecasts (one row per camera `selection`, `''` = all), share keys (`properties`, `cameras` limits), settings. `init()` runs `MIGRATIONS[1]` (`_migrate_1_to_2`, safe to run twice): adds the columns, turns the single `feeder` row into property 1's, drops the weather cache (refetched per point on the next rebuild). Every start ensures property 1 ("Main property") and a feeder row per property. |
+| `places.py` | Properties and camera selections. `Place` (location falls back to the server's LAT/LON; `point` for weather), `resolve(con, cameras, properties, allowed)`: union of the cameras named and all cameras on the properties named; neither = everything the caller may see; unknown id → `LookupError` (404), outside a share key's limits → `PermissionError` (403); all cameras normalizes to `None`. |
+| `access.py` | Admin token vs read-only share keys (`chs_…`, SHA-256 stored), scopes `forecast`/`activity`, optional property and camera limits (a property limit covers cameras added later). |
 | `sources/` | `LocalSource`, `RcloneSource` (read-only), camera = top folder, Ubia thumbnail skip. Done. |
 | `profiles.py`, `extract.py` | Camera profiles (Browning BTC, Ubia), EXIF/file-name time, tesseract temperature OCR, IR flag. Done. |
 | `models.py` | MegaDetector ONNX detector (YOLOv5 and v8 output layouts), BioCLIP embed + linear probe classifier, `Unclassified` fallback. Code done; **no model files exist yet.** |
-| `pipeline.py` | Ingest (queue new/changed files), worker (one photo per commit), incremental visits (merge/split, any order), duplicates, retries, `reset_camera`. Done. |
-| `astro.py`, `weather.py`, `forecast.py` | Sun/moon/clock fixes, Open-Meteo into SQLite, the forecast (port of DeerCam `forecast.py`, numpy Newton logistic instead of scikit-learn). Done. |
+| `pipeline.py` | Ingest (queue new/changed files), worker (one photo per commit), incremental visits (merge/split, any order, never across properties: `assign_visit(…, property_id)`), duplicates, retries, `reset_camera`, `move_camera` (regroups both properties, recomputes light), `regroup_property`/`regroup_all`, `relight`. Done. |
+| `astro.py`, `weather.py`, `forecast.py` | Sun/moon/clock fixes, Open-Meteo into SQLite per point, the forecast (port of DeerCam `forecast.py`, numpy Newton logistic). `forecast.build(con, s, cameras)` fits one model per animal on the stacked hours of every selected property, then gives each property its own odds from its own weather, sun times, feeder and refills. `rebuild()` is the only network step (`update_weather`); it caches `''` plus one forecast per property; `get()` builds any other selection on first request from cached weather. |
 | `service.py` | Poller and worker threads, per-thread connections, wake/forecast signals. Covered by tests. |
-| `api.py` | `/api/v1` health, status, forecast, visits, sightings, cameras (PATCH reprocesses), refills, feeder; dashboard at `/`. Token via `Authorization: Bearer` **or `X-API-Token`** (the latter lets an NPM Access List's Basic auth coexist). |
-| `cli.py` | `serve`, `pair [--rotate]`, `run-once`, `status`, `retry`. Smoke-tested by hand. Drops to PUID:PGID when run as root (`docker compose exec`). |
+| `api.py` | `/api/v1` health, whoami, status, properties (CRUD), forecast/visits/sightings with `cameras=`/`properties=` selections, cameras (PATCH: property, lat/lon; reprocesses only on a real clock/offset change), refills and feeder per property, share keys; web app at `/`. The frozen shapes the mobile app uses (`/whoami`, `/properties`, `/forecast`) are in the README's API section; don't change them without the PM. Token via `Authorization: Bearer` **or `X-API-Token`** (the latter lets an NPM Access List's Basic auth coexist). |
+| `cli.py` | `serve`, `pair [--rotate]`, `share [list] | create LABEL [--scope] [--property ID] [--camera ID] | revoke ID`, `run-once`, `status` (lists properties and their cameras), `retry`. Covered by `tests/test_cli.py`. Smoke-tested by hand. Drops to PUID:PGID when run as root (`docker compose exec`). |
 | `web.py`, `webapp/` | Browser web app at `/` (replaced `dashboard.html`): a live port of the DeerCam report (today bar, this week, season log + day view, patterns, what moves the odds, bucks vs does, buck and rare-visitor galleries, cameras, how it works) plus Settings (cameras, feeder, logged visits, pairing QR + token rotation, server status and .env values). Cookie sign-in (`/web/api/login`), season stats at `/web/api/season`, thumbnails cached in `data/thumbs/`. Photos are served only under `/web/api`, never `/api/v1`. Checked in headless Chromium against the demo DB. Individual-buck tagging: skipped for now (user's call). |
-| `pairing.py` | Token file plus QR payload `{v, kind, url, token, fp}`. Done. |
+| `pairing.py` | Token file plus QR payload `{v, kind, url, token, role, fp}`. **User rule:** no pairing unless `PUBLIC_URL` is `https://` or plain `http://` to a private/local IP literal (`url_problem`, parsed with `urlsplit` + `ipaddress`; 10/8, 172.16/12, 192.168/16, 127/8, 169.254/16, ::1, fe80::/10, fc00::/7, `localhost`). Hostnames, `.local`, public IPs and Tailscale 100.64/10 over http are refused. Admin settings reject such a URL; one from `.env` loads (the web app keeps working over http) and is flagged at `serve` and in the pairing card. |
 
-Tests are in `tests/` (conftest with fake source, detector and classifier; basics, pipeline, API). **All 15 pass**
-(2026-12-20). `uv` isn't installed on this machine, so:
+Tests are in `tests/` (conftest with fake source, detector and classifier; basics, pipeline, API, web, admin,
+sharing, properties, pairing, CLI, demo DB). **All 91 pass** (2026-12-20). `uv` isn't installed on this machine, so:
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -e '.[dev]' && .venv/bin/python -m pytest -q
@@ -48,7 +50,9 @@ profile, and `install.sh` end to end on a real VM (only `bash -n` and its `.env`
 clones the repo, so it needs the repo public (or credentials) and falls back to a local build until an image is
 published to ghcr.io.
 
-Dev data: `tools/demo_db.py <dir>` builds a forecast.db from the DeerCam archive (`/path/to/DeerCamArchive`, needs
+Dev data: `tools/demo_db.py <dir> --fake` builds a made-up database with three properties and five cameras
+(tiny solid-color JPEGs under `<dir>/photos`, made-up weather, no network, no archive): the quickest way to see the
+multi-property web UI. `tools/demo_db.py <dir>` builds a forecast.db from the DeerCam archive (`/path/to/DeerCamArchive`, needs
 archive synced): all 18,840 photos with detections, 20,886 sightings, the weather cache and the feeder config, plus a
 made-up weather forecast. It reproduces DeerCam's **858 visits exactly** and the report's season table. Serve it with
 `PHOTO_SOURCE=local:/path/to/DeerCamArchive` to see real photos; nothing gets requeued (sizes match).
@@ -60,15 +64,23 @@ feeder in the API now triggers a forecast rebuild.
 Admin panel (2026-12-20): `settings_store.py` keeps web-app settings in the `settings` table, overriding `.env`
 (which only gives starting values; "Use .env" resets one). `Service.update_settings()` applies them live: a new
 source is opened and polled at once, a visit-gap change regroups every visit, LAT/LON changes clear cached weather
-and rebuild the forecast. TZ, models and the admin token stay `.env`-only. `connect.py` connects cloud storage from
+and rebuild the forecast (weather is cached per point, so a LAT/LON change only recomputes light for cameras on
+properties without their own location). TZ, models and the admin token stay `.env`-only. `connect.py` connects cloud storage from
 the browser: `rclone config create … config_is_local=true` waits on 127.0.0.1:53682 on the server, the user opens
 the provider URL, and pastes back the localhost address their browser lands on, which the server passes on to rclone.
 rclone runs with a PATH holding only itself (it can never open a browser). Tokens never leave `data/rclone/rclone.conf`
 (0600). `admin_web.py` holds the `/web/api/admin/*` routes (admin token only). The actual provider sign-in hasn't
 been tried end to end: by the user's rule, no real accounts are used in testing.
 
-Working with a second session: multi-property support is in progress on branch `properties` (worktree
-a separate worktree), schema v2. It will rebase onto master.
+Multiple properties (2026-12-20, merged): schema v2, `places.py`, selections in the forecast, visits, sightings
+and season stats, per-property feeders and refills, property limits on share keys. Web app: a selection picker in
+the header (All properties / a property / a camera / Custom checkbox tree; remembered in localStorage; hidden with a
+single property, so single-property installs look as before), week-grid tabs per property and best sits naming
+their property when a selection spans several, and in Settings a Properties card, property and lat/lon on cameras,
+property selects on Feeder and Visits, property limits on share keys. `/web/api/season` adds `week` and `feeders`
+(each selected property's coming week and feeder) for the tabs. Checked with jsdom against `demo_db.py --fake`.
+Known limits: `forecast.get` builds an uncached selection in the request thread (fast for a few cameras, untested at
+scale); `/visits` with a camera-limited selection keeps only visits seen entirely by selected cameras (on purpose).
 
 ## Next steps, in order
 
@@ -86,6 +98,10 @@ a separate worktree), schema v2. It will rebase onto master.
 7. CheapHunter side: the Forecast screen plus QR pairing (React app in the CheapHunter repo).
 8. Later: push upload from the CheapHunter app (chunked), a camera clock auto-check (IR switch vs sunrise), more
    camera profiles.
+9. Deferred: tell cameras apart from photo data when everything is in one folder (EXIF make/model/serial, or OCR
+   of the camera name on the banner; same-model cameras without a serial can't be told apart from EXIF alone).
+   `tools/demo_db.py` archive mode works on schema v2 (rerun 2026-12-20: 858 visits, same as DeerCam). It opens the
+   archive's DeerCam.db read-only and immutable; the archive is read-only by the user's rule.
 
 ## Open question answered: NPM instead of Caddy, and Access Lists
 
