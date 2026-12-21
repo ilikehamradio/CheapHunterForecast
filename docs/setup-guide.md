@@ -1452,6 +1452,22 @@ there. Stop the server first: never restore under a running server (the web app'
 If the file can't be read (`Permission denied`), the backup belongs to another user: run `chmod 644` on it for
 the restore, then `chmod 600` again.
 
+**Bring in results from another server** (only the photo results of another server's backup, nothing else; see
+[user guide: Bring in results from another server](user-guide.md#bring-in-results-from-another-server)), with the
+server running, the file copied into the volume first:
+
+```sh
+docker compose cp ./backups/other-server.tar.gz.enc forecast:/data/other-server.tar.gz.enc
+docker compose exec forecast chforecast merge-results /data/other-server.tar.gz.enc --dry-run
+docker compose exec forecast chforecast merge-results /data/other-server.tar.gz.enc
+docker compose exec forecast rm /data/other-server.tar.gz.enc
+```
+
+`--dry-run` only shows what would come in. A protected backup asks for its password (or `--password-file FILE`).
+`--add-unseen` also adds photos the server hasn't found in its source yet, as processed: use it only when the
+source holds the very same files. The file's settings, admin token, share keys, setup state, storage sign-ins and
+SFTP keys are never used.
+
 </details>
 
 `docker compose down` keeps the volume; only `docker compose down -v` deletes it. The HTTPS certificates live in

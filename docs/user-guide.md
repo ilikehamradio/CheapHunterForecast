@@ -697,6 +697,61 @@ put things back after a problem. Backups made here and with `chforecast backup` 
 On a brand-new server, the setup wizard offers the same restore right after you've proved it's yours: see
 [setup guide: Moving to a new server](setup-guide.md#move-to-a-new-server).
 
+#### Bring in results from another server
+
+Already went through the same photos on another CheapHunter Forecast server, or on an earlier install? Bring in
+what it found (the animals, species and times) so this server doesn't process every photo again. Unlike a
+restore, **only the results come in**: this server keeps its own settings, admin token, app pairing, share keys,
+storage sign-ins and photo source.
+
+1. First let this server find your photos: connect its photo source (**Settings → Photo source**) and wait until
+   the queue shows your photos (it can already be processing them; that's fine).
+2. On the other server, download a backup (see [Download a backup](#download-a-backup)). A password-protected one
+   is best. Backups from older versions work too.
+3. On this server, open **Settings → Backup and restore** and scroll to **Bring in results from another server**.
+4. Click **Choose file** and pick the other server's backup. Type its password in **Backup password** if it has
+   one. Click **Check the file**.
+
+   ![Bring in results from another server: the backup file chosen, its password typed, and the Check the file button](images/settings-merge-file.webp)
+
+5. The file is uploaded and checked as carefully as a restore, and nothing changes yet. **What you'll see:** how
+   many photos match ("1,812 photos match"), and anything that won't come in, with the reason. Read it, then click
+   **Bring in the results** (or **Cancel**).
+
+   ![The preview: 1,812 photos match and get their results from the file; 28 photos aren't in this server's list yet and are skipped unless the box is ticked; and the Bring in the results and Cancel buttons](images/settings-merge-preview.webp)
+
+6. A bar shows how far it is ("600 of 1,812 photos"). You can keep using the server meanwhile.
+
+   ![Bringing in the results: 600 of 1,812 photos, with a progress bar](images/settings-merge-progress.webp)
+
+7. **What you'll see:** "Done: 1,812 photos got their results". Visits are recounted and the forecast is rebuilt
+   by themselves within a minute or two.
+
+   ![Done: 1,812 photos got their results. Visits are recounted and the forecast is rebuilt in the next minute or two.](images/settings-merge-done.webp)
+
+**Which photos get results:** a photo is matched by its path inside the photo source and its file size, and only
+if this server hasn't processed it yet. A photo with the same name but a different size is a different file, so
+this server processes it itself. If one server reads a folder and the other its parent folder (so every path
+differs by that one folder), the matching notices and the preview says so.
+
+**Photos this server hasn't found yet** are skipped, because it can't tell yet whether they'll ever turn up at
+those paths. If your photo source really holds the very same files, tick **Also add the … photos this server
+hasn't found yet**: they're added as processed, and the server skips them when it finds them. If you're not sure,
+leave it unticked and run this again after the server has found them.
+
+**Cameras and properties** the other server had are added only if this server doesn't have them. Yours are never
+renamed or moved; a camera location this server doesn't know yet is filled in. Running it twice changes nothing
+the second time.
+
+| Message | What to do |
+|---|---|
+| No photos match | This server hasn't found the photos yet (step 1), they're processed here already, or the file is from other photos. |
+| This backup is protected with a password / That password isn't right | Type the backup's password and click **Check the file** again. |
+| The backup file is damaged, or isn't a CheapHunter Forecast backup | Pick the right file, or download it again. |
+| This backup was made by a newer version | Update this server first, then try again. |
+
+From a terminal: `chforecast merge-results FILE` (see [setup guide: Backups](setup-guide.md#backups)).
+
 Nightly backups, and doing it all from a terminal, are in [Backups in the setup guide](setup-guide.md#backups).
 
 ## Messages you may see

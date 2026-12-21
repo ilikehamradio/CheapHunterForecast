@@ -187,6 +187,20 @@ async function main() {
     await page.locator("#rsconfirm:not([hidden])").waitFor();
     await check(page, "restore confirm", cards);
     await page.click("#rsno");
+    // Bring in results: the preview, answered in the page with long made-up names (the file never leaves it)
+    await page.route("**/web/api/admin/merge/check", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({
+      state: "idle", id: "0".repeat(32), done: 0, total: 0, summary: null, error: null, preview: {
+        photos_in_file: 18840, match: 18000, already: 120, different: 3, unseen: 717, not_processed: 0, add_unseen: false,
+        schema: 2, path_change: { kind: "add", folder: LONG.slice(0, 50) },
+        cameras_to_add: [{ id: "ridge", name: LONG.slice(0, 70) }], properties_to_add: [LONG.slice(0, 70)],
+        camera_locations_to_fill: [LONG.slice(0, 70)], with_unseen: { cameras_to_add: [], properties_to_add: [] } } }) }));
+    await page.route("**/web/api/admin/merge", (r) => r.fulfill({ contentType: "application/json", body: "{}" }));
+    await page.setInputFiles("#mgfile", { name: "forecast-backup-" + LONG.slice(0, 60) + ".tar.gz.enc",
+      mimeType: "application/octet-stream", buffer: Buffer.from("made-up, never sent") });
+    await page.click("#mggo");
+    await page.locator("#mgpreview:not([hidden])").waitFor();
+    await check(page, "merge preview", cards);
+    await page.click("#mgno");
     await ctx.close();
 
     // the setup wizard of the unclaimed server, every step: claimed with its code at the first width, then the

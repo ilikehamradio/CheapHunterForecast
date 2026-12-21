@@ -180,7 +180,9 @@ mode aren't reliable on network filesystems and the database can be corrupted. P
 password-protected, AES-256) with the database (a consistent snapshot, SQLite's online backup API), the admin token
 and cloud sign-ins; **Restore from a backup** puts one back and restarts the server by itself. Photos, models,
 thumbnails and `.env` aren't included. The same backups work from the terminal (`chforecast backup` and
-`chforecast restore`). Step by step: [Backups](docs/setup-guide.md#backups).
+`chforecast restore`). **Bring in results from another server** takes only the photo results out of another
+server's backup, so photos processed there aren't processed again; this server keeps its own settings, token and
+sign-ins. Step by step: [Backups](docs/setup-guide.md#backups).
 
 ## Models
 
@@ -322,6 +324,10 @@ chforecast backup [DEST] [--keep N] [--models] [--encrypt | --password-file FILE
 chforecast restore FILE [--force] [--password-file FILE]
                              put a backup back (also the web app's); stop the server first; a protected one asks
                              for its password
+chforecast merge-results FILE [--password-file FILE] [--dry-run] [--add-unseen]
+                             bring in only the photo results (boxes, species, times) of another server's backup
+                             for photos this server has at the same path and size and hasn't processed yet;
+                             never its settings, tokens, share keys or sign-ins; safe while the server runs
 chforecast models [status|download|check] [--replace] [--json]
                              the detection models: status (exit 2: not installed), download what's missing from
                              the GitHub release models-v1 (SHA-256 checked; resumes), check: hash the files

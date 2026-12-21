@@ -38,6 +38,9 @@ The backup shots (`settings-backup*`, `settings-restore-*`) download a real, pas
 data with a made-up password, into the throwaway profile only. The restore is shown up to its confirm box, and with
 a real wrong-password answer (nothing is replaced); its success message is answered inside the browser, so the demo
 server never restarts. `setup-restore` only opens the wizard's restore page.
+The "Bring in results" shots (`settings-merge-*`) choose a made-up file in the page, and the page's merge calls are
+answered inside the browser with made-up numbers (the demo server has nothing left to process): nothing is
+uploaded or merged.
 
 The "is it working?" shots (`settings-photo-source-working`, `settings-photo-source-models`, `web-banner-progress`)
 show made-up progress (13,240 photos waiting, about 100 a minute) that the browser answers itself for the page's

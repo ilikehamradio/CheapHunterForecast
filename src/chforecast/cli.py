@@ -256,6 +256,44 @@ def cmd_recount(s: Settings, a):
               file=sys.stderr)
 
 
+def cmd_merge_results(s: Settings, a):
+    """Bring in the photo-processing results of another server's backup (merge.py): only photos this server has
+    in its list, at the same path and size, that aren't processed here yet. Its settings, tokens, share keys and
+    sign-ins are never used. Safe while the server runs; it rebuilds its forecast when it notices."""
+    import tempfile
+    from pathlib import Path
+    from . import merge
+    src = Path(a.archive)
+    if not src.is_file():
+        sys.exit(f"merge failed: no backup at {src}")
+    db.init(s.db_path).close()
+    try:
+        pw = read_password(a, new=False) if backup.is_encrypted(src) else None
+        with tempfile.TemporaryDirectory(dir=s.data_dir, prefix=".merge-") as tmp:
+            staged = Path(tmp) / "incoming.db"
+            version = merge.open_file(s, src, pw, staged)
+            summary = merge.preview(s, staged, add_unseen=a.add_unseen)
+            print(f"The file's database: schema {version}, {summary['photos_in_file']} photos.")
+            print(merge.describe(summary))
+            if a.dry_run:
+                print("Dry run: nothing was changed.")
+                return
+            res = merge.apply(s, staged, add_unseen=a.add_unseen)
+    except backup.BackupError as e:
+        sys.exit(f"merge failed: {e}")
+    con = db.init(s.db_path)
+    st = recount.recount(con, s) if res["merged"] else None
+    con.close()
+    print(f"Brought in {res['merged']} photos ({res['boxes']} boxes) and {res['duplicates']} duplicates."
+          + (f" {res['needs_models']} need the models here and stay queued." if res["needs_models"] else "")
+          + (f" {res['changed_meanwhile']} were processed here meanwhile and kept as they were."
+             if res["changed_meanwhile"] else ""))
+    if res["cameras_added"]:
+        print("Cameras added: " + ", ".join(res["cameras_added"]))
+    if st:
+        print("Visits recounted; the server rebuilds its forecast within a few minutes (or at its next start).")
+
+
 def cmd_models(s: Settings, a):
     """`chforecast models status|download|check`: the detector and embedder, from the project's GitHub release."""
     from . import model_download
@@ -362,6 +400,18 @@ def main(argv=None):
     p.add_argument("archive", help="a .tar.gz (or .tar.gz.enc) made by chforecast backup or the web app")
     p.add_argument("--force", action="store_true", help="replace an existing database")
     p.add_argument("--password-file", metavar="FILE", help="the password, on this file's first line (- for stdin)")
+    p = sub.add_parser("merge-results", help="bring in the photo results of another server's backup",
+                       description="Bring in what another server worked out for the same photos (boxes, species, "
+                                   "times), from a backup file, so they aren't processed again. Only photos this "
+                                   "server has in its list at the same path and size get results. Nothing else in "
+                                   "the file is used: this server keeps its settings, tokens, share keys and "
+                                   "sign-ins.")
+    p.add_argument("archive", help="a .tar.gz (or .tar.gz.enc) made by chforecast backup or the web app")
+    p.add_argument("--password-file", metavar="FILE", help="the password, on this file's first line (- for stdin)")
+    p.add_argument("--dry-run", action="store_true", help="only show what would be brought in")
+    p.add_argument("--add-unseen", action="store_true",
+                   help="also add photos this server hasn't found yet, as processed (only if the source holds the "
+                        "very same files)")
     p = sub.add_parser("recount", help="recount sightings and visits from stored detections (after changing "
                        "MIN_ANIMAL_CONF or REPEAT_FILTER)")
     p.add_argument("--no-requeue", action="store_true",
@@ -389,7 +439,8 @@ def main(argv=None):
     s = Settings.from_env() if a.cmd in ("serve", "run-once") else settings_store.load_settings()
     {"serve": cmd_serve, "pair": cmd_pair, "setup-link": cmd_setup_link, "run-once": cmd_run_once, "status": cmd_status,
      "retry": cmd_retry, "share": cmd_share,
-     "backup": cmd_backup, "restore": cmd_restore, "recount": cmd_recount, "models": cmd_models}[a.cmd](s, a)
+     "backup": cmd_backup, "restore": cmd_restore, "recount": cmd_recount, "merge-results": cmd_merge_results,
+     "models": cmd_models}[a.cmd](s, a)
 
 
 if __name__ == "__main__":

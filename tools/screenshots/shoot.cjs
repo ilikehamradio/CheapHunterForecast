@@ -300,6 +300,34 @@ async function main() {
   await bk.locator("#rsmsg.okmsg").waitFor();
   await shot("settings-restore-restarting", bk);
   await page.unroute("**/web/api/admin/restore");
+  // Bring in results from another server: the demo server has nothing left to process, so the page's merge calls
+  // are answered inside the browser with made-up numbers (the demo backup is chosen but never sent).
+  const preview = { photos_in_file: 1840, match: 1812, already: 0, different: 0, unseen: 28, not_processed: 0,
+    add_unseen: false, schema: 5, path_change: null, cameras_to_add: [], properties_to_add: [],
+    camera_locations_to_fill: [], with_unseen: { cameras_to_add: [], properties_to_add: [] } };
+  const job = (state, extra) => JSON.stringify({ state, id: "0".repeat(32), done: 0, total: 0, summary: null,
+    error: null, preview, ...extra });
+  await page.route("**/web/api/admin/merge/check", (r) => r.fulfill({ contentType: "application/json", body: job("idle") }));
+  await page.route("**/web/api/admin/merge/apply", (r) => r.fulfill({ contentType: "application/json",
+    body: job("running", { done: 600, total: 1812 }) }));
+  await page.route("**/web/api/admin/merge", (r) => r.fulfill({ contentType: "application/json", body: job("done", {
+    done: 1812, total: 1812, summary: { ...preview, merged: 1812, duplicates: 0, boxes: 2950, embeddings: 2950,
+      needs_models: 0, changed_meanwhile: 0, cameras_added: [], properties_added: [] } }) }));
+  await bk.locator("#mgfile").setInputFiles({ name: "forecast-backup-20261220-120000.tar.gz.enc",
+    mimeType: "application/octet-stream", buffer: Buffer.from("made-up, never sent") });
+  await bk.locator("#mgpass").fill(DEMO_PW);
+  await shot("settings-merge-file", bk.locator("#mgform"));
+  await bk.locator("#mggo").click();
+  await bk.locator("#mgpreview:not([hidden])").waitFor();
+  await shot("settings-merge-preview", bk.locator("#mgform"));
+  await bk.locator("#mgyes").click();
+  await bk.locator("#mgmsg progress").waitFor();
+  await shot("settings-merge-progress", bk.locator("#mgform"));
+  await bk.locator("#mgmsg.okmsg").waitFor({ timeout: 10000 });
+  await shot("settings-merge-done", bk.locator("#mgform"));
+  await page.unroute("**/web/api/admin/merge/check");
+  await page.unroute("**/web/api/admin/merge/apply");
+  await page.unroute("**/web/api/admin/merge");
   await page.goto(base + "/#week");                 // leave the page, and its wait for a restart that won't come
 
   // dark theme, for the README

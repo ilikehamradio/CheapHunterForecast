@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import binascii
 import json
+import logging
 import os
 import re
 import secrets
@@ -23,15 +24,16 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field, field_validator
 
-from . import backup, db, firstrun, hostkey, model_download, models, pairing, providers, settings_store, sharelink, \
-    species
+from . import backup, db, firstrun, hostkey, merge, model_download, models, pairing, providers, settings_store, \
+    sharelink, species
 from .connect import OAUTH, REVOKE, ConnectError, Rclone, browse_local, check_name, choices, clean_path, link_name, \
     source_problem, source_text
 from .sources import open_source
 
+log = logging.getLogger(__name__)
 LOCAL_BASE = Path("/photos")
 SOURCES_PREFIX = "/web/api/admin/sources"
-QUIET_PREFIXES = (SOURCES_PREFIX, "/web/api/admin/backup", "/web/api/admin/restore")
+QUIET_PREFIXES = (SOURCES_PREFIX, "/web/api/admin/backup", "/web/api/admin/restore", "/web/api/admin/merge")
 MAX_UPLOAD = 2 * 1024 ** 3                  # a restore upload (a backup without models is far smaller)
 MIN_PASSWORD = 8
 CONFIRM = "replace-everything"              # the restore's X-Restore-Confirm header: the web app's big confirm
@@ -146,6 +148,11 @@ class ModelsDownload(BaseModel):
 
 class BackupMake(BaseModel):
     password: str = ""          # empty: not protected. Length checked in the route, never echoed
+
+
+class MergeApply(BaseModel):
+    id: str = Field(..., pattern="^[0-9a-f]{32}$")
+    add_unseen: bool = False
 
 
 class SourceTest(BaseModel):
@@ -345,6 +352,121 @@ def router(service, admin) -> APIRouter:
                                 background=BackgroundTask(hook) if hook else None)
         finally:
             restore_lock.release()
+
+    # ---------------------------------------------------------------- results from another server (merge.py)
+    job = {"state": "idle", "id": None, "done": 0, "total": 0, "summary": None, "error": None, "preview": None}
+    job_lock = threading.Lock()
+    merge.clear_staged(s)                              # a file checked before a restart: check it again
+
+    def job_out():
+        return {k: job[k] for k in ("state", "done", "total", "summary", "error", "preview")} | {"id": job["id"]}
+
+    async def read_upload(request: Request) -> tuple[Path, str]:
+        try:
+            size = int(request.headers.get("content-length") or 0)
+        except ValueError:
+            size = 0
+        if size > MAX_UPLOAD:
+            raise HTTPException(413, "that file is too large to be a backup of this server")
+        try:
+            pw = base64.b64decode(request.headers.get("x-backup-password", ""), validate=True).decode("utf-8")
+        except (binascii.Error, UnicodeDecodeError):
+            raise HTTPException(400, "the password couldn't be read: type it again")
+        upload = s.data_dir / f".merge-upload-{secrets.token_hex(8)}"
+        got = 0
+        try:
+            fd = os.open(upload, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "wb") as out:
+                async for chunk in request.stream():
+                    got += len(chunk)
+                    if got > MAX_UPLOAD:
+                        raise HTTPException(413, "that file is too large to be a backup of this server")
+                    out.write(chunk)
+            if not got:
+                raise HTTPException(400, "choose a backup file")
+        except BaseException:
+            upload.unlink(missing_ok=True)
+            raise
+        return upload, pw
+
+    @r.get("/merge")
+    def merge_status():
+        """The merge's state: idle (or a checked file waiting, with its preview), running (done of total photos),
+        done (with what it did) or failed."""
+        return job_out()
+
+    @r.post("/merge/check")
+    async def merge_check(request: Request):
+        """Upload another server's backup (the file is the request body, its password base64 in X-Backup-Password)
+        and see what would be brought in. Checked as a restore checks it; nothing here changes yet."""
+        if job["state"] == "running":
+            raise HTTPException(409, "results are being brought in already: wait for that to finish")
+        upload, pw = await read_upload(request)
+        token = secrets.token_hex(16)
+        staged = merge.staged_path(s, token)
+        try:
+            await run_in_threadpool(merge.clear_staged, s)
+            version = await run_in_threadpool(merge.open_file, s, upload, pw, staged)
+            pv = await run_in_threadpool(merge.preview, s, staged, False)
+            pv_all = await run_in_threadpool(merge.preview, s, staged, True)
+        except backup.PasswordNeeded as e:
+            return JSONResponse({"detail": str(e), "password": "needed"}, status_code=400)
+        except backup.WrongPassword as e:
+            return JSONResponse({"detail": str(e), "password": "wrong"}, status_code=400)
+        except backup.BackupError as e:
+            staged.unlink(missing_ok=True)
+            raise HTTPException(400, str(e))
+        finally:
+            upload.unlink(missing_ok=True)
+        with job_lock:
+            job.update(state="idle", id=token, done=0, total=0, summary=None, error=None,
+                       preview={**pv, "schema": version, "with_unseen": {
+                           "cameras_to_add": pv_all["cameras_to_add"], "properties_to_add": pv_all["properties_to_add"]}})
+        return job_out()
+
+    @r.post("/merge/apply")
+    def merge_apply(body: MergeApply):
+        """Bring in the checked file's results, in the background; GET /merge shows the progress."""
+        with job_lock:
+            if job["state"] == "running":
+                raise HTTPException(409, "results are being brought in already")
+            staged = merge.staged_path(s, body.id)
+            if body.id != job["id"] or not staged.is_file():
+                raise HTTPException(409, "check the file again first (it was cleared, or the server restarted)")
+            job.update(state="running", done=0, total=0, summary=None, error=None)
+
+        def progress(done, total):
+            job.update(done=done, total=total)
+
+        def run():
+            try:
+                res = merge.apply(s, staged, add_unseen=body.add_unseen, progress=progress)
+                if res["merged"]:
+                    service.request_recount()          # repeat flags at this server's settings, then the forecast
+                else:
+                    service.request_forecast()
+                job.update(state="done", summary=res)
+            except Exception as e:                     # plain words only: never a path or a secret
+                log.exception("merge failed")
+                job.update(state="failed", error="couldn't bring the results in" + (
+                    f": {e}" if isinstance(e, backup.BackupError) else ": the database was busy or damaged") +
+                    ". What was brought in before this stays; checking the file again and running it once more "
+                    "finishes the rest.")
+            finally:
+                staged.unlink(missing_ok=True)
+                job.update(id=None)
+        threading.Thread(target=run, name="merge", daemon=True).start()
+        return job_out()
+
+    @r.delete("/merge")
+    def merge_clear():
+        """Forget a checked file (it is deleted) and the last result."""
+        with job_lock:
+            if job["state"] == "running":
+                raise HTTPException(409, "results are being brought in: wait for that to finish")
+            merge.clear_staged(s)
+            job.update(state="idle", id=None, done=0, total=0, summary=None, error=None, preview=None)
+        return job_out()
 
     # ---------------------------------------------------------------- photo source
     @r.get("/sources")

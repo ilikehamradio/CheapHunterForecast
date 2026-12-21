@@ -78,6 +78,7 @@ def process_one(con, source, detector, classifier, s: Settings) -> bool:
                           (row["camera"], facts.cam_time.strftime(ISO), row["size"], pid)).fetchone()
         if dup:                               # the same card copied twice
             with con:
+                claim(con, pid)
                 con.execute("UPDATE photos SET status = 'duplicate', cam_time = ?, processed_at = ? WHERE photo_id = ?",
                             (facts.cam_time.strftime(ISO), db.now_local(s.zone), pid))
             return True
@@ -96,6 +97,7 @@ def process_one(con, source, detector, classifier, s: Settings) -> bool:
                          "alt_prob": lab[4], "flag": None})
             vecs.append(vec)
         with con:
+            claim(con, pid)
             con.execute("DELETE FROM detections WHERE photo_id = ?", (pid,))
             for r, vec in zip(rows, vecs):
                 did = con.execute(
@@ -114,6 +116,9 @@ def process_one(con, source, detector, classifier, s: Settings) -> bool:
                             (*facts.gps, row["camera"]))
             add_sightings(con, pid, ts, row["camera"], bool(facts.ir), labeled_from_rows(rows, s), s)
         return True
+    except NotQueued:                         # results came in meanwhile (merge.py): keep those
+        log.info("photo %s: got its results meanwhile, skipped", row["path"])
+        return True
     except Exception as e:                    # bad file, network hiccup: retry a few times, then give up
         log.warning("photo %s: %s", row["path"], e)
         with con:
@@ -121,6 +126,17 @@ def process_one(con, source, detector, classifier, s: Settings) -> bool:
                         "status = CASE WHEN attempts + 1 >= ? THEN 'error' ELSE 'queued' END WHERE photo_id = ?",
                         (repr(e)[:500], MAX_ATTEMPTS, pid))
         return True
+
+
+class NotQueued(Exception):
+    pass
+
+
+def claim(con, pid):
+    """The first write of a photo's results: takes the write lock, and gives up (NotQueued, rolling back) if the
+    photo isn't queued any more, e.g. it got its results from another server's backup meanwhile (merge.py)."""
+    if con.execute("UPDATE photos SET status = status WHERE photo_id = ? AND status = 'queued'", (pid,)).rowcount != 1:
+        raise NotQueued(pid)
 
 
 def pack(vec) -> bytes:
