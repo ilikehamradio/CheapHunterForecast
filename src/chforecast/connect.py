@@ -617,7 +617,19 @@ def choices() -> list[dict]:
               "onedrive": "Sign in with your Microsoft account. Read-only: the server can't change anything."}
     out += [{"key": k, "kind": "oauth", "type": v[0], "label": v[2].replace(" (read-only)", ""),
              "blurb": blurbs[k], "group": providers.GROUPS[-1], "revoke": REVOKE[k]} for k, v in OAUTH.items()]
-    return out
+    return HERE + out
+
+
+# Photos copied onto this server itself (storage.py, sftp.py, sdcard.py): each opens its own Settings card.
+HERE = [{"key": "drive", "kind": "here", "label": "A drive plugged into this server",
+         "blurb": "A USB stick or hard disk on this server (e.g. a Raspberry Pi) holds the photos.",
+         "group": providers.GROUPS[0]},
+        {"key": "sftp", "kind": "here", "label": "SFTP inbox",
+         "blurb": "Copy photos from your phone or computer onto this server, at home.",
+         "group": providers.GROUPS[0]},
+        {"key": "sdcard", "kind": "here", "label": "SD-card import",
+         "blurb": "Put a camera's SD card into this server and it copies the photos.",
+         "group": providers.GROUPS[0]}]
 
 
 def describe(opts: dict) -> str:

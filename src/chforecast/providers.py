@@ -166,9 +166,10 @@ PROVIDERS: dict[str, Spec] = {
         note="Backblaze → Application Keys → Add a New Application Key: pick the bucket and Read Only.",
         tip=_tip("a read-only key limited to the one bucket, not your main key. ")),
 }
-GROUPS = ("Your own server or NAS", "Nextcloud or ownCloud", "Bucket storage (S3)", "Cloud sign-in, read-only")
+GROUPS = ("On this server", "Your own server or NAS", "Nextcloud or ownCloud", "Bucket storage (S3)", "Cloud sign-in, read-only")
 # What a refusal or a no-longer-supported connection points to instead (the same list as the picker).
-SWITCH_TO = ("your own server or NAS (SFTP, SMB or WebDAV), Nextcloud or ownCloud (an app password or a share "
+SWITCH_TO = ("a drive plugged into this server, its SFTP inbox or SD-card import (Settings → Storage), "
+             "your own server or NAS (SFTP, SMB or WebDAV), Nextcloud or ownCloud (an app password or a share "
              "link), S3-compatible or Backblaze B2 storage (a read-only key for one bucket), Google Drive "
              "(read-only) or OneDrive (read-only)")
 WHY_ONLY = "this server only connects where you can give limited, cancellable access, or to your own hardware"

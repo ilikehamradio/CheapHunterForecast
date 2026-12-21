@@ -60,14 +60,15 @@ host.
 ## Connecting in the web app (easiest)
 
 Open the web app → **Settings → Photo source → Choose your storage**. The list is short and grouped:
-**[Paste a share link](#paste-a-share-link)** (Nextcloud or ownCloud), **Your own server or NAS** (a web folder
+**[Paste a share link](#paste-a-share-link)** (Nextcloud or ownCloud), **On this server** (a drive plugged into it,
+its SFTP inbox or SD-card import: see [Storage on the server](setup-guide.md#7-storage-on-the-server-drive-sftp-inbox-sd-cards)), **Your own server or NAS** (a web folder
 (WebDAV), SFTP, a Windows or NAS share (SMB)), **Nextcloud or ownCloud**, **Bucket storage (S3)** (S3-compatible,
 Backblaze B2) and **Cloud sign-in, read-only** (Google Drive, OneDrive). You pick one and fill in plain boxes; the
 server sets up the connection itself. No terminal, no config file. The full walkthrough, with screenshots and from a
 server with no photo folder (including Portainer), is in the setup guide:
 [Photos from cloud storage](setup-guide.md#photos-from-cloud-storage). In short:
 
-![Choose your storage: "Paste a share link", then the groups Your own server or NAS (WebDAV, SFTP, SMB), Nextcloud or ownCloud, Bucket storage (S3-compatible, Backblaze B2) and Cloud sign-in, read-only (Google Drive, OneDrive), each with a one-line description, and "Why only these?"](images/settings-storage-picker.webp)
+![Choose your storage: "Paste a share link", then the groups On this server (a drive, the SFTP inbox, SD-card import), Your own server or NAS (WebDAV, SFTP, SMB), Nextcloud or ownCloud, Bucket storage (S3-compatible, Backblaze B2) and Cloud sign-in, read-only (Google Drive, OneDrive), each with a one-line description, and "Why only these?"](images/settings-storage-picker.webp)
 
 - **Google Drive and OneDrive:** click **Sign in with ...**, then **Open the ... sign-in page**, sign in and choose
   Allow. Your browser then lands on a `http://localhost:53682/...` address that doesn't load. That's expected: copy

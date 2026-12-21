@@ -80,7 +80,8 @@ def test_the_list_is_only_the_supported_services(client, fake):
     out = client.get("/web/api/admin/sources", headers=A).json()
     assert {(c["kind"], c["key"]) for c in out["choices"]} == {
         ("form", "nextcloud"), ("form", "owncloud"), ("form", "webdav"), ("form", "sftp"), ("form", "smb"),
-        ("form", "s3"), ("form", "b2"), ("oauth", "drive"), ("oauth", "onedrive")}
+        ("form", "s3"), ("form", "b2"), ("oauth", "drive"), ("oauth", "onedrive"),
+        ("here", "drive"), ("here", "sftp"), ("here", "sdcard")}
     assert set(out["oauth"]) == {"drive", "onedrive"} and set(out["providers"]) == {
         "nextcloud", "owncloud", "webdav", "sftp", "smb", "s3", "b2"}
     assert "catalog" not in out and "dedicated" not in out and "config" not in out

@@ -796,7 +796,7 @@ page's **Your photos** step that shows as "No photos found in the photo folder y
 
 **2. Open Settings → Photo source.** After setup, click **Open my forecast**, then **Settings** at the top. The
 first card, **Photo source**, shows what the server reads now (the empty placeholder folder) and **Choose your
-storage**: **Paste a share link**, and the services in groups (Your own server or NAS, Nextcloud or ownCloud,
+storage**: **Paste a share link**, and the services in groups (On this server, Your own server or NAS, Nextcloud or ownCloud,
 Bucket storage (S3), Cloud sign-in, read-only). Click your service.
 
 ![The Photo source card in Settings: what the server reads now, and "Choose your storage" with "Paste a share link" and the services in groups](images/settings-photo-source.webp)

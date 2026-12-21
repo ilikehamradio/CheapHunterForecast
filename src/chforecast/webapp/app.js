@@ -764,7 +764,7 @@ async function loadSources() {
 // one short list of every way to connect, grouped
 function chooser() {
   const w = $("srcwizard"), all = SRC.choices || [], groups = SRC.groups || [];
-  const tile = c => '<button type="button" class="tile" ' + (c.kind === "oauth" ? "data-oauth" : "data-prov") + '="' + esc(c.key) + '"><b>' + esc(c.label) + "</b>" + (c.blurb ? "<span>" + esc(c.blurb) + "</span>" : "") + "</button>";
+  const tile = c => '<button type="button" class="tile" ' + (c.kind === "oauth" ? "data-oauth" : c.kind === "here" ? "data-here" : "data-prov") + '="' + esc(c.key) + '"><b>' + esc(c.label) + "</b>" + (c.blurb ? "<span>" + esc(c.blurb) + "</span>" : "") + "</button>";
   w.innerHTML = '<div class="card" id="chooser"><h4>Choose your storage</h4><p class="note">Where are your trail-camera photos? Pick the service or device. The server sets up the connection and only ever reads.</p>'
     + '<div class="tiles"><button type="button" class="tile" data-link="1"><b>Paste a share link</b><span>A Nextcloud or ownCloud link to a shared folder.</span></button>'
     + (SRC.local_base ? '<button type="button" class="tile" data-pick="local"><b>Folder on this server</b><span>Photos copied onto this computer (' + esc(SRC.local_base) + ").</span></button>" : "") + "</div>"
@@ -775,6 +775,9 @@ function chooser() {
   w.querySelectorAll("[data-oauth]").forEach(b => b.onclick = () => oauthWizard(b.dataset.oauth));
   w.querySelectorAll("[data-prov]").forEach(b => b.onclick = () => providerWizard(b.dataset.prov));
   w.querySelectorAll("[data-pick]").forEach(b => b.onclick = () => pickFolder(b.dataset.pick, ""));
+  // on this server: open its own Settings card (Storage, SFTP inbox, SD-card import)
+  w.querySelectorAll("[data-here]").forEach(b => b.onclick = () => { w.innerHTML = "";
+    const c = $({drive: "stcard", sftp: "sfcard", sdcard: "sdcard"}[b.dataset.here]); if (c) c.scrollIntoView({behavior: "smooth", block: "start"}); });
   w.querySelector("[data-link]").onclick = linkWizard;
   $("chclose").onclick = () => { w.innerHTML = ""; };
 }
