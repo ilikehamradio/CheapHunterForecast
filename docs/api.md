@@ -215,10 +215,12 @@ the folder and everything inside one subfolder that holds two or more cameras. `
 source; `remap` is offered when the new folder is one level below (`strip`) or above (`add`) the current one.
 `mixed` lists the cameras the re-map would fill from cameras on different properties, and `reason` says why it
 can't be done in plain words; the web app then offers only "Process them again".
-`POST /web/api/admin/sources/use` `{"source", "remap": bool}` makes it the photo source; with `remap`, the photos
-already known are first moved to their paths in the new folder (matched by path and size, ids kept, cameras
-following the new folders, empty cameras removed) and none is processed again: `{"ok", "current", "remap": null |
-{"moved", "processed", "cameras_added", "cameras_removed"}}`. 400 when it can't, with nothing changed: not one
+`POST /web/api/admin/sources/use` `{"source", "remap": bool}` makes it the photo source. Without `remap`, processed
+photos keep their results (also ones queued to be processed again), and photos the old folder queued but never
+processed are dropped (with cameras left empty by that): the next check queues what the new folder holds. With
+`remap`, the photos already known are first moved to their paths in the new folder (matched by path and size, ids
+kept, cameras following the new folders, empty cameras removed) and none is processed again: `{"ok", "current",
+"remap": null | {"moved", "processed", "cameras_added", "cameras_removed"}}`. 400 when it can't, with nothing changed: not one
 level apart, a re-mapped path would land on another photo's, or cameras on different properties would become one
 camera (so a share key for one property never sees another's photos; `detail` is the preview's `reason`).
 

@@ -340,3 +340,21 @@ def test_imports_copying_show_as_jobs(client, service):
         ("Copying from SD card", 50, 200), ("Copying from the SFTP inbox", 0, None)]
     with service.hub._lock:
         service.hub._live.clear()
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_short_time_left_never_says_about_under_a_minute():
+    """Under a minute left read "about under a minute left" in the banner and the Photo source card, and the model
+    download said "about less than a minute left"."""
+    from chforecast.web import WEB_DIR
+    job = {"kind": "spotting", "label": "Spotting animals", "note": "", "done": 100, "total": 303, "percent": 33,
+           "rate_per_min": 262, "eta_seconds": 40, "cancel": None}
+    act = {**ACT, **STATES["spotting"], "eta_seconds": 40, "rate_per_min": 262, "jobs": [job]}
+    js = ("globalThis.window = globalThis; require(%s); const A = window.chfActivity, a = %s;"
+          "console.log(JSON.stringify({line: A.jobLines(a)[0].text, html: A.html(a, 'x')}))"
+          % (json.dumps(str(WEB_DIR / "activity.js")), json.dumps(act)))
+    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert out["line"] == "Spotting animals: 100 of 303 · under a minute left (≈262/min)"
+    assert "<dd>under a minute (rough)</dd>" in out["html"] and "about under" not in out["html"]
+    models = (WEB_DIR / "models.js").read_text()
+    assert '(s < 60 ? "" : "about ") + ago(s) + " left"' in models and '"about " + ago(' not in models

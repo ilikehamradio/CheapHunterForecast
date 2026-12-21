@@ -40,7 +40,9 @@ function render(el, opts) {
     samples.push([now, done]); samples = samples.filter(s => now - s[0] < 30);
     if (samples.length < 3) return "working out the time left…";
     const [t0, d0] = samples[0], rate = (done - d0) / (now - t0);
-    return rate > 0 ? "about " + ago((total - done) / rate) + " left" : "waiting for the connection…";
+    if (!(rate > 0)) return "waiting for the connection…";
+    const s = (total - done) / rate;
+    return (s < 60 ? "" : "about ") + ago(s) + " left";          // never "about less than a minute"
   }
 
   function draw(d, msg) {

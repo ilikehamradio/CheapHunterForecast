@@ -34,6 +34,7 @@ class Service:
         self.source = source or self._open_source()
         self._settings_lock = threading.Lock()
         self._source_lock = threading.Lock()          # a poll, or a source change that re-maps paths (reroot.py)
+        self._keep_queue = False                      # change_source with remap: the queue moved, keep it
         self._poll_now = threading.Event()
         # with no models given, the server loads them from MODELS_DIR, and again whenever they change there (a
         # download, or files copied in by hand: maybe_reload_models). Tests pass fakes, which stay.
@@ -206,7 +207,11 @@ class Service:
                 log.info("photo source moved %s '%s': %d photos re-mapped, cameras added %s, removed %s",
                          "into" if rel[0] == "strip" else "out of", rel[1], result["moved"],
                          result["cameras_added"], result["cameras_removed"])
-            self.update_settings({"source": spec})
+            self._keep_queue = remap             # re-mapped: the queued photos moved with the rest
+            try:
+                self.update_settings({"source": spec})
+            finally:
+                self._keep_queue = False
         if result and result["moved"]:
             self.request_recount()               # repeat flags are per camera; rebuilds the forecast when done
             self.request_forecast()
@@ -224,6 +229,12 @@ class Service:
         s = self.settings
         changed = {k for k, v in settings_store.snapshot(s).items() if old[k] != v}
         if "source" in changed:
+            if not self._keep_queue:
+                with self.writer() as con:
+                    dropped = reroot.drop_queue(con)
+                if dropped["dropped"]:
+                    log.info("photo source changed: %d photos the old one queued are dropped, cameras removed %s",
+                             dropped["dropped"], dropped["cameras_removed"])
             self.source = self._open_source()
             self.last_poll_error = None
             self._source_back()

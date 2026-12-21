@@ -170,6 +170,28 @@ def apply(con, s, kind: str, prefix: str, listing: dict[str, int]) -> dict:
     return {"moved": len(moves), "processed": p["processed"], "cameras_added": added, "cameras_removed": removed}
 
 
+def drop_queue(con) -> dict:
+    """A new photo source without re-mapping: the photos the old one queued but never processed are paths in the
+    old folder, so the worker could only fail on each of them (and their camera stayed, empty). They go; the next
+    poll queues whatever the new folder has. Processed photos keep their results, also the ones queued to be
+    processed again (pipeline.requeue). Cameras left with no photos at all go too, unless an SD card is assigned to
+    one. Inside the caller's transaction."""
+    where = ("status = 'queued' AND processed_at IS NULL AND photo_id NOT IN "   # queued again: keeps its results
+             "(SELECT best_photo_id FROM visits WHERE best_photo_id IS NOT NULL)")
+    cams = {r[0] for r in con.execute(f"SELECT DISTINCT camera FROM photos WHERE {where}")}
+    gone = con.execute(f"DELETE FROM photos WHERE {where}").rowcount
+    removed = []
+    for cam in sorted(c for c in cams if c is not None):
+        if con.execute("SELECT 1 FROM photos WHERE camera = ? UNION ALL SELECT 1 FROM card_cameras WHERE camera = ?",
+                       (cam, cam)).fetchone():
+            continue
+        con.execute("DELETE FROM cameras WHERE camera = ?", (cam,))
+        removed.append(cam)
+    if removed:
+        _share_keys(con, {}, set(), set(removed))
+    return {"dropped": gone, "cameras_removed": removed}
+
+
 def _share_keys(con, feeders: dict, added: set, removed: set):
     """Camera lists on share keys follow the cameras, never widening what a key sees."""
     for r in con.execute("SELECT key_id, cameras FROM share_keys WHERE cameras IS NOT NULL").fetchall():

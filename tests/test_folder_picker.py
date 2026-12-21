@@ -437,3 +437,64 @@ def test_a_same_property_merge_still_works_and_share_keys_gain_nothing(tmp_path,
     after = [visible(svc, k["token"]) for k in keys]
     assert after[0] == seen[0] and after[1] == seen[1] == set()
     assert after[2] <= seen[2] and after[2] == set()   # a one-camera key doesn't get the merged camera
+
+
+def test_switch_without_remap_drops_the_old_folders_queue(tmp_path, lib):
+    """Setup before the models were in: the wrapper folder's photos were queued, never processed. Switching to the
+    folder inside ("Process them again") left all of them queued at paths the new folder doesn't have, so each one
+    failed once the models came, and their camera ('Archive') stayed, empty. Processed photos keep their results;
+    a re-map keeps the queue (it moved with the photos)."""
+    s = Settings(data_dir=tmp_path / "data", source=f"local:{lib}", tz="America/Denver", weather_enabled=False,
+                 api_token="test-token")
+    svc = Service(s, detector=None, classifier=FakeClassifier())          # no models yet: photos wait
+    svc.poll_once()
+    con = svc.reader()
+    assert con.execute("SELECT count(*) FROM photos WHERE status = 'queued'").fetchone()[0] == 5
+    with svc.writer() as w:                                               # a key limited to the old camera
+        w.execute("INSERT INTO share_keys (label, token_hash, hint, scopes, cameras, created_at) VALUES "
+                  "('k', 'h', 'x', '[\"forecast\"]', '[\"Archive\"]', '2026-10-01T00:00:00')")
+    c = TestClient(create_app(svc))
+    r = c.post("/web/api/admin/sources/use", headers=A, json={"source": f"local:{lib}/Archive"})
+    assert r.status_code == 200
+    assert con.execute("SELECT count(*) FROM photos").fetchone()[0] == 0
+    assert "Archive" not in {r[0] for r in con.execute("SELECT camera FROM cameras")}
+    assert con.execute("SELECT cameras FROM share_keys").fetchone()[0] == "[]"      # never widened
+    svc.poll_once()
+    rows = con.execute("SELECT path, camera, status FROM photos ORDER BY path").fetchall()
+    assert [tuple(r) for r in rows] == [("2026-10-03/a.jpg", "main", "queued"), ("2026-10-03/b.jpg", "main", "queued"),
+                                        ("2026-10-04/c.jpg", "main", "queued"), ("creek/d.jpg", "creek", "queued"),
+                                        ("creek/e.jpg", "creek", "queued")]
+    svc.detector = FakeDetector()
+    svc.work_once()
+    assert dict(con.execute("SELECT status, count(*) FROM photos GROUP BY status").fetchall()) == {"done": 5}
+
+
+def test_switch_without_remap_keeps_processed_results_and_a_remap_keeps_the_queue(tmp_path, lib):
+    svc = server(tmp_path, lib)                                           # all five processed under 'Archive'
+    before = state(svc)
+    photo(lib, "Archive/creek/f.jpg", datetime(2026, 10, 6, 6, 0))
+    svc.poll_once()                                                       # one more, queued
+    svc.change_source(f"local:{lib}/Archive", remap=True)
+    con = svc.reader()
+    assert con.execute("SELECT path FROM photos WHERE status = 'queued'").fetchall()[0][0] == "creek/f.jpg"
+    photo(lib, "Archive/creek/g.jpg", datetime(2026, 10, 7, 6, 0))
+    svc.poll_once()
+    svc.change_source(f"local:{lib}", remap=False)                        # back up, processing again
+    assert con.execute("SELECT count(*) FROM photos WHERE status = 'queued'").fetchone()[0] == 0
+    assert con.execute("SELECT count(*) FROM photos WHERE status = 'done'").fetchone()[0] == len(before[0])
+    assert {r[0] for r in con.execute("SELECT camera FROM cameras")} >= {"main", "creek"}   # they keep their results
+
+
+def test_switch_without_remap_keeps_photos_queued_to_be_processed_again(tmp_path, lib):
+    """A recount queues processed photos again, keeping their results until new ones replace them
+    (pipeline.requeue): a source switch must not drop those with the never-processed ones."""
+    from chforecast import pipeline
+    svc = server(tmp_path, lib)
+    con = svc.reader()
+    pid, n = con.execute("SELECT photo_id, (SELECT count(*) FROM sightings) FROM photos WHERE path LIKE '%creek/d.jpg'").fetchone()
+    with svc.writer() as w:
+        pipeline.requeue(w, pid)
+    svc.change_source(f"local:{lib}/Archive", remap=False)
+    row = con.execute("SELECT status, processed_at FROM photos WHERE photo_id = ?", (pid,)).fetchone()
+    assert row["status"] == "queued" and row["processed_at"] is not None
+    assert con.execute("SELECT count(*) FROM sightings").fetchone()[0] == n

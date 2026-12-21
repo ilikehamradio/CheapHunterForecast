@@ -17,7 +17,8 @@ function dur(s) {
 }
 const ago = s => s == null ? "not yet" : s < 60 ? "just now" : dur(s) + " ago";
 const inTime = s => s == null ? "" : s < 60 ? "in under a minute" : "in " + dur(s);
-const left = (eta, known) => eta != null ? "about " + dur(eta) + " left" : known === false ? "" : "working out time left…";
+const about = s => s < 60 ? dur(s) : "about " + dur(s);     // never "about under a minute"
+const left = (eta, known) => eta != null ? about(eta) + " left" : known === false ? "" : "working out time left…";
 const rate = r => r == null ? "" : "≈" + (r >= 10 ? Math.round(r) : r) + "/min";
 // the main line: what the server is doing right now
 function headline(a, sourceText) {
@@ -79,7 +80,7 @@ function html(a, sourceText) {
   const c = a.counts;
   h += '<dl class="kv"><dt>Photos</dt><dd>' + n(c.done) + " done · " + n(c.waiting) + " waiting · " + n(c.failed) + " failed</dd>";
   if (a.phase === "spotting") h += "<dt>Speed</dt><dd>" + (a.rate_per_min != null ? esc(String(a.rate_per_min >= 10 ? Math.round(a.rate_per_min) : a.rate_per_min)) + " photos a minute" : "measuring…") + "</dd>"
-    + "<dt>Time left</dt><dd>" + esc(a.eta_seconds != null ? "about " + dur(a.eta_seconds) + " (rough)" : "working out…") + "</dd>";
+    + "<dt>Time left</dt><dd>" + esc(a.eta_seconds != null ? about(a.eta_seconds) + " (rough)" : "working out…") + "</dd>";
   const said = a.phase === "idle" && a.last_check;   // the headline already says when
   if (!said) h += "<dt>Last check</dt><dd>" + esc(a.checking ? "checking now…" : ago(a.last_check_ago_s)) + "</dd>";
   if (!said && !a.checking && a.next_check_in_s != null && a.phase !== "paused") h += "<dt>Next check</dt><dd>" + esc(inTime(a.next_check_in_s)) + "</dd>";

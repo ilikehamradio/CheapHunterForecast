@@ -759,6 +759,7 @@ function relabelText(d) {
 async function loadSpecies() {
   const box = $("species"); if (!box) return;
   let d; try { d = await api("web/api/admin/species"); } catch (err) { box.innerHTML = '<p class="err">' + esc(err.message) + "</p>"; return; }
+  if (!box.isConnected) return;     // Settings was drawn again meanwhile (reload): that draw's own loadSpecies fills the new card
   box.innerHTML = '<p class="note">Untick animals that don’t live where your cameras are: the species guesser never picks them, so a raccoon at night isn’t counted as a bear. Saving relabels your stored photos and recounts their visits; the server keeps running. Not sure? Leave it ticked.</p>'
     + (d.classified ? "" : '<p class="note">The embedder isn’t installed yet, so animals aren’t told apart: this applies once it is.</p>')
     + window.chfSpecies.html(d)

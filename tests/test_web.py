@@ -211,3 +211,36 @@ def test_tip_link_is_a_plain_link_and_nothing_is_loaded_from_ko_fi(client):
         low = text.lower()
         assert not re.search(r"<(script|iframe|img|link)[^>]*ko-fi", low) and "storage.ko-fi.com" not in low
         assert "kofiwidget" not in low and "ko-fi.com/widgets" not in low
+
+
+@pytest.mark.skipif(__import__("shutil").which("node") is None, reason="needs node")
+def test_species_card_survives_settings_being_drawn_again():
+    """Settings is drawn again when the status changes (reload), while the first draw's loadSpecies still waits for
+    its answer: that call must leave the old, detached card alone instead of throwing on its missing Save button
+    (it did: "Cannot set properties of null (setting 'onclick')" on every Settings load)."""
+    import json
+    import subprocess
+    from chforecast.web import WEB_DIR
+    app = (WEB_DIR / "app.js").read_text()
+    i, j = app.index("let spTimer = null;"), app.index("// ------------------------------------------------------------------ admin: photo source")
+    js = """
+const els = {};
+const mk = id => ({ id, isConnected: true, innerHTML: "" });
+const $ = id => els[id] || null;
+const esc = s => String(s);
+globalThis.window = { chfSpecies: { html: () => "<ul></ul>", off: () => [], offNow: () => [] } };
+let answer; const api = () => new Promise(r => { answer = r; });
+%s
+(async () => {
+  els.species = mk("species");
+  const first = loadSpecies();
+  const old = els.species; old.isConnected = false;        // Settings drawn again: a new card, the old one detached
+  els.species = mk("species");
+  let error = null;
+  answer({ species: [], always_on: [], classified: true, reclassify_pending: false, last_reclassify: null });
+  try { await first; } catch (e) { error = String(e); }
+  console.log(JSON.stringify({ error, oldTouched: old.innerHTML !== "" }));
+})();
+""" % app[i:j]
+    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert out == {"error": None, "oldTouched": False}
