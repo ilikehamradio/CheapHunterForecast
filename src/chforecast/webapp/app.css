@@ -269,3 +269,4 @@ details.hint{margin:2px 0 0}details.hint summary{font-size:12.5px}
 .disclaimer label.accept{display:block;font-weight:600;margin-top:8px}
 table.conns td.acts{white-space:nowrap;text-align:right}
 @media (max-width:600px){table.conns td.acts{white-space:normal}}
+textarea.sharemsg{width:100%;box-sizing:border-box;margin-top:8px;font:12px/1.4 ui-monospace,monospace;resize:vertical}

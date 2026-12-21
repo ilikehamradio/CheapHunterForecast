@@ -201,7 +201,7 @@ async function stepDone() {
     "<p>Your server is set up, and this browser is signed in.</p>"
     + "<h3>Pair the CheapHunter app</h3>"
     + (p.warning ? '<p class="banner' + (/internet/.test(p.warning) ? " bad" : "") + '">' + esc(p.warning) + "</p>" : "")
-    + (p.svg ? '<div class="qr">' + p.svg + '</div><p class="note">In the CheapHunter app: Forecast → Pair server, then scan this.</p>'
+    + (p.svg ? '<div class="qr">' + p.svg + '</div><p class="note">In the Cheap Hunter app: Settings → Trail-cam forecast → the gear (Forecast server) → Scan QR code.</p>'
       : '<p class="note">No QR code yet: the server’s address isn’t set. Add it in <b>Settings → Server settings → Public address</b>, and the QR code appears under Settings → Pairing.</p>')
     + "<h3>Save your admin token</h3>"
     + "<p>It’s the key to your server: it signs in other browsers and the app. Keep it somewhere safe, like a password manager, and don’t share it. (To let someone else see your forecast, make them a read-only share key in Settings instead.)</p>"

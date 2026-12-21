@@ -34,7 +34,8 @@ of the coming week, and shows the result in your browser and on the Forecast scr
 - **Works with your storage:** a local or NAS folder, or Dropbox, Google Drive, OneDrive, S3 or Backblaze B2,
   connected from the browser.
 - **Camera-aware:** reads photo times and the temperature bar, and fixes cameras whose clocks ignore daylight saving.
-- **Phone app pairing by QR code**, and **read-only share keys** for hunting partners, limited to the properties
+- **Phone app pairing by QR code**, and **read-only share keys** for hunting partners, made in the web app or the
+  CheapHunter app and limited to the properties
   and cameras you choose.
 - **Simple to run:** one container, one data volume, automatic HTTPS on a fresh VM.
 
@@ -374,8 +375,9 @@ chforecast recount [--no-requeue]
   advice.
 - **Sharing is your choice.** A share key with the **activity** scope lets someone else read your visit and sighting
   history (never photos). Some states restrict sharing recent game sightings or trail-camera data during hunting
-  season. Whether, when and with whom you share is up to you, and you're responsible for it. The web app and
-  `chforecast share create` show this reminder when you give a key that scope; activity is off by default.
+  season. Whether, when and with whom you share is up to you, and you're responsible for it. The web app, the
+  CheapHunter app and `chforecast share create` show this reminder when you give a key that scope (the app asks you
+  to confirm); activity is off by default.
 
 ## Legal and safety notes
 

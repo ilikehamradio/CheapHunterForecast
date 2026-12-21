@@ -63,6 +63,15 @@ opened), and a pairing attempt against the still-unclaimed server. `phone.cjs` w
 `app-pair`, `app-http-question` and `app-forecast`: give `shoot.sh` another output folder if you want to keep the
 emulator ones.
 
+The `app-share-*` shots (and the current `app-pair`, `app-paired` and `app-guest-key`) come from the same kind of
+emulator: an AOSP image with no accounts, the "tall" display-cutout emulation (so the status bar matches the older
+shots), the status bar in demo mode (12:00, full Wi-Fi and battery), and a `--fake` demo server started with
+`PUBLIC_URL=https://forecast.example.com`, reached through `http://192.168.1.50` (an emulator NAT rule to the host).
+The debug build's WebView is driven through its DevTools socket, and `adb exec-out screencap` takes the shots,
+cropped above the navigation bar and scaled to 780 px wide. Location permission is refused. The QR codes and the
+share sheet hold keys of that throwaway server only, and the sheet and the paste box show only the start of the
+message, never the key.
+
 ## Requirements
 
 - This repo's Python environment (`.venv`, or set `PYTHON=/path/to/python`).

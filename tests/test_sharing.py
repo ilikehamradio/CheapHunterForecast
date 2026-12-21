@@ -164,3 +164,41 @@ def test_share_key_list_carries_the_activity_notice(client):
     d = client.get("/api/v1/share-keys", headers=ADMIN).json()
     assert d["activity_notice"] == access.ACTIVITY_NOTICE and "state" in d["activity_notice"]
     assert set(d["scopes"]) == {"forecast", "activity"}
+
+
+SHARE_ADMIN_ROUTES = [("GET", "/api/v1/share-keys"), ("POST", "/api/v1/share-keys"),
+                      ("PATCH", "/api/v1/share-keys/{id}"), ("DELETE", "/api/v1/share-keys/{id}")]
+
+
+def test_share_key_management_is_admin_only(client):
+    # what the app's "Share with someone" screen calls: the admin token only, never a share key or a wrong token
+    guest = make_key(client, scopes=("forecast", "activity"), label="Hunting buddy")
+    target = make_key(client, label="Neighbor")
+    body = {"label": "x", "scopes": ["forecast"]}
+    for method, path in SHARE_ADMIN_ROUTES:
+        url = path.replace("{id}", str(target["key_id"]))
+        for headers, code in (({}, 401), ({"X-API-Token": "wrong-token"}, 401),
+                              ({"Authorization": "Bearer chs_madeup"}, 401), (hdr(guest), 403)):
+            r = client.request(method, url, headers=headers, json=body)
+            assert r.status_code == code, (method, path, headers, r.status_code)
+    assert client.get("/api/v1/forecast", headers=hdr(target)).status_code == 200   # nothing above changed it
+    assert client.get("/api/v1/share-keys", headers=ADMIN).status_code == 200
+    assert client.patch(f"/api/v1/share-keys/{target['key_id']}", headers=ADMIN, json=body).status_code == 200
+    assert client.delete(f"/api/v1/share-keys/{target['key_id']}", headers=ADMIN).status_code == 204
+    # revoked: refused on the very next request
+    assert client.get("/api/v1/forecast", headers=hdr(target)).status_code == 401
+    assert client.get("/api/v1/whoami", headers=hdr(target)).status_code == 401
+
+
+def test_new_key_is_returned_once_and_never_logged_or_listed(client, service, caplog):
+    import logging
+    caplog.set_level(logging.DEBUG)
+    key = make_key(client, label="Hunting buddy")
+    client.get("/api/v1/forecast", headers=hdr(key))            # used once
+    client.patch(f"/api/v1/share-keys/{key['key_id']}", headers=ADMIN, json={"label": "Hunting club"})
+    stored_hash = service.reader().execute("SELECT token_hash FROM share_keys").fetchone()[0]
+    for r in (client.get("/api/v1/share-keys", headers=ADMIN),
+              client.patch(f"/api/v1/share-keys/{key['key_id']}", headers=ADMIN, json={"scopes": ["forecast"]})):
+        assert key["token"] not in r.text and stored_hash not in r.text and "token_hash" not in r.text
+        assert '"token"' not in r.text and "qr_svg" not in r.text
+    assert key["token"] not in caplog.text and "test-token" not in caplog.text

@@ -520,8 +520,8 @@ log. **"Code locked":** after 5 wrong codes from one address (or 10 from anywher
 minutes; wait, then use the link instead of typing. The code works once, stops working when setup is done, and isn't
 your admin token.
 
-**With the CheapHunter app in hand?** Scan or paste the setup link on the app's pairing screen (**Forecast → Pair
-server**). The app recognizes it, explains, and offers to open it in your browser. It opens only `https://` setup
+**With the CheapHunter app in hand?** Scan or paste the setup link on the app's pairing screen (**Settings → Trail-cam
+forecast**, then the gear). The app recognizes it, explains, and offers to open it in your browser. It opens only `https://` setup
 links: on plain `http://`, type the link into your browser yourself. Nothing is sent to the link by the app, and if
 you try to pair before setup is finished, the app says the server isn't set up yet.
 
@@ -972,10 +972,11 @@ You need the CheapHunter app on your phone, and a computer (or a second screen) 
 
    <img src="images/settings-pairing-http.webp" width="480" alt="The Pair CheapHunter card for http://192.168.1.50: a notice that the public address is plain http on your home network, so the token travels unencrypted on the LAN and CheapHunter will ask before using it, then the QR code, the URL, the hidden token and New token">
 
-2. In the CheapHunter app: **Forecast → Pair server → Scan QR code**, and scan it. No camera handy? Use **Read QR
-   code from a photo**, paste the pairing text, or tap **Enter by hand** and type the address and key.
+2. In the CheapHunter app: **Settings → Trail-cam forecast**, then the gear at the top right (**Forecast
+   server**), then **Scan QR code**, and scan it. No camera handy? Use **Read QR code from a photo**, paste the
+   pairing text, or tap **Enter by hand** and type the address and key.
 
-   <img src="images/app-pair.webp" width="320" alt="The app's Forecast server screen: how to pair (scan the pairing QR code, or a new server's setup link), Scan QR code, Read QR code from a photo, a box to paste the pairing text, and the address http://192.168.1.50 and a hidden key typed by hand above a Pair button">
+   <img src="images/app-pair.webp" width="320" alt="The app's Forecast server screen before pairing: someone sent you a share key, or your own server; Scan QR code, Read QR code from a photo, a box to paste the key someone sent you with Paste and Pair buttons, and Enter by hand">
 
 3. **The app always tries `https://` first.** If your server answers only over plain `http://` (Route C), the app
    asks you once before using it. On a private home address it's one question, *"Use an unencrypted connection?"*:
@@ -988,7 +989,7 @@ You need the CheapHunter app on your phone, and a computer (or a second screen) 
    pairing screen again: it shows the server, whether the key is the admin key or a share key, and whether the
    connection is encrypted, with **Re-check**, **Stop using http** and **Unpair**.
 
-   <img src="images/app-forecast.webp" width="320" alt="The app's Forecast screen: Not encrypted (http), property and camera choices, the animal choices, the five best sits with dates, times, property and chance of a visit, and the start of the next 7 days"> <img src="images/app-paired.webp" width="320" alt="The app's Forecast server screen when paired: server http://192.168.1.50, key Admin (full access), connection Not encrypted (http) with the date you agreed, and Re-check connection and key, Stop using http and Unpair">
+   <img src="images/app-forecast.webp" width="320" alt="The app's Forecast screen: Not encrypted (http), property and camera choices, the animal choices, the five best sits with dates, times, property and chance of a visit, and the start of the next 7 days"> <img src="images/app-paired.webp" width="320" alt="The app's Forecast server screen when paired: server http://192.168.1.50, key Admin (full access), connection Not encrypted (http) with the date you agreed, and Share with someone, Re-check connection and key, Stop using http and Unpair">
 
 Using the forecast in the app (cameras, recent activity, share keys, offline) is in the
 [user guide](user-guide.md#in-the-cheaphunter-app).
@@ -1019,19 +1020,104 @@ using the old one is signed out, so pair again afterwards. Share keys keep worki
 
 ## 6. Share with someone (optional)
 
-Give a hunting partner a **read-only share key** instead of your admin token: **Settings → Share read-only access**.
-Type who it's for, tick what they may read (**Forecast**, and if you choose, **Activity**), limit it to some
-properties or cameras if you like, and click **Make key**. It shows a QR code they scan in their CheapHunter app,
-the same way as above.
+Give a hunting partner their own **read-only share key** instead of your admin token. You decide what it can see:
+the **Forecast**, and if you choose, the **Activity** (recent visits and sightings, as text). You can limit it to
+some properties or cameras. A share key can never reach settings, pairing, photos or the web control panel, and it
+can't change anything. You can change what it sees, or revoke it, at any time.
 
-The key is shown **once**; the server keeps only a hash of it. A share key can never reach settings,
-pairing, photos or the web app. You can change what it can see at any time, or revoke it.
+You can make one from the web control panel or from the CheapHunter app; it's the same key either way. The key is
+shown **once**: the server keeps only a scrambled copy (a hash) of it, so it can't be shown again. If it gets lost,
+revoke it and make a new one.
 
-Sharing visit history (**Activity**) is your decision: some states restrict sharing recent game sightings or
-trail-camera data during hunting season. Details and screenshots are in the
-[user guide](user-guide.md#share-keys).
+### From the web control panel
 
-From the terminal:
+1. Sign in to the web control panel ([step 4](#4-sign-in-to-the-web-app)) and open **Settings**.
+2. Find the **Share read-only access** card. Under **New share key**, type who it's for, e.g. *Hunting buddy*.
+3. Tick what they can see. **Forecast** is ticked for you. Tick **Activity** only if you want them to see recent
+   visits and sightings: a note about state laws appears when you do (see
+   [About Activity](#about-activity-and-state-laws) below).
+4. Leave **All cameras** ticked, or untick it and tick the properties or cameras they may see. A property covers
+   every camera on it, including cameras you add later.
+5. Click **Make key**.
+
+   ![The Share read-only access card: two keys, Hunting buddy (Forecast, all cameras) and Neighbor (Forecast and Activity, Clear Creek only, with the state-law note), and the New share key form with Hunting buddy 2 typed in](images/settings-share-keys.webp)
+
+6. The new key appears with a QR code. It's shown only now, so hand it over before you leave the page:
+   - **Standing together?** They open the CheapHunter app, tap **Settings**, **Trail-cam forecast**, the gear, then **Scan QR code**, and
+     point it at your screen.
+   - **Far away?** Click **Copy message to send** and paste it into a text or an email to them. Nothing is sent
+     for you: you choose how it goes.
+
+   ![A new share key: Copy this key now, it won't be shown again; a QR code; how to scan it in the app; who it's for, the address and the key (a made-up example here); and a Copy message to send button](images/settings-new-share-key.webp)
+
+### From the CheapHunter app
+
+Your phone must be paired with the admin key ([step 5](#5-pair-the-cheaphunter-app)). Phones paired with a share
+key don't see these screens.
+
+1. In the app, tap **Settings**, then **Trail-cam forecast**, then the gear at the top right (**Forecast server**).
+2. Tap **Share with someone**.
+
+   <img src="images/app-paired.webp" width="320" alt="The app's Forecast server screen paired as admin: server, key Admin, connection, and the Share with someone row, Make a read-only key for a hunting buddy">
+
+3. Under **Who it's for**, type a name, e.g. *Hunting buddy*.
+4. Under **What they can see**, **Forecast** is on. Leave **Activity** off unless you want to share recent visits
+   and sightings; if you turn it on, the app shows the state-law note and asks you to tap **Turn on** first.
+5. Under **Which cameras**, keep **All cameras**, or choose **Only the ones I pick** and tick properties or
+   single cameras.
+6. Tap **Make share key**.
+
+   <img src="images/app-share-make.webp" width="320" alt="The Make a share key form: Who it's for Hunting buddy, Forecast on, Activity off, All cameras chosen, and a big Make share key button"> <img src="images/app-share-activity.webp" width="320" alt="Turning Activity on asks first: Share recent activity? Some states restrict sharing recent game sightings or trail-camera data during hunting season. You're responsible for following your state's laws. Cancel or Turn on">
+
+7. The key is shown **only now**, with what it can read. Hand it over before you leave the screen:
+   - **Standing together?** They scan the QR code with their CheapHunter app.
+   - **Far away?** Tap **Share…** and pick the app to send it with (a text, an email). Nothing is sent until you
+     choose. **Copy** puts the same message on the clipboard.
+8. Tap **Done** when they have it.
+
+   <img src="images/app-share-created.webp" width="320" alt="Send this key: This key is shown only now, anyone who has it can read what you ticked (Forecast, all cameras), so send it only to Hunting buddy; a QR code; Share, Copy and Done buttons"> <img src="images/app-share-sheet.webp" width="320" alt="The phone's share sheet with the message: Here's a read-only key for my CheapHunter Forecast server, how to paste it in the app, and the start of the pairing text; the apps to send it with are below">
+
+### For the person you're sharing with: pair with the key
+
+They need the free CheapHunter app on their phone. Nothing else to install, and no account.
+
+1. Open the app, tap **Settings**, then **Trail-cam forecast**, then the gear at the top right (**Forecast server**).
+2. Either:
+   - **Scan:** tap **Scan QR code** and point it at the QR code on your screen, or
+   - **Paste:** copy the whole message you sent them (long-press it in the text or email, then **Copy**), tap
+     **Paste** under **Or paste the key someone sent you**, then tap **Pair**.
+3. If the server uses plain http on your home network, the app asks once before using it: tap **Use http** only
+   on your own home network.
+4. Done: the app shows the forecast. The **Forecast server** screen says **Read-only share** and what the key may
+   read.
+
+<img src="images/app-share-paste.webp" width="320" alt="The app's pairing screen with the whole message pasted into the box under Or paste the key someone sent you, and the Pair button"> <img src="images/app-guest-key.webp" width="320" alt="Paired with a share key: server http://192.168.1.50, key Hunting buddy, forecast, all cameras, Read-only share, connection Not encrypted (http), no Share with someone row">
+
+### Change or revoke a key
+
+- **Web control panel:** in **Share read-only access**, each key shows when it was made and last used. Change its
+  name, what it can see or its cameras and click **Save**, or click **Revoke**.
+- **App:** on **Share with someone**, tap a key under **Your share keys** to open it. Change it and tap **Save
+  changes**, or tap **Revoke key** and confirm.
+
+Changes apply right away, and the key itself stays the same, so they don't need to pair again. A revoked key stops
+working on its very next request; their app then says the key was changed or revoked and shows no old forecast.
+
+<img src="images/app-share-edit.webp" width="320" alt="Your share keys: Hunting buddy (Forecast, all cameras, made today, not used yet) and Neighbor (Forecast and Activity, Clear Creek) opened for editing, with the state-law note and Only the ones I pick chosen"> <img src="images/app-share-revoke.webp" width="320" alt="Revoke the key for Neighbor? It stops working right away: their app can't read anything from your server any more. You can make them a new key later. Cancel or Revoke">
+
+### About Activity and state laws
+
+Sharing recent visits and sightings is your decision. **Some states restrict sharing recent game sightings or
+trail-camera data during hunting season. You're responsible for following your state's laws.** The web control
+panel shows this note whenever **Activity** is ticked, and the app asks you to confirm before turning it on.
+Activity is off unless you choose it. It's text and counts only: a share key never gets photos. Forecasts are a
+guess from your own camera history, not a promise, and shooting hours are approximate: check your state's
+regulations.
+
+<details>
+<summary>Advanced: from the terminal</summary>
+
+The same with `chforecast share` (with Portainer, use the [container's console](#portainer-commands)):
 
 ```sh
 docker compose exec forecast chforecast share create "Hunting buddy"                     # forecast only, all cameras
@@ -1040,6 +1126,8 @@ docker compose exec forecast chforecast share create "Partner" --scope forecast 
 docker compose exec forecast chforecast share list
 docker compose exec forecast chforecast share revoke 3
 ```
+
+</details>
 
 ## Backups
 

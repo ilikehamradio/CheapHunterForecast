@@ -519,7 +519,7 @@ async function loadRefills() {
 }
 async function loadPair() {
   const p = await api("web/api/pairing");
-  $("pair").innerHTML = (p.warning ? '<p class="banner' + (/internet/.test(p.warning) ? " bad" : "") + '">' + esc(plainWords(p.warning)) + "</p>" : "") + (p.svg ? '<div class="qr">' + p.svg + '</div><p class="note">In CheapHunter: Forecast → Pair server, then scan this.</p>' : '<p class="banner">No QR code yet. ' + esc(plainWords(p.error || "The public address isn’t set")) + '. Set the address CheapHunter will use under Server settings → Public address, and the QR code appears here.</p>')
+  $("pair").innerHTML = (p.warning ? '<p class="banner' + (/internet/.test(p.warning) ? " bad" : "") + '">' + esc(plainWords(p.warning)) + "</p>" : "") + (p.svg ? '<div class="qr">' + p.svg + '</div><p class="note">In the Cheap Hunter app: Settings → Trail-cam forecast → the gear (Forecast server) → Scan QR code.</p>' : '<p class="banner">No QR code yet. ' + esc(plainWords(p.error || "The public address isn’t set")) + '. Set the address CheapHunter will use under Server settings → Public address, and the QR code appears here.</p>')
     + '<dl class="kv"><dt>URL</dt><dd>' + esc(p.url || "not set") + '</dd><dt>Token</dt><dd><code class="tok" id="tok">••••••••••••</code> <button class="btn" type="button" id="showtok">Show</button></dd></dl>'
     + '<div class="row"><button class="btn danger" type="button" id="rotate">New token</button><span class="note">Signs out every app and browser using the admin token; pair again afterwards. Share keys keep working.</span></div>';
   $("showtok").onclick = () => { const t = $("tok"); const shown = t.textContent === p.token; t.textContent = shown ? "••••••••••••" : p.token; $("showtok").textContent = shown ? "Show" : "Hide"; };
@@ -559,6 +559,11 @@ function bindAllCams(f) {
       x.disabled = f.elements.allcams.checked || covered; }); };
   f.elements.allcams.onchange = sync; f.querySelectorAll("[name=prop]").forEach(x => x.onchange = sync);
 }
+// The same message the Cheap Hunter app's Share button sends: plain steps, then the pairing data the app reads from it.
+function shareMessage(p) {
+  return "Here's a read-only key for my CheapHunter Forecast server. In the Cheap Hunter app, open Settings, then Trail-cam forecast, tap the gear, then paste this whole message "
+    + "under \"Or paste the key someone sent you\" and tap Pair. Keep it to yourself: anyone who has it can read what I shared.\n\n" + JSON.stringify(p);
+}
 async function loadShare() {
   const d = await api("api/v1/share-keys"), box = $("share"); ACT_NOTICE = d.activity_notice || "";
   const keys = d.keys.map(k => '<form class="sharekey" data-id="' + k.key_id + '"><div class="row"><input type="text" name="label" maxlength="80" value="' + esc(k.label) + '" aria-label="Label">'
@@ -580,8 +585,15 @@ async function loadShare() {
     try { const k = await api("api/v1/share-keys", {method: "POST", body: {label: nf.elements.label.value.trim(), ...shareBody(nf)}});
       await loadShare();
       $("newkey").innerHTML = '<div class="banner"><b>Copy this key now: it won’t be shown again.</b>' + (k.pairing_warning ? '<p class="err">' + esc(k.pairing_warning) + "</p>" : "")
-        + (k.qr_svg ? '<div class="qr">' + k.qr_svg + '</div><p class="note">In CheapHunter: Forecast → Pair server, then scan this.</p>' : '<p class="note">No QR code yet. ' + esc(k.pairing_error || "") + ". The key still works typed into the app by hand.</p>")
-        + '<dl class="kv"><dt>For</dt><dd>' + esc(k.label) + "</dd><dt>URL</dt><dd>" + esc((k.pairing && k.pairing.url) || "not set (Server settings → Public address)") + '</dd><dt>Key</dt><dd><code class="tok">' + esc(k.token) + "</code></dd></dl></div>"; }
+        + (k.qr_svg ? '<div class="qr">' + k.qr_svg + '</div><p class="note">In the Cheap Hunter app: Settings → Trail-cam forecast → the gear (Forecast server) → Scan QR code.</p>' : '<p class="note">No QR code yet. ' + esc(k.pairing_error || "") + ". The key still works typed into the app by hand.</p>")
+        + '<dl class="kv"><dt>For</dt><dd>' + esc(k.label) + "</dd><dt>URL</dt><dd>" + esc((k.pairing && k.pairing.url) || "not set (Server settings → Public address)") + '</dd><dt>Key</dt><dd><code class="tok">' + esc(k.token) + "</code></dd></dl>"
+        + (k.pairing ? '<p class="note">Not standing together? Copy the message, paste it into a text or email to them (you pick how), and they paste the whole message into the app under “Or paste the key someone sent you”.</p>'
+          + '<div class="row"><button class="btn primary" type="button" id="copyshare">Copy message to send</button><span class="msg"></span></div>'
+          + '<textarea id="sharemsg" class="sharemsg" rows="5" readonly hidden aria-label="Message to send"></textarea>' : "") + "</div>";
+      if (k.pairing) { const text = shareMessage(k.pairing), ta = $("sharemsg"); ta.value = text;
+        $("copyshare").onclick = async e => { const msg = e.target.nextElementSibling;
+          try { await navigator.clipboard.writeText(text); msg.className = "msg okmsg"; msg.textContent = "Copied"; }
+          catch { ta.hidden = false; ta.focus(); ta.select(); msg.className = "msg"; msg.textContent = "Press Ctrl+C (or long-press → Copy) to copy it"; } }; } }
     catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
 }
 async function loadServer() {

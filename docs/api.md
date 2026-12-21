@@ -8,7 +8,8 @@ Interactive docs at `/api/docs`. A new server answers almost nothing until it's 
 
 - **The admin token** can do everything: every route below, the browser web app, pairing and share keys.
 - **A share key** (starts with `chs_`) is read-only. The admin makes one per person in the web app (Settings >
-  Share read-only access) or with `chforecast share create`, ticks what it can read, can change that at any time,
+  Share read-only access), in the CheapHunter app (Share with someone, admin pairing only) or with
+  `chforecast share create`, ticks what it can read, can change that at any time,
   and can revoke it. A share key never reaches settings, pairing, share-key management, photos, the web app or any
   route that changes something. That limit is built in, not a per-key setting. The key is shown once; the server
   stores only its hash.

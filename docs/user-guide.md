@@ -448,32 +448,77 @@ The QR code the CheapHunter app scans, with the server address and the admin tok
 
 **Share read-only access** gives someone a key that can only **read** what you tick. A share key can never reach
 settings, pairing, photos or this web app, and it can't change anything. That limit is built into the server, not a
-per-key setting.
-
-![The share keys card: two existing keys (Hunting buddy with Forecast on all cameras, and Neighbor with Forecast and Activity on Clear Creek, showing the state-law notice), and the New share key form](images/settings-share-keys.webp)
+per-key setting. You can make the same keys in the CheapHunter app (below).
 
 For each key you choose:
 
-- **Scopes.** **Forecast**: hourly odds and best sits. **Activity**: the visit and sighting history (never
-  photos). New keys get Forecast only.
+- **What they can see.** **Forecast**: hourly odds and best sits. **Activity**: the visit and sighting history
+  (never photos). New keys get Forecast only.
 - **Which cameras.** **All cameras**, or tick properties and cameras. A property covers every camera there,
   including ones you add later. Limits apply to the forecast, visits and sightings.
 
-Click **Make key**. The key and its QR code are shown **once**: the server keeps only a hash of it. Your partner
-scans the QR code in their CheapHunter app (Forecast → Pair server).
+The key is shown **once**: the server keeps only a hash of it.
 
-![A newly made share key: the warning to copy it now, a QR code, who it is for, the URL and the key itself (a made-up example here)](images/settings-new-share-key.webp)
+#### Make a key in the web control panel
 
-You can rename a key, change its scopes and cameras at any time (it keeps working with the new limits), or
-**Revoke** it to cut it off at once. Each key shows when it was made and last used.
+1. Open **Settings** and find **Share read-only access**.
+2. Under **New share key**, type who it's for, e.g. *Hunting buddy*.
+3. Keep **Forecast** ticked. Tick **Activity** only if you mean to share recent visits and sightings (the state-law
+   note appears).
+4. Keep **All cameras**, or untick it and tick properties or cameras.
+5. Click **Make key**.
 
-> **About the Activity scope.** When you tick **Activity**, the web app reminds you: *Some states restrict sharing
-> recent game sightings or trail-camera data during hunting season. You're responsible for following your state's
-> laws.* Whether, when and with whom you share is your choice and your responsibility. Activity is off unless you
-> tick it.
+   ![The share keys card: two existing keys (Hunting buddy with Forecast on all cameras, and Neighbor with Forecast and Activity on Clear Creek, showing the state-law notice), and the New share key form](images/settings-share-keys.webp)
 
-The same from the terminal: `chforecast share create`, `share list`, `share revoke` (see the
+6. Hand it over now: they scan the QR code in their CheapHunter app (**Settings → Trail-cam forecast**, the gear,
+   **Scan QR code**), or click **Copy message to send** and paste it into a text or email to them.
+
+   ![A newly made share key: the warning to copy it now, a QR code, how to scan it in the app, who it is for, the URL, the key itself (a made-up example here) and a Copy message to send button](images/settings-new-share-key.webp)
+
+#### Make a key in the CheapHunter app
+
+With the phone paired as admin: **Settings → Trail-cam forecast**, the gear, **Share with someone**.
+
+1. Type who it's for.
+2. **Forecast** is on; turn **Activity** on only if you mean to (the app shows the state-law note and asks you to
+   tap **Turn on**).
+3. Keep **All cameras**, or choose **Only the ones I pick** and tick properties or cameras.
+4. Tap **Make share key**.
+5. The key is shown only now: let them scan the QR code, or tap **Share…** and pick the app to send it with (nothing
+   is sent until you choose), or **Copy**. Then tap **Done**.
+
+<img src="images/app-share-make.webp" width="320" alt="The app's Make a share key form: Who it's for Hunting buddy, Forecast on, Activity off, All cameras, and a big Make share key button"> <img src="images/app-share-created.webp" width="320" alt="Send this key: shown only now, anyone who has it can read what you ticked; a QR code; Share, Copy and Done buttons">
+
+#### For the person you share with
+
+In their CheapHunter app: **Settings → Trail-cam forecast**, the gear, then **Scan QR code**, or paste the whole
+message you sent under **Or paste the key someone sent you** and tap **Pair**.
+
+<img src="images/app-share-paste.webp" width="320" alt="The app's pairing screen with the whole message pasted under Or paste the key someone sent you, and the Pair button">
+
+#### Change or revoke a key
+
+Each key shows when it was made and last used. In the web control panel, change its name, what it can see or its
+cameras and click **Save**, or click **Revoke**. In the app, tap the key under **Your share keys**, then **Save
+changes** or **Revoke key**. Changes apply right away and the key stays the same; a revoked key stops working at
+once.
+
+<img src="images/app-share-edit.webp" width="320" alt="Your share keys in the app: Hunting buddy and Neighbor, with Neighbor opened for editing: Forecast and Activity on, the state-law note, Only the ones I pick"> <img src="images/app-share-revoke.webp" width="320" alt="Revoke the key for Neighbor? It stops working right away. Cancel or Revoke">
+
+> **About the Activity scope.** When you tick **Activity**, the web app reminds you, and the app asks you to
+> confirm: *Some states restrict sharing recent game sightings or trail-camera data during hunting season. You're
+> responsible for following your state's laws.* Whether, when and with whom you share is your choice and your
+> responsibility. Activity is off unless you choose it.
+
+Step by step, with every screen: [setup guide, step 6](setup-guide.md#6-share-with-someone-optional).
+
+<details>
+<summary>Advanced: from the terminal</summary>
+
+`chforecast share create`, `share list` and `share revoke` do the same (examples in the
 [setup guide](setup-guide.md#6-share-with-someone-optional)).
+
+</details>
 
 ### Server and Server settings
 
@@ -601,7 +646,7 @@ example key "Neighbor" (Forecast and Activity, limited to Clear Creek) gets no p
 cameras, and no Server card, visit logging or web control panel link. The pairing screen names the key and what it
 may read.
 
-<img src="images/app-guest.webp" width="320" alt="The app paired with the Neighbor share key: only All cameras, Creek crossing and Meadow to choose from, the animal buttons, the best sits and the next 7 days"> <img src="images/app-guest-key.webp" width="320" alt="The app's Forecast server screen with a share key: key Neighbor, activity and forecast, limited to 1 property, Read-only share, connection Not encrypted (http)">
+<img src="images/app-guest.webp" width="320" alt="The app paired with the Neighbor share key: only All cameras, Creek crossing and Meadow to choose from, the animal buttons, the best sits and the next 7 days"> <img src="images/app-guest-key.webp" width="320" alt="The app's Forecast server screen with a share key: key Hunting buddy, forecast, all cameras, Read-only share, connection Not encrypted (http), and no Share with someone row">
 
 **When something's wrong.** If you revoke a key, its app says the server no longer accepts it and offers **Pair
 again**; it shows no old forecast. If the server can't be reached, the app shows the forecast it saved last time,
