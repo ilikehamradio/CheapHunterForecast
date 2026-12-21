@@ -37,5 +37,41 @@ async function main() {
   await settle();
   await shot("web-teach-train", page.locator("#teach > .card").nth(1));
   await ctx.close();
+
+  // Desktop shots that need animal-looking photos (the cartoon silhouettes): the Bucks and Photos sections and the
+  // photo viewer opened from the season log.
+  const browser = await chromium.launch({ headless: true });
+  const dctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: "light", timezoneId: "America/Denver", locale: "en-US" });
+  await dctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+  const d = await dctx.newPage();
+  const dsettle = () => d.waitForLoadState("networkidle").then(() => d.waitForTimeout(800));
+  await d.goto(base + "/");
+  await d.fill("#token", token);
+  await d.click("#loginform button[type=submit]");
+  await d.locator("#app:not([hidden])").waitFor();
+  await d.locator("#weekgrid table, #week .note").first().waitFor();
+  await dsettle();
+  // a section from its top down to the bottom of `last` (the galleries are long, and their photos load lazily)
+  const clipShot = async (name, section, last) => {
+    await last.scrollIntoViewIfNeeded();
+    await dsettle();
+    await d.waitForFunction((sel) => [...document.querySelectorAll(sel + " img")].filter((i) => i.getBoundingClientRect().top < innerHeight)
+      .every((i) => i.complete), section);
+    await d.addStyleTag({ content: "nav.tabs{position:static !important}" });
+    const top = await d.locator(section).boundingBox(), end = await last.boundingBox();
+    await d.screenshot({ path: `${out}/${name}.png`, animations: "disabled", fullPage: true,
+      clip: { x: top.x, y: top.y + (await d.evaluate(() => scrollY)), width: top.width, height: end.y + end.height - top.y + 6 } });
+  };
+  if (await d.locator("#bucks h2").count()) await clipShot("web-bucks", "#bucks", d.locator("#bucks a.shot").nth(5));
+  await clipShot("web-photos", "#photos", d.locator("#photos [data-more]").first());
+  // the photo viewer: a busy day in the season log, then its first photo
+  await d.locator("#cal td.cd .cn").last().click();
+  await d.locator("#daycard img").first().waitFor();
+  await d.locator("#daycard img").first().click();
+  await d.locator("#lightbox:not([hidden]) img").waitFor();
+  await d.waitForFunction(() => document.querySelector("#lightbox img").complete);
+  await d.waitForTimeout(300);
+  await d.screenshot({ path: `${out}/web-lightbox.png`, animations: "disabled" });
+  await browser.close();
 }
 main().catch((e) => { console.error(e); process.exit(1); });

@@ -159,7 +159,7 @@ button.btn.danger{color:var(--up)}button.btn:disabled{opacity:.5;cursor:default}
 padding:10px 14px;margin:14px 0;font-size:14px}
 .banner.bad{border-left-color:var(--q5)}
 table.form{width:100%}table.form td{vertical-align:middle}table.form input[type=text]{width:100%}
-table.form input.num{width:80px}
+table.form input.num{width:100px}
 .setgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px;align-items:start}
 .setgrid .card h3{margin:2px 0 10px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}

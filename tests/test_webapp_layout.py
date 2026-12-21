@@ -56,3 +56,9 @@ def test_browser_layout_check():
     r = subprocess.run([str(ROOT / "tools" / "screenshots" / "shoot.sh")], env={**os.environ, "SHOTS_LAYOUT_ONLY": "1"},
                        capture_output=True, text=True, timeout=600)
     assert r.returncode == 0 and "Layout OK" in r.stdout, r.stdout[-3000:] + r.stderr[-3000:]
+
+
+def test_number_fields_fit_a_longitude():
+    # 80 px cut "-108.45" off to "-108.4" next to the number spinner (Server settings, Properties, Cameras)
+    w = re.search(r"table\.form input\.num\{width:(\d+)px\}", CSS)
+    assert w and int(w.group(1)) >= 100

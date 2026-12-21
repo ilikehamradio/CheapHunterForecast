@@ -203,10 +203,11 @@ function renderWeek() {
   const m = F && F.animals ? F.animals[animal] : null;
   const ctxs = m ? weekCtxs(m) : [], multi = ctxs.length > 1;
   if (!m || !ctxs.some(c => c.P.length)) {
-    $("best").innerHTML = '<p class="note">' + (!m ? "Not enough " + esc(nameOf(animal).toLowerCase()) + " visits to forecast yet (it takes about a dozen). The season log below still shows every one."
+    $("best").innerHTML = '<p class="note">' + (!m ? "Not enough " + esc(nameOf(animal).toLowerCase().replace(/^any /, "")) + " visits to forecast yet (it takes about a dozen). The season log below still shows every one."
       : "No weather forecast yet, so no odds for the coming week (set the default location under Settings → Server settings and keep “Fetch weather” on).") + "</p>";
-    $("weektabs").innerHTML = ""; $("weekgrid").innerHTML = ""; $("weeklegend").innerHTML = ""; return;
+    $("weektabs").innerHTML = ""; $("weekgrid").innerHTML = ""; $("weeklegend").innerHTML = ""; $("weekgrid").closest(".card").hidden = true; return;
   }
+  $("weekgrid").closest(".card").hidden = false;   // hidden above while there's nothing to show (no empty box)
   const u = m.usual, u2 = 1 - (1 - u) * (1 - u), weeks = ctxs.map(c => ({c, hrs: weekHours(c)}));
   // best sits across every property in the selection, each naming its property
   const top = weeks.flatMap(x => bestSits(x.hrs).map(([p, i]) => [p, i, x])).sort((a, b) => b[0] - a[0]).slice(0, 3);
@@ -245,7 +246,8 @@ function renderWeek() {
 function logIndex() { const byDay = {}; for (const v of (S.log[animal] || [])) { const d = v[0].slice(0, 10); (byDay[d] = byDay[d] || []).push(v); } return byDay; }
 function renderLog() {
   const V = S.log[animal] || [];
-  if (!S.first) { $("logsum").innerHTML = ""; $("cal").innerHTML = '<p class="note">No photos processed yet.</p>'; $("daycard").innerHTML = ""; return; }
+  if (!S.first) { $("logsum").innerHTML = ""; $("cal").innerHTML = '<p class="note">No photos processed yet.</p>'; $("daycard").innerHTML = ""; $("daycard").hidden = true; return; }
+  $("daycard").hidden = false;
   const byDay = logIndex();
   const t0 = pt(S.first + "T00:00"), t1 = Math.max(pt(S.last + "T00:00"), ...Object.keys(byDay).map(d => pt(d + "T00:00")));
   const start = t0 - dow(t0) * DAY, end = t1 + (6 - dow(t1)) * DAY;

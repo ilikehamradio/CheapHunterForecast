@@ -136,6 +136,27 @@ async function main() {
   await page.locator("#stok").waitFor();
   await settle(page);
   await shot(page, "setup-desktop-done");
+
+  // What a brand-new server looks like right after setup (no models yet, photos waiting), and the two Settings cards
+  // a new owner needs next: Detection models (Download never pressed) and pairing, with its plain-http warning.
+  const work_ = (p) => p.evaluate((w) => document.body.innerText.includes(w), work);
+  await page.click("#snext");
+  await page.locator("#app:not([hidden])").waitFor();
+  await page.locator("#banners .banner").first().waitFor();
+  await settle(page);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  if (await work_(page)) throw new Error("web-new-server: the page shows the work folder path");
+  await page.screenshot({ path: `${out}/web-new-server.png`, animations: "disabled" });
+  const card = (title) => page.locator("#setgrid > .card").filter({ has: page.locator(`h3:text-is("${title}")`) });
+  await page.goto(base + "/#settings");
+  await page.locator('#mdcard button[data-m="download"]').waitFor();
+  await page.locator("#pair dl").waitFor();
+  await settle(page);
+  await scrub(page);
+  if (await work_(page)) throw new Error("settings: the page shows the work folder path");
+  const elshot = (name, el) => el.screenshot({ path: `${out}/${name}.png`, animations: "disabled", style: "nav.tabs{position:static !important}" });
+  await elshot("settings-models-download", card("Detection models"));
+  await elshot("settings-pairing-http", card("Pair CheapHunter (admin)"));
   await ctx.close();
   await browser.close();
 }

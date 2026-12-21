@@ -71,6 +71,20 @@ def test_season_stats_and_thumbnails(client, service, source):
     assert any(p.startswith("/web/api/photos") for p in paths)
 
 
+def test_season_names_any_animal_before_anything_is_counted(client, service, source):
+    # a new server (no photos, or photos still waiting for the models) shows "Not enough animal visits", never
+    # the raw group id ("Not enough any visits")
+    h = {"X-API-Token": "test-token"}
+    assert client.get("/web/api/season", headers=h).json()["names"]["any"] == "Any animal"
+    source.add("feeder/00.jpg", datetime(2026, 11, 1, 6))
+    service.poll_once()
+    assert client.get("/web/api/season", headers=h).json()["names"]["any"] == "Any animal"
+    # and the week and day cards are hidden while empty, rather than shown as blank boxes
+    js = client.get("/static/app.js").text
+    assert '$("weekgrid").closest(".card").hidden = true' in js and '$("daycard").hidden = true' in js
+    assert 'nameOf(animal).toLowerCase().replace(/^any /, "")' in js   # "Not enough animal visits"
+
+
 @pytest.mark.skipif(__import__("shutil").which("node") is None, reason="needs node")
 def test_web_app_scripts_parse():
     """A syntax error in a script leaves a blank page (it happened once while adding the setup wizard)."""

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Screenshots of the Teach page (web-teach-*.webp) from made-up data: teach_demo.py + teach.cjs. Same tools as
+# Screenshots of the Teach page (web-teach-*.webp), and of the Bucks and Photos sections and the photo viewer
+# (web-bucks, web-photos, web-lightbox), from made-up data: teach_demo.py + teach.cjs. Same tools as
 # shoot.sh (Playwright in $SHOTS_TOOLS, ImageMagick); talks only to its own local demo server.
 #   tools/screenshots/teach.sh [OUT_DIR]
 set -euo pipefail
@@ -11,6 +12,7 @@ PORT=${SHOTS_TEACH_PORT:-8767}
 export PLAYWRIGHT_BROWSERS_PATH="$TOOLS/browsers"
 [[ -d $TOOLS/node_modules/playwright ]] || { echo "run tools/screenshots/shoot.sh once first (installs Playwright)" >&2; exit 1; }
 command -v magick >/dev/null || { echo "needs ImageMagick 7 (magick)" >&2; exit 1; }
+! curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$PORT/" || { echo "port $PORT is already in use: set SHOTS_TEACH_PORT to a free port" >&2; exit 1; }
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/chf-teach-shots.XXXXXX")
 SERVER=""
 cleanup() { [[ -n $SERVER ]] && kill "$SERVER" 2>/dev/null; wait 2>/dev/null; rm -rf "$WORK"; }
@@ -22,6 +24,7 @@ mkdir -p "$WORK/png" "$OUT"
 NODE_PATH="$TOOLS/node_modules" node "$ROOT/tools/screenshots/teach.cjs" "http://127.0.0.1:$PORT" \
     demo-admin-token-not-real "$WORK/png" "$WORK/profile"
 for f in "$WORK"/png/*.png; do
-    magick "$f" -resize "780x>" -strip -quality 80 -define webp:method=6 "$OUT/$(basename "$f" .png).webp"
+    case $(basename "$f") in web-teach-*) w=780 ;; *) w=1280 ;; esac   # phone shots, or desktop ones
+    magick "$f" -resize "${w}x>" -strip -quality 80 -define webp:method=6 "$OUT/$(basename "$f" .png).webp"
     echo "  $(basename "$f" .png).webp"
 done

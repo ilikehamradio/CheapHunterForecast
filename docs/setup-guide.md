@@ -9,7 +9,11 @@ then do the rest in order.
   - [Route C: a box on your home network (Raspberry Pi, old PC, NAS)](#route-c-a-box-on-your-home-network)
   - [Route D: just Docker, no settings (a NAS app store, your own compose file)](#route-d-just-docker-no-settings)
   - [Portainer (stacks)](#portainer-stacks)
-- [First run: set it up in the browser](#first-run-set-it-up-in-the-browser)
+- [First run: set it up in the browser](#first-run-set-it-up-in-the-browser): open the setup page, then
+  [location](#step-1-of-7-where-are-your-cameras), [time zone](#step-2-of-7-your-time-zone),
+  [address](#step-3-of-7-your-servers-address), [photos](#step-4-of-7-your-photos),
+  [animals](#step-5-of-7-which-animals-live-where-your-cameras-are),
+  [models](#step-6-of-7-animal-detection-download-the-models), [admin token](#step-7-of-7-save-your-admin-token)
 - [2. Connect your photos](#2-connect-your-photos)
   - [A folder on the machine, or a NAS share](#a-folder-on-the-machine-or-a-nas-share)
   - [Photos from cloud storage (Dropbox, Google Drive, OneDrive and more)](#photos-from-cloud-storage)
@@ -491,20 +495,30 @@ that's your database, admin token, cloud sign-ins and models. (The `cheaphunter-
 
 A new server has no owner: until someone sets it up, it answers only the setup page, `/api/v1/health` and its own
 page files, and every other request gets "setup not finished". The first person who proves it's theirs becomes the
-admin. There are three ways:
+admin. The whole setup happens in your browser, on a phone or a computer, in about five minutes.
 
-- **The setup link** from the installer or the server's log, `https://your-server/setup?code=XXX-XXX-XXX`. The code
-  works once and stops working when setup is done. It isn't your admin token. After 5 wrong codes from one address
-  (or 10 from anywhere) the code is locked for 5 minutes. `sudo docker compose exec forecast chforecast setup-link`
-  shows the link again.
-- **From your home network, no code:** open the server's address from a phone or computer on the same network as
-  the server, and the page offers **Set up this server** straight away. This only counts when the server can tell
-  for sure: see [how the server knows you're at home](#how-the-server-knows-youre-at-home). Otherwise the page asks
-  for the code. Turn it off with `SETUP_ALLOW_LAN=false`.
-- **A shell on the server:** `sudo docker compose exec forecast chforecast pair --rotate` makes the admin token and
-  shows it, skipping the browser setup.
+**What you need:** the setup link (from the installer, or from the server's log: in Portainer, **Containers →
+cheaphunter-forecast → Logs**), or a phone or computer on the same home network as the server.
 
-<img src="images/setup-code.webp" width="300" alt="Phone-size setup page: Welcome to CheapHunter Forecast, the setup code filled in from the link, where to find it, and a Continue button"> <img src="images/setup-home-network.webp" width="300" alt="Phone-size setup page from the home network: You're on the same home network as the server, so you don't need a setup code, and a Set up this server button">
+### Open the setup page
+
+Pick **one** way in:
+
+- **The setup link** from the installer or the server's log, `https://your-server/setup?code=XXX-XXX-XXX`. Open it
+  (or scan the installer's QR code with your phone's camera). The code is filled in already: click **Continue**.
+
+  <img src="images/setup-code.webp" width="300" alt="Phone-size setup page: Welcome to CheapHunter Forecast, the setup code filled in from the link, where to find it, and a Continue button">
+
+- **From your home network, no code:** open the server's address (for example `http://192.168.1.50/`) from a phone
+  or computer on the same network as the server. The page offers **Set up this server** straight away: click it.
+
+  <img src="images/setup-home-network.webp" width="300" alt="Phone-size setup page from the home network: You're on the same home network as the server, so you don't need a setup code, and a Set up this server button">
+
+**If it asks for a code you don't have:** the server couldn't be sure you're at home (see
+[how the server knows you're at home](#how-the-server-knows-youre-at-home)). Use the setup link from the server's
+log. **"Code locked":** after 5 wrong codes from one address (or 10 from anywhere) the code is locked for 5
+minutes; wait, then use the link instead of typing. The code works once, stops working when setup is done, and isn't
+your admin token.
 
 **With the CheapHunter app in hand?** Scan or paste the setup link on the app's pairing screen (**Forecast → Pair
 server**). The app recognizes it, explains, and offers to open it in your browser. It opens only `https://` setup
@@ -513,41 +527,111 @@ you try to pair before setup is finished, the app says the server isn't set up y
 
 <img src="images/app-setup-link.webp" width="300" alt="The app after a setup link was pasted: This server isn't set up yet. Finish setup in your browser, then scan the pairing code it shows. Open the setup page on forecast.example.com in your browser? Buttons Cancel and Open setup"> <img src="images/app-setup-required.webp" width="300" alt="The app after trying to pair with http://192.168.1.50 before setup: This server isn't set up yet. Finish setup in your browser, then scan the pairing code it shows. Open the setup link from the server's log or the installer. An OK button">
 
-Then seven short steps, made for a phone as much as a computer:
+Then seven short steps, made for a phone as much as a computer. A bar at the top shows how far you are; **Back**
+goes to the previous step.
 
-1. **Where are your cameras?** **Use my location** asks your browser (it only offers on an `https://` page or on
-   the server itself), rounds it to 2 decimals (about 1 km) on your device, and sends it only to your own server.
-   Or type latitude and longitude. You can skip it: there's no weather or sunrise and sunset until it's set.
-2. **Your time zone**, guessed from your device, with a search box. It's a setting in the web app now
-   (**Settings → Server settings**), like the others: `TZ` in `.env` only gives the starting value. Changing it
-   later fetches the weather again, re-works dawn/day/dusk/night and reprocesses cameras whose clock is set to
-   always-DST or always-standard time.
-3. **Your server's address** (`PUBLIC_URL`), filled in from the address the page is open on. A plain `http://`
-   address gets the usual warning.
-4. **Your photos:** the camera folders in `/photos` and how many photos each holds. No folder yet? It shows how to
-   mount one. **Photos in the cloud** (Dropbox, Google Drive, OneDrive and more)? This step finds nothing ("No
-   photos found"), which is expected: click **Continue**, finish setup, then follow
-   [Photos from cloud storage](#photos-from-cloud-storage).
-5. **Which animals live where your cameras are?** A checklist of the species the classifier knows, all ticked.
-   Untick the ones that don't live there (no bears, say, or no armadillos): the classifier then never picks them,
-   so a raccoon at night isn't counted as a bear. Deer and "not an animal" are always on. Not sure? Leave it
-   ticked. You can change it later in **Settings → Animals in your area**.
-6. **Animal detection:** one big **Download models** button (about 425 MB, one time), with a progress bar and the
-   time left. Photos wait in the queue until the models are in; the server starts using them by itself
-   ([step 3](#3-install-the-models)). You can skip it and do it later in **Settings → Detection models**.
-7. **Done:** the pairing QR code for the CheapHunter app and your **admin token**, with Show and Copy. Save the token
-   somewhere safe, like a password manager. This browser is signed in already.
+### Step 1 of 7: where are your cameras?
 
-<img src="images/setup-location.webp" width="240" alt="Step 1 of 7, Where are your cameras: a Use my location button, latitude 33.30 and longitude -108.45, Save and continue, Skip for now"> <img src="images/setup-timezone.webp" width="240" alt="Step 2 of 7, Your time zone: a search box with denver typed, and America/Denver selected in the list"> <img src="images/setup-address.webp" width="240" alt="Step 3 of 7, Your server's address: http://192.168.1.50, with the warning that plain http on the home network travels unencrypted">
+<img src="images/setup-location.webp" width="300" alt="Step 1 of 7, Where are your cameras: a Use my location button, latitude 33.30 and longitude -108.45, Save and continue, Skip for now">
 
-<img src="images/setup-photos.webp" width="240" alt="Step 4 of 7, Your photos: 1,708 photos in 5 camera folders, water, creek, meadow, trail and ridge, with a Looks right button"> <img src="images/setup-species.webp" width="240" alt="Step 5 of 7, Which animals live where your cameras are: a checklist with deer and not an animal always on, turkey, coyote, raccoon and the rest ticked, black bear and elk unticked, and a note that you can change it later in Settings"> <img src="images/setup-models.webp" width="240" alt="Step 6 of 7, Animal detection: your server needs its animal-spotting brains, a one-time download of about 425 MB, with a big Download models button, the credits and a closed Details section"> <img src="images/setup-models-progress.webp" width="240" alt="Step 6 of 7 while downloading: a progress bar with the percentage, megabytes done and about how many minutes are left, and a Stop button"> <img src="images/setup-done.webp" width="240" alt="Step 7 of 7, You're all set: the pairing QR code, the admin token hidden with Show and Copy buttons, a note to check your state's regulations, and Open my forecast">
+1. Tap **Use my location** if you're near your cameras. Your browser asks for permission: allow it. (The button
+   only appears on an `https://` page or on the server itself.) The location is rounded to 2 decimals (about 1 km)
+   on your device and sent only to your own server.
+2. Or type the **latitude** and **longitude**. To find them, press and hold on the spot in your phone's map app: it
+   shows two numbers like `33.30, -108.45` (the second is negative everywhere in the US).
+3. Tap **Save and continue**.
+
+Not sure yet? **Skip for now**: there's no weather or sunrise and sunset until it's set, in **Settings → Server
+settings**. Each property can have its own location later.
+
+### Step 2 of 7: your time zone
+
+<img src="images/setup-timezone.webp" width="300" alt="Step 2 of 7, Your time zone: a search box with denver typed, and America/Denver selected in the list">
+
+It's guessed from your device. If it's wrong, type a city in the search box (`denver`, `chicago`, `new york`) and
+pick it from the list. Tap **Save and continue**.
+
+You can change it later in **Settings → Server settings**. Changing it fetches the weather again, re-works
+dawn/day/dusk/night and reprocesses cameras whose clock is set to always-DST or always-standard time. (`TZ` in `.env`
+only gives the starting value.)
+
+### Step 3 of 7: your server's address
+
+<img src="images/setup-address.webp" width="300" alt="Step 3 of 7, Your server's address: http://192.168.1.50, with the warning that plain http on the home network travels unencrypted">
+
+This is the address the CheapHunter app will use (`PUBLIC_URL`). It's filled in from the address the page is open
+on, which is usually right: tap **Save and continue** (or **Set it later**).
+
+**A warning about plain `http://`?** On your home network that's fine: the app asks once before using it.
+Over the internet, set up `https://` first ([Route A](#route-a-a-fresh-cloud-vm-with-built-in-https) or
+[a reverse proxy](reverse-proxy.md)); you can change the address later in **Settings → Server settings**.
+
+### Step 4 of 7: your photos
+
+<img src="images/setup-photos.webp" width="300" alt="Step 4 of 7, Your photos: 1,708 photos in 5 camera folders, water, creek, meadow, trail and ridge, with a Looks right button">
+
+It lists the camera folders in `/photos` and how many photos each holds. If they look right, tap **Looks right**.
+
+- **No folder yet?** It shows how to mount one; tap **Check again** once it's there.
+- **Photos in the cloud** (Dropbox, Google Drive, OneDrive and more)? This step finds nothing ("No photos found"),
+  which is expected: tap **Continue**, finish setup, then connect your storage: see
+  [Photos from cloud storage](#photos-from-cloud-storage) and [sources.md](sources.md).
+
+Each top folder becomes one camera; you can give
+them friendly names later in **Settings → Cameras**.
+
+### Step 5 of 7: which animals live where your cameras are?
+
+<img src="images/setup-species.webp" width="300" alt="Step 5 of 7, Which animals live where your cameras are: a checklist with deer and not an animal always on, turkey, coyote, raccoon and the rest ticked, black bear and elk unticked, and a note that you can change it later in Settings">
+
+A checklist of the species the classifier knows, all ticked. **Untick** the ones that don't live there (no bears,
+say, or no armadillos): the classifier then never picks them, so a raccoon at night isn't counted as a bear. Deer
+and "not an animal" are always on. Not sure? Leave it ticked. Tap **Save and continue**. You can change it later in
+**Settings → Animals in your area**.
+
+### Step 6 of 7: animal detection (download the models)
+
+<img src="images/setup-models.webp" width="300" alt="Step 6 of 7, Animal detection: your server needs its animal-spotting brains, a one-time download of about 425 MB, with a big Download models button, the credits and a closed Details section"> <img src="images/setup-models-progress.webp" width="300" alt="Step 6 of 7 while downloading: a progress bar with the percentage, megabytes done and about how many minutes are left, and a Stop button">
+
+1. Tap the big **Download models** button. It's a one-time download of about 425 MB.
+2. Watch the progress bar: it shows the percentage and about how much time is left (a few minutes on a fast
+   connection). You can go on to the next step, or close the page: the server keeps downloading.
+3. Tap **Continue**.
+
+Photos wait in the queue until the models are in; the server starts using them by itself, with no restart
+([step 3](#3-install-the-models)). You can also **Skip for now** and do it later in **Settings → Detection models**.
+**Download stopped?** Tap **Try again**: it carries on where it stopped.
+
+### Step 7 of 7: save your admin token
+
+<img src="images/setup-done.webp" width="300" alt="Step 7 of 7, You're all set: the pairing QR code, the admin token hidden with Show and Copy buttons, a note to check your state's regulations, and Open my forecast">
+
+1. **Save your admin token now.** Tap **Copy** and paste it somewhere safe, like a password manager. It's the key
+   to everything on your server: you need it to sign in from another browser.
+2. The QR code is for the CheapHunter app: [pair it now](#5-pair-the-cheaphunter-app) if your phone is handy, or
+   later from **Settings → Pair CheapHunter**.
+3. Tap **Open my forecast**. This browser is signed in already.
 
 On a computer it's the same page, centered:
 
 ![Desktop-size setup page, step 7 of 7: the pairing QR code, the admin token with Show and Copy, and Open my forecast](images/setup-desktop-done.webp)
 
-Nothing is contacted during setup but your own server: the location stays between your browser and the server, and
-no account is made anywhere.
+**What you'll see next:** a mostly empty report with a notice about the models or the photos waiting. That's
+normal for a new server: see [your first look at a new server](user-guide.md#your-first-look-at-a-new-server).
+
+Nothing is contacted during setup but your own server (and GitHub, for the model download): the location stays
+between your browser and the server, and no account is made anywhere.
+
+<details>
+<summary>Advanced: from the terminal</summary>
+
+- Show the setup link again: `sudo docker compose exec forecast chforecast setup-link` (Portainer: the container's
+  **Console**, then `chforecast setup-link`).
+- Skip the browser setup entirely: `sudo docker compose exec forecast chforecast pair --rotate` makes the admin
+  token and shows it.
+- Turn off the no-code setup from the home network: `SETUP_ALLOW_LAN=false` in `.env`.
+
+</details>
 
 ### How the server knows you're at home
 
@@ -722,13 +806,25 @@ server ships a small starter classifier (zero-shot, built from BioCLIP) that nam
 the other common visitors. You can then teach it bucks and does for your own cameras on the web app's **Teach**
 page ([user guide](user-guide.md#teach-it-bucks-and-does)).
 
-**The easy way: press Download models.** The setup page's **Animal detection** step (and, any time later,
-**Settings → Detection models**) has a big **Download models** button. Press it and wait: a progress bar shows how
-far along it is and about how long is left (a few minutes on a fast connection). You can close the page meanwhile;
-the server keeps downloading, and starts using the models by itself as soon as they're in place. **No restart.**
-If the connection drops, press **Try again**: it carries on where it stopped.
+**The easy way: one tap.** You may have done this already in the setup page's **Animal detection** step. If not:
 
-The installer offers the same at the end ("Download them now? [Y/n]"), and on a server without a browser:
+1. In the web app, open **Settings**, then find the **Detection models** card.
+
+   ![The Detection models card on a new server: your server needs its animal-spotting brains, a one-time download of about 425 MB, a big Download models button, the credits and a closed Details section](images/settings-models-download.webp)
+
+2. Click **Download models**.
+3. Wait. A progress bar shows how far along it is and about how long is left (a few minutes on a fast connection).
+   You can close the page meanwhile: the server keeps downloading, and starts using the models by itself as soon as
+   they're in place. **No restart.**
+
+   <img src="images/setup-models-progress.webp" width="300" alt="The download in progress: a progress bar with the percentage, megabytes done and about how many minutes are left, and a Stop button">
+
+4. **If the connection drops** (or you pressed **Stop**), click **Try again**: it carries on where it stopped.
+
+The installer offers the same at the end ("Download them now? [Y/n]").
+
+<details>
+<summary>Advanced: from the terminal (a server without a browser)</summary>
 
 ```sh
 cd /opt/cheaphunter-forecast && sudo docker compose exec forecast chforecast models download
@@ -736,6 +832,8 @@ sudo docker compose exec forecast chforecast models status      # what's install
 ```
 
 (Portainer or plain `docker`: `docker exec cheaphunter-forecast chforecast models download`.)
+
+</details>
 
 Where they come from: this project's own GitHub release
 [`models-v1`](https://github.com/ilikehamradio/CheapHunterForecast/releases/tag/models-v1), served by
@@ -817,42 +915,62 @@ can't restore into a read-only folder.
 
 ## 4. Sign in to the web app
 
-The browser you set the server up with is signed in already. In another browser, open the server's address:
+The browser you set the server up with is signed in already. To sign in from another browser or device:
 
-- Route A: `https://203-0-113-5.sslip.io/` (or your domain)
-- Route B: `https://forecast.example.com/`
-- Route C: `http://192.168.1.50/`
+1. Open the server's address:
+   - Route A: `https://203-0-113-5.sslip.io/` (or your domain)
+   - Route B: `https://forecast.example.com/`
+   - Route C: `http://192.168.1.50/`
+2. It asks for the **API token**. That's the **admin token** you saved at the end of setup.
 
-It asks for the **API token**: the admin token you saved at the end of setup. To see it again, run on the server:
+   ![The sign-in screen: Trail-cam forecast, a note on how to find the API token, a token box and a Sign in button](images/web-sign-in.webp)
+
+3. Paste it and click **Sign in**. The browser remembers it, so you sign in once per browser.
+
+**Lost the token?** On any device that's still signed in, open **Settings → Pair CheapHunter (admin)** and click
+**Show** next to **Token**, then copy it. **"Wrong token"?** Copy it again, without spaces at either end; if someone
+pressed **New token**, the old one stopped working.
+
+This token is the **admin** key: it can do everything. Keep it to yourself; give other people a share key instead
+([step 6](#6-share-with-someone-optional)). Signing out, and what each part of the web app does, is in the
+[user guide](user-guide.md#sign-in-and-sign-out).
+
+<details>
+<summary>Advanced: from the terminal (no browser signed in any more)</summary>
 
 ```sh
 sudo docker compose exec forecast chforecast pair
 ```
 
-and copy the `Token:` line. The browser remembers it, so you sign in once per browser. (That command shows the
-token only once `PUBLIC_URL` is set. Before that, `sudo docker compose exec forecast cat /data/api_token` prints it.)
+Copy the `Token:` line. That command shows the token only once `PUBLIC_URL` is set. Before that,
+`sudo docker compose exec forecast cat /data/api_token` prints it. (Portainer: the container's **Console**, then
+`chforecast pair`.)
 
-![The sign-in screen: Trail-cam forecast, a note on how to find the API token, a token box and a Sign in button](images/web-sign-in.webp)
+</details>
 
-This token is the **admin** key: it can do everything. Keep it to yourself; give other people a share key instead
-([step 6](#6-share-with-someone-optional)).
-
-Then check **Settings → Server settings**: your location, the public address, how often to look for new photos.
-Changes made there are saved on the server and apply right away. They override `.env`, which only gives the starting values on the first start.
-The models stay in the models folder. **Minimum animal confidence** (default 0.6) is how sure the detector must
-be before a box counts as an animal; changing it recounts every photo from the boxes already stored (photos with
-boxes that were never classified at the new value go through the models again). **Ignore repeat detections**
-(default on) leaves out static objects the camera keeps mistaking for animals, like a bucket or a stump.
+**Then check the server settings.** Open **Settings → Server settings** and look over your location, the public
+address and how often to look for new photos. Changes are saved on the server and apply right away. They override
+`.env`, which only gives the starting values on the first start. **Minimum animal confidence** (default 0.6) is how
+sure the detector must be before a box counts as an animal; changing it recounts every photo from the boxes already
+stored (photos with boxes that were never classified at the new value go through the models again). **Ignore repeat
+detections** (default on) leaves out static objects the camera keeps mistaking for animals, like a bucket or a
+stump. Every setting is explained in the [user guide](user-guide.md#change-the-server-settings).
 
 ![The Server settings card: default latitude and longitude, public address, check interval, visit gap, minimum animal confidence, ignore repeat detections, clock for new cameras and fetch weather, a Save button, and a Recount now button](images/settings-server-settings.webp)
 
 ## 5. Pair the CheapHunter app
 
-1. In the web app, open **Settings → Pair CheapHunter (admin)**. It shows a QR code made from your `PUBLIC_URL`
-   and the admin token. (Or run `docker compose exec forecast chforecast pair` and scan the QR code in the
-   terminal.)
+You need the CheapHunter app on your phone, and a computer (or a second screen) showing the web app.
+
+1. In the web app, open **Settings → Pair CheapHunter (admin)**. It shows a QR code made from your server's public
+   address and the admin token.
 
    ![The Pair CheapHunter card: a QR code, the URL https://forecast.example.com, the hidden token with a Show button, and a New token button](images/settings-pairing.webp)
+
+   With a plain `http://` address, the card shows a notice above the QR code. On your home network that's fine (the
+   app asks once before using it); over the internet, set up `https://` first.
+
+   <img src="images/settings-pairing-http.webp" width="480" alt="The Pair CheapHunter card for http://192.168.1.50: a notice that the public address is plain http on your home network, so the token travels unencrypted on the LAN and CheapHunter will ask before using it, then the QR code, the URL, the hidden token and New token">
 
 2. In the CheapHunter app: **Forecast → Pair server → Scan QR code**, and scan it. No camera handy? Use **Read QR
    code from a photo**, paste the pairing text, or tap **Enter by hand** and type the address and key.
@@ -874,6 +992,23 @@ boxes that were never classified at the new value go through the models again). 
 
 Using the forecast in the app (cameras, recent activity, share keys, offline) is in the
 [user guide](user-guide.md#in-the-cheaphunter-app).
+
+**If it doesn't work:**
+
+- *The app says the server isn't set up yet:* finish [First run](#first-run-set-it-up-in-the-browser) in a
+  browser first.
+- *It can't reach the server:* is the phone on the same network (for a home address like `192.168.1.50`), or on
+  mobile data for an internet address? Open the same address in the phone's browser to check.
+- *The key isn't accepted:* someone pressed **New token** since the code was shown. Reload the pairing card and
+  scan again.
+
+<details>
+<summary>Advanced: from the terminal</summary>
+
+`docker compose exec forecast chforecast pair` prints the same QR code in the terminal, with the address and token.
+`chforecast pair --rotate` makes a new token.
+
+</details>
 
 No QR code? `PUBLIC_URL` isn't set. Set it under **Settings → Server settings → Public address** (or in `.env`),
 and the QR code appears.

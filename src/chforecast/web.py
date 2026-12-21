@@ -107,7 +107,7 @@ def season(con, s, cameras=None) -> dict:
             "week": {q: day_info(con, s, {}, today, today + timedelta(days=7), allp[q]) for q in pids},
             "selection": {"all": cameras is None, "cameras": sorted(sel), "properties": pids},
             "focus_property": focus.property_id, "location_set": focus.has_location,
-            "groups": [], "names": {}, "log": {}, "days": {}, "people": [], "summary": [], "tod": {},
+            "groups": [], "names": {"any": "Any animal"}, "log": {}, "days": {}, "people": [], "summary": [], "tod": {},
             "first": None, "last": None, "tiles": {"photos": len(photos)}}
     if not photos:
         base["days"] = day_info(con, s, {}, today, today + timedelta(days=7), focus)
@@ -174,7 +174,7 @@ def season(con, s, cameras=None) -> dict:
         (g for g in logs if g not in MAIN_GROUPS and logs[g] and g != "other"), key=lambda g: -len(logs[g]))
     if logs.get("other"):
         order.append("other")
-    base.update(groups=order, names={g: defs[g][0] for g in order}, log={g: logs[g] for g in order})
+    base.update(groups=order, names={**base["names"], **{g: defs[g][0] for g in order}}, log={g: logs[g] for g in order})
 
     def best(counter, exposure, per, min_exp):
         rates = [(counter[k] / exposure[k] * per, k) for k in exposure if exposure[k] >= min_exp and counter[k]]

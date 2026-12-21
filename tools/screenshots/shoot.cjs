@@ -46,6 +46,11 @@ async function main() {
   await page.goto(base + "/");
   await page.locator("#token").waitFor();
   await shot("web-sign-in", page.locator("#login"));
+  // a mistyped token: what the sign-in screen says
+  await page.fill("#token", "not-the-right-token");
+  await page.click("#loginform button[type=submit]");
+  await page.locator("#loginerr:not(:empty)").waitFor();
+  await shot("web-sign-in-error", page.locator("#login"));
 
   await page.fill("#token", token);
   await page.click("#loginform button[type=submit]");
@@ -58,6 +63,7 @@ async function main() {
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot("web-report-hero");
   await shot("web-best-sits-and-week", page.locator("#week"));
+  await shot("web-today", page.locator("#today"));
 
   // the camera picker's custom tree (a native <select> list doesn't show in screenshots)
   await page.selectOption("#selpick", "custom");
@@ -76,6 +82,8 @@ async function main() {
   await settle();
   await shot("web-season-log", page.locator("#log"));
   await shot("web-patterns", page.locator("#patterns"));
+  await shot("web-cameras", page.locator("#cameras"));
+  await shot("web-method", page.locator("#method"));
 
   // ---------------------------------------------------------------- settings
   // The demo's model files are placeholders: the Detection models card is shown as an install with the release's

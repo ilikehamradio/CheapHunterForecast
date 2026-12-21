@@ -1,125 +1,272 @@
 # User guide
 
-How to use the web app day to day. It's the page at your server's address (see the
-[setup guide](setup-guide.md#4-sign-in-to-the-web-app) to sign in). The CheapHunter phone app shows the same
-forecast on its Forecast screen.
+How to use the web app day to day, one task at a time. The web app is the page at your server's address, for
+example `https://forecast.example.com/` or `http://192.168.1.50/`. Not set up yet? Start with the
+[setup guide](setup-guide.md). The CheapHunter phone app shows the same forecast on its Forecast screen.
 
-All screenshots here come from made-up demo data: three properties ("West Fork", "Clear Creek", "North ridge") and
-five cameras. The app shots come from an Android emulator paired with a demo server.
+Every screenshot here comes from made-up demo data: three properties ("West Fork", "Clear Creek", "North ridge")
+and five cameras, placed in the Gila Wilderness (Gila National Forest, New Mexico), which is public land. The photos
+are cartoon animals. The app shots come from an Android emulator paired with a demo server.
 
-- [The report](#the-report): [the header and camera picker](#choosing-properties-and-cameras), [today](#today),
-  [this week](#this-week), [season log](#season-log), [patterns](#patterns), [bucks and photos](#bucks-and-photos)
-- [Teach it bucks and does](#teach-it-bucks-and-does): label crops on your phone, train on the server
-- [Settings](#settings): [photo source](#photo-source), [properties](#properties), [cameras](#cameras),
-  [feeder](#feeder), [visits to the spot](#visits-to-the-spot), [pairing](#pair-cheaphunter),
-  [share keys](#share-keys), [server](#server-and-server-settings)
+**Contents**
+
+- **Getting started**
+  - [Find your way around](#find-your-way-around)
+  - [Sign in and sign out](#sign-in-and-sign-out)
+  - [Your first look at a new server](#your-first-look-at-a-new-server)
+- **The forecast and your photos**
+  - [Choose properties and cameras](#choose-properties-and-cameras)
+  - [Choose the animal](#choose-the-animal)
+  - [Read today's bar](#read-todays-bar)
+  - [Find the best sits this week](#find-the-best-sits-this-week)
+  - [Look back at the season log](#look-back-at-the-season-log)
+  - [Look at your photos](#look-at-your-photos)
+  - [See the patterns](#see-the-patterns)
+  - [Check your cameras and how the numbers are made](#check-your-cameras-and-how-the-numbers-are-made)
+- [Teach it bucks and does](#teach-it-bucks-and-does)
+- **Settings**
+  - [Photo source](#photo-source)
+  - [Add and change properties](#properties)
+  - [Rename cameras and fix their clocks](#cameras)
+  - [Choose the animals in your area](#animals-in-your-area)
+  - [Record a feeder](#feeder)
+  - [Log your trips to the spot](#visits-to-the-spot)
+  - [Pair the CheapHunter app](#pair-cheaphunter)
+  - [Share keys](#share-keys)
+  - [Server status, models and server settings](#server-and-server-settings)
+  - [Back up your server](#back-up-your-server)
+- [Messages you may see](#messages-you-may-see)
 - [In the CheapHunter app](#in-the-cheaphunter-app): cameras, recent activity, share keys, offline
 - [What the forecast means, and its limits](#what-the-forecast-means-and-its-limits)
 - [Regulations](#regulations)
 
-## The report
+## Find your way around
 
 ![The top of the web app: the title All properties, the camera picker, section tabs, the animal buttons, the today bar with sunrise, shooting light, moon and newest photo, then This week with the three best sits for buck at West Fork and Clear Creek and the week grid for West Fork](images/web-report-hero.webp)
 
-The tabs along the top jump to each part of the page: **This week**, **Season log**, **Patterns**, **Bucks**,
-**Photos**, **How it works** and **Settings**. The small cold-to-hot color bar is the same on every chart: blue is
-quiet, red is busy. **◐ Theme** switches between light and dark.
+The page is one long report with a row of tabs along the top. Tap a tab to jump to that part:
+
+| Tab | What's there |
+|---|---|
+| **This week** | The best times to sit in the next 7 days, and an hour-by-hour grid. |
+| **Season log** | A calendar of what your cameras actually saw, day by day. |
+| **Patterns** | The whole season at a glance: when each animal shows up and what brings it in. |
+| **Bucks** | Bucks against does by hour, and a buck gallery (only once you have buck photos). |
+| **Photos** | The less common visitors, rarest first. |
+| **How it works** | A short explanation of how the numbers are made. |
+| **Teach** | Teach it bucks and does on your phone. |
+| **Settings** | Everything you can set: cameras, properties, pairing the app, the server. |
+
+The small color bar at the right of the tabs is the key for every chart: **blue is quiet, red is busy**.
+
+**Light or dark:** tap **◐ Theme** in the top right corner. The browser remembers your choice.
 
 <img src="images/web-report-dark.webp" width="480" alt="The same report in the dark theme">
 
-### Choosing properties and cameras
+The page works on a phone too: the tabs wrap onto more lines, and the week grid scrolls sideways.
 
-With two or more cameras, a **Showing** list appears in the top right. Pick:
+## Sign in and sign out
 
-- **All properties** (or **All cameras** with a single property): everything.
-- A property, "(all cameras)": every camera there.
-- One camera.
-- **Custom…**: tick any mix of properties and cameras, then **Show**.
+The browser you set the server up with is already signed in. To use the web app in another browser or on another
+device:
 
-![The Custom camera picker: West Fork with Water hole and Trail, Clear Creek with Creek crossing and Meadow, North ridge with Ridge, each with a checkbox, and Show and Cancel buttons](images/web-camera-picker.webp)
+1. Open your server's address in the browser.
+2. You'll see **Trail-cam forecast** with a box for the **API token**.
 
-Everything on the page follows your choice: the forecast, the season log, the patterns and the photos. The browser
-remembers it. One model per animal is fitted on all the selected cameras' history together, then each property gets
-its own odds from its own weather, sun times and feeder.
+   ![The sign-in screen: Trail-cam forecast, a note on how to find the API token, a token box and a Sign in button](images/web-sign-in.webp)
 
-### Animals
+3. Paste your **admin token** (the one you saved at the end of setup) and click **Sign in**.
+4. The report opens. The browser remembers the token, so you sign in once per browser.
 
-The buttons under the tabs choose the animal: **All deer**, **Buck**, **Doe**, and **More…** for the rest (turkey,
-raccoon, coyote and so on, whatever your cameras have seen). Species come from the built-in starter classifier as
-soon as the detector and embedder are installed; without the embedder there's only "any animal". The starter
-tells deer from other animals well (about 96% of crops in our test) and knows common visitors such as raccoon, turkey and hog fairly well, but it can't tell bucks from does (every deer is "deer" until you teach it), and at night it sometimes calls raccoons a skunk, armadillo or bear. See [Teach it bucks and does](#teach-it-bucks-and-does) to fix that for your cameras.
+**Lost the token?** On a device that's still signed in, open **Settings → Pair CheapHunter (admin)** and click
+**Show** next to Token, then copy it. (No device signed in any more? See
+[sign in to the web app](setup-guide.md#4-sign-in-to-the-web-app) in the setup guide.)
 
-### Today
+**If it says "Wrong token":** the token was mistyped, or someone pressed **New token** since you saved it (that
+replaces the old one). Copy it again from a signed-in device, and check you didn't copy a space at either end.
 
-The cards under the animal buttons: today's sunrise and sunset, the approximate **shooting light** (30 minutes before
-sunrise to 30 minutes after sunset; *verify with your state*), the moon, the feeder's next drop if you set one up,
-and how fresh the newest photo is (if it's more than 3 days old, it's time to pull the cards).
+<img src="images/web-sign-in-error.webp" width="440" alt="The sign-in screen after a wrong token: the token box and Sign in button, and the message Wrong token in red">
 
-### This week
+**To sign out** of one browser (a shared computer, say): **Settings → Server → Sign out of this browser**. It only
+forgets the token in that browser. To sign out *everywhere*, make a new token instead
+([Pair CheapHunter](#pair-cheaphunter)).
+
+## Your first look at a new server
+
+Right after setup, the report is mostly empty. That's normal: nothing has been counted yet.
+
+![A brand-new server's report: a notice that the animal-spotting models aren't installed yet and 1,685 photos are waiting, today's sunrise, shooting light and moon, no newest photo yet, and a note that there aren't enough visits to forecast yet](images/web-new-server.webp)
+
+What you'll see, and what to do:
+
+1. **"The animal-spotting models aren't installed yet: new photos wait in line."** Press **Download models** in
+   **Settings → Detection models** ([how](#server-and-server-settings)). Until then, photos wait safely.
+2. **"… photos waiting to be processed."** The models are in and working through your photos. The page updates by
+   itself as they finish. A few thousand photos can take an hour or more on a small server.
+3. **"Not enough … visits to forecast yet (it takes about a dozen)."** The forecast needs about a dozen visits of
+   an animal before it can say anything. Keep the cameras running.
+4. **"LAT and LON aren't set."** There are no sunrise, sunset or weather until you set the default location in
+   **Settings → Server settings**.
+
+A typical first day: download the models, check the photo count on **Settings → Server**, then come back once the
+photos are done.
+
+## Choose properties and cameras
+
+With two or more cameras, a **Showing** list appears in the top right. Everything on the page follows it: the
+forecast, the season log, the patterns and the photos.
+
+1. Click the **Showing** list.
+2. Pick one of:
+   - **All properties** (or **All cameras** with a single property): everything.
+   - A property, "(all cameras)": every camera there.
+   - One camera.
+   - **Custom…**: a mix of your own.
+3. For **Custom…**, tick any properties and cameras, then click **Show**.
+
+   ![The Custom camera picker: West Fork with Water hole and Trail, Clear Creek with Creek crossing and Meadow, North ridge with Ridge, each with a checkbox, and Show and Cancel buttons](images/web-camera-picker.webp)
+
+The browser remembers your choice. One model per animal is fitted on all the selected cameras' history together,
+then each property gets its own odds from its own weather, sun times and feeder.
+
+## Choose the animal
+
+The buttons under the tabs choose the animal the whole page is about: **All deer**, **Buck**, **Doe**, and
+**More…** for the rest (turkey, raccoon, coyote and so on: whatever your cameras have seen).
+
+1. Click **Buck**, **Doe** or **All deer**, or
+2. open **More…** and pick another animal.
+
+Species come from the built-in starter classifier as soon as the detection models are installed; without them
+there's only "any animal". The starter tells deer from other animals well (about 96% of crops in our test) and knows
+common visitors such as raccoon, turkey and hog fairly well. It can't tell bucks from does (every deer is "deer"
+until you [teach it](#teach-it-bucks-and-does)), and at night it sometimes calls raccoons a skunk, armadillo or bear
+(fix that with [Animals in your area](#animals-in-your-area)).
+
+## Read today's bar
+
+![The animal buttons All deer, Buck (chosen), Doe and More, and under them the today bar: today's date with sunrise and sunset, the approximate shooting light with a reminder to verify with your state, the moon phase, and how long ago the newest photo came in](images/web-today.webp)
+
+The cards under the animal buttons show, for today:
+
+- **Today:** sunrise and sunset.
+- **Shooting light (approx.):** 30 minutes before sunrise to 30 minutes after sunset. *This is an estimate, not your
+  state's legal shooting hours: verify with your state.*
+- **Moon:** tonight's phase.
+- **Feeder:** the next drop, if you [recorded a feeder](#feeder).
+- **Newest photo:** how fresh it is. More than 3 days old means it's time to pull the cards (or the photo source
+  needs a look: see [Messages you may see](#messages-you-may-see)).
+
+## Find the best sits this week
 
 ![This week: a note that the odds are a guide and not legal advice, with a reminder to check your state's regulations; the three best sits for buck at West Fork and Clear Creek, each with date, time, rating, chance and weather; and the week grid with tabs for each property](images/web-best-sits-and-week.webp)
 
-**Best sits** are the best 2-hour windows in the next 7 days for the chosen animal, inside shooting light. Each
-shows:
-
-- the property (when your selection covers several),
-- a rating against a usual 2 hours of shooting light this season, from *much worse* to *much better than usual*,
-  with the multiple (×4.4 means about four times as likely as usual),
-- the rough chance of at least one visit in those 2 hours,
-- the forecast weather: temperature, air pressure and whether it's rising or falling, wind, rain or clear.
-
-The **week grid** shows every hour of the next 7 days. Each square is colored by how that hour compares with a usual
-hour of shooting light: dark blue *much worse*, light blue *worse*, yellow *usual*, orange *better*, red *×2 or more*.
-Outlined squares are the best sits. Faded squares are outside shooting light; tick **show night hours** to rate
-those too. A ▼ in the hour labels marks a feeder drop. Hover over a square for its details. On the right, each day
-gets an overall rating and its weather.
-
-When your selection spans several properties, the tabs above the grid switch between them.
+1. Choose the [cameras](#choose-properties-and-cameras) and the [animal](#choose-the-animal).
+2. Click **This week**.
+3. Read the **Best sits**: the best 2-hour windows in the next 7 days, inside shooting light. Each one shows:
+   - the property (when your selection covers several),
+   - a rating against a usual 2 hours of shooting light this season, from *much worse* to *much better than usual*,
+     with the multiple (×4.4 means about four times as likely as usual),
+   - the rough chance of at least one visit in those 2 hours,
+   - the forecast weather: temperature, air pressure and whether it's rising or falling, wind, rain or clear.
+4. For more detail, look at the **week grid** below: every hour of the next 7 days, one square per hour.
+   - Colors: dark blue *much worse*, light blue *worse*, yellow *usual*, orange *better*, red *×2 or more*.
+   - Outlined squares are the best sits. Faded squares are outside shooting light.
+   - **Hover over a square** with the mouse for that hour's rating, chance and weather.
+   - A ▼ in the hour labels marks a feeder drop.
+   - On the right, each day gets an overall rating and its weather.
+5. Optional: tick **show night hours** to rate the hours outside shooting light too.
+6. Selected several properties? The tabs above the grid switch between them.
 
 The page leads with "better or worse than usual" rather than raw percentages, because the percentages are rough.
 See [what the forecast means](#what-the-forecast-means-and-its-limits).
 
-### Season log
+**If there are no best sits:** "Not enough … visits" means that animal needs about a dozen visits first. "No
+weather forecast yet" means the default location isn't set or **Fetch weather** is off (both in
+**Settings → Server settings**).
+
+## Look back at the season log
 
 ![The season log: a calendar with one square per day shaded by buck visits, people marks and a weekly average, and the day card for one day with an hourly strip, weather, moon and two photos](images/web-season-log.webp)
 
-What the cameras actually recorded. Each square is a day, colored by the number of visits of the chosen animal (the
-small number). A **●** marks a day when people were at the spot (the cameras saw a person, or you logged a trip).
-Grey means no camera was running. The right column is the average per day for that week.
+What the cameras actually recorded, day by day.
 
-Click a day to see its hours, the weather, the moon, and the photos of each visit. Click a photo to enlarge it; the
-arrow keys step through them. "Model guess 77%" on a photo means the species classifier's confidence; "checked"
-photos were confirmed by eye.
+1. Click **Season log**.
+2. Read the calendar: each square is a day, colored by the number of visits of the chosen animal (the small number
+   is the count).
+   - **●** marks a day when people were at the spot (the cameras saw a person, or you [logged a trip](#visits-to-the-spot)).
+   - Grey means no camera was running.
+   - The column on the right is the average per day for that week.
+3. Click a day. The card beside the calendar shows its hours, the weather, the moon, and the photos of each visit.
+4. Click a photo to [enlarge it](#look-at-your-photos).
 
 A **visit** is a run of photos of the same animal no more than 10 minutes apart (the visit gap, changeable in
 [Server settings](#server-and-server-settings)). "Most at once" is the most of that animal in one photo: a minimum
 head count, not a herd size.
 
-### Patterns
+## Look at your photos
+
+Photos are only shown here, in your own web app, to you. The CheapHunter app and share keys never get photos.
+
+**Enlarge a photo:**
+
+1. Click any photo: in a season-log day, in **Bucks** or in **Photos**.
+2. It opens large, with its time and camera underneath.
+3. Step through the visit with **‹** and **›** (or the arrow keys).
+4. Close it with **×**, the Escape key, or a click on the dark background.
+
+![A photo opened large over the dimmed page: a cartoon buck on grass, with the caption 2:21 am to 2:25 am, Water hole, 1 of 1, and a close button](images/web-lightbox.webp)
+
+"Model guess 90%" on a photo is how sure the species classifier is. Photos marked "checked" were confirmed by eye
+on the [Teach](#teach-it-bucks-and-does) page.
+
+**Bucks** shows when bucks and does come by, hour by hour, and a gallery of buck visits, newest first. It appears
+once there are buck photos (after you [teach it bucks and does](#teach-it-bucks-and-does)). Click **Show more** under
+a gallery for older ones.
+
+![The Bucks section: a bar chart of days with a buck or doe visit starting in each hour, and the first row of buck photos, each with its model guess, date, time and temperature](images/web-bucks.webp)
+
+**Photos** shows the less common visitors, rarest first, a gallery per animal. Every visit of every animal is in
+the season log too.
+
+![The Photos section: coyote visits, fourteen cartoon coyote photos with their model guess, date, time and temperature, and a Show more button](images/web-photos.webp)
+
+## See the patterns
 
 ![Patterns: tiles with photo, visit and camera-day counts; a When to expect what table with each animal's best 2 hours, light, temperature and moon; a time-of-day table; and What moves the odds cards for each animal](images/web-patterns.webp)
 
-The whole season at a glance:
+Click **Patterns** for the whole season at a glance:
 
+- **The tiles** at the top: photos, visits and camera days counted so far.
 - **When to expect what:** per animal, the number of visits, days seen, the best 2 hours of the day, and the light,
   temperature and moon phase with the highest visit rate. "Best" divides visits by the camera time actually spent
   in each condition, so a common condition doesn't win just by being common.
 - **Time of day:** the share of camera days with a visit starting in each hour. 25% at 7a means that animal showed
-  up between 7 and 8 am on 1 of every 4 days.
+  up between 7 and 8 am on 1 of every 4 days. Bold is that animal's best hour.
 - **What moves the odds:** what the forecast model learned. ×2 means twice as likely as average, ×0.5 half as
   likely. "Since people were there" counts from the last person the cameras saw, or a trip you logged.
 
-### Bucks and photos
+## Check your cameras and how the numbers are made
 
-**Bucks** (when you have buck photos) compares bucks and does by hour and shows a buck gallery. **Photos** shows the
-less common visitors, rarest first. Photos are only visible here, to you: the CheapHunter app and share keys never
-get photos.
+Near the bottom of the report, **Cameras** lists every camera with its property, its folder, its photo count, its
+newest photo and its clock setting. A camera whose newest photo is days old may have a full card or a dead
+battery. To rename a camera or fix its clock, see [Cameras](#cameras) in Settings.
 
-**How it works**, at the bottom, explains in short how the numbers are made for your data.
+![The Cameras list: Creek crossing, Meadow, Ridge, Trail and Water hole, with their property, folder, number of photos, newest photo and clock setting](images/web-cameras.webp)
+
+**How it works**, at the very bottom, explains in a few lines how the numbers are made from your own data: how many
+camera hours the model was fitted on, how visits are counted, where the weather comes from, and your
+responsibilities.
+
+![How it works: a list explaining the model, the season log, photo times and camera clocks, how animals are found, what a visit is, light and moon, weather from Open-Meteo, rates, no live alerts, and your responsibility](images/web-method.webp)
 
 ## Teach it bucks and does
 
 The **Teach** tab lets you correct the species classifier for your own cameras, in a few minutes on your phone.
+It's the only way to get bucks and does apart: the built-in starter calls every deer just "deer".
+
+**Before you start:** the detection models must be installed (**Settings → Detection models**), and your photos
+processed.
 
 <img src="images/web-teach-label.webp" width="390" alt="The Teach page on a phone: bars for 34 bucks, 38 does and 1 fawn labelled, a note that this is enough to train, a cropped animal from a camera, its guess, and big Buck, Doe, Fawn, Deer can't tell, Not a deer, Not an animal and Skip buttons, with an Other species list and Undo">
 
@@ -138,8 +285,19 @@ The **Teach** tab lets you correct the species classifier for your own cameras, 
 
 <img src="images/web-teach-train.webp" width="390" alt="The Train card after training: species now come from the starter plus what you taught it, the test result in plain words, and the Revert to the starter button">
 
+**What you'll see afterwards:** **Buck** and **Doe** get their own forecasts, and the [Bucks](#look-at-your-photos)
+section appears.
+
 **Revert to the starter** throws away what it learned (your labels stay, so you can train again). Come back now
 and then: new photos bring new crops, and more labels make it better.
+
+**If it doesn't work:**
+
+- *"Nothing to label yet"*: no photos have been processed with the models yet. Check **Settings → Server**: are
+  the models installed, and are the photos done?
+- *"Nothing left to label right now"*: you've seen every crop. New photos bring more.
+- *The test result is poor* (it often mixes up bucks and does): label more, especially the side you have fewer of (often bucks),
+  and use **Skip** for anything unclear.
 
 How it works: the classifier is a small linear layer on BioCLIP image embeddings. Training fits a correction to
 that layer on your labels (logistic regression, the same recipe as the export tool, in plain NumPy), with the
@@ -164,66 +322,121 @@ connect each kind is in the [setup guide](setup-guide.md#2-connect-your-photos).
 
 ### Properties
 
+A **property** groups cameras by where they are. Each one has its own name, a note, an optional location (for
+weather and sun times), its own feeder and its own trip log. Visits never span two properties. With only one place,
+you can ignore properties entirely: everything starts on the first one.
+
 ![The Properties card: West Fork, Clear Creek and North ridge, each with a name, note, optional location and its cameras, plus a form for a new property](images/settings-properties.webp)
 
-A **property** groups cameras by where they are. Each property has its own name, a note, an optional location (for
-weather and sun times; empty means the default location from Server settings), its own feeder and its own trip
-log. Visits never span two properties. New cameras land on the first property; move them under Cameras.
+**Add a property:**
+
+1. Open **Settings**. The **Properties** card is the second one.
+2. Under **New property**, type a name, like "River farm".
+3. Optional: type its latitude and longitude (see below). Leave both empty to use the default location from
+   **Server settings**.
+4. Click **Add**. It appears in the list above.
+5. Move cameras onto it in the [Cameras](#cameras) card: new cameras always land on the first property.
+
+**Rename it, add a note or change its location:** change the fields on its row and click **Save**.
+
+**Delete it:** click **Delete** on its row and confirm. You can't delete the first property, a property that still
+has cameras (move them first), or one a share key is limited to.
+
+**Finding the latitude and longitude without any tools:** in your phone's map app, press and hold on the spot (a
+point near the middle of your cameras is enough). The app shows two numbers like `33.30, -108.45`: the first is the
+latitude, the second the longitude (negative west of Greenwich, so every US longitude starts with `-`). Two
+decimals is plenty: weather is fetched for a point rounded to about 10 km anyway.
 
 A property is only your own label, note and location. The server doesn't look anything up about land or
 landowners.
 
-You can't delete the first property, a property that still has cameras, or one a share key is limited to.
-
-With one property, you can ignore properties entirely.
-
 ### Cameras
+
+Every camera folder in your photo source becomes a camera here by itself: there's nothing to add. This card lets
+you fix up each one.
 
 ![The Cameras card: each camera with its folder id, name, property, note, clock setting, offset in hours, optional location and a Save button](images/settings-cameras.webp)
 
-One entry per camera folder. You can set:
+**Give a camera a friendly name:**
 
-- **Name** and **Note**: change instantly. The folder name stays the camera's id.
-- **Property**: moving a camera regroups its visits there and uses that property's location.
-- **Clock**: how the camera's clock handles daylight saving time. *Follows daylight saving* (it changes with the
-  clocks), *stays on daylight time* or *stays on standard time* (it never changes; many trail cameras do this).
-- **Offset**: hours to add or subtract if the camera's clock is simply wrong.
-- **Location**: optional; filled from photo GPS when the photos have it.
+1. Open **Settings → Cameras**. Each camera is listed by its folder name in bold (`water`, `creek`, ...).
+2. Type a **Name**, like "Water hole", and an optional **Note** ("on the oak, facing north").
+3. Click **Save**. Names and notes change at once. The folder name stays the camera's id.
 
-Changing the clock or offset reprocesses every photo from that camera (the detector runs again), so its visits
-disappear from the log until that finishes.
+**Move it to another property:** pick the property in **Property** and click **Save**. Its visits are regrouped
+there, and it uses that property's location for sun times and weather.
+
+**Fix its clock:** trail cameras are often wrong about the time, and that shifts every visit.
+
+1. Pick the **Clock** setting that matches the camera:
+   - *Follows daylight saving*: it changes with the clocks in spring and fall.
+   - *Stays on daylight time* or *stays on standard time*: it never changes (many trail cameras do this).
+2. If it's simply off, put the hours to add or subtract in **Offset** (`-1`, `0.5`, ...).
+3. Click **Save** and confirm. Every photo from that camera is processed again, so its visits disappear from the log
+   for a while and come back when it's done.
+
+To check a camera's clock: take a photo of your phone's clock with it, and compare the time on the photo.
+
+**Location (optional):** leave it empty, that's fine. A camera's own location is only a record (it's filled in from
+the photos when they carry GPS). Weather and sun times always come from the camera's **property**, or the default
+location if the property has none.
 
 ### Animals in your area
 
 <img src="images/settings-species.webp" width="600" alt="The Animals in your area card: deer and not an animal always on, a checklist of turkey, coyote, raccoon, fox, bobcat, opossum, skunk, rabbit, squirrel, bird, feral hog, black bear, elk and armadillo with short hints, black bear and elk unticked, and a Save button">
 
-The species the classifier may choose from. Untick the animals that don't live where your cameras are, the same
-checklist as in the setup wizard: the classifier then never picks them. The starter classifier is a zero-shot
-guesser and mixes up animals it sees badly at night, so a raccoon can come out as a bear, a skunk or an armadillo;
-with those turned off, the box gets its next-best guess instead. Deer (bucks, does and fawns) and "not an animal"
-are always on. It works the same for the starter, your own `classifier.json` and what you taught on the Teach page.
+The species the classifier may choose from. The starter classifier is a zero-shot guesser and mixes up animals it
+sees badly at night, so a raccoon can come out as a bear, a skunk or an armadillo. Turn off the animals that don't
+live where your cameras are, and it never picks them.
 
-**Save** relabels every stored animal box from its stored embedding (no models needed) and recounts the photos
-whose labels changed, in the background, while the server keeps running; older boxes without an embedding get the
-new choice when they are embedded. Only untick what you're sure of: an animal that is turned off but does live
-there is counted as something else, while a wrong label at least shows up in the visit log. No range map is looked
-up anywhere; the list is yours to set. `SPECIES_OFF` in `.env` only gives the starting value.
+1. Open **Settings → Animals in your area**. It's the same checklist as in the setup wizard.
+2. **Untick** the animals that don't live there (no bears, say, or no armadillos). Deer (bucks, does and fawns) and
+   "not an animal" are always on.
+3. Click **Save**. It says **Saved**.
+
+**What happens next:** every stored animal box is relabelled in the background (no models needed) while the server
+keeps running; boxes those animals had get the next-best guess. Older boxes without an embedding get the new
+choice when they are embedded. It works the same for the starter, your own `classifier.json` and what you taught
+on the Teach page.
+
+**Only untick what you're sure of:** an animal that is turned off but does live there is counted as something
+else, while a wrong label at least shows up in the visit log. Not sure? Leave it ticked. No range map is looked up
+anywhere; the list is yours to set. (`SPECIES_OFF` in `.env` only gives the starting value.)
 
 ### Feeder
 
 ![The Feeder card, not in use in the public-land demo: property, an unticked automatic feeder in use box, since date, drop times, burst seconds, and Save](images/settings-feeder.webp)
 
-If a property has an automatic feeder, enter when it started and its drop times. Drops show on the today bar and as
-▼ marks in the week grid, and the forecast takes the feeder into account. **Record keeping only**: baiting and
-feeding are illegal for hunting in some states and counties, and in many CWD zones. Check your state's rules.
+If a property has an automatic feeder, the forecast can take its drop times into account. **Record keeping only**:
+baiting and feeding are illegal for hunting in some states and counties, in many CWD zones and on many public lands.
+Check your state's rules before you put one out. (The demo is on public land, so its feeder is off.)
+
+1. Open **Settings → Feeder**.
+2. Pick the **Property** it's on (with several properties).
+3. Tick **Automatic feeder in use**.
+4. **Since**: the date you started it.
+5. **Drop times**: the times it throws, separated by commas, like `06:30, 17:00`.
+6. **Burst**: optional, how many seconds it runs.
+7. Click **Save**.
+
+**What you'll see:** the next drop on the [today bar](#read-todays-bar), and ▼ marks in the week grid's hour
+labels. To stop, untick **Automatic feeder in use** and **Save**.
 
 ### Visits to the spot
 
 ![Visits to the spot: a form with property, date and time, and note, and a list of logged trips (SD card swaps, battery changes, camera checks) with Delete buttons](images/settings-visits.webp)
 
-Log trips the cameras may have missed: card pulls, refills, checking a stand. They count toward "since people were
-there", which the forecast uses: it learns from your own photos how visits change in the hours and days after
-people were at the spot. People the cameras see count automatically.
+Deer notice when people have been around. The forecast learns from your own photos how visits change in the hours
+and days after people were at the spot. People the cameras see count by themselves; log the trips they missed: card
+pulls, refills, checking a stand.
+
+1. Open **Settings → Visits to the spot**.
+2. Pick the property (with several properties).
+3. Set the date and time you were there.
+4. Optional: a note, like "SD card swap".
+5. Click **Add**. It appears in the list below, and the day gets a **●** in the [season log](#look-back-at-the-season-log).
+
+Logged the wrong one? Click **Delete** on its row.
 
 ### Pair CheapHunter
 
@@ -264,33 +477,105 @@ The same from the terminal: `chforecast share create`, `share list`, `share revo
 
 ### Server and Server settings
 
+**Check what the server is doing:** open **Settings → Server**.
+
 ![The Server card: version, photo source, last check, photo counts, animal spotting ready, species from your own species model, forecast built, and a sign-out button](images/settings-server-status.webp)
 
-**Server** shows what the server is doing: the photo source and when it last looked, how many photos are done,
-waiting or failed, whether the detector and classifier are installed, and when the forecast was last built.
-**Sign out of this browser** forgets the token in this browser.
+| Line | What it tells you |
+|---|---|
+| **Version** | The server's version. Compare it with the [Releases](https://github.com/ilikehamradio/CheapHunterForecast/releases) page to see if there's an update. |
+| **Photo source** and **Last check** | Where photos come from, and when it last looked for new ones (every 5 minutes by default). |
+| **Source error** | Only when something's wrong: the server can't read the photo source. See [Messages you may see](#messages-you-may-see). |
+| **Photos** | How many are done, waiting and failed. "Waiting" goes down as the models work through them. |
+| **Animal spotting** | **ready** once the detection models are installed. |
+| **Species** | Where species come from: the starter, what you taught it, or your own `classifier.json`. |
+| **Forecast built** | When the forecast was last rebuilt (every hour, and after new photos). |
 
-![The Detection models card: ready, the credits, and Details opened: both files with their size, SHA-256 and status, where they come from, the credits, the offline way, and a Check the files button](images/settings-models.webp)
+**Sign out of this browser** forgets the token in this browser only.
 
-**Detection models** is the same card as the setup page's Animal detection step: whether the animal-spotting
-models are installed, and a big **Download models** button (about 425 MB, once) with a progress bar and the time
-left if they aren't. **Details** shows the file names, sizes and SHA-256 hashes, where they come from (this
-project's GitHub release), the credits, and two actions: **Check the files** (compares them with the release's,
-a few seconds) and, if a file isn't the release's, **Replace with the release's files**. Files you copied in
-yourself are found within a minute; no restart is needed either way
-([setup guide, step 3](setup-guide.md#3-install-the-models)).
+#### Download the detection models
 
-**Server settings** changes the server's settings without editing files: the default location, the time zone, the
-public address
-(used in the QR code), how often to check for new photos, the visit gap, the minimum animal confidence, whether to
-ignore repeat detections (a bucket or stump the camera keeps mistaking for an animal), the clock setting for new
-cameras, and whether to fetch weather. They're saved on the server and apply right away, overriding `.env`
-(which only gives the starting values). Changing the visit gap regroups every visit. Changing the minimum
-confidence or the repeat filter recounts every photo from the boxes already stored, in the background (photos with
-boxes that were never classified at the new value go through the models again). **Recount now** does the same by
-hand and shows when it last ran and what changed. Changing the time zone fetches the weather again, works out
-dawn, day, dusk and night again, and reprocesses cameras whose clock is set to always-DST or always-standard time
-(cameras on local time keep their times). The models stay in the models folder.
+The server needs two AI models to find animals in photos. A new server downloads them once (about 425 MB). If you
+did that in the setup wizard, there's nothing to do here.
+
+![The Detection models card on a new server: your server needs its animal-spotting brains, a one-time download of about 425 MB, a big Download models button, the credits and a closed Details section](images/settings-models-download.webp)
+
+1. Open **Settings → Detection models**.
+2. Click **Download models**.
+3. Wait. A progress bar shows how far along it is and about how long is left (a few minutes on a fast
+   connection). You can close the page: the server keeps going.
+4. **What you'll see when it's done:** "Ready: your server can spot animals and tell species apart", and
+   **Settings → Server** says **Animal spotting: ready**. No restart is needed: photos start being processed by
+   themselves.
+
+<img src="images/setup-models-progress.webp" width="300" alt="The download in progress: a progress bar with the percentage, megabytes done and about how many minutes are left, and a Stop button">
+
+**If it doesn't work:** the connection dropped or **Stop** was pressed: click **Try again**, and it carries on
+where it stopped. A server with no internet access can be given the files by hand:
+[setup guide, step 3](setup-guide.md#instead-build-or-copy-them-yourself-offline-servers).
+
+![The Detection models card once installed: ready, the credits, and Details opened: both files with their size, SHA-256 and status, where they come from, the credits, the offline way, and a Check the files button](images/settings-models.webp)
+
+**Details** shows the file names, sizes and SHA-256 hashes, where they come from (this project's GitHub release),
+and the credits. **Check the files** compares them with the release's (a few seconds). If a file isn't the
+release's, **Replace with the release's files** downloads it again. Files you copied in yourself are found within a
+minute and show as "your own copy".
+
+#### Change the server settings
+
+**Server settings** changes the server's settings without editing any files. They're saved on the server and apply
+right away, overriding `.env` (which only gives the starting values).
+
+![The Server settings card: default latitude and longitude, public address, check interval, visit gap, minimum animal confidence, ignore repeat detections, clock for new cameras and fetch weather, a Save button, and a Recount now button](images/settings-server-settings.webp)
+
+1. Open **Settings → Server settings**.
+2. Change what you need (each field has a short explanation under its name):
+
+   | Setting | What it does | When to change it |
+   |---|---|---|
+   | **Default latitude / longitude** | Weather and sun times for properties without their own location. Rounded to about 10 km before any weather request. | When you set up, or if you move. [How to find the numbers](#properties). |
+   | **Time zone** | Where the cameras are. | Only if it's wrong. Changing it fetches the weather again, works out dawn, day, dusk and night again, and reprocesses cameras whose clock is set to always-DST or always-standard time. |
+   | **Public address** | The address the CheapHunter app uses; it goes into the pairing QR code. | If your server's address changes. Use `https://` where you can. |
+   | **Check for new photos every (min)** | How often it looks for new photos. | Rarely. |
+   | **Visit gap (min)** | Photos of the same animal closer together than this are one visit (default 10). | Rarely. Changing it regroups every visit. |
+   | **Minimum animal confidence** | How sure the detector must be before a box counts as an animal (default 0.6). | Raise it if leaves and shadows count as animals; lower it if animals are missed. |
+   | **Ignore repeat detections** | Leaves out static objects the camera keeps mistaking for an animal, like a bucket or a stump (default on). | Leave it on. |
+   | **Clock for new cameras** | The clock setting new cameras start with. | If all your cameras ignore daylight saving time. |
+   | **Fetch weather (Open-Meteo)** | Gets the hourly weather forecast and history. | Leave it on: without weather there's no week forecast. |
+
+3. Click **Save**.
+
+Changing the minimum confidence or the repeat filter recounts every photo from the boxes already stored, in the
+background (photos with boxes that were never classified at the new value go through the models again).
+**Recount now** does the same by hand, and shows when it last ran and what changed.
+
+### Back up your server
+
+Everything the server keeps (settings, cameras, properties, visits, share keys, your Teach labels, the admin token
+and storage sign-ins) is in one Docker volume. Your photos aren't: they stay in your own folder or cloud. There's no
+backup button in the web app yet. Making one takes a single command, which you can type into Portainer's web page
+if you use Portainer:
+
+1. In Portainer, open **Containers → cheaphunter-forecast → Console** and click **Connect**.
+2. Type `chforecast backup --keep 7` and press Enter. It writes a dated backup file and keeps the newest 7.
+3. Copy the backups off the machine, so a dead disk doesn't take them along:
+   [Backups in the setup guide](setup-guide.md#backups) shows how, how to make it nightly, and how to restore.
+
+Keep backups private: they hold your admin token and storage sign-ins.
+
+## Messages you may see
+
+Notices appear under the tabs when something needs you. What they mean and what to do:
+
+| Message | What it means | What to do |
+|---|---|---|
+| The animal-spotting models aren't installed yet: new photos wait in line | The server has no detection models. | [Download the detection models](#download-the-detection-models). |
+| … photos waiting to be processed | The models are working through new photos. | Nothing: the page updates as they finish. |
+| Can't read the photo source: … | The server couldn't list your photo folder or cloud storage. A cloud sign-in may have expired, or the folder moved. | See [Photo source](#photo-source) and [sources.md: Troubleshooting](sources.md#troubleshooting). |
+| LAT and LON aren't set | No default location: no sun times, dawn and dusk, or weather. | Set it in [Server settings](#change-the-server-settings). |
+| The public address is plain http:// … (on the pairing card) | The app would talk to the server unencrypted. | Fine on your home network, the app asks once. Over the internet, use `https://` ([reverse proxy guide](reverse-proxy.md)). |
+| Wrong token (sign-in screen) | The admin token doesn't match. | See [Sign in and sign out](#sign-in-and-sign-out). |
+| Couldn't load: … | The page couldn't reach the server. | Check the server is running and the address is right, then reload the page. |
 
 ## In the CheapHunter app
 

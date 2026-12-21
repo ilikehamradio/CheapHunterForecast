@@ -28,7 +28,10 @@ What it does:
    The "home network" shot pretends to come through a proxy from `192.168.1.20` and is only looked at, never
    pressed. The models step is shot as it is (no models: the Download button, never pressed), and
    `setup-models-progress` with made-up download progress that the browser answers itself for the page's model
-   status calls: no model is downloaded and GitHub is never contacted.
+   status calls: no model is downloaded and GitHub is never contacted. After the last step it opens the new server's
+   report (`web-new-server`, with its "models aren't installed" notice) and two of its Settings cards: Detection
+   models with the Download button (`settings-models-download`, never pressed) and pairing with its plain-http
+   notice (`settings-pairing-http`).
 6. Converts the shots to WebP (at most 1280 px wide), then stops the server and deletes the temporary folder.
 
 The cloud-storage wizard is only shown in its local states. "Start sign-in" and "Test connection" are never
@@ -67,7 +70,10 @@ emulator ones.
 - Playwright and its headless Chromium are installed on first run into `~/.cache/chforecast-screenshots`
   (override with `SHOTS_TOOLS=/some/dir`), never into the repo.
 
-Other settings: `SHOTS_PORT` (default 8765), `SHOTS_APP_PORT` (4173), `SHOTS_WIDTH` (1280), `SHOTS_QUALITY` (80).
+Other settings: `SHOTS_PORT` (default 8765), `SHOTS_SETUP_PORT` (8766), `SHOTS_LAYOUT_PORT` (8768),
+`SHOTS_APP_PORT` (4173), `SHOTS_WIDTH` (1280), `SHOTS_QUALITY` (80). `shoot.sh` stops at once if one of its ports
+already answers (another demo server, say): set the variable to a free port, or the shots would come from that
+server.
 
 ## Rules for new shots
 
@@ -78,11 +84,12 @@ public-land demo location above, never private land. Keep each image small
 
 ## Teach page shots
 
-`tools/screenshots/teach.sh [OUT_DIR]` makes `web-teach-label.webp` and `web-teach-train.webp` at phone size. It
+`tools/screenshots/teach.sh [OUT_DIR]` makes `web-teach-label.webp` and `web-teach-train.webp` at phone size, and
+then, at desktop size, `web-bucks`, `web-photos` and `web-lightbox` (they need animal-looking photos). It
 starts its own demo server (`teach_demo.py`, port 8767) on `demo_db.py --fake` data whose animal photos are redrawn
 as cartoon silhouettes, with made-up embeddings and some made-up earlier taps, and the shipped starter head (no
 models). `teach.cjs` signs in, taps a few labels and trains, in a throwaway profile that can reach only that server.
-Run `shoot.sh` once first (it installs Playwright).
+Run `shoot.sh` once first (it installs Playwright). Its port: `SHOTS_TEACH_PORT` (8767).
 
 ## Layout check
 

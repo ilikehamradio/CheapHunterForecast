@@ -43,6 +43,13 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# Refuse a port something else already answers on: the shots would come from that server instead of the demo.
+port_free() { ! curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$1/" || { echo "port $1 is already in use: set $2 to a free port" >&2; exit 1; }; }
+port_free "$PORT" SHOTS_PORT
+port_free "${SHOTS_LAYOUT_PORT:-8768}" SHOTS_LAYOUT_PORT
+[[ -n ${SHOTS_LAYOUT_ONLY:-} ]] || port_free "${SHOTS_SETUP_PORT:-8766}" SHOTS_SETUP_PORT
+[[ -z ${CHEAPHUNTER_APP:-} ]] || port_free "$APP_PORT" SHOTS_APP_PORT
+
 echo "==> Demo data in $WORK"
 "$PY" "$ROOT/tools/demo_db.py" "$WORK/data" --fake --lat 33.30 --lon -108.45 --tz America/Denver 2>&1 | tail -1
 
