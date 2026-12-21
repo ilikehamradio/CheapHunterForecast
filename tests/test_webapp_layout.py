@@ -93,3 +93,21 @@ def test_import_card_only_when_there_is_a_way_in():
     # added by storeLoaded once the SD cards or the SFTP inbox are on, never drawn empty and hidden
     assert 'id="impcard"' not in re.search(r"function renderSettings\(\)(.*?)\n}\n", APP, re.S).group(1)
     assert "importsFor: d => storeLoaded(d, hereEl)" in APP
+
+
+
+def test_header_banner_art_is_inline_small_and_decorative():
+    # the scenic header: one original inline SVG drawn once (#chf-art), shown by every banner with <use>; no outside
+    # images, fonts or links, hidden from screen readers, and the title stays real text
+    page = (WEB / "index.html").read_text()
+    art = re.search(r'<svg[^>]*><symbol id="chf-art".*?</svg>', page, flags=re.S)
+    assert art and len(art.group(0).encode()) < 6500
+    assert 'aria-hidden="true"' in art.group(0)[:200]
+    assert not re.search(r"https?:|<image|@import|font-face|xlink:href", art.group(0))
+    assert '<header class="top hero">' in page and "<h1>CheapHunter Forecast</h1>" in page
+    plain, guest, setup = ((WEB / n).read_text() for n in ("plain.js", "guest.js", "setup.js"))
+    assert 'aria-hidden="true" focusable="false"><use href="#chf-art"/>' in plain
+    assert "chfPlain.heroArt" in guest and "chfPlain.heroArt" in setup
+    # the theme-dependent colours come from the page, in light and dark
+    for v in ("--sky1", "--h-text", "--hn"):
+        assert CSS.count(v + ":") >= 3, v

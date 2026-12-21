@@ -21,7 +21,8 @@ async function api(path, opts) {
 
 function page(step, title, body, acts) {
   const n = STEPS.indexOf(step);
-  $("setup").innerHTML = (n > 0 ? '<div class="steps" aria-hidden="true">' + STEPS.slice(1).map((s, i) => "<i" + (i < n ? ' class="on"' : "") + "></i>").join("") + "</div>"
+  $("setup").innerHTML = '<div class="hero hero-sm">' + window.chfPlain.heroArt + '<p class="hero-brand">CheapHunter Forecast</p></div>'
+    + (n > 0 ? '<div class="steps" aria-hidden="true">' + STEPS.slice(1).map((s, i) => "<i" + (i < n ? ' class="on"' : "") + "></i>").join("") + "</div>"
       + '<p class="stepno">Step ' + n + " of " + (STEPS.length - 1) + "</p>" : "")
     + (n === 0 ? "<h1>" : "<h2>") + esc(title) + (n === 0 ? "</h1>" : "</h2>") + body
     + '<div class="err" id="serr" role="alert"></div><div class="acts">' + (acts || "") + "</div>";

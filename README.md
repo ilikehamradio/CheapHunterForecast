@@ -12,7 +12,7 @@ of the coming week, and shows the result in your browser and on the Forecast scr
 - **Your photos stay yours.** Photos and history stay on your server and in your own storage. Nothing is sent to
   the authors of this project.
 
-![The web app's report for three made-up properties: today's sunrise, shooting light, moon and newest photo, the three best sits for buck in the coming week, and a week grid of hourly odds from cold to hot](docs/images/web-report-hero.webp)
+![The web app's report for three made-up properties under a sunrise banner titled CheapHunter Forecast: today's sunrise, shooting light, moon and newest photo, the three best sits for buck in the coming week, and a week grid of hourly odds from cold to hot](docs/images/web-report-hero.webp)
 
 > **Status: early development.** Expect breaking changes. These instructions are for published releases. Until
 > the first release there is nothing to download (the installer, `docker compose pull` and Portainer find nothing),

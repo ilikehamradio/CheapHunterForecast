@@ -46,7 +46,7 @@ are cartoon animals. The app shots come from an Android emulator paired with a d
 
 ## Find your way around
 
-![The top of the web app: the title All properties, the camera picker, section tabs, the animal buttons, the today bar with sunrise, shooting light, moon and newest photo, then This week with the three best sits for buck at West Fork and Clear Creek and the week grid for West Fork](images/web-report-hero.webp)
+![The top of the web app: a banner of hills, trees and a deer at sunrise with the title CheapHunter Forecast, the view All properties and the camera picker, section tabs, the animal buttons, the today bar with sunrise, shooting light, moon and newest photo, then This week with the three best sits for buck at West Fork and Clear Creek and the week grid for West Fork](images/web-report-hero.webp)
 
 The page is one long report with a row of tabs along the top. Tap a tab to jump to that part:
 
@@ -77,7 +77,7 @@ device:
 1. Open your server's address in the browser.
 2. You'll see **Trail-cam forecast** with one box for the **admin token or share key**.
 
-   ![The sign-in screen: Trail-cam forecast, a note for the server owner on finding the admin token, a note for someone given a share key, one box for either, and a Sign in button](images/web-sign-in.webp)
+   ![The sign-in screen: a small banner of hills at sunrise with the title CheapHunter Forecast, a note for the server owner on finding the admin token, a note for someone given a share key, one box for either, and a Sign in button](images/web-sign-in.webp)
 
 3. Paste your **admin token** (the one you saved at the end of setup) and click **Sign in**.
 4. The report opens. The browser remembers the token, so you sign in once per browser.

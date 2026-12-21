@@ -1016,7 +1016,7 @@ The browser you set the server up with is signed in already. To sign in from ano
    - Route C: `http://192.168.1.50/`
 2. It asks for the **API token**. That's the **admin token** you saved at the end of setup.
 
-   ![The sign-in screen: Trail-cam forecast, a note on how to find the API token, a token box and a Sign in button](images/web-sign-in.webp)
+   ![The sign-in screen: a small banner of hills at sunrise with the title CheapHunter Forecast, a note on how to find the API token, a token box and a Sign in button](images/web-sign-in.webp)
 
 3. Paste it and click **Sign in**. The browser remembers it, so you sign in once per browser.
 

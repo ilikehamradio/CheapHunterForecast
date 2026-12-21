@@ -604,6 +604,62 @@ async function guestChecks(browser, problems, check) {
   await ctx.close();
 }
 
+
+// The scenic header banner (.hero), admin and shared view, light and dark, phone to wide desktop: the title is shown,
+// nothing in the banner touches the Theme button, its words sit on plain sky above the hills with enough contrast,
+// and the page doesn't scroll sideways.
+const HERO_WIDTHS = [360, 768, 1280, 1600];
+function heroInPage() {
+  const bad = [], hero = document.querySelector("#app:not([hidden]) .hero, #guest:not([hidden]) .hero");
+  if (!hero) return ["no header banner"];
+  const r = (el) => el.getBoundingClientRect(), hb = r(hero), th = r(document.getElementById("theme"));
+  const hit = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+  if (document.documentElement.scrollWidth > innerWidth + 1) bad.push("the page scrolls sideways (" + document.documentElement.scrollWidth + " px)");
+  const h1 = hero.querySelector("h1");
+  if (!h1 || h1.textContent.trim() !== "CheapHunter Forecast" || !h1.offsetParent || r(h1).width < 50) bad.push("no visible CheapHunter Forecast title");
+  if (!hit(th, hb) || th.right > hb.right || th.top < hb.top) bad.push("the Theme button isn't on the banner");
+  const art = r(hero.querySelector(".hero-art"));
+  if (!hero.querySelector(".hero-art[aria-hidden=true] use")) bad.push("the art isn't a hidden decoration");
+  const items = [...hero.querySelectorAll("h1, .hero-view, .sub span, .gbadge, .selpick, #gout")].filter((e) => e.offsetParent && r(e).width);
+  for (const e of items) {
+    // block-level lines are as wide as the banner: measure their words (a Range), not the box
+    const tb = () => { const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect(); };
+    const b = e.matches("h1, .hero-view") ? tb() : r(e), name = e.id || e.className || e.tagName;
+    if (hit(b, th)) bad.push(name + " is under the Theme button");
+    if (b.left < hb.left || b.right > hb.right + 1 || b.top < hb.top) bad.push(name + " sticks out of the banner");
+    if (b.bottom > art.top + art.height * .45) bad.push(name + " runs down onto the hills");
+  }
+  // contrast of the words against every stop of the sky
+  const cs = getComputedStyle(hero), lum = (c) => { const m = c.match(/\d+(\.\d+)?/g).slice(0, 3).map((v) => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; });
+    return .2126 * m[0] + .7152 * m[1] + .0722 * m[2]; };
+  const rgb = (v) => { const d = document.createElement("i"); d.style.color = v; document.body.appendChild(d); const c = getComputedStyle(d).color; d.remove(); return c; };
+  for (const sky of ["--sky1", "--sky2", "--sky3"]) for (const e of [h1, hero.querySelector(".sub")]) {
+    if (!e) continue;
+    const a = lum(getComputedStyle(e).color), b = lum(rgb(cs.getPropertyValue(sky).trim()));
+    const ratio = (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+    if (ratio < 4.5) bad.push(`${e.tagName.toLowerCase()} on ${sky}: contrast ${ratio.toFixed(1)} < 4.5`);
+  }
+  return bad;
+}
+async function heroChecks(browser, problems) {
+  for (const width of HERO_WIDTHS) for (const theme of ["light", "dark"]) for (const who of ["admin", "shared view"]) {
+    const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", locale: "en-US", timezoneId: "America/Denver" });
+    await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+    const page = await ctx.newPage();
+    await page.goto(base + "/");
+    await page.evaluate((t) => localStorage.setItem("chf-theme", t), theme);
+    await page.reload();
+    await page.fill("#token", who === "admin" ? token : process.env.GUEST_KEY);
+    await page.click("#loginform button[type=submit]");
+    if (who === "admin") await page.locator("#selbox:not([hidden]) #selpick").waitFor({ timeout: 15000 });
+    else await page.locator("#gbest h3, #gbest .note").first().waitFor({ timeout: 15000 });
+    await page.waitForLoadState("networkidle");
+    await page.waitForTimeout(150);
+    for (const p of await page.evaluate(heroInPage)) problems.push(`${width} px, ${theme}, ${who} header: ${p}`);
+    if (process.env.LAYOUT_SHOTS) await page.locator(".hero:visible").screenshot({ path: `${process.env.LAYOUT_SHOTS}/${width}-hero-${theme}-${who.replace(" ", "_")}.png` });
+    await ctx.close();
+  }
+}
 async function main() {
   const browser = await chromium.launch({ headless: true });
   const problems = [];
@@ -818,9 +874,10 @@ async function main() {
   await photoChecks(browser, problems);
   await pasteAndPickerChecks(browser, problems);
   await guestChecks(browser, problems, check);
+  await heroChecks(browser, problems);
   await browser.close();
   if (problems.length) { console.error("Layout problems:\n  " + problems.join("\n  ")); process.exit(1); }
-  console.log(`Layout OK at ${WIDTHS.join(", ")} px (Settings sections also at 1600 px); share keys at 360 px, photo loading, the day's animal chips, lat/lon paste, the animal picker and chart axes OK; Include photos OK; the shared view OK, with photos too`);
+  console.log(`Layout OK at ${WIDTHS.join(", ")} px (Settings sections also at 1600 px); share keys at 360 px, photo loading, the day's animal chips, lat/lon paste, the animal picker and chart axes OK; Include photos OK; the shared view OK, with photos too; the header banner OK at ${HERO_WIDTHS.join(", ")} px, light and dark`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

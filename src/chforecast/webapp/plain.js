@@ -74,5 +74,9 @@ function footer(lead) {
     + "<br>Like CheapHunter? It’s free and always will be. If it helped you, <a href=\"https://ko-fi.com/cheaphunter\" target=\"_blank\" rel=\"noopener noreferrer\">tip whatever it was worth to you</a>."
     + " It keeps the updates coming. ☕ Tips are optional, aren’t tax-deductible, and don’t buy support or features. The software stays as is under the GPL.";
 }
-root.chfPlain = {urlMessage, GUIDE, copyText, selectText, copyButton, footer};
+// The scenic header banner (index.html draws the art once, as #chf-art): the art for a banner, and its small line
+// of facts in pieces that wrap whole (app.js, guest.js, setup.js). parts are plain text; empty ones are left out.
+const heroArt = '<svg class="hero-art" aria-hidden="true" focusable="false"><use href="#chf-art"/></svg>';
+function heroLine(parts) { return parts.filter(Boolean).map(t => "<span>" + esc(t) + "</span>").join(""); }
+root.chfPlain = {urlMessage, GUIDE, copyText, selectText, copyButton, footer, heroArt, heroLine};
 })(typeof window !== "undefined" ? window : globalThis);

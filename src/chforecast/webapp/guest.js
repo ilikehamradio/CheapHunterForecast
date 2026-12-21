@@ -81,7 +81,7 @@ function toLogin(msg) {
 // ------------------------------------------------------------------ the page
 function shell() {
   const g = root(); g.hidden = false;
-  g.innerHTML = '<header class="top gtop"><div><p class="gbadge">Shared view · read-only</p><h1 id="gtitle">Trail-cam forecast</h1>'
+  g.innerHTML = '<header class="top gtop hero">' + window.chfPlain.heroArt + '<div class="hero-text"><p class="gbadge">Shared view · read-only</p><h1>CheapHunter Forecast</h1><p class="hero-view" id="gtitle"></p>'
     + '<p class="sub" id="gsub"></p></div><div class="row"><button class="btn" type="button" id="gout">Sign out</button></div></header>'
     + '<nav class="tabs" aria-label="Sections"><a href="#gweek">This week</a>' + (can("activity") ? '<a href="#gact">Recent activity</a>' : "") + "</nav>"
     + '<div class="banner" role="note" id="gnote">Someone shared this view with you. It’s read-only: forecasts' + (can("photos") ? " and recent activity, with photos"
@@ -111,7 +111,8 @@ function renderHead() {
   $("gtitle").textContent = (ME.label ? ME.label + " · " : "") + (where || "Trail-cam forecast");
   document.title = "Shared view · forecast";
   const shown = !SEL ? cams() : SEL.p ? cams().filter(c => c.property_id === SEL.p) : cams().filter(c => c.camera === SEL.c);
-  $("gsub").textContent = (shown.map(c => c.name).join(" + ") || "No cameras shared") + (FC && FC.built_at ? " · forecast built " + dayName(wall(FC.built_at)) + " · " + clock(wall(FC.built_at)) : "");
+  $("gsub").innerHTML = window.chfPlain.heroLine([shown.map(c => c.name).join(" + ") || "No cameras shared",
+    FC && FC.built_at ? "forecast built " + dayName(wall(FC.built_at)) + " · " + clock(wall(FC.built_at)) : ""]);
 }
 
 function animals() { return FC && FC.animals ? Object.keys(FC.animals) : []; }

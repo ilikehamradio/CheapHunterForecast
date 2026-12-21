@@ -1412,8 +1412,9 @@ function renderReport() {
   const main = S.cameras.find(c => c.camera === "main") || S.cameras[0], sl = (propsWithCams().length > 1 || SEL) ? selLabel() : null;
   const shown = S.selection && !S.selection.all ? S.cameras.filter(c => S.selection.cameras.includes(c.camera)) : S.cameras;
   $("title").textContent = sl || (main ? main.name : "Trail-cam forecast"); document.title = $("title").textContent + " · forecast";
-  $("subtitle").textContent = (shown.map(c => c.name).join(" + ") || "No cameras yet") + (S.first ? " · photos " + fmtDay(pt(S.first + "T00:00")) + " – " + fmtDay(pt(S.last + "T00:00")) + ", " + S.last.slice(0, 4) : "")
-    + (F && F.built_at ? " · forecast built " + longTime(F.built_at) : "");
+  $("subtitle").innerHTML = window.chfPlain.heroLine([shown.map(c => c.name).join(" + ") || "No cameras yet",   // the banner's small line, in pieces that wrap whole
+    S.first ? "photos " + fmtDay(pt(S.first + "T00:00")) + " – " + fmtDay(pt(S.last + "T00:00")) + ", " + S.last.slice(0, 4) : "",
+    F && F.built_at ? "forecast built " + longTime(F.built_at) : ""]);
   renderSelPicker(); renderToday(); renderWeek(); renderLog(); renderPatterns(); renderGalleries(); renderCameras(); renderMethod(); renderBanners();
   $("foot").innerHTML = window.chfPlain.footer("CheapHunter Forecast " + esc(S.version) + " · runs on your own server");   // plain.js: attribution and tip jar
 }
