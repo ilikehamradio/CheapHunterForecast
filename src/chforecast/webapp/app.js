@@ -1028,6 +1028,18 @@ const camText = (c, cut) => "<b>" + esc(c.name) + "</b> (" + (c.date_folders ? c
   + c.photos.toLocaleString() + (cut ? "+" : "") + " photo" + (c.photos === 1 ? "" : "s") + ")";
 const short = n => n.length > 40 ? n.slice(0, 38) + "…" : n;      // a folder's name on a button
 const camsLine = (list, cut) => list.map(c => camText(c, cut)).join(" · ");
+// What switching does to the photos already processed, matched by path and size as the server queues photos
+// (admin_web.change_of). From a partial listing (cut) the counts are "at least": unseen photos may be further on.
+const nPhotos = (n, word) => n.toLocaleString() + " " + (word ? word + " " : "") + (n === 1 ? "photo" : "photos");
+function changeText(c, remap) {
+  const look = c.cut ? " (from a quick look at part of the folder)" : "", least = c.cut ? "At least " : "";
+  const fresh = !c.new ? "" : remap ? " " + least + nPhotos(c.new) + " in it will be processed as new, unless you keep their results below."
+    : " " + least + nPhotos(c.new, "new") + " will be processed.";
+  if (!c.missing) return "<b>All " + nPhotos(c.processed, "processed") + (c.processed === 1 ? " is" : " are") + " found in this folder; nothing will be processed again" + look + ".</b>" + fresh;
+  if (c.cut) return "<b>At least " + c.found.toLocaleString() + " of the " + nPhotos(c.processed, "processed") + " are found in this folder" + look + ".</b> The other " + c.missing.toLocaleString()
+    + " weren’t in the part looked at: any that aren’t in this folder keep their results, but their photos won’t show." + fresh;
+  return "<b>" + nPhotos(c.missing, "processed") + (c.missing === 1 ? " isn’t" : " aren’t") + " in this folder</b> (their results stay, but their photos won’t show)." + fresh;
+}
 async function pickFolder(remote, path, preview) {
   const w = $("srcwizard"); PICK = {remote, path};
   w.innerHTML = '<div class="card"><p class="spin">Listing…</p></div>';
@@ -1058,7 +1070,7 @@ async function pickFolder(remote, path, preview) {
       + "”. Photos inside it would be read as " + t.wrapper.cameras.length + " cameras: " + camsLine(t.wrapper.cameras, t.cut) + '.</p><div class="row"><button class="btn primary" type="button" id="pkinside">Use ‘' + esc(short(t.wrapper.folder)) + "’ instead</button></div></div>";
     if (spec === SRC.current) h += '<p class="note">This is the photo source already.</p>';
     else if (c && c.processed) {
-      h += '<div class="banner bad" id="pkchange"><p><b>' + c.processed.toLocaleString() + " photos already processed are under a different folder.</b> Switching re-reads them" + (rm ? ", unless you keep their results below." : " as new photos (their old results stay).") + "</p>";
+      h += '<div class="banner' + (c.missing ? " bad" : "") + '" id="pkchange"><p>' + changeText(c, !!rm) + "</p>";
       if (rm) h += '<label><input type="radio" name="pkremap" value="1" checked> Keep their results: move ' + rm.photos.toLocaleString() + (rm.cut ? "+" : "") + " photos to their place in ‘" + esc(here) + "’ (nothing is processed again)</label><br>"
         + '<label><input type="radio" name="pkremap" value="0"> Process them again from this folder</label>';
       else if (c.remap && c.remap.clash) h += '<p class="note">They can’t be moved over: ' + c.remap.clash.toLocaleString() + " would land where other photos are.</p>";

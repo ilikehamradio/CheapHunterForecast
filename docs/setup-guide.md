@@ -1653,7 +1653,7 @@ Look at the logs first: `docker compose logs -f forecast` (Ctrl+C to stop watchi
 | Warning that `PUBLIC_URL` is plain http | Expected on a home network (Route C). Across the internet, set up https ([reverse-proxy.md](reverse-proxy.md)). |
 | The app can't connect | Open `<your address>/api/v1/health` on the phone's browser. If that fails, it's the network, firewall or proxy. Route C only works on your home Wi-Fi. |
 | Certificate errors (Route A) | Ports 80 and 443 must be open to the VM, and `DOMAIN` must point at it. `docker compose logs caddy` shows why. |
-| Some photos "failed" | `docker compose exec forecast chforecast retry` queues them again. |
+| Some photos "failed" | They're tried again at the next start, when the photo folder changes or when your storage answers again. `docker compose exec forecast chforecast retry` queues them again now. |
 | Photos under the wrong camera, or times off by an hour | Check the folder layout above, and each camera's clock setting in **Settings → Cameras** ([user guide](user-guide.md#cameras)). |
 | "database is locked" errors | The data volume is on a network share. Move it to a local disk ([Why SQLite](#why-sqlite)). |
 | The app or a page says "This server isn't set up yet" (503) | Nobody has finished the first setup step. Open the setup link: `docker compose exec forecast chforecast setup-link` shows it. |

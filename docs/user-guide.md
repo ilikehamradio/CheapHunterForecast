@@ -381,9 +381,15 @@ rule above.
 
 #### Change the folder
 
-Switching to another folder when photos are already processed shows a warning first: "18,840 photos already
-processed are under a different folder. Switching re-reads them." The server stores each photo by its place inside
-the photo folder, so photos in a new folder look new to it.
+Switching to another folder when photos are already processed first says what happens to them. The server stores
+each photo by its place inside the photo folder and its size, and matches the new folder's photos the same way:
+
+- "All 18,840 processed photos are found in this folder; nothing will be processed again." The new folder holds the
+  same photos at the same places (for example the same folder reached another way, or after restoring a backup).
+- "18,840 processed photos aren't in this folder (their results stay, but their photos won't show). 18,840 new
+  photos will be processed." Photos in a new place look new to the server.
+
+On a big cloud folder the page only looks at part of it, and the numbers say "at least".
 
 When the new folder is **exactly one level** above or below the old one (you had chosen a wrapper folder and now
 choose the folder inside it, or the other way round), the page offers **Keep their results**, ticked already: the
@@ -399,7 +405,7 @@ belongs to one property, and anyone you shared only Home with could otherwise se
 out **Keep their results** and says which cameras clash. Put each camera's photos in its own folder, or switch and
 let the photos be processed again.
 
-![The folder inside, Trailcams, with Creek stand and North ridge: "2 cameras found", the warning about 18,840 photos already processed, and the choice to keep their results](images/settings-folder-picker-preview.webp)
+![The folder inside, Trailcams, with Creek stand and North ridge: "2 cameras found", the note that 18,840 processed photos aren't in this folder, and the choice to keep their results](images/settings-folder-picker-preview.webp)
 
 #### How do I know it's working?
 
@@ -419,7 +425,9 @@ every few seconds while the card is on screen.
 | **Couldn't check** your storage | The last look failed. **Problem** says why in plain words, with the server's own message after **Details**. It tries again at the next check. |
 
 The **Photos** line counts every photo on the server: **done** (checked), **waiting** (in line) and **failed**
-(couldn't be read after three tries, for example a damaged file).
+(couldn't be read after three tries, for example a damaged file). Failed photos are tried again when the server
+starts, when you choose another photo folder and when your storage answers again after a problem. A photo already
+done never turns failed because its file can't be read: it keeps its results.
 
 ![The Photo source card while photos wait for the detection models, with the Go to Download models button](images/settings-photo-source-models.webp)
 

@@ -52,6 +52,10 @@ class Service:
         self._recount_wanted = threading.Event()
         self._reclassify_wanted = threading.Event()
         self._retime_wanted = threading.Event()
+        # the next poll also tries again the photos that failed: at start, after the source changes and when it
+        # answers again (they may have failed only because it couldn't be read)
+        self._retry_failed = threading.Event()
+        self._retry_failed.set()
         self._backfill_failed: set[int] = set()
         self.last_reclassify: dict | None = None
         self._threads: list[threading.Thread] = []
@@ -222,6 +226,7 @@ class Service:
         if "source" in changed:
             self.source = self._open_source()
             self.last_poll_error = None
+            self._source_back()
             self.photo_trouble.ok()
             self._poll_now.set()
             log.info("photo source is now %s", self.source.describe())
@@ -431,12 +436,29 @@ class Service:
         return out
 
     # ------------------------------------------------------------------ loops
+    def _source_back(self):
+        """The photo source changed or answers again: photos that couldn't be read meanwhile are tried again, the
+        ones that failed (next poll) and the processed ones that wait to be processed again (recount: they were
+        put back as they were, pipeline.redo_failed)."""
+        self._retry_failed.set()
+        self.request_recount()
+
     def poll_once(self):
         self.activity.check_started()
         try:
-            with self._source_lock:
-                n = pipeline.ingest(self.reader(), self.source, self.settings)
+            was_down = self.last_poll_error is not None
+            retry = self._retry_failed.is_set() or was_down
+            self._retry_failed.clear()
+            try:
+                with self._source_lock:
+                    n = pipeline.ingest(self.reader(), self.source, self.settings, retry_failed=retry)
+            except Exception:
+                if retry:
+                    self._retry_failed.set()
+                raise
             self.last_poll_error = None
+            if was_down:                             # processed photos put back while it was down: again
+                self.request_recount()
             if self.photo_trouble.source_down():     # the source answers again: the web app may try photos again
                 self.photo_trouble.ok()
             if n:

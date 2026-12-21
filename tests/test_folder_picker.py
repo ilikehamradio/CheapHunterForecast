@@ -1,12 +1,13 @@
 """The folder picker: the camera preview, the "did you mean the folder inside?" check, the warning when the
 source's folder changes, and moving the photos already known one folder up or down without processing them again
 (reroot.py). Local folders only."""
+import shutil
 from datetime import datetime
 
 import pytest
 from fastapi.testclient import TestClient
 
-from chforecast import admin_web, reroot
+from chforecast import admin_web, pipeline, reroot
 from chforecast.api import create_app
 from chforecast.config import Settings
 from chforecast.service import Service
@@ -127,7 +128,66 @@ def test_preview_of_a_root_change_offers_the_remap(tmp_path, lib):
     # somewhere unrelated: the warning, no remap
     other = tmp_path / "photos" / "Archive" / "creek"
     t = c.post("/web/api/admin/sources/test", headers=A, json={"source": f"local:{other}"}).json()
-    assert t["change"] == {"processed": 5, "remap": None}
+    assert t["change"] == {"processed": 5, "found": 0, "missing": 5, "new": 2, "cut": False, "remap": None}
+
+
+# ---------------------------------------------------------------- the warning: matched by path and size, as ingest does
+def preview(c, spec):
+    return c.post("/web/api/admin/sources/test", headers=A, json={"source": spec}).json()["change"]
+
+
+def test_change_where_every_processed_photo_matches(tmp_path, lib):
+    """Another folder holding the same photos at the same places (a copy, or the same share reached another way):
+    nothing would be processed again."""
+    svc = server(tmp_path, lib)
+    copy = tmp_path / "copy"
+    shutil.copytree(lib, copy)
+    ch = preview(TestClient(create_app(svc)), f"local:{copy}")
+    assert ch == {"processed": 5, "found": 5, "missing": 0, "new": 0, "cut": False, "remap": None}
+    svc.change_source(f"local:{copy}")
+    assert svc.poll_once() is None and pipeline_counts(svc) == {"done": 5}    # and indeed nothing is queued
+
+
+def pipeline_counts(svc):
+    return pipeline.queue_counts(svc.reader())
+
+
+def test_change_with_some_photos_matching(tmp_path, lib):
+    svc = server(tmp_path, lib)
+    copy = tmp_path / "copy"
+    shutil.copytree(lib, copy)
+    (copy / "Archive" / "creek" / "e.jpg").unlink()                                  # gone
+    (copy / "Archive" / "2026-10-04" / "c.jpg").write_bytes(jpeg(datetime(2026, 10, 4, 7, 0)) + b"x")  # changed
+    photo(copy, "Archive/creek/f.jpg", datetime(2026, 10, 6, 6, 0))                # new
+    ch = preview(TestClient(create_app(svc)), f"local:{copy}")
+    assert {k: ch[k] for k in ("processed", "found", "missing", "new")} == {"processed": 5, "found": 3, "missing": 2,
+                                                                             "new": 2}
+    svc.change_source(f"local:{copy}")
+    svc.poll_once()
+    assert pipeline_counts(svc) == {"done": 4, "queued": 2}       # c.jpg changed, f.jpg new: the 2 it said
+
+
+def test_change_from_an_empty_current_source(tmp_path, lib):
+    """No photo source set (a restored database, say): no re-map offered, and the counts still from the listing."""
+    svc = server(tmp_path, lib)
+    copy = tmp_path / "copy"
+    shutil.copytree(lib, copy)
+    svc.settings.source = ""
+    ch = preview(TestClient(create_app(svc)), f"local:{copy}")
+    assert ch == {"processed": 5, "found": 5, "missing": 0, "new": 0, "cut": False, "remap": None}
+    ch = preview(TestClient(create_app(svc)), f"local:{lib}/Archive")
+    assert ch == {"processed": 5, "found": 0, "missing": 5, "new": 5, "cut": False, "remap": None}
+
+
+def test_change_from_a_partial_listing(tmp_path, lib, monkeypatch):
+    svc = server(tmp_path, lib)
+    copy = tmp_path / "copy"
+    shutil.copytree(lib, copy)
+    photo(copy, "Archive/creek/f.jpg", datetime(2026, 10, 6, 6, 0))
+    real = LocalSource.sample
+    monkeypatch.setattr(LocalSource, "sample", lambda self: real(self, max_files=4))
+    ch = preview(TestClient(create_app(svc)), f"local:{copy}")
+    assert ch["cut"] and ch["found"] + ch["missing"] == 5 and ch["found"] <= 4 and ch["missing"] >= 1
 
 
 def test_remap_down_then_up_keeps_every_result(tmp_path, lib):

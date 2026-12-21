@@ -25,7 +25,7 @@ async function routePicker(page, long = "", mixed = false) {
       camera_list: [cam("Trailcams" + long, "Trailcams" + long, 18840)], change: null,
       wrapper: { folder: "Trailcams" + long, source: "local:/photos/Trailcams" + long, cameras: inner } } });
     r.fulfill({ json: { ok: true, photos: 18840, cameras: {}, cut: false, camera_list: inner, wrapper: null,
-      change: { processed: 18840, remap: { kind: "strip", folder: "Trailcams" + long, photos: 18840, processed: 18840,
+      change: { processed: 18840, found: 0, missing: 18840, new: 18840, cut: false, remap: { kind: "strip", folder: "Trailcams" + long, photos: 18840, processed: 18840,
         not_found: 0, clash: 0, cut: false, mixed: [], reason: null, ...(mixed ? MIXED(long) : {}) } } } });
   });
 }

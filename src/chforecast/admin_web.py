@@ -663,17 +663,28 @@ def router(service, admin) -> APIRouter:
                 "camera_list": camera_summary(entries)[:50], "wrapper": wrap, "change": change_of(spec, entries, cut)}
 
     def change_of(spec: str, entries, cut: bool) -> dict | None:
-        """What switching to spec does to the photos already known: None when it's the current source."""
-        if spec.rstrip("/") == s.source.rstrip("/"):
+        """What switching to spec does to the photos already known: None when it's the current source. Worked out
+        from the preview's listing the way pipeline.ingest matches files, by path and size: `found`, the photos
+        processed whose file is in it; `missing`, the rest (their results stay, their photos won't show); `new`,
+        the files that would be queued. With `cut` (a partial listing) found and new are "at least", and missing
+        is "at most": the photos not seen may be in the part not looked at."""
+        if s.source and spec.rstrip("/") == s.source.rstrip("/"):
             return None
         con = service.reader()
-        processed = con.execute("SELECT count(*) FROM photos WHERE status IN ('done', 'duplicate')").fetchone()[0]
-        rel = root_relation(s.source, spec)
+        known, found, processed = {}, 0, 0
+        listing = {e.path: e.size for e in entries}
+        for path, size, status in con.execute("SELECT path, size, status FROM photos"):
+            known[path] = size
+            if status in ("done", "duplicate"):
+                processed += 1
+                found += listing.get(path) == size
+        new = sum(1 for e in entries if known.get(e.path) != e.size)
+        rel = root_relation(s.source, spec) if s.source else None
         remap = None
         if rel and processed:
-            remap = {"kind": rel[0], "folder": rel[1], "cut": cut,
-                     **reroot.summary(con, *rel, {e.path: e.size for e in entries})}
-        return {"processed": processed, "remap": remap}
+            remap = {"kind": rel[0], "folder": rel[1], "cut": cut, **reroot.summary(con, *rel, listing)}
+        return {"processed": processed, "found": found, "missing": processed - found, "new": new, "cut": cut,
+                "remap": remap}
 
     @r.post("/sources/use")
     def use_source(body: SourceUse):

@@ -26,28 +26,37 @@ DAMAGED = "damaged image: only the readable part was checked"   # kept in photos
 
 
 # --------------------------------------------------------------------------- ingest
-def ingest(con, source, s: Settings) -> int:
-    """Queue photos not seen before, or whose size changed. Returns how many were queued."""
+def ingest(con, source, s: Settings, retry_failed: bool = False) -> int:
+    """Queue photos not seen before, or whose size changed. retry_failed: also queue again the photos that failed
+    ('error') and are in the listing unchanged, e.g. after they failed while the source couldn't be read. Returns
+    how many were queued."""
     known = {r["path"]: r["size"] for r in con.execute("SELECT path, size FROM photos")}
+    failed = {r[0] for r in con.execute("SELECT path FROM photos WHERE status = 'error'")} if retry_failed else set()
     now = db.now_local(s.zone)
-    new = []
+    new, again = [], []
     for e in source.list():
         if known.get(e.path) != e.size:
             new.append(e)
+        elif e.path in failed:
+            again.append(e.path)
     with con:
+        con.executemany("UPDATE photos SET status = 'queued', attempts = 0, error = NULL, queued_at = ? "
+                        "WHERE path = ? AND status = 'error'", [(now, p) for p in again])
         for e in new:
             ensure_camera(con, camera_of(e.path), s)
             if e.path in known:              # changed file: reprocess from scratch
                 pid = con.execute("SELECT photo_id FROM photos WHERE path = ?", (e.path,)).fetchone()[0]
                 remove_photo(con, pid, s)
                 con.execute("UPDATE photos SET size = ?, status = 'queued', attempts = 0, error = NULL, "
-                            "queued_at = ? WHERE photo_id = ?", (e.size, now, pid))
+                            "processed_at = NULL, queued_at = ? WHERE photo_id = ?", (e.size, now, pid))
             else:
                 con.execute("INSERT INTO photos (path, size, status, camera, queued_at) VALUES (?, ?, 'queued', ?, ?)",
                             (e.path, e.size, camera_of(e.path), now))
     if new:
         log.info("ingest: queued %d photos from %s", len(new), source.describe())
-    return len(new)
+    if again:
+        log.info("ingest: %d photos that failed before are tried again", len(again))
+    return len(new) + len(again)
 
 
 def ensure_camera(con, cam: str, s: Settings):
@@ -79,6 +88,7 @@ def process_one(con, source, detector, classifier, s: Settings) -> bool:
         if dup:                               # the same card copied twice
             with con:
                 claim(con, pid)
+                remove_photo(con, pid, s)         # a photo processed again: its old results go now
                 con.execute("UPDATE photos SET status = 'duplicate', cam_time = ?, processed_at = ? WHERE photo_id = ?",
                             (facts.cam_time.strftime(ISO), db.now_local(s.zone), pid))
             return True
@@ -98,7 +108,7 @@ def process_one(con, source, detector, classifier, s: Settings) -> bool:
             vecs.append(vec)
         with con:
             claim(con, pid)
-            con.execute("DELETE FROM detections WHERE photo_id = ?", (pid,))
+            remove_photo(con, pid, s)             # a photo processed again kept its old results until now
             for r, vec in zip(rows, vecs):
                 did = con.execute(
                     "INSERT INTO detections (photo_id, cat, conf, x, y, w, h, label, label_prob, label_source, "
@@ -121,11 +131,43 @@ def process_one(con, source, detector, classifier, s: Settings) -> bool:
         return True
     except Exception as e:                    # bad file, network hiccup: retry a few times, then give up
         log.warning("photo %s: %s", row["path"], e)
+        if row["processed_at"] is not None:   # processed before and queued again: it never fails, see redo_failed
+            redo_failed(con, row, s)
+            return True
         with con:
             con.execute("UPDATE photos SET attempts = attempts + 1, error = ?, "
                         "status = CASE WHEN attempts + 1 >= ? THEN 'error' ELSE 'queued' END WHERE photo_id = ?",
                         (repr(e)[:500], MAX_ATTEMPTS, pid))
         return True
+
+
+def requeue(con, pid):
+    """Queue a processed photo to run the models on it again. Its results stay until new ones replace them
+    (process_one), so a photo that can't be read now (the source is unset, offline or moved) loses nothing."""
+    con.execute("UPDATE photos SET status = 'queued', attempts = 0 WHERE photo_id = ?", (pid,))
+
+
+def redo_failed(con, row, s: Settings):
+    """A photo queued again (requeue) that couldn't be read: tried again a few times, then put back as it was,
+    'done' with its old results and sightings, for the next recount to queue again (after the source changes or
+    answers again: service.py). A done photo never becomes 'error' because its file can't be read."""
+    pid = row["photo_id"]
+    with con:
+        if row["attempts"] + 1 < MAX_ATTEMPTS:
+            con.execute("UPDATE photos SET attempts = attempts + 1 WHERE photo_id = ? AND status = 'queued'", (pid,))
+            return
+        if con.execute("UPDATE photos SET status = 'done', attempts = 0 WHERE photo_id = ? AND status = 'queued'",
+                       (pid,)).rowcount != 1:
+            return
+        vids = {r[0] for r in con.execute("SELECT DISTINCT visit_id FROM sightings WHERE photo_id = ? "
+                                          "AND visit_id IS NOT NULL", (pid,))}
+        con.execute("DELETE FROM sightings WHERE photo_id = ?", (pid,))
+        regroup(con, vids, s)
+        if row["ts"]:                         # its sightings again, from the stored boxes (as retime_camera does)
+            rows = con.execute("SELECT * FROM detections WHERE photo_id = ? ORDER BY det_id", (pid,)).fetchall()
+            add_sightings(con, pid, datetime.strptime(row["ts"], ISO), row["camera"], bool(row["ir"]),
+                          labeled_from_rows(rows, s), s)
+    log.warning("photo %s: couldn't be read to process it again, its old results are kept", row["path"])
 
 
 class NotQueued(Exception):
@@ -286,8 +328,7 @@ def retime_camera(con, camera: str, s: Settings, on_photo=None) -> dict:
         return stats
     missing = [r["photo_id"] for r in rows if not r["cam_time"]]
     for pid in missing:
-        remove_photo(con, pid, s)
-        con.execute("UPDATE photos SET status = 'queued', attempts = 0, error = NULL WHERE photo_id = ?", (pid,))
+        requeue(con, pid)
     stats["requeued"] = len(missing)
     vids = {r[0] for r in con.execute("SELECT DISTINCT visit_id FROM sightings WHERE camera = ? "
                                       "AND visit_id IS NOT NULL", (camera,))}

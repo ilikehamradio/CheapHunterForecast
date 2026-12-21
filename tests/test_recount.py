@@ -284,3 +284,82 @@ def test_web_app_recount_button_is_admin_only(svc):
     assert client.post("/web/api/admin/recount", headers={"X-API-Token": k["token"]}).status_code == 403
     r = client.put("/web/api/admin/settings", headers=A, json={"repeat_filter": False}).json()
     assert r["values"]["repeat_filter"] is False and r["recount"]["pending"] is True
+
+
+def snapshot(svc):
+    con = svc.reader()
+    return ([tuple(r) for r in con.execute("SELECT photo_id, status FROM photos ORDER BY photo_id")],
+            [tuple(r) for r in con.execute("SELECT photo_id, ts, label, count FROM sightings ORDER BY photo_id")],
+            visits(svc), con.execute("SELECT count(*) FROM detections").fetchone()[0])
+
+
+def test_restored_old_database_without_the_photos_keeps_every_done_photo(settings, source):
+    """A database from before schema 3, restored on a server whose photo source isn't set yet: the first start's
+    full recount queues the old "none" boxes again for the models, the photos can't be read, and they used to end
+    up 'error' with their results gone (done 18,840 became 18,782 done and 58 failed). Now they stay done, results
+    and all, and are processed again once the photos can be read."""
+    source.add("feeder/a.jpg", datetime(2026, 11, 1, 6, 0), color=(150, 150, 150))
+    source.add("feeder/b.jpg", datetime(2026, 11, 1, 9, 0), color=(50, 50, 50))
+    svc = make_service(settings, source, {150: [Det("animal", 0.95, BOX)], 50: [Det("animal", 0.9, BOX)]})
+    run(svc)
+    with svc.writer() as con:                             # as a run from before schema 3 left it: no runner-up
+        con.execute("UPDATE detections SET label = 'none', alt_label = NULL, alt_prob = NULL "
+                    "WHERE photo_id = (SELECT photo_id FROM photos WHERE path = 'feeder/a.jpg')")
+        con.execute("DELETE FROM meta WHERE key = 'count_rules'")
+    recount.recount(svc.reader(), svc.settings, requeue=False)   # its sightings as the old server had them
+    before = snapshot(svc)
+    files, source.files = source.files, {}                # the photo source isn't set: nothing can be read
+    if db.get_meta(svc.reader(), "count_rules") != str(recount.RULES_VERSION):
+        svc.request_recount()                             # what start() does
+    for _ in range(5):
+        svc.poll_once()
+        svc.work_once()
+    assert pipeline.queue_counts(svc.reader()) == {"done": 2}
+    assert snapshot(svc) == before                        # results, sightings and visits as they were
+    source.files = files                                  # the photos are back (the source is set)
+    svc.update_settings({"source": "local:/elsewhere"})
+    svc.source = source
+    svc.poll_once()
+    svc.work_once()                                       # the recount queues it again...
+    svc.work_once()                                       # ...and the worker, woken, processes it
+    assert pipeline.queue_counts(svc.reader()) == {"done": 2}
+    assert svc.reader().execute("SELECT label FROM detections d JOIN photos p USING (photo_id) "
+                                "WHERE p.path = 'feeder/a.jpg'").fetchone()[0] == "doe"     # processed again
+
+
+def test_failed_photos_are_tried_again_when_the_source_is_back(settings, source):
+    """New photos that failed while their files couldn't be read are queued again on the next start, after the
+    source changes and when it answers again."""
+    source.add("feeder/a.jpg", datetime(2026, 11, 1, 6, 0), color=(150, 150, 150))
+    svc = make_service(settings, source, {150: [Det("animal", 0.95, BOX)]})
+    svc.poll_once()
+    files, source.files = dict(source.files), {}
+    source.read = lambda path: (_ for _ in ()).throw(OSError("offline"))
+    for _ in range(3):
+        svc.work_once()
+    assert pipeline.queue_counts(svc.reader()) == {"error": 1}
+    del source.read
+    source.files = files
+    svc.poll_once()                                       # an ordinary poll: not tried again
+    assert pipeline.queue_counts(svc.reader()) == {"error": 1}
+    real = source.list
+    source.list = lambda: (_ for _ in ()).throw(OSError("offline"))
+    svc.poll_once()
+    assert svc.last_poll_error
+    source.list = real
+    svc.poll_once()                                       # it answers again
+    assert pipeline.queue_counts(svc.reader()) == {"queued": 1}
+    svc.work_once()
+    assert pipeline.queue_counts(svc.reader()) == {"done": 1}
+
+
+def test_a_new_server_tries_failed_photos_again(settings, source):
+    source.add("feeder/a.jpg", datetime(2026, 11, 1, 6, 0), color=(150, 150, 150))
+    svc = make_service(settings, source, {150: [Det("animal", 0.95, BOX)]})
+    svc.poll_once()
+    with svc.writer() as con:
+        con.execute("UPDATE photos SET status = 'error', attempts = 3, error = 'offline'")
+    again = make_service(settings, source, {150: [Det("animal", 0.95, BOX)]})    # restarted
+    again.poll_once()
+    again.work_once()
+    assert pipeline.queue_counts(again.reader()) == {"done": 1}

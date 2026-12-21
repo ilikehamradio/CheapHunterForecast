@@ -130,9 +130,8 @@ def _recount_batch(con, s: Settings, part: list, requeue: bool, contain, stats: 
         want = pipeline.sighting_values(labeled, contain)
         if _key(want) != _key(have.get(pid, [])):
             changed[pid] = labeled
-    for pid in again:                          # the worker runs the models again
-        pipeline.remove_photo(con, pid, s)
-        con.execute("UPDATE photos SET status = 'queued', attempts = 0, error = NULL WHERE photo_id = ?", (pid,))
+    for pid in again:                          # the worker runs the models again (keeping its results until then)
+        pipeline.requeue(con, pid)
     stats["requeued"] += len(again)
     if not changed:
         return
