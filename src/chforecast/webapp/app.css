@@ -270,3 +270,8 @@ details.hint{margin:2px 0 0}details.hint summary{font-size:12.5px}
 table.conns td.acts{white-space:nowrap;text-align:right}
 @media (max-width:600px){table.conns td.acts{white-space:normal}}
 textarea.sharemsg{width:100%;box-sizing:border-box;margin-top:8px;font:12px/1.4 ui-monospace,monospace;resize:vertical}
+/* confirm dialogs (e.g. turning on a share key's Activity) */
+dialog.confirm{max-width:min(440px,calc(100vw - 32px));border:1px solid var(--border);border-radius:10px;padding:16px 18px;
+  background:var(--surface-1);color:var(--text-primary)}
+dialog.confirm::backdrop{background:rgba(0,0,0,.5)}
+dialog.confirm h3{margin:0 0 8px}dialog.confirm .row{justify-content:flex-end;gap:8px;margin-top:12px}

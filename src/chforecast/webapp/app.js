@@ -519,7 +519,7 @@ async function loadRefills() {
 }
 async function loadPair() {
   const p = await api("web/api/pairing");
-  $("pair").innerHTML = (p.warning ? '<p class="banner' + (/internet/.test(p.warning) ? " bad" : "") + '">' + esc(plainWords(p.warning)) + "</p>" : "") + (p.svg ? '<div class="qr">' + p.svg + '</div><p class="note">In the Cheap Hunter app: Settings → Trail-cam forecast → the gear (Forecast server) → Scan QR code.</p>' : '<p class="banner">No QR code yet. ' + esc(plainWords(p.error || "The public address isn’t set")) + '. Set the address CheapHunter will use under Server settings → Public address, and the QR code appears here.</p>')
+  $("pair").innerHTML = (p.warning ? '<p class="banner' + (urlMsg(p.warning).bad ? " bad" : "") + '">' + urlMsg(p.warning).html + "</p>" : "") + (p.svg ? '<div class="qr">' + p.svg + '</div><p class="note">In the Cheap Hunter app: Settings → Trail-cam forecast → the gear (Forecast server) → Scan QR code.</p>' : '<p class="banner">No QR code yet. ' + (p.error ? urlMsg(p.error).html + " " : "") + 'Set the address CheapHunter will use under Server settings → Public address, and the QR code appears here.</p>')
     + '<dl class="kv"><dt>URL</dt><dd>' + esc(p.url || "not set") + '</dd><dt>Token</dt><dd><code class="tok" id="tok">••••••••••••</code> <button class="btn" type="button" id="showtok">Show</button></dd></dl>'
     + '<div class="row"><button class="btn danger" type="button" id="rotate">New token</button><span class="note">Signs out every app and browser using the admin token; pair again afterwards. Share keys keep working.</span></div>';
   $("showtok").onclick = () => { const t = $("tok"); const shown = t.textContent === p.token; t.textContent = shown ? "••••••••••••" : p.token; $("showtok").textContent = shown ? "Show" : "Hide"; };
@@ -548,9 +548,26 @@ function shareBody(f) {
   }
   return body;
 }
+// The state-law notice for the activity scope, with an explicit "Turn on": resolves true only for that button.
+function confirmActivity() {
+  return new Promise(resolve => {
+    const d = document.createElement("dialog"); d.className = "confirm"; d.setAttribute("aria-labelledby", "actdlgh");
+    d.innerHTML = '<h3 id="actdlgh">Share recent activity?</h3><p>' + esc(ACT_NOTICE || "Some states restrict sharing recent game sightings or trail-camera data during hunting season. You’re responsible for following your state’s laws.")
+      + '</p><p class="note">Activity lets this key see recent visits and sightings (never photos).</p><div class="row"><button class="btn" type="button" value="cancel">Cancel</button><button class="btn primary" type="button" value="on">Turn on</button></div>';
+    let ok = false;
+    d.querySelectorAll("button").forEach(b => b.onclick = () => { ok = b.value === "on"; d.close(); });
+    d.addEventListener("close", () => { d.remove(); resolve(ok); });   // Esc closes it too: that's a cancel
+    document.body.appendChild(d); d.showModal(); d.querySelector('button[value="cancel"]').focus();
+  });
+}
 function bindAllCams(f) {
   const act = f.querySelector('[name=scope][value="activity"]'), note = f.querySelector(".actnote");
-  if (act && note) act.addEventListener("change", () => { note.hidden = !act.checked; });
+  // as in the app: ticking Activity shows the state-law notice, and it's on only after "Turn on". Unticking needs no confirm.
+  if (act && note) act.addEventListener("change", async () => {
+    if (!act.checked) { note.hidden = true; return; }
+    act.checked = false;
+    const ok = await confirmActivity();
+    act.checked = ok; note.hidden = !ok; act.focus(); });
   if (!f.elements.allcams) return;
   const sync = () => { const props = [...f.querySelectorAll("[name=prop]:checked")].map(x => +x.value);
     f.querySelectorAll("[name=prop]").forEach(x => x.disabled = f.elements.allcams.checked);
@@ -584,8 +601,8 @@ async function loadShare() {
   nf.onsubmit = async e => { e.preventDefault(); const msg = nf.querySelector(".msg");
     try { const k = await api("api/v1/share-keys", {method: "POST", body: {label: nf.elements.label.value.trim(), ...shareBody(nf)}});
       await loadShare();
-      $("newkey").innerHTML = '<div class="banner"><b>Copy this key now: it won’t be shown again.</b>' + (k.pairing_warning ? '<p class="err">' + esc(k.pairing_warning) + "</p>" : "")
-        + (k.qr_svg ? '<div class="qr">' + k.qr_svg + '</div><p class="note">In the Cheap Hunter app: Settings → Trail-cam forecast → the gear (Forecast server) → Scan QR code.</p>' : '<p class="note">No QR code yet. ' + esc(k.pairing_error || "") + ". The key still works typed into the app by hand.</p>")
+      $("newkey").innerHTML = '<div class="banner"><b>Copy this key now: it won’t be shown again.</b>' + (k.pairing_warning ? '<p class="err">' + urlMsg(k.pairing_warning).html + "</p>" : "")
+        + (k.qr_svg ? '<div class="qr">' + k.qr_svg + '</div><p class="note">In the Cheap Hunter app: Settings → Trail-cam forecast → the gear (Forecast server) → Scan QR code.</p>' : '<p class="note">No QR code yet. ' + (k.pairing_error ? urlMsg(k.pairing_error).html + " " : "") + "The key still works typed into the app by hand.</p>")
         + '<dl class="kv"><dt>For</dt><dd>' + esc(k.label) + "</dd><dt>URL</dt><dd>" + esc((k.pairing && k.pairing.url) || "not set (Server settings → Public address)") + '</dd><dt>Key</dt><dd><code class="tok">' + esc(k.token) + "</code></dd></dl>"
         + (k.pairing ? '<p class="note">Not standing together? Copy the message, paste it into a text or email to them (you pick how), and they paste the whole message into the app under “Or paste the key someone sent you”.</p>'
           + '<div class="row"><button class="btn primary" type="button" id="copyshare">Copy message to send</button><span class="msg"></span></div>'
@@ -632,7 +649,8 @@ function recountText(rc) {
     + (l.requeued ? ", " + l.requeued + " sent back for processing" : "") + (l.repeat_marked ? ", " + l.repeat_marked + " repeat boxes ignored" : "") + (l.full ? "" : " (new photos only)") + ".";
 }
 // server messages name the setting by its .env name (PUBLIC_URL), which the web app calls the public address
-const plainWords = s => String(s).replace(/^PUBLIC_URL\b/, "The public address").replace(/\bPUBLIC_URL\b/g, "the public address");
+// the server's address messages, in plain words with a link to the setup guide (plain.js)
+const urlMsg = s => window.chfPlain.urlMessage(s);
 let ZONES = [];
 async function loadAdminSettings() {
   let r;
@@ -643,7 +661,7 @@ async function loadAdminSettings() {
     : type === "clock" ? '<select name="' + k + '">' + ["local", "always_dst", "always_std"].map(c => '<option value="' + c + '"' + (c === v[k] ? " selected" : "") + ">" + clockName(c) + "</option>").join("") + "</select>"
     : '<input type="' + type + '" name="' + k + '"' + (type === "number" ? ' step="any" class="num"' : "") + ' value="' + esc(v[k] == null ? "" : v[k]) + '">';
   $("config").innerHTML = '<form id="setform"><p class="note">Saved on the server and applied right away.</p>'
-    + '<table class="form">' + SET_FIELDS.map(f => "<tr><td>" + esc(f[1]) + (f[3] ? '<br><small class="note">' + esc(f[3]) + "</small>" : "") + "</td><td>" + input(f) + (warn[f[0]] ? '<br><small class="' + (/internet/.test(warn[f[0]]) ? "err" : "note") + '">' + esc(plainWords(warn[f[0]])) + "</small>" : "")
+    + '<table class="form">' + SET_FIELDS.map(f => "<tr><td>" + esc(f[1]) + (f[3] ? '<br><small class="note">' + esc(f[3]) + "</small>" : "") + "</td><td>" + input(f) + (warn[f[0]] ? '<br><small class="' + (urlMsg(warn[f[0]]).bad ? "err" : "note") + '">' + urlMsg(warn[f[0]]).html + "</small>" : "")
       + "</td></tr>").join("") + "</table>"
     + '<div class="row"><button class="btn primary" type="submit">Save</button><span class="msg"></span></div></form>'
     + '<h4>Recount</h4><p class="note">Works out sightings and visits again from the boxes already stored, at the settings above. No models needed; the server keeps running. It happens by itself when you change the confidence or the repeat filter.</p>'

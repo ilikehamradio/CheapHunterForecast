@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -93,3 +94,54 @@ def test_web_app_scripts_parse():
     for f in sorted(WEB_DIR.glob("*.js")):
         r = subprocess.run(["node", "--check", str(f)], capture_output=True, text=True)
         assert r.returncode == 0, f"{f.name}: {r.stderr}"
+
+
+@pytest.mark.skipif(__import__("shutil").which("node") is None, reason="needs node")
+def test_address_messages_are_plain_words_and_keep_the_http_warning():
+    """The web app shows plain words for the server's PUBLIC_URL messages (pairing.py keeps its own for the CLI and
+    the log); the plain-http warning stays, the strong one stays strong, and each links to the setup guide."""
+    import json
+    import subprocess
+    from chforecast import pairing
+    from chforecast.web import WEB_DIR
+    raw = {"lan": pairing.WARN_LAN, "public": pairing.WARN_PUBLIC, "unset": pairing.NOT_SET, "invalid": pairing.INVALID}
+    js = ("globalThis.window = globalThis; require(%s); const r = %s;"
+          "console.log(JSON.stringify(Object.fromEntries(Object.entries(r).map(([k, v]) => [k, window.chfPlain.urlMessage(v)]))));"
+          % (json.dumps(str(WEB_DIR / "plain.js")), json.dumps(raw)))
+    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    for k, m in out.items():
+        assert "PUBLIC_URL" not in m["text"] + m["html"] and "docs/reverse-proxy.md" not in m["text"], k
+    assert out["lan"]["text"].startswith("Your server’s address starts with http://, so the connection isn’t encrypted")
+    assert "Fine at home" in out["lan"]["text"] and not out["lan"]["bad"]
+    assert out["public"]["bad"] and "take control" in out["public"]["text"] and "Fine at home" not in out["public"]["text"]
+    guide = (Path(__file__).resolve().parents[1] / "docs" / "setup-guide.md").read_text()
+    assert "### Step 3 of 7: your server's address" in guide   # the anchor the link points at
+    for k in ("lan", "public", "unset"):
+        assert 'href="https://github.com/ilikehamradio/CheapHunterForecast/blob/master/docs/setup-guide.md#step-3-of-7-your-servers-address"' in out[k]["html"]
+    assert out["public"]["html"].count("<") == out["public"]["html"].count("</a>") * 2   # only the link is markup
+
+
+def test_web_app_shows_address_messages_in_plain_words(client):
+    page = client.get("/").text
+    assert page.index("static/plain.js") < page.index("static/setup.js") < page.index("static/app.js")
+    assert client.get("/static/plain.js").status_code == 200
+    app, setup = client.get("/static/app.js").text, client.get("/static/setup.js").text
+    for js in (app, setup):   # no raw server wording for the address
+        assert "esc(p.warning)" not in js and "esc(k.pairing_warning)" not in js and "esc(m)" not in js
+    assert "urlMsg(p.warning)" in app and "urlMsg(k.pairing_warning)" in app and "urlMsg(warn[f[0]])" in app
+    assert setup.count("chfPlain.urlMessage") >= 2
+
+
+def test_activity_scope_needs_an_explicit_turn_on(client):
+    """As in the app: ticking Activity opens the state-law notice and turns on only after "Turn on"."""
+    app = client.get("/static/app.js").text
+    i = app.index("function confirmActivity")
+    dlg = app[i:app.index("function bindAllCams")]
+    assert "showModal" in dlg and 'value="on">Turn on<' in dlg and 'value="cancel">Cancel<' in dlg and "ACT_NOTICE" in dlg
+    assert 'ok = b.value === "on"' in dlg   # Esc or Cancel resolve false
+    bind = app[app.index("function bindAllCams"):]
+    bind = bind[:bind.index("if (!f.elements.allcams) return;")]
+    # unticked first, then on only if confirmed
+    assert bind.index("act.checked = false") < bind.index("await confirmActivity()") < bind.index("act.checked = ok")
+    # both the new-key form and every existing key's form get the handler
+    assert app.count("bindAllCams(f)") >= 1 and "bindAllCams(nf)" in app

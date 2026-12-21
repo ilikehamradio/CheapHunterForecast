@@ -119,10 +119,14 @@ async function main() {
   await shot("settings-models", card("Detection models"));
   await page.unroute("**/web/api/admin/models");
 
-  // share keys: the activity notice shows when the scope is ticked on the new-key form
+  // share keys: ticking Activity asks first (the state-law notice, then "Turn on"); the notice stays on the form
   const nf = page.locator("#newshare");
   await nf.locator('input[name=label]').fill("Hunting buddy 2");
-  await nf.locator('[name=scope][value="activity"]').check();
+  await nf.locator('[name=scope][value="activity"]').click();
+  await page.locator("dialog.confirm").waitFor();
+  await shot("settings-share-activity", page.locator("dialog.confirm"));
+  await page.locator('dialog.confirm button[value="on"]').click();
+  await nf.locator('[name=scope][value="activity"]:checked').waitFor();
   await shot("settings-share-keys", card("Share read-only access"));
   await nf.locator("button[type=submit]").click();
   await page.locator("#newkey .banner").waitFor();

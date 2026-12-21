@@ -463,8 +463,8 @@ The key is shown **once**: the server keeps only a hash of it.
 
 1. Open **Settings** and find **Share read-only access**.
 2. Under **New share key**, type who it's for, e.g. *Hunting buddy*.
-3. Keep **Forecast** ticked. Tick **Activity** only if you mean to share recent visits and sightings (the state-law
-   note appears).
+3. Keep **Forecast** ticked. Tick **Activity** only if you mean to share recent visits and sightings: the state-law
+   note opens, and Activity turns on only when you click **Turn on** (**Cancel** leaves it off).
 4. Keep **All cameras**, or untick it and tick properties or cameras.
 5. Click **Make key**.
 
@@ -505,8 +505,8 @@ once.
 
 <img src="images/app-share-edit.webp" width="320" alt="Your share keys in the app: Hunting buddy and Neighbor, with Neighbor opened for editing: Forecast and Activity on, the state-law note, Only the ones I pick"> <img src="images/app-share-revoke.webp" width="320" alt="Revoke the key for Neighbor? It stops working right away. Cancel or Revoke">
 
-> **About the Activity scope.** When you tick **Activity**, the web app reminds you, and the app asks you to
-> confirm: *Some states restrict sharing recent game sightings or trail-camera data during hunting season. You're
+> **About the Activity scope.** When you tick **Activity**, the web app and the app both ask you to confirm
+> (**Turn on**): *Some states restrict sharing recent game sightings or trail-camera data during hunting season. You're
 > responsible for following your state's laws.* Whether, when and with whom you share is your choice and your
 > responsibility. Activity is off unless you choose it.
 
@@ -618,7 +618,7 @@ Notices appear under the tabs when something needs you. What they mean and what 
 | … photos waiting to be processed | The models are working through new photos. | Nothing: the page updates as they finish. |
 | Can't read the photo source: … | The server couldn't list your photo folder or cloud storage. A cloud sign-in may have expired, or the folder moved. | See [Photo source](#photo-source) and [sources.md: Troubleshooting](sources.md#troubleshooting). |
 | LAT and LON aren't set | No default location: no sun times, dawn and dusk, or weather. | Set it in [Server settings](#change-the-server-settings). |
-| The public address is plain http:// … (on the pairing card) | The app would talk to the server unencrypted. | Fine on your home network, the app asks once. Over the internet, use `https://` ([reverse proxy guide](reverse-proxy.md)). |
+| Your server's address starts with http://, so the connection isn't encrypted … (on the pairing card) | The app would talk to the server unencrypted. | Fine on your home network, the app asks once. Over the internet, use `https://` ([reverse proxy guide](reverse-proxy.md)). |
 | Wrong token (sign-in screen) | The admin token doesn't match. | See [Sign in and sign out](#sign-in-and-sign-out). |
 | Couldn't load: … | The page couldn't reach the server. | Check the server is running and the address is right, then reload the page. |
 

@@ -129,8 +129,8 @@ function stepUrl() {
   bindBack();
   let t = null;
   const check = async () => { const u = $("surl").value.trim(); if (!u) { $("surlwarn").innerHTML = ""; return; }
-    try { const c = await api("web/api/setup/check-url?url=" + encodeURIComponent(u)); const m = c.problem || c.warning;
-      $("surlwarn").innerHTML = m ? '<p class="banner' + (c.problem || /internet/.test(m) ? " bad" : "") + '">' + esc(m) + "</p>" : ""; } catch (e) { /* ignore */ } };
+    try { const c = await api("web/api/setup/check-url?url=" + encodeURIComponent(u)); const m = c.problem || c.warning, w = m && window.chfPlain.urlMessage(m);
+      $("surlwarn").innerHTML = m ? '<p class="banner' + (c.problem || w.bad ? " bad" : "") + '">' + w.html + "</p>" : ""; } catch (e) { /* ignore */ } };
   $("surl").oninput = () => { clearTimeout(t); t = setTimeout(check, 350); }; check();
   $("snext").onclick = async () => { const u = $("surl").value.trim().replace(/\/+$/, "");
     if (!u) { next(); return; }
@@ -200,7 +200,7 @@ async function stepDone() {
   page("done", "You’re all set",
     "<p>Your server is set up, and this browser is signed in.</p>"
     + "<h3>Pair the CheapHunter app</h3>"
-    + (p.warning ? '<p class="banner' + (/internet/.test(p.warning) ? " bad" : "") + '">' + esc(p.warning) + "</p>" : "")
+    + (p.warning ? '<p class="banner' + (window.chfPlain.urlMessage(p.warning).bad ? " bad" : "") + '">' + window.chfPlain.urlMessage(p.warning).html + "</p>" : "")
     + (p.svg ? '<div class="qr">' + p.svg + '</div><p class="note">In the Cheap Hunter app: Settings → Trail-cam forecast → the gear (Forecast server) → Scan QR code.</p>'
       : '<p class="note">No QR code yet: the server’s address isn’t set. Add it in <b>Settings → Server settings → Public address</b>, and the QR code appears under Settings → Pairing.</p>')
     + "<h3>Save your admin token</h3>"

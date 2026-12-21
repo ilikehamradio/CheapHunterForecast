@@ -557,7 +557,7 @@ only gives the starting value.)
 
 ### Step 3 of 7: your server's address
 
-<img src="images/setup-address.webp" width="300" alt="Step 3 of 7, Your server's address: http://192.168.1.50, with the warning that plain http on the home network travels unencrypted">
+<img src="images/setup-address.webp" width="300" alt="Step 3 of 7, Your server's address: http://192.168.1.50, with the warning: the address starts with http://, so the connection isn't encrypted; fine at home, set up https for use away from home">
 
 This is the address the CheapHunter app will use (`PUBLIC_URL`). It's filled in from the address the page is open
 on, which is usually right: tap **Save and continue** (or **Set it later**).
@@ -604,7 +604,7 @@ Photos wait in the queue until the models are in; the server starts using them b
 
 ### Step 7 of 7: save your admin token
 
-<img src="images/setup-done.webp" width="300" alt="Step 7 of 7, You're all set: the pairing QR code, the admin token hidden with Show and Copy buttons, a note to check your state's regulations, and Open my forecast">
+<img src="images/setup-done.webp" width="300" alt="Step 7 of 7, You're all set: the same http:// warning, the pairing QR code, the admin token hidden with Show and Copy buttons, a note to check your state's regulations, and Open my forecast">
 
 1. **Save your admin token now.** Tap **Copy** and paste it somewhere safe, like a password manager. It's the key
    to everything on your server: you need it to sign in from another browser.
@@ -1034,8 +1034,10 @@ revoke it and make a new one.
 1. Sign in to the web control panel ([step 4](#4-sign-in-to-the-web-app)) and open **Settings**.
 2. Find the **Share read-only access** card. Under **New share key**, type who it's for, e.g. *Hunting buddy*.
 3. Tick what they can see. **Forecast** is ticked for you. Tick **Activity** only if you want them to see recent
-   visits and sightings: a note about state laws appears when you do (see
-   [About Activity](#about-activity-and-state-laws) below).
+   visits and sightings: a note about state laws opens, and Activity turns on only when you click **Turn on**
+   (**Cancel** leaves it off; see [About Activity](#about-activity-and-state-laws) below).
+
+   <img src="images/settings-share-activity.webp" width="440" alt="Share recent activity? The note that some states restrict sharing recent game sightings or trail-camera data during hunting season and that you're responsible for following your state's laws, with Cancel and Turn on buttons">
 4. Leave **All cameras** ticked, or untick it and tick the properties or cameras they may see. A property covers
    every camera on it, including cameras you add later.
 5. Click **Make key**.
@@ -1109,7 +1111,8 @@ working on its very next request; their app then says the key was changed or rev
 
 Sharing recent visits and sightings is your decision. **Some states restrict sharing recent game sightings or
 trail-camera data during hunting season. You're responsible for following your state's laws.** The web control
-panel shows this note whenever **Activity** is ticked, and the app asks you to confirm before turning it on.
+panel and the app both show this note and ask you to confirm (**Turn on**) before Activity is turned on, for a new
+key or an existing one; the panel keeps the note under any key that has it.
 Activity is off unless you choose it. It's text and counts only: a share key never gets photos. Forecasts are a
 guess from your own camera history, not a promise, and shooting hours are approximate: check your state's
 regulations.
