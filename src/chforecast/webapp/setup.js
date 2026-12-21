@@ -267,6 +267,6 @@ async function check() {
   go(INFO.finished ? "done" : "location");
   return true;
 }
-function show() { $("setup").hidden = false; $("login").hidden = true; $("app").hidden = true; document.title = "Set up · CheapHunter Forecast"; }
+function show() { $("setup").hidden = false; $("login").hidden = true; $("app").hidden = true; document.title = "Cheap Hunter Forecast · Set up"; }
 window.chfSetup = {check};
 })();

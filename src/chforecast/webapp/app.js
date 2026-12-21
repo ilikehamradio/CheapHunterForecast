@@ -1411,7 +1411,7 @@ function renderReport() {
   PEOPLE = S.people.map(pt).sort((a, b) => a - b);
   const main = S.cameras.find(c => c.camera === "main") || S.cameras[0], sl = (propsWithCams().length > 1 || SEL) ? selLabel() : null;
   const shown = S.selection && !S.selection.all ? S.cameras.filter(c => S.selection.cameras.includes(c.camera)) : S.cameras;
-  $("title").textContent = sl || (main ? main.name : "Trail-cam forecast"); document.title = $("title").textContent + " · forecast";
+  $("title").textContent = sl || (main ? main.name : "Trail-cam forecast"); document.title = "Cheap Hunter Forecast";
   $("subtitle").innerHTML = window.chfPlain.heroLine([shown.map(c => c.name).join(" + ") || "No cameras yet",   // the banner's small line, in pieces that wrap whole
     S.first ? "photos " + fmtDay(pt(S.first + "T00:00")) + " – " + fmtDay(pt(S.last + "T00:00")) + ", " + S.last.slice(0, 4) : "",
     F && F.built_at ? "forecast built " + longTime(F.built_at) : ""]);

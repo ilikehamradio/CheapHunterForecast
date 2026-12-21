@@ -111,3 +111,14 @@ def test_header_banner_art_is_inline_small_and_decorative():
     # the theme-dependent colours come from the page, in light and dark
     for v in ("--sky1", "--h-text", "--hn"):
         assert CSS.count(v + ":") >= 3, v
+
+
+def test_browser_tab_title_is_the_product_name():
+    """The browser tab says the product name, never a camera or property name."""
+    import re
+    from pathlib import Path
+    web = Path(__file__).resolve().parents[1] / "src" / "chforecast" / "webapp"
+    assert "<title>Cheap Hunter Forecast</title>" in (web / "index.html").read_text()
+    for name in ("app.js", "guest.js", "setup.js"):
+        for m in re.findall(r'document\.title\s*=\s*([^;]+);', (web / name).read_text()):
+            assert m.strip().startswith('"Cheap Hunter Forecast'), (name, m)

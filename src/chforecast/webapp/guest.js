@@ -109,7 +109,7 @@ function renderHead() {
   const where = !SEL ? (PROPS.length > 1 ? "All properties" : "All cameras") : SEL.p ? (PROPS.find(p => p.property_id === SEL.p) || {}).name
     : (cams().find(c => c.camera === SEL.c) || {}).name;
   $("gtitle").textContent = (ME.label ? ME.label + " · " : "") + (where || "Trail-cam forecast");
-  document.title = "Shared view · forecast";
+  document.title = "Cheap Hunter Forecast · Shared view";
   const shown = !SEL ? cams() : SEL.p ? cams().filter(c => c.property_id === SEL.p) : cams().filter(c => c.camera === SEL.c);
   $("gsub").innerHTML = window.chfPlain.heroLine([shown.map(c => c.name).join(" + ") || "No cameras shared",
     FC && FC.built_at ? "forecast built " + dayName(wall(FC.built_at)) + " · " + clock(wall(FC.built_at)) : ""]);
