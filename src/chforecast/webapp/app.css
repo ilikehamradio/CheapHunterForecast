@@ -153,6 +153,7 @@ input[type=checkbox]{padding:0}
 button.btn{cursor:pointer;background:var(--chip);border-color:var(--border);font-weight:600}
 button.btn:hover{outline:1px solid var(--axis)}button.btn.primary{background:var(--series-1);color:#fff;border-color:transparent}
 button.btn.danger{color:var(--up)}button.btn:disabled{opacity:.5;cursor:default}
+label.off{opacity:.5;cursor:default}
 .err{color:var(--up);font-size:13px;min-height:1.2em;margin-top:8px}
 .okmsg{color:#1a7f37;font-size:13px}
 .banner{background:var(--surface-1);border:1px solid var(--border);border-left:5px solid var(--q4);border-radius:8px;

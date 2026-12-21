@@ -170,6 +170,18 @@ async function main() {
     await page.locator("#pkup").waitFor();
     await check(page, "folder picker: preview and keep results", cards);
     await unroutePicker(page);
+    await routePicker(page, LONG, true);             // the same move, with cameras on two properties
+    await page.reload();
+    await chooser();
+    await page.click('[data-pick="local"]');
+    await page.locator("#picker .folderrow").waitFor();
+    await page.click("#pktest");
+    await page.locator("#pkwrap").waitFor();
+    await page.click("#pkinside");
+    await page.locator("#pkmixed").waitFor();
+    if (!(await page.locator('input[name=pkremap][value="1"]').isDisabled())) problems.push("keep results not greyed out");
+    await check(page, "folder picker: can't keep results", cards);
+    await unroutePicker(page);
     await page.reload();
     await page.waitForLoadState("networkidle");
     // a connection this server no longer supports, and a sign-in to reconnect read-only (made up in the page)

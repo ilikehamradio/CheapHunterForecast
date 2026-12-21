@@ -1050,7 +1050,7 @@ async function pickFolder(remote, path, preview) {
     out.innerHTML = '<p class="spin">Looking at the photos in ‘' + esc(here) + '’ (can take a minute on a big cloud folder)…</p>';
     let t; try { t = await api("web/api/admin/sources/test", {method: "POST", body: {source: spec}}); } catch (err) { t = {ok: false, error: err.message}; }
     if (!t.ok) { out.innerHTML = '<p class="err">' + esc(t.error) + "</p>"; return; }
-    const cams = t.camera_list || [], c = t.change, rm = c && c.remap && c.remap.photos && !c.remap.clash ? c.remap : null;
+    const cams = t.camera_list || [], c = t.change, rm = c && c.remap && c.remap.photos && !c.remap.clash && !c.remap.reason ? c.remap : null;
     let h = '<div class="pkpreview"><p id="pkcams">' + (cams.length ? (cams.length === 1 ? "Camera found: " : cams.length + " cameras found: ") + camsLine(cams, t.cut) : "No photos found in this folder or the folders inside it.") + "</p>"
       + '<p class="note">' + esc(ORGANIZE_HINT) + (cams.some(x => x.id === "main") ? " Loose photos and date folders at the top go to “Main camera”." : "") + "</p>"
       + (t.cut ? '<p class="note">That’s from a quick look: there are more photos than it counted.</p>' : "");
@@ -1062,6 +1062,8 @@ async function pickFolder(remote, path, preview) {
       if (rm) h += '<label><input type="radio" name="pkremap" value="1" checked> Keep their results: move ' + rm.photos.toLocaleString() + (rm.cut ? "+" : "") + " photos to their place in ‘" + esc(here) + "’ (nothing is processed again)</label><br>"
         + '<label><input type="radio" name="pkremap" value="0"> Process them again from this folder</label>';
       else if (c.remap && c.remap.clash) h += '<p class="note">They can’t be moved over: ' + c.remap.clash.toLocaleString() + " would land where other photos are.</p>";
+      else if (c.remap && c.remap.reason) h += '<label class="off"><input type="radio" name="pkremap" value="1" disabled> Keep their results</label><br>'
+        + '<label><input type="radio" name="pkremap" value="0" checked> Process them again from this folder</label><p class="note" id="pkmixed">' + esc(c.remap.reason) + "</p>";
       h += "</div>";
     }
     h += spec === SRC.current ? "" : '<div class="row"><button class="btn' + (t.wrapper ? "" : " primary") + '" type="button" id="pkuse">Use ‘' + esc(short(here)) + '’ as photo source</button></div>';
@@ -1074,7 +1076,6 @@ async function pickFolder(remote, path, preview) {
       try { const r = await api("web/api/admin/sources/use", {method: "POST", body: {source: spec, remap}});
         await loadSources(); loadServer();
         $("srcwizard").innerHTML = '<div class="card"><p class="okmsg">Photo source is now ‘' + esc(here) + "’." + (r.remap ? " " + r.remap.moved.toLocaleString() + " photos moved over, nothing processed again." : "") + "</p>"
-          + (r.remap && r.remap.check_property.length ? '<p class="note">Check the property of ' + r.remap.check_property.map(esc).join(", ") + " in Cameras: its photos came from cameras on different properties.</p>" : "")
           + '<button class="btn" type="button" id="pkdone">Close</button></div>';
         $("pkdone").onclick = () => { $("srcwizard").innerHTML = ""; }; }
       catch (err) { m.className = "err"; m.textContent = err.message; $("pkuse").disabled = false; } }; };

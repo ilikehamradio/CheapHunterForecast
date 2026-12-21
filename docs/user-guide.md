@@ -393,6 +393,12 @@ their sightings and visits are kept and regrouped, and cameras left empty are re
 settings (property, location, clock) of the camera its photos came from. **Process them again from this folder**
 reads them as new photos instead.
 
+Results can't be kept when the move would put cameras from **different properties** into one camera, for example
+"Creek stand" on Home and "Ridge" on Lease both inside a folder that would now be read as one camera. A camera
+belongs to one property, and anyone you shared only Home with could otherwise see the Lease photos. The page greys
+out **Keep their results** and says which cameras clash. Put each camera's photos in its own folder, or switch and
+let the photos be processed again.
+
 ![The folder inside, Trailcams, with Creek stand and North ridge: "2 cameras found", the warning about 18,840 photos already processed, and the choice to keep their results](images/settings-folder-picker-preview.webp)
 
 #### How do I know it's working?

@@ -265,7 +265,7 @@ def test_reroot_plan_counts(tmp_path, lib):
     listing = {e.path: e.size for e in LocalSource(str(lib / "Archive")).list()}
     listing["creek/e.jpg"] += 1                         # a different file now: not matched
     s = reroot.summary(svc.reader(), "strip", "Archive", listing)
-    assert s == {"photos": 4, "processed": 4, "not_found": 1, "clash": 0}
+    assert s == {"photos": 4, "processed": 4, "not_found": 1, "clash": 0, "mixed": [], "reason": None}
 
 
 @pytest.mark.skipif(__import__("shutil").which("rclone") is None, reason="rclone not installed")
@@ -280,3 +280,100 @@ def test_rclone_quick_listing_stops_early_and_reports_errors(tmp_path):
     assert len(got) == 2 and cut
     with pytest.raises(RuntimeError, match="couldn't list the photos"):
         RcloneSource(str(tmp_path / "missing")).sample()
+
+
+# ---------------------------------------------------------------- cameras on different properties never merge
+def two_properties(svc, creek_on="Lease"):
+    """'main' on Home (property 1), 'creek' on creek_on (a new property, or Home)."""
+    with svc.writer() as con:
+        con.execute("UPDATE properties SET name = 'Home' WHERE property_id = 1")
+        pid = 1
+        if creek_on != "Home":
+            pid = con.execute("INSERT INTO properties (name, created_at) VALUES (?, '2026-01-01')",
+                              (creek_on,)).lastrowid
+        con.execute("UPDATE cameras SET name = 'Creek stand', property_id = ? WHERE camera = 'creek'", (pid,))
+        con.execute("UPDATE cameras SET name = 'Ridge' WHERE camera = 'main'")
+    return pid
+
+
+def db_bytes(svc):
+    """The database file and its write-ahead log (-shm is only the readers' shared index)."""
+    d = svc.settings.data_dir
+    return {p.name: p.read_bytes() for p in sorted(d.glob("*.db*")) if not p.name.endswith("-shm")}
+
+
+def visible(svc, token):
+    from chforecast import access
+    con = svc.reader()
+    cams = access.lookup(con, token).allowed(con)
+    return {r["photo_id"] for r in con.execute("SELECT photo_id, camera FROM photos")
+            if cams is None or r["camera"] in cams}
+
+
+def test_remap_refuses_to_merge_cameras_on_different_properties_and_changes_nothing(tmp_path, lib):
+    svc = server(tmp_path, lib / "Archive")
+    two_properties(svc)
+    c = TestClient(create_app(svc))
+    k = c.post("/api/v1/share-keys", headers=A, json={"label": "n", "scopes": ["forecast"], "properties": [1]}).json()
+    seen = visible(svc, k["token"])
+    con = svc.reader()
+    dump, raw = list(con.iterdump()), db_bytes(svc)
+    r = c.post("/web/api/admin/sources/use", headers=A, json={"source": f"local:{lib}", "remap": True})
+    assert r.status_code == 400
+    assert r.json()["detail"] == ("Can't keep results: 'Creek stand' (Lease) and 'Ridge' (Home) would become one "
+                                  "camera, and they belong to different properties. Put them in separate camera "
+                                  "folders, or switch without keeping results.")
+    assert list(svc.reader().iterdump()) == dump and db_bytes(svc) == raw      # byte for byte
+    assert svc.settings.source == f"local:{lib}/Archive"
+    assert visible(svc, k["token"]) == seen
+    with pytest.raises(reroot.RerootError):                                     # the service refuses it too
+        svc.change_source(f"local:{lib}", remap=True)
+    assert db_bytes(svc) == raw
+
+
+def test_preview_flags_a_cross_property_merge(tmp_path, lib):
+    svc = server(tmp_path, lib / "Archive")
+    two_properties(svc)
+    c = TestClient(create_app(svc))
+    m = c.post("/web/api/admin/sources/test", headers=A, json={"source": f"local:{lib}"}).json()["change"]["remap"]
+    assert m["photos"] == 5 and m["clash"] == 0
+    assert m["mixed"] == [{"camera": "Archive", "from": [
+        {"camera": "creek", "name": "Creek stand", "property": "Lease"},
+        {"camera": "main", "name": "Ridge", "property": "Home"}]}]
+    assert m["reason"].startswith("Can't keep results: 'Creek stand' (Lease) and 'Ridge' (Home)")
+
+
+def test_remap_into_an_existing_camera_on_another_property_is_refused(tmp_path, lib):
+    svc = server(tmp_path, lib)                       # one camera, 'Archive', on Home
+    with svc.writer() as con:                         # a 'creek' camera from before, on Lease
+        pid = con.execute("INSERT INTO properties (name, created_at) VALUES ('Lease', '2026-01-01')").lastrowid
+        con.execute("INSERT INTO cameras (camera, name, property_id, created_at) "
+                    "VALUES ('creek', 'Creek', ?, '2026-01-01T00:00:00')", (pid,))
+    raw = db_bytes(svc)
+    s = reroot.summary(svc.reader(), "strip", "Archive",
+                       {e.path: e.size for e in LocalSource(str(lib / "Archive")).list()})
+    assert [x["camera"] for x in s["mixed"]] == ["creek"]
+    with pytest.raises(reroot.RerootError, match="different properties"):
+        svc.change_source(f"local:{lib}/Archive", remap=True)
+    assert db_bytes(svc) == raw and svc.settings.source == f"local:{lib}"
+
+
+def test_a_same_property_merge_still_works_and_share_keys_gain_nothing(tmp_path, lib):
+    svc = server(tmp_path, lib / "Archive")
+    home = two_properties(svc, creek_on="Home")
+    with svc.writer() as con:                         # a second property with no cameras: a key for it sees nothing
+        other = con.execute("INSERT INTO properties (name, created_at) VALUES ('Lease', '2026-01-01')").lastrowid
+    c = TestClient(create_app(svc))
+    keys = [c.post("/api/v1/share-keys", headers=A, json={"label": "n", "scopes": ["forecast"], **lim}).json()
+            for lim in ({"properties": [home]}, {"properties": [other]}, {"cameras": ["creek"]})]
+    seen = [visible(svc, k["token"]) for k in keys]
+    t = c.post("/web/api/admin/sources/test", headers=A, json={"source": f"local:{lib}"}).json()
+    assert t["change"]["remap"]["mixed"] == [] and t["change"]["remap"]["reason"] is None
+    r = c.post("/web/api/admin/sources/use", headers=A, json={"source": f"local:{lib}", "remap": True})
+    assert r.status_code == 200, r.text
+    assert r.json()["remap"]["moved"] == 5 and "check_property" not in r.json()["remap"]
+    con = svc.reader()
+    assert con.execute("SELECT property_id FROM cameras WHERE camera = 'Archive'").fetchone()[0] == home
+    after = [visible(svc, k["token"]) for k in keys]
+    assert after[0] == seen[0] and after[1] == seen[1] == set()
+    assert after[2] <= seen[2] and after[2] == set()   # a one-camera key doesn't get the merged camera

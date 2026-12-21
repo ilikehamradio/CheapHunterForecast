@@ -8,8 +8,9 @@ path with the same size (the same rule as bringing in results, merge.py, whose p
 
 The camera of each photo follows the new paths (sources.camera_of): one folder per camera, date folders and
 loose photos at the top are 'main'. So cameras can split (a wrapper folder read as one camera becomes the cameras
-inside it) or merge. A new camera takes its settings (property, location, clock, note) from the camera most of
-its photos came from; it keeps that camera's name too when it's a plain rename (all of one camera's photos, and
+inside it) or merge. Cameras on different properties never merge: a re-map that would put them into one camera is
+refused before anything changes (a buddy's share key for one property could otherwise see the other's photos).
+A new camera takes its settings (property, location, clock, note) from the camera most of its photos came from; it keeps that camera's name too when it's a plain rename (all of one camera's photos, and
 only those). Cameras left without photos are removed. Sightings move with their photos, visits are rebuilt for
 the properties involved, and a photo whose camera clock setting changed gets its time worked out again.
 
@@ -22,7 +23,7 @@ import json
 from collections import Counter, defaultdict
 from datetime import datetime
 
-from . import astro, db, pipeline, places
+from . import astro, db, pipeline
 from .merge import _mapper
 from .sources import camera_name, camera_of
 
@@ -51,15 +52,41 @@ def plan(con, kind: str, prefix: str, listing: dict[str, int]) -> dict:
             moves.append({"id": r["photo_id"], "path": q, "status": r["status"], "old": r["camera"],
                           "new": camera_of(q)})
     clash = sum(1 for m in moves if m["path"] in stay)
-    return {"moves": moves, "outside": outside, "unmatched": unmatched, "clash": clash,
+    mixed = _mixed(con, moves)
+    return {"moves": moves, "outside": outside, "unmatched": unmatched, "clash": clash, "mixed": mixed,
+            "reason": _mixed_reason(mixed[0]) if mixed else None,
             "processed": sum(1 for m in moves if m["status"] in PROCESSED)}
+
+
+def _mixed(con, moves) -> list[dict]:
+    """The cameras the re-map would fill from cameras on more than one property: each with the cameras (the
+    one already there, if any, and those its photos come from) and their properties."""
+    cams = {r["camera"]: (r["name"], r["property_id"]) for r in con.execute("SELECT camera, name, property_id FROM cameras")}
+    props = {r[0]: r[1] for r in con.execute("SELECT property_id, name FROM properties")}
+    into = defaultdict(set)
+    for m in moves:
+        into[m["new"]].add(m["old"])
+    out = []
+    for new, olds in sorted(into.items()):
+        parts = sorted({c for c in olds | {new} if c in cams}, key=lambda c: (cams[c][0] or c).lower())
+        if len({cams[c][1] for c in parts}) > 1:
+            out.append({"camera": new, "from": [{"camera": c, "name": cams[c][0] or camera_name(c),
+                                                 "property": props.get(cams[c][1], "")} for c in parts]})
+    return out
+
+
+def _mixed_reason(m: dict) -> str:
+    names = [f"'{c['name']}' ({c['property']})" for c in m["from"]]
+    both = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+    return (f"Can't keep results: {both} would become one camera, and they belong to different properties. "
+            "Put them in separate camera folders, or switch without keeping results.")
 
 
 def summary(con, kind: str, prefix: str, listing: dict[str, int]) -> dict:
     """The picker's preview of a re-map. Reads only."""
     p = plan(con, kind, prefix, listing)
     return {"photos": len(p["moves"]), "processed": p["processed"], "not_found": p["unmatched"] + p["outside"],
-            "clash": p["clash"]}
+            "clash": p["clash"], "mixed": p["mixed"], "reason": p["reason"]}
 
 
 def apply(con, s, kind: str, prefix: str, listing: dict[str, int]) -> dict:
@@ -68,9 +95,11 @@ def apply(con, s, kind: str, prefix: str, listing: dict[str, int]) -> dict:
     if p["clash"]:
         raise RerootError(f"{p['clash']} photos would land on paths the server already has for other photos: "
                           "switch without re-mapping instead")
+    if p["mixed"]:
+        raise RerootError(p["reason"])
     moves = p["moves"]
     if not moves:
-        return {"moved": 0, "processed": 0, "cameras_added": [], "cameras_removed": [], "check_property": []}
+        return {"moved": 0, "processed": 0, "cameras_added": [], "cameras_removed": []}
     cams = {r["camera"]: dict(r) for r in con.execute("SELECT * FROM cameras")}
     feeders = defaultdict(Counter)                  # new camera -> old cameras its photos come from
     outflow = defaultdict(set)                      # old camera -> new cameras its photos go to
@@ -84,7 +113,7 @@ def apply(con, s, kind: str, prefix: str, listing: dict[str, int]) -> dict:
             left[r["camera"]] += 1
 
     # new cameras, with the settings of the camera most of their photos come from
-    added, check_property = [], []
+    added = []
     now = db.now_local(s.zone)
     for new, fed in sorted(feeders.items()):
         if new in cams:
@@ -93,14 +122,10 @@ def apply(con, s, kind: str, prefix: str, listing: dict[str, int]) -> dict:
         if main is None:
             pipeline.ensure_camera(con, new, s)
         else:
-            props = {cams[o]["property_id"] for o in fed if o in cams}
-            prop = main["property_id"] if len(props) == 1 else places.DEFAULT_PROPERTY
-            if len(props) > 1:
-                check_property.append(new)
             rename = len(fed) == 1 and outflow[main["camera"]] == {new} and not left[main["camera"]]
             con.execute("INSERT INTO cameras (camera, property_id, lat, lon, name, note, clock, offset_hours, "
                         "created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                        (new, prop, main["lat"], main["lon"], main["name"] if rename else camera_name(new),
+                        (new, main["property_id"], main["lat"], main["lon"], main["name"] if rename else camera_name(new),
                          main["note"] if rename else "", main["clock"], main["offset_hours"], now))
         added.append(new)
     cams = {r["camera"]: dict(r) for r in con.execute("SELECT * FROM cameras")}
@@ -142,8 +167,7 @@ def apply(con, s, kind: str, prefix: str, listing: dict[str, int]) -> dict:
         pipeline.regroup_property(con, prop, s)
     con.execute("DELETE FROM forecasts WHERE selection != ''")     # keyed by camera ids: built again when asked
     db.set_meta(con, "counts_changed_at", now)
-    return {"moved": len(moves), "processed": p["processed"], "cameras_added": added, "cameras_removed": removed,
-            "check_property": check_property}
+    return {"moved": len(moves), "processed": p["processed"], "cameras_added": added, "cameras_removed": removed}
 
 
 def _share_keys(con, feeders: dict, added: set, removed: set):
