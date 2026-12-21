@@ -571,10 +571,37 @@ def create_app(service) -> FastAPI:
         return share_out(row)
 
     @app.delete(v1 + "/share-keys/{key_id}", dependencies=[Depends(admin)], status_code=204)
+    def delete_share_key(key_id: int):
+        with service.writer() as c:
+            if not access.delete(c, key_id):
+                raise HTTPException(404, "no such share key")
+
+    @app.post(v1 + "/share-keys/{key_id}/revoke", dependencies=[Depends(admin)])
     def revoke_share_key(key_id: int):
         with service.writer() as c:
-            if not access.revoke(c, key_id):
-                raise HTTPException(404, "no such share key")
+            row = access.revoke(c, key_id, db.now_local(s.zone))
+        if row is None:
+            raise HTTPException(404, "no such share key")
+        return share_out(row)
+
+    @app.post(v1 + "/share-keys/{key_id}/restore", dependencies=[Depends(admin)])
+    def restore_share_key(key_id: int):
+        with service.writer() as c:
+            row = access.restore(c, key_id)
+        if row is None:
+            raise HTTPException(404, "no such share key")
+        return share_out(row)
+
+    @app.post(v1 + "/share-keys/{key_id}/rotate", dependencies=[Depends(admin)])
+    def rotate_share_key(key_id: int):
+        try:
+            with service.writer() as c:
+                got = access.rotate(c, key_id)
+        except access.Revoked as e:
+            raise HTTPException(409, str(e))
+        if got is None:
+            raise HTTPException(404, "no such share key")
+        return share_out(*got)
 
     app.include_router(web.router(service, admin, resolve))
     app.include_router(admin_web.router(service, admin))

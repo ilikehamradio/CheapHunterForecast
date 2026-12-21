@@ -636,7 +636,7 @@ function bindAllCams(f) {
     if (!act.checked) { note.hidden = true; return; }
     act.checked = false;
     const ok = await confirmActivity();
-    act.checked = ok; note.hidden = !ok; act.focus(); });
+    act.checked = ok; note.hidden = !ok; act.focus(); if (ok) f.dispatchEvent(new Event("input", {bubbles: true})); });
   if (!f.elements.allcams) return;
   const sync = () => { const props = [...f.querySelectorAll("[name=prop]:checked")].map(x => +x.value);
     f.querySelectorAll("[name=prop]").forEach(x => x.disabled = f.elements.allcams.checked);
@@ -650,35 +650,128 @@ function shareMessage(p) {
   return "Here's a read-only key for my CheapHunter Forecast server. In the Cheap Hunter app, open Settings, then Trail-cam forecast, tap the gear, then paste this whole message "
     + "under \"Or paste the key someone sent you\" and tap Pair. Keep it to yourself: anyone who has it can read what I shared.\n\n" + JSON.stringify(p);
 }
-async function loadShare() {
-  const d = await api("api/v1/share-keys"), box = $("share"); ACT_NOTICE = d.activity_notice || "";
-  const keys = d.keys.map(k => '<form class="sharekey" data-id="' + k.key_id + '"><div class="row"><input type="text" name="label" maxlength="80" value="' + esc(k.label) + '" aria-label="Label">'
-      + '<span class="note">…' + esc(k.hint) + " · made " + esc(longTime(k.created_at)) + " · " + (k.last_used_at ? "last used " + esc(longTime(k.last_used_at)) : "never used") + "</span></div>"
-      + shareFields(k, d.scopes) + '<div class="row"><button class="btn primary" type="submit">Save</button><button class="btn danger" type="button" data-revoke>Revoke</button><span class="msg"></span></div></form>').join("<hr>");
+// The share key list: one row per key (name · what it can see · last used), one row open at a time. A key that
+// was just made or remade (SK_FRESH) is shown once in its open row; it lives only in this page's memory.
+let SK = null, SK_OPEN = null, SK_FRESH = null;   // the last list; the open row (a key_id or "new"); the key just made
+function scopeNames(k) { return Object.keys(SK.scopes).filter(s => k.scopes.includes(s)).map(s => esc(SK.scopes[s].split(":")[0])).join(", "); }
+function camWords(k) {
+  if (k.properties == null && k.cameras == null) return "All cameras";
+  const props = (k.properties || []).map(p => propName(p)), n = (k.cameras || []).length;
+  return props.concat(n ? [n + (n === 1 ? " camera" : " cameras")] : []).join(" + ");
+}
+function skUsed(k) { return k.revoked_at ? "revoked " + longTime(k.revoked_at) : k.last_used_at ? "last used " + longTime(k.last_used_at) : "never used"; }
+function skFresh(k) {
+  const f = SK_FRESH;
+  return '<div class="skfresh"><h4 class="skmade" tabindex="-1">' + esc(f.heading) + "</h4>"
+    + '<p class="skwarn"><b>Copy it now: for safety the server keeps only a scrambled copy, so it can’t show it again.</b></p>'
+    + (f.pairing_warning ? '<p class="err">' + urlMsg(f.pairing_warning).html + "</p>" : "")
+    + '<code class="tok bigtok" id="freshkey">' + esc(f.token) + "</code>"
+    + '<div class="row"><button class="btn primary" type="button" id="copykey">Copy key</button><span class="msg" id="copykeymsg" role="status"></span></div>'
+    + (f.qr_svg ? '<div class="qr">' + f.qr_svg + '</div><p class="note">In the Cheap Hunter app: Settings → Trail-cam forecast → the gear (Forecast server) → Scan QR code.</p>'
+      : '<p class="note">No QR code yet. ' + (f.pairing_error ? urlMsg(f.pairing_error).html + " " : "") + "The key still works typed into the app by hand.</p>")
+    + '<dl class="kv"><dt>URL</dt><dd>' + esc((f.pairing && f.pairing.url) || "not set (Server settings → Public address)") + "</dd></dl>"
+    + (f.pairing ? '<p class="note">Not standing together? Copy the message, paste it into a text or email to ' + esc(k.label) + " (you pick how), and they paste the whole message into the app under “Or paste the key someone sent you”.</p>"
+      + '<div class="row"><button class="btn" type="button" id="copyshare">Copy message to send</button><span class="msg" role="status"></span></div>'
+      + '<textarea id="sharemsg" class="sharemsg" rows="5" readonly hidden aria-label="Message to send"></textarea>' : "")
+    + '<div class="row"><button class="btn" type="button" id="freshdone">Done: hide the key</button></div></div>';
+}
+function skRow(k) {
+  const open = SK_OPEN === k.key_id, id = k.key_id;
+  let body = "";
+  if (open) {
+    body = (SK_FRESH && SK_FRESH.key_id === id ? skFresh(k) : "")
+      + (k.revoked_at
+        ? '<p class="note">Revoked: this key no longer works. Restore it to let the same key work again, or delete it.</p>'
+          + '<div class="row"><button class="btn" type="button" data-restore>Restore</button><button class="btn danger" type="button" data-delete>Delete</button><span class="msg" role="status"></span></div>'
+        : '<form class="sharekey" data-id="' + id + '"><div class="row"><label class="lbl">Name <input type="text" name="label" maxlength="80" required value="' + esc(k.label) + '"></label>'
+          + '<span class="note">key …' + esc(k.hint) + " · made " + esc(longTime(k.created_at)) + "</span></div>"
+          + shareFields(k, SK.scopes) + '<div class="row"><button class="btn primary" type="submit" disabled>Save</button><span class="msg" role="status"></span></div>'
+          + '<div class="row skmore"><button class="btn" type="button" data-rotate>Make a new key for ' + esc(k.label) + '</button><button class="btn danger" type="button" data-revoke>Revoke</button></div>'
+          + '<p class="note">Lost the key? Make a new one: same name and access, and the old key stops working at once.</p></form>');
+  }
+  return '<div class="skrow' + (k.revoked_at ? " revoked" : "") + (open ? " open" : "") + '" data-id="' + id + '">'
+    + '<button type="button" class="skhead" id="skh' + id + '" aria-expanded="' + open + '" aria-controls="skb' + id + '">'
+    + '<span class="skname">' + esc(k.label) + "</span>" + (k.revoked_at ? '<span class="skbadge">Revoked</span>' : "")
+    + '<span class="sksum">' + scopeNames(k) + " · " + esc(camWords(k)) + " · " + esc(skUsed(k)) + "</span></button>"
+    + '<div class="skbody" id="skb' + id + '" role="region" aria-labelledby="skh' + id + '"' + (open ? "" : " hidden") + ">" + body + "</div></div>";
+}
+function skNewRow() {
+  return '<div class="skrow open new"><div class="skbody" role="region" aria-labelledby="sknewh"><form id="newshare" novalidate><h4 id="sknewh">New key</h4>'
+    + '<div class="row"><label class="lbl">Who it’s for <input type="text" name="label" id="skname" maxlength="80" required placeholder="e.g. Neighbor" aria-describedby="sknameerr"></label></div>'
+    + '<p class="err" id="sknameerr" hidden></p>' + shareFields(null, SK.scopes)
+    + '<div class="row"><button class="btn primary" type="submit">Create key</button><button class="btn" type="button" id="sknewcancel">Cancel</button><span class="msg" role="status"></span></div></form></div></div>';
+}
+// keep: an action on this card redraws it; without it (Settings opened) any key on screen is dropped
+async function loadShare(keep) {
+  if (!keep) { SK_OPEN = null; SK_FRESH = null; }
+  SK = await api("api/v1/share-keys"); ACT_NOTICE = SK.activity_notice || "";
+  drawShare();
+}
+function drawShare(focus) {
+  const box = $("share");
+  if (SK_OPEN !== null && SK_OPEN !== "new" && !SK.keys.some(k => k.key_id === SK_OPEN)) SK_OPEN = null;
   box.innerHTML = '<p class="note">Give someone a key that can only <b>read</b> what you tick: never settings, pairing, photos or this web app. Change what a key can see at any time; revoke it to cut it off.'
       + (S.cameras.length > 1 || manyProps() ? " Limits apply to the forecast, visits and sightings." + (manyProps() ? " A property limit also covers cameras added to that property later." : "") : "") + "</p>"
-    + (keys || '<p class="note">No share keys yet.</p>') + "<hr>"
-    + '<form id="newshare"><h4>New share key</h4><div class="row"><input type="text" name="label" maxlength="80" required placeholder="Who it’s for, e.g. Neighbor" aria-label="Label"></div>'
-    + shareFields(null, d.scopes) + '<div class="row"><button class="btn primary" type="submit">Make key</button><span class="msg"></span></div></form><div id="newkey"></div>';
-  box.querySelectorAll("form.sharekey").forEach(f => { bindAllCams(f);
-    f.onsubmit = async e => { e.preventDefault(); const msg = f.querySelector(".msg");
-      try { await api("api/v1/share-keys/" + f.dataset.id, {method: "PATCH", body: {label: f.elements.label.value.trim(), ...shareBody(f)}}); msg.className = "msg okmsg"; msg.textContent = "Saved"; }
-      catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
-    f.querySelector("[data-revoke]").onclick = async () => { if (!confirm("Revoke “" + f.elements.label.value + "”? Anything using this key stops working right away.")) return;
-      try { await api("api/v1/share-keys/" + f.dataset.id, {method: "DELETE"}); loadShare(); } catch (err) { alert(err.message); } }; });
-  const nf = $("newshare"); bindAllCams(nf);
-  nf.onsubmit = async e => { e.preventDefault(); const msg = nf.querySelector(".msg");
-    try { const k = await api("api/v1/share-keys", {method: "POST", body: {label: nf.elements.label.value.trim(), ...shareBody(nf)}});
-      await loadShare();
-      $("newkey").innerHTML = '<div class="banner"><b>Copy this key now: it won’t be shown again.</b>' + (k.pairing_warning ? '<p class="err">' + urlMsg(k.pairing_warning).html + "</p>" : "")
-        + (k.qr_svg ? '<div class="qr">' + k.qr_svg + '</div><p class="note">In the Cheap Hunter app: Settings → Trail-cam forecast → the gear (Forecast server) → Scan QR code.</p>' : '<p class="note">No QR code yet. ' + (k.pairing_error ? urlMsg(k.pairing_error).html + " " : "") + "The key still works typed into the app by hand.</p>")
-        + '<dl class="kv"><dt>For</dt><dd>' + esc(k.label) + "</dd><dt>URL</dt><dd>" + esc((k.pairing && k.pairing.url) || "not set (Server settings → Public address)") + '</dd><dt>Key</dt><dd><code class="tok">' + esc(k.token) + "</code></dd></dl>"
-        + (k.pairing ? '<p class="note">Not standing together? Copy the message, paste it into a text or email to them (you pick how), and they paste the whole message into the app under “Or paste the key someone sent you”.</p>'
-          + '<div class="row"><button class="btn primary" type="button" id="copyshare">Copy message to send</button><span class="msg"></span></div>'
-          + '<textarea id="sharemsg" class="sharemsg" rows="5" readonly hidden aria-label="Message to send"></textarea>' : "") + "</div>";
-      if (k.pairing) { const text = shareMessage(k.pairing), ta = $("sharemsg"); ta.value = text;
-        window.chfPlain.copyButton($("copyshare"), () => text, () => { ta.hidden = false; return ta; }, $("copyshare").nextElementSibling); } }
-    catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
+    + '<div class="row"><button class="btn primary" type="button" id="sknew" aria-expanded="' + (SK_OPEN === "new") + '"' + (SK_OPEN === "new" ? " disabled" : "") + ">+ New key</button></div>"
+    + '<div class="sklist">' + (SK_OPEN === "new" ? skNewRow() : "") + (SK.keys.map(skRow).join("") || (SK_OPEN === "new" ? "" : '<p class="note">No share keys yet.</p>')) + "</div>";
+  $("sknew").onclick = () => { SK_OPEN = "new"; drawShare("#skname"); };
+  box.querySelectorAll(".skhead").forEach(b => b.onclick = () => {
+    const id = +b.closest(".skrow").dataset.id; SK_OPEN = SK_OPEN === id ? null : id; drawShare("#skh" + id); });
+  const nf = $("newshare");
+  if (nf) bindNewShare(nf);
+  const row = SK_OPEN !== null && SK_OPEN !== "new" ? box.querySelector('.skrow[data-id="' + SK_OPEN + '"]') : null;
+  if (row) bindShareRow(row, SK.keys.find(k => k.key_id === SK_OPEN));
+  if (SK_FRESH && $("copykey")) {
+    window.chfPlain.copyButton($("copykey"), () => SK_FRESH.token, () => $("freshkey"), $("copykeymsg"));
+    if (SK_FRESH.pairing) { const text = shareMessage(SK_FRESH.pairing), ta = $("sharemsg"); ta.value = text;
+      window.chfPlain.copyButton($("copyshare"), () => text, () => { ta.hidden = false; return ta; }, $("copyshare").nextElementSibling); }
+    $("freshdone").onclick = () => { if (!confirm("Done with this key? It can’t be shown again. If they didn’t get it, make them a new one.")) return;
+      SK_FRESH = null; drawShare("#skh" + SK_OPEN); };
+  }
+  if (focus) { const el = box.querySelector(focus); if (el) el.focus(); }
+}
+const skState = f => JSON.stringify([f.elements.label.value.trim(), shareBody(f)]);
+function bindNewShare(nf) {
+  bindAllCams(nf);
+  const err = $("sknameerr"), name = nf.elements.label, msg = nf.querySelector(".msg");
+  const bad = t => { err.textContent = t; err.hidden = !t; name.setAttribute("aria-invalid", t ? "true" : "false"); };
+  name.oninput = () => { if (name.value.trim()) bad(""); };
+  $("sknewcancel").onclick = () => { SK_OPEN = null; drawShare("#sknew"); };
+  nf.onsubmit = async e => { e.preventDefault();
+    const label = name.value.trim(), body = shareBody(nf);
+    if (!label) { bad("Type who the key is for, e.g. Neighbor."); name.focus(); return; }
+    if (!body.scopes.length) { msg.className = "msg err"; msg.textContent = "Tick Forecast or Activity: a key has to show something."; return; }
+    try { const k = await api("api/v1/share-keys", {method: "POST", body: {label, ...body}});
+      SK_FRESH = {...k, heading: "Key made for " + k.label}; SK_OPEN = k.key_id; await loadShare(true); drawShare(".skmade"); }
+    catch (er) { msg.className = "msg err"; msg.textContent = er.message; } };
+}
+function bindShareRow(row, k) {
+  const url = "api/v1/share-keys/" + k.key_id, msg = row.querySelector(".msg");
+  const fail = er => { msg.className = "msg err"; msg.textContent = er.message; };
+  const act = async (q, path, then) => { if (!confirm(q)) return;
+    try { const r = await api(url + path, {method: path ? "POST" : "DELETE", body: path ? {} : undefined}); await then(r); } catch (er) { fail(er); } };
+  const del = row.querySelector("[data-delete]"), res = row.querySelector("[data-restore]");
+  if (del) del.onclick = () => act("Delete the key for “" + k.label + "” for good? It’s already revoked; this removes it from the list.", "",
+    async () => { SK_OPEN = null; if (SK_FRESH && SK_FRESH.key_id === k.key_id) SK_FRESH = null; await loadShare(true); drawShare("#sknew"); });
+  if (res) res.onclick = () => act("Restore the key for “" + k.label + "”? The key they already have works again right away.", "/restore",
+    async () => { await loadShare(true); drawShare("#skh" + k.key_id); });
+  const f = row.querySelector("form.sharekey");
+  if (!f) return;
+  bindAllCams(f);
+  const save = f.querySelector("button[type=submit]"), start = skState(f);
+  const changed = () => { save.disabled = skState(f) === start; if (!save.disabled && msg.textContent) msg.textContent = ""; };
+  f.addEventListener("input", changed); f.addEventListener("change", changed);
+  f.onsubmit = async e => { e.preventDefault();
+    if (!f.elements.label.value.trim()) { msg.className = "msg err"; msg.textContent = "Give the key a name."; f.elements.label.focus(); return; }
+    try { await api(url, {method: "PATCH", body: {label: f.elements.label.value.trim(), ...shareBody(f)}});
+      await loadShare(true); drawShare();
+      const m = $("share").querySelector('.skrow[data-id="' + k.key_id + '"] .msg');
+      if (m) { m.className = "msg okmsg"; m.textContent = "Saved ✓"; setTimeout(() => { if (m.textContent === "Saved ✓") m.textContent = ""; }, 2000); } }
+    catch (er) { fail(er); } };
+  f.querySelector("[data-revoke]").onclick = () => act("Revoke the key for “" + k.label + "”? It stops working right away. You can restore or delete it afterwards.", "/revoke",
+    async () => { if (SK_FRESH && SK_FRESH.key_id === k.key_id) SK_FRESH = null; await loadShare(true); drawShare("#skh" + k.key_id); });
+  f.querySelector("[data-rotate]").onclick = () => act("Make a new key for “" + k.label + "”? The key they have now stops working at once; then send them the new one. Same name and access.", "/rotate",
+    async r => { SK_FRESH = {...r, heading: "New key made for " + r.label + ": the old one no longer works"}; await loadShare(true); drawShare(".skmade"); });
 }
 async function loadServer() {
   ST = await api("api/v1/status"); CFG = await api("web/api/config");

@@ -276,7 +276,8 @@ chforecast share [list]      list read-only share keys
 chforecast share create LABEL [--scope forecast|activity ...] [--property ID ...] [--camera ID ...]
                              make a share key and show it (and its QR code) once; --property covers every
                              camera on that property, including ones added later; neither: all cameras
-chforecast share revoke ID   stop a share key working
+chforecast share revoke ID   stop a share key working (still listed until deleted)
+chforecast share delete ID   remove a share key for good
 chforecast run-once          poll, process and forecast once, then exit
 chforecast status            queue, properties and their cameras, forecast summary
 chforecast retry             requeue photos that failed

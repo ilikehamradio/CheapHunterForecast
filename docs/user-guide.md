@@ -635,23 +635,29 @@ For each key you choose:
 - **Which cameras.** **All cameras**, or tick properties and cameras. A property covers every camera there,
   including ones you add later. Limits apply to the forecast, visits and sightings.
 
-The key is shown **once**: the server keeps only a hash of it.
+The key is shown **once**: for safety the server keeps only a scrambled copy (a hash) of it, so it can't show it
+again. Lost it? Make a new one for the same person (below).
 
 #### Make a key in the web control panel
 
-1. Open **Settings** and find **Share read-only access**.
-2. Under **New share key**, type who it's for, e.g. *Hunting buddy*.
+The **Share read-only access** card lists every key as one row: its name, what it can see, and when it was last
+used. Click a row to open it; one row is open at a time.
+
+1. Open **Settings**, find **Share read-only access** and click **+ New key**.
+2. Under **Who it's for**, type a name, e.g. *Neighbor*.
 3. Keep **Forecast** ticked. Tick **Activity** only if you mean to share recent visits and sightings: the state-law
    note opens, and Activity turns on only when you click **Turn on** (**Cancel** leaves it off).
 4. Keep **All cameras**, or untick it and tick properties or cameras.
-5. Click **Make key**.
+5. Click **Create key**.
 
-   ![The share keys card: two existing keys (Hunting buddy with Forecast on all cameras, and Neighbor with Forecast and Activity on Clear Creek, showing the state-law notice), and the New share key form](images/settings-share-keys.webp)
+   ![The share keys card: + New key, the new key form open (Who it's for Cousin, Forecast and Activity ticked with the state-law note, All cameras, Create key), and the Hunting buddy and Neighbor rows below](images/settings-share-keys.webp)
 
-6. Hand it over now: they scan the QR code in their CheapHunter app (**Settings → Trail-cam forecast**, the gear,
-   **Scan QR code**), or click **Copy message to send** and paste it into a text or email to them.
+6. The row says **Key made for** the name, and shows the key in a big box. Hand it over now: click **Copy key**
+   (it says **Copied ✓**), let them scan the QR code in their CheapHunter app (**Settings → Trail-cam forecast**, the
+   gear, **Scan QR code**), or click **Copy message to send** and paste it into a text or email to them. Click
+   **Done: hide the key** when they have it.
 
-   ![A newly made share key: the warning to copy it now, a QR code, how to scan it in the app, who it is for, the URL, the key itself (a made-up example here) and a Copy message to send button](images/settings-new-share-key.webp)
+   ![Key made for Cousin: Copy it now, the server keeps only a scrambled copy; the key in a big box (a made-up example here) with a Copy key button; a QR code; the URL; Copy message to send; Done; and the key's settings below](images/settings-new-share-key.webp)
 
 #### Make a key in the CheapHunter app
 
@@ -674,12 +680,21 @@ message you sent under **Or paste the key someone sent you** and tap **Pair**.
 
 <img src="images/app-share-paste.webp" width="320" alt="The app's pairing screen with the whole message pasted under Or paste the key someone sent you, and the Pair button">
 
-#### Change or revoke a key
+#### Change, revoke or remake a key
 
-Each key shows when it was made and last used. In the web control panel, change its name, what it can see or its
-cameras and click **Save**, or click **Revoke**. In the app, tap the key under **Your share keys**, then **Save
-changes** or **Revoke key**. Changes apply right away and the key stays the same; a revoked key stops working at
-once.
+In the web control panel, click a key's row to open it:
+
+- **Change it:** change its name, what it can see or its cameras. **Save** turns on once something changed; click it
+  and it says **Saved ✓**. The key stays the same, so they don't pair again.
+- **Lost the key?** Click **Make a new key for** the name and confirm. They get a new key with the same name and
+  access, shown once with **Copy key** as above; the old key stops working at once.
+- **Revoke:** cuts the key off at once. Its row stays, greyed and marked **Revoked**, with **Restore** (the same key
+  works again) and **Delete** (removes it from the list).
+
+   ![The Neighbor row opened: its name, Forecast and Activity ticked with the state-law note, Clear Creek ticked, Save (off until something changes), Make a new key for Neighbor and Revoke](images/settings-share-key-edit.webp)
+
+In the app, tap the key under **Your share keys**, then **Save changes**, **Make a new key** or **Revoke key**; a
+revoked key shows **Restore** and **Delete**. Changes apply right away.
 
 <img src="images/app-share-edit.webp" width="320" alt="Your share keys in the app: Hunting buddy and Neighbor, with Neighbor opened for editing: Forecast and Activity on, the state-law note, Only the ones I pick"> <img src="images/app-share-revoke.webp" width="320" alt="Revoke the key for Neighbor? It stops working right away. Cancel or Revoke">
 
@@ -693,7 +708,7 @@ Step by step, with every screen: [setup guide, step 6](setup-guide.md#6-share-wi
 <details>
 <summary>Advanced: from the terminal</summary>
 
-`chforecast share create`, `share list` and `share revoke` do the same (examples in the
+`chforecast share create`, `share list`, `share revoke` and `share delete` do the same (examples in the
 [setup guide](setup-guide.md#6-share-with-someone-optional)).
 
 </details>

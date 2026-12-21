@@ -25,7 +25,7 @@ Interactive docs at `/api/docs`. A new server answers almost nothing until it's 
 | `GET /api/v1/cameras`, `PATCH /api/v1/cameras/{id}` | admin | rename, notes, `property_id` (move it), `lat`/`lon`, clock fixes (a clock or offset change works that camera's photo times out again from the stored camera times; no photo is processed again) |
 | `GET /api/v1/refills?property=`, `POST/DELETE /api/v1/refills` | admin | feeder refills and other trips to the spot; `POST` takes `property_id` (default 1) |
 | `GET/PUT /api/v1/feeder?property=` | admin | one property's automatic feeder schedule (default property 1) |
-| `GET/POST /api/v1/share-keys`, `PATCH/DELETE /api/v1/share-keys/{id}` | admin | list, make, edit and revoke share keys, with optional `properties` and `cameras` limits; the key itself is only in the `POST` response |
+| `GET/POST /api/v1/share-keys`, `PATCH/DELETE /api/v1/share-keys/{id}`, `POST /api/v1/share-keys/{id}/revoke`, `/restore`, `/rotate` | admin | list, make, edit and delete share keys, with optional `properties` and `cameras` limits. `revoke` cuts a key off at once but keeps it listed (`revoked_at` set) until `restore` (the same key works again) or `DELETE`. `rotate` gives a key a new secret with the same label and access, and the old secret stops working at once (409 for a revoked key). The key itself is only in the `POST /share-keys` and `rotate` responses; only its hash is stored |
 
 **Status `activity`** (admin only; the web app's Photo source card shows it). What the server is doing with photos
 right now: `phase` is one of `paused`, `copying` (an SD-card or SFTP import), `waiting_models` (Animal spotting isn't

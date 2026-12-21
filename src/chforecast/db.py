@@ -9,7 +9,7 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -142,7 +142,8 @@ CREATE TABLE IF NOT EXISTS share_keys (      -- read-only keys the admin hands o
     properties   TEXT,                       -- JSON [property_id, ...]: all their cameras, now and later
     cameras      TEXT,                       -- JSON ["camera id", ...]; both NULL = every camera
     created_at   TEXT NOT NULL,
-    last_used_at TEXT
+    last_used_at TEXT,
+    revoked_at   TEXT                        -- set: it no longer works (kept to restore or delete)
 );
 CREATE TABLE IF NOT EXISTS embeddings (      -- the BioCLIP embedding of each classified animal box (training.py)
     det_id  INTEGER PRIMARY KEY REFERENCES detections(det_id) ON DELETE CASCADE,
@@ -242,7 +243,13 @@ def _migrate_4_to_5(con):
     """SD-card and SFTP imports, and the cards' cameras: new tables only (created from SCHEMA)."""
 
 
-MIGRATIONS = {1: _migrate_1_to_2, 2: _migrate_2_to_3, 3: _migrate_3_to_4, 4: _migrate_4_to_5}
+def _migrate_5_to_6(con):
+    """Share keys can be revoked (kept, greyed, restorable) before they're deleted."""
+    if "share_keys" in _tables(con) and "revoked_at" not in _columns(con, "share_keys"):
+        con.execute("ALTER TABLE share_keys ADD COLUMN revoked_at TEXT")
+
+
+MIGRATIONS = {1: _migrate_1_to_2, 2: _migrate_2_to_3, 3: _migrate_3_to_4, 4: _migrate_4_to_5, 5: _migrate_5_to_6}
 
 
 def init(path: Path | str) -> sqlite3.Connection:

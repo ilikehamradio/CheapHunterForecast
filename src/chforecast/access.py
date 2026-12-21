@@ -80,7 +80,7 @@ def _json(v):
 def _row(r) -> dict:
     return {"key_id": r["key_id"], "label": r["label"], "hint": r["hint"], "scopes": json.loads(r["scopes"]),
             "properties": _json(r["properties"]), "cameras": _json(r["cameras"]),
-            "created_at": r["created_at"], "last_used_at": r["last_used_at"]}
+            "created_at": r["created_at"], "last_used_at": r["last_used_at"], "revoked_at": r["revoked_at"]}
 
 
 def check_scopes(scopes) -> list[str]:
@@ -155,14 +155,45 @@ def update(con, key_id: int, label: str | None = None, scopes=None, properties=_
     return get(con, key_id)
 
 
-def revoke(con, key_id: int) -> bool:
+def revoke(con, key_id: int, now: str) -> dict | None:
+    """Cut a key off at once, keeping its row (greyed in the web app) so it can be restored or deleted."""
+    con.execute("UPDATE share_keys SET revoked_at = ? WHERE key_id = ? AND revoked_at IS NULL", (now, key_id))
+    return get(con, key_id)
+
+
+def restore(con, key_id: int) -> dict | None:
+    """Let a revoked key work again: the same key the person already has."""
+    con.execute("UPDATE share_keys SET revoked_at = NULL WHERE key_id = ?", (key_id,))
+    return get(con, key_id)
+
+
+def delete(con, key_id: int) -> bool:
+    """Remove a key for good (it stops working too)."""
     return con.execute("DELETE FROM share_keys WHERE key_id = ?", (key_id,)).rowcount > 0
+
+
+class Revoked(ValueError):
+    pass
+
+
+def rotate(con, key_id: int) -> tuple[dict, str] | None:
+    """A new key for the same person, label and access; the old key stops working at once. Like create, the new
+    key is returned once and only its hash is stored. None: no such key. A revoked key must be restored first."""
+    cur = get(con, key_id)
+    if cur is None:
+        return None
+    if cur["revoked_at"]:
+        raise Revoked("this key is revoked: restore it first")
+    token = PREFIX + secrets.token_urlsafe(32)
+    con.execute("UPDATE share_keys SET token_hash = ?, hint = ?, last_used_at = NULL WHERE key_id = ?",
+                (_hash(token), token[-4:], key_id))
+    return get(con, key_id), token
 
 
 def lookup(con, token: str) -> Principal | None:
     if not token.startswith(PREFIX):
         return None
-    r = con.execute("SELECT * FROM share_keys WHERE token_hash = ?", (_hash(token),)).fetchone()
+    r = con.execute("SELECT * FROM share_keys WHERE token_hash = ? AND revoked_at IS NULL", (_hash(token),)).fetchone()
     if r is None:
         return None
     props, cams = _json(r["properties"]), _json(r["cameras"])

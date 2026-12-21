@@ -107,7 +107,7 @@ async function main() {
   await page.goto(base + "/#settings");
   await page.locator("#srccard dl").waitFor();
   await page.locator("#server dl").waitFor();
-  await page.locator("#share form#newshare").waitFor();
+  await page.locator("#share #sknew").waitFor();
   await page.locator("#config form").waitFor();
   await settle();
   await scrub();
@@ -194,20 +194,28 @@ async function main() {
   await shot("settings-models", card("Detection models"));
   await page.unroute("**/web/api/admin/models");
 
-  // share keys: ticking Activity asks first (the state-law notice, then "Turn on"); the notice stays on the form
+  // share keys: one list, one row open at a time. An existing key opened to edit it; then + New key, where ticking
+  // Activity asks first (the state-law notice, then "Turn on") and the notice stays on the form
+  const sharecard = card("Share read-only access");
+  await sharecard.locator(".skhead", { hasText: "Neighbor" }).click();
+  await sharecard.locator(".skrow.open form.sharekey").waitFor();
+  await shot("settings-share-key-edit", sharecard);
+  await sharecard.locator(".skrow.open .skhead").click();
+  await page.click("#sknew");
   const nf = page.locator("#newshare");
-  await nf.locator('input[name=label]').fill("Hunting buddy 2");
+  await nf.locator("input[name=label]").fill("Cousin");
   await nf.locator('[name=scope][value="activity"]').click();
   await page.locator("dialog.confirm").waitFor();
   await shot("settings-share-activity", page.locator("dialog.confirm"));
   await page.locator('dialog.confirm button[value="on"]').click();
   await nf.locator('[name=scope][value="activity"]:checked').waitFor();
-  await shot("settings-share-keys", card("Share read-only access"));
+  await shot("settings-share-keys", sharecard);
   await nf.locator("button[type=submit]").click();
-  await page.locator("#newkey .banner").waitFor();
+  await page.locator("#share .skmade").waitFor();
   // the demo server made a real (throwaway) key: show an obviously made-up one instead
-  await page.evaluate((k) => { document.querySelector("#newkey code.tok").textContent = k; }, FAKE_SHARE_KEY);
-  await shot("settings-new-share-key", page.locator("#newkey .banner"));
+  await page.evaluate((k) => { document.getElementById("freshkey").textContent = k;
+    const n = document.querySelector("#share .skrow.open form.sharekey .note"); n.textContent = n.textContent.replace(/…\S+/, "…" + k.slice(-4)); }, FAKE_SHARE_KEY);
+  await shot("settings-new-share-key", page.locator("#share .skrow.open"));
 
   // cloud storage wizard, local states only. Clicking a provider just shows its form; "Start sign-in" is never
   // pressed. Step 2 is revealed in the page without contacting anyone, with a dummy button in place of the link.

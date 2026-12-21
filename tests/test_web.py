@@ -128,8 +128,8 @@ def test_web_app_shows_address_messages_in_plain_words(client):
     assert client.get("/static/plain.js").status_code == 200
     app, setup = client.get("/static/app.js").text, client.get("/static/setup.js").text
     for js in (app, setup):   # no raw server wording for the address
-        assert "esc(p.warning)" not in js and "esc(k.pairing_warning)" not in js and "esc(m)" not in js
-    assert "urlMsg(p.warning)" in app and "urlMsg(k.pairing_warning)" in app and "urlMsg(warn[f[0]])" in app
+        assert "esc(p.warning)" not in js and "esc(k.pairing_warning)" not in js and "esc(f.pairing_warning)" not in js and "esc(m)" not in js
+    assert "urlMsg(p.warning)" in app and "urlMsg(f.pairing_warning)" in app and "urlMsg(warn[f[0]])" in app
     assert setup.count("chfPlain.urlMessage") >= 2
 
 
@@ -263,3 +263,28 @@ def test_day_chips_follow_the_one_animal_picker():
     day = js[js.index("function renderDay"):js.index("// ------------------------------------------------------------------ patterns")]
     assert "Came by:" in day and 'aria-pressed="\' + lit(g)' in day and "setAnimal(b.dataset.a)" in day
     assert '" that day.</p>"' in day
+
+
+def test_share_keys_card_is_one_list_with_copy_and_remake(client):
+    """Share keys: one row per key (aria-expanded, one open), + New key with an inline name message and one Create
+    key button, the new key shown once in its row with a Copy button and the plain notice, Save only after a
+    change, and Make a new key / Revoke / Restore / Delete behind a confirm. The key is only ever on screen."""
+    app, plain = client.get("/static/app.js").text, client.get("/static/plain.js").text
+    i = app.index("let SK = null")
+    share = app[i:app.index("async function loadServer")]
+    assert 'aria-expanded="\' + open' in share and 'aria-controls="skb' in share and 'role="region"' in share
+    assert "SK_OPEN = SK_OPEN === id ? null : id" in share                     # one row open at a time
+    assert ">+ New key</button>" in share and ">Create key</button>" in share and "Make key" not in share
+    assert 'aria-describedby="sknameerr"' in share and "Type who the key is for" in share
+    assert '"Key made for " + k.label' in share and '"New key made for "' in share
+    assert "for safety the server keeps only a scrambled copy, so it can’t show it again" in share
+    assert 'chfPlain.copyButton($("copykey"), () => SK_FRESH.token' in share
+    assert 'chfPlain.copyButton($("copyshare")' in share
+    assert "save.disabled = skState(f) === start" in share and "Saved ✓" in share
+    for path in ('"/revoke"', '"/restore"', '"/rotate"'):
+        assert path in share
+    assert share.count("=> act(\"") == 4 and "if (!confirm(q)) return;" in share   # revoke, restore, delete, remake ask first
+    assert "ACT_NOTICE" in app and "shareFields(null, SK.scopes)" in share and "shareFields(k, SK.scopes)" in share
+    # the key never goes to a URL, storage or the console
+    assert not re.search(r"(localStorage|sessionStorage|console\.\w+|location)[^\n]*(token|SK_FRESH)", share)
+    assert "Copied ✓" in plain and 'setAttribute("aria-live", "polite")' in plain

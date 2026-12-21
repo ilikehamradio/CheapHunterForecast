@@ -1119,12 +1119,13 @@ can't change anything. You can change what it sees, or revoke it, at any time.
 
 You can make one from the web control panel or from the CheapHunter app; it's the same key either way. The key is
 shown **once**: the server keeps only a scrambled copy (a hash) of it, so it can't be shown again. If it gets lost,
-revoke it and make a new one.
+make a new key for the same person ([below](#change-revoke-or-remake-a-key)): the old one stops working at once.
 
 ### From the web control panel
 
 1. Sign in to the web control panel ([step 4](#4-sign-in-to-the-web-app)) and open **Settings**.
-2. Find the **Share read-only access** card. Under **New share key**, type who it's for, e.g. *Hunting buddy*.
+2. Find the **Share read-only access** card and click **+ New key**. Under **Who it's for**, type a name, e.g.
+   *Neighbor*.
 3. Tick what they can see. **Forecast** is ticked for you. Tick **Activity** only if you want them to see recent
    visits and sightings: a note about state laws opens, and Activity turns on only when you click **Turn on**
    (**Cancel** leaves it off; see [About Activity](#about-activity-and-state-laws) below).
@@ -1132,17 +1133,21 @@ revoke it and make a new one.
    <img src="images/settings-share-activity.webp" width="440" alt="Share recent activity? The note that some states restrict sharing recent game sightings or trail-camera data during hunting season and that you're responsible for following your state's laws, with Cancel and Turn on buttons">
 4. Leave **All cameras** ticked, or untick it and tick the properties or cameras they may see. A property covers
    every camera on it, including cameras you add later.
-5. Click **Make key**.
+5. Click **Create key**.
 
-   ![The Share read-only access card: two keys, Hunting buddy (Forecast, all cameras) and Neighbor (Forecast and Activity, Clear Creek only, with the state-law note), and the New share key form with Hunting buddy 2 typed in](images/settings-share-keys.webp)
+   ![The Share read-only access card: + New key, the new key form with Cousin typed in, Forecast and Activity ticked with the state-law note, All cameras and Create key; below it the Hunting buddy and Neighbor rows, each with what it can see and never used](images/settings-share-keys.webp)
 
-6. The new key appears with a QR code. It's shown only now, so hand it over before you leave the page:
+6. The row now says **Key made for** the name and shows the key in a big box. It's shown only now, so hand it over
+   before you leave the page:
+   - **Copy key** puts just the key on the clipboard (the button says **Copied ✓**).
    - **Standing together?** They open the CheapHunter app, tap **Settings**, **Trail-cam forecast**, the gear, then **Scan QR code**, and
      point it at your screen.
    - **Far away?** Click **Copy message to send** and paste it into a text or an email to them. Nothing is sent
      for you: you choose how it goes.
 
-   ![A new share key: Copy this key now, it won't be shown again; a QR code; how to scan it in the app; who it's for, the address and the key (a made-up example here); and a Copy message to send button](images/settings-new-share-key.webp)
+   ![Key made for Cousin: Copy it now, for safety the server keeps only a scrambled copy so it can't show it again; the key in a big box (a made-up example here) and Copy key; a QR code; the address; Copy message to send and Done](images/settings-new-share-key.webp)
+
+7. Click **Done: hide the key** when they have it.
 
 ### From the CheapHunter app
 
@@ -1187,12 +1192,21 @@ They need the free CheapHunter app on their phone. Nothing else to install, and 
 
 <img src="images/app-share-paste.webp" width="320" alt="The app's pairing screen with the whole message pasted into the box under Or paste the key someone sent you, and the Pair button"> <img src="images/app-guest-key.webp" width="320" alt="Paired with a share key: server http://192.168.1.50, key Hunting buddy, forecast, all cameras, Read-only share, connection Not encrypted (http), no Share with someone row">
 
-### Change or revoke a key
+### Change, revoke or remake a key
 
-- **Web control panel:** in **Share read-only access**, each key shows when it was made and last used. Change its
-  name, what it can see or its cameras and click **Save**, or click **Revoke**.
+- **Web control panel:** in **Share read-only access**, each key is one row with what it can see and when it was
+  last used. Click it to open it (one row is open at a time):
+  - Change its name, what it can see or its cameras, then click **Save** (it turns on once something changed, and
+    says **Saved ✓**).
+  - **Make a new key for** the name: for a lost key. Confirm, and the new key is shown once with **Copy key**, same
+    name and access; the old one stops working at once.
+  - **Revoke** cuts it off at once. The row stays, greyed and marked **Revoked**, with **Restore** (the same key
+    works again) and **Delete** (removes it).
+
+  ![The Neighbor row opened: name, Forecast and Activity with the state-law note, Clear Creek ticked, Save off until something changes, Make a new key for Neighbor and Revoke](images/settings-share-key-edit.webp)
 - **App:** on **Share with someone**, tap a key under **Your share keys** to open it. Change it and tap **Save
-  changes**, or tap **Revoke key** and confirm.
+  changes**, tap **Make a new key** for a lost key, or tap **Revoke key** and confirm. A revoked key shows
+  **Restore** and **Delete**.
 
 Changes apply right away, and the key itself stays the same, so they don't need to pair again. A revoked key stops
 working on its very next request; their app then says the key was changed or revoked and shows no old forecast.
@@ -1219,7 +1233,8 @@ docker compose exec forecast chforecast share create "Hunting buddy"            
 docker compose exec forecast chforecast share create "Neighbor" --property 2             # one property
 docker compose exec forecast chforecast share create "Partner" --scope forecast --scope activity
 docker compose exec forecast chforecast share list
-docker compose exec forecast chforecast share revoke 3
+docker compose exec forecast chforecast share revoke 3                                   # stops working, still listed
+docker compose exec forecast chforecast share delete 3                                   # removes it
 ```
 
 </details>

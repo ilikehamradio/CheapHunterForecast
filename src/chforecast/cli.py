@@ -137,9 +137,14 @@ def cmd_share(s: Settings, a):
             print(f"  URL: {s.public_url or '(PUBLIC_URL not set)'}\n  Key: {token}\n")
         elif a.action == "revoke":
             with con:
-                if not access.revoke(con, a.key_id):
+                if access.revoke(con, a.key_id, db.now_local(s.zone)) is None:
                     sys.exit(f"no share key {a.key_id}")
-            print(f"revoked share key {a.key_id}")
+            print(f"revoked share key {a.key_id} (it stops working now; `share delete {a.key_id}` removes it)")
+        elif a.action == "delete":
+            with con:
+                if not access.delete(con, a.key_id):
+                    sys.exit(f"no share key {a.key_id}")
+            print(f"deleted share key {a.key_id}")
         else:
             print(json.dumps(access.list_keys(con), indent=2))
     except ValueError as e:
@@ -370,7 +375,7 @@ def main(argv=None):
     p.add_argument("--code-only", action="store_true", help="print just the code")
     p = sub.add_parser("pair", help="show the pairing QR code, URL and token")
     p.add_argument("--rotate", action="store_true", help="generate a new token first")
-    p = sub.add_parser("share", help="list, create or revoke read-only share keys")
+    p = sub.add_parser("share", help="list, create, revoke or delete read-only share keys")
     ssub = p.add_subparsers(dest="action")
     ssub.add_parser("list", help="list share keys (the default)")
     q = ssub.add_parser("create", help="make a key and show it once")
@@ -379,7 +384,9 @@ def main(argv=None):
     q.add_argument("--property", action="append", type=int, metavar="ID",
                    help="limit to every camera on this property, including ones added later; repeatable")
     q.add_argument("--camera", action="append", help="limit to this camera id; repeatable; with neither, all cameras")
-    q = ssub.add_parser("revoke", help="stop a key working")
+    q = ssub.add_parser("revoke", help="stop a key working (kept in the list until deleted)")
+    q.add_argument("key_id", type=int)
+    q = ssub.add_parser("delete", help="remove a key for good")
     q.add_argument("key_id", type=int)
     sub.add_parser("run-once", help="poll, process and forecast once, then exit")
     sub.add_parser("status", help="print queue and forecast status")

@@ -58,10 +58,13 @@ def test_share_list_and_revoke(env, capsys):
     assert [(k["label"], k["properties"], k["cameras"]) for k in listed] == [("Neighbor", [pid], ["north"])]
     cli.main(["share"])                                               # list is the default
     assert json.loads(capsys.readouterr().out) == listed
-    cli.main(["share", "revoke", str(listed[0]["key_id"])])
+    cli.main(["share", "revoke", str(listed[0]["key_id"])])       # revoked: kept, greyed, until deleted
+    assert [k["revoked_at"] is not None for k in keys(s)] == [True]
+    cli.main(["share", "delete", str(listed[0]["key_id"])])
     assert keys(s) == []
-    with pytest.raises(SystemExit, match="no share key"):
-        cli.main(["share", "revoke", "99"])
+    for action in ("revoke", "delete"):
+        with pytest.raises(SystemExit, match="no share key"):
+            cli.main(["share", action, "99"])
 
 
 def test_share_create_prints_the_activity_notice(env, capsys):

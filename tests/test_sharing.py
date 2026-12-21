@@ -168,7 +168,9 @@ def test_share_key_list_carries_the_activity_notice(client):
 
 
 SHARE_ADMIN_ROUTES = [("GET", "/api/v1/share-keys"), ("POST", "/api/v1/share-keys"),
-                      ("PATCH", "/api/v1/share-keys/{id}"), ("DELETE", "/api/v1/share-keys/{id}")]
+                      ("PATCH", "/api/v1/share-keys/{id}"), ("POST", "/api/v1/share-keys/{id}/revoke"),
+                      ("POST", "/api/v1/share-keys/{id}/restore"), ("POST", "/api/v1/share-keys/{id}/rotate"),
+                      ("DELETE", "/api/v1/share-keys/{id}")]
 
 
 def test_share_key_management_is_admin_only(client):
@@ -203,3 +205,64 @@ def test_new_key_is_returned_once_and_never_logged_or_listed(client, service, ca
         assert key["token"] not in r.text and stored_hash not in r.text and "token_hash" not in r.text
         assert '"token"' not in r.text and "qr_svg" not in r.text
     assert key["token"] not in caplog.text and "test-token" not in caplog.text
+
+
+def test_share_admin_routes_list_is_complete(client):
+    # a new share-key route must join the 403 matrix above
+    have = {(m, p.replace("{key_id}", "{id}")) for m, p in api_routes(client.app) if p.startswith("/api/v1/share-keys")}
+    assert have == set(SHARE_ADMIN_ROUTES)
+
+
+def test_revoke_keeps_the_row_restore_brings_it_back_delete_removes_it(client):
+    key = make_key(client, label="Neighbor")
+    kid, url = key["key_id"], f"/api/v1/share-keys/{key['key_id']}"
+    r = client.post(url + "/revoke", headers=ADMIN)
+    assert r.status_code == 200 and r.json()["revoked_at"] and '"token"' not in r.text
+    assert client.get("/api/v1/forecast", headers=hdr(key)).status_code == 401      # cut off at once
+    listed = client.get("/api/v1/share-keys", headers=ADMIN).json()["keys"]
+    assert [(k["key_id"], bool(k["revoked_at"])) for k in listed] == [(kid, True)]   # still listed, greyed
+    assert client.post(url + "/rotate", headers=ADMIN).status_code == 409             # restore it first
+    r = client.post(url + "/restore", headers=ADMIN)
+    assert r.status_code == 200 and r.json()["revoked_at"] is None
+    assert client.get("/api/v1/forecast", headers=hdr(key)).status_code == 200      # the same key works again
+    assert client.post(url + "/revoke", headers=ADMIN).status_code == 200
+    assert client.delete(url, headers=ADMIN).status_code == 204
+    assert client.get("/api/v1/share-keys", headers=ADMIN).json()["keys"] == []
+    for action in ("revoke", "restore", "rotate"):
+        assert client.post(url + "/" + action, headers=ADMIN).status_code == 404
+
+
+def test_rotate_gives_a_new_key_with_the_same_access_and_the_old_one_stops(client, service, caplog):
+    import logging
+    caplog.set_level(logging.DEBUG)
+    add_cameras(service, "north")
+    old = make_key(client, scopes=("forecast", "activity"), cameras=["north"], label="Neighbor")
+    client.get("/api/v1/forecast", headers=hdr(old))
+    r = client.post(f"/api/v1/share-keys/{old['key_id']}/rotate", headers=ADMIN)
+    assert r.status_code == 200, r.text
+    new = r.json()
+    assert new["token"].startswith("chs_") and new["token"] != old["token"] and new["key_id"] == old["key_id"]
+    assert (new["label"], new["scopes"], new["cameras"]) == ("Neighbor", ["activity", "forecast"], ["north"])
+    assert new["hint"] == new["token"][-4:] and new["last_used_at"] is None and "pairing" in new
+    assert client.get("/api/v1/forecast", headers=hdr(old)).status_code == 401
+    assert client.get("/api/v1/visits", headers=hdr(new)).status_code == 200
+    stored = dict(service.reader().execute("SELECT * FROM share_keys").fetchone())
+    assert new["token"] not in [str(v) for v in stored.values()]                   # only its hash is kept
+    listed = client.get("/api/v1/share-keys", headers=ADMIN).text
+    assert new["token"] not in listed and '"token"' not in listed
+    assert new["token"] not in caplog.text and old["token"] not in caplog.text
+
+
+def test_schema_5_share_keys_get_revoked_at(tmp_path):
+    from chforecast import db
+    path = tmp_path / "old.db"
+    con = db.init(path)
+    with con:
+        con.execute("INSERT INTO share_keys (label, token_hash, hint, scopes, created_at) "
+                    "VALUES ('Neighbor', 'h', 'abcd', '[\"forecast\"]', '2026-01-01')")
+        con.execute("ALTER TABLE share_keys DROP COLUMN revoked_at")
+        con.execute("UPDATE meta SET value = '5' WHERE key = 'schema_version'")
+    con.close()
+    con = db.init(path)
+    assert [k["revoked_at"] for k in access.list_keys(con)] == [None]
+    assert db.get_meta(con, "schema_version") == str(db.SCHEMA_VERSION)

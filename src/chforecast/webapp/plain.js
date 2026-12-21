@@ -49,13 +49,15 @@ function selectText(el) {
 }
 // A Copy button: copies getText() and says "Copied" for a moment. If copying isn't possible, reveal() shows the text
 // (and returns the element holding it), which is selected, with plain words in msg saying to copy it by hand.
+// msg is a polite live region, so a screen reader hears "Copied" too.
 function copyButton(btn, getText, reveal, msg) {
   const label = btn.textContent;
+  if (msg) { msg.setAttribute("role", "status"); msg.setAttribute("aria-live", "polite"); }
   btn.onclick = async () => {
     const ok = await copyText(getText());
     if (ok) {
-      btn.textContent = "Copied"; if (msg) { msg.className = "msg okmsg"; msg.textContent = ""; }
-      clearTimeout(btn._chfT); btn._chfT = setTimeout(() => { btn.textContent = label; }, 2000);
+      btn.textContent = "Copied ✓"; if (msg) { msg.className = "msg okmsg vh"; msg.textContent = "Copied to the clipboard."; }
+      clearTimeout(btn._chfT); btn._chfT = setTimeout(() => { btn.textContent = label; if (msg && msg.classList.contains("vh")) msg.textContent = ""; }, 2000);
       return;
     }
     const el = reveal(); if (el) selectText(el);

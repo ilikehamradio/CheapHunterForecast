@@ -177,6 +177,114 @@ async function photoChecks(browser, problems) {
   await ctx.close();
 }
 
+// Share keys at phone width (360 px): + New key, the inline name message, Create key, the key shown once with Copy
+// (navigator.clipboard is stubbed in the page: nothing reaches the real clipboard), one row open at a time, Save
+// only after a change, Make a new key (the old one gets 401 at once), Revoke, Restore and Delete. Only keys this
+// check makes are touched, and they're deleted again, so the demo's own keys stay as they were for the shots.
+async function shareChecks(browser, problems, check) {
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 900 }, colorScheme: "light", locale: "en-US", timezoneId: "America/Denver" });
+  await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+  await ctx.addInitScript(() => { window.__copied = null;
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t) => { window.__copied = t; } } }); });
+  const page = await ctx.newPage();
+  page.on("dialog", (d) => d.accept());
+  const fail = (m) => problems.push("share keys: " + m);
+  const works = async (key) => (await ctx.request.get(base + "/api/v1/whoami", { headers: { Authorization: "Bearer " + key } })).status();
+  await page.goto(base + "/");
+  await page.fill("#token", token);
+  await page.click("#loginform button[type=submit]");
+  await page.locator("#app:not([hidden])").waitFor();
+  await page.goto(base + "/#settings");
+  await page.locator("#share #sknew").waitFor();
+  await page.waitForLoadState("networkidle");
+  const cards = "#setgrid > .card", share = page.locator("#share");
+  const openRows = () => share.locator('.skhead[aria-expanded="true"]').count();
+  // 1. + New key, then Create key with no name: a plain message by the field, nothing made
+  const before = await share.locator(".skrow:not(.new)").count();
+  await page.click("#sknew");
+  if (!(await page.evaluate(() => document.activeElement && document.activeElement.id === "skname"))) fail("+ New key doesn't put the cursor in the name");
+  await share.locator("#newshare button[type=submit]").click();
+  if (!(await page.locator("#sknameerr").isVisible()) || !(await page.locator("#sknameerr").textContent()).includes("who the key is for")) fail("no inline message for a missing name");
+  if ((await page.locator("#skname").getAttribute("aria-invalid")) !== "true") fail("the empty name isn't marked aria-invalid");
+  await check(page, "share: new key, no name", cards);
+  // 2. Create key: the row stays open with the key, Copy copies exactly it
+  await page.fill("#skname", "Layout check");
+  if (await page.locator("#sknameerr").isVisible()) fail("the name message stays after typing a name");
+  await share.locator("#newshare button[type=submit]").click();
+  await share.locator(".skmade").waitFor();
+  if ((await share.locator(".skmade").textContent()) !== "Key made for Layout check") fail("no \"Key made for Layout check\" heading");
+  if (!(await share.locator(".skwarn").textContent()).includes("scrambled copy")) fail("no copy-it-now notice");
+  const key1 = (await page.locator("#freshkey").textContent()).trim();
+  if (!key1.startsWith("chs_")) fail("the new key isn't shown");
+  await page.click("#copykey");
+  await page.waitForFunction(() => window.__copied !== null);
+  if ((await page.evaluate(() => window.__copied)) !== key1) fail("Copy key copied something else");
+  if ((await page.locator("#copykey").textContent()) !== "Copied ✓") fail("Copy key doesn't say Copied ✓");
+  if (!(await page.locator("#copykeymsg").textContent()).includes("Copied") || (await page.locator("#copykeymsg").getAttribute("role")) !== "status") fail("no screen-reader Copied message");
+  await page.waitForTimeout(2200);
+  if ((await page.locator("#copykey").textContent()) !== "Copy key") fail("Copy key doesn't go back after 2 s");
+  if (await page.locator("#copyshare").count()) {
+    await page.click("#copyshare");
+    await page.waitForFunction((k) => (window.__copied || "").includes(k) && window.__copied.length > k.length, key1);
+  }
+  if ((await share.locator(".skrow:not(.new)").count()) !== before + 1 || (await openRows()) !== 1) fail("the new key isn't the one open row");
+  if ((await works(key1)) !== 200) fail("the new key doesn't work");
+  await check(page, "share: key made", cards);
+  const row = share.locator(".skrow.open");
+  const kid = await row.getAttribute("data-id");
+  const mine = share.locator(`.skrow[data-id="${kid}"]`);
+  // 3. Save only after a change; "Saved ✓"
+  const save = mine.locator("form.sharekey button[type=submit]");
+  if (!(await save.isDisabled())) fail("Save is on before anything changed");
+  await mine.locator("[name=label]").fill("Layout check 2");
+  if (await save.isDisabled()) fail("Save stays off after a change");
+  await mine.locator("[name=label]").fill("Layout check");
+  if (!(await save.isDisabled())) fail("Save stays on after undoing the change");
+  await mine.locator("[name=label]").fill("Layout check 2");
+  await save.click();
+  await mine.locator(".msg:text-is('Saved ✓')").waitFor({ timeout: 5000 }).catch(() => fail("no Saved ✓"));
+  if (!(await mine.locator("form.sharekey button[type=submit]").isDisabled())) fail("Save is on again right after saving");
+  if (!(await mine.locator(".skname").textContent()).includes("Layout check 2")) fail("the row's name didn't follow the save");
+  // 4. one row open at a time, from the keyboard too
+  const other = share.locator(`.skrow:not([data-id="${kid}"]):not(.new) .skhead`).first();
+  if (await other.count()) {
+    await other.focus();
+    await page.keyboard.press("Enter");
+    if ((await other.getAttribute("aria-expanded")) !== "true" || (await openRows()) !== 1) fail("Enter on another row doesn't make it the one open row");
+    await check(page, "share: another row open", cards);
+  }
+  await mine.locator(".skhead").focus();
+  await page.keyboard.press(" ");
+  if ((await mine.locator(".skhead").getAttribute("aria-expanded")) !== "true" || (await openRows()) !== 1) fail("Space doesn't open the row");
+  await page.click("#freshdone");
+  if (await share.locator(".skmade").count()) fail("Done didn't hide the key");
+  // 5. Make a new key: shown once, the old one stops at once
+  await mine.locator("[data-rotate]").click();
+  await share.locator(".skmade").waitFor();
+  if (!(await share.locator(".skmade").textContent()).startsWith("New key made for Layout check 2")) fail("no \"New key made for\" heading");
+  const key2 = (await page.locator("#freshkey").textContent()).trim();
+  if (!key2.startsWith("chs_") || key2 === key1) fail("Make a new key didn't show a new key");
+  if ((await works(key1)) !== 401) fail("the old key still works after Make a new key");
+  if ((await works(key2)) !== 200) fail("the remade key doesn't work");
+  await page.click("#copykey");
+  await page.waitForFunction((k) => window.__copied === k, key2).catch(() => fail("Copy didn't copy the remade key"));
+  // 6. Revoke: kept, greyed, cut off; Restore; Revoke again and Delete
+  await mine.locator("[data-revoke]").click();
+  await share.locator(`.skrow.revoked[data-id="${kid}"]`).waitFor();
+  if (await share.locator(".skmade").count()) fail("a revoked key's secret is still shown");
+  if ((await works(key2)) !== 401) fail("a revoked key still works");
+  if (!(await mine.locator(".skbadge").isVisible())) fail("no Revoked badge");
+  await check(page, "share: revoked", cards);
+  await mine.locator("[data-restore]").click();
+  await share.locator(`.skrow:not(.revoked)[data-id="${kid}"]`).waitFor();
+  if ((await works(key2)) !== 200) fail("a restored key doesn't work");
+  await mine.locator("[data-revoke]").click();
+  await share.locator(`.skrow.revoked[data-id="${kid}"] [data-delete]`).click();
+  await share.locator(`.skrow[data-id="${kid}"]`).waitFor({ state: "detached" });
+  if ((await share.locator(".skrow:not(.new)").count()) !== before) fail("Delete left the row");
+  await ctx.close();
+}
+
 async function main() {
   const browser = await chromium.launch({ headless: true });
   const problems = [];
@@ -371,10 +479,11 @@ async function main() {
     }
     await sctx.close();
   }
+  await shareChecks(browser, problems, check);
   await photoChecks(browser, problems);
   await browser.close();
   if (problems.length) { console.error("Layout problems:\n  " + problems.join("\n  ")); process.exit(1); }
-  console.log(`Layout OK at ${WIDTHS.join(", ")} px; photo loading and the day's animal chips OK`);
+  console.log(`Layout OK at ${WIDTHS.join(", ")} px; share keys at 360 px, photo loading and the day's animal chips OK`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });
