@@ -74,8 +74,8 @@ function stepLocation() {
     "<p>Used for sunrise and sunset times and the weather forecast. A rough spot is fine: it’s rounded to about 1 km on this device, and to about 10 km before any weather request. It only goes to your own server.</p>"
     + (geo ? '<p><button class="btn" type="button" id="sgeo">📍 Use my location</button></p>'
       : '<p class="note">“Use my location” only works on a secure (https://) page or on the server itself. Type the numbers instead: in a map app, press and hold the spot to see them.</p>')
-    + '<div class="two"><div><label class="f" for="slat">Latitude</label><input id="slat" type="text" inputmode="text" placeholder="e.g. 33.30" value="' + (INFO.lat == null ? "" : INFO.lat) + '"></div>'
-    + '<div><label class="f" for="slon">Longitude</label><input id="slon" type="text" inputmode="text" placeholder="e.g. -108.45" value="' + (INFO.lon == null ? "" : INFO.lon) + '"></div></div>'
+    + '<div class="two"><div><label class="f" for="slat">Latitude</label><input id="slat" data-ll="lat" type="text" inputmode="text" placeholder="e.g. 33.30" value="' + (INFO.lat == null ? "" : INFO.lat) + '"></div>'
+    + '<div><label class="f" for="slon">Longitude</label><input id="slon" data-ll="lon" type="text" inputmode="text" placeholder="e.g. -108.45" value="' + (INFO.lon == null ? "" : INFO.lon) + '"></div></div>' + window.chfLatLon.hint()
     + '<p class="note">Different properties can get their own locations later, in Settings.</p>',
     backBtn() + '<button class="btn primary" type="button" id="snext">Save and continue</button><button class="skip" type="button" id="sskip">Skip for now</button>'
     + '<button class="skip" type="button" id="srestore">Moving from another server? Restore a backup instead</button>');

@@ -229,3 +229,58 @@ def test_group_with_a_visit_in_every_hour_is_skipped_as_every_hour(monkeypatch, 
     f = forecast.build(service.reader(), service.settings)
     assert "doe" not in f["animals"] and f["skipped"]["doe"]["reason"] == "every_hour"
     assert f["skipped"]["doe"]["n_visits"] == 20 and "not enough" not in f["skipped"]["doe"]["note"].lower()
+
+
+def _loc(client):
+    st = client.get("/api/v1/status", headers=H).json()
+    return st["location_set"], st["properties_without_location"]
+
+
+def test_location_set_counts_property_locations_not_just_the_default(client, service, source):
+    """location_set (the app's "No location set" note) is true when weather works at every property with cameras:
+    its own location, or the server default to fall back on. Made-up coordinates only."""
+    source.add("north/00.jpg", datetime(2026, 11, 1, 6))
+    service.poll_once()
+    assert _loc(client) == (False, ["Main property"])                    # neither
+    client.patch("/api/v1/properties/1", headers=H, json={"lat": 33.3, "lon": -108.45})
+    assert _loc(client) == (True, [])                                    # only the property's own
+    client.patch("/api/v1/properties/1", headers=H, json={"lat": None, "lon": None})
+    client.put("/web/api/admin/settings", headers=H, json={"lat": 33.3, "lon": -108.45})
+    assert _loc(client) == (True, [])                                    # only the default
+
+
+def test_location_set_false_when_one_property_lacks_one(client, service, source):
+    pid = two_properties(client, service, source)
+    client.patch(f"/api/v1/properties/{pid}", headers=H, json={"lat": 33.3, "lon": -108.45})
+    assert _loc(client) == (False, ["Main property"])                    # named for the admin
+    season = client.get("/web/api/season", headers=H, params={"properties": str(pid)}).json()
+    assert season["location_set"] and season["properties_without_location"] == []
+    season = client.get("/web/api/season", headers=H).json()
+    assert not season["location_set"] and season["properties_without_location"] == ["Main property"]
+    # a share key never gets the admin status (or other properties' names); the helper keeps to a key's cameras
+    key = client.post("/api/v1/share-keys", headers=H, json={"label": "Neighbor", "scopes": ["forecast"],
+                                                            "properties": [pid]}).json()
+    assert client.get("/api/v1/status", headers={"X-API-Token": key["token"]}).status_code in (401, 403)
+    from chforecast import places
+    assert places.missing_locations(service.reader(), service.settings, {"creek"}) == []
+    assert places.missing_locations(service.reader(), service.settings, {"north"}) == ["Main property"]
+
+
+def test_week_weather_comes_from_the_property_with_photos(client, service, source):
+    """The week grid's Weather column read the season's focus, the lowest property id with any camera: an empty
+    camera on a property without a location left the column blank while the forecast (from the property with
+    photos) had weather. The focus is now a property with photos; location_set ignores the empty camera."""
+    source.add("north/00.jpg", datetime(2026, 11, 1, 6))
+    service.poll_once()
+    service.work_once()
+    pid = client.post("/api/v1/properties", headers=H, json={"name": "Ridge", "lat": 33.3, "lon": -108.45}).json()["property_id"]
+    client.patch("/api/v1/cameras/north", headers=H, json={"property_id": pid})
+    t0 = datetime.now(service.settings.zone).replace(minute=0, second=0, microsecond=0, tzinfo=None)
+    with service.writer() as con:
+        con.execute("INSERT INTO cameras (camera, property_id, name, created_at) VALUES ('empty', 1, 'Empty', '2026-11-01T00:00:00')")   # no photos yet
+        con.executemany("INSERT INTO weather_forecast VALUES ('33.3,-108.5', ?, ?, 0, 1015, 50, 8, 'x')",
+                        [((t0 + timedelta(hours=h)).strftime("%Y-%m-%dT%H:00"), 40 + h % 24) for h in range(24 * 8)])
+    season = client.get("/web/api/season", headers=H).json()
+    assert season["focus_property"] == pid and season["location_set"]
+    assert season["days"][t0.date().isoformat()][1] is not None          # the Weather column's high
+    assert _loc(client) == (True, [])

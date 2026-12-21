@@ -288,3 +288,78 @@ def test_share_keys_card_is_one_list_with_copy_and_remake(client):
     # the key never goes to a URL, storage or the console
     assert not re.search(r"(localStorage|sessionStorage|console\.\w+|location)[^\n]*(token|SK_FRESH)", share)
     assert "Copied ✓" in plain and 'setAttribute("aria-live", "polite")' in plain
+
+
+@pytest.mark.skipif(__import__("shutil").which("node") is None, reason="needs node")
+def test_lat_lon_paste_parser():
+    """A "lat, lon" pasted from a map app fills both boxes (latlon.js). Made-up coordinates only."""
+    import json
+    import subprocess
+    from chforecast.web import WEB_DIR
+    ok = {
+        "33.30, -108.45": (33.3, -108.45), "33.30,-108.45": (33.3, -108.45), "33.30 -108.45": (33.3, -108.45),
+        "(33.30, -108.45)": (33.3, -108.45), "  33.30 ,\t-108.45\n": (33.3, -108.45),
+        "33.30, \u2212108.45": (33.3, -108.45), "\u221233.30, 108.45": (-33.3, 108.45), "+33.3, -108.45": (33.3, -108.45),
+        "https://www.google.com/maps/@33.3012,-108.4521,15z": (33.3012, -108.4521),
+        "https://www.google.com/maps/@33.3,-108.45": (33.3, -108.45),
+        "https://maps.google.com/?q=33.30,-108.45": (33.3, -108.45),
+        "https://www.google.com/maps/search/?api=1&query=33.30%2C-108.45": (33.3, -108.45),
+        "https://www.google.com/maps/place/33.30,-108.45/@33.2,-108.4,17z": (33.3, -108.45),
+        "https://www.google.com/maps/place/33%C2%B018'00.0%22N+108%C2%B027'00.0%22W/@33.2,-108.4,17z/data=x": (33.3, -108.45),
+        "geo:33.30,-108.45": (33.3, -108.45), "geo:33.30,-108.45;u=35": (33.3, -108.45),
+        "33.3° N, 108.45° W": (33.3, -108.45), "N 33.3, W 108.45": (33.3, -108.45), "N33.3 W108.45": (33.3, -108.45),
+        "33.3N 108.45W": (33.3, -108.45), "33.3 S 108.45 E": (-33.3, 108.45), "W 108.45, N 33.3": (33.3, -108.45),
+        "33°18'00.0\"N 108°27'00.0\"W": (33.3, -108.45), "33°18\u203200.0\u2033N 108°27\u203200.0\u2033W": (33.3, -108.45),
+        "33°18.5'N, 108°27.25'W": (33.308333, -108.454167), "90.0, 180.0": (90, 180),
+    }
+    bad = {"-108.45, 33.30": "swapped", "95.5, 200.1": "Out of range", "33.3, 108.45 N": "letters",
+           "-91.0, -181.0": "Out of range"}
+    normal = ["33.3", "-108.45", "", "hello", "33.3, abc", "33,30", "90, 180", "1,2,3", "-33.3 S, 108 W",
+              "33.5°10' N, 108 W", "33°61'N 108°W", "https://example.com/", "33.3.3 108"]
+    keys = list(ok) + list(bad) + normal
+    js = "globalThis.window = globalThis; require(%s); console.log(JSON.stringify(%s.map(s => window.chfLatLon.parse(s))));" % (
+        json.dumps(str(WEB_DIR / "latlon.js")), json.dumps(keys))
+    got = dict(zip(keys, json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)))
+    for s, (lat, lon) in ok.items():
+        assert got[s] == {"lat": lat, "lon": lon}, s
+    for s, word in bad.items():
+        assert "lat" not in got[s] and word in got[s]["error"], s
+    for s in normal:
+        assert got[s] is None, s
+
+
+def test_every_lat_lon_pair_takes_a_pasted_pair(client):
+    """Cameras, properties (and New property), Server settings and the setup wizard mark their boxes for the one
+    shared paste helper and show its tip; latlon.js loads before the scripts that use it."""
+    page = client.get("/").text
+    assert page.index("static/latlon.js") < page.index("static/setup.js") < page.index("static/app.js")
+    app, setup = client.get("/static/app.js").text, client.get("/static/setup.js").text
+    assert len(re.findall(r'name="lat" data-ll="lat"', app)) == 2 and len(re.findall(r'name="lon" data-ll="lon"', app)) == 2
+    assert len(re.findall(r'name="l(?:at|on)"', app)) == 4              # cameras and properties; no unmarked box
+    assert "(k === \"lat\" || k === \"lon\" ? ' data-ll=\"' + k + '\"'" in app   # Server settings
+    assert app.count("window.chfLatLon.hint()") == 4 and setup.count("window.chfLatLon.hint()") == 1
+    assert 'id="slat" data-ll="lat"' in setup and 'id="slon" data-ll="lon"' in setup
+    lj = client.get("/static/latlon.js").text
+    assert 'addEventListener("paste"' in lj and "Tip: paste “lat, lon” from Google Maps into either box." in lj
+
+
+def test_animal_picker_starts_at_all_deer_on_every_load(client):
+    """The last pick isn't remembered across loads (the user saw "Deer (sex unknown)" come back): All deer first."""
+    app = client.get("/static/app.js").text
+    assert 'let animal = "deer_all",' in app and 'store.set("animal"' not in app and 'store.get("animal")' not in app
+
+
+def test_every_chart_names_both_axes_and_the_week_legend_is_split(client):
+    """Week grid, season calendar, day strip, Patterns time of day and Bucks vs does: an axis title for rows and
+    columns (or Y and X), with tooltips; the week legend keeps the feeder note and the colour scale apart."""
+    app = client.get("/static/app.js").text
+    for call in ('axisRow("Day", "Hour of day", 24, 2)', 'axisRow("Week", "Day of the week", 7, 1)',
+                 "Visits in each hour of the day ↓ · Hour of day →", '["Animal", "Hour of day", "of camera days"]',
+                 '"Days", "Hour of day (visit start)"'):
+        assert call in app, call
+    assert 'rotate(-90)">' in app and "<title>' + esc(tip(i, j))" in app
+    assert 'ser[j][0] + ": " + ser[j][2][i] + " of " + N + " days"' in app
+    assert "with at least one visit starting in that hour." in app
+    i = app.index('$("weeklegend").innerHTML = (DROPS')
+    leg = app[i:app.index("\n}\n", i)]
+    assert leg.count('class="lrow"') == 3 and '<span class="scale"><b>cold</b>' in leg and "<b>hot</b></span>" in leg

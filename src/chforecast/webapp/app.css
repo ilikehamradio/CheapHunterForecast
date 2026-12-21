@@ -352,3 +352,9 @@ ul.paths{max-height:16em;overflow:auto;margin:6px 0;padding-left:20px;font-size:
 .skfresh{border-left:5px solid var(--q4);background:var(--page);border-radius:8px;padding:4px 12px 10px;margin:10px 0}
 .skmade{margin:8px 0 4px;font-size:16px}.skmade:focus{outline:none}
 code.tok.bigtok{display:block;font:16px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;padding:10px 12px;margin:8px 0;user-select:all}
+
+/* chart axis titles; the week legend's lines and its colour scale */
+th.axt{font-size:11px;font-weight:600;color:var(--text-secondary);text-align:left;white-space:nowrap;padding:0 2px}tr.axr th.axt:first-child{text-align:right}
+table.hstrip tr.axr th.axt{text-align:left}svg text.axt{fill:var(--text-secondary);font-size:12px;font-weight:600}
+#weeklegend{flex-direction:column;align-items:flex-start;gap:8px}#weeklegend .lrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+#weeklegend .scale{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;border:1px solid var(--border);border-radius:8px;padding:5px 10px}

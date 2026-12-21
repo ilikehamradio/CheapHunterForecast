@@ -285,6 +285,60 @@ async function shareChecks(browser, problems, check) {
   await ctx.close();
 }
 
+// a "lat, lon" pasted into a camera's latitude box fills both boxes; a swapped pair fills neither and says so.
+// The animal picker starts at All deer on every load, whatever was picked before.
+async function pasteAndPickerChecks(browser, problems) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: "light", locale: "en-US", timezoneId: "America/Denver" });
+  await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+  const page = await ctx.newPage();
+  await page.goto(base + "/");
+  await page.fill("#token", token);
+  await page.click("#loginform button[type=submit]");
+  await page.locator("#app:not([hidden])").waitFor();
+  const pressed = () => page.locator('.seg [data-a][aria-pressed="true"]').first().getAttribute("data-a");
+  await page.locator(".seg [data-a]").first().waitFor();
+  if (await page.locator('.seg [data-a="doe"]').count()) {
+    await page.locator('.seg [data-a="doe"]').first().click();
+    if ((await pressed()) !== "doe") problems.push("picker: Doe didn't get picked");
+    await page.reload();
+    await page.locator("#app:not([hidden])").waitFor();
+    await page.locator(".seg [data-a]").first().waitFor();
+    if ((await pressed()) !== "deer_all") problems.push(`picker: after a reload ${await pressed()} is picked, not All deer`);
+  } else problems.push("picker: the demo data has no Doe to pick");
+  // every chart names both axes
+  await page.locator("#log").scrollIntoViewIfNeeded();
+  await page.locator("#cal td.cd .cn").last().click();
+  for (const [sel, want] of [["#weekgrid table.wk", ["Day", "Hour of day"]], ["#cal table.cal", ["Week", "Day of the week"]],
+    ["#daycard table.hstrip", ["Visits in each hour", "Hour of day"]], ["#patterns table.pct", ["Animal", "Hour of day"]],
+    ["#bucks svg.chart", ["Days", "Hour of day"]]]) {
+    const el = page.locator(sel).first();
+    if (!(await el.count())) { problems.push(`axes: no ${sel} in the demo`); continue; }
+    const titles = (await el.locator(".axt").allTextContents()).join(" | ");
+    for (const w of want) if (!titles.includes(w)) problems.push(`axes: ${sel} has no "${w}" axis title (has: ${titles})`);
+    const box = await el.locator(".axt").first().boundingBox();
+    if (!box || box.width < 10 || box.height < 6) problems.push(`axes: ${sel}'s axis title doesn't render`);
+  }
+  const bars = page.locator("#bucks svg.chart rect.hit title");
+  if (!(await bars.count()) || !/^\d+ ?[ap]m · (Buck|Doe): \d+ of \d+ days$/.test(await bars.first().textContent()))
+    problems.push(`axes: a Bucks vs does bar has no "6 pm · Buck: 20 of 82 days" tooltip (${await bars.first().textContent().catch(() => "none")})`);
+  await page.goto(base + "/#settings");
+  const form = page.locator("form.camform").first();
+  await form.locator('[name="lat"]').waitFor();
+  const paste = (text) => form.locator('[name="lat"]').evaluate((el, t) => {
+    const dt = new DataTransfer(); dt.setData("text/plain", t); el.focus();
+    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+  }, text);
+  const vals = async () => [await form.locator('[name="lat"]').inputValue(), await form.locator('[name="lon"]').inputValue()];
+  await paste("33.30, -108.45");
+  if (JSON.stringify(await vals()) !== JSON.stringify(["33.3", "-108.45"])) problems.push(`paste: "33.30, -108.45" filled ${JSON.stringify(await vals())}`);
+  await paste("33°18'00.0\"N 108°27'36.0\"W");
+  if (JSON.stringify(await vals()) !== JSON.stringify(["33.3", "-108.46"])) problems.push(`paste: a DMS pair filled ${JSON.stringify(await vals())}`);
+  await paste("-108.45, 33.30");
+  if (JSON.stringify(await vals()) !== JSON.stringify(["33.3", "-108.46"])) problems.push("paste: a swapped pair changed the boxes");
+  if (!/swapped/.test(await form.locator(".llhint").textContent())) problems.push("paste: a swapped pair shows no error");
+  await ctx.close();
+}
+
 async function main() {
   const browser = await chromium.launch({ headless: true });
   const problems = [];
@@ -481,9 +535,10 @@ async function main() {
   }
   await shareChecks(browser, problems, check);
   await photoChecks(browser, problems);
+  await pasteAndPickerChecks(browser, problems);
   await browser.close();
   if (problems.length) { console.error("Layout problems:\n  " + problems.join("\n  ")); process.exit(1); }
-  console.log(`Layout OK at ${WIDTHS.join(", ")} px; share keys at 360 px, photo loading and the day's animal chips OK`);
+  console.log(`Layout OK at ${WIDTHS.join(", ")} px; share keys at 360 px, photo loading, the day's animal chips, lat/lon paste, the animal picker and chart axes OK`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

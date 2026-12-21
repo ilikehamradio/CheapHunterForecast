@@ -82,3 +82,21 @@ def resolve(con, cameras=None, properties=None, allowed: set[str] | None = None)
     if allowed is not None and want - allowed:
         raise PermissionError(f"this key can't see camera(s) {sorted(want - allowed)}")
     return None if allowed is None and want == set(cp) else sorted(want)
+
+
+def photo_properties(con, cameras=None) -> list[int]:
+    """The properties with processed photos from the cameras given (None: every camera), in id order: the ones a
+    forecast has hours for. A camera that never sent a photo doesn't count."""
+    rows = con.execute("SELECT DISTINCT c.property_id, c.camera FROM cameras c JOIN photos p USING (camera) "
+                       "WHERE p.status = 'done'")
+    return sorted({pid for pid, cam in rows if cameras is None or cam in cameras})
+
+
+def missing_locations(con, s, cameras=None) -> list[str]:
+    """Names of the properties in scope that have no location of their own and no server default to fall back on,
+    so no weather or sun times. In scope: the properties with photos from the cameras given (every camera when
+    None); with none yet, those with any of the cameras; with none, the default property. Empty: weather works."""
+    cp = camera_props(con)
+    pids = (set(photo_properties(con, cameras)) or {q for c, q in cp.items() if cameras is None or c in cameras}
+            or {DEFAULT_PROPERTY})
+    return [p.name for p in places(con, s).values() if p.property_id in pids and not p.has_location]

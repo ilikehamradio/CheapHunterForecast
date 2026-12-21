@@ -5,7 +5,8 @@
 # Where are your cameras?
 
 1. Tap **Use my location** if you're near your cameras, and allow it. Or type the **latitude** and **longitude**:
-   press and hold the spot in your phone's map app to see them, like `33.30, -108.45`.
+   press and hold the spot in your phone's map app to see them, like `33.30, -108.45`. Paste both into either box
+   and both fill.
 2. Tap **Save and continue**.
 
 <img src="../../images/setup-location.webp" width="320" alt="Step 1 of 7, Where are your cameras: a Use my location button, latitude 33.30 and longitude -108.45, Save and continue, Skip for now">

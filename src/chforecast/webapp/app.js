@@ -17,6 +17,8 @@ const dow = t => (new Date(t).getUTCDay() + 6) % 7;
 const fmtDay = t => { const d = new Date(t); return MON[dow(t)] + " " + MO[d.getUTCMonth()] + " " + d.getUTCDate(); };
 const ampm = h => ((h % 12) || 12) + (h < 12 ? "am" : "pm");
 const hlab = h => ((h % 12) || 12) + (h < 12 ? "a" : "p");
+// a heat grid's axis titles: the row axis in the corner, the column axis over its columns (n of them)
+const axisRow = (rowT, colT, n, rest) => '<tr class="axr"><th class="axt">' + rowT + ' ↓</th><th class="axt" colspan="' + n + '">' + colT + " →</th>" + (rest ? '<th colspan="' + rest + '"></th>' : "") + "</tr>";
 const clock = t => { const d = new Date(t); const h = d.getUTCHours(), m = d.getUTCMinutes(); return ((h % 12) || 12) + ":" + pad(m) + (h < 12 ? " am" : " pm"); };
 const longTime = s => { const t = pt(s); return fmtDay(t) + " · " + clock(t); };
 
@@ -36,7 +38,7 @@ const full = pid => "web/api/photos/" + pid;
 
 let S = null, F = null, ST = null, CFG = null, LOADED = "", photoCheck = null;   // LOADED: the status the page was last loaded with (stKey)
 const stKey = st => [st.data_as_of, st.forecast_built_at, st.queue.done].join("|");
-let animal = store.get("animal"), night = store.get("night") === "1", selDay = null;
+let animal = "deer_all", night = store.get("night") === "1", selDay = null;   // every page load starts at All deer; the pick lasts for the visit only
 const galleryShown = {};
 
 // "now" in the server's time zone, as wall-clock UTC millis
@@ -146,7 +148,7 @@ function bindPicker(root) {
   root.querySelectorAll("[data-a]").forEach(b => b.onclick = () => setAnimal(b.dataset.a));
   const m = root.querySelector("#more"); if (m) m.onchange = () => { if (m.value) setAnimal(m.value); };
 }
-function setAnimal(a) { animal = a; store.set("animal", a); renderReport(); }
+function setAnimal(a) { animal = a; renderReport(); }
 
 // ------------------------------------------------------------------ today
 function renderToday() {
@@ -180,7 +182,8 @@ function wxText(t, W) {
 // One property's week: c = {pid, name, P: the animal's hourly odds, W: weather by hour, D: days (sun), fd: feeder}.
 function weekCtxs(m) {
   const blocks = (F && F.properties) || [];
-  if (blocks.length < 2) return [{pid: null, name: "", P: m.hours || [], W: F._hours, D: S.days, fd: S.feeder}];
+  const one = blocks[0] && S.week && S.week[blocks[0].property_id];   // the forecast's own property, not the season's focus
+  if (blocks.length < 2) return [{pid: null, name: "", P: m.hours || [], W: F._hours, D: one || S.days, fd: S.feeder}];
   return blocks.map(b => ({pid: b.property_id, name: b.name, P: (b.animals[animal] || {}).hours || [], W: hourMap(b.hours),
     D: (S.week && S.week[b.property_id]) || S.days, fd: S.feeders && S.feeders[b.property_id] !== undefined ? S.feeders[b.property_id] : null}));
 }
@@ -226,7 +229,7 @@ function renderWeek() {
   $("weektabs").querySelectorAll("[data-wp]").forEach(b => b.onclick = () => { weekProp = +b.dataset.wp; renderWeek(); });
   if (!c.P.length) { $("weekgrid").innerHTML = '<p class="note">No odds for ' + esc(c.name) + " this week: no weather forecast there, or no " + esc(nameOf(animal).toLowerCase()) + " hours.</p>"; $("weeklegend").innerHTML = ""; return; }
   const best = new Set(top.filter(x => x[2] === cur).flatMap(([, i]) => [i, i + 1]));
-  let g = '<table class="wk"><thead><tr><th></th>' + [...Array(24).keys()].map(h => "<th" + (dropHour(td + h * H, fd) ? ' class="drop" title="Feeder drops at ' + ampm(h) + '"' : "") + ">" + (h % 3 === 0 ? ampm(h) : "") + (dropHour(td + h * H, fd) ? '<i class="dmark">▼</i>' : "") + "</th>").join("")
+  let g = '<table class="wk"><thead>' + axisRow("Day", "Hour of day", 24, 2) + '<tr><th></th>' + [...Array(24).keys()].map(h => "<th" + (dropHour(td + h * H, fd) ? ' class="drop" title="Feeder drops at ' + ampm(h) + '"' : "") + ">" + (h % 3 === 0 ? ampm(h) : "") + (dropHour(td + h * H, fd) ? '<i class="dmark">▼</i>' : "") + "</th>").join("")
     + '<th class="dsum">Day</th><th class="dsum">Weather</th></tr></thead><tbody>';
   for (let d = 0; d < 7; d++) {
     const row = hrs.slice(d * 24, d * 24 + 24), okH = row.filter(x => (night || x.ok) && x.p !== null);
@@ -239,9 +242,10 @@ function renderWeek() {
     g += '<td class="dsum">' + (okH.length ? '<span class="tag ' + dc + '">' + dw.replace(" than usual", "") + "</span>" : "") + '</td><td class="dsum wxs">' + (w[1] != null ? w[2] + "–" + w[1] + "°F" + (w[3] >= 6 ? " · wind " + w[3] : "") + (w[4] >= 0.05 ? " · rain " + w[4] + "″" : "") : "") + "</td></tr>";
   }
   $("weekgrid").innerHTML = g + "</tbody></table>";
-  $("weeklegend").innerHTML = (DROPS(fd).length ? '<span><i class="dmark">▼</i> feeder drop (' + dropTxt(fd) + ")</span>" : "") + "<span>Compared with a usual hour of shooting light: <b>cold</b></span>"
-    + [[1, "much worse"], [2, "worse"], [3, "usual"], [4, "better"], [5, "×2 or more"]].map(([q, l]) => '<i class="hq' + q + '">' + l + "</i>").join("") + "<span><b>hot</b></span>"
-    + "<span>Outlined = best sits. Faded = outside shooting light. Hover a square for details.</span>";
+  $("weeklegend").innerHTML = (DROPS(fd).length ? '<div class="lrow"><i class="dmark">▼</i> feeder drop (' + dropTxt(fd) + ")</div>" : "")
+    + '<div class="lrow"><span>Compared with a usual hour of shooting light:</span><span class="scale"><b>cold</b>'
+    + [[1, "much worse"], [2, "worse"], [3, "usual"], [4, "better"], [5, "×2 or more"]].map(([q, l]) => '<i class="hq' + q + '">' + l + "</i>").join("") + "<b>hot</b></span></div>"
+    + '<div class="lrow">Outlined = best sits. Faded = outside shooting light. Hover a square for details.</div>';
 }
 
 // ------------------------------------------------------------------ season log
@@ -262,7 +266,7 @@ function renderLog() {
   const bw = weeks.filter(x => x[2] >= 4).sort((a, b) => b[1] / b[2] - a[1] / a[2])[0];
   $("logsum").innerHTML = "<b>" + V.length + "</b> " + esc(nameOf(animal).toLowerCase()) + " visits, on <b>" + seen + "</b> of " + covDays + " camera days"
     + (bw && bw[1] ? " · busiest week: <b>" + fmtDay(bw[0]) + "</b> (" + (bw[1] / bw[2]).toFixed(1) + " a day)" : "");
-  let h = '<table class="cal"><thead><tr><th></th>' + MON.map(x => "<th>" + x + "</th>").join("") + '<th class="wavg">a day</th></tr></thead><tbody>';
+  let h = '<table class="cal"><thead>' + axisRow("Week", "Day of the week", 7, 1) + '<tr><th></th>' + MON.map(x => "<th>" + x + "</th>").join("") + '<th class="wavg">a day</th></tr></thead><tbody>';
   let lastM = -1;
   for (const [w, c, cd] of weeks) { const m = new Date(w + 3 * DAY).getUTCMonth(); h += '<tr><th class="mh">' + (m !== lastM ? MO[m] : "") + "</th>"; lastM = m;
     for (let k = 0; k < 7; k++) { const t = w + k * DAY, d = iso(t), cov = day(d)[0], n = (byDay[d] || []).length;
@@ -313,7 +317,7 @@ function renderDay(d, byDay, pdays) {
     + (w[1] != null ? " · " + w[2] + "–" + w[1] + "°F" + (w[3] != null ? " · wind to " + w[3] + " mph" : "") + (w[4] ? " · rain " + w[4] + "″" : "") + (w[5] != null ? " · " + (w[5] < 30 ? "clear" : w[5] < 70 ? "partly cloudy" : "overcast") : "") : "")
     + " · " + esc(w[8]) + (s ? " · sunrise " + clock(s[0]) + ", sunset " + clock(s[1]) : "") + "</div>"
     + (pdays[d] ? '<div class="note"><span class="pmark">●</span> People at the camera: ' + pdays[d].map(clock).join(", ") + "</div>" : "") + "</div>";
-  h += '<table class="hstrip"><tr>' + per.map((n, i) => '<td class="hq' + (n ? Math.max(1, Math.ceil(5 * n / mx)) : 0) + '" title="' + ampm(i) + ": " + n + " visit" + (n === 1 ? "" : "s") + (shoot(t + i * H) && shoot(t + i * H + H) ? "" : " (outside shooting light)") + '">' + (n || "") + "</td>").join("") + "</tr>"
+  h += '<table class="hstrip"><tr class="axr"><th class="axt" colspan="24">Visits in each hour of the day ↓ · Hour of day →</th></tr><tr>' + per.map((n, i) => '<td class="hq' + (n ? Math.max(1, Math.ceil(5 * n / mx)) : 0) + '" title="' + ampm(i) + ": " + n + " visit" + (n === 1 ? "" : "s") + (shoot(t + i * H) && shoot(t + i * H + H) ? "" : " (outside shooting light)") + '">' + (n || "") + "</td>").join("") + "</tr>"
     + '<tr class="lt">' + per.map((n, i) => "<td" + (shoot(t + i * H) && shoot(t + i * H + H) ? ' class="on"' : "") + "></td>").join("") + "</tr>"
     + '<tr class="hl">' + per.map((n, i) => "<td>" + (i % 3 === 0 ? ampm(i) : "") + (fedDay && dropHour(t + i * H) ? '<i class="dmark" title="Feeder drop">▼</i>' : "") + "</td>").join("") + "</tr></table>"
     + '<div class="legend2"><span>Visits that hour: fewer<span class="ramp">' + [1, 2, 3, 4, 5].map(q => '<i class="hq' + q + '"></i>').join("") + '</span>more ·</span><span class="ltkey"></span><span>shooting light</span>' + (fedDay ? '<span><i class="dmark">▼</i> feeder drop</span>' : "") + "</div>";
@@ -328,11 +332,11 @@ function renderDay(d, byDay, pdays) {
 
 // ------------------------------------------------------------------ patterns
 const NICE = {block: "Time", light: "Light", temp: "Air temp", moon: "Moon", since: "Since people were there"};
-function pctTable(rows, cols, M, unit, legend) {
+function pctTable(rows, cols, M, unit, legend, axes) {
   const vmax = Math.max(0, ...M.flat()) || 1;
-  let h = '<div class="scroll"><table class="pct"><thead><tr><th></th>' + cols.map(c => "<th>" + esc(c) + "</th>").join("") + "</tr></thead><tbody>";
+  let h = '<div class="scroll"><table class="pct"><thead>' + axisRow(axes[0], axes[1], cols.length) + '<tr><th></th>' + cols.map(c => "<th>" + esc(c) + "</th>").join("") + "</tr></thead><tbody>";
   rows.forEach((name, i) => { const row = M[i], peak = Math.max(...row);
-    h += '<tr><th class="rh">' + esc(name) + "</th>" + row.map(v => v <= 0 ? "<td></td>" : '<td class="hq' + Math.max(1, Math.min(5, Math.ceil(5 * v / vmax))) + (v === peak ? " pk" : "") + '">' + Math.round(v) + unit + "</td>").join("") + "</tr>"; });
+    h += '<tr><th class="rh">' + esc(name) + "</th>" + row.map((v, j) => '<td title="' + esc(cols[j] + " · " + name + ": " + Math.round(Math.max(v, 0)) + unit + " " + axes[2]) + '"' + (v <= 0 ? "></td>" : ' class="hq' + Math.max(1, Math.min(5, Math.ceil(5 * v / vmax))) + (v === peak ? " pk" : "") + '">' + Math.round(v) + unit + "</td>")).join("") + "</tr>"; });
   const steps = [1, 2, 3, 4, 5].map(q => '<span class="hq' + q + '">' + Math.round(vmax * (q - 1) / 5) + "–" + Math.round(vmax * q / 5) + unit + "</span>").join("");
   return h + '</tbody></table></div><div class="plegend">Blue = few, red = most (' + legend + "): " + steps + "</div>";
 }
@@ -363,24 +367,26 @@ function renderPatterns() {
       + S.summary.map(r => "<tr><td>" + esc(r.name) + "</td><td>" + r.visits + "</td><td>" + r.days_seen + " (" + r.days_pct + "%)</td><td>" + r.most + "</td><td>" + hlab(r.best_2h[0]) + "–" + hlab(r.best_2h[1]) + "</td><td>" + esc(r.best_light || "–") + "</td><td>" + esc(r.best_temp || "–") + "</td><td>" + esc(r.best_moon || "–") + "</td><td>" + esc(longTime(r.last)) + "</td></tr>").join("")
       + "</tbody></table></div></section>";
     h += '<section><h3>Time of day</h3><p class="note">Percent of camera days with a visit starting in that hour. Example: 25% at 7a = on 1 of every 4 days, that animal showed up between 7 and 8 am. Bold = that animal’s best hour.</p>'
-      + pctTable(S.groups.map(nameOf), [...Array(24).keys()].map(hlab), S.groups.map(g => S.tod[g]), "%", "share of days") + "</section>";
+      + pctTable(S.groups.map(nameOf), [...Array(24).keys()].map(hlab), S.groups.map(g => S.tod[g]), "%", "share of days", ["Animal", "Hour of day", "of camera days"]) + "</section>";
   }
   h += oddsHtml();
   $("patterns").innerHTML = h;
 }
 
 // ------------------------------------------------------------------ bucks and photos
-function grouped(cats, series, tips) {
-  const n = cats.length, m = series.length, Wd = Math.max(360, n * 40 + 60), Ht = 200, left = 44, top = 12, bottom = 34, ph = Ht - top - bottom;
+function grouped(cats, series, tip, yT, xT) {   // tip(i, j): bar j of category i
+  const n = cats.length, m = series.length, Wd = Math.max(360, n * 40 + 60), Ht = 220, left = 58, top = 12, bottom = 50, ph = Ht - top - bottom;
   const vmax = Math.max(0, ...series.flatMap(s => s[2])) || 1, raw = vmax / 4, step = Math.pow(10, Math.floor(Math.log10(raw))),
     nice = 4 * Math.max(1, [1, 2, 5, 10].map(k => k * step).find(k => k >= raw)), gw = (Wd - left - 8) / n, bw = (gw - 4) / m;
   let o = '<svg viewBox="0 0 ' + Wd + " " + Ht + '" class="chart" role="img">';
   for (let k = 0; k < 5; k++) { const y = top + ph - ph * k / 4;
     o += '<line x1="' + left + '" x2="' + (Wd - 4) + '" y1="' + y + '" y2="' + y + '" class="grid"/><text x="' + (left - 6) + '" y="' + (y + 4) + '" class="tick" text-anchor="end">' + Math.round(nice * k / 4) + "</text>"; }
   cats.forEach((c, i) => { const gx = left + i * gw + 2;
-    series.forEach(([, v, vs], j) => { if (vs[i]) { const bh = Math.max(1.5, ph * vs[i] / nice); o += '<rect x="' + (gx + j * bw).toFixed(1) + '" y="' + (top + ph - bh).toFixed(1) + '" width="' + (bw - 2).toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="2" style="fill:var(' + v + ')"/>'; } });
-    o += '<rect x="' + (left + i * gw).toFixed(1) + '" y="' + top + '" width="' + gw.toFixed(1) + '" height="' + ph + '" class="hit"><title>' + esc(tips[i]) + "</title></rect>";
+    series.forEach(([, v, vs], j) => { if (vs[i]) { const bh = Math.max(1.5, ph * vs[i] / nice); o += '<rect x="' + (gx + j * bw).toFixed(1) + '" y="' + (top + ph - bh).toFixed(1) + '" width="' + (bw - 2).toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="2" style="fill:var(' + v + ')"/>'; }
+      o += '<rect x="' + (gx + j * bw).toFixed(1) + '" y="' + top + '" width="' + bw.toFixed(1) + '" height="' + ph + '" class="hit"><title>' + esc(tip(i, j)) + "</title></rect>"; });
     if (i % 2 === 0) o += '<text x="' + (left + i * gw + gw / 2).toFixed(1) + '" y="' + (Ht - bottom + 16) + '" class="tick" text-anchor="middle">' + esc(c) + "</text>"; });
+  o += '<text class="axt" text-anchor="middle" transform="translate(14 ' + (top + ph / 2) + ') rotate(-90)">' + esc(yT) + "</text>"
+    + '<text class="axt" text-anchor="middle" x="' + (left + (Wd - left) / 2).toFixed(1) + '" y="' + (Ht - 6) + '">' + esc(xT) + "</text>";
   return '<div class="legend">' + series.map(([nm, v]) => '<span class="key"><i style="background:var(' + v + ')"></i>' + esc(nm) + "</span>").join("") + "</div>" + o + "</svg>";
 }
 function gallery(g, title, minProb, step) {
@@ -405,8 +411,9 @@ function renderGalleries() {
   let h = "";
   if (S.log.buck) {
     h += "<h2>Bucks</h2>";
-    if (S.bucks_does) h += '<h3>Bucks vs does</h3><p class="note">Days with a visit starting in each hour.</p><div class="card">' + grouped([...Array(24).keys()].map(hlab),
-      [["Buck", "--series-1", S.bucks_does.buck], ["Doe", "--series-2", S.bucks_does.doe]], [...Array(24).keys()].map(i => ampm(i) + ": buck " + S.bucks_does.buck[i] + " days, doe " + S.bucks_does.doe[i] + " days")) + "</div>";
+    if (S.bucks_does) { const N = S.tiles.camera_days || 0, ser = [["Buck", "--series-1", S.bucks_does.buck], ["Doe", "--series-2", S.bucks_does.doe]];
+      h += '<h3>Bucks vs does</h3><p class="note">Number of days (out of ' + N + " camera days) with at least one visit starting in that hour.</p>" + '<div class="card">' + grouped([...Array(24).keys()].map(hlab),
+        ser, (i, j) => ampm(i) + " · " + ser[j][0] + ": " + ser[j][2][i] + " of " + N + " days", "Days", "Hour of day (visit start)") + "</div>"; }
     h += gallery("buck", "Buck visits", 0.75, 28);
   }
   $("bucks").innerHTML = h; $("navbucks").hidden = !S.log.buck; bindGalleries($("bucks"));
@@ -509,7 +516,7 @@ function renderSettings() {
       + '<tr><td>Note</td><td><input type="text" name="note" maxlength="500" value="' + esc(c.note || "") + '"></td></tr>'
       + '<tr><td>Clock</td><td><select name="clock">' + ["local", "always_dst", "always_std"].map(k => '<option value="' + k + '"' + (k === c.clock ? " selected" : "") + ">" + clockName(k) + "</option>").join("") + "</select></td></tr>"
       + '<tr><td>Offset</td><td><input class="num" type="number" name="offset_hours" step="0.25" min="-24" max="24" value="' + (c.offset_hours || 0) + '"> hours</td></tr>'
-      + '<tr><td>Location</td><td><input class="num" type="number" name="lat" step="any" min="-90" max="90" placeholder="lat" aria-label="Latitude" value="' + (c.lat == null ? "" : c.lat) + '"> <input class="num" type="number" name="lon" step="any" min="-180" max="180" placeholder="lon" aria-label="Longitude" value="' + (c.lon == null ? "" : c.lon) + '"> <small class="note">optional; filled from photo GPS</small></td></tr></table>'
+      + '<tr><td>Location</td><td><input class="num" type="number" name="lat" data-ll="lat" step="any" min="-90" max="90" placeholder="lat" aria-label="Latitude" value="' + (c.lat == null ? "" : c.lat) + '"> <input class="num" type="number" name="lon" data-ll="lon" step="any" min="-180" max="180" placeholder="lon" aria-label="Longitude" value="' + (c.lon == null ? "" : c.lon) + '"> <small class="note">optional; filled from photo GPS</small><br>' + window.chfLatLon.hint() + "</td></tr></table>"
       + '<div class="row"><button class="btn primary" type="submit">Save</button><span class="msg"></span></div></form>').join("<hr>") || '<p class="note">No cameras yet: they appear when photos are found.</p>';
   const feeder = '<form id="feederform"><p class="note">An automatic feeder’s drop times are shown on the forecast. Record keeping only: check your state’s baiting rules.</p>'
     + (many ? '<div class="row"><label>Property <select name="property">' + propOpts(fd.property_id || 1) + "</select></label></div>" : "")
@@ -555,15 +562,15 @@ function renderSettings() {
 // properties: places with their own cameras, location (weather, sun times), feeder and refills
 async function loadProps() {
   const ps = await api("api/v1/properties"), box = $("props");
-  const loc = p => '<input class="num" type="number" name="lat" step="any" min="-90" max="90" placeholder="lat" aria-label="Latitude" value="' + (p && p.lat != null ? p.lat : "") + '"> '
-    + '<input class="num" type="number" name="lon" step="any" min="-180" max="180" placeholder="lon" aria-label="Longitude" value="' + (p && p.lon != null ? p.lon : "") + '">';
+  const loc = p => '<input class="num" type="number" name="lat" data-ll="lat" step="any" min="-90" max="90" placeholder="lat" aria-label="Latitude" value="' + (p && p.lat != null ? p.lat : "") + '"> '
+    + '<input class="num" type="number" name="lon" data-ll="lon" step="any" min="-180" max="180" placeholder="lon" aria-label="Longitude" value="' + (p && p.lon != null ? p.lon : "") + '">';
   box.innerHTML = '<p class="note">Group cameras by where they are. Each property has its own location (for weather and sun times), feeder and visit log; visits never span properties. Leave the location empty to use the default location (Server settings). New cameras start on the first property.</p>'
     + ps.map(p => '<form class="propform" data-id="' + p.property_id + '"><table class="form"><tr><td>Name</td><td><input type="text" name="name" maxlength="80" required value="' + esc(p.name) + '"></td></tr>'
       + '<tr><td>Note</td><td><input type="text" name="note" maxlength="500" value="' + esc(p.note || "") + '"></td></tr>'
-      + "<tr><td>Location</td><td>" + loc(p) + (p.lat == null ? ' <small class="note">default location</small>' : "") + "</td></tr>"
+      + "<tr><td>Location</td><td>" + loc(p) + (p.lat == null ? ' <small class="note">default location</small>' : "") + "<br>" + window.chfLatLon.hint() + "</td></tr>"
       + '<tr><td>Cameras</td><td class="note">' + (p.cameras.length ? p.cameras.map(c => esc(c.name)).join(", ") : "none: move cameras here in the Cameras card") + "</td></tr></table>"
       + '<div class="row"><button class="btn primary" type="submit">Save</button>' + (p.default ? '<span class="note">The first property can’t be deleted.</span>' : '<button class="btn danger" type="button" data-delprop>Delete</button>') + '<span class="msg"></span></div></form>').join("<hr>")
-    + '<hr><form id="newprop"><h4>New property</h4><div class="row"><input type="text" name="name" maxlength="80" required placeholder="Name, e.g. River farm" aria-label="Name">' + loc(null) + '<button class="btn primary" type="submit">Add</button><span class="msg"></span></div></form>';
+    + '<hr><form id="newprop"><h4>New property</h4><div class="row"><input type="text" name="name" maxlength="80" required placeholder="Name, e.g. River farm" aria-label="Name">' + loc(null) + '<button class="btn primary" type="submit">Add</button><span class="msg"></span></div>' + window.chfLatLon.hint() + "</form>";
   const latlon = (f, msg) => { const lat = num(f.elements.lat.value), lon = num(f.elements.lon.value);
     if ((lat === null) !== (lon === null)) { msg.className = "msg err"; msg.textContent = "Give both latitude and longitude, or neither"; return null; } return {lat, lon}; };
   box.querySelectorAll("form.propform").forEach(f => {
@@ -884,7 +891,8 @@ async function loadAdminSettings() {
   const input = ([k, , type]) => type === "bool" ? '<input type="checkbox" name="' + k + '"' + (v[k] ? " checked" : "") + ">"
     : type === "tz" ? '<select name="' + k + '">' + (ZONES.includes(v[k]) ? ZONES : [v[k], ...ZONES]).map(z => '<option value="' + esc(z) + '"' + (z === v[k] ? " selected" : "") + ">" + esc(z.replace(/_/g, " ")) + "</option>").join("") + "</select>"
     : type === "clock" ? '<select name="' + k + '">' + ["local", "always_dst", "always_std"].map(c => '<option value="' + c + '"' + (c === v[k] ? " selected" : "") + ">" + clockName(c) + "</option>").join("") + "</select>"
-    : '<input type="' + type + '" name="' + k + '"' + (type === "number" ? ' step="any" class="num"' : "") + ' value="' + esc(v[k] == null ? "" : v[k]) + '">';
+    : '<input type="' + type + '" name="' + k + '"' + (k === "lat" || k === "lon" ? ' data-ll="' + k + '"' : "") + (type === "number" ? ' step="any" class="num"' : "") + ' value="' + esc(v[k] == null ? "" : v[k]) + '">'
+      + (k === "lon" ? "<br>" + window.chfLatLon.hint() : "");
   $("config").innerHTML = '<form id="setform"><p class="note">Saved on the server and applied right away.</p>'
     + '<table class="form">' + SET_FIELDS.filter(f => !f[4]).map(setRow).join("") + "</table>"
     + '<details class="expert"><summary>Expert settings</summary><table class="form">' + SET_FIELDS.filter(f => f[4]).map(setRow).join("") + "</table></details>"
@@ -1268,7 +1276,9 @@ function renderBanners() {
   if (pu) b.push(["bad", pu.message + (pu.detail ? " Why: " + pu.detail : "")]);
   else if (ST && ST.source_problem) b.push(["bad", ST.source_problem.message + " Settings → Photo source."]);
   else if (ST && ST.last_poll_error && !(ST.share_link && !ST.share_link.ok)) b.push(["bad", "Can’t read the photo source: " + ST.last_poll_error]);
-  if (S && !S.location_set) b.push(["", "LAT and LON aren’t set, so there are no sun times, dawn/dusk or weather. Set them in Settings → Server settings."]);
+  if (S && !S.location_set) { const nl = S.properties_without_location || [];   // the selected properties with no location of their own and no default
+    b.push(["", (nl.length ? "No location for " + nl.join(", ") : "No location set") + ", so there are no sun times, dawn/dusk or weather there. Set "
+      + (nl.length === 1 ? "its" : "one") + " in Settings → Properties, or a default for every property in Settings → Server settings."]); }
   const thin = (pct, label) => pct == null ? "" : '<div class="pbar thin" role="progressbar" aria-label="' + esc(label) + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + Math.max(pct, 1) + '%"></i></div>';
   $("banners").innerHTML = b.map(([c, t, pct, lines]) => '<div class="banner ' + c + '">'
     + (lines ? lines.map(l => '<div class="jobline">' + esc(l.text) + thin(l.pct, l.text) + "</div>").join("") : esc(t) + thin(pct, "Photos done this run")) + "</div>").join("");

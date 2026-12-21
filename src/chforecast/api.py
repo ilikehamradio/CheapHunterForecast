@@ -260,11 +260,15 @@ def create_app(service) -> FastAPI:
             "SELECT c.camera, c.name, c.property_id, c.clock, c.offset_hours, count(p.photo_id) AS photos, "
             "max(p.ts) AS last_photo "
             "FROM cameras c LEFT JOIN photos p ON p.camera = c.camera AND p.status = 'done' GROUP BY c.camera")]
+        # weather works when every property with cameras has its own location or the server default to fall back on
+        # (admin only, so every property is in scope and its name may be listed)
+        missing = places.missing_locations(c, s)
         return {"version": __version__, "api_version": API_VERSION, "data_as_of": last,
                 "forecast_built_at": fc["built_at"] if fc else None,
                 "queue": {"pending": q.get("queued", 0), "done": q.get("done", 0), "errors": q.get("error", 0),
                           "duplicates": q.get("duplicate", 0)},
-                "cameras": cams, "location_set": s.has_location, **service.status_extra(),
+                "cameras": cams, "location_set": not missing,
+                "properties_without_location": missing, **service.status_extra(),
                 "activity": service.activity_status(q)}
 
     # ---------------------------------------------------------------- camera selections

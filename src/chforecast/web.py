@@ -93,7 +93,9 @@ def season(con, s, cameras=None) -> dict:
     cp = places.camera_props(con)
     sel = set(cp) if cameras is None else set(cameras) & set(cp)
     pids = sorted({cp[c] for c in sel}) or [places.DEFAULT_PROPERTY]
-    focus = places.place_of(con, s, pids[0])
+    # the first property the forecast has hours for (one with photos): a camera that never sent a photo, on a
+    # property without a location, mustn't leave the week grid without weather
+    focus = places.place_of(con, s, (places.photo_properties(con, sel) or pids)[0])
     photos = [r for r in con.execute("SELECT ts, camera, temp_f, ir, persons FROM photos WHERE status = 'done' "
                                      "AND ts IS NOT NULL ORDER BY ts") if r["camera"] in sel]
     cams = [dict(r) for r in con.execute("SELECT camera, name, note, clock, offset_hours, property_id, lat, lon "
@@ -111,7 +113,10 @@ def season(con, s, cameras=None) -> dict:
             # the coming week at each selected property (sun times, daily weather) for the week grid's tabs
             "week": {q: day_info(con, s, {}, today, today + timedelta(days=7), allp[q]) for q in pids},
             "selection": {"all": cameras is None, "cameras": sorted(sel), "properties": pids},
-            "focus_property": focus.property_id, "location_set": focus.has_location,
+            "focus_property": focus.property_id,
+            # weather and sun times need a location at every selected property (its own, or the server default)
+            "location_set": not (missing := places.missing_locations(con, s, sel)),
+            "properties_without_location": missing,
             "groups": [], "names": {"any": "Any animal"}, "log": {}, "days": {}, "people": [], "summary": [], "tod": {},
             "first": None, "last": None, "tiles": {"photos": len(photos)}}
     if not photos:

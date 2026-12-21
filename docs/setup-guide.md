@@ -625,7 +625,8 @@ goes to the previous step.
    only appears on an `https://` page or on the server itself.) The location is rounded to 2 decimals (about 1 km)
    on your device and sent only to your own server.
 2. Or type the **latitude** and **longitude**. To find them, press and hold on the spot in your phone's map app: it
-   shows two numbers like `33.30, -108.45` (the second is negative everywhere in the US).
+   shows two numbers like `33.30, -108.45` (the second is negative everywhere in the US). Copy them and paste
+   into either box: both fill.
 3. Tap **Save and continue**.
 
 Not sure yet? **Skip for now**: there's no weather or sunrise and sunset until it's set, in **Settings → Server

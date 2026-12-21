@@ -525,6 +525,12 @@ point near the middle of your cameras is enough). The app shows two numbers like
 latitude, the second the longitude (negative west of Greenwich, so every US longitude starts with `-`). Two
 decimals is plenty: weather is fetched for a point rounded to about 10 km anyway.
 
+**Paste both at once:** copy the numbers from Google Maps (or another map app) and paste them into either box:
+both boxes fill. It takes `33.30, -108.45`, `33.30 -108.45`, `33.3° N, 108.45° W`, `33°18'00.0"N 108°27'00.0"W`, a
+`geo:` link or a Google Maps link with the spot in it. This works for camera locations, properties, the default
+location in **Server settings** and the setup wizard. If the numbers look swapped (longitude first), nothing is
+filled and the box says so: latitude comes first.
+
 A property is only your own label, note and location. The server doesn't look anything up about land or
 landowners.
 
