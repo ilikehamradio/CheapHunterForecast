@@ -91,16 +91,6 @@ def candidates(con, classifier, s: Settings, limit: int = 12) -> list[dict]:
     return out
 
 
-def inside(bbox, size, pad: float):
-    """Move the box so its padded square crop stays inside the photo where it fits (no black bands at the edge)."""
-    x, y, w, h = bbox
-    W, H = size
-    half = max(w * W, h * H) * (1 + 2 * pad) / 2
-    cx = min(max((x + w / 2) * W, half), W - half) if 2 * half <= W else (x + w / 2) * W
-    cy = min(max((y + h / 2) * H, half), H - half) if 2 * half <= H else (y + h / 2) * H
-    return cx / W - w / 2, cy / H - h / 2, w, h
-
-
 def crop_jpeg(con, source, det_id: int, size: int = 360) -> bytes:
     """The box's square crop (with some context) from the server's own photo, as JPEG."""
     import io
@@ -111,7 +101,7 @@ def crop_jpeg(con, source, det_id: int, size: int = 360) -> bytes:
     if r is None:
         raise LookupError("no such box")
     im = ImageOps.exif_transpose(Image.open(io.BytesIO(source.read(r["path"])))).convert("RGB")
-    im = models.square_crop(im, inside((r["x"], r["y"], r["w"], r["h"]), im.size, 0.25), pad=0.25)
+    im = models.inside_crop(im, (r["x"], r["y"], r["w"], r["h"]), pad=0.25)
     im.thumbnail((size, size))
     buf = io.BytesIO()
     im.save(buf, "JPEG", quality=85)

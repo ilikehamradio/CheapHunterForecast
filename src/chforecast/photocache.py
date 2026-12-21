@@ -26,6 +26,10 @@ OLD_NAME = re.compile(r"^\d+\.(jpg|tmp)$")       # before v0.1.8: thumbs/{photo_
 BANNER = "Photos can't be shown: the photo source isn't connected. Set it in Settings → Photo source."
 LOG_EVERY = 600                                   # seconds: the same cause is logged again after this long at most
 HEADER = "X-CHF-Photo"
+# Bumped whenever thumbnails would look different: v3 keeps crops inside the photo (no black bands at the edges).
+# The cache is emptied once when it was made by another version (drop_old), so no old-looking thumbnail stays.
+VERSION = "v3"
+STAMP = ".version"
 
 
 def cache_dir(data_dir: Path) -> Path:
@@ -34,7 +38,7 @@ def cache_dir(data_dir: Path) -> Path:
 
 def key(source_spec: str, path: str, size: int, box=None, px: int = 0) -> str:
     """The cache name of one thumbnail: changes whenever it would show something else."""
-    raw = "\0".join(["v2", source_spec or "", path, str(size), ",".join(f"{v:.4f}" for v in box or ()), str(px)])
+    raw = "\0".join([VERSION, source_spec or "", path, str(size), ",".join(f"{v:.4f}" for v in box or ()), str(px)])
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
@@ -46,14 +50,43 @@ def clear(data_dir: Path) -> None:
 
 
 def drop_old(data_dir: Path) -> int:
-    """Remove id-named thumbnails from before the cache was keyed by photo identity. They're safe to delete."""
+    """Remove thumbnails an older version made: id-named ones from before the cache was keyed by photo identity,
+    and every one made before the last VERSION change (they'd never be used again). They're safe to delete."""
     d, n = cache_dir(data_dir), 0
     if d.is_dir():
+        stamp = d / STAMP
+        try:
+            old = stamp.read_text().strip() != VERSION
+        except OSError:
+            old = True
         for p in d.iterdir():
-            if OLD_NAME.match(p.name) and p.is_file():
+            if p.is_file() and p.name != STAMP and (old or OLD_NAME.match(p.name)):
                 p.unlink(missing_ok=True)
                 n += 1
+    _stamp(d)
     return n
+
+
+def _stamp(d: Path) -> None:
+    try:
+        d.mkdir(parents=True, exist_ok=True)
+        (d / STAMP).write_text(VERSION + "\n")
+    except OSError:
+        pass
+
+
+_making: dict[str, threading.Lock] = {}
+_making_lock = threading.Lock()
+
+
+def making(name: str) -> threading.Lock:
+    """One lock per thumbnail being made: two requests for the same thumbnail at once (a page shown twice, a quick
+    re-render) read the photo source once; the second waits and then finds it in the cache."""
+    with _making_lock:
+        if len(_making) > 256:                    # forget idle ones now and then
+            for k in [k for k, v in _making.items() if not v.locked()]:
+                del _making[k]
+        return _making.setdefault(name, threading.Lock())
 
 
 def store(data_dir: Path, name: str, data: bytes) -> Path | None:
@@ -63,7 +96,8 @@ def store(data_dir: Path, name: str, data: bytes) -> Path | None:
     f = d / f"{name}.jpg"
     tmp = d / f"{name}.{threading.get_ident()}.part"
     try:
-        d.mkdir(parents=True, exist_ok=True)
+        if not d.is_dir():
+            _stamp(d)
         tmp.write_bytes(data)
         tmp.replace(f)
         return f

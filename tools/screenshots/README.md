@@ -137,6 +137,13 @@ fills them with long made-up values, walks the setup wizard of a third, unclaime
 `SHOTS_LAYOUT_PORT`), and fails if anything sticks out of its card or the page scrolls sideways. Nothing is sent
 to a provider: forms are only opened, and the SFTP host-key answer is made up in the page.
 
+It also checks the report's photos at 1280 px, with the photo routes slowed down inside the browser (a made-up slow
+photo source): thumbnails show **Loading…** and then the photo, each asked for once; a double-click opens one viewer
+with one request; a slow photo that arrives after **›** was pressed again isn't shown, and "Still fetching" appears
+after 8 s; with reduced motion the spinner doesn't turn; and the day card's **Came by** chips switch the animal
+picker at the top, with the day's photos and the lit chip following it. `shoot.cjs` takes `web-photo-loading` the
+same way (the photo held back in the browser).
+
 ```sh
 SHOTS_LAYOUT_ONLY=1 tools/screenshots/shoot.sh                     # only the check
 LAYOUT_SHOTS=/tmp/layout SHOTS_LAYOUT_ONLY=1 tools/screenshots/shoot.sh   # and keep a picture of each state

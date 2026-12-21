@@ -31,7 +31,7 @@ async function api(path, opts) {
   if (!r.ok) { let m = r.status + " " + r.statusText; try { const j = await r.json(); m = j.detail ? (typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail)) : m; } catch (e) { /* not json */ } throw new Error(m); }
   return r.status === 204 ? null : r.json();
 }
-const thumb = pid => "web/api/photos/" + pid + "/thumb";
+const thumb = pid => "web/api/photos/" + pid + "/thumb?v=3";   // v=3: crops kept inside the photo (photocache.VERSION)
 const full = pid => "web/api/photos/" + pid;
 
 let S = null, F = null, ST = null, CFG = null, LOADED = "", photoCheck = null;   // LOADED: the status the page was last loaded with (stKey)
@@ -69,6 +69,7 @@ const propName = id => { const x = (S.properties || []).find(p => p.property_id 
 const manyProps = () => (S.properties || []).length > 1;
 const checked = src => src !== "model" && src !== "zero-shot";
 const groupsAll = () => { const g = S.groups.slice(); if (F && F.animals) Object.keys(F.animals).forEach(k => { if (!g.includes(k)) g.push(k); }); return g; };
+const DEER_KINDS = ["buck", "doe", "fawn", "deer"];
 const nameOf = g => (S.names[g] || (F && F.animals[g] && F.animals[g].name) || g);
 
 // ------------------------------------------------------------------ camera selection
@@ -283,13 +284,29 @@ function renderLog() {
 function shotHtml(v, cap, list) {
   const badge = checked(v[6]) ? '<em class="badge ok">checked</em>' : '<em class="badge guess">model guess ' + Math.round(100 * v[5]) + "%</em>";
   list.push({pid: v[4], cap: cap.replace(/<[^>]+>/g, " ")});
-  return '<a class="shot" href="' + full(v[4]) + '" data-i="' + (list.length - 1) + '"><img loading="lazy" src="' + thumb(v[4]) + '" alt="">' + badge + "<span>" + cap + "</span></a>";
+  return '<a class="shot" href="' + full(v[4]) + '" data-i="' + (list.length - 1) + '">' + frameHtml(thumb(v[4])) + badge + "<span>" + cap + "</span></a>";
 }
+// A thumbnail comes through this server from the photo source, which can take seconds the first time (an old NAS):
+// a box the card's size says "Loading…" until it's there. One listener for every thumbnail (load and error don't
+// bubble, so it listens on the way down). The server answers a photo it can't fetch with its own "Photo not
+// available" picture; the error look here is only for a request that failed outright (the server unreachable).
+const frameHtml = src => '<div class="frame busy" aria-busy="true"><img loading="lazy" decoding="async" src="' + src + '" alt="">'
+  + '<div class="ph"><i class="spinner" aria-hidden="true"></i>Loading…</div></div>';
+function frameDone(e) {
+  const im = e.target, f = im && im.tagName === "IMG" && im.parentElement;
+  if (!f || !f.classList.contains("frame")) return;
+  f.classList.remove("busy"); f.removeAttribute("aria-busy");
+  if (e.type === "error") { f.classList.add("bad"); f.querySelector(".ph").textContent = "Photo not available"; }
+}
+document.addEventListener("load", frameDone, true); document.addEventListener("error", frameDone, true);
 function bindShots(root, list) { root.querySelectorAll("a.shot[data-i]").forEach(a => a.onclick = e => { e.preventDefault(); openBox(list, +a.dataset.i); }); }
 function renderDay(d, byDay, pdays) {
   const t = pt(d + "T00:00"), vs = (byDay[d] || []).slice().sort((a, b) => a[0] < b[0] ? -1 : 1), w = day(d), cov = w[0], s = sunOf(t);
   const per = [...Array(24)].map(() => 0); vs.forEach(v => per[+v[0].slice(11, 13)]++); const mx = Math.max(1, ...per);
-  const others = S.groups.filter(g => g !== animal && g !== "deer_all" && !(animal === "deer_all" && ["buck", "doe", "fawn", "deer"].includes(g)))
+  // what came by that day, every animal: a summary, not a second filter. The one matching the animal picker at the
+  // top is lit (each kind of deer for "All deer"); a click switches that picker, and the whole page follows it.
+  const lit = g => g === animal || (animal === "deer_all" && DEER_KINDS.includes(g));
+  const cameBy = S.groups.filter(g => g !== "deer_all")
     .map(g => [g, (S.log[g] || []).filter(v => v[0].startsWith(d)).length]).filter(x => x[1]).sort((a, b) => b[1] - a[1]);
   const auto = AUTO(), fedDay = AF() && (auto === null || t >= auto);
   let h = '<div class="dayhead"><h3>' + fmtDay(t) + '</h3><div class="note">' + (cov ? (cov < 24 ? "Camera ran " + cov + " of 24 hours" : "Camera ran all day") : "No camera running")
@@ -300,12 +317,12 @@ function renderDay(d, byDay, pdays) {
     + '<tr class="lt">' + per.map((n, i) => "<td" + (shoot(t + i * H) && shoot(t + i * H + H) ? ' class="on"' : "") + "></td>").join("") + "</tr>"
     + '<tr class="hl">' + per.map((n, i) => "<td>" + (i % 3 === 0 ? ampm(i) : "") + (fedDay && dropHour(t + i * H) ? '<i class="dmark" title="Feeder drop">▼</i>' : "") + "</td>").join("") + "</tr></table>"
     + '<div class="legend2"><span>Visits that hour: fewer<span class="ramp">' + [1, 2, 3, 4, 5].map(q => '<i class="hq' + q + '"></i>').join("") + '</span>more ·</span><span class="ltkey"></span><span>shooting light</span>' + (fedDay ? '<span><i class="dmark">▼</i> feeder drop</span>' : "") + "</div>";
-  if (others.length) h += '<div class="chips">' + others.map(([g, n]) => '<button type="button" class="chip" data-a="' + g + '">' + esc(nameOf(g)) + " " + n + "</button>").join("") + "</div>";
+  if (cameBy.length) h += '<div class="chips daychips" role="group" aria-label="Came by that day"><span class="lbl">Came by:</span>' + cameBy.map(([g, n]) => '<button type="button" class="chip" data-a="' + g + '" aria-pressed="' + lit(g) + '" title="Show ' + esc(nameOf(g).toLowerCase()) + ' on the whole page">' + esc(nameOf(g)) + " " + n + "</button>").join("") + "</div>";
   const list = [];
   h += vs.length ? '<div class="gallery">' + vs.map(v => { const st = pt(v[0]), en = pt(v[1]);
     const cams = v[3].split(",").map(camName).join(" + ");
     const cap = clock(st) + (en - st >= 60e3 ? "–" + clock(en) : "") + (v[2] > 1 ? " · ×" + v[2] : "") + "<br><small>" + esc(cams) + "</small>";
-    return shotHtml(v, cap, list); }).join("") + "</div>" : '<p class="note">No ' + esc(nameOf(animal).toLowerCase()) + " visits this day.</p>";
+    return shotHtml(v, cap, list); }).join("") + "</div>" : '<p class="note nonethere">No ' + esc(nameOf(animal).toLowerCase()) + " that day.</p>";
   $("daycard").innerHTML = h; $("daycard").querySelectorAll("[data-a]").forEach(b => b.onclick = () => setAnimal(b.dataset.a)); bindShots($("daycard"), list);
 }
 
@@ -422,16 +439,60 @@ function renderMethod() {
 }
 
 // ------------------------------------------------------------------ lightbox
-let BOX = null;
-function openBox(list, i) { BOX = {list, i}; showBox(); $("lightbox").hidden = false; }
-function showBox() { const x = BOX.list[BOX.i], lb = $("lightbox"); lb.querySelector("img").src = full(x.pid);
+// The full-size photo also comes from the photo source: "Loading photo…" over the area until it's there, and after
+// about 8 s a hint that the source is slow. Each photo is asked for once (a second click on the same thumbnail, or
+// stepping back to one still on its way, waits for the same request); stepping on while one loads is fine, and only
+// the newest one asked for is shown. The next one is fetched ahead once this one is in.
+let BOX = null, boxSeq = 0, boxSlow = 0, boxFrom = null;
+const FULL = new Map();                              // url -> {im, p}: requests made, newest last
+function loadFull(url) {
+  let x = FULL.get(url);
+  if (!x) {
+    const im = new Image(); im.decoding = "async"; im.alt = "";
+    x = {im, p: new Promise(res => { im.addEventListener("load", () => res(true)); im.addEventListener("error", () => { FULL.delete(url); res(false); }); })};
+    im.src = url; FULL.set(url, x);
+    if (FULL.size > 30) FULL.delete(FULL.keys().next().value);
+  }
+  return x;
+}
+const lbImg = () => $("lightbox").querySelector(".stage img");
+function boxBusy(on, seq) {
+  const lb = $("lightbox"), w = lb.querySelector(".lbwait"), st = $("lbstatus");
+  clearTimeout(boxSlow); lb.classList.toggle("busy", on); w.hidden = !on; w.querySelector(".slow").hidden = true;
+  if (on) { lb.setAttribute("aria-busy", "true"); st.textContent = "Loading photo…";
+    boxSlow = setTimeout(() => { if (seq === boxSeq) { w.querySelector(".slow").hidden = false; st.textContent = "Still fetching from your photo source…"; } }, 8000); }
+  else { lb.removeAttribute("aria-busy"); st.textContent = ""; }
+}
+function openBox(list, i) {
+  if (BOX && BOX.list[BOX.i].pid === list[i].pid) return;          // a second click on the same photo: it's coming
+  boxFrom = document.activeElement; BOX = {list, i, at: Date.now()}; $("lightbox").hidden = false; showBox(); $("lightbox").querySelector(".x").focus();
+}
+function showBox() {
+  const x = BOX.list[BOX.i], lb = $("lightbox"), url = full(x.pid), seq = ++boxSeq;
   lb.querySelector(".cap").textContent = x.cap + "  (" + (BOX.i + 1) + " of " + BOX.list.length + ")";
-  lb.querySelector(".prev").hidden = BOX.i === 0; lb.querySelector(".next").hidden = BOX.i === BOX.list.length - 1; }
-function closeBox() { $("lightbox").hidden = true; $("lightbox").querySelector("img").removeAttribute("src"); BOX = null; }
+  lb.querySelector(".prev").hidden = BOX.i === 0; lb.querySelector(".next").hidden = BOX.i === BOX.list.length - 1;
+  lb.classList.remove("bad");
+  if (lbImg().dataset.url === url) { boxBusy(false); return; }
+  const f = loadFull(url);
+  boxBusy(true, seq);
+  f.p.then(ok => {
+    if (seq !== boxSeq || !BOX) return;                              // a newer photo was asked for: leave this one
+    boxBusy(false);
+    if (!ok) { lb.classList.add("bad"); const none = document.createElement("img"); none.alt = ""; lbImg().replaceWith(none); return; }
+    f.im.dataset.url = url; if (lbImg() !== f.im) lbImg().replaceWith(f.im);   // the very image that loaded: no second request
+    const ahead = BOX.list[BOX.i + 1], later = window.requestIdleCallback || (fn => setTimeout(fn, 300));
+    if (ahead) later(() => { if (seq === boxSeq && BOX) loadFull(full(ahead.pid)); });
+  });
+}
+function closeBox() {
+  boxSeq++; boxBusy(false); const lb = $("lightbox"); lb.hidden = true; lb.classList.remove("bad"); BOX = null;
+  if (boxFrom && boxFrom.focus) boxFrom.focus(); boxFrom = null;
+}
 function stepBox(d) { if (!BOX) return; const j = BOX.i + d; if (j >= 0 && j < BOX.list.length) { BOX.i = j; showBox(); } }
 $("lightbox").querySelector(".x").onclick = closeBox; $("lightbox").querySelector(".prev").onclick = () => stepBox(-1);
 $("lightbox").querySelector(".next").onclick = () => stepBox(1);
-$("lightbox").onclick = e => { if (e.target.id === "lightbox") closeBox(); };
+// a click on the dark background closes it, but not the second click of a double-click that opened it
+$("lightbox").onclick = e => { if (BOX && (e.target.id === "lightbox" || e.target.classList.contains("stage")) && Date.now() - BOX.at > 500) closeBox(); };
 document.addEventListener("keydown", e => { if (!BOX) return; if (e.key === "Escape") closeBox(); else if (e.key === "ArrowLeft") stepBox(-1); else if (e.key === "ArrowRight") stepBox(1); });
 
 // ------------------------------------------------------------------ settings

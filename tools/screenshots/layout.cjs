@@ -67,6 +67,116 @@ function inPage(sel) {
   return [...new Set(bad)].slice(0, 12);
 }
 
+// Photos in the report (made-up demo photos): a made-up slow photo source, by delaying the photo routes inside the
+// browser. The loading boxes show and go, a double-click opens one photo with one request, a slow photo that comes
+// in after the next one was asked for is not shown, and the day's "Came by" chips switch the animal picker at top.
+async function photoChecks(browser, problems) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: "light", locale: "en-US", timezoneId: "America/Denver" });
+  await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+  const page = await ctx.newPage();
+  const fail = (m) => problems.push("photos: " + m);
+  const asked = new Map(), slowFor = new Map();   // photo url path -> times asked; -> delay in ms
+  let delay = 1500;
+  await page.route(/\/web\/api\/photos\/\d+(\/thumb)?(\?.*)?$/, async (r) => {
+    const u = new URL(r.request().url()).pathname;
+    asked.set(u, (asked.get(u) || 0) + 1);
+    await new Promise((res) => setTimeout(res, slowFor.has(u) ? slowFor.get(u) : delay));
+    await r.continue().catch(() => {});
+  });
+  await page.goto(base + "/");
+  await page.fill("#token", token);
+  await page.click("#loginform button[type=submit]");
+  await page.locator("#app:not([hidden])").waitFor();
+  await page.locator("#log").scrollIntoViewIfNeeded();
+  await page.locator("#cal td.cd .cn").last().click();
+  const day = page.locator("#daycard");
+  // 1. thumbnails: "Loading…" in a box the card's size, then the photo
+  const first = day.locator("a.shot .frame").first();
+  await first.waitFor();
+  if (!(await first.evaluate((f) => f.classList.contains("busy") && f.getAttribute("aria-busy") === "true")))
+    fail("a slow thumbnail shows no loading box");
+  else {
+    if (!(await first.locator(".ph").isVisible()) || !(await first.locator(".ph").textContent()).includes("Loading"))
+      fail("the loading box doesn't say Loading");
+    const box = await first.boundingBox();
+    if (!box || Math.abs(box.width - box.height) > 2 || box.width < 60) fail(`the loading box isn't the card's square (${JSON.stringify(box)})`);
+  }
+  await page.waitForFunction(() => !document.querySelector("#daycard .frame.busy"), null, { timeout: 15000 });
+  if (!(await first.locator("img").evaluate((im) => im.naturalWidth > 0)) || (await first.locator(".ph").isVisible()))
+    fail("the thumbnail didn't replace its loading box");
+  for (const [u, n] of asked) if (n > 1) fail(`${u} asked for ${n} times`);
+  // reduced motion: the words stay, the spinner doesn't turn (it isn't shown)
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const still = await page.evaluate(() => { const f = document.createElement("div"); f.innerHTML = '<i class="spinner"></i>'; document.body.append(f);
+    const d = getComputedStyle(f.firstChild).display; f.remove(); return d; });
+  if (still !== "none") fail("the spinner turns with reduced motion asked for");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  // 2. a double-click on a thumbnail: one lightbox, one request, still open
+  const shot = day.locator("a.shot").first();
+  const href = new URL(await shot.evaluate((a) => a.href)).pathname;
+  delay = 2500;
+  await shot.dblclick();
+  const lb = page.locator("#lightbox");
+  if (!(await lb.isVisible())) fail("a double-click closed the photo again");
+  if (!(await lb.locator(".lbwait").isVisible()) || (await lb.getAttribute("aria-busy")) !== "true") fail("no Loading photo while the photo comes");
+  if (!(await page.locator("#lbstatus").textContent()).includes("Loading photo")) fail("the screen-reader status doesn't say Loading photo");
+  await page.waitForFunction(() => !document.getElementById("lightbox").classList.contains("busy"), null, { timeout: 15000 });
+  if ((await page.locator(".lightbox:not([hidden])").count()) !== 1) fail("more than one photo viewer open");
+  if (asked.get(href) !== 1) fail(`a double-click asked for the photo ${asked.get(href)} times`);
+  const opened = await lb.locator(".stage img").evaluate((im) => new URL(im.src).pathname);
+  if (opened !== href) fail(`the opened photo isn't the one clicked (${opened}, wanted ${href})`);
+  await page.keyboard.press("Escape");
+  // 3. step on while a slow photo loads (with the 8 s hint), then on again: only the newest is shown
+  const gal = page.locator("#photos [data-gal]").filter({ has: page.locator("a.shot >> nth=2") }).first();
+  const hrefs = await gal.locator("a.shot").evaluateAll((as) => as.slice(0, 3).map((a) => new URL(a.href).pathname));
+  if (hrefs.length < 3) fail("no gallery with three photos in the demo");
+  else {
+    delay = 200;
+    slowFor.set(hrefs[1], 10000);
+    await gal.locator("a.shot").first().scrollIntoViewIfNeeded();
+    await gal.locator("a.shot").first().click();
+    await page.waitForFunction(() => !document.getElementById("lightbox").classList.contains("busy"), null, { timeout: 15000 });
+    await lb.locator(".next").click();
+    await lb.locator(".lbwait .slow").waitFor({ state: "visible", timeout: 12000 }).catch(() => fail("no \"Still fetching\" hint after 8 s"));
+    await lb.locator(".next").click();
+    await page.waitForFunction(() => !document.getElementById("lightbox").classList.contains("busy"), null, { timeout: 15000 });
+    await page.waitForTimeout(2500);                 // the slow one comes in now
+    const shown = await lb.locator(".stage img").evaluate((im) => new URL(im.src).pathname);
+    if (shown !== hrefs[2]) fail(`a stale photo was shown (${shown}, wanted ${hrefs[2]})`);
+    if (!(await lb.locator(".cap").textContent()).includes("(3 of")) fail("the caption isn't the newest photo's");
+    if (await lb.locator(".lbwait").isVisible()) fail("Loading photo still shows after the photo came");
+    await page.keyboard.press("Escape");
+  }
+  // 4. "Came by" chips: a summary that switches the one animal picker at the top, and the day's photos follow it
+  delay = 0;
+  const chips = day.locator(".daychips button.chip");
+  const n = await chips.count();
+  if (!n) fail("no Came by chips on a busy day");
+  for (let i = 0; i < Math.min(n, 3); i++) {
+    const c = day.locator(".daychips button.chip").nth(i);
+    if ((await c.getAttribute("aria-pressed")) === "true") continue;
+    const a = await c.getAttribute("data-a"), want = +((await c.textContent()).match(/(\d+)\s*$/) || [0, 0])[1];
+    await c.click();
+    const top = await page.evaluate(() => { const b = document.querySelector("#today .seg button[aria-pressed=true]"), m = document.getElementById("more");
+      return b ? b.dataset.a : m ? m.value : null; });
+    if (top !== a) fail(`chip ${a}: the animal picker at the top shows ${top}`);
+    const lit = await day.locator(".daychips button.chip[aria-pressed=true]").evaluateAll((bs) => bs.map((b) => b.dataset.a));
+    if (lit.length !== 1 || lit[0] !== a) fail(`chip ${a}: lit chips ${lit}`);
+    const shots = await day.locator("a.shot").count();
+    if (shots !== want) fail(`chip ${a} says ${want} but the day shows ${shots} photos`);
+  }
+  // the picker at the top switched to an animal not seen that day: the chips stay, none lit, "No … that day"
+  const missing = await page.evaluate(() => { const seen = new Set([...document.querySelectorAll("#daycard .daychips [data-a]")].map((b) => b.dataset.a));
+    const m = document.getElementById("more"); return m ? [...m.options].map((o) => o.value).find((v) => v && !seen.has(v)) : null; });
+  if (missing) {
+    await page.selectOption("#more", missing);
+    if (!(await day.locator(".nonethere").count()) || !(await day.locator(".nonethere").textContent()).endsWith("that day.")) fail("no \"No … that day\" for an animal not seen");
+    if ((await chips.count()) !== n) fail("the chips changed with the animal picker");
+    if (await day.locator(".daychips button.chip[aria-pressed=true]").count()) fail("a chip is lit for an animal not seen that day");
+  }
+  await ctx.close();
+}
+
 async function main() {
   const browser = await chromium.launch({ headless: true });
   const problems = [];
@@ -261,9 +371,10 @@ async function main() {
     }
     await sctx.close();
   }
+  await photoChecks(browser, problems);
   await browser.close();
   if (problems.length) { console.error("Layout problems:\n  " + problems.join("\n  ")); process.exit(1); }
-  console.log(`Layout OK at ${WIDTHS.join(", ")} px`);
+  console.log(`Layout OK at ${WIDTHS.join(", ")} px; photo loading and the day's animal chips OK`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

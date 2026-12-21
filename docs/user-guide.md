@@ -191,7 +191,7 @@ weather forecast yet" means the default location isn't set or **Fetch weather** 
 
 ## Look back at the season log
 
-![The season log: a calendar with one square per day shaded by buck visits, people marks and a weekly average, and the day card for one day with an hourly strip, weather, moon and two photos](images/web-season-log.webp)
+![The season log: a calendar with one square per day shaded by buck visits, people marks and a weekly average, and the day card for one day with an hourly strip, weather, moon, a Came by chip for Buck 4, lit, and four photos](images/web-season-log.webp)
 
 What the cameras actually recorded, day by day.
 
@@ -201,8 +201,13 @@ What the cameras actually recorded, day by day.
    - **●** marks a day when people were at the spot (the cameras saw a person, or you [logged a trip](#visits-to-the-spot)).
    - Grey means no camera was running.
    - The column on the right is the average per day for that week.
-3. Click a day. The card beside the calendar shows its hours, the weather, the moon, and the photos of each visit.
-4. Click a photo to [enlarge it](#look-at-your-photos).
+3. Click a day. The card beside the calendar shows its hours, the weather, the moon, and the photos of each visit
+   of the chosen animal.
+4. **Came by** lists every animal the cameras saw that day, with its number of visits. The one you chose at the top
+   of the page is dark. Click another one to switch the animal picker at the top to it: the whole page follows,
+   the forecast, the calendar colors, the day's hours and its photos. If the animal you chose didn't come that day,
+   the card says so (for example "No buck that day") and **Came by** still shows what did.
+5. Click a photo to [enlarge it](#look-at-your-photos).
 
 A **visit** is a run of photos of the same animal no more than 10 minutes apart (the visit gap, changeable in
 [Server settings](#server-and-server-settings)). "Most at once" is the most of that animal in one photo: a minimum
@@ -221,12 +226,20 @@ the file was moved or deleted, or the photo source isn't reachable. When no phot
 source isn't connected (its setting was lost, the NAS is off, or the connection was paused), one notice says so
 under the tabs: **Photos can't be shown: the photo source isn't connected. Set it in Settings → Photo source.**
 
+The first time a photo is shown, your server fetches it from your photo source, which can take a few seconds (an
+older NAS, say). Until it's there, its box says **Loading…**. Once seen, a thumbnail shows at once.
+
 **Enlarge a photo:**
 
-1. Click any photo: in a season-log day, in **Bucks** or in **Photos**.
-2. It opens large, with its time and camera underneath.
-3. Step through the visit with **‹** and **›** (or the arrow keys).
+1. Click any photo: in a season-log day, in **Bucks** or in **Photos**. One click is enough.
+2. It opens large, with its time and camera underneath. While the full-size photo is on its way, the viewer says
+   **Loading photo…**, and after about 8 seconds **Still fetching from your photo source…**. The next photo is
+   fetched ahead while you look.
+3. Step through the visit with **‹** and **›** (or the arrow keys). You don't have to wait for a photo to load
+   before you step on: the viewer shows the one you stopped at.
 4. Close it with **×**, the Escape key, or a click on the dark background.
+
+![The photo viewer over the dimmed page while a photo loads: a spinner, the words Loading photo…, the caption 2:18 am to 2:22 am, Meadow, 1 of 4, a close button and a next button](images/web-photo-loading.webp)
 
 ![A photo opened large over the dimmed page: a cartoon buck on grass, with the caption 2:21 am to 2:25 am, Water hole, 1 of 1, and a close button](images/web-lightbox.webp)
 

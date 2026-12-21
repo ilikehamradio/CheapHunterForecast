@@ -49,6 +49,19 @@ def square_crop(im: Image.Image, bbox, pad=0.08) -> Image.Image:
     return im.crop((int(cx - half), int(cy - half), int(cx + half), int(cy + half)))
 
 
+def inside_crop(im: Image.Image, bbox, pad=0.08) -> Image.Image:
+    """square_crop for showing: the same padded square, moved so it stays inside the photo (no black bands where
+    the box is near an edge). Where the photo is smaller than the square, the square shrinks to the photo's short
+    side instead. The models keep square_crop, which they were tuned with."""
+    x, y, w, h = bbox
+    W, H = im.size
+    side = max(1, min(round(max(w * W, h * H) * (1 + 2 * pad)), W, H))
+    cx, cy = (x + w / 2) * W, (y + h / 2) * H
+    left = min(max(round(cx - side / 2), 0), W - side)
+    top = min(max(round(cy - side / 2), 0), H - side)
+    return im.crop((left, top, left + side, top + side))
+
+
 def _session(path: Path):
     import onnxruntime as ort
     opts = ort.SessionOptions()

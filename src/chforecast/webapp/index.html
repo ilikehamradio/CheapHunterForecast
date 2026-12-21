@@ -87,8 +87,10 @@
 <div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="Photo">
   <button class="x" type="button" aria-label="Close">×</button>
   <button class="prev" type="button" aria-label="Previous photo">‹</button>
-  <img alt="">
+  <div class="stage"><img alt="">
+    <div class="lbwait" hidden><i class="spinner" aria-hidden="true"></i><span class="msg">Loading photo…</span><span class="slow" hidden>Still fetching from your photo source…</span></div></div>
   <div class="cap"></div>
+  <div class="vh" id="lbstatus" role="status" aria-live="polite"></div>
   <button class="next" type="button" aria-label="Next photo">›</button>
 </div>
 

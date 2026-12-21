@@ -53,7 +53,7 @@ def is_placeholder(r):
 
 def cached(service):
     d = photocache.cache_dir(service.settings.data_dir)
-    return sorted(p.name for p in d.iterdir()) if d.is_dir() else []
+    return sorted(p.name for p in d.iterdir() if p.name != photocache.STAMP) if d.is_dir() else []
 
 # --------------------------------------------------------------------------- the cache
 def test_cache_hits_for_the_same_photo(setup):
@@ -93,12 +93,49 @@ def test_a_changed_source_setting_misses_the_cache(setup):
 def test_old_id_named_thumbnails_are_removed_at_start(service):
     d = photocache.cache_dir(service.settings.data_dir)
     d.mkdir()
+    (d / photocache.STAMP).write_text(photocache.VERSION)
     (d / "1.jpg").write_bytes(b"old")
     (d / "2.tmp").write_bytes(b"old")
     keep = d / (photocache.key("local:/x", "a.jpg", 1) + ".jpg")
     keep.write_bytes(b"new")
     TestClient(create_app(service))
-    assert sorted(p.name for p in d.iterdir()) == [keep.name]
+    assert cached(service) == [keep.name]
+
+@pytest.mark.parametrize("stamp", [None, "v2"])
+def test_thumbnails_from_another_version_are_removed_at_start(service, stamp):
+    # thumbnails made before v3 can have black bands (crops past the photo's edge): none of them stays
+    d = photocache.cache_dir(service.settings.data_dir)
+    d.mkdir()
+    if stamp:
+        (d / photocache.STAMP).write_text(stamp)
+    (d / (photocache.key("local:/x", "a.jpg", 1) + ".jpg")).write_bytes(b"old")
+    TestClient(create_app(service))
+    assert cached(service) == [] and (d / photocache.STAMP).read_text().strip() == photocache.VERSION
+
+def test_the_cache_version_is_in_the_key():
+    assert photocache.VERSION != "v2"
+    assert photocache.key("s", "p", 1, (0.1, 0.1, 0.2, 0.2), 360) != photocache.key("s", "p", 1, (0.1, 0.1, 0.2, 0.2), 0)
+
+def test_a_thumbnail_asked_for_twice_at_once_reads_the_source_once(setup):
+    import threading
+    import time
+    client, service, pids = setup
+    a = pids["feeder/a.jpg"]
+    inner_read = service.source.inner.read
+
+    def slow(path):
+        time.sleep(0.3)
+        return inner_read(path)
+    service.source.inner.read = slow
+    out = []
+    ts = [threading.Thread(target=lambda: out.append(client.get(f"/web/api/photos/{a}/thumb", headers=H)))
+          for _ in range(3)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    assert [r.status_code for r in out] == [200] * 3 and len({r.content for r in out}) == 1
+    assert service.source.reads == 1 and len(cached(service)) == 1
 
 def test_restore_empties_the_cache(settings):
     con = db.init(settings.db_path)

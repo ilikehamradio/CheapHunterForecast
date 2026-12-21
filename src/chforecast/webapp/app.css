@@ -41,7 +41,21 @@ details{margin-top:6px;font-size:13px}summary{cursor:pointer;color:var(--text-se
 color:var(--text-primary);text-decoration:none;font-size:12px}
 .shot{position:relative}.badge{position:absolute;top:6px;left:6px;font-style:normal;font-size:11px;padding:2px 7px;
 border-radius:999px;background:rgba(0,0,0,.72);color:#fff}.badge.ok{background:rgba(0,108,16,.85)}
-.shot img{width:100%;aspect-ratio:1;object-fit:cover;display:block}.shot span{display:block;padding:5px 7px}
+.shot img{width:100%;aspect-ratio:1;object-fit:cover;display:block}
+/* a thumbnail on its way from the photo source (which can be slow): a box the card's size, a small spinner, then
+   the photo; "Photo not available" (the server's placeholder look) if it can't come at all */
+.frame{position:relative;display:block;aspect-ratio:1;background:var(--grid);overflow:hidden}
+.frame img{position:absolute;inset:0;height:100%;transition:opacity .2s}.frame.busy img,.frame.bad img{opacity:0}
+.frame .ph{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+color:var(--text-secondary);font-size:12px;text-align:center}.frame.busy .ph,.frame.bad .ph{display:flex}
+.frame.bad{background:#464a46}.frame.bad .ph{color:#e1e4de}
+.spinner{display:block;width:18px;height:18px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;
+opacity:.75;animation:chfspin .9s linear infinite}
+@keyframes chfspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spinner{display:none}.frame img{transition:none}}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.daychips{align-items:center}.daychips .lbl{font-size:12.5px;color:var(--text-secondary)}
+button.chip[aria-pressed="true"]{background:var(--text-primary);color:var(--surface-1)}.shot span{display:block;padding:5px 7px}
 h4.gal{margin-top:18px}a{color:var(--link)}td,th{color:var(--text-primary)}th{color:var(--text-secondary)}
 .viz-root{position:relative}#theme{position:absolute;top:24px;right:clamp(12px,3vw,40px);background:var(--surface-1);color:var(--text-primary);border:1px solid var(--border);
 border-radius:8px;padding:6px 10px;font:13px system-ui,sans-serif;cursor:pointer}
@@ -174,7 +188,14 @@ code.tok{font-size:12.5px;background:var(--chip);padding:3px 6px;border-radius:5
 .lightbox{position:fixed;inset:0;background:rgba(0,0,0,.88);display:flex;flex-direction:column;align-items:center;
 justify-content:center;z-index:50;padding:20px}
 .lightbox[hidden]{display:none}
+.lightbox .stage{position:relative;display:flex;align-items:center;justify-content:center;max-width:100%;
+min-width:min(100%,480px);min-height:min(calc(100vh - 110px),360px)}
 .lightbox img{max-width:100%;max-height:calc(100vh - 110px);border-radius:6px;background:#222}
+.lightbox.busy img{visibility:hidden}.lightbox img:not([src]){display:none}
+.lbwait{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+color:#eee;font-size:14px;text-align:center;padding:0 60px}.lbwait[hidden],.lbwait [hidden]{display:none}
+.lbwait .spinner{width:30px;height:30px;border-width:3px}.lbwait .slow{color:#bbb;font-size:13px}
+.lightbox.bad .stage::after{content:"Photo not available";color:#e1e4de;background:#464a46;border-radius:6px;padding:60px 40px}
 .lightbox .cap{color:#eee;font-size:14px;margin-top:10px;text-align:center}
 .lightbox button{position:absolute;background:rgba(255,255,255,.12);color:#fff;border:0;border-radius:8px;
 font-size:22px;width:44px;height:44px;cursor:pointer}

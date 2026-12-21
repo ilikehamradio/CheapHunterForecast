@@ -20,7 +20,7 @@ from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 
 from . import __version__, astro, forecast, model_download, pairing, photocache, places, weather
-from .models import DEER, LABELS, square_crop
+from .models import DEER, LABELS, inside_crop
 
 COOKIE = "chf_token"
 ISO = "%Y-%m-%dT%H:%M:%S"
@@ -275,7 +275,7 @@ def render(source, path: str, box, size: int, crop: bool) -> bytes:
         raise Unavailable(photocache.UNREADABLE, "a photo file couldn't be read as an image") from None
     if crop:
         if box:
-            im = square_crop(im, box, pad=0.35)
+            im = inside_crop(im, box, pad=0.35)   # kept inside the photo: no black bands at the edges
         else:
             side = min(im.size)
             im = im.crop(((im.width - side) // 2, (im.height - side) // 2,
@@ -371,11 +371,14 @@ def router(service, admin, resolve) -> APIRouter:
         name = photocache.key(s.source, path, size, box, THUMB_PX)
         f = thumbs / f"{name}.jpg"
         if not f.exists():
-            data = fetch(path, box, THUMB_PX, crop=True)
-            if data is None:
-                return unavailable(THUMB_PX)
-            if photocache.store(s.data_dir, name, data) is None:
-                return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+            with photocache.making(name):            # the same thumbnail asked for twice at once: one source read
+                if not f.exists():
+                    data = fetch(path, box, THUMB_PX, crop=True)
+                    if data is None:
+                        return unavailable(THUMB_PX)
+                    if photocache.store(s.data_dir, name, data) is None:
+                        return Response(data, media_type="image/jpeg",
+                                        headers={"Cache-Control": "private, max-age=86400"})
         return FileResponse(f, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
 
     @r.get("/photos/{pid}", dependencies=[Depends(admin)])

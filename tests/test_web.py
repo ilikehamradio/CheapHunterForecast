@@ -244,3 +244,22 @@ let answer; const api = () => new Promise(r => { answer = r; });
 """ % app[i:j]
     out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
     assert out == {"error": None, "oldTouched": False}
+
+
+def test_photos_show_that_they_are_loading():
+    # the browser check (tools/screenshots/layout.cjs, CHF_LAYOUT=1) drives these; CI keeps the pieces in place
+    web = Path(__file__).resolve().parents[1] / "src" / "chforecast" / "webapp"
+    js, css, html = ((web / n).read_text() for n in ("app.js", "app.css", "index.html"))
+    assert 'loading="lazy" decoding="async"' in js and 'aria-busy="true"' in js and "Loading…" in js
+    assert 'document.addEventListener("load", frameDone, true)' in js
+    assert "Still fetching from your photo source…" in html and 'id="lbstatus" role="status"' in html
+    assert "seq !== boxSeq" in js                                  # a stale photo is never shown
+    assert "@media (prefers-reduced-motion:reduce){.spinner{display:none}" in css
+    assert "/thumb?v=3" in js                                      # browsers drop thumbnails cached before v3
+
+
+def test_day_chips_follow_the_one_animal_picker():
+    js = (Path(__file__).resolve().parents[1] / "src" / "chforecast" / "webapp" / "app.js").read_text()
+    day = js[js.index("function renderDay"):js.index("// ------------------------------------------------------------------ patterns")]
+    assert "Came by:" in day and 'aria-pressed="\' + lit(g)' in day and "setAnimal(b.dataset.a)" in day
+    assert '" that day.</p>"' in day

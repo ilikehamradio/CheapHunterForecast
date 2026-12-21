@@ -82,6 +82,16 @@ async function main() {
   await busy.click();
   await settle();
   await shot("web-season-log", page.locator("#log"));
+  // a photo on its way from a slow photo source: held back inside the browser, so "Loading photo…" shows
+  let release;
+  const held = new Promise((res) => { release = res; });
+  await page.route(/\/web\/api\/photos\/\d+$/, async (r) => { await held; await r.continue().catch(() => {}); });
+  await page.locator("#daycard a.shot").first().click();
+  await page.locator("#lightbox .lbwait").waitFor();
+  await shot("web-photo-loading");
+  release();
+  await page.keyboard.press("Escape");
+  await page.unroute(/\/web\/api\/photos\/\d+$/);
   await shot("web-patterns", page.locator("#patterns"));
   await shot("web-cameras", page.locator("#cameras"));
   await shot("web-method", page.locator("#method"));
