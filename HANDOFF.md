@@ -100,7 +100,7 @@ effect instead of counting days since the last person). Without it every future 
 feeder in the API now triggers a forecast rebuild.
 
 Admin panel (2026-12-20): `settings_store.py` keeps web-app settings in the `settings` table, overriding `.env`
-(which only gives starting values; "Use .env" resets one). `Service.update_settings()` applies them live: a new
+(which only gives starting values; `DELETE /web/api/admin/settings/{key}` resets one, API only: the web app has no button for it since the wizard sets things up). `Service.update_settings()` applies them live: a new
 source is opened and polled at once, a visit-gap change regroups every visit, LAT/LON changes clear cached weather
 and rebuild the forecast (weather is cached per point, so a LAT/LON change only recomputes light for cameras on
 properties without their own location). Models and the admin token stay `.env`-only (TZ is editable since first-run setup). `connect.py` connects cloud storage from

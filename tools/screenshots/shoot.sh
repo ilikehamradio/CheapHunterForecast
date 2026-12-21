@@ -75,6 +75,23 @@ for _ in $(seq 60); do
 done
 curl -fs "http://127.0.0.1:$PORT/api/v1/health" >/dev/null || { cat "$WORK/server.log" >&2; exit 1; }
 
+# Layout check first (layout.cjs): nothing may stick out of a Settings card or the setup wizard at 360 to 1280 px.
+# It claims its own new, unclaimed server (empty data folder, like the setup server below), so the setup shots
+# still start from an unclaimed one. SHOTS_LAYOUT_ONLY=1 stops after the check.
+LAYOUT_PORT=${SHOTS_LAYOUT_PORT:-8768}
+mkdir -p "$WORK/layout-data" "$WORK/layout-models"
+echo "==> Layout check (unclaimed server on 127.0.0.1:$LAYOUT_PORT)"
+env -u API_TOKEN -u PUBLIC_URL -u LAT -u LON -u TZ DATA_DIR="$WORK/layout-data" MODELS_DIR="$WORK/layout-models" \
+    "$PY" -m chforecast.cli serve --host 127.0.0.1 --port "$LAYOUT_PORT" >"$WORK/layout-server.log" 2>&1 &
+SERVER="$SERVER $!"
+for _ in $(seq 60); do
+    curl -fs "http://127.0.0.1:$LAYOUT_PORT/api/v1/health" >/dev/null 2>&1 && [[ -s $WORK/layout-data/setup_code ]] && break
+    sleep 0.5
+done
+NODE_PATH="$TOOLS/node_modules" node "$ROOT/tools/screenshots/layout.cjs" \
+    "http://127.0.0.1:$PORT" "$API_TOKEN" "http://127.0.0.1:$LAYOUT_PORT" "$(cat "$WORK/layout-data/setup_code")"
+[[ -n ${SHOTS_LAYOUT_ONLY:-} ]] && exit 0
+
 echo "==> Shooting"
 mkdir -p "$WORK/png" "$OUT"
 NODE_PATH="$TOOLS/node_modules" node "$ROOT/tools/screenshots/shoot.cjs" \

@@ -207,8 +207,7 @@ are always on. It works the same for the starter, your own `classifier.json` and
 whose labels changed, in the background, while the server keeps running; older boxes without an embedding get the
 new choice when they are embedded. Only untick what you're sure of: an animal that is turned off but does live
 there is counted as something else, while a wrong label at least shows up in the visit log. No range map is looked
-up anywhere; the list is yours to set. `SPECIES_OFF` in `.env` gives the starting value; **Use .env** goes back
-to it.
+up anywhere; the list is yours to set. `SPECIES_OFF` in `.env` only gives the starting value.
 
 ### Feeder
 
@@ -275,8 +274,8 @@ waiting or failed, whether the detector and classifier are installed, and when t
 public address
 (used in the QR code), how often to check for new photos, the visit gap, the minimum animal confidence, whether to
 ignore repeat detections (a bucket or stump the camera keeps mistaking for an animal), the clock setting for new
-cameras, and whether to fetch weather. They're saved on the server and apply right away, overriding `.env`;
-**Use .env** goes back to the file's value. Changing the visit gap regroups every visit. Changing the minimum
+cameras, and whether to fetch weather. They're saved on the server and apply right away, overriding `.env`
+(which only gives the starting values). Changing the visit gap regroups every visit. Changing the minimum
 confidence or the repeat filter recounts every photo from the boxes already stored, in the background (photos with
 boxes that were never classified at the new value go through the models again). **Recount now** does the same by
 hand and shows when it last ran and what changed. Changing the time zone fetches the weather again, works out

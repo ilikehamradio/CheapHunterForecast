@@ -1,0 +1,153 @@
+// Layout check: nothing in a Settings card or the setup wizard may stick out past its card, at phone, tablet and
+// desktop widths, with every photo-source form open in turn. Run through shoot.sh (or SHOTS_LAYOUT_ONLY=1
+// shoot.sh, which only checks), which starts the demo servers first:
+//   node layout.cjs BASE_URL ADMIN_TOKEN SETUP_URL SETUP_CODE
+// Fresh, throwaway Chromium contexts that may only reach the local demo servers. Nothing is submitted to a
+// provider: forms are only opened, and the SFTP host-key answer is made up inside the page.
+const { chromium } = require("playwright");
+
+const [base, token, setupBase, code] = process.argv.slice(2);
+const WIDTHS = [360, 768, 970, 1280];
+const FAKE_FINGERPRINT = "SHA256:EXAMPLEmadeUpFingerprintForTheDocs0000000000";
+const LONG = "x".repeat(140);                      // a long unbroken value, like a pasted URL or key
+
+// Runs in the page: every visible element under each box must stay inside it, unless an ancestor in between
+// scrolls (overflow-x auto/scroll/hidden) and so keeps it in. The page itself must not scroll sideways.
+function inPage(sel) {
+  const bad = [];
+  const name = (el) => el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (el.className && typeof el.className === "string" ? "." + el.className.trim().split(/\s+/).join(".") : "")
+    + (el.name ? "[name=" + el.name + "]" : "");
+  for (const box of document.querySelectorAll(sel)) {
+    if (!box.offsetParent && getComputedStyle(box).position !== "fixed") continue;
+    const b = box.getBoundingClientRect(), title = (box.querySelector("h3,h2") || box).textContent.trim().slice(0, 40);
+    const p = box.parentElement.getBoundingClientRect();   // and the card itself inside its column or the page
+    if (b.right > Math.min(p.right, innerWidth) + 1 || b.left < Math.max(p.left, 0) - 1)
+      bad.push(`"${title}": the card spans ${Math.round(b.left)}..${Math.round(b.right)}, its container ${Math.round(p.left)}..${Math.round(p.right)}, window 0..${innerWidth}`);
+    const out = new Set();                         // report only the outermost element that sticks out
+    for (const el of box.querySelectorAll("*")) {
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      let skip = false;
+      for (let a = el.parentElement; a && a !== box; a = a.parentElement)
+        if (out.has(a) || getComputedStyle(a).overflowX !== "visible") { skip = true; break; }
+      if (skip) continue;
+      if (r.right > b.right + 1 || r.left < b.left - 1) {
+        out.add(el);
+        bad.push(`"${title}": ${name(el)} spans ${Math.round(r.left)}..${Math.round(r.right)}, card ${Math.round(b.left)}..${Math.round(b.right)}`);
+      }
+    }
+  }
+  const sw = document.documentElement.scrollWidth;
+  if (sw > innerWidth + 1) bad.push(`page scrolls sideways: ${sw} px wide in a ${innerWidth} px window`);
+  return [...new Set(bad)].slice(0, 12);
+}
+
+async function main() {
+  const browser = await chromium.launch({ headless: true });
+  const problems = [];
+  let setupState = null;
+  const check = async (page, what, sel) => {
+    await page.waitForTimeout(150);
+    for (const p of await page.evaluate(inPage, sel)) problems.push(`${page.viewportSize().width} px, ${what}: ${p}`);
+    if (process.env.LAYOUT_SHOTS) {                // for looking at: the box that was checked, or the Photo source card
+      const el = sel === "#setup" ? page.locator("#setup") : page.locator("#srccard").locator("xpath=..");
+      await el.screenshot({ path: `${process.env.LAYOUT_SHOTS}/${page.viewportSize().width}-${what.replace(/[^a-z0-9]+/gi, "_")}.png` });
+    }
+  };
+  for (const width of WIDTHS) {
+    const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", locale: "en-US", timezoneId: "America/Denver" });
+    await ctx.route("**/*", (r) => (r.request().url().startsWith(base) || r.request().url().startsWith(setupBase) ? r.continue() : r.abort()));
+    const page = await ctx.newPage();
+    await page.route("**/web/api/admin/sources/sftp/hostkey", (r) => r.fulfill({ contentType: "application/json",
+      body: JSON.stringify({ host: "nas.example.lan", port: 22, key_type: "ssh-ed25519", fingerprint: FAKE_FINGERPRINT }) }));
+    await page.goto(base + "/");
+    await page.fill("#token", token);
+    await page.click("#loginform button[type=submit]");
+    await page.locator("#app:not([hidden])").waitFor();
+    await page.goto(base + "/#settings");
+    await page.locator("#srccard dl").waitFor();
+    await page.locator("#config form").waitFor();
+    await page.locator("#species .spcheck").waitFor();
+    await page.waitForLoadState("networkidle");
+    const cards = "#setgrid > .card";
+    await check(page, "Settings", cards);
+
+    for (const k of await page.locator("[data-oauth]").evaluateAll((bs) => bs.map((b) => b.dataset.oauth))) {
+      await page.click(`[data-oauth="${k}"]`);
+      await page.locator("#oastart").waitFor();
+      await page.evaluate(() => document.querySelectorAll("#srcwizard details").forEach((d) => { d.open = true; }));
+      await check(page, `sign-in ${k}`, cards);
+      await page.evaluate(() => { document.getElementById("oastart").hidden = true; document.getElementById("oastep2").hidden = false; });
+      await page.fill('#oafinish [name="url"]', "http://localhost:53682/?state=" + LONG);
+      await check(page, `sign-in ${k}, step 2`, cards);
+    }
+    for (const k of await page.locator("[data-prov]").evaluateAll((bs) => bs.map((b) => b.dataset.prov))) {
+      await page.click(`[data-prov="${k}"]`);
+      await page.locator("#kform").waitFor();
+      await check(page, k, cards);
+      for (const inp of await page.locator('#kform input[type=text], #kform textarea').all()) await inp.fill("https://" + LONG);
+      await check(page, `${k}, long values`, cards);
+      if (k === "sftp" || k === "ftp") {          // a fresh form for the next steps
+        await page.click(`[data-prov="${k}"]`);
+        await page.locator("#kform").waitFor();
+      }
+      if (k === "sftp") {
+        await page.fill('#kform [name="host"]', "nas.example.lan");
+        await page.fill('#kform [name="port"]', "22");
+        await page.click("#ksubmit");
+        await page.locator("#hkok").waitFor();
+        await check(page, "sftp fingerprint", cards);
+      }
+      if (k === "ftp") {
+        await page.fill('#kform [name="host"]', "192.168.1.20");
+        await page.locator('#kform [name="host"]').press("Tab");
+        await page.selectOption('#kform [name="security"]', "none");
+        await page.locator("#plainbox:not([hidden])").waitFor();
+        await check(page, "ftp plain warning", cards);
+      }
+    }
+    await page.click("[data-rawremote]");
+    await page.locator("#rform").waitFor();
+    await check(page, "Other (any rclone remote)", cards);
+    await page.fill('#rform [name="config"]', "[remote]\ntype = pcloud\ntoken = " + LONG);
+    await check(page, "Other, long config", cards);
+    await page.click("#rcancel");
+    if (await page.locator('[data-pick="local"]').count()) {
+      await page.click('[data-pick="local"]');
+      await page.locator("#srcwizard .crumbs").waitFor();
+      await check(page, "folder picker", cards);
+    }
+    await ctx.close();
+
+    // the setup wizard of the unclaimed server, every step: claimed with its code at the first width, then the
+    // same session goes through it again at the others
+    const sctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", locale: "en-US", timezoneId: "America/Denver",
+      ...(setupState ? { storageState: setupState } : {}) });
+    await sctx.route("**/*", (r) => (r.request().url().startsWith(setupBase) ? r.continue() : r.abort()));
+    const sp = await sctx.newPage();
+    if (!setupState) {
+      await sp.goto(`${setupBase}/setup?code=${code}`);
+      await sp.locator("#scode").waitFor();
+      await check(sp, "setup: code", "#setup");
+      await sp.click("#sclaim");
+    } else await sp.goto(setupBase + "/setup");
+    await sp.locator("#slat").waitFor();
+    setupState = await sctx.storageState();
+    await sp.fill("#slat", "33.30");
+    await sp.fill("#slon", "-108.45");
+    await check(sp, "setup: location", "#setup");
+    for (const [step, label] of [["#stz", "time zone"], ["#surl", "address"], ["#setup .cams, #setup #sagain", "photos"],
+      ["#setup .spcheck", "animals"], ["#setup h2:text-is('Animal detection')", "models"], ["#stok", "done"]]) {
+      await sp.click("#snext");
+      await sp.locator(step).first().waitFor();
+      await sp.waitForLoadState("networkidle");
+      await check(sp, "setup: " + label, "#setup");
+    }
+    await sctx.close();
+  }
+  await browser.close();
+  if (problems.length) { console.error("Layout problems:\n  " + problems.join("\n  ")); process.exit(1); }
+  console.log(`Layout OK at ${WIDTHS.join(", ")} px`);
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

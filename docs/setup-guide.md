@@ -822,7 +822,7 @@ This token is the **admin** key: it can do everything. Keep it to yourself; give
 ([step 6](#6-share-with-someone-optional)).
 
 Then check **Settings → Server settings**: your location, the public address, how often to look for new photos.
-Changes made there are saved on the server and apply right away. They override `.env`; **Use .env** puts one back.
+Changes made there are saved on the server and apply right away. They override `.env`, which only gives the starting values on the first start.
 The models stay in the models folder. **Minimum animal confidence** (default 0.6) is how sure the detector must
 be before a box counts as an animal; changing it recounts every photo from the boxes already stored (photos with
 boxes that were never classified at the new value go through the models again). **Ignore repeat detections**

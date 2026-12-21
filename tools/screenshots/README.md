@@ -81,3 +81,19 @@ starts its own demo server (`teach_demo.py`, port 8767) on `demo_db.py --fake` d
 as cartoon silhouettes, with made-up embeddings and some made-up earlier taps, and the shipped starter head (no
 models). `teach.cjs` signs in, taps a few labels and trains, in a throwaway profile that can reach only that server.
 Run `shoot.sh` once first (it installs Playwright).
+
+## Layout check
+
+Before shooting, `shoot.sh` runs `layout.cjs`: at 360, 768, 970 and 1280 px it opens Settings and every
+photo-source form in turn (sign-in boxes, Nextcloud to B2, the SFTP fingerprint, the plain-FTP warning, "Other"),
+fills them with long made-up values, walks the setup wizard of a third, unclaimed demo server (port 8768,
+`SHOTS_LAYOUT_PORT`), and fails if anything sticks out of its card or the page scrolls sideways. Nothing is sent
+to a provider: forms are only opened, and the SFTP host-key answer is made up in the page.
+
+```sh
+SHOTS_LAYOUT_ONLY=1 tools/screenshots/shoot.sh                     # only the check
+LAYOUT_SHOTS=/tmp/layout SHOTS_LAYOUT_ONLY=1 tools/screenshots/shoot.sh   # and keep a picture of each state
+CHF_LAYOUT=1 pytest tests/test_webapp_layout.py                    # the same check from pytest
+```
+
+CI has no browser, so there only the static CSS checks in `tests/test_webapp_layout.py` run.

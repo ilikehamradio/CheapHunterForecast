@@ -115,7 +115,7 @@ PROVIDERS: dict[str, Spec] = {
                 F("pass", "Password", "password", help="Or use a private key below."),
                 F("key_pem", "Private key (OpenSSH or PEM)", "textarea",
                   placeholder="-----BEGIN OPENSSH PRIVATE KEY-----",
-                  help="Paste it or load the file. Kept in /data/rclone/ssh, readable only by the server."),
+                  help="Paste it or load the file. It stays on this server, readable only by the server itself."),
                 F("key_file_pass", "Key passphrase", "password")),
         note="The first time, the server shows the SFTP server's key fingerprint. Check it against the one your "
              "server shows, then confirm: from then on a different key is refused, so nobody can pretend to be "

@@ -204,7 +204,7 @@ function renderWeek() {
   const ctxs = m ? weekCtxs(m) : [], multi = ctxs.length > 1;
   if (!m || !ctxs.some(c => c.P.length)) {
     $("best").innerHTML = '<p class="note">' + (!m ? "Not enough " + esc(nameOf(animal).toLowerCase()) + " visits to forecast yet (it takes about a dozen). The season log below still shows every one."
-      : "No weather forecast yet, so no odds for the coming week (set LAT/LON and keep WEATHER_ENABLED on).") + "</p>";
+      : "No weather forecast yet, so no odds for the coming week (set the default location under Settings → Server settings and keep “Fetch weather” on).") + "</p>";
     $("weektabs").innerHTML = ""; $("weekgrid").innerHTML = ""; $("weeklegend").innerHTML = ""; return;
   }
   const u = m.usual, u2 = 1 - (1 - u) * (1 - u), weeks = ctxs.map(c => ({c, hrs: weekHours(c)}));
@@ -516,7 +516,7 @@ async function loadRefills() {
 }
 async function loadPair() {
   const p = await api("web/api/pairing");
-  $("pair").innerHTML = (p.warning ? '<p class="banner' + (/internet/.test(p.warning) ? " bad" : "") + '">' + esc(p.warning) + "</p>" : "") + (p.svg ? '<div class="qr">' + p.svg + '</div><p class="note">In CheapHunter: Forecast → Pair server, then scan this.</p>' : '<p class="banner">No QR code: ' + esc(p.error || "PUBLIC_URL is not set") + '. Set the address CheapHunter will use under Server settings → Public address, and the QR code appears here.</p>')
+  $("pair").innerHTML = (p.warning ? '<p class="banner' + (/internet/.test(p.warning) ? " bad" : "") + '">' + esc(plainWords(p.warning)) + "</p>" : "") + (p.svg ? '<div class="qr">' + p.svg + '</div><p class="note">In CheapHunter: Forecast → Pair server, then scan this.</p>' : '<p class="banner">No QR code yet. ' + esc(plainWords(p.error || "The public address isn’t set")) + '. Set the address CheapHunter will use under Server settings → Public address, and the QR code appears here.</p>')
     + '<dl class="kv"><dt>URL</dt><dd>' + esc(p.url || "not set") + '</dd><dt>Token</dt><dd><code class="tok" id="tok">••••••••••••</code> <button class="btn" type="button" id="showtok">Show</button></dd></dl>'
     + '<div class="row"><button class="btn danger" type="button" id="rotate">New token</button><span class="note">Signs out every app and browser using the admin token; pair again afterwards. Share keys keep working.</span></div>';
   $("showtok").onclick = () => { const t = $("tok"); const shown = t.textContent === p.token; t.textContent = shown ? "••••••••••••" : p.token; $("showtok").textContent = shown ? "Show" : "Hide"; };
@@ -577,8 +577,8 @@ async function loadShare() {
     try { const k = await api("api/v1/share-keys", {method: "POST", body: {label: nf.elements.label.value.trim(), ...shareBody(nf)}});
       await loadShare();
       $("newkey").innerHTML = '<div class="banner"><b>Copy this key now: it won’t be shown again.</b>' + (k.pairing_warning ? '<p class="err">' + esc(k.pairing_warning) + "</p>" : "")
-        + (k.qr_svg ? '<div class="qr">' + k.qr_svg + '</div><p class="note">In CheapHunter: Forecast → Pair server, then scan this.</p>' : '<p class="note">No QR code: ' + esc(k.pairing_error || "") + ". The key still works typed into the app by hand.</p>")
-        + '<dl class="kv"><dt>For</dt><dd>' + esc(k.label) + "</dd><dt>URL</dt><dd>" + esc((k.pairing && k.pairing.url) || "PUBLIC_URL not set") + '</dd><dt>Key</dt><dd><code class="tok">' + esc(k.token) + "</code></dd></dl></div>"; }
+        + (k.qr_svg ? '<div class="qr">' + k.qr_svg + '</div><p class="note">In CheapHunter: Forecast → Pair server, then scan this.</p>' : '<p class="note">No QR code yet. ' + esc(k.pairing_error || "") + ". The key still works typed into the app by hand.</p>")
+        + '<dl class="kv"><dt>For</dt><dd>' + esc(k.label) + "</dd><dt>URL</dt><dd>" + esc((k.pairing && k.pairing.url) || "not set (Server settings → Public address)") + '</dd><dt>Key</dt><dd><code class="tok">' + esc(k.token) + "</code></dd></dl></div>"; }
     catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
 }
 async function loadServer() {
@@ -616,19 +616,20 @@ function recountText(rc) {
   return "Last run " + longTime(l.at) + ": " + l.photos.toLocaleString() + " photos checked, " + l.changed.toLocaleString() + " changed"
     + (l.requeued ? ", " + l.requeued + " sent back for processing" : "") + (l.repeat_marked ? ", " + l.repeat_marked + " repeat boxes ignored" : "") + (l.full ? "" : " (new photos only)") + ".";
 }
+// server messages name the setting by its .env name (PUBLIC_URL), which the web app calls the public address
+const plainWords = s => String(s).replace(/^PUBLIC_URL\b/, "The public address").replace(/\bPUBLIC_URL\b/g, "the public address");
 let ZONES = [];
 async function loadAdminSettings() {
   let r;
   try { r = await api("web/api/admin/settings"); if (!ZONES.length) ZONES = await api("web/api/admin/timezones"); } catch (err) { $("config").innerHTML = '<p class="err">' + esc(err.message) + "</p>"; return; }
-  const v = r.values, env = r.env, over = new Set(r.overridden), warn = r.warnings || {};
+  const v = r.values, warn = r.warnings || {};
   const input = ([k, , type]) => type === "bool" ? '<input type="checkbox" name="' + k + '"' + (v[k] ? " checked" : "") + ">"
     : type === "tz" ? '<select name="' + k + '">' + (ZONES.includes(v[k]) ? ZONES : [v[k], ...ZONES]).map(z => '<option value="' + esc(z) + '"' + (z === v[k] ? " selected" : "") + ">" + esc(z.replace(/_/g, " ")) + "</option>").join("") + "</select>"
     : type === "clock" ? '<select name="' + k + '">' + ["local", "always_dst", "always_std"].map(c => '<option value="' + c + '"' + (c === v[k] ? " selected" : "") + ">" + clockName(c) + "</option>").join("") + "</select>"
     : '<input type="' + type + '" name="' + k + '"' + (type === "number" ? ' step="any" class="num"' : "") + ' value="' + esc(v[k] == null ? "" : v[k]) + '">';
-  const envTxt = k => { const e = env[k]; return e === null || e === "" ? "not set" : typeof e === "boolean" ? (e ? "on" : "off") : k === "camera_clock" ? clockName(e) : String(e); };
-  $("config").innerHTML = '<form id="setform"><p class="note">Saved on the server and applied right away. They override <code>.env</code>, which only sets the starting values. Models stay in the models folder.</p>'
-    + '<table class="form">' + SET_FIELDS.map(f => "<tr><td>" + esc(f[1]) + (f[3] ? '<br><small class="note">' + esc(f[3]) + "</small>" : "") + "</td><td>" + input(f) + (warn[f[0]] ? '<br><small class="' + (/internet/.test(warn[f[0]]) ? "err" : "note") + '">' + esc(warn[f[0]]) + "</small>" : "")
-      + (over.has(f[0]) ? ' <button type="button" class="btn" data-reset="' + f[0] + '" title=".env value: ' + esc(envTxt(f[0])) + '">Use .env</button>' : "") + "</td></tr>").join("") + "</table>"
+  $("config").innerHTML = '<form id="setform"><p class="note">Saved on the server and applied right away.</p>'
+    + '<table class="form">' + SET_FIELDS.map(f => "<tr><td>" + esc(f[1]) + (f[3] ? '<br><small class="note">' + esc(f[3]) + "</small>" : "") + "</td><td>" + input(f) + (warn[f[0]] ? '<br><small class="' + (/internet/.test(warn[f[0]]) ? "err" : "note") + '">' + esc(plainWords(warn[f[0]])) + "</small>" : "")
+      + "</td></tr>").join("") + "</table>"
     + '<div class="row"><button class="btn primary" type="submit">Save</button><span class="msg"></span></div></form>'
     + '<h4>Recount</h4><p class="note">Works out sightings and visits again from the boxes already stored, at the settings above. No models needed; the server keeps running. It happens by itself when you change the confidence or the repeat filter.</p>'
     + '<div class="row"><button class="btn" type="button" id="recount"' + (r.recount && r.recount.pending ? " disabled" : "") + ">Recount now</button>"
@@ -649,7 +650,6 @@ async function loadAdminSettings() {
     catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
   $("recount").onclick = async () => { try { const x = await api("web/api/admin/recount", {method: "POST", body: {}});
     $("recount").disabled = true; $("recountmsg").textContent = recountText(x.recount); } catch (err) { $("recountmsg").textContent = err.message; } };
-  f.querySelectorAll("[data-reset]").forEach(b => b.onclick = async () => { await api("web/api/admin/settings/" + b.dataset.reset, {method: "DELETE"}); CFG = await api("web/api/config"); await reload(); });
 }
 
 // ------------------------------------------------------------------ admin: animals in the area (species.js)
@@ -664,14 +664,13 @@ async function loadSpecies() {
   box.innerHTML = '<p class="note">Untick animals that don’t live where your cameras are: the species guesser never picks them, so a raccoon at night isn’t counted as a bear. Saving relabels your stored photos and recounts their visits; the server keeps running. Not sure? Leave it ticked.</p>'
     + (d.classified ? "" : '<p class="note">The embedder isn’t installed yet, so animals aren’t told apart: this applies once it is.</p>')
     + window.chfSpecies.html(d)
-    + '<div class="row"><button class="btn primary" type="button" id="spsave">Save</button>' + (d.overridden ? '<button class="btn" type="button" id="spreset" title="Go back to SPECIES_OFF in .env (all on if it isn’t set)">Use .env</button>' : "")
+    + '<div class="row"><button class="btn primary" type="button" id="spsave">Save</button>'
     + '<span class="msg" id="spmsg"></span></div><p class="note" id="sprelabel">' + esc(relabelText(d)) + "</p>";
   clearTimeout(spTimer); if (d.reclassify_pending) spTimer = setTimeout(() => { if ($("species")) loadSpecies(); }, 3000);
   $("spsave").onclick = async () => { const msg = $("spmsg"), off = window.chfSpecies.off(box);
     if (JSON.stringify(off) === JSON.stringify(window.chfSpecies.offNow(d))) { msg.className = "msg"; msg.textContent = "Nothing changed"; return; }
     try { await api("web/api/admin/settings", {method: "PUT", body: {species_off: off}}); await loadSpecies(); const m = $("spmsg"); m.className = "msg okmsg"; m.textContent = "Saved"; }
     catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
-  const rs = $("spreset"); if (rs) rs.onclick = async () => { try { await api("web/api/admin/settings/species_off", {method: "DELETE"}); await loadSpecies(); } catch (err) { $("spmsg").textContent = err.message; } };
 }
 
 // ------------------------------------------------------------------ admin: photo source
@@ -724,11 +723,11 @@ function oauthWizard(provider, resume) {
     + (resume ? '<p class="note">A sign-in is waiting. Paste the address below, or cancel and start again.</p>' :
       '<form id="oastart"><div class="row"><label>Name on this server <input type="text" name="name" value="' + freeName(provider) + '" maxlength="32"></label></div>'
       + ownClientHelp(provider)
-      + '<div class="row"><label>' + (provider === "dropbox" ? "App key" : "Client ID") + ' <input type="text" name="client_id" autocomplete="off" spellcheck="false" ' + (provider === "drive" ? 'placeholder="….apps.googleusercontent.com" style="min-width:340px"' : 'placeholder="optional"') + '></label>'
+      + '<div class="row"><label>' + (provider === "dropbox" ? "App key" : "Client ID") + ' <input type="text" name="client_id" autocomplete="off" spellcheck="false" ' + (provider === "drive" ? 'placeholder="….apps.googleusercontent.com" style="width:min(340px,100%)"' : 'placeholder="optional"') + '></label>'
       + '<label>' + (provider === "dropbox" ? "App secret" : "Client secret") + ' <input type="password" name="client_secret" autocomplete="new-password" placeholder="' + (provider === "drive" ? "" : "optional") + '"></label></div></details>'
       + '<div class="row"><button class="btn primary" type="submit">Start sign-in</button></div></form>')
     + '<div id="oastep2"' + (resume ? "" : " hidden") + '><ol class="note"><li>Open the sign-in page, sign in and approve.</li><li>Your browser then goes to a <code>localhost:53682</code> address that won’t load. That’s expected.</li><li>Copy that whole address from the address bar and paste it here.</li></ol>'
-    + '<p id="oalink"></p><form id="oafinish" class="row"><input type="text" name="url" placeholder="http://localhost:53682/?state=…&code=…" style="flex:1;min-width:280px" required><button class="btn primary" type="submit">Finish</button></form></div>'
+    + '<p id="oalink"></p><form id="oafinish" class="row"><input type="text" name="url" placeholder="http://localhost:53682/?state=…&code=…" style="flex:1 1 240px;min-width:0" required><button class="btn primary" type="submit">Finish</button></form></div>'
     + '<div class="row"><button class="btn" type="button" id="oacancel">Cancel</button><span class="msg"></span></div></div>';
   const msg = w.querySelector(".msg");
   const st = $("oastart");
@@ -755,7 +754,7 @@ function fieldRow(f) {
 }
 function providerWizard(provider) {
   const k = SRC.providers[provider], w = $("srcwizard");
-  w.innerHTML = '<div class="card"><h4>' + esc(k.label) + '</h4><p class="note">' + esc(k.note) + ' More in docs/sources.md (“' + esc(k.label.replace(/ \(.*/, "")) + '”).</p>'
+  w.innerHTML = '<div class="card"><h4>' + esc(k.label) + '</h4><p class="note">' + esc(k.note) + ' Step-by-step help: the photo sources guide (docs/sources.md), “' + esc(k.label.replace(/ \(.*/, "")) + '”.</p>'
     + '<form id="kform" autocomplete="off"><table class="form"><tr><td>Name on this server</td><td><input type="text" name="name" value="' + freeName(provider) + '" maxlength="32"></td></tr>'
     + k.fields.map(fieldRow).join("") + "</table>"
     + (k.plain ? '<div id="plainbox" hidden><p class="banner bad" id="plaintext"></p><label><input type="checkbox" name="plain_ok"> Send it unencrypted</label></div>' : "")
@@ -789,8 +788,9 @@ function providerWizard(provider) {
       try { const r = await api("web/api/admin/sources/sftp/hostkey", {method: "POST", body: {host: f.elements.host.value, port: f.elements.port.value || "22"}});
         const box = $("hkbox"); box.hidden = false; msg.textContent = "";
         box.innerHTML = '<div class="banner"><p>The server at <b>' + esc(r.host) + ":" + r.port + "</b> identifies itself with this " + esc(r.key_type) + ' key:</p><p><code>' + esc(r.fingerprint) + "</code></p>"
-          + '<p class="note">Check it’s really your server: compare this with the fingerprint your server shows (on the server: <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code>, or your NAS’s SSH settings; your own computer showed it too the first time you used ssh). '
+          + '<p class="note">Check it’s really your server: compare this with the fingerprint your server shows (your NAS shows it in its SSH settings). '
           + "If it matches, this server will trust that key from now on and refuse a different one, so nobody else can pretend to be your server. If it doesn’t match, stop here.</p>"
+          + "<details><summary>Other ways to find it</summary><p class=\"note\">On a Linux server, run <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code>. Your own computer showed it too the first time you connected with ssh.</p></details>"
           + '<label><input type="checkbox" id="hkok"> It matches: trust this server</label></div>';
         $("hkok").onchange = () => { fp = $("hkok").checked ? r.fingerprint : null; $("ksubmit").textContent = fp ? "Trust and test connection" : "Test connection"; };
         $("ksubmit").textContent = "Test connection"; fp = null; msg.textContent = "Tick “It matches” to go on.";
@@ -807,7 +807,7 @@ function providerWizard(provider) {
 function rawWizard() {
   const w = $("srcwizard");
   w.innerHTML = '<div class="card"><h4>Other (any rclone remote)</h4><p class="note">For anything else rclone supports: pCloud, Box, Mega, Proton Drive, Koofr, Jottacloud, … Set the remote up with <code>rclone config</code> on any computer, then paste its section from <code>rclone.conf</code> (<code>rclone config file</code> shows where). Passwords stay as rclone wrote them (obscured). Secrets are stored only on this server and never shown again. '
-    + 'More in docs/sources.md (“Other”).</p>'
+    + 'Step-by-step help: the photo sources guide (docs/sources.md), “Other”.</p>'
     + '<form id="rform" autocomplete="off"><table class="form"><tr><td>Name on this server</td><td><input type="text" name="name" placeholder="from the [section] line" maxlength="32"></td></tr>'
     + '<tr><td>rclone config section</td><td><textarea name="config" rows="7" cols="52" spellcheck="false" placeholder="[mypcloud]\ntype = pcloud\ntoken = {…}"></textarea></td></tr></table>'
     + READ_ONLY_NOTE + '<div class="row"><button class="btn primary" type="submit">Test connection</button><button class="btn" type="button" id="rcancel">Cancel</button><span class="msg"></span></div></form></div>';

@@ -1,0 +1,58 @@
+"""Layout guards for the web app's Settings cards and setup wizard.
+
+The real check is tools/screenshots/layout.cjs (headless Chromium, 360 to 1280 px, every photo-source form open):
+it runs here when Playwright from tools/screenshots is installed and CHF_LAYOUT=1 is set, and on every
+tools/screenshots/shoot.sh. The static checks below always run and catch the usual causes of a form spilling out of
+its card: grid columns that ask for more than a phone has, fixed-width fields, inline min-widths.
+"""
+import os
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "src" / "chforecast" / "webapp"
+CSS = (WEB / "app.css").read_text()
+JS = "".join((WEB / n).read_text() for n in ("app.js", "setup.js", "species.js", "teach.js"))
+
+
+def test_grid_columns_never_ask_for_more_than_the_row():
+    # minmax(420px, 1fr) is wider than a phone; minmax(min(420px, 100%), 1fr) is not. Small fixed minimums (up to
+    # 200 px) still fit a 360 px phone. The last rule for each selector wins, so look at the last one of each.
+    last = {}
+    for sel, body in re.findall(r"([^{}]+)\{([^{}]*)\}", re.sub(r"/\*.*?\*/", "", CSS, flags=re.S)):
+        m = re.search(r"grid-template-columns:([^;}]+)", body)
+        if m:
+            for s in sel.split(","):
+                last[s.strip()] = m.group(1)
+    fixed = {s: v for s, v in last.items() if any(int(n) > 200 for n in re.findall(r"minmax\((\d+)px", v))}
+    assert not fixed, fixed
+
+
+def test_grid_children_may_shrink_and_fields_fit_their_cell():
+    assert re.search(r"\.setgrid>\*[^{]*\{min-width:0\}", CSS)
+    assert "input,select,textarea{max-width:100%}" in CSS
+    assert re.search(r"textarea\{width:100%", CSS)
+    assert "overflow-wrap:anywhere" in CSS
+
+
+def test_no_inline_fixed_min_widths():
+    assert not re.findall(r'style="[^"]*min-width:\s*\d+px', JS)
+
+
+def test_settings_have_no_use_env_button():
+    # env vars are only starting values, set up by the wizard: Settings doesn't offer to go back to them
+    assert "Use .env" not in JS and "data-reset" not in JS and "spreset" not in JS
+
+
+@pytest.mark.skipif(os.environ.get("CHF_LAYOUT") != "1", reason="browser layout check: set CHF_LAYOUT=1 (needs node, magick, Playwright)")
+def test_browser_layout_check():
+    tools = Path(os.environ.get("SHOTS_TOOLS", Path.home() / ".cache" / "chforecast-screenshots"))
+    if not (shutil.which("node") and (tools / "node_modules" / "playwright").is_dir()):
+        pytest.skip("Playwright is not installed: run tools/screenshots/shoot.sh once")
+    r = subprocess.run([str(ROOT / "tools" / "screenshots" / "shoot.sh")], env={**os.environ, "SHOTS_LAYOUT_ONLY": "1"},
+                       capture_output=True, text=True, timeout=600)
+    assert r.returncode == 0 and "Layout OK" in r.stdout, r.stdout[-3000:] + r.stderr[-3000:]

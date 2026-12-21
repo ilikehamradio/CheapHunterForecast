@@ -232,3 +232,20 @@ font-size:22px;width:44px;height:44px;cursor:pointer}
 .spk input{width:20px;height:20px;flex:none;margin:0}
 .spk span{display:flex;flex-direction:column}.spk small{color:var(--text-secondary);font-size:12.5px}
 .spk input:disabled+span{color:var(--text-secondary)}
+/* ---- nothing may push a card wider than its column (tools/screenshots/layout.cjs checks this, 360 to 1280 px):
+   grid columns never ask for more than the row has, grid children may shrink, form fields fill their cell instead
+   of sizing to cols=, and long code-ish text (URLs, keys, fingerprints, rclone config) breaks or scrolls inside */
+.grid,.fgrid,.setgrid,.sits,.gallery,.spcheck,.sbar{min-width:0}
+.grid{grid-template-columns:repeat(auto-fill,minmax(min(330px,100%),1fr))}
+.fgrid{grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr))}
+.setgrid{grid-template-columns:repeat(auto-fill,minmax(min(420px,100%),1fr))}
+.sits{grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr))}
+.spcheck{grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr))}
+.grid>*,.fgrid>*,.setgrid>*,.sits>*,.sbar>*{min-width:0}
+input,select,textarea{max-width:100%}
+textarea{width:100%;resize:vertical;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
+table.form input:not([type=checkbox]):not([type=radio]):not(.num),table.form select{width:100%}
+table.form td{overflow-wrap:break-word}table.form td .note{overflow-wrap:anywhere}
+code,dl.kv dd{overflow-wrap:anywhere}.banner,.note,.err{overflow-wrap:break-word}
+.row>label{max-width:100%}
+#setform table.form td:first-child{width:55%}#kform table.form td:first-child,#rform table.form td:first-child{width:30%}

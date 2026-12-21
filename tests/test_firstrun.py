@@ -388,7 +388,7 @@ def test_time_zone_is_a_web_setting(svc, source):
     st = dict(svc.reader().execute("SELECT camera, max(status) FROM photos GROUP BY camera").fetchall())
     assert st == {"north": "done", "east": "queued"}                          # always-DST camera reprocessed
     assert svc.reader().execute("SELECT count(*) FROM weather_hourly").fetchone()[0] == 0   # fetched again
-    # a restart keeps the web-app value over the environment's; "Use .env" puts the environment's back
+    # a restart keeps the web-app value over the environment's; the reset endpoint (API only) puts the environment's back
     again = Settings(data_dir=s.data_dir, source=s.source, tz="America/Denver", weather_enabled=False)
     assert Service(again, detector=None, classifier=None, source=source).settings.tz == "America/Chicago"
     r = c.delete("/web/api/admin/settings/tz").json()
