@@ -191,7 +191,7 @@ function stepModels() {
     ? '<p class="ok">✓ The animal detector is installed.</p>' + (cls ? '<p class="ok">✓ Species work: deer, turkey, raccoon and more. To tell bucks from does, label some photos on the Teach page later.</p>'
       : "<p>The embedder (embedder.onnx) isn’t installed, so animals are found and counted but not told apart by species.</p>")
     : "<p>The server finds animals in your photos with two AI models, and they aren’t installed yet. Nothing is lost: photos wait safely in the queue until they are.</p>"
-      + "<p>The models aren’t downloaded automatically. Build them once with the export tool (setup guide, step 3) on any computer, copy them into the server’s models folder (<code>" + esc(INFO.models_dir) + "</code>), and restart the server.</p>"
+      + "<p>The models aren’t downloaded automatically. Build them once with the export tool (setup guide, step 3) on any computer, copy them into <code>" + esc(INFO.models_dir) + "</code>" + (INFO.models_dir === "/data/models" ? " in the server’s data volume (no folder on the host is needed; step 3 has the commands, Portainer included)" : "") + ", and restart the server.</p>"
       + '<p class="note">Everything else (the forecast pages, settings, pairing the app) works already.</p>';
   page("models", "Animal detection", body, backBtn() + '<button class="btn primary" type="button" id="snext">Continue</button>');
   bindBack(); $("snext").onclick = next;

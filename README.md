@@ -16,8 +16,9 @@ of the coming week, and shows the result in your browser and on the Forecast scr
 
 > **Status: early development.** Expect breaking changes. These instructions are for published releases. Until
 > the first release there is nothing to download (the installer, `docker compose pull` and Portainer find nothing),
-> so build the image yourself on the server: [Building from source](docs/setup-guide.md#building-from-source), or
-> [for Portainer](docs/setup-guide.md#if-no-release-is-published-yet-build-the-image-first). The Docker Compose
+> so build the image yourself: on the server with [Building from source](docs/setup-guide.md#building-from-source),
+> or [for Portainer](docs/setup-guide.md#if-no-release-is-published-yet-build-the-image-first) on your own computer,
+> sent to the server over SSH. The Docker Compose
 > setup and the installer have been tested on a development machine, but not yet end to end on a real VM.
 
 ## Features
@@ -45,8 +46,9 @@ with Docker Engine and **Docker Compose 2.24 or newer** (`docker compose version
 your phone or computer (location, time zone, address, photos). The server listens on port 80.
 
 **Portainer (stacks).** Ready-to-paste stacks (photos from the cloud or a folder, behind Nginx Proxy Manager or on
-port 80, with a models folder), how to build the image before a release is published, and how to update are in the
-setup guide: **[Portainer (stacks)](docs/setup-guide.md#portainer-stacks)**. Photos in Dropbox, Google Drive,
+port 80; everything, models included, in a Docker volume, with no folders on the host), how to get the models in,
+how to build the image before a release is published, and how to update are in the setup guide:
+**[Portainer (stacks)](docs/setup-guide.md#portainer-stacks)**. Photos in Dropbox, Google Drive,
 OneDrive or other cloud storage: **[Photos from cloud storage](docs/setup-guide.md#photos-from-cloud-storage)**.
 
 **Smallest possible setup** (a NAS's container app, or `docker compose up -d`):
@@ -60,7 +62,8 @@ services:
     volumes:
       - forecast-data:/data
       - /path/to/your/photos:/photos:ro       # optional: one folder per camera inside
-    # networks: [proxy-net]                   # optional: your reverse proxy's network; forward it to forecast:80
+    # networks: [your-proxy-network]          # optional: the network your reverse proxy (e.g. NPM) is on; declare
+    #                                         # it external too (setup guide, Stack 1); forward it to forecast:80
 volumes:
   forecast-data:
     name: cheaphunter-forecast-data

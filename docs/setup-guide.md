@@ -14,7 +14,7 @@ then do the rest in order.
   - [A folder on the machine, or a NAS share](#a-folder-on-the-machine-or-a-nas-share)
   - [Photos from cloud storage (Dropbox, Google Drive, OneDrive and more)](#photos-from-cloud-storage)
 - [3. Install the models](#3-install-the-models)
-  - [Models in a folder on the host (Portainer, NAS)](#models-in-a-folder-on-the-host)
+  - [Advanced: models from a host folder](#models-in-a-folder-on-the-host)
 - [4. Sign in to the web app](#4-sign-in-to-the-web-app)
 - [5. Pair the CheapHunter app](#5-pair-the-cheaphunter-app)
 - [6. Share with someone (optional)](#6-share-with-someone-optional)
@@ -32,9 +32,10 @@ machine, in a terminal (over SSH for a VM).
 >
 > **No release published yet?** Then there is nothing to download: the installer one-liner stops at once with
 > `curl: (22) The requested URL returned error: 404`, and `docker compose pull` or Portainer finds no image. Build
-> the image yourself on the server instead: [Building from source](#building-from-source) (Docker Compose) or
-> [Portainer: build the image first](#if-no-release-is-published-yet-build-the-image-first). Everything after that
-> is the same. The installer and the Docker Compose steps have been tested on a development machine, not yet end to
+> the image yourself instead: on the server with [Building from source](#building-from-source) (Docker Compose),
+> or for Portainer on your own computer, sent to the server over SSH
+> ([Portainer: build the image first](#if-no-release-is-published-yet-build-the-image-first)). Everything after
+> that is the same. The installer and the Docker Compose steps have been tested on a development machine, not yet end to
 > end on a real VM. If something here doesn't match what you see, please open an issue.
 
 ## 1. Install the server
@@ -213,7 +214,8 @@ services:
     volumes:
       - forecast-data:/data
       - /path/to/your/photos:/photos:ro    # optional: one folder per camera inside
-    # networks: [proxy-net]          # optional: your reverse proxy's network (forward it to forecast:80)
+    # networks: [your-proxy-network] # optional: the network your reverse proxy (e.g. NPM) is on; declare it
+    #                                # external too, as in Portainer Stack 1, and forward the proxy to forecast:80
 volumes:
   forecast-data:
     name: cheaphunter-forecast-data  # the name the rest of this guide uses
@@ -244,6 +246,10 @@ setups, add `sysctls: {net.ipv4.ip_unprivileged_port_start: 0}` to the service (
 
 [Portainer](https://www.portainer.io/) runs the server as a **stack**: a compose file you paste into its web page.
 No terminal is needed for the stack itself, and **no settings**: you set the server up in the browser afterwards.
+**Nothing is kept on the server's own file system:** everything the server keeps, the models included, goes in
+the Docker volume `cheaphunter-forecast-data`. No folder needs to be created on the host. (The one exception is
+[Stack 2](#stack-2-a-photo-folder-behind-a-reverse-proxy), which mounts your photo folder, because that's where the
+photos are.)
 
 1. [Get the image](#portainer-step-1-the-image) (once releases are published, Portainer downloads it by itself).
 2. Pick the stack that fits, below, and change the marked lines.
@@ -251,7 +257,7 @@ No terminal is needed for the stack itself, and **no settings**: you set the ser
    **Leave the "Environment variables" section empty**: nothing is needed there. Click **Deploy the stack**.
 4. [Set up the reverse proxy](#portainer-nginx-proxy-manager) (if you use one), then
    [open the setup link](#portainer-the-setup-link).
-5. [Connect your photos](#photos-from-cloud-storage) and [install the models](#models-in-a-folder-on-the-host).
+5. [Connect your photos](#photos-from-cloud-storage) and [put the models in the data volume](#portainer-models).
 
 | Your situation | Stack |
 |---|---|
@@ -271,23 +277,32 @@ deploy.
 #### If no release is published yet: build the image first
 
 Before the first release there is no image to download, and Portainer's stack editor can't build one from the
-source code. Build it once on the server, in a terminal (it takes a few minutes; you need `git`):
+source code. Build it on your own computer (it needs Docker and `git`, and takes a few minutes), then send it
+straight to the server's Docker over SSH. No source code, and no image file, is left on the server:
 
 ```sh
 git clone https://github.com/ilikehamradio/CheapHunterForecast && cd CheapHunterForecast
-docker build -t cheaphunter-forecast:0.1.0 .
+docker build -t cheaphunter-forecast:latest .
+docker save cheaphunter-forecast:latest | ssh you@server 'docker load'
 ```
 
-Then, in the stack you paste, replace the `image:` line with these two lines, so Portainer uses the image you built
+- `you@server` is your SSH login on the Portainer machine. That account must be able to run `docker` without
+  `sudo` (it's in the `docker` group), because `sudo` can't ask for a password in the middle of a pipe.
+- Build for the server's processor. If your computer is x86 and the server is ARM (a Raspberry Pi, many NAS
+  boxes), build with `docker buildx build --platform linux/arm64 -t cheaphunter-forecast:latest --load .`
+  instead (and `linux/amd64` the other way round).
+
+Then, in the stack you paste, replace the `image:` line with these two lines, so Portainer uses the image you sent
 and doesn't look for it online:
 
 ```yaml
-    image: cheaphunter-forecast:0.1.0
+    image: cheaphunter-forecast:latest
     pull_policy: never
 ```
 
-The `0.1.0` here is only a name for your build; keep it the same in the stack. Once releases are published, switch
-to the published image: see [Updating the stack](#portainer-updating-the-stack).
+Once releases are published, switch to the published image: see
+[Updating the stack](#portainer-updating-the-stack). (You can also build on the server itself, with the same
+`git clone` and `docker build` there, but that leaves the source code on the server.)
 
 #### Stack 1: cloud photos, behind a reverse proxy
 
@@ -299,18 +314,15 @@ network, so no port is published on the host.
 services:
   forecast:
     image: ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.0   # the newest version on the Releases page
-    container_name: cheaphunter-forecast
+    container_name: cheaphunter-forecast     # what your proxy forwards to (you may change it)
     restart: unless-stopped
-    environment:
-      MODELS_DIR: /models                    # only because of the models folder below
     volumes:
-      - forecast-data:/data                  # everything the server keeps: keep this volume
+      - forecast-data:/data                  # everything the server keeps, models included: keep this volume
       - no-photos:/photos:ro                 # stays empty: the photos come from the cloud
-      - /opt/cheaphunter-forecast/models:/models:ro   # the model files (step 3); create this folder first
     networks:
-      - proxy-net                            # your reverse proxy's network: change the name here...
+      - your-proxy-network                   # the network your reverse proxy (e.g. NPM) is on: change it here...
 networks:
-  proxy-net:                                 # ...and here
+  your-proxy-network:                        # ...and here
     external: true
 volumes:
   forecast-data:
@@ -319,39 +331,38 @@ volumes:
     name: cheaphunter-no-photos
 ```
 
-- **`proxy-net`** is the name of the Docker network your reverse proxy is on: replace it in both places. Find it in
-  Portainer under **Networks** (a proxy deployed as a stack named `npm` is usually on `npm_default`). Or make a new
-  one for proxied apps (**Networks → Add network**, name `proxy-net`, driver `bridge`) and connect the proxy's
-  container to it too (**Containers →** your proxy **→ Connected networks → Join a network**). The stack fails
-  with `network proxy-net declared as external, but could not be found` until the network exists.
-- **The models folder** is optional: it's the easiest way to get the model files in without a terminal into the
-  container ([Models in a folder on the host](#models-in-a-folder-on-the-host)). Create the folder on the server
-  first (`sudo mkdir -p /opt/cheaphunter-forecast/models`); it may stay empty until you have the models. Without
-  it, delete the `environment:` and `MODELS_DIR` lines and the `/models` line, and copy the models into the data
-  volume instead ([step 3](#3-install-the-models)).
-- **`MODELS_DIR`** is the only setting, and only because of that folder. Every other setting is made in the web app.
+- **`your-proxy-network`** is a placeholder: put the name of the Docker network your reverse proxy is on, in both
+  places. To find it, look in Portainer under **Networks**, or run `docker network ls` on the server (a proxy
+  deployed as a stack named `npm` is usually on `npm_default`; **Containers →** your proxy shows its networks
+  under **Connected networks**). Have none yet? Make one for proxied apps (**Networks → Add network**, any name,
+  driver `bridge`; or `docker network create <name>`), and connect the proxy's container to it too
+  (**Containers →** your proxy **→ Connected networks → Join a network**). The stack fails with
+  `network your-proxy-network declared as external, but could not be found` until the name matches a network that
+  exists.
+- **`cheaphunter-forecast`** is this project's default container name. It's the host name your proxy forwards to,
+  and the name the commands below use. You may change it; then use your name in those places too.
+- **No `environment:` section and no host folders:** every setting is made in the web app, and the models go in the
+  data volume ([below](#portainer-models)).
 
 #### Stack 2: a photo folder, behind a reverse proxy
 
 The same, with your photo folder (one subfolder per camera) mounted read-only. Change `/path/to/photos` to the
-folder on the server; a NAS share must be mounted on the server first.
+folder on the server; a NAS share must be mounted on the server first. This folder is the only thing from the
+host in the stack: the photos live there.
 
 ```yaml
 services:
   forecast:
     image: ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.0   # the newest version on the Releases page
-    container_name: cheaphunter-forecast
+    container_name: cheaphunter-forecast     # what your proxy forwards to (you may change it)
     restart: unless-stopped
-    environment:
-      MODELS_DIR: /models                    # only because of the models folder below
     volumes:
-      - forecast-data:/data                  # everything the server keeps: keep this volume
+      - forecast-data:/data                  # everything the server keeps, models included: keep this volume
       - /path/to/photos:/photos:ro           # your photo folder, read-only: one subfolder per camera
-      - /opt/cheaphunter-forecast/models:/models:ro   # the model files (step 3); create this folder first
     networks:
-      - proxy-net                            # your reverse proxy's network: change the name here...
+      - your-proxy-network                   # the network your reverse proxy (e.g. NPM) is on: change it here...
 networks:
-  proxy-net:                                 # ...and here
+  your-proxy-network:                        # ...and here
     external: true
 volumes:
   forecast-data:
@@ -359,7 +370,8 @@ volumes:
 ```
 
 The server runs as user 1000, so the photos must be readable by that user (they usually are: `ls -ln` shows the
-owner's number). Add `PUID` and `PGID` under `environment:` to run it as another user.
+owner's number). If they belong to another user, add `environment: {PUID: "1001", PGID: "1001"}` (their numbers)
+to the service to run the server as that user, and use the same numbers in the models command below.
 
 #### Stack 3: no reverse proxy, port 80
 
@@ -373,14 +385,11 @@ services:
     image: ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.0   # the newest version on the Releases page
     container_name: cheaphunter-forecast
     restart: unless-stopped
-    environment:
-      MODELS_DIR: /models                    # only because of the models folder below
     ports:
       - "80:80"                              # or "8080:80" if port 80 is taken
     volumes:
-      - forecast-data:/data                  # everything the server keeps: keep this volume
+      - forecast-data:/data                  # everything the server keeps, models included: keep this volume
       - no-photos:/photos:ro                 # cloud photos; or /path/to/photos:/photos:ro for a folder
-      - /opt/cheaphunter-forecast/models:/models:ro   # the model files (step 3); create this folder first
 volumes:
   forecast-data:
     name: cheaphunter-forecast-data
@@ -398,8 +407,8 @@ Don't forward this port on your router to the internet. For access from anywhere
 With Stack 1 or 2, and Nginx Proxy Manager (NPM) on the same Docker network:
 
 1. **Hosts → Proxy Hosts → Add Proxy Host.** Domain name `forecast.example.com` (point its DNS at your server
-   first). Scheme `http`, Forward Hostname / IP **`cheaphunter-forecast`** (the container name from the stack),
-   Forward Port **`80`**. Turn on **Block Common Exploits**.
+   first). Scheme `http`, Forward Hostname / IP **`cheaphunter-forecast`** (the container name from the stack:
+   this project's default, or your own if you changed it), Forward Port **`80`**. Turn on **Block Common Exploits**.
 2. **SSL tab:** **Request a new SSL Certificate** (Let's Encrypt), and turn on **Force SSL** and **HTTP/2 Support**.
    Save.
 3. Check it: `https://forecast.example.com/api/v1/health` in a browser shows `{"ok":true,...}`.
@@ -440,6 +449,52 @@ docker exec cheaphunter-forecast chforecast backup --keep 7
 docker cp cheaphunter-forecast:/data/backups/. ./backups      # copy the backups off the volume
 ```
 
+<a id="portainer-models"></a>
+
+#### The models, into the data volume
+
+The model files ([step 3](#3-install-the-models)) go in `/data/models`, inside the data volume, so nothing is kept
+on the host. Build them on your own computer, then stream them from there straight into the running container
+over SSH. Nothing is written to the server's disk outside the volume:
+
+```sh
+tar -C data/models -c . | ssh you@server 'docker exec -i -u 1000:1000 cheaphunter-forecast sh -c "mkdir -p /data/models && tar -C /data/models -x"'
+ssh you@server docker restart cheaphunter-forecast
+```
+
+- Run it in the `CheapHunterForecast` folder where you ran the export tool (it puts the models in
+  `data/models`). On a Mac,
+  put `COPYFILE_DISABLE=1` in front of `tar`, so it doesn't add hidden `._` files.
+- `-u 1000:1000` unpacks the files as the server's own user, so it can read them and a later restore can replace
+  them. (Without it, `docker exec` runs as root and the files keep your computer's owner number, which the server
+  may not be able to read.) If you set `PUID` and `PGID`, use those numbers instead.
+- As with the image, your SSH account must be able to run `docker` without `sudo`. The models are loaded when
+  the server starts, which is why the restart is needed (Portainer: **Containers → cheaphunter-forecast →
+  Restart** does the same).
+
+**Models already on the server** (you built them there, or copied them over another way):
+
+```sh
+docker cp ./models/. cheaphunter-forecast:/data/models/
+docker exec cheaphunter-forecast chown -R 1000:1000 /data/models
+docker restart cheaphunter-forecast
+```
+
+`docker cp` keeps the files' owner from the host, so the `chown` makes them the server's. Delete the host copy
+afterwards if you don't want it there.
+
+**Portainer alone, without a terminal:** there's no good way. The container console (**Console → Connect**) is a
+text terminal, and pasting a 400 MB model into it doesn't work. Portainer's volume browser (**Volumes →
+cheaphunter-forecast-data → Browse**, with an upload button) only exists when the environment is connected
+through the Portainer Agent or runs Swarm; a usual single-server Portainer on the local Docker socket doesn't have
+it. If yours does, uploading `megadetector.onnx` and `embedder.onnx` into a `models` folder of the volume, then
+running `chown -R 1000:1000 /data/models` in the console (connect as `root`) and restarting, should work, but we
+haven't tested it. The SSH command above is the supported route.
+
+**What you should see:** the setup page's **Animal detection** step says "The animal detector is installed", and
+**Settings → Server** says **Detector: installed**, with the models in `/data/models`. Since the models are in the
+data volume, `chforecast backup --models` (in the console) includes them in a backup ([Backups](#backups)).
+
 <a id="portainer-updating-the-stack"></a>
 
 #### Updating the stack
@@ -451,13 +506,15 @@ backup first anyway ([Backups](#backups)).
 2. Change the version in the `image:` line to the new one, e.g. `ghcr.io/ilikehamradio/cheaphunter-forecast:0.2.0`.
 3. Click **Update the stack**, with **Re-pull image and redeploy** turned on.
 
-With an image you built yourself: on the server, `cd CheapHunterForecast && git pull`, then
-`docker build -t cheaphunter-forecast:0.2.0 .`, and put that name in the stack (keep `pull_policy: never`; leave
-re-pull off). Moving from your own build to the published image: replace the two lines with the published
-`image:` line. The data volume carries over either way.
+With an image you built yourself: on your computer, `cd CheapHunterForecast && git pull`, build and send it again
+(`docker build -t cheaphunter-forecast:latest .`, then
+`docker save cheaphunter-forecast:latest | ssh you@server 'docker load'`), and click **Update the stack** with
+re-pull off (keep `pull_policy: never`). Moving from your own build to the published image: replace the two lines
+with the published `image:` line, and remove the old image under **Images** if you like. The data volume, models
+included, carries over either way.
 
 Don't delete the stack to update it, and never delete the volume `cheaphunter-forecast-data` under **Volumes**:
-that's your database, admin token and cloud sign-ins. (The `cheaphunter-no-photos` volume is always empty.)
+that's your database, admin token, cloud sign-ins and models. (The `cheaphunter-no-photos` volume is always empty.)
 
 ## First run: set it up in the browser
 
@@ -696,64 +753,51 @@ from the built-in starter, and the Teach page improves it. (If you already have 
 the export tool can train a full `classifier.json` from them instead; see
 [tools/export/README.md](../tools/export/README.md).)
 
-Copy the `data/models` folder to the server, for example into `/tmp` (this makes `/tmp/models` there):
+The models go in the data volume, in `/data/models`, so nothing is kept on the host. **With Portainer** (or
+plain `docker`, no compose), stream them straight into the container from your computer:
+[The models, into the data volume](#portainer-models). **With the Docker Compose install** (routes A to D), copy
+the `data/models` folder to the server, for example into `/tmp` (this makes `/tmp/models` there):
 
 ```sh
 scp -r data/models you@server:/tmp/
 ```
 
-Then, on the server, copy it into the data volume and restart (with Portainer, use
-[a models folder on the host](#models-in-a-folder-on-the-host) instead):
+Then, on the server, copy it into the data volume, give it to the server's user (1000), restart, and delete the
+temporary copy:
 
 ```sh
 cd /opt/cheaphunter-forecast
 sudo docker compose cp /tmp/models/. forecast:/data/models/
+sudo docker compose exec forecast chown -R 1000:1000 /data/models
 sudo docker compose restart forecast
+rm -r /tmp/models
 ```
 
-**What you should see:** in the web app, **Settings → Server** says **Detector: installed**, and the "No detector
-model installed" banner is gone. Photos start being processed; the page updates as they finish, with species
-names (deer, turkey, raccoon...). Photos processed before the embedder was installed get their species in the
-background, a few at a time.
+(If your account on the server can run `docker` without `sudo`, the stream from the Portainer section works here
+too, with `cd /opt/cheaphunter-forecast && docker compose exec -T -u 1000:1000 forecast` in place of
+`docker exec -i -u 1000:1000 cheaphunter-forecast`, and no copy in `/tmp`.)
+
+**What you should see:** the setup page's **Animal detection** step says "The animal detector is installed", and
+in the web app, **Settings → Server** says **Detector: installed**, and the "No detector model installed" banner
+is gone. Photos start being processed; the page updates as they finish, with species names (deer, turkey,
+raccoon...). Photos processed before the embedder was installed get their species in the background, a few at a
+time. If not, the server's log says why (no `megadetector.onnx` in `/data/models`, or a file it can't read: run the
+`chown` again). The models are in the data volume, so `chforecast backup --models` includes them
+([Backups](#backups)).
 
 The models are MegaDetector (Microsoft AI for Good Lab, Apache-2.0) and BioCLIP (Imageomics Institute, MIT). See
 [tools/export/README.md](../tools/export/README.md) for their licenses and how to credit them.
 
 <a id="models-in-a-folder-on-the-host"></a>
 
-### Models in a folder on the host
+### Advanced: models from a host folder
 
-Instead of copying the models into the data volume, you can keep them in a folder on the server and mount it into
-the container. That's the easy way with Portainer or a NAS app, where `docker compose cp` isn't at hand. The
-[Portainer stacks](#portainer-stacks) already have it.
-
-1. On the server, make the folder and put the files in it (from the `scp` above):
-
-   ```sh
-   sudo mkdir -p /opt/cheaphunter-forecast/models
-   sudo cp /tmp/models/* /opt/cheaphunter-forecast/models/
-   sudo chmod -R a+rX /opt/cheaphunter-forecast/models      # the server (user 1000) must be able to read them
-   ```
-
-2. Mount it read-only and tell the server where it is, with `MODELS_DIR`. In a Portainer stack or your own compose
-   file, under the `forecast` service:
-
-   ```yaml
-       environment:
-         MODELS_DIR: /models
-       volumes:
-         - /opt/cheaphunter-forecast/models:/models:ro
-   ```
-
-   With the published `docker-compose.yml`, put the same lines in a `docker-compose.override.yml` next to it
-   (Compose adds the volume to the existing ones).
-3. Restart the container (Portainer: **Containers → cheaphunter-forecast → Restart**). The models are loaded when
-   the server starts, so restart whenever the files change.
-
-**What you should see:** the setup page's **Animal detection** step says "The animal detector is installed", and
-**Settings → Server** says **Detector: installed**. If not, the server's log says why (no `megadetector.onnx` in
-`/models`, or a file it can't read). With models in a host folder, back that folder up yourself, and don't use
-`chforecast backup --models` (a restore can't write into the read-only folder).
+Not needed, and not what the stacks do. If you'd rather keep the model files in a folder on the host (say a NAS
+share you already manage), mount it read-only and tell the server where it is: add
+`- /path/to/models:/models:ro` under the service's `volumes:` and `MODELS_DIR: /models` under `environment:`
+(with the published `docker-compose.yml`, in a `docker-compose.override.yml` next to it), make the files readable
+by user 1000, and restart after every change. You then back that folder up yourself: `chforecast backup --models`
+can't restore into a read-only folder.
 
 ## 4. Sign in to the web app
 
@@ -1075,7 +1119,7 @@ Look at the logs first: `docker compose logs -f forecast` (Ctrl+C to stop watchi
 | Installer: "couldn't download …/docker-compose.yml. Is vX.Y.Z a published release?" | That release tag (`CHF_REF`, or the installer's own) has no files attached, or the network is down. Nothing was changed. Use the newest release's installer. |
 | Installer: "couldn't download the server image" | The release's image isn't published (yet), or the network is down. The installer never builds locally; see [Building from source](#building-from-source). |
 | Portainer: `pull access denied`, `manifest unknown` or `not found` for the image | The version isn't published (yet), or has a typo. Check the [Releases](https://github.com/ilikehamradio/CheapHunterForecast/releases) page, or [build the image first](#if-no-release-is-published-yet-build-the-image-first). A self-built image needs `pull_policy: never`. |
-| Portainer: `network proxy-net declared as external, but could not be found` | The network named in the stack doesn't exist. Use your proxy's network name in both places, or create it ([Stack 1](#stack-1-cloud-photos-behind-a-reverse-proxy)). |
+| Portainer: `network your-proxy-network declared as external, but could not be found` (or another name) | The network named in the stack doesn't exist: `your-proxy-network` is a placeholder. Put your proxy's network name in both places (`docker network ls`, or Portainer → **Networks**), or create one ([Stack 1](#stack-1-cloud-photos-behind-a-reverse-proxy)). |
 | NPM shows "502 Bad Gateway" | NPM can't reach the server: both must be on the same Docker network, and the forward host must be the container name (`cheaphunter-forecast` in the Portainer stacks) with port 80. |
 | `docker compose` complains about `configs` or `content`, or the installer says Compose is too old | Docker Compose is older than 2.24. Update the compose plugin ([installer reference](#installer-reference)). |
 | Caddy keeps restarting, log says "set DOMAIN in .env" | Built-in HTTPS needs `DOMAIN` in `.env`. Set it, or start without `--profile https`. |

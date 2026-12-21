@@ -396,7 +396,7 @@ def test_time_zone_is_a_web_setting(svc, source):
 
 
 def test_models_dir_from_env_is_what_the_wizard_and_loader_use(tmp_path, monkeypatch, source):
-    """A models folder mounted outside the data volume (Portainer: /opt/...:/models:ro with MODELS_DIR=/models)."""
+    """A models folder mounted outside the data volume (advanced: a /models:ro mount with MODELS_DIR=/models)."""
     from chforecast import models
     mdir = tmp_path / "mounted-models"
     mdir.mkdir()
