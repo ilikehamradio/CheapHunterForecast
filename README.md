@@ -187,7 +187,10 @@ a linear head built zero-shot from BioCLIP's text encoder and a list of taxonomi
 ([how](tools/export/README.md#the-starter-classifier-zero-shot-in-the-repo)), with no photos or labels in it. It
 tells deer from other animals well (about 96% of crops on a real test archive) and knows the common visitors
 (raccoon, turkey, hog) fairly well, but it can't tell bucks from does, so every deer is "deer" until you teach it,
-and rarer animals are hit and miss (at night it sometimes calls raccoons a skunk, armadillo or bear).
+and rarer animals are hit and miss (at night it sometimes calls raccoons a skunk, armadillo or bear). Untick the
+animals that don't live where your cameras are (on the setup page, or **Settings → Animals in your area**) and it
+never picks them: on that test archive, from a place without bears, turning off bear and elk took out 118 phantom
+bear visits, and turning off armadillo and skunk too lifted the share of labelled crops it got right from 75% to 79%.
 
 **Teach it bucks and does.** On the web app's **Teach** page you label crops from your own photos with big buttons
 (Buck, Doe, Fawn, Not a deer, other species), then tap Train: the server fits a correction to the classifier in
@@ -240,6 +243,7 @@ Settings → Server settings), which overrides the environment: that only gives 
 | `MIN_ANIMAL_CONF` | `0.6` | Animal boxes below this detector confidence are ignored. 0.6 suits MegaDetector v6; lower finds a few more faint animals and more false triggers. Changing it recounts every photo from the stored boxes; photos with boxes between the new and the old value that were never classified are processed again |
 | `REPEAT_FILTER` | `true` | Ignore repeat detections: static objects the camera keeps mistaking for animals (see [Models](#models)). Changing it recounts every photo |
 | `WEATHER_ENABLED` | `true` | Fetch weather from Open-Meteo |
+| `SPECIES_OFF` | none | Species that don't live where your cameras are, comma-separated (e.g. `bear,elk,armadillo`): the classifier never picks them. Asked on the setup page and editable in the web app (Settings → Animals in your area). Deer and "not an animal" can't be turned off |
 | `PUBLIC_URL` | none | The address CheapHunter uses to reach this server; goes into the pairing QR code. Use `https://`. Plain `http://` still pairs (the app tries https first and asks before using http) but the web app, `chforecast pair` and the settings warn, more strongly when the host isn't a private/local IP (10.x, 172.16-31.x, 192.168.x, 127.x, 169.254.x, `localhost`, IPv6 `::1`, `fe80::`, `fc00::/7`). No QR code while it's unset |
 | `ALLOWED_ORIGINS` | none | Browser origins (comma-separated) allowed to call `/api/v1` cross-origin (CORS), for a browser build of CheapHunter. Off by default; the phone app doesn't need it. The web app itself stays same-origin |
 | `TRUSTED_PROXIES` | private ranges | Proxy IPs or subnets whose `X-Forwarded-*` headers are trusted. Default `10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8,fc00::/7,::1`, so a proxy in Docker works as it is |

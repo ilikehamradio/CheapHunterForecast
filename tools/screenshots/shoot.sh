@@ -52,7 +52,9 @@ SAMPLE=$("$PY" -c 'import onnxruntime, pathlib; print(pathlib.Path(onnxruntime._
 mkdir -p "$WORK/models"
 cp "$SAMPLE" "$WORK/models/megadetector.onnx"
 cp "$SAMPLE" "$WORK/models/embedder.onnx"
-echo '{"classes": ["doe", "buck"], "coef": [[0], [0]], "intercept": [0, 0]}' > "$WORK/models/classifier.json"
+# a placeholder head with the starter's classes, so Settings → Animals in your area lists them
+"$PY" -c 'import json, sys; c = json.load(open(sys.argv[1]))["classes"]; print(json.dumps({"classes": c, "coef": [[0]] * len(c), "intercept": [0] * len(c)}))' \
+    "$ROOT/src/chforecast/starter_classifier.json" > "$WORK/models/classifier.json"
 
 # Made-up settings only: an example host, a fake admin token, round-number coordinates.
 export DATA_DIR="$WORK/data" MODELS_DIR="$WORK/models" PHOTO_SOURCE="local:$WORK/data/photos" \

@@ -153,6 +153,7 @@ def progress(con, classifier, s: Settings) -> dict:
             "ready": n.get("buck", 0) >= need and n.get("doe", 0) >= need,
             "can_train": len([k for k, v in n.items() if k != SKIP and v >= training.MIN_PER_CLASS]) >= 2,
             "head": getattr(classifier, "kind", None), "classes": list(classifier.head()[0]),
+            "species_off": list(getattr(classifier, "species_off", [])),
             "embedded": con.execute("SELECT count(*) FROM embeddings").fetchone()[0],
             "to_embed": missing_count(con, s), "trained": trained}
 

@@ -127,8 +127,9 @@ The **Teach** tab lets you correct the species classifier for your own cameras, 
    sure about, and only one crop per camera per hour so a burst of near-identical frames doesn't use up your taps.
 2. Tap what it is: **Buck** (any antlers, spikes too), **Doe** (head visible, no antlers), **Fawn** (spots),
    **Deer, can't tell** (head hidden or too dark), **Not a deer**, **Not an animal** (leaves, a shadow, the
-   feeder), or pick the right animal under **Other species**. **Skip** if you're not sure: a wrong label hurts
-   more than a missing one. **Undo** takes back the last few taps.
+   feeder), or pick the right animal under **Other species** (it lists only the animals ticked in
+   [Animals in your area](#animals-in-your-area)). **Skip** if you're not sure: a wrong label hurts more than a
+   missing one. **Undo** takes back the last few taps.
 3. The bars show how far you are. **Label at least 30 bucks and 30 does** before you train (it can train from 3
    of each, but expect mistakes). In our test on one real archive, about 100 taps (30-odd bucks and does, plus some "can't tell" and other animals) got roughly 3 of 4 bucks vs does right, and the buck and doe forecasts already matched those from a classifier trained on thousands of labels; 400 taps got a bit better (about 76%). More labels keep helping slowly, and yours may do better or worse: every camera is different.
 4. Tap **Train now**. It takes a few seconds on the server and tells you, in plain words, how it did on some of your
@@ -191,6 +192,23 @@ One entry per camera folder. You can set:
 
 Changing the clock or offset reprocesses every photo from that camera (the detector runs again), so its visits
 disappear from the log until that finishes.
+
+### Animals in your area
+
+<img src="images/settings-species.webp" width="600" alt="The Animals in your area card: deer and not an animal always on, a checklist of turkey, coyote, raccoon, fox, bobcat, opossum, skunk, rabbit, squirrel, bird, feral hog, black bear, elk and armadillo with short hints, black bear and elk unticked, and a Save button">
+
+The species the classifier may choose from. Untick the animals that don't live where your cameras are, the same
+checklist as in the setup wizard: the classifier then never picks them. The starter classifier is a zero-shot
+guesser and mixes up animals it sees badly at night, so a raccoon can come out as a bear, a skunk or an armadillo;
+with those turned off, the box gets its next-best guess instead. Deer (bucks, does and fawns) and "not an animal"
+are always on. It works the same for the starter, your own `classifier.json` and what you taught on the Teach page.
+
+**Save** relabels every stored animal box from its stored embedding (no models needed) and recounts the photos
+whose labels changed, in the background, while the server keeps running; older boxes without an embedding get the
+new choice when they are embedded. Only untick what you're sure of: an animal that is turned off but does live
+there is counted as something else, while a wrong label at least shows up in the visit log. No range map is looked
+up anywhere; the list is yours to set. `SPECIES_OFF` in `.env` gives the starting value; **Use .env** goes back
+to it.
 
 ### Feeder
 

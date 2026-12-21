@@ -22,6 +22,11 @@ def _b(name, default):
     return default if v in (None, "") else v.strip().lower() in ("1", "true", "yes", "on")
 
 
+def _list(name):
+    from .models import clean_species_off
+    return clean_species_off(os.environ.get(name, ""))
+
+
 @dataclass
 class Settings:
     data_dir: Path = Path("/data")
@@ -36,6 +41,8 @@ class Settings:
     repeat_filter: bool = True            # don't count static false triggers the camera sees again and again
     camera_clock: str = "local"           # default for new cameras: local | always_dst | always_std
     weather_enabled: bool = True
+    # species that don't live where the cameras are: the classifier never picks them (models.mask_head)
+    species_off: list = field(default_factory=list)
     public_url: str = ""
     # private and local ranges: a proxy in Docker (NPM, Caddy, Traefik) works without settings (firstrun.py)
     trusted_proxies: str = "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8,fc00::/7,::1"
@@ -79,6 +86,7 @@ class Settings:
             repeat_filter=_b("REPEAT_FILTER", True),
             camera_clock=os.environ.get("CAMERA_CLOCK", "local"),
             weather_enabled=_b("WEATHER_ENABLED", True),
+            species_off=_list("SPECIES_OFF"),
             public_url=os.environ.get("PUBLIC_URL", "").strip().rstrip("/"),  # https only for pairing (pairing.py)
             trusted_proxies=os.environ.get("TRUSTED_PROXIES", "").strip() or cls.trusted_proxies,
             setup_allow_lan=_b("SETUP_ALLOW_LAN", True),

@@ -3,6 +3,7 @@ one photo at a time, then rebuilds the forecast) and per-thread SQLite connectio
 """
 from __future__ import annotations
 
+import json
 import logging
 import threading
 import time
@@ -15,6 +16,7 @@ from .sources import open_source
 
 log = logging.getLogger(__name__)
 FORECAST_EVERY = timedelta(hours=1)
+SPECIES_META = "species_off_applied"          # the species mask the stored labels were made with
 
 
 class Service:
@@ -30,6 +32,8 @@ class Service:
         if detector is None and classifier is None:
             detector, classifier = models.load(settings.models_dir, settings.data_dir)
         self.detector, self.classifier = detector, classifier or models.Unclassified()
+        if hasattr(self.classifier, "set_species_off"):
+            self.classifier.set_species_off(settings.species_off)
         self._local = threading.local()
         self._stop = threading.Event()
         self._wake = threading.Event()
@@ -123,6 +127,11 @@ class Service:
         if "visit_gap_minutes" in changed:
             with self.writer() as con:
                 pipeline.regroup_all(con, s)
+        if "species_off" in changed and hasattr(self.classifier, "set_species_off"):
+            # relabel every box with a stored embedding and recount the photos that change (teach.reclassify);
+            # boxes without one are classified with the new mask by the backfill
+            self.classifier.set_species_off(s.species_off)
+            self.request_reclassify()
         if {"min_animal_conf", "repeat_filter"} & changed:
             self.request_recount()           # rebuilds the forecast when done
         if {"lat", "lon", "weather_enabled", "visit_gap_minutes", "tz"} & changed:
@@ -220,7 +229,10 @@ class Service:
         changed = False
         if self._reclassify_wanted.is_set():
             self._reclassify_wanted.clear()
+            mask = json.dumps(getattr(self.classifier, "species_off", []))
             res = teach.reclassify(con, self.classifier)
+            with con:
+                db.set_meta(con, SPECIES_META, mask)
             rc = teach.recount_photos(con, self.settings, res["photos"])
             self.last_reclassify = {"at": db.now_local(self.settings.zone), "boxes": res["boxes"],
                                     "changed": res["changed"], "photos_recounted": rc["changed"]}
@@ -246,10 +258,20 @@ class Service:
             self._wake.wait(timeout=300)
             self._wake.clear()
 
+    def check_species_mask(self, con) -> bool:
+        """Relabel if the stored labels were made with another species mask (SPECIES_OFF changed in .env while the
+        server was stopped). True if a relabel was asked for."""
+        applied = db.get_meta(con, SPECIES_META) or "[]"
+        if teach.has_embedder(self.classifier) and applied != json.dumps(getattr(self.classifier, "species_off", [])):
+            self.request_reclassify()
+            return True
+        return False
+
     def start(self):
         con = self.reader()
         if db.get_meta(con, "count_rules") != str(recount.RULES_VERSION):
             self.request_recount()                    # first start after an upgrade that changed the rules
+        self.check_species_mask(con)
         for name, fn in (("poller", self._poll_loop), ("worker", self._work_loop)):
             t = threading.Thread(target=fn, name=name, daemon=True)
             t.start()

@@ -69,6 +69,11 @@ is sent. A client that gets this should send its user to the setup page. After t
 admin-only routes besides the usual ones: `GET /web/api/setup/info` (current time zone, the zone list, location,
 address, photo source, model status), `GET /web/api/setup/check-url?url=` (`{problem, warning}` for an address) and
 `POST /web/api/setup/finish`. `GET /web/api/admin/timezones` lists the zones the `tz` setting accepts.
+`GET /web/api/admin/species` gives the "which animals live where your cameras are" checklist
+(`{"species": [{"key", "name", "hint", "on"}], "always_on": [...], "overridden", "classified", "reclassify_pending",
+"last_reclassify"}`); it is saved with `PUT /web/api/admin/settings` `{"species_off": ["bear", ...]}` (deer, buck,
+doe, fawn and `none` give 422), after which the server relabels the stored boxes and recounts. Admin only: share
+keys get 403.
 
 **The setup link** is stable, for clients that want to accept it (scanned from a QR code, or pasted):
 

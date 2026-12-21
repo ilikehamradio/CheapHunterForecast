@@ -37,7 +37,8 @@ function render() {
       + '<p class="note tguess">Its guess: ' + esc(cur.guess) + " (" + Math.round(100 * cur.guess_prob) + "%) · " + esc(cur.camera) + " · " + esc((cur.ts || "").replace("T", " ")) + "</p>"
     : '<p class="note">' + (T.embedded ? "Nothing left to label right now. New photos add more." : "Nothing to label yet: crops appear once photos are processed with the detector and embedder installed.")
       + (T.to_embed ? " " + T.to_embed.toLocaleString() + " older photos are still being prepared for labelling." : "") + "</p>";
-  const species = T.classes.filter(c => !["buck", "doe", "fawn", "deer", "none"].includes(c)).sort();
+  const off = new Set(T.species_off || []);
+  const species = T.classes.filter(c => !["buck", "doe", "fawn", "deer", "none"].includes(c) && !off.has(c)).sort();
   const btn = (k, cls) => '<button class="btn tbtn ' + (cls || "") + '" type="button" data-label="' + k + '"' + (cur ? "" : " disabled") + ">" + esc(NAMES[k] || k) + "</button>";
   root.innerHTML = '<h2>Teach it bucks and does</h2>'
     + '<p class="note">Tap what each animal is. Deer come first, the ones it’s least sure about. The crops come from your own photos and stay on this server. '
@@ -46,7 +47,8 @@ function render() {
     + '<div class="tbtns">' + btn("buck", "primary") + btn("doe", "primary") + btn("fawn") + btn("deer") + btn("notdeer") + btn("none") + btn("skip", "ghost") + "</div>"
     + '<div class="row"><label>Other species <select id="tspecies"' + (cur ? "" : " disabled") + '><option value="">choose…</option>'
     + species.map(c => '<option value="' + esc(c) + '">' + esc(c) + "</option>").join("") + "</select></label>"
-    + '<button class="btn" type="button" id="tundo"' + (last.length ? "" : " disabled") + ">Undo</button></div></div>"
+    + '<button class="btn" type="button" id="tundo"' + (last.length ? "" : " disabled") + ">Undo</button></div>"
+    + (off.size ? '<p class="note">Not in the list (turned off in <a href="#settings">Settings → Animals in your area</a>): ' + esc([...off].sort().join(", ")) + "</p>" : "") + "</div>"
     + '<div class="card"><h3>Train</h3><p class="note">' + headText() + "</p>"
     + '<div class="row"><button class="btn primary" type="button" id="ttrain"' + (T.can_train ? "" : " disabled") + ">Train now</button>"
     + (T.trained ? '<button class="btn" type="button" id="trevert">Revert to the starter</button>' : "")

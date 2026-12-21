@@ -90,6 +90,10 @@ async function main() {
   await shot("settings-photo-source", card("Photo source"));
   await shot("settings-properties", card("Properties"));
   await shot("settings-cameras", card("Cameras"));
+  await page.locator("#species .spcheck").waitFor();
+  await page.locator('#species input[value="bear"]').uncheck();     // shown unticked, not saved
+  await page.locator('#species input[value="elk"]').uncheck();
+  await shot("settings-species", card("Animals in your area"));
   await shot("settings-feeder", card("Feeder"));
   await shot("settings-visits", card("Visits to the spot"));
   await shot("settings-pairing", card("Pair CheapHunter (admin)"));

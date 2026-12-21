@@ -5,6 +5,7 @@ photo-source routes gets a 400 that doesn't echo what was sent (validation_handl
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -13,7 +14,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
-from . import db, firstrun, hostkey, pairing, providers, settings_store
+from . import db, firstrun, hostkey, models, pairing, providers, settings_store, species
 from .connect import OAUTH, ConnectError, Rclone, browse_local, check_name, clean_path
 from .sources import open_source
 
@@ -40,6 +41,7 @@ class SettingsPatch(BaseModel):
     visit_gap_minutes: int | None = Field(None, ge=1, le=180)
     min_animal_conf: float | None = Field(None, ge=0.05, le=0.95)
     repeat_filter: bool | None = None
+    species_off: list[str] | None = Field(None, max_length=64)
     camera_clock: str | None = Field(None, pattern="^(local|always_dst|always_std)$")
     weather_enabled: bool | None = None
 
@@ -48,6 +50,18 @@ class SettingsPatch(BaseModel):
     def _source(cls, v):
         if v is not None and not (v.startswith("local:/") or v.startswith("rclone:")):
             raise ValueError("must start with local:/ or rclone:")
+        return v
+
+    @field_validator("species_off")
+    @classmethod
+    def _species(cls, v):
+        if v is None:
+            return v
+        bad = [x for x in v if not re.fullmatch(r"[a-z][a-z0-9_]{0,31}", x)]
+        if bad:
+            raise ValueError("species are class names like bear or elk")
+        if set(v) & set(models.ALWAYS_ON):
+            raise ValueError("deer (buck, doe, fawn) and 'not an animal' can't be turned off")
         return v
 
     @field_validator("tz")
@@ -136,6 +150,15 @@ def router(service, admin) -> APIRouter:
                 fail(e)
         service.update_settings(changes)
         return settings_out()
+
+    @r.get("/species")
+    def get_species():
+        """The "which animals live where your cameras are" checklist (species.py). Saved with PUT /settings
+        {"species_off": [...]}: the server then relabels the stored boxes and recounts."""
+        out = species.choices(species.head_classes(service.classifier, s), s.species_off)
+        return {**out, "overridden": "species_off" in settings_store.load(service.reader()),
+                "classified": hasattr(service.classifier, "raw_head"),
+                "reclassify_pending": service.reclassify_pending, "last_reclassify": service.last_reclassify}
 
     @r.post("/recount")
     def start_recount():

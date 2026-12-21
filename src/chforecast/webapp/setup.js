@@ -5,7 +5,7 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
-const STEPS = ["claim", "location", "tz", "url", "photos", "models", "done"];
+const STEPS = ["claim", "location", "tz", "url", "photos", "species", "models", "done"];
 let INFO = null, cur = 0;
 
 async function api(path, opts) {
@@ -29,7 +29,7 @@ function page(step, title, body, acts) {
 }
 const err = m => { $("serr").textContent = m || ""; };
 const busy = (b, on) => { if (b) { b.disabled = on; } };
-function go(step) { cur = STEPS.indexOf(step); ({location: stepLocation, tz: stepTz, url: stepUrl, photos: stepPhotos, models: stepModels, done: stepDone})[step](); }
+function go(step) { cur = STEPS.indexOf(step); ({location: stepLocation, tz: stepTz, url: stepUrl, photos: stepPhotos, species: stepSpecies, models: stepModels, done: stepDone})[step](); }
 const next = () => go(STEPS[cur + 1]);
 const backBtn = () => '<button class="btn" type="button" id="sback">Back</button>';
 function bindBack() { const b = $("sback"); if (b) b.onclick = () => go(STEPS[cur - 1]); }
@@ -166,7 +166,25 @@ async function stepPhotos() {
   bindBack(); $("snext").onclick = next;
 }
 
-// ------------------------------------------------------------------ 5: models
+// ------------------------------------------------------------------ 5: animals in the area
+async function stepSpecies() {
+  const title = "Which animals live where your cameras are?";
+  page("species", title, '<p class="spin">Loading…</p>', backBtn());
+  bindBack();
+  let d; try { d = await api("web/api/admin/species"); } catch (e) { d = null; err(e.message); }
+  if (STEPS[cur] !== "species") return;
+  if (!d) { page("species", title, "<p>You can choose them later, in <b>Settings → Animals in your area</b>.</p>", backBtn() + '<button class="btn primary" type="button" id="snext">Continue</button>'); bindBack(); $("snext").onclick = next; return; }
+  page("species", title,
+    "<p>Untick the animals that don’t live there. The species guesser then never picks them, so a raccoon at night can’t turn into a bear.</p>"
+    + window.chfSpecies.html(d)
+    + '<p class="note">Not sure? Leave it ticked: a wrong label is easy to spot in the visit log, an animal turned off is counted as something else. You can change this later in Settings.</p>',
+    backBtn() + '<button class="btn primary" type="button" id="snext">Save and continue</button>');
+  bindBack();
+  $("snext").onclick = async () => { const off = window.chfSpecies.off($("setup"));
+    try { if (JSON.stringify(off) !== JSON.stringify(window.chfSpecies.offNow(d))) await api("web/api/admin/settings", {method: "PUT", body: {species_off: off}}); next(); } catch (e) { err(e.message); } };
+}
+
+// ------------------------------------------------------------------ 6: models
 function stepModels() {
   const ok = INFO.detector_installed, cls = INFO.classifier !== "Unclassified";
   const body = ok
@@ -179,7 +197,7 @@ function stepModels() {
   bindBack(); $("snext").onclick = next;
 }
 
-// ------------------------------------------------------------------ 6: done
+// ------------------------------------------------------------------ 7: done
 async function stepDone() {
   let p; try { p = await api("web/api/pairing"); } catch (e) { p = {error: e.message}; }
   page("done", "You’re all set",

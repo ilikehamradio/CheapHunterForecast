@@ -27,6 +27,7 @@ EDITABLE = {
     "repeat_filter": "REPEAT_FILTER",
     "camera_clock": "CAMERA_CLOCK",
     "weather_enabled": "WEATHER_ENABLED",
+    "species_off": "SPECIES_OFF",
 }
 
 
@@ -38,6 +39,9 @@ def load(con) -> dict:
 def apply(s: Settings, overrides: dict) -> None:
     for k, v in overrides.items():
         if k in EDITABLE:
+            if k == "species_off":
+                from .models import clean_species_off
+                v = clean_species_off(v)
             setattr(s, k, v)
 
 
@@ -74,6 +78,9 @@ def save(con, changes: dict) -> None:
     for k, v in changes.items():
         if k not in EDITABLE:
             raise KeyError(k)
+        if k == "species_off":
+            from .models import clean_species_off
+            v = clean_species_off(v)
         con.execute("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
                     (k, json.dumps(v)))
 

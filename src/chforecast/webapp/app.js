@@ -457,7 +457,7 @@ function renderSettings() {
   const refills = '<p class="note">Log trips to the spot (a card pull, a refill, a check) the camera may have missed. They count toward “since people were there” in the forecast.</p>'
     + '<form id="refillform" class="row">' + (many ? '<select name="property_id" aria-label="Property">' + propOpts(S.focus_property || 1) + "</select>" : "")
     + '<input type="datetime-local" name="ts" required><input type="text" name="note" maxlength="200" placeholder="note (optional)"><button class="btn primary" type="submit">Add</button><span class="msg"></span></form><div id="refills"></div>';
-  $("setgrid").innerHTML = card("Photo source", '<div id="srccard"><p class="spin">Loading…</p></div>') + card("Properties", '<div id="props"><p class="spin">Loading…</p></div>') + card("Cameras", cams) + card("Feeder", feeder) + card("Visits to the spot", refills)
+  $("setgrid").innerHTML = card("Photo source", '<div id="srccard"><p class="spin">Loading…</p></div>') + card("Properties", '<div id="props"><p class="spin">Loading…</p></div>') + card("Cameras", cams) + card("Animals in your area", '<div id="species"><p class="spin">Loading…</p></div>') + card("Feeder", feeder) + card("Visits to the spot", refills)
     + card("Pair CheapHunter (admin)", '<div id="pair"><p class="spin">Loading…</p></div>') + card("Share read-only access", '<div id="share"><p class="spin">Loading…</p></div>') + card("Server", '<div id="server"><p class="spin">Loading…</p></div>')
     + card("Server settings", '<div id="config"><p class="spin">Loading…</p></div>');
   document.querySelectorAll("form.camform").forEach(f => f.onsubmit = async e => { e.preventDefault(); const c = S.cameras.find(x => x.camera === f.dataset.cam), msg = f.querySelector(".msg");
@@ -482,7 +482,7 @@ function renderSettings() {
     const body = {ts: f.elements.ts.value.length === 16 ? f.elements.ts.value + ":00" : f.elements.ts.value, note: f.elements.note.value.trim()};
     if (f.elements.property_id) body.property_id = +f.elements.property_id.value;
     try { await api("api/v1/refills", {method: "POST", body}); f.elements.ts.value = ""; f.elements.note.value = ""; msg.textContent = ""; loadRefills(); } catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
-  loadProps(); loadRefills(); loadPair(); loadShare(); loadServer(); loadSources(); loadAdminSettings();
+  loadProps(); loadRefills(); loadPair(); loadShare(); loadServer(); loadSources(); loadAdminSettings(); loadSpecies();
 }
 // properties: places with their own cameras, location (weather, sun times), feeder and refills
 async function loadProps() {
@@ -650,6 +650,28 @@ async function loadAdminSettings() {
   $("recount").onclick = async () => { try { const x = await api("web/api/admin/recount", {method: "POST", body: {}});
     $("recount").disabled = true; $("recountmsg").textContent = recountText(x.recount); } catch (err) { $("recountmsg").textContent = err.message; } };
   f.querySelectorAll("[data-reset]").forEach(b => b.onclick = async () => { await api("web/api/admin/settings/" + b.dataset.reset, {method: "DELETE"}); CFG = await api("web/api/config"); await reload(); });
+}
+
+// ------------------------------------------------------------------ admin: animals in the area (species.js)
+let spTimer = null;
+function relabelText(d) {
+  if (d.reclassify_pending) return "Relabelling your photos from the stored crops…";
+  const l = d.last_reclassify; return l ? "Last relabel: " + l.changed.toLocaleString() + " boxes changed, " + l.photos_recounted.toLocaleString() + " photos recounted." : "";
+}
+async function loadSpecies() {
+  const box = $("species"); if (!box) return;
+  let d; try { d = await api("web/api/admin/species"); } catch (err) { box.innerHTML = '<p class="err">' + esc(err.message) + "</p>"; return; }
+  box.innerHTML = '<p class="note">Untick animals that don’t live where your cameras are: the species guesser never picks them, so a raccoon at night isn’t counted as a bear. Saving relabels your stored photos and recounts their visits; the server keeps running. Not sure? Leave it ticked.</p>'
+    + (d.classified ? "" : '<p class="note">The embedder isn’t installed yet, so animals aren’t told apart: this applies once it is.</p>')
+    + window.chfSpecies.html(d)
+    + '<div class="row"><button class="btn primary" type="button" id="spsave">Save</button>' + (d.overridden ? '<button class="btn" type="button" id="spreset" title="Go back to SPECIES_OFF in .env (all on if it isn’t set)">Use .env</button>' : "")
+    + '<span class="msg" id="spmsg"></span></div><p class="note" id="sprelabel">' + esc(relabelText(d)) + "</p>";
+  clearTimeout(spTimer); if (d.reclassify_pending) spTimer = setTimeout(() => { if ($("species")) loadSpecies(); }, 3000);
+  $("spsave").onclick = async () => { const msg = $("spmsg"), off = window.chfSpecies.off(box);
+    if (JSON.stringify(off) === JSON.stringify(window.chfSpecies.offNow(d))) { msg.className = "msg"; msg.textContent = "Nothing changed"; return; }
+    try { await api("web/api/admin/settings", {method: "PUT", body: {species_off: off}}); await loadSpecies(); const m = $("spmsg"); m.className = "msg okmsg"; m.textContent = "Saved"; }
+    catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
+  const rs = $("spreset"); if (rs) rs.onclick = async () => { try { await api("web/api/admin/settings/species_off", {method: "DELETE"}); await loadSpecies(); } catch (err) { $("spmsg").textContent = err.message; } };
 }
 
 // ------------------------------------------------------------------ admin: photo source

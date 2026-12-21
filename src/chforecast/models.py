@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -222,13 +223,34 @@ class Classifier:
                  kind: str = "custom"):
         self.sess = session if session is not None else _session(embedder)
         self.input = self.sess.get_inputs()[0].name
+        self._lock = threading.Lock()
+        self._off: frozenset[str] = frozenset()
         self.set_head(*(head if head is not None else read_head(probe)), kind=kind)
 
     def set_head(self, classes, W, b, kind: str = "custom"):
         """Swap the linear head (after training in the web app). One assignment, so a worker thread in the
-        middle of classify_vec sees the old head or the new one, never a mix."""
-        self._head = (list(classes), np.asarray(W, np.float32), np.asarray(b, np.float32))
-        self.kind = kind
+        middle of classify_vec sees the old head or the new one, never a mix. The species turned off in Settings
+        stay masked (set_species_off)."""
+        with self._lock:
+            self._raw = (list(classes), np.asarray(W, np.float32), np.asarray(b, np.float32))
+            self._head = mask_head(self._raw, self._off)
+            self.kind = kind
+
+    def set_species_off(self, off) -> None:
+        """The species the owner said don't live where the cameras are (SPECIES_OFF): their classes get no
+        probability, so the head never picks them, whatever head it is (the starter, your classifier.json, a
+        trained correction)."""
+        with self._lock:
+            self._off = frozenset(clean_species_off(off))
+            self._head = mask_head(self._raw, self._off)
+
+    @property
+    def species_off(self) -> list[str]:
+        return sorted(self._off)
+
+    def raw_head(self):
+        """The head without the species mask."""
+        return self._raw
 
     @property
     def classes(self):
@@ -243,6 +265,7 @@ class Classifier:
         return self._head[2]
 
     def head(self):
+        """The head as it classifies: species turned off have an intercept of -inf (probability 0)."""
         return self._head
 
     def embed(self, crop: Image.Image) -> np.ndarray:
@@ -309,6 +332,29 @@ LABELS = {
     "none": "Not an animal (false trigger)",
 }
 DEER = ("buck", "doe", "fawn", "deer")
+# never turned off: deer (the point of the forecast; buck, doe and fawn are deer too), "not an animal" (a false
+# trigger has to go somewhere), and the catch-alls a classifier.json may have
+ALWAYS_ON = (*DEER, "none", "animal", "other")
+
+
+def clean_species_off(off) -> list[str]:
+    """SPECIES_OFF as stored: a sorted list of class names, without the ones that can't be turned off."""
+    if isinstance(off, str):
+        off = off.split(",")
+    return sorted({str(x).strip().lower() for x in (off or ()) if str(x).strip()} - set(ALWAYS_ON))
+
+
+def mask_head(head, off):
+    """The head with the classes in off masked out before the softmax (intercept -inf: probability exactly 0, never
+    the top class nor, while two classes are left, the runner-up). Classes the head doesn't have are ignored, and so
+    are ALWAYS_ON. The same head comes back when nothing is masked."""
+    classes, W, b = head
+    drop = [i for i, c in enumerate(classes) if c in set(off) and c not in ALWAYS_ON]
+    if not drop or len(drop) >= len(classes):
+        return head
+    b = np.array(b, np.float32)
+    b[drop] = -np.inf
+    return list(classes), W, b
 
 
 def head_for(models_dir: Path, data_dir: Path | None):
@@ -327,8 +373,9 @@ def head_for(models_dir: Path, data_dir: Path | None):
     return head, kind
 
 
-def load(models_dir: Path, data_dir: Path | None = None):
-    """Returns (detector or None, classifier). data_dir: where the web-app correction lives (training.py)."""
+def load(models_dir: Path, data_dir: Path | None = None, species_off=()):
+    """Returns (detector or None, classifier). data_dir: where the web-app correction lives (training.py);
+    species_off: classes never picked (SPECIES_OFF, set in the web app)."""
     det = None
     md = models_dir / "megadetector.onnx"
     if md.exists():
@@ -339,6 +386,7 @@ def load(models_dir: Path, data_dir: Path | None = None):
     if emb.exists():
         head, kind = head_for(models_dir, data_dir)
         cls = Classifier(emb, head=head, kind=kind)
+        cls.set_species_off(species_off)
         log.info("species classifier: %s (%d classes)", kind, len(head[0]))
     else:
         log.warning("no embedder.onnx in %s: animals are labeled 'animal' (unclassified)", models_dir)

@@ -485,7 +485,7 @@ you try to pair before setup is finished, the app says the server isn't set up y
 
 <img src="images/app-setup-link.webp" width="300" alt="The app after a setup link was pasted: This server isn't set up yet. Finish setup in your browser, then scan the pairing code it shows. Open the setup page on forecast.example.com in your browser? Buttons Cancel and Open setup"> <img src="images/app-setup-required.webp" width="300" alt="The app after trying to pair with http://192.168.1.50 before setup: This server isn't set up yet. Finish setup in your browser, then scan the pairing code it shows. Open the setup link from the server's log or the installer. An OK button">
 
-Then six short steps, made for a phone as much as a computer:
+Then seven short steps, made for a phone as much as a computer:
 
 1. **Where are your cameras?** **Use my location** asks your browser (it only offers on an `https://` page or on
    the server itself), rounds it to 2 decimals (about 1 km) on your device, and sends it only to your own server.
@@ -500,18 +500,22 @@ Then six short steps, made for a phone as much as a computer:
    mount one. **Photos in the cloud** (Dropbox, Google Drive, OneDrive and more)? This step finds nothing ("No
    photos found"), which is expected: click **Continue**, finish setup, then follow
    [Photos from cloud storage](#photos-from-cloud-storage).
-5. **Animal detection:** whether the models are installed. If not, photos wait in the queue until they are
+5. **Which animals live where your cameras are?** A checklist of the species the classifier knows, all ticked.
+   Untick the ones that don't live there (no bears, say, or no armadillos): the classifier then never picks them,
+   so a raccoon at night isn't counted as a bear. Deer and "not an animal" are always on. Not sure? Leave it
+   ticked. You can change it later in **Settings → Animals in your area**.
+6. **Animal detection:** whether the models are installed. If not, photos wait in the queue until they are
    ([step 3](#3-install-the-models)).
-6. **Done:** the pairing QR code for the CheapHunter app and your **admin token**, with Show and Copy. Save the token
+7. **Done:** the pairing QR code for the CheapHunter app and your **admin token**, with Show and Copy. Save the token
    somewhere safe, like a password manager. This browser is signed in already.
 
-<img src="images/setup-location.webp" width="240" alt="Step 1 of 6, Where are your cameras: a Use my location button, latitude 33.30 and longitude -108.45, Save and continue, Skip for now"> <img src="images/setup-timezone.webp" width="240" alt="Step 2 of 6, Your time zone: a search box with denver typed, and America/Denver selected in the list"> <img src="images/setup-address.webp" width="240" alt="Step 3 of 6, Your server's address: http://192.168.1.50, with the warning that plain http on the home network travels unencrypted">
+<img src="images/setup-location.webp" width="240" alt="Step 1 of 7, Where are your cameras: a Use my location button, latitude 33.30 and longitude -108.45, Save and continue, Skip for now"> <img src="images/setup-timezone.webp" width="240" alt="Step 2 of 7, Your time zone: a search box with denver typed, and America/Denver selected in the list"> <img src="images/setup-address.webp" width="240" alt="Step 3 of 7, Your server's address: http://192.168.1.50, with the warning that plain http on the home network travels unencrypted">
 
-<img src="images/setup-photos.webp" width="240" alt="Step 4 of 6, Your photos: 1,708 photos in 5 camera folders, water, creek, meadow, trail and ridge, with a Looks right button"> <img src="images/setup-models.webp" width="240" alt="Step 5 of 6, Animal detection: the models aren't installed yet, photos wait in the queue, how to build and copy them"> <img src="images/setup-done.webp" width="240" alt="Step 6 of 6, You're all set: the pairing QR code, the admin token hidden with Show and Copy buttons, a note to check your state's regulations, and Open my forecast">
+<img src="images/setup-photos.webp" width="240" alt="Step 4 of 7, Your photos: 1,708 photos in 5 camera folders, water, creek, meadow, trail and ridge, with a Looks right button"> <img src="images/setup-species.webp" width="240" alt="Step 5 of 7, Which animals live where your cameras are: a checklist with deer and not an animal always on, turkey, coyote, raccoon and the rest ticked, black bear and elk unticked, and a note that you can change it later in Settings"> <img src="images/setup-models.webp" width="240" alt="Step 6 of 7, Animal detection: the models aren't installed yet, photos wait in the queue, how to build and copy them"> <img src="images/setup-done.webp" width="240" alt="Step 7 of 7, You're all set: the pairing QR code, the admin token hidden with Show and Copy buttons, a note to check your state's regulations, and Open my forecast">
 
 On a computer it's the same page, centered:
 
-![Desktop-size setup page, step 6 of 6: the pairing QR code, the admin token with Show and Copy, and Open my forecast](images/setup-desktop-done.webp)
+![Desktop-size setup page, step 7 of 7: the pairing QR code, the admin token with Show and Copy, and Open my forecast](images/setup-desktop-done.webp)
 
 Nothing is contacted during setup but your own server: the location stays between your browser and the server, and
 no account is made anywhere.

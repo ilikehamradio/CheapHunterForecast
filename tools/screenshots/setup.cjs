@@ -75,6 +75,11 @@ async function main() {
   await scrub(page);
   await shot(page, "setup-photos");
   await page.click("#snext");
+  await page.locator("#setup .spcheck").waitFor();
+  await page.locator('#setup input[value="bear"]').uncheck();        // two unticked, to show how it looks
+  await page.locator('#setup input[value="elk"]').uncheck();
+  await shot(page, "setup-species");
+  await page.click("#snext");
   await page.locator("#setup h2:text-is('Animal detection')").waitFor();
   await scrub(page);
   await shot(page, "setup-models");
@@ -97,6 +102,8 @@ async function main() {
   await page.click("#snext");
   for (const step of ["#stz", "#surl"]) { await page.locator(step).waitFor(); await page.click("#snext"); }
   await page.locator("#setup .cams, #setup #sagain").first().waitFor();
+  await page.click("#snext");
+  await page.locator("#setup .spcheck").waitFor();
   await page.click("#snext");
   await page.locator("#setup h2:text-is('Animal detection')").waitFor();
   await page.click("#snext");
