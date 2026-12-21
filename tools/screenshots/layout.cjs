@@ -124,6 +124,10 @@ async function settingsChecks(page, problems) {
     if (full) await page.unroute("**/web/api/admin/storage");
   }
   for (const id of await page.locator("#setnav a").evaluateAll((as) => as.map((a) => a.dataset.sec))) {
+  // twice at most: a banner at the top that goes away right after the click (the new server finishing its first
+  // jobs) moves everything up by its height; the second click shows whether the link itself is wrong
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const bannersBefore = await page.locator("#banners").evaluate((b) => b.offsetHeight);
     await page.click(`#setnav a[data-sec="${id}"]`);
     await page.waitForFunction((id) => { const t = document.getElementById("set-" + id).getBoundingClientRect().top;   // the smooth scroll got there
       return (t > -2 && t < 300) || scrollY + innerHeight >= document.documentElement.scrollHeight - 2; }, id, { timeout: 5000 }).catch(() => {});
@@ -134,9 +138,13 @@ async function settingsChecks(page, problems) {
         .filter((q) => q.left < h.right && q.right > h.left);   // only bars above the heading, not the list beside it
       const stick = Math.max(0, ...under.map((q) => q.bottom));
       return { top: b.top - stick, hTop: h.top, covered: h.top < stick - 2, open: s.tagName !== "DETAILS" || s.open, hash: location.hash, end: scrollY + innerHeight >= document.documentElement.scrollHeight - 2 }; });
+    const bad = r.covered || (!r.end && Math.abs(r.top) > 80) || r.hTop > 900;
+    if (bad && !attempt && (await page.locator("#banners").evaluate((b) => b.offsetHeight)) !== bannersBefore) continue;
     if (!r.open) problems.push(`${w} px: the ${id} link leaves its section folded`);
     if (r.hash !== `#settings/${id}`) problems.push(`${w} px: the ${id} link doesn't link to #settings/${id} (${r.hash})`);
-    if (r.covered || (!r.end && Math.abs(r.top) > 80) || r.hTop > 900) problems.push(`${w} px: the ${id} link doesn't bring its heading into view (heading at ${Math.round(r.hTop)} px)`);
+    if (bad) problems.push(`${w} px: the ${id} link doesn't bring its heading into view (heading at ${Math.round(r.hTop)} px)`);
+    break;
+  }
   }
   await page.goto(base + "/#settings/location");      // a deep link, opened fresh
   await page.reload();
