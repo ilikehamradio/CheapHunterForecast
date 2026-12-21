@@ -47,7 +47,9 @@ services:
       - ${PHOTO_DIR:-no-photos}:/photos:ro
       # Where photos from the SFTP inbox and SD cards are kept, at /drive/CheapHunter. DRIVE=photo-drive in .env:
       # the external drive (the photo-drive volume below). Unset: a volume on this computer's own disk.
-      - ${DRIVE:-internal-storage}:/drive
+      # nocopy: Docker must not copy the image's empty /drive (and its owner) onto it: exFAT and FAT drives can't
+      # change owners, so that copy stops the container from starting.
+      - ${DRIVE:-internal-storage}:/drive:nocopy
       - run:/run/chf                        # a tiny shared folder: how the server talks to the sdcard add-on
 
   # SD-card import (optional): `docker compose --profile sdcard up -d`. A small helper from the same image that
@@ -75,7 +77,7 @@ services:
       - "b 8:* rm"                          # USB card readers and drives (sd*): read and make the node, never write
       - "b 179:* rm"                        # built-in SD-card slots (mmcblk*): the same
     volumes:
-      - ${DRIVE:-internal-storage}:/drive
+      - ${DRIVE:-internal-storage}:/drive:nocopy
       - run:/run/chf
     healthcheck:
       test: ["CMD", "python", "-c", "import socket; socket.socket(socket.AF_UNIX).connect('/run/chf/sdcard.sock')"]

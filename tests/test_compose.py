@@ -136,6 +136,15 @@ def test_puid_reaches_the_drive_owner(tmp_path):
     assert cfg["volumes"]["photo-drive"]["driver_opts"]["o"].startswith("uid=1001,gid=1002,")
 
 
+def test_drive_is_mounted_without_copying_the_image_folder(tmp_path):
+    # Docker copies an image folder (and its owner) into an empty volume on first use. On an exFAT or FAT drive the
+    # owner can't change, so that copy failed with "lchown ... operation not permitted" and nothing started.
+    cfg = raw_config(tmp_path, {"DRIVE": "photo-drive"}, "--profile", "sdcard")
+    for service in ("forecast", "sdcard"):
+        assert drive_mount(cfg, service).get("volume", {}).get("nocopy") is True, service
+    assert drive_mount(raw_config(tmp_path, {}))["volume"]["nocopy"] is True
+
+
 def test_sftp_port_can_move(tmp_path):
     cfg = raw_config(tmp_path, {"SFTP_PORT": "2200"})
     assert [(p["published"], p["target"]) for p in cfg["services"]["forecast"]["ports"]][1] == ("2200", 2222)
