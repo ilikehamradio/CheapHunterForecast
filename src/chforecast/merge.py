@@ -48,8 +48,9 @@ OPEN_LOCAL = ("queued", "error")          # local photos that may still get resu
 RESULTS = ("done", "duplicate")           # incoming photos that have results to give
 PREFIX_CANDIDATES = 20
 STAGED_GLOB = ".merge-*.db"
+# emptied in the staged copy: never brought in (a write warning must be accepted on this server itself)
 DROPPED = ("share_keys", "settings", "user_labels", "imports", "card_cameras", "forecasts", "weather_hourly",
-           "weather_forecast", "refills", "feeders")   # emptied in the staged copy: never brought in
+           "weather_forecast", "refills", "feeders", "write_acks", "uploaded_files")
 ISO = pipeline.ISO
 
 

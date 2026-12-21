@@ -1,0 +1,28 @@
+<!-- nav -->
+[Start](../start.md) › [Upload photos](README.md) › **Step 5 of 5**
+<!-- /nav -->
+
+# Watch it upload
+
+Each photo shows a bar while it's sent, and a bar shows the whole upload. At the end you get a summary, for example
+**42 added, 3 already there, 1 not a photo**.
+
+- **added:** saved, and being checked for animals now. They show up in the forecast and the Photos tab as they're
+  done.
+- **already there:** you uploaded that photo before (or an SD card or the SFTP inbox brought it in): skipped.
+- **not a photo / too big:** left out.
+- **didn't upload:** the connection dropped too often. Press **Try those again**: photos already sent are skipped.
+
+<details>
+<summary>Big batches and weak signal</summary>
+
+The app and the web page send two photos at a time and try each one again a few times. If you stop or lose the
+connection, nothing is lost: upload the same photos again and the ones already there are skipped. Nothing in your
+storage is ever overwritten or deleted.
+</details>
+
+<!-- nav-bottom -->
+---
+
+[← Back](04-warning.md) · [Next →](../done.md)
+<!-- /nav-bottom -->

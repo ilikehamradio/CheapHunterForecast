@@ -131,17 +131,19 @@ add-on isn't running or lacks its permissions; `reason` then says so in plain wo
 
 ```json
 {"id": "imp_1a2b3c4d5e6f", "source": "sd", "card_label": "TRAILCAM", "camera": "North feeder",
- "state": "copying", "files_total": 240, "files_done": 51, "files_skipped": 12,
+ "state": "copying", "files_total": 240, "files_done": 51, "files_skipped": 12, "files_failed": 0,
  "bytes_total": 812000000, "bytes_done": 201000000, "rate_bps": 21000000, "eta_s": 29,
  "started_at": "2026-10-03T14:02:11+00:00", "finished_at": null, "error": null, "safe_to_remove": false}
 ```
 
-- `source`: `sd` (a card in the server) or `sftp` (uploads over the SFTP inbox; one connection is one import).
+- `source`: `sd` (a card in the server), `sftp` (uploads over the SFTP inbox; one connection is one import) or
+  `upload` (a batch from Upload photos, below; `card_label` then says where the photos are saved).
 - `state`: `detected` (an SD card is in; if `camera` is `null` it waits for the camera to be picked) → `copying` →
   `verifying` → `done`, or `failed` / `cancelled`. An SFTP import is `copying` while files arrive, `verifying` while
   they are sorted into the library after the connection closes, then `done`.
 - `files_done`: new files copied and checked (size and SHA-256 read back from the drive); `files_skipped`: files
-  the library had already (same content). `files_total` and `bytes_total` are `null` until known (an SFTP upload
+  the library had already (same content); `files_failed` *(addition)*: uploads only, files that weren't added
+  (not a photo, too big, or not saved). `files_total` and `bytes_total` are `null` until known (an SFTP upload
   in progress). `rate_bps` and `eta_s` only while `copying`, else `null`.
 - `started_at`, `finished_at`: ISO 8601, UTC.
 - `error`: plain words for the user, never a path or a secret. A `cancelled` import may carry one too (a card
@@ -172,6 +174,51 @@ app's own WebView origins, `https://localhost` (Android) and `capacitor://localh
 `ALLOWED_ORIGINS`: the preflight (`OPTIONS`) is answered, `Access-Control-Allow-Origin` echoes the exact origin
 (never `*`), `Access-Control-Allow-Headers: Authorization`, `Vary: Origin`, and no `Access-Control-Allow-Credentials`
 (the API uses the bearer token, not cookies). Any other origin gets no CORS headers. The token is still required.
+
+## Upload photos (admin only)
+
+The owner's **Upload photos** button in the web app (Settings → Photos, and the Photos tab) and in the CheapHunter
+app (admin pairing only). **Admin token only**: a share key gets 403 from every one of these routes (none is on the
+server's share allowlist, so the central guard refuses it before the route runs; the routes check for the admin
+token again), no or a wrong token 401. Users' guide: [Upload photos](install/upload/README.md). Before the first
+upload to a storage the owner must accept a warning: [Giving the server write access](write-access.md).
+
+| Route | |
+|---|---|
+| `GET /api/v1/admin/uploads` | Where uploads go and what's needed: `{"target":Target,"accepted":bool,"accepted_at":str\|null,"warning":Warning,"reminder":str,"limits":{"max_file_bytes":int,"max_files":int,"max_batch_bytes":int,"types":["image/jpeg"]},"cameras":[{"camera":str,"name":str}],"connections":[{"name":str,"label":str,"detail":str}]}` |
+| `POST /api/v1/admin/uploads` | Start a batch: `{"camera": "North feeder", "files": 42, "bytes": 210000000, "warning": {"accept": true, "version": 1}}` (`warning` only needed until it's accepted for this storage). **201** with an Import (`source` `upload`, state `copying`). 409 `{"detail", "needs_ack": true, "warning"}` until the warning is accepted, 409 `{"detail", "problem": true}` when uploads can't be saved (see Target), 422 for a camera name that isn't letters, numbers, spaces, dots, dashes or underscores (or looks like a date), or more than `max_files` / `max_batch_bytes`, 507 when the drive is full |
+| `PUT /api/v1/admin/uploads/{id}/files?name=IMG_0001.JPG` | One photo: the file itself is the request body (`Content-Type: application/octet-stream`; no multipart). Answer: `{"name", "result", "saved_as", "message"}`, `result` one of `added`, `already`, `not_photo`, `too_big`, `failed`. 413 `{"result": "too_big"}` when `Content-Length` is over `max_file_bytes`; 409 `{"finished": true}` when the batch has ended (start a new one and carry on); 409 `{"read_only": true}` when the storage refused to write (the batch ends as `failed`); 507 when full |
+| `POST /api/v1/admin/uploads/{id}/finish` | All sent: the Import, now `done`. The photos are already queued for the detector |
+| `POST /api/v1/admin/uploads/connection` | Save with another connection (`{"name": "nas2"}`), or the photo source's own (`{"name": ""}`): one that can write to the same folder. 409 with the reason for a read-only one or one that doesn't show the same folders. Answers like `GET` |
+
+Cancel a batch, and follow it live, like any import: `POST /api/v1/admin/imports/{id}/cancel` and the event stream
+above. A batch nobody sends a photo to for 30 minutes is closed (`done` if anything arrived, else `cancelled`).
+
+**Target:** `{"ok", "kind", "key", "where", "problem", "becomes_source", "connection", "source_connection"}`.
+Photos are saved into the photo source itself, in a folder per camera and a dated folder inside it
+(`<camera>/<YYYY-MM-DD>/<name>`, like SD cards), so they're read and checked like every other photo:
+
+- `kind` `library`: the photo source is this server's photo library (the USB drive or its own disk). If the photo
+  source is an empty or missing folder (nothing set up yet), `becomes_source` is true: the library becomes the photo
+  source with the first batch.
+- `kind` `remote`: connected storage that can be written (SFTP, SMB, WebDAV, Nextcloud, ownCloud, S3, B2), through
+  the source's connection or the one picked to save with (`connection`). The server writes with its own `rclone
+  copyto` per photo, never through the read-only connection it reads photos with.
+- `ok` false (`kind` null): `problem` says why in plain words: a folder the server can only read, a read-only
+  Google Drive or OneDrive sign-in, a shared link, or a connection that isn't usable. Photos are never saved
+  somewhere else instead.
+
+**Warning:** `{"version", "title", "points": [str], "accept"}`, shown word for word, with a tick box, before the
+first upload to each storage (`key`). The server refuses every upload to that storage until it's accepted, and
+records the version and when. A new version must be accepted again.
+
+**Each photo:** checked by its content (a JPEG image, whatever its name; anything else is `not_photo`), at most
+`max_file_bytes` (64 MB), streamed to the server's own disk and never held in memory. Its name is made safe (no
+folders or `..`, no hidden or odd characters, ending `.jpg`/`.jpeg`). It's kept byte for byte, so its EXIF date
+becomes the photo's time as for any other photo. Nothing is ever overwritten or deleted: a name that's taken gets
+a new one (`IMG_0001~2.JPG`). `already`: the same content was uploaded to this storage before, or is in the
+library from an SD card or the SFTP inbox, or a photo of that camera with the same name and size is known. An
+`added` photo is queued for the detector at once.
 
 ## First-run setup
 

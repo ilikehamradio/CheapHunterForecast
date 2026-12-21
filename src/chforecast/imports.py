@@ -66,13 +66,14 @@ def clean_camera(name: str | None) -> str | None:
 class Import:
     """One import, as the API shows it (docs/api.md). `card_key` stays inside the server."""
     id: str
-    source: str                       # sd | sftp
+    source: str                       # sd | sftp | upload (uploads.py)
     state: str = "detected"
     card_label: str | None = None
     camera: str | None = None
     files_total: int | None = None
     files_done: int = 0               # new files copied and verified
     files_skipped: int = 0            # already in the library (same content)
+    files_failed: int = 0             # uploads only: not a photo, too big, or not saved
     bytes_total: int | None = None
     bytes_done: int = 0
     started_at: str = field(default_factory=utcnow)
@@ -82,6 +83,7 @@ class Import:
     card_key: str | None = None
 
     API_FIELDS = ("id", "source", "card_label", "camera", "state", "files_total", "files_done", "files_skipped",
+                  "files_failed",
                   "bytes_total", "bytes_done", "rate_bps", "eta_s", "started_at", "finished_at", "error",
                   "safe_to_remove")
 
@@ -193,6 +195,9 @@ def unique_dest(dest: Path) -> Path:
     raise ImportError_("too many files with the same name")
 
 
+_NAMING = threading.Lock()
+
+
 def free_bytes(path: Path) -> int | None:
     try:
         st = os.statvfs(path)
@@ -202,9 +207,9 @@ def free_bytes(path: Path) -> int | None:
 
 
 def copy_verified(src: Path, dest: Path, size: int, index: Index, rel_for_index: str, source: str,
-                  cancel: threading.Event, on_bytes) -> bool:
-    """Copy src to dest (or a free name next to it) and verify it. False if the library already had the content
-    (nothing is written then). src is only read."""
+                  cancel: threading.Event, on_bytes) -> Path | None:
+    """Copy src to dest (or a free name next to it: nothing is ever overwritten) and verify it. Returns where it was
+    saved, or None if the library already had the content (nothing is written then). src is only read."""
     dest.parent.mkdir(parents=True, exist_ok=True)
     free = free_bytes(dest.parent)
     if free is not None and free - size < RESERVE:
@@ -226,7 +231,7 @@ def copy_verified(src: Path, dest: Path, size: int, index: Index, rel_for_index:
                 if got != size:
                     raise ImportError_("A file changed size while it was being read. Try again.")
                 if index.has(sha):
-                    return False
+                    return None
                 with open(tmp, "xb") as o:
                     o.write(data)
                     o.flush()
@@ -248,14 +253,15 @@ def copy_verified(src: Path, dest: Path, size: int, index: Index, rel_for_index:
                     raise ImportError_("A file changed size while it was being read. Try again.")
                 if index.has(sha):
                     tmp.unlink()
-                    return False
+                    return None
         if tmp.stat().st_size != size or _hash_file(tmp, cancel) != sha:
             raise ImportError_("A copied file didn't match the original. The drive may be failing: check it.")
-        final = unique_dest(dest)
-        os.rename(tmp, final)
+        with _NAMING:                    # picking a free name and taking it is one step for this server's threads
+            final = unique_dest(dest)
+            os.rename(tmp, final)
         _fsync_dir(final.parent)
-        index.add(sha, size, rel_for_index, source)
-        return True
+        index.add(sha, size, str(PurePosixPath(rel_for_index).with_name(final.name)), source)
+        return final
     finally:
         if tmp.exists():
             try:
@@ -421,15 +427,16 @@ class Hub:
             with con:
                 con.execute(
                     "INSERT INTO imports (import_id, source, state, card_label, card_key, camera, files_total, "
-                    "files_done, files_skipped, bytes_total, bytes_done, started_at, finished_at, error, "
-                    "safe_to_remove) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (import_id) "
+                    "files_done, files_skipped, files_failed, bytes_total, bytes_done, started_at, finished_at, "
+                    "error, safe_to_remove) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                    "ON CONFLICT (import_id) "
                     "DO UPDATE SET state = excluded.state, card_label = excluded.card_label, "
                     "camera = excluded.camera, files_total = excluded.files_total, files_done = excluded.files_done, "
-                    "files_skipped = excluded.files_skipped, bytes_total = excluded.bytes_total, "
+                    "files_skipped = excluded.files_skipped, files_failed = excluded.files_failed, bytes_total = excluded.bytes_total, "
                     "bytes_done = excluded.bytes_done, finished_at = excluded.finished_at, error = excluded.error, "
                     "safe_to_remove = excluded.safe_to_remove",
                     (imp.id, imp.source, imp.state, imp.card_label, imp.card_key, imp.camera, imp.files_total,
-                     imp.files_done, imp.files_skipped, imp.bytes_total, imp.bytes_done, imp.started_at,
+                     imp.files_done, imp.files_skipped, imp.files_failed, imp.bytes_total, imp.bytes_done, imp.started_at,
                      imp.finished_at, imp.error, int(imp.safe_to_remove)))
         except sqlite3.Error:
             log.exception("imports: couldn't store %s", imp.id)
@@ -519,6 +526,6 @@ def _put(q: asyncio.Queue, data: dict) -> None:
 def _row(r) -> Import:
     return Import(id=r["import_id"], source=r["source"], state=r["state"], card_label=r["card_label"],
                   camera=r["camera"], files_total=r["files_total"], files_done=r["files_done"],
-                  files_skipped=r["files_skipped"], bytes_total=r["bytes_total"], bytes_done=r["bytes_done"],
+                  files_skipped=r["files_skipped"], files_failed=r["files_failed"] or 0, bytes_total=r["bytes_total"], bytes_done=r["bytes_done"],
                   started_at=r["started_at"], finished_at=r["finished_at"], error=r["error"],
                   safe_to_remove=bool(r["safe_to_remove"]), card_key=r["card_key"])

@@ -35,6 +35,10 @@ of the coming week, and shows the result in your browser and on the Forecast scr
   Nextcloud or ownCloud (an app password or a share link), S3 or Backblaze B2 (a read-only key for one bucket), or
   Google Drive and OneDrive (read-only sign-in), connected from the browser.
   [Why only these?](docs/sources.md#why-only-these)
+- **Upload photos** from the web page or the CheapHunter app (owner only): pick photos or a whole SD card's folder,
+  pick the camera, and they're saved into your photo storage and checked like the rest. Nothing is ever
+  overwritten or deleted, and you accept a warning before the server first writes to a storage
+  ([Giving the server write access](docs/write-access.md)). [Step by step](docs/install/upload/README.md).
 - **Camera-aware:** reads photo times and the temperature bar, and fixes cameras whose clocks ignore daylight saving.
 - **Phone app pairing by QR code**, and **read-only share keys** for hunting partners, made in the web app or the
   CheapHunter app and limited to the properties
@@ -326,7 +330,8 @@ chforecast recount [--no-requeue]
   telemetry and no account with this project.
 - The server contacts only what its features need: your photo source (your folder, or your own server or storage:
   a NAS over SFTP/SMB/WebDAV, Nextcloud or ownCloud, an S3 or B2 bucket, or Google Drive or OneDrive with a
-  read-only sign-in, through rclone, with a login, key or sign-in you can cancel, only to list and read your photos;
+  read-only sign-in, through rclone, with a login, key or sign-in you can cancel, only to list and read your photos,
+  and to save the photos you upload there with Upload photos, once you've accepted its warning;
   or the Nextcloud or ownCloud host of a share link you paste, only after you accept its warning), and
   Open-Meteo for weather, sending only coordinates rounded to about
   10 km, the time zone and a date range. Only when you press **Download models** (or run
@@ -386,6 +391,13 @@ chforecast recount [--no-requeue]
 - **Forecasts and shooting times aren't authoritative.** The odds are statistical estimates from your own photos and
   model weather. The shooting light shown (sunrise−30 min to sunset+30 min) is an approximation. Neither is legal
   advice; your state's official rules govern.
+- **Giving the server write access is your choice.** Upload photos saves photos into your storage, so the server
+  needs to write there. A bug, a wrong setting or a server someone broke into could then change or delete files.
+  Keep your own backup, use a separate folder or share for uploads if you're unsure, and remember you alone are
+  responsible for your storage, data and backups; the software comes with no warranty (sections 15 and 16 of the
+  license) and its authors aren't responsible for lost or damaged files. The server asks you to accept this before
+  it first writes to a storage, records when, and never overwrites or deletes anything. See
+  [Giving the server write access](docs/write-access.md).
 - **Public share links are your choice.** If your photo source is a public share link, anyone who has the link
   (and its password, if it has one) can see those photos, including any locations, people or property in them and
   their hidden details such as GPS. CheapHunter Forecast doesn't create, control or protect the link; you decide to

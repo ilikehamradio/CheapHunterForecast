@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import hardware, imports, sftp, storage
+from . import hardware, imports, sftp, storage, uploads
 
 WARNING = ("Home network only. Don't forward this port on your router or expose it to the internet: the inbox is "
            "for your phone and computer at home. The server also refuses connections from outside your home "
@@ -151,7 +151,7 @@ def router(service, admin) -> APIRouter:
     @r.get("/web/api/admin/storage", tags=["web app admin"])
     def web_storage():
         return {"hardware": hardware.info(), "drive": service.drive.details(), "sftp": sftp_out(), "sd": sd_out(),
-                "cameras": cameras(), "source": s.source}
+                "cameras": cameras(), "source": s.source, "upload_reminder": uploads.WRITE_REMINDER}
 
     @r.post("/web/api/admin/storage/use-library", tags=["web app admin"])
     def use_library():

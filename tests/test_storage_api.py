@@ -71,7 +71,7 @@ def test_imports_listing_and_cancel(client, service):
     d = client.get("/api/v1/admin/imports", headers=ADMIN).json()
     assert d["active"]["id"] == "imp_live" and [i["id"] for i in d["recent"]] == ["imp_live", "imp_old"]
     assert list(d["active"]) == ["id", "source", "card_label", "camera", "state", "files_total", "files_done",
-                                 "files_skipped", "bytes_total", "bytes_done", "rate_bps", "eta_s", "started_at",
+                                 "files_skipped", "files_failed", "bytes_total", "bytes_done", "rate_bps", "eta_s", "started_at",
                                  "finished_at", "error", "safe_to_remove"]
     assert "card_key" not in json.dumps(d)
     asked = []

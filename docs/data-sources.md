@@ -101,7 +101,8 @@ Only when your photo source is `rclone:<remote>:<folder>`. With a local folder, 
   sign-in. The server refuses every other kind of connection (Dropbox, MEGA, Filen, Box, pCloud, Seafile, FTP,
   Azure, Google Cloud Storage and the rest, and pasted rclone settings), and stops reading from one made before.
 - **Who you talk to:** only the storage **you** connect, at the address you enter, to list your photo folder and
-  read your photos; the server never writes there. No third party is involved and nothing goes to this project.
+  read your photos, and only if you use **Upload photos** (after accepting a warning), to save the photos you upload
+  there ([write-access.md](write-access.md)). No third party is involved and nothing goes to this project.
   Self-hosted servers (Nextcloud, ownCloud, WebDAV, SFTP, SMB, MinIO) have no API terms beyond your own or your
   host's; if someone else runs the server for you, their terms apply. Hosted APIs:
   - Google Drive: Google APIs Terms of Service, <https://developers.google.com/terms>, and the
@@ -144,7 +145,8 @@ Only when your photo source is `rclone:<remote>:<folder>`. With a local folder, 
   listens only on 127.0.0.1 inside the server, with a password made at each start), at most 2 at a time for SFTP
   and 4 for the others (`PHOTO_READS`), and background thumbnails no faster than 1 MB/s (`THUMB_WARMUP_MB_S`).
 - **Caching and redistribution:** the server reads your own files. It keeps small thumbnails of your photos
-  (`/data/thumbs`, a cache) and what it detected; it never writes, moves or deletes anything in your storage, and
+  (`/data/thumbs`, a cache) and what it detected; it never overwrites, moves or deletes anything in your storage
+  (Upload photos only adds new files, with its own `rclone copyto` per photo, after you accept a warning), and
   photos are never served through the CheapHunter API or to share keys.
 - **What we send:** your token, key or password (to that storage only), and list and read requests for the folder
   you chose. rclone identifies itself with its own default User-Agent (`rclone/<version>`) to HTTP-based storage.

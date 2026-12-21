@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import (db, forecast, imports, model_download, models, photocache, photocheck, pipeline, progress, recount,
-               reroot, sdcard, settings_store, sftp, sharelink, storage, teach, warmup)
+               reroot, sdcard, settings_store, sftp, sharelink, storage, teach, uploads, warmup)
 from .config import Settings
 from .connect import link_name, source_problem, source_text
 from .sources import open_source, pool, root_relation
@@ -81,6 +81,7 @@ class Service:
         self.inbox = sftp.Inbox(settings, self.hub, port=int(os.environ.get("SFTP_LISTEN_PORT") or sftp.LISTEN_PORT))
         self.inbox.mode = settings.sftp_mode
         self.sd = sdcard.SdClient(self.hub, self.sd_config)
+        self.uploads = uploads.Uploads(self)              # photos uploaded from the web app or the app
 
     # ------------------------------------------------------------------ storage
     def sd_config(self) -> dict:

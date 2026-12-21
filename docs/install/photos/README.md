@@ -12,6 +12,7 @@ Choose your storage**.
 - [A USB drive on the server (Raspberry Pi) →](drive.md)
 - [Copy from your phone or computer (SFTP inbox) →](sftp-inbox.md)
 - [Put a camera's SD card into the server →](sd-card.md)
+- [Upload photos from the web page or the app →](../upload/README.md)
 - [A folder on the server's computer →](folder.md)
 - [Your own NAS or computer (SFTP, SMB or WebDAV) →](nas.md)
 

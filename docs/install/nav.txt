@@ -84,3 +84,10 @@ app/01-show-code.md
 app/02-scan.md
 app/03-http.md
 app/04-forecast.md
+
+== upload | Upload photos | ../done.md
+upload/01-open.md
+upload/02-camera.md
+upload/03-pick.md
+upload/04-warning.md
+upload/05-done.md

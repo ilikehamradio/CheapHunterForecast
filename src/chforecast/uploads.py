@@ -1,0 +1,615 @@
+"""Upload photos from the web app or the CheapHunter app: the owner picks photos and the camera they came from.
+
+Owner only: every route needs the admin token, and a share key never gets near them (access.SHARE_ROUTES doesn't list
+them, so api.share_gate refuses a share key before the route runs; the routes' own admin guard is a second layer).
+
+Where the photos go is the photo source itself, so they're read and checked like every other photo:
+
+- the photo source is this server's photo library (Settings → Photos → Storage: the USB drive, or the server's
+  own disk): photos are written there, with the same verified copy as SD cards and the SFTP inbox (imports.py);
+- the photo source is connected storage that can be written (your own server or NAS over SFTP or SMB, WebDAV,
+  Nextcloud, S3, B2): photos are written there with their own `rclone copyto` per photo, through the source's
+  connection or another connection the owner picks to save with. Never through the read-only `rclone serve http`
+  the server reads photos with (sources/pool.py);
+- nothing set up to hold photos yet (the photo source is an empty or missing folder): the photo library on this
+  server, which becomes the photo source;
+- anything else (a folder mounted read-only, a read-only Google Drive or OneDrive sign-in, a shared link): uploads
+  are refused with a plain reason. Photos are never put somewhere else instead.
+
+Before the first write to a storage, the owner must accept WRITE_WARNING (versioned, like the share-photos warning
+in access.py): the server refuses to write until that storage's acceptance of this version is recorded
+(write_acks). Uploads never overwrite or delete anything: a name that's taken gets a new one (IMG_0001~2.JPG), and a
+photo that's already there (the same content, or the same name and size in that camera) is skipped.
+
+Each photo is checked by its content (a JPEG, the kind the server reads), limited in size, given a safe name, kept
+byte for byte (its EXIF date becomes the photo's time, as for every other photo) and queued for the detector at once.
+A batch is one import record (source "upload", imports.py), so its progress shows like an SD card's.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+import secrets
+import subprocess
+import threading
+import time
+import unicodedata
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path, PurePosixPath
+
+from . import connect, db, imports, pipeline, sharelink, storage
+from .imports import Import, Tracker
+from .sources import DATE_DIR, camera_of, spec_parts
+
+log = logging.getLogger(__name__)
+
+MAX_FILE_BYTES = 64 * 1000 * 1000        # one photo; trail-camera photos are a few MB
+MAX_FILES = 5000                        # photos in one batch...
+MAX_BATCH_BYTES = 50 * 1000 ** 3        # ...and their size together
+IDLE_CLOSE = 30 * 60                    # a batch nobody sent a photo to for this long is closed
+CHUNK = 256 * 1024
+TYPES = ("image/jpeg",)                 # what the server reads (sources.wanted): JPEG photos
+WRITABLE_TYPES = {"sftp", "smb", "webdav", "s3", "b2"}   # connection kinds that can be given write access
+MAX_NAME = 100
+
+# Accepted once per storage, before its first upload (web app and CheapHunter app show it word for word). Bump the
+# version when a point changes in substance: every storage must be accepted again.
+WRITE_WARNING_VERSION = 1
+WRITE_WARNING = {
+    "version": WRITE_WARNING_VERSION,
+    "title": "Read this first: the server will write to your storage",
+    "points": [
+        "Uploading saves photos into your storage ({where}), in a folder for each camera. Until now the server "
+        "only read from it.",
+        "Giving the server write access means a bug, a wrong setting or a server someone broke into could change "
+        "or delete files there. The server is built never to overwrite or delete anything, but software can fail.",
+        "Keep your own backup of everything in this storage, and check it now and then.",
+        "If you're unsure, use a separate folder or share just for uploads (or a login that can only write "
+        "there), and make a backup first.",
+        "You alone are responsible for your storage, your files and your backups.",
+        "CheapHunter Forecast is provided as is, with NO WARRANTY, under the GPL-3.0-or-later license (sections 15 "
+        "and 16: no warranty, no liability). Its authors aren't responsible for lost, changed or damaged files.",
+    ],
+    "accept": "I've read this. I have a backup, and I'm responsible for my storage and files.",
+}
+# the short reminder next to the storage picker whenever a storage the server could write to is chosen
+WRITE_REMINDER = ("Uploads write to this storage. Keep your own backup, and use a separate folder or share for "
+                  "uploads if you're unsure. You'll be asked to accept a warning before the first upload.")
+
+# why uploads can't be saved, in plain words (shown as is in the web app and the CheapHunter app)
+USE_STORAGE = ("To upload, keep photos on this server instead: Settings → Photos → Keep photos on this server → "
+               "Storage → Read photos from here.")
+READ_ONLY_FOLDER = ("Your photo storage is a folder this server can only read, so uploads can't be saved there. "
+                    "Copy the photos into that folder yourself. " + USE_STORAGE)
+READ_ONLY_SIGNIN = ("Your photo storage ({label}) is connected read-only, so uploads can't be saved there. Copy the "
+                    "photos into it yourself. " + USE_STORAGE)
+READ_ONLY_LINK = ("Your photo storage is a shared link, which is read-only, so uploads can't be saved there. Copy "
+                  "the photos into the shared folder yourself. " + USE_STORAGE)
+READ_ONLY_WRITE = ("Your photo storage is read-only, so uploads can't be saved there: its login isn't allowed to "
+                   "write. Give that login write access to the photo folder, or pick a connection that can write "
+                   "(Upload photos → Save with). Photos already uploaded are kept.")
+NOT_THERE = ("Your photo storage can't be used right now ({why}), so uploads can't be saved there. Fix it under "
+             "Settings → Photos → Photo source first.")
+NEEDS_ACK = ("Before the first upload, read and accept the warning about the server writing to your storage "
+             f"(version {WRITE_WARNING_VERSION}).")
+FULL = "The storage is full. Photos uploaded so far are kept; free up space and try again."
+
+RESULTS = ("added", "already", "not_photo", "too_big", "failed")
+
+
+def utcnow() -> str:
+    return imports.utcnow()
+
+
+@dataclass
+class Target:
+    """Where uploads go now. key: the storage, for its warning acceptance and the photos already uploaded to it."""
+    kind: str | None                    # library | remote | None (can't upload: problem says why)
+    key: str | None = None
+    where: str = ""
+    problem: str | None = None
+    remote: str | None = None           # rclone "name:folder" to write with (kind remote)
+    library: Path | None = None         # kind library
+    becomes_source: bool = False        # nothing held photos yet: the library becomes the photo source
+    connection: str | None = None       # the connection it writes with (kind remote)
+    source_connection: str | None = None
+
+    def out(self) -> dict:
+        return {"ok": self.kind is not None, "kind": self.kind, "key": self.key, "where": self.where,
+                "problem": self.problem, "becomes_source": self.becomes_source, "connection": self.connection,
+                "source_connection": self.source_connection}
+
+
+def _empty_dir(p: Path) -> bool:
+    try:
+        return not p.is_dir() or not any(p.iterdir())
+    except OSError:
+        return True
+
+
+def _library_where(s) -> str:
+    try:
+        m = storage.Drive(s).mount()
+    except Exception:
+        m = None
+    return "the USB drive on this server" if m is not None else "this server's own disk"
+
+
+def writable(name: str, opts: dict | None) -> str | None:
+    """None if this connection could be given write access; else why not, in plain words."""
+    if opts is None:
+        return NOT_THERE.format(why="its connection was removed")
+    typ = (opts.get("type") or "").strip().lower()
+    if sharelink.is_link_remote(name):
+        return READ_ONLY_LINK
+    if typ in connect.OAUTH:
+        return READ_ONLY_SIGNIN.format(label=connect.type_label(typ, opts))
+    p = connect.problem(name, opts)
+    if p is not None and typ not in TEST_TYPES:
+        return NOT_THERE.format(why=p["message"].rstrip("."))
+    if typ not in WRITABLE_TYPES | TEST_TYPES:
+        return READ_ONLY_FOLDER
+    return None
+
+
+TEST_TYPES: set[str] = set()        # tests add "local" here, to write with a real rclone into a folder
+
+
+def _rclone_parts(spec: str) -> tuple[str, str]:
+    """(connection, folder) of an "rclone:name:folder" photo source, the folder exactly as the source reads it."""
+    name, _, folder = spec[len("rclone:"):].partition(":")
+    return name, folder.rstrip("/") if folder.strip("/") else folder.strip("/")
+
+
+def target(s, upload_connection: str | None = None) -> Target:
+    """Where an upload would be saved right now (nothing is written)."""
+    lib = storage.library_dir(s)
+    spec = s.source or ""
+    parts = spec_parts(spec)
+    if spec == storage.library_source(s) or (parts and parts[0] == "local" and Path(parts[1]) == lib):
+        return Target("library", "library", "the photo library on " + _library_where(s), library=lib)
+    if parts and parts[0] == "local":
+        if _empty_dir(Path(parts[1])):
+            return Target("library", "library", "the photo library on " + _library_where(s), library=lib,
+                          becomes_source=True)
+        return Target(None, where=connect.source_text(spec, s.data_dir), problem=READ_ONLY_FOLDER)
+    if parts and parts[0].startswith("rclone:"):
+        src_name, folder = _rclone_parts(spec)
+        name = upload_connection or src_name
+        why = writable(src_name, connect.conf_section(s.data_dir, src_name)) if name == src_name else None
+        if why is None:
+            why = writable(name, connect.conf_section(s.data_dir, name))
+        where = connect.source_text(f"rclone:{name}:{folder}", s.data_dir)
+        if why:
+            return Target(None, where=where, problem=why, connection=name, source_connection=src_name)
+        return Target("remote", f"rclone:{name}:{folder}", where, remote=f"{name}:{folder}", connection=name,
+                      source_connection=src_name)
+    return Target(None, problem=NOT_THERE.format(why="no photo source is set"))
+
+
+# --------------------------------------------------------------------------- the warning, per storage
+def ack(con, key: str) -> dict | None:
+    r = con.execute("SELECT version, accepted_at FROM write_acks WHERE target = ?", (key,)).fetchone()
+    return None if r is None else {"version": r[0], "accepted_at": r[1]}
+
+
+def ack_ok(con, key: str | None) -> bool:
+    a = ack(con, key) if key else None
+    return bool(a and a["version"] == WRITE_WARNING_VERSION and a["accepted_at"])
+
+
+def accepted(body) -> bool:
+    return isinstance(body, dict) and body.get("accept") is True and body.get("version") == WRITE_WARNING_VERSION
+
+
+def record_ack(con, key: str, now: str) -> None:
+    con.execute("INSERT INTO write_acks (target, version, accepted_at) VALUES (?, ?, ?) ON CONFLICT (target) DO "
+                "UPDATE SET version = excluded.version, accepted_at = excluded.accepted_at",
+                (key, WRITE_WARNING_VERSION, now))
+
+
+def warning_for(where: str) -> dict:
+    w = json.loads(json.dumps(WRITE_WARNING))
+    w["points"] = [p.format(where=where or "your storage") for p in w["points"]]
+    return w
+
+
+# --------------------------------------------------------------------------- names and content
+def safe_name(name: str | None) -> str:
+    """A plain file name for an uploaded photo: no folders, no hidden or odd characters, ending in .jpg/.jpeg."""
+    base = re.split(r"[/\\]", str(name or ""))[-1]
+    base = "".join(c for c in unicodedata.normalize("NFKD", base) if not unicodedata.combining(c))
+    base = "".join(c if (c.isascii() and (c.isalnum() or c in " ._-()+")) else "_" for c in base)
+    base = re.sub(r"\s+", " ", base)
+    base = re.sub(r"\.{2,}", ".", base).strip(" .").lstrip("._-")
+    stem, ext = os.path.splitext(base)
+    if ext.lower() not in (".jpg", ".jpeg"):
+        ext = ".jpg"                      # the content is a JPEG (checked): the server reads it by this ending
+    stem = stem[:MAX_NAME - 5].rstrip(" .") or "photo"
+    return stem + ext
+
+
+def is_jpeg(path: Path) -> bool:
+    """By content, never by name: a JPEG's start marker, and Pillow agreeing it's a JPEG image."""
+    try:
+        with open(path, "rb") as f:
+            if f.read(3) != b"\xff\xd8\xff":
+                return False
+        from PIL import Image
+        with Image.open(path) as im:
+            return im.format == "JPEG" and im.width > 0 and im.height > 0
+    except Exception:
+        return False
+
+
+def check_camera(name: str) -> str:
+    cam = imports.clean_camera(name)
+    if DATE_DIR.match(cam):
+        raise ValueError("a camera name can't look like a date (that's how dated folders are read)")
+    return cam
+
+
+def _free(names: dict[str, int], name: str) -> str:
+    if name not in names:
+        return name
+    p = PurePosixPath(name)
+    for i in range(2, 10_000):
+        c = f"{p.stem}~{i}{p.suffix}"
+        if c not in names:
+            return c
+    raise imports.ImportError_("too many files with the same name")
+
+
+class WriteError(Exception):
+    """rclone couldn't do it (the scrubbed line, for the log and for sorting out what went wrong)."""
+
+
+class Refused(Exception):
+    """The upload can't go on (status for the API, plain words for the owner)."""
+
+    def __init__(self, status: int, message: str, **extra):
+        super().__init__(message)
+        self.status, self.message, self.extra = status, message, extra
+
+
+# --------------------------------------------------------------------------- batches
+@dataclass
+class Batch:
+    imp: Import
+    target: Target
+    tracker: Tracker
+    last: float = field(default_factory=time.monotonic)
+    listings: dict[str, dict[str, int]] = field(default_factory=dict)   # remote folder -> {name: size}
+    lock: threading.Lock = field(default_factory=threading.Lock)
+    names: set[str] = field(default_factory=set)
+
+
+class Uploads:
+    """The open batches, on top of the import hub (imports.Hub, source "upload")."""
+
+    def __init__(self, service):
+        self.service = service
+        self.hub = service.hub
+        self._lock = threading.Lock()
+        self._batches: dict[str, Batch] = {}
+        self.hub.cancel_handlers["upload"] = self._cancel
+        self.rclone = None
+
+    @property
+    def s(self):
+        return self.service.settings
+
+    def connection(self) -> str | None:
+        r = self.service.reader().execute("SELECT value FROM meta WHERE key = 'upload_connection'").fetchone()
+        return r[0] if r and r[0] else None
+
+    def target(self) -> Target:
+        return target(self.s, self.connection())
+
+    def tmp_dir(self) -> Path:
+        d = Path(self.s.data_dir) / "upload-tmp"
+        d.mkdir(parents=True, exist_ok=True)
+        return d
+
+    def _rc(self):
+        if self.rclone is None:
+            self.rclone = connect.Rclone(Path(self.s.data_dir))
+        return self.rclone
+
+    def _run(self, *args, timeout=300) -> str:
+        """rclone's output; a failure raises WriteError with its last line, scrubbed of secrets (classified by
+        _remote_error, logged, never shown as is)."""
+        rc = self._rc()
+        try:
+            r = subprocess.run(["rclone", *args], capture_output=True, env=rc.env(), timeout=timeout,
+                               executable=str(rc.bin_dir / "rclone"))
+        except subprocess.TimeoutExpired:
+            raise WriteError("timed out")
+        rc.secure()
+        if r.returncode:
+            err = (r.stderr.decode(errors="replace").strip().splitlines() or ["rclone failed"])[-1]
+            raise WriteError(connect.scrub(err, connect.conf_secrets(rc.conf))[:400])
+        return r.stdout.decode(errors="replace")
+
+    # ----------------------------------------------------------- saving with another connection
+    def set_connection(self, name: str | None) -> Target:
+        name = (name or "").strip() or None
+        spec = self.s.source or ""
+        parts = spec_parts(spec)
+        if name is not None:
+            if not (parts and parts[0].startswith("rclone:")):
+                raise Refused(409, "Saving with another connection is only for a photo source on connected storage.")
+            src, folder = _rclone_parts(spec)
+            if name == src:
+                name = None
+            else:
+                why = writable(name, connect.conf_section(self.s.data_dir, name))
+                if why:
+                    raise Refused(409, why)
+                # it must reach the same folder: the same folders at the top as the photo source's connection
+                try:
+                    mine = self._run("lsf", "--dirs-only", *connect.NET_FLAGS, f"{name}:{folder}", timeout=120)
+                    theirs = self._run("lsf", "--dirs-only", *connect.NET_FLAGS, f"{src}:{folder}", timeout=120)
+                except WriteError as e:
+                    raise Refused(409, "Couldn't look into that folder with this connection: "
+                                  + connect.friendly(str(e)))
+                if sorted(mine.split()) != sorted(theirs.split()):
+                    raise Refused(409, "That connection doesn't show the same folders as your photo source. Pick a "
+                                       "connection that reaches the same folder (folder: "
+                                       f"{folder or 'the top folder'}).")
+        with self.service.writer() as con:
+            if name is None:
+                con.execute("DELETE FROM meta WHERE key = 'upload_connection'")
+            else:
+                con.execute("INSERT INTO meta VALUES ('upload_connection', ?) ON CONFLICT(key) DO UPDATE SET "
+                            "value = excluded.value", (name,))
+        return self.target()
+
+    def connections(self) -> list[dict]:
+        """Connections that could save uploads: label and detail only, never a secret."""
+        try:
+            rem = self._rc().remotes() if (Path(self.s.data_dir) / "rclone" / "rclone.conf").exists() else []
+        except connect.ConnectError:
+            return []
+        out = []
+        for r in rem:
+            opts = connect.conf_section(self.s.data_dir, r["name"])
+            if writable(r["name"], opts) is None:
+                out.append({"name": r["name"], "label": r.get("label") or r.get("type"), "detail": r.get("detail", "")})
+        return out
+
+    # ----------------------------------------------------------- a batch
+    def begin(self, camera: str, files: int, total_bytes: int, warning: dict | None = None) -> Import:
+        self.sweep()
+        try:
+            cam = check_camera(camera)
+        except ValueError as e:
+            raise Refused(422, str(e))
+        if files < 1 or files > MAX_FILES:
+            raise Refused(422, f"Upload 1 to {MAX_FILES} photos at a time.")
+        if total_bytes < 0 or total_bytes > MAX_BATCH_BYTES:
+            raise Refused(422, f"Upload at most {MAX_BATCH_BYTES // 1000 ** 3} GB at a time.")
+        t = self.target()
+        if t.kind is None:
+            raise Refused(409, t.problem or "Uploads can't be saved anywhere right now.", problem=True)
+        with self.service.writer() as con:
+            if not ack_ok(con, t.key):
+                if not accepted(warning):
+                    raise Refused(409, NEEDS_ACK, needs_ack=True, warning=warning_for(t.where), key=t.key)
+                record_ack(con, t.key, utcnow())
+        if t.kind == "library":
+            try:
+                storage.ensure_dirs(self.s)
+            except OSError as e:
+                raise Refused(507 if e.errno == 28 else 500, imports.plain_os_error(e, source="sftp"))
+            free = imports.free_bytes(t.library)
+            if free is not None and free - total_bytes < imports.RESERVE:
+                raise Refused(507, FULL)
+            if t.becomes_source:
+                self.service.update_settings({"source": storage.library_source(self.s)})
+                t = self.target()
+        imp = Import(id="upl_" + secrets.token_hex(6), source="upload", camera=cam, files_total=files,
+                     bytes_total=total_bytes, card_label=t.where)
+        b = Batch(imp, t, Tracker(imp, self.hub.update))
+        with self._lock:
+            self._batches[imp.id] = b
+        b.tracker.state("copying")
+        log.info("upload %s: %d photos for camera %s", imp.id, files, cam)
+        return imp
+
+    def get(self, imp_id: str) -> Batch:
+        with self._lock:
+            b = self._batches.get(imp_id)
+        if b is None:
+            imp = self.hub.get(imp_id)
+            if imp is None or imp.source != "upload":
+                raise Refused(404, "no such upload")
+            raise Refused(409, "This upload has finished. Start a new one to send more photos.", finished=True)
+        return b
+
+    def receive(self, imp_id: str, name: str, length: int | None) -> tuple[Batch, Path]:
+        """Checks before the body is read; returns the batch and a fresh temporary file to stream into."""
+        b = self.get(imp_id)
+        if length is not None and length > MAX_FILE_BYTES:
+            raise Refused(413, f"That photo is bigger than {MAX_FILE_BYTES // 1_000_000} MB.", result="too_big")
+        b.last = time.monotonic()
+        return b, self.tmp_dir() / f".up-{secrets.token_hex(8)}.part"
+
+    def store(self, b: Batch, tmp: Path, name: str, size: int, sha: str) -> dict:
+        """The photo, fully received into tmp: check it and save it. tmp is removed whatever happens."""
+        try:
+            with b.lock:
+                return self._store(b, tmp, name, size, sha)
+        finally:
+            tmp.unlink(missing_ok=True)
+            b.last = time.monotonic()
+
+    def _count(self, b: Batch, result: str, size: int, error: str | None = None):
+        imp = b.imp
+        if result == "added":
+            imp.files_done += 1
+        elif result == "already":
+            imp.files_skipped += 1
+        else:
+            imp.files_failed += 1
+        imp.bytes_done += size
+        if error:
+            imp.error = error
+        b.tracker.tick(force=True)
+
+    def _store(self, b: Batch, tmp: Path, name: str, size: int, sha: str) -> dict:
+        imp, t, cam = b.imp, b.target, b.imp.camera
+        clean = safe_name(name)
+        out = {"name": str(name or "")[:200], "saved_as": None}
+        if b.imp.state not in imports.ACTIVE:
+            raise Refused(409, "This upload has finished. Start a new one to send more photos.", finished=True)
+        if size > MAX_FILE_BYTES:
+            self._count(b, "too_big", size)
+            return {**out, "result": "too_big", "message": f"Bigger than {MAX_FILE_BYTES // 1_000_000} MB."}
+        if size == 0 or not is_jpeg(tmp):
+            self._count(b, "not_photo", size)
+            return {**out, "result": "not_photo",
+                    "message": "Not a photo the server can read (it reads JPEG photos, the kind trail cameras save)."}
+        con = self.service.reader()
+        if con.execute("SELECT 1 FROM uploaded_files WHERE target = ? AND sha256 = ?", (t.key, sha)).fetchone() \
+                or self._same_name_and_size(con, cam, clean, size):
+            self._count(b, "already", size)
+            return {**out, "result": "already", "message": "Already there."}
+        day = datetime.now().strftime("%Y-%m-%d")
+        try:
+            rel = self._save_library(b, tmp, clean, size, sha, day) if t.kind == "library" else \
+                self._save_remote(b, tmp, clean, size, day)
+        except Refused:
+            raise
+        except imports.ImportError_ as e:
+            self._count(b, "failed", size, str(e))
+            return {**out, "result": "failed", "message": str(e)}
+        except OSError as e:
+            msg = imports.plain_os_error(e, source="sftp")
+            if e.errno == 28:
+                self._fail(b, FULL)
+                raise Refused(507, FULL)
+            self._count(b, "failed", size, msg)
+            return {**out, "result": "failed", "message": msg}
+        if rel is None:
+            self._count(b, "already", size)
+            return {**out, "result": "already", "message": "Already there."}
+        self._queue(t, rel, size, sha, cam)
+        self._count(b, "added", size)
+        return {**out, "result": "added", "saved_as": PurePosixPath(rel).name, "message": "Added."}
+
+    def _same_name_and_size(self, con, cam: str, name: str, size: int) -> bool:
+        for (path,) in con.execute("SELECT path FROM photos WHERE camera = ? AND size = ?", (cam, size)):
+            if PurePosixPath(path).name == name:
+                return True
+        return False
+
+    def _save_library(self, b: Batch, tmp: Path, name: str, size: int, sha: str, day: str) -> str | None:
+        lib = b.target.library
+        index = imports.Index(lib)
+        try:
+            if index.has(sha):
+                return None
+            final = imports.copy_verified(tmp, lib / b.imp.camera / day / name, size, index,
+                                          f"{b.imp.camera}/{day}/{name}", "upload", threading.Event(), lambda n: None)
+        finally:
+            index.close()
+        if not final:
+            return None
+        return Path(final).relative_to(lib).as_posix()
+
+    def _save_remote(self, b: Batch, tmp: Path, name: str, size: int, day: str) -> str | None:
+        folder = f"{b.imp.camera}/{day}"
+        conn, top = b.target.remote.split(":", 1)
+        base = f"{conn}:{top.rstrip('/') + '/' if top.strip('/') else top}{folder}"
+        names = b.listings.get(folder)
+        if names is None:
+            try:
+                items = json.loads(self._run("lsjson", "--files-only", "--no-mimetype", "--no-modtime",
+                                             *connect.NET_FLAGS, base) or "[]")
+            except WriteError as e:
+                if "directory not found" not in str(e).lower():
+                    raise self._remote_error(b, e)
+                items = []                       # the camera's folder for today isn't there yet
+            names = b.listings[folder] = {i["Name"]: int(i["Size"]) for i in items}
+        if names.get(name) == size:
+            return None
+        for _ in range(5):
+            dest = _free(names, name)
+            try:
+                # --ignore-existing: a file already at that name (someone else's, since the listing) is never touched
+                self._run("copyto", "--ignore-existing", *connect.NET_FLAGS, str(tmp), f"{base}/{dest}",
+                          timeout=1800)
+                st = json.loads(self._run("lsjson", "--stat", "--no-mimetype", "--no-modtime", *connect.NET_FLAGS,
+                                          f"{base}/{dest}") or "{}")
+            except WriteError as e:
+                raise self._remote_error(b, e)
+            got = int(st.get("Size", -1)) if isinstance(st, dict) else -1
+            names[dest] = got
+            if got == size:
+                return f"{folder}/{dest}"
+            # another file took that name meanwhile: it stays as it is, and this photo gets the next free name
+        raise imports.ImportError_("Couldn't find a free name for this photo in its camera's folder.")
+
+    def _remote_error(self, b: Batch, e: Exception) -> Exception:
+        text = str(e).lower()
+        log.warning("upload %s: the storage said: %s", b.imp.id, str(e)[:300])
+        if any(w in text for w in ("permission denied", "access denied", "read-only", "read only", "forbidden",
+                                   "403", "not allowed", "accessdenied", "status_access_denied", "unauthorized")):
+            self._fail(b, READ_ONLY_WRITE)
+            return Refused(409, READ_ONLY_WRITE, read_only=True)
+        if any(w in text for w in ("no space", "quota", "insufficient storage", "507")):
+            self._fail(b, FULL)
+            return Refused(507, FULL)
+        return imports.ImportError_("Couldn't save this photo to your storage: " + connect.friendly(str(e)))
+
+    def _fail(self, b: Batch, msg: str):
+        with self._lock:
+            self._batches.pop(b.imp.id, None)
+        b.tracker.state("failed", error=msg)
+
+    def _queue(self, t: Target, rel: str, size: int, sha: str, cam: str):
+        """Into the detector's queue at once (ingest would find it at the next look, as the same path and size)."""
+        s = self.s
+        if camera_of(rel) != cam and cam != "main":
+            log.warning("upload: %s isn't read as camera %s", rel, cam)
+        now = db.now_local(s.zone)
+        with self.service.writer() as con:
+            pipeline.ensure_camera(con, camera_of(rel), s)
+            con.execute("INSERT OR IGNORE INTO photos (path, size, status, camera, queued_at) VALUES "
+                        "(?, ?, 'queued', ?, ?)", (rel, size, camera_of(rel), now))
+            con.execute("INSERT OR IGNORE INTO uploaded_files (target, sha256, path, size, uploaded_at) VALUES "
+                        "(?, ?, ?, ?, ?)", (t.key, sha, rel, size, utcnow()))
+        self.service.wake()
+
+    def finish(self, imp_id: str) -> Import:
+        b = self.get(imp_id)
+        with self._lock:
+            self._batches.pop(imp_id, None)
+        with b.lock:
+            b.tracker.state("verifying")
+            b.tracker.state("done")
+        return b.imp
+
+    def _cancel(self, imp_id: str):
+        with self._lock:
+            b = self._batches.pop(imp_id, None)
+        if b is not None:
+            b.tracker.state("cancelled")
+
+    def sweep(self):
+        """Close batches nobody has sent a photo to for IDLE_CLOSE (an app that lost its connection)."""
+        now = time.monotonic()
+        with self._lock:
+            old = [b for b in self._batches.values() if now - b.last > IDLE_CLOSE]
+            for b in old:
+                self._batches.pop(b.imp.id, None)
+        for b in old:
+            b.tracker.state("done" if b.imp.files_done or b.imp.files_skipped else "cancelled")
+
+    def limits(self) -> dict:
+        return {"max_file_bytes": MAX_FILE_BYTES, "max_files": MAX_FILES, "max_batch_bytes": MAX_BATCH_BYTES,
+                "types": list(TYPES)}

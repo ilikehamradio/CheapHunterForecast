@@ -22,7 +22,7 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 from pydantic import BaseModel, Field
 
 from . import (API_VERSION, __version__, access, admin_web, db, firstrun, forecast, pairing, pipeline, places, setup_web,
-               storage_web, teach_web, web)
+               storage_web, teach_web, upload_web, web)
 from .pipeline import queue_counts
 
 ISO_RE = r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$"
@@ -664,6 +664,7 @@ def create_app(service) -> FastAPI:
     app.add_exception_handler(admin_web.RequestValidationError, admin_web.validation_handler)
     app.include_router(teach_web.router(service, admin))
     app.include_router(storage_web.router(service, admin))
+    app.include_router(upload_web.router(service, admin))
     app.include_router(setup_web.router(service, admin, fr))
 
     @app.get(firstrun.SETUP_PATH, include_in_schema=False)

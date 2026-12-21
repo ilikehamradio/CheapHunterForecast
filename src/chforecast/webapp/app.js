@@ -418,9 +418,11 @@ function renderGalleries() {
   }
   $("bucks").innerHTML = h; $("navbucks").hidden = !S.log.buck; bindGalleries($("bucks"));
   const common = ["deer_all", "buck", "doe", "deer", "other"], rare = S.groups.filter(g => !common.includes(g)).sort((a, b) => S.log[a].length - S.log[b].length);
-  let p = '<h2>Photos</h2><p class="note">The less common visitors, rarest first. Every visit of every animal is in the season log above. Click a photo to enlarge it.</p>';
+  let p = '<div class="sechead"><h2>Photos</h2><div class="ctl"><button class="btn primary" type="button" id="upopen">Upload photos</button></div></div>'
+    + '<p class="note">The less common visitors, rarest first. Every visit of every animal is in the season log above. Click a photo to enlarge it.</p>';
   p += rare.map(g => gallery(g, nameOf(g) + " visits", 0.75, 14)).join("") || '<p class="note">No photos yet.</p>';
   $("photos").innerHTML = p; bindGalleries($("photos"));
+  $("upopen").onclick = () => window.chfUpload.openDialog({onDone: () => { reload(); }});
 }
 function renderCameras() {
   const cams = (ST && ST.cameras) || S.cameras;
@@ -598,8 +600,9 @@ function renderSettings() {
     + card("SD-card import", '<div id="sdcard" class="stcard">' + wait + "</div>") + "</div></details>";
   $("setgrid").innerHTML = settingsNav() + '<div class="setmain">'
     + setSection("status", "What the server is doing right now.", card("Server", '<div id="server">' + wait + "</div>"))
-    + setSection("photos", "Where the server finds your trail-camera photos, and how it reads them.",
-      card("Photo source", '<div id="srclive" class="srclive"></div><div id="srccard">' + wait + "</div>") + here)
+    + setSection("photos", "Where the server finds your trail-camera photos, how it reads them, and adding photos from this computer.",
+      card("Photo source", '<div id="srclive" class="srclive"></div><div id="srccard">' + wait + "</div>")
+      + card("Upload photos", '<div id="upcard" class="upcard">' + wait + "</div>") + here)
     + setSection("cameras", "Camera names and clocks, the places they’re at, the feeder and your trips to the spot.",
       card("Properties", '<div id="props">' + wait + "</div>") + card("Cameras", cams) + card("Feeder", feeder) + card("Visits to the spot", refills))
     + setSection("location", "The default location and time zone, for sun times and weather.", card("Location and time zone", '<div id="config">' + wait + "</div>"))
@@ -635,6 +638,7 @@ function renderSettings() {
   loadProps(); loadRefills(); loadPair(); loadShare(); loadServer(); loadSources(); loadAdminSettings(); loadSpecies();
   watchLive();
   window.chfBackup.render($("bkcard"));
+  window.chfUpload.render($("upcard"), {onDone: () => { loadServer(); }});
   const hereEl = $("sethere");
   window.chfStorage.render({drive: $("stcard"), sftp: $("sfcard"), sd: $("sdcard")}, {onImported: () => { loadServer(); }, importsFor: d => storeLoaded(d, hereEl)});
   window.chfModels.render($("mdcard"), {settings: true, onChange: d => { if (ST && d.detector_installed !== ST.detector_installed) { ST.detector_installed = d.detector_installed; renderBanners(); loadServer(); } }});
@@ -1085,7 +1089,8 @@ const problemBanner = p => !p ? "" : '<div class="banner bad" id="srcproblem"><b
 async function loadSources() {
   try { SRC = await api("web/api/admin/sources"); } catch (err) { $("srccard").innerHTML = '<p class="err">' + esc(err.message) + "</p>"; return; }
   let h = '<dl class="kv"><dt>Now reading</dt><dd>' + esc(SRC.current_text) + "</dd></dl>" + problemBanner(SRC.source_problem) + linkBanner(SRC.share_link)
-    + '<p class="note">The server only lists and reads photos: it never changes or deletes anything in your storage.</p>';
+    + '<p class="note">The server only lists and reads photos, unless you use <b>Upload photos</b> (below): then it adds new photos there, after you accept a warning. It never changes or deletes anything in your storage.</p>'
+    + '<p class="note upremind" id="srcremind" hidden></p>';
   if (SRC.error) h += '<p class="err">' + esc(SRC.error) + "</p>";
   const rem = SRC.remotes;
   if (rem.length) h += "<h4>Your connections</h4><table class=\"form conns\">" + rem.map(r => "<tr><td><b>" + esc(r.label || r.type) + "</b>" + remoteText(r) + clientText(r)
@@ -1101,6 +1106,8 @@ async function loadSources() {
     + '<div id="srcwizard"></div>'
   h += checkSection();
   $("srccard").innerHTML = h;
+  // the short reminder next to the picker whenever the photo source is one the server could write to (uploads.py)
+  api("api/v1/admin/uploads").then(u => { const r = $("srcremind"); if (r && u.target.ok) { r.textContent = u.reminder; r.hidden = false; } }).catch(() => {});
   const root = $("srccard");
   root.querySelectorAll("[data-pick]").forEach(b => b.onclick = () => pickFolder(b.dataset.pick, ""));
   root.querySelectorAll("[data-reaccept]").forEach(b => b.onclick = () => reacceptWizard(b.dataset.reaccept));
@@ -1119,7 +1126,7 @@ async function loadSources() {
 function chooser() {
   const w = $("srcwizard"), all = SRC.choices || [], groups = SRC.groups || [];
   const tile = c => '<button type="button" class="tile" ' + (c.kind === "oauth" ? "data-oauth" : c.kind === "here" ? "data-here" : "data-prov") + '="' + esc(c.key) + '"><b>' + esc(c.label) + "</b>" + (c.blurb ? "<span>" + esc(c.blurb) + "</span>" : "") + "</button>";
-  w.innerHTML = '<div class="card" id="chooser"><h4>Choose your storage</h4><p class="note">Where are your trail-camera photos? Pick the service or device. The server sets up the connection and only ever reads.</p>'
+  w.innerHTML = '<div class="card" id="chooser"><h4>Choose your storage</h4><p class="note">Where are your trail-camera photos? Pick the service or device. The server sets up the connection and only reads, unless you upload photos to it (you’re asked first).</p>'
     + '<div class="tiles"><button type="button" class="tile" data-link="1"><b>Paste a share link</b><span>A Nextcloud or ownCloud link to a shared folder.</span></button>'
     + (SRC.local_base ? '<button type="button" class="tile" data-pick="local"><b>Folder on this server</b><span>Photos copied onto this computer (' + esc(SRC.local_base) + ").</span></button>" : "") + "</div>"
     + groups.map(g => { const items = all.filter(c => c.group === g); if (!items.length) return "";

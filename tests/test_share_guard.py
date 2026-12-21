@@ -367,7 +367,7 @@ def test_an_old_key_has_no_photos(tmp_path):
         con.execute("UPDATE meta SET value = '7' WHERE key = 'schema_version'")
     con.close()
     con = db.init(path)
-    assert db.get_meta(con, "schema_version") == str(db.SCHEMA_VERSION) == "8"
+    assert db.get_meta(con, "schema_version") == str(db.SCHEMA_VERSION) == "9"
     assert {"photos_ack_version", "photos_ack_at"} <= {r[1] for r in con.execute("PRAGMA table_info(share_keys)")}
     for k in access.list_keys(con):
         assert "photos" not in k["scopes"] and k["photos_accepted_at"] is None
@@ -407,3 +407,55 @@ def test_the_cli_needs_the_acceptance_too(service, capsys, monkeypatch):
     args.accept_photo_warning = True
     cli.cmd_share(service.settings, args)
     assert "Photos: on" in capsys.readouterr().out
+
+
+UPLOAD_ROUTES = [("GET", "/api/v1/admin/uploads"), ("POST", "/api/v1/admin/uploads"),
+                 ("POST", "/api/v1/admin/uploads/connection"), ("PUT", "/api/v1/admin/uploads/{import_id}/files"),
+                 ("POST", "/api/v1/admin/uploads/{import_id}/finish")]
+
+
+def test_upload_routes_are_never_on_the_share_list(world):
+    routes = set(api_routes(world["client"].app))
+    assert set(UPLOAD_ROUTES) <= routes
+    assert not set(UPLOAD_ROUTES) & (set(access.SHARE_ROUTES) | access.PUBLIC_ROUTES)
+    assert not [k for k in [*access.SHARE_ROUTES, *access.PUBLIC_ROUTES] if "upload" in k[1]]
+
+
+@pytest.mark.parametrize("who", ["full", "fc_only", "one_cam", "photos", "one_cam_photos"])
+def test_no_share_key_can_upload(world, service, who):
+    # every kind of key, with a real batch open and the warning accepted: 403 before anything is read or written
+    client, hdr = world["client"], world[who]
+    from chforecast import storage, uploads
+    service.settings.source = storage.library_source(service.settings)
+    ok = client.post("/api/v1/admin/uploads", headers=ADMIN, json={
+        "camera": "creek", "files": 2, "bytes": 10,
+        "warning": {"accept": True, "version": uploads.WRITE_WARNING_VERSION}})
+    assert ok.status_code == 201, ok.text
+    imp = ok.json()["id"]
+    body = jpeg_bytes()
+    tries = [client.get("/api/v1/admin/uploads", headers=hdr),
+             client.post("/api/v1/admin/uploads", headers=hdr, json={"camera": "creek", "files": 1, "bytes": 1}),
+             client.post("/api/v1/admin/uploads/connection", headers=hdr, json={"name": ""}),
+             client.put(f"/api/v1/admin/uploads/{imp}/files", headers=hdr, params={"name": "a.jpg"}, content=body),
+             client.post(f"/api/v1/admin/uploads/{imp}/finish", headers=hdr)]
+    for r in tries:
+        assert r.status_code == 403 and SHARE_DENIED in r.text, (who, r.request.url, r.status_code)
+    assert service.reader().execute("SELECT count(*) FROM photos WHERE path LIKE 'creek/%/a.jpg'").fetchone()[0] == 0
+    lib = storage.library_dir(service.settings)
+    assert not list(lib.rglob("a.jpg"))
+    assert service.hub.get(imp).files_done == 0
+    # the owner still can
+    r = client.put(f"/api/v1/admin/uploads/{imp}/files", headers=ADMIN, params={"name": "a.jpg"}, content=body)
+    assert r.json()["result"] == "added"
+
+
+def test_the_guest_page_has_no_upload():
+    from chforecast.web import WEB_DIR
+    js = (WEB_DIR / "guest.js").read_text()
+    assert "upload" not in js.lower()
+
+
+def jpeg_bytes():
+    buf = io.BytesIO()
+    Image.new("RGB", (64, 48), (10, 20, 30)).save(buf, "JPEG")
+    return buf.getvalue()

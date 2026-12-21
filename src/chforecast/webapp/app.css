@@ -454,3 +454,14 @@ background:var(--h-chip);color:var(--h-text);backdrop-filter:blur(3px)}
 @media (max-width:640px){.hero{--art-h:96px;padding:14px 14px calc(var(--art-h) * .58);border-radius:12px}
 .hero h1{font-size:19.5px}.hero .hero-view{font-size:15px}.hero .sub{font-size:12.5px}.hero-text::before{content:"";float:right;width:80px;height:24px}
 .setup .hero-sm{margin:-18px -15px 14px;border-radius:12px 12px 0 0}}
+/* Upload photos (upload.js): the drop area, one bar per photo being sent, the dialog on the Photos tab */
+.updrop{border:2px dashed var(--border);border-radius:10px;padding:var(--s4);text-align:center;margin:var(--s3) 0}
+.updrop p{margin:4px 0}.updrop .row{justify-content:center;gap:8px}.updrop.over{border-color:var(--q4);background:var(--surface-1)}
+.upcard select,.updlg select,.upcard input[type=text],.updlg input[type=text]{width:100%;max-width:420px}
+.upcard input[type=text],.updlg input[type=text]{margin-top:6px}
+ul.upfiles{list-style:none;margin:6px 0;padding:0}ul.upfiles li{margin:4px 0}
+ul.upfiles .upname{font-size:13px;overflow-wrap:anywhere}ul.upfiles .pbar.thin{height:6px;margin:2px 0}
+.upsum p{margin:4px 0}.upwhere,.upsum,ul.upfiles .upname,.upprob{overflow-wrap:anywhere}
+dialog.updlg{width:min(640px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;border:1px solid var(--border);border-radius:10px;padding:16px 18px;background:var(--surface-1);color:var(--text-primary)}
+dialog.updlg::backdrop{background:rgba(0,0,0,.5)}
+dialog.updlg .uphead{justify-content:space-between;margin:0 0 8px}dialog.updlg .uphead h3{margin:0}

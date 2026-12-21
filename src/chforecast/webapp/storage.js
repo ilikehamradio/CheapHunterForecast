@@ -31,9 +31,9 @@ const setMsg = (el, text, bad) => { if (!el) return; el.className = "msg " + (ba
 // ------------------------------------------------------------------ the Import card (live)
 const STATE = {detected: "Card found", copying: "Copying", verifying: "Checking the copies", done: "Done", failed: "Didn’t finish", cancelled: "Stopped"};
 function importLine(i) {
-  const what = i.source === "sd" ? "SD card" + (i.card_label ? " “" + i.card_label + "”" : "") : "Upload from a phone or computer (SFTP)";
-  const counts = (i.files_total != null ? (i.files_done + i.files_skipped) + " of " + i.files_total + " files" : i.files_done + " files")
-    + (i.files_skipped ? " (" + i.files_skipped + " were there already)" : "");
+  const what = i.source === "sd" ? "SD card" + (i.card_label ? " “" + i.card_label + "”" : "") : i.source === "upload" ? "Uploaded photos (Upload photos)" : "Upload from a phone or computer (SFTP)";
+  const counts = (i.files_total != null ? (i.files_done + i.files_skipped + (i.files_failed || 0)) + " of " + i.files_total + " files" : i.files_done + " files")
+    + (i.files_skipped ? " (" + i.files_skipped + " were there already)" : "") + (i.files_failed ? " (" + i.files_failed + " not added)" : "");
   return {what, counts};
 }
 function importHtml(i, big) {
@@ -105,7 +105,7 @@ function driveHtml(wizard) {
       + '<p class="note">Not sure how it’s formatted? Windows: right-click the drive → Properties. Mac: Disk Utility. Step by step with pictures: “Raspberry Pi” in the setup guide.</p></details>';
   }
   if (wizard && !d.present) return h;
-  h += d.uses_library ? '<p class="ok">✓ The server reads photos from here.</p>'
+  h += d.uses_library ? '<p class="ok">✓ The server reads photos from here.</p>' + (D.upload_reminder ? '<p class="note upremind">' + esc(D.upload_reminder) + "</p>" : "")
     : '<p class="note">The server reads photos from somewhere else right now (Photo source). Photos copied here are only analysed once it reads from here.</p><div class="row"><button class="btn primary" type="button" id="uselib">Read photos from ' + (d.present ? "the drive" : "here") + '</button><span class="msg" id="uselibmsg"></span></div>';
   return h;
 }

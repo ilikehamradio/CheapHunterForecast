@@ -1,7 +1,9 @@
 # Photo sources
 
 The server reads your trail-camera photos from one place, set by `PHOTO_SOURCE` in `.env` or in the web app
-(**Settings → Photos → Photo source**). It only ever lists and reads files: it never writes, moves or deletes anything there.
+(**Settings → Photos → Photo source**). It only lists and reads files. The one exception is **Upload photos**, which
+adds new photos there after you accept a warning ([Giving the server write access](write-access.md)); it never
+overwrites, moves or deletes anything.
 It checks for new photos every `POLL_MINUTES` (default 5).
 
 | `PHOTO_SOURCE` | Where photos come from |

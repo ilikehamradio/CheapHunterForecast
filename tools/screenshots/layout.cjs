@@ -660,6 +660,93 @@ async function heroChecks(browser, problems) {
     await ctx.close();
   }
 }
+// Upload photos (upload.js): the card in Settings → Photos and the Photos tab's dialog, at a phone's and a wide
+// width. First as the demo server really answers (its photo source is a folder it can only read: the plain reason,
+// no picker), then made up in the page as storage it can write to: photos picked, the write warning, photos being
+// sent (slowly) and the summary. Nothing is sent to the server: every upload route is answered in the page.
+// UPLOAD_SHOTS=dir also saves pictures of each state there.
+async function uploadChecks(browser, problems, check) {
+  for (const width of [360, 1280]) {
+    const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", locale: "en-US", timezoneId: "America/Denver" });
+    await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+    const page = await ctx.newPage(), fail = (m) => problems.push(`${width} px, upload: ${m}`);
+    const shot = async (name, loc) => { if (process.env.UPLOAD_SHOTS) await loc.screenshot({ path: `${process.env.UPLOAD_SHOTS}/${width}-${name}.png` }); };
+    const upCard = page.locator("#upcard").locator("xpath=..");
+    await page.goto(base + "/");
+    await page.fill("#token", token);
+    await page.click("#loginform button[type=submit]");
+    await page.locator("#app:not([hidden])").waitFor();
+    await page.goto(base + "/#settings/photos");
+    await page.locator("#upcard .upprob, #upcard .updrop").first().waitFor();
+    if (!(await page.locator("#upcard .upprob").count())) fail("the demo's read-only photo folder didn't say uploads can't be saved there");
+    if (await page.locator("#upcard input[type=file]").count()) fail("a file picker for a storage that can't be written");
+    await check(page, "upload: read-only storage", "#setgrid .scard");
+    await upCard.scrollIntoViewIfNeeded();
+    await shot("settings-read-only", upCard);
+    // made up: connected storage the server can write to, two connections to save with, long names everywhere
+    let sent = 0;
+    await page.route("**/api/v1/admin/uploads", async (r) => {
+      if (r.request().method() === "POST") return r.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ id: "upl_madeup", source: "upload", state: "copying",
+        camera: "North feeder", files_total: 3, files_done: 0, files_skipped: 0, files_failed: 0, bytes_total: 3000, bytes_done: 0 }) });
+      const res = await r.fetch(), j = await res.json();
+      j.target = { ok: true, kind: "remote", key: "rclone:nas:Trailcams", where: "Your own server (SFTP) · nas.example.lan · folder " + LONG.slice(0, 60), problem: null,
+        becomes_source: false, connection: "nas", source_connection: "nas" };
+      j.connections = [{ name: "nas", label: "Your own server (SFTP)", detail: "nas.example.lan" }, { name: "nas2", label: "Your own server (SMB)", detail: LONG.slice(0, 50) }];
+      j.cameras = [{ camera: "North feeder", name: "North feeder" }, { camera: "creek", name: LONG.slice(0, 70) }];
+      j.accepted = false; j.reminder = j.reminder || "";
+      r.fulfill({ response: res, json: j });
+    });
+    await page.route("**/api/v1/admin/uploads/upl_madeup/files*", async (r) => {
+      const n = sent++;
+      await new Promise((res) => setTimeout(res, 1500));
+      r.fulfill({ contentType: "application/json", body: JSON.stringify({ name: "x", result: ["added", "already", "not_photo"][n % 3], saved_as: "x.jpg", message: "" }) });
+    });
+    await page.route("**/api/v1/admin/uploads/upl_madeup/finish", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ id: "upl_madeup", state: "done", files_done: 1 }) }));
+    await page.reload();
+    await page.locator("#upcard .updrop").waitFor();
+    if (!(await page.locator("#upcard #upconn").count())) fail("no Save with choice with two connections");
+    await check(page, "upload: ready", "#setgrid .scard");
+    const jpg = (name) => ({ name, mimeType: "image/jpeg", buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0]) });
+    await page.setInputFiles("#upfiles", [jpg("IMG_0001.JPG"), jpg("IMG_" + LONG.slice(0, 80) + ".JPG"), jpg("IMG_0003.JPG"),
+      { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("made up") }]);
+    await page.locator("#upgo").waitFor();
+    if (!/3 photos/.test(await page.locator("#uppick").textContent())) fail("the picked photos weren't counted");
+    if (!/isn’t a photo/.test(await page.locator("#uppick").textContent())) fail("the text file wasn't left out as not a photo");
+    await check(page, "upload: picked", "#setgrid .scard");
+    await upCard.scrollIntoViewIfNeeded();
+    await shot("settings-picked", upCard);
+    await page.click("#upgo");
+    const dlg = page.locator("dialog.photowarn[open]");
+    await dlg.waitFor();
+    for (const must of ["write", "backup", "NO WARRANTY", "responsible"]) if (!(await dlg.textContent()).includes(must)) fail(`the write warning doesn't say "${must}"`);
+    if (!(await dlg.locator('button[value="on"]').isDisabled())) fail("Upload works before the warning is ticked");
+    await check(page, "upload: the write warning", "dialog.photowarn");
+    await shot("warning", dlg);
+    await dlg.locator("[name=accept]").check();
+    await dlg.locator('button[value="on"]').click();
+    await page.locator("#uprun .upfiles li").first().waitFor();
+    await check(page, "upload: sending", "#setgrid .scard");
+    await shot("settings-sending", upCard);
+    await page.locator("#uprun .upsum").waitFor({ timeout: 15000 });
+    const sum = await page.locator("#uprun .upsum").textContent();
+    if (!/1 added, 1 already there, 2 not photos/.test(sum)) fail(`the summary reads "${sum.trim().slice(0, 80)}"`);
+    await check(page, "upload: done", "#setgrid .scard");
+    await shot("settings-done", upCard);
+    // the Photos tab: the same uploader in a dialog
+    await page.goto(base + "/#photos");
+    await page.locator("#upopen").waitFor();
+    await page.locator("#upopen").scrollIntoViewIfNeeded();
+    await shot("photos-tab-button", page.locator("#photos .sechead"));
+    await page.click("#upopen");
+    await page.locator("dialog.updlg .updrop").waitFor();
+    await check(page, "upload: Photos tab dialog", "dialog.updlg");
+    await shot("photos-tab-dialog", page.locator("dialog.updlg"));
+    await page.click('dialog.updlg button[value="close"]');
+    await page.locator("dialog.updlg").waitFor({ state: "detached", timeout: 3000 }).catch(() => fail("the dialog didn’t close"));
+    await ctx.close();
+  }
+}
+
 async function main() {
   const browser = await chromium.launch({ headless: true });
   const problems = [];
@@ -875,9 +962,10 @@ async function main() {
   await pasteAndPickerChecks(browser, problems);
   await guestChecks(browser, problems, check);
   await heroChecks(browser, problems);
+  await uploadChecks(browser, problems, check);
   await browser.close();
   if (problems.length) { console.error("Layout problems:\n  " + problems.join("\n  ")); process.exit(1); }
-  console.log(`Layout OK at ${WIDTHS.join(", ")} px (Settings sections also at 1600 px); share keys at 360 px, photo loading, the day's animal chips, lat/lon paste, the animal picker and chart axes OK; Include photos OK; the shared view OK, with photos too; the header banner OK at ${HERO_WIDTHS.join(", ")} px, light and dark`);
+  console.log(`Layout OK at ${WIDTHS.join(", ")} px (Settings sections also at 1600 px); share keys at 360 px, photo loading, the day's animal chips, lat/lon paste, the animal picker and chart axes OK; Include photos OK; the shared view OK, with photos too; the header banner OK at ${HERO_WIDTHS.join(", ")} px, light and dark; Upload photos OK`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

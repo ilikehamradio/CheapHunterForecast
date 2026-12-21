@@ -518,6 +518,20 @@ Use it after you move your photos, after you restore a backup or bring in result
 
 ![The Photo source card after a check: 18,840 photos checked, 18,838 found, 2 missing, 0 changed size, with the Missing photos list open](images/settings-photo-check.webp)
 
+### Upload photos
+
+**Settings → Photos → Upload photos** (or **Upload photos** on the Photos tab) adds photos from your computer: pick
+photos or a whole SD card's folder (or drag them in), pick the camera, and press **Upload**. They're saved into
+your photo storage, in that camera's folder, and checked for animals like every other photo. Each photo shows a
+bar while it's sent, and at the end a summary such as "42 added, 3 already there, 1 not a photo". The CheapHunter
+app has the same button when it's paired as admin. Share keys can never upload.
+
+The first time you upload to a storage you're asked to accept a warning: the server will **write** there, so keep a
+backup and, if you're unsure, give uploads a separate folder or share. Nothing is ever overwritten or deleted. If
+your storage is read-only (Google Drive, OneDrive, a shared link, a folder on the server's computer), the card says
+so instead. Step by step: [Upload photos](install/upload/README.md). The full warning:
+[Giving the server write access](write-access.md).
+
 ### Properties
 
 A **property** groups cameras by where they are. Each one has its own name, a note, an optional location (for
@@ -1106,6 +1120,10 @@ checks in the background or sends alerts. Admins see it; a share key sees it onl
 that key.
 
 <img src="images/app-activity.webp" width="320" alt="The app's Recent activity screen: the notice that some states restrict sharing recent game sightings or trail-camera data during hunting season and that you're responsible for following your state's laws, then the last 14 days at Clear Creek (doe 55, buck 22, raccoon 11, coyote 5, turkey 5 sightings) and a list of visits with date, time and camera">
+
+**Upload photos.** Paired as admin, the app can add photos from the phone to your server: **Settings →
+Trail-cam forecast → Upload photos** ([step by step](install/upload/README.md)). It sends one or two at a time and
+tries again when the signal drops; photos already there are skipped, so you can simply send them again.
 
 **With a share key.** Someone who pairs with a [share key](#share-keys) sees only what that key allows. The
 example key "Neighbor" (Forecast and Activity, limited to Clear Creek) gets no property row, only the Clear Creek

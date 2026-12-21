@@ -9,7 +9,7 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -160,9 +160,9 @@ CREATE TABLE IF NOT EXISTS user_labels (     -- what the admin taught in the web
     vec         BLOB NOT NULL,               -- a copy of the embedding: the label outlives a reprocessed photo
     labeled_at  TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS imports (         -- SD-card and SFTP imports into the photo library (imports.py)
+CREATE TABLE IF NOT EXISTS imports (         -- SD-card, SFTP and upload imports (imports.py, uploads.py)
     import_id      TEXT PRIMARY KEY,
-    source         TEXT NOT NULL,            -- sd | sftp
+    source         TEXT NOT NULL,            -- sd | sftp | upload
     state          TEXT NOT NULL,            -- detected | copying | verifying | done | failed | cancelled
     card_label     TEXT,
     card_key       TEXT,                     -- the card's file system type and serial number, never shown
@@ -170,6 +170,7 @@ CREATE TABLE IF NOT EXISTS imports (         -- SD-card and SFTP imports into th
     files_total    INTEGER,
     files_done     INTEGER NOT NULL DEFAULT 0,
     files_skipped  INTEGER NOT NULL DEFAULT 0,
+    files_failed   INTEGER NOT NULL DEFAULT 0,   -- uploads: not a photo, too big, or not saved
     bytes_total    INTEGER,
     bytes_done     INTEGER NOT NULL DEFAULT 0,
     started_at     TEXT NOT NULL,            -- ISO 8601 UTC
@@ -183,6 +184,19 @@ CREATE TABLE IF NOT EXISTS card_cameras (    -- which camera an SD card belongs 
     camera      TEXT NOT NULL,
     label       TEXT,
     assigned_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS write_acks (      -- the owner accepted uploads.WRITE_WARNING for this storage
+    target      TEXT PRIMARY KEY,            -- "library", or "rclone:<connection>:<folder>"
+    version     INTEGER NOT NULL,
+    accepted_at TEXT NOT NULL                -- ISO 8601 UTC
+);
+CREATE TABLE IF NOT EXISTS uploaded_files (  -- photos uploaded to a storage, so the same photo isn't saved twice
+    target      TEXT NOT NULL,
+    sha256      TEXT NOT NULL,
+    path        TEXT NOT NULL,               -- relative to the photo source
+    size        INTEGER NOT NULL,
+    uploaded_at TEXT NOT NULL,
+    PRIMARY KEY (target, sha256)
 );
 CREATE TABLE IF NOT EXISTS settings (        -- server settings changed in the web app; override .env (settings_store.py)
     key   TEXT PRIMARY KEY,
@@ -276,9 +290,16 @@ def _migrate_7_to_8(con):
             con.execute(f"ALTER TABLE share_keys ADD COLUMN {col} {decl}")
 
 
+def _migrate_8_to_9(con):
+    """Uploads (uploads.py): their failed-file count on imports; the write warning's acceptances and the uploaded
+    photos are new tables (created from SCHEMA)."""
+    if "imports" in _tables(con) and "files_failed" not in _columns(con, "imports"):
+        con.execute("ALTER TABLE imports ADD COLUMN files_failed INTEGER NOT NULL DEFAULT 0")
+
+
 PRE7 = "pre7"
 MIGRATIONS = {1: _migrate_1_to_2, 2: _migrate_2_to_3, 3: _migrate_3_to_4, 4: _migrate_4_to_5, 5: _migrate_5_to_6,
-              6: _migrate_6_to_7, 7: _migrate_7_to_8}
+              6: _migrate_6_to_7, 7: _migrate_7_to_8, 8: _migrate_8_to_9}
 
 
 def init(path: Path | str) -> sqlite3.Connection:
