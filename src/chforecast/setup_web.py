@@ -15,7 +15,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from . import __version__, db, firstrun, model_download, pairing, settings_store, web
+from . import __version__, db, firstrun, hardware, model_download, pairing, settings_store, web
 from .connect import source_text
 
 log = logging.getLogger(__name__)
@@ -112,7 +112,9 @@ def router(service, admin, fr: firstrun.FirstRun) -> APIRouter:
                 "detector_installed": service.detector is not None,
                 "classifier": type(service.classifier).__name__, "models": models,
                 "models_dir": "/data/models" if str(s.models_dir) == "/data/models" else str(s.models_dir),
-                "finished": finished()}
+                "finished": finished(),
+                "hardware": hardware.info(),
+                "drive_present": bool(getattr(service, "drive", None) and service.drive.status()["present"])}
 
     @r.get("/check-url", dependencies=[Depends(admin)])
     def check_url(url: str):

@@ -51,6 +51,75 @@ The pairing QR code holds `{"v": 1, "kind": "cheaphunter-forecast", "url", "toke
 to `null` and a `pairing_error` message. With a plain `http://` address the pairing is made, and the response's
 `pairing_warning` explains the risk.
 
+## Storage and imports (admin only)
+
+What the server is, its photo drive, the SFTP inbox, SD-card import, and imports as they happen. **Admin token
+only**: a share key gets 403, no or a wrong token 401. These shapes are a contract with the CheapHunter app: they
+don't change without a new API version. Nothing here returns a photo, a location, a password or a key.
+
+| Route | |
+|---|---|
+| `GET /api/v1/admin/storage` | `{"hardware":{"model":str\|null,"is_pi":bool},"drive":{"present":bool,"label":str\|null,"fs":str\|null,"total_bytes":int\|null,"free_bytes":int\|null,"low_space":bool},"sftp":{"enabled":bool,"port":int,"user":str\|null,"fingerprint":str\|null},"auto_import":{"enabled":bool,"supported":bool,"reason":str\|null}}` |
+| `GET /api/v1/admin/imports` | `{"active":Import\|null,"recent":[Import,...]}`: the import in progress (or `null`) and the 20 most recent, newest first, the active one included |
+| `GET /api/v1/admin/imports/events` | Server-Sent Events, below |
+| `POST /api/v1/admin/imports/{id}/cancel` | **202** with the Import: it stops cleanly at the next file and keeps every file already copied and checked. 404 unknown id, 409 already finished |
+| `POST /api/v1/admin/imports/{id}/camera` | *(addition, not needed by the app)* `{"camera": "North feeder", "remember": true}` for an SD card seen the first time (state `detected`, `camera` null): which camera it belongs to. Starts the copy, and with `remember` (the default) later inserts of that card copy by themselves. 409 if the import isn't waiting for a camera, 422 for a camera name that isn't letters, numbers, spaces, dots, dashes or underscores |
+
+**`hardware.model`** is the board or computer model (`Raspberry Pi 5 Model B Rev 1.0`, or the PC's maker and
+model), never a serial number. **`drive`**: `present` is true only for a real external drive (a device-backed
+volume, see the setup guide); then `label` is its name (`CHFPHOTOS` unless `DRIVE_LABEL` says otherwise), `fs` its
+format as people know it (`exFAT`, `FAT32`, `NTFS`, `ext4`), and `low_space` is true under 2 GB or 5 % free. Without
+a drive every field but `present` and `low_space` is `null`. **`sftp`**: `port` is the port people connect to
+(`SFTP_PORT`, 2222), `user` is `upload` once a password or key is set (else `null`), `fingerprint` the server's
+host key as `SHA256:...`, the same string SFTP apps show. **`auto_import.supported`** is false while the SD-card
+add-on isn't running or lacks its permissions; `reason` then says so in plain words.
+
+**Import:**
+
+```json
+{"id": "imp_1a2b3c4d5e6f", "source": "sd", "card_label": "TRAILCAM", "camera": "North feeder",
+ "state": "copying", "files_total": 240, "files_done": 51, "files_skipped": 12,
+ "bytes_total": 812000000, "bytes_done": 201000000, "rate_bps": 21000000, "eta_s": 29,
+ "started_at": "2026-10-03T14:02:11+00:00", "finished_at": null, "error": null, "safe_to_remove": false}
+```
+
+- `source`: `sd` (a card in the server) or `sftp` (uploads over the SFTP inbox; one connection is one import).
+- `state`: `detected` (an SD card is in; if `camera` is `null` it waits for the camera to be picked) → `copying` →
+  `verifying` → `done`, or `failed` / `cancelled`. An SFTP import is `copying` while files arrive, `verifying` while
+  they are sorted into the library after the connection closes, then `done`.
+- `files_done`: new files copied and checked (size and SHA-256 read back from the drive); `files_skipped`: files
+  the library had already (same content). `files_total` and `bytes_total` are `null` until known (an SFTP upload
+  in progress). `rate_bps` and `eta_s` only while `copying`, else `null`.
+- `started_at`, `finished_at`: ISO 8601, UTC.
+- `error`: plain words for the user, never a path or a secret. A `cancelled` import may carry one too (a card
+  taken out before it was copied).
+- `safe_to_remove`: for SD cards, true when the card isn't mounted (before the copy starts, and after it ends and
+  the card was let go). Always false for SFTP.
+
+**Server-Sent Events.** `GET /api/v1/admin/imports/events` (`text/event-stream`, `Cache-Control: no-cache`,
+`X-Accel-Buffering: no`, so it works behind Nginx Proxy Manager and other proxies) sends:
+
+```
+retry: 5000
+
+event: import
+data: {Import}
+
+event: ping
+data: {}
+```
+
+An `import` event comes on every state change of any import, and at most once a second per import while it copies.
+The import in progress, if any, is sent right after connecting. `ping` comes every 15 seconds when nothing else
+does. Send the token in `Authorization` (or the web app's cookie: the browser's `EventSource` sends it on the same
+origin).
+
+**CORS.** These routes (`/api/v1/admin/storage`, `/api/v1/admin/imports...`) answer browsers on the CheapHunter
+app's own WebView origins, `https://localhost` (Android) and `capacitor://localhost` (iOS), plus any in
+`ALLOWED_ORIGINS`: the preflight (`OPTIONS`) is answered, `Access-Control-Allow-Origin` echoes the exact origin
+(never `*`), `Access-Control-Allow-Headers: Authorization`, `Vary: Origin`, and no `Access-Control-Allow-Credentials`
+(the API uses the bearer token, not cookies). Any other origin gets no CORS headers. The token is still required.
+
 ## First-run setup
 
 A new server is **closed until it's set up**. Until the first setup step is done (or `API_TOKEN` is set, or an

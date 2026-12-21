@@ -192,7 +192,7 @@ def test_teach_state_lists_species_off_and_the_page_hides_them(svc):
 def test_wizard_has_the_species_step_after_photos_and_settings_has_the_card(service):
     client = TestClient(create_app(service))
     js = client.get("/static/setup.js").text
-    steps = json.loads(js.split("const STEPS = ")[1].split(";")[0])
+    steps = json.loads(js.split("const ALL_STEPS = ")[1].split(";")[0])
     assert steps.index("species") == steps.index("photos") + 1
     assert "Which animals live where your cameras are?" in js and "change this later in Settings" in js
     assert client.get("/static/species.js").status_code == 200
@@ -200,3 +200,10 @@ def test_wizard_has_the_species_step_after_photos_and_settings_has_the_card(serv
     assert page.index("static/species.js") < page.index("static/setup.js")
     app = client.get("/static/app.js").text
     assert "Animals in your area" in app and "web/api/admin/species" in app
+
+
+def test_wizard_offers_the_drive_on_a_pi(service):
+    js = TestClient(create_app(service)).get("/static/setup.js").text
+    steps = json.loads(js.split("const ALL_STEPS = ")[1].split(";")[0])
+    assert steps.index("storage") == steps.index("photos") - 1
+    assert "Use an external drive for photos" in js and "is_pi" in js

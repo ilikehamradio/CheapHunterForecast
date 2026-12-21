@@ -39,6 +39,11 @@ of the coming week, and shows the result in your browser and on the Forecast scr
 - **Phone app pairing by QR code**, and **read-only share keys** for hunting partners, made in the web app or the
   CheapHunter app and limited to the properties
   and cameras you choose.
+- **Made for a Raspberry Pi at home:** plug in a USB drive for the photos, copy photos from your phone or computer
+  to the built-in **SFTP inbox**, or put a camera's **SD card** in and it's copied by itself (read-only, checked file
+  by file). The web app and the CheapHunter app show each copy live. See
+  [Raspberry Pi](docs/setup-guide.md#recommended-a-raspberry-pi-at-home) and
+  [Storage on the server](docs/setup-guide.md#7-storage-on-the-server-drive-sftp-inbox-sd-cards).
 - **Simple to run:** one container, one data volume, automatic HTTPS on a fresh VM.
 
 ## Quick start
@@ -270,6 +275,11 @@ Settings → Server settings), which overrides the environment: that only gives 
 | `LISTEN_PORT` | `80` in the image | The port the server listens on inside the container (`chforecast serve` without Docker: 8080) |
 | `BACKUP_DIR` | `/data/backups` | Default folder for `chforecast backup` |
 | `DOMAIN` | none | Your domain or `<ip-with-dashes>.sslip.io`, for the built-in HTTPS (`--profile https`) |
+| `DRIVE` | none | `photo-drive`: use the USB drive named `DRIVE_LABEL` (default `CHFPHOTOS`) for the photo library (Docker Compose). `DRIVE_FS`: `exfat` (default), `vfat`, `ntfs3` or `ext4`; `DRIVE_OPTIONS`: its mount options |
+| `SFTP_ENABLED`, `SFTP_MODE` | `false`, `upload` | The built-in SFTP inbox (user `upload`), and whether it's upload-only or `readwrite` inside the inbox. Usually set in Settings → SFTP inbox |
+| `SFTP_PORT`, `SFTP_BIND_ADDR` | `2222`, `0.0.0.0` | Host port and address for the SFTP inbox (Docker Compose). Home network only: never forward it |
+| `SFTP_ALLOW_ANY_ADDRESS` | `false` | Accept SFTP sign-ins from outside the home network's private addresses |
+| `SD_IMPORT` | `false` | Copy camera SD cards by themselves (needs `--profile sdcard`). Usually set in Settings → SD-card import |
 
 ## Development / running the tests
 
@@ -346,6 +356,10 @@ chforecast recount [--no-requeue]
   your own server.
 - The CheapHunter API never serves photos, and share keys never reach photos. The browser web app's own routes
   (`/web/api/...`, admin token or its sign-in cookie only) do, so you can look at your photos on your own server.
+- The photo drive, the SFTP inbox and SD-card import contact nothing outside your server. The inbox listens only
+  for your own devices: it refuses connections from outside the home network's private addresses, and its import
+  status, like everything under `/api/v1/admin/`, needs the admin token (never a share key) and shows file counts
+  and sizes, never photos or locations.
 - People in photos are detected only so their trips count as disturbance. No faces are recognized and nothing about
   them leaves your server.
 - During setup, the installer contacts only: **GitHub** (github.com and its release download host, for the
@@ -430,9 +444,11 @@ corresponding source for each tag lives. It's based on the official `python:3.12
 packages under their own free licenses, whose sources Debian publishes; Python under the PSF license) and adds
 Tesseract OCR (Apache-2.0), rclone (MIT), and the Python packages in `pyproject.toml` with their dependencies
 (FastAPI: MIT; Uvicorn, NumPy and qrcode: BSD-3-Clause; Pillow: MIT-CMU; ONNX Runtime: MIT; cryptography, for
-password-protected backups: Apache-2.0 OR BSD-3-Clause, both GPL-3.0-compatible, with its bundled OpenSSL:
+password-protected backups and the SFTP inbox: Apache-2.0 OR BSD-3-Clause, both GPL-3.0-compatible, with its bundled OpenSSL:
 Apache-2.0, and its cffi: MIT-0 and pycparser: BSD-3-Clause; opentelemetry-api:
-Apache-2.0, pulled in by FastAPI, which sends nothing: without an OpenTelemetry SDK and exporter, which this image
+Apache-2.0, pulled in by FastAPI, which sends nothing; AsyncSSH, for the built-in SFTP inbox: EPL-2.0 OR
+GPL-2.0-or-later, used here under GPL-2.0-or-later, which is compatible with GPL-3.0-or-later, with
+typing_extensions: PSF-2.0: without an OpenTelemetry SDK and exporter, which this image
 doesn't have, its calls do nothing). No ONNX models are in the image (they're downloaded on request, see Models); the starter classifier head (a 90 KB
 JSON derived from BioCLIP, MIT, see Credits) is. The built-in HTTPS uses the official `caddy:2` image (Apache-2.0) unchanged.
 

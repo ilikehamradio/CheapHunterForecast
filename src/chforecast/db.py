@@ -9,7 +9,7 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -156,6 +156,30 @@ CREATE TABLE IF NOT EXISTS user_labels (     -- what the admin taught in the web
     vec         BLOB NOT NULL,               -- a copy of the embedding: the label outlives a reprocessed photo
     labeled_at  TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS imports (         -- SD-card and SFTP imports into the photo library (imports.py)
+    import_id      TEXT PRIMARY KEY,
+    source         TEXT NOT NULL,            -- sd | sftp
+    state          TEXT NOT NULL,            -- detected | copying | verifying | done | failed | cancelled
+    card_label     TEXT,
+    card_key       TEXT,                     -- the card's file system type and serial number, never shown
+    camera         TEXT,
+    files_total    INTEGER,
+    files_done     INTEGER NOT NULL DEFAULT 0,
+    files_skipped  INTEGER NOT NULL DEFAULT 0,
+    bytes_total    INTEGER,
+    bytes_done     INTEGER NOT NULL DEFAULT 0,
+    started_at     TEXT NOT NULL,            -- ISO 8601 UTC
+    finished_at    TEXT,
+    error          TEXT,                     -- plain words, no paths
+    safe_to_remove INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS imports_started ON imports(started_at);
+CREATE TABLE IF NOT EXISTS card_cameras (    -- which camera an SD card belongs to, asked once (sdcard.py)
+    card_key    TEXT PRIMARY KEY,
+    camera      TEXT NOT NULL,
+    label       TEXT,
+    assigned_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS settings (        -- server settings changed in the web app; override .env (settings_store.py)
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL                      -- JSON
@@ -214,7 +238,11 @@ def _migrate_3_to_4(con):
     """Embeddings and the admin's labels: new tables only (created from SCHEMA)."""
 
 
-MIGRATIONS = {1: _migrate_1_to_2, 2: _migrate_2_to_3, 3: _migrate_3_to_4}
+def _migrate_4_to_5(con):
+    """SD-card and SFTP imports, and the cards' cameras: new tables only (created from SCHEMA)."""
+
+
+MIGRATIONS = {1: _migrate_1_to_2, 2: _migrate_2_to_3, 3: _migrate_3_to_4, 4: _migrate_4_to_5}
 
 
 def init(path: Path | str) -> sqlite3.Connection:

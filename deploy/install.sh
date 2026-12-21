@@ -515,6 +515,8 @@ if [[ $MODE == fresh ]]; then
     set_env PUBLIC_URL "${PUBLIC_URL:-}"
     set_env HTTP_PORT "$HTTP_PORT"
     [[ -n ${BIND_ADDR:-} ]] && set_env BIND_ADDR "$BIND_ADDR"
+    # SFTP inbox: off the network unless the server is on the home network (it is off by default anyway)
+    [[ ${BIND_ADDR:-} == 127.0.0.1 ]] && set_env SFTP_BIND_ADDR 127.0.0.1
     [[ -n ${TRUSTED_PROXIES:-} ]] && set_env TRUSTED_PROXIES "$TRUSTED_PROXIES"
 else
     [[ -f .env ]] || { cp .env.example .env; chmod 600 .env; }

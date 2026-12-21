@@ -128,3 +128,15 @@ def api_routes(app) -> list[tuple[str, str]]:
 def _no_real_model_downloads(monkeypatch):
     """No test may reach github.com: a download nobody pointed at a local server goes to a closed port."""
     monkeypatch.setenv("CHF_MODELS_URL", "http://127.0.0.1:9/no-downloads-in-tests")
+
+
+@pytest.fixture(autouse=True)
+def _hermetic_storage(tmp_path_factory, monkeypatch):
+    """Storage, hardware and the SD-card add-on never look at this machine: /drive, /proc, /sys and the add-on's
+    socket all point into an empty temporary folder."""
+    base = tmp_path_factory.mktemp("host")
+    monkeypatch.setenv("CHF_DRIVE_DIR", str(base / "drive"))
+    monkeypatch.setenv("CHF_HOST_ROOT", str(base / "root"))
+    monkeypatch.setenv("CHF_SDCARD_SOCKET", str(base / "run" / "sdcard.sock"))
+    monkeypatch.delenv("DRIVE_LABEL", raising=False)
+    monkeypatch.delenv("SFTP_ALLOW_ANY_ADDRESS", raising=False)

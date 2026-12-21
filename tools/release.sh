@@ -43,7 +43,7 @@ old=$(sed -nE 's/^version = "([^"]*)".*/\1/p' pyproject.toml | head -n1)
 echo "==> $old -> $version (branch $branch)"
 set_line pyproject.toml '^version = "[^"]*"' "version = \"$version\""
 set_line src/chforecast/__init__.py '^__version__ = "[^"]*"' "__version__ = \"$version\""
-set_line docker-compose.yml '(image: ghcr\.io/ilikehamradio/cheaphunter-forecast:\$\{CHF_IMAGE_TAG:-)[^}]*\}' "\\1$version}"
+set_line docker-compose.yml '(image: (&[a-z-]+ )?ghcr\.io/ilikehamradio/cheaphunter-forecast:\$\{CHF_IMAGE_TAG:-)[^}]*\}' "\\1$version}"
 set_line deploy/install.sh '^CHF_VERSION="[^"]*"' "CHF_VERSION=\"$version\""
 tools/check_version.sh "$tag" || { restore; die "the files don't agree after the update (see above); nothing was committed"; }
 git --no-pager diff --stat

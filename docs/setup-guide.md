@@ -1,9 +1,10 @@
 # Setup guide
 
-This guide takes you from nothing to a working forecast on your phone. Pick **one** of the three routes in step 1,
+This guide takes you from nothing to a working forecast on your phone. Pick **one** route in step 1 (a Raspberry Pi at home is the simplest),
 then do the rest in order.
 
 - [1. Install the server](#1-install-the-server)
+  - [**Recommended: a Raspberry Pi at home**](#recommended-a-raspberry-pi-at-home), with a USB drive for photos
   - [Route A: a fresh cloud VM, with built-in HTTPS](#route-a-a-fresh-cloud-vm-with-built-in-https)
   - [Route B: behind a reverse proxy you already run](#route-b-behind-a-reverse-proxy-you-already-run)
   - [Route C: a box on your home network (Raspberry Pi, old PC, NAS)](#route-c-a-box-on-your-home-network)
@@ -23,6 +24,9 @@ then do the rest in order.
 - [4. Sign in to the web app](#4-sign-in-to-the-web-app)
 - [5. Pair the CheapHunter app](#5-pair-the-cheaphunter-app)
 - [6. Share with someone (optional)](#6-share-with-someone-optional)
+- [7. Storage on the server: drive, SFTP inbox, SD cards](#7-storage-on-the-server-drive-sftp-inbox-sd-cards)
+  - [The photo drive](#the-photo-drive) · [SFTP inbox](#sftp-inbox-copy-from-your-phone-or-computer) ·
+    [SD-card import](#sd-card-import)
 - [Backups](#backups) · [Updates](#updates) · [Installer reference](#installer-reference) ·
   [Building from source](#building-from-source) · [Releasing](#releasing) · [Troubleshooting](#troubleshooting) ·
   [Why SQLite](#why-sqlite)
@@ -60,6 +64,85 @@ browser ([First run](#first-run-set-it-up-in-the-browser)): location, time zone,
 
 The server listens on **port 80** in its container, and `docker-compose.yml` publishes it on the host's port 80
 (`HTTP_PORT` changes that; with the built-in HTTPS it's 8080 on 127.0.0.1, because Caddy has 80 and 443).
+
+### Recommended: a Raspberry Pi at home
+
+The simplest server: a Raspberry Pi on your home Wi-Fi, with a USB stick or an external hard disk for the photos.
+Photos get onto it three ways, all from the web app: from a folder or cloud storage as usual, **from your phone or
+computer over the built-in SFTP inbox**, or **by putting a camera's SD card into the Pi** (it copies the card by
+itself). The phone app shows copies as they happen. Everything runs in Docker with named volumes: nothing else is
+installed or set up on the Pi.
+
+**What to buy**
+
+- A **Raspberry Pi 5** (4 GB or 8 GB) or a **Pi 4** (4 GB or more), its official power supply (Pi 5: the 27 W one,
+  so USB drives get enough power), and a case with a fan or heatsink.
+- A **microSD card** for the Pi's own system, 32 GB or more (an "A2" card is faster).
+- **Storage for the photos:** a USB 3 flash drive (128 GB or more) or an external hard disk or SSD. A 2.5-inch disk
+  that runs from USB power is fine on a Pi 5; on a Pi 4 a big disk may need its own power supply or a powered hub.
+- For SD-card import: a **USB SD-card reader** (USB 3). The Pi's own card slot holds its system card.
+
+**1. Put Raspberry Pi OS on the system card.** On your computer, install
+[Raspberry Pi Imager](https://www.raspberrypi.com/software/). Choose your Pi, then **Raspberry Pi OS Lite
+(64-bit)** (under "Raspberry Pi OS (other)"; Lite has no desktop, which also means nothing opens your SD cards
+behind the server's back), and the card. When it asks to apply OS customisation, set a host name (say `trailcam`),
+a user name and password, your Wi-Fi (or use a network cable), your time zone, and under **Services** turn on
+**SSH**. Write it, put the card in the Pi, and power it on. A 32-bit OS doesn't work.
+
+**2. Give the Pi a fixed address** in your router (a "DHCP reservation"), e.g. `192.168.1.50`, so the phone app
+and SFTP apps always find it. Then connect from your computer: `ssh you@trailcam.local` (or `ssh you@192.168.1.50`).
+
+**3. Install Docker**, the official way, with Docker's own install script (it sets up Docker's package repository;
+see [Docker's Debian instructions](https://docs.docker.com/engine/install/debian/), which Raspberry Pi OS 64-bit
+follows):
+
+```sh
+curl -fsSL https://get.docker.com -o get-docker.sh
+sudo sh get-docker.sh
+sudo usermod -aG docker $USER      # then log out and back in, so docker works without sudo
+docker compose version             # 2.24 or newer
+```
+
+(The installer in Route C does this step for you, after asking, if you prefer it.) **Portainer** is optional: if
+you like a web page for Docker, install it as on [portainer.io](https://docs.portainer.io/start/install-ce) and use
+the stack in step 5 there.
+
+**4. Get the drive ready.** The server finds the drive by its **name: `CHFPHOTOS`**. Renaming keeps everything on it:
+
+- **Windows:** plug it in, open File Explorer → This PC, right-click the drive → **Rename**, type `CHFPHOTOS`.
+- **Mac:** click the drive's name in the Finder sidebar (or select it and press Return), type `CHFPHOTOS`.
+
+Note how it's formatted (Windows: right-click → Properties → File system; Mac: Disk Utility): **exFAT** (most USB
+sticks and drives, and the best choice), **FAT32**, **NTFS** or **ext4**. A brand-new drive that's NTFS or Mac-only
+(APFS, Mac OS Extended)? Format it as exFAT first, **which erases it**: Windows: right-click → **Format** → File
+system **exFAT**, Volume label `CHFPHOTOS`. Mac: Disk Utility → select the drive → **Erase** → Format **ExFAT**,
+Name `CHFPHOTOS`. Then plug it into the Pi (a blue USB 3 port).
+
+**5. Start the server**, in a folder of its own on the Pi:
+
+```sh
+mkdir ~/cheaphunter && cd ~/cheaphunter
+curl -fsSLO https://github.com/ilikehamradio/CheapHunterForecast/releases/latest/download/docker-compose.yml
+printf 'DRIVE=photo-drive\nDRIVE_FS=exfat\n' > .env     # vfat for FAT32, ntfs3 for NTFS, ext4 (+ DRIVE_OPTIONS=noatime)
+docker compose --profile sdcard up -d                    # leave out --profile sdcard if you don't want SD-card import
+docker compose logs forecast                             # shows the setup link
+```
+
+`DRIVE=photo-drive` tells Docker to mount the drive named `CHFPHOTOS` itself, as a named volume (the
+`photo-drive` volume in `docker-compose.yml`): nothing is added to the Pi's own settings. **Plug the drive in before
+starting**: without it the server won't start (`docker compose logs` says the device is missing). `--profile sdcard`
+also starts the small SD-card add-on ([SD-card import](#sd-card-import) explains what it may do). In Portainer:
+**Stacks → Add stack**, paste `docker-compose.yml`, add the environment variables `DRIVE=photo-drive` and
+`DRIVE_FS=exfat`, and to include SD-card import, also add `COMPOSE_PROFILES=sdcard`.
+
+**6. First run.** Open `http://192.168.1.50/` from a phone or computer on the same Wi-Fi and follow the
+[setup page](#first-run-set-it-up-in-the-browser). On a Pi it has one more step, **Use an external drive for
+photos**: with the drive found, press **Read photos from the drive**. Then [pair the app](#5-pair-the-cheaphunter-app),
+and turn on the [SFTP inbox](#sftp-inbox-copy-from-your-phone-or-computer) or [SD-card import](#sd-card-import) in
+Settings if you want them. Everything about plain `http://` at home in [Route C](#route-c-a-box-on-your-home-network)
+applies here too.
+
+![The setup page on a Raspberry Pi, offering an external drive for photos](images/setup-storage.webp)
 
 ### Route A: a fresh cloud VM, with built-in HTTPS
 
@@ -1133,6 +1216,116 @@ docker compose exec forecast chforecast share revoke 3
 
 </details>
 
+## 7. Storage on the server: drive, SFTP inbox, SD cards
+
+These three work on any server, and are made for a [Raspberry Pi at home](#recommended-a-raspberry-pi-at-home).
+Photos from the SFTP inbox and SD cards go into the **photo library** at `/drive/CheapHunter/photos` in the
+container, one folder per camera: on the external drive if there is one, else on the server's own disk (the
+`cheaphunter-internal-storage` volume). For the server to analyse them, it has to read its photos from there:
+**Settings → Storage → Read photos from the drive** (or "from here") does it.
+
+### The photo drive
+
+**Settings → Storage** shows the drive's name and format, how much space is free, and whether it's healthy. "Read-only"
+or "Not responding" means the drive had a problem: unplug it, check it on a computer, plug it back in, and restart
+the server. Under 2 GB or 5 % free you get a warning: move old photos off it, or use a bigger drive.
+
+![Settings, Storage: the drive, its free space and health](images/settings-storage.webp)
+
+Adding a drive later: rename it `CHFPHOTOS` ([step 4 of the Pi setup](#recommended-a-raspberry-pi-at-home)), plug it
+in, add `DRIVE=photo-drive` and `DRIVE_FS=...` to `.env` (Portainer: the stack's environment variables), and
+`docker compose up -d` again. The Storage card shows the lines to add for the format you pick. Photos already on the
+server's own disk stay in the `cheaphunter-internal-storage` volume. Expert settings: `DRIVE_LABEL` (another drive
+name), `DRIVE_OPTIONS` (the mount options; the default `uid=PUID,gid=PGID,umask=0022,noatime` is for exFAT, FAT32
+and NTFS; use `noatime` for ext4). Changed `DRIVE_FS` or `DRIVE_LABEL` after the first start? Run
+`docker volume rm cheaphunter-photo-drive` once first (only Docker's note of the drive goes; the photos stay on it).
+The server's own data (database, settings, sign-ins) stays in its `cheaphunter-forecast-data` volume on the Pi's
+system card; it's small, and keeping it there means the server still starts if the drive fails.
+
+### SFTP inbox: copy from your phone or computer
+
+**Settings → SFTP inbox → Turn on the SFTP inbox.** The first time, it shows a strong password **once**: press
+**Copy** and save it in your SFTP app (or a password manager). Then connect with any SFTP app:
+
+| | |
+|---|---|
+| Server | the server's address on your home network, e.g. `192.168.1.50` |
+| Port | `2222` (`SFTP_PORT` in `.env` changes it) |
+| User name | `upload` |
+| Password | the one shown when you turned it on |
+| Folder | make one folder per camera, e.g. `North feeder`, and copy that camera's photos into it |
+
+The first time, the app shows the server's **fingerprint** (`SHA256:...`): accept it only if it matches the one in
+Settings. Photos and videos are moved into the photo library when you disconnect (photos the library has already are
+skipped), and the Import card and the phone app show the upload as it happens.
+
+![Settings, SFTP inbox, right after turning it on: the password, shown once](images/settings-sftp-password.webp)
+
+**From a phone.** Android: a file manager that speaks SFTP (e.g. Material Files: **+** → **Add storage** → **SFTP
+server**; or Solid Explorer), then copy photos from the camera's card reader or your gallery into a camera folder.
+iPhone: the Files app can't do SFTP; a file manager such as FE File Explorer or Secure ShellFish can. **From a
+computer:** WinSCP or FileZilla (Windows), FileZilla or Cyberduck (Mac), or the Linux file manager with the address
+`sftp://upload@192.168.1.50:2222`. These are examples of free apps, in no order; none is endorsed, and any SFTP app
+works.
+
+![The SFTP inbox's connection details](images/settings-sftp-connect.webp)
+
+**Safe defaults.** **Home network only: never forward port 2222 on your router.** The server also refuses SFTP
+connections from outside your home network (private addresses only; `SFTP_ALLOW_ANY_ADDRESS=true` in `.env` turns
+that off for a VPN, at your own risk). On a cloud server, or behind a proxy, set `SFTP_BIND_ADDR=127.0.0.1` (the installer does): Docker can hand some outside connections on from its own private address, so the address check alone isn't enough there. Access is **upload only**: add photos, make folders, nothing can be read back
+or deleted except what you just uploaded. "Read and write inside the inbox" lets the app also read, rename and
+delete inside the inbox, never elsewhere. There is no shell, no commands, no port forwarding and no links. Five wrong
+passwords from one address lock it out for 15 minutes (then longer), and many from everywhere pause all logins for a
+minute; the log notes each failure without the password. Instead of a password you can paste a **public** key (one
+line from a `.pub` file), and then turn the password off. **Make a new password** closes open connections at once.
+The inbox's login and host key are in backups, so a restored server keeps its fingerprint.
+
+### SD-card import
+
+Put a trail camera's SD card (in a USB card reader, or the computer's own slot) into the server, and it copies the
+new photos and videos to the photo library by itself. It needs the **SD-card add-on**, started with the `sdcard`
+profile (`docker compose --profile sdcard up -d`; Portainer: `COMPOSE_PROFILES=sdcard`), then
+**Settings → SD-card import → Copy camera SD cards by themselves**.
+
+![Settings, SD-card import](images/settings-sdcard.webp)
+
+The first time a card goes in, the **Import** card asks which camera it's from (asked once: next time that card is
+copied by itself, recognised by its serial number). Then it copies, shows progress, and says **Safe to take the card
+out** when done.
+
+![A card seen the first time: which camera is it from?](images/import-card-found.webp)
+![Copying a card](images/import-copying.webp)
+![Done: safe to take the card out](images/import-done.webp)
+
+How it copies: only FAT32 and exFAT cards (what trail cameras use), mounted **read-only**; every photo and video
+(`DCIM` and other folders; not hidden or system folders) is copied to a temporary name, synced, read back from the
+drive and compared by size and SHA-256 before it gets its real name. Files the library has already (same content,
+from any earlier card or upload) are skipped, so putting the same card in again copies only what's new. **Nothing on
+the card is ever changed or deleted**: clearing the card is out of scope, so format it in the camera as usual.
+**Stop** ends a copy cleanly and keeps every file already checked. A card taken out too early fails with a plain
+message and keeps what was copied. On a computer with a desktop that opens cards by itself, turn that off (or use
+Raspberry Pi OS Lite): a card the computer has opened is left alone.
+
+**What the add-on is allowed to do, and why.** Reading an SD card needs permission to mount a disk, which a normal
+container doesn't have. Rather than give it to the server, `docker-compose.yml` runs a separate small helper (the
+same image) that:
+
+- has **no network** at all (`network_mode: none`), only two volumes (the photo drive and a tiny shared folder for
+  talking to the server), and never sees the server's data volume;
+- runs as your user (`PUID`), with every capability dropped except **SYS_ADMIN** (to mount) and **MKNOD** (to make
+  the card's device node); SETUID and SETGID are there only to switch to `PUID` at start; `no-new-privileges` is on;
+- may open only USB/SCSI disks (`b 8:*`) and SD slots (`b 179:*`), and only to **read** them and make their nodes
+  (`rm`: the kernel refuses to open them for writing from this container);
+- runs **without AppArmor confinement**, because Docker's default AppArmor profile forbids every mount, read-only
+  ones too. Docker's seccomp filter still applies;
+- is **not** `privileged`.
+
+SYS_ADMIN is a broad capability, which is why it's in a separate, optional helper without a network that only runs
+this project's code, and why the card is also switched to read-only in the kernel (`BLKROSET`) before mounting. It
+only looks at removable USB or SD devices that nothing has mounted (the system disk and the photo drive are always
+in use, and a drive named `CHFPHOTOS` is skipped). Don't want any of that? Leave the profile out: copy cards over
+the [SFTP inbox](#sftp-inbox-copy-from-your-phone-or-computer) or into the photo folder instead.
+
 ## Backups
 
 Everything the server keeps is in one Docker volume named **`cheaphunter-forecast-data`**, mounted at `/data`.
@@ -1442,6 +1635,13 @@ Look at the logs first: `docker compose logs -f forecast` (Ctrl+C to stop watchi
 | The app or a page says "This server isn't set up yet" (503) | Nobody has finished the first setup step. Open the setup link: `docker compose exec forecast chforecast setup-link` shows it. |
 | The setup page asks for a code although you're at home | The server couldn't be sure you're on its home network (Docker's IPv6 or localhost forwarding, a proxy on the host, a tunnel, a Tailscale address: see [how the server knows](#how-the-server-knows-youre-at-home)). Use the setup link. |
 | "Too many wrong codes" | Wait 5 minutes (or restart the container), then copy the code again from the log. |
+| The server won't start after `DRIVE=photo-drive`: `error while mounting volume`, `no such file or directory` | The drive isn't plugged in, or isn't named `CHFPHOTOS` (or `DRIVE_LABEL`). Plug it in and `docker compose up -d` again. To run without it, take `DRIVE` out of `.env`. |
+| `error while mounting volume ... invalid argument` or `unknown filesystem type` | `DRIVE_FS` doesn't match the drive's format (exfat, vfat, ntfs3, ext4), or for ext4 `DRIVE_OPTIONS=noatime` is missing. Fix `.env`, run `docker volume rm cheaphunter-photo-drive`, then `docker compose up -d`. |
+| Storage says "Read-only" or "Not responding" | The drive had an error. Stop the server, check the drive on a computer, plug it back in, start again. |
+| SFTP app: "connection refused" | The inbox is off (Settings → SFTP inbox), the port is wrong (2222), or your device isn't on the home network. |
+| SFTP app: "permission denied" when copying | Upload-only mode: files can't be replaced, read back or deleted. Upload under a new name, or switch to "Read and write". |
+| SD-card import: "The SD-card add-on isn't running" | Start with `docker compose --profile sdcard up -d` (Portainer: `COMPOSE_PROFILES=sdcard`). `docker compose logs sdcard` shows why it stopped. |
+| A card is put in and nothing happens | Turn on **Settings → SD-card import**. The card must be FAT32 or exFAT; a card the computer opened by itself (a desktop) is left alone. |
 | Forgot the admin token | `docker compose exec forecast chforecast pair` shows it (or `docker compose exec forecast cat /data/api_token`). |
 
 More for proxies: [reverse-proxy.md](reverse-proxy.md#troubleshooting). For cloud storage:

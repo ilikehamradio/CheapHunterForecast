@@ -233,3 +233,20 @@ def test_sftp_keys_are_backed_up_and_restored_private(env, tmp_path, settings):
     assert key.read_text().startswith("-----BEGIN") and stat.S_IMODE(key.stat().st_mode) == 0o600
     assert stat.S_IMODE(key.parent.stat().st_mode) == 0o700
     assert stat.S_IMODE((fresh.data_dir / "rclone").stat().st_mode) == 0o700
+
+
+def test_sftp_login_and_host_key_are_backed_up(tmp_path):
+    """The SFTP inbox keeps its host key (so phones don't warn after a restore) and its login."""
+    from chforecast import backup, db, sftp
+    from chforecast.config import Settings
+    s = Settings(data_dir=tmp_path / "a", api_token="x")
+    db.init(s.db_path).close()
+    login = sftp.Login(s.data_dir)
+    login.set_password()
+    fp = sftp.fingerprint(s.data_dir)
+    out = tmp_path / "b.tar.gz"
+    backup.write_archive(s, out)
+    t = Settings(data_dir=tmp_path / "c", api_token="x")
+    backup.restore(t, str(out))
+    assert sftp.fingerprint(t.data_dir) == fp and sftp.Login(t.data_dir).has_password()
+    assert oct((t.data_dir / "sftp").stat().st_mode)[-3:] == "700"

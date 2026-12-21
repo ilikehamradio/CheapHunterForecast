@@ -26,7 +26,7 @@ names=(pyproject.toml src/chforecast/__init__.py docker-compose.yml deploy/insta
 values=(
     "$(value pyproject.toml 's/^version = "([^"]*)"[[:space:]]*$/\1/p')"
     "$(value src/chforecast/__init__.py 's/^__version__ = "([^"]*)"[[:space:]]*$/\1/p')"
-    "$(value docker-compose.yml 's#^[[:space:]]*image: ghcr\.io/ilikehamradio/cheaphunter-forecast:\$\{CHF_IMAGE_TAG:-([^}]*)\}[[:space:]]*(\#.*)?$#\1#p')"
+    "$(value docker-compose.yml 's#^[[:space:]]*image: (&[a-z-]+ )?ghcr\.io/ilikehamradio/cheaphunter-forecast:\$\{CHF_IMAGE_TAG:-([^}]*)\}[[:space:]]*(\#.*)?$#\2#p')"
     "$(value deploy/install.sh 's/^CHF_VERSION="([^"]*)"([[:space:]].*)?$/\1/p')"
 )
 

@@ -12,7 +12,8 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-KEYS = {"PHOTO_DIR", "PHOTO_SOURCE", "CHF_IMAGE_TAG", "HTTP_PORT", "BIND_ADDR", "DOMAIN"}
+KEYS = {"PHOTO_DIR", "PHOTO_SOURCE", "CHF_IMAGE_TAG", "HTTP_PORT", "BIND_ADDR", "DOMAIN", "DRIVE", "DRIVE_FS", "DRIVE_LABEL",
+        "DRIVE_OPTIONS", "SFTP_PORT", "SFTP_BIND_ADDR", "PUID", "PGID"}
 
 
 def _compose_ok() -> bool:
@@ -79,7 +80,8 @@ def test_runs_without_any_env_file(tmp_path):
     """Zero settings: no .env at all. Port 80 on the host and in the container, the photo placeholder, no env."""
     cfg = raw_config(tmp_path, {})
     f = cfg["services"]["forecast"]
-    assert [(p["host_ip"], p["published"], p["target"]) for p in f["ports"]] == [("0.0.0.0", "80", 80)]
+    assert [(p["host_ip"], p["published"], p["target"]) for p in f["ports"]] == [("0.0.0.0", "80", 80),
+                                                                               ("0.0.0.0", "2222", 2222)]
     assert f["sysctls"] == {"net.ipv4.ip_unprivileged_port_start": "0"}
     assert not f.get("environment")
     assert photos_mount(cfg)["source"] == "no-photos"
@@ -90,11 +92,64 @@ def test_https_profile_moves_the_server_off_port_80(tmp_path):
     it on the Docker network at forecast:80."""
     cfg = raw_config(tmp_path, {"DOMAIN": "forecast.example.com", "BIND_ADDR": "127.0.0.1"}, "--profile", "https")
     f, c = cfg["services"]["forecast"], cfg["services"]["caddy"]
-    assert [(p["host_ip"], p["published"]) for p in f["ports"]] == [("127.0.0.1", "8080")]
+    assert [(p["host_ip"], p["published"]) for p in f["ports"]] == [("127.0.0.1", "8080"), ("0.0.0.0", "2222")]
     assert sorted(p["published"] for p in c["ports"]) == ["443", "80"]
     assert "reverse_proxy forecast:80" in cfg["configs"]["caddyfile"]["content"]
 
 
 def test_http_port_still_wins(tmp_path):
     cfg = config(tmp_path, "\nHTTP_PORT=8080\n")      # an older install's .env keeps its port
-    assert [(p["published"], p["target"]) for p in cfg["services"]["forecast"]["ports"]] == [("8080", 80)]
+    assert [(p["published"], p["target"]) for p in cfg["services"]["forecast"]["ports"]][0] == ("8080", 80)
+
+
+def drive_mount(cfg: dict, service="forecast") -> dict:
+    return next(v for v in cfg["services"][service]["volumes"] if v["target"] == "/drive")
+
+
+def test_no_drive_keeps_photos_in_a_volume(tmp_path):
+    cfg = raw_config(tmp_path, {})
+    m = drive_mount(cfg)
+    assert m["type"] == "volume" and m["source"] == "internal-storage"
+    assert cfg["volumes"]["internal-storage"]["name"] == "cheaphunter-internal-storage"
+    assert "photo-drive" not in cfg["volumes"]             # not even declared to Docker without DRIVE
+    assert "sdcard" not in cfg["services"]                 # the SD-card add-on only with its profile
+
+
+def test_external_drive_is_a_device_backed_volume(tmp_path):
+    cfg = raw_config(tmp_path, {"DRIVE": "photo-drive"})
+    assert drive_mount(cfg)["source"] == "photo-drive"
+    v = cfg["volumes"]["photo-drive"]
+    assert v["name"] == "cheaphunter-photo-drive" and v["driver"] == "local"
+    assert v["driver_opts"] == {"type": "exfat", "device": "/dev/disk/by-label/CHFPHOTOS",
+                                "o": "uid=1000,gid=1000,umask=0022,noatime"}
+
+
+def test_ext4_drive_with_its_own_label(tmp_path):
+    cfg = raw_config(tmp_path, {"DRIVE": "photo-drive", "DRIVE_FS": "ext4", "DRIVE_OPTIONS": "noatime",
+                                "DRIVE_LABEL": "TRAILCAMS", "PUID": "1001"})
+    assert cfg["volumes"]["photo-drive"]["driver_opts"] == {"type": "ext4", "device": "/dev/disk/by-label/TRAILCAMS",
+                                                            "o": "noatime"}
+
+
+def test_puid_reaches_the_drive_owner(tmp_path):
+    cfg = raw_config(tmp_path, {"DRIVE": "photo-drive", "PUID": "1001", "PGID": "1002"})
+    assert cfg["volumes"]["photo-drive"]["driver_opts"]["o"].startswith("uid=1001,gid=1002,")
+
+
+def test_sftp_port_can_move(tmp_path):
+    cfg = raw_config(tmp_path, {"SFTP_PORT": "2200"})
+    assert [(p["published"], p["target"]) for p in cfg["services"]["forecast"]["ports"]][1] == ("2200", 2222)
+
+
+def test_sdcard_profile_is_least_privilege(tmp_path):
+    cfg = raw_config(tmp_path, {"DRIVE": "photo-drive"}, "--profile", "sdcard")
+    sd = cfg["services"]["sdcard"]
+    assert not sd.get("privileged")
+    assert sd["network_mode"] == "none" and not sd.get("ports")
+    assert sd["cap_drop"] == ["ALL"] and sorted(sd["cap_add"]) == ["MKNOD", "SETGID", "SETUID", "SYS_ADMIN"]
+    assert sd["device_cgroup_rules"] == ["b 8:* rm", "b 179:* rm"]        # read and mknod, never write
+    assert "no-new-privileges:true" in sd["security_opt"]
+    assert sd["command"] == ["chforecast", "sdcard-helper"]
+    targets = {v["target"]: v["source"] for v in sd["volumes"]}
+    assert targets == {"/drive": "photo-drive", "/run/chf": "run"}        # never the data volume
+    assert sd["image"] == cfg["services"]["forecast"]["image"]

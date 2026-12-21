@@ -12,7 +12,8 @@ dependencies = [
     "pillow>=10.0",
     "onnxruntime>=1.17",
     "qrcode>=7.4",
-    "cryptography>=42",               # password-protected backups (Apache-2.0 OR BSD-3-Clause)
+    "cryptography>=42",               # password-protected backups, SFTP (Apache-2.0 OR BSD-3-Clause)
+    "asyncssh>=2.17",                 # built-in SFTP inbox (EPL-2.0 OR GPL-2.0-or-later: used under the GPL)
 ]
 
 [project.optional-dependencies]

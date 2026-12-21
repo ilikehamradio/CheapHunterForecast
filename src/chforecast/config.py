@@ -50,6 +50,11 @@ class Settings:
     api_token: str = ""                    # empty: generated on first start and kept in data_dir
     cert_fingerprint: str = ""             # optional sha256 of a self-signed cert, put in the pairing QR code
     allowed_origins: str = ""              # comma-separated origins allowed to call /api/v1 from a browser (CORS)
+    # storage on the server itself (storage.py, sftp.py, sdcard.py): all off until turned on in Settings
+    sftp_enabled: bool = False             # the built-in SFTP inbox
+    sftp_mode: str = "upload"              # upload (upload only) | readwrite (inside the inbox)
+    sftp_port: int = 2222                  # the port people connect to (docker-compose.yml maps it to 2222)
+    sd_import: bool = False                # copy camera SD cards by themselves (needs the sdcard add-on)
     models_dir: Path = field(default=None)  # type: ignore[assignment]
     backup_dir: Path = field(default=None)  # type: ignore[assignment]
 
@@ -93,6 +98,10 @@ class Settings:
             api_token=os.environ.get("API_TOKEN", ""),
             cert_fingerprint=os.environ.get("CERT_FINGERPRINT", ""),
             allowed_origins=os.environ.get("ALLOWED_ORIGINS", ""),
+            sftp_enabled=_b("SFTP_ENABLED", False),
+            sftp_mode="readwrite" if os.environ.get("SFTP_MODE", "").strip().lower() == "readwrite" else "upload",
+            sftp_port=_i("SFTP_PORT", 2222),
+            sd_import=_b("SD_IMPORT", False),
             models_dir=Path(models) if models else data / "models",
             backup_dir=Path(os.environ["BACKUP_DIR"].strip()) if os.environ.get("BACKUP_DIR", "").strip() else None,
         )

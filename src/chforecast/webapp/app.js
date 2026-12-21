@@ -459,8 +459,9 @@ function renderSettings() {
   const refills = '<p class="note">Log trips to the spot (a card pull, a refill, a check) the camera may have missed. They count toward “since people were there” in the forecast.</p>'
     + '<form id="refillform" class="row">' + (many ? '<select name="property_id" aria-label="Property">' + propOpts(S.focus_property || 1) + "</select>" : "")
     + '<input type="datetime-local" name="ts" required><input type="text" name="note" maxlength="200" placeholder="note (optional)"><button class="btn primary" type="submit">Add</button><span class="msg"></span></form><div id="refills"></div>';
-  $("setgrid").innerHTML = card("Photo source", '<div id="srccard"><p class="spin">Loading…</p></div>') + card("Properties", '<div id="props"><p class="spin">Loading…</p></div>') + card("Cameras", cams) + card("Animals in your area", '<div id="species"><p class="spin">Loading…</p></div>') + card("Feeder", feeder) + card("Visits to the spot", refills)
+  $("setgrid").innerHTML = card("Import", '<div id="impcard" aria-live="polite"><p class="spin">Loading…</p></div>') + card("Photo source", '<div id="srccard"><p class="spin">Loading…</p></div>') + card("Properties", '<div id="props"><p class="spin">Loading…</p></div>') + card("Cameras", cams) + card("Animals in your area", '<div id="species"><p class="spin">Loading…</p></div>') + card("Feeder", feeder) + card("Visits to the spot", refills)
     + card("Pair CheapHunter (admin)", '<div id="pair"><p class="spin">Loading…</p></div>') + card("Share read-only access", '<div id="share"><p class="spin">Loading…</p></div>') + card("Server", '<div id="server"><p class="spin">Loading…</p></div>') + card("Detection models", '<div id="mdcard"></div>')
+    + card("Storage", '<div id="stcard" class="stcard"><p class="spin">Loading…</p></div>') + card("SFTP inbox", '<div id="sfcard" class="stcard"><p class="spin">Loading…</p></div>') + card("SD-card import", '<div id="sdcard" class="stcard"><p class="spin">Loading…</p></div>')
     + card("Server settings", '<div id="config"><p class="spin">Loading…</p></div>') + card("Backup and restore", '<div id="bkcard" class="bkcard"></div>');
   document.querySelectorAll("form.camform").forEach(f => f.onsubmit = async e => { e.preventDefault(); const c = S.cameras.find(x => x.camera === f.dataset.cam), msg = f.querySelector(".msg");
     const body = {name: f.elements.name.value.trim(), note: f.elements.note.value.trim(), clock: f.elements.clock.value, offset_hours: parseFloat(f.elements.offset_hours.value) || 0};
@@ -486,6 +487,7 @@ function renderSettings() {
     try { await api("api/v1/refills", {method: "POST", body}); f.elements.ts.value = ""; f.elements.note.value = ""; msg.textContent = ""; loadRefills(); } catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
   loadProps(); loadRefills(); loadPair(); loadShare(); loadServer(); loadSources(); loadAdminSettings(); loadSpecies();
   window.chfBackup.render($("bkcard"));
+  window.chfStorage.render({imports: $("impcard"), drive: $("stcard"), sftp: $("sfcard"), sd: $("sdcard")}, {onImported: () => { loadServer(); }});
   window.chfModels.render($("mdcard"), {settings: true, onChange: d => { if (ST && d.detector_installed !== ST.detector_installed) { ST.detector_installed = d.detector_installed; renderBanners(); loadServer(); } }});
 }
 // properties: places with their own cameras, location (weather, sun times), feeder and refills

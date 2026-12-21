@@ -5,12 +5,14 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import threading
 import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
-from . import db, forecast, model_download, models, pipeline, recount, settings_store, sharelink, teach
+from . import (db, forecast, imports, model_download, models, pipeline, recount, sdcard, settings_store, sftp,
+               sharelink, storage, teach)
 from .config import Settings
 from .connect import link_name, source_problem, source_text
 from .sources import open_source
@@ -54,6 +56,39 @@ class Service:
         self.last_poll_error: str | None = None
         self.last_forecast_at: datetime | None = None
         self._forecast_stamp: str | None = None        # last_forecast_at in the server's time zone, as stored
+        # storage on the server itself: the drive, the SFTP inbox and SD-card import (imports.py)
+        self.started = False
+        self.hub = imports.Hub(self.reader)
+        self.hub.on_done = self._import_done
+        self.drive = storage.Drive(settings)
+        self.inbox = sftp.Inbox(settings, self.hub, port=int(os.environ.get("SFTP_LISTEN_PORT") or sftp.LISTEN_PORT))
+        self.inbox.mode = settings.sftp_mode
+        self.sd = sdcard.SdClient(self.hub, self.sd_config)
+
+    # ------------------------------------------------------------------ storage
+    def sd_config(self) -> dict:
+        """What the SD-card helper needs: on or off, where photos go, and the cameras of known cards."""
+        cams = {r[0]: r[1] for r in self.reader().execute("SELECT card_key, camera FROM card_cameras")}
+        return {"enabled": bool(self.settings.sd_import), "library": str(storage.library_dir(self.settings)),
+                "cameras": cams}
+
+    def _import_done(self, imp):
+        if imp.files_done:
+            self._poll_now.set()                       # look for the new photos now, not in POLL_MINUTES
+
+    def _apply_storage(self, changed: set):
+        if not self.started:
+            return
+        if {"sftp_enabled", "sftp_mode"} & changed:
+            self.inbox.mode = self.settings.sftp_mode
+            if self.settings.sftp_enabled:
+                if "sftp_mode" in changed:
+                    self.inbox.stop()
+                self.inbox.start()
+            else:
+                self.inbox.stop()
+        if "sd_import" in changed:
+            self.sd.push_config()
 
     # ------------------------------------------------------------------ models
     MODEL_FILES = ("megadetector.onnx", "embedder.onnx", "classifier.json")
@@ -182,6 +217,8 @@ class Service:
             self.request_recount()           # rebuilds the forecast when done
         if {"lat", "lon", "weather_enabled", "visit_gap_minutes", "tz"} & changed:
             self.request_forecast()
+        if {"sftp_enabled", "sftp_mode", "sd_import", "source"} & changed:
+            self._apply_storage(changed | ({"sd_import"} if "source" in changed else set()))
 
     def _after_tz(self):
         """A new time zone. Stored times are local wall-clock times, so: weather (fetched in the old zone's local
@@ -383,10 +420,24 @@ class Service:
             t = threading.Thread(target=fn, name=name, daemon=True)
             t.start()
             self._threads.append(t)
+        self.start_storage()
+
+    def start_storage(self):
+        """The SFTP inbox (if turned on) and the link to the SD-card add-on (if it runs)."""
+        self.started = True
+        try:
+            storage.ensure_dirs(self.settings)
+        except OSError as e:
+            log.warning("couldn't make the photo library folders: %s", e)
+        if self.settings.sftp_enabled:
+            self.inbox.start()
+        self.sd.start()
 
     def stop(self, timeout: float = 10):
         self._stop.set()
         self.downloader.cancel()
+        self.inbox.stop()
+        self.sd.stop()
         self._wake.set()
         self._poll_now.set()
         deadline = time.monotonic() + timeout

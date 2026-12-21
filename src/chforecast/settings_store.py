@@ -28,6 +28,9 @@ EDITABLE = {
     "camera_clock": "CAMERA_CLOCK",
     "weather_enabled": "WEATHER_ENABLED",
     "species_off": "SPECIES_OFF",
+    "sftp_enabled": "SFTP_ENABLED",
+    "sftp_mode": "SFTP_MODE",
+    "sd_import": "SD_IMPORT",
 }
 
 

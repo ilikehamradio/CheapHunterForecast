@@ -34,6 +34,13 @@ download.pytorch.org, Zenodo and Hugging Face. See [tools/export/README.md](../t
 crops, training and relabelling run entirely on your server, on your own photos; the crops are shown only to the
 admin's own browser and nothing about them, your labels or the trained result is sent anywhere.
 
+**The photo drive, the SFTP inbox and SD-card import add no service.** The drive is mounted by Docker on your own
+machine. The SFTP inbox is a server inside the container (AsyncSSH, EPL-2.0 OR GPL-2.0-or-later, used under the
+GPL), reached only by your own devices on your home network; it connects out to nothing. The SD-card helper has no
+network at all (`network_mode: none`). Detecting a Raspberry Pi reads the model name the computer reports
+(`/proc/device-tree/model` or `/proc/cpuinfo`), never its serial number, and sends it nowhere. The how-to steps name
+free SFTP apps as examples only; the server doesn't contact them.
+
 **First-run setup adds no service.** The setup page, its code and its home-network check run entirely on your
 server. "Use my location" asks your own browser for its position (the browser may use its maker's location service
 for that, under the browser's own terms; the page itself contacts nobody), rounds it to 2 decimals on your device,

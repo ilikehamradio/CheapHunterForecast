@@ -5,6 +5,9 @@
 #                                                            then open the setup link from `docker compose logs forecast`
 #   Behind your own reverse proxy (NPM, Traefik, nginx...):  the same; point the proxy at forecast:80
 #   Built-in HTTPS via Caddy (set DOMAIN in .env):           docker compose --profile https up -d
+#   With SD-card import (copies camera cards by itself):     docker compose --profile sdcard up -d
+#   An external drive for photos (USB stick or hard disk):   name the drive CHFPHOTOS, put DRIVE=photo-drive in .env
+#                                                            (see the photo-drive volume below and the setup guide)
 #   Update:                                                  run deploy/install.sh again (it fetches the newer
 #                                                            release's docker-compose.yml), or see docs/setup-guide.md
 #
@@ -19,7 +22,7 @@ services:
     # Published for linux/amd64 and linux/arm64. Each release's copy of this file names that release's exact
     # version (tools/release.sh sets it), so `docker compose pull` never upgrades by surprise. CHF_IMAGE_TAG in .env
     # runs another version instead, e.g. 0.2.1. Developers: compose.dev.yml builds it from source.
-    image: ghcr.io/ilikehamradio/cheaphunter-forecast:${CHF_IMAGE_TAG:-0.1.4}
+    image: &chf-image ghcr.io/ilikehamradio/cheaphunter-forecast:${CHF_IMAGE_TAG:-0.1.4}
     restart: unless-stopped
     env_file:
       - path: .env
@@ -29,6 +32,10 @@ services:
       # DOMAIN is set, because the built-in HTTPS (Caddy) then has host ports 80 and 443. BIND_ADDR=127.0.0.1 keeps
       # plain HTTP off the network (install.sh sets it with the https profile).
       - "${BIND_ADDR:-0.0.0.0}:${HTTP_PORT:-80${DOMAIN:+80}}:80"
+      # The SFTP inbox, for copying photos from a phone or computer (off until you turn it on in Settings → SFTP
+      # inbox; nothing answers here before that). HOME NETWORK ONLY: never forward this port on your router. 2222,
+      # so it doesn't clash with this computer's own SSH on 22; SFTP_PORT in .env picks another.
+      - "${SFTP_BIND_ADDR:-0.0.0.0}:${SFTP_PORT:-2222}:2222"
     sysctls:
       # lets the server (uid PUID, not root) listen on port 80. Docker sets this by default; Podman may not.
       net.ipv4.ip_unprivileged_port_start: 0
@@ -38,6 +45,43 @@ services:
       # absolute path or one starting with ./ (a bare name would mean a Docker volume). Unset or empty, e.g. for
       # rclone sources: an empty placeholder volume, so no folder is created on the host.
       - ${PHOTO_DIR:-no-photos}:/photos:ro
+      # Where photos from the SFTP inbox and SD cards are kept, at /drive/CheapHunter. DRIVE=photo-drive in .env:
+      # the external drive (the photo-drive volume below). Unset: a volume on this computer's own disk.
+      - ${DRIVE:-internal-storage}:/drive
+      - run:/run/chf                        # a tiny shared folder: how the server talks to the sdcard add-on
+
+  # SD-card import (optional): `docker compose --profile sdcard up -d`. A small helper from the same image that
+  # notices a camera's SD card (in a USB card reader or the computer's own slot), mounts it READ-ONLY and copies new
+  # photos to /drive. It has no network, and only the permissions that takes: to mount (SYS_ADMIN) and to make the
+  # card's device node (MKNOD), on USB/SCSI (major 8) and SD-slot (major 179) devices, read-only. SETUID/SETGID
+  # only let it switch to PUID at start. AppArmor's Docker profile forbids every mount, so it runs unconfined by
+  # AppArmor; Docker's seccomp filter still applies. Not privileged. Turn the import on in Settings → SD-card import.
+  # See "SD-card import" in docs/setup-guide.md for what this allows and why.
+  sdcard:
+    image: *chf-image                       # the same image as forecast
+    profiles: ["sdcard"]
+    restart: unless-stopped
+    command: ["chforecast", "sdcard-helper"]
+    network_mode: none
+    env_file:
+      - path: .env
+        required: false
+    cap_drop: [ALL]
+    cap_add: [SYS_ADMIN, MKNOD, SETUID, SETGID]
+    security_opt:
+      - no-new-privileges:true
+      - apparmor:unconfined
+    device_cgroup_rules:
+      - "b 8:* rm"                          # USB card readers and drives (sd*): read and make the node, never write
+      - "b 179:* rm"                        # built-in SD-card slots (mmcblk*): the same
+    volumes:
+      - ${DRIVE:-internal-storage}:/drive
+      - run:/run/chf
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.socket(socket.AF_UNIX).connect('/run/chf/sdcard.sock')"]
+      interval: 1m
+      timeout: 5s
+      start_period: 30s
 
   caddy:                                    # built-in HTTPS, only for people WITHOUT their own proxy
     image: caddy:2
@@ -80,6 +124,23 @@ volumes:
     name: cheaphunter-forecast-data
   no-photos:                               # stays empty: mounted at /photos when PHOTO_DIR isn't set
     name: cheaphunter-no-photos
+  internal-storage:                        # photo storage on this computer's own disk, when there's no DRIVE
+    name: cheaphunter-internal-storage
+  run:
+    name: cheaphunter-run
+  # The external drive, used only with DRIVE=photo-drive in .env. Docker mounts the drive named DRIVE_LABEL
+  # (CHFPHOTOS unless set) itself: nothing is installed or set up on this computer. Plug the drive in before
+  # starting; without it the server doesn't start (the log says why). DRIVE_FS is how the drive is formatted:
+  # exfat (most USB sticks and drives from Windows and Mac), vfat (FAT32), ntfs3 (NTFS, Windows hard disks) or
+  # ext4. For ext4 also set DRIVE_OPTIONS=noatime. Changed DRIVE_FS or DRIVE_LABEL later? Then remove the old volume
+  # first: docker volume rm cheaphunter-photo-drive (only Docker's note of it goes; the photos stay on the drive).
+  photo-drive:
+    name: cheaphunter-photo-drive
+    driver: local
+    driver_opts:
+      type: ${DRIVE_FS:-exfat}
+      device: /dev/disk/by-label/${DRIVE_LABEL:-CHFPHOTOS}
+      o: ${DRIVE_OPTIONS:-uid=${PUID:-1000},gid=${PGID:-1000},umask=0022,noatime}
   caddy-data:
     name: cheaphunter-caddy-data
   caddy-config:

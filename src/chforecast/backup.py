@@ -45,7 +45,8 @@ PREFIX = "forecast-backup-"
 SUFFIX = ".tar.gz"
 ENC_SUFFIX = ".tar.gz.enc"
 NAME_RE = re.compile(re.escape(PREFIX) + r"(\d{8}-\d{6})(?:-(\d+))?" + re.escape(SUFFIX) + r"(?:\.enc)?$")
-SECRETS = ("api_token", "rclone/rclone.conf")      # small files copied as they are, when present
+SECRETS = ("api_token", "rclone/rclone.conf",     # small files copied as they are, when present
+           "sftp/login.json", "sftp/ssh_host_ed25519_key")   # the SFTP inbox: its login and host key (sftp.py)
 SSH_RE = re.compile(r"^rclone/ssh/[A-Za-z0-9_-]{1,32}\.(key|known_hosts)$")   # SFTP sources (connect.py)
 FILES = ("trained_classifier.json",)               # the same, not secret (training.TRAINED_FILE)
 MODEL_RE = re.compile(r"^models/(?:[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}/){0,3}[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}$")
@@ -418,9 +419,12 @@ def restore(s, archive: str, force: bool = False, password: str | None = None) -
             if m.name.startswith("rclone/"):
                 os.chmod(dst.parent, 0o700)
                 os.chmod(s.data_dir / "rclone", 0o700)
+            if m.name.startswith("sftp/"):
+                os.chmod(dst.parent, 0o700)
             shutil.move(work / m.name, dst)
             restored.append(m.name)
-        stale = [rel for rel in ("rclone/rclone.conf", *FILES) if rel not in names]
+        stale = [rel for rel in ("rclone/rclone.conf", "sftp/login.json", "sftp/ssh_host_ed25519_key", *FILES)
+                 if rel not in names]
         ssh = s.data_dir / "rclone" / "ssh"
         stale += [f"rclone/ssh/{p.name}" for p in (sorted(ssh.iterdir()) if ssh.is_dir() else ())
                   if SSH_RE.match(f"rclone/ssh/{p.name}") and f"rclone/ssh/{p.name}" not in names]

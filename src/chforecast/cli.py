@@ -374,7 +374,16 @@ def main(argv=None):
                    help="status (default), download what's missing, or check: hash the files against the release")
     p.add_argument("--replace", action="store_true", help="download: also replace files that aren't the release's")
     p.add_argument("--json", action="store_true", help="print the status as JSON")
+    p = sub.add_parser("sdcard-helper", help="the SD-card add-on (the sdcard service in docker-compose.yml)",
+                       description="Watches for camera SD cards and copies them to the photo library, as the server "
+                                   "tells it. Needs the sdcard part of docker-compose.yml (permission to mount).")
+    p.add_argument("--demo-cards", metavar="DIR", help=argparse.SUPPRESS)   # folders as cards: tests, screenshots
     a = ap.parse_args(argv)
+    if a.cmd == "sdcard-helper":
+        logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+        from .sdcard import run_helper
+        run_helper(a.demo_cards)
+        return
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     # the web app's saved settings win over .env, as in the server; serve and run-once apply them in Service
     s = Settings.from_env() if a.cmd in ("serve", "run-once") else settings_store.load_settings()

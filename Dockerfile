@@ -28,14 +28,21 @@ COPY pyproject.toml README.md LICENSE ./
 COPY src ./src
 RUN pip install --no-cache-dir . && rm -rf /root/.cache
 
+# /run/chf: the socket shared with the sdcard add-on (a named volume starts as a copy of this folder);
+# /var/lib/chforecast: the add-on's card device nodes and read-only mount points. Both sticky, like /tmp, so the
+# add-on can use them as any PUID without needing CAP_CHOWN. /drive: photo storage (docker-compose.yml).
 COPY deploy/entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN chmod 755 /usr/local/bin/entrypoint.sh
+RUN chmod 755 /usr/local/bin/entrypoint.sh \
+ && mkdir -p /run/chf /var/lib/chforecast /drive \
+ && chmod 1777 /run/chf /var/lib/chforecast
 
 # LISTEN_PORT: the port inside the container (80). The server runs as PUID, not root: Docker lets any user listen on
 # low ports in a container (net.ipv4.ip_unprivileged_port_start=0, also set in docker-compose.yml).
-ENV DATA_DIR=/data PHOTO_SOURCE=local:/photos PUID=1000 PGID=1000 PYTHONUNBUFFERED=1 LISTEN_PORT=80
+# SFTP_LISTEN_PORT: the SFTP inbox inside the container (off until turned on in Settings).
+ENV DATA_DIR=/data PHOTO_SOURCE=local:/photos PUID=1000 PGID=1000 PYTHONUNBUFFERED=1 LISTEN_PORT=80 \
+    SFTP_LISTEN_PORT=2222
 VOLUME ["/data"]
-EXPOSE 80
+EXPOSE 80 2222
 
 HEALTHCHECK --interval=1m --timeout=5s --start-period=30s \
   CMD python -c "import os,urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:%s/api/v1/health' % os.environ.get('LISTEN_PORT', '80'), timeout=4).status == 200 else 1)"

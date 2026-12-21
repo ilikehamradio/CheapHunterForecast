@@ -107,6 +107,16 @@ as cartoon silhouettes, with made-up embeddings and some made-up earlier taps, a
 models). `teach.cjs` signs in, taps a few labels and trains, in a throwaway profile that can reach only that server.
 Run `shoot.sh` once first (it installs Playwright). Its port: `SHOTS_TEACH_PORT` (8767).
 
+## Storage shots (Raspberry Pi)
+
+`tools/screenshots/storage.sh [OUT_DIR]` makes `settings-storage`, `settings-sftp-password`, `settings-sftp-connect`,
+`settings-sdcard`, `import-card-found`, `import-copying`, `import-done` and `setup-storage` at phone size, and checks
+each card's layout. It pretends to be a Raspberry Pi with an exFAT drive named CHFPHOTOS through a made-up `/proc`
+tree (`CHF_HOST_ROOT`), and runs the real SD-card helper in its demo mode, where a folder of made-up files plays the
+card: no real drive, card or device is touched. The SFTP password and fingerprint in the pictures are replaced with
+made-up ones, and the address with `192.168.1.50`. Run `shoot.sh` once first (it installs Playwright). Its ports:
+`SHOTS_STORAGE_PORT` (8769), `SHOTS_STORAGE_SETUP_PORT` (8770), `SHOTS_STORAGE_SFTP_PORT` (8771).
+
 ## Layout check
 
 Before shooting, `shoot.sh` runs `layout.cjs`: at 360, 768, 970 and 1280 px it opens Settings and every

@@ -283,3 +283,18 @@ dialog.confirm h3{margin:0 0 8px}dialog.confirm .row{justify-content:flex-end;ga
 .bkcard .msg.err{color:var(--up)}
 button.btn.bkbig{font-size:16px;padding:12px 20px;min-height:48px;flex:1 1 auto;max-width:420px}
 .bkconfirm{border-left-width:8px}.bkconfirm p{margin:6px 0}.bkbigtext{font-size:19px;font-weight:700;color:var(--up)}
+/* storage, SFTP inbox, SD-card import and the live Import card (storage.js) */
+.stcard label.f,#impcard label.f{display:block;font-size:13px;color:var(--text-secondary);margin:10px 0 4px}
+.stcard select,.stcard textarea,#impcard input{width:100%;max-width:100%;font-size:15px;padding:8px 10px;box-sizing:border-box}
+.stcard pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--page);border:1px solid var(--border);border-radius:8px;padding:8px}
+.stcard .tokrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.stcard .tokrow code{flex:1;min-width:0;word-break:break-all;font-size:15px}
+.stcard ul.keys{padding-left:18px}.stcard ul.keys li{margin:6px 0;overflow-wrap:anywhere}.stcard h4,#impcard h4{margin:12px 0 4px}
+.stcard .ok,#impcard .ok{color:var(--down)}.stcard .row,#impcard .row{flex-wrap:wrap;gap:8px}
+.stcard details summary{cursor:pointer;font-weight:600;margin:6px 0}.stcard ol{padding-left:20px}
+.imp{border-top:1px solid var(--border);padding:8px 0}.imp:first-child{border-top:0}
+.imp .row{justify-content:space-between}.imps{font-size:13px;padding:2px 8px;border-radius:999px;background:var(--surface-1);border:1px solid var(--border)}
+.imps.done{color:var(--down)}.imps.failed{color:var(--up)}
+.pbar{height:12px;border-radius:6px;background:var(--surface-1);border:1px solid var(--border);overflow:hidden;margin:8px 0}
+.pbar i{display:block;height:100%;background:var(--q4);transition:width .5s}
+.stcard label.ck{white-space:normal;min-width:0;display:inline-flex;gap:6px;align-items:flex-start}
+.stcard dl.kv dd{overflow-wrap:break-word;word-break:normal}.stcard dl.kv dd code{overflow-wrap:anywhere}

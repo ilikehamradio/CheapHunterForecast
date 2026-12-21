@@ -5,7 +5,8 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
-const STEPS = ["claim", "location", "tz", "url", "photos", "species", "models", "done"];
+const ALL_STEPS = ["claim", "location", "tz", "url", "storage", "photos", "species", "models", "done"];
+let STEPS = ALL_STEPS.filter(s => s !== "storage");   // "storage" only on a Raspberry Pi or with a drive (loadInfo)
 let INFO = null, cur = 0;
 
 async function api(path, opts) {
@@ -29,7 +30,7 @@ function page(step, title, body, acts) {
 }
 const err = m => { $("serr").textContent = m || ""; };
 const busy = (b, on) => { if (b) { b.disabled = on; } };
-function go(step) { cur = STEPS.indexOf(step); ({location: stepLocation, tz: stepTz, url: stepUrl, photos: stepPhotos, species: stepSpecies, models: stepModels, done: stepDone})[step](); }
+function go(step) { cur = STEPS.indexOf(step); ({location: stepLocation, tz: stepTz, url: stepUrl, storage: stepStorage, photos: stepPhotos, species: stepSpecies, models: stepModels, done: stepDone})[step](); }
 const next = () => go(STEPS[cur + 1]);
 const backBtn = () => '<button class="btn" type="button" id="sback">Back</button>';
 function bindBack() { const b = $("sback"); if (b) b.onclick = () => go(STEPS[cur - 1]); }
@@ -62,7 +63,8 @@ async function claim(body) {
   history.replaceState(null, "", "setup");            // the code is used up: keep it out of the address bar
   await loadInfo(); go("location");
 }
-async function loadInfo() { INFO = await api("web/api/setup/info"); }
+async function loadInfo() { INFO = await api("web/api/setup/info");
+  STEPS = ALL_STEPS.filter(s => s !== "storage" || (INFO.hardware && INFO.hardware.is_pi) || INFO.drive_present); }
 
 // ------------------------------------------------------------------ 1: location
 const round2 = x => Math.round(x * 100) / 100;
@@ -149,6 +151,25 @@ function stepUrl() {
     if (!u) { next(); return; }
     try { await api("web/api/admin/settings", {method: "PUT", body: {public_url: u}}); INFO.public_url = u; next(); } catch (e) { err(e.message); } };
   $("sskip").onclick = next;
+}
+
+// ------------------------------------------------------------------ on a Raspberry Pi: an external drive for photos
+async function stepStorage() {
+  const title = "Use an external drive for photos";
+  page("storage", title, '<p class="spin">Looking for a drive…</p>', backBtn());
+  bindBack();
+  let d; try { d = await window.chfStorage.info(); } catch (e) { d = null; }
+  if (STEPS[cur] !== "storage") return;
+  if (!d) { page("storage", title, "<p>You can set this up later, in <b>Settings → Storage</b>.</p>", backBtn() + '<button class="btn primary" type="button" id="snext">Continue</button>'); bindBack(); $("snext").onclick = next; return; }
+  const pi = d.hardware.is_pi, present = d.drive.present;
+  page("storage", title,
+    (pi ? "<p>This server is a <b>" + esc(d.hardware.model) + "</b>. Its own memory card is small and wears out, so photos are best kept on a USB stick or an external hard disk.</p>" : "")
+    + '<div id="sdrive" class="stcard">' + window.chfStorage.driveHtml(d) + "</div>"
+    + '<p class="note">Copying from SD cards and from your phone (SFTP) can be turned on later in Settings.</p>',
+    backBtn() + '<button class="btn' + (present && !d.drive.uses_library ? "" : " primary") + '" type="button" id="snext">' + (present ? "Continue" : "Skip for now") + "</button>");
+  bindBack();
+  window.chfStorage.bindDrive($("sdrive"));
+  $("snext").onclick = async () => { try { const i = await api("web/api/setup/info"); INFO.source = i.source; INFO.source_text = i.source_text; } catch (e) { /* keep */ } next(); };
 }
 
 // ------------------------------------------------------------------ 4: photos

@@ -22,7 +22,7 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 from pydantic import BaseModel, Field
 
 from . import (API_VERSION, __version__, access, admin_web, db, firstrun, forecast, pairing, pipeline, places, setup_web,
-               teach_web, web)
+               storage_web, teach_web, web)
 from .pipeline import queue_counts
 
 ISO_RE = r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$"
@@ -95,6 +95,48 @@ class ApiCORS:
         return await self.app(scope, receive, send)
 
 
+APP_ORIGINS = ("https://localhost", "capacitor://localhost")   # the CheapHunter app's WebView (Android, iOS)
+STORAGE_PATHS = ("/api/v1/admin/storage", "/api/v1/admin/imports")
+
+
+class StorageCORS:
+    """CORS for the storage and import routes (the app reads the live import stream with fetch()): the app's own
+    WebView origins, plus ALLOWED_ORIGINS. The exact origin is echoed (never *), only the Authorization header is
+    allowed, no credentials (the API uses a bearer token, not cookies). Any other origin gets no CORS headers.
+    The routes still need the admin token: this only lets the app's page read the answers."""
+
+    def __init__(self, app, origins):
+        self.app = app
+        self.origins = set(APP_ORIGINS) | set(origins)
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or not scope["path"].startswith(STORAGE_PATHS):
+            return await self.app(scope, receive, send)
+        headers = {k.lower(): v for k, v in scope.get("headers", [])}
+        origin = headers.get(b"origin", b"").decode("latin-1")
+        if origin not in self.origins:
+            return await self.app(scope, receive, send)
+        cors = [(b"access-control-allow-origin", origin.encode("latin-1")), (b"vary", b"Origin")]
+        if scope["method"] == "OPTIONS" and b"access-control-request-method" in headers:
+            await send({"type": "http.response.start", "status": 204, "headers": [
+                *cors, (b"access-control-allow-methods", b"GET, POST, OPTIONS"),
+                (b"access-control-allow-headers", b"Authorization"), (b"access-control-max-age", b"600"),
+                (b"content-length", b"0")]})
+            await send({"type": "http.response.body", "body": b""})
+            return
+
+        async def send_cors(msg):
+            if msg["type"] == "http.response.start":
+                hs = [(k, v) for k, v in msg.get("headers", [])
+                      if k.lower() not in (b"access-control-allow-origin", b"access-control-allow-credentials")]
+                vary = [v for k, v in hs if k.lower() == b"vary"]
+                hs = [(k, v) for k, v in hs if k.lower() != b"vary"]
+                merged = b", ".join(sorted({x.strip() for v in vary for x in v.split(b",")} | {b"Origin"}))
+                msg = {**msg, "headers": [*hs, cors[0], (b"vary", merged)]}
+            await send(msg)
+        return await self.app(scope, receive, send_cors)
+
+
 class PeerRecorder:
     """Outermost: keeps the address that really connected (scope["chf.peer"]) before ProxyHeadersMiddleware replaces
     the client with the one in X-Forwarded-For. The home-network check needs both (firstrun.lan_verdict)."""
@@ -152,6 +194,7 @@ def create_app(service) -> FastAPI:
     # outermost last: PeerRecorder -> ProxyHeadersMiddleware (X-Forwarded-For/-Proto from TRUSTED_PROXIES) -> SetupGate
     app.add_middleware(SetupGate, fr=fr)
     app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=s.trusted_proxies)
+    app.add_middleware(StorageCORS, origins=origins)
     app.add_middleware(PeerRecorder)
 
     def resolve(tok: str) -> access.Principal | None:
@@ -534,6 +577,7 @@ def create_app(service) -> FastAPI:
     app.include_router(admin_web.router(service, admin))
     app.add_exception_handler(admin_web.RequestValidationError, admin_web.validation_handler)
     app.include_router(teach_web.router(service, admin))
+    app.include_router(storage_web.router(service, admin))
     app.include_router(setup_web.router(service, admin, fr))
 
     @app.get(firstrun.SETUP_PATH, include_in_schema=False)
