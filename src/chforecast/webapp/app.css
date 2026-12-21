@@ -282,3 +282,4 @@ dialog.confirm h3{margin:0 0 8px}dialog.confirm .row{justify-content:flex-end;ga
 .bkcard .msg.err{color:var(--up)}
 button.btn.bkbig{font-size:16px;padding:12px 20px;min-height:48px;flex:1 1 auto;max-width:420px}
 .bkconfirm{border-left-width:8px}.bkconfirm p{margin:6px 0}.bkbigtext{font-size:19px;font-weight:700;color:var(--up)}
+.howto{max-width:900px;margin:8px 0}.howto p{margin:4px 0}.howto ol{margin:4px 0;padding-left:22px}.howto li{margin:3px 0;overflow-wrap:break-word}

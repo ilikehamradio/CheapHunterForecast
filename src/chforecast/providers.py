@@ -57,6 +57,7 @@ class Spec:
     plain: str = ""             # "ftp" or "http": may be asked to send things unencrypted, with a warning
     extra: dict = field(default_factory=dict)
     blurb: str = ""             # one line in the "Choose your storage" list
+    tip: str = ""               # one line: the limited login to use (docs: "Use a limited login")
 
     def out(self) -> dict:
         d = asdict(self)
@@ -76,6 +77,10 @@ S3_PROVIDERS = (("Other", "Other S3-compatible (Backblaze S3, ...)"), ("AWS", "A
                 ("IDrive", "IDrive e2"), ("Scaleway", "Scaleway"), ("Synology", "Synology C2"),
                 ("Ceph", "Ceph"), ("Storj", "Storj (S3 gateway)"))
 
+# The one-line least-privilege tip under each form (catalog.TIP is the generic one for the generated forms).
+def _tip(what: str) -> str:
+    return "Tip: use " + what + "If this server is ever lost or stolen, you cancel just that one."
+
 PROVIDERS: dict[str, Spec] = {
     "nextcloud": Spec(
         "Nextcloud", "webdav", "Your own server or NAS", docs="nextcloud", plain="http",
@@ -83,16 +88,18 @@ PROVIDERS: dict[str, Spec] = {
         fields=(_url_field("https://cloud.example.com/remote.php/dav/files/USER/"), USER,
                 F("pass", "App password", "password", required=True,
                   help="Nextcloud → Personal settings → Security → Devices & sessions → Create new app password.")),
-        note="Use an app password, not your login password: you can revoke it alone, and it works with two-factor "
-             "sign-in. The address is shown in Nextcloud's Files app → Files settings → WebDAV.",
+        note="An app password also works with two-factor sign-in. The address is shown in Nextcloud's Files app → "
+             "Files settings → WebDAV.",
+        tip=_tip("an app password (Settings → Security → “Create new app password”), not your main "
+                 "password. "),
         extra={"vendor": "nextcloud"}),
     "owncloud": Spec(
         "ownCloud", "webdav", "Your own server or NAS", docs="owncloud", plain="http",
         blurb="Your own ownCloud server.",
         fields=(_url_field("https://cloud.example.com/remote.php/dav/files/USER/"), USER,
                 F("pass", "Password or app password", "password", required=True)),
-        note="Prefer an app password (ownCloud → Settings → Security). The address is shown in the Files app's "
-             "settings (gear icon, bottom left) under WebDAV.",
+        note="The address is shown in the Files app's settings (gear icon, bottom left) under WebDAV.",
+        tip=_tip("an app password (ownCloud → Settings → Security), not your main password. "),
         extra={"vendor": "owncloud"}),
     "webdav": Spec(
         "Web folder (WebDAV)", "webdav", "Your own server or NAS", docs="webdav", plain="http",
@@ -102,7 +109,8 @@ PROVIDERS: dict[str, Spec] = {
                 F("bearer_token", "Access token (instead of a password)", "password",
                   help="Only if your server gave you a token instead of a password.")),
         note="Many NAS boxes (Synology, QNAP, TrueNAS) can share folders this way: turn on their WebDAV service, "
-             "then paste its address here."),
+             "then paste its address here.",
+        tip=_tip("a user that can only read the photo folder, not your main password. ")),
     "seafile": Spec(
         "Seafile", "seafile", "Your own server or NAS", docs="seafile", plain="http",
         blurb="Your own Seafile server, or a Seafile provider.",
@@ -114,7 +122,8 @@ PROVIDERS: dict[str, Spec] = {
                   help="Name one library to see only that one. Needed for an encrypted library."),
                 F("library_key", "Encrypted library's password", "password")),
         note="Two-factor sign-in can't be completed here: use an API token instead of the password. An encrypted "
-             "library works only when you name it and give its password."),
+             "library works only when you name it and give its password.",
+        tip=_tip("a user that can only read the camera library, not your main password. ")),
     "sftp": Spec(
         "SFTP (secure file transfer)", "sftp", "Your own server or NAS", docs="sftp", hostkey=True,
         blurb="A NAS, Raspberry Pi or Linux computer you can log in to with SSH.",
@@ -127,7 +136,9 @@ PROVIDERS: dict[str, Spec] = {
                 F("key_file_pass", "Key passphrase", "password")),
         note="The first time, the server shows the SFTP server's key fingerprint. Check it against the one your "
              "server shows, then confirm: from then on a different key is refused, so nobody can pretend to be "
-             "your server."),
+             "your server.",
+        tip=_tip("a read-only user limited to the photo folder, with a key login, not your main "
+                 "password. ")),
     "ftp": Spec(
         "FTP / FTPS", "ftp", "Your own server or NAS", docs="ftp", plain="ftp",
         blurb="A NAS, router or camera hub that offers FTP.",
@@ -139,7 +150,8 @@ PROVIDERS: dict[str, Spec] = {
                            ("none", "None: plain FTP (unencrypted)"))),
                 F("no_check_certificate", "The server uses a self-signed certificate", "check",
                   help="Common on a NAS. The connection is still encrypted, but the certificate isn't checked.")),
-        note="FTPS encrypts the password and photos. Plain FTP sends both readable by anyone on the way."),
+        note="FTPS encrypts the password and photos. Plain FTP sends both readable by anyone on the way.",
+        tip=_tip("a read-only user limited to the photo folder, not your main password. ")),
     "smb": Spec(
         "Windows share / NAS share (SMB)", "smb", "Your own server or NAS", docs="smb",
         blurb="A shared folder on a NAS or a Windows PC.",
@@ -148,8 +160,8 @@ PROVIDERS: dict[str, Spec] = {
                 F("user", "User name"), F("pass", "Password", "password"),
                 F("domain", "Domain or workgroup", placeholder="WORKGROUP"),
                 F("port", "Port", "number", default="445")),
-        note="A shared folder on a NAS or a Windows PC, the same one you open from File Explorer. Use an account "
-             "that can only read the share."),
+        note="A shared folder on a NAS or a Windows PC, the same one you open from File Explorer.",
+        tip=_tip("a read-only user, not your main password. ")),
     "s3": Spec(
         "S3-compatible (AWS, R2, Wasabi, MinIO, ...)", "s3", "Object storage", docs="s3-and-s3-compatible-storage",
         blurb="Amazon S3, Cloudflare R2, Wasabi, MinIO and other bucket storage.",
@@ -162,13 +174,15 @@ PROVIDERS: dict[str, Spec] = {
                 F("access_key_id", "Access key ID", required=True),
                 F("secret_access_key", "Secret access key", "password", required=True),
                 F("bucket", "Bucket", placeholder="optional: start in this bucket")),
-        note="Use a key that can only read the one bucket (s3:ListBucket and s3:GetObject)."),
+        note="The key needs only s3:ListBucket and s3:GetObject on that bucket.",
+        tip=_tip("a read-only key limited to the one bucket, not your main key. ")),
     "b2": Spec(
         "Backblaze B2", "b2", "Object storage", docs="backblaze-b2",
         blurb="Backblaze's bucket storage.",
         fields=(F("account", "Key ID", required=True), F("key", "Application key", "password", required=True),
                 F("bucket", "Bucket", placeholder="optional: start in this bucket")),
-        note="Use an application key restricted to the bucket, with read-only access."),
+        note="Backblaze → Application Keys → Add a New Application Key: pick the bucket and Read Only.",
+        tip=_tip("a read-only key limited to the one bucket, not your main key. ")),
 }
 GROUPS = ("Your own server or NAS", "Object storage")
 

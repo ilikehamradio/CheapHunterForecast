@@ -95,6 +95,13 @@ SIGNIN = (
     (r"^gofile\.me$|(^|\.)quickconnect\.to$", "Synology", ("form", "smb")),
     (r"(^|\.)(wetransfer\.com|we\.tl|mediafire\.com|terabox\.com|1024tera\.com|sendspace\.com)$", "", None),
 )
+# Services whose links need a word on why, and the button that offers the sign-in instead.
+WHY = {
+    "Filen": ("Filen encrypts everything end to end, public links too. The server can only open Filen files "
+              "through a Filen account, not from a link, even one without a password. Connect your Filen account "
+              "instead: the next page shows how, and a safer way that keeps your Filen password off this server.",
+              "Connect your Filen account instead"),
+}
 WORKS = ("Nextcloud and ownCloud share links (…/s/…), Azure storage container links, public Amazon S3 and Google "
          "Cloud Storage buckets, Pixeldrain shared folders and Internet Archive items")
 
@@ -158,11 +165,16 @@ def classify(url) -> dict:
                 msg = ("That's a Synology share link. The server can't read photos through it. Connect to your "
                        "Synology NAS itself instead (a Windows share, SFTP or WebDAV from the list), with an "
                        "account that can only read the camera folder.")
+            elif service in WHY:
+                msg = WHY[service][0]
             else:
                 msg = (f"{service} share links can't be read here without signing in. Sign in to {service} "
                        "instead: it takes a minute, and the server only ever reads.")
-            return {**base, "ok": False, "kind": "signin", "service": service,
-                    "offer": {"kind": offer[0], "key": offer[1]} if offer else None, "message": msg}
+            out = {**base, "ok": False, "kind": "signin", "service": service,
+                   "offer": {"kind": offer[0], "key": offer[1]} if offer else None, "message": msg}
+            if service in WHY:
+                out["button"] = WHY[service][1]
+            return out
     if NC_PATH.match(path):
         return {**base, "ok": True, "kind": "nextcloud", "label": "Nextcloud or ownCloud share", "password": True}
     m = SEAFILE_PATH.match(path)

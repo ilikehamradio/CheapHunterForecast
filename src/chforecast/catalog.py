@@ -73,6 +73,31 @@ BLURBS = {
 DOCS = {"google cloud storage": "googlecloudstorage", "oracleobjectstorage": "oracleobjectstorage"}
 DOCS_BASE = "https://rclone.org/"          # the engine's per-service setup notes, opened in the user's browser
 
+# Per-service words on top of the engine's own: steps to get what the form asks for, a warning about what the
+# server gets, and a note (a safer way). Steps may hold `code` and https:// links, nothing else.
+STEPS = {
+    "filen": ("Get your API key in 3 steps", (
+              "Download the Filen CLI from https://github.com/FilenCloudDienste/filen-cli (open Releases and pick "
+              "the file for your computer).",
+              "Install it, then open a terminal and run `filen export-api-key`.",
+              "Sign in with your Filen email and password when it asks. Copy the key it shows and paste it below "
+              "as the API key.")),
+}
+WARN = {
+    "filen": "This gives the server full access to your whole Filen account: your email, password and API key are "
+             "kept on the server. Filen has no read-only option.",
+}
+NOTES = {
+    "filen": "Safer: sync the camera folder from Filen to a NAS or PC with the Filen CLI (cloud to local), then "
+             "connect that computer here with SFTP or a Windows share (SMB) and a read-only user. Your Filen "
+             "password then never reaches this server.",
+}
+# One line under every form that asks for a password or a secret key (not the browser sign-ins: their password
+# never reaches the server). Services with no limited login get their own words above instead (TIPS[...] = "").
+TIP = ("Tip: if the service offers an app password or a read-only key, use that, not your main password. If this "
+       "server is ever lost or stolen, you cancel just that one.")
+TIPS = {"filen": ""}
+
 # Options never shown or accepted: run a program, read a file or socket on this server, use the server's own
 # cloud identity, or are filled in by sign-in itself. And options that only matter when writing.
 DENIED = re.compile(r"(^ssh$|_command$|^server_command$|_file$|_path$|_dir$|socket|ccache|(^|_)proxy$|^env_auth$|"
@@ -90,6 +115,7 @@ HELP = {
     "client_secret": "Only if you made your own app with this service. Leave it empty normally.",
     ("pcloud", "hostname"): "Leave it as it is: your region is picked up when you sign in.",
     ("mega", "2fa"): "Only if your MEGA account asks for a code from an authenticator app. Type the current code.",
+    ("filen", "api_key"): "The key from step 3 above. It works like your password: keep it secret.",
 }
 NAMES = {
     "user": "User name", "username": "User name", "pass": "Password", "password": "Password", "email": "Email",
@@ -273,7 +299,10 @@ def form(info: list, typ: str) -> dict:
     fields = [field(o, oauth, typ) for o in b.get("Options", []) if visible(o) and not NOISE.search(o["Name"])]
     fields.sort(key=lambda f: (f["advanced"], f["name"] != "provider", not f["required"]))
     e = next(x for x in entries([b]))
-    return {**e, "note": "", "fields": fields}
+    asks_secret = any(f["kind"] == "password" and not f["advanced"] for f in fields)
+    return {**e, "note": NOTES.get(typ, ""), "steps_title": STEPS.get(typ, ("", ()))[0],
+            "steps": list(STEPS.get(typ, ("", ()))[1]), "warn": WARN.get(typ, ""),
+            "tip": TIPS.get(typ, TIP) if asks_secret and not oauth else "", "fields": fields}
 
 
 def applies(cond: str, provider: str) -> bool:

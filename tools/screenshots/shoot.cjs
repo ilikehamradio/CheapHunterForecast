@@ -200,6 +200,14 @@ async function main() {
   await shot("settings-cloud-question", page.locator("#srcwizard .card"));
   await page.unroute("**/web/api/admin/sources/config/start");
   await page.click("#qcancel");
+  // Filen's generated form: the API-key steps, the full-access warning and the safer way (example email only)
+  await page.locator("#srccard dl").waitFor();
+  await chooser();
+  await page.fill("#srcfind", "filen");
+  await page.click('[data-svc="filen"]');
+  await page.locator("#gform").waitFor();
+  await page.fill('#gform [name="email"]', "hunter@example.com");
+  await shot("settings-cloud-filen", page.locator("#srcwizard .card"));
   // "Paste a share link": the server only classifies the link (no network); "Connect" is never pressed
   await page.locator("#srccard dl").waitFor();
   await chooser();
@@ -212,6 +220,11 @@ async function main() {
   await page.click("#lcheck button[type=submit]");
   await page.locator("#lneeds").waitFor();
   await shot("settings-share-link-signin", page.locator("#srcwizard .card"));
+  await page.fill('#lcheck [name="url"]', "https://app.filen.io/#/d/00000000-0000-4000-8000-000000000000%23example");
+  await page.click("#lcheck button[type=submit]");
+  await page.locator("#lneeds").waitFor({ state: "attached" });
+  await page.waitForFunction(() => /Filen/.test(document.querySelector("#lneeds").textContent));
+  await shot("settings-share-link-filen", page.locator("#srcwizard .card"));
   // the reminder a share-link source keeps showing: the sources answer is dressed up in the page, made up
   await page.route("**/web/api/admin/sources", async (r) => {
     const res = await r.fetch(), j = await res.json();

@@ -829,6 +829,15 @@ function oauthWizard(provider, resume) {
   $("oacancel").onclick = async () => { await api("web/api/admin/sources/oauth/cancel", {method: "POST", body: {}}); loadSources(); };
 }
 const READ_ONLY_NOTE = '<p class="note">The server only lists and reads photos. Best: an account, key or share that can only read the camera folder.</p>';
+// the one-line least-privilege tip under a form, with a "How?" link to the guide; without a tip, the general advice,
+// or none where the service has no limited login (its warning, k.warn, says so)
+const LIMITED_GUIDE = "https://github.com/ilikehamradio/CheapHunterForecast/blob/master/docs/sources.md#use-a-limited-login-recommended";
+const LISTS_ONLY = '<p class="note">The server only lists and reads photos.</p>';
+const readOnlyNote = k => !k.tip ? (k.warn ? LISTS_ONLY : READ_ONLY_NOTE) : LISTS_ONLY + '<p class="note tip">' + esc(k.tip)
+  + ' <a href="' + LIMITED_GUIDE + '" target="_blank" rel="noopener noreferrer">How?</a></p>';
+// numbered steps from the server: plain text with https:// links and `commands`
+const stepsBox = k => !(k.steps && k.steps.length) ? "" : '<div class="howto">' + (k.steps_title ? "<p><b>" + esc(k.steps_title) + "</b></p>" : "")
+  + "<ol>" + k.steps.map(s => "<li>" + linkify(s).replace(/`([^`<>]+)`/g, "<code>$1</code>") + "</li>").join("") + "</ol></div>";
 function fieldRow(f) {
   const id = ' name="' + esc(f.name) + '"', ph = f.placeholder ? ' placeholder="' + esc(f.placeholder) + '"' : "";
   let input;
@@ -846,7 +855,7 @@ function providerWizard(provider) {
     + k.fields.map(fieldRow).join("") + "</table>"
     + (k.plain ? '<div id="plainbox" hidden><p class="banner bad" id="plaintext"></p><label><input type="checkbox" name="plain_ok"> Send it unencrypted</label></div>' : "")
     + (k.hostkey ? '<div id="hkbox" hidden></div>' : "")
-    + READ_ONLY_NOTE
+    + readOnlyNote(k)
     + '<div class="row"><button class="btn primary" type="submit" id="ksubmit">Test connection</button>' + backBtn("kback") + '<button class="btn" type="button" id="kcancel">Cancel</button><span class="msg"></span></div></form></div>';
   wireBack("kback");
   const f = $("kform"), msg = f.querySelector(".msg");
@@ -913,11 +922,12 @@ async function serviceWizard(type) {
   catch (err) { w.innerHTML = '<div class="card"><p class="err">' + esc(err.message) + '</p><div class="row">' + backBtn("gback") + "</div></div>"; wireBack("gback"); return; }
   const basic = k.fields.filter(f => !f.advanced), adv = k.fields.filter(f => f.advanced);
   w.innerHTML = '<div class="card"><h4>' + esc(k.label) + "</h4>" + (k.blurb ? '<p class="note">' + esc(k.blurb) + "</p>" : "")
-    + (k.note ? '<p class="banner">' + esc(k.note) + "</p>" : "")
+    + (k.warn ? '<p class="banner bad">' + esc(k.warn) + "</p>" : "")
+    + (k.note ? '<p class="banner">' + esc(k.note) + "</p>" : "") + stepsBox(k)
     + (k.oauth ? '<p class="note">Next you sign in on ' + esc(k.label) + "’s own page: your password never reaches this server.</p>" : "")
     + '<form id="gform" autocomplete="off">' + (basic.length ? '<table class="form">' + basic.map(genRow).join("") + "</table>" : "")
     + (adv.length ? '<details id="gmore"><summary>More options (most people leave these alone)</summary><table class="form">' + adv.map(genRow).join("") + "</table></details>" : "")
-    + READ_ONLY_NOTE + '<p class="note">Setup notes for ' + esc(k.label) + ': <a href="' + esc(k.docs) + '" target="_blank" rel="noopener noreferrer">open the guide</a>.</p>'
+    + readOnlyNote(k) + '<p class="note">Setup notes for ' + esc(k.label) + ': <a href="' + esc(k.docs) + '" target="_blank" rel="noopener noreferrer">open the guide</a>.</p>'
     + '<div class="row"><button class="btn primary" type="submit">' + (k.oauth ? "Next: sign in" : "Connect") + "</button>" + backBtn("gback") + '<span class="msg"></span></div></form></div>';
   wireBack("gback");
   const f = $("gform"), msg = f.querySelector(".msg");
@@ -986,7 +996,7 @@ function linkWizard() {
     if (!c.ok) {
       const o = c.offer, target = o ? (o.kind === "oauth" ? 'data-oauth="' + esc(o.key) + '"' : o.kind === "form" ? 'data-prov="' + esc(o.key) + '"' : 'data-svc="' + esc(o.key) + '"') : "";
       out.innerHTML = '<div class="banner" id="lneeds"><p><b>' + esc(c.service ? c.service + ": this link needs a sign-in" : "This link can’t be read here") + "</b></p><p>" + esc(c.message) + "</p>"
-        + '<div class="row">' + (o ? '<button class="btn primary" type="button" ' + target + ">" + (o.kind === "form" && o.key === "smb" ? "Connect to the NAS instead" : "Sign in to " + esc(c.service) + " instead") + "</button>" : "")
+        + '<div class="row">' + (o ? '<button class="btn primary" type="button" ' + target + ">" + (c.button ? esc(c.button) : o.kind === "form" && o.key === "smb" ? "Connect to the NAS instead" : "Sign in to " + esc(c.service) + " instead") + "</button>" : "")
         + '<button class="btn" type="button" id="lchoose">Choose your storage</button></div></div>';
       out.querySelectorAll("[data-oauth]").forEach(b => b.onclick = () => oauthWizard(b.dataset.oauth));
       out.querySelectorAll("[data-prov]").forEach(b => b.onclick = () => providerWizard(b.dataset.prov));

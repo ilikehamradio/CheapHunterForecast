@@ -217,8 +217,8 @@ def test_list_leaves_out_unsafe_and_dedicated_services():
 def test_no_form_text_names_the_engine_or_its_flags():
     for e in catalog.entries(INFO):
         f = catalog.form(INFO, e["type"])
-        texts = [f["label"], f["blurb"], f["note"]] + [x for fl in f["fields"]
-                                                       for x in (fl["label"], fl["help"], *[c[1] for c in fl["choices"]])]
+        texts = [f["label"], f["blurb"], f["note"], f["warn"], f["tip"], f["steps_title"], *f["steps"]] + [
+            x for fl in f["fields"] for x in (fl["label"], fl["help"], *[c[1] for c in fl["choices"]])]
         for t in texts:
             assert "rclone" not in t.lower(), (e["type"], t)
             assert " --" not in t and not t.startswith("--"), (e["type"], t)
@@ -477,6 +477,7 @@ def test_readable_links(url, kind):
     ("https://www.jottacloud.com/s/abcdef", "Jottacloud", ("service", "jottacloud")),
     ("https://seafile.example.com/d/0123456789abcdef/", "Seafile", ("form", "seafile")),
     ("https://gofile.me/7AbCd/xyz", "Synology", ("form", "smb")),
+    ("https://app.filen.io/#/d/0a1b2c3d-0000-4000-8000-000000000000%23fakekey", "Filen", ("service", "filen")),
 ])
 def test_links_that_need_sign_in(url, service, offer):
     c = sharelink.classify(url)
@@ -726,3 +727,59 @@ def test_web_app_has_the_service_first_screens(client):
         assert s in js, s
     # the share-link reminder is part of the card and the banners, with no way to dismiss it
     assert "ST.share_link.reminder" in js and "linkBanner(SRC.share_link)" in js
+
+
+# ---------------------------------------------------------------- plain words: Filen, and limited logins
+def test_filen_link_says_why_it_needs_the_account():
+    c = sharelink.classify("https://app.filen.io/#/d/0a1b2c3d-0000-4000-8000-000000000000%23fakekey")
+    assert c["kind"] == "signin" and c["offer"] == {"kind": "service", "key": "filen"}
+    assert "end to end" in c["message"] and "public links too" in c["message"]
+    assert "Filen account" in c["message"] and "without a password" in c["message"]
+    assert c["button"] == "Connect your Filen account instead"
+    assert "button" not in sharelink.classify("https://www.dropbox.com/scl/fo/abc/xyz?rlkey=1")
+
+
+def test_filen_form_shows_the_api_key_steps_the_full_access_and_a_safer_way():
+    f = catalog.form(INFO, "filen")
+    assert f["steps_title"] == "Get your API key in 3 steps" and len(f["steps"]) == 3
+    assert "https://github.com/FilenCloudDienste/filen-cli" in f["steps"][0] and "Releases" in f["steps"][0]
+    assert "`filen export-api-key`" in f["steps"][1] and "paste" in f["steps"][2]
+    assert "full access to your whole Filen account" in f["warn"] and "no read-only option" in f["warn"]
+    assert "email, password and API key" in f["warn"]
+    assert "Filen CLI" in f["note"] and "SFTP" in f["note"] and "SMB" in f["note"] and "NAS" in f["note"]
+    assert f["tip"] == ""                                           # no limited login to suggest: the warning says so
+    key = next(x for x in f["fields"] if x["name"] == "api_key")
+    assert key["kind"] == "password" and "step 3" in key["help"]
+
+
+def test_password_forms_suggest_a_limited_login_and_browser_sign_ins_dont():
+    mega = catalog.form(INFO, "mega")
+    assert mega["tip"] == catalog.TIP and "app password or a read-only key" in mega["tip"]
+    assert "lost or stolen" in mega["tip"] and mega["warn"] == "" and mega["steps"] == []
+    for typ in ("pcloud", "box", "zoho"):                           # the password never reaches the server
+        assert catalog.form(INFO, typ)["tip"] == ""
+    tips = {e["type"]: catalog.form(INFO, e["type"])["tip"] for e in catalog.entries(INFO)}
+    assert all(t in ("", catalog.TIP) for k, t in tips.items() if k != "filen")
+    assert {k for k, t in tips.items() if t} >= {"mega", "koofr", "azureblob", "pixeldrain", "internetarchive"}
+    assert not tips["hdfs"]                                         # nothing secret to ask
+
+
+def test_hand_made_forms_each_suggest_their_own_limited_login():
+    from chforecast import providers
+    specs = providers.specs_out()
+    for k, s in specs.items():
+        if any(x["secret"] for x in s["fields"]):
+            assert s["tip"].startswith("Tip: use ") and s["tip"].endswith("you cancel just that one."), k
+            assert "\n" not in s["tip"] and len(s["tip"]) < 200, k
+    assert "Create new app password" in specs["nextcloud"]["tip"] and "app password" in specs["owncloud"]["tip"]
+    assert "read-only key limited to the one bucket" in specs["s3"]["tip"] and "one bucket" in specs["b2"]["tip"]
+    assert "read-only user limited to the photo folder, with a key login" in specs["sftp"]["tip"]
+    assert "read-only user" in specs["smb"]["tip"] and "read-only user" in specs["ftp"]["tip"]
+
+
+def test_the_how_link_points_at_a_real_section():
+    js = (Path(catalog.__file__).parent / "webapp" / "app.js").read_text()
+    assert "docs/sources.md#use-a-limited-login-recommended" in js and ">How?</a>" in js
+    doc = (Path(__file__).parents[1] / "docs" / "sources.md").read_text()
+    assert "\n### Use a limited login (recommended)\n" in doc and "\n### Filen\n" in doc
+    assert "not strong encryption" in doc and "encrypted with your password by\ndefault" in doc

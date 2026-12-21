@@ -81,14 +81,46 @@ for read-only permission, SFTP runs no shell commands on your server and checks 
 `disable_hashcheck = true`), and S3 never tries to create the bucket (`no_check_bucket = true`). WebDAV, FTP, SMB,
 Seafile and B2 have no such switch in rclone: there the read-only login is what enforces it.
 
+### Use a limited login (recommended)
+
+Every form that asks for a password or a secret key shows one line about this, with a **How?** link here. The idea:
+don't give the server your main password. Give it a separate login that can only read the camera photos. If the
+server is ever lost, stolen or broken into, you cancel just that one login, and your main account and your other
+files stay safe.
+
+| Service | The limited login to use |
+|---|---|
+| Nextcloud | An **app password**: **Personal settings → Security → Devices & sessions → Create new app password**. For only the camera folder, share it read-only with a separate user and connect as that user. |
+| ownCloud | An **app password** (**Settings → Security**), or a separate user with a read-only share. |
+| WebDAV, FTP / FTPS | A user that can only read the photo folder. |
+| SFTP | A **read-only user** limited to the photo folder, signing in with a **key** instead of a password ([SFTP](#sftp-ssh) says how). |
+| SMB (Windows or NAS share) | A **read-only user** on the camera share. |
+| S3, Backblaze B2 and other bucket storage | A **read-only key limited to the one bucket** ([S3](#s3-and-s3-compatible-storage), [B2](#backblaze-b2)). |
+| Seafile | A separate user with the camera library shared read-only, or an API token. |
+| Filen | Filen has no limited login: see [Filen](#filen). |
+| Other services | An app password or read-only key, where the service offers one. |
+
+Services you sign in to in the browser (Dropbox, Google Drive, OneDrive, pCloud, Box, ...) never give the server
+your password at all: it gets a sign-in token, which you can cancel in that service's security settings. Google
+Drive and OneDrive tokens are read-only.
+
+Why this matters: the server has to be able to use what you give it, so it can't lock it away from itself. See
+the next section.
+
 ### Where passwords are kept
 
-Passwords, keys and tokens are stored only on your server, in `data/rclone/rclone.conf` (mode 0600, in a folder
-only the server can open). Passwords are written **obscured**, the way rclone requires (`rclone obscure`). Obscuring
-is **not encryption**: it only keeps a password from being read at a glance, and anyone who can read the file can
-turn it back with `rclone reveal`. Access keys, tokens and S3/B2 secrets are stored as rclone keeps them, in the
-clear. So treat `/data` and every backup as secret: `chforecast backup` includes `rclone.conf` and `rclone/ssh/`
-(SFTP keys), and writes backups readable only by their owner. The web app never shows a saved secret again (a saved
+In plain words: saved passwords are **scrambled** in the server's settings file, and only the server can read that
+file. Scrambling is **not strong encryption**: anyone who gets a copy of the file can unscramble them. That's why a
+[limited login](#use-a-limited-login-recommended) matters.
+
+The details: passwords, keys and tokens are stored only on your server, in `data/rclone/rclone.conf` (mode 0600, in
+a folder only the server can open). Passwords are written **obscured**, the way rclone requires (`rclone obscure`).
+Obscuring is **not encryption**: it only keeps a password from being read at a glance, and anyone who can read the
+file can turn it back with `rclone reveal`. Access keys, tokens and S3/B2 secrets are stored as rclone keeps them, in
+the clear. So treat `/data` and every backup as secret. A backup includes `rclone.conf` and `rclone/ssh/` (SFTP
+keys) and is written readable only by its owner. Backups from the web app are **encrypted with your password by
+default** (AES-256; "Protect with a password" starts ticked); `chforecast backup` in a terminal encrypts when you add
+`--encrypt` or `--password-file`. The web app never shows a saved secret again (a saved
 password shows as `••••••••`), the API never returns one, and they're taken out of error messages and logs.
 
 ## What to enter for each provider
@@ -233,7 +265,7 @@ own description of the service:
 - anything the service asks while connecting (a two-step code for MEGA, a second password,
   Jottacloud's one-time login code, which team for Zoho) is asked in the page, one question at a time.
 
-![The MEGA form: user name, password and two-step code boxes, "More options" folded, the read-only advice, a link to the setup notes, and Connect and Back buttons](images/settings-cloud-generated.webp)
+![The MEGA form: user name, password and two-step code boxes, "More options" folded, the tip to use an app password or read-only key with its "How?" link, a link to the setup notes, and Connect and Back buttons](images/settings-cloud-generated.webp)
 
 ![A question asked while connecting: "Two-step sign-in code", a line of help, a box and a Next button](images/settings-cloud-question.webp)
 
@@ -255,6 +287,32 @@ the browser sends, so a form can't be edited into one of them.
 **Not in the list on purpose.** iCloud Drive and Proton Drive don't offer other apps an official way in (the
 storage engine would have to use their private web interfaces), so the list leaves them out. Move the camera folder to
 a service from the list instead. Google Photos is left out too: its API no longer lets other apps read your photos.
+
+### Filen
+
+Filen has no browser sign-in and no read-only option, so the form asks for your Filen **email**, **password** and an
+**API key**. Get the API key in 3 steps:
+
+1. Download the Filen CLI from <https://github.com/FilenCloudDienste/filen-cli> (open **Releases** and pick the file
+   for your computer).
+2. Install it, then open a terminal and run `filen export-api-key`.
+3. Sign in with your Filen email and password when it asks. Copy the key it shows and paste it into the form as the
+   **API key**.
+
+**This gives the server full access to your whole Filen account**: your email, password and API key are kept on
+the server (stored as described in [Where passwords are kept](#where-passwords-are-kept)), and Filen has no way to
+limit them to reading or to one folder. The server itself only lists and reads, but a lost or stolen server would
+hold the keys to everything in that account.
+
+**Safer:** sync the camera folder from Filen to a NAS or PC with the Filen CLI (cloud to local), then connect that
+computer here with [SFTP](#sftp-ssh) or a [Windows share (SMB)](#smb--samba-windows-share-nas) and a read-only user.
+Your Filen password then never reaches this server.
+
+![The Filen form: a red notice that the server gets full access to the whole Filen account and Filen has no read-only option, the safer way (sync to a NAS or PC, then SFTP or SMB), the 3 steps to get the API key, and the email, password and API key boxes](images/settings-cloud-filen.webp)
+
+**Filen share links don't work**, even public ones without a password. Filen encrypts everything end to end,
+public links too, and the server can only open Filen files through a Filen account. Pasting one says so and offers
+the Filen form instead.
 
 ### Expert: paste a config section
 
@@ -297,7 +355,8 @@ It never reads a share link's web page, never scrapes, and never works around a 
 | Pixeldrain shared folder (`https://pixeldrain.com/d/ID`) | **Yes** | Pixeldrain's shared-directory access |
 | Internet Archive item (`https://archive.org/details/ID`) | **Yes** | Internet Archive without keys |
 | Google Drive, Dropbox, OneDrive / SharePoint | No | Sign in to that service instead (read-only where it allows) |
-| MEGA, Box, pCloud, Yandex Disk, Koofr, Jottacloud, Filen, Internxt, Gofile, kDrive, HiDrive, Zoho | No | Sign in to that service instead |
+| MEGA, Box, pCloud, Yandex Disk, Koofr, Jottacloud, Internxt, Gofile, kDrive, HiDrive, Zoho | No | Sign in to that service instead |
+| Filen (also public links without a password) | No: Filen encrypts everything end to end, links too, and the server can only open Filen files through an account | Connect your Filen account ([Filen](#filen) says how, and a safer way) |
 | Seafile `https://host/d/…` (with or without a password) | No: Seafile documents no official way for another app to read a share link without signing in | Connect with your Seafile account instead (best: one that can only read the camera library) |
 | Synology `gofile.me` / QuickConnect share links | No | Connect to the NAS itself (SMB, SFTP or WebDAV), with a read-only account |
 | Google Photos shared albums | No: Google Photos doesn't let other apps read shared albums | Move the photos to a storage service in the list |
@@ -312,6 +371,8 @@ tested before it replaces the old one.
 ![Paste a share link: the link box, "Nextcloud or ownCloud share on cloud.example.com", the Link password box, the warning with its tick box, and a Connect button that stays off until it's ticked](images/settings-share-link.webp)
 
 ![A Dropbox link pasted: "Dropbox: this link needs a sign-in", why, and a "Sign in to Dropbox instead" button](images/settings-share-link-signin.webp)
+
+![A Filen public link pasted: "Filen: this link needs a sign-in", that Filen encrypts everything end to end, links too, and a "Connect your Filen account instead" button](images/settings-share-link-filen.webp)
 
 ### Public share links: read this first
 
