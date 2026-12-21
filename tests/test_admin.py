@@ -73,7 +73,9 @@ def test_local_browse_and_source_test(client, tmp_path, monkeypatch):
     assert client.get("/web/api/admin/sources/browse", headers=A,
                       params={"remote": "local", "path": "../.."}).status_code == 400
     t = client.post("/web/api/admin/sources/test", headers=A, json={"source": f"local:{base}"}).json()
-    assert t == {"ok": True, "photos": 2, "cameras": {"feeder": 1, "creek": 1}}
+    assert {k: t[k] for k in ("ok", "photos", "cameras", "cut", "wrapper", "change")} == {
+        "ok": True, "photos": 2, "cameras": {"feeder": 1, "creek": 1}, "cut": False, "wrapper": None, "change": None}
+    assert [c["name"] for c in t["camera_list"]] == ["Creek", "Feeder"]
     assert client.post("/web/api/admin/sources/test", headers=A,
                        json={"source": "local:/no/such/dir"}).json()["ok"] is False
 

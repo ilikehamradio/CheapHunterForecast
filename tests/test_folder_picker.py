@@ -1,0 +1,282 @@
+"""The folder picker: the camera preview, the "did you mean the folder inside?" check, the warning when the
+source's folder changes, and moving the photos already known one folder up or down without processing them again
+(reroot.py). Local folders only."""
+from datetime import datetime
+
+import pytest
+from fastapi.testclient import TestClient
+
+from chforecast import admin_web, reroot
+from chforecast.api import create_app
+from chforecast.config import Settings
+from chforecast.service import Service
+from chforecast.sources import Entry, LocalSource, camera_summary, root_relation, wrapper_folder
+
+from .conftest import FakeClassifier, FakeDetector, jpeg
+
+A = {"X-API-Token": "test-token"}
+
+
+def E(*paths):
+    return [Entry(p, 1) for p in paths]
+
+
+# ---------------------------------------------------------------- the rules, on a listing
+def test_camera_summary_follows_camera_of():
+    cams = camera_summary(E("2026-10-03/a.jpg", "2026-10-04/b.jpg", "2026-10-04/c.jpg", "x.jpg",
+                            "north_ridge/d.jpg"))
+    assert cams == [{"id": "main", "name": "Main camera", "photos": 4, "date_folders": 2, "loose": 1},
+                    {"id": "north_ridge", "name": "North Ridge", "photos": 1, "date_folders": 0, "loose": 0}]
+    assert camera_summary([]) == []
+
+
+def test_wrapper_folder_heuristic():
+    # one folder holding date folders and a camera folder: two cameras inside, so "did you mean it?"
+    w = wrapper_folder(E("Archive/2026-10-03/a.jpg", "Archive/2026-10-04/b.jpg", "Archive/creek/c.jpg"))
+    assert w["folder"] == "Archive" and [c["id"] for c in w["cameras"]] == ["main", "creek"]
+    # photos right in the chosen folder, or more than one folder: it isn't a wrapper
+    assert wrapper_folder(E("x.jpg", "Archive/creek/c.jpg", "Archive/ridge/d.jpg")) is None
+    assert wrapper_folder(E("creek/a.jpg", "ridge/b.jpg")) is None
+    # one camera folder with its date folders: that's a camera, fine as it is
+    assert wrapper_folder(E("creek/2026-10-03/a.jpg", "creek/2026-10-04/b.jpg")) is None
+    assert wrapper_folder([]) is None
+
+
+def test_root_relation():
+    assert root_relation("local:/photos", "local:/photos/Archive") == ("strip", "Archive")
+    assert root_relation("local:/photos/Archive/", "local:/photos") == ("add", "Archive")
+    assert root_relation("rclone:nas:", "rclone:nas:share") == ("strip", "share")
+    assert root_relation("rclone:nas:share/Archive", "rclone:nas:share") == ("add", "Archive")
+    for old, new in (("local:/photos", "local:/photos"), ("local:/photos", "local:/photos/a/b"),
+                     ("local:/photos", "local:/other"), ("rclone:nas:a", "rclone:cloud:a/b"),
+                     ("local:/photos", "rclone:nas:photos/x")):
+        assert root_relation(old, new) is None, (old, new)
+
+
+def test_quick_listing_stops_early(tmp_path):
+    for i in range(5):
+        (tmp_path / "cam" / "a" / "b" / "c").mkdir(parents=True, exist_ok=True)
+        (tmp_path / "cam" / f"p{i}.jpg").write_bytes(b"x")
+    (tmp_path / "cam" / "a" / "b" / "c" / "deep.jpg").write_bytes(b"x")
+    src = LocalSource(str(tmp_path))
+    got, cut = src.sample(max_files=3)
+    assert len(got) == 3 and cut
+    got, cut = src.sample(max_depth=2)
+    assert {e.path for e in got} == {f"cam/p{i}.jpg" for i in range(5)} and cut
+    got, cut = src.sample()
+    assert len(got) == 6 and not cut
+
+
+# ---------------------------------------------------------------- a server on a local folder
+def photo(root, rel, ts):
+    p = root / rel
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(jpeg(ts))
+
+
+@pytest.fixture
+def lib(tmp_path, monkeypatch):
+    """/photos holds one wrapper folder, 'Archive', holding two date folders and a camera folder."""
+    base = tmp_path / "photos"
+    photo(base, "Archive/2026-10-03/a.jpg", datetime(2026, 10, 3, 6, 0))
+    photo(base, "Archive/2026-10-03/b.jpg", datetime(2026, 10, 3, 6, 5))
+    photo(base, "Archive/2026-10-04/c.jpg", datetime(2026, 10, 4, 7, 0))
+    photo(base, "Archive/creek/d.jpg", datetime(2026, 10, 3, 6, 2))
+    photo(base, "Archive/creek/e.jpg", datetime(2026, 10, 5, 19, 0))
+    monkeypatch.setattr(admin_web, "LOCAL_BASE", base)
+    return base
+
+
+def server(tmp_path, root):
+    s = Settings(data_dir=tmp_path / "data", source=f"local:{root}", tz="America/Denver", weather_enabled=False,
+                 api_token="test-token")
+    svc = Service(s, detector=FakeDetector(), classifier=FakeClassifier())
+    svc.poll_once()
+    svc.work_once()
+    return svc
+
+
+def state(svc):
+    con = svc.reader()
+    photos = {r["photo_id"]: (r["path"], r["camera"], r["status"], r["ts"]) for r in con.execute("SELECT * FROM photos")}
+    sightings = sorted((r["photo_id"], r["camera"], r["label"], r["ts"]) for r in con.execute("SELECT * FROM sightings"))
+    cams = {r["camera"]: r["name"] for r in con.execute("SELECT * FROM cameras")}
+    visits = sorted((r["start_ts"], r["cameras"]) for r in con.execute("SELECT * FROM visits"))
+    return photos, sightings, cams, visits
+
+
+def test_preview_warns_about_the_wrapper_folder(tmp_path, lib):
+    svc = server(tmp_path, lib)
+    c = TestClient(create_app(svc))
+    t = c.post("/web/api/admin/sources/test", headers=A, json={"source": f"local:{lib}"}).json()
+    assert t["ok"] and t["photos"] == 5 and t["change"] is None          # the current source
+    assert [(x["id"], x["photos"]) for x in t["camera_list"]] == [("Archive", 5)]
+    w = t["wrapper"]
+    assert w["folder"] == "Archive" and w["source"] == f"local:{lib}/Archive"
+    assert [(x["id"], x["photos"], x["date_folders"]) for x in w["cameras"]] == [("main", 3, 2), ("creek", 2, 0)]
+
+
+def test_preview_of_a_root_change_offers_the_remap(tmp_path, lib):
+    svc = server(tmp_path, lib)
+    c = TestClient(create_app(svc))
+    t = c.post("/web/api/admin/sources/test", headers=A, json={"source": f"local:{lib}/Archive"}).json()
+    assert t["wrapper"] is None and [x["id"] for x in t["camera_list"]] == ["main", "creek"]
+    assert t["change"]["processed"] == 5
+    assert {k: t["change"]["remap"][k] for k in ("kind", "folder", "photos", "processed", "clash", "cut")} == {
+        "kind": "strip", "folder": "Archive", "photos": 5, "processed": 5, "clash": 0, "cut": False}
+    # somewhere unrelated: the warning, no remap
+    other = tmp_path / "photos" / "Archive" / "creek"
+    t = c.post("/web/api/admin/sources/test", headers=A, json={"source": f"local:{other}"}).json()
+    assert t["change"] == {"processed": 5, "remap": None}
+
+
+def test_remap_down_then_up_keeps_every_result(tmp_path, lib):
+    svc = server(tmp_path, lib)
+    c = TestClient(create_app(svc))
+    before, sight0, cams0, _ = state(svc)
+    assert cams0 == {"Archive": "Archive"} and {v[2] for v in before.values()} == {"done"}
+    assert len(sight0) == 5
+
+    r = c.post("/web/api/admin/sources/use", headers=A, json={"source": f"local:{lib}/Archive", "remap": True})
+    assert r.status_code == 200, r.text
+    out = r.json()["remap"]
+    assert out["moved"] == 5 and out["cameras_added"] == ["creek", "main"] and out["cameras_removed"] == ["Archive"]
+    assert svc.settings.source == f"local:{lib}/Archive"
+    svc.poll_once()                                     # the new folder: nothing is new
+    after, sight, cams, visits = state(svc)
+    assert set(after) == set(before)                    # same ids
+    assert {pid: v[2] for pid, v in after.items()} == {pid: "done" for pid in before}
+    assert {v[0]: v[1] for v in after.values()} == {"2026-10-03/a.jpg": "main", "2026-10-03/b.jpg": "main",
+                                                   "2026-10-04/c.jpg": "main", "creek/d.jpg": "creek",
+                                                   "creek/e.jpg": "creek"}
+    assert cams == {"main": "Main camera", "creek": "Creek"}
+    assert [(p, lab, ts) for p, _, lab, ts in sight] == [(p, lab, ts) for p, _, lab, ts in sight0]
+    assert {p: cam for p, cam, _, _ in sight} == {pid: v[1] for pid, v in after.items()}
+    assert ("2026-10-03T06:00:00", "creek,main") in visits   # the visit spans both cameras now
+    assert svc._recount_wanted.is_set()
+    svc.work_once()
+    assert state(svc)[0] == after                       # the recount changed nothing it shouldn't
+
+    r = c.post("/web/api/admin/sources/use", headers=A, json={"source": f"local:{lib}", "remap": True})
+    assert r.status_code == 200, r.text
+    assert r.json()["remap"]["cameras_removed"] == ["creek", "main"]
+    svc.poll_once()
+    back, sight2, cams2, visits2 = state(svc)
+    assert back == before and cams2 == {"Archive": "Archive"}
+    assert [(p, lab, ts) for p, _, lab, ts in sight2] == [(p, lab, ts) for p, _, lab, ts in sight0]
+    assert all(v[1] == "Archive" for v in visits2)
+
+
+def test_remap_keeps_camera_settings_and_names_on_a_plain_rename(tmp_path):
+    base = tmp_path / "photos"
+    photo(base, "Wrap/creek/a.jpg", datetime(2026, 10, 3, 6, 0))
+    photo(base, "Wrap/creek/b.jpg", datetime(2026, 10, 3, 9, 0))
+    svc = server(tmp_path, base / "Wrap")
+    with svc.writer() as con:
+        con.execute("UPDATE cameras SET name = 'Creek stand', note = 'by the oak', lat = 1.5, lon = 2.5")
+    svc.change_source(f"local:{base}", remap=True)
+    cam = dict(svc.reader().execute("SELECT * FROM cameras").fetchone())
+    assert cam["camera"] == "Wrap" and (cam["name"], cam["note"], cam["lat"]) == ("Creek stand", "by the oak", 1.5)
+
+
+def test_remap_redoes_times_when_the_clock_setting_differs(tmp_path, lib):
+    svc = server(tmp_path, lib)
+    with svc.writer() as con:          # a 'creek' camera from before, on another clock setting
+        con.execute("INSERT INTO cameras (camera, name, clock, offset_hours, created_at) "
+                    "VALUES ('creek', 'Creek', 'local', 1, '2026-01-01T00:00:00')")
+    svc.change_source(f"local:{lib}/Archive", remap=True)
+    con = svc.reader()
+    p = con.execute("SELECT photo_id, ts FROM photos WHERE path = 'creek/d.jpg'").fetchone()
+    assert p["ts"] == "2026-10-03T07:02:00"
+    assert con.execute("SELECT ts FROM sightings WHERE photo_id = ?", (p["photo_id"],)).fetchone()[0] == p["ts"]
+
+
+def test_remap_never_widens_a_share_key(tmp_path, lib):
+    svc = server(tmp_path, lib)
+    c = TestClient(create_app(svc))
+    k = c.post("/api/v1/share-keys", headers=A, json={"label": "n", "scopes": ["forecast"],
+                                                      "cameras": ["Archive"]}).json()
+    svc.change_source(f"local:{lib}/Archive", remap=True)
+    import json as j
+    got = j.loads(svc.reader().execute("SELECT cameras FROM share_keys WHERE key_id = ?",
+                                       (k["key_id"] if "key_id" in k else k["id"],)).fetchone()[0])
+    assert sorted(got) == ["creek", "main"]            # its photos, on their new cameras
+    # back up: 'Archive' gets both cameras' photos, and the key had both, so it keeps them all
+    svc.change_source(f"local:{lib}", remap=True)
+    assert j.loads(svc.reader().execute("SELECT cameras FROM share_keys").fetchone()[0]) == ["Archive"]
+
+
+def test_share_key_on_one_camera_doesnt_get_a_merged_one(tmp_path, lib):
+    svc = server(tmp_path, lib / "Archive")
+    c = TestClient(create_app(svc))
+    c.post("/api/v1/share-keys", headers=A, json={"label": "n", "scopes": ["forecast"], "cameras": ["creek"]})
+    svc.change_source(f"local:{lib}", remap=True)
+    import json as j
+    assert j.loads(svc.reader().execute("SELECT cameras FROM share_keys").fetchone()[0]) == []
+
+
+def test_remap_refuses_clashing_paths_and_changes_nothing(tmp_path):
+    base = tmp_path / "photos"
+    photo(base, "a.jpg", datetime(2026, 10, 3, 6, 0))
+    photo(base, "Wrap/a.jpg", datetime(2026, 10, 3, 7, 0))
+    svc = server(tmp_path, base)
+    before = state(svc)
+    c = TestClient(create_app(svc))
+    t = c.post("/web/api/admin/sources/test", headers=A, json={"source": f"local:{base}/Wrap"}).json()
+    assert t["change"]["remap"]["clash"] == 1
+    r = c.post("/web/api/admin/sources/use", headers=A, json={"source": f"local:{base}/Wrap", "remap": True})
+    assert r.status_code == 400 and "without re-mapping" in r.json()["detail"]
+    assert state(svc) == before and svc.settings.source == f"local:{base}"
+
+
+def test_use_without_remap_switches_and_warned_photos_are_queued(tmp_path, lib):
+    svc = server(tmp_path, lib)
+    c = TestClient(create_app(svc))
+    r = c.post("/web/api/admin/sources/use", headers=A, json={"source": f"local:{lib}/Archive"})
+    assert r.status_code == 200 and r.json()["remap"] is None
+    svc.poll_once()
+    assert svc.reader().execute("SELECT count(*) FROM photos WHERE status = 'queued'").fetchone()[0] == 5
+
+
+def test_remap_only_one_level(tmp_path, lib):
+    svc = server(tmp_path, lib)
+    c = TestClient(create_app(svc))
+    r = c.post("/web/api/admin/sources/use", headers=A, json={"source": f"local:{lib}/Archive/creek", "remap": True})
+    assert r.status_code == 400 and svc.settings.source == f"local:{lib}"
+    assert c.post("/web/api/admin/sources/use", headers=A, json={"source": "ftp://x"}).status_code == 400
+    assert c.post("/web/api/admin/sources/use", headers=A,
+                  json={"source": "local:/no/such/dir"}).status_code == 400
+
+
+def test_auth_matrix(tmp_path, lib):
+    svc = server(tmp_path, lib)
+    c = TestClient(create_app(svc))
+    k = c.post("/api/v1/share-keys", headers=A, json={"label": "n", "scopes": ["forecast", "activity"]}).json()
+    share = {"Authorization": "Bearer " + k["token"]}
+    body = {"source": f"local:{lib}/Archive", "remap": True}
+    for h, code in (({}, 401), ({"X-API-Token": "wrong"}, 401), (share, 403)):
+        assert c.post("/web/api/admin/sources/use", headers=h, json=body).status_code == code
+        assert c.post("/web/api/admin/sources/test", headers=h, json=body).status_code == code
+    assert svc.settings.source == f"local:{lib}"
+
+
+def test_reroot_plan_counts(tmp_path, lib):
+    svc = server(tmp_path, lib)
+    listing = {e.path: e.size for e in LocalSource(str(lib / "Archive")).list()}
+    listing["creek/e.jpg"] += 1                         # a different file now: not matched
+    s = reroot.summary(svc.reader(), "strip", "Archive", listing)
+    assert s == {"photos": 4, "processed": 4, "not_found": 1, "clash": 0}
+
+
+@pytest.mark.skipif(__import__("shutil").which("rclone") is None, reason="rclone not installed")
+def test_rclone_quick_listing_stops_early_and_reports_errors(tmp_path):
+    from chforecast.sources import RcloneSource
+    for i in range(4):
+        photo(tmp_path / "lib", f"cam/p{i}.jpg", datetime(2026, 10, 3, 6, i))
+    src = RcloneSource(str(tmp_path / "lib"))           # rclone's local backend: a plain path, nothing contacted
+    got, cut = src.sample()
+    assert len(got) == 4 and not cut and got == src.list()
+    got, cut = src.sample(max_files=2)
+    assert len(got) == 2 and cut
+    with pytest.raises(RuntimeError, match="couldn't list the photos"):
+        RcloneSource(str(tmp_path / "missing")).sample()

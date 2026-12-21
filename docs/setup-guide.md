@@ -853,11 +853,14 @@ has a public link can see those photos, and you're responsible for who has it an
 Links from Google Drive and OneDrive can't be read here: the page offers their read-only sign-in instead. Links
 from anything else (Dropbox, MEGA, public buckets, ...) aren't supported, and the page says why. Which links work: [sources.md](sources.md#paste-a-share-link).
 
-**4. Choose the folder.** Right after connecting, the page lists your storage's folders. Click your way to the
-folder whose **subfolders are your cameras** (one folder per camera, as [above](#2-connect-your-photos)). Click
-**Check this folder**: it counts the photos in each camera folder (a big cloud folder can take a minute). If the
-numbers look right, click **Use as photo source** and confirm. The server starts reading the new photos within a few
-minutes; the queue on **Settings → Server** shows them coming in.
+**4. Choose the folder.** Right after connecting, the page lists your storage's folders. Each folder is a row with
+**Open ›**: click it to look inside. **‹ Up** (or a name in the path) goes back. When you're in the folder whose
+**subfolders are your cameras** (one folder per camera, see [Organize your photos](user-guide.md#organize-your-photos)),
+click **Use '…' (this folder)**: the button names the folder it will use. The page then shows how the photos will be
+read as cameras, for example "2 cameras found: Creek Stand (10,230 photos) · North Ridge (8,610 photos)" (a big
+cloud folder can take a minute). If everything is inside one more folder, it asks **Did you mean the '…' folder?**
+with a one-click **Use '…' instead**. If the cameras look right, click **Use '…' as photo source**. The server starts
+reading the new photos within a few minutes; the Photo source card shows them coming in.
 
 The connection then appears under **Your connections** in the same card (the service, account or address, and the
 folder in use): **Choose folder** picks another folder,

@@ -1019,7 +1019,16 @@ function reacceptWizard(name) {
     catch (err) { const m = f.querySelector(".msg"); m.className = "msg err"; m.textContent = err.message; } };
 }
 const remoteLabel = name => { const r = (SRC.remotes || []).find(x => x.name === name); return r ? (r.label || r.type) + (r.detail ? " · " + r.detail : "") : "your storage"; };
-async function pickFolder(remote, path) {
+// The folder picker: open folders to move down (each row says Open ›), Up or the path to move back, and one button
+// that names the folder it will use. Using it first shows how the photos would be read as cameras, a "did you mean
+// the folder inside?" warning for a wrapper folder, and what happens to photos already processed when the folder
+// changes (re-mapped in place when it's one level up or down: reroot.py)
+const ORGANIZE_HINT = "One folder per camera, named after it (like “Creek stand”, “North ridge”), with its photos or date folders inside. Choose the folder that holds the camera folders.";
+const camText = (c, cut) => "<b>" + esc(c.name) + "</b> (" + (c.date_folders ? c.date_folders + " date folder" + (c.date_folders > 1 ? "s" : "") + ", " : "")
+  + c.photos.toLocaleString() + (cut ? "+" : "") + " photo" + (c.photos === 1 ? "" : "s") + ")";
+const short = n => n.length > 40 ? n.slice(0, 38) + "…" : n;      // a folder's name on a button
+const camsLine = (list, cut) => list.map(c => camText(c, cut)).join(" · ");
+async function pickFolder(remote, path, preview) {
   const w = $("srcwizard"); PICK = {remote, path};
   w.innerHTML = '<div class="card"><p class="spin">Listing…</p></div>';
   let b;
@@ -1027,24 +1036,49 @@ async function pickFolder(remote, path) {
   catch (err) { w.innerHTML = '<div class="card"><p class="err">' + esc(err.message) + '</p><button class="btn" type="button" id="pkclose">Close</button></div>'; $("pkclose").onclick = () => { w.innerHTML = ""; }; return; }
   const base = remote === "local" ? SRC.local_base : remoteLabel(remote), parts = b.path ? b.path.split("/") : [];
   const spec = remote === "local" ? "local:" + SRC.local_base + (b.path ? "/" + b.path : "") : "rclone:" + remote + ":" + b.path;
-  w.innerHTML = '<div class="card"><h4>Choose the folder that holds one folder per camera</h4><div class="row crumbs"><a href="#" data-go="">' + esc(base) + "</a>"
-    + parts.map((p, i) => ' / <a href="#" data-go="' + esc(parts.slice(0, i + 1).join("/")) + '">' + esc(p) + "</a>").join("") + "</div>"
-    + '<p class="note">' + b.dirs.length + " folders · " + b.jpgs + " photos right here</p>"
-    + (b.dirs.length ? '<div class="chips">' + b.dirs.map(d => '<button type="button" class="chip" data-go="' + esc((b.path ? b.path + "/" : "") + d) + '">📁 ' + esc(d) + "</button>").join("") + "</div>" : "")
-    + '<div class="row"><button class="btn primary" type="button" id="pktest">Check this folder</button><button class="btn" type="button" id="pkclose">Close</button></div><div id="pkresult"></div></div>';
+  const here = parts.length ? parts[parts.length - 1] : base, sub = d => (b.path ? b.path + "/" : "") + d;
+  w.innerHTML = '<div class="card" id="picker"><h4>Choose your photo folder</h4><p class="note">Press Open › to look inside a folder. When you’re in the folder that holds one folder per camera, press Use.</p>'
+    + '<div class="row crumbs">' + (parts.length ? '<button class="btn" type="button" id="pkup" data-go="' + esc(parts.slice(0, -1).join("/")) + '">‹ Up</button>' : "")
+    + '<span>You’re in: <a href="#" data-go="">' + esc(base) + "</a>"
+    + parts.map((p, i) => ' › <a href="#" data-go="' + esc(parts.slice(0, i + 1).join("/")) + '">' + esc(p) + "</a>").join("") + "</span></div>"
+    + '<p class="note">' + b.jpgs.toLocaleString() + " photo" + (b.jpgs === 1 ? "" : "s") + " right in this folder · " + b.dirs.length + " folder" + (b.dirs.length === 1 ? "" : "s") + " inside" + (b.dirs.length ? ": open one to look inside it" : "") + "</p>"
+    + (b.dirs.length ? '<div class="folders">' + b.dirs.map(d => '<button type="button" class="folderrow" data-go="' + esc(sub(d)) + '" aria-label="Open ' + esc(d) + '"><span>📁 ' + esc(d) + '</span><span class="open">Open ›</span></button>').join("") + "</div>" : "")
+    + '<div class="row"><button class="btn primary" type="button" id="pktest">Use ‘' + esc(short(here)) + '’ (this folder)</button><button class="btn" type="button" id="pkclose">Close</button></div><div id="pkresult"></div></div>';
   w.querySelectorAll("[data-go]").forEach(a => a.onclick = e => { e.preventDefault(); pickFolder(remote, a.dataset.go); });
   $("pkclose").onclick = () => { w.innerHTML = ""; };
-  $("pktest").onclick = async () => { const out = $("pkresult"); out.innerHTML = '<p class="spin">Counting photos (can take a minute on a big cloud folder)…</p>';
-    const t = await api("web/api/admin/sources/test", {method: "POST", body: {source: spec}});
+  $("pktest").onclick = async () => { const out = $("pkresult");
+    out.innerHTML = '<p class="spin">Looking at the photos in ‘' + esc(here) + '’ (can take a minute on a big cloud folder)…</p>';
+    let t; try { t = await api("web/api/admin/sources/test", {method: "POST", body: {source: spec}}); } catch (err) { t = {ok: false, error: err.message}; }
     if (!t.ok) { out.innerHTML = '<p class="err">' + esc(t.error) + "</p>"; return; }
-    const cams = Object.entries(t.cameras);
-    out.innerHTML = "<p>" + t.photos.toLocaleString() + " photos" + (cams.length ? " in " + cams.length + " camera folder" + (cams.length > 1 ? "s" : "") + ": " + cams.map(([c, n]) => "<b>" + esc(c) + "</b> " + n.toLocaleString()).join(", ") : "") + "</p>"
-      + (t.photos ? "" : '<p class="note">No photos found here. Pick the folder whose subfolders are your cameras.</p>')
-      + '<div class="row"><button class="btn primary" type="button" id="pkuse">Use as photo source</button></div>';
-    $("pkuse").onclick = async () => { if (spec === SRC.current) { w.innerHTML = ""; return; }
-      if (!confirm("Read photos from " + base + (b.path ? " › " + b.path.replace(/\//g, " › ") : "") + " from now on? Photos already processed are kept; new ones are queued.")) return;
-      try { await api("web/api/admin/settings", {method: "PUT", body: {source: spec}}); w.innerHTML = ""; await loadSources(); loadServer(); }
-      catch (err) { out.innerHTML += '<p class="err">' + esc(err.message) + "</p>"; } }; };
+    const cams = t.camera_list || [], c = t.change, rm = c && c.remap && c.remap.photos && !c.remap.clash ? c.remap : null;
+    let h = '<div class="pkpreview"><p id="pkcams">' + (cams.length ? (cams.length === 1 ? "Camera found: " : cams.length + " cameras found: ") + camsLine(cams, t.cut) : "No photos found in this folder or the folders inside it.") + "</p>"
+      + '<p class="note">' + esc(ORGANIZE_HINT) + (cams.some(x => x.id === "main") ? " Loose photos and date folders at the top go to “Main camera”." : "") + "</p>"
+      + (t.cut ? '<p class="note">That’s from a quick look: there are more photos than it counted.</p>' : "");
+    if (t.wrapper) h += '<div class="banner" id="pkwrap"><p><b>Did you mean the ‘' + esc(t.wrapper.folder) + '’ folder?</b> Everything here is inside it, so it would all be one camera called “' + esc(cams[0] ? cams[0].name : t.wrapper.folder)
+      + "”. Photos inside it would be read as " + t.wrapper.cameras.length + " cameras: " + camsLine(t.wrapper.cameras, t.cut) + '.</p><div class="row"><button class="btn primary" type="button" id="pkinside">Use ‘' + esc(short(t.wrapper.folder)) + "’ instead</button></div></div>";
+    if (spec === SRC.current) h += '<p class="note">This is the photo source already.</p>';
+    else if (c && c.processed) {
+      h += '<div class="banner bad" id="pkchange"><p><b>' + c.processed.toLocaleString() + " photos already processed are under a different folder.</b> Switching re-reads them" + (rm ? ", unless you keep their results below." : " as new photos (their old results stay).") + "</p>";
+      if (rm) h += '<label><input type="radio" name="pkremap" value="1" checked> Keep their results: move ' + rm.photos.toLocaleString() + (rm.cut ? "+" : "") + " photos to their place in ‘" + esc(here) + "’ (nothing is processed again)</label><br>"
+        + '<label><input type="radio" name="pkremap" value="0"> Process them again from this folder</label>';
+      else if (c.remap && c.remap.clash) h += '<p class="note">They can’t be moved over: ' + c.remap.clash.toLocaleString() + " would land where other photos are.</p>";
+      h += "</div>";
+    }
+    h += spec === SRC.current ? "" : '<div class="row"><button class="btn' + (t.wrapper ? "" : " primary") + '" type="button" id="pkuse">Use ‘' + esc(short(here)) + '’ as photo source</button></div>';
+    out.innerHTML = h + "</div>";
+    if (t.wrapper) $("pkinside").onclick = () => pickFolder(remote, sub(t.wrapper.folder), true);
+    if (!$("pkuse")) return;
+    $("pkuse").onclick = async () => { const remap = !!rm && out.querySelector('input[name=pkremap]:checked').value === "1";
+      const m = document.createElement("p"); m.className = "spin"; m.textContent = remap ? "Moving the photos over…" : "Saving…"; out.appendChild(m);
+      $("pkuse").disabled = true;
+      try { const r = await api("web/api/admin/sources/use", {method: "POST", body: {source: spec, remap}});
+        await loadSources(); loadServer();
+        $("srcwizard").innerHTML = '<div class="card"><p class="okmsg">Photo source is now ‘' + esc(here) + "’." + (r.remap ? " " + r.remap.moved.toLocaleString() + " photos moved over, nothing processed again." : "") + "</p>"
+          + (r.remap && r.remap.check_property.length ? '<p class="note">Check the property of ' + r.remap.check_property.map(esc).join(", ") + " in Cameras: its photos came from cameras on different properties.</p>" : "")
+          + '<button class="btn" type="button" id="pkdone">Close</button></div>';
+        $("pkdone").onclick = () => { $("srcwizard").innerHTML = ""; }; }
+      catch (err) { m.className = "err"; m.textContent = err.message; $("pkuse").disabled = false; } }; };
+  if (preview) $("pktest").click();
 }
 
 // ------------------------------------------------------------------ top level

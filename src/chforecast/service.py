@@ -12,10 +12,10 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
 from . import (db, forecast, imports, model_download, models, photocache, photocheck, pipeline, progress, recount,
-               sdcard, settings_store, sftp, sharelink, storage, teach)
+               reroot, sdcard, settings_store, sftp, sharelink, storage, teach)
 from .config import Settings
 from .connect import link_name, source_problem, source_text
-from .sources import open_source
+from .sources import open_source, root_relation
 
 log = logging.getLogger(__name__)
 FORECAST_EVERY = timedelta(hours=1)
@@ -33,6 +33,7 @@ class Service:
         self._local = threading.local()
         self.source = source or self._open_source()
         self._settings_lock = threading.Lock()
+        self._source_lock = threading.Lock()          # a poll, or a source change that re-maps paths (reroot.py)
         self._poll_now = threading.Event()
         # with no models given, the server loads them from MODELS_DIR, and again whenever they change there (a
         # download, or files copied in by hand: maybe_reload_models). Tests pass fakes, which stay.
@@ -183,6 +184,29 @@ class Service:
                 settings_store.save(con, changes)
             settings_store.apply(self.settings, changes)
             self._after_settings(old)
+
+    def change_source(self, spec: str, remap: bool = False) -> dict | None:
+        """Switch the photo source. With remap, the new folder must be one level above or below the current one:
+        the photos already known are moved to their new paths first (reroot.py), so none is processed again.
+        Polls wait meanwhile, so nothing is queued from the old folder's paths in between."""
+        result = None
+        with self._source_lock:
+            if remap:
+                rel = root_relation(self.settings.source, spec)
+                if rel is None:
+                    raise reroot.RerootError("re-mapping works only for the folder one level above or below the "
+                                             "current one")
+                listing = {e.path: e.size for e in open_source(spec, self.settings.data_dir).list()}
+                with self.writer() as con:
+                    result = reroot.apply(con, self.settings, *rel, listing)
+                log.info("photo source moved %s '%s': %d photos re-mapped, cameras added %s, removed %s",
+                         "into" if rel[0] == "strip" else "out of", rel[1], result["moved"],
+                         result["cameras_added"], result["cameras_removed"])
+            self.update_settings({"source": spec})
+        if result and result["moved"]:
+            self.request_recount()               # repeat flags are per camera; rebuilds the forecast when done
+            self.request_forecast()
+        return result
 
     def reset_setting(self, key: str):
         with self._settings_lock:
@@ -410,7 +434,8 @@ class Service:
     def poll_once(self):
         self.activity.check_started()
         try:
-            n = pipeline.ingest(self.reader(), self.source, self.settings)
+            with self._source_lock:
+                n = pipeline.ingest(self.reader(), self.source, self.settings)
             self.last_poll_error = None
             if self.photo_trouble.source_down():     # the source answers again: the web app may try photos again
                 self.photo_trouble.ok()

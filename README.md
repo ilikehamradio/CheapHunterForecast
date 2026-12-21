@@ -114,6 +114,22 @@ Then open the link, finish setup in the browser (it ends with the pairing QR cod
 token), and press **Download models** on its Animal detection step (below). The [setup guide](docs/setup-guide.md) walks through every step, including updates and
 building the image from source.
 
+## Organize your photos
+
+One folder per camera, named after the camera, with its photos (or its dated folders) inside. Choose the folder
+that holds the camera folders as the photo source:
+
+```
+Trailcams/            <- the photo source
+├── Creek stand/      <- a camera: its photos, or its date folders
+└── North ridge/
+```
+
+Avoid loose photos at the top (they go to "Main camera"), an extra wrapper folder above the camera folders (it'd be
+read as one camera), and date folders at the top (also "Main camera"). The web app's folder picker shows how a folder
+would be read as cameras before you use it. More in the
+[user guide](docs/user-guide.md#organize-your-photos).
+
 ## Guides
 
 - **[Setup guide](docs/setup-guide.md):** step by step for a cloud VM, behind your own reverse proxy, on a

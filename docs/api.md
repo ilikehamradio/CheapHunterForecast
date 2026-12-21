@@ -199,6 +199,23 @@ kept, so the next one resumes).
 - Wrong codes: 5 from one address or 10 from anywhere within 15 minutes lock the code for 5 minutes (429). The
   home-network claim isn't affected by the lock.
 
+## Choosing the photo folder (admin only)
+
+The web app's folder picker. `GET /web/api/admin/sources/browse?remote=local|<connection>&path=` lists one folder
+(`{"path", "dirs", "jpgs"}`). `POST /web/api/admin/sources/test` `{"source": "local:/photos/x" | "rclone:<connection>:<folder>"}`
+previews a folder without saving anything, from a quick listing (at most 60,000 files, 5 folders deep, 90 seconds):
+`{"ok", "photos", "cameras": {id: photos}, "cut": bool, "camera_list": [{"id", "name", "photos", "date_folders",
+"loose"}], "wrapper": null | {"folder", "source", "cameras": [...]}, "change": null | {"processed", "remap": null |
+{"kind": "strip"|"add", "folder", "photos", "processed", "not_found", "clash", "cut"}}}`. `cut` means the listing
+stopped early (counts are "at least"). `wrapper` is the "did you mean the folder inside?" check: no photos right in
+the folder and everything inside one subfolder that holds two or more cameras. `change` is null for the current
+source; `remap` is offered when the new folder is one level below (`strip`) or above (`add`) the current one.
+`POST /web/api/admin/sources/use` `{"source", "remap": bool}` makes it the photo source; with `remap`, the photos
+already known are first moved to their paths in the new folder (matched by path and size, ids kept, cameras
+following the new folders, empty cameras removed) and none is processed again: `{"ok", "current", "remap": null |
+{"moved", "processed", "cameras_added", "cameras_removed", "check_property"}}`. 400 when it can't (not one level
+apart, or a re-mapped path would land on another photo's), with nothing changed.
+
 ## Database
 
 Schema version 2 (properties) is applied on start. An existing version-1 database is migrated in

@@ -5,12 +5,18 @@ import json
 import os
 import re
 import subprocess
+import tempfile
+import threading
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 from ..profiles import UBIA_THUMB_RE
 
 DATE_DIR = re.compile(r"^\d{1,4}[-_.]\d{1,2}[-_.]\d{1,4}$")
+SAMPLE_FILES = 60_000      # the folder picker's preview reads at most this many files...
+SAMPLE_DEPTH = 5           # ...this many folders deep...
+SAMPLE_SECONDS = 90        # ...for at most this long, so a slow cloud folder still answers
 
 
 @dataclass(frozen=True)
@@ -37,6 +43,72 @@ def camera_of(path: str) -> str:
     if len(parts) < 2 or DATE_DIR.match(parts[0]):
         return "main"
     return parts[0]
+
+
+def camera_name(cam: str) -> str:
+    """The name a new camera gets (pipeline.ensure_camera), for the picker's preview."""
+    return "Main camera" if cam == "main" else cam.replace("_", " ").title()
+
+
+def camera_summary(entries) -> list[dict]:
+    """How the photos would be read as cameras (camera_of): per camera its photos and, for 'main', how many
+    date folders and loose photos at the top it's made of. Biggest first."""
+    photos, dates, loose = Counter(), {}, Counter()
+    for e in entries:
+        cam = camera_of(e.path)
+        photos[cam] += 1
+        parts = PurePosixPath(e.path).parts
+        if cam == "main":
+            if len(parts) < 2:
+                loose[cam] += 1
+            else:
+                dates.setdefault(cam, set()).add(parts[0])
+    return [{"id": c, "name": camera_name(c), "photos": n, "date_folders": len(dates.get(c, ())),
+             "loose": loose[c]} for c, n in sorted(photos.items(), key=lambda x: (-x[1], x[0]))]
+
+
+def wrapper_folder(entries) -> dict | None:
+    """The "did you mean the folder inside?" check: no photos right in the chosen folder, all of them inside one
+    subfolder, and inside it they'd be read as two or more cameras. Then that subfolder is most likely the one
+    that holds one folder per camera, and the chosen folder is a wrapper above it."""
+    tops = set()
+    for e in entries:
+        parts = PurePosixPath(e.path).parts
+        if len(parts) < 2:
+            return None
+        tops.add(parts[0])
+        if len(tops) > 1:
+            return None
+    if not tops:
+        return None
+    top = tops.pop()
+    inner = camera_summary([Entry(e.path[len(top) + 1:], e.size) for e in entries])
+    return {"folder": top, "cameras": inner} if len(inner) >= 2 else None
+
+
+def spec_parts(spec: str) -> tuple[str, str] | None:
+    """('local', '/a/b') or ('rclone:remote', 'a/b') of a photo source, paths without a trailing '/'."""
+    if spec.startswith("local:"):
+        return "local", "/" + spec[len("local:"):].strip("/")
+    if spec.startswith("rclone:") and spec.count(":") >= 2:
+        _, name, path = spec.split(":", 2)
+        return "rclone:" + name, path.strip("/")
+    return None
+
+
+def root_relation(old: str, new: str) -> tuple[str, str] | None:
+    """How stored paths (relative to the old source's folder) become relative to the new one, when the new
+    folder is exactly one level below the old one, ('strip', X): the new folder is old/X, or one level above
+    it, ('add', X): the old folder is new/X. None otherwise (the same folder, another place, or further)."""
+    a, b = spec_parts(old), spec_parts(new)
+    if not a or not b or a[0] != b[0] or a[1] == b[1]:
+        return None
+    pa, pb = PurePosixPath(a[1] or "."), PurePosixPath(b[1] or ".")
+    if pb.parent == pa and pb.name:
+        return "strip", pb.name
+    if pa.parent == pb and pa.name:
+        return "add", pa.name
+    return None
 
 
 def _filter(entries: list[Entry]) -> list[Entry]:
@@ -66,6 +138,26 @@ class LocalSource:
                 except OSError:
                     continue
         return _filter(out)
+
+    def sample(self, max_files: int = SAMPLE_FILES, max_depth: int = SAMPLE_DEPTH) -> tuple[list[Entry], bool]:
+        """A quick listing for the folder picker's preview: at most max_files files, max_depth folders deep.
+        Returns (entries, cut short)."""
+        out, cut = [], False
+        for dirpath, dirnames, filenames in os.walk(self.root):
+            depth = len(Path(dirpath).relative_to(self.root).parts)
+            dirnames[:] = sorted(d for d in dirnames if not d.startswith((".", "_")))
+            if depth >= max_depth:
+                cut = cut or bool(dirnames)
+                dirnames[:] = []
+            for fn in sorted(filenames):
+                if len(out) >= max_files:
+                    return _filter(out), True
+                full = Path(dirpath) / fn
+                try:
+                    out.append(Entry(full.relative_to(self.root).as_posix(), full.stat().st_size))
+                except OSError:
+                    continue
+        return _filter(out), cut
 
     def read(self, path: str) -> bytes:
         full = (self.root / path).resolve()
@@ -103,6 +195,51 @@ class RcloneSource:
         items = json.loads(self._run("lsjson", "-R", "--files-only", "--no-mimetype", "--no-modtime",
                                      self.remote) or "[]")
         return _filter([Entry(i["Path"], int(i["Size"])) for i in items])
+
+    def sample(self, max_files: int = SAMPLE_FILES, max_depth: int = SAMPLE_DEPTH,
+               seconds: float = SAMPLE_SECONDS) -> tuple[list[Entry], bool]:
+        """A quick listing for the folder picker's preview: rclone's listing is read as it comes (one file a line)
+        and stopped after max_files files or `seconds`. Returns (entries, cut short)."""
+        errf = tempfile.TemporaryFile()        # a file, not a pipe: a chatty stderr can't block the listing
+        p = subprocess.Popen(["rclone", "lsjson", "-R", "--files-only", "--no-mimetype", "--no-modtime",
+                              "--max-depth", str(max_depth), self.remote], stdout=subprocess.PIPE,
+                             stderr=errf, env=self.env)
+        stopped = threading.Event()
+
+        def stop():
+            stopped.set()
+            p.kill()
+        timer = threading.Timer(seconds, stop)
+        timer.start()
+        out = []
+        try:
+            for line in p.stdout:
+                line = line.strip().rstrip(b",")
+                if not line.startswith(b"{"):
+                    continue
+                try:
+                    i = json.loads(line)
+                    out.append(Entry(i["Path"], int(i["Size"])))
+                except (ValueError, KeyError, TypeError):
+                    continue
+                if len(out) >= max_files:
+                    stop()
+                    break
+            p.wait()
+        finally:
+            timer.cancel()
+            if p.poll() is None:
+                p.kill()
+                p.wait()
+            p.stdout.close()
+            errf.seek(0)
+            err = errf.read()
+            errf.close()
+        if p.returncode and not stopped.is_set():
+            from ..connect import conf_secrets, friendly, scrub
+            e = scrub(err.decode(errors="replace").strip(), conf_secrets(self.config) if self.config else ())
+            raise RuntimeError(f"couldn't list the photos: {friendly(e.splitlines()[-1] if e else '')[:500]}")
+        return _filter(out), stopped.is_set()
 
     def read(self, path: str) -> bytes:
         return self._run("cat", f"{self.remote}/{path}", binary=True)

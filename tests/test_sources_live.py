@@ -92,8 +92,10 @@ def connect_and_process(client, service, provider, fields, name, folder):
     assert b["dirs"] == ["creek", "feeder"], b
     spec = f"rclone:{name}:{folder}"
     t = client.post("/web/api/admin/sources/test", headers=A, json={"source": spec}).json()
-    assert t == {"ok": True, "photos": 3, "cameras": {"feeder": 2, "creek": 1}}, t
-    assert client.put("/web/api/admin/settings", headers=A, json={"source": spec}).status_code == 200
+    assert {k: t[k] for k in ("ok", "photos", "cameras", "cut", "wrapper")} == {
+        "ok": True, "photos": 3, "cameras": {"feeder": 2, "creek": 1}, "cut": False, "wrapper": None}, t
+    assert [(c["name"], c["photos"]) for c in t["camera_list"]] == [("Feeder", 2), ("Creek", 1)]
+    assert client.post("/web/api/admin/sources/use", headers=A, json={"source": spec}).status_code == 200
     service.poll_once()
     assert service.last_poll_error is None
     assert service.work_once() == 3
@@ -277,8 +279,10 @@ def test_share_link_end_to_end(client, service, photos, serve, style):
     assert token not in r.text and PW not in r.text
     spec = f"rclone:{out['name']}:trailcam"
     t = client.post("/web/api/admin/sources/test", headers=A, json={"source": spec}).json()
-    assert t == {"ok": True, "photos": 3, "cameras": {"feeder": 2, "creek": 1}}, t
-    assert client.put("/web/api/admin/settings", headers=A, json={"source": spec}).status_code == 200
+    assert {k: t[k] for k in ("ok", "photos", "cameras", "cut", "wrapper")} == {
+        "ok": True, "photos": 3, "cameras": {"feeder": 2, "creek": 1}, "cut": False, "wrapper": None}, t
+    assert [(c["name"], c["photos"]) for c in t["camera_list"]] == [("Feeder", 2), ("Creek", 1)]
+    assert client.post("/web/api/admin/sources/use", headers=A, json={"source": spec}).status_code == 200
     service.poll_once()
     assert service.last_poll_error is None
     assert service.work_once() == 3

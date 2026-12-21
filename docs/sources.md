@@ -20,6 +20,9 @@ That's the whole list, on purpose: see [Why only these?](#why-only-these)
   ignored.
 - Copying the same card twice is fine: duplicates are detected and counted once.
 - You can give a camera a display name later (API: `PATCH /api/v1/cameras/<id>`); the folder name stays the id.
+- The web app's folder picker shows how a folder would be read as cameras before you use it, warns when everything
+  sits inside one extra wrapper folder, and when you move the source one folder up or down it can keep the results
+  of photos already processed instead of reading them again ([user guide](user-guide.md#change-the-folder)).
 
 ## Why only these?
 
@@ -78,8 +81,9 @@ server with no photo folder (including Portainer), is in the setup guide:
 - **Everything else:** fill in the form ([what to enter for each](#what-to-enter-for-each-provider)) and click
   **Test connection**. The server signs in and lists the top folders; if that fails it says why in plain words,
   what to do next, and keeps nothing.
-- Then pick the folder whose subfolders are your cameras, click **Check this folder** to count the photos, and
-  **Use as photo source**.
+- Then **Open ›** your way to the folder whose subfolders are your cameras, click **Use '…' (this folder)** to see
+  how its photos would be read as cameras, and **Use '…' as photo source**
+  ([how the picker works](user-guide.md#choose-the-folder)).
 
 With a connected source, `PHOTO_DIR` in `.env` can stay empty: nothing from the host is mounted then. Each
 service's terms, and what the server sends, are in
@@ -335,7 +339,7 @@ It's free, takes about ten minutes, and is used only by you. Follow
 The secret is stored only in `data/rclone/rclone.conf` (mode 0600), as rclone keeps it. The web app shows only
 the start of the client ID and `••••••••` for the secret, and the API never returns it. To move a Drive connection
 made with rclone's shared client to your own: connect again under a new name with your client, pick the same
-folder and **Use as photo source**, then remove the old one.
+folder and **Use '…' as photo source**, then remove the old one.
 
 ### OneDrive (read-only)
 

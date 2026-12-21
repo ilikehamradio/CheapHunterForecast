@@ -181,6 +181,12 @@ font-size:22px;width:44px;height:44px;cursor:pointer}
 .foot{margin-top:40px;font-size:12px;color:var(--text-secondary)}
 .spin{color:var(--text-secondary);padding:40px 0}
 .crumbs a{text-decoration:none}#srcwizard .card{margin-top:12px;background:var(--page)}
+.folders{display:flex;flex-direction:column;gap:4px;margin:6px 0 10px;max-height:320px;overflow-y:auto}
+button.folderrow{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;padding:9px 12px;min-height:44px;background:var(--surface-1)}
+button.folderrow:hover{outline:1px solid var(--axis)}button.folderrow span:first-child{overflow-wrap:anywhere;min-width:0}
+button.folderrow .open{color:var(--series-1);font-weight:600;white-space:nowrap}
+#picker .btn{white-space:normal;overflow-wrap:anywhere;max-width:100%}#picker .crumbs span{overflow-wrap:anywhere;min-width:0}
+.pkpreview{border-top:1px solid var(--border);margin-top:8px;padding-top:4px}#pkcams{overflow-wrap:anywhere}
 #srccard h4,#config h4{margin-top:14px}
 /* ---- properties: camera selection, week tabs */
 .selbox{display:flex;align-items:center;gap:8px}.selbox[hidden]{display:none}

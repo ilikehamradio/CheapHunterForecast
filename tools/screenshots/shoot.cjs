@@ -3,6 +3,7 @@
 // Uses a fresh, throwaway Chromium profile and talks only to BASE_URL (a local demo server). The cloud-storage
 // wizard is shown in its local states only: no sign-in is ever started.
 const { chromium } = require("playwright");
+const { routePicker, unroutePicker } = require("./picker_demo.cjs");
 
 const [base, token, out, profile, work] = process.argv.slice(2);
 const FAKE_SHARE_KEY = "chs_EXAMPLE-made-up-share-key-for-the-docs-0000";
@@ -297,6 +298,23 @@ async function main() {
   await settle();
   await shot("settings-source-unsupported", card("Photo source"));
   await page.unroute("**/web/api/admin/sources");
+  await page.reload();
+  await page.locator("#srccard dl").waitFor();
+  // the folder picker on a folder of this server, with made-up answers (picker_demo.cjs): the wrapper folder, the
+  // "did you mean the folder inside?" warning, and the camera preview with the choice to keep results
+  await routePicker(page);
+  await page.reload();
+  await chooser();
+  await page.click('[data-pick="local"]');
+  await page.locator("#picker .folderrow").waitFor();
+  await shot("settings-folder-picker", page.locator("#srcwizard .card"));
+  await page.click("#pktest");
+  await page.locator("#pkwrap").waitFor();
+  await shot("settings-folder-picker-wrapper", page.locator("#srcwizard .card"));
+  await page.click("#pkinside");
+  await page.locator("#pkchange").waitFor();
+  await shot("settings-folder-picker-preview", page.locator("#srcwizard .card"));
+  await unroutePicker(page);
   await page.reload();
   await page.locator("#srccard dl").waitFor();
 

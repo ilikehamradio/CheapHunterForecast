@@ -6,6 +6,7 @@
 // Fresh, throwaway Chromium contexts that may only reach the local demo servers. Nothing is submitted to a
 // provider: forms are only opened, and the SFTP host-key answer is made up inside the page.
 const { chromium } = require("playwright");
+const { routePicker, unroutePicker } = require("./picker_demo.cjs");
 
 const [base, token, setupBase, code] = process.argv.slice(2);
 const WIDTHS = [360, 768, 970, 1280];
@@ -154,11 +155,23 @@ async function main() {
       await check(page, `share link ${what}`, cards);
     }
     await chooser();
-    if (await page.locator('[data-pick="local"]').count()) {
-      await page.click('[data-pick="local"]');
-      await page.locator("#srcwizard .crumbs").waitFor();
-      await check(page, "folder picker", cards);
-    }
+    // the folder picker, with made-up answers and long folder names (picker_demo.cjs): every state of it
+    await routePicker(page, LONG);
+    await page.reload();
+    await chooser();
+    await page.click('[data-pick="local"]');
+    await page.locator("#picker .folderrow").waitFor();
+    await check(page, "folder picker", cards);
+    await page.click("#pktest");
+    await page.locator("#pkwrap").waitFor();
+    await check(page, "folder picker: did you mean", cards);
+    await page.click("#pkinside");
+    await page.locator("#pkchange").waitFor();
+    await page.locator("#pkup").waitFor();
+    await check(page, "folder picker: preview and keep results", cards);
+    await unroutePicker(page);
+    await page.reload();
+    await page.waitForLoadState("networkidle");
     // a connection this server no longer supports, and a sign-in to reconnect read-only (made up in the page)
     await page.route("**/web/api/admin/sources", async (r) => {
       const res = await r.fetch(), j = await res.json(), msg = (svc) => svc + " is no longer supported because this server only connects where you can give limited, cancellable access, or to your own hardware. Your photos already on this server stay. Switch to one of: " + LONG;

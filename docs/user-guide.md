@@ -26,6 +26,8 @@ are cartoon animals. The app shots come from an Android emulator paired with a d
 - [Teach it bucks and does](#teach-it-bucks-and-does)
 - **Settings**
   - [Photo source](#photo-source)
+    - [Organize your photos](#organize-your-photos)
+    - [Choose the folder](#choose-the-folder) and [change it](#change-the-folder)
     - [How do I know it's working?](#how-do-i-know-its-working)
   - [Add and change properties](#properties)
   - [Rename cameras and fix their clocks](#cameras)
@@ -336,6 +338,62 @@ A connection made with an older version to a service that's no longer supported 
 notice in this card and on the Server card: it's no longer read from, your photos already on the server stay, and
 **Remove its saved sign-in** deletes it. A Google Drive or OneDrive sign-in with more than read access says **needs
 reconnecting (read-only)** ([details](sources.md#connections-from-before)).
+
+#### Organize your photos
+
+Put **one folder per camera**, named after the camera, and put that camera's photos (or its dated folders) inside
+it. Then choose the folder that **holds** the camera folders as the photo source:
+
+```
+Trailcams/            <- choose this one
+├── Creek stand/
+│   ├── 2026-10-03/
+│   └── 2026-10-04/
+└── North ridge/
+    └── IMG_0001.JPG
+```
+
+The folder name becomes the camera's name (you can rename a camera later in [Cameras](#cameras)). Avoid:
+
+- **Loose photos at the top** (right in `Trailcams/`): they all go to one camera called "Main camera".
+- **An extra wrapper folder above the camera folders** (`Trailcams/Backup/Creek stand/...` with `Trailcams` chosen):
+  everything would be read as one camera named after the wrapper. Choose the wrapper itself instead.
+- **Date folders at the top** (`Trailcams/2026-10-03/`): they're not a camera's, so they also go to "Main camera".
+
+#### Choose the folder
+
+**Choose folder** (or connecting new storage) opens the folder picker. Next to its camera preview it repeats the
+rule above.
+
+![The folder picker: the path you're in, "0 photos right in this folder · 1 folder inside", the folder Trailcams with Open ›, and the buttons Use '/photos' (this folder) and Close](images/settings-folder-picker.webp)
+
+1. **Open ›** on a folder's row goes into it. **‹ Up**, or a name in the "You're in" path, goes back.
+2. When you're in the folder that holds your camera folders, press **Use '…' (this folder)**. The button always names
+   the folder it will use: the one you're in, not one in the list.
+3. The page shows how the photos would be read as cameras: "2 cameras found: Creek Stand (10,230 photos) · North
+   Ridge (8,610 photos)". Date folders and loose photos at the top show as **Main camera**. On a big cloud folder it
+   takes a quick look only, and the numbers end in "+".
+4. If everything is inside one more folder, it asks **Did you mean the '…' folder?** and how the photos inside it
+   would be read. **Use '…' instead** opens that folder and shows its cameras.
+5. If the cameras look right, press **Use '…' as photo source**.
+
+![After pressing Use on the folder above: "Camera found: Trailcams (18,840 photos)" and the question "Did you mean the 'Trailcams' folder?", with a Use 'Trailcams' instead button](images/settings-folder-picker-wrapper.webp)
+
+#### Change the folder
+
+Switching to another folder when photos are already processed shows a warning first: "18,840 photos already
+processed are under a different folder. Switching re-reads them." The server stores each photo by its place inside
+the photo folder, so photos in a new folder look new to it.
+
+When the new folder is **exactly one level** above or below the old one (you had chosen a wrapper folder and now
+choose the folder inside it, or the other way round), the page offers **Keep their results**, ticked already: the
+photos already processed are moved to their place in the new folder, matched by name and size, and nothing is
+processed again. Their cameras follow the new folders (a wrapper read as one camera becomes the cameras inside it),
+their sightings and visits are kept and regrouped, and cameras left empty are removed. A new camera keeps the
+settings (property, location, clock) of the camera its photos came from. **Process them again from this folder**
+reads them as new photos instead.
+
+![The folder inside, Trailcams, with Creek stand and North ridge: "2 cameras found", the warning about 18,840 photos already processed, and the choice to keep their results](images/settings-folder-picker-preview.webp)
 
 #### How do I know it's working?
 

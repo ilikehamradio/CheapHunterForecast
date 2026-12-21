@@ -14,6 +14,7 @@ import os
 import re
 import secrets
 import threading
+from collections import Counter
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -25,10 +26,10 @@ from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field, field_validator
 
 from . import backup, db, firstrun, hostkey, merge, model_download, models, pairing, photocheck, providers, \
-    settings_store, sharelink, species
+    reroot, settings_store, sharelink, species
 from .connect import OAUTH, REVOKE, ConnectError, Rclone, browse_local, check_name, choices, clean_path, link_name, \
     source_problem, source_text
-from .sources import open_source
+from .sources import camera_of, camera_summary, open_source, root_relation, wrapper_folder
 
 log = logging.getLogger(__name__)
 LOCAL_BASE = Path("/photos")
@@ -48,6 +49,12 @@ async def validation_handler(request: Request, exc: RequestValidationError):
     return await request_validation_exception_handler(request, exc)
 
 
+def _check_source(v):
+    if v is not None and not (v.startswith("local:/") or v.startswith("rclone:")):
+        raise ValueError("must start with local:/ or rclone:")
+    return v
+
+
 class SettingsPatch(BaseModel):
     source: str | None = Field(None, max_length=500)
     lat: float | None = Field(None, ge=-90, le=90)
@@ -65,9 +72,7 @@ class SettingsPatch(BaseModel):
     @field_validator("source")
     @classmethod
     def _source(cls, v):
-        if v is not None and not (v.startswith("local:/") or v.startswith("rclone:")):
-            raise ValueError("must start with local:/ or rclone:")
-        return v
+        return _check_source(v)
 
     @field_validator("species_off")
     @classmethod
@@ -161,6 +166,16 @@ class PhotoCheck(BaseModel):
 
 class SourceTest(BaseModel):
     source: str = Field(..., max_length=500)
+
+
+class SourceUse(BaseModel):
+    source: str = Field(..., max_length=500)
+    remap: bool = False         # move the photos already known to their paths in the new folder (reroot.py)
+
+    @field_validator("source")
+    @classmethod
+    def _source(cls, v):
+        return _check_source(v)
 
 
 def router(service, admin) -> APIRouter:
@@ -617,28 +632,66 @@ def router(service, admin) -> APIRouter:
         except ConnectError as e:
             fail(e)
 
+    def check_spec(spec: str):
+        if spec.startswith("rclone:"):
+            name = spec[len("rclone:"):].split(":", 1)[0]
+            check_name(name)
+            need_link_ack(spec)
+            clean_path(spec.split(":", 2)[2] if spec.count(":") >= 2 else "")
+        if spec.startswith("local:") and not Path(spec[len("local:"):]).is_dir():
+            raise ConnectError(f"no such folder on the server: {spec[len('local:'):]}")
+
     @r.post("/sources/test")
     def test_source(body: SourceTest):
-        """List a candidate source without saving it: how many photos, in which camera folders."""
+        """Preview a candidate source without saving it: how its photos would be read as cameras, whether the
+        folder looks like a wrapper above the camera folders, and what switching does to the photos already
+        processed. A quick listing (sources.SAMPLE_*): `cut` says it stopped early and counts are "at least"."""
         spec = body.source
         try:
-            if spec.startswith("rclone:"):
-                name = spec[len("rclone:"):].split(":", 1)[0]
-                check_name(name)
-                need_link_ack(spec)
-                clean_path(spec.split(":", 2)[2] if spec.count(":") >= 2 else "")
-            if spec.startswith("local:") and not Path(spec[len("local:"):]).is_dir():
-                raise ConnectError(f"no such folder on the server: {spec[len('local:'):]}")
-            src = open_source(spec, s.data_dir)
-            entries = src.list()
+            check_spec(spec)
+            entries, cut = open_source(spec, s.data_dir).sample()
         except HTTPException:
             raise
         except Exception as e:
             return {"ok": False, "error": str(e)[:500]}
-        from collections import Counter
-        from .sources import camera_of
         cams = Counter(camera_of(e.path) for e in entries)
-        return {"ok": True, "photos": len(entries), "cameras": dict(cams.most_common(20))}
+        wrap = wrapper_folder(entries)
+        if wrap:
+            wrap["source"] = spec.rstrip("/") + "/" + wrap["folder"] if spec.startswith("local:") or \
+                not spec.endswith(":") else spec + wrap["folder"]
+        return {"ok": True, "photos": len(entries), "cameras": dict(cams.most_common(20)), "cut": cut,
+                "camera_list": camera_summary(entries)[:50], "wrapper": wrap, "change": change_of(spec, entries, cut)}
+
+    def change_of(spec: str, entries, cut: bool) -> dict | None:
+        """What switching to spec does to the photos already known: None when it's the current source."""
+        if spec.rstrip("/") == s.source.rstrip("/"):
+            return None
+        con = service.reader()
+        processed = con.execute("SELECT count(*) FROM photos WHERE status IN ('done', 'duplicate')").fetchone()[0]
+        rel = root_relation(s.source, spec)
+        remap = None
+        if rel and processed:
+            remap = {"kind": rel[0], "folder": rel[1], "cut": cut,
+                     **reroot.summary(con, *rel, {e.path: e.size for e in entries})}
+        return {"processed": processed, "remap": remap}
+
+    @r.post("/sources/use")
+    def use_source(body: SourceUse):
+        """Make this the photo source. remap: move the photos already known to their paths in the new folder
+        instead of processing them again (one level above or below the current folder only)."""
+        spec = body.source
+        try:
+            check_spec(spec)
+        except ConnectError as e:
+            fail(e)
+        try:
+            open_source(spec, s.data_dir)
+            result = service.change_source(spec, remap=body.remap)
+        except HTTPException:
+            raise
+        except Exception as e:
+            fail(Exception(str(e)[:500]))
+        return {"ok": True, "remap": result, "current": s.source}
 
     # ---------------------------------------------------------------- rebuild thumbnails, check photo links
     @r.get("/photos/check")
