@@ -9,7 +9,7 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -144,7 +144,9 @@ CREATE TABLE IF NOT EXISTS share_keys (      -- read-only keys the admin hands o
     cameras      TEXT,                       -- JSON ["camera id", ...]; both NULL = every camera
     created_at   TEXT NOT NULL,
     last_used_at TEXT,
-    revoked_at   TEXT                        -- set: it no longer works (kept to restore or delete)
+    revoked_at   TEXT,                       -- set: it no longer works (kept to restore or delete)
+    photos_ack_version INTEGER,              -- the photos warning the owner accepted (access.PHOTOS_DISCLAIMER)
+    photos_ack_at      TEXT                  -- and when; both NULL: no photos, whatever scopes says
 );
 CREATE TABLE IF NOT EXISTS embeddings (      -- the BioCLIP embedding of each classified animal box (training.py)
     det_id  INTEGER PRIMARY KEY REFERENCES detections(det_id) ON DELETE CASCADE,
@@ -264,9 +266,19 @@ def _migrate_6_to_7(con):
                     "AND det_id IN (SELECT det_id FROM embeddings)", (PRE7,))
 
 
+def _migrate_7_to_8(con):
+    """Share keys can include photos, opt-in per key: the owner's acceptance of the photos warning. Every key made
+    before has none, so none of them gets photos (access._scopes)."""
+    if "share_keys" not in _tables(con):
+        return
+    for col, decl in (("photos_ack_version", "INTEGER"), ("photos_ack_at", "TEXT")):
+        if col not in _columns(con, "share_keys"):
+            con.execute(f"ALTER TABLE share_keys ADD COLUMN {col} {decl}")
+
+
 PRE7 = "pre7"
 MIGRATIONS = {1: _migrate_1_to_2, 2: _migrate_2_to_3, 3: _migrate_3_to_4, 4: _migrate_4_to_5, 5: _migrate_5_to_6,
-              6: _migrate_6_to_7}
+              6: _migrate_6_to_7, 7: _migrate_7_to_8}
 
 
 def init(path: Path | str) -> sqlite3.Connection:

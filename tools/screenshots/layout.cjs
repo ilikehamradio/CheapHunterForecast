@@ -420,17 +420,76 @@ async function pasteAndPickerChecks(browser, problems) {
   await ctx.close();
 }
 
-// The shared view (guest.js): a share key signs in on the same page and sees only what the key allows. Two demo
-// keys from shoot.sh (GUEST_KEY: forecast only; GUEST_ACT_KEY: forecast and activity, one property), and a third
-// made and revoked here. Every request the page makes is recorded: only the share routes, never a photo,
-// settings or admin route.
+// Include photos on a share key (Settings): off unless ticked, only with Activity, and on only after the
+// photo-sharing warning is accepted in its dialog (Turn on photos stays off until its box is ticked). The server
+// refuses photos without that acceptance. The key made here is deleted again.
+async function sharePhotoChecks(browser, problems, check) {
+  const fail = (m) => problems.push("share keys, photos: " + m);
+  const H = { "X-API-Token": token, "Content-Type": "application/json" };
+  const refused = await fetch(base + "/api/v1/share-keys", { method: "POST", headers: H,
+    body: JSON.stringify({ label: "No acceptance", scopes: ["forecast", "activity", "photos"] }) });
+  if (refused.status !== 422) fail(`the server made a photos key without the acceptance (${refused.status})`);
+  for (const width of [360, 1280]) {
+    const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", locale: "en-US", timezoneId: "America/Denver" });
+    await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+    const page = await ctx.newPage();
+    await page.goto(base + "/");
+    await page.fill("#token", token);
+    await page.click("#loginform button[type=submit]");
+    await page.locator("#app:not([hidden])").waitFor();
+    await page.goto(base + "/#settings");
+    await page.locator("#share #sknew").waitFor();
+    await page.waitForLoadState("networkidle");
+    await page.click("#sknew");
+    await page.fill("#skname", "Photo check " + width);
+    const f = page.locator("#newshare"), act = f.locator('[name=scope][value="activity"]'), ph = f.locator('[name=scope][value="photos"]');
+    if (!(await ph.count())) { fail(`${width} px: no Include photos box`); await ctx.close(); continue; }
+    if (!(await ph.isDisabled()) || (await ph.isChecked())) fail(`${width} px: Include photos isn't off and greyed out without Activity`);
+    await act.click();                             // its own state-law dialog first
+    await page.locator('dialog.confirm button[value="on"]').click();
+    await page.waitForFunction(() => !document.querySelector('#newshare [name=scope][value="photos"]').disabled, null, { timeout: 3000 }).catch(() => {});
+    if (!(await act.isChecked()) || (await ph.isDisabled())) fail(`${width} px: Include photos doesn't open up with Activity`);
+    // the warning: Cancel keeps photos off
+    await ph.click();
+    const dlg = page.locator("dialog.photowarn");
+    await dlg.waitFor();
+    const text = await dlg.textContent();
+    for (const t of ["state", "responsible", "not legal advice", "GPS", "personal viewing"]) if (!text.includes(t)) fail(`${width} px: the photo warning doesn't say "${t}"`);
+    if (!(await dlg.locator('button[value="on"]').isDisabled())) fail(`${width} px: Turn on photos works before the box is ticked`);
+    await check(page, "share: photo warning", "dialog.photowarn");
+    await dlg.locator('button[value="cancel"]').click();
+    if (await ph.isChecked()) fail(`${width} px: Cancel left photos on`);
+    // ticked and accepted: on, with its note; the key is made with photos
+    await ph.click();
+    await dlg.locator("[name=accept]").check();
+    await dlg.locator('button[value="on"]').click();
+    await page.waitForFunction(() => document.querySelector('#newshare [name=scope][value="photos"]').checked, null, { timeout: 3000 }).catch(() => {});
+    if (!(await ph.isChecked()) || !(await f.locator(".photonote").isVisible())) fail(`${width} px: accepting didn't turn photos on with its note`);
+    await check(page, "share: new key with photos", "#setgrid > .card");
+    await f.locator("button[type=submit]").click();
+    await page.locator("#share .skmade").waitFor();
+    const keys = (await (await fetch(base + "/api/v1/share-keys", { headers: H })).json()).keys;
+    const made = keys.find((k) => k.label === "Photo check " + width);
+    if (!made || !made.scopes.includes("photos") || !made.photos_accepted_at) fail(`${width} px: the key wasn't made with photos (${JSON.stringify(made && made.scopes)})`);
+    if (made) await fetch(base + "/api/v1/share-keys/" + made.key_id, { method: "DELETE", headers: H });
+    await ctx.close();
+  }
+}
+
+// The shared view (guest.js): a share key signs in on the same page and sees only what the key allows. Three demo
+// keys from shoot.sh (GUEST_KEY: forecast only; GUEST_ACT_KEY: forecast and activity, one property;
+// GUEST_PHOTO_KEY: the same with photos), and one more made and revoked here. Every request the page makes is
+// recorded: only the share routes, and with photos only the two image routes; never settings or an admin route.
 const SHARE_PATHS = ["/api/v1/whoami", "/api/v1/properties", "/api/v1/forecast"];
 const ACT_PATHS = ["/api/v1/visits", "/api/v1/sightings"];
+const PHOTO_PATH = /^\/web\/api\/photos\/\d+(\/thumb)?$/;
+const PHOTOS_NOTICE = "Photos are shared with you for personal viewing only. Some states restrict using or sharing trail-camera photos for hunting: you're responsible for following your state's laws. Don't pass the photos or this key on.";
 const PAGE_PATHS = (p) => p === "/" || p.startsWith("/static/") || p === "/web/api/setup/status";
 async function guestChecks(browser, problems, check) {
   const fail = (m) => problems.push("shared view: " + m);
-  const keys = [[process.env.GUEST_KEY, false, "Hunting buddy"], [process.env.GUEST_ACT_KEY, true, "Neighbor"]];
-  if (!keys.every(([k]) => k)) { fail("GUEST_KEY and GUEST_ACT_KEY aren't set (shoot.sh makes them)"); return; }
+  const keys = [[process.env.GUEST_KEY, false, "Hunting buddy"], [process.env.GUEST_ACT_KEY, true, "Neighbor"],
+    [process.env.GUEST_PHOTO_KEY, true, "Photo buddy", true]];
+  if (!keys.every(([k]) => k)) { fail("GUEST_KEY, GUEST_ACT_KEY and GUEST_PHOTO_KEY aren't set (shoot.sh makes them)"); return; }
   const open = async (width) => {
     const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", locale: "en-US", timezoneId: "America/Denver" });
     await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
@@ -447,14 +506,16 @@ async function guestChecks(browser, problems, check) {
     await page.fill("#token", key);
     await page.click("#loginform button[type=submit]");
   };
-  for (const width of [360, 1280]) for (const [key, act, label] of keys) {
-    const what = `${width} px, ${act ? "with" : "without"} activity`;
+  for (const width of [360, 1280]) for (const [key, act, label, photos] of keys) {
+    const what = `${width} px, ${photos ? "with photos" : act ? "with activity" : "without activity"}`;
     const { ctx, page, seen } = await open(width);
     await signIn(page, key, seen);
     await page.locator("#guest:not([hidden])").waitFor({ timeout: 15000 });
     await page.locator("#gbest h3, #gbest .note").first().waitFor({ timeout: 15000 });
     if (act) await page.locator("#gactbody .card").first().waitFor({ timeout: 15000 });
     await page.waitForLoadState("networkidle");
+    // the thumbnails on screen (those folded under "Show N more" load when it opens)
+    if (photos) await page.waitForFunction(() => ![...document.querySelectorAll("#gactbody .frame.busy")].some((f) => !f.closest("details:not([open])")), null, { timeout: 15000 }).catch(() => fail(`${what}: thumbnails still loading`));
     const head = await page.locator(".gtop").textContent();
     if (!head.includes("Shared view · read-only") || !head.includes(label)) fail(`${what}: the header doesn't say "Shared view · read-only" and the key's label (${head})`);
     if (!(await page.locator("#gout").isVisible())) fail(`${what}: no Sign out button`);
@@ -466,23 +527,54 @@ async function guestChecks(browser, problems, check) {
     if (JSON.stringify(tabs.map((t) => t.trim())) !== JSON.stringify(want)) fail(`${what}: tabs ${JSON.stringify(tabs)}, want ${JSON.stringify(want)}`);
     for (const word of ["Photos", "Settings", "Teach", "Season log", "Bucks"])
       if (await page.locator(`nav.tabs a:visible:text-is("${word}")`).count()) fail(`${what}: a ${word} tab is visible`);
-    if (await page.locator("img:visible").count()) fail(`${what}: an image is on the page`);
+    if (!photos && await page.locator("img:visible").count()) fail(`${what}: an image is on the page`);
+    if (!photos && await page.locator("#gphotonote, button.gshot, #gbox").count()) fail(`${what}: photo parts on a key without photos`);
+    if (photos) {
+      const shots = page.locator("#gactbody button.gshot");
+      if (!(await shots.count())) fail(`${what}: no thumbnails in recent activity`);
+      if (await page.locator("#gactbody .frame.bad").count()) fail(`${what}: a thumbnail didn't load`);
+      const w = await page.locator("#gactbody button.gshot img").first().evaluate((im) => im.naturalWidth).catch(() => 0);
+      if (!w) fail(`${what}: the first thumbnail has no picture`);
+      if (!(await page.locator("#gphotonote").isVisible()) || !(await page.locator("#gphotonote").textContent()).includes(PHOTOS_NOTICE)) fail(`${what}: no photos banner`);
+      // the full photo: spinner, then the picture; Esc closes it and goes back to the thumbnail
+      await shots.first().click();
+      await page.locator("#gbox:not([hidden])").waitFor();
+      await page.waitForFunction(() => { const b = document.getElementById("gbox"); return !b.classList.contains("busy"); }, null, { timeout: 15000 });
+      if (await page.locator("#gbox.bad").count()) fail(`${what}: the full photo didn't load`);
+      const big = await page.locator("#gbox .stage img").evaluate((im) => im.naturalWidth);
+      if (!big) fail(`${what}: the full photo has no picture`);
+      await check(page, "shared view, photo open", "#gbox .stage");
+      await page.keyboard.press("Escape");
+      if (await page.locator("#gbox:visible").count()) fail(`${what}: Esc didn't close the photo`);
+      // a photo id this key can't see (another property's camera): 403, no picture
+      const hdr = { Authorization: "Bearer " + key };
+      const mine = new Set((await (await ctx.request.get(base + "/api/v1/properties", { headers: hdr })).json()).flatMap((p) => p.cameras.map((c) => c.camera)));
+      const all = await (await ctx.request.get(base + "/api/v1/sightings?limit=10000", { headers: { "X-API-Token": token } })).json();
+      const theirs = all.find((x) => x.photo_id && !mine.has(x.camera));
+      if (!theirs) fail(`${what}: the demo has no photo on another property to try`);
+      else for (const u of ["/web/api/photos/" + theirs.photo_id + "/thumb", "/web/api/photos/" + theirs.photo_id]) {
+        const r = await ctx.request.get(base + u, { headers: hdr });
+        if (r.status() !== 403 || (r.headers()["content-type"] || "").startsWith("image/")) fail(`${what}: another camera's photo answered ${r.status()}`);
+      }
+    }
     if ((await page.locator("#gact:visible").count()) !== (act ? 1 : 0)) fail(`${what}: activity ${act ? "missing" : "shown without the Activity scope"}`);
     if (act && !(await page.locator("#gactbody .gvisits li, #gactbody .note").count())) fail(`${what}: no activity text`);
     const text = await page.locator("#guest").textContent();
     for (const t of ["check your state’s regulations", "not legal advice", "read-only", "Follow your state’s laws",
-      "Weather data by Open-Meteo.com", "CC BY 4.0", "tip whatever it was worth to you", ...(act ? ["Some states restrict sharing recent game sightings or trail-camera data"] : [])])
+      "Weather data by Open-Meteo.com", "CC BY 4.0", "tip whatever it was worth to you", ...(act ? ["Some states restrict sharing recent game sightings or trail-camera data"] : []),
+      ...(photos ? [PHOTOS_NOTICE, "hidden details"] : ["never photos"])])
       if (!text.includes(t)) fail(`${what}: "${t}" isn't shown`);
-    await check(page, "shared view, " + (act ? "with" : "without") + " activity", "#guest");
+    await check(page, "shared view, " + (photos ? "with photos" : act ? "with activity" : "without activity"), "#guest");
     // a reload keeps the key (its own slot), and still calls nothing else
     await page.reload();
     await page.locator("#gbest h3, #gbest .note").first().waitFor({ timeout: 15000 });
     await page.waitForLoadState("networkidle");
-    const ok = (p) => PAGE_PATHS(p) || SHARE_PATHS.includes(p) || (act && ACT_PATHS.includes(p));
+    const ok = (p) => PAGE_PATHS(p) || SHARE_PATHS.includes(p) || (act && ACT_PATHS.includes(p)) || (photos && PHOTO_PATH.test(p));
     const bad = [...new Set(seen.filter((p) => !ok(p)))];
     if (bad.length) fail(`${what}: the page asked for ${bad.join(", ")}`);
     if (!act && seen.some((p) => ACT_PATHS.includes(p))) fail(`${what}: activity was asked for without the Activity scope`);
-    if (seen.some((p) => p.startsWith("/web/api/photos") || p.startsWith("/web/api/admin"))) fail(`${what}: a photo or admin route was called`);
+    if (seen.some((p) => (!photos && p.startsWith("/web/api/photos")) || p.startsWith("/web/api/admin"))) fail(`${what}: a photo or admin route was called`);
+    if (photos && !seen.some((p) => PHOTO_PATH.test(p))) fail(`${what}: no photo was asked for after the reload`);
     if (await ctx.cookies().then((cs) => cs.some((c) => c.name === "chf_token"))) fail(`${what}: the share key got the admin cookie`);
     await page.click("#gout");
     await page.locator("#login:not([hidden])").waitFor();
@@ -520,7 +612,7 @@ async function main() {
     await page.waitForTimeout(150);
     for (const p of await page.evaluate(inPage, sel)) problems.push(`${page.viewportSize().width} px, ${what}: ${p}`);
     if (process.env.LAYOUT_SHOTS) {                // for looking at: the box that was checked, or the Photo source card
-      const el = sel === "#setup" || sel === "#guest" ? page.locator(sel) : page.locator("#srccard").locator("xpath=..");
+      const el = sel.startsWith("#setgrid") ? page.locator("#srccard").locator("xpath=..") : page.locator(sel).first();
       await el.screenshot({ path: `${process.env.LAYOUT_SHOTS}/${page.viewportSize().width}-${what.replace(/[^a-z0-9]+/gi, "_")}.png` });
     }
   };
@@ -722,12 +814,13 @@ async function main() {
   for (const p of await wp.evaluate(inPage, "#setgrid .scard")) problems.push(`1600 px, Settings: ${p}`);
   await wctx.close();
   await shareChecks(browser, problems, check);
+  await sharePhotoChecks(browser, problems, check);
   await photoChecks(browser, problems);
   await pasteAndPickerChecks(browser, problems);
   await guestChecks(browser, problems, check);
   await browser.close();
   if (problems.length) { console.error("Layout problems:\n  " + problems.join("\n  ")); process.exit(1); }
-  console.log(`Layout OK at ${WIDTHS.join(", ")} px (Settings sections also at 1600 px); share keys at 360 px, photo loading, the day's animal chips, lat/lon paste, the animal picker and chart axes OK; the shared view OK`);
+  console.log(`Layout OK at ${WIDTHS.join(", ")} px (Settings sections also at 1600 px); share keys at 360 px, photo loading, the day's animal chips, lat/lon paste, the animal picker and chart axes OK; Include photos OK; the shared view OK, with photos too`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

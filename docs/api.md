@@ -10,12 +10,16 @@ Interactive docs at `/api/docs`. A new server answers almost nothing until it's 
 - **A share key** (starts with `chs_`) is read-only. The admin makes one per person in the web app (Settings >
   Share read-only access), in the CheapHunter app (Share with someone, admin pairing only) or with
   `chforecast share create`, ticks what it can read, can change that at any time,
-  and can revoke it. A share key never reaches settings, pairing, share-key management, photos, the web app's admin routes or any
+  and can revoke it. A share key never reaches settings, pairing, share-key management, the web app's admin routes or any
   route that changes something. That limit is built in, not a per-key setting: one central allowlist
   (`access.SHARE_ROUTES`) is checked before every route, so a share key gets 403 on anything not in the table
-  below as "any key", "forecast" or "activity", even a route added later. A key limited to properties or cameras
+  below as "any key", "forecast", "activity" or "photos", even a route added later. A key limited to properties or cameras
   that no longer have any camera sees nothing (never every camera). The key is shown once; the server stores
   only its hash. The web page's read-only shared view uses only these same routes, with the key in the header.
+- **Photos are off for every share key** unless the owner turns on the opt-in `photos` scope for that one key
+  (it needs `activity` too) and accepts the photo-sharing warning (`photos_disclaimer` in `GET /share-keys`).
+  See [Share keys with photos](#share-keys-with-photos) and the
+  [legal review](legal-review-shared-photos.md).
 
 | Route | Who | |
 |---|---|---|
@@ -23,12 +27,34 @@ Interactive docs at `/api/docs`. A new server answers almost nothing until it's 
 | `GET /api/v1/properties` | any key | `[{"property_id", "name", "cameras": [{"camera", "name"}]}]`, only what the key can see (a share key sees a property only if it can see one of its cameras). The admin also gets `note`, `lat`, `lon`, `default` and each camera's `lat`/`lon` |
 | `POST /api/v1/properties`, `PATCH/DELETE /api/v1/properties/{id}` | admin | add `{name, note?, lat?, lon?}` (lat and lon together or neither), rename or relocate (both `null`: back to the default location), delete (refused for the first property, one with cameras, or one a share key uses) |
 | `GET /api/v1/forecast?days=7&animal=buck&cameras=&properties=` | admin, `forecast` | hourly chance per animal, hot/cold heat, best sit windows, weather, for a camera selection (see below) |
-| `GET /api/v1/visits`, `/api/v1/sightings` | admin, `activity` | history, filter with `from`, `to`, `cameras`, `properties`, `label` (`camera=` still works); visits carry `property_id` |
+| `GET /api/v1/visits`, `/api/v1/sightings` | admin, `activity` | history, filter with `from`, `to`, `cameras`, `properties`, `label` (`camera=` still works); visits carry `property_id`. With `photos` (and for the admin) each also carries `photo_id`: the photo this caller may open, or `null` (a key without `photos` gets no `photo_id` field at all) |
+| `GET /web/api/photos/{id}/thumb`, `GET /web/api/photos/{id}` | admin, `photos` | a thumbnail (360 px, cropped to the animal) or the photo (up to 1600 px) as a JPEG, re-encoded with no EXIF, GPS or other hidden details. A share key gets only photos of cameras it can see with no person or vehicle spotted in them, sent `Cache-Control: no-store`; any other id is 403 with no data |
 | `GET /api/v1/status` | admin | version, `data_as_of`, queue counts, cameras (with `property_id`), source health, and `activity` (below) |
 | `GET /api/v1/cameras`, `PATCH /api/v1/cameras/{id}` | admin | rename, notes, `property_id` (move it), `lat`/`lon`, clock fixes (a clock or offset change works that camera's photo times out again from the stored camera times; no photo is processed again) |
 | `GET /api/v1/refills?property=`, `POST/DELETE /api/v1/refills` | admin | feeder refills and other trips to the spot; `POST` takes `property_id` (default 1) |
 | `GET/PUT /api/v1/feeder?property=` | admin | one property's automatic feeder schedule (default property 1) |
-| `GET/POST /api/v1/share-keys`, `PATCH/DELETE /api/v1/share-keys/{id}`, `POST /api/v1/share-keys/{id}/revoke`, `/restore`, `/rotate` | admin | list, make, edit and delete share keys, with optional `properties` and `cameras` limits. `revoke` cuts a key off at once but keeps it listed (`revoked_at` set) until `restore` (the same key works again) or `DELETE`. `rotate` gives a key a new secret with the same label and access, and the old secret stops working at once (409 for a revoked key). The key itself is only in the `POST /share-keys` and `rotate` responses; only its hash is stored |
+| `GET/POST /api/v1/share-keys`, `PATCH/DELETE /api/v1/share-keys/{id}`, `POST /api/v1/share-keys/{id}/revoke`, `/restore`, `/rotate` | admin | list, make, edit and delete share keys, with optional `properties` and `cameras` limits. Turning on `photos` needs `"photos_ack": {"accept": true, "version": N}` (422 without it; see below). `revoke` cuts a key off at once but keeps it listed (`revoked_at` set) until `restore` (the same key works again) or `DELETE`. `rotate` gives a key a new secret with the same label and access, and the old secret stops working at once (409 for a revoked key). The key itself is only in the `POST /share-keys` and `rotate` responses; only its hash is stored |
+
+### Share keys with photos
+
+Off by default, for every key, including every key made before this existed (schema 8 adds the acceptance
+columns; old keys have none, so no photos).
+
+- **Turning it on.** `POST /share-keys` or `PATCH /share-keys/{id}` with `photos` in `scopes` (and `activity`, or
+  422) and `"photos_ack": {"accept": true, "version": <photos_disclaimer.version>}`. Without it, or with an old
+  version, the server answers 422 and changes nothing. The server records when and which version was accepted
+  (`photos_accepted_at` in the key list). Turning photos off forgets the acceptance; turning them on again asks
+  again. If the warning's version goes up, keys accepted under the old one lose photos until it's accepted again.
+  `chforecast share create LABEL --scope forecast --scope activity --scope photos --accept-photo-warning` does the
+  same from the command line, after printing the warning.
+- **What a photos key reaches.** Only the two image routes above, for photos of cameras the key can see, with no
+  person or vehicle spotted in them. Checked twice: by the central allowlist before the route, then by the route.
+  Any other photo id (another camera's, one that doesn't exist, one with a person) is 403 with no data. Never
+  `/web/api/photos/{id}/info` (file paths), never anything else under `/web/api`.
+- **Hidden details.** Every photo and thumbnail is re-encoded from its pixels: no EXIF (GPS, camera make, serial,
+  times), JPEG comment or ICC profile from the original file is sent. Anything printed on the picture itself stays.
+- **No live push.** Nothing is sent to anyone: a client reads photos when it opens or reloads, like the rest of
+  the share routes.
 
 **Status `activity`** (admin only; the web app's Photo source card shows it). What the server is doing with photos
 right now: `phase` is one of `paused`, `copying` (an SD-card or SFTP import), `waiting_models` (Animal spotting isn't

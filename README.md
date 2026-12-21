@@ -39,7 +39,9 @@ of the coming week, and shows the result in your browser and on the Forecast scr
 - **Phone app pairing by QR code**, and **read-only share keys** for hunting partners, made in the web app or the
   CheapHunter app and limited to the properties
   and cameras you choose. A share key works in the CheapHunter app and on the web page (a view-only shared view):
-  the forecast, and recent activity as text if you allow it. Never photos, settings or anything that changes.
+  the forecast, and recent activity as text if you allow it. Never settings or anything that changes. Photos
+  only if you turn on **Include photos** for that one key and accept a warning about your state's laws (off by
+  default; photos go out without their GPS and other hidden details, never ones with a person or vehicle in them).
 - **Made for a Raspberry Pi at home:** plug in a USB drive for the photos, copy photos from your phone or computer
   to the built-in **SFTP inbox**, or put a camera's **SD card** in and it's copied by itself (read-only, checked file
   by file). The web app and the CheapHunter app show each copy live. See
@@ -287,9 +289,12 @@ chforecast setup-link [--base URL]
 chforecast pair [--rotate]   show the admin pairing QR code and token; --rotate issues a new admin token
                              (on a new server, --rotate also skips the browser setup)
 chforecast share [list]      list read-only share keys
-chforecast share create LABEL [--scope forecast|activity ...] [--property ID ...] [--camera ID ...]
+chforecast share create LABEL [--scope forecast|activity|photos ...] [--property ID ...] [--camera ID ...]
+                             [--accept-photo-warning]
                              make a share key and show it (and its QR code) once; --property covers every
-                             camera on that property, including ones added later; neither: all cameras
+                             camera on that property, including ones added later; neither: all cameras;
+                             photos (needs activity) prints the photo-sharing warning and needs
+                             --accept-photo-warning
 chforecast share revoke ID   stop a share key working (still listed until deleted)
 chforecast share delete ID   remove a share key for good
 chforecast run-once          poll, process and forecast once, then exit
@@ -338,12 +343,16 @@ chforecast recount [--no-requeue]
 - First-run setup contacts nothing outside your server. "Use my location" asks your browser (which may use its
   maker's location service), rounds the position to 2 decimals (about 1 km) on your device, and sends it only to
   your own server.
-- The CheapHunter API never serves photos, and share keys never reach photos. The browser web app's own routes
-  (`/web/api/...`, admin token or its sign-in cookie only) do, so you can look at your photos on your own server.
-  A share key signed in on the web page gets the read-only shared view: it calls only the same share routes the
-  app does (`whoami`, `properties`, `forecast`, and with Activity `visits` and `sightings`), keeps the key in that
-  browser's storage apart from the admin sign-in, and shows no photos. The server enforces this with one central
-  allowlist checked before every route (anything else is 403 for a share key), not just by hiding tabs.
+- The CheapHunter API never serves photos. The browser web app's own routes (`/web/api/...`, admin token or its
+  sign-in cookie only) do, so you can look at your photos on your own server. A share key never reaches photos
+  unless you turned on **Include photos** for that key and accepted its warning: then it can open only the photos
+  of the cameras it can see, without a person or vehicle in them, re-encoded with no EXIF, GPS or other hidden
+  details, and nothing is pushed to anyone (the shared view loads when it's opened). A share key signed in on the
+  web page gets the read-only shared view: it calls only the same share routes the app does (`whoami`,
+  `properties`, `forecast`, with Activity `visits` and `sightings`, and with photos the two photo image routes),
+  keeps the key in that browser's storage apart from the admin sign-in, and sends it in a header, never in a link.
+  The server enforces this with one central allowlist checked before every route (anything else is 403 for a share
+  key) and a second check in the photo routes, not just by hiding tabs.
 - The photo drive, the SFTP inbox and SD-card import contact nothing outside your server. The inbox listens only
   for your own devices: it refuses connections from outside the home network's private addresses, and its import
   status, like everything under `/api/v1/admin/`, needs the admin token (never a share key) and shows file counts
@@ -390,6 +399,12 @@ chforecast recount [--no-requeue]
   season. Whether, when and with whom you share is up to you, and you're responsible for it. The web app, the
   CheapHunter app and `chforecast share create` show this reminder when you give a key that scope (the app asks you
   to confirm); activity is off by default.
+- **Sharing photos is your choice, and your responsibility.** **Include photos** is off for every key. Turning it on
+  shows a warning you must accept: some states restrict or ban using or sharing trail-camera photos, or live game
+  information, for hunting, at least in some seasons; you're responsible for following your state's laws; and it
+  isn't legal advice. The server records when you accepted it. The person you share with sees a banner that the
+  photos are for personal viewing and they must follow their state's laws. See the
+  [legal review of shared photos](docs/legal-review-shared-photos.md).
 
 ## Legal and safety notes
 

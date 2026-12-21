@@ -26,9 +26,10 @@ OLD_NAME = re.compile(r"^\d+\.(jpg|tmp)$")       # before v0.1.8: thumbs/{photo_
 BANNER = "Photos can't be shown: the photo source isn't connected. Set it in Settings → Photos → Photo source."
 LOG_EVERY = 600                                   # seconds: the same cause is logged again after this long at most
 HEADER = "X-CHF-Photo"
-# Bumped whenever thumbnails would look different: v3 keeps crops inside the photo (no black bands at the edges).
-# The cache is emptied once when it was made by another version (drop_old), so no old-looking thumbnail stays.
-VERSION = "v3"
+# Bumped whenever thumbnails would look different: v3 keeps crops inside the photo (no black bands at the edges);
+# v4 drops the original file's JPEG comment too (web.render), so no cached thumbnail keeps one. The cache is
+# emptied once when it was made by another version (drop_old), so no old thumbnail stays.
+VERSION = "v4"
 STAMP = ".version"
 
 

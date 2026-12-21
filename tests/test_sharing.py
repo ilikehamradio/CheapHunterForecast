@@ -19,6 +19,9 @@ SHARE_ROUTES = {
     ("GET", "/api/v1/forecast"): "forecast",
     ("GET", "/api/v1/visits"): "activity",
     ("GET", "/api/v1/sightings"): "activity",
+    # opt-in per key, with the owner's acceptance of the photos warning; only photos of the key's own cameras
+    ("GET", "/web/api/photos/{pid}/thumb"): "photos",
+    ("GET", "/web/api/photos/{pid}"): "photos",
 }
 OPEN_ROUTES = {("GET", "/api/v1/health"), ("POST", "/web/api/login"), ("POST", "/web/api/logout"),
                ("GET", "/"), ("GET", "/static/{name}"),
@@ -64,7 +67,7 @@ def test_every_route_refuses_a_share_key_unless_listed(client):
             continue
         url = re.sub(r"\{[^}]+\}", "1", path)
         code = client.request(method, url, headers=hdr(key), json={}).status_code
-        if (method, path) in SHARE_ROUTES:
+        if (method, path) in SHARE_ROUTES and SHARE_ROUTES[method, path] in (None, "forecast", "activity"):
             assert code not in (401, 403), (method, path, code)
         else:
             assert code == 403, f"{method} {path} let a share key through ({code})"
@@ -108,7 +111,7 @@ def test_key_is_shown_once_and_stored_hashed(client, service):
     assert key["pairing"]["token"] == key["token"]
     listed = client.get("/api/v1/share-keys", headers=ADMIN).json()
     assert "token" not in listed["keys"][0] and listed["keys"][0]["hint"] == key["token"][-4:]
-    assert set(listed["scopes"]) == {"forecast", "activity"}
+    assert set(listed["scopes"]) == {"forecast", "activity", "photos"}
     stored = service.reader().execute("SELECT * FROM share_keys").fetchone()
     assert key["token"] not in [str(v) for v in dict(stored).values()]
 
@@ -169,7 +172,8 @@ def test_share_key_list_carries_the_activity_notice(client):
     # the web app shows it (informational, nothing enforced) when a key gets the activity scope
     d = client.get("/api/v1/share-keys", headers=ADMIN).json()
     assert d["activity_notice"] == access.ACTIVITY_NOTICE and "state" in d["activity_notice"]
-    assert set(d["scopes"]) == {"forecast", "activity"}
+    assert set(d["scopes"]) == {"forecast", "activity", "photos"}
+    assert d["photos_disclaimer"] == access.PHOTOS_DISCLAIMER
 
 
 SHARE_ADMIN_ROUTES = [("GET", "/api/v1/share-keys"), ("POST", "/api/v1/share-keys"),

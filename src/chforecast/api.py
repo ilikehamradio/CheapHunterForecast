@@ -5,8 +5,8 @@ public routes, /api/v1/health and the static files answer; everything else is 50
 
 Every /api/v1 route except /health needs `Authorization: Bearer <token>` or `X-API-Token: <token>` (the web app's
 cookie works too). The token is either the admin token, which can do everything, or a read-only share key the
-admin made (access.py), which can only read the routes its scopes allow. No /api/v1 route serves photos:
-CheapHunter doesn't need them. The web app's photo routes are under /web/api.
+admin made (access.py), which can only read the routes its scopes allow. No /api/v1 route serves photos. The web
+app's photo routes are under /web/api; a share key reaches them only with the opt-in photos scope (access.py).
 """
 from __future__ import annotations
 
@@ -65,11 +65,18 @@ class Feeder(BaseModel):
     seconds: int | None = Field(None, ge=0, le=600)
 
 
+class PhotosAck(BaseModel):
+    """The owner accepts access.PHOTOS_DISCLAIMER: needed to turn the photos scope on."""
+    accept: bool = False
+    version: int = 0
+
+
 class ShareKeyNew(BaseModel):
     label: str = Field(..., min_length=1, max_length=80)
     scopes: list[str] = Field(..., min_length=1, max_length=len(access.SCOPES))
     properties: list[int] | None = Field(None, max_length=200)  # every camera on these, now and later
     cameras: list[str] | None = Field(None, max_length=200)     # plus these; both None: every camera
+    photos_ack: PhotosAck | None = None                         # with the photos scope: required
 
 
 class ShareKeyPatch(BaseModel):
@@ -77,6 +84,7 @@ class ShareKeyPatch(BaseModel):
     scopes: list[str] | None = Field(None, min_length=1, max_length=len(access.SCOPES))
     properties: list[int] | None = Field(None, max_length=200)  # left out: unchanged
     cameras: list[str] | None = Field(None, max_length=200)     # both sent as null: every camera
+    photos_ack: PhotosAck | None = None                         # turning photos on: required
 
 
 class ApiCORS:
@@ -200,6 +208,9 @@ def create_app(service) -> FastAPI:
         need = access.SHARE_ROUTES[key]
         if need is not None and not p.can(need):
             raise HTTPException(403, f"this share key doesn't include {need!r}")
+        if key in access.PHOTO_ROUTES:
+            # a second check here, before the route's own: the photo must be one of this key's (web.share_photo)
+            web.share_photo(service.reader(), p, request.path_params.get("pid"))
 
     app = FastAPI(title="CheapHunter Forecast", version=__version__, docs_url="/api/docs", redoc_url=None,
                   openapi_url="/api/openapi.json", dependencies=[Depends(share_gate)])
@@ -441,11 +452,18 @@ def create_app(service) -> FastAPI:
                 where.append("instr(',' || cameras || ',', ',' || ? || ',') = 0"); args.append(cam)
             if camera:
                 where.append("instr(',' || cameras || ',', ',' || ? || ',') > 0"); args.append(camera)
-        rows = con().execute("SELECT visit_id, property_id, start_ts, end_ts, photos, animals_max, bucks, does, cameras "
-                             f"FROM visits WHERE {' AND '.join(where)} ORDER BY start_ts DESC LIMIT ?",
+        rows = con().execute("SELECT visit_id, property_id, start_ts, end_ts, photos, animals_max, bucks, does, cameras, "
+                             f"best_photo_id FROM visits WHERE {' AND '.join(where)} ORDER BY start_ts DESC LIMIT ?",
                              (*args, limit)).fetchall()
-        return [{**dict(r), "animals_max": json.loads(r["animals_max"]), "cameras": r["cameras"].split(",")}
-                for r in rows]
+        shown = web.shown_photos(con(), p, [r["best_photo_id"] for r in rows])
+        out = []
+        for r in rows:
+            d = {**dict(r), "animals_max": json.loads(r["animals_max"]), "cameras": r["cameras"].split(",")}
+            bp = d.pop("best_photo_id")
+            if shown is not None:      # with photos only: the visit's best photo a key may see, else null
+                d["photo_id"] = bp if bp in shown else None
+            out.append(d)
+        return out
 
     @app.get(v1 + "/sightings")
     def sightings(frm: str | None = Query(None, alias="from", pattern=ISO_RE),
@@ -462,8 +480,9 @@ def create_app(service) -> FastAPI:
             where.append(f"s.camera IN ({','.join('?' * len(sel))})" if sel else "0"); args.extend(sel)
         rows = con().execute(
             "SELECT s.sighting_id, s.visit_id, s.ts, s.camera, s.label, s.count, s.confidence, s.id_source, "
-            f"s.light, s.moon FROM sightings s WHERE {' AND '.join(where)} ORDER BY s.ts DESC LIMIT ?",
+            f"s.light, s.moon, s.photo_id FROM sightings s WHERE {' AND '.join(where)} ORDER BY s.ts DESC LIMIT ?",
             (*args, limit)).fetchall()
+        shown = web.shown_photos(con(), p, [r["photo_id"] for r in rows])
         # each sighting gets the recorded weather at its own property's location
         pls, cp = places.places(con(), s), places.camera_props(con())
         wx = {}
@@ -474,6 +493,9 @@ def create_app(service) -> FastAPI:
         out = []
         for r in rows:
             d = dict(r)
+            pid = d.pop("photo_id")
+            if shown is not None:      # with photos only
+                d["photo_id"] = pid if pid in shown else None
             w = wx.get((pls[cp.get(r["camera"], 1)].point, r["ts"][:13] + ":00"))
             d.update(air_temp_f=w and w["temp_f"], wind_mph=w and w["wind_mph"], precip_in=w and w["precip_in"],
                      cloud_pct=w and w["cloud_pct"],
@@ -573,21 +595,25 @@ def create_app(service) -> FastAPI:
 
     @app.get(v1 + "/share-keys", dependencies=[Depends(admin)])
     def list_share_keys():
-        return {"scopes": access.SCOPES, "keys": access.list_keys(con()), "activity_notice": access.ACTIVITY_NOTICE}
+        return {"scopes": access.SCOPES, "keys": access.list_keys(con()), "activity_notice": access.ACTIVITY_NOTICE,
+                "photos_disclaimer": access.PHOTOS_DISCLAIMER}
+
+    def ack(body) -> dict | None:
+        return body.photos_ack.model_dump() if body.photos_ack else None
 
     @app.post(v1 + "/share-keys", dependencies=[Depends(admin)], status_code=201)
     def create_share_key(body: ShareKeyNew):
         try:
             with service.writer() as c:
                 row, token = access.create(c, body.label, body.scopes, db.now_local(s.zone), body.properties,
-                                           body.cameras)
+                                           body.cameras, photos_ack=ack(body))
         except ValueError as e:
             raise HTTPException(422, str(e))
         return share_out(row, token)
 
     @app.patch(v1 + "/share-keys/{key_id}", dependencies=[Depends(admin)])
     def patch_share_key(key_id: int, body: ShareKeyPatch):
-        kw = {"label": body.label, "scopes": body.scopes}
+        kw = {"label": body.label, "scopes": body.scopes, "photos_ack": ack(body), "now": db.now_local(s.zone)}
         for k in ("properties", "cameras"):
             if k in body.model_fields_set:
                 kw[k] = getattr(body, k)
@@ -633,7 +659,7 @@ def create_app(service) -> FastAPI:
             raise HTTPException(404, "no such share key")
         return share_out(*got)
 
-    app.include_router(web.router(service, admin, resolve))
+    app.include_router(web.router(service, admin, resolve, scope("photos")))
     app.include_router(admin_web.router(service, admin))
     app.add_exception_handler(admin_web.RequestValidationError, admin_web.validation_handler)
     app.include_router(teach_web.router(service, admin))

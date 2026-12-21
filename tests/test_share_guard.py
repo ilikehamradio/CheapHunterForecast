@@ -1,9 +1,12 @@
 """Every route, every kind of caller: built from the app's own route table, so a route added later without a guard
 fails here (deny by default). The server enforces all of it; the web app's shared view (guest.js) only hides
 what the server would refuse anyway."""
+import io
+import json
 import re
 
 import pytest
+from PIL import Image
 from fastapi.testclient import TestClient
 
 from chforecast import access, forecast
@@ -16,6 +19,13 @@ ADMIN = {"X-API-Token": "test-token"}
 NO_TOKEN_OK = access.PUBLIC_ROUTES | {("POST", "/web/api/setup/claim")}
 STREAMS = {("GET", "/api/v1/admin/imports/events")}       # server-sent events: never ends for the admin
 SHARE_DENIED = "this is a read-only share key"
+ACK = {"accept": True, "version": access.PHOTOS_DISCLAIMER_VERSION}
+PHOTOS = ["forecast", "activity", "photos"]
+
+
+@pytest.fixture
+def client(service):
+    return TestClient(create_app(service))
 
 
 @pytest.fixture
@@ -26,39 +36,52 @@ def world(service, source):
     forecast.rebuild(service.reader(), service.settings)
 
     def key(scopes, **limits):
-        r = client.post("/api/v1/share-keys", headers=ADMIN, json={"label": "Buddy", "scopes": scopes, **limits})
+        extra = {"photos_ack": ACK} if "photos" in scopes else {}
+        r = client.post("/api/v1/share-keys", headers=ADMIN, json={"label": "Buddy", "scopes": scopes, **limits, **extra})
         assert r.status_code == 201, r.text
         return {"Authorization": "Bearer " + r.json()["token"]}, r.json()["key_id"]
 
     full, _ = key(["forecast", "activity"])
     fc_only, _ = key(["forecast"])
     one_cam, _ = key(["forecast", "activity"], cameras=["creek"])
+    photos, _ = key(PHOTOS)
+    one_cam_photos, _ = key(PHOTOS, cameras=["creek"])
+    sig = client.get("/api/v1/sightings", headers=ADMIN).json()
+    creek = next(x["photo_id"] for x in sig if x["camera"] == "creek")
+    north = next(x["photo_id"] for x in sig if x["camera"] == "north")
     revoked, kid = key(["forecast", "activity"])
     assert client.post(f"/api/v1/share-keys/{kid}/revoke", headers=ADMIN).status_code == 200
     deleted, kid = key(["forecast", "activity"])
     assert client.delete(f"/api/v1/share-keys/{kid}", headers=ADMIN).status_code == 204
-    return {"client": client, "pid": pid, "full": full, "fc_only": fc_only, "one_cam": one_cam,
+    return {"client": client, "pid": pid, "full": full, "fc_only": fc_only, "one_cam": one_cam, "photos": photos,
+            "one_cam_photos": one_cam_photos, "creek_photo": creek, "north_photo": north,
             "revoked": revoked, "deleted": deleted, "wrong": {"Authorization": "Bearer chs_madeUpKey"},
             "wrong_admin": {"X-API-Token": "not-the-token"}, "none": {}}
 
 
-def url(path: str) -> str:
-    return re.sub(r"\{[^}]+\}", "1", path)
+def url(path: str, photo: int = 1) -> str:
+    # the photo routes get a photo every photos key may see (camera creek); the rest, 1
+    return re.sub(r"\{[^}]+\}", str(photo) if "/photos/" in path else "1", path)
 
 
 def test_the_allowlist_matches_the_route_table(world):
     routes = set(api_routes(world["client"].app))
     assert set(access.SHARE_ROUTES) <= routes and access.PUBLIC_ROUTES <= routes
-    # nothing on the share list may write, or serve a photo
-    assert all(m == "GET" and "/photos" not in p and "/web/api" not in p for m, p in access.SHARE_ROUTES)
+    # nothing on the share list may write; the only photo routes on it are the two image routes, behind "photos"
+    assert all(m == "GET" for m, p in access.SHARE_ROUTES)
+    photo = {k for k in access.SHARE_ROUTES if "/photos" in k[1] or "/web/api" in k[1]}
+    assert photo == access.PHOTO_ROUTES == {("GET", "/web/api/photos/{pid}/thumb"), ("GET", "/web/api/photos/{pid}")}
+    assert all(access.SHARE_ROUTES[k] == "photos" for k in photo)
+    assert ("GET", "/web/api/photos/{pid}/info") not in access.SHARE_ROUTES      # file paths: admin only
 
 
-@pytest.mark.parametrize("who", ["full", "fc_only", "one_cam"])
+@pytest.mark.parametrize("who", ["full", "fc_only", "one_cam", "photos", "one_cam_photos"])
 def test_share_keys_reach_only_their_routes(world, who):
     client, hdr = world["client"], world[who]
-    scopes = {"full": {"forecast", "activity"}, "fc_only": {"forecast"}, "one_cam": {"forecast", "activity"}}[who]
+    scopes = {"full": {"forecast", "activity"}, "fc_only": {"forecast"}, "one_cam": {"forecast", "activity"},
+              "photos": set(PHOTOS), "one_cam_photos": set(PHOTOS)}[who]
     for method, path in api_routes(client.app):
-        r = client.request(method, url(path), headers=hdr, json={})
+        r = client.request(method, url(path, world["creek_photo"]), headers=hdr, json={})
         if (method, path) in access.PUBLIC_ROUTES:
             assert r.status_code < 500, (method, path, r.status_code)
             continue
@@ -66,6 +89,8 @@ def test_share_keys_reach_only_their_routes(world, who):
             need = access.SHARE_ROUTES[method, path]
             want = 200 if need is None or need in scopes else 403
             assert r.status_code == want, (who, method, path, r.status_code, r.text[:200])
+            if need == "photos":
+                assert (r.headers["content-type"] == "image/jpeg") == (want == 200), (who, path)
         else:
             assert r.status_code == 403, f"{who}: {method} {path} let a share key through ({r.status_code})"
 
@@ -125,10 +150,12 @@ def test_a_camera_limited_key_sees_only_that_camera(world):
         r = client.get("/api/v1/" + path, headers=hdr, params=params)
         assert r.status_code == 403, (path, params, r.status_code)
         assert "visit_id" not in r.text and "animals" not in r.text and "sighting_id" not in r.text
-    # and photos by id, whatever the id: the photo routes are admin-only
-    photo = client.get("/api/v1/sightings", headers=ADMIN).json()[0]["sighting_id"]
-    for p in (f"/web/api/photos/{photo}", f"/web/api/photos/{photo}/thumb", f"/web/api/photos/{photo}/info"):
-        assert client.get(p, headers=hdr).status_code == 403
+    # and photos by id, whatever the id: without the photos scope, never, not even its own camera's
+    for photo in (world["creek_photo"], world["north_photo"], 999999):
+        for p in (f"/web/api/photos/{photo}", f"/web/api/photos/{photo}/thumb", f"/web/api/photos/{photo}/info"):
+            r = client.get(p, headers=hdr)
+            assert r.status_code == 403 and r.headers["content-type"] == "application/json"
+    assert all("photo_id" not in x for x in sig.json()) and all("photo_id" not in x for x in vis.json())
 
 
 def test_a_key_whose_cameras_moved_away_sees_nothing(world, service):
@@ -152,7 +179,7 @@ def test_what_the_web_guest_view_calls(world):
                  "sightings?from=2026-11-01T00:00:00&limit=5000"):
         assert client.get("/api/v1/" + path, headers=hdr).status_code == 200, path
     # what it never gets: the admin pages, photos, status, settings
-    for path in ("/web/api/season", "/web/api/config", "/api/v1/status", "/web/api/photos/1/thumb",
+    for path in ("/web/api/season", "/web/api/config", "/api/v1/status", "/web/api/photos/1/thumb", "/web/api/photos/1",
                  "/web/api/admin/settings", "/api/v1/share-keys", "/web/api/pairing", "/web/api/teach"):
         assert client.get(path, headers=hdr).status_code == 403, path
     # the web sign-in still never gives a share key the admin cookie
@@ -162,17 +189,23 @@ def test_what_the_web_guest_view_calls(world):
 
 
 def test_the_guest_page_calls_only_share_routes():
-    # guest.js (the web app's shared view): one fetch, to api/v1/ plus a share route, never a photo or admin route
+    # guest.js (the web app's shared view): one fetch, to api/v1/ plus a share route, or (with photos) one of the
+    # two photo image routes; never another photo route or an admin route
     from chforecast.web import WEB_DIR
     js = (WEB_DIR / "guest.js").read_text()
-    assert js.count("fetch(") == 1 and 'fetch("api/v1/" + path' in js and 'credentials: "omit"' in js
+    assert js.count("fetch(") == 1 and "fetch(url" in js and 'credentials: "omit"' in js
     called = set(re.findall(r'\bget\("([a-z]+)', js))
     assert called == {"whoami", "properties", "forecast", "visits", "sightings"}, called
     assert {("GET", "/api/v1/" + c) for c in called} <= set(access.SHARE_ROUTES)
-    for bad in ("web/api", "photos/", "thumb", "<img", "share-keys", 'get("status', "admin/", "chf_token"):
+    assert set(re.findall(r'"(?:api/v1|web/api)/[^"]*"', js)) == {'"api/v1/"', '"web/api/photos/"'}
+    assert set(re.findall(r'"web/api/photos/" \+ [a-z]+ \+ "([^"]*)"', js)) <= {"", "/thumb"}
+    for bad in ("/info", "share-keys", 'get("status', "admin/", "chf_token", "web/api/season", "innerHTML = '<img"):
         assert bad not in js, bad
-    # the state-law notice, word for word, and the regulations note
+    # photos only behind the photos scope, as blobs fetched with the key in a header (never the key in a URL)
+    assert 'can("photos")' in js and "createObjectURL" in js and "revokeObjectURL" in js and "?key=" not in js
+    # the state-law notices, word for word, and the regulations note
     assert access.ACTIVITY_NOTICE in js and "check your state’s regulations" in js and "not legal advice" in js
+    assert access.PHOTOS_NOTICE in js
 
 
 def test_the_guest_page_never_polls():
@@ -180,3 +213,197 @@ def test_the_guest_page_never_polls():
     from chforecast.web import WEB_DIR
     js = (WEB_DIR / "guest.js").read_text()
     assert "setInterval" not in js and "setTimeout" not in js and "EventSource" not in js
+
+
+# ---------------------------------------------------------------------------------------------- photos, opt-in
+def test_a_photos_key_reaches_only_its_cameras_photos(world, service):
+    client, hdr = world["client"], world["one_cam_photos"]
+    mine, other = world["creek_photo"], world["north_photo"]
+    for p in (f"/web/api/photos/{mine}", f"/web/api/photos/{mine}/thumb"):
+        r = client.get(p, headers=hdr)
+        assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg" and r.content[:2] == b"\xff\xd8"
+        assert r.headers["cache-control"] == "no-store"          # a revoked key keeps nothing in the browser
+    # another camera's photo, a photo that doesn't exist, one still queued, file details: 403 and no data
+    queued = service.reader().execute("SELECT max(photo_id) + 1 FROM photos").fetchone()[0]
+    for photo in (other, 999999, queued, 0, -1):
+        for p in (f"/web/api/photos/{photo}", f"/web/api/photos/{photo}/thumb", f"/web/api/photos/{photo}/info"):
+            r = client.get(p, headers=hdr)
+            assert r.status_code == 403, (p, r.status_code)
+            assert r.headers["content-type"] == "application/json" and b"\xff\xd8" not in r.content
+            assert "north" not in r.text and ".jpg" not in r.text
+    # the photo ids it's given are all its own camera's
+    sig = client.get("/api/v1/sightings", headers=hdr).json()
+    vis = client.get("/api/v1/visits", headers=hdr).json()
+    assert sig and {s["camera"] for s in sig} == {"creek"} and all(s["photo_id"] for s in sig)
+    assert vis and all(v["photo_id"] for v in vis)
+    cams = dict(service.reader().execute("SELECT photo_id, camera FROM photos").fetchall())
+    assert {cams[s["photo_id"]] for s in sig} | {cams[v["photo_id"]] for v in vis} == {"creek"}
+    # a photos key on every camera opens both
+    for photo in (mine, other):
+        assert client.get(f"/web/api/photos/{photo}/thumb", headers=world["photos"]).status_code == 200
+
+
+def test_the_central_guard_checks_the_photo_before_the_route(world, monkeypatch):
+    # even if the route's own check were lost, the central guard refuses another camera's photo
+    from chforecast import web
+    client, hdr = world["client"], world["one_cam_photos"]
+    calls = []
+    real = web.share_photo
+    monkeypatch.setattr(web, "share_photo", lambda *a: (calls.append(a[2]), real(*a))[1])
+    assert client.get(f"/web/api/photos/{world['north_photo']}/thumb", headers=hdr).status_code == 403
+    assert calls == [str(world["north_photo"])]               # the guard's check, by the raw path value: first
+
+
+def test_photos_with_a_person_or_vehicle_are_never_shared(client, service, source):
+    from datetime import datetime
+    source.add("creek/people.jpg", datetime(2026, 11, 3, 7), color=(250, 10, 10))    # FakeDetector: a person
+    source.add("creek/deer.jpg", datetime(2026, 11, 4, 7))
+    service.poll_once()
+    service.work_once()
+    c = service.reader()
+    person = c.execute("SELECT photo_id FROM photos WHERE path = 'creek/people.jpg'").fetchone()[0]
+    deer = c.execute("SELECT photo_id FROM photos WHERE path = 'creek/deer.jpg'").fetchone()[0]
+    with service.writer() as w:          # a vehicle, below the person count's own threshold, on the deer photo
+        w.execute("INSERT INTO detections (photo_id, cat, conf, x, y, w, h) VALUES (?, 'vehicle', 0.35, .1, .1, .2, .2)",
+                  (deer,))
+    r = client.post("/api/v1/share-keys", headers=ADMIN, json={"label": "B", "scopes": PHOTOS, "photos_ack": ACK})
+    hdr = {"Authorization": "Bearer " + r.json()["token"]}
+    for photo in (person, deer):
+        assert client.get(f"/web/api/photos/{photo}/thumb", headers=hdr).status_code == 403
+        assert client.get(f"/web/api/photos/{photo}/thumb", headers=ADMIN).status_code == 200   # the owner sees all
+    sig = client.get("/api/v1/sightings", headers=hdr).json()
+    assert {s["photo_id"] for s in sig} == {None}                 # listed as text, with no photo
+    assert {s["photo_id"] for s in client.get("/api/v1/sightings", headers=ADMIN).json()} >= {person, deer}
+
+
+def gps_jpeg() -> bytes:
+    """A camera-like photo: EXIF time, make, model and a GPS position, a comment and an ICC profile."""
+    im = Image.new("RGB", (640, 360), (90, 120, 60))
+    ex = Image.Exif()
+    ex[306] = "2026:11:05 06:30:00"
+    ex[271], ex[272] = "ExampleCam", "Trail 9000"
+    gps = ex.get_ifd(0x8825)
+    gps.update({1: "N", 2: (33.0, 18.0, 0.0), 3: "W", 4: (108.0, 27.0, 0.0)})
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", exif=ex, icc_profile=b"FAKEICCPROFILE" * 8, comment=b"camera serial 12345")
+    return buf.getvalue()
+
+
+def no_hidden_details(data: bytes):
+    im = Image.open(io.BytesIO(data))
+    assert im.format == "JPEG"
+    assert not im.getexif() and not im.getexif().get_ifd(0x8825)
+    assert "exif" not in im.info and "icc_profile" not in im.info and "comment" not in im.info
+    for marker in (b"Exif\x00\x00", b"ExampleCam", b"Trail 9000", b"FAKEICC", b"serial 12345", b"2026:11:05"):
+        assert marker not in data, marker
+
+
+def test_shared_photos_carry_no_exif_or_gps(client, service, source):
+    raw = gps_jpeg()
+    assert Image.open(io.BytesIO(raw)).getexif().get_ifd(0x8825)            # the original has a GPS position
+    source.files["creek/gps.jpg"] = raw
+    service.poll_once()
+    service.work_once()
+    pid = service.reader().execute("SELECT photo_id FROM photos WHERE path = 'creek/gps.jpg' AND status = 'done'"
+                                   ).fetchone()[0]
+    r = client.post("/api/v1/share-keys", headers=ADMIN, json={"label": "B", "scopes": PHOTOS, "photos_ack": ACK})
+    hdr = {"Authorization": "Bearer " + r.json()["token"]}
+    for path in (f"/web/api/photos/{pid}", f"/web/api/photos/{pid}/thumb", f"/web/api/photos/{pid}/thumb"):
+        r = client.get(path, headers=hdr)          # the thumbnail twice: made, then from the cache
+        assert r.status_code == 200 and r.headers.get("x-chf-photo") != "unavailable", path
+        no_hidden_details(r.content)
+
+
+def test_photos_need_the_owners_acceptance(world):
+    client = world["client"]
+    base = {"label": "Buddy", "scopes": PHOTOS}
+    for bad in ({}, {"photos_ack": None}, {"photos_ack": {"accept": False, "version": access.PHOTOS_DISCLAIMER_VERSION}},
+                {"photos_ack": {"accept": True, "version": access.PHOTOS_DISCLAIMER_VERSION - 1}},
+                {"photos_ack": {"accept": True}}):
+        r = client.post("/api/v1/share-keys", headers=ADMIN, json={**base, **bad})
+        assert r.status_code == 422, (bad, r.status_code)
+    # photos are of the visits the key sees: they need activity
+    r = client.post("/api/v1/share-keys", headers=ADMIN, json={"label": "B", "scopes": ["forecast", "photos"],
+                                                                "photos_ack": ACK})
+    assert r.status_code == 422 and "activity" in r.text
+    # made with the acceptance: photos on, and when it was accepted is kept
+    r = client.post("/api/v1/share-keys", headers=ADMIN, json={**base, "photos_ack": ACK})
+    assert r.status_code == 201 and "photos" in r.json()["scopes"] and r.json()["photos_accepted_at"]
+    # an existing key: turning photos on asks for it too, and a refusal changes nothing
+    r = client.post("/api/v1/share-keys", headers=ADMIN, json={"label": "Later", "scopes": ["forecast", "activity"]})
+    kid, hdr = r.json()["key_id"], {"Authorization": "Bearer " + r.json()["token"]}
+    assert r.json()["photos_accepted_at"] is None
+    u = f"/api/v1/share-keys/{kid}"
+    r = client.patch(u, headers=ADMIN, json={"label": "Renamed", "scopes": PHOTOS})
+    assert r.status_code == 422 and "accept" in r.json()["detail"]
+    k = next(k for k in client.get("/api/v1/share-keys", headers=ADMIN).json()["keys"] if k["key_id"] == kid)
+    assert k["label"] == "Later" and "photos" not in k["scopes"]
+    assert client.get(f"/web/api/photos/{world['creek_photo']}/thumb", headers=hdr).status_code == 403
+    r = client.patch(u, headers=ADMIN, json={"scopes": PHOTOS, "photos_ack": ACK})
+    assert r.status_code == 200 and "photos" in r.json()["scopes"] and r.json()["photos_accepted_at"]
+    assert client.get(f"/web/api/photos/{world['creek_photo']}/thumb", headers=hdr).status_code == 200
+    # other changes keep it; turning photos off forgets the acceptance, so on again asks again
+    assert client.patch(u, headers=ADMIN, json={"label": "Again", "scopes": PHOTOS}).status_code == 200
+    assert client.patch(u, headers=ADMIN, json={"scopes": ["forecast", "activity"]}).json()["photos_accepted_at"] is None
+    assert client.get(f"/web/api/photos/{world['creek_photo']}/thumb", headers=hdr).status_code == 403
+    assert client.patch(u, headers=ADMIN, json={"scopes": PHOTOS}).status_code == 422
+    # unticking activity can't leave photos behind
+    assert client.patch(u, headers=ADMIN, json={"scopes": ["forecast", "photos"], "photos_ack": ACK}).status_code == 422
+
+
+def test_an_old_key_has_no_photos(tmp_path):
+    from chforecast import db
+    path = tmp_path / "old.db"
+    con = db.init(path)
+    with con:
+        con.execute("INSERT INTO share_keys (label, token_hash, hint, scopes, created_at) VALUES "
+                    "('Neighbor', ?, 'abcd', '[\"forecast\", \"activity\"]', '2026-01-01')",
+                    (access._hash("chs_oldKey"),))
+        # a row that says photos but was never accepted (edited by hand, say): still no photos
+        con.execute("INSERT INTO share_keys (label, token_hash, hint, scopes, created_at) VALUES "
+                    "('Edited', ?, 'efgh', '[\"activity\", \"photos\"]', '2026-01-01')", (access._hash("chs_edited"),))
+        con.execute("ALTER TABLE share_keys DROP COLUMN photos_ack_version")
+        con.execute("ALTER TABLE share_keys DROP COLUMN photos_ack_at")
+        con.execute("UPDATE meta SET value = '7' WHERE key = 'schema_version'")
+    con.close()
+    con = db.init(path)
+    assert db.get_meta(con, "schema_version") == str(db.SCHEMA_VERSION) == "8"
+    assert {"photos_ack_version", "photos_ack_at"} <= {r[1] for r in con.execute("PRAGMA table_info(share_keys)")}
+    for k in access.list_keys(con):
+        assert "photos" not in k["scopes"] and k["photos_accepted_at"] is None
+    for tok in ("chs_oldKey", "chs_edited"):
+        p = access.lookup(con, tok)
+        assert p is not None and not p.can("photos")
+    # accepted under an older version of the warning: off until it's accepted again
+    with con:
+        con.execute("UPDATE share_keys SET scopes = '[\"activity\", \"photos\"]', photos_ack_version = ?, "
+                    "photos_ack_at = '2026-01-02T00:00:00'", (access.PHOTOS_DISCLAIMER_VERSION - 1,))
+    assert not access.lookup(con, "chs_oldKey").can("photos")
+    with con:
+        con.execute("UPDATE share_keys SET photos_ack_version = ?", (access.PHOTOS_DISCLAIMER_VERSION,))
+    assert access.lookup(con, "chs_oldKey").can("photos")
+
+
+def test_the_photos_warning_says_what_the_owner_takes_on():
+    d = access.PHOTOS_DISCLAIMER
+    text = " ".join(d["points"]) + d["accept"]
+    for words in ("state", "laws", "responsible", "not legal advice", "GPS", "hidden details", "Revoke",
+                  "person or a vehicle", "personal viewing"):
+        assert words in text, words
+    assert "personal viewing" in access.PHOTOS_NOTICE and "state's laws" in access.PHOTOS_NOTICE
+    assert "photos" not in access.SCOPES["activity"].split("(")[0]
+
+
+def test_the_cli_needs_the_acceptance_too(service, capsys, monkeypatch):
+    from chforecast import cli
+    service.settings.public_url = ""
+    monkeypatch.setattr(cli, "unclaimed_stop", lambda s: None)
+    args = type("A", (), {"action": "create", "label": "B", "scope": PHOTOS, "property": None, "camera": None,
+                          "accept_photo_warning": False})
+    with pytest.raises(SystemExit) as e:
+        cli.cmd_share(service.settings, args)
+    assert "--accept-photo-warning" in str(e.value)
+    assert access.PHOTOS_DISCLAIMER["points"][1] in capsys.readouterr().out
+    args.accept_photo_warning = True
+    cli.cmd_share(service.settings, args)
+    assert "Photos: on" in capsys.readouterr().out

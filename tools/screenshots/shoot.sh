@@ -70,12 +70,15 @@ export DATA_DIR="$WORK/data" MODELS_DIR="$WORK/models" PHOTO_SOURCE="local:$WORK
     HOME="$WORK" RCLONE_CONFIG="$WORK/none.conf" ALLOWED_ORIGINS="http://127.0.0.1:$APP_PORT"
 export PYTHONPATH="$ROOT/src"          # this checkout's code, even with a shared venv
 CHF="$PY -m chforecast.cli"
-# the made-up share keys, for the shared-view checks and shot (layout.cjs, shoot.cjs): forecast only, and
-# forecast plus activity on one property
+# the made-up share keys, for the shared-view checks and shot (layout.cjs, shoot.cjs): forecast only,
+# forecast plus activity on one property, and that with photos
 GUEST_KEY=$($CHF share create "Hunting buddy" | sed -n 's/^  Key: //p')
 GUEST_ACT_KEY=$($CHF share create "Neighbor" --scope forecast --scope activity --property 2 | sed -n 's/^  Key: //p')
-[[ $GUEST_KEY == chs_* && $GUEST_ACT_KEY == chs_* ]] || { echo "couldn't make the demo share keys" >&2; exit 1; }
-export GUEST_KEY GUEST_ACT_KEY
+# and the same with photos (opt-in: the photo-sharing warning accepted on the command line)
+GUEST_PHOTO_KEY=$($CHF share create "Photo buddy" --scope forecast --scope activity --scope photos --property 2 \
+    --accept-photo-warning | sed -n 's/^  Key: //p')
+[[ $GUEST_KEY == chs_* && $GUEST_ACT_KEY == chs_* && $GUEST_PHOTO_KEY == chs_* ]] || { echo "couldn't make the demo share keys" >&2; exit 1; }
+export GUEST_KEY GUEST_ACT_KEY GUEST_PHOTO_KEY
 
 echo "==> Server on 127.0.0.1:$PORT"
 $CHF serve --host 127.0.0.1 --port "$PORT" >"$WORK/server.log" 2>&1 &

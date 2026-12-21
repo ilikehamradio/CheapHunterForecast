@@ -120,12 +120,23 @@ def cmd_share(s: Settings, a):
     con = db.init(s.db_path)
     try:
         if a.action == "create":
+            scopes = a.scope or ["forecast"]
+            if "photos" in scopes:      # the same warning the web app shows, accepted on the command line
+                d = access.PHOTOS_DISCLAIMER
+                print(d["title"] + "\n" + "\n".join("  - " + x for x in d["points"]) + "\n")
+                if not a.accept_photo_warning:
+                    sys.exit("Photos stay off: read the warning above, then run this again with "
+                             "--accept-photo-warning to accept it (" + d["accept"] + ")")
             with con:
-                row, token = access.create(con, a.label, a.scope or ["forecast"], db.now_local(s.zone),
-                                           properties=a.property or None, cameras=a.camera or None)
+                row, token = access.create(con, a.label, scopes, db.now_local(s.zone),
+                                           properties=a.property or None, cameras=a.camera or None,
+                                           photos_ack={"accept": True, "version": access.PHOTOS_DISCLAIMER_VERSION}
+                                           if a.accept_photo_warning else None)
             print(f"Share key {row['key_id']} for {row['label']!r}: {', '.join(row['scopes'])} on {_limits(con, row)}")
             if "activity" in row["scopes"]:
                 print(f"Note: {access.ACTIVITY_NOTICE}")
+            if "photos" in row["scopes"]:
+                print("Photos: on. You accepted the photo-sharing warning; revoke the key to stop it.")
             print("Copy it now: it isn't stored and can't be shown again.\n")
             problem, warning = pairing.url_problem(s.public_url), pairing.url_warning(s.public_url)
             if problem:
@@ -384,6 +395,8 @@ def main(argv=None):
     q.add_argument("--property", action="append", type=int, metavar="ID",
                    help="limit to every camera on this property, including ones added later; repeatable")
     q.add_argument("--camera", action="append", help="limit to this camera id; repeatable; with neither, all cameras")
+    q.add_argument("--accept-photo-warning", action="store_true",
+                   help="with --scope photos: accept the warning about sharing trail-camera photos (it's printed)")
     q = ssub.add_parser("revoke", help="stop a key working (kept in the list until deleted)")
     q.add_argument("key_id", type=int)
     q = ssub.add_parser("delete", help="remove a key for good")

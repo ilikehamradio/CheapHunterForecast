@@ -36,6 +36,7 @@ are cartoon animals. The app shots come from an Android emulator paired with a d
   - [Log your trips to the spot](#visits-to-the-spot)
   - [Pair the CheapHunter app](#pair-cheaphunter)
   - [Share keys](#share-keys), and [what the person you share with sees](#share-with-someone-they-can-use-the-app-or-the-web-page)
+    - [Include photos (opt-in)](#include-photos-opt-in)
   - [Server status, location and time, the server's address, models and expert settings](#status-and-server-settings)
   - [Back up and restore your server](#back-up-your-server)
 - [Messages you may see](#messages-you-may-see)
@@ -218,7 +219,8 @@ head count, not a herd size.
 
 ## Look at your photos
 
-Photos are only shown here, in your own web app, to you. The CheapHunter app and share keys never get photos.
+Photos are only shown here, in your own web app, to you. The CheapHunter app never gets photos, and a share key
+gets them only if you turned on [Include photos](#include-photos-opt-in) for that one key.
 
 Photos are fetched by your server, so they show anywhere you open the web app, even if your NAS is home-only. The
 browser never links to your photo storage itself: every photo and thumbnail comes through your server, and only
@@ -650,13 +652,15 @@ The QR code the CheapHunter app scans, with the server address and the admin tok
 
 **Share read-only access** gives someone a key that can only **read** what you tick. They can use it in the
 CheapHunter app or on this web page ([below](#share-with-someone-they-can-use-the-app-or-the-web-page)). A share
-key can never reach settings, pairing, photos or the admin pages, and it can't change anything. That limit is built
-into the server, not a per-key setting. You can make the same keys in the CheapHunter app (below).
+key can never reach settings, pairing or the admin pages, and it can't change anything. That limit is built
+into the server, not a per-key setting. Photos are off unless you turn on [Include photos](#include-photos-opt-in)
+for that key. You can make the same keys in the CheapHunter app (below).
 
 For each key you choose:
 
 - **What they can see.** **Forecast**: hourly odds and best sits. **Activity**: the visit and sighting history
-  (never photos). New keys get Forecast only.
+  (as text). **Include photos**: the photos of those visits (off unless you tick it and accept its warning; needs
+  Activity). New keys get Forecast only.
 - **Which cameras.** **All cameras**, or tick properties and cameras. A property covers every camera there,
   including ones you add later. Limits apply to the forecast, visits and sightings.
 
@@ -672,17 +676,55 @@ used. Click a row to open it; one row is open at a time.
 2. Under **Who it's for**, type a name, e.g. *Neighbor*.
 3. Keep **Forecast** ticked. Tick **Activity** only if you mean to share recent visits and sightings: the state-law
    note opens, and Activity turns on only when you click **Turn on** (**Cancel** leaves it off).
-4. Keep **All cameras**, or untick it and tick properties or cameras.
-5. Click **Create key**.
+4. Want them to see photos too? Tick **Include photos** (see [below](#include-photos-opt-in)). Most people can
+   leave it off.
+5. Keep **All cameras**, or untick it and tick properties or cameras.
+6. Click **Create key**.
 
    ![The share keys card: + New key, the new key form open (Who it's for Cousin, Forecast and Activity ticked with the state-law note, All cameras, Create key), and the Hunting buddy and Neighbor rows below](images/settings-share-keys.webp)
 
-6. The row says **Key made for** the name, and shows the key in a big box. Hand it over now: click **Copy key**
+7. The row says **Key made for** the name, and shows the key in a big box. Hand it over now: click **Copy key**
    (it says **Copied ✓**), let them scan the QR code in their CheapHunter app (**Settings → Trail-cam forecast**, the
    gear, **Scan QR code**), or click **Copy message to send** and paste it into a text or email to them. Click
    **Done: hide the key** when they have it.
 
    ![Key made for Cousin: Copy it now, the server keeps only a scrambled copy; the key in a big box (a made-up example here) with a Copy key button; a QR code; the URL; Copy message to send; Done; and the key's settings below](images/settings-new-share-key.webp)
+
+#### Include photos (opt-in)
+
+Like the big trail-camera apps, you can let one person see your photos. It's off for every key until you turn it
+on for that key, and it's your call and your responsibility.
+
+<details>
+<summary><b>Before you turn it on: read this</b></summary>
+
+Some states restrict or ban using or sharing trail-camera photos, or live information about where game is, to help
+hunt, at least during some seasons, and some limit trail cameras on some land. These laws change and differ by state,
+season and land. **You're responsible for following your state's laws. This guide isn't legal advice.** Check your
+state wildlife agency's current regulations before you turn photos on, and again each season.
+
+</details>
+
+1. Open the key's row (or start a new key) and make sure **Activity** is ticked: photos are of its visits, so
+   **Include photos** stays greyed out without it.
+2. Tick **Include photos**. A warning opens. Read it, tick *I've read this…*, then click **Turn on photos**.
+   **Cancel** leaves photos off.
+3. Click **Save** (or **Create key**). The server refuses to turn photos on without that tick, and keeps when you
+   accepted it.
+
+What they get, and what they don't:
+
+- Photos of the cameras that key can see, as a small picture per visit; tap one to see it bigger.
+- **No hidden details:** the server removes each photo's GPS position, camera make and serial, and saved times
+  before sending it. Anything printed on the picture itself (date, temperature, camera name, and on some cameras
+  the GPS position) stays visible: look at a few of your photos first.
+- **Never photos with a person or vehicle in them**, as far as the detector can tell. It can miss things.
+- **Nothing is pushed to them.** The page shows what's there when they open or reload it, like the rest of the
+  shared view.
+- Their page shows a banner: the photos are for personal viewing, and they must follow their state's laws.
+
+To stop it, untick **Include photos** and click **Save**, or revoke the key. Turning it on again asks again. The
+CheapHunter app doesn't show shared photos yet; the web page does.
 
 #### Make a key in the CheapHunter app
 
@@ -719,8 +761,10 @@ The same key works in both places. They pick whichever suits them.
 2. Paste the share key (the part starting with `chs_`) in the sign-in box and click **Sign in**.
 3. The **shared view** opens: *Shared view · read-only* and the key's name at the top, the animal buttons, a
    camera picker with only the key's cameras, **This week** (best sits and the 7-day grid), and **Recent activity**
-   as text if the key has Activity. There are no photos, Settings, Teach, Season log or Bucks tabs: the server
-   refuses those to a share key, and the page doesn't show them.
+   as text if the key has Activity. With **Include photos**, each visit there has a small photo (a spinner shows
+   while it loads); tap it to see it bigger, and a red banner reminds them the photos are for personal viewing and
+   to follow their state's laws. There are no Settings, Teach, Season log or Bucks tabs: the server refuses those
+   to a share key, and the page doesn't show them.
 4. The browser remembers the key (apart from any admin sign-in). **Sign out** at the top forgets it.
 
 ![The shared view for the Neighbor key: Shared view, read-only; the read-only notice and reminder to follow state laws; the animal buttons and camera picker; the regulations note; the best sits for any deer; and the 7-day grid](images/web-guest-view.webp)

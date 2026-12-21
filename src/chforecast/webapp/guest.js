@@ -1,11 +1,14 @@
 // The shared view: what a read-only share key opens in the web app. It reads only the share routes of /api/v1
 // (whoami, properties, forecast, and with the Activity scope visits and sightings), the same data the CheapHunter
 // app gets for that key. The server enforces every limit (access.SHARE_ROUTES, 403 for anything else); this page
-// only leaves out what the key can't read. No photos, settings, status or admin pages: none of their routes are
-// ever called from here.
+// only leaves out what the key can't read. No settings, status or admin pages: none of their routes are ever
+// called from here. Photos only when the owner gave this key the opt-in Photos permission (and accepted its
+// warning): then the two image routes, /web/api/photos/{id} and its /thumb, for the photo ids the server listed
+// for this key. The server checks each one against the key's cameras and strips the photo's hidden details.
 //
 // The key is kept in this browser's localStorage under its own slot (chf-guest), apart from the admin sign-in
 // (an httpOnly cookie), and sent in the Authorization header with credentials: "omit", so the two never mix.
+// Photos are fetched the same way, as blobs shown from object URLs: the key never goes in a URL.
 (function () {
 "use strict";
 const $ = id => document.getElementById(id), pad = n => String(n).padStart(2, "0");
@@ -18,19 +21,33 @@ const PREFIX = "chs_";       // access.PREFIX: every share key starts with it, t
 const GONE = "This share key was revoked or no longer works. Ask the person who shared it for a new one.";
 // access.ACTIVITY_NOTICE, word for word (the app shows the same), every time activity is on screen
 const ACTIVITY_NOTICE = "Some states restrict sharing recent game sightings or trail-camera data during hunting season. You're responsible for following your state's laws.";
+// access.PHOTOS_NOTICE, word for word, on screen whenever the key includes photos
+const PHOTOS_NOTICE = "Photos are shared with you for personal viewing only. Some states restrict using or sharing trail-camera photos for hunting: you're responsible for following your state's laws. Don't pass the photos or this key on.";
 const ACTIVITY_DAYS = 14;    // the app's getActivity: the last two weeks, newest first
 const MON = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], MO = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 class Gone extends Error {}
-async function get(path) {
+// the one request this page makes: the key in a header, never a cookie
+async function call(url) {
   const key = store.get("");
   if (!key) throw new Gone(GONE);
-  const r = await fetch("api/v1/" + path, {credentials: "omit", headers: {"Authorization": "Bearer " + key}});
+  const r = await fetch(url, {credentials: "omit", headers: {"Authorization": "Bearer " + key}});
   if (r.status === 401) throw new Gone(GONE);
   if (!r.ok) { let m = r.status + " " + r.statusText; try { const j = await r.json(); if (typeof j.detail === "string") m = j.detail; } catch (e) { /* not json */ }
     const e = new Error(m); e.status = r.status; throw e; }
-  return r.json();
+  return r;
 }
+const get = path => call("api/v1/" + path).then(r => r.json());
+// a photo (thumb: "/thumb") as an object URL, revoked when the page redraws or signs out
+const URLS = [];
+let gen = 0;                 // bumped by dropPhotos: a photo that comes in after it is dropped at once
+function photo(pid, thumb) {
+  const g = gen;
+  return call("web/api/photos/" + pid + thumb).then(r => r.blob()).then(b => { const u = URL.createObjectURL(b);
+    if (g !== gen) { URL.revokeObjectURL(u); throw new Error("dropped"); }
+    URLS.push(u); return u; });
+}
+function dropPhotos() { gen++; URLS.splice(0).forEach(u => URL.revokeObjectURL(u)); QUEUE.length = 0; }
 
 // times are the server's wall-clock values ("2026-12-21T06:00:00"), read as they are, never shifted to this browser's zone
 function wall(s) { const [d, t] = s.split("T"), [y, m, dd] = d.split("-").map(Number), [hh, mm] = (t || "0:0").split(":").map(Number);
@@ -56,7 +73,7 @@ function root() {
 function hideAdmin() { $("app").hidden = true; $("login").hidden = true; $("setup").hidden = true; }
 
 function toLogin(msg) {
-  store.drop("");
+  store.drop(""); dropPhotos(); closePhoto();
   const g = $("guest"); if (g) { g.hidden = true; g.innerHTML = ""; }
   $("app").hidden = true; $("login").hidden = false; $("loginerr").textContent = msg || ""; $("token").focus();
 }
@@ -67,8 +84,9 @@ function shell() {
   g.innerHTML = '<header class="top gtop"><div><p class="gbadge">Shared view · read-only</p><h1 id="gtitle">Trail-cam forecast</h1>'
     + '<p class="sub" id="gsub"></p></div><div class="row"><button class="btn" type="button" id="gout">Sign out</button></div></header>'
     + '<nav class="tabs" aria-label="Sections"><a href="#gweek">This week</a>' + (can("activity") ? '<a href="#gact">Recent activity</a>' : "") + "</nav>"
-    + '<div class="banner" role="note" id="gnote">Someone shared this view with you. It’s read-only: forecasts' + (can("activity") ? " and recent activity as text" : "")
-    + ", never photos. Follow your state’s laws on hunting, trail cameras and sharing game sightings.</div>"
+    + '<div class="banner" role="note" id="gnote">Someone shared this view with you. It’s read-only: forecasts' + (can("photos") ? " and recent activity, with photos"
+      : (can("activity") ? " and recent activity as text" : "") + ", never photos") + ". Follow your state’s laws on hunting, trail cameras and sharing game sightings.</div>"
+    + (can("photos") ? '<div class="banner bad" role="note" id="gphotonote"><b>Shared photos.</b> ' + esc(PHOTOS_NOTICE) + "</div>" : "")
     + '<div class="sbar"><div class="pick" id="gpick"></div></div>'
     + (can("forecast") ? '<section id="gweek"><div class="sechead"><h2>This week</h2><div class="ctl"><label class="ck"><input type="checkbox" id="gnight"> show night hours</label></div></div>'
       + '<p class="note">The model’s odds for the next 7 days, from the camera history and the weather forecast. Ratings compare each window with a usual stretch of shooting light this season. It’s a guide, not a promise, and not legal advice: <b>check your state’s regulations: seasons, bag limits, legal shooting hours, and rules on baiting and trail cameras</b> (shooting light here is an estimate: 30 min before sunrise to 30 min after sunset).</p>'
@@ -76,7 +94,13 @@ function shell() {
       : '<section id="gweek"><h2>This week</h2><p class="note">This key doesn’t include the forecast. What a share key can read is up to the person who shared it.</p></section>')
     + (can("activity") ? '<section id="gact"><h2>Recent activity</h2><div class="banner" role="note">' + esc(ACTIVITY_NOTICE) + '</div><div id="gactbody"><p class="spin">Loading activity…</p></div></section>' : "")
     + '<p class="note">Forecasts and shooting times are estimates, not legal advice.</p>'
-    + '<p class="foot">' + window.chfPlain.footer("CheapHunter Forecast · a read-only shared view") + "</p>";
+    + '<p class="foot">' + window.chfPlain.footer("CheapHunter Forecast · a read-only shared view") + "</p>"
+    + (can("photos") ? '<div class="lightbox" id="gbox" hidden role="dialog" aria-modal="true" aria-label="Photo"><div class="stage"><img alt="">'
+      + '<div class="lbwait" hidden><i class="spinner" aria-hidden="true"></i><span>Loading photo…</span></div></div><p class="cap"></p>'
+      + '<button class="x" type="button" aria-label="Close">×</button><span class="vh" role="status" id="gboxstatus"></span></div>' : "");
+  const box = $("gbox");
+  if (box) { box.querySelector(".x").onclick = closePhoto; box.onclick = e => { if (e.target === box) closePhoto(); };
+    box.addEventListener("keydown", e => { if (e.key === "Escape") { e.preventDefault(); closePhoto(); } }); }
   $("gout").onclick = () => toLogin("");
   const n = $("gnight"); if (n) { n.checked = night; n.onchange = () => { night = n.checked; renderWeek(); }; }
 }
@@ -180,7 +204,11 @@ function visitSummary(v) { // the app's visitSummary: "2 doe, 1 buck" or "3 deer
   return sex.length ? main + " (" + sex.join(", ") + ")" : main;
 }
 const FIRST_VISITS = 12;     // the newest visits; the rest fold away under "Show N more"
-const visitList = (vs, when, where) => '<ul class="gvisits">' + vs.map(v => "<li><b>" + esc(visitSummary(v)) + '</b><span class="sub">' + esc(when(v) + (where(v) ? " · " + where(v) : "")) + "</span></li>").join("") + "</ul>";
+// with photos: the visit's best photo the server lets this key see (photo_id), as a thumbnail that opens it
+const shotBtn = (v, cap) => '<button type="button" class="gshot" data-pid="' + (+v.photo_id) + '" data-cap="' + esc(cap) + '" aria-label="Open the photo: ' + esc(cap) + '">'
+  + '<span class="frame busy" aria-busy="true"><img alt=""><span class="ph"><i class="spinner" aria-hidden="true"></i>Loading…</span></span></button>';
+const visitList = (vs, when, where) => '<ul class="gvisits">' + vs.map(v => { const text = "<b>" + esc(visitSummary(v)) + '</b><span class="sub">' + esc(when(v) + (where(v) ? " · " + where(v) : "")) + "</span>";
+  return can("photos") && v.photo_id ? '<li class="withph">' + shotBtn(v, visitSummary(v) + " · " + when(v)) + '<span class="gtext">' + text + "</span></li>" : "<li>" + text + "</li>"; }).join("") + "</ul>";
 function renderActivity() {
   const box = $("gactbody"); if (!box) return;
   if (ACT && ACT.error) { box.innerHTML = '<p class="err">' + esc(ACT.error) + "</p>"; return; }
@@ -194,14 +222,58 @@ function renderActivity() {
     + '<div class="card"><h3>Visits</h3>' + (ACT.visits.length ? visitList(ACT.visits.slice(0, FIRST_VISITS), when, where)
       + (ACT.visits.length > FIRST_VISITS ? "<details><summary>Show " + (ACT.visits.length - FIRST_VISITS) + " more</summary>" + visitList(ACT.visits.slice(FIRST_VISITS), when, where) + "</details>" : "")
       : '<p class="note">No visits in this time.</p>') + "</div>"
-    + '<p class="note">Text and counts from the owner’s CheapHunter Forecast server, newest first. Photos stay on the server.</p>';
+    + (can("photos") ? '<p class="note">From the owner’s CheapHunter Forecast server, newest first. Tap a photo to see it bigger. The server removes each photo’s hidden details (GPS position, camera data) before sending it, and never shares photos with a person or vehicle in them. For personal viewing only.</p>'
+      : '<p class="note">Text and counts from the owner’s CheapHunter Forecast server, newest first. Photos stay on the server.</p>');
+  if (can("photos")) { bindShots(box); box.querySelectorAll("details").forEach(d => d.addEventListener("toggle", () => { if (d.open) bindShots(d); })); }
+}
+
+// ------------------------------------------------------------------ photos (only with the Photos permission)
+// Thumbnails load a few at a time, only those on screen (not the ones folded under "Show N more" until it opens),
+// once per page load. A spinner shows until each is in; "Photo not available" if it can't come.
+const QUEUE = [], AT_ONCE = 4;
+let busy = 0;
+function bindShots(root) {
+  root.querySelectorAll("button.gshot").forEach(b => {
+    if (!b.onclick) b.onclick = () => openPhoto(+b.dataset.pid, b.dataset.cap, b);
+    if (!b.dataset.q && !b.closest("details:not([open])")) { b.dataset.q = "1"; QUEUE.push(b); }
+  });
+  pump();
+}
+function pump() {
+  while (busy < AT_ONCE && QUEUE.length) {
+    const b = QUEUE.shift(), f = b.querySelector(".frame"), im = f.querySelector("img");
+    busy++;
+    photo(b.dataset.pid, "/thumb").then(u => new Promise(res => { im.onload = im.onerror = res; im.src = u; }))
+      .then(() => { f.classList.remove("busy"); f.removeAttribute("aria-busy"); })
+      .catch(e => { if (e instanceof Gone) { toLogin(e.message); return; } f.classList.remove("busy"); f.removeAttribute("aria-busy"); f.classList.add("bad"); f.querySelector(".ph").textContent = "Photo not available"; })
+      .finally(() => { busy--; pump(); });
+  }
+}
+let boxSeq = 0, boxFrom = null;
+function openPhoto(pid, cap, from) {
+  const lb = $("gbox"); if (!lb) return;
+  const seq = ++boxSeq, w = lb.querySelector(".lbwait"), st = $("gboxstatus");
+  boxFrom = from || document.activeElement;
+  lb.hidden = false; lb.classList.add("busy"); lb.classList.remove("bad"); lb.setAttribute("aria-busy", "true");
+  w.hidden = false; st.textContent = "Loading photo…"; lb.querySelector(".cap").textContent = cap || "";
+  lb.querySelector(".stage img").removeAttribute("src"); lb.querySelector(".x").focus();
+  photo(pid, "").then(u => new Promise(res => { const im = lb.querySelector(".stage img"); im.onload = im.onerror = res; if (seq === boxSeq) im.src = u; else res(); }))
+    .then(() => { if (seq !== boxSeq) return; lb.classList.remove("busy"); lb.removeAttribute("aria-busy"); w.hidden = true; st.textContent = ""; })
+    .catch(e => { if (e instanceof Gone) { toLogin(e.message); return; } if (seq !== boxSeq) return;
+      lb.classList.remove("busy"); lb.removeAttribute("aria-busy"); w.hidden = true; lb.classList.add("bad"); st.textContent = "Photo not available"; });
+}
+function closePhoto() {
+  const lb = $("gbox"); boxSeq++;
+  if (!lb || lb.hidden) return;
+  lb.hidden = true; lb.querySelector(".stage img").removeAttribute("src");
+  if (boxFrom && boxFrom.focus && document.contains(boxFrom)) boxFrom.focus(); boxFrom = null;
 }
 
 // ------------------------------------------------------------------ loading
 async function load() {
   const q = selQuery(), from = (() => { const d = new Date(); d.setDate(d.getDate() - ACTIVITY_DAYS); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T00:00:00"; })();
   const amp = q ? "&" + q : "";
-  ACT = null; renderActivity();
+  dropPhotos(); closePhoto(); ACT = null; renderActivity();
   const [fc] = await Promise.all([
     can("forecast") ? get("forecast?days=8" + amp) : Promise.resolve(null),
     can("activity") ? Promise.all([get("visits?from=" + encodeURIComponent(from) + "&limit=100" + amp), get("sightings?from=" + encodeURIComponent(from) + "&limit=5000" + amp)])

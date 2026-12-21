@@ -101,9 +101,9 @@ def test_old_id_named_thumbnails_are_removed_at_start(service):
     TestClient(create_app(service))
     assert cached(service) == [keep.name]
 
-@pytest.mark.parametrize("stamp", [None, "v2"])
+@pytest.mark.parametrize("stamp", [None, "v2", "v3"])
 def test_thumbnails_from_another_version_are_removed_at_start(service, stamp):
-    # thumbnails made before v3 can have black bands (crops past the photo's edge): none of them stays
+    # thumbnails made before v3 can have black bands (crops past the photo’s edge), before v4 the file’s comment: none stays
     d = photocache.cache_dir(service.settings.data_dir)
     d.mkdir()
     if stamp:

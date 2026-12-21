@@ -258,7 +258,7 @@ def test_photos_show_that_they_are_loading():
     assert "Still fetching from your photo source…" in html and 'id="lbstatus" role="status"' in html
     assert "seq !== boxSeq" in js                                  # a stale photo is never shown
     assert "@media (prefers-reduced-motion:reduce){.spinner{display:none}" in css
-    assert "/thumb?v=3" in js                                      # browsers drop thumbnails cached before v3
+    assert "/thumb?v=4" in js                                      # browsers drop thumbnails cached before v4
 
 
 def test_day_chips_follow_the_one_animal_picker():

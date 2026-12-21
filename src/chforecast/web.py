@@ -1,7 +1,11 @@
 """The browser web app: season statistics (a port of the DeerCam report), photos and settings.
 
 Routes live under /web/api and need the admin token: in a header, or the cookie /web/api/login sets so that <img>
-tags work. Share keys are refused here (the web app's shared view, guest.js, uses /api/v1 instead). Photos are served only here: the CheapHunter API under /api/v1 stays photo-free.
+tags work. Share keys are refused here (the web app's shared view, guest.js, uses /api/v1 instead), except for the
+two photo routes, and only for a key the owner gave the opt-in photos scope (access.py): then only photos of the
+cameras that key can see, with no person or vehicle spotted in them (share_photo), 403 for any other id. Photos are
+served only here: the CheapHunter API under /api/v1 stays photo-free. Every photo and thumbnail is re-encoded
+(render), so none carries the original file's hidden details (EXIF, GPS, maker notes, ICC profile).
 Photo bytes are always read from the source by this server and passed through (never a link to the source itself), so
 they show wherever the web app is opened, even when the source is only reachable from home.
 """
@@ -21,7 +25,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 
-from . import __version__, astro, forecast, model_download, pairing, photocache, places, weather
+from . import __version__, access, astro, forecast, model_download, pairing, photocache, places, weather
 from .models import DEER, LABELS, inside_crop
 from .sources import pool
 
@@ -271,8 +275,52 @@ def photo_row(con, pid: int):
     return row["path"], row["size"], tuple(det) if det else None
 
 
+# A photo with a person or a vehicle spotted in it is never sent to a share key (people's pictures, number plates).
+HIDDEN_CATS = ("person", "vehicle")
+HIDE_CONF = 0.3          # lower than the person count's 0.5 (pipeline.PERSON_CONF): when unsure, it's held back
+
+
+def shown_photos(con, p: access.Principal, ids) -> set[int] | None:
+    """Of these photo ids, the ones this caller may open. None: a caller without photos (it gets no photo ids at
+    all). The admin may open every one; a share key only those of its cameras with no person or vehicle."""
+    if not p.can("photos"):
+        return None
+    ids = sorted({i for i in ids if i is not None})
+    if p.admin or not ids:
+        return set(ids)
+    allowed, out = p.allowed(con), set()
+    for i in range(0, len(ids), 500):
+        part = ids[i:i + 500]
+        for r in con.execute(
+                f"SELECT p.photo_id, p.camera FROM photos p WHERE p.photo_id IN ({','.join('?' * len(part))}) "
+                "AND p.status = 'done' AND p.persons = 0 AND NOT EXISTS (SELECT 1 FROM detections d "
+                f"WHERE d.photo_id = p.photo_id AND d.cat IN ({','.join('?' * len(HIDDEN_CATS))}) AND d.conf >= ?)",
+                (*part, *HIDDEN_CATS, HIDE_CONF)):
+            if allowed is None or r["camera"] in allowed:
+                out.add(r["photo_id"])
+    return out
+
+
+NOT_YOURS = "this share key can't see that photo"
+
+
+def share_photo(con, p: access.Principal, pid) -> None:
+    """403, with nothing about the photo, unless this caller may open photo pid. Run by the central guard
+    (api.share_gate) and again by the photo routes themselves."""
+    if p is None or p.admin:
+        return
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        raise HTTPException(403, NOT_YOURS) from None
+    if pid not in (shown_photos(con, p, [pid]) or set()):
+        raise HTTPException(403, NOT_YOURS)
+
+
 def render(source, path: str, box, size: int, crop: bool) -> bytes:
-    """The photo, read from the source by this server (never linked to directly), as a JPEG of at most size px."""
+    """The photo, read from the source by this server (never linked to directly), as a JPEG of at most size px.
+    Always re-encoded from the pixels alone: no EXIF, GPS, maker notes, comments or ICC profile from the original
+    file reach the browser (Pillow's save writes only what it's given)."""
     try:
         raw = source.read(path)
     except pool.Cancelled:
@@ -291,6 +339,7 @@ def render(source, path: str, box, size: int, crop: bool) -> bytes:
             im = im.crop(((im.width - side) // 2, (im.height - side) // 2,
                           (im.width + side) // 2, (im.height + side) // 2))
     im.thumbnail((size, size))
+    im.info = {}                                 # Pillow would write the original's JPEG comment back out
     buf = io.BytesIO()
     im.save(buf, "JPEG", quality=82)
     return buf.getvalue()
@@ -341,9 +390,10 @@ def gone() -> Response:
 
 
 # --------------------------------------------------------------------------- routes
-def router(service, admin, resolve) -> APIRouter:
+def router(service, admin, resolve, photos) -> APIRouter:
     """admin: the dependency that lets only the admin token through. resolve(token) -> access.Principal | None.
-    Every route here is admin-only: the web app shows settings and photos, which share keys never reach."""
+    photos: the admin token, or a share key with the photos scope (api.scope("photos")). Every route here is
+    admin-only but the two photo routes, which also check the photo against the share key (share_photo)."""
     s = service.settings
     r = APIRouter(prefix="/web/api", tags=["web app"])
     cache = {"key": None, "data": {}}       # data: selection key -> season stats, for one fingerprint
@@ -432,24 +482,32 @@ def router(service, admin, resolve) -> APIRouter:
         return data
 
     # async, with the reads on their own threads (off_loop): the other routes are answered however many photos wait
-    @r.get("/photos/{pid}/thumb", dependencies=[Depends(admin)])
-    async def thumb(pid: int, request: Request):
+    def viewer(pid: int, p: access.Principal = Depends(photos)) -> access.Principal:
+        share_photo(service.reader(), p, pid)
+        return p
+
+    def cache_hdr(p: access.Principal) -> dict:
+        # a share key's photos aren't kept by the browser: a revoked key sees none, even ones it saw before
+        return {"Cache-Control": "private, max-age=86400" if p.admin else "no-store"}
+
+    @r.get("/photos/{pid}/thumb")
+    async def thumb(pid: int, request: Request, p: access.Principal = Depends(viewer)):
         path, size, box = photo_row(service.reader(), pid)
         # named after what it shows, never the id alone: ids are reused after a restore or merge (photocache)
         name = photocache.key(s.source, path, size, box, THUMB_PX)
         f = thumbs / f"{name}.jpg"
         if f.exists():
-            return FileResponse(f, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+            return FileResponse(f, media_type="image/jpeg", headers=cache_hdr(p))
         try:
             data = await off_loop(request, make_thumb, path, box, name)
         except Gone:
             return gone()
         if data is None:
             return unavailable(THUMB_PX)
-        return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+        return Response(data, media_type="image/jpeg", headers=cache_hdr(p))
 
-    @r.get("/photos/{pid}", dependencies=[Depends(admin)])
-    async def photo(pid: int, request: Request):
+    @r.get("/photos/{pid}")
+    async def photo(pid: int, request: Request, p: access.Principal = Depends(viewer)):
         path, _, box = photo_row(service.reader(), pid)
         try:
             data = await off_loop(request, fetch, path, box, FULL_PX, False)
@@ -457,7 +515,7 @@ def router(service, admin, resolve) -> APIRouter:
             return gone()
         if data is None:
             return unavailable(FULL_PX // 2)
-        return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+        return Response(data, media_type="image/jpeg", headers=cache_hdr(p))
 
     @r.post("/thumbs/warmup/cancel", dependencies=[Depends(admin)])
     def warmup_cancel():
