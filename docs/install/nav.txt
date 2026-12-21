@@ -1,0 +1,86 @@
+# The step-by-step install pages, in order. tools/install_nav.sh writes each page's "You are here" line and its
+# Back / Next links from this list. "== folder | name | where Next goes after the last step", then the steps.
+
+== pi | Raspberry Pi | ../setup/01-open.md
+pi/01-get-imager.md
+pi/02-choose-pi.md
+pi/03-os-other.md
+pi/04-os-lite.md
+pi/05-storage.md
+pi/06-hostname.md
+pi/07-localisation.md
+pi/08-user.md
+pi/09-wifi.md
+pi/10-ssh.md
+pi/11-connect.md
+pi/12-write.md
+pi/13-erase.md
+pi/14-start-pi.md
+pi/15-ssh.md
+pi/16-sign-in.md
+pi/17-docker.md
+pi/18-docker-done.md
+pi/19-docker-group.md
+pi/20-drive.md
+pi/21-files.md
+pi/22-start.md
+pi/23-open.md
+
+== linux | Linux computer | ../setup/01-open.md
+linux/01-run.md
+linux/02-docker.md
+linux/03-photos.md
+linux/04-https.md
+linux/05-address.md
+linux/06-models.md
+linux/07-link.md
+
+== compose | Docker Compose | ../setup/01-open.md
+compose/01-docker.md
+compose/02-check.md
+compose/03-files.md
+compose/04-settings.md
+compose/05-start.md
+compose/06-link.md
+
+== portainer | Portainer | ../setup/01-open.md
+portainer/01-open.md
+portainer/02-stacks.md
+portainer/03-name.md
+portainer/04-paste.md
+portainer/05-deploy.md
+portainer/06-running.md
+portainer/07-proxy.md
+portainer/08-ssl.md
+portainer/09-container.md
+portainer/10-logs.md
+
+== vps | Cloud server | ../setup/01-open.md
+vps/01-create.md
+vps/02-ports.md
+vps/03-run.md
+vps/04-https.md
+vps/05-link.md
+
+== desktop | Windows or Mac | ../setup/01-open.md
+desktop/01-install.md
+desktop/02-file.md
+desktop/03-start.md
+desktop/04-open.md
+
+== setup | Set it up in the browser | ../photos/README.md
+setup/01-open.md
+setup/02-location.md
+setup/03-time-zone.md
+setup/04-address.md
+setup/05-drive.md
+setup/06-photos.md
+setup/07-animals.md
+setup/08-models.md
+setup/09-token.md
+
+== app | Pair the app | ../done.md
+app/01-show-code.md
+app/02-scan.md
+app/03-http.md
+app/04-forecast.md

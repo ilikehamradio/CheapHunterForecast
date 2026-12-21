@@ -1,5 +1,9 @@
 # Setup guide
 
+> **New to this? [Start here: pick your setup, one step per page, with screenshots →](install/start.md)** A
+> Raspberry Pi, the Linux installer, Docker Compose, Portainer, a cloud server, or Windows and Mac. This page is the
+> reference: every detail in one place.
+
 This guide takes you from nothing to a working forecast on your phone. Pick **one** route in step 1 (a Raspberry Pi at home is the simplest),
 then do the rest in order.
 
@@ -1657,6 +1661,7 @@ Look at the logs first: `docker compose logs -f forecast` (Ctrl+C to stop watchi
 | "Too many wrong codes" | Wait 5 minutes (or restart the container), then copy the code again from the log. |
 | The server won't start after `DRIVE=photo-drive`: `error while mounting volume`, `no such file or directory` | The drive isn't plugged in, or isn't named `CHFPHOTOS` (or `DRIVE_LABEL`). Plug it in and `docker compose up -d` again. To run without it, take `DRIVE` out of `.env`. |
 | `error while mounting volume ... invalid argument` or `unknown filesystem type` | `DRIVE_FS` doesn't match the drive's format (exfat, vfat, ntfs3, ext4), or for ext4 `DRIVE_OPTIONS=noatime` is missing. Fix `.env`, run `docker volume rm cheaphunter-photo-drive`, then `docker compose up -d`. |
+| The server won't start with the drive: `failed to copy file info ... lchown ... operation not permitted` | Your `docker-compose.yml` is from v0.1.8 or older: get the current one, or change both `${DRIVE:-internal-storage}:/drive` lines to end in `:/drive:nocopy`. Then `docker compose up -d` again. |
 | Storage says "Read-only" or "Not responding" | The drive had an error. Stop the server, check the drive on a computer, plug it back in, start again. |
 | SFTP app: "connection refused" | The inbox is off (Settings → SFTP inbox), the port is wrong (2222), or your device isn't on the home network. |
 | SFTP app: "permission denied" when copying | Upload-only mode: files can't be replaced, read back or deleted. Upload under a new name, or switch to "Read and write". |

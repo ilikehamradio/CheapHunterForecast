@@ -48,71 +48,14 @@ of the coming week, and shows the result in your browser and on the Forecast scr
 
 ## Quick start
 
-A whole install is `docker-compose.yml` (plus an optional `.env`) and the Docker volumes it creates. It needs Linux
-with Docker Engine and **Docker Compose 2.24 or newer** (`docker compose version`), on a 64-bit x86 or ARM machine.
-**No settings are required:** a new server prints a setup link to its log, and you set it up in the browser, on
-your phone or computer (location, time zone, address, photos). The server listens on port 80.
+### [Start here: set up your server, one step at a time →](docs/install/start.md)
 
-**Portainer (stacks).** Ready-to-paste stacks (photos from the cloud or a folder, behind Nginx Proxy Manager or on
-port 80; everything, models included, in a Docker volume, with no folders on the host), the one-tap models download,
-how to build the image before a release is published, and how to update are in the setup guide:
-**[Portainer (stacks)](docs/setup-guide.md#portainer-stacks)**. Photos on your NAS, in Nextcloud, an S3 bucket,
-Google Drive or OneDrive, or in a Nextcloud share link: pick it from one short list in the web app, no terminal
-needed: **[Photos from cloud storage](docs/setup-guide.md#photos-from-cloud-storage)**.
+For everyone, no tech know-how needed: two plain questions (where your photos are, what the server runs on), then
+one small step per page, each with a screenshot: a Raspberry Pi, any Linux computer with the one-line installer,
+Docker Compose, Portainer, a rented cloud server, or Windows and Mac.
 
-**Smallest possible setup** (a NAS's container app, or `docker compose up -d`):
-
-```yaml
-services:
-  forecast:
-    image: ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.0
-    restart: unless-stopped
-    ports: ["80:80"]                          # "8080:80" if port 80 is taken
-    volumes:
-      - forecast-data:/data
-      - /path/to/your/photos:/photos:ro       # optional: one folder per camera inside
-    # networks: [your-proxy-network]          # optional: the network your reverse proxy (e.g. NPM) is on; declare
-    #                                         # it external too (setup guide, Stack 1); forward it to forecast:80
-volumes:
-  forecast-data:
-    name: cheaphunter-forecast-data
-```
-
-Then `docker compose logs forecast` shows the setup link: `http://YOUR-SERVER-ADDRESS/setup?code=XXX-XXX-XXX`. From a
-device on the same home network, just opening the server's address works too
-([First run](docs/setup-guide.md#first-run-set-it-up-in-the-browser)).
-
-**With the installer.** On a fresh Linux VM (Debian or Ubuntu) with ports 80 and 443 open, one command checks for
-Docker (and offers to install it if it's missing), asks a few questions, starts the server with free automatic
-HTTPS and ends with the setup link and a QR code of it:
-
-```sh
-curl -fsSL https://github.com/ilikehamradio/CheapHunterForecast/releases/latest/download/install.sh | sudo bash
-```
-
-It asks before every change to the system, notices an existing reverse proxy or install, and never removes
-anything. Each release ships its own installer, which installs that release; its `docker-compose.yml` names the
-exact image version, so nothing upgrades by surprise. Run the same command again later to update to the newest
-release (your `.env` and data are kept).
-
-**By hand**, which is exactly what the installer does (pick the newest version on the
-[Releases](https://github.com/ilikehamradio/CheapHunterForecast/releases) page; a release attaches `.env.example`
-as `env.example`):
-
-```sh
-VERSION=v0.1.0
-sudo mkdir -p /opt/cheaphunter-forecast && cd /opt/cheaphunter-forecast
-sudo curl -fsSLO https://github.com/ilikehamradio/CheapHunterForecast/releases/download/$VERSION/docker-compose.yml
-sudo curl -fsSL -o .env.example https://github.com/ilikehamradio/CheapHunterForecast/releases/download/$VERSION/env.example
-sudo cp .env.example .env && sudo nano .env        # optional: PUBLIC_URL, PHOTO_DIR (and DOMAIN for HTTPS)
-sudo docker compose pull
-sudo docker compose up -d                           # behind your own proxy; built-in HTTPS: --profile https up -d
-sudo docker compose exec forecast chforecast setup-link   # the setup link, and a QR code when PUBLIC_URL is set
-```
-
-Then open the link, finish setup in the browser (it ends with the pairing QR code for CheapHunter and your admin
-token), and press **Download models** on its Animal detection step (below). The [setup guide](docs/setup-guide.md) walks through every step, including updates and
-building the image from source.
+All the details in one page, for people who know Docker: the **[setup guide](docs/setup-guide.md)** (the
+installer and its reference, Docker Compose, Portainer stacks, reverse proxies, updates and troubleshooting).
 
 ## Organize your photos
 
@@ -132,7 +75,9 @@ would be read as cameras before you use it. More in the
 
 ## Guides
 
-- **[Setup guide](docs/setup-guide.md):** step by step for a cloud VM, behind your own reverse proxy, on a
+- **[Step-by-step setup](docs/install/start.md):** one question or one step per page, with screenshots: a
+  Raspberry Pi, the Linux installer, Docker Compose, Portainer, a cloud server, Windows or Mac.
+- **[Setup guide](docs/setup-guide.md):** all the details in one page: a cloud VM, behind your own reverse proxy, on a
   Raspberry Pi at home, or as a [Portainer stack](docs/setup-guide.md#portainer-stacks); connecting photos (a folder,
   or [cloud storage](docs/setup-guide.md#photos-from-cloud-storage)); models; pairing the app; backups, updates and
   troubleshooting.

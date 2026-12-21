@@ -1,0 +1,34 @@
+[Start](../start.md) › **Connect your photos**
+
+# Connect your photos
+
+Setup is done. Now tell the server where the photos are. Everything is in the web app: **Settings → Photo source →
+Choose your storage**.
+
+<img src="../../images/settings-storage-picker.webp" width="560" alt="Choose your storage: Paste a share link, then On this server (a drive, the SFTP inbox, SD-card import), Your own server or NAS (WebDAV, SFTP, SMB), Nextcloud or ownCloud, Bucket storage (S3-compatible, Backblaze B2) and Cloud sign-in, read-only (Google Drive, OneDrive)">
+
+## At home
+
+- [A USB drive on the server (Raspberry Pi) →](drive.md)
+- [Copy from your phone or computer (SFTP inbox) →](sftp-inbox.md)
+- [Put a camera's SD card into the server →](sd-card.md)
+- [A folder on the server's computer →](folder.md)
+- [Your own NAS or computer (SFTP, SMB or WebDAV) →](nas.md)
+
+## In the cloud
+
+- [Nextcloud or ownCloud →](nextcloud.md)
+- [A storage bucket: S3, Backblaze B2, Cloudflare R2 →](bucket.md)
+- [Google Drive or OneDrive →](google-onedrive.md)
+
+<details>
+<summary>Photos in Dropbox, MEGA, iCloud or something else?</summary>
+
+The server only connects where you can give it limited, cancellable access, so those aren't offered
+([why only these](../../sources.md#why-only-these)). Sync the camera folder to one of the places above (a NAS, say)
+with that service's own app, and connect that.
+</details>
+
+---
+
+[← Back: set it up in the browser](../setup/README.md) · [Skip: pair the app →](../app/README.md)

@@ -1,0 +1,20 @@
+[Start](start.md) › **Done**
+
+# You're done
+
+Your server is running, reading your photos and making your forecast.
+
+**Next:**
+
+- [The user guide](../user-guide.md): what the report and the forecast mean, settings, and sharing with a hunting
+  partner.
+- [Backups](../setup-guide.md#backups): make one now and then, and keep it somewhere else.
+- [Updates](../setup-guide.md#updates): the installer one-liner, or a new version in your stack.
+- [Troubleshooting](../setup-guide.md#troubleshooting).
+
+Forecasts are estimates from your own photos, not a promise, and nothing here tells you what's legal: **check your
+state's regulations** for seasons, shooting hours, baiting, and trail-camera and game-location rules.
+
+---
+
+[← Back to the start](start.md)

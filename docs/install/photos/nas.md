@@ -1,0 +1,23 @@
+[Start](../start.md) › [Connect your photos](README.md) › **Your own NAS**
+
+# Your own NAS or computer (SFTP, SMB or WebDAV)
+
+1. On the NAS, make a **user that can only read** the camera folder.
+2. **Settings → Photo source → Choose your storage**, then under **Your own server or NAS** pick **SFTP**, **SMB**
+   or **WebDAV**.
+3. Fill in the address, that user and its password, and the folder. Press **Test connection**, then **Save**.
+
+<img src="../../images/settings-cloud-sftp-fingerprint.webp" width="420" alt="The SFTP form for nas.example.lan, port 22, user trailcam, and the server's made-up fingerprint to compare, with It matches: trust this server">
+
+**What you'll see:** for SFTP, the NAS's fingerprint to confirm the first time; then your camera folders.
+
+<details>
+<summary>What to enter for each</summary>
+
+[SFTP](../../sources.md#sftp-ssh) · [SMB](../../sources.md#smb--samba-windows-share-nas) ·
+[WebDAV](../../sources.md#webdav) · [Use a limited login](../../sources.md#use-a-limited-login-recommended)
+</details>
+
+---
+
+[← Back: other places](README.md) · [Next: choose the folder →](choose-folder.md)

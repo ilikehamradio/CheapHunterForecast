@@ -144,3 +144,29 @@ CHF_LAYOUT=1 pytest tests/test_webapp_layout.py                    # the same ch
 ```
 
 CI has no browser, so there only the static CSS checks in `tests/test_webapp_layout.py` run.
+
+## Install-guide shots (virtual machines)
+
+The step-by-step install pages ([docs/install/](../../docs/install/start.md)) show real runs, made in throwaway
+virtual machines so the computer taking them is never changed. Their pictures are in `docs/install/images/`; the
+tools are in [install/](install/):
+
+- **Terminal pictures** (`term.cjs`, `tmux.sh`): the commands are typed into a `tmux` session inside the VM over
+  SSH, and `tmux capture-pane -e` saves what the screen shows, colours included. `term.cjs` draws that text in a
+  terminal window (QR codes as crisp squares). Nothing is retyped or invented.
+- **Browser pictures** (`vmweb.cjs`): a headless Chromium with a fresh profile opens the server, Portainer or Nginx
+  Proxy Manager in the VM through its forwarded port on `127.0.0.1`. The address bar shows the example address
+  `http://192.168.1.50`: every request to it is answered by Playwright from the forwarded port, so the browser
+  never contacts that address. Guards: the VM must be on `127.0.0.1`, any other request to a `192.168.x.x` address
+  stops the run, the browser's proxy is a dead local port and no hostname resolves, and a navigation that wasn't
+  intercepted stops the run.
+- **Raspberry Pi Imager**: the official Imager AppImage (from Raspberry Pi's GitHub releases, checksum checked) in
+  an Ubuntu VM under Xvfb, driven with `xdotool`, writing to a virtual USB card reader.
+- **The Pi itself** (`pi-emulator/`): `qemu-system-aarch64` from Debian, inside a container (no root needed on the
+  host), runs QEMU's `raspi3b` machine on the card Imager wrote: the Pi OS kernel, its device tree with the `dwc2`
+  USB overlay and without the watchdog (QEMU's reset loops), no initramfs (its first-boot resize is done on the
+  image file instead), and a USB network adapter, for which `network-config` gets a `usb0` entry. Slow (Docker's
+  install takes about 15 minutes) but real: the same Raspberry Pi OS, Docker and server image as on a Pi.
+- The VMs use Ubuntu 24.04 and Debian 12 cloud images with cloud-init, QEMU user-mode networking only, at most
+  4 GB of memory and 4 CPUs each. Names (`hunter`, `trailcam`, `forecast-pc`), passwords and addresses are made
+  up; setup codes and tokens belong to throwaway servers.
