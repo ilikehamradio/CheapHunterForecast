@@ -208,8 +208,15 @@ def test_default_port_is_80(setup):
     assert env_line(inst, "HTTP_PORT") == "80"
 
 
-def test_update_of_an_old_8080_install_stays_on_8080(setup):
+ALL_FREE_SS = "#!/usr/bin/env bash\n# every port is free, whatever this machine is running\nexit 0\n"
+
+
+def test_update_of_an_old_8080_install_stays_on_8080(setup, tmp_path):
     inst, env = setup
+    # hermetic: the real 8080 may be in use (another test run, a dev server), which would move the install
+    ss = tmp_path / "bin" / "ss"
+    ss.write_text(ALL_FREE_SS)
+    ss.chmod(0o755)
     inst.mkdir()
     old = (ROOT / "docker-compose.yml").read_text().replace("${HTTP_PORT:-80${DOMAIN:+80}}:80", "${HTTP_PORT:-8080}:8080")
     assert "HTTP_PORT:-8080" in old
