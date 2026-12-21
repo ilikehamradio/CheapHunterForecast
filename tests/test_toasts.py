@@ -1,0 +1,106 @@
+"""Every change the web app sends to the server goes through the toast helper (webapp/toast.js), so every button
+gives feedback: a green toast when it worked (its options name it, ok: "Time zone saved"; ok: null when the page
+shows it otherwise), a red one with the server's message when it didn't. A new button that calls fetch itself, or
+leaves out ok:, fails here. The browser check (tools/screenshots/layout.cjs) shows the toasts themselves."""
+import re
+from pathlib import Path
+
+WEB = Path(__file__).resolve().parents[1] / "src" / "chforecast" / "webapp"
+FILES = {p.name: p.read_text() for p in sorted(WEB.glob("*.js"))}
+TOAST = FILES["toast.js"]
+CHANGE = re.compile(r'"(POST|PUT|PATCH|DELETE)"')
+# where the page shows a failed change itself instead of a toast, and why
+TOAST_OFF = {
+    "app.js": 1,       # signing in: "Wrong token." under the token field
+    "setup.js": 1,     # the setup wizard: one alert line on each step (role="alert"), and each step moves on when saved
+    "upload.js": 4,    # an upload run (start, each photo, finish, Stop): one toast sums the run up at the end (drawDone)
+}
+
+
+def _literal(src, start):
+    """The object literal that starts at src[start] == "{", skipping strings."""
+    depth, i, q = 0, start, None
+    while i < len(src):
+        c = src[i]
+        if q:
+            if c == "\\":
+                i += 1
+            elif c == q:
+                q = None
+        elif c in "\"'`":
+            q = c
+        elif c == "{":
+            depth += 1
+        elif c == "}":
+            depth -= 1
+            if not depth:
+                return src[start:i + 1]
+        i += 1
+    raise AssertionError("unclosed options at " + src[start:start + 80])
+
+
+def _changes(src):
+    """Each request option object whose method is a change (POST, PUT, PATCH, DELETE)."""
+    out = []
+    for m in re.finditer(r"\bmethod:\s*", src):
+        before = src[:m.start()].rstrip()
+        if not before.endswith("{"):
+            continue                                   # toast.js's own fetch call: method is passed through
+        lit = _literal(src, len(before) - 1)
+        value = re.match(r"\{\s*method:\s*([^,}]*)", lit).group(1)
+        if CHANGE.search(value):
+            out.append(lit)
+    return out
+
+
+def test_only_the_toast_helper_talks_to_the_server():
+    for name, src in FILES.items():
+        if name == "toast.js":
+            continue
+        assert "XMLHttpRequest" not in src, name
+        calls = [src[m.start():m.start() + 200] for m in re.finditer(r"\bfetch\(", src)]
+        if name == "guest.js":
+            # the shared view only reads (GET, with the share key in a header), so it has nothing to toast
+            assert calls and all("method" not in c.split(");")[0] for c in calls), calls
+            continue
+        assert not calls, f"{name} calls fetch itself: use window.chfToast.send (or its api() wrapper)"
+
+
+def test_every_wrapper_is_the_toast_helper():
+    for name in ("app.js", "models.js", "setup.js", "storage.js", "teach.js", "upload.js"):
+        assert "window.chfToast.send(" in FILES[name], name
+
+
+def test_every_change_names_its_success_toast():
+    found = 0
+    for name, src in FILES.items():
+        if name == "toast.js":
+            continue
+        for lit in _changes(src):
+            found += 1
+            assert re.search(r"[{,]\s*ok\s*[:,}]", lit), f"{name}: a change without ok: (its success toast): {lit[:160]}"
+    assert found >= 45, found        # every Settings, setup and Teach action
+
+
+def test_toasts_off_only_where_the_page_shows_the_error():
+    for name, src in FILES.items():
+        if name != "toast.js":
+            assert src.count("toast: false") == TOAST_OFF.get(name, 0), name
+
+
+def test_the_helper_toasts_errors_and_network_failures():
+    # errors of a change always toast, unless toast: false; success only when ok: names it; GETs never toast
+    assert 'change && opts.toast !== false && !e.toasted' in TOAST
+    assert "change && opts.ok" in TOAST
+    assert "Couldn’t reach the server" in TOAST and "Couldn’t save" in TOAST
+    assert "AbortController" in TOAST              # a change that hangs gives up and says so
+    # announced: one polite live region, errors as alerts; green for done, red for a problem, with a close button
+    assert 'setAttribute("aria-live", "polite")' in TOAST
+    assert 'kind === "err" ? "alert" : "status"' in TOAST
+    assert 'aria-label", "Close"' in TOAST
+    assert re.search(r"OK_MS = 3000, ERR_MS = 8000", TOAST)
+    assert 'btn.disabled = true' in TOAST           # no double clicks while it runs
+    css = (WEB / "app.css").read_text()
+    assert ".toast.ok{background:#1a7f37}" in css and ".toast.err{background:#b3261e}" in css
+    page = (WEB / "index.html").read_text()
+    assert page.index("static/toast.js") < page.index("static/app.js")

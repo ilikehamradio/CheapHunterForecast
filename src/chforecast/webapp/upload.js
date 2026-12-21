@@ -7,16 +7,9 @@
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const AT_ONCE = 2, TRIES = 4, SHOWN = 6;
 
-class ApiError extends Error { constructor(m, status, body) { super(m); this.status = status; this.body = body || {}; } }
-async function api(path, opts) {
-  opts = opts || {};
-  const r = await fetch(path, {method: opts.method || "GET", credentials: "same-origin",
-    headers: opts.body !== undefined ? {"Content-Type": "application/json"} : {},
-    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined});
-  let j = null; try { j = await r.json(); } catch (e) { /* empty */ }
-  if (!r.ok) throw new ApiError(j && typeof j.detail === "string" ? j.detail : r.status + " " + r.statusText, r.status, j);
-  return j;
-}
+// through the toast helper (toast.js); its errors carry the status and the answer (e.status, e.body). The run's own
+// calls (start, each photo, finish, Stop) don't toast one by one: the run ends with one toast that sums it up.
+const TOAST = window.chfToast, api = (path, opts) => window.chfToast.send(path, opts);
 const size = n => (window.chfStorage ? window.chfStorage.size(n) : n + " bytes");
 const isJpegName = f => /\.jpe?g$/i.test(f.name) || f.type === "image/jpeg";
 const plural = (n, one, many) => n.toLocaleString() + " " + (n === 1 ? one : many || one + "s");
@@ -63,20 +56,13 @@ function confirmWrite(w) {
   });
 }
 
-// one photo: PUT with the file as the body, upload progress from XMLHttpRequest
-function send(id, file, onProgress, run) {
-  return new Promise((resolve, reject) => {
-    const x = new XMLHttpRequest();
-    run.xhrs.add(x);
-    x.open("PUT", "api/v1/admin/uploads/" + encodeURIComponent(id) + "/files?name=" + encodeURIComponent(file.name));
-    x.setRequestHeader("Content-Type", "application/octet-stream");
-    x.upload.onprogress = e => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
-    x.onload = () => { run.xhrs.delete(x); let j = null; try { j = JSON.parse(x.responseText); } catch (e) { /* not json */ }
-      if (x.status >= 200 && x.status < 300) resolve(j); else reject(new ApiError(j && j.detail ? j.detail : "HTTP " + x.status, x.status, j)); };
-    x.onerror = x.ontimeout = () => { run.xhrs.delete(x); reject(new ApiError("The connection dropped", 0)); };
-    x.onabort = () => { run.xhrs.delete(x); reject(new ApiError("Stopped", -1)); };
-    x.send(file);
-  });
+// one photo: PUT with the file as the body, with upload progress (errors: e.status 0 the connection, -1 stopped)
+async function send(id, file, onProgress, run) {
+  let x = null;
+  try {
+    return await api("api/v1/admin/uploads/" + encodeURIComponent(id) + "/files?name=" + encodeURIComponent(file.name),
+      {method: "PUT", raw: file, progress: onProgress, onXhr: r => { x = r; run.xhrs.add(r); }, ok: null, toast: false});
+  } finally { if (x) run.xhrs.delete(x); }
 }
 
 function render(el, opts) {
@@ -114,8 +100,8 @@ function render(el, opts) {
     const showNew = () => { nw.hidden = cam.value !== ""; if (!nw.hidden) nw.focus(); };
     cam.onchange = showNew; if (!INFO.cameras.length) { nw.hidden = false; }
     const conn = el.querySelector("#upconn");
-    if (conn) conn.onchange = async () => { conn.disabled = true; try { INFO = await api("api/v1/admin/uploads/connection", {method: "POST", body: {name: conn.value}}); draw(); }
-      catch (e) { setMsg(e.message, true); conn.disabled = false; conn.value = t.connection; } };
+    if (conn) conn.onchange = async () => { try { INFO = await api("api/v1/admin/uploads/connection", {method: "POST", body: {name: conn.value}, btn: conn, ok: "Saved: uploads go through that connection"}); draw(); }
+      catch (e) { conn.value = t.connection; } };
     el.querySelectorAll("[data-for]").forEach(b => b.onclick = () => { const i = el.querySelector("#" + b.dataset.for); i.value = ""; i.click(); });
     el.querySelector("#upfiles").onchange = e => pick([...e.target.files]);
     el.querySelector("#updir").onchange = e => pick([...e.target.files]);
@@ -157,7 +143,7 @@ function render(el, opts) {
   async function begin(camName, list, warning) {
     const body = {camera: camName, files: list.length, bytes: list.reduce((a, f) => a + f.size, 0)};
     if (warning) body.warning = warning;
-    return api("api/v1/admin/uploads", {method: "POST", body});
+    return api("api/v1/admin/uploads", {method: "POST", body, ok: null, toast: false});
   }
   async function start() {
     const camName = camera();
@@ -171,7 +157,7 @@ function render(el, opts) {
     try { imp = await begin(camName, files, warning); }
     catch (e) {
       if (e.body && e.body.needs_ack) { INFO.accepted = false; INFO.warning = e.body.warning; return start(); }
-      setMsg(e.message, true); return;
+      TOAST.err("Nothing was uploaded: " + e.message); return;
     }
     INFO.accepted = true;
     try { localStorage.setItem("chf-upload-camera", camName); } catch (e) { /* private mode */ }
@@ -183,7 +169,7 @@ function render(el, opts) {
     drawRun();
     await Promise.all([...Array(Math.min(AT_ONCE, list.length)).keys()].map(worker));
     let fin = null;
-    if (!run.fatal) { try { fin = await api("api/v1/admin/uploads/" + encodeURIComponent(run.id) + "/finish", {method: "POST", body: {}}); } catch (e) { /* closed already: the counts here stand */ } }
+    if (!run.fatal) { try { fin = await api("api/v1/admin/uploads/" + encodeURIComponent(run.id) + "/finish", {method: "POST", body: {}, ok: null, toast: false}); } catch (e) { /* closed already: the counts here stand */ } }
     try { INFO = await api("api/v1/admin/uploads"); } catch (e) { /* keep what we had */ }   // the new camera is in the list now
     const r = run; run = null; drawDone(r, fin);
     if (opts.onDone) opts.onDone(r.counts);
@@ -221,7 +207,7 @@ function render(el, opts) {
       box.innerHTML = '<p id="upstat"></p><div class="pbar" id="upbar" role="progressbar" aria-label="All photos" aria-valuemin="0" aria-valuemax="100"><i></i></div>'
         + '<ul class="upfiles" id="upfl"></ul><div class="row"><button class="btn" type="button" id="upstop">Stop</button></div>';
       box.querySelector("#upstop").onclick = async () => { if (!run) return; run.stop = true; run.xhrs.forEach(x => x.abort());
-        try { await api("api/v1/admin/imports/" + encodeURIComponent(run.id) + "/cancel", {method: "POST", body: {}}); } catch (e) { /* finished already */ } };
+        try { await api("api/v1/admin/imports/" + encodeURIComponent(run.id) + "/cancel", {method: "POST", body: {}, ok: null, toast: false}); } catch (e) { /* finished already */ } };
     }
     const pct = run.total ? Math.min(100, Math.round(100 * (run.bytes + [...run.active.values()].reduce((a, r) => a + r.p * r.file.size, 0)) / run.total)) : 0;
     box.querySelector("#upstat").innerHTML = "<b>Uploading to camera “" + esc(run.camera) + "”</b>: " + run.done.toLocaleString() + " of " + run.list.length.toLocaleString() + " · " + esc(summary(run.counts));
@@ -232,6 +218,8 @@ function render(el, opts) {
     draw();
     const box = el.querySelector("#uprun"); if (!box) return;
     const left = r.list.length - r.done;
+    if (r.fatal || r.counts.failed) TOAST.err((left ? "Upload stopped: " : "Upload done, with problems: ") + summary(r.counts) + (r.fatal ? ". " + r.fatal : ""));
+    else TOAST.ok((left ? "Upload stopped: " : "Upload done: ") + summary(r.counts));
     let h = '<div class="banner' + (r.fatal || r.counts.failed ? " bad" : "") + ' upsum"><p><b>' + esc(summary(r.counts)) + ".</b>"
       + (left ? " " + plural(left, "photo wasn’t", "photos weren’t") + " sent." : "") + "</p>";
     if (r.fatal) h += '<p class="err">' + esc(r.fatal) + "</p>";

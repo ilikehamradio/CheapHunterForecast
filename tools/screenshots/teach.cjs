@@ -32,7 +32,7 @@ async function main() {
   await page.locator("#teach").scrollIntoViewIfNeeded();
   await shot("web-teach-label", page.locator("#teach > .card").first());
   await page.click("#ttrain");
-  await page.locator("#tmsg.okmsg").waitFor();
+  await page.locator("#toasts .toast.ok").waitFor();
   await page.waitForTimeout(4000);
   await settle();
   await shot("web-teach-train", page.locator("#teach > .card").nth(1));

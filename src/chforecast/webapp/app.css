@@ -455,3 +455,14 @@ ul.upfiles .upname{font-size:13px;overflow-wrap:anywhere}ul.upfiles .pbar.thin{h
 dialog.updlg{width:min(640px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;border:1px solid var(--border);border-radius:10px;padding:16px 18px;background:var(--surface-1);color:var(--text-primary)}
 dialog.updlg::backdrop{background:rgba(0,0,0,.5)}
 dialog.updlg .uphead{justify-content:space-between;margin:0 0 8px}dialog.updlg .uphead h3{margin:0}
+/* toasts (toast.js): feedback after a button, at the bottom of the window (at the top, under the sticky bars, when
+   that would cover the button pressed); green for done, red for a problem; stack, never wider than the window */
+.toasts{position:fixed;left:0;right:0;bottom:max(12px,env(safe-area-inset-bottom));z-index:40;display:flex;flex-direction:column;
+align-items:flex-end;gap:8px;padding:0 12px;pointer-events:none}
+.toasts.top{bottom:auto}.toasts:empty{display:none}
+.toast{pointer-events:auto;display:flex;align-items:flex-start;gap:6px;box-sizing:border-box;width:min(420px,100%);padding:9px 6px 9px 14px;
+border-radius:10px;border:1px solid rgba(255,255,255,.22);font:14px/1.4 system-ui,sans-serif;color:#fff;box-shadow:0 4px 18px rgba(0,0,0,.28);overflow-wrap:anywhere}
+.toast.ok{background:#1a7f37}.toast.err{background:#b3261e}
+.toastmsg{flex:1 1 auto;min-width:0;padding-top:3px}
+.toastx{flex:none;width:30px;height:30px;padding:0;border:0;border-radius:6px;background:transparent;color:inherit;font-size:20px;line-height:1;cursor:pointer}
+.toastx:hover,.toastx:focus-visible{background:rgba(255,255,255,.2)}

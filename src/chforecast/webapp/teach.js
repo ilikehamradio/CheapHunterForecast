@@ -4,14 +4,8 @@
 (function () {
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
-async function call(path, opts) {
-  opts = opts || {};
-  const r = await fetch(path, {method: opts.method || "GET", credentials: "same-origin",
-    headers: opts.body !== undefined ? {"Content-Type": "application/json"} : {},
-    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined});
-  if (!r.ok) { let m = r.status + " " + r.statusText; try { const j = await r.json(); if (j.detail) m = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail); } catch (e) { /* not json */ } throw new Error(m); }
-  return r.json();
-}
+// through the toast helper (toast.js): a label, train or revert that fails toasts why
+const call = (path, opts) => window.chfToast.send(path, opts);
 const NAMES = {buck: "Buck", doe: "Doe", fawn: "Fawn", deer: "Deer, can’t tell", notdeer: "Not a deer", none: "Not an animal", skip: "Skip"};
 const plural = (n, w) => n + " " + w + (n === 1 ? "" : (w.endsWith("s") ? "es" : "s"));
 let T = null, queue = [], cur = null, last = [], busy = false, root = null;
@@ -71,23 +65,24 @@ async function fill() {
 async function advance() { await fill(); cur = queue.shift() || null; render(); }
 async function tap(label) {
   if (!cur || busy) return; busy = true;
-  try { T = await call("web/api/teach/label", {method: "POST", body: {det_id: cur.det_id, label}}); last.push(cur); if (last.length > 20) last.shift(); await advance(); }
-  catch (e) { const m = $("tmsg"); if (m) { m.className = "msg err"; m.textContent = e.message; } }
+  try { T = await call("web/api/teach/label", {method: "POST", body: {det_id: cur.det_id, label}, ok: null}); last.push(cur); if (last.length > 20) last.shift(); await advance(); }
+  catch (e) { /* toasted; the next crop shows when it worked */ }
   finally { busy = false; }
 }
 async function undo() {
-  const x = last.pop(); if (!x) return;
-  T = await call("web/api/teach/label/" + x.det_id, {method: "DELETE"});
-  if (cur) queue.unshift(cur); cur = x; render();
+  const x = last[last.length - 1]; if (!x) return;
+  try { T = await call("web/api/teach/label/" + x.det_id, {method: "DELETE", btn: $("tundo"), ok: null}); } catch (e) { return; }
+  last.pop(); if (cur) queue.unshift(cur); cur = x; render();
 }
 async function train() {
   const m = $("tmsg"); m.className = "msg"; m.textContent = "Training…";
-  try { const r = await call("web/api/teach/train", {method: "POST"}); T = r; render(); const m2 = $("tmsg"); m2.className = "msg okmsg"; m2.textContent = r.result.summary; poll(); }
-  catch (e) { m.className = "msg err"; m.textContent = e.message; }
+  try { const r = await call("web/api/teach/train", {method: "POST", btn: $("ttrain"), ok: x => "Trained: " + x.result.summary, timeout: 600e3}); T = r; render(); poll(); }
+  catch (e) { m.textContent = ""; }
 }
 async function revert() {
   if (!confirm("Go back to the starter classifier? Your labels stay, so you can train again later.")) return;
-  T = await call("web/api/teach/revert", {method: "POST"}); queue = []; await advance(); poll();
+  try { T = await call("web/api/teach/revert", {method: "POST", btn: $("trevert"), ok: "Back to the starter classifier: your labels are kept"}); } catch (e) { return; }
+  queue = []; await advance(); poll();
 }
 let pollTimer = null;
 function poll() { clearTimeout(pollTimer); pollTimer = setTimeout(async () => { try { T = await call("web/api/teach"); render(); if (T.reclassify_pending) poll(); } catch (e) { /* later */ } }, 3000); }

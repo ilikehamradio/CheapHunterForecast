@@ -314,7 +314,7 @@ async function shareChecks(browser, problems, check) {
   const row = share.locator(".skrow.open");
   const kid = await row.getAttribute("data-id");
   const mine = share.locator(`.skrow[data-id="${kid}"]`);
-  // 3. Save only after a change; "Saved ✓"
+  // 3. Save only after a change; a "Share key saved" toast
   const save = mine.locator("form.sharekey button[type=submit]");
   if (!(await save.isDisabled())) fail("Save is on before anything changed");
   await mine.locator("[name=label]").fill("Layout check 2");
@@ -323,7 +323,7 @@ async function shareChecks(browser, problems, check) {
   if (!(await save.isDisabled())) fail("Save stays on after undoing the change");
   await mine.locator("[name=label]").fill("Layout check 2");
   await save.click();
-  await mine.locator(".msg:text-is('Saved ✓')").waitFor({ timeout: 5000 }).catch(() => fail("no Saved ✓"));
+  await page.locator("#toasts .toast.ok:has-text('Share key saved')").waitFor({ timeout: 5000 }).catch(() => fail("no Share key saved toast"));
   if (!(await mine.locator("form.sharekey button[type=submit]").isDisabled())) fail("Save is on again right after saving");
   if (!(await mine.locator(".skname").textContent()).includes("Layout check 2")) fail("the row's name didn't follow the save");
   // 4. one row open at a time, from the keyboard too
@@ -618,10 +618,101 @@ async function guestChecks(browser, problems, check) {
   await page.click("#loginform button[type=submit]");
   await page.waitForFunction(() => document.getElementById("loginerr").textContent.includes("doesn’t work"));
   if (await page.locator(".gbadge").count()) fail("a made-up share key opened the shared view");
+  if (await page.locator("#toasts .toast").count()) fail("a toast on the sign-in page or in the shared view (the message goes under the field)");
   await fetch(base + "/api/v1/share-keys/" + made.key_id, { method: "DELETE", headers: H });   // the demo's keys stay as they were
   await ctx.close();
 }
 
+
+// Toasts (toast.js) after a Settings button, at 360 and 1280 px, light and dark: a save that works shows a green
+// "Time zone saved" toast (role=status, in the polite live region); the server refusing it (a made-up zone the real
+// server turns down), a made-up 500 and a made-up lost connection each show a red toast (role=alert) with the reason;
+// they stack, close with ×, never make the page scroll sideways, and cover neither the sticky bars nor the button.
+// Shots for looking at: TOAST_SHOTS=/some/folder.
+async function toastChecks(browser, problems) {
+  for (const [width, scheme] of [[360, "light"], [360, "dark"], [1280, "light"], [1280, "dark"]]) {
+    const fail = (m) => problems.push(`${width} px ${scheme}, toasts: ${m}`);
+    const ctx = await browser.newContext({ viewport: { width, height: 800 }, colorScheme: scheme, locale: "en-US", timezoneId: "America/Denver" });
+    await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+    const page = await ctx.newPage();
+    await page.goto(base + "/");
+    await page.fill("#token", token);
+    await page.click("#loginform button[type=submit]");
+    await page.locator("#app:not([hidden])").waitFor();
+    await page.goto(base + "/#settings/location");
+    await page.locator("#setform select[name=tz]").waitFor();
+    await page.waitForLoadState("networkidle");
+    const before = await page.locator("#setform select[name=tz]").inputValue();
+    const save = async () => {
+      const b = page.locator("#setform button[type=submit]");
+      await b.evaluate((x) => x.scrollIntoView({ block: "center" }));
+      await b.click();
+    };
+    // Runs in the page: where the toasts are, against the sticky bars, the button and the window
+    const look = () => page.evaluate(() => {
+      const bad = [], hit = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+      const box = document.getElementById("toasts"), ts = [...box.querySelectorAll(".toast")].map((t) => t.getBoundingClientRect());
+      if (box.getAttribute("aria-live") !== "polite") bad.push("the toasts aren't in a polite live region");
+      const bars = [...document.querySelectorAll("nav.tabs, #setnav")].filter((n) => getComputedStyle(n).position === "sticky").map((n) => n.getBoundingClientRect());
+      const btn = document.querySelector("#setform button[type=submit]"), br = btn && btn.getBoundingClientRect();
+      for (const r of ts) {
+        if (r.left < 0 || r.right > innerWidth || r.bottom > innerHeight || r.top < 0) bad.push(`a toast sticks out of the window (${Math.round(r.left)}..${Math.round(r.right)})`);
+        if (bars.some((q) => hit(r, q))) bad.push("a toast covers a sticky bar");
+        if (br && hit(r, br)) bad.push("a toast covers the Save button");
+      }
+      if (document.documentElement.scrollWidth > innerWidth + 1) bad.push(`page scrolls sideways: ${document.documentElement.scrollWidth} px`);
+      return bad;
+    });
+    const shot = async (name) => { if (process.env.TOAST_SHOTS) await page.screenshot({ path: `${process.env.TOAST_SHOTS}/toast-${name}-${width}-${scheme}.png` }); };
+    // 1. it works: a green toast that names it, announced politely, gone after about 3 s
+    const other = before === "America/Chicago" ? "America/Denver" : "America/Chicago";
+    await page.selectOption("#setform select[name=tz]", other);
+    await save();
+    const ok = page.locator("#toasts .toast.ok").last();
+    await ok.waitFor({ timeout: 10000 }).catch(() => fail("no success toast after Save"));
+    if ((await ok.count()) && !(await ok.textContent()).includes("Time zone saved")) fail(`the success toast says "${await ok.textContent()}"`);
+    if ((await ok.count()) && (await ok.getAttribute("role")) !== "status") fail("the success toast isn't role=status");
+    await page.waitForLoadState("networkidle");
+    for (const p of await look()) fail("success: " + p);
+    await shot("success");
+    await page.waitForFunction(() => !document.querySelector("#toasts .toast.ok"), null, { timeout: 6000 }).catch(() => fail("the success toast doesn't go away by itself"));
+    // 2. the server turns it down: its own reason, in red, as an alert
+    await page.locator("#setform select[name=tz]").evaluate((s) => { const o = document.createElement("option"); o.value = o.textContent = "Not/A_Real_Zone"; s.appendChild(o); s.value = o.value; });
+    await save();
+    const bad = page.locator("#toasts .toast.err").last();
+    await bad.waitFor({ timeout: 10000 }).catch(() => fail("no error toast when the server turns a save down"));
+    const said = (await bad.count()) ? await bad.textContent() : "";
+    if (!/zone/i.test(said)) fail(`the error toast doesn't give the server's reason ("${said}")`);
+    if ((await bad.count()) && (await bad.getAttribute("role")) !== "alert") fail("the error toast isn't role=alert");
+    if (await page.locator("#setform button[type=submit]").isDisabled()) fail("Save stays off after a failed save");
+    // 3. a made-up server failure with no message of its own, and a made-up lost connection
+    await page.route("**/web/api/admin/settings", (r) => (r.request().method() === "PUT" ? r.fulfill({ status: 500, body: "oops" }) : r.continue()));
+    await save();
+    await page.locator("#toasts .toast.err:has-text('Couldn’t save: the server had a problem (error 500)')").waitFor({ timeout: 10000 }).catch(() => fail("no \"Couldn’t save\" toast for a 500"));
+    await page.unroute("**/web/api/admin/settings");
+    await page.route("**/web/api/admin/settings", (r) => (r.request().method() === "PUT" ? r.abort() : r.continue()));
+    await save();
+    await page.locator("#toasts .toast.err:has-text('Couldn’t reach the server')").waitFor({ timeout: 10000 }).catch(() => fail("no \"Couldn’t reach the server\" toast when the connection is lost"));
+    await page.unroute("**/web/api/admin/settings");
+    // they stack, each with a close button, and stay put past the success toast's 3 s
+    const n = await page.locator("#toasts .toast.err").count();
+    if (n < 3) fail(`${n} error toasts stacked, not 3`);
+    await page.waitForTimeout(3500);
+    if ((await page.locator("#toasts .toast.err").count()) < n) fail("an error toast went away within 3.5 s");
+    for (const p of await look()) fail("errors: " + p);
+    await shot("error");
+    await page.locator("#toasts .toast.err .toastx").first().click();
+    if ((await page.locator("#toasts .toast.err").count()) !== n - 1) fail("× doesn't close a toast");
+    // and the zone back as it was (the made-up one was refused, so this is a change)
+    await page.locator("#toasts .toast .toastx").evaluateAll((xs) => xs.forEach((x) => x.click()));
+    await page.reload();
+    await page.locator("#setform select[name=tz]").waitFor();
+    await page.selectOption("#setform select[name=tz]", before);
+    await save();
+    await page.locator("#toasts .toast.ok").waitFor({ timeout: 10000 }).catch(() => fail("couldn't put the time zone back"));
+    await ctx.close();
+  }
+}
 
 // The scenic header banner (.hero), admin and shared view, light and dark, phone to wide desktop: the title is shown,
 // nothing in the banner touches the Theme button, its words sit on plain sky above the hills with enough contrast,
@@ -979,11 +1070,12 @@ async function main() {
   await photoChecks(browser, problems);
   await pasteAndPickerChecks(browser, problems);
   await guestChecks(browser, problems, check);
+  await toastChecks(browser, problems);
   await heroChecks(browser, problems);
   await uploadChecks(browser, problems, check);
   await browser.close();
   if (problems.length) { console.error("Layout problems:\n  " + problems.join("\n  ")); process.exit(1); }
-  console.log(`Layout OK at ${WIDTHS.join(", ")} px (Settings sections also at 1600 px); share keys at 360 px, photo loading, the day's animal chips, lat/lon paste, the animal picker and chart axes OK; Include photos OK; the shared view OK (tabs by scope, no owner parts, share routes only, 360 and 1280 px, light and dark), with photos too; the header banner OK at ${HERO_WIDTHS.join(", ")} px, light and dark; Upload photos OK`);
+  console.log(`Layout OK at ${WIDTHS.join(", ")} px (Settings sections also at 1600 px); share keys at 360 px, photo loading, the day's animal chips, lat/lon paste, the animal picker and chart axes OK; Include photos OK; the shared view OK (tabs by scope, no owner parts, share routes only, 360 and 1280 px, light and dark), with photos too; toasts OK at 360 and 1280 px, light and dark; the header banner OK at ${HERO_WIDTHS.join(", ")} px, light and dark; Upload photos OK`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

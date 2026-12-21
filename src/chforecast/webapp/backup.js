@@ -9,7 +9,12 @@ const MIN = 8, MAX_UPLOAD = 2 * 1024 ** 3;
 const b64 = s => { const u = new TextEncoder().encode(s); let x = ""; u.forEach(c => { x += String.fromCharCode(c); }); return btoa(x); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-async function errOf(r) { let j = null; try { j = await r.json(); } catch (e) { /* not json */ } return {detail: j && typeof j.detail === "string" ? j.detail : r.status + " " + r.statusText, password: j && j.password}; }
+// every request through the toast helper (toast.js): it toasts a failure, and the outcome when ok: names it; the
+// lines under the buttons keep the progress and the longer instructions
+const T = window.chfToast;
+// a backup's password problem, in plain words (the server says needed or wrong)
+const pwText = (e, again) => e.body && e.body.password === "needed" ? "This backup is protected with a password. Type it in “Backup password” and press " + again + " again."
+  : e.body && e.body.password === "wrong" ? "That password isn’t right for this backup. Check it (it’s case-sensitive) and try again." : "";
 
 function downloadHtml() {
   return '<h4>Download a backup</h4>'
@@ -71,27 +76,19 @@ function bindMerge(el) {
   const $ = id => el.querySelector("#" + id);
   const msg = $("mgmsg"), box = $("mgpreview");
   const fail = t => { msg.className = "msg err"; msg.textContent = t; };
-  const api = (method, path, body) => fetch("web/api/admin/merge" + path, {method, credentials: "same-origin",
-    headers: body ? {"Content-Type": "application/json"} : {}, body: body ? JSON.stringify(body) : undefined});
   const reset = () => { box.hidden = true; box.innerHTML = ""; $("mggo").disabled = false; };
   $("mgform").onsubmit = async e => {
     e.preventDefault(); msg.className = "msg"; msg.textContent = ""; reset();
     const f = $("mgfile").files[0];
     if (!f) { fail("Choose the other server’s backup file first."); return; }
     if (f.size > MAX_UPLOAD) { fail("That file is too large to be a backup of a server (over 2 GB)."); return; }
-    $("mggo").disabled = true; msg.textContent = "Uploading… 0%";
-    let r;
-    try { r = await upload(f, $("mgpass").value, p => { msg.textContent = p < 1 ? "Uploading… " + Math.floor(p * 100) + "%" : "Checking the file and comparing its photos with this server’s…"; }, "web/api/admin/merge/check", false); }
-    catch (err) { $("mggo").disabled = false; fail("Couldn’t check the file: " + err.message); return; }
-    $("mggo").disabled = false;
-    if (r.status === 401) { fail("You were signed out. Sign in again, then try once more."); return; }
-    if (r.status !== 200) {
-      if (r.body.password === "needed") { fail("This backup is protected with a password. Type it in “Backup password” and press Check the file again."); $("mgpass").focus(); return; }
-      if (r.body.password === "wrong") { fail("That password isn’t right for this backup. Check it (it’s case-sensitive) and try again."); $("mgpass").focus(); return; }
-      fail("Couldn’t check the file: " + (r.body.detail || r.status) + ". Nothing on this server was changed."); return;
-    }
+    msg.textContent = "Uploading… 0%";
+    let j;
+    try { j = await upload(f, $("mgpass").value, p => { msg.textContent = p < 1 ? "Uploading… " + Math.floor(p * 100) + "%" : "Checking the file and comparing its photos with this server’s…"; },
+      "web/api/admin/merge/check", false, $("mggo"), null, e => pwText(e, "Check the file") || "Couldn’t check the file: " + e.message + " Nothing on this server was changed."); }
+    catch (err) { msg.textContent = ""; if (pwText(err)) $("mgpass").focus(); return; }
     $("mgpass").value = ""; msg.textContent = "";
-    showPreview(r.body);
+    showPreview(j);
   };
   function showPreview(j) {
     const p = j.preview;
@@ -105,23 +102,24 @@ function bindMerge(el) {
     const sync = () => { const on = $("mgunseen") && $("mgunseen").checked; $("mgyes").disabled = !p.match && !on; };
     if ($("mgunseen")) $("mgunseen").onchange = sync;
     sync();
-    $("mgno").onclick = async () => { reset(); await api("DELETE", ""); };
+    $("mgno").onclick = async () => { reset(); try { await T.send("web/api/admin/merge", {method: "DELETE", ok: null}); } catch (e) { /* toasted */ } };
     $("mgyes").onclick = () => go(j.id, !!($("mgunseen") && $("mgunseen").checked));
   }
   async function go(id, addUnseen) {
     reset(); $("mggo").disabled = true; msg.className = "msg"; msg.textContent = "Bringing in the results…";
-    const r = await api("POST", "/apply", {id, add_unseen: addUnseen});
-    if (!r.ok) { $("mggo").disabled = false; const x = await errOf(r); fail("Couldn’t start: " + x.detail); return; }
-    let j = await r.json();
+    let j;
+    try { j = await T.send("web/api/admin/merge/apply", {method: "POST", body: {id, add_unseen: addUnseen}, ok: null, plain: x => "Couldn’t start: " + x}); }
+    catch (e) { $("mggo").disabled = false; msg.textContent = ""; return; }
     while (j.state === "running") {
       if (j.total) msg.innerHTML = "Bringing in the results… " + j.done.toLocaleString() + " of " + plural(j.total, "photo", "photos")
         + ' <progress max="' + j.total + '" value="' + j.done + '"></progress>';
       await sleep(1000);
-      try { j = await (await api("GET", "")).json(); } catch (e) { /* try again */ }
+      try { j = await T.send("web/api/admin/merge"); } catch (e) { /* try again */ }
     }
     $("mggo").disabled = false;
-    if (j.state === "failed") { fail(j.error || "Couldn’t bring the results in."); return; }
+    if (j.state === "failed") { msg.textContent = ""; T.err(j.error || "Couldn’t bring the results in."); return; }
     const s = j.summary;
+    T.ok("Results brought in: " + plural(s.merged, "photo", "photos"));
     msg.className = "msg okmsg";
     msg.textContent = "Done: " + plural(s.merged, "photo", "photos") + " got their results"
       + (s.duplicates ? " (and " + plural(s.duplicates, "duplicate", "duplicates") + ")" : "") + ". "
@@ -143,33 +141,26 @@ function bindDownload(el) {
     msg.className = "msg";
     if (on && pw.length < MIN) { msg.className = "msg err"; msg.textContent = "Use a password of at least " + MIN + " characters, or untick “Protect with a password”."; return; }
     if (on && pw !== $("bkpass2").value) { msg.className = "msg err"; msg.textContent = "The two passwords don’t match."; return; }
-    btn.disabled = true; msg.textContent = "Making the backup…";
+    msg.textContent = "Making the backup…";
     try {
-      const r = await fetch("web/api/admin/backup", {method: "POST", credentials: "same-origin", headers: {"Content-Type": "application/json"}, body: JSON.stringify({password: pw})});
-      if (!r.ok) { const x = await errOf(r); throw new Error(x.detail); }
+      const r = await T.send("web/api/admin/backup", {method: "POST", body: {password: pw}, btn, response: true, timeout: 0, ok: "Backup downloaded",
+        plain: x => "Couldn’t make the backup: " + x});
       const name = ((r.headers.get("content-disposition") || "").match(/filename="([^"]+)"/) || [])[1] || "forecast-backup.tar.gz";
       const url = URL.createObjectURL(await r.blob()), a = document.createElement("a");
       a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60000);
       $("bkpass").value = ""; $("bkpass2").value = "";
-      msg.className = "msg okmsg"; msg.textContent = "Downloaded " + name + ". Copy it off this computer too, e.g. to a USB stick or your cloud storage.";
-    } catch (err) { msg.className = "msg err"; msg.textContent = "Couldn’t make the backup: " + err.message; }
-    btn.disabled = false;
+      msg.className = "msg okmsg"; msg.textContent = "Saved as " + name + ". Copy it off this computer too, e.g. to a USB stick or your cloud storage.";
+    } catch (err) { msg.textContent = ""; if (!err.toasted) T.err("Couldn’t make the backup: " + err.message); }
   };
 }
 
-function upload(file, pw, onProgress, url, confirm) {
-  return new Promise((resolve, reject) => {
-    const x = new XMLHttpRequest();
-    x.open("POST", url || "web/api/admin/restore"); x.withCredentials = true;
-    x.setRequestHeader("Content-Type", "application/octet-stream");
-    if (confirm !== false) x.setRequestHeader("X-Restore-Confirm", "replace-everything");
-    if (pw) x.setRequestHeader("X-Backup-Password", b64(pw));
-    x.upload.onprogress = e => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
-    x.onload = () => { let j = null; try { j = JSON.parse(x.responseText); } catch (e) { /* not json */ } resolve({status: x.status, body: j || {}}); };
-    x.onerror = () => reject(new Error("the upload didn’t get through. Check the connection and try again."));
-    x.send(file);
-  });
+// a backup file up to the server, with progress; its errors toast (plain: in words for this card)
+function upload(file, pw, onProgress, url, confirm, btn, ok, plain) {
+  const headers = {};
+  if (confirm !== false) headers["X-Restore-Confirm"] = "replace-everything";
+  if (pw) headers["X-Backup-Password"] = b64(pw);
+  return T.send(url || "web/api/admin/restore", {method: "POST", raw: file, headers, progress: onProgress, btn, ok, plain, timeout: 0});
 }
 
 async function waitForRestart(msg, signIn) {
@@ -177,7 +168,7 @@ async function waitForRestart(msg, signIn) {
   let down = false; const t0 = Date.now();
   while (Date.now() - t0 < 180000) {
     await sleep(1500);
-    let ok = false; try { ok = (await fetch("api/v1/health", {cache: "no-store"})).ok; } catch (e) { ok = false; }
+    let ok = false; try { await T.send("api/v1/health", {cache: "no-store", response: true}); ok = true; } catch (e) { ok = false; }
     if (!ok) down = true;
     if (ok && (down || Date.now() - t0 > 30000)) {
       if (!signIn) { location.href = "./"; return; }
@@ -209,20 +200,13 @@ function bindRestore(el, opts) {
     $("rsyes").onclick = () => go(f);
   };
   async function go(f) {
-    box.hidden = true; box.innerHTML = ""; $("rsgo").disabled = true; msg.className = "msg";
+    box.hidden = true; box.innerHTML = ""; msg.className = "msg";
     msg.textContent = "Uploading… 0%";
-    let r;
-    try { r = await upload(f, $("rspass").value, p => { msg.textContent = p < 1 ? "Uploading… " + Math.floor(p * 100) + "%" : "Checking the backup…"; }); }
-    catch (err) { $("rsgo").disabled = false; fail("Couldn’t restore: " + err.message); return; }
-    $("rsgo").disabled = false;
-    if (r.status === 401) { fail("You were signed out. Sign in again, then try once more."); return; }
-    if (r.status !== 200) {
-      if (r.body.password === "needed") { fail("This backup is protected with a password. Type it in “Backup password” and press Restore again."); $("rspass").focus(); return; }
-      if (r.body.password === "wrong") { fail("That password isn’t right for this backup. Check it (it’s case-sensitive) and try again."); $("rspass").focus(); return; }
-      fail("Couldn’t restore: " + (r.body.detail || r.status) + ". Nothing on this server was changed."); return;
-    }
+    let b;
+    try { b = await upload(f, $("rspass").value, p => { msg.textContent = p < 1 ? "Uploading… " + Math.floor(p * 100) + "%" : "Checking the backup…"; }, null, true, $("rsgo"),
+      "The backup checks out", e => pwText(e, "Restore") || (e.status === 401 ? "You were signed out. Sign in again, then try once more." : "Couldn’t restore: " + e.message + " Nothing on this server was changed.")); }
+    catch (err) { msg.textContent = ""; if (pwText(err)) $("rspass").focus(); return; }
     $("rspass").value = ""; $("rsgo").disabled = true;
-    const b = r.body;
     const signin = b.token_changes ? " Afterwards, sign in with the admin token of the server this backup came from." : "";
     if (!b.restarting) { msg.className = "msg okmsg"; msg.textContent = "The backup checks out. Restart the server to finish (in Portainer: Containers → cheaphunter-forecast → Restart)." + signin; return; }
     msg.className = "msg okmsg"; msg.textContent = "The backup checks out. Restoring: the server is restarting, and this page reloads by itself in a moment." + signin;

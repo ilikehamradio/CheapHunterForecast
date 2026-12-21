@@ -9,15 +9,9 @@ const ALL_STEPS = ["claim", "location", "tz", "url", "storage", "photos", "speci
 let STEPS = ALL_STEPS.filter(s => s !== "storage");   // "storage" only on a Raspberry Pi or with a drive (loadInfo)
 let INFO = null, cur = 0;
 
-async function api(path, opts) {
-  opts = opts || {};
-  const r = await fetch(path, {method: opts.method || "GET", credentials: "same-origin",
-    headers: opts.body !== undefined ? {"Content-Type": "application/json"} : {},
-    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined});
-  let j = null; try { j = await r.json(); } catch (e) { /* empty */ }
-  if (!r.ok) { const d = j && j.detail; const e = new Error(typeof d === "string" ? d : d ? d.map(x => x.msg || "").join("; ") : r.status + " " + r.statusText); e.status = r.status; throw e; }
-  return j;
-}
+// through the toast helper (toast.js), with its toasts off: each step shows its error in its own alert line (#serr)
+// and moves on to the next step when saved. The shared cards on some steps (models, restore, drive) toast as usual.
+const api = (path, opts) => window.chfToast.send(path, {...(opts || {}), toast: false});
 
 function page(step, title, body, acts) {
   const n = STEPS.indexOf(step);
@@ -59,7 +53,7 @@ function stepClaim(st) {
 }
 async function claim(body) {
   const b = $("sclaim"); busy(b, true); err("");
-  try { await api("web/api/setup/claim", {method: "POST", body}); }
+  try { await api("web/api/setup/claim", {method: "POST", body, btn: b, ok: null}); }
   catch (e) { busy(b, false); err(e.message); return; }
   history.replaceState(null, "", "setup");            // the code is used up: keep it out of the address bar
   await loadInfo(); go("location");
@@ -91,7 +85,7 @@ function stepLocation() {
     if (!a && !o) { skipLocation(); return; }
     const lat = Number(a), lon = Number(o);
     if (!a || !o || !isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) { err("Give both numbers: latitude between -90 and 90, longitude between -180 and 180."); return; }
-    try { await api("web/api/admin/settings", {method: "PUT", body: {lat: round2(lat), lon: round2(lon)}}); INFO.lat = round2(lat); INFO.lon = round2(lon); next(); } catch (e) { err(e.message); }
+    try { await api("web/api/admin/settings", {method: "PUT", body: {lat: round2(lat), lon: round2(lon)}, btn: $("snext"), ok: null}); INFO.lat = round2(lat); INFO.lon = round2(lon); next(); } catch (e) { err(e.message); }
   };
   $("sskip").onclick = skipLocation;
 }
@@ -130,7 +124,7 @@ function stepTz() {
   const o = sel.querySelector("option:checked"); if (o) o.scrollIntoView({block: "nearest"});
   $("stzq").oninput = e => fill(e.target.value.trim());
   $("snext").onclick = async () => { if (!sel.value) { err("Choose a time zone."); return; }
-    try { if (sel.value !== INFO.tz || !INFO.tz_saved) await api("web/api/admin/settings", {method: "PUT", body: {tz: sel.value}}); INFO.tz = sel.value; INFO.tz_saved = true; next(); } catch (e) { err(e.message); } };
+    try { if (sel.value !== INFO.tz || !INFO.tz_saved) await api("web/api/admin/settings", {method: "PUT", body: {tz: sel.value}, btn: $("snext"), ok: null}); INFO.tz = sel.value; INFO.tz_saved = true; next(); } catch (e) { err(e.message); } };
 }
 
 // ------------------------------------------------------------------ 3: public address
@@ -150,7 +144,7 @@ function stepUrl() {
   $("surl").oninput = () => { clearTimeout(t); t = setTimeout(check, 350); }; check();
   $("snext").onclick = async () => { const u = $("surl").value.trim().replace(/\/+$/, "");
     if (!u) { next(); return; }
-    try { await api("web/api/admin/settings", {method: "PUT", body: {public_url: u}}); INFO.public_url = u; next(); } catch (e) { err(e.message); } };
+    try { await api("web/api/admin/settings", {method: "PUT", body: {public_url: u}, btn: $("snext"), ok: null}); INFO.public_url = u; next(); } catch (e) { err(e.message); } };
   $("sskip").onclick = next;
 }
 
@@ -178,7 +172,7 @@ async function stepPhotos() {
   const local = INFO.source.startsWith("local:");
   page("photos", "Your photos", '<p class="spin">Looking for photos…</p>', backBtn());
   bindBack();
-  let t; try { t = await api("web/api/admin/sources/test", {method: "POST", body: {source: INFO.source}}); } catch (e) { t = {ok: false, error: e.message}; }
+  let t; try { t = await api("web/api/admin/sources/test", {method: "POST", body: {source: INFO.source}, ok: null, timeout: 300e3}); } catch (e) { t = {ok: false, error: e.message}; }
   if (STEPS[cur] !== "photos") return;
   const cams = t.ok ? Object.entries(t.cameras) : [];
   const how = '<p>To use a folder on this computer or NAS, add it to the container in <code>docker-compose.yml</code> or your Portainer stack (one folder per camera inside it), then run <code>docker compose up -d</code> again (Portainer: update the stack):</p>'
@@ -216,7 +210,7 @@ async function stepSpecies() {
     backBtn() + '<button class="btn primary" type="button" id="snext">Save and continue</button>');
   bindBack();
   $("snext").onclick = async () => { const off = window.chfSpecies.off($("setup"));
-    try { if (JSON.stringify(off) !== JSON.stringify(window.chfSpecies.offNow(d))) await api("web/api/admin/settings", {method: "PUT", body: {species_off: off}}); next(); } catch (e) { err(e.message); } };
+    try { if (JSON.stringify(off) !== JSON.stringify(window.chfSpecies.offNow(d))) await api("web/api/admin/settings", {method: "PUT", body: {species_off: off}, btn: $("snext"), ok: null}); next(); } catch (e) { err(e.message); } };
 }
 
 // ------------------------------------------------------------------ 6: models
@@ -247,7 +241,7 @@ async function stepDone() {
   const showTok = on => { $("stok").textContent = on ? tok : "••••••••••••••••"; $("sshow").textContent = on ? "Hide" : "Show"; return $("stok"); };
   $("sshow").onclick = () => showTok($("stok").textContent !== tok);
   window.chfPlain.copyButton($("scopy"), () => tok, () => showTok(true), $("scopymsg"));
-  $("snext").onclick = async () => { try { await api("web/api/setup/finish", {method: "POST", body: {}}); } catch (e) { /* the forecast opens anyway */ } location.href = "./"; };
+  $("snext").onclick = async () => { try { await api("web/api/setup/finish", {method: "POST", body: {}, btn: $("snext"), ok: null}); } catch (e) { /* the forecast opens anyway */ } location.href = "./"; };
 }
 
 // ------------------------------------------------------------------ entry

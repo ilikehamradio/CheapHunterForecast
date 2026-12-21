@@ -366,7 +366,7 @@ async function main() {
   await shot("settings-restore-confirm", bk);
   await bk.locator("#rspass").fill("not-the-password");
   await bk.locator("#rsyes").click();
-  await bk.locator("#rsmsg.err").waitFor({ timeout: 30000 });
+  await page.locator("#toasts .toast.err").waitFor({ timeout: 30000 });
   await shot("settings-restore-wrong-password", bk);
   await page.route("**/web/api/admin/restore", (r) => r.fulfill({ contentType: "application/json",
     body: JSON.stringify({ ok: true, restarting: true, token_changes: true, env_token: false, files: [] }) }));

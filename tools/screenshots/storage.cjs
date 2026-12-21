@@ -81,7 +81,7 @@ async function main() {
 
   // SD-card import: on, then a made-up card goes in
   await page.locator("#sdon").check();
-  await page.locator("#sdmsg:not(:empty)").waitFor();
+  await page.locator("#toasts .toast.ok").waitFor();
   await shot(page, "settings-sdcard", card("SD-card import"));
   const dir = path.join(work, "cards", "card1");
   fs.mkdirSync(path.join(dir, "files", "DCIM", "100MEDIA"), { recursive: true });

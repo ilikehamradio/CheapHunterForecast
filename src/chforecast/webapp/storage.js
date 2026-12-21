@@ -6,15 +6,8 @@
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 let D = null, ES = null, IMPORTS = {active: null, recent: []}, onAfter = null;
 
-async function api(path, opts) {
-  opts = opts || {};
-  const r = await fetch(path, {method: opts.method || "GET", credentials: "same-origin",
-    headers: opts.body !== undefined ? {"Content-Type": "application/json"} : {},
-    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined});
-  let j = null; try { j = await r.json(); } catch (e) { /* empty */ }
-  if (!r.ok) throw new Error(j && typeof j.detail === "string" ? j.detail : r.status + " " + r.statusText);
-  return j;
-}
+// through the toast helper (toast.js): a change toasts how it went, so the cards show no error line of their own
+const api = (path, opts) => window.chfToast.send(path, opts);
 function size(n) {
   if (n == null) return "?";
   const u = ["bytes", "KB", "MB", "GB", "TB"]; let i = 0;
@@ -26,7 +19,6 @@ function dur(s) {
   if (s < 60) return "under a minute";
   const m = Math.round(s / 60); return m < 60 ? "about " + m + " min" : "about " + Math.round(m / 6) / 10 + " h";
 }
-const setMsg = (el, text, bad) => { if (!el) return; el.className = "msg " + (bad ? "err" : "okmsg"); el.textContent = text; };
 
 // ------------------------------------------------------------------ the Import card (live)
 const STATE = {detected: "Card found", copying: "Copying", verifying: "Checking the copies", done: "Done", failed: "Didn’t finish", cancelled: "Stopped"};
@@ -64,10 +56,10 @@ function renderImports(el) {
   const a = IMPORTS.active || (fresh ? last : null), recent = IMPORTS.recent.filter(i => !a || i.id !== a.id).slice(0, 5);
   el.innerHTML = (a ? importHtml(a, true) : '<p class="note">Nothing being copied right now. Put a camera’s SD card in the server, or upload photos over SFTP: it shows up here as it happens.</p>')
     + (recent.length ? "<h4>Recent</h4>" + recent.map(i => importHtml(i, false)).join("") : "");
-  el.querySelectorAll("[data-cancel]").forEach(b => b.onclick = async () => { b.disabled = true;
-    try { await api("api/v1/admin/imports/" + encodeURIComponent(b.dataset.cancel) + "/cancel", {method: "POST", body: {}}); } catch (e) { setMsg(b.nextElementSibling, e.message, true); b.disabled = false; } });
-  el.querySelectorAll("form.pickcam").forEach(f => f.onsubmit = async e => { e.preventDefault(); const msg = f.querySelector(".msg");
-    try { await api("api/v1/admin/imports/" + encodeURIComponent(f.dataset.id) + "/camera", {method: "POST", body: {camera: f.elements.camera.value.trim(), remember: true}}); setMsg(msg, "Copying…"); } catch (err) { setMsg(msg, err.message, true); } });
+  el.querySelectorAll("[data-cancel]").forEach(b => b.onclick = async () => {
+    try { await api("api/v1/admin/imports/" + encodeURIComponent(b.dataset.cancel) + "/cancel", {method: "POST", body: {}, btn: b, ok: "Stopping the copy"}); b.disabled = true; } catch (e) { /* toasted */ } });
+  el.querySelectorAll("form.pickcam").forEach(f => f.onsubmit = async e => { e.preventDefault();
+    try { await api("api/v1/admin/imports/" + encodeURIComponent(f.dataset.id) + "/camera", {method: "POST", body: {camera: f.elements.camera.value.trim(), remember: true}, btn: window.chfToast.submitter(e), ok: "Copying the card"}); } catch (err) { /* toasted */ } });
 }
 function upsert(i) {
   if (["detected", "copying", "verifying"].includes(i.state)) IMPORTS.active = i;
@@ -106,14 +98,14 @@ function driveHtml(wizard) {
   }
   if (wizard && !d.present) return h;
   h += d.uses_library ? '<p class="ok">✓ The server reads photos from here.</p>' + (D.upload_reminder ? '<p class="note upremind">' + esc(D.upload_reminder) + "</p>" : "")
-    : '<p class="note">The server reads photos from somewhere else right now (Photo source). Photos copied here are only analysed once it reads from here.</p><div class="row"><button class="btn primary" type="button" id="uselib">Read photos from ' + (d.present ? "the drive" : "here") + '</button><span class="msg" id="uselibmsg"></span></div>';
+    : '<p class="note">The server reads photos from somewhere else right now (Photo source). Photos copied here are only analysed once it reads from here.</p><div class="row"><button class="btn primary" type="button" id="uselib">Read photos from ' + (d.present ? "the drive" : "here") + '</button></div>';
   return h;
 }
 function bindDrive(el) {
   const fs = el.querySelector("#drfs"), env = el.querySelector("#drenv");
   if (fs) { const show = () => { env.textContent = "DRIVE=photo-drive\nDRIVE_FS=" + fs.value + (fs.value === "ext4" ? "\nDRIVE_OPTIONS=noatime" : ""); }; fs.onchange = show; show(); }
   const b = el.querySelector("#uselib");
-  if (b) b.onclick = async () => { b.disabled = true; try { D = await api("web/api/admin/storage/use-library", {method: "POST", body: {}}); if (EL) renderAll(); else { el.innerHTML = driveHtml(true); bindDrive(el); } } catch (e) { setMsg(el.querySelector("#uselibmsg"), e.message, true); b.disabled = false; } };
+  if (b) b.onclick = async () => { try { D = await api("web/api/admin/storage/use-library", {method: "POST", body: {}, btn: b, ok: "The server now reads photos from here"}); if (EL) renderAll(); else { el.innerHTML = driveHtml(true); bindDrive(el); } } catch (e) { /* toasted */ } };
 }
 
 // ------------------------------------------------------------------ SFTP inbox
@@ -137,22 +129,22 @@ function sftpHtml(pw) {
       + (f.keys.length ? "<ul class=\"keys\">" + f.keys.map(k => "<li><code>" + esc(k.type) + "</code> " + esc(k.comment) + '<br><small><code>' + esc(k.fingerprint) + '</code></small> <button class="btn" type="button" data-rmkey="' + esc(k.fingerprint) + '">Remove</button></li>').join("") + "</ul>" : "")
       + '<form id="sfkey"><textarea name="key" rows="2" maxlength="16384" placeholder="ssh-ed25519 AAAA… my phone" aria-label="Public key"></textarea><div class="row"><button class="btn" type="submit">Add key</button></div></form>';
   }
-  return h + '<p class="msg" id="sfmsg"></p>';
+  return h;
 }
 function bindSftp(el, pw) {
-  const msg = el.querySelector("#sfmsg");
   const redo = (d, p) => { D.sftp = d; el.innerHTML = sftpHtml(p); bindSftp(el, p); };
-  el.querySelector("#sfon").onchange = async e => { try { const d = await api("web/api/admin/sftp", {method: "PUT", body: {enabled: e.target.checked}}); redo(d, d.password); } catch (err) { setMsg(msg, err.message, true); e.target.checked = !e.target.checked; } };
+  el.querySelector("#sfon").onchange = async e => { const on = e.target.checked;
+    try { const d = await api("web/api/admin/sftp", {method: "PUT", body: {enabled: on}, btn: e.target, ok: on ? "SFTP inbox turned on" : "SFTP inbox turned off"}); redo(d, d.password); } catch (err) { e.target.checked = !on; } };
   if (pw && window.chfPlain) window.chfPlain.copyButton(el.querySelector("#sfcopy"), () => pw, () => el.querySelector("#sfpw"), el.querySelector("#sfcopymsg"));
-  el.querySelectorAll("input[name=sfmode]").forEach(r => r.onchange = async () => { try { redo(await api("web/api/admin/sftp", {method: "PUT", body: {mode: r.value}})); setMsg(el.querySelector("#sfmsg"), "Saved"); } catch (err) { setMsg(msg, err.message, true); } });
+  el.querySelectorAll("input[name=sfmode]").forEach(r => r.onchange = async () => { try { redo(await api("web/api/admin/sftp", {method: "PUT", body: {mode: r.value}, btn: r, ok: "SFTP access saved"})); } catch (err) { redo(D.sftp); } });
   const np = el.querySelector("#sfnewpw");
   if (np) np.onclick = async () => { if (D.sftp.has_password && !confirm("Make a new password? The old one stops working, and open connections are closed.")) return;
-    try { const d = await api("web/api/admin/sftp/password", {method: "POST", body: {}}); redo(d, d.password); } catch (err) { setMsg(msg, err.message, true); } };
+    try { const d = await api("web/api/admin/sftp/password", {method: "POST", body: {}, btn: np, ok: "New SFTP password made: it’s shown once, below"}); redo(d, d.password); } catch (err) { /* toasted */ } };
   const nop = el.querySelector("#sfnopw");
-  if (nop) nop.onclick = async () => { try { redo(await api("web/api/admin/sftp/password", {method: "DELETE"})); } catch (err) { setMsg(msg, err.message, true); } };
-  el.querySelectorAll("[data-rmkey]").forEach(b => b.onclick = async () => { try { redo(await api("web/api/admin/sftp/keys/remove", {method: "POST", body: {fingerprint: b.dataset.rmkey}})); } catch (err) { setMsg(msg, err.message, true); } });
+  if (nop) nop.onclick = async () => { try { redo(await api("web/api/admin/sftp/password", {method: "DELETE", btn: nop, ok: "SFTP password turned off: key sign-in only"})); } catch (err) { /* toasted */ } };
+  el.querySelectorAll("[data-rmkey]").forEach(b => b.onclick = async () => { try { redo(await api("web/api/admin/sftp/keys/remove", {method: "POST", body: {fingerprint: b.dataset.rmkey}, btn: b, ok: "Key removed"})); } catch (err) { /* toasted */ } });
   const kf = el.querySelector("#sfkey");
-  if (kf) kf.onsubmit = async e => { e.preventDefault(); try { redo(await api("web/api/admin/sftp/keys", {method: "POST", body: {key: kf.elements.key.value}})); } catch (err) { setMsg(msg, err.message, true); } };
+  if (kf) kf.onsubmit = async e => { e.preventDefault(); try { redo(await api("web/api/admin/sftp/keys", {method: "POST", body: {key: kf.elements.key.value}, btn: window.chfToast.submitter(e), ok: "Key added"})); } catch (err) { /* toasted */ } };
 }
 
 // ------------------------------------------------------------------ SD-card import
@@ -162,12 +154,12 @@ function sdHtml() {
   if (!s.supported) h += '<p class="banner">' + esc(s.reason) + (hw.is_pi ? " On a Raspberry Pi it takes one extra word when starting the server." : "") + "</p>";
   h += '<div class="row"><label class="ck"><input type="checkbox" id="sdon"' + (s.enabled ? " checked" : "") + "> Copy camera SD cards by themselves</label></div>";
   if (s.cards.length) h += "<h4>Cards it knows</h4><ul class=\"keys\">" + s.cards.map(c => "<li>" + esc(c.label || "(no name)") + " → <b>" + esc(c.camera) + '</b> <button class="btn" type="button" data-forget="' + esc(c.card_key) + '">Forget</button></li>').join("") + "</ul>";
-  return h + '<p class="msg" id="sdmsg"></p>';
+  return h;
 }
 function bindSd(el) {
-  const msg = el.querySelector("#sdmsg");
-  el.querySelector("#sdon").onchange = async e => { try { D.sd = await api("web/api/admin/sdcard", {method: "PUT", body: {enabled: e.target.checked}}); el.innerHTML = sdHtml(); bindSd(el); setMsg(el.querySelector("#sdmsg"), "Saved"); } catch (err) { setMsg(msg, err.message, true); } };
-  el.querySelectorAll("[data-forget]").forEach(b => b.onclick = async () => { try { D.sd = await api("web/api/admin/sdcard/forget", {method: "POST", body: {card_key: b.dataset.forget}}); el.innerHTML = sdHtml(); bindSd(el); } catch (err) { setMsg(msg, err.message, true); } });
+  el.querySelector("#sdon").onchange = async e => { const on = e.target.checked;
+    try { D.sd = await api("web/api/admin/sdcard", {method: "PUT", body: {enabled: on}, btn: e.target, ok: on ? "SD-card import turned on" : "SD-card import turned off"}); el.innerHTML = sdHtml(); bindSd(el); } catch (err) { e.target.checked = !on; } };
+  el.querySelectorAll("[data-forget]").forEach(b => b.onclick = async () => { try { D.sd = await api("web/api/admin/sdcard/forget", {method: "POST", body: {card_key: b.dataset.forget}, btn: b, ok: "Card forgotten"}); el.innerHTML = sdHtml(); bindSd(el); } catch (err) { /* toasted */ } });
 }
 
 // ------------------------------------------------------------------ entry

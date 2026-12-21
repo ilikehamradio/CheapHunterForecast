@@ -284,7 +284,7 @@ def test_share_keys_card_is_one_list_with_copy_and_remake(client):
     assert "for safety the server keeps only a scrambled copy, so it can’t show it again" in share
     assert 'chfPlain.copyButton($("copykey"), () => SK_FRESH.token' in share
     assert 'chfPlain.copyButton($("copyshare")' in share
-    assert "save.disabled = skState(f) === start" in share and "Saved ✓" in share
+    assert "save.disabled = skState(f) === start" in share and 'ok: "Share key saved"' in share
     for path in ('"/revoke"', '"/restore"', '"/rotate"'):
         assert path in share
     assert share.count("=> act(\"") == 4 and "if (!confirm(q)) return;" in share   # revoke, restore, delete, remake ask first

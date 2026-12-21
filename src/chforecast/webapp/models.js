@@ -7,15 +7,8 @@
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const MB = n => Math.round(n / 1e6).toLocaleString() + " MB";
 
-async function api(path, opts) {
-  opts = opts || {};
-  const r = await fetch(path, {method: opts.method || "GET", credentials: "same-origin",
-    headers: opts.body !== undefined ? {"Content-Type": "application/json"} : {},
-    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined});
-  let j = null; try { j = await r.json(); } catch (e) { /* empty */ }
-  if (!r.ok) { const d = j && j.detail; throw new Error(typeof d === "string" ? d : r.status + " " + r.statusText); }
-  return j;
-}
+// through the toast helper (toast.js): a change toasts how it went
+const api = (path, opts) => window.chfToast.send(path, opts);
 
 // the server's error, in plain words (the exact message stays under Details)
 function friendly(e) {
@@ -129,23 +122,24 @@ function render(el, opts) {
     if (!f) return;
     if (m) { m.className = "msg"; m.textContent = "Installing…"; }
     try {
-      const r = await fetch("web/api/admin/models/classifier", {method: "POST", credentials: "same-origin", headers: {"Content-Type": "application/json"}, body: f});
-      let j = null; try { j = await r.json(); } catch (e) { /* empty */ }
-      if (!r.ok) throw new Error(j && typeof j.detail === "string" ? j.detail : r.status + " " + r.statusText);
-      draw(j, "Installed your species model. Your photos are being labelled again with it.");
-    } catch (e) { if (m) { m.className = "msg err"; m.textContent = "Not installed: " + e.message; } input.value = ""; }
+      const j = await api("web/api/admin/models/classifier", {method: "POST", raw: f, type: "application/json", fail: "Not installed",
+        plain: x => "Not installed: " + x, ok: "Installed your species model: your photos are being labelled again with it"});
+      draw(j);
+    } catch (e) { if (m) m.textContent = ""; input.value = ""; }
   }
   async function act(what, b) {
     if (what === "relabel" && !confirm("Relabel every photo with this server’s species model? Labels that came from the other model are replaced.")) return;
-    b.disabled = true;
     const m = el.querySelector('[data-m="msg"]');
     if (what === "check" && m) m.textContent = "Checking the files (a few seconds)…";
+    const done = {download: "Download started", replace: "Download started", cancel: "Download stopped", relabel: "Relabelling with this server’s species model",
+      check: d => d.files.every(f => f.state === "ok") ? "Checked: both files match the release" : d.files.some(f => f.state === "other") ? "Checked: a file isn’t the release’s (your own export, or damaged)" : "Checked the files"};
     try {
       samples = [];
-      const d = await api("web/api/admin/models/" + (what === "replace" ? "download" : what), {method: "POST", body: what === "download" || what === "replace" ? {replace: what === "replace"} : {}});
-      if (what === "relabel") { draw(d, "Relabelling with this server’s species model."); return; }
-      draw(d, what === "check" ? (d.files.every(f => f.state === "ok") ? "Checked: both files match the release." : d.files.some(f => f.state === "other") ? "A file isn’t the release’s (your own export, or damaged)." : "") : "");
-    } catch (e) { b.disabled = false; if (m) { m.className = "msg err"; m.textContent = friendly(e.message); } }
+      const d = await api("web/api/admin/models/" + (what === "replace" ? "download" : what), {method: "POST", body: what === "download" || what === "replace" ? {replace: what === "replace"} : {},
+        btn: b, ok: done[what], plain: what === "download" || what === "replace" ? friendly : undefined});
+      b.disabled = true;                              // until the card is drawn again
+      draw(d);
+    } catch (e) { if (m) m.textContent = ""; }
   }
   el.innerHTML = '<p class="spin">Loading…</p>';
   refresh();

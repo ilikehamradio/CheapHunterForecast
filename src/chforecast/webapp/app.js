@@ -23,20 +23,23 @@ const clock = t => { const d = new Date(t); const h = d.getUTCHours(), m = d.get
 const longTime = s => { const t = pt(s); return fmtDay(t) + " · " + clock(t); };
 
 // ------------------------------------------------------------------ server
-async function api(path, opts) {
+// every request goes through chfToast.send (toast.js): a change toasts its outcome, opts.ok names the success.
+// The shared view reads through guest.js instead (the key in a header, share routes only) and never toasts.
+function api(path, opts) {
   opts = opts || {};
-  if (GUEST) {   // the shared view: reads only, through guest.js (the key in a header, share routes only)
-    if (opts.method && opts.method !== "GET") throw new Error("the shared view is read-only");
-    try { return await GUEST.get(path); } catch (e) { if (e instanceof GUEST.Gone) GUEST.signOut(e.message); throw e; }
-  }
-  const r = await fetch(path, {method: opts.method || "GET", credentials: "same-origin",
-    headers: opts.body !== undefined ? {"Content-Type": "application/json"} : {},
-    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined});
-  if (r.status === 401) { showLogin(); throw new Error("signed out"); }
-  if (r.status === 503 && !path.startsWith("web/api/setup")) { location.href = "setup"; throw new Error("setup not finished"); }
-  if (!r.ok) { let m = r.status + " " + r.statusText; try { const j = await r.json(); m = j.detail ? (typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail)) : m; } catch (e) { /* not json */ } throw new Error(m); }
-  return r.status === 204 ? null : r.json();
+  if (GUEST) return guestGet(path, opts);
+  return window.chfToast.send(path, {...opts, onResponse: r => {
+    if (r.status === 401) { showLogin(); const e = new Error("signed out"); e.toasted = true; throw e; }
+    if (r.status === 503 && !path.startsWith("web/api/setup")) { location.href = "setup"; const e = new Error("setup not finished"); e.toasted = true; throw e; }
+  }});
 }
+async function guestGet(path, opts) {
+  if (opts.method && opts.method !== "GET") throw new Error("the shared view is read-only");
+  try { return await GUEST.get(path); } catch (e) { if (e instanceof GUEST.Gone) GUEST.signOut(e.message); throw e; }
+}
+const TOAST = window.chfToast, sub = e => TOAST.submitter(e);
+// an error the request didn't toast already (a reload after a save, say): toast it now
+const oops = err => { if (err && !err.toasted && err.message !== "signed out") TOAST.err(err.message); };
 const thumb = pid => "web/api/photos/" + pid + "/thumb?v=4";   // v=4: no hidden details from the file (photocache.VERSION)
 const full = pid => "web/api/photos/" + pid;
 
@@ -664,7 +667,8 @@ function renderSettings() {
     if ((lat === null) !== (lon === null)) { msg.className = "msg err"; msg.textContent = "Give both latitude and longitude, or neither"; return; }
     if (lat !== c.lat || lon !== c.lon) { body.lat = lat; body.lon = lon; }
     if (f.elements.property_id && +f.elements.property_id.value !== c.property_id) body.property_id = +f.elements.property_id.value;
-    try { await api("api/v1/cameras/" + encodeURIComponent(c.camera), {method: "PATCH", body}); msg.className = "msg okmsg"; msg.textContent = "Saved"; await reload(); } catch (err) { msg.className = "msg err"; msg.textContent = err.message; } });
+    msg.textContent = "";
+    try { await api("api/v1/cameras/" + encodeURIComponent(c.camera), {method: "PATCH", body, btn: sub(e), ok: "Camera saved"}); await reload(); } catch (err) { oops(err); } });
   const ff = $("feederform"), feederPid = () => ff.elements.property ? +ff.elements.property.value : 1;
   if (ff.elements.property) ff.elements.property.onchange = async () => { const msg = ff.querySelector(".msg");
     try { const x = await api("api/v1/feeder?property=" + feederPid());
@@ -673,12 +677,14 @@ function renderSettings() {
   ff.onsubmit = async e => { e.preventDefault(); const f = e.target, msg = f.querySelector(".msg");
     const times = f.elements.times.value.split(/[ ,;]+/).filter(Boolean);
     if (times.some(x => !/^([01]?\d|2[0-3]):[0-5]\d$/.test(x))) { msg.className = "msg err"; msg.textContent = "Times look like 06:30, 17:00"; return; }
-    try { await api("api/v1/feeder" + (f.elements.property ? "?property=" + feederPid() : ""), {method: "PUT", body: {enabled: f.elements.enabled.checked, since: f.elements.since.value || null, times: times.map(x => x.padStart(5, "0")), seconds: f.elements.seconds.value === "" ? null : +f.elements.seconds.value}});
-      msg.className = "msg okmsg"; msg.textContent = "Saved"; const keep = feederPid(); await reload(); if ($("feederform").elements.property && keep !== ($("feederform").elements.property.value | 0)) { $("feederform").elements.property.value = keep; $("feederform").elements.property.onchange(); } } catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
+    msg.textContent = "";
+    try { await api("api/v1/feeder" + (f.elements.property ? "?property=" + feederPid() : ""), {method: "PUT", body: {enabled: f.elements.enabled.checked, since: f.elements.since.value || null, times: times.map(x => x.padStart(5, "0")), seconds: f.elements.seconds.value === "" ? null : +f.elements.seconds.value}, btn: sub(e), ok: "Feeder saved"});
+      const keep = feederPid(); await reload(); if ($("feederform").elements.property && keep !== ($("feederform").elements.property.value | 0)) { $("feederform").elements.property.value = keep; $("feederform").elements.property.onchange(); } } catch (err) { oops(err); } };
   $("refillform").onsubmit = async e => { e.preventDefault(); const f = e.target, msg = f.querySelector(".msg");
     const body = {ts: f.elements.ts.value.length === 16 ? f.elements.ts.value + ":00" : f.elements.ts.value, note: f.elements.note.value.trim()};
     if (f.elements.property_id) body.property_id = +f.elements.property_id.value;
-    try { await api("api/v1/refills", {method: "POST", body}); f.elements.ts.value = ""; f.elements.note.value = ""; msg.textContent = ""; loadRefills(); } catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
+    msg.textContent = "";
+    try { await api("api/v1/refills", {method: "POST", body, btn: sub(e), ok: "Visit added"}); f.elements.ts.value = ""; f.elements.note.value = ""; await loadRefills(); } catch (err) { oops(err); } };
   loadProps(); loadRefills(); loadPair(); loadShare(); loadServer(); loadSources(); loadAdminSettings(); loadSpecies();
   watchLive();
   window.chfBackup.render($("bkcard"));
@@ -702,20 +708,21 @@ async function loadProps() {
   const latlon = (f, msg) => { const lat = num(f.elements.lat.value), lon = num(f.elements.lon.value);
     if ((lat === null) !== (lon === null)) { msg.className = "msg err"; msg.textContent = "Give both latitude and longitude, or neither"; return null; } return {lat, lon}; };
   box.querySelectorAll("form.propform").forEach(f => {
-    f.onsubmit = async e => { e.preventDefault(); const msg = f.querySelector(".msg"), ll = latlon(f, msg); if (!ll) return;
-      try { await api("api/v1/properties/" + f.dataset.id, {method: "PATCH", body: {name: f.elements.name.value.trim(), note: f.elements.note.value.trim(), ...ll}}); await reload(); }
-      catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
+    f.onsubmit = async e => { e.preventDefault(); const msg = f.querySelector(".msg"), ll = latlon(f, msg); if (!ll) return; msg.textContent = "";
+      try { await api("api/v1/properties/" + f.dataset.id, {method: "PATCH", body: {name: f.elements.name.value.trim(), note: f.elements.note.value.trim(), ...ll}, btn: sub(e), ok: "Property saved"}); await reload(); }
+      catch (err) { oops(err); } };
     const del = f.querySelector("[data-delprop]");
-    if (del) del.onclick = async () => { const msg = f.querySelector(".msg"); if (!confirm("Delete “" + f.elements.name.value + "” with its feeder settings and visit log?")) return;
-      try { await api("api/v1/properties/" + f.dataset.id, {method: "DELETE"}); await reload(); } catch (err) { msg.className = "msg err"; msg.textContent = err.message; } }; });
-  $("newprop").onsubmit = async e => { e.preventDefault(); const f = e.target, msg = f.querySelector(".msg"), ll = latlon(f, msg); if (!ll) return;
-    try { await api("api/v1/properties", {method: "POST", body: {name: f.elements.name.value.trim(), ...ll}}); await reload(); }
-    catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
+    if (del) del.onclick = async () => { if (!confirm("Delete “" + f.elements.name.value + "” with its feeder settings and visit log?")) return;
+      try { await api("api/v1/properties/" + f.dataset.id, {method: "DELETE", btn: del, ok: "Property deleted"}); await reload(); } catch (err) { oops(err); } }; });
+  $("newprop").onsubmit = async e => { e.preventDefault(); const f = e.target, msg = f.querySelector(".msg"), ll = latlon(f, msg); if (!ll) return; msg.textContent = "";
+    try { await api("api/v1/properties", {method: "POST", body: {name: f.elements.name.value.trim(), ...ll}, btn: sub(e), ok: "Property added"}); await reload(); }
+    catch (err) { oops(err); } };
 }
 async function loadRefills() {
   const r = await api("api/v1/refills"), many = manyProps();
   $("refills").innerHTML = r.length ? '<table class="form">' + r.slice(0, 50).map(x => "<tr><td>" + esc(longTime(x.ts)) + "</td>" + (many ? "<td>" + esc(propName(x.property_id)) + "</td>" : "") + "<td>" + esc(x.note) + '</td><td><button class="btn danger" type="button" data-del="' + x.refill_id + '">Delete</button></td></tr>').join("") + "</table>" : '<p class="note">None logged.</p>';
-  $("refills").querySelectorAll("[data-del]").forEach(b => b.onclick = async () => { await api("api/v1/refills/" + b.dataset.del, {method: "DELETE"}); loadRefills(); });
+  $("refills").querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
+    try { await api("api/v1/refills/" + b.dataset.del, {method: "DELETE", btn: b, ok: "Visit deleted"}); await loadRefills(); } catch (err) { oops(err); } });
 }
 async function loadPair() {
   const p = await api("web/api/pairing");
@@ -728,7 +735,7 @@ async function loadPair() {
   $("showtok").onclick = () => showTok($("tok").textContent !== p.token);
   window.chfPlain.copyButton($("copytok"), () => p.token, () => showTok(true), $("copytokmsg"));
   $("rotate").onclick = async () => { if (!confirm("Make a new token? CheapHunter and other browsers will need it again.")) return;
-    try { await api("web/api/pairing/rotate", {method: "POST", body: {}}); loadPair(); } catch (err) { alert(err.message); } };
+    try { await api("web/api/pairing/rotate", {method: "POST", body: {}, btn: $("rotate"), ok: "New token made: pair the app again"}); await loadPair(); } catch (err) { oops(err); } };
 }
 // share keys: read-only keys for other people. The server enforces what they can reach; this only edits them.
 let ACT_NOTICE = "";   // from the server: shown, never enforced, whenever a key gets the activity scope
@@ -911,20 +918,21 @@ function bindNewShare(nf) {
     const label = name.value.trim(), body = shareBody(nf);
     if (!label) { bad("Type who the key is for, e.g. Neighbor."); name.focus(); return; }
     if (!body.scopes.length) { msg.className = "msg err"; msg.textContent = "Tick Forecast or Activity: a key has to show something."; return; }
-    try { const k = await api("api/v1/share-keys", {method: "POST", body: {label, ...body}});
+    msg.textContent = "";
+    try { const k = await api("api/v1/share-keys", {method: "POST", body: {label, ...body}, btn: sub(e), ok: "Share key made"});
       SK_FRESH = {...k, heading: "Key made for " + k.label}; SK_OPEN = k.key_id; await loadShare(true); drawShare(".skmade"); }
-    catch (er) { msg.className = "msg err"; msg.textContent = er.message; } };
+    catch (er) { oops(er); } };
 }
 function bindShareRow(row, k) {
   const url = "api/v1/share-keys/" + k.key_id, msg = row.querySelector(".msg");
-  const fail = er => { msg.className = "msg err"; msg.textContent = er.message; };
-  const act = async (q, path, then) => { if (!confirm(q)) return;
-    try { const r = await api(url + path, {method: path ? "POST" : "DELETE", body: path ? {} : undefined}); await then(r); } catch (er) { fail(er); } };
+  const DONE = {"": "Share key deleted", "/restore": "Share key restored", "/revoke": "Share key revoked", "/rotate": "New key made: send it to them"};
+  const act = async (q, path, then, btn) => { if (!confirm(q)) return;
+    try { const r = await api(url + path, {method: path ? "POST" : "DELETE", body: path ? {} : undefined, btn, ok: DONE[path]}); await then(r); } catch (er) { oops(er); } };
   const del = row.querySelector("[data-delete]"), res = row.querySelector("[data-restore]");
   if (del) del.onclick = () => act("Delete the key for “" + k.label + "” for good? It’s already revoked; this removes it from the list.", "",
-    async () => { SK_OPEN = null; if (SK_FRESH && SK_FRESH.key_id === k.key_id) SK_FRESH = null; await loadShare(true); drawShare("#sknew"); });
+    async () => { SK_OPEN = null; if (SK_FRESH && SK_FRESH.key_id === k.key_id) SK_FRESH = null; await loadShare(true); drawShare("#sknew"); }, del);
   if (res) res.onclick = () => act("Restore the key for “" + k.label + "”? The key they already have works again right away.", "/restore",
-    async () => { await loadShare(true); drawShare("#skh" + k.key_id); });
+    async () => { await loadShare(true); drawShare("#skh" + k.key_id); }, res);
   const f = row.querySelector("form.sharekey");
   if (!f) return;
   bindAllCams(f);
@@ -933,15 +941,14 @@ function bindShareRow(row, k) {
   f.addEventListener("input", changed); f.addEventListener("change", changed);
   f.onsubmit = async e => { e.preventDefault();
     if (!f.elements.label.value.trim()) { msg.className = "msg err"; msg.textContent = "Give the key a name."; f.elements.label.focus(); return; }
-    try { await api(url, {method: "PATCH", body: {label: f.elements.label.value.trim(), ...shareBody(f)}});
-      await loadShare(true); drawShare();
-      const m = $("share").querySelector('.skrow[data-id="' + k.key_id + '"] .msg');
-      if (m) { m.className = "msg okmsg"; m.textContent = "Saved ✓"; setTimeout(() => { if (m.textContent === "Saved ✓") m.textContent = ""; }, 2000); } }
-    catch (er) { fail(er); } };
+    msg.textContent = "";
+    try { await api(url, {method: "PATCH", body: {label: f.elements.label.value.trim(), ...shareBody(f)}, btn: save, ok: "Share key saved"});
+      await loadShare(true); drawShare(); }
+    catch (er) { oops(er); } };
   f.querySelector("[data-revoke]").onclick = () => act("Revoke the key for “" + k.label + "”? It stops working right away. You can restore or delete it afterwards.", "/revoke",
-    async () => { if (SK_FRESH && SK_FRESH.key_id === k.key_id) SK_FRESH = null; await loadShare(true); drawShare("#skh" + k.key_id); });
+    async () => { if (SK_FRESH && SK_FRESH.key_id === k.key_id) SK_FRESH = null; await loadShare(true); drawShare("#skh" + k.key_id); }, f.querySelector("[data-revoke]"));
   f.querySelector("[data-rotate]").onclick = () => act("Make a new key for “" + k.label + "”? The key they have now stops working at once; then send them the new one. Same name and access.", "/rotate",
-    async r => { SK_FRESH = {...r, heading: "New key made for " + r.label + ": the old one no longer works"}; await loadShare(true); drawShare(".skmade"); });
+    async r => { SK_FRESH = {...r, heading: "New key made for " + r.label + ": the old one no longer works"}; await loadShare(true); drawShare(".skmade"); }, f.querySelector("[data-rotate]"));
 }
 async function loadServer() {
   ST = await api("api/v1/status"); CFG = await api("web/api/config");
@@ -954,7 +961,7 @@ async function loadServer() {
     + "<dt>Species</dt><dd>" + esc(ST.classifier === "Unclassified" ? "not installed yet: animals are counted, not told apart (Settings → Advanced → Detection models)" : ({starter: "built-in species list", custom: "your own species model"}[(ST.species_head || "").split("+")[0]] || "ready") + ((ST.species_head || "").endsWith("+trained") ? ", plus what you taught it (Teach)" : "")) + "</dd>"
     + "<dt>Forecast built</dt><dd>" + esc(ST.forecast_built_at ? longTime(ST.forecast_built_at) : "not yet") + "</dd></dl>"
     + '<div class="row"><button class="btn" type="button" id="logout">Sign out of this browser</button></div>';
-  $("logout").onclick = async () => { await api("web/api/logout", {method: "POST", body: {}}); showLogin(); };
+  $("logout").onclick = async () => { try { await api("web/api/logout", {method: "POST", body: {}, btn: $("logout"), ok: "Signed out of this browser"}); showLogin(); } catch (err) { oops(err); } };
   renderLive();
 }
 // the Photo source card's live status (activity.js): refreshed every few seconds while the card is on screen
@@ -965,7 +972,7 @@ function renderLive() {
   el.innerHTML = window.chfActivity.html(ST.activity, ST.source_text || ST.source);
   el.querySelectorAll("[data-jump]").forEach(b => b.onclick = () => { const c = $(b.dataset.jump); if (c) revealSetting(c.closest(".card"), true); });
   el.querySelectorAll("[data-jobcancel]").forEach(b => b.onclick = async () => { b.disabled = true;
-    try { await api(b.dataset.jobcancel, {method: "POST", body: {}}); } catch (err) { alert(err.message); } tickLive(); });
+    try { await api(b.dataset.jobcancel, {method: "POST", body: {}, ok: "Stopping it"}); } catch (err) { b.disabled = false; } tickLive(); });
   const lc = ST.activity.linkcheck, k = lc ? lc.state + "|" + lc.finished_at : "";
   if (k !== CHK_SEEN) { CHK_SEEN = k; loadCheck(); }   // started or finished: the summary below the button follows
 }
@@ -993,9 +1000,9 @@ async function loadCheck() {
 function bindCheck() {
   const btn = $("chkstart");
   if (!btn) return;
-  btn.onclick = async () => { btn.disabled = true;
-    try { await api("web/api/admin/photos/check", {method: "POST", body: {prebuild: $("chkpre").checked}}); }
-    catch (err) { $("chkout").innerHTML = '<p class="err">' + esc(err.message) + "</p>"; btn.disabled = false; return; }
+  btn.onclick = async () => {
+    try { await api("web/api/admin/photos/check", {method: "POST", body: {prebuild: $("chkpre").checked}, btn, ok: "Check started: it shows above as it goes"}); btn.disabled = true; }
+    catch (err) { return; }
     CHK_SEEN = null; tickLive(); };
   loadCheck();
 }
@@ -1044,6 +1051,14 @@ function recountText(rc) {
   return "Last run " + longTime(l.at) + ": " + l.photos.toLocaleString() + " photos checked, " + l.changed.toLocaleString() + " changed"
     + (l.requeued ? ", " + l.requeued + " sent back for processing" : "") + (l.repeat_marked ? ", " + l.repeat_marked + " repeat boxes ignored" : "") + (l.full ? "" : " (new photos only)") + ".";
 }
+// the success toast of a settings form: "Time zone saved", "Location saved", or "Settings saved" for several
+function savedText(keys) {
+  const k = keys.filter(x => x !== "lon" || !keys.includes("lat"));
+  if (k.length !== 1) return "Settings saved";
+  if (k[0] === "lat" || k[0] === "lon") return "Default location saved";
+  const f = SET_FIELDS.find(x => x[0] === k[0]);
+  return (f ? f[1].replace(/ \(.*\)$/, "") : "Setting") + " saved";
+}
 // server messages name the setting by its .env name (PUBLIC_URL), which the web app calls the public address
 // the server's address messages, in plain words with a link to the setup guide (plain.js)
 const urlMsg = s => window.chfPlain.urlMessage(s);
@@ -1082,10 +1097,11 @@ async function loadAdminSettings() {
     if (("lat" in body) || ("lon" in body)) { body.lat = f.elements.lat.value === "" ? null : Number(f.elements.lat.value); body.lon = f.elements.lon.value === "" ? null : Number(f.elements.lon.value); }
     if (!Object.keys(body).length) { msg.className = "msg"; msg.textContent = "Nothing changed"; return; }
     if ("visit_gap_minutes" in body && !confirm("Changing the visit gap regroups every visit. Continue?")) return;
-    try { await api("web/api/admin/settings", {method: "PUT", body}); msg.className = "msg okmsg"; msg.textContent = "Saved"; CFG = await api("web/api/config"); await reload(); }
-    catch (err) { msg.className = "msg err"; msg.textContent = err.message; } }; });
-  $("recount").onclick = async () => { try { const x = await api("web/api/admin/recount", {method: "POST", body: {}});
-    $("recount").disabled = true; $("recountmsg").textContent = recountText(x.recount); } catch (err) { $("recountmsg").textContent = err.message; } };
+    msg.textContent = "";
+    try { await api("web/api/admin/settings", {method: "PUT", body, btn: sub(e), ok: savedText(Object.keys(body))}); CFG = await api("web/api/config"); await reload(); }
+    catch (err) { oops(err); } }; });
+  $("recount").onclick = async () => { try { const x = await api("web/api/admin/recount", {method: "POST", body: {}, btn: $("recount"), ok: "Recount queued"});
+    $("recount").disabled = true; $("recountmsg").textContent = recountText(x.recount); } catch (err) { /* toasted */ } };
 }
 
 // ------------------------------------------------------------------ admin: animals in the area (species.js)
@@ -1106,8 +1122,9 @@ async function loadSpecies() {
   clearTimeout(spTimer); if (d.reclassify_pending) spTimer = setTimeout(() => { if ($("species")) loadSpecies(); }, 3000);
   $("spsave").onclick = async () => { const msg = $("spmsg"), off = window.chfSpecies.off(box);
     if (JSON.stringify(off) === JSON.stringify(window.chfSpecies.offNow(d))) { msg.className = "msg"; msg.textContent = "Nothing changed"; return; }
-    try { await api("web/api/admin/settings", {method: "PUT", body: {species_off: off}}); await loadSpecies(); const m = $("spmsg"); m.className = "msg okmsg"; m.textContent = "Saved"; }
-    catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
+    msg.textContent = "";
+    try { await api("web/api/admin/settings", {method: "PUT", body: {species_off: off}, btn: $("spsave"), ok: "Animals saved: relabelling your photos"}); await loadSpecies(); }
+    catch (err) { oops(err); } };
 }
 
 // ------------------------------------------------------------------ admin: photo source
@@ -1156,11 +1173,11 @@ async function loadSources() {
   root.querySelectorAll("[data-pick]").forEach(b => b.onclick = () => pickFolder(b.dataset.pick, ""));
   root.querySelectorAll("[data-reaccept]").forEach(b => b.onclick = () => reacceptWizard(b.dataset.reaccept));
   root.querySelectorAll("[data-linkpw]").forEach(b => b.onclick = () => linkPasswordWizard(b.dataset.linkpw, !!b.dataset.haspw));
-  const drop = async name => { await api("web/api/admin/sources/remotes/" + encodeURIComponent(name), {method: "DELETE"}); loadServer(); };
+  const drop = async (name, btn, ok) => { await api("web/api/admin/sources/remotes/" + encodeURIComponent(name), {method: "DELETE", btn, ok}); loadServer(); };
   root.querySelectorAll("[data-delremote]").forEach(b => b.onclick = async () => { if (!confirm("Remove the connection to " + b.dataset.label + " from this server? Its password or sign-in is deleted too. Photos already on this server stay.")) return;
-    try { await drop(b.dataset.delremote); loadSources(); } catch (err) { alert(err.message); } });
+    try { await drop(b.dataset.delremote, b, "Connection removed"); await loadSources(); } catch (err) { oops(err); } });
   root.querySelectorAll("[data-reconnect]").forEach(b => b.onclick = async () => { if (!confirm("Remove the old " + b.dataset.label + " sign-in and connect again, read-only? Photos already on this server stay.")) return;
-    try { await drop(b.dataset.reconnect); await loadSources(); oauthWizard(b.dataset.provider); } catch (err) { alert(err.message); } });
+    try { await drop(b.dataset.reconnect, b, "Old sign-in removed: sign in again below"); await loadSources(); oauthWizard(b.dataset.provider); } catch (err) { oops(err); } });
   $("srcadd").onclick = chooser;
   bindCheck();
   if (SRC.pending && SRC.pending.kind === "oauth") oauthWizard(SRC.pending.provider, true);
@@ -1222,14 +1239,14 @@ function oauthWizard(provider, resume) {
   const msg = w.querySelector(".msg");
   const st = $("oastart");
   if (st) st.onsubmit = async e => { e.preventDefault(); msg.className = "msg"; msg.textContent = "Starting…";
-    try { const r = await api("web/api/admin/sources/oauth/start", {method: "POST", body: {provider, client_id: st.client_id.value, client_secret: st.client_secret.value}});
+    try { const r = await api("web/api/admin/sources/oauth/start", {method: "POST", body: {provider, client_id: st.client_id.value, client_secret: st.client_secret.value}, btn: sub(e), ok: null});
       st.client_secret.value = ""; st.hidden = true; $("oastep2").hidden = false; msg.textContent = "";
       $("oalink").innerHTML = '<a class="btn primary" href="' + esc(r.auth_url) + '" target="_blank" rel="noopener noreferrer">Open the ' + esc(short) + " sign-in page</a>"; }
-    catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
+    catch (err) { msg.textContent = ""; } };
   $("oafinish").onsubmit = async e => { e.preventDefault(); msg.className = "msg"; msg.textContent = "Finishing…";
-    try { const r = await api("web/api/admin/sources/oauth/finish", {method: "POST", body: {url: e.target.url.value}}); await loadSources(); pickFolder(r.name, ""); }
-    catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
-  $("oacancel").onclick = async () => { await api("web/api/admin/sources/oauth/cancel", {method: "POST", body: {}}); loadSources(); };
+    try { const r = await api("web/api/admin/sources/oauth/finish", {method: "POST", body: {url: e.target.url.value}, btn: sub(e), ok: "Signed in: now choose your photo folder"}); await loadSources(); pickFolder(r.name, ""); }
+    catch (err) { msg.textContent = ""; oops(err); } };
+  $("oacancel").onclick = async () => { try { await api("web/api/admin/sources/oauth/cancel", {method: "POST", body: {}, btn: $("oacancel"), ok: "Sign-in cancelled"}); await loadSources(); } catch (err) { oops(err); } };
 }
 // the one-line least-privilege tip under a form, with a "How?" link to the guide
 const LIMITED_GUIDE = "https://github.com/ilikehamradio/CheapHunterForecast/blob/master/docs/sources.md#use-a-limited-login-recommended";
@@ -1278,7 +1295,7 @@ function providerWizard(provider) {
   f.onsubmit = async e => { e.preventDefault(); msg.className = "msg"; msg.textContent = "";
     if (k.hostkey && !fp) {                         // first step for SFTP: show the server's key and ask
       msg.textContent = "Asking the server for its key…";
-      try { const r = await api("web/api/admin/sources/sftp/hostkey", {method: "POST", body: {host: f.elements.host.value, port: f.elements.port.value || "22"}});
+      try { const r = await api("web/api/admin/sources/sftp/hostkey", {method: "POST", body: {host: f.elements.host.value, port: f.elements.port.value || "22"}, btn: $("ksubmit"), ok: null});
         const box = $("hkbox"); box.hidden = false; msg.textContent = "";
         box.innerHTML = '<div class="banner"><p>The server at <b>' + esc(r.host) + ":" + r.port + "</b> identifies itself with this " + esc(r.key_type) + ' key:</p><p><code>' + esc(r.fingerprint) + "</code></p>"
           + '<p class="note">Check it’s really your server: compare this with the fingerprint your server or NAS shows in its SSH settings. If it matches, this server will trust that key from now on and refuse a different one, so nobody else can pretend to be your server. If it doesn’t match, stop here.</p>'
@@ -1286,15 +1303,15 @@ function providerWizard(provider) {
           + '<label><input type="checkbox" id="hkok"> It matches: trust this server</label></div>';
         $("hkok").onchange = () => { fp = $("hkok").checked ? r.fingerprint : null; $("ksubmit").textContent = fp ? "Trust and test connection" : "Test connection"; };
         $("ksubmit").textContent = "Test connection"; fp = null; msg.textContent = "Tick “It matches” to go on.";
-      } catch (err) { msg.className = "msg err"; msg.textContent = err.message; }
+      } catch (err) { msg.textContent = ""; }
       return;
     }
     const fields = values(); if (fp) fields.host_key_fingerprint = fp;
     msg.textContent = "Connecting…";
-    try { const r = await api("web/api/admin/sources/remotes", {method: "POST", body: {provider, fields}});
+    try { const r = await api("web/api/admin/sources/remotes", {method: "POST", body: {provider, fields}, btn: $("ksubmit"), ok: "Connection works: now choose your photo folder", timeout: 300e3});
       k.fields.forEach(x => { if (x.secret) f.elements[x.name].value = ""; });
       await loadSources(); pickFolder(r.name, r.start); }
-    catch (err) { msg.className = "msg err"; msg.textContent = err.message; await checkPlain(); } };
+    catch (err) { msg.textContent = ""; oops(err); await checkPlain(); } };
 }
 // "Paste a share link": Nextcloud and ownCloud only. Detect the kind of link, warn, require the tick, connect
 // read-only without signing in; any other link says plainly why it isn't supported and what to use instead
@@ -1311,8 +1328,8 @@ function linkWizard() {
   const msg = w.querySelector(".msg");
   $("lcheck").onsubmit = async e => { e.preventDefault(); msg.className = "msg"; msg.textContent = "Checking…";
     const url = e.target.url.value, out = $("lresult");
-    let c; try { c = await api("web/api/admin/sources/sharelink/check", {method: "POST", body: {url}}); msg.textContent = ""; }
-    catch (err) { msg.className = "msg err"; msg.textContent = err.message; return; }
+    let c; try { c = await api("web/api/admin/sources/sharelink/check", {method: "POST", body: {url}, btn: sub(e), ok: null}); msg.textContent = ""; }
+    catch (err) { msg.textContent = ""; return; }
     if (!c.ok) {
       const o = c.offer, target = o ? (o.kind === "oauth" ? 'data-oauth="' : 'data-prov="') + esc(o.key) + '"' : "";
       const go = !o ? "" : o.kind === "oauth" ? "Sign in to " + esc(c.service) + " instead (read-only)" : o.key === "smb" ? "Connect to the NAS instead" : "Connect the bucket with a read-only key";
@@ -1334,9 +1351,9 @@ function linkWizard() {
     f.elements.accept.onchange = () => { $("lgo").disabled = !f.elements.accept.checked; };
     f.onsubmit = async ev => { ev.preventDefault(); if (!f.elements.accept.checked) return; m2.className = "msg"; m2.textContent = "Connecting…";
       try { const r = await api("web/api/admin/sources/sharelink", {method: "POST", body: {url, password: f.elements.password ? f.elements.password.value : "",
-          accept: true, disclaimer_version: d.version, plain_ok: !!(f.elements.plain_ok && f.elements.plain_ok.checked)}});
+          accept: true, disclaimer_version: d.version, plain_ok: !!(f.elements.plain_ok && f.elements.plain_ok.checked)}, btn: $("lgo"), ok: "Connected: now choose your photo folder", timeout: 300e3});
         if (f.elements.password) f.elements.password.value = ""; $("lcheck").elements.url.value = ""; await loadSources(); pickFolder(r.name, r.start); }
-      catch (err) { m2.className = "msg err"; m2.textContent = err.message; } };
+      catch (err) { m2.textContent = ""; oops(err); } };
   };
 }
 function linkPasswordWizard(name, has) {
@@ -1346,9 +1363,9 @@ function linkPasswordWizard(name, has) {
     + '<div class="row"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" id="lpwc">Cancel</button><span class="msg"></span></div></form></div>';
   $("lpwc").onclick = () => { w.innerHTML = ""; };
   $("lpw").onsubmit = async e => { e.preventDefault(); const f = e.target, m = f.querySelector(".msg"); m.className = "msg"; m.textContent = "Checking…";
-    try { const r = await api("web/api/admin/sources/sharelink/password", {method: "POST", body: {name, password: f.elements.password.value}}); f.elements.password.value = "";
-      m.className = "msg okmsg"; m.textContent = r.changed ? "Saved" : "Nothing changed: the saved password was kept"; }
-    catch (err) { f.elements.password.value = ""; m.className = "msg err"; m.textContent = err.message; } };
+    try { await api("web/api/admin/sources/sharelink/password", {method: "POST", body: {name, password: f.elements.password.value}, btn: sub(e),
+        ok: r => r.changed ? "Link password saved" : "Nothing changed: the saved password was kept"}); f.elements.password.value = ""; m.textContent = ""; }
+    catch (err) { f.elements.password.value = ""; m.textContent = ""; } };
 }
 function reacceptWizard(name) {
   const w = $("srcwizard"), d = SRC.disclaimer;
@@ -1357,8 +1374,8 @@ function reacceptWizard(name) {
   const f = $("racc");
   f.elements.accept.onchange = () => { $("rgo").disabled = !f.elements.accept.checked; };
   $("rcl").onclick = () => { w.innerHTML = ""; };
-  f.onsubmit = async e => { e.preventDefault(); try { await api("web/api/admin/sources/sharelink/accept", {method: "POST", body: {name, accept: true, disclaimer_version: d.version}}); w.innerHTML = ""; await loadSources(); loadServer(); }
-    catch (err) { const m = f.querySelector(".msg"); m.className = "msg err"; m.textContent = err.message; } };
+  f.onsubmit = async e => { e.preventDefault(); try { await api("web/api/admin/sources/sharelink/accept", {method: "POST", body: {name, accept: true, disclaimer_version: d.version}, btn: $("rgo"), ok: "Warning accepted: the share link is back on"}); w.innerHTML = ""; await loadSources(); loadServer(); }
+    catch (err) { oops(err); } };
 }
 const remoteLabel = name => { const r = (SRC.remotes || []).find(x => x.name === name); return r ? (r.label || r.type) + (r.detail ? " · " + r.detail : "") : "your storage"; };
 // The folder picker: open folders to move down (each row says Open ›), Up or the path to move back, and one button
@@ -1402,8 +1419,8 @@ async function pickFolder(remote, path, preview) {
   $("pkclose").onclick = () => { w.innerHTML = ""; };
   $("pktest").onclick = async () => { const out = $("pkresult");
     out.innerHTML = '<p class="spin">Looking at the photos in ‘' + esc(here) + '’ (can take a minute on a big cloud folder)…</p>';
-    let t; try { t = await api("web/api/admin/sources/test", {method: "POST", body: {source: spec}}); } catch (err) { t = {ok: false, error: err.message}; }
-    if (!t.ok) { out.innerHTML = '<p class="err">' + esc(t.error) + "</p>"; return; }
+    let t; try { t = await api("web/api/admin/sources/test", {method: "POST", body: {source: spec}, btn: $("pktest"), ok: null, timeout: 300e3}); } catch (err) { out.innerHTML = ""; return; }
+    if (!t.ok) { out.innerHTML = ""; TOAST.err(t.error || "Couldn’t read that folder", $("pktest")); return; }
     const cams = t.camera_list || [], c = t.change, rm = c && c.remap && c.remap.photos && !c.remap.clash && !c.remap.reason ? c.remap : null;
     let h = '<div class="pkpreview"><p id="pkcams">' + (cams.length ? (cams.length === 1 ? "Camera found: " : cams.length + " cameras found: ") + camsLine(cams, t.cut) : "No photos found in this folder or the folders inside it.") + "</p>"
       + '<p class="note">' + esc(ORGANIZE_HINT) + (cams.some(x => x.id === "main") ? " Loose photos and date folders at the top go to “Main camera”." : "") + "</p>"
@@ -1426,13 +1443,10 @@ async function pickFolder(remote, path, preview) {
     if (!$("pkuse")) return;
     $("pkuse").onclick = async () => { const remap = !!rm && out.querySelector('input[name=pkremap]:checked').value === "1";
       const m = document.createElement("p"); m.className = "spin"; m.textContent = remap ? "Moving the photos over…" : "Saving…"; out.appendChild(m);
-      $("pkuse").disabled = true;
-      try { const r = await api("web/api/admin/sources/use", {method: "POST", body: {source: spec, remap}});
-        await loadSources(); loadServer();
-        $("srcwizard").innerHTML = '<div class="card"><p class="okmsg">Photo source is now ‘' + esc(here) + "’." + (r.remap ? " " + r.remap.moved.toLocaleString() + " photos moved over, nothing processed again." : "") + "</p>"
-          + '<button class="btn" type="button" id="pkdone">Close</button></div>';
-        $("pkdone").onclick = () => { $("srcwizard").innerHTML = ""; }; }
-      catch (err) { m.className = "err"; m.textContent = err.message; $("pkuse").disabled = false; } }; };
+      try { await api("web/api/admin/sources/use", {method: "POST", body: {source: spec, remap}, btn: $("pkuse"), timeout: 300e3,
+          ok: r => "Photo source is now ‘" + here + "’." + (r.remap ? " " + r.remap.moved.toLocaleString() + " photos moved over, nothing processed again." : "")});
+        await loadSources(); loadServer(); $("srcwizard").innerHTML = ""; }
+      catch (err) { m.remove(); oops(err); } }; };
   if (preview) $("pktest").click();
 }
 
@@ -1500,7 +1514,7 @@ function showLogin() { $("app").hidden = true; $("login").hidden = false; const 
 $("loginform").onsubmit = async e => { e.preventDefault(); $("loginerr").textContent = "";
   const G = window.chfGuest;   // a share key opens the read-only shared view (guest.js), never the admin pages
   if (G && G.isShareKey($("token").value)) { const m = await G.signIn($("token").value); if (!m) $("token").value = ""; $("loginerr").textContent = m; return; }
-  try { await api("web/api/login", {method: "POST", body: {token: $("token").value}}); $("token").value = ""; if (G) G.forget(); start(); }
+  try { await api("web/api/login", {method: "POST", body: {token: $("token").value}, btn: sub(e), ok: null, toast: false}); $("token").value = ""; if (G) G.forget(); start(); }
   catch (err) { $("loginerr").textContent = err.message === "signed out" ? "Wrong token." : err.message; } };
 $("theme").onclick = () => { const d = document.documentElement, cur = d.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"),
   n = cur === "dark" ? "light" : "dark"; d.dataset.theme = n; store.set("theme", n); };
