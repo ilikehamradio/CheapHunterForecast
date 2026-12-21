@@ -106,8 +106,9 @@ What you'll see, and what to do:
    **Settings → Detection models** ([how](#server-and-server-settings)). Until then, photos wait safely.
 2. **"… photos waiting to be processed."** The models are in and working through your photos. The page updates by
    itself as they finish. A few thousand photos can take an hour or more on a small server.
-3. **"Not enough … visits to forecast yet (it takes about a dozen)."** The forecast needs about a dozen visits of
-   an animal before it can say anything. Keep the cameras running.
+3. **"Not enough … visits to forecast yet (… so far; it takes about 12)."** The forecast needs about a dozen visits
+   of an animal before it can say anything. Keep the cameras running. (Rarely: "a visit started in every hour the
+   cameras were running" means there are no quiet hours to compare against, so there's no forecast for that animal.)
 4. **"LAT and LON aren't set."** There are no sunrise, sunset or weather until you set the default location in
    **Settings → Server settings**.
 

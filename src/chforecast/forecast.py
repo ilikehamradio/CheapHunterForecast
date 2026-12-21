@@ -29,7 +29,28 @@ RECENT_DAYS = 14
 ACTIVE_GAP_H = 72        # camera hours count as "running" inside stretches with photos at least every 72 h
 C = 0.5                  # inverse L2 strength (same as the original scikit-learn model)
 GROUPS = {"deer_all": ("Any deer", DEER), "doe": ("Doe", ("doe",)), "buck": ("Buck", ("buck",)),
-          "fawn": ("Fawn", ("fawn",))}
+          "fawn": ("Fawn", ("fawn",)), "deer": (LABELS["deer"], ("deer",))}
+
+
+def group_defs(labels_present) -> dict[str, tuple[str, tuple[str, ...]]]:
+    """Every animal group a forecast is tried for: the deer groups, one per other label seen, and "any". The web
+    app's animal selector offers a subset of these keys (web.group_defs), so each option has a forecast or a note."""
+    labels_present = set(labels_present)
+    groups = dict(GROUPS)
+    for lab in sorted(labels_present - set(DEER) - {"none"}):
+        groups[lab] = (LABELS.get(lab, lab), (lab,))
+    groups["any"] = ("Any animal", tuple(sorted(labels_present - {"none"})))
+    return groups
+
+
+def skip_note(name: str, n: int, reason: str) -> str:
+    """Why an animal group got no forecast, in plain words (shown in place of the week's odds)."""
+    what = name.lower().removeprefix("any ")
+    if reason == "every_hour":
+        return (f"No forecast for {what}: a visit started in every hour the cameras were running, so there are no "
+                "quiet hours to compare against. The season log still shows every one.")
+    return (f"Not enough {what} visits to forecast yet ({n} so far; it takes about {MIN_VISITS}). "
+            "The season log still shows every one.")
 
 
 def temp_band(v):
@@ -144,7 +165,7 @@ def build(con, s, cameras=None, days=7) -> dict:
     cp = places.camera_props(con)
     sel = set(cp) if cameras is None else set(cameras) & set(cp)
     names = {r[0]: r[1] for r in con.execute("SELECT camera, name FROM cameras")}
-    base = {"built_at": db.now_local(zone), "api_version": 1, "animals": {}, "hours": [], "properties": [],
+    base = {"built_at": db.now_local(zone), "api_version": 1, "animals": {}, "skipped": {}, "hours": [], "properties": [],
             "selection": {"all": cameras is None, "cameras": sorted(sel),
                           "properties": sorted({cp[c] for c in sel})},
             "notes": ["Forecast only. Shooting hours shown are approximate (sunrise-30 min to sunset+30 min): "
@@ -228,10 +249,7 @@ def build(con, s, cameras=None, days=7) -> dict:
     n_recent = sum(len(b["recent_days"]) for b in blocks)
 
     labels_present = {r["label"] for r in sightings}
-    groups = dict(GROUPS)
-    for lab in sorted(labels_present - set(DEER) - {"none"}):
-        groups[lab] = (LABELS.get(lab, lab), (lab,))
-    groups["any"] = ("Any animal", tuple(labels_present - {"none"}))
+    groups = group_defs(labels_present)
     per_prop = [{} for _ in blocks]
     for g, (name, labs) in groups.items():
         ys = []
@@ -242,6 +260,8 @@ def build(con, s, cameras=None, days=7) -> dict:
         y = np.array(ys)
         n = int(y.sum())
         if n < MIN_VISITS or n == len(y):
+            reason = "few_visits" if n < MIN_VISITS else "every_hour"
+            base["skipped"][g] = {"name": name, "n_visits": n, "reason": reason, "note": skip_note(name, n, reason)}
             continue
         w, b0 = fit_logistic(X, y)
         p_hist = 1 / (1 + np.exp(-(X @ w + b0)))

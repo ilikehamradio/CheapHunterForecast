@@ -166,3 +166,66 @@ def test_v1_database_migrates(tmp_path):
     assert "point" in {r[1] for r in con.execute("PRAGMA table_info(weather_hourly)")}
     assert "feeder" not in {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
     db.init(path).close()                                             # running again changes nothing
+
+
+def test_deer_sex_unknown_gets_a_forecast(client, service, source):
+    """"deer" (sex unknown) is a deer label but was in no forecast group, so it never got a forecast."""
+    start = datetime(2026, 11, 1)
+    for d in range(20):
+        source.add(f"north/{d:02d}.jpg", start + timedelta(days=d, hours=6))
+        source.add(f"north/{d:02d}b.jpg", start + timedelta(days=d, hours=17))
+    service.poll_once()
+    service.work_once()
+    with service.writer() as c:      # the evening photos become "deer (sex unknown)"
+        c.execute("UPDATE sightings SET label = 'deer' WHERE ts LIKE '%T17:%'")
+    forecast.rebuild(service.reader(), service.settings)
+    f = client.get("/api/v1/forecast", headers=H).json()
+    assert f["animals"]["deer"]["n_visits"] == 20 >= forecast.MIN_VISITS
+    assert f["animals"]["deer"]["name"] == "Deer (sex unknown)"
+    assert f["animals"]["doe"]["n_visits"] == 20 and f["animals"]["deer_all"]["n_visits"] == 40
+    # every animal the web app's selector offers has a forecast or a note saying why not
+    season = client.get("/web/api/season", headers=H).json()
+    assert "deer" in season["groups"]
+    for g in season["groups"]:
+        assert g in f["animals"] or g in f["skipped"], g
+
+
+def test_every_selector_option_maps_to_a_forecast_group():
+    from chforecast import web
+    from chforecast.models import LABELS
+    every = set(LABELS)
+    assert set(web.group_defs(every)) <= set(forecast.group_defs(every))
+    for lab in LABELS:
+        assert set(web.group_defs({lab})) <= set(forecast.group_defs({lab})), lab
+    assert "deer" in forecast.GROUPS and "none" not in forecast.group_defs(every)
+
+
+def test_skipped_group_note_says_why(client, service, source):
+    start = datetime(2026, 11, 1)
+    for d in range(3):
+        source.add(f"north/{d:02d}.jpg", start + timedelta(days=d, hours=6))
+    service.poll_once()
+    service.work_once()
+    forecast.rebuild(service.reader(), service.settings)
+    f = client.get("/api/v1/forecast", headers=H).json()
+    sk = f["skipped"]["doe"]
+    assert "doe" not in f["animals"] and sk["reason"] == "few_visits" and sk["n_visits"] == 3
+    assert sk["note"].startswith("Not enough doe visits to forecast yet (3 so far; it takes about 12)")
+    assert f["skipped"]["deer_all"]["note"].startswith("Not enough deer visits")      # "Any deer" -> "deer"
+    assert forecast.skip_note("Any animal", 0, "few_visits").startswith("Not enough animal visits")
+    every = forecast.skip_note("Deer (sex unknown)", 400, "every_hour")
+    assert "not enough" not in every.lower() and "every hour the cameras were running" in every
+    assert every.startswith("No forecast for deer (sex unknown):")
+
+
+def test_group_with_a_visit_in_every_hour_is_skipped_as_every_hour(monkeypatch, client, service, source):
+    start = datetime(2026, 11, 1)
+    for d in range(20):
+        source.add(f"north/{d:02d}.jpg", start + timedelta(days=d, hours=6))
+    service.poll_once()
+    service.work_once()
+    # the camera "ran" only in the hours it took a photo: every running hour has a visit
+    monkeypatch.setattr(forecast, "active_hours", lambda ts: sorted({t.replace(minute=0, second=0) for t in ts}))
+    f = forecast.build(service.reader(), service.settings)
+    assert "doe" not in f["animals"] and f["skipped"]["doe"]["reason"] == "every_hour"
+    assert f["skipped"]["doe"]["n_visits"] == 20 and "not enough" not in f["skipped"]["doe"]["note"].lower()

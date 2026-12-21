@@ -204,7 +204,7 @@ function renderWeek() {
   const m = F && F.animals ? F.animals[animal] : null;
   const ctxs = m ? weekCtxs(m) : [], multi = ctxs.length > 1;
   if (!m || !ctxs.some(c => c.P.length)) {
-    $("best").innerHTML = '<p class="note">' + (!m ? "Not enough " + esc(nameOf(animal).toLowerCase().replace(/^any /, "")) + " visits to forecast yet (it takes about a dozen). The season log below still shows every one."
+    $("best").innerHTML = '<p class="note">' + (!m ? (F && F.skipped && F.skipped[animal] ? esc(F.skipped[animal].note) : "No forecast for " + esc(nameOf(animal).toLowerCase().replace(/^any /, "")) + " yet. The season log below still shows every one.")
       : "No weather forecast yet, so no odds for the coming week (set the default location under Settings → Server settings and keep “Fetch weather” on).") + "</p>";
     $("weektabs").innerHTML = ""; $("weekgrid").innerHTML = ""; $("weeklegend").innerHTML = ""; $("weekgrid").closest(".card").hidden = true; return;
   }

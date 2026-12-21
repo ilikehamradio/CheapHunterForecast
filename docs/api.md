@@ -56,7 +56,9 @@ some cameras sees only those, even when it names their property.
 
 **Forecast response.** The top level keeps its original shape (`status`, `built_at`, `data_as_of`, `hours`,
 `animals{g: {name, n_visits, usual, season_per_day, recent_per_day, effects, hours, windows}}`, `notes`,
-`fit_hours`, `fit_days`, `weather_hours_used`). `hours` and each animal's `hours` are for the **first property** in
+`fit_hours`, `fit_days`, `weather_hours_used`). Groups tried but not forecast are in
+`skipped{g: {name, n_visits, reason, note}}`: `reason` is `few_visits` (under about a dozen) or `every_hour` (a
+visit started in every running hour, nothing to compare), and `note` says so in plain words. `hours` and each animal's `hours` are for the **first property** in
 the selection. Each animal's `windows` are the best five sits across **all** selected properties, each with
 `property_id` and `property` (its name). Also included: `selection{all, cameras, properties}` and
 `properties[{property_id, name, location_set, cameras, fit_hours, fit_days, weather_hours_used, notes, hours,
