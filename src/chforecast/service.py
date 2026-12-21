@@ -10,7 +10,7 @@ import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 
-from . import db, forecast, models, pipeline, recount, settings_store, teach
+from . import db, forecast, model_download, models, pipeline, recount, settings_store, teach
 from .config import Settings
 from .sources import open_source
 
@@ -29,9 +29,15 @@ class Service:
         self.source = source or open_source(settings.source, settings.data_dir)
         self._settings_lock = threading.Lock()
         self._poll_now = threading.Event()
-        if detector is None and classifier is None:
+        # with no models given, the server loads them from MODELS_DIR, and again whenever they change there (a
+        # download, or files copied in by hand: maybe_reload_models). Tests pass fakes, which stay.
+        self._own_models = detector is None and classifier is None
+        self._models_stamp = self._model_files_stamp() if self._own_models else None
+        self._reload_lock = threading.Lock()
+        if self._own_models:
             detector, classifier = models.load(settings.models_dir, settings.data_dir)
         self.detector, self.classifier = detector, classifier or models.Unclassified()
+        self.downloader = model_download.ModelDownloader(settings.models_dir, on_done=lambda names: self.wake())
         if hasattr(self.classifier, "set_species_off"):
             self.classifier.set_species_off(settings.species_off)
         self._local = threading.local()
@@ -47,6 +53,45 @@ class Service:
         self.last_poll_error: str | None = None
         self.last_forecast_at: datetime | None = None
         self._forecast_stamp: str | None = None        # last_forecast_at in the server's time zone, as stored
+
+    # ------------------------------------------------------------------ models
+    MODEL_FILES = ("megadetector.onnx", "embedder.onnx", "classifier.json")
+
+    def _model_files_stamp(self) -> tuple:
+        out = []
+        for name in self.MODEL_FILES:
+            try:
+                st = (self.settings.models_dir / name).stat()
+                out.append((name, st.st_size, st.st_mtime_ns))
+            except OSError:
+                out.append((name, None, None))
+        return tuple(out)
+
+    def maybe_reload_models(self) -> bool:
+        """Load the models again if the files in MODELS_DIR changed since they were loaded (downloaded, or copied
+        in by hand), without a restart. True if they were reloaded. A file that can't be loaded yet (still being
+        copied) is tried again next time; the models in use stay."""
+        if not self._own_models or self.downloader.running:
+            return False
+        with self._reload_lock:
+            stamp = self._model_files_stamp()
+            if stamp == self._models_stamp:
+                return False
+            try:
+                det, cls = models.load(self.settings.models_dir, self.settings.data_dir, self.settings.species_off)
+            except Exception as e:
+                log.warning("models changed in %s but couldn't be loaded yet: %s", self.settings.models_dir, e)
+                return False
+            self.detector, self.classifier = det, cls
+            self._models_stamp = stamp
+            log.info("models loaded: detector %s, classifier %s", "installed" if det is not None else "missing",
+                     type(cls).__name__)
+        try:
+            self.check_species_mask(self.reader())
+        except Exception:
+            log.exception("species mask check after loading the models")
+        self.wake()
+        return True
 
     # ------------------------------------------------------------------ connections
     def reader(self):
@@ -180,6 +225,7 @@ class Service:
         """Drain the queue, then recount what needs it. Returns photos processed. Rebuilds the forecast when
         anything changed."""
         n = 0
+        self.maybe_reload_models()
         con = self.reader()
         started = db.now_local(self.settings.zone)
         if self.detector is not None:
@@ -255,7 +301,8 @@ class Service:
     def _work_loop(self):
         while not self._stop.is_set():
             self.work_once()
-            self._wake.wait(timeout=300)
+            # without a detector, look for model files more often (copied in by hand, or by the CLI)
+            self._wake.wait(timeout=300 if self.detector is not None else 20)
             self._wake.clear()
 
     def check_species_mask(self, con) -> bool:
@@ -279,6 +326,7 @@ class Service:
 
     def stop(self, timeout: float = 10):
         self._stop.set()
+        self.downloader.cancel()
         self._wake.set()
         self._poll_now.set()
         deadline = time.monotonic() + timeout

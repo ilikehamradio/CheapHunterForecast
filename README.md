@@ -46,7 +46,7 @@ with Docker Engine and **Docker Compose 2.24 or newer** (`docker compose version
 your phone or computer (location, time zone, address, photos). The server listens on port 80.
 
 **Portainer (stacks).** Ready-to-paste stacks (photos from the cloud or a folder, behind Nginx Proxy Manager or on
-port 80; everything, models included, in a Docker volume, with no folders on the host), how to get the models in,
+port 80; everything, models included, in a Docker volume, with no folders on the host), the one-tap models download,
 how to build the image before a release is published, and how to update are in the setup guide:
 **[Portainer (stacks)](docs/setup-guide.md#portainer-stacks)**. Photos in Dropbox, Google Drive,
 OneDrive or other cloud storage: **[Photos from cloud storage](docs/setup-guide.md#photos-from-cloud-storage)**.
@@ -102,7 +102,7 @@ sudo docker compose exec forecast chforecast setup-link   # the setup link, and 
 ```
 
 Then open the link, finish setup in the browser (it ends with the pairing QR code for CheapHunter and your admin
-token), and install the models (below). The [setup guide](docs/setup-guide.md) walks through every step, including updates and
+token), and press **Download models** on its Animal detection step (below). The [setup guide](docs/setup-guide.md) walks through every step, including updates and
 building the image from source.
 
 ## Guides
@@ -172,15 +172,20 @@ full restore procedure: [Backups](docs/setup-guide.md#backups).
 
 ## Models
 
-Models aren't bundled. They live in `/data/models/` inside the data volume. Build them once with the
-[export tool](tools/export/README.md) and copy them in
-([setup guide, step 3](docs/setup-guide.md#3-install-the-models)):
+Models aren't in the image (about 425 MB). They live in `/data/models/` inside the data volume. **Press Download
+models** in the setup page (or **Settings → Detection models**), say yes when the installer offers it, or run
+`chforecast models download`: the server fetches them once from this project's GitHub release
+[`models-v1`](https://github.com/ilikehamradio/CheapHunterForecast/releases/tag/models-v1), checks each file
+against the SHA-256 built into the server (`src/chforecast/models_manifest.json`), throws away anything that doesn't
+match, and loads them without a restart. Offline servers, or to build them yourself: the
+[export tool](tools/export/README.md), then copy them in
+([setup guide, step 3](docs/setup-guide.md#3-install-the-models)); files copied in are noticed within a minute.
 
 | File | What | Required |
 |---|---|---|
-| `megadetector.onnx` | MegaDetector exported to ONNX | Yes. Without it, photos wait in the queue. |
-| `embedder.onnx` | BioCLIP image encoder | Recommended. Without it every animal is labeled "animal" and the forecast covers "any animal" only. |
-| `classifier.json` | Your own linear species classifier (export tool) | No. Without it the built-in starter is used. |
+| `megadetector.onnx` (80 MB) | MegaDetector exported to ONNX | Yes. Without it, photos wait in the queue. |
+| `embedder.onnx` (345 MB) | BioCLIP image encoder | Recommended. Without it every animal is labeled "animal" and the forecast covers "any animal" only. |
+| `classifier.json` | Your own linear species classifier (export tool) | No. Without it the built-in starter is used. Never downloaded or published. |
 
 The export tool runs in its own environment (PyTorch CPU); the server itself needs only ONNX Runtime. The default
 detector is MegaDetector v6 `MDV6-apa-rtdetr-c` (Apache-2.0); the embedder is BioCLIP (MIT).
@@ -298,6 +303,9 @@ chforecast backup [DEST] [--keep N] [--models]
                              running; default BACKUP_DIR or /data/backups; --keep N deletes all but the newest N
 chforecast restore FILE [--force]
                              put a backup back; stop the server first
+chforecast models [status|download|check] [--replace] [--json]
+                             the detection models: status (exit 2: not installed), download what's missing from
+                             the GitHub release models-v1 (SHA-256 checked; resumes), check: hash the files
 chforecast recount [--no-requeue]
                              work out sightings and visits again from the stored boxes at the current settings
                              (safe while the server runs; it rebuilds the forecast when it notices). Photos that
@@ -311,7 +319,10 @@ chforecast recount [--no-requeue]
 - The server contacts only what its features need: your photo source (your folder, or your own cloud storage or
   server, such as Nextcloud, a NAS over SFTP/FTP/SMB or an S3 bucket, through rclone, with your own sign-in, only to
   list and read your photos), and Open-Meteo for weather, sending only coordinates rounded to about
-  10 km, the time zone and a date range. Every outside service, its terms and exactly what is sent are listed in
+  10 km, the time zone and a date range. Only when you press **Download models** (or run
+  `chforecast models download`, or say yes in the installer) does it fetch the two model files from this project's
+  GitHub release (github.com and GitHub's download storage): an ordinary anonymous HTTPS download with a User-Agent
+  naming the server and its version, with nothing about you, your location or your photos. Every outside service, its terms and exactly what is sent are listed in
   [docs/data-sources.md](docs/data-sources.md).
 - Cloud sign-in tokens, storage passwords and keys stay on the server (in `/data/rclone`; passwords obscured as
   rclone stores them, which is not encryption, so keep `/data` and backups private) and are never returned by the
@@ -335,7 +346,9 @@ chforecast recount [--no-requeue]
   needed or used. The built-in HTTPS gets its certificate from **Let's Encrypt** (Caddy falls back to **ZeroSSL**
   if that fails), and **sslip.io** answers DNS lookups for its host names. Certificates are published in public
   Certificate Transparency logs, so the host name (with an sslip.io name, your server's IP address) becomes public.
-  The model export tool downloads the models from Zenodo and Hugging Face (anonymously).
+  At the end it offers to download the detection models from the same GitHub release page (`CHF_MODELS=skip` to
+  skip). The model export tool, if you build the models yourself, downloads them from Zenodo and Hugging Face
+  (anonymously).
 
 ## Your responsibility
 
@@ -383,9 +396,12 @@ This project isn't affiliated with or endorsed by any of the projects or service
 - The report, the forecast model and the camera handling are ported from **DeerCam**, an earlier personal
   trail-camera pipeline.
 
-The ONNX models aren't shipped in this repo; each install builds its own copy. Only the small starter head is in
-the repo and the image. Their licenses and attributions are in
-[tools/export/README.md](tools/export/README.md).
+The ONNX models aren't in this repo or the image. This project publishes its ONNX conversion of them as the
+GitHub release [`models-v1`](https://github.com/ilikehamradio/CheapHunterForecast/releases/tag/models-v1)
+(MegaDetector v6 `MDV6-apa-rtdetr-c` under Apache-2.0, credited as the Zenodo record's CC BY 4.0 asks; BioCLIP
+under MIT, with the OpenAI CLIP and open_clip MIT notices), with the license texts and a `NOTICE.txt` attached,
+which the server's Download models step downloads. Only the small starter head is in the repo and the image.
+Licenses, attributions and how the release files were made are in [tools/export/README.md](tools/export/README.md).
 
 **The published image** (`ghcr.io/ilikehamradio/cheaphunter-forecast`) is built from this repo's release tags by
 `.github/workflows/image.yml`; its `org.opencontainers.image.source` label points back here, where the
@@ -394,7 +410,7 @@ packages under their own free licenses, whose sources Debian publishes; Python u
 Tesseract OCR (Apache-2.0), rclone (MIT), and the Python packages in `pyproject.toml` with their dependencies
 (FastAPI: MIT; Uvicorn, NumPy and qrcode: BSD-3-Clause; Pillow: MIT-CMU; ONNX Runtime: MIT; opentelemetry-api:
 Apache-2.0, pulled in by FastAPI, which sends nothing: without an OpenTelemetry SDK and exporter, which this image
-doesn't have, its calls do nothing). No ONNX models are in the image; the starter classifier head (a 90 KB
+doesn't have, its calls do nothing). No ONNX models are in the image (they're downloaded on request, see Models); the starter classifier head (a 90 KB
 JSON derived from BioCLIP, MIT, see Credits) is. The built-in HTTPS uses the official `caddy:2` image (Apache-2.0) unchanged.
 
 ## License

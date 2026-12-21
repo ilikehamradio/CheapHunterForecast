@@ -75,6 +75,18 @@ address, photo source, model status), `GET /web/api/setup/check-url?url=` (`{pro
 doe, fawn and `none` give 422), after which the server relabels the stored boxes and recounts. Admin only: share
 keys get 403.
 
+**Detection models** (admin only; share keys get 403, and an unclaimed server answers 503 as above):
+`GET /web/api/admin/models` gives `{"release", "total_size", "source", "hosts", "installed", "files": [{"name",
+"size", "sha256", "what", "state", "partial"}], "job": {"state", "files": {name: {"done", "total", "state"}},
+"error"}, "detector_installed", "classifier", "models_dir"}`, where a file's `state` is `missing`, `ok` (the
+release's file), `unchecked` (right size, not hashed yet) or `other` (not the release's: your own export, or
+damaged) and the job's is `idle`, `running`, `done`, `error` or `cancelled`. `POST /web/api/admin/models/download`
+`{"replace": false}` starts the download from the GitHub release in the background (409 if one is running; with
+`replace`, files in state `other` are replaced too); poll `GET /web/api/admin/models` for progress. The server
+loads the files as soon as they're in place, with no restart. `POST /web/api/admin/models/check` hashes the files
+(a few seconds) and answers the same; `POST /web/api/admin/models/cancel` stops a download (the partial file is
+kept, so the next one resumes).
+
 **The setup link** is stable, for clients that want to accept it (scanned from a QR code, or pasted):
 
 ```

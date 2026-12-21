@@ -83,6 +83,47 @@ built from Hugging Face revision `ce901ab3c6a913f9e9ef94ce6d27761069f4f01c` of `
 Embedding chunks are `*.npz` files with `ids` (crop ids, `photo/path.jpg#k`) and `vecs` (512-d); label CSVs have
 `crop_id,label[,source,note]` columns, and files named `user*.csv` load last and win.
 
+## The models-v1 release (what Download models fetches)
+
+The server's **Download models** button and `chforecast models download` fetch `megadetector.onnx` and
+`embedder.onnx` from the GitHub release
+[`models-v1`](https://github.com/ilikehamradio/CheapHunterForecast/releases/tag/models-v1) ("Detection models v1"),
+and accept them only if their size and SHA-256 match `src/chforecast/models_manifest.json`:
+
+| File | Size (bytes) | SHA-256 |
+|---|---|---|
+| `megadetector.onnx` | 80240969 | `cbbee844f4c44eeeb7ddb2656bec56fec1c53a5939626b5ef0995e5e16c871f8` |
+| `embedder.onnx` | 344948909 | `39c69bc3f90edeabd98a3acda64c16bfefb663b2d0048fdb9c3c63f5cdac00b2` |
+
+How they were made: `export_models.sh` (detector variant `c`, the default) with the pinned inputs above
+(MegaDetector `MDV6-apa-rtdetr-c.pth` from Zenodo, md5 `3992888e26f627ee5a4ff9f116be97c3`; BioCLIP from Hugging
+Face `imageomics/bioclip`), PyTorch 2.x, ONNX opset 17. Before publishing they were checked to load in
+`chforecast.models` (metadata `chf.layout=xywh_scores`, `chf.resize=stretch`) and their ONNX metadata, graph names
+and strings were checked for local paths and user names (there are none: the exporter writes only the `chf.*`
+metadata, and PyTorch's export strips source locations). `classifier.json` is never part of the release: it is
+trained from your own labels.
+
+The release assets are collected by [release_assets.sh](release_assets.sh), which refuses files that don't match
+the manifest and adds [release/NOTICE.txt](release/NOTICE.txt), the license texts (`release/LICENSE-*.txt`:
+Apache-2.0 from apache.org; the BioCLIP, OpenAI CLIP and open_clip MIT licenses from their repositories) and
+`SHA256SUMS`:
+
+```sh
+tools/export/release_assets.sh data/models /tmp/models-v1
+GH_TOKEN=... gh release create models-v1 /tmp/models-v1/* --repo ilikehamradio/CheapHunterForecast \
+    --target <commit on master that has the manifest> --title "Detection models v1" --latest=false --notes-file notes.md
+```
+
+`--latest=false` keeps the app's newest `vX.Y.Z` release as GitHub's "latest" (the installer one-liner downloads
+`releases/latest/download/install.sh`), and the `models-*` tag doesn't match the image workflow's `v*` trigger.
+
+**Rebuilding.** A rebuild with other library versions gives files that work the same but hash differently, so
+they can't replace `models-v1`'s files: a new export is published as `models-v2`, with a new manifest in the server
+code (`release`, `base_url`, sizes and hashes; `min_server` if it needs a newer server), so every server version
+keeps downloading exactly the files it was released with. A file you exported yourself and copied into
+`/data/models` is used as it is; the web app shows it as "your own copy", and **Replace with the release's files**
+(or `chforecast models download --replace`) swaps it for the release's.
+
 ## Check the exported models
 
 ```sh
@@ -96,10 +137,12 @@ embed -> classify through `chforecast.models` on a few labeled photos.
 
 ## Third-party models and tools: licenses and attribution
 
-The ONNX models are not committed to the repo or baked into the Docker image (`data/` is excluded); each install
-downloads and exports its own copy. The one exception is the small starter head, `starter_classifier.json`, which
-is in the repo and the image. If you ever redistribute the exported `.onnx` files, ship the attributions below with them
-(Apache-2.0 asks for the license text and a notice of changes; CC BY 4.0 asks for credit).
+The ONNX models are not committed to the repo or baked into the Docker image (`data/` is excluded). The project
+publishes one export of them as the GitHub release `models-v1` (below), which the server's **Download models**
+step fetches; the one file in the repo and the image is the small starter head, `starter_classifier.json`. Whoever
+redistributes the `.onnx` files ships the attributions below with them (Apache-2.0 asks for the license text and a
+notice of changes; CC BY 4.0 asks for credit, a link to the license and a note of changes; MIT asks for its
+notice): [release/NOTICE.txt](release/NOTICE.txt) and the `release/LICENSE-*.txt` files do that.
 
 | Item | Publisher, source | License | Notes |
 |---|---|---|---|

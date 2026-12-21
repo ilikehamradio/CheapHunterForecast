@@ -6,7 +6,8 @@
 #   3. downloads docker-compose.yml and .env.example from its own release (no git, no source code)
 #   4. writes .env from your answers (only what the browser setup can't do: photo folder, HTTPS, port)
 #   5. docker compose pull && docker compose up -d   (with --profile https for the built-in HTTPS)
-#   6. docker compose exec forecast chforecast setup-link  (the link and QR code that open the setup page; on an
+#   6. optionally: docker compose exec forecast chforecast models download  (the detection models, from GitHub)
+#   7. docker compose exec forecast chforecast setup-link  (the link and QR code that open the setup page; on an
 #      install that's set up already: chforecast pair, the QR code for the CheapHunter app)
 #
 #   curl -fsSL https://github.com/ilikehamradio/CheapHunterForecast/releases/latest/download/install.sh | sudo bash
@@ -38,6 +39,8 @@
 #   apt/dnf), CHF_START_DOCKER (start the docker service), CHF_USE_OWN_PROXY (ports 80/443 busy: use your own
 #   proxy instead of the built-in HTTPS), CHF_PORTS_BUSY_OK, CHF_ALLOW_UNSUPPORTED (Podman, snap, Docker Desktop,
 #   rootless Docker)
+#   CHF_MODELS        download or skip: the detection models (about 425 MB from this project's GitHub release).
+#                     Asked at the end (default yes); without a terminal and without CHF_MODELS they're skipped.
 #   CHF_SKIP_PULL=1   use an image already on this machine instead of pulling (testing, offline)
 set -euo pipefail
 # Under `curl ... | sudo bash` the script itself arrives on stdin, and bash reads it as it goes, so a command that
@@ -557,10 +560,36 @@ if [[ ${PHOTO_SOURCE:-} == rclone:* ]] && ! "${DC[@]}" exec -T forecast test -s 
     say "Connect your cloud folder in the web app (Settings, Photo source), or with:"
     echo "    cd $INSTALL_DIR && ${DC[*]} run --rm forecast rclone config --config /data/rclone/rclone.conf"
 fi
-if ! "${DC[@]}" exec -T forecast sh -c 'ls /data/models/*.onnx' >/dev/null 2>&1; then
-    warn "no detector model in the data volume yet: photos wait in the queue until one is installed"
-    echo "    Build them with tools/export (docs/setup-guide.md, step 3), copy the models folder to this machine, then:"
-    echo "    cd $INSTALL_DIR && ${DC[*]} cp <copied folder>/. forecast:/data/models/ && ${DC[*]} restart forecast"
+# The detection models (about 425 MB) aren't in the image: offer to download them from this project's GitHub
+# release (`chforecast models download` checks their SHA-256). CHF_MODELS=download or skip answers up front.
+mrc=0
+"${DC[@]}" exec -T forecast chforecast models status >/dev/null 2>&1 || mrc=$?
+if (( mrc == 2 )); then
+    models=${CHF_MODELS:-}
+    if [[ -z $models ]] && (( INTERACTIVE )); then
+        echo
+        say "The detection models aren't installed yet"
+        note "The server finds animals with MegaDetector (Microsoft AI for Good Lab, Apache-2.0) and tells species apart" \
+             "with BioCLIP (Imageomics Institute, MIT). This project publishes them, converted to ONNX, on its GitHub" \
+             "release models-v1 (about 425 MB). Nothing about you is sent. You can also do it later in the web app."
+        printf 'Download them now? [Y/n]: ' >&2
+        ans=""; read -r -u 3 ans || true
+        [[ ${ans,,} == n* ]] && models=skip || models=download
+    fi
+    case ${models:-skip} in
+        download|1|yes)
+            say "Downloading the detection models (about 425 MB from github.com)"
+            if "${DC[@]}" exec -T forecast chforecast models download; then
+                note "Installed. The server starts using them within a minute."
+            else
+                warn "the model download didn't finish; run it again later (it carries on where it stopped):"
+                echo "    cd $INSTALL_DIR && ${DC[*]} exec forecast chforecast models download"
+            fi ;;
+        skip|0|no)
+            note "Models not downloaded. Photos wait in the queue until they are: press Download models in the setup page" \
+                 "(or Settings), or run: cd $INSTALL_DIR && ${DC[*]} exec forecast chforecast models download" ;;
+        *) warn "CHF_MODELS=$models: expected download or skip; not downloading" ;;
+    esac
 fi
 if [[ -n $DOMAIN ]]; then
     echo "Ports 80 and 443 must be open to this machine for the HTTPS certificate (check your provider's firewall)."

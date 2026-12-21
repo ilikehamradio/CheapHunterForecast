@@ -26,7 +26,9 @@ What it does:
    address, reading the same made-up photos. It walks the wizard with that server's own setup code at phone size
    (390 px wide, 2x) and desktop size, enters the demo location and the example address `http://192.168.1.50`.
    The "home network" shot pretends to come through a proxy from `192.168.1.20` and is only looked at, never
-   pressed.
+   pressed. The models step is shot as it is (no models: the Download button, never pressed), and
+   `setup-models-progress` with made-up download progress that the browser answers itself for the page's model
+   status calls: no model is downloaded and GitHub is never contacted.
 6. Converts the shots to WebP (at most 1280 px wide), then stops the server and deletes the temporary folder.
 
 The cloud-storage wizard is only shown in its local states. "Start sign-in" and "Test connection" are never

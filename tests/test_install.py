@@ -43,7 +43,9 @@ case $1 in
                         # FAKE_UNCLAIMED=1: a new server, which prints its setup link; else set up already (exit 3)
                         [[ ${FAKE_UNCLAIMED:-0} == 1 ]] || exit 3
                         echo "FAKE SETUP LINK $*" ;;
-                    *"/data/models/"*) exit 1 ;;
+                    # FAKE_MODELS=1: the models are installed; else `models status` exits 2
+                    *" models status "*) [[ ${FAKE_MODELS:-0} == 1 ]] || exit 2 ;;
+                    *" models download "*) echo "FAKE MODELS DOWNLOAD"; [[ ${FAKE_DL_FAIL:-0} != 1 ]] || exit 1 ;;
                 esac ;;
         esac ;;
 esac
@@ -218,3 +220,57 @@ def test_update_of_an_old_8080_install_stays_on_8080(setup):
                        capture_output=True, text=True, timeout=60)
     check_finished(r, inst)
     assert env_line(inst, "HTTP_PORT") == "8080" and "stays on port 8080" in r.stdout
+
+
+# --------------------------------------------------------------------------- the detection models at the end
+def run_install(env, **extra):
+    return subprocess.run(["bash"], input=INSTALL.read_text(), env={**env, **extra}, capture_output=True, text=True,
+                          timeout=60)
+
+
+def test_models_are_skipped_without_a_terminal_or_answer(setup):
+    inst, env = setup
+    r = run_install(env)
+    check_finished(r, inst)
+    assert "FAKE MODELS DOWNLOAD" not in r.stdout and "Models not downloaded" in r.stdout
+    assert "chforecast models download" in r.stdout
+
+
+def test_chf_models_download_downloads(setup):
+    inst, env = setup
+    r = run_install(env, CHF_MODELS="download")
+    check_finished(r, inst)
+    assert "FAKE MODELS DOWNLOAD" in r.stdout and "Installed" in r.stdout
+
+
+def test_chf_models_skip_skips(setup):
+    inst, env = setup
+    r = run_install(env, CHF_MODELS="skip")
+    check_finished(r, inst)
+    assert "FAKE MODELS DOWNLOAD" not in r.stdout
+
+
+def test_failed_model_download_still_finishes_the_install(setup):
+    inst, env = setup
+    r = run_install(env, CHF_MODELS="download", FAKE_DL_FAIL="1")
+    check_finished(r, inst)
+    assert "the model download didn't finish" in r.stderr
+
+
+def test_models_already_installed_asks_nothing(setup):
+    inst, env = setup
+    r = run_install(env, CHF_MODELS="download", FAKE_MODELS="1")
+    check_finished(r, inst)
+    assert "FAKE MODELS DOWNLOAD" not in r.stdout and "Models not downloaded" not in r.stdout
+
+
+@pytest.mark.parametrize("answer, downloads", [("\n", True), ("y\n", True), ("n\n", False)])
+def test_interactive_question_defaults_to_yes(setup, tmp_path, answer, downloads):
+    inst, env = setup
+    tty = tmp_path / "tty"
+    tty.write_text(answer)
+    env = {k: v for k, v in env.items() if k != "CHF_NONINTERACTIVE"}
+    r = run_install(env, CHF_TTY=str(tty), PHOTO_SOURCE="local:/photos", PHOTO_DIR=str(inst / "photos"))
+    check_finished(r, inst)
+    assert "Download them now? [Y/n]" in r.stderr
+    assert ("FAKE MODELS DOWNLOAD" in r.stdout) == downloads

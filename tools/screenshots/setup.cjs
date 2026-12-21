@@ -79,10 +79,36 @@ async function main() {
   await page.locator('#setup input[value="bear"]').uncheck();        // two unticked, to show how it looks
   await page.locator('#setup input[value="elk"]').uncheck();
   await shot(page, "setup-species");
+  // The models step: as it is (no models, the Download button), then mid-download without any download at all: the
+  // page's model status calls are answered inside the browser with made-up progress (the demo server never
+  // contacts GitHub, and Download is never pressed).
   await page.click("#snext");
   await page.locator("#setup h2:text-is('Animal detection')").waitFor();
+  await page.locator('#setup button[data-m="download"]').waitFor();
   await scrub(page);
   await shot(page, "setup-models");
+  let done = 170e6;
+  const det = 80240969, emb = 344948909;
+  await page.route("**/web/api/admin/models", (r) => {
+    done = Math.min(det + emb - 1, done + 2e6);
+    const files = { "megadetector.onnx": { done: det, total: det, state: "installed" },
+      "embedder.onnx": { done: done - det, total: emb, state: "downloading" } };
+    r.fulfill({ contentType: "application/json", body: JSON.stringify({
+      release: "models-v1", title: "Detection models v1", total_size: det + emb, installed: false,
+      source: "https://github.com/ilikehamradio/CheapHunterForecast/releases/download/models-v1",
+      hosts: ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"],
+      files: [{ name: "megadetector.onnx", size: det, sha256: "0".repeat(64), what: "MegaDetector v6", state: "missing", partial: 0 },
+        { name: "embedder.onnx", size: emb, sha256: "0".repeat(64), what: "BioCLIP image encoder", state: "missing", partial: 0 }],
+      job: { state: "running", files, error: null }, detector_installed: false, classifier: "Unclassified",
+      models_dir: "/data/models" }) });
+  });
+  await page.click("#sback");
+  await page.click("#snext");
+  await page.locator("#setup progress").waitFor();
+  await page.waitForFunction(() => /about .* left/.test(document.querySelector("#setup").innerText), null, { timeout: 20000 });
+  await scrub(page);
+  await shot(page, "setup-models-progress");
+  await page.unroute("**/web/api/admin/models");
   await page.click("#snext");
   await page.locator("#stok").waitFor();
   await settle(page);

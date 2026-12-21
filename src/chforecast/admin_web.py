@@ -14,7 +14,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
-from . import db, firstrun, hostkey, models, pairing, providers, settings_store, species
+from . import db, firstrun, hostkey, model_download, models, pairing, providers, settings_store, species
 from .connect import OAUTH, ConnectError, Rclone, browse_local, check_name, clean_path
 from .sources import open_source
 
@@ -107,6 +107,10 @@ class HostKeyCheck(BaseModel):
     port: int | str = 22
 
 
+class ModelsDownload(BaseModel):
+    replace: bool = False       # also replace model files that aren't the release's (your own export, or damaged)
+
+
 class SourceTest(BaseModel):
     source: str = Field(..., max_length=500)
 
@@ -172,6 +176,44 @@ def router(service, admin) -> APIRouter:
             raise HTTPException(404, "not an editable setting")
         service.reset_setting(key)
         return settings_out()
+
+    # ---------------------------------------------------------------- models (model_download.py)
+    def models_out(verify: bool = False):
+        dl = service.downloader
+        if not dl.running:
+            service.maybe_reload_models()          # a finished download, or files copied in by hand
+        st = dl.status(verify=verify)
+        return {**st, "detector_installed": service.detector is not None,
+                "classifier": type(service.classifier).__name__,
+                "models_dir": "/data/models" if str(s.models_dir) == "/data/models" else str(s.models_dir)}
+
+    @r.get("/models")
+    def models_status():
+        """Which model files are there, whether they are the release's, and the download's progress."""
+        return models_out()
+
+    @r.post("/models/download")
+    def models_download(body: ModelsDownload):
+        """Download the detector and embedder from the project's GitHub release, in the background. Only what's
+        missing, unless replace. Poll GET /models for progress; the server loads them when they're in place."""
+        if not service.downloader.start(replace=body.replace):
+            raise HTTPException(409, "a model download is already running")
+        return models_out()
+
+    @r.post("/models/check")
+    def models_check():
+        """Hash the model files against the release's (a few seconds), then report as GET /models does."""
+        if service.downloader.running:
+            raise HTTPException(409, "a model download is running")
+        try:
+            return models_out(verify=True)
+        except OSError as e:
+            raise HTTPException(500, f"couldn't read the model files: {e}")
+
+    @r.post("/models/cancel")
+    def models_cancel():
+        service.downloader.cancel()
+        return models_out()
 
     # ---------------------------------------------------------------- photo source
     @r.get("/sources")

@@ -81,3 +81,9 @@ def api_routes(app) -> list[tuple[str, str]]:
                 walk(r.original_router.routes, prefix + (getattr(ctx, "prefix", "") or ""))
     walk(app.routes)
     return sorted(set(out))
+
+
+@pytest.fixture(autouse=True)
+def _no_real_model_downloads(monkeypatch):
+    """No test may reach github.com: a download nobody pointed at a local server goes to a closed port."""
+    monkeypatch.setenv("CHF_MODELS_URL", "http://127.0.0.1:9/no-downloads-in-tests")

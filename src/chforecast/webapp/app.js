@@ -458,7 +458,7 @@ function renderSettings() {
     + '<form id="refillform" class="row">' + (many ? '<select name="property_id" aria-label="Property">' + propOpts(S.focus_property || 1) + "</select>" : "")
     + '<input type="datetime-local" name="ts" required><input type="text" name="note" maxlength="200" placeholder="note (optional)"><button class="btn primary" type="submit">Add</button><span class="msg"></span></form><div id="refills"></div>';
   $("setgrid").innerHTML = card("Photo source", '<div id="srccard"><p class="spin">Loading…</p></div>') + card("Properties", '<div id="props"><p class="spin">Loading…</p></div>') + card("Cameras", cams) + card("Animals in your area", '<div id="species"><p class="spin">Loading…</p></div>') + card("Feeder", feeder) + card("Visits to the spot", refills)
-    + card("Pair CheapHunter (admin)", '<div id="pair"><p class="spin">Loading…</p></div>') + card("Share read-only access", '<div id="share"><p class="spin">Loading…</p></div>') + card("Server", '<div id="server"><p class="spin">Loading…</p></div>')
+    + card("Pair CheapHunter (admin)", '<div id="pair"><p class="spin">Loading…</p></div>') + card("Share read-only access", '<div id="share"><p class="spin">Loading…</p></div>') + card("Server", '<div id="server"><p class="spin">Loading…</p></div>') + card("Detection models", '<div id="mdcard"></div>')
     + card("Server settings", '<div id="config"><p class="spin">Loading…</p></div>');
   document.querySelectorAll("form.camform").forEach(f => f.onsubmit = async e => { e.preventDefault(); const c = S.cameras.find(x => x.camera === f.dataset.cam), msg = f.querySelector(".msg");
     const body = {name: f.elements.name.value.trim(), note: f.elements.note.value.trim(), clock: f.elements.clock.value, offset_hours: parseFloat(f.elements.offset_hours.value) || 0};
@@ -483,6 +483,7 @@ function renderSettings() {
     if (f.elements.property_id) body.property_id = +f.elements.property_id.value;
     try { await api("api/v1/refills", {method: "POST", body}); f.elements.ts.value = ""; f.elements.note.value = ""; msg.textContent = ""; loadRefills(); } catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
   loadProps(); loadRefills(); loadPair(); loadShare(); loadServer(); loadSources(); loadAdminSettings(); loadSpecies();
+  window.chfModels.render($("mdcard"), {settings: true, onChange: d => { if (ST && d.detector_installed !== ST.detector_installed) { ST.detector_installed = d.detector_installed; renderBanners(); loadServer(); } }});
 }
 // properties: places with their own cameras, location (weather, sun times), feeder and refills
 async function loadProps() {
@@ -588,8 +589,8 @@ async function loadServer() {
     + "<dt>Last check</dt><dd>" + esc(ST.last_poll ? longTime(ST.last_poll) : "not yet") + " (every " + ST.poll_minutes + " min)</dd>"
     + (ST.last_poll_error ? '<dt>Source error</dt><dd class="err">' + esc(ST.last_poll_error) + "</dd>" : "")
     + "<dt>Photos</dt><dd>" + q.done.toLocaleString() + " done · " + q.pending.toLocaleString() + " waiting · " + q.errors + " failed · " + q.duplicates + " duplicates</dd>"
-    + "<dt>Detector</dt><dd>" + (ST.detector_installed ? "installed" : '<span class="err">missing: photos wait until megadetector.onnx is in ' + esc(CFG.models_dir) + '</span>') + "</dd>"
-    + "<dt>Classifier</dt><dd>" + esc(ST.classifier === "Unclassified" ? "none: install embedder.onnx for species" : ({starter: "built-in starter", custom: "your classifier.json"}[(ST.species_head || "").split("+")[0]] || ST.classifier) + ((ST.species_head || "").endsWith("+trained") ? ", plus what you taught it (Teach)" : "")) + "</dd>"
+    + "<dt>Animal spotting</dt><dd>" + (ST.detector_installed ? "ready" : '<span class="err">not installed yet: photos wait until it is (Detection models, below)</span>') + "</dd>"
+    + "<dt>Species</dt><dd>" + esc(ST.classifier === "Unclassified" ? "not installed yet: animals are counted, not told apart (Detection models, below)" : ({starter: "built-in species list", custom: "your own species model"}[(ST.species_head || "").split("+")[0]] || "ready") + ((ST.species_head || "").endsWith("+trained") ? ", plus what you taught it (Teach)" : "")) + "</dd>"
     + "<dt>Forecast built</dt><dd>" + esc(ST.forecast_built_at ? longTime(ST.forecast_built_at) : "not yet") + "</dd></dl>"
     + '<div class="row"><button class="btn" type="button" id="logout">Sign out of this browser</button></div>';
   $("logout").onclick = async () => { await api("web/api/logout", {method: "POST", body: {}}); showLogin(); };
@@ -633,8 +634,7 @@ async function loadAdminSettings() {
     + '<div class="row"><button class="btn primary" type="submit">Save</button><span class="msg"></span></div></form>'
     + '<h4>Recount</h4><p class="note">Works out sightings and visits again from the boxes already stored, at the settings above. No models needed; the server keeps running. It happens by itself when you change the confidence or the repeat filter.</p>'
     + '<div class="row"><button class="btn" type="button" id="recount"' + (r.recount && r.recount.pending ? " disabled" : "") + ">Recount now</button>"
-    + '<span class="note" id="recountmsg">' + esc(recountText(r.recount)) + "</span></div>"
-    + '<dl class="kv"><dt>Models</dt><dd>' + (CFG && CFG.models.length ? esc(CFG.models.join(", ")) : "none") + (CFG ? " in " + esc(CFG.models_dir) : "") + "</dd></dl>";
+    + '<span class="note" id="recountmsg">' + esc(recountText(r.recount)) + "</span></div>";
   const f = $("setform");
   f.onsubmit = async e => { e.preventDefault(); const msg = f.querySelector(".msg"), body = {};
     for (const [k, , type] of SET_FIELDS) {
@@ -848,7 +848,7 @@ async function pickFolder(remote, path) {
 // ------------------------------------------------------------------ top level
 function renderBanners() {
   const b = [];
-  if (ST && !ST.detector_installed) b.push(["", "No detector model installed: new photos wait in the queue" + (ST.queue.pending ? " (" + ST.queue.pending.toLocaleString() + " waiting)" : "") + ". See the README’s “Models”."]);
+  if (ST && !ST.detector_installed) b.push(["", "The animal-spotting models aren’t installed yet: new photos wait in line" + (ST.queue.pending ? " (" + ST.queue.pending.toLocaleString() + " waiting)" : "") + ". Press Download models in Settings → Detection models."]);
   else if (ST && ST.queue.pending) b.push(["", ST.queue.pending.toLocaleString() + " photos waiting to be processed. The page updates as they finish."]);
   if (ST && ST.last_poll_error) b.push(["bad", "Can’t read the photo source: " + ST.last_poll_error]);
   if (S && !S.location_set) b.push(["", "LAT and LON aren’t set, so there are no sun times, dawn/dusk or weather. Set them in Settings → Server settings."]);

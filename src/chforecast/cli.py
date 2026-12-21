@@ -203,6 +203,56 @@ def cmd_recount(s: Settings, a):
               file=sys.stderr)
 
 
+def cmd_models(s: Settings, a):
+    """`chforecast models status|download|check`: the detector and embedder, from the project's GitHub release."""
+    from . import model_download
+    dl = model_download.ModelDownloader(s.models_dir)
+    if a.action == "download":
+        st = dl.status()
+        print(f"Downloading {st['title']} from {st['source']}/ (only what's missing"
+              f"{', and files that differ' if a.replace else ''}). Hosts: {', '.join(st['hosts'])}.", file=sys.stderr)
+        tty = sys.stderr.isatty()
+        last = {"t": 0.0, "pct": -1}
+
+        def progress(name, done, total):
+            import time
+            pct = int(done * 100 / total)
+            now = time.monotonic()
+            if tty and (now - last["t"] > 0.5 or done == total):
+                print(f"\r  {name}: {done / 1e6:6.0f} / {total / 1e6:.0f} MB ({pct}%)", end="", file=sys.stderr,
+                      flush=True)
+                last["t"] = now
+            elif not tty and pct // 10 != last["pct"] // 10:
+                print(f"  {name}: {pct}%", file=sys.stderr, flush=True)
+            last["pct"] = pct if done < total else -1
+            if done == total and tty:
+                print(file=sys.stderr)
+        try:
+            got = dl.run(replace=a.replace, progress=progress)
+        except model_download.DownloadError as e:
+            sys.exit(f"model download failed: {e}")
+        print(("Installed: " + ", ".join(got)) if got else "Nothing to download: the models are there already.",
+              file=sys.stderr)
+        if got:
+            print("A running server loads them within a minute, no restart needed.", file=sys.stderr)
+    st = dl.status(verify=a.action in ("check", "download"))
+    if a.json:
+        print(json.dumps({k: st[k] for k in ("release", "installed", "files", "source", "hosts")}, indent=2))
+        return
+    words = {"ok": "installed (matches the release)", "missing": "missing", "unchecked": "installed (not checked)",
+             "other": "installed, but not the release's file (your own export, or damaged: "
+                      "`chforecast models download --replace` replaces it)"}
+    print(f"Models folder: {s.models_dir}  (release {st['release']})")
+    for f in st["files"]:
+        extra = f", {f['partial'] / 1e6:.0f} MB partly downloaded" if f["partial"] and f["state"] == "missing" else ""
+        print(f"  {f['name']:<18} {words[f['state']]}{extra}")
+    if not st["installed"]:
+        print("Download them with `chforecast models download` (about "
+              f"{st['total_size'] / 1e6:.0f} MB from GitHub).")
+        if a.action == "status":
+            sys.exit(2)
+
+
 def drop_root():
     """`docker compose exec` runs commands as root: switch to PUID:PGID (set in the image) so files written to
     /data, like a rotated api_token, stay readable by the server."""
@@ -256,13 +306,21 @@ def main(argv=None):
                        "MIN_ANIMAL_CONF or REPEAT_FILTER)")
     p.add_argument("--no-requeue", action="store_true",
                    help="leave photos that would need the models again as they are, instead of queueing them")
+    p = sub.add_parser("models", help="the detection models: status, download (from GitHub) or check",
+                       description="download fetches megadetector.onnx and embedder.onnx (about 425 MB) from the "
+                                   "project's GitHub release models-v1, checks their SHA-256 and puts them in "
+                                   "MODELS_DIR. Nothing about you is sent. Exit 2 from status: not installed.")
+    p.add_argument("action", choices=["status", "download", "check"], nargs="?", default="status",
+                   help="status (default), download what's missing, or check: hash the files against the release")
+    p.add_argument("--replace", action="store_true", help="download: also replace files that aren't the release's")
+    p.add_argument("--json", action="store_true", help="print the status as JSON")
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     # the web app's saved settings win over .env, as in the server; serve and run-once apply them in Service
     s = Settings.from_env() if a.cmd in ("serve", "run-once") else settings_store.load_settings()
     {"serve": cmd_serve, "pair": cmd_pair, "setup-link": cmd_setup_link, "run-once": cmd_run_once, "status": cmd_status,
      "retry": cmd_retry, "share": cmd_share,
-     "backup": cmd_backup, "restore": cmd_restore, "recount": cmd_recount}[a.cmd](s, a)
+     "backup": cmd_backup, "restore": cmd_restore, "recount": cmd_recount, "models": cmd_models}[a.cmd](s, a)
 
 
 if __name__ == "__main__":

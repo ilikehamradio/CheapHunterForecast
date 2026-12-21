@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 
-from . import __version__, astro, forecast, pairing, places, weather
+from . import __version__, astro, forecast, model_download, pairing, places, weather
 from .models import DEER, LABELS, square_crop
 
 COOKIE = "chf_token"
@@ -358,7 +358,7 @@ def router(service, admin, resolve) -> APIRouter:
                 "poll_minutes": s.poll_minutes, "visit_gap_minutes": s.visit_gap_minutes,
                 "min_animal_conf": s.min_animal_conf, "camera_clock": s.camera_clock,
                 "weather_enabled": s.weather_enabled, "public_url": s.public_url,
-                "models": sorted(p.name for p in models_dir.glob("*")) if models_dir.exists() else [],
+                "models": model_download.visible(models_dir),
                 "models_dir": str(models_dir), "version": __version__}
 
     @r.get("/pairing", dependencies=[Depends(admin)])

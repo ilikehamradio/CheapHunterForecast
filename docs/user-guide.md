@@ -264,11 +264,21 @@ The same from the terminal: `chforecast share create`, `share list`, `share revo
 
 ### Server and Server settings
 
-![The Server card: version, photo source, last check, photo counts, detector installed, classifier, forecast built, and a sign-out button](images/settings-server-status.webp)
+![The Server card: version, photo source, last check, photo counts, animal spotting ready, species from your own species model, forecast built, and a sign-out button](images/settings-server-status.webp)
 
 **Server** shows what the server is doing: the photo source and when it last looked, how many photos are done,
 waiting or failed, whether the detector and classifier are installed, and when the forecast was last built.
 **Sign out of this browser** forgets the token in this browser.
+
+![The Detection models card: ready, the credits, and Details opened: both files with their size, SHA-256 and status, where they come from, the credits, the offline way, and a Check the files button](images/settings-models.webp)
+
+**Detection models** is the same card as the setup page's Animal detection step: whether the animal-spotting
+models are installed, and a big **Download models** button (about 425 MB, once) with a progress bar and the time
+left if they aren't. **Details** shows the file names, sizes and SHA-256 hashes, where they come from (this
+project's GitHub release), the credits, and two actions: **Check the files** (compares them with the release's,
+a few seconds) and, if a file isn't the release's, **Replace with the release's files**. Files you copied in
+yourself are found within a minute; no restart is needed either way
+([setup guide, step 3](setup-guide.md#3-install-the-models)).
 
 **Server settings** changes the server's settings without editing files: the default location, the time zone, the
 public address

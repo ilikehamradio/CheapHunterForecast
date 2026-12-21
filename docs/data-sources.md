@@ -18,6 +18,7 @@ linked terms are what count.
 | [Your cloud storage or own server, through rclone](#cloud-storage-through-rclone) | While the server runs, only with an `rclone:` photo source (and once when you check an SFTP server's key) | Your own sign-in token, key or password, and list/read requests for your photo folder |
 | [GitHub (github.com, its release download host)](#github-and-ghcrio) | Installing and updating | Plain anonymous downloads of `install.sh`, `docker-compose.yml`, `env.example` |
 | [ghcr.io](#github-and-ghcrio) | `docker compose pull` | Anonymous image pull |
+| [GitHub release downloads of the models](#github-model-downloads) | Only when the admin presses **Download models** (setup page or Settings), runs `chforecast models download`, or says yes in the installer | An ordinary anonymous HTTPS download of `megadetector.onnx` and `embedder.onnx`, with a User-Agent naming the server and its version (and a Range header when resuming). No user data |
 | [Docker Hub](#docker-hub-caddy-image) | `docker compose pull` with built-in HTTPS | Anonymous pull of `caddy:2` |
 | [get.docker.com](#getdockercom-installer-only) | Installer, only if Docker is missing and you say yes | Download of Docker's install script, which then uses Docker's package repository |
 | [api.ipify.org](#apiipifyorg-installer-only) | Installer, only with the `sslip` answer | One request, to learn this machine's public IPv4 address |
@@ -144,6 +145,37 @@ Only when your photo source is `rclone:<remote>:<folder>`. With a local folder, 
   third-party software under its own licenses (README, "Credits").
 - **What we send:** anonymous HTTPS requests (your IP address, and curl's or Docker's default User-Agent). No
   account or token is used.
+
+<a id="github-model-downloads"></a>
+
+### GitHub release downloads of the detection models
+
+- **Who:** GitHub, Inc., as above. The files are this project's own release
+  [`models-v1`](https://github.com/ilikehamradio/CheapHunterForecast/releases/tag/models-v1).
+- **When:** only when the admin asks: the **Download models** button in the setup page's Animal detection step or
+  in **Settings → Detection models** (admin only: share keys get 403, and an unclaimed server answers nothing but
+  its setup page until someone has claimed it), `chforecast models download`, or "yes" to the installer's question
+  (`CHF_MODELS=download`). Never on its own, never in the background, never on a schedule.
+- **Hosts contacted:** `github.com` (`/ilikehamradio/CheapHunterForecast/releases/download/models-v1/<file>`), which
+  redirects to GitHub's release-asset storage, `release-assets.githubusercontent.com` (older GitHub:
+  `objects.githubusercontent.com`). The server refuses a redirect to any other host, and plain http. (With
+  `CHF_MODELS_URL` set, for a mirror or an offline copy, only that host is contacted.)
+- **What we send:** an ordinary HTTPS GET per file with `User-Agent: CheapHunterForecast/<version> (model download;
+  +https://github.com/ilikehamradio/CheapHunterForecast)`, `Accept: application/octet-stream` and, when carrying on
+  after an interruption, a `Range` header. GitHub sees your server's IP address, as with any download. No token,
+  no cookies, nothing about you, your location, cameras or photos.
+- **What we check:** each file's size and SHA-256 against the values pinned in the server's code
+  (`src/chforecast/models_manifest.json`). A file that doesn't match is deleted, never used. Files are written to
+  `/data/models/<name>.part` and renamed into place only after the check.
+- **Rate limits:** none published for anonymous release downloads that we could find (see above). A download is two
+  files, about 425 MB, once per install; retries back off (2, 4, 8, 16 s) and resume rather than start over.
+- **Licenses and redistribution:** the files are third-party models that this project converted to ONNX and
+  redistributes under their licenses, which allow it: MegaDetector v6 `MDV6-apa-rtdetr-c` (Microsoft AI for Good
+  Lab) under Apache-2.0 (the Zenodo record it comes from is CC BY 4.0), BioCLIP (Imageomics Institute) under MIT.
+  The release attaches the license texts, a `NOTICE.txt` with the credits, the changes made and citations, and
+  `SHA256SUMS`. Attribution in the web app (the models card, and its Details) and the README's Credits. Caching:
+  the files stay in your data volume (and in a `chforecast backup --models`); passing them on is fine under the same
+  licenses, with the `NOTICE.txt`.
 
 ## Docker Hub (Caddy image)
 

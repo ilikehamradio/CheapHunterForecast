@@ -77,6 +77,13 @@ async function main() {
   await shot("web-patterns", page.locator("#patterns"));
 
   // ---------------------------------------------------------------- settings
+  // The demo's model files are placeholders: the Detection models card is shown as an install with the release's
+  // files would show it, answered inside the browser from the manifest (nothing is downloaded or checked).
+  const mf = require("../../src/chforecast/models_manifest.json");
+  await page.route("**/web/api/admin/models", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({
+    release: mf.release, title: mf.title, total_size: mf.files.reduce((a, f) => a + f.size, 0), installed: true,
+    source: mf.base_url, hosts: mf.hosts, files: mf.files.map((f) => ({ ...f, state: "ok", partial: 0 })),
+    job: { state: "idle" }, detector_installed: true, classifier: "Classifier", models_dir: "/data/models" }) }));
   await page.goto(base + "/#settings");
   await page.locator("#srccard dl").waitFor();
   await page.locator("#server dl").waitFor();
@@ -99,6 +106,9 @@ async function main() {
   await shot("settings-pairing", card("Pair CheapHunter (admin)"));
   await shot("settings-server-status", card("Server"));
   await shot("settings-server-settings", card("Server settings"));
+  await page.locator("#mdcard details summary").click();
+  await shot("settings-models", card("Detection models"));
+  await page.unroute("**/web/api/admin/models");
 
   // share keys: the activity notice shows when the scope is ticked on the new-key form
   const nf = page.locator("#newshare");

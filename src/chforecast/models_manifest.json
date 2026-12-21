@@ -1,0 +1,21 @@
+{
+  "release": "models-v1",
+  "title": "Detection models v1",
+  "base_url": "https://github.com/ilikehamradio/CheapHunterForecast/releases/download/models-v1",
+  "min_server": "0.1.0",
+  "hosts": ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"],
+  "files": [
+    {
+      "name": "megadetector.onnx",
+      "size": 80240969,
+      "sha256": "cbbee844f4c44eeeb7ddb2656bec56fec1c53a5939626b5ef0995e5e16c871f8",
+      "what": "MegaDetector v6 MDV6-apa-rtdetr-c, Microsoft AI for Good Lab (Apache-2.0), exported to ONNX"
+    },
+    {
+      "name": "embedder.onnx",
+      "size": 344948909,
+      "sha256": "39c69bc3f90edeabd98a3acda64c16bfefb663b2d0048fdb9c3c63f5cdac00b2",
+      "what": "BioCLIP image encoder, Imageomics Institute (MIT), exported to ONNX"
+    }
+  ]
+}

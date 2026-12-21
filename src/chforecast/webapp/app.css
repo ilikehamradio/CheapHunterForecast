@@ -249,3 +249,10 @@ table.form td{overflow-wrap:break-word}table.form td .note{overflow-wrap:anywher
 code,dl.kv dd{overflow-wrap:anywhere}.banner,.note,.err{overflow-wrap:break-word}
 .row>label{max-width:100%}
 #setform table.form td:first-child{width:55%}#kform table.form td:first-child,#rform table.form td:first-child{width:30%}
+/* detection models card (models.js) */
+.mprog{display:flex;align-items:center;gap:12px;margin:12px 0 4px}.mprog progress{flex:1 1 auto;height:20px;accent-color:var(--series-1)}
+.mprog b{font-size:17px;min-width:3.2em;text-align:right}.mbig{font-size:16px;font-weight:600}
+button.btn.mbtn{font-size:17px;padding:14px 26px;min-height:52px;flex:1 1 auto;max-width:420px}.macts{margin:12px 0}
+.mfail{margin:12px 0}.mdetails{margin-top:10px}.mdetails summary{cursor:pointer;font-weight:600;padding:6px 0}
+.mtable th{text-align:left;font-size:13px}.mtable td{vertical-align:top}code.hash{word-break:break-all;font-size:11px}
+#mdcard .ok{color:var(--down)}#mdcard .row{flex-wrap:wrap;gap:8px}

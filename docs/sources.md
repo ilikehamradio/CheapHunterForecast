@@ -341,4 +341,4 @@ checked.
 | Token expired or `invalid_grant` | Run `rclone config` again, choose the remote, **e** (edit), keep the settings and sign in again |
 | Dropbox: `invalid_scope` while signing in | A permission from Dropbox step 2 is missing; tick it, **Submit**, sign in again |
 | Photos show up under the wrong camera | They aren't in a per-camera top folder (see [How to lay out the folders](#how-to-lay-out-the-folders)) |
-| Nothing is processed, the queue keeps growing | No detector model installed yet (see the README's "Models") |
+| Nothing is processed, the queue keeps growing | The models aren't installed yet: press **Download models** in Settings → Detection models (README, "Models") |

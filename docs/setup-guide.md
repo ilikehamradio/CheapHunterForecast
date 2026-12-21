@@ -14,6 +14,7 @@ then do the rest in order.
   - [A folder on the machine, or a NAS share](#a-folder-on-the-machine-or-a-nas-share)
   - [Photos from cloud storage (Dropbox, Google Drive, OneDrive and more)](#photos-from-cloud-storage)
 - [3. Install the models](#3-install-the-models)
+  - [Instead: build or copy them yourself](#instead-build-or-copy-them-yourself-offline-servers)
   - [Advanced: models from a host folder](#models-in-a-folder-on-the-host)
 - [4. Sign in to the web app](#4-sign-in-to-the-web-app)
 - [5. Pair the CheapHunter app](#5-pair-the-cheaphunter-app)
@@ -94,8 +95,8 @@ buying a domain.
    ```
 
    Open the link (or scan the QR code with your phone's camera) and follow
-   [First run](#first-run-set-it-up-in-the-browser). A warning that no detector model is installed is normal at
-   this point ([step 3](#3-install-the-models)).
+   [First run](#first-run-set-it-up-in-the-browser). The installer offers to download the detection models
+   first (say yes); if you skipped that, press **Download models** in the setup page ([step 3](#3-install-the-models)).
 
 The installer is safe to run again: that's how you [update](#updates). It keeps your `.env` and your data. What it
 checks and asks, and how to answer everything up front (`curl ... | sudo DOMAIN=forecast.example.com ... bash`), is
@@ -257,7 +258,7 @@ photos are.)
    **Leave the "Environment variables" section empty**: nothing is needed there. Click **Deploy the stack**.
 4. [Set up the reverse proxy](#portainer-nginx-proxy-manager) (if you use one), then
    [open the setup link](#portainer-the-setup-link).
-5. [Connect your photos](#photos-from-cloud-storage) and [put the models in the data volume](#portainer-models).
+5. [Connect your photos](#photos-from-cloud-storage) and press [Download models](#portainer-models).
 
 | Your situation | Stack |
 |---|---|
@@ -453,47 +454,17 @@ docker cp cheaphunter-forecast:/data/backups/. ./backups      # copy the backups
 
 #### The models, into the data volume
 
-The model files ([step 3](#3-install-the-models)) go in `/data/models`, inside the data volume, so nothing is kept
-on the host. Build them on your own computer, then stream them from there straight into the running container
-over SSH. Nothing is written to the server's disk outside the volume:
+Press **Download models** in the setup page's **Animal detection** step (or **Settings → Detection models**). That's
+all: the server downloads them (about 425 MB, from this project's GitHub release), checks them and puts them in
+`/data/models`, inside the data volume, so nothing is kept on the host. No terminal, no restart. Portainer's
+console (**Containers → cheaphunter-forecast → Console → Connect**) works too: `chforecast models download`.
 
-```sh
-tar -C data/models -c . | ssh you@server 'docker exec -i -u 1000:1000 cheaphunter-forecast sh -c "mkdir -p /data/models && tar -C /data/models -x"'
-ssh you@server docker restart cheaphunter-forecast
-```
+For a server without internet access, see
+[Instead: build or copy them yourself](#instead-build-or-copy-them-yourself-offline-servers).
 
-- Run it in the `CheapHunterForecast` folder where you ran the export tool (it puts the models in
-  `data/models`). On a Mac,
-  put `COPYFILE_DISABLE=1` in front of `tar`, so it doesn't add hidden `._` files.
-- `-u 1000:1000` unpacks the files as the server's own user, so it can read them and a later restore can replace
-  them. (Without it, `docker exec` runs as root and the files keep your computer's owner number, which the server
-  may not be able to read.) If you set `PUID` and `PGID`, use those numbers instead.
-- As with the image, your SSH account must be able to run `docker` without `sudo`. The models are loaded when
-  the server starts, which is why the restart is needed (Portainer: **Containers → cheaphunter-forecast →
-  Restart** does the same).
-
-**Models already on the server** (you built them there, or copied them over another way):
-
-```sh
-docker cp ./models/. cheaphunter-forecast:/data/models/
-docker exec cheaphunter-forecast chown -R 1000:1000 /data/models
-docker restart cheaphunter-forecast
-```
-
-`docker cp` keeps the files' owner from the host, so the `chown` makes them the server's. Delete the host copy
-afterwards if you don't want it there.
-
-**Portainer alone, without a terminal:** there's no good way. The container console (**Console → Connect**) is a
-text terminal, and pasting a 400 MB model into it doesn't work. Portainer's volume browser (**Volumes →
-cheaphunter-forecast-data → Browse**, with an upload button) only exists when the environment is connected
-through the Portainer Agent or runs Swarm; a usual single-server Portainer on the local Docker socket doesn't have
-it. If yours does, uploading `megadetector.onnx` and `embedder.onnx` into a `models` folder of the volume, then
-running `chown -R 1000:1000 /data/models` in the console (connect as `root`) and restarting, should work, but we
-haven't tested it. The SSH command above is the supported route.
-
-**What you should see:** the setup page's **Animal detection** step says "The animal detector is installed", and
-**Settings → Server** says **Detector: installed**, with the models in `/data/models`. Since the models are in the
-data volume, `chforecast backup --models` (in the console) includes them in a backup ([Backups](#backups)).
+**What you should see:** the step says "Ready: your server can spot animals and tell species apart", and
+**Settings → Server** says **Animal spotting: ready**. Since the models are in the data volume,
+`chforecast backup --models` (in the console) includes them in a backup ([Backups](#backups)).
 
 <a id="portainer-updating-the-stack"></a>
 
@@ -561,14 +532,15 @@ Then seven short steps, made for a phone as much as a computer:
    Untick the ones that don't live there (no bears, say, or no armadillos): the classifier then never picks them,
    so a raccoon at night isn't counted as a bear. Deer and "not an animal" are always on. Not sure? Leave it
    ticked. You can change it later in **Settings → Animals in your area**.
-6. **Animal detection:** whether the models are installed. If not, photos wait in the queue until they are
-   ([step 3](#3-install-the-models)).
+6. **Animal detection:** one big **Download models** button (about 425 MB, one time), with a progress bar and the
+   time left. Photos wait in the queue until the models are in; the server starts using them by itself
+   ([step 3](#3-install-the-models)). You can skip it and do it later in **Settings → Detection models**.
 7. **Done:** the pairing QR code for the CheapHunter app and your **admin token**, with Show and Copy. Save the token
    somewhere safe, like a password manager. This browser is signed in already.
 
 <img src="images/setup-location.webp" width="240" alt="Step 1 of 7, Where are your cameras: a Use my location button, latitude 33.30 and longitude -108.45, Save and continue, Skip for now"> <img src="images/setup-timezone.webp" width="240" alt="Step 2 of 7, Your time zone: a search box with denver typed, and America/Denver selected in the list"> <img src="images/setup-address.webp" width="240" alt="Step 3 of 7, Your server's address: http://192.168.1.50, with the warning that plain http on the home network travels unencrypted">
 
-<img src="images/setup-photos.webp" width="240" alt="Step 4 of 7, Your photos: 1,708 photos in 5 camera folders, water, creek, meadow, trail and ridge, with a Looks right button"> <img src="images/setup-species.webp" width="240" alt="Step 5 of 7, Which animals live where your cameras are: a checklist with deer and not an animal always on, turkey, coyote, raccoon and the rest ticked, black bear and elk unticked, and a note that you can change it later in Settings"> <img src="images/setup-models.webp" width="240" alt="Step 6 of 7, Animal detection: the models aren't installed yet, photos wait in the queue, how to build and copy them"> <img src="images/setup-done.webp" width="240" alt="Step 7 of 7, You're all set: the pairing QR code, the admin token hidden with Show and Copy buttons, a note to check your state's regulations, and Open my forecast">
+<img src="images/setup-photos.webp" width="240" alt="Step 4 of 7, Your photos: 1,708 photos in 5 camera folders, water, creek, meadow, trail and ridge, with a Looks right button"> <img src="images/setup-species.webp" width="240" alt="Step 5 of 7, Which animals live where your cameras are: a checklist with deer and not an animal always on, turkey, coyote, raccoon and the rest ticked, black bear and elk unticked, and a note that you can change it later in Settings"> <img src="images/setup-models.webp" width="240" alt="Step 6 of 7, Animal detection: your server needs its animal-spotting brains, a one-time download of about 425 MB, with a big Download models button, the credits and a closed Details section"> <img src="images/setup-models-progress.webp" width="240" alt="Step 6 of 7 while downloading: a progress bar with the percentage, megabytes done and about how many minutes are left, and a Stop button"> <img src="images/setup-done.webp" width="240" alt="Step 7 of 7, You're all set: the pairing QR code, the admin token hidden with Show and Copy buttons, a note to check your state's regulations, and Open my forecast">
 
 On a computer it's the same page, centered:
 
@@ -728,65 +700,93 @@ terminal, other providers) are in **[docs/sources.md](sources.md)**.
 
 ## 3. Install the models
 
-The server finds animals with two model files that you build once with the export tool. They aren't shipped with
-the code. **Once both are installed, species work out of the box**: the server ships a small starter classifier
-(zero-shot, built from BioCLIP) that names deer, turkey, raccoon, coyote and the other common visitors. You can then
-teach it bucks and does for your own cameras on the web app's **Teach** page
-([user guide](user-guide.md#teach-it-bucks-and-does)).
+The server finds animals with two AI models, its "animal-spotting brains". They aren't in the Docker image (they're
+about 425 MB), so a new server downloads them once. **Once both are installed, species work out of the box**: the
+server ships a small starter classifier (zero-shot, built from BioCLIP) that names deer, turkey, raccoon, coyote and
+the other common visitors. You can then teach it bucks and does for your own cameras on the web app's **Teach**
+page ([user guide](user-guide.md#teach-it-bucks-and-does)).
+
+**The easy way: press Download models.** The setup page's **Animal detection** step (and, any time later,
+**Settings → Detection models**) has a big **Download models** button. Press it and wait: a progress bar shows how
+far along it is and about how long is left (a few minutes on a fast connection). You can close the page meanwhile;
+the server keeps downloading, and starts using the models by itself as soon as they're in place. **No restart.**
+If the connection drops, press **Try again**: it carries on where it stopped.
+
+The installer offers the same at the end ("Download them now? [Y/n]"), and on a server without a browser:
+
+```sh
+cd /opt/cheaphunter-forecast && sudo docker compose exec forecast chforecast models download
+sudo docker compose exec forecast chforecast models status      # what's installed (exit 2: not yet)
+```
+
+(Portainer or plain `docker`: `docker exec cheaphunter-forecast chforecast models download`.)
+
+Where they come from: this project's own GitHub release
+[`models-v1`](https://github.com/ilikehamradio/CheapHunterForecast/releases/tag/models-v1), served by
+`github.com` and GitHub's download storage (`release-assets.githubusercontent.com`, formerly
+`objects.githubusercontent.com`). The server knows each file's SHA-256 (built into the server,
+`src/chforecast/models_manifest.json`), checks every download against it, and throws away anything that doesn't
+match, so a damaged or tampered file is never used. Only the files are requested: nothing about you, your
+location or your photos is sent ([data sources](data-sources.md#github-model-downloads)).
 
 | File | What it does | Needed? |
 |---|---|---|
-| `megadetector.onnx` | MegaDetector v6: finds animals, people and vehicles in each photo | **Yes.** Until it's there, photos wait in the queue. |
-| `embedder.onnx` | BioCLIP image encoder: turns each animal crop into numbers the species classifier reads | Strongly recommended. Without it, every animal is just "animal" and the forecast covers "any animal". |
-| `classifier.json` | Your own species classifier, if you trained one with the export tool | No. Without it the built-in starter is used. |
+| `megadetector.onnx` (80 MB) | MegaDetector v6 (Microsoft AI for Good Lab, Apache-2.0): finds animals, people and vehicles in each photo | **Yes.** Until it's there, photos wait in the queue. |
+| `embedder.onnx` (345 MB) | BioCLIP image encoder (Imageomics Institute, MIT): turns each animal crop into numbers the species classifier reads | Strongly recommended. Without it, every animal is just "animal" and the forecast covers "any animal". |
+| `classifier.json` | Your own species classifier, if you trained one with the export tool | No. Without it the built-in starter is used. It's never downloaded or published. |
 
-Build them on any Linux or Mac computer with Python 3.11 or newer (a PC is much faster than a Pi; about 1 GB of
-downloads the first time):
+**What you should see:** the **Animal detection** step says "Ready: your server can spot animals and tell species
+apart", **Settings → Server** says **Animal spotting: ready**, and the "animal-spotting models aren’t installed yet" banner is gone.
+Photos start being processed; the page updates as they finish, with species names (deer, turkey, raccoon...).
+Photos processed before the embedder was installed get their species in the background, a few at a time. The
+models are in the data volume, so `chforecast backup --models` includes them ([Backups](#backups)).
+
+The models are credited, with their licenses, in the release's `NOTICE.txt` and in
+[tools/export/README.md](../tools/export/README.md). This project converted them to ONNX; it isn't made or
+endorsed by their authors.
+
+### Instead: build or copy them yourself (offline servers)
+
+For a server with no internet access, or if you'd rather build the files yourself, the models can still be copied
+in by hand. Build them on any Linux or Mac computer with Python 3.11 or newer (about 1 GB of downloads the first
+time), or download the two `.onnx` files from the
+[`models-v1` release](https://github.com/ilikehamradio/CheapHunterForecast/releases/tag/models-v1) on another
+computer (check them with `sha256sum -c SHA256SUMS`):
 
 ```sh
 git clone https://github.com/ilikehamradio/CheapHunterForecast && cd CheapHunterForecast
 tools/export/export_models.sh
 ```
 
-That writes `data/models/megadetector.onnx` and `data/models/embedder.onnx`. That's all you need: species come
-from the built-in starter, and the Teach page improves it. (If you already have labeled crops from another tool,
-the export tool can train a full `classifier.json` from them instead; see
-[tools/export/README.md](../tools/export/README.md).)
+That writes `data/models/megadetector.onnx` and `data/models/embedder.onnx`. (If you already have labeled crops
+from another tool, the export tool can train a full `classifier.json` from them too; see
+[tools/export/README.md](../tools/export/README.md).) A file you built yourself is used as it is, even though its
+hash differs from the release's (**Settings → Detection models → Details** says "your own copy").
 
-The models go in the data volume, in `/data/models`, so nothing is kept on the host. **With Portainer** (or
-plain `docker`, no compose), stream them straight into the container from your computer:
-[The models, into the data volume](#portainer-models). **With the Docker Compose install** (routes A to D), copy
-the `data/models` folder to the server, for example into `/tmp` (this makes `/tmp/models` there):
+The models go in the data volume, in `/data/models`. Stream them from your computer straight into the running
+container over SSH, so nothing is written to the server's disk outside the volume (run it in the folder that holds
+`data/models`; on a Mac put `COPYFILE_DISABLE=1` in front of `tar`):
 
 ```sh
-scp -r data/models you@server:/tmp/
+tar -C data/models -c . | ssh you@server 'cd /opt/cheaphunter-forecast && docker compose exec -T -u 1000:1000 forecast sh -c "mkdir -p /data/models && tar -C /data/models -x"'
 ```
 
-Then, on the server, copy it into the data volume, give it to the server's user (1000), restart, and delete the
-temporary copy:
+(Portainer or plain `docker`: `docker exec -i -u 1000:1000 cheaphunter-forecast` in place of
+`cd /opt/cheaphunter-forecast && docker compose exec -T -u 1000:1000 forecast`. If your SSH account needs `sudo`
+for docker, put `sudo` in front of `docker` and `-u 1000:1000` still makes the files the server's.) `-u 1000:1000`
+unpacks the files as the server's own user (use your `PUID`:`PGID` if you set them). Files already on the server:
 
 ```sh
-cd /opt/cheaphunter-forecast
-sudo docker compose cp /tmp/models/. forecast:/data/models/
+sudo docker compose cp ./models/. forecast:/data/models/
 sudo docker compose exec forecast chown -R 1000:1000 /data/models
-sudo docker compose restart forecast
-rm -r /tmp/models
 ```
 
-(If your account on the server can run `docker` without `sudo`, the stream from the Portainer section works here
-too, with `cd /opt/cheaphunter-forecast && docker compose exec -T -u 1000:1000 forecast` in place of
-`docker exec -i -u 1000:1000 cheaphunter-forecast`, and no copy in `/tmp`.)
+The server notices new files within a minute and loads them, **no restart needed**. If it doesn't, the server's
+log says why (a file it can't read: run the `chown` again).
 
-**What you should see:** the setup page's **Animal detection** step says "The animal detector is installed", and
-in the web app, **Settings → Server** says **Detector: installed**, and the "No detector model installed" banner
-is gone. Photos start being processed; the page updates as they finish, with species names (deer, turkey,
-raccoon...). Photos processed before the embedder was installed get their species in the background, a few at a
-time. If not, the server's log says why (no `megadetector.onnx` in `/data/models`, or a file it can't read: run the
-`chown` again). The models are in the data volume, so `chforecast backup --models` includes them
-([Backups](#backups)).
-
-The models are MegaDetector (Microsoft AI for Good Lab, Apache-2.0) and BioCLIP (Imageomics Institute, MIT). See
-[tools/export/README.md](../tools/export/README.md) for their licenses and how to credit them.
+A local mirror works too: put the release's files on any web server you run and set `CHF_MODELS_URL` (e.g.
+`CHF_MODELS_URL: http://192.168.1.10/models-v1` under the service's `environment:`). **Download models** then
+fetches from there only, and still checks every file's SHA-256.
 
 <a id="models-in-a-folder-on-the-host"></a>
 
@@ -796,7 +796,7 @@ Not needed, and not what the stacks do. If you'd rather keep the model files in 
 share you already manage), mount it read-only and tell the server where it is: add
 `- /path/to/models:/models:ro` under the service's `volumes:` and `MODELS_DIR: /models` under `environment:`
 (with the published `docker-compose.yml`, in a `docker-compose.override.yml` next to it), make the files readable
-by user 1000, and restart after every change. You then back that folder up yourself: `chforecast backup --models`
+by user 1000 (the server notices changes within a minute; **Download models** can't write to a read-only folder, so copy the files there yourself). You then back that folder up yourself: `chforecast backup --models`
 can't restore into a read-only folder.
 
 ## 4. Sign in to the web app
@@ -917,7 +917,7 @@ or a `.tar.gz` name to write somewhere else, e.g. `chforecast backup /data/backu
 | In the backup | Not in the backup |
 |---|---|
 | `forecast.db`: settings made in the web app, properties, cameras, visits, sightings, refills, share keys, forecasts, crop embeddings and your Teach-page labels | Your photos (they're yours, often large: back them up on their own) |
-| `api_token`: the admin token, so the app stays paired | `models/` (large; add `--models` to include them, or copy them again from where you exported them) |
+| `api_token`: the admin token, so the app stays paired | `models/` (large; add `--models` to include them, or press **Download models** again after a restore) |
 | `rclone/rclone.conf` and `rclone/ssh/`: cloud and storage sign-ins, passwords, SFTP keys | `thumbs/` (a cache, rebuilt when needed) and older backups |
 | `trained_classifier.json`: what the Teach page learned, if you trained it | `.env` (it's on the host next to `docker-compose.yml`: keep a copy of it yourself) |
 
@@ -955,8 +955,8 @@ docker compose start forecast
 `--force` is needed when a database is already there. Stop the server first: never restore under a running server.
 If the file can't be read (`Permission denied`), the backup belongs to another user: run `chmod 644` on it for
 the restore, then `chmod 600` again. If `API_TOKEN` is set in `.env`, that token is used instead of the restored one.
-Then copy your models back into `/data/models/` (see [3. Install the models](#3-install-the-models)) unless the
-backup included them.
+Then press **Download models** again (or copy your own back, see [3. Install the models](#3-install-the-models))
+unless the backup included them.
 
 `docker compose down` keeps the volume; only `docker compose down -v` deletes it. The HTTPS certificates live in
 `cheaphunter-caddy-data` and are simply requested again if lost.
@@ -1026,6 +1026,7 @@ containers) is listed and needs a yes first. It never opens firewall ports, chan
 | `DOMAIN` | Your domain, `sslip` for `<ip>.sslip.io`, or `none` for no built-in HTTPS |
 | `CHF_REF` | Release tag whose files to install, e.g. `v0.2.0` (default: the installer's own release). Better: run that release's own installer, `.../releases/download/v0.2.0/install.sh` |
 | `CHF_NONINTERACTIVE=1` | Never prompt (also the case with no terminal) |
+| `CHF_MODELS` | `download` or `skip`: the detection models (about 425 MB from this project's GitHub release) at the end. Asked, default yes; without a terminal and without `CHF_MODELS` they're skipped (press **Download models** in the web app later) |
 
 Yes/no answers take `1` or `0`: `CHF_YES` (go ahead with a new install), `CHF_UPDATE` (update an existing one),
 `CHF_INSTALL_DOCKER`, `CHF_INSTALL_COMPOSE`, `CHF_START_DOCKER`, `CHF_USE_OWN_PROXY` (ports 80/443 taken: use your
@@ -1123,7 +1124,8 @@ Look at the logs first: `docker compose logs -f forecast` (Ctrl+C to stop watchi
 | NPM shows "502 Bad Gateway" | NPM can't reach the server: both must be on the same Docker network, and the forward host must be the container name (`cheaphunter-forecast` in the Portainer stacks) with port 80. |
 | `docker compose` complains about `configs` or `content`, or the installer says Compose is too old | Docker Compose is older than 2.24. Update the compose plugin ([installer reference](#installer-reference)). |
 | Caddy keeps restarting, log says "set DOMAIN in .env" | Built-in HTTPS needs `DOMAIN` in `.env`. Set it, or start without `--profile https`. |
-| Banner "No detector model installed", photos waiting | Install the models ([step 3](#3-install-the-models)) and restart the container. |
+| Banner "The animal-spotting models aren’t installed yet", photos waiting | Press **Download models** in **Settings → Detection models** ([step 3](#3-install-the-models)). No restart needed. |
+| Download models fails | The message says why: no internet on the server (it needs `github.com` and `release-assets.githubusercontent.com`), not enough disk space (about 500 MB free), or a damaged download (thrown away; press **Try again**). Offline servers: [copy them in](#instead-build-or-copy-them-yourself-offline-servers). |
 | Banner "Can't read the photo source" | Local: check `PHOTO_DIR` exists and is readable by `PUID`/`PGID`. Cloud: the sign-in expired or the folder moved; see [sources.md](sources.md#troubleshooting). |
 | Banner "LAT and LON aren't set" | Set your location in **Settings → Server settings** (or `.env`). |
 | "Not enough visits to forecast yet" | An animal needs about a dozen visits before it gets a forecast. The season log still shows every visit. |

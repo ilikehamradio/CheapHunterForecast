@@ -15,7 +15,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from . import __version__, db, firstrun, pairing, settings_store, web
+from . import __version__, db, firstrun, model_download, pairing, settings_store, web
 
 log = logging.getLogger(__name__)
 
@@ -99,7 +99,9 @@ def router(service, admin, fr: firstrun.FirstRun) -> APIRouter:
     @r.get("/info", dependencies=[Depends(admin)])
     def info():
         env = service.env_settings
-        models = sorted(p.name for p in s.models_dir.glob("*")) if s.models_dir.exists() else []
+        if hasattr(service, "maybe_reload_models"):
+            service.maybe_reload_models()          # model files copied in by hand, or downloaded
+        models = model_download.visible(s.models_dir)
         saved = settings_store.load(service.reader())
         return {"tz": s.tz, "tz_env": env.tz if _env_set("TZ") else None, "tz_saved": "tz" in saved,
                 "zones": firstrun.zones(),

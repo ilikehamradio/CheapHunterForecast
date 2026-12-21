@@ -186,15 +186,12 @@ async function stepSpecies() {
 
 // ------------------------------------------------------------------ 6: models
 function stepModels() {
-  const ok = INFO.detector_installed, cls = INFO.classifier !== "Unclassified";
-  const body = ok
-    ? '<p class="ok">✓ The animal detector is installed.</p>' + (cls ? '<p class="ok">✓ Species work: deer, turkey, raccoon and more. To tell bucks from does, label some photos on the Teach page later.</p>'
-      : "<p>The embedder (embedder.onnx) isn’t installed, so animals are found and counted but not told apart by species.</p>")
-    : "<p>The server finds animals in your photos with two AI models, and they aren’t installed yet. Nothing is lost: photos wait safely in the queue until they are.</p>"
-      + "<p>The models aren’t downloaded automatically. Build them once with the export tool (setup guide, step 3) on any computer, copy them into <code>" + esc(INFO.models_dir) + "</code>" + (INFO.models_dir === "/data/models" ? " in the server’s data volume (no folder on the host is needed; step 3 has the commands, Portainer included)" : "") + ", and restart the server.</p>"
-      + '<p class="note">Everything else (the forecast pages, settings, pairing the app) works already.</p>';
-  page("models", "Animal detection", body, backBtn() + '<button class="btn primary" type="button" id="snext">Continue</button>');
+  page("models", "Animal detection", '<div id="smodels"></div><p class="note">Everything else (the forecast pages, settings, pairing the app) works already, so you can also do this later in <b>Settings → Detection models</b>.</p>',
+    backBtn() + '<button class="btn primary" type="button" id="snext">Continue</button>');
   bindBack(); $("snext").onclick = next;
+  // until the models are there, the big Download button is the main action and Continue is "Skip for now"
+  window.chfModels.render($("smodels"), {onChange: d => { const b = $("snext"); if (!b) return; const on = d.detector_installed || (d.job && d.job.state === "running");
+    b.textContent = on ? "Continue" : "Skip for now"; b.classList.toggle("primary", !!on); }});
 }
 
 // ------------------------------------------------------------------ 7: done
