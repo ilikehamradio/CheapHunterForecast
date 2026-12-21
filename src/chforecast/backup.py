@@ -1,9 +1,10 @@
 """`chforecast backup` and `chforecast restore`: one .tar.gz with everything needed to rebuild the server's state.
 
 Included: forecast.db (a consistent copy made with SQLite's online backup API, safe while the server runs and
-writes in WAL mode; it holds the settings, properties, cameras, visits, share keys and forecasts), api_token and
-rclone/rclone.conf (cloud sign-ins and storage passwords) with rclone/ssh/ (SFTP sources' trusted host keys and
-private keys). These secrets are why the archive is mode 0600.
+writes in WAL mode; it holds the settings, properties, cameras, visits, share keys, forecasts, and the crop
+embeddings and labels you made on the Teach page), trained_classifier.json (what the Teach page trained, if
+anything), api_token and rclone/rclone.conf (cloud sign-ins and storage passwords) with rclone/ssh/ (SFTP sources'
+trusted host keys and private keys). These secrets are why the archive is mode 0600.
 
 Not included: photos (yours, read-only to the server, often large: back them up separately), models/ (large; copy
 them again from where you exported them, or pass --models), thumbs/ (a cache, rebuilt on demand), .env (it lives
@@ -27,6 +28,7 @@ SUFFIX = ".tar.gz"
 NAME_RE = re.compile(re.escape(PREFIX) + r"(\d{8}-\d{6})(?:-(\d+))?" + re.escape(SUFFIX) + "$")
 SECRETS = ("api_token", "rclone/rclone.conf")      # small files copied as they are, when present
 SSH_RE = re.compile(r"^rclone/ssh/[A-Za-z0-9_-]{1,32}\.(key|known_hosts)$")   # SFTP sources (connect.py)
+FILES = ("trained_classifier.json",)               # the same, not secret (training.TRAINED_FILE)
 DB_NAME = "forecast.db"
 
 
@@ -88,7 +90,7 @@ def create(s, dest: str | None = None, keep: int | None = None, models: bool = F
         fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "wb") as f, tarfile.open(fileobj=f, mode="w:gz") as tar:
             tar.add(db_copy, DB_NAME, filter=_private)
-            for rel in SECRETS:
+            for rel in (*SECRETS, *FILES):
                 p = s.data_dir / rel
                 if p.is_file():
                     tar.add(p, rel, filter=_private)
@@ -130,7 +132,7 @@ def rotate(d: Path, keep: int) -> list[Path]:
     return old
 
 
-ALLOWED = {DB_NAME, *SECRETS, "BACKUP-INFO.txt"}
+ALLOWED = {DB_NAME, *SECRETS, *FILES, "BACKUP-INFO.txt"}
 
 
 def _secret(name: str) -> bool:

@@ -73,3 +73,11 @@ The repo is public. Shots come from `--fake` data only, never from a real archiv
 personal may appear: no real names, camera ids, coordinates, paths, tokens or keys. Any location shown must be the
 public-land demo location above, never private land. Keep each image small
 (under about 200 KB) and give it alt text where it's used.
+
+## Teach page shots
+
+`tools/screenshots/teach.sh [OUT_DIR]` makes `web-teach-label.webp` and `web-teach-train.webp` at phone size. It
+starts its own demo server (`teach_demo.py`, port 8767) on `demo_db.py --fake` data whose animal photos are redrawn
+as cartoon silhouettes, with made-up embeddings and some made-up earlier taps, and the shipped starter head (no
+models). `teach.cjs` signs in, taps a few labels and trains, in a throwaway profile that can reach only that server.
+Run `shoot.sh` once first (it installs Playwright).

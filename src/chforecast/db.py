@@ -9,7 +9,7 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -144,6 +144,18 @@ CREATE TABLE IF NOT EXISTS share_keys (      -- read-only keys the admin hands o
     created_at   TEXT NOT NULL,
     last_used_at TEXT
 );
+CREATE TABLE IF NOT EXISTS embeddings (      -- the BioCLIP embedding of each classified animal box (training.py)
+    det_id  INTEGER PRIMARY KEY REFERENCES detections(det_id) ON DELETE CASCADE,
+    vec     BLOB NOT NULL                    -- float16, L2-normalized (512 values: 1 KB a box)
+);
+CREATE TABLE IF NOT EXISTS user_labels (     -- what the admin taught in the web app's "Teach" page
+    label_id    INTEGER PRIMARY KEY,
+    det_id      INTEGER UNIQUE REFERENCES detections(det_id) ON DELETE SET NULL,
+    photo_id    INTEGER REFERENCES photos(photo_id) ON DELETE SET NULL,
+    label       TEXT NOT NULL,               -- a class (buck, doe, raccoon, none, ...) or 'notdeer'
+    vec         BLOB NOT NULL,               -- a copy of the embedding: the label outlives a reprocessed photo
+    labeled_at  TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS settings (        -- server settings changed in the web app; override .env (settings_store.py)
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL                      -- JSON
@@ -198,7 +210,11 @@ def _migrate_2_to_3(con):
             con.execute(f"ALTER TABLE detections ADD COLUMN {col} {decl}")
 
 
-MIGRATIONS = {1: _migrate_1_to_2, 2: _migrate_2_to_3}
+def _migrate_3_to_4(con):
+    """Embeddings and the admin's labels: new tables only (created from SCHEMA)."""
+
+
+MIGRATIONS = {1: _migrate_1_to_2, 2: _migrate_2_to_3, 3: _migrate_3_to_4}
 
 
 def init(path: Path | str) -> sqlite3.Connection:

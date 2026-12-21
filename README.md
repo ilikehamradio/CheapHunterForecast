@@ -176,11 +176,24 @@ Models aren't bundled. They live in `/data/models/` inside the data volume. Buil
 | File | What | Required |
 |---|---|---|
 | `megadetector.onnx` | MegaDetector exported to ONNX | Yes. Without it, photos wait in the queue. |
-| `embedder.onnx` + `classifier.json` | Image encoder and a linear species classifier | No. Without them every animal is labeled "animal" and the forecast covers "any animal" only. |
+| `embedder.onnx` | BioCLIP image encoder | Recommended. Without it every animal is labeled "animal" and the forecast covers "any animal" only. |
+| `classifier.json` | Your own linear species classifier (export tool) | No. Without it the built-in starter is used. |
 
 The export tool runs in its own environment (PyTorch CPU); the server itself needs only ONNX Runtime. The default
-detector is MegaDetector v6 `MDV6-apa-rtdetr-c` (Apache-2.0); the embedder is BioCLIP (MIT). The classifier is
-trained on your own labeled crops.
+detector is MegaDetector v6 `MDV6-apa-rtdetr-c` (Apache-2.0); the embedder is BioCLIP (MIT).
+
+**Species out of the box.** The server ships a small starter classifier, `src/chforecast/starter_classifier.json`:
+a linear head built zero-shot from BioCLIP's text encoder and a list of taxonomic and common-name prompts
+([how](tools/export/README.md#the-starter-classifier-zero-shot-in-the-repo)), with no photos or labels in it. It
+tells deer from other animals well (about 96% of crops on a real test archive) and knows the common visitors
+(raccoon, turkey, hog) fairly well, but it can't tell bucks from does, so every deer is "deer" until you teach it,
+and rarer animals are hit and miss (at night it sometimes calls raccoons a skunk, armadillo or bear).
+
+**Teach it bucks and does.** On the web app's **Teach** page you label crops from your own photos with big buttons
+(Buck, Doe, Fawn, Not a deer, other species), then tap Train: the server fits a correction to the classifier in
+plain NumPy (logistic regression on the stored embeddings, the export tool's recipe, with the starter as the
+baseline), relabels every photo and recounts visits and the forecast. About 100 taps (at least 30 bucks and 30 does) got roughly 3 of 4 bucks vs does right on our test archive. Your labels and the
+result stay on your server and in your backups ([user guide](docs/user-guide.md#teach-it-bucks-and-does)).
 
 MegaDetector v6 sometimes draws a second, small box (a head, the legs, eye-shine) inside the box for the whole
 animal. When sightings are counted, such a box is dropped if it lies almost entirely inside a bigger box of the
@@ -286,7 +299,7 @@ chforecast recount [--no-requeue]
 
 ## Privacy
 
-- Photos, detections, visits and settings stay on your server and in your own storage. There's no analytics, no
+- Photos, detections, visits, settings, and the labels you make on the Teach page (with what it learns from them) stay on your server and in your own storage. There's no analytics, no
   telemetry and no account with this project.
 - The server contacts only what its features need: your photo source (your folder, or your own cloud storage or
   server, such as Nextcloud, a NAS over SFTP/FTP/SMB or an S3 bucket, through rclone, with your own sign-in, only to
@@ -350,7 +363,10 @@ This project isn't affiliated with or endorsed by any of the projects or service
 - **MegaDetector** (Microsoft AI for Good Lab) finds the animals, people and vehicles: the v6 `MDV6-apa-rtdetr`
   weights under Apache-2.0, and the RT-DETRv2 model code under Apache-2.0. No Ultralytics (AGPL) code or weights
   are used.
-- **BioCLIP** (Imageomics Institute, MIT) is the image encoder behind the species classifier.
+- **BioCLIP** (Imageomics Institute, MIT; Stevens et al. 2024) is the image encoder behind the species classifier,
+  and its text encoder built the starter classifier that ships with the server
+  (`src/chforecast/starter_classifier.json`, derived from the MIT-licensed BioCLIP weights; MIT notice: Copyright
+  (c) 2023-2024 Imageomics Institute).
 - **[Weather data by Open-Meteo.com](https://open-meteo.com/)**
   ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), fetched directly by your server under Open-Meteo's
   free, non-commercial terms; running it for a business needs an Open-Meteo subscription
@@ -360,7 +376,8 @@ This project isn't affiliated with or endorsed by any of the projects or service
 - The report, the forecast model and the camera handling are ported from **DeerCam**, an earlier personal
   trail-camera pipeline.
 
-Models aren't shipped in this repo; each install builds its own copy. Their licenses and attributions are in
+The ONNX models aren't shipped in this repo; each install builds its own copy. Only the small starter head is in
+the repo and the image. Their licenses and attributions are in
 [tools/export/README.md](tools/export/README.md).
 
 **The published image** (`ghcr.io/ilikehamradio/cheaphunter-forecast`) is built from this repo's release tags by
@@ -370,7 +387,8 @@ packages under their own free licenses, whose sources Debian publishes; Python u
 Tesseract OCR (Apache-2.0), rclone (MIT), and the Python packages in `pyproject.toml` with their dependencies
 (FastAPI: MIT; Uvicorn, NumPy and qrcode: BSD-3-Clause; Pillow: MIT-CMU; ONNX Runtime: MIT; opentelemetry-api:
 Apache-2.0, pulled in by FastAPI, which sends nothing: without an OpenTelemetry SDK and exporter, which this image
-doesn't have, its calls do nothing). No models are in the image. The built-in HTTPS uses the official `caddy:2` image (Apache-2.0) unchanged.
+doesn't have, its calls do nothing). No ONNX models are in the image; the starter classifier head (a 90 KB
+JSON derived from BioCLIP, MIT, see Credits) is. The built-in HTTPS uses the official `caddy:2` image (Apache-2.0) unchanged.
 
 ## License
 

@@ -82,20 +82,28 @@ def process_one(con, source, detector, classifier, s: Settings) -> bool:
                             (facts.cam_time.strftime(ISO), db.now_local(s.zone), pid))
             return True
         dets = detector.detect(facts.image)
-        rows = []
+        rows, vecs = [], []
         for d in dets:
-            lab = (None,) * 5
+            lab, vec = (None,) * 5, None
             if d.cat == "animal" and d.conf >= s.min_animal_conf:
-                lab = models.classify_full(classifier, square_crop(facts.image, d.bbox))
+                crop = square_crop(facts.image, d.bbox)
+                if hasattr(classifier, "classify_embedding"):
+                    *lab, vec = classifier.classify_embedding(crop)
+                else:
+                    lab = models.classify_full(classifier, crop)
             rows.append({"cat": d.cat, "conf": d.conf, "x": d.bbox[0], "y": d.bbox[1], "w": d.bbox[2], "h": d.bbox[3],
                          "label": lab[0], "label_prob": lab[1], "label_source": lab[2], "alt_label": lab[3],
                          "alt_prob": lab[4], "flag": None})
+            vecs.append(vec)
         with con:
             con.execute("DELETE FROM detections WHERE photo_id = ?", (pid,))
-            con.executemany(
-                "INSERT INTO detections (photo_id, cat, conf, x, y, w, h, label, label_prob, label_source, alt_label, "
-                "alt_prob) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                [(pid, *(r[k] for k in DET_COLS)) for r in rows])
+            for r, vec in zip(rows, vecs):
+                did = con.execute(
+                    "INSERT INTO detections (photo_id, cat, conf, x, y, w, h, label, label_prob, label_source, "
+                    "alt_label, alt_prob) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (pid, *(r[k] for k in DET_COLS))).lastrowid
+                if vec is not None:
+                    con.execute("INSERT INTO embeddings (det_id, vec) VALUES (?, ?)", (did, pack(vec)))
             persons = sum(1 for d in dets if d.cat == "person" and d.conf >= PERSON_CONF)
             con.execute("UPDATE photos SET status = 'done', profile = ?, cam_time = ?, ts = ?, temp_f = ?, ir = ?, "
                         "persons = ?, error = ?, processed_at = ? WHERE photo_id = ?",
@@ -113,6 +121,12 @@ def process_one(con, source, detector, classifier, s: Settings) -> bool:
                         "status = CASE WHEN attempts + 1 >= ? THEN 'error' ELSE 'queued' END WHERE photo_id = ?",
                         (repr(e)[:500], MAX_ATTEMPTS, pid))
         return True
+
+
+def pack(vec) -> bytes:
+    """An embedding as stored: float16 (1 KB for BioCLIP's 512 values)."""
+    import numpy as np
+    return np.asarray(vec, np.float16).tobytes()
 
 
 DET_COLS = ("cat", "conf", "x", "y", "w", "h", "label", "label_prob", "label_source", "alt_label", "alt_prob")

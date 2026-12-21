@@ -246,7 +246,7 @@ def test_v2_database_gets_the_new_columns(tmp_path):
     con.close()
     con = db.init(path)
     cols = {r[1] for r in con.execute("PRAGMA table_info(detections)")}
-    assert {"alt_label", "alt_prob", "flag"} <= cols and db.get_meta(con, "schema_version") == "3"
+    assert {"alt_label", "alt_prob", "flag"} <= cols and db.get_meta(con, "schema_version") == str(db.SCHEMA_VERSION)
     assert tuple(con.execute("SELECT label, flag FROM detections").fetchone()) == ("doe", None)
     db.init(path).close()
 

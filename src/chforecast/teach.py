@@ -1,0 +1,343 @@
+"""The "Teach it" page: label crops of your own photos, train a correction to the species head, apply it.
+
+Everything here works on the server's own data: crops come from the server's photo source, embeddings and labels
+sit in forecast.db (tables embeddings and user_labels), the trained correction in DATA_DIR/trained_classifier.json.
+Nothing is sent anywhere. The routes (teach_web.py) are admin-only.
+
+- candidates(): what to label next. Deer first, the ones the current head is least sure is a buck or a doe, one
+  crop per camera-hour on a page so a burst of near-identical frames doesn't eat the taps.
+- train(): fit the correction (training.py) on every label, estimate accuracy on held-out photos, swap the live
+  head, then reclassify() every stored embedding and recount, so sightings, visits and the forecast follow.
+- backfill(): boxes processed before embeddings were stored (or before the embedder was installed) get embedded
+  from their photo, a few photos at a time on the worker thread, and classified with the current head.
+"""
+from __future__ import annotations
+
+import logging
+from collections import Counter
+from pathlib import Path
+
+import numpy as np
+from PIL import ImageOps
+
+from . import db, models, pipeline, recount, training
+from .config import Settings
+from .models import DEER
+
+log = logging.getLogger(__name__)
+SKIP = "skip"
+LABEL_CHOICES = ("buck", "doe", "fawn", "deer", training.NOT_DEER, "none", SKIP)
+MAX_POOL = 20000               # newest boxes considered for the next page
+BATCH = 1000                   # embeddings per reclassify transaction
+BACKFILL_PHOTOS = 20           # photos per backfill step
+
+
+def unpack(blob: bytes) -> np.ndarray:
+    return np.frombuffer(blob, np.float16).astype(np.float32)
+
+
+def has_embedder(classifier) -> bool:
+    return hasattr(classifier, "classify_vec") and hasattr(classifier, "head")
+
+
+def valid_label(label: str, classes: list[str]) -> bool:
+    return label in LABEL_CHOICES or label in classes
+
+
+# --------------------------------------------------------------------------- what to label next
+def candidates(con, classifier, s: Settings, limit: int = 12) -> list[dict]:
+    """Unlabelled counted animal boxes with an embedding, deer first, least certain first."""
+    rows = con.execute(
+        "SELECT d.det_id, d.photo_id, d.label, d.conf, e.vec, p.ts, p.camera FROM detections d "
+        "JOIN embeddings e USING (det_id) JOIN photos p USING (photo_id) "
+        "LEFT JOIN user_labels u ON u.det_id = d.det_id "
+        "WHERE d.cat = 'animal' AND d.conf >= ? AND d.flag IS NULL AND u.label_id IS NULL AND p.status = 'done' "
+        "ORDER BY d.det_id DESC LIMIT ?", (s.min_animal_conf, MAX_POOL)).fetchall()
+    if not rows:
+        return []
+    classes, W, b = classifier.head()
+    P = training.predict(np.stack([unpack(r["vec"]) for r in rows]), (classes, W, b))
+    di = [classes.index(c) for c in ("buck", "doe", "fawn") if c in classes]
+    dd = [classes.index(c) for c in DEER if c in classes]
+    deer = P[:, dd].sum(1) if dd else np.zeros(len(rows))
+    if len(di) > 1:
+        q = P[:, di] / np.maximum(P[:, di].sum(1, keepdims=True), 1e-9)
+        qs = np.sort(q, 1)
+        margin = qs[:, -1] - (qs[:, -2] if q.shape[1] > 1 else 0)
+    else:
+        margin = np.ones(len(rows))
+    ent = -(P * np.log(np.maximum(P, 1e-12))).sum(1)
+    # tiers: 0 = probably deer (sex unsure first), 1 = maybe deer (species check), 2 = the rest (least sure first)
+    tier = np.where(deer >= 0.5, 0, np.where(deer >= 0.15, 1, 2))
+    # least sure first, in steps of 0.1 so near-ties don't all come from the newest photos; within a step the
+    # order is a fixed shuffle (by box id), which spreads the crops over the whole season. Before any training
+    # buck, doe and fawn are copies of deer in the starter (margin 0), so this is a plain spread-out sample.
+    key = np.round(np.where(tier == 0, margin, -ent), 1)
+    shuffle = np.array([(r["det_id"] * 2654435761) % 4294967296 for r in rows])
+    order = np.lexsort((shuffle, key, tier))
+    out, seen = [], set()
+    for i in order:
+        r = rows[i]
+        bucket = (r["camera"], (r["ts"] or "")[:13])
+        if bucket in seen:
+            continue
+        seen.add(bucket)
+        j = int(P[i].argmax())
+        out.append({"det_id": r["det_id"], "photo_id": r["photo_id"], "ts": r["ts"], "camera": r["camera"],
+                    "guess": classes[j], "guess_prob": round(float(P[i, j]), 2),
+                    "deer_prob": round(float(deer[i]), 2)})
+        if len(out) >= limit:
+            break
+    return out
+
+
+def inside(bbox, size, pad: float):
+    """Move the box so its padded square crop stays inside the photo where it fits (no black bands at the edge)."""
+    x, y, w, h = bbox
+    W, H = size
+    half = max(w * W, h * H) * (1 + 2 * pad) / 2
+    cx = min(max((x + w / 2) * W, half), W - half) if 2 * half <= W else (x + w / 2) * W
+    cy = min(max((y + h / 2) * H, half), H - half) if 2 * half <= H else (y + h / 2) * H
+    return cx / W - w / 2, cy / H - h / 2, w, h
+
+
+def crop_jpeg(con, source, det_id: int, size: int = 360) -> bytes:
+    """The box's square crop (with some context) from the server's own photo, as JPEG."""
+    import io
+
+    from PIL import Image
+    r = con.execute("SELECT p.path, d.x, d.y, d.w, d.h FROM detections d JOIN photos p USING (photo_id) "
+                    "WHERE d.det_id = ? AND d.cat = 'animal' AND p.status = 'done'", (det_id,)).fetchone()
+    if r is None:
+        raise LookupError("no such box")
+    im = ImageOps.exif_transpose(Image.open(io.BytesIO(source.read(r["path"])))).convert("RGB")
+    im = models.square_crop(im, inside((r["x"], r["y"], r["w"], r["h"]), im.size, 0.25), pad=0.25)
+    im.thumbnail((size, size))
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=85)
+    return buf.getvalue()
+
+
+# --------------------------------------------------------------------------- labels
+def add_label(con, det_id: int, label: str, zone) -> None:
+    r = con.execute("SELECT d.photo_id, e.vec FROM detections d JOIN embeddings e USING (det_id) "
+                    "WHERE d.det_id = ? AND d.cat = 'animal'", (det_id,)).fetchone()
+    if r is None:
+        raise LookupError("no such box, or it has no embedding yet")
+    with con:
+        con.execute("INSERT INTO user_labels (det_id, photo_id, label, vec, labeled_at) VALUES (?, ?, ?, ?, ?) "
+                    "ON CONFLICT(det_id) DO UPDATE SET label = excluded.label, labeled_at = excluded.labeled_at",
+                    (det_id, r["photo_id"], label, r["vec"], db.now_local(zone)))
+
+
+def undo_label(con, det_id: int) -> bool:
+    with con:
+        return con.execute("DELETE FROM user_labels WHERE det_id = ?", (det_id,)).rowcount > 0
+
+
+def clear_labels(con) -> int:
+    with con:
+        return con.execute("DELETE FROM user_labels").rowcount
+
+
+def counts(con) -> dict:
+    return dict(Counter(r[0] for r in con.execute("SELECT label FROM user_labels")))
+
+
+def progress(con, classifier, s: Settings) -> dict:
+    n = counts(con)
+    need = training.RECOMMEND_PER_CLASS
+    trained = trained_info(s)
+    return {"counts": n, "labelled": sum(v for k, v in n.items() if k != SKIP),
+            "recommend_per_class": need, "min_per_class": training.MIN_PER_CLASS,
+            "ready": n.get("buck", 0) >= need and n.get("doe", 0) >= need,
+            "can_train": len([k for k, v in n.items() if k != SKIP and v >= training.MIN_PER_CLASS]) >= 2,
+            "head": getattr(classifier, "kind", None), "classes": list(classifier.head()[0]),
+            "embedded": con.execute("SELECT count(*) FROM embeddings").fetchone()[0],
+            "to_embed": missing_count(con, s), "trained": trained}
+
+
+def trained_info(s: Settings) -> dict | None:
+    import json
+    p = Path(s.data_dir) / training.TRAINED_FILE
+    if not p.exists():
+        return None
+    try:
+        d = json.loads(p.read_text())
+    except ValueError:
+        return None
+    return {k: v for k, v in d.items() if k not in ("coef_delta", "intercept_delta", "classes")}
+
+
+# --------------------------------------------------------------------------- training
+def plain_words(ev: dict) -> str:
+    if not ev.get("tested"):
+        return "Not enough labels yet to test it on photos it hasn't seen."
+    t, b = ev["trained"], ev["before"]
+    txt = (f"Tested on {ev['tested']} of your labelled crops it didn't train on: it got {t['right']} right "
+           f"({round(100 * t['accuracy'])}%), up from {b['right']} ({round(100 * b['accuracy'])}%) before.")
+    if t["buck_doe_tested"]:
+        txt += (f" Bucks vs does: {t['buck_doe_right']} of {t['buck_doe_tested']} right "
+                f"(was {b['buck_doe_right']}).")
+    return txt
+
+
+def anchors(con, n: int = training.ANCHORS) -> np.ndarray | None:
+    """Up to n stored embeddings spread over the whole history (every k-th box), as anchors for training."""
+    total = con.execute("SELECT count(*) FROM embeddings").fetchone()[0]
+    if not total:
+        return None
+    step = max(1, total // n)
+    rows = con.execute("SELECT vec FROM embeddings WHERE det_id % ? = 0 LIMIT ?", (step, n)).fetchall()
+    return np.stack([unpack(r[0]) for r in rows]) if rows else None
+
+
+def train(con, classifier, s: Settings) -> dict:
+    """Train the correction on every label, save it, swap the live head. Returns a summary for the web app; the
+    caller then reclassifies and recounts (Service.request_reclassify)."""
+    rows = con.execute("SELECT label, vec, photo_id FROM user_labels WHERE label != ?", (SKIP,)).fetchall()
+    base, kind = models.base_head(s.models_dir)
+    labels = [r["label"] for r in rows]
+    ok = training.usable(labels, base[0])
+    rows = [r for r, k in zip(rows, ok) if k]
+    labels = [r["label"] for r in rows]
+    if len(set(labels)) < 2:
+        raise ValueError(f"label at least {training.MIN_PER_CLASS} crops each of two kinds first "
+                         "(for example bucks and does)")
+    X = np.stack([unpack(r["vec"]) for r in rows])
+    X /= np.linalg.norm(X, axis=1, keepdims=True) + 1e-9
+    U = anchors(con)
+    ev = training.evaluate(X, labels, [r["photo_id"] for r in rows], base, unlabelled=U)
+    dW, db_ = training.train(X, labels, base, unlabelled=U)
+    info = {"trained_at": db.now_local(s.zone), "labels": dict(Counter(labels)), "n": len(labels),
+            "base_kind": kind, "estimate": ev, "summary": plain_words(ev), "C": training.C}
+    training.save(Path(s.data_dir) / training.TRAINED_FILE, base, dW, db_, info)
+    classifier.set_head(*training.combine(base, dW, db_), kind=kind + "+trained")
+    log.info("trained a correction on %d labels: %s", len(labels), info["summary"])
+    return info
+
+
+def revert(classifier, s: Settings) -> bool:
+    """Back to the base head (the starter, or your classifier.json). The labels stay."""
+    p = Path(s.data_dir) / training.TRAINED_FILE
+    had = p.exists()
+    if had:
+        p.unlink()
+    base, kind = models.base_head(s.models_dir)
+    classifier.set_head(*base, kind=kind)
+    return had
+
+
+# --------------------------------------------------------------------------- applying the head
+def _immediate(con):
+    if con.in_transaction:
+        con.commit()
+    con.execute("BEGIN IMMEDIATE")
+
+
+def reclassify(con, classifier, batch: int = BATCH) -> dict:
+    """Relabel every box with a stored embedding with the current head, in short write transactions. Only rows
+    whose label or runner-up changes are written. Returns {"boxes", "changed", "photos": [photo ids changed]}."""
+    head = classifier.head()
+    classes = head[0]
+    last, total, changed, photos = 0, 0, 0, set()
+    while True:
+        rows = con.execute("SELECT e.det_id, e.vec, d.photo_id, d.label, d.alt_label, d.label_prob FROM embeddings e "
+                           "JOIN detections d USING (det_id) WHERE e.det_id > ? ORDER BY e.det_id LIMIT ?",
+                           (last, batch)).fetchall()
+        if not rows:
+            break
+        last = rows[-1]["det_id"]
+        total += len(rows)
+        P = training.predict(np.stack([unpack(r["vec"]) for r in rows]), head)
+        o = np.argsort(-P, 1)
+        up = []
+        for i, r in enumerate(rows):
+            j = int(o[i, 0])
+            k = int(o[i, 1]) if P.shape[1] > 1 else None
+            lab, alt = classes[j], (classes[k] if k is not None else None)
+            p1, p2 = float(P[i, j]), (float(P[i, k]) if k is not None else None)
+            if (lab, alt) != (r["label"], r["alt_label"]) or abs(p1 - (r["label_prob"] or 0)) > 1e-4:
+                up.append((lab, p1, alt, p2, r["det_id"]))
+                photos.add(r["photo_id"])
+        if up:
+            _immediate(con)
+            try:
+                con.executemany("UPDATE detections SET label = ?, label_prob = ?, label_source = 'model', "
+                                "alt_label = ?, alt_prob = ? WHERE det_id = ?", up)
+                con.commit()
+            except Exception:
+                con.rollback()
+                raise
+            changed += len(up)
+    return {"boxes": total, "changed": changed, "photos": sorted(photos)}
+
+
+def _missing(con, s: Settings, limit: int | None):
+    q = ("SELECT DISTINCT d.photo_id FROM detections d JOIN photos p USING (photo_id) "
+         "LEFT JOIN embeddings e USING (det_id) WHERE e.det_id IS NULL AND d.cat = 'animal' "
+         "AND d.label IS NOT NULL AND p.status = 'done' ORDER BY d.photo_id DESC")
+    return [r[0] for r in con.execute(q + (f" LIMIT {int(limit)}" if limit else ""))]
+
+
+def missing_count(con, s: Settings) -> int:
+    return con.execute("SELECT count(DISTINCT d.photo_id) FROM detections d JOIN photos p USING (photo_id) "
+                       "LEFT JOIN embeddings e USING (det_id) WHERE e.det_id IS NULL AND d.cat = 'animal' "
+                       "AND d.label IS NOT NULL AND p.status = 'done'").fetchone()[0]
+
+
+def backfill(con, source, classifier, s: Settings, limit: int = BACKFILL_PHOTOS, failed: set | None = None) -> list:
+    """Embed and classify the classified animal boxes of up to `limit` photos that have no embeddings yet, from
+    the stored boxes (no detector run). Returns the photo ids done; their sightings need a recount. Photos that
+    can't be read are added to `failed` and skipped next time (until a restart)."""
+    from .extract import _decode_half
+    failed = failed if failed is not None else set()
+    done = []
+    for pid in [p for p in _missing(con, s, limit + len(failed)) if p not in failed][:limit]:
+        row = con.execute("SELECT path FROM photos WHERE photo_id = ?", (pid,)).fetchone()
+        dets = con.execute("SELECT det_id, x, y, w, h FROM detections WHERE photo_id = ? AND cat = 'animal' "
+                           "AND label IS NOT NULL", (pid,)).fetchall()
+        try:
+            im, _ = _decode_half(source.read(row["path"]))
+            out = []
+            for d in dets:
+                lab, p1, src, alt, p2, vec = classifier.classify_embedding(
+                    models.square_crop(im, (d["x"], d["y"], d["w"], d["h"])))
+                out.append((d["det_id"], lab, p1, alt, p2, pipeline.pack(vec)))
+        except Exception as e:
+            log.warning("backfill: photo %s: %s", row["path"], e)
+            failed.add(pid)
+            continue
+        _immediate(con)
+        try:
+            for det_id, lab, p1, alt, p2, blob in out:
+                con.execute("UPDATE detections SET label = ?, label_prob = ?, label_source = 'model', alt_label = ?, "
+                            "alt_prob = ? WHERE det_id = ?", (lab, p1, alt, p2, det_id))
+                con.execute("INSERT OR REPLACE INTO embeddings (det_id, vec) VALUES (?, ?)", (det_id, blob))
+            con.commit()
+        except Exception:
+            con.rollback()
+            raise
+        done.append(pid)
+    return done
+
+
+def recount_photos(con, s: Settings, photo_ids) -> dict:
+    """Recount just these photos (their labels changed; repeat flags don't depend on labels)."""
+    stats = {"photos": 0, "changed": 0, "requeued": 0, "needs_models": 0}
+    ids = list(photo_ids)
+    for i in range(0, len(ids), recount.BATCH):
+        part = ids[i:i + recount.BATCH]
+        _immediate(con)
+        try:
+            recount._recount_batch(con, s, part, True, models.CONTAIN, stats)
+            con.commit()
+        except Exception:
+            con.rollback()
+            raise
+        stats["photos"] += len(part)
+    if stats["changed"]:
+        with con:
+            db.set_meta(con, "counts_changed_at", db.now_local(s.zone))
+    return stats
+

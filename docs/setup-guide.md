@@ -668,12 +668,16 @@ terminal, other providers) are in **[docs/sources.md](sources.md)**.
 ## 3. Install the models
 
 The server finds animals with two model files that you build once with the export tool. They aren't shipped with
-the code.
+the code. **Once both are installed, species work out of the box**: the server ships a small starter classifier
+(zero-shot, built from BioCLIP) that names deer, turkey, raccoon, coyote and the other common visitors. You can then
+teach it bucks and does for your own cameras on the web app's **Teach** page
+([user guide](user-guide.md#teach-it-bucks-and-does)).
 
 | File | What it does | Needed? |
 |---|---|---|
 | `megadetector.onnx` | MegaDetector v6: finds animals, people and vehicles in each photo | **Yes.** Until it's there, photos wait in the queue. |
-| `embedder.onnx` + `classifier.json` | BioCLIP image encoder plus a small species classifier (buck, doe, turkey...) | No. Without them, every animal is just "animal" and the forecast covers "any animal". |
+| `embedder.onnx` | BioCLIP image encoder: turns each animal crop into numbers the species classifier reads | Strongly recommended. Without it, every animal is just "animal" and the forecast covers "any animal". |
+| `classifier.json` | Your own species classifier, if you trained one with the export tool | No. Without it the built-in starter is used. |
 
 Build them on any Linux or Mac computer with Python 3.11 or newer (a PC is much faster than a Pi; about 1 GB of
 downloads the first time):
@@ -683,9 +687,10 @@ git clone https://github.com/ilikehamradio/CheapHunterForecast && cd CheapHunter
 tools/export/export_models.sh
 ```
 
-That writes `data/models/megadetector.onnx` and `data/models/embedder.onnx`. The species classifier
-(`classifier.json`) is trained from your own labeled photos; how is in
-[tools/export/README.md](../tools/export/README.md).
+That writes `data/models/megadetector.onnx` and `data/models/embedder.onnx`. That's all you need: species come
+from the built-in starter, and the Teach page improves it. (If you already have labeled crops from another tool,
+the export tool can train a full `classifier.json` from them instead; see
+[tools/export/README.md](../tools/export/README.md).)
 
 Copy the `data/models` folder to the server, for example into `/tmp` (this makes `/tmp/models` there):
 
@@ -703,7 +708,9 @@ sudo docker compose restart forecast
 ```
 
 **What you should see:** in the web app, **Settings → Server** says **Detector: installed**, and the "No detector
-model installed" banner is gone. Photos start being processed; the page updates as they finish.
+model installed" banner is gone. Photos start being processed; the page updates as they finish, with species
+names (deer, turkey, raccoon...). Photos processed before the embedder was installed get their species in the
+background, a few at a time.
 
 The models are MegaDetector (Microsoft AI for Good Lab, Apache-2.0) and BioCLIP (Imageomics Institute, MIT). See
 [tools/export/README.md](../tools/export/README.md) for their licenses and how to credit them.
@@ -861,10 +868,10 @@ or a `.tar.gz` name to write somewhere else, e.g. `chforecast backup /data/backu
 
 | In the backup | Not in the backup |
 |---|---|
-| `forecast.db`: settings made in the web app, properties, cameras, visits, sightings, refills, share keys, forecasts | Your photos (they're yours, often large: back them up on their own) |
+| `forecast.db`: settings made in the web app, properties, cameras, visits, sightings, refills, share keys, forecasts, crop embeddings and your Teach-page labels | Your photos (they're yours, often large: back them up on their own) |
 | `api_token`: the admin token, so the app stays paired | `models/` (large; add `--models` to include them, or copy them again from where you exported them) |
 | `rclone/rclone.conf` and `rclone/ssh/`: cloud and storage sign-ins, passwords, SFTP keys | `thumbs/` (a cache, rebuilt when needed) and older backups |
-| | `.env` (it's on the host next to `docker-compose.yml`: keep a copy of it yourself) |
+| `trained_classifier.json`: what the Teach page learned, if you trained it | `.env` (it's on the host next to `docker-compose.yml`: keep a copy of it yourself) |
 
 The backup holds your admin token and cloud sign-ins, so it is readable only by its owner (mode 0600). Keep the
 copies somewhere private.

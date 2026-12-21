@@ -9,6 +9,7 @@ five cameras. The app shots come from an Android emulator paired with a demo ser
 
 - [The report](#the-report): [the header and camera picker](#choosing-properties-and-cameras), [today](#today),
   [this week](#this-week), [season log](#season-log), [patterns](#patterns), [bucks and photos](#bucks-and-photos)
+- [Teach it bucks and does](#teach-it-bucks-and-does): label crops on your phone, train on the server
 - [Settings](#settings): [photo source](#photo-source), [properties](#properties), [cameras](#cameras),
   [feeder](#feeder), [visits to the spot](#visits-to-the-spot), [pairing](#pair-cheaphunter),
   [share keys](#share-keys), [server](#server-and-server-settings)
@@ -44,8 +45,9 @@ its own odds from its own weather, sun times and feeder.
 ### Animals
 
 The buttons under the tabs choose the animal: **All deer**, **Buck**, **Doe**, and **More…** for the rest (turkey,
-raccoon, coyote and so on, whatever your cameras have seen). Without a species classifier installed, there's only
-"any animal".
+raccoon, coyote and so on, whatever your cameras have seen). Species come from the built-in starter classifier as
+soon as the detector and embedder are installed; without the embedder there's only "any animal". The starter
+tells deer from other animals well (about 96% of crops in our test) and knows common visitors such as raccoon, turkey and hog fairly well, but it can't tell bucks from does (every deer is "deer" until you teach it), and at night it sometimes calls raccoons a skunk, armadillo or bear. See [Teach it bucks and does](#teach-it-bucks-and-does) to fix that for your cameras.
 
 ### Today
 
@@ -114,6 +116,40 @@ less common visitors, rarest first. Photos are only visible here, to you: the Ch
 get photos.
 
 **How it works**, at the bottom, explains in short how the numbers are made for your data.
+
+## Teach it bucks and does
+
+The **Teach** tab lets you correct the species classifier for your own cameras, in a few minutes on your phone.
+
+<img src="images/web-teach-label.webp" width="390" alt="The Teach page on a phone: bars for 34 bucks, 38 does and 1 fawn labelled, a note that this is enough to train, a cropped animal from a camera, its guess, and big Buck, Doe, Fawn, Deer can't tell, Not a deer, Not an animal and Skip buttons, with an Other species list and Undo">
+
+1. Open **Teach**. It shows one animal at a time, cropped from your own photos: deer first, the ones it is least
+   sure about, and only one crop per camera per hour so a burst of near-identical frames doesn't use up your taps.
+2. Tap what it is: **Buck** (any antlers, spikes too), **Doe** (head visible, no antlers), **Fawn** (spots),
+   **Deer, can't tell** (head hidden or too dark), **Not a deer**, **Not an animal** (leaves, a shadow, the
+   feeder), or pick the right animal under **Other species**. **Skip** if you're not sure: a wrong label hurts
+   more than a missing one. **Undo** takes back the last few taps.
+3. The bars show how far you are. **Label at least 30 bucks and 30 does** before you train (it can train from 3
+   of each, but expect mistakes). In our test on one real archive, about 100 taps (30-odd bucks and does, plus some "can't tell" and other animals) got roughly 3 of 4 bucks vs does right, and the buck and doe forecasts already matched those from a classifier trained on thousands of labels; 400 taps got a bit better (about 76%). More labels keep helping slowly, and yours may do better or worse: every camera is different.
+4. Tap **Train now**. It takes a few seconds on the server and tells you, in plain words, how it did on some of your
+   labels it didn't train on. Then every stored photo is relabelled and the visits, the season log and the forecast
+   are recounted, in the background.
+
+<img src="images/web-teach-train.webp" width="390" alt="The Train card after training: species now come from the starter plus what you taught it, the test result in plain words, and the Revert to the starter button">
+
+**Revert to the starter** throws away what it learned (your labels stay, so you can train again). Come back now
+and then: new photos bring new crops, and more labels make it better.
+
+How it works: the classifier is a small linear layer on BioCLIP image embeddings. Training fits a correction to
+that layer on your labels (logistic regression, the same recipe as the export tool, in plain NumPy), with the
+starter kept as the baseline, so animals you never label keep the starter's answer. The server stores each crop's
+embedding (1 KB per animal box) so relabelling needs no models; photos processed before this version get their
+embeddings in the background, a few at a time, when the server has nothing else to do.
+
+Everything stays on your server: the crops are only shown to you (the admin), share keys and the CheapHunter app
+never see them, and your labels (in `forecast.db`) and what it learned (`/data/trained_classifier.json`) are in
+your backups and never sent anywhere. Sorting photos is all it does: whether an animal is legal to hunt is for
+you and your state's regulations to decide.
 
 ## Settings
 

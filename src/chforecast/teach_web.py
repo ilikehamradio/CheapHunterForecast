@@ -1,0 +1,85 @@
+"""Routes of the web app's "Teach it" page (teach.py). Admin token only: share keys get 403, and the crops never
+leave this server except to the admin's own browser.
+"""
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, HTTPException, Response
+from pydantic import BaseModel, Field
+
+from . import teach
+
+
+class LabelIn(BaseModel):
+    det_id: int
+    label: str = Field(..., max_length=32)
+
+
+def router(service, admin) -> APIRouter:
+    s = service.settings
+    r = APIRouter(prefix="/web/api/teach", tags=["web app: teach"], dependencies=[Depends(admin)])
+
+    def clf():
+        c = service.classifier
+        if not teach.has_embedder(c):
+            raise HTTPException(409, "install the detector and embedder first (see the setup guide's models step)")
+        return c
+
+    def state():
+        out = teach.progress(service.reader(), clf(), s)
+        out["reclassify_pending"] = service.reclassify_pending
+        out["last_reclassify"] = service.last_reclassify
+        return out
+
+    @r.get("")
+    def get_state():
+        return state()
+
+    @r.get("/next")
+    def next_crops(limit: int = 12):
+        return {"crops": teach.candidates(service.reader(), clf(), s, max(1, min(limit, 48)))}
+
+    @r.get("/crop/{det_id}")
+    def crop(det_id: int):
+        try:
+            data = teach.crop_jpeg(service.reader(), service.source, det_id)
+        except LookupError:
+            raise HTTPException(404, "no such box")
+        return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+    @r.post("/label")
+    def label(body: LabelIn):
+        c = clf()
+        if not teach.valid_label(body.label, c.head()[0]):
+            raise HTTPException(422, f"unknown label {body.label!r}")
+        try:
+            teach.add_label(service.reader(), body.det_id, body.label, s.zone)
+        except LookupError as e:
+            raise HTTPException(404, str(e))
+        return state()
+
+    @r.delete("/label/{det_id}")
+    def undo(det_id: int):
+        teach.undo_label(service.reader(), det_id)
+        return state()
+
+    @r.delete("/labels")
+    def clear():
+        teach.clear_labels(service.reader())
+        return state()
+
+    @r.post("/train")
+    def train():
+        try:
+            info = teach.train(service.reader(), clf(), s)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        service.request_reclassify()
+        return {**state(), "result": info}
+
+    @r.post("/revert")
+    def revert():
+        teach.revert(clf(), s)
+        service.request_reclassify()
+        return state()
+
+    return r

@@ -27,6 +27,11 @@ linked terms are what count.
 The model export tool (run once, on your own computer, not on the server) has its own list: PyPI,
 download.pytorch.org, Zenodo and Hugging Face. See [tools/export/README.md](../tools/export/README.md).
 
+**Species classification and the Teach page add no service.** The starter classifier ships inside the server
+(built once from BioCLIP's text encoder by the export tool; see its README for the license and credit). Labelling
+crops, training and relabelling run entirely on your server, on your own photos; the crops are shown only to the
+admin's own browser and nothing about them, your labels or the trained result is sent anywhere.
+
 **First-run setup adds no service.** The setup page, its code and its home-network check run entirely on your
 server. "Use my location" asks your own browser for its position (the browser may use its maker's location service
 for that, under the browser's own terms; the page itself contacts nobody), rounds it to 2 decimals on your device,

@@ -4,10 +4,14 @@ Model files live in MODELS_DIR (default /data/models) and are produced by tools/
   megadetector.onnx      MegaDetector exported to ONNX (YOLO output layout, 3 classes: animal, person, vehicle;
                          MegaDetector v6 RT-DETR by default, which carries chf.resize=stretch in its metadata)
   embedder.onnx          BioCLIP image encoder (224x224 input, 512-d output)
-  classifier.json        linear probe on the embeddings: {"classes": [...], "coef": [[...]], "intercept": [...]}
+  classifier.json        optional: your own linear probe on the embeddings, {"classes", "coef", "intercept"}
 
-Without megadetector.onnx the worker doesn't process photos (they wait in the queue). Without the embedder or
-classifier, animal boxes are labeled "animal" (unclassified): the forecast then covers "any animal" only.
+The species head is classifier.json if you exported one, else the starter that ships with the server
+(starter_classifier.json next to this file: zero-shot, built from BioCLIP's text encoder by
+tools/export/export_models.py starter). A correction taught in the web app (training.py,
+DATA_DIR/trained_classifier.json) is added on top. Without megadetector.onnx the worker doesn't process photos
+(they wait in the queue). Without the embedder, animal boxes are labeled "animal" (unclassified): the forecast then
+covers "any animal" only.
 """
 from __future__ import annotations
 
@@ -188,18 +192,58 @@ class Detector:
         return dets
 
 
+STARTER = Path(__file__).parent / "starter_classifier.json"
+
+
+def read_head(path: Path) -> tuple[list[str], np.ndarray, np.ndarray]:
+    """(classes, W [k, d], b [k]) from a classifier.json."""
+    p = json.loads(Path(path).read_text())
+    W, b = np.asarray(p["coef"], np.float32), np.asarray(p["intercept"], np.float32)
+    if W.ndim != 2 or W.shape[0] != len(p["classes"]) or b.shape != (len(p["classes"]),):
+        raise ValueError(f"{path}: coef must be [classes, dim] and intercept [classes]")
+    return list(p["classes"]), W, b
+
+
+def base_head(models_dir: Path) -> tuple[tuple[list[str], np.ndarray, np.ndarray], str]:
+    """The species head before any web-app training: your classifier.json in MODELS_DIR, else the starter.
+    Returns (head, "custom" | "starter")."""
+    own = Path(models_dir) / "classifier.json"
+    if own.exists():
+        return read_head(own), "custom"
+    return read_head(STARTER), "starter"
+
+
 class Classifier:
     """BioCLIP embedding + linear probe. Labels: buck, doe, fawn, deer, turkey, ... (see LABELS)."""
     MEAN = np.array([0.48145466, 0.4578275, 0.40821073], np.float32)
     STD = np.array([0.26862954, 0.26130258, 0.27577711], np.float32)
 
-    def __init__(self, embedder: Path | None, probe: Path, session=None):
+    def __init__(self, embedder: Path | None, probe: Path | None = None, session=None, head=None,
+                 kind: str = "custom"):
         self.sess = session if session is not None else _session(embedder)
         self.input = self.sess.get_inputs()[0].name
-        p = json.loads(probe.read_text())
-        self.classes = p["classes"]
-        self.W = np.asarray(p["coef"], np.float32)
-        self.b = np.asarray(p["intercept"], np.float32)
+        self.set_head(*(head if head is not None else read_head(probe)), kind=kind)
+
+    def set_head(self, classes, W, b, kind: str = "custom"):
+        """Swap the linear head (after training in the web app). One assignment, so a worker thread in the
+        middle of classify_vec sees the old head or the new one, never a mix."""
+        self._head = (list(classes), np.asarray(W, np.float32), np.asarray(b, np.float32))
+        self.kind = kind
+
+    @property
+    def classes(self):
+        return self._head[0]
+
+    @property
+    def W(self):
+        return self._head[1]
+
+    @property
+    def b(self):
+        return self._head[2]
+
+    def head(self):
+        return self._head
 
     def embed(self, crop: Image.Image) -> np.ndarray:
         crop = crop.convert("RGB")
@@ -216,12 +260,20 @@ class Classifier:
 
     def classify_full(self, crop: Image.Image) -> tuple[str, float, str, str | None, float | None]:
         """The top class and the runner-up: (label, prob, "model", alt_label, alt_prob)."""
-        z = self.W @ self.embed(crop) + self.b
+        return self.classify_vec(self.embed(crop))
+
+    def classify_embedding(self, crop: Image.Image) -> tuple:
+        """classify_full plus the embedding: (label, prob, "model", alt_label, alt_prob, vec)."""
+        v = self.embed(crop)
+        return (*self.classify_vec(v), v)
+
+    def classify_vec(self, v: np.ndarray) -> tuple[str, float, str, str | None, float | None]:
+        classes, W, b = self._head
+        z = W @ v + b
         p = np.exp(z - z.max())
         p /= p.sum()
         j, k = (int(i) for i in np.argsort(p)[::-1][:2]) if len(p) > 1 else (int(p.argmax()), None)
-        return (self.classes[j], float(p[j]), "model",
-                None if k is None else self.classes[k], None if k is None else float(p[k]))
+        return (classes[j], float(p[j]), "model", None if k is None else classes[k], None if k is None else float(p[k]))
 
 
 class Unclassified:
@@ -253,24 +305,42 @@ LABELS = {
     "turkey": "Turkey", "bear": "Black bear", "coyote": "Coyote", "raccoon": "Raccoon",
     "rabbit": "Rabbit", "bird": "Bird (other)", "squirrel": "Squirrel", "opossum": "Opossum",
     "fox": "Fox", "bobcat": "Bobcat", "hog": "Feral hog", "skunk": "Skunk", "armadillo": "Armadillo",
-    "dog": "Dog", "cat": "Cat", "other": "Other animal", "animal": "Animal (unclassified)",
+    "dog": "Dog", "cat": "Cat", "elk": "Elk", "other": "Other animal", "animal": "Animal (unclassified)",
     "none": "Not an animal (false trigger)",
 }
 DEER = ("buck", "doe", "fawn", "deer")
 
 
-def load(models_dir: Path):
-    """Returns (detector or None, classifier)."""
+def head_for(models_dir: Path, data_dir: Path | None):
+    """The head the server classifies with: base_head() plus the web-app correction if there is one.
+    Returns (head, kind): kind is "starter", "custom", or either + "+trained"."""
+    from . import training
+    head, kind = base_head(models_dir)
+    if data_dir is not None:
+        try:
+            corr = training.load_correction(Path(data_dir) / training.TRAINED_FILE, head)
+        except (ValueError, KeyError, OSError) as e:
+            log.warning("ignoring %s: %s", training.TRAINED_FILE, e)
+            corr = None
+        if corr is not None:
+            head, kind = training.combine(head, corr[0], corr[1]), kind + "+trained"
+    return head, kind
+
+
+def load(models_dir: Path, data_dir: Path | None = None):
+    """Returns (detector or None, classifier). data_dir: where the web-app correction lives (training.py)."""
     det = None
     md = models_dir / "megadetector.onnx"
     if md.exists():
         det = Detector(md)
     else:
         log.warning("no %s: photos will wait in the queue until a detector model is installed", md)
-    emb, probe = models_dir / "embedder.onnx", models_dir / "classifier.json"
-    if emb.exists() and probe.exists():
-        cls = Classifier(emb, probe)
+    emb = models_dir / "embedder.onnx"
+    if emb.exists():
+        head, kind = head_for(models_dir, data_dir)
+        cls = Classifier(emb, head=head, kind=kind)
+        log.info("species classifier: %s (%d classes)", kind, len(head[0]))
     else:
-        log.warning("no species classifier in %s: animals are labeled 'animal' (unclassified)", models_dir)
+        log.warning("no embedder.onnx in %s: animals are labeled 'animal' (unclassified)", models_dir)
         cls = Unclassified()
     return det, cls

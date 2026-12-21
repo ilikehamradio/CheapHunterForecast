@@ -170,8 +170,8 @@ async function stepPhotos() {
 function stepModels() {
   const ok = INFO.detector_installed, cls = INFO.classifier !== "Unclassified";
   const body = ok
-    ? '<p class="ok">✓ The animal detector is installed.</p>' + (cls ? '<p class="ok">✓ The species classifier is installed (buck, doe and more).</p>'
-      : "<p>The species classifier isn’t installed, so animals are found and counted but not told apart (no buck or doe).</p>")
+    ? '<p class="ok">✓ The animal detector is installed.</p>' + (cls ? '<p class="ok">✓ Species work: deer, turkey, raccoon and more. To tell bucks from does, label some photos on the Teach page later.</p>'
+      : "<p>The embedder (embedder.onnx) isn’t installed, so animals are found and counted but not told apart by species.</p>")
     : "<p>The server finds animals in your photos with two AI models, and they aren’t installed yet. Nothing is lost: photos wait safely in the queue until they are.</p>"
       + "<p>The models aren’t downloaded automatically. Build them once with the export tool (setup guide, step 3) on any computer, copy them into the server’s models folder (<code>" + esc(INFO.models_dir) + "</code>), and restart the server.</p>"
       + '<p class="note">Everything else (the forecast pages, settings, pairing the app) works already.</p>';

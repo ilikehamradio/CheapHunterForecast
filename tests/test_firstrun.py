@@ -408,7 +408,7 @@ def test_models_dir_from_env_is_what_the_wizard_and_loader_use(tmp_path, monkeyp
     monkeypatch.delenv("MODELS_DIR")
     assert Settings.from_env().models_dir == tmp_path / "data" / "models"
     seen = []
-    monkeypatch.setattr(models, "load", lambda d: (seen.append(d), (None, None))[1])
+    monkeypatch.setattr(models, "load", lambda d, data_dir=None: (seen.append(d), (None, None))[1])
     s.weather_enabled = False
     sv = Service(s, source=source)
     assert seen == [mdir] and sv.detector is None

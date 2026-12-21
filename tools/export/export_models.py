@@ -7,6 +7,7 @@ onnxruntime, numpy and Pillow. See tools/export/README.md.
     tools/export/.venv/bin/python tools/export/export_models.py detector   [--out DIR] [--variant c|e]
     tools/export/.venv/bin/python tools/export/export_models.py embedder   [--out DIR]
     tools/export/.venv/bin/python tools/export/export_models.py classifier --emb DIR --labels DIR [--out DIR]
+    tools/export/.venv/bin/python tools/export/export_models.py starter    [--prompts FILE] [--starter-out FILE]
 
 Outputs (default ./data/models, or $MODELS_DIR):
   megadetector.onnx   MegaDetector v6 "MDV6-apa-rtdetr" (Apache-2.0 weights, Apache-2.0 RT-DETRv2 code).
@@ -16,6 +17,9 @@ Outputs (default ./data/models, or $MODELS_DIR):
   embedder.onnx       BioCLIP image encoder (open_clip hf-hub:imageomics/bioclip, ViT-B/16, MIT).
                       Input [N,3,224,224] CLIP-normalized, output [N,512], not normalized (models.py L2-normalizes).
   classifier.json     {"classes", "coef", "intercept", ...} logistic regression on L2-normalized embeddings.
+  starter_classifier.json  (starter) the zero-shot head the server ships with, in the same format: each class's
+                      weights are BioCLIP's logit scale times the mean text embedding of its prompts
+                      (tools/export/starter_prompts.json); derived only from BioCLIP, no photos or labels.
 
 Downloads go to $CHF_EXPORT_CACHE (default ~/.cache/chforecast-export) and are checked against pinned hashes.
 """
@@ -269,6 +273,76 @@ def training_set(index, V, labels):
     return X, np.array([y[i] for i in keep]), [ids[i] for i in keep]
 
 
+# --------------------------------------------------------------------------- starter (zero-shot) head
+def text_embeddings(texts: list[str]) -> tuple[np.ndarray, float]:
+    """L2-normalized BioCLIP text embeddings [len(texts), 512], and the model's logit scale."""
+    import open_clip
+    import torch
+    model, _ = load_bioclip()
+    tok = open_clip.get_tokenizer(BIOCLIP)
+    out = []
+    with torch.no_grad():
+        for i in range(0, len(texts), 128):
+            v = model.encode_text(tok(texts[i:i + 128])).numpy().astype(np.float64)
+            out.append(v / np.linalg.norm(v, axis=1, keepdims=True))
+    return np.concatenate(out), float(model.logit_scale.exp().item())
+
+
+def class_texts(spec: dict, templates: list[str]) -> list[str]:
+    return [t.format(n) for n in spec.get("names", []) for t in templates] + list(spec.get("texts", []))
+
+
+def starter_head(prompts: dict, embed=text_embeddings) -> dict:
+    """The starter head from a prompts file (see starter_prompts.json). Class c gets coef = scale * e_c, where
+    e_c is the normalized mean of its prompts' embeddings. Sub-classes in "deer_split" (buck, doe, fawn) get
+    scale * e_deer + split_scale * (e_sub - mean of the e_sub), so deer vs the rest is decided by the deer
+    prompts and buck vs doe vs fawn by the split prompts alone. "deer_subclasses" instead adds placeholder rows
+    (a copy of the parent's, with the given intercept). Other intercepts are 0."""
+    temps = prompts["templates"]
+    split = prompts.get("deer_split") or {}
+    groups = {c: class_texts(spec, temps) for c, spec in prompts["classes"].items()}
+    subs = {c: class_texts(spec, split.get("templates", temps)) for c, spec in split.get("classes", {}).items()}
+    texts = sorted({t for v in (*groups.values(), *subs.values()) for t in v})
+    V, logit_scale = embed(texts)
+    row = {t: V[i] for i, t in enumerate(texts)}
+    unit = lambda ts: (lambda m: m / np.linalg.norm(m))(np.mean([row[t] for t in ts], 0))  # noqa: E731
+    scale = float(prompts.get("scale", logit_scale))
+    E = {c: unit(ts) for c, ts in groups.items()}
+    coef = {c: scale * e for c, e in E.items()}
+    if subs:
+        S = {c: unit(ts) for c, ts in subs.items()}
+        mean = np.mean(list(S.values()), 0)
+        base = E[split.get("parent", "deer")]
+        for c, e in S.items():
+            coef[c] = scale * base + float(split["scale"]) * (e - mean)
+        if not split.get("keep_parent", False):
+            coef.pop(split.get("parent", "deer"))
+    intercept = {c: 0.0 for c in coef}
+    # Placeholder sub-classes (buck, doe, fawn) that copy the parent's weights with a lower intercept: the starter
+    # still answers "deer", but the head has rows the web app's training can move (training.py).
+    sub = prompts.get("deer_subclasses") or {}
+    for c in sub.get("classes", []):
+        coef[c] = coef[sub.get("parent", "deer")].copy()
+        intercept[c] = float(sub["intercept"])
+    classes = sorted(coef)
+    return {"classes": classes, "coef": np.stack([coef[c] for c in classes]).round(6).tolist(),
+            "intercept": [intercept[c] for c in classes], "input": "l2-normalized BioCLIP embedding",
+            "kind": "zero-shot starter", "scale": scale, "prompts_sha256": hashlib.sha256(
+                json.dumps(prompts, sort_keys=True).encode()).hexdigest(),
+            "source": "Built from the BioCLIP text encoder (Imageomics Institute, hf-hub:imageomics/bioclip, MIT "
+                      "license; Stevens et al. 2024) with tools/export/export_models.py starter and "
+                      "tools/export/starter_prompts.json. Contains no photos and no labels.",
+            "license": "GPL-3.0-or-later (CheapHunter Forecast). Derived from the BioCLIP weights (MIT, Copyright (c) "
+                       "2023-2024 Imageomics Institute) via open_clip and its CLIP tokenizer vocabulary (MIT)."}
+
+
+def export_starter(prompts_path: Path, out: Path) -> Path:
+    head = starter_head(json.loads(prompts_path.read_text()))
+    out.write_text(json.dumps(head, separators=(",", ":")) + "\n")
+    print(f"wrote {out} ({len(head['classes'])} classes: {', '.join(head['classes'])})")
+    return out
+
+
 def make_clf(y):
     from sklearn.linear_model import LogisticRegression
     n = Counter(y)
@@ -309,19 +383,27 @@ def train_classifier(emb_dir: Path, labels_dir: Path, out_dir: Path, test_size: 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("what", choices=["detector", "embedder", "classifier"])
+    ap.add_argument("what", choices=["detector", "embedder", "classifier", "starter"])
     ap.add_argument("--out", type=Path, default=Path(os.environ.get("MODELS_DIR", "data/models")))
     ap.add_argument("--variant", choices=sorted(MD_VARIANTS), default="c",
                     help="MegaDetector v6 RT-DETR size: c (compact, 20M params, default) or e (extra, 76M)")
     ap.add_argument("--emb", type=Path, help="classifier: folder of *.npz embedding chunks (ids, vecs)")
     ap.add_argument("--labels", type=Path, help="classifier: folder of label CSVs (crop_id,label,...)")
     ap.add_argument("--test-size", type=float, default=0.2)
+    ap.add_argument("--prompts", type=Path, default=Path(__file__).with_name("starter_prompts.json"),
+                    help="starter: the prompts file")
+    ap.add_argument("--starter-out", type=Path,
+                    default=Path(__file__).resolve().parents[2] / "src" / "chforecast" / "starter_classifier.json",
+                    help="starter: where to write the head (default: the copy the server ships)")
     a = ap.parse_args(argv)
-    a.out.mkdir(parents=True, exist_ok=True)
+    if a.what != "starter":
+        a.out.mkdir(parents=True, exist_ok=True)
     if a.what == "detector":
         export_detector(a.out, a.variant)
     elif a.what == "embedder":
         export_embedder(a.out)
+    elif a.what == "starter":
+        export_starter(a.prompts, a.starter_out)
     else:
         if not a.emb or not a.labels:
             ap.error("classifier needs --emb and --labels")

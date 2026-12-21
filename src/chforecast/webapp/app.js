@@ -589,7 +589,7 @@ async function loadServer() {
     + (ST.last_poll_error ? '<dt>Source error</dt><dd class="err">' + esc(ST.last_poll_error) + "</dd>" : "")
     + "<dt>Photos</dt><dd>" + q.done.toLocaleString() + " done · " + q.pending.toLocaleString() + " waiting · " + q.errors + " failed · " + q.duplicates + " duplicates</dd>"
     + "<dt>Detector</dt><dd>" + (ST.detector_installed ? "installed" : '<span class="err">missing: photos wait until megadetector.onnx is in ' + esc(CFG.models_dir) + '</span>') + "</dd>"
-    + "<dt>Classifier</dt><dd>" + esc(ST.classifier === "Unclassified" ? "none (animals are not split by species)" : ST.classifier) + "</dd>"
+    + "<dt>Classifier</dt><dd>" + esc(ST.classifier === "Unclassified" ? "none: install embedder.onnx for species" : ({starter: "built-in starter", custom: "your classifier.json"}[(ST.species_head || "").split("+")[0]] || ST.classifier) + ((ST.species_head || "").endsWith("+trained") ? ", plus what you taught it (Teach)" : "")) + "</dd>"
     + "<dt>Forecast built</dt><dd>" + esc(ST.forecast_built_at ? longTime(ST.forecast_built_at) : "not yet") + "</dd></dl>"
     + '<div class="row"><button class="btn" type="button" id="logout">Sign out of this browser</button></div>';
   $("logout").onclick = async () => { await api("web/api/logout", {method: "POST", body: {}}); showLogin(); };
@@ -856,11 +856,12 @@ async function reload() {
   if (!CFG) CFG = await api("web/api/config");
   renderReport(); if (view() === "settings") renderSettings();
 }
-const view = () => location.hash === "#settings" ? "settings" : "report";
+const view = () => location.hash === "#settings" ? "settings" : location.hash === "#teach" ? "teach" : "report";
 function route() {
-  const v = view(); $("view-report").hidden = v !== "report"; $("view-settings").hidden = v !== "settings";
-  document.querySelectorAll("nav.tabs a").forEach(a => a.classList.toggle("on", a.dataset.view === "settings" && v === "settings"));
+  const v = view(); $("view-report").hidden = v !== "report"; $("view-settings").hidden = v !== "settings"; $("view-teach").hidden = v !== "teach";
+  document.querySelectorAll("nav.tabs a").forEach(a => a.classList.toggle("on", a.dataset.view !== "report" && a.dataset.view === v));
   if (v === "settings" && S) renderSettings();
+  if (v === "teach" && window.chfTeach) window.chfTeach.show($("teach"));
   if (v === "report" && location.hash.length > 1) { const el = document.getElementById(location.hash.slice(1)); if (el) el.scrollIntoView(); }
 }
 window.addEventListener("hashchange", route);

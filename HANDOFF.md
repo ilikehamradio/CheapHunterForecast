@@ -22,12 +22,13 @@ and point the tools at it (`tools/demo_db.py --reference DIR` or `CHF_REFERENCE`
 | Module | State |
 |---|---|
 | `config.py` | Settings from env vars. Done. |
-| `db.py` | SQLite schema **v3**, WAL: properties, cameras (`property_id`, `lat`, `lon`), photos, detections (`alt_label`/`alt_prob` runner-up, `flag`), visits (`property_id`), sightings, weather cached per `point` (lat/lon rounded to 0.1°), refills (`property_id`), `feeders` (one row per property), forecasts (one row per camera `selection`, `''` = all), share keys (`properties`, `cameras` limits), settings. `init()` runs `MIGRATIONS[1]` (`_migrate_1_to_2`, safe to run twice): adds the columns, turns the single `feeder` row into property 1's, drops the weather cache (refetched per point on the next rebuild); `MIGRATIONS[2]` (`_migrate_2_to_3`) adds the detection columns. Every start ensures property 1 ("Main property") and a feeder row per property. |
+| `db.py` | SQLite schema **v4** (v4 adds `embeddings` and `user_labels`, see below), WAL: properties, cameras (`property_id`, `lat`, `lon`), photos, detections (`alt_label`/`alt_prob` runner-up, `flag`), visits (`property_id`), sightings, weather cached per `point` (lat/lon rounded to 0.1°), refills (`property_id`), `feeders` (one row per property), forecasts (one row per camera `selection`, `''` = all), share keys (`properties`, `cameras` limits), settings. `init()` runs `MIGRATIONS[1]` (`_migrate_1_to_2`, safe to run twice): adds the columns, turns the single `feeder` row into property 1's, drops the weather cache (refetched per point on the next rebuild); `MIGRATIONS[2]` (`_migrate_2_to_3`) adds the detection columns. Every start ensures property 1 ("Main property") and a feeder row per property. |
 | `places.py` | Properties and camera selections. `Place` (location falls back to the server's LAT/LON; `point` for weather), `resolve(con, cameras, properties, allowed)`: union of the cameras named and all cameras on the properties named; neither = everything the caller may see; unknown id → `LookupError` (404), outside a share key's limits → `PermissionError` (403); all cameras normalizes to `None`. |
 | `access.py` | Admin token vs read-only share keys (`chs_…`, SHA-256 stored), scopes `forecast`/`activity`, optional property and camera limits (a property limit covers cameras added later). |
 | `sources/` | `LocalSource`, `RcloneSource` (read-only), camera = top folder, Ubia thumbnail skip. Done. |
 | `profiles.py`, `extract.py` | Camera profiles (Browning BTC, Ubia), EXIF/file-name time, tesseract temperature OCR, IR flag. Done. |
-| `models.py` | MegaDetector ONNX detector (YOLOv5 and v8 output layouts), BioCLIP embed + linear probe classifier, `Unclassified` fallback. Code done; **no model files exist yet.** |
+| `models.py` | MegaDetector ONNX detector (YOLOv5 and v8 output layouts), BioCLIP embed + linear probe classifier, `Unclassified` fallback (only without `embedder.onnx`). The head is `MODELS_DIR/classifier.json` if present, else the shipped zero-shot `starter_classifier.json`, plus the Teach page's correction (`DATA_DIR/trained_classifier.json`); `head_for`, `base_head`, `Classifier.set_head` (live swap). |
+| `training.py`, `teach.py`, `teach_web.py`, `webapp/teach.js` | The Teach page: numpy trainer, labelling, train/apply, backfill. See "Starter classifier and Teach page" below. |
 | `recount.py`, `repeats.py` | Recount from stored detections (live-safe batches) and the repeat-detection filter (static false triggers marked `detections.flag = 'repeat'`, kept, not counted). See step 6b. |
 | `pipeline.py` | Ingest (queue new/changed files), worker (one photo per commit), incremental visits (merge/split, any order, never across properties: `assign_visit(…, property_id)`), duplicates, retries, `reset_camera`, `move_camera` (regroups both properties, recomputes light), `regroup_property`/`regroup_all`, `relight`. Done. |
 | `astro.py`, `weather.py`, `forecast.py` | Sun/moon/clock fixes, Open-Meteo into SQLite per point, the forecast (port of DeerCam `forecast.py`, numpy Newton logistic). `forecast.build(con, s, cameras)` fits one model per animal on the stacked hours of every selected property, then gives each property its own odds from its own weather, sun times, feeder and refills. `rebuild()` is the only network step (`update_weather`); it caches `''` plus one forecast per property; `get()` builds any other selection on first request from cached weather. |
@@ -143,6 +144,81 @@ relights, reprocesses always_dst/always_std cameras). The container listens on 8
 `${HTTP_PORT:-80}` (8080 when DOMAIN is set), `sysctls` lets uid 1000 bind it; `.env` is optional
 (`required: false`, Compose 2.24). `tests/conftest.api_routes` walks included routers: newer FastAPI keeps them as
 one lazy entry, so the share-key route test had silently skipped every /web/api route.
+
+## Starter classifier and Teach page (2026-12-20, branch `zero-shot-training`)
+
+**Starter (zero-shot).** `src/chforecast/starter_classifier.json` (about 90 KB, in the repo and the image) is a linear head
+in the usual `classifier.json` format: `coef = 100 (BioCLIP's logit scale) x mean text embedding` of each class's
+prompts (`tools/export/starter_prompts.json`, BioCLIP taxonomic + common-name style, four camera-trap templates),
+intercept 0. Built by `export_models.py starter` from the same BioCLIP weights as the embedder; nothing from any
+photo or label is in it. 16 species classes plus placeholder buck/doe/fawn rows (copies of deer, intercept -3):
+zero-shot buck/doe failed (flat prompts 46%, deer + antler/sex split directions 13-38% on buck/doe crops, worse
+than guessing), so the starter is **collapsed to "deer"** and the rows exist only for training to move. Domestic
+dog and cat were dropped (zero-shot they took most coyotes and foxes); elk, bear, skunk, armadillo, bobcat stay for
+other regions even though they cost accuracy here.
+
+Checked on the step-6 archive (one location; re-embedded 54,224 crops from the read-only mirror with the server's
+own preprocessing, reproducing the stored private-classifier labels 100%). Crop level, 5,178 boxes matched safely
+to the private DeerCam label CSVs, split by odd/even day (prompts tuned on one half, reported on the other):
+
+| crops, held-out half | starter | private classifier (trained on these labels) |
+|---|---|---|
+| species (deer merged) | 0.769 | 0.964 |
+| deer vs not deer | 0.962 | 0.991 |
+| buck vs doe | none (collapsed) | 0.807 |
+| per class (starter) | deer/buck/doe -> deer 0.89-0.99, hog 0.88, bird 0.83, turkey 0.62, raccoon 0.62, coyote 0.54, opossum 0.36, fox 0.17, "other" 0 | |
+
+Whole archive through validate_archive (MIN_ANIMAL_CONF 0.6, containment 0.9, repeat filter, visit gap 10):
+
+| | starter | private | DeerCam |
+|---|---|---|---|
+| photo precision / recall vs DeerCam | 0.957 / 0.999 | 0.962 / 1.000 | |
+| same main label / same deer yes-no | 0.506 / 0.966 | 0.905 / 0.994 | |
+| visits | 934 | 919 | 841 |
+| all deer visits/days | 481/84 | 451/82 | 434/79 |
+| buck, doe visits/days | 0 (collapsed) | 252/65, 316/72 | 232/61, 301/70 |
+| deer forecast: hourly corr / top windows overlap vs DeerCam | 0.919 / 0.8 | 0.908 / 0.8 | |
+
+Weak spots: night raccoons become skunk/armadillo/hog/bear (bear 118 "visits" here, a place without bears); a
+reject-to-"other" intercept didn't help. Generalization: one location, one camera model, mostly IR nights; the
+prompts are generic, but expect different errors elsewhere.
+
+**Teach page.** Admin-only `/web/api/teach/*` (share keys 403, tested). `teach.candidates`: unlabelled counted boxes
+with an embedding, deer first (P(deer group) >= 0.5), least sure buck/doe margin first in 0.1 steps with a fixed
+shuffle by box id (so before training it's a spread-out sample, not the newest burst), one per camera-hour per
+page. Labels: buck, doe, fawn, deer (can't tell), notdeer (set label: any non-deer animal), none, skip, or any
+species of the head. `training.py`: multinomial logistic regression in numpy (L-BFGS), C=4, sqrt class weights,
+with the base head's logits as a fixed offset (only the correction dW, db is learned and penalized) and 2,000
+sampled stored embeddings as **anchors** that keep the base's species-level distribution (deer group vs the rest),
+weight 0.5 x the labels'. Without anchors, deer-only labels turned half of all non-deer into deer (deer vs not
+0.95 -> 0.41-0.50 on the archive). Held-out estimate: 20% of labels, split by photo. The correction is saved in
+`DATA_DIR/trained_classifier.json` (in `chforecast backup`, `backup.FILES`), applied at load and live
+(`set_head`), "Revert to the starter" deletes it.
+
+**Storage.** Schema 4: `embeddings(det_id, vec float16 BLOB)` written by the worker for every classified animal
+box (1 KB per box: about 50 MB for the 54k-box archive), so relabelling after training needs no models
+(`teach.reclassify`, 1,000 boxes per BEGIN IMMEDIATE, only changed rows; then `teach.recount_photos` on the photos
+that changed). `user_labels` keeps a copy of the embedding, so labels survive a reprocessed photo. Boxes stored
+before v4 (or labeled "animal" before the embedder was installed) are backfilled by the worker when the queue is
+empty: 20 photos at a time, stored boxes only (no detector), unreadable photos skipped until restart.
+
+**How many taps** (the real teach.py code on an in-memory copy of the archive, the page order as shown, taps from
+the matched private labels, unmatched crops skipped; buck vs doe on all other matched buck/doe crops):
+
+| taps | labels (buck/doe/deer/other) | buck vs doe (pairwise / top label) | deer vs not | buck visits/days | doe visits/days | buck forecast windows overlap |
+|---|---|---|---|---|---|---|
+| 0 (starter) | | 0.42 / 0 | 0.958 | 0 | 0 | n/a |
+| 50 | 17/10/14/9 | 0.72 / 0.54 | 0.92 | 305/69 | 252/63 | 1.0 |
+| 100 | 35/22/23/20 | 0.74 / 0.60 | 0.93 | 288/68 | 301/68 | 1.0 |
+| 200 | 71/53/45/30 | 0.71 / 0.61 | 0.95 | 302/67 | 340/72 | 0.8 |
+| 400 | 104/125/97/71 | 0.76 / 0.67 | 0.96 | 274/61 | 348/70 | 1.0 |
+
+Random deer-only labels (3 seeds) for comparison, pairwise buck vs doe: 50: 0.69, 100: 0.76, 200: 0.79, 400: 0.82,
+800: 0.85 (C=16 adds 1-2 points; kept at 4 to mirror the export recipe). The private classifier (about 3,000 deer
+labels) gets 0.89 pairwise. The UI says "train when you have at least 30 bucks and 30 does" (`RECOMMEND_PER_CLASS`).
+
+Screenshots `docs/images/web-teach-*.webp` come from `tools/screenshots/teach.sh` (made-up cartoon crops and
+embeddings, `teach_demo.py`).
 
 ## Next steps, in order
 

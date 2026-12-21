@@ -1,0 +1,153 @@
+{
+  "about": "Text prompts for the zero-shot starter classifier (export_models.py starter). Each class gets the mean of its prompts' BioCLIP text embeddings: every name put into every template. Names follow BioCLIP's taxonomic + common-name style, plus plain phrases. Buck, doe and fawn are not here: zero-shot, BioCLIP could not tell them apart on camera-trap crops (see HANDOFF.md), so the starter says deer and the Teach page learns the rest. Domestic dog and cat are left out: zero-shot they took most coyotes and foxes.",
+  "templates": [
+    "a camera trap photo of {}.",
+    "a trail camera photo of {}.",
+    "an infrared night camera trap photo of {}.",
+    "a photo of {}."
+  ],
+  "classes": {
+    "deer": {
+      "names": [
+        "Animalia Chordata Mammalia Artiodactyla Cervidae Odocoileus virginianus with common name white-tailed deer",
+        "Odocoileus virginianus",
+        "a white-tailed deer",
+        "Animalia Chordata Mammalia Artiodactyla Cervidae Odocoileus hemionus with common name mule deer",
+        "a deer",
+        "a deer at night",
+        "deer eating"
+      ]
+    },
+    "elk": {
+      "names": [
+        "Animalia Chordata Mammalia Artiodactyla Cervidae Cervus canadensis with common name elk",
+        "Cervus canadensis",
+        "an elk"
+      ]
+    },
+    "turkey": {
+      "names": [
+        "Animalia Chordata Aves Galliformes Phasianidae Meleagris gallopavo with common name wild turkey",
+        "Meleagris gallopavo",
+        "a wild turkey"
+      ]
+    },
+    "raccoon": {
+      "names": [
+        "Animalia Chordata Mammalia Carnivora Procyonidae Procyon lotor with common name raccoon",
+        "Procyon lotor",
+        "a raccoon",
+        "raccoons eating",
+        "a raccoon at night",
+        "a raccoon seen from behind",
+        "a group of raccoons",
+        "a raccoon with a ringed tail"
+      ]
+    },
+    "coyote": {
+      "names": [
+        "Animalia Chordata Mammalia Carnivora Canidae Canis latrans with common name coyote",
+        "Canis latrans",
+        "a coyote",
+        "a coyote at night",
+        "a wild coyote"
+      ]
+    },
+    "fox": {
+      "names": [
+        "Animalia Chordata Mammalia Carnivora Canidae Vulpes vulpes with common name red fox",
+        "Animalia Chordata Mammalia Carnivora Canidae Urocyon cinereoargenteus with common name gray fox",
+        "a fox"
+      ]
+    },
+    "bird": {
+      "names": [
+        "Animalia Chordata Aves Passeriformes Corvidae Corvus brachyrhynchos with common name American crow",
+        "Animalia Chordata Aves Passeriformes Corvidae Cyanocitta cristata with common name blue jay",
+        "Animalia Chordata Aves Passeriformes Cardinalidae Cardinalis cardinalis with common name northern cardinal",
+        "Animalia Chordata Aves Columbiformes Columbidae Zenaida macroura with common name mourning dove",
+        "a small bird",
+        "a crow"
+      ]
+    },
+    "squirrel": {
+      "names": [
+        "Animalia Chordata Mammalia Rodentia Sciuridae Sciurus carolinensis with common name eastern gray squirrel",
+        "Animalia Chordata Mammalia Rodentia Sciuridae Sciurus niger with common name fox squirrel",
+        "Animalia Chordata Mammalia Rodentia Sciuridae Tamias striatus with common name eastern chipmunk",
+        "a squirrel"
+      ]
+    },
+    "opossum": {
+      "names": [
+        "Animalia Chordata Mammalia Didelphimorphia Didelphidae Didelphis virginiana with common name Virginia opossum",
+        "Didelphis virginiana",
+        "an opossum"
+      ]
+    },
+    "hog": {
+      "names": [
+        "Animalia Chordata Mammalia Artiodactyla Suidae Sus scrofa with common name wild boar",
+        "Sus scrofa",
+        "a feral hog"
+      ]
+    },
+    "bobcat": {
+      "names": [
+        "Animalia Chordata Mammalia Carnivora Felidae Lynx rufus with common name bobcat",
+        "Lynx rufus",
+        "a bobcat"
+      ]
+    },
+    "bear": {
+      "names": [
+        "Animalia Chordata Mammalia Carnivora Ursidae Ursus americanus with common name American black bear",
+        "Ursus americanus",
+        "a black bear"
+      ]
+    },
+    "rabbit": {
+      "names": [
+        "Animalia Chordata Mammalia Lagomorpha Leporidae Sylvilagus floridanus with common name eastern cottontail",
+        "Sylvilagus floridanus",
+        "a rabbit"
+      ]
+    },
+    "skunk": {
+      "names": [
+        "Animalia Chordata Mammalia Carnivora Mephitidae Mephitis mephitis with common name striped skunk",
+        "Mephitis mephitis",
+        "a skunk",
+        "a striped skunk with a white stripe"
+      ]
+    },
+    "armadillo": {
+      "names": [
+        "Animalia Chordata Mammalia Cingulata Dasypodidae Dasypus novemcinctus with common name nine-banded armadillo",
+        "Dasypus novemcinctus",
+        "an armadillo",
+        "an armadillo with an armored shell"
+      ]
+    },
+    "none": {
+      "names": [
+        "an empty forest floor",
+        "leaves and branches",
+        "grass and weeds",
+        "a tree trunk",
+        "bare ground with shadows",
+        "a blurry patch of vegetation"
+      ]
+    }
+  },
+  "deer_subclasses": {
+    "parent": "deer",
+    "classes": [
+      "buck",
+      "doe",
+      "fawn"
+    ],
+    "intercept": -3.0,
+    "about": "Zero-shot BioCLIP cannot tell buck, doe and fawn apart on camera-trap crops, so these rows copy the deer row 3 logits lower: the starter says deer (about 87% of the deer probability), and the Teach page has rows to train."
+  }
+}

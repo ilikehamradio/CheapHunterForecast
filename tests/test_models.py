@@ -334,3 +334,58 @@ def test_detector_head_layout_decodes_in_models(export):
     d, = Detector(None, session=FakeSession(out, meta={"chf.resize": "stretch"})).detect(Image.new("RGB", (320, 180)))
     assert d.conf == pytest.approx(1 / (1 + np.exp(-3)), abs=1e-3)
     assert d.bbox == pytest.approx((0.25, 0.5, 0.5, 0.5), abs=1e-3)
+
+
+# --------------------------------------------------------------------------- the starter head
+def test_starter_head_from_prompts_with_a_fake_text_encoder(export):
+    vocab = {}
+
+    def embed(texts):                                       # one fixed random direction per text
+        rng = np.random.default_rng(0)
+        V = np.stack([vocab.setdefault(t, rng.normal(size=8)) for t in texts])
+        return V / np.linalg.norm(V, axis=1, keepdims=True), 100.0
+    prompts = {"templates": ["a photo of {}.", "a trail camera photo of {}."],
+               "classes": {"deer": {"names": ["a deer"]}, "raccoon": {"names": ["a raccoon", "Procyon lotor"]},
+                           "none": {"names": ["leaves"], "texts": ["an empty photo."]}},
+               "deer_split": {"scale": 10, "classes": {"buck": {"names": ["a buck"]}, "doe": {"names": ["a doe"]}}}}
+    h2 = export.starter_head({**prompts, "deer_split": None,
+                              "deer_subclasses": {"classes": ["fawn"], "intercept": -3}}, embed=embed)
+    assert h2["classes"] == ["deer", "fawn", "none", "raccoon"] and h2["intercept"] == [0, -3, 0, 0]
+    assert h2["coef"][0] == h2["coef"][1]
+    h = export.starter_head(prompts, embed=embed)
+    assert h["classes"] == ["buck", "doe", "none", "raccoon"] and h["intercept"] == [0.0] * 4
+    W = np.asarray(h["coef"])
+    assert np.linalg.norm(W[3]) == pytest.approx(100, rel=1e-4)            # scale x unit class embedding
+    # buck and doe share the deer direction: their sum is twice it, their difference only the split prompts'
+    e = lambda ts: (lambda m: m / np.linalg.norm(m))(np.mean(embed(ts)[0], 0))  # noqa: E731
+    deer = e(["a photo of a deer.", "a trail camera photo of a deer."])
+    assert (W[0] + W[1]) / 2 == pytest.approx(100 * deer, abs=1e-4)
+    assert "BioCLIP" in h["source"] and "MIT" in h["license"]
+
+
+def test_shipped_starter_loads_and_is_the_default(tmp_path):
+    classes, W, b = models.read_head(models.STARTER)
+    assert {"deer", "buck", "doe", "fawn", "turkey", "raccoon", "coyote", "none"} <= set(classes)
+    assert W.shape == (len(classes), 512)
+    # buck, doe and fawn are placeholders: the deer row, a few logits lower, so the starter says "deer"
+    d = classes.index("deer")
+    for c in ("buck", "doe", "fawn"):
+        assert np.allclose(W[classes.index(c)], W[d]) and b[classes.index(c)] < b[d] - 1
+    assert not b[[i for i, c in enumerate(classes) if c not in ("buck", "doe", "fawn")]].any()
+    meta = json.loads(models.STARTER.read_text())
+    assert "BioCLIP" in meta["source"] and "no photos and no labels" in meta["source"]
+    head, kind = models.base_head(tmp_path)
+    assert kind == "starter" and head[0] == classes
+    (tmp_path / "classifier.json").write_text(json.dumps({"classes": ["a", "b"], "coef": [[1.0], [2.0]],
+                                                          "intercept": [0, 0]}))
+    assert models.base_head(tmp_path)[1] == "custom"
+    with pytest.raises(ValueError):
+        (tmp_path / "bad.json").write_text(json.dumps({"classes": ["a"], "coef": [[1.0], [2.0]], "intercept": [0]}))
+        models.read_head(tmp_path / "bad.json")
+
+
+def test_load_uses_the_starter_when_only_the_embedder_is_installed(tmp_path, monkeypatch):
+    (tmp_path / "embedder.onnx").write_bytes(b"x")
+    monkeypatch.setattr(models, "_session", lambda p: EmbedSession(np.zeros(512)))
+    det, cls = models.load(tmp_path, tmp_path)
+    assert det is None and isinstance(cls, Classifier) and cls.kind == "starter"

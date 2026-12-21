@@ -9,7 +9,7 @@ import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 
-from . import db, forecast, models, pipeline, recount, settings_store
+from . import db, forecast, models, pipeline, recount, settings_store, teach
 from .config import Settings
 from .sources import open_source
 
@@ -28,13 +28,16 @@ class Service:
         self._settings_lock = threading.Lock()
         self._poll_now = threading.Event()
         if detector is None and classifier is None:
-            detector, classifier = models.load(settings.models_dir)
+            detector, classifier = models.load(settings.models_dir, settings.data_dir)
         self.detector, self.classifier = detector, classifier or models.Unclassified()
         self._local = threading.local()
         self._stop = threading.Event()
         self._wake = threading.Event()
         self._forecast_wanted = threading.Event()
         self._recount_wanted = threading.Event()
+        self._reclassify_wanted = threading.Event()
+        self._backfill_failed: set[int] = set()
+        self.last_reclassify: dict | None = None
         self._threads: list[threading.Thread] = []
         self.last_poll: str | None = None
         self.last_poll_error: str | None = None
@@ -67,6 +70,15 @@ class Service:
         """Recount every photo from its stored detections (recount.py) on the worker thread, soon."""
         self._recount_wanted.set()
         self._wake.set()
+
+    def request_reclassify(self):
+        """Relabel every stored embedding with the current head, then recount (after training), soon."""
+        self._reclassify_wanted.set()
+        self._wake.set()
+
+    @property
+    def reclassify_pending(self) -> bool:
+        return self._reclassify_wanted.is_set()
 
     @property
     def recount_pending(self) -> bool:
@@ -139,7 +151,8 @@ class Service:
 
     def status_extra(self) -> dict:
         return {"source": self.source.describe(), "detector_installed": self.detector is not None,
-                "classifier": type(self.classifier).__name__, "last_poll": self.last_poll,
+                "classifier": type(self.classifier).__name__,
+                "species_head": getattr(self.classifier, "kind", None), "last_poll": self.last_poll,
                 "last_poll_error": self.last_poll_error, "poll_minutes": self.settings.poll_minutes}
 
     # ------------------------------------------------------------------ loops
@@ -168,6 +181,10 @@ class Service:
                     log.info("worker: %d photos processed, %s", n, pipeline.queue_counts(con))
         recounted = False
         try:
+            recounted = self._apply_head(con) or recounted
+        except Exception:
+            log.exception("reclassify failed")
+        try:
             if self._recount_wanted.is_set():
                 self._recount_wanted.clear()
                 recount.recount(con, self.settings)
@@ -194,6 +211,28 @@ class Service:
             self.last_forecast_at = datetime.now()
             self._forecast_stamp = db.now_local(self.settings.zone)
         return n
+
+    def _apply_head(self, con) -> bool:
+        """After training: relabel from stored embeddings. Then embed boxes stored without one (a few photos at a
+        time, new photos first). Recounts the photos whose labels changed. Returns True if counts may change."""
+        if not teach.has_embedder(self.classifier):
+            return False
+        changed = False
+        if self._reclassify_wanted.is_set():
+            self._reclassify_wanted.clear()
+            res = teach.reclassify(con, self.classifier)
+            rc = teach.recount_photos(con, self.settings, res["photos"])
+            self.last_reclassify = {"at": db.now_local(self.settings.zone), "boxes": res["boxes"],
+                                    "changed": res["changed"], "photos_recounted": rc["changed"]}
+            log.info("reclassify: %s", self.last_reclassify)
+            changed = True
+        while not self._stop.is_set() and pipeline.next_queued(con) is None and not self._reclassify_wanted.is_set():
+            done = teach.backfill(con, self.source, self.classifier, self.settings, failed=self._backfill_failed)
+            if not done:
+                break
+            teach.recount_photos(con, self.settings, done)
+            changed = True
+        return changed
 
     def _poll_loop(self):
         while not self._stop.is_set():
