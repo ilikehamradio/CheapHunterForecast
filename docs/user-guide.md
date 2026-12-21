@@ -34,7 +34,7 @@ are cartoon animals. The app shots come from an Android emulator paired with a d
   - [Pair the CheapHunter app](#pair-cheaphunter)
   - [Share keys](#share-keys)
   - [Server status, models and server settings](#server-and-server-settings)
-  - [Back up your server](#back-up-your-server)
+  - [Back up and restore your server](#back-up-your-server)
 - [Messages you may see](#messages-you-may-see)
 - [In the CheapHunter app](#in-the-cheaphunter-app): cameras, recent activity, share keys, offline
 - [What the forecast means, and its limits](#what-the-forecast-means-and-its-limits)
@@ -596,17 +596,74 @@ background (photos with boxes that were never classified at the new value go thr
 
 ### Back up your server
 
-Everything the server keeps (settings, cameras, properties, visits, share keys, your Teach labels, the admin token
-and storage sign-ins) is in one Docker volume. Your photos aren't: they stay in your own folder or cloud. There's no
-backup button in the web app yet. Making one takes a single command, which you can type into Portainer's web page
-if you use Portainer:
+Everything the server keeps (settings, properties, cameras, visits, share keys, your Teach labels, the admin token
+your app is paired with, and your storage sign-ins) fits in one backup file. Your photos aren't in it: they stay in
+your own folder or cloud. Neither are the detection models, which you download again in one click.
 
-1. In Portainer, open **Containers → cheaphunter-forecast → Console** and click **Connect**.
-2. Type `chforecast backup --keep 7` and press Enter. It writes a dated backup file and keeps the newest 7.
-3. Copy the backups off the machine, so a dead disk doesn't take them along:
-   [Backups in the setup guide](setup-guide.md#backups) shows how, how to make it nightly, and how to restore.
+#### Download a backup
 
-Keep backups private: they hold your admin token and storage sign-ins.
+![The Backup and restore card: Download a backup, with what's in the file, "Protect with a password" ticked, the password typed twice, the warning "This file can unlock your server. Keep it somewhere safe." and the Download a backup button](images/settings-backup.webp)
+
+1. Open **Settings → Backup and restore**.
+2. Leave **Protect with a password** ticked, and type a password of at least 8 characters twice. Keep it in a
+   password manager or write it down: without it the backup can't be opened, and nobody can get it back for you.
+3. Click **Download a backup**. After a few seconds your browser saves a file named like
+   `forecast-backup-20261221-120000.tar.gz.enc` (`.tar.gz` without a password).
+4. **What you'll see:** "Downloaded forecast-backup-….tar.gz.enc. Copy it off this computer too".
+5. Copy the file somewhere safe that isn't the server: a USB stick, another computer, or your cloud storage.
+
+![After the download: "Downloaded forecast-backup-20261221-….tar.gz.enc. Copy it off this computer too, e.g. to a USB stick or your cloud storage."](images/settings-backup-downloaded.webp)
+
+**This file can unlock your server. Keep it somewhere safe.** It holds the admin token and your storage sign-ins.
+With a password they're encrypted (AES-256), so a lost USB stick gives nothing away. If you untick the password
+box, the warning turns red: anyone who gets that file can sign in to your server and your photo storage.
+
+![Protect with a password unticked: the password boxes are gone and the warning, now red, says that without a password anyone who gets this file can sign in to your server and your photo storage](images/settings-backup-no-password.webp)
+
+Make a new backup after big changes (new cameras, a new storage sign-in, a Teach session), and before an update.
+
+#### Restore from a backup
+
+Restoring **replaces everything on this server** with what's in the backup. Use it to move to a new server, or to
+put things back after a problem. Backups made here and with `chforecast backup` both work.
+
+1. Open **Settings → Backup and restore** and scroll to **Restore from a backup**.
+2. Click **Choose file** (on a phone: **Browse**) and pick your backup file.
+3. If the backup has a password, type it in **Backup password**.
+4. Click **Restore from a backup…**. A red box asks you to confirm: **This replaces everything on this server**.
+   Read it, then click **Replace everything** (or **Cancel**).
+
+   ![The confirm box: "This replaces everything on this server", what is replaced, that photos aren't touched, that the server restarts by itself, and the Replace everything and Cancel buttons](images/settings-restore-confirm.webp)
+
+5. The file uploads and the server checks it completely before anything is changed. **What you'll see:** "The
+   backup checks out. Restoring: the server is restarting". The server restarts by itself, which takes a few
+   seconds, and the page reloads.
+
+   ![The success message: the backup checks out, the server is restarting and the page reloads by itself; afterwards, sign in with the admin token of the server the backup came from](images/settings-restore-restarting.webp)
+
+6. If the backup came from another server (or from before a **New token**), sign in again with **that** server's
+   admin token: the one you saved when you set it up. The page says so when it applies. Share keys and the
+   CheapHunter app pairing come back as they were in the backup, so an app paired with that server keeps working.
+7. Open **Settings → Detection models** and click **Download models** if the models aren't there yet (on a new
+   server they aren't).
+
+**If it doesn't work:** nothing on the server was changed, and a message says why:
+
+| Message | What to do |
+|---|---|
+| This backup is protected with a password | Type its password in **Backup password** and click **Restore** again. |
+| That password isn't right for this backup | Check it (capital letters count) and try again. |
+| The backup file is damaged, or isn't a CheapHunter Forecast backup | Pick the right file. A file that was cut short while copying can't be used: copy it again. |
+| This backup was made by a newer version | Update this server first ([setup guide: Updates](setup-guide.md#updates)), then restore. |
+| That file is too large to be a backup of this server | Backups without models are far below the 2 GB limit: pick the right file. |
+| The server hasn't come back yet | Wait a minute and reload. Still nothing? Restart it (in Portainer: **Containers → cheaphunter-forecast → Restart**). |
+
+![A wrong password: "That password isn't right for this backup. Check it (it's case-sensitive) and try again."](images/settings-restore-wrong-password.webp)
+
+On a brand-new server, the setup wizard offers the same restore right after you've proved it's yours: see
+[setup guide: Moving to a new server](setup-guide.md#move-to-a-new-server).
+
+Nightly backups, and doing it all from a terminal, are in [Backups in the setup guide](setup-guide.md#backups).
 
 ## Messages you may see
 

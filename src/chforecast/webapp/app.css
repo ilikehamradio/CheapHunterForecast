@@ -275,3 +275,10 @@ dialog.confirm{max-width:min(440px,calc(100vw - 32px));border:1px solid var(--bo
   background:var(--surface-1);color:var(--text-primary)}
 dialog.confirm::backdrop{background:rgba(0,0,0,.5)}
 dialog.confirm h3{margin:0 0 8px}dialog.confirm .row{justify-content:flex-end;gap:8px;margin-top:12px}
+/* backup and restore card (backup.js), in Settings and the setup wizard */
+.bkcard label.f{display:block;font-size:13px;color:var(--text-secondary);margin:10px 0 4px}
+.bkcard input[type=password],.bkcard input[type=file]{width:100%;font-size:15px;padding:8px 10px}
+.bkcard h4{margin:6px 0 4px}.bkcard hr{margin:16px 0}.bkcard .msg{font-size:14px;margin-top:6px;overflow-wrap:break-word}
+.bkcard .msg.err{color:var(--up)}
+button.btn.bkbig{font-size:16px;padding:12px 20px;min-height:48px;flex:1 1 auto;max-width:420px}
+.bkconfirm{border-left-width:8px}.bkconfirm p{margin:6px 0}.bkbigtext{font-size:19px;font-weight:700;color:var(--up)}

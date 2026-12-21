@@ -12,6 +12,7 @@ dependencies = [
     "pillow>=10.0",
     "onnxruntime>=1.17",
     "qrcode>=7.4",
+    "cryptography>=42",               # password-protected backups (Apache-2.0 OR BSD-3-Clause)
 ]
 
 [project.optional-dependencies]

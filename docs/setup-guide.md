@@ -1135,7 +1135,8 @@ docker compose exec forecast chforecast share revoke 3
 ## Backups
 
 Everything the server keeps is in one Docker volume named **`cheaphunter-forecast-data`**, mounted at `/data`.
-Your photos aren't in it: they stay in your own folder or cloud.
+Your photos aren't in it: they stay in your own folder or cloud. Backing it up and restoring it are buttons in the
+web app, no commands needed.
 
 > **Keep the data volume on a local disk.** Not on a NAS share mounted over SMB/CIFS or NFS: SQLite's locking and
 > its WAL mode don't work reliably on network filesystems, which can corrupt the database. The default named volume
@@ -1143,9 +1144,72 @@ Your photos aren't in it: they stay in your own folder or cloud.
 
 ### Make a backup
 
-`chforecast backup` is safe while the server runs: it copies the database with SQLite's online backup API, which
-gives a consistent snapshot even while new photos are being processed. From the install folder (with Portainer,
-use the [container's console or `docker exec`](#portainer-commands)):
+It's safe while the server runs: the database is copied with SQLite's online backup API, which gives a consistent
+snapshot even while new photos are being processed.
+
+1. Sign in to the web app and open **Settings → Backup and restore**.
+2. Leave **Protect with a password** ticked and type a password (at least 8 characters) twice. Keep it in a
+   password manager: without it the backup can't be opened.
+3. Click **Download a backup**. Your browser saves `forecast-backup-YYYYMMDD-HHMMSS.tar.gz.enc`.
+4. Copy that file off the server's machine: to a NAS, another computer, a USB stick or cloud storage.
+
+![The Backup and restore card in Settings, with Protect with a password ticked, the password typed twice and the Download a backup button](images/settings-backup.webp)
+
+| In the backup | Not in the backup |
+|---|---|
+| `forecast.db`: settings made in the web app, the setup state, properties, cameras, visits, sightings, refills, share keys, forecasts, crop embeddings and your Teach-page labels | Your photos (they're yours, often large: back them up on their own) |
+| `api_token`: the admin token, so the app stays paired | `models/` (large: press **Download models** again after a restore) |
+| `rclone/rclone.conf` and `rclone/ssh/`: cloud and storage sign-ins, passwords, SFTP keys | `thumbs/` (a cache, rebuilt when needed) and older backups |
+| `trained_classifier.json`: what the Teach page learned, if you trained it | `.env` (it's on the host next to `docker-compose.yml`: keep a copy of it yourself) |
+
+**This file can unlock your server. Keep it somewhere safe.** It holds your admin token and storage sign-ins. With
+a password the whole file is encrypted (AES-256-GCM, with a key made from the password by scrypt), so it's safe on
+a USB stick or in cloud storage. Without one, treat it like a password.
+
+### Restore
+
+Restoring replaces everything on the server with the backup: on the same machine after a problem, or on a new one.
+
+1. On a new machine, install as usual first ([1. Install the server](#1-install-the-server)), with your saved `.env` if you had one.
+2. Sign in to the web app and open **Settings → Backup and restore**. (A brand-new server: see
+   [Move to a new server](#move-to-a-new-server) below instead.)
+3. Under **Restore from a backup**, choose the backup file, and type its password if it has one.
+4. Click **Restore from a backup…**, read **This replaces everything on this server**, and click **Replace
+   everything**.
+5. The server checks the whole file first (nothing changes if anything is wrong), then restarts by itself and
+   the page reloads.
+6. Sign in with the admin token of the server the backup came from, if the page asks you to. Share keys and the
+   app's pairing come back as they were.
+7. Press **Download models** in **Settings → Detection models** if the models aren't there.
+
+![The confirm box: This replaces everything on this server, with Replace everything and Cancel](images/settings-restore-confirm.webp)
+
+Step by step with every message: [user guide: Back up your server](user-guide.md#back-up-your-server).
+
+If `API_TOKEN` is set in `.env`, that token is used instead of the restored one. The restored settings made in the
+web app win over `.env`, as always.
+
+### Move to a new server
+
+A new server's setup wizard offers the restore right after you've proved it's yours (the setup code, or your home
+network):
+
+1. Open the setup link of the new server and continue past the first page.
+2. On **Where are your cameras?**, click **Moving from another server? Restore a backup instead**.
+3. Choose the backup file, type its password, click **Restore from a backup…** and then **Replace everything**.
+4. The server restarts with the old server's settings, and setup counts as done. Sign in with the **old** server's
+   admin token. The CheapHunter app keeps working once the new server is at the same address; if the address
+   changed, set it in **Settings → Server settings → Public address** and pair again from **Settings → Pair
+   CheapHunter**.
+
+<img src="images/setup-restore.webp" width="300" alt="The setup wizard's Restore from a backup page on a phone: choose the backup file, its password, and the Restore from a backup button, with Back to setup">
+
+<details>
+<summary><b>Advanced: from the terminal</b> (nightly backups, scripts, a server without a browser)</summary>
+
+The same backups from the command line. The web app reads backups made here, and `chforecast restore` reads the
+web app's (password-protected ones too). From the install folder (with Portainer, use the
+[container's console or `docker exec`](#portainer-commands)):
 
 ```sh
 docker compose exec forecast chforecast backup --keep 7
@@ -1154,17 +1218,12 @@ docker compose exec forecast chforecast backup --keep 7
 That writes `/data/backups/forecast-backup-YYYYMMDD-HHMMSS.tar.gz` inside the volume and, with `--keep 7`, deletes
 all but the newest 7 backups in that folder (it only ever deletes files named like its own backups). Give a folder
 or a `.tar.gz` name to write somewhere else, e.g. `chforecast backup /data/backups/before-update.tar.gz`, or set
-`BACKUP_DIR` in `.env` to change the default folder.
+`BACKUP_DIR` in `.env` to change the default folder. `--models` includes the models folder (large).
 
-| In the backup | Not in the backup |
-|---|---|
-| `forecast.db`: settings made in the web app, properties, cameras, visits, sightings, refills, share keys, forecasts, crop embeddings and your Teach-page labels | Your photos (they're yours, often large: back them up on their own) |
-| `api_token`: the admin token, so the app stays paired | `models/` (large; add `--models` to include them, or press **Download models** again after a restore) |
-| `rclone/rclone.conf` and `rclone/ssh/`: cloud and storage sign-ins, passwords, SFTP keys | `thumbs/` (a cache, rebuilt when needed) and older backups |
-| `trained_classifier.json`: what the Teach page learned, if you trained it | `.env` (it's on the host next to `docker-compose.yml`: keep a copy of it yourself) |
-
-The backup holds your admin token and cloud sign-ins, so it is readable only by its owner (mode 0600). Keep the
-copies somewhere private.
+**A password:** `--encrypt` asks for one twice (`docker compose exec` gives it a terminal), or
+`--password-file FILE` reads it from the first line of a file (`-` reads standard input). There's no option that
+takes the password itself, since that would show up in `ps` and your shell history. Protected backups end in
+`.tar.gz.enc`. Backups are written readable only by their owner (mode 0600) either way.
 
 **Copy it off the machine.** A backup inside the volume doesn't help if the disk dies. Copy the folder out of the
 volume (`/.` copies the folder's contents, so running it again updates `./backups`; old copies there stay until
@@ -1180,10 +1239,9 @@ To back up every night, add a line like this to the host's crontab (`crontab -e`
 30 3 * * * cd /path/to/install && docker compose exec -T forecast chforecast backup --keep 7 && docker compose cp forecast:/data/backups/. ./backups
 ```
 
-### Restore
+(With `--password-file`, keep the password file readable only by you, e.g. `chmod 600`, and outside the backups.)
 
-On the same machine or a new one (install as usual first, with your saved `.env`), from the install folder, with
-the backup file in `./backups/` (where the copy above puts it; on a new machine, copy it there first):
+**Restore** with the server stopped, from the install folder, with the backup file in `./backups/`:
 
 ```sh
 docker compose stop forecast
@@ -1192,13 +1250,15 @@ docker compose run --rm --no-deps -v "$PWD/backups/forecast-backup-YYYYMMDD-HHMM
 docker compose start forecast
 ```
 
-`restore` checks the archive and the database's integrity first, replaces the database (and removes its old
-`-wal`/`-shm` files, which must not be mixed with another copy), and puts back the token and cloud sign-ins.
-`--force` is needed when a database is already there. Stop the server first: never restore under a running server.
+A protected backup asks for its password. `restore` checks the archive (only the files a backup holds, no links or odd paths) and the
+database's integrity and version first, replaces the database (and removes its old `-wal`/`-shm` files, which must
+not be mixed with another copy), and puts back the token and cloud sign-ins; storage sign-ins and the trained head
+that aren't in the backup are removed, so the server matches it. `--force` is needed when a database is already
+there. Stop the server first: never restore under a running server (the web app's restore restarts it for you).
 If the file can't be read (`Permission denied`), the backup belongs to another user: run `chmod 644` on it for
-the restore, then `chmod 600` again. If `API_TOKEN` is set in `.env`, that token is used instead of the restored one.
-Then press **Download models** again (or copy your own back, see [3. Install the models](#3-install-the-models))
-unless the backup included them.
+the restore, then `chmod 600` again.
+
+</details>
 
 `docker compose down` keeps the volume; only `docker compose down -v` deletes it. The HTTPS certificates live in
 `cheaphunter-caddy-data` and are simply requested again if lost.

@@ -461,7 +461,7 @@ function renderSettings() {
     + '<input type="datetime-local" name="ts" required><input type="text" name="note" maxlength="200" placeholder="note (optional)"><button class="btn primary" type="submit">Add</button><span class="msg"></span></form><div id="refills"></div>';
   $("setgrid").innerHTML = card("Photo source", '<div id="srccard"><p class="spin">Loading…</p></div>') + card("Properties", '<div id="props"><p class="spin">Loading…</p></div>') + card("Cameras", cams) + card("Animals in your area", '<div id="species"><p class="spin">Loading…</p></div>') + card("Feeder", feeder) + card("Visits to the spot", refills)
     + card("Pair CheapHunter (admin)", '<div id="pair"><p class="spin">Loading…</p></div>') + card("Share read-only access", '<div id="share"><p class="spin">Loading…</p></div>') + card("Server", '<div id="server"><p class="spin">Loading…</p></div>') + card("Detection models", '<div id="mdcard"></div>')
-    + card("Server settings", '<div id="config"><p class="spin">Loading…</p></div>');
+    + card("Server settings", '<div id="config"><p class="spin">Loading…</p></div>') + card("Backup and restore", '<div id="bkcard" class="bkcard"></div>');
   document.querySelectorAll("form.camform").forEach(f => f.onsubmit = async e => { e.preventDefault(); const c = S.cameras.find(x => x.camera === f.dataset.cam), msg = f.querySelector(".msg");
     const body = {name: f.elements.name.value.trim(), note: f.elements.note.value.trim(), clock: f.elements.clock.value, offset_hours: parseFloat(f.elements.offset_hours.value) || 0};
     const lat = num(f.elements.lat.value), lon = num(f.elements.lon.value);
@@ -485,6 +485,7 @@ function renderSettings() {
     if (f.elements.property_id) body.property_id = +f.elements.property_id.value;
     try { await api("api/v1/refills", {method: "POST", body}); f.elements.ts.value = ""; f.elements.note.value = ""; msg.textContent = ""; loadRefills(); } catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
   loadProps(); loadRefills(); loadPair(); loadShare(); loadServer(); loadSources(); loadAdminSettings(); loadSpecies();
+  window.chfBackup.render($("bkcard"));
   window.chfModels.render($("mdcard"), {settings: true, onChange: d => { if (ST && d.detector_installed !== ST.detector_installed) { ST.detector_installed = d.detector_installed; renderBanners(); loadServer(); } }});
 }
 // properties: places with their own cameras, location (weather, sun times), feeder and refills

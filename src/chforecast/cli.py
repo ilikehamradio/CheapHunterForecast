@@ -20,6 +20,7 @@ def cmd_serve(s: Settings, a):
     import uvicorn
 
     from .api import create_app
+    backup.apply_pending(s)                         # a restore from the web app, checked before the restart
     svc = _service(s)
     app = create_app(svc)
     fr = app.state.firstrun
@@ -33,7 +34,23 @@ def cmd_serve(s: Settings, a):
         print(firstrun.link_text(firstrun.ensure_code(s.data_dir), s.public_url), file=sys.stderr, flush=True)
     app.router.on_shutdown.append(svc.stop)
     # proxy headers are read inside the app (api.py), after the real peer address is noted for the setup check
-    uvicorn.run(app, host=a.host, port=a.port, proxy_headers=False, log_level="info")
+    server = uvicorn.Server(uvicorn.Config(app, host=a.host, port=a.port, proxy_headers=False, log_level="info"))
+    restart = []
+
+    def request_restart():
+        """After a restore from the web app: stop cleanly (the worker and poller too), then start again in this
+        same process, which puts the restored files in place before anything opens the database."""
+        restart.append(True)
+        server.should_exit = True
+    svc.restart_hook = request_restart
+    server.run()
+    if restart:
+        print("Restarting to finish the restore…", file=sys.stderr, flush=True)
+        os.execv(sys.executable, [sys.executable, "-m", "chforecast.cli", *_argv()])
+
+
+def _argv() -> list[str]:
+    return list(sys.argv[1:])
 
 
 def print_serve_hint(s: Settings) -> None:
@@ -166,22 +183,58 @@ def cmd_retry(s: Settings, a):
     print(f"requeued {n} photos")
 
 
+MIN_PASSWORD = 8
+
+
+def read_password(a, new: bool) -> str | None:
+    """--password-file FILE (its first line; - for stdin), or a prompt with --encrypt. Never an argument: those
+    show in `ps` and the shell history."""
+    import getpass
+    if a.password_file:
+        try:
+            f = sys.stdin if a.password_file == "-" else open(a.password_file, encoding="utf-8")
+            with f:
+                pw = f.readline().rstrip("\r\n")
+        except OSError as e:
+            sys.exit(f"can't read the password file: {e.strerror}")
+        if not pw:
+            sys.exit("the password file is empty")
+    elif getattr(a, "encrypt", False) or not new:
+        if not sys.stdin.isatty():
+            sys.exit("give the password with --password-file FILE (no terminal to ask in)")
+        pw = getpass.getpass("Backup password: ")
+        if new and getpass.getpass("Same password again: ") != pw:
+            sys.exit("the passwords don't match")
+    else:
+        return None
+    if new and len(pw) < MIN_PASSWORD:
+        sys.exit(f"use a password of at least {MIN_PASSWORD} characters")
+    return pw
+
+
 def cmd_backup(s: Settings, a):
     """Consistent copy of the database plus the token and cloud sign-ins; see backup.py for what is left out."""
+    pw = read_password(a, new=True)
     try:
-        out, removed = backup.create(s, a.dest, keep=a.keep, models=a.models)
+        out, removed = backup.create(s, a.dest, keep=a.keep, models=a.models, password=pw)
     except backup.BackupError as e:
         sys.exit(f"backup failed: {e}")
-    print(f"backup written: {out} ({out.stat().st_size / 1e6:.1f} MB)")
+    print(f"backup written: {out} ({out.stat().st_size / 1e6:.1f} MB)" + (", password-protected" if pw else ""))
     for p in removed:
         print(f"removed old backup: {p}")
     print("Not included: photos, models (unless --models), thumbnails, .env. Copy the file off this machine too.",
           file=sys.stderr)
+    if not pw:
+        print("This file can unlock your server (it holds the admin token and storage sign-ins): keep it somewhere "
+              "safe, or add --encrypt or --password-file to protect it with a password.", file=sys.stderr)
 
 
 def cmd_restore(s: Settings, a):
+    from pathlib import Path
     try:
-        names = backup.restore(s, a.archive, force=a.force)
+        pw = read_password(a, new=False) if Path(a.archive).is_file() and backup.is_encrypted(Path(a.archive)) \
+            else None
+        names = backup.restore(s, a.archive, force=a.force, password=pw)
     except backup.BackupError as e:
         sys.exit(f"restore failed: {e}")
     print("restored: " + ", ".join(names))
@@ -299,9 +352,16 @@ def main(argv=None):
     p.add_argument("dest", nargs="?", help="folder or .tar.gz file; default BACKUP_DIR, else DATA_DIR/backups")
     p.add_argument("--keep", type=int, metavar="N", help="then delete all but the newest N backups in that folder")
     p.add_argument("--models", action="store_true", help="include the models folder (large)")
-    p = sub.add_parser("restore", help="put a backup back (stop the server first)")
-    p.add_argument("archive", help="a .tar.gz made by chforecast backup")
+    p.add_argument("--encrypt", action="store_true", help="protect it with a password, asked for twice")
+    p.add_argument("--password-file", metavar="FILE",
+                   help="protect it with the password on this file's first line (- reads it from stdin)")
+    p = sub.add_parser("restore", help="put a backup back (stop the server first)",
+                       description="Reads backups from chforecast backup and from the web app (Settings → Backup "
+                                   "and restore). A password-protected one asks for its password, or give "
+                                   "--password-file.")
+    p.add_argument("archive", help="a .tar.gz (or .tar.gz.enc) made by chforecast backup or the web app")
     p.add_argument("--force", action="store_true", help="replace an existing database")
+    p.add_argument("--password-file", metavar="FILE", help="the password, on this file's first line (- for stdin)")
     p = sub.add_parser("recount", help="recount sightings and visits from stored detections (after changing "
                        "MIN_ANIMAL_CONF or REPEAT_FILTER)")
     p.add_argument("--no-requeue", action="store_true",

@@ -167,11 +167,11 @@ only `docker compose down -v` deletes them.
 **Keep the data volume on a local disk**, not on a NAS share mounted over SMB/CIFS or NFS: SQLite's locking and WAL
 mode aren't reliable on network filesystems and the database can be corrupted. Photos on a NAS are fine.
 
-**Back up** while the server runs with `docker compose exec forecast chforecast backup --keep 7`: a consistent
-snapshot of the database (SQLite's online backup API) plus the API token and cloud sign-ins, written to
-`/data/backups/`. Copy it off the machine with `docker compose cp forecast:/data/backups/. ./backups`. Photos, models,
-thumbnails and `.env` aren't included. Restore with `chforecast restore` after stopping the server. Details and the
-full restore procedure: [Backups](docs/setup-guide.md#backups).
+**Back up** from the web app: **Settings → Backup and restore → Download a backup** saves one file (optionally
+password-protected, AES-256) with the database (a consistent snapshot, SQLite's online backup API), the admin token
+and cloud sign-ins; **Restore from a backup** puts one back and restarts the server by itself. Photos, models,
+thumbnails and `.env` aren't included. The same backups work from the terminal (`chforecast backup` and
+`chforecast restore`). Step by step: [Backups](docs/setup-guide.md#backups).
 
 ## Models
 
@@ -301,11 +301,13 @@ chforecast share revoke ID   stop a share key working
 chforecast run-once          poll, process and forecast once, then exit
 chforecast status            queue, properties and their cameras, forecast summary
 chforecast retry             requeue photos that failed
-chforecast backup [DEST] [--keep N] [--models]
+chforecast backup [DEST] [--keep N] [--models] [--encrypt | --password-file FILE]
                              consistent backup (database, API token, cloud sign-ins) to a .tar.gz, safe while
-                             running; default BACKUP_DIR or /data/backups; --keep N deletes all but the newest N
-chforecast restore FILE [--force]
-                             put a backup back; stop the server first
+                             running; default BACKUP_DIR or /data/backups; --keep N deletes all but the newest N;
+                             --encrypt asks for a password, --password-file reads it (- for stdin): .tar.gz.enc
+chforecast restore FILE [--force] [--password-file FILE]
+                             put a backup back (also the web app's); stop the server first; a protected one asks
+                             for its password
 chforecast models [status|download|check] [--replace] [--json]
                              the detection models: status (exit 2: not installed), download what's missing from
                              the GitHub release models-v1 (SHA-256 checked; resumes), check: hash the files
@@ -329,7 +331,7 @@ chforecast recount [--no-requeue]
   naming the server and its version, with nothing about you, your location or your photos. Every outside service, its terms and exactly what is sent are listed in
   [docs/data-sources.md](docs/data-sources.md).
 - Cloud sign-in tokens, storage passwords and keys stay on the server (in `/data/rclone`; passwords obscured as
-  rclone stores them, which is not encryption, so keep `/data` and backups private) and are never returned by the
+  rclone stores them, which is not encryption, so keep `/data` and backups private, and protect backups with a password) and are never returned by the
   API, shown again in the web app or written to logs. Share keys are stored only as
   a hash. The admin token isn't printed at startup, so it stays out of `docker compose logs`; get it at the end
   of setup, from Settings in the web app or with `docker compose exec forecast chforecast pair`. What a new server
@@ -421,7 +423,9 @@ Licenses, attributions and how the release files were made are in [tools/export/
 corresponding source for each tag lives. It's based on the official `python:3.12-slim-bookworm` image (Debian
 packages under their own free licenses, whose sources Debian publishes; Python under the PSF license) and adds
 Tesseract OCR (Apache-2.0), rclone (MIT), and the Python packages in `pyproject.toml` with their dependencies
-(FastAPI: MIT; Uvicorn, NumPy and qrcode: BSD-3-Clause; Pillow: MIT-CMU; ONNX Runtime: MIT; opentelemetry-api:
+(FastAPI: MIT; Uvicorn, NumPy and qrcode: BSD-3-Clause; Pillow: MIT-CMU; ONNX Runtime: MIT; cryptography, for
+password-protected backups: Apache-2.0 OR BSD-3-Clause, both GPL-3.0-compatible, with its bundled OpenSSL:
+Apache-2.0, and its cffi: MIT-0 and pycparser: BSD-3-Clause; opentelemetry-api:
 Apache-2.0, pulled in by FastAPI, which sends nothing: without an OpenTelemetry SDK and exporter, which this image
 doesn't have, its calls do nothing). No ONNX models are in the image (they're downloaded on request, see Models); the starter classifier head (a 90 KB
 JSON derived from BioCLIP, MIT, see Credits) is. The built-in HTTPS uses the official `caddy:2` image (Apache-2.0) unchanged.

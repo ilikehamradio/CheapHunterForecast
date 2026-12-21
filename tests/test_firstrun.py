@@ -357,7 +357,7 @@ def test_pair_and_share_wait_for_setup(cli_env, capsys):
 
 def test_serve_prints_the_setup_link_not_the_token(cli_env, capsys, monkeypatch):
     import uvicorn
-    monkeypatch.setattr(uvicorn, "run", lambda app, **kw: None)
+    monkeypatch.setattr(uvicorn.Server, "run", lambda self, *a, **kw: None)
     cli_env.public_url = "https://forecast.example.com"
     cli.main(["serve"])
     err = capsys.readouterr().err

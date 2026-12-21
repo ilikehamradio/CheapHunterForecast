@@ -229,6 +229,42 @@ async function main() {
   await shot("settings-share-link-reminder", card("Photo source"));
   await page.unroute("**/web/api/admin/sources");
 
+  // backup and restore. The download is a real backup of the demo data, made by the demo server and saved only in
+  // the throwaway profile's download folder; the password is a made-up example. The restore shows its big confirm
+  // with that file (never "Replace everything" for real), a real wrong-password answer (nothing is replaced),
+  // and the success message answered inside the browser, so the demo server never restarts.
+  const DEMO_PW = "example-password-for-the-docs";
+  const bk = card("Backup and restore");
+  await bk.locator("#bkpass").fill(DEMO_PW);
+  await bk.locator("#bkpass2").fill(DEMO_PW);
+  await shot("settings-backup", bk);
+  const [dl] = await Promise.all([page.waitForEvent("download"), bk.locator("#bkgo").click()]);
+  await bk.locator("#bkmsg.okmsg").waitFor();
+  await shot("settings-backup-downloaded", bk);
+  const file = await dl.path();
+  await bk.locator("#bkprotect").uncheck();
+  await shot("settings-backup-no-password", bk);
+  await bk.locator("#bkprotect").check();
+  // the download as the browser saved it, under its own name (Playwright keeps it under a random one)
+  await bk.locator("#rsfile").setInputFiles({ name: dl.suggestedFilename(), mimeType: "application/octet-stream",
+    buffer: require("fs").readFileSync(file) });
+  await bk.locator("#rsgo").click();
+  await bk.locator("#rsconfirm:not([hidden])").waitFor();
+  await shot("settings-restore-confirm", bk);
+  await bk.locator("#rspass").fill("not-the-password");
+  await bk.locator("#rsyes").click();
+  await bk.locator("#rsmsg.err").waitFor({ timeout: 30000 });
+  await shot("settings-restore-wrong-password", bk);
+  await page.route("**/web/api/admin/restore", (r) => r.fulfill({ contentType: "application/json",
+    body: JSON.stringify({ ok: true, restarting: true, token_changes: true, env_token: false, files: [] }) }));
+  await bk.locator("#rspass").fill(DEMO_PW);
+  await bk.locator("#rsgo").click();
+  await bk.locator("#rsyes").click();
+  await bk.locator("#rsmsg.okmsg").waitFor();
+  await shot("settings-restore-restarting", bk);
+  await page.unroute("**/web/api/admin/restore");
+  await page.goto(base + "/#week");                 // leave the page, and its wait for a restart that won't come
+
   // dark theme, for the README
   await page.goto(base + "/#week");
   await page.click("#theme");

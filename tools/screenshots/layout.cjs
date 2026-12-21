@@ -152,6 +152,18 @@ async function main() {
       await page.locator("#srcwizard .crumbs").waitFor();
       await check(page, "folder picker", cards);
     }
+    // Backup and restore: without a password (its warning), and the big confirm with a long file name. The
+    // confirm's "Replace everything" is never pressed, and the made-up file never leaves the page.
+    await page.locator("#bkcard").scrollIntoViewIfNeeded();
+    await page.uncheck("#bkprotect");
+    await check(page, "backup, no password", cards);
+    await page.check("#bkprotect");
+    await page.setInputFiles("#rsfile", { name: "forecast-backup-20261221-120000-" + LONG.slice(0, 60) + ".tar.gz.enc",
+      mimeType: "application/octet-stream", buffer: Buffer.from("made-up, never sent") });
+    await page.click("#rsgo");
+    await page.locator("#rsconfirm:not([hidden])").waitFor();
+    await check(page, "restore confirm", cards);
+    await page.click("#rsno");
     await ctx.close();
 
     // the setup wizard of the unclaimed server, every step: claimed with its code at the first width, then the
@@ -171,6 +183,13 @@ async function main() {
     await sp.fill("#slat", "33.30");
     await sp.fill("#slon", "-108.45");
     await check(sp, "setup: location", "#setup");
+    await sp.click("#srestore");                      // "Restore a backup instead", then back: nothing is sent
+    await sp.locator("#rsfile").waitFor();
+    await check(sp, "setup: restore", "#setup");
+    await sp.click("#sback2");
+    await sp.locator("#slat").waitFor();
+    await sp.fill("#slat", "33.30");
+    await sp.fill("#slon", "-108.45");
     for (const [step, label] of [["#stz", "time zone"], ["#surl", "address"], ["#setup .cams, #setup #sagain", "photos"],
       ["#setup .spcheck", "animals"], ["#setup h2:text-is('Animal detection')", "models"], ["#stok", "done"]]) {
       await sp.click("#snext");

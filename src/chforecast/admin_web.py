@@ -1,31 +1,44 @@
 """Admin routes of the web app: server settings and connecting the photo source. Every route needs the admin
 token (share keys get 403). Nothing here returns an rclone token, password or key, and a malformed request to the
-photo-source routes gets a 400 that doesn't echo what was sent (validation_handler), not FastAPI's 422 that would.
+photo-source and backup routes gets a 400 that doesn't echo what was sent (validation_handler), not FastAPI's 422
+that would. Backup and restore (backup.py) are here too: a download, and an upload that is checked, then put in
+place by a clean restart.
 """
 from __future__ import annotations
 
+import base64
+import binascii
 import json
+import os
 import re
+import secrets
+import threading
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import JSONResponse, StreamingResponse
+from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field, field_validator
 
-from . import catalog, db, firstrun, hostkey, model_download, models, pairing, providers, settings_store, sharelink, \
+from . import backup, catalog, db, firstrun, hostkey, model_download, models, pairing, providers, settings_store, sharelink, \
     species
 from .connect import OAUTH, ConnectError, Rclone, browse_local, check_name, clean_path, link_name, source_text
 from .sources import open_source
 
 LOCAL_BASE = Path("/photos")
 SOURCES_PREFIX = "/web/api/admin/sources"
+QUIET_PREFIXES = (SOURCES_PREFIX, "/web/api/admin/backup", "/web/api/admin/restore")
+MAX_UPLOAD = 2 * 1024 ** 3                  # a restore upload (a backup without models is far smaller)
+MIN_PASSWORD = 8
+CONFIRM = "replace-everything"              # the restore's X-Restore-Confirm header: the web app's big confirm
 
 
 async def validation_handler(request: Request, exc: RequestValidationError):
     """FastAPI's 422 quotes the input back, which here could be a password: answer 400 with where and what only."""
-    if request.url.path.startswith(SOURCES_PREFIX):
+    if request.url.path.startswith(QUIET_PREFIXES):
         return JSONResponse({"detail": "; ".join(
             f"{'.'.join(str(x) for x in e.get('loc', ())[1:]) or 'body'}: {e.get('msg', 'invalid')}"
             for e in exc.errors())[:500]}, status_code=400)
@@ -144,6 +157,10 @@ class ModelsDownload(BaseModel):
     replace: bool = False       # also replace model files that aren't the release's (your own export, or damaged)
 
 
+class BackupMake(BaseModel):
+    password: str = ""          # empty: not protected. Length checked in the route, never echoed
+
+
 class SourceTest(BaseModel):
     source: str = Field(..., max_length=500)
 
@@ -255,6 +272,87 @@ def router(service, admin) -> APIRouter:
     def models_cancel():
         service.downloader.cancel()
         return models_out()
+
+    # ---------------------------------------------------------------- backup and restore (backup.py)
+    restore_lock = threading.Lock()
+
+    @r.post("/backup")
+    def make_backup(body: BackupMake):
+        """A backup, streamed as a download: the same archive as `chforecast backup` (without models), encrypted
+        if a password is given. The password is used only for this file, and never logged or kept."""
+        pw = body.password
+        if pw and len(pw) < MIN_PASSWORD:
+            raise HTTPException(400, f"use a password of at least {MIN_PASSWORD} characters")
+        if len(pw) > 1024:
+            raise HTTPException(400, "that password is too long")
+        tmp = s.data_dir / f".backup-download-{secrets.token_hex(8)}"
+        try:
+            backup.write_archive(s, tmp, password=pw or None)
+            f = open(tmp, "rb")
+        except backup.BackupError as e:
+            raise HTTPException(500, f"couldn't make the backup: {e}")
+        finally:
+            tmp.unlink(missing_ok=True)             # the open file stays readable; nothing is left behind
+        size = os.fstat(f.fileno()).st_size
+
+        def chunks():
+            with f:
+                while b := f.read(1024 * 1024):
+                    yield b
+        name = backup.download_name(bool(pw))
+        return StreamingResponse(chunks(), media_type="application/octet-stream", headers={
+            "Content-Disposition": f'attachment; filename="{name}"', "Content-Length": str(size),
+            "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+
+    @r.post("/restore")
+    async def restore_upload(request: Request):
+        """Upload a backup (the file is the request body) to replace everything on this server. It is checked
+        completely first (backup.stage); then the server restarts by itself and puts it in place. The password,
+        if the backup has one, comes base64-encoded in X-Backup-Password, never in the URL."""
+        if request.headers.get("x-restore-confirm") != CONFIRM:
+            raise HTTPException(400, "confirm that this replaces everything on this server")
+        try:
+            size = int(request.headers.get("content-length") or 0)
+        except ValueError:
+            size = 0
+        if size > MAX_UPLOAD:
+            raise HTTPException(413, "that file is too large to be a backup of this server")
+        try:
+            pw = base64.b64decode(request.headers.get("x-backup-password", ""), validate=True).decode("utf-8")
+        except (binascii.Error, UnicodeDecodeError):
+            raise HTTPException(400, "the password couldn't be read: type it again")
+        if not restore_lock.acquire(blocking=False):
+            raise HTTPException(409, "a restore is already running")
+        try:
+            if backup.pending_path(s).exists() and getattr(service, "restore_staged", False):
+                raise HTTPException(409, "a restore is waiting for the server to restart")
+            upload = s.data_dir / f".restore-upload-{secrets.token_hex(8)}"
+            got = 0
+            try:
+                fd = os.open(upload, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                with os.fdopen(fd, "wb") as out:
+                    async for chunk in request.stream():
+                        got += len(chunk)
+                        if got > MAX_UPLOAD:
+                            raise HTTPException(413, "that file is too large to be a backup of this server")
+                        out.write(chunk)
+                if not got:
+                    raise HTTPException(400, "choose a backup file")
+                info = await run_in_threadpool(backup.stage, s, upload, pw)
+            except backup.PasswordNeeded as e:
+                return JSONResponse({"detail": str(e), "password": "needed"}, status_code=400)
+            except backup.WrongPassword as e:
+                return JSONResponse({"detail": str(e), "password": "wrong"}, status_code=400)
+            except backup.BackupError as e:
+                raise HTTPException(400, str(e))
+            finally:
+                upload.unlink(missing_ok=True)
+            hook = getattr(service, "restart_hook", None)
+            service.restore_staged = True
+            return JSONResponse({"ok": True, "restarting": hook is not None, **info},
+                                background=BackgroundTask(hook) if hook else None)
+        finally:
+            restore_lock.release()
 
     # ---------------------------------------------------------------- photo source
     @r.get("/sources")

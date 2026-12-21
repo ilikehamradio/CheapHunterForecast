@@ -75,8 +75,10 @@ function stepLocation() {
     + '<div class="two"><div><label class="f" for="slat">Latitude</label><input id="slat" type="text" inputmode="text" placeholder="e.g. 33.30" value="' + (INFO.lat == null ? "" : INFO.lat) + '"></div>'
     + '<div><label class="f" for="slon">Longitude</label><input id="slon" type="text" inputmode="text" placeholder="e.g. -108.45" value="' + (INFO.lon == null ? "" : INFO.lon) + '"></div></div>'
     + '<p class="note">Different properties can get their own locations later, in Settings.</p>',
-    backBtn() + '<button class="btn primary" type="button" id="snext">Save and continue</button><button class="skip" type="button" id="sskip">Skip for now</button>');
+    backBtn() + '<button class="btn primary" type="button" id="snext">Save and continue</button><button class="skip" type="button" id="sskip">Skip for now</button>'
+    + '<button class="skip" type="button" id="srestore">Moving from another server? Restore a backup instead</button>');
   bindBack();
+  $("srestore").onclick = stepRestore;
   if (geo) $("sgeo").onclick = () => { err(""); $("sgeo").disabled = true; $("sgeo").textContent = "Finding you…";
     navigator.geolocation.getCurrentPosition(p => { $("slat").value = round2(p.coords.latitude); $("slon").value = round2(p.coords.longitude); $("sgeo").disabled = false; $("sgeo").textContent = "📍 Use my location"; },
       e => { $("sgeo").disabled = false; $("sgeo").textContent = "📍 Use my location"; err(e.code === 1 ? "Location access was turned down. Type the numbers instead, or allow location for this page." : "Couldn’t get your location. Type the numbers instead."); },
@@ -93,6 +95,17 @@ function stepLocation() {
 function skipLocation() {
   if (INFO.lat == null && !confirm("Without a location there’s no weather and no sunrise or sunset times in the forecast. You can add it later in Settings. Skip it?")) return;
   next();
+}
+
+// ------------------------------------------------------------------ instead of the steps: restore a backup
+// Only after the claim: the restore is an ordinary admin call (Settings has the same card). The server restarts
+// with the backup's settings, and its setup counts as finished.
+function stepRestore() {
+  page("restore", "Restore from a backup",
+    '<div id="srestorebox" class="bkcard"></div>',
+    '<button class="btn" type="button" id="sback2">Back to setup</button>');
+  $("sback2").onclick = () => go("location");
+  window.chfBackup.render($("srestorebox"), {setup: true});
 }
 
 // ------------------------------------------------------------------ 2: time zone

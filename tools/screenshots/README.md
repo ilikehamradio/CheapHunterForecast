@@ -34,6 +34,11 @@ What it does:
    notice (`settings-pairing-http`).
 6. Converts the shots to WebP (at most 1280 px wide), then stops the server and deletes the temporary folder.
 
+The backup shots (`settings-backup*`, `settings-restore-*`) download a real, password-protected backup of the demo
+data with a made-up password, into the throwaway profile only. The restore is shown up to its confirm box, and with
+a real wrong-password answer (nothing is replaced); its success message is answered inside the browser, so the demo
+server never restarts. `setup-restore` only opens the wizard's restore page.
+
 The cloud-storage wizard is only shown in its local states. "Start sign-in" and "Test connection" are never
 pressed, and no provider page is ever opened. The password forms are filled with example values only
 (`cloud.example.com`, `nas.example.lan`, `192.168.1.20`). The SFTP fingerprint step is shown by answering the page's
