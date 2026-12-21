@@ -115,7 +115,7 @@ if args[:2] == ["config", "dump"]:
 elif args[:2] == ["config", "delete"]:
     rem.pop(args[2], None); state.write_text(json.dumps(rem))
 elif args[:2] == ["config", "create"]:
-    name, typ, rest = args[2], args[3], args[4:]
+    name, typ, rest = args[2], args[3], [a for a in args[4:] if a != "--"]
     opts = dict(zip(rest[::2], rest[1::2])); opts.pop("config_is_local", None); opts["type"] = typ
     rem[name] = opts; state.write_text(json.dumps(rem))
     Path(os.environ["RCLONE_CONFIG"]).touch()      # the real one writes the remote here before sign-in finishes
@@ -182,7 +182,7 @@ def test_drive_sign_in_with_own_client_passes_it_to_rclone(client, fake_rclone, 
     assert GSECRET not in r.text
     assert seen == ["http://127.0.0.1:53682/auth?state=fakestate"]       # only rclone's local link is followed
     create = [c for c in calls() if c[:2] == ["config", "create"]]
-    assert create == [["config", "create", "gd", "drive", "scope", "drive.readonly", "client_id", GCID,
+    assert create == [["config", "create", "gd", "drive", "--", "scope", "drive.readonly", "client_id", GCID,
                        "client_secret", GSECRET, "config_is_local", "true"]]
     out = client.get("/web/api/admin/sources", headers=A)
     assert GSECRET not in out.text
@@ -198,7 +198,7 @@ def test_drive_sign_in_without_own_client_uses_rclones_default(client, fake_rclo
     assert client.post("/web/api/admin/sources/oauth/start", headers=A,
                        json={"provider": "drive", "name": "gd", "client_id": "", "client_secret": ""}).status_code == 200
     assert [c for c in calls() if c[:2] == ["config", "create"]] == [
-        ["config", "create", "gd", "drive", "scope", "drive.readonly", "config_is_local", "true"]]
+        ["config", "create", "gd", "drive", "--", "scope", "drive.readonly", "config_is_local", "true"]]
     rem = client.get("/web/api/admin/sources", headers=A).json()["remotes"]
     assert rem[0]["client_id"] == "" and rem[0]["client_secret_set"] is False
     client.post("/web/api/admin/sources/oauth/cancel", headers=A)

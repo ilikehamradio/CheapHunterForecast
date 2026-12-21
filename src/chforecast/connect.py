@@ -35,7 +35,7 @@ from . import catalog, hostkey, providers, sharelink
 log = logging.getLogger(__name__)
 
 AUTH_PORT = 53682
-NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
+NAME_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_-]{0,31}$")   # no leading "-": rclone would read it as a flag
 LINK_RE = re.compile(r"http://127\.0\.0\.1:%d/auth\?state=[A-Za-z0-9_-]+" % AUTH_PORT)
 OAUTH = {
     # provider: (rclone type, fixed options, label)
@@ -187,13 +187,10 @@ class Rclone:
             (self.ssh_dir / (name + ext)).unlink(missing_ok=True)
 
     def _create(self, name: str, typ: str, opts: dict, secrets=(), obscure=True):
-        args = ["config", "create", name, typ]
-        for k, v in opts.items():
-            args += [k, v]
-        args.append("--non-interactive")
+        args = ["config", "create", name, typ, "--non-interactive"]
         if obscure:          # always for our forms; a pasted section is left to rclone, as it may be obscured already
             args.append("--obscure")
-        self.run(*args, secrets=secrets)
+        self.run(*args, *option_args(opts), secrets=secrets)
 
     def add(self, provider: str, name: str, fields: dict) -> dict:
         """Check the form, create the remote, and list its first folder ("Test connection"). If that fails, the
@@ -288,17 +285,15 @@ class Rclone:
         upd = {"pass": password}
         if new_style:
             upd["user"] = "anonymous"
-        args = ["config", "update", name]
-        for k, v in upd.items():
-            args += [k, v]
-        self.run(*args, "--non-interactive", "--obscure", secrets=[password])
+        self.run("config", "update", name, "--non-interactive", "--obscure", *option_args(upd), secrets=[password])
         try:
             self.browse(name, "", secrets=[password])
         except (ConnectError, subprocess.TimeoutExpired) as e:
-            back = ["config", "update", name, "pass", old["pass"]]
+            back = {"pass": old["pass"]}
             if new_style:
-                back += ["user", old["user"]]
-            self.run(*back, "--non-interactive", "--no-obscure", secrets=[password])
+                back["user"] = old["user"]
+            self.run("config", "update", name, "--non-interactive", "--no-obscure", *option_args(back),
+                     secrets=[password])
             if isinstance(e, ConnectError) and _REFUSED in str(e):
                 raise ConnectError("Wrong password for this link: the saved one was kept")
             raise ConnectError("Couldn't connect with that password, so the saved one was kept: "
@@ -332,13 +327,11 @@ class Rclone:
         with self._lock:
             self._cancel_locked()
             name = self.free_name(prefix)
-            args = ["config", "create", name, typ]
-            for k, v in opts.items():
-                args += [k, v]
+            args = ["config", "create", name, typ, "--non-interactive", "--obscure", *option_args(opts)]
             self._flow = {"kind": "config", "name": name, "type": typ, "secrets": list(secrets), "steps": 0,
                           "started": time.monotonic(), "step": "starting", "provider": typ,
                           "label": catalog.label_of(typ)}
-            return self._config_run(args + ["--non-interactive", "--obscure"])
+            return self._config_run(args)
 
     def config_answer(self, value) -> dict:
         with self._lock:
@@ -497,10 +490,7 @@ class Rclone:
             opts = dict(fixed)
             opts.update(client)
             secrets = [v for k, v in opts.items() if k in SECRET_FIELDS]
-            args = ["rclone", "config", "create", name, typ]
-            for k, v in opts.items():
-                args += [k, v]
-            args += ["config_is_local", "true"]
+            args = ["rclone", "config", "create", name, typ, *option_args({**opts, "config_is_local": "true"})]
             env = self.env()
             proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env,
                                     executable=str(self.bin_dir / "rclone"))
@@ -776,9 +766,15 @@ def _write_private(path: Path, text: str):
     os.replace(tmp, path)
 
 
+def option_args(opts: dict) -> list:
+    """`-- key value ...` for `rclone config create/update`, after its flags: past the `--`, a value starting with
+    "-" (a password, or an obscured one, which is random base64url) is never read as a flag."""
+    return ["--", *(x for kv in opts.items() for x in kv)]
+
+
 def check_name(name: str):
     if not NAME_RE.match(name or ""):
-        raise ConnectError("names use letters, digits, - and _ (up to 32)")
+        raise ConnectError("names use letters, digits, - and _ (up to 32), and don't start with -")
 
 
 def clean_path(path: str) -> str:

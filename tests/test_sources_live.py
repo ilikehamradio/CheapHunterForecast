@@ -2,6 +2,7 @@
 temporary folder of made-up JPEGs. Each test connects through the web-app API, picks the camera folder, saves it as
 the photo source, and processes the photos. No real account or provider is involved. SMB, S3 (SeaweedFS) and FTPS (pure-ftpd) run in
 containers: tools/test_sources_docker.sh."""
+import json
 import os
 import shutil
 import socket
@@ -188,7 +189,7 @@ def test_s3_compatible_endpoint(client, service, photos, serve):
 def test_other_pasted_section(client, service, photos, serve):
     """"Other": a pasted section, checked against the real rclone's backend and option list."""
     port = serve("webdav", photos, "--user", "hunter", "--pass", PW)
-    obscured = subprocess.run(["rclone", "obscure", PW], capture_output=True, text=True, check=True).stdout.strip()
+    obscured = subprocess.run(["rclone", "obscure", "--", PW], capture_output=True, text=True, check=True).stdout.strip()
     text = f"[mydav]\ntype = webdav\nurl = http://127.0.0.1:{port}/\nvendor = other\nuser = hunter\npass = {obscured}\n"
     r = client.post("/web/api/admin/sources/remotes/raw", headers=A, json={"config": text})
     assert r.status_code == 200, r.text
@@ -210,9 +211,27 @@ def test_passwords_are_obscured_in_rclone_conf(client, service, photos, serve):
     text = conf.read_text()
     assert PW not in text and "pass = " in text
     stored = [ln.split("=", 1)[1].strip() for ln in text.splitlines() if ln.startswith("pass")][0]
-    revealed = subprocess.run(["rclone", "reveal", stored], capture_output=True, text=True,
+    revealed = subprocess.run(["rclone", "reveal", "--", stored], capture_output=True, text=True, check=True,
                               env={**os.environ, "RCLONE_CONFIG": str(conf)}).stdout.strip()
     assert revealed == PW                            # obscured, not encrypted: rclone can read it back
+
+
+def test_values_starting_with_a_dash_are_values_not_flags(client, service, photos, serve):
+    """rclone reads an argument starting with "-" as a flag. A password may start with one, and so may an obscured
+    password (random base64url: 1 in 64), as when a share link's old password is put back."""
+    from chforecast import connect
+    dash = "-" + PW
+    port = serve("webdav", photos, "--user", "hunter", "--pass", dash)
+    r = client.post("/web/api/admin/sources/remotes", headers=A, json={"provider": "webdav", "name": "dav", "fields": {
+        "url": f"http://127.0.0.1:{port}/", "user": "hunter", "pass": dash, "plain_ok": True}})
+    assert r.status_code == 200 and r.json()["listing"]["dirs"] == ["trailcam"], r.text
+    rc = connect.Rclone(service.settings.data_dir)
+    obscured = next(o for o in iter(lambda: rc.run("obscure", "--", dash).strip(), None) if o.startswith("-"))
+    rc.run("config", "update", "dav", "--non-interactive", "--no-obscure", *connect.option_args({"pass": obscured}))
+    assert json.loads(rc.run("config", "dump"))["dav"]["pass"] == obscured
+    assert rc.run("reveal", "--", obscured).strip() == dash
+    with pytest.raises(connect.ConnectError, match="start with -"):
+        connect.check_name("--no-obscure")
 
 
 # ---------------------------------------------------------------- "Paste a share link": a Nextcloud-style public share

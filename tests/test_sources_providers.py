@@ -159,7 +159,7 @@ def test_each_provider_makes_this_rclone_remote(client, service, fake, provider,
     r = add(client, provider, fields)
     assert r.status_code == 200, r.text
     typ = providers.PROVIDERS[provider].type
-    assert fake.creates() == [["config", "create", provider, typ, *opts, "--non-interactive", "--obscure"]]
+    assert fake.creates() == [["config", "create", provider, typ, "--non-interactive", "--obscure", "--", *opts]]
     assert r.json() == {"name": provider, "start": start,
                         "listing": {"path": start, "dirs": ["creek", "feeder"], "jpgs": 1}}
     ls = fake.calls("lsjson")[-1]
@@ -195,10 +195,10 @@ def test_sftp_password_with_confirmed_host_key(client, service, fake):
                              "host_key_fingerprint": FP})
     assert r.status_code == 200, r.text
     assert fake.scans == [("nas.example.lan", 2222)] * 2                # checked again when saving
-    assert fake.creates() == [["config", "create", "sftp", "sftp", "host", "nas.example.lan", "user", "cam",
+    assert fake.creates() == [["config", "create", "sftp", "sftp", "--non-interactive", "--obscure", "--", "host", "nas.example.lan", "user", "cam",
                                "port", "2222", "pass", PW, "shell_type", "none", "disable_hashcheck", "true",
                                "known_hosts_file", "${RCLONE_CONFIG_DIR}/ssh/sftp.known_hosts",
-                               "host_key_algorithms", "ssh-ed25519", "--non-interactive", "--obscure"]]
+                               "host_key_algorithms", "ssh-ed25519"]]
     kh = service.settings.data_dir / "rclone" / "ssh" / "sftp.known_hosts"
     assert kh.read_text() == ("[nas.example.lan]:2222,[192.168.1.20]:2222 ssh-ed25519 "
                               "AAAAC3NzaC1lZDI1NTE5AAAAIFAKE\n")
@@ -388,7 +388,7 @@ def test_raw_section_is_checked_against_rclone_and_stored(client, service, fake)
     assert r.status_code == 200, r.text
     assert r.json()["name"] == "mypcloud" and "tok-never-shown" not in r.text
     create = fake.creates()[0]
-    assert create[:4] == ["config", "create", "mypcloud", "pcloud"] and create[-1] == "--non-interactive"
+    assert create[:6] == ["config", "create", "mypcloud", "pcloud", "--non-interactive", "--"]
     assert "--obscure" not in create          # pasted passwords may already be obscured: rclone tells
     out = client.get("/web/api/admin/sources", headers=A)
     assert "tok-never-shown" not in out.text and out.json()["remotes"][0]["secret_set"] is True
