@@ -14,8 +14,9 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
-from . import db, firstrun, hostkey, model_download, models, pairing, providers, settings_store, species
-from .connect import OAUTH, ConnectError, Rclone, browse_local, check_name, clean_path
+from . import catalog, db, firstrun, hostkey, model_download, models, pairing, providers, settings_store, sharelink, \
+    species
+from .connect import OAUTH, ConnectError, Rclone, browse_local, check_name, clean_path, link_name, source_text
 from .sources import open_source
 
 LOCAL_BASE = Path("/photos")
@@ -82,7 +83,7 @@ class SettingsPatch(BaseModel):
 
 class OAuthStart(BaseModel):
     provider: str
-    name: str = Field(..., max_length=32)
+    name: str = Field("", max_length=32)
     client_id: str = Field("", max_length=300)
     client_secret: str = ""         # length checked in the route: a 422 would echo the value back
 
@@ -93,13 +94,45 @@ class OAuthFinish(BaseModel):
 
 class NewRemote(BaseModel):
     provider: str
-    name: str
+    name: str = Field("", max_length=32)
     fields: dict = Field(default_factory=dict)      # checked by providers.build, never echoed
 
 
 class RawRemote(BaseModel):
     name: str = ""
     config: str                                      # length checked in the route
+
+
+class ConfigStart(BaseModel):
+    type: str = Field(..., max_length=64)
+    fields: dict = Field(default_factory=dict)      # checked by catalog.check_values, never echoed
+
+
+class ConfigAnswer(BaseModel):
+    value: str | bool | int | float | None = None   # checked by catalog.check_answer, never echoed
+
+
+class LinkCheck(BaseModel):
+    url: str                                         # length checked in sharelink: a 422 would echo it
+
+
+class LinkAdd(BaseModel):
+    url: str
+    password: str = ""
+    accept: bool = False
+    disclaimer_version: int = 0
+    plain_ok: bool = False
+
+
+class LinkPassword(BaseModel):
+    name: str = Field(..., max_length=32)
+    password: str = ""                               # checked in connect.set_link_password, never echoed
+
+
+class LinkAccept(BaseModel):
+    name: str = Field(..., max_length=32)
+    accept: bool = False
+    disclaimer_version: int = 0
 
 
 class HostKeyCheck(BaseModel):
@@ -140,9 +173,17 @@ def router(service, admin) -> APIRouter:
     def get_settings():
         return settings_out()
 
+    def need_link_ack(spec: str):
+        name = link_name(spec)
+        if name and not sharelink.ack_ok(service.link_ack(name)):
+            raise HTTPException(400, "this photo source is a public share link: read and accept its warning in "
+                                     "Settings → Photo source first")
+
     @r.put("/settings")
     def put_settings(body: SettingsPatch):
         changes = body.model_dump(exclude_unset=True)
+        if changes.get("source"):
+            need_link_ack(changes["source"])
         if ("lat" in changes) != ("lon" in changes):
             raise HTTPException(422, "set LAT and LON together")
         if "tz" in changes and not changes["tz"]:
@@ -224,10 +265,100 @@ def router(service, admin) -> APIRouter:
             remotes, err = [], str(e)
         else:
             err = None
-        return {"current": s.source, "remotes": remotes, "error": err, "pending": rc.pending(),
+        current_remote = s.source[len("rclone:"):].split(":", 1)[0] if s.source.startswith("rclone:") else ""
+        for x in remotes:
+            if x["name"] == current_remote:
+                x["current"] = True
+                x["folder"] = s.source.split(":", 2)[2] if s.source.count(":") >= 2 else ""
+            if x.get("share_link"):
+                ack = service.link_ack(x["name"]) or {}
+                x["accepted_at"], x["accepted_ok"] = ack.get("accepted_at"), sharelink.ack_ok(ack)
+        try:
+            more = rc.catalog()
+        except ConnectError:
+            more = []
+        return {"current": s.source, "current_text": source_text(s.source, s.data_dir), "remotes": remotes,
+                "error": err, "pending": rc.pending(), "config": rc.config_current(),
+                "share_link": service.link_status(), "disclaimer": sharelink.DISCLAIMER,
                 "local_base": str(LOCAL_BASE) if LOCAL_BASE.is_dir() else None,
                 "oauth": {k: v[2] for k, v in OAUTH.items()},
-                "providers": providers.specs_out(), "groups": providers.GROUPS}
+                "providers": providers.specs_out(), "groups": list(catalog.GROUPS),
+                "dedicated": catalog.dedicated_entries(), "catalog": more}
+
+    @r.get("/sources/form")
+    def generated_form(type: str = ""):
+        """The form for any other service, built from the storage engine's own description of it."""
+        try:
+            return rc.form(type[:64])
+        except ConnectError as e:
+            fail(e)
+
+    @r.post("/sources/config/start")
+    def config_start(body: ConfigStart):
+        """Save a generated form and go on with the service's own questions (a code, a choice, a browser
+        sign-in) one step at a time. On failure nothing is kept and the error never quotes a secret."""
+        try:
+            return rc.config_start(body.type, body.fields)
+        except ConnectError as e:
+            fail(e)
+
+    @r.post("/sources/config/answer")
+    def config_answer(body: ConfigAnswer):
+        try:
+            return rc.config_answer(body.value)
+        except ConnectError as e:
+            fail(e)
+
+    @r.get("/sources/config")
+    def config_current():
+        return {"config": rc.config_current()}
+
+    @r.post("/sources/config/cancel")
+    def config_cancel():
+        rc.cancel()
+        return {"ok": True}
+
+    # ---------------------------------------------------------------- share links
+    @r.post("/sources/sharelink/check")
+    def link_check(body: LinkCheck):
+        """What a pasted link is (no network): readable here, needs its service's sign-in, or unknown."""
+        try:
+            return sharelink.classify(body.url)
+        except sharelink.LinkError as e:
+            fail(e)
+
+    @r.post("/sources/sharelink")
+    def link_add(body: LinkAdd):
+        """Connect a share link. Only after the disclaimer is accepted (its current version): the acceptance is
+        recorded with the connection. The link and its password are never returned."""
+        if not body.accept or body.disclaimer_version != sharelink.DISCLAIMER_VERSION:
+            raise HTTPException(400, "read the warning about public links and tick the box to accept it first")
+        try:
+            out = rc.add_link(body.url, body.password, body.plain_ok)
+        except ConnectError as e:
+            fail(e)
+        service.record_link_ack(out["name"], out["kind"], out["host"])
+        return out
+
+    @r.post("/sources/sharelink/password")
+    def link_password(body: LinkPassword):
+        """Change a saved share link's password (blank keeps it). Tested before it's kept."""
+        try:
+            return rc.set_link_password(body.name, body.password)
+        except ConnectError as e:
+            fail(e)
+
+    @r.post("/sources/sharelink/accept")
+    def link_accept(body: LinkAccept):
+        """Accept the (new) disclaimer for a saved share link; a paused link source starts reading again."""
+        if not sharelink.is_link_remote(body.name):
+            raise HTTPException(404, "not a share link")
+        if not body.accept or body.disclaimer_version != sharelink.DISCLAIMER_VERSION:
+            raise HTTPException(400, "tick the box to accept the warning first")
+        ack = service.record_link_ack(body.name)
+        if link_name(s.source) == body.name:
+            service.reopen_source()
+        return {"ok": True, "accepted_at": ack["accepted_at"], "version": ack["version"]}
 
     @r.post("/sources/oauth/start")
     def oauth_start(body: OAuthStart):
@@ -293,6 +424,8 @@ def router(service, admin) -> APIRouter:
             rc.delete(name)
         except ConnectError as e:
             fail(e)
+        if sharelink.is_link_remote(name):
+            service.forget_link(name)
         return {"ok": True}
 
     @r.get("/sources/browse")
@@ -302,6 +435,7 @@ def router(service, admin) -> APIRouter:
                 if not LOCAL_BASE.is_dir():
                     raise ConnectError(f"{LOCAL_BASE} isn't mounted (set PHOTO_DIR in .env)")
                 return browse_local(LOCAL_BASE, path)
+            need_link_ack(f"rclone:{remote}:")
             return rc.browse(remote, path)
         except ConnectError as e:
             fail(e)
@@ -314,11 +448,14 @@ def router(service, admin) -> APIRouter:
             if spec.startswith("rclone:"):
                 name = spec[len("rclone:"):].split(":", 1)[0]
                 check_name(name)
+                need_link_ack(spec)
                 clean_path(spec.split(":", 2)[2] if spec.count(":") >= 2 else "")
             if spec.startswith("local:") and not Path(spec[len("local:"):]).is_dir():
                 raise ConnectError(f"no such folder on the server: {spec[len('local:'):]}")
             src = open_source(spec, s.data_dir)
             entries = src.list()
+        except HTTPException:
+            raise
         except Exception as e:
             return {"ok": False, "error": str(e)[:500]}
         from collections import Counter

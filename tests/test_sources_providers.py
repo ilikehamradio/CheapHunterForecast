@@ -294,7 +294,7 @@ def test_public_warning_is_stronger():
     ("ftp", {"host": "nas", "user": "cam", "pass": PW, "security": "sometimes"}, "explicit, implicit or none"),
     ("ftp", {"host": "nas", "user": "cam", "pass": PW + "\nssh = /bin/sh"}, "no line breaks"),
     ("smb", {"host": "nas", "share": "a/b"}, "without slashes"),
-    ("s3", {"provider": "Wasabi", "access_key_id": "AK", "secret_access_key": SECRET}, "Endpoint is needed"),
+    ("s3", {"provider": "Wasabi", "access_key_id": "AK", "secret_access_key": SECRET}, "Storage address is needed"),
     ("s3", {"provider": "Nope", "endpoint": "x.example.com", "access_key_id": "AK", "secret_access_key": SECRET},
      "choose one"),
     ("b2", {"account": "1", "key": ["not", "text"]}, "expected text"),
@@ -335,18 +335,21 @@ def test_failed_connection_test_removes_the_remote_and_scrubs(client, service, f
     r = add(client, "nextcloud", {"url": "https://c.example.com/remote.php/dav/files/h/", "user": "h", "pass": PW})
     assert r.status_code == 400, r.text
     d = r.json()["detail"]
-    assert d.startswith("couldn't connect: the server refused the user name or password")
+    assert d.startswith("Couldn't connect: the service said no to the user name or password")
     obscured = "obs:" + base64.b64encode(PW.encode()).decode()
-    assert PW not in r.text and obscured not in r.text and "***" in d
+    assert PW not in r.text and obscured not in r.text and "rclone" not in d and "401" not in d
+    assert any("***" in rec.getMessage() for rec in caplog.records)      # the raw line, scrubbed, in the log only
     assert fake.calls("config", "delete") == [["config", "delete", "nextcloud"]]
     assert client.get("/web/api/admin/sources", headers=A).json()["remotes"] == []
     assert not any(PW in rec.getMessage() or obscured in rec.getMessage() for rec in caplog.records)
 
 
-def test_rclone_refusing_an_option_is_an_error_without_the_secret(client, fake):
+def test_rclone_refusing_an_option_is_an_error_without_the_secret(client, fake, caplog):
+    caplog.set_level(logging.DEBUG)
     (fake.dir / "refuse").touch()
     r = add(client, "b2", {"account": "1", "key": SECRET})
-    assert r.status_code == 400 and SECRET not in r.text and "***" in r.text
+    assert r.status_code == 400 and SECRET not in r.text and "Couldn't connect" in r.text
+    assert not any(SECRET in rec.getMessage() for rec in caplog.records)
 
 
 def test_scrub_knows_the_new_secret_names():
@@ -356,7 +359,7 @@ def test_scrub_knows_the_new_secret_names():
     assert s("dial https://hunter:hunter2@dav.example.com/x") == "dial https://***@dav.example.com/x"
 
 
-def test_source_errors_are_scrubbed_too(tmp_path, fake):
+def test_source_errors_are_scrubbed_too(tmp_path, fake, caplog):
     """The poller's RcloneSource error (shown in the web app) leaves out what's in rclone.conf."""
     from chforecast.sources import RcloneSource
     rc = connect.Rclone(tmp_path)
@@ -367,7 +370,9 @@ def test_source_errors_are_scrubbed_too(tmp_path, fake):
     with pytest.raises(RuntimeError) as e:
         src.list()
     obscured = "obs:" + base64.b64encode(PW.encode()).decode()
-    assert obscured not in str(e.value) and "***" in str(e.value)
+    assert obscured not in str(e.value) and str(e.value).startswith("couldn't list the photos: the service said no")
+    logged = " ".join(rec.getMessage() for rec in caplog.records)
+    assert obscured not in logged and PW not in logged
 
 
 # ---------------------------------------------------------------- "Other": a pasted rclone section

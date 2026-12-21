@@ -71,8 +71,18 @@ async function main() {
     await page.waitForLoadState("networkidle");
     const cards = "#setgrid > .card";
     await check(page, "Settings", cards);
+    const chooser = async () => {
+      await page.waitForLoadState("networkidle");
+      if (!(await page.locator("#chooser").count())) await page.click("#srcadd");
+      await page.locator("#chooser").waitFor();
+    };
+    await chooser();
+    await check(page, "storage picker", cards);
+    await page.evaluate(() => document.querySelectorAll("#chooser details").forEach((d) => { d.open = true; }));
+    await check(page, "storage picker, all open", cards);
 
     for (const k of await page.locator("[data-oauth]").evaluateAll((bs) => bs.map((b) => b.dataset.oauth))) {
+      await chooser();
       await page.click(`[data-oauth="${k}"]`);
       await page.locator("#oastart").waitFor();
       await page.evaluate(() => document.querySelectorAll("#srcwizard details").forEach((d) => { d.open = true; }));
@@ -81,13 +91,16 @@ async function main() {
       await page.fill('#oafinish [name="url"]', "http://localhost:53682/?state=" + LONG);
       await check(page, `sign-in ${k}, step 2`, cards);
     }
+    await chooser();
     for (const k of await page.locator("[data-prov]").evaluateAll((bs) => bs.map((b) => b.dataset.prov))) {
+      await chooser();
       await page.click(`[data-prov="${k}"]`);
       await page.locator("#kform").waitFor();
       await check(page, k, cards);
       for (const inp of await page.locator('#kform input[type=text], #kform textarea').all()) await inp.fill("https://" + LONG);
       await check(page, `${k}, long values`, cards);
       if (k === "sftp" || k === "ftp") {          // a fresh form for the next steps
+        await chooser();
         await page.click(`[data-prov="${k}"]`);
         await page.locator("#kform").waitFor();
       }
@@ -106,12 +119,34 @@ async function main() {
         await check(page, "ftp plain warning", cards);
       }
     }
+    for (const k of ["mega", "koofr", "pcloud", "filen", "google cloud storage"]) {   // generated forms
+      await chooser();
+      await page.evaluate(() => document.querySelectorAll("#chooser details.grp").forEach((d) => { d.open = true; }));
+      await page.click(`[data-svc="${k}"]`);
+      await page.locator("#gform").waitFor();
+      await page.evaluate(() => document.querySelectorAll("#gform details").forEach((d) => { d.open = true; }));
+      await check(page, `generated ${k}`, cards);
+      for (const inp of await page.locator('#gform input[type=text]:visible').all()) await inp.fill("https://" + LONG);
+      await check(page, `generated ${k}, long values`, cards);
+    }
+    for (const [url, what] of [["https://cloud.example.com/s/" + LONG.slice(0, 40), "#ladd"],
+      ["https://www.dropbox.com/scl/fo/" + LONG, "#lneeds"], ["https://example.com/" + LONG, "#lneeds"]]) {
+      await chooser();
+      await page.click("[data-link]");
+      await page.fill('#lcheck [name="url"]', url);
+      await page.click("#lcheck button[type=submit]");
+      await page.locator(what).waitFor();
+      await check(page, `share link ${what}`, cards);
+    }
+    await chooser();
+    await page.click("#chooser details.expert summary");
     await page.click("[data-rawremote]");
     await page.locator("#rform").waitFor();
     await check(page, "Other (any rclone remote)", cards);
     await page.fill('#rform [name="config"]', "[remote]\ntype = pcloud\ntoken = " + LONG);
     await check(page, "Other, long config", cards);
     await page.click("#rcancel");
+    await chooser();
     if (await page.locator('[data-pick="local"]').count()) {
       await page.click('[data-pick="local"]');
       await page.locator("#srcwizard .crumbs").waitFor();

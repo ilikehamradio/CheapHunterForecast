@@ -7,7 +7,7 @@ reads files: it never writes, moves or deletes anything there. It checks for new
 | `PHOTO_SOURCE` | Where photos come from |
 |---|---|
 | `local:/photos` | A folder on the machine, mounted read-only (`PHOTO_DIR` in `.env`). The default. |
-| `rclone:<remote>:<folder>` | Any storage rclone supports: Dropbox, Google Drive, OneDrive, Nextcloud, ownCloud, Seafile, WebDAV, SFTP, FTP/FTPS, SMB, S3-compatible, B2 and more. |
+| `rclone:<remote>:<folder>` | Cloud storage or your own server, connected in the web app (**Settings → Photo source**): Dropbox, Google Drive, OneDrive, pCloud, Box, MEGA, Nextcloud, ownCloud, Seafile, WebDAV, SFTP, FTP/FTPS, SMB, S3-compatible, B2, a pasted share link, and more. The server uses [rclone](https://rclone.org/) for this; you never have to. |
 
 ## How to lay out the folders
 
@@ -34,19 +34,27 @@ mounted on the host.
 
 ## Cloud folders: from the web app (easiest)
 
-Open the web app → **Settings → Photo source** and pick your storage: Dropbox, Google Drive or OneDrive (sign in),
-Nextcloud, ownCloud, WebDAV, Seafile, SFTP, FTP/FTPS or SMB (your own server or NAS), S3-compatible storage or
-Backblaze B2, or **Other (any rclone remote)**. The full
-walkthrough, with screenshots and from a server with no photo folder (including Portainer), is in the setup guide:
+Open the web app → **Settings → Photo source → Choose your storage**. One searchable list has every way in, grouped:
+**Cloud sign-in** (Dropbox, Google Drive, OneDrive, pCloud, Box, MEGA, Koofr, Jottacloud, Yandex
+Disk, ...), **Your own server or NAS** (Nextcloud, ownCloud, a web folder (WebDAV), Seafile, SFTP, FTP/FTPS, a
+Windows or NAS share (SMB)), **Object storage** (S3-compatible, Backblaze B2, Azure, Google Cloud Storage) and
+**More services** (everything else the server can reach: [Any other provider](#any-other-provider)). Above them,
+**[Paste a share link](#paste-a-share-link)** reads a shared folder from its link. You pick the service and fill in
+plain boxes; the server sets up the connection itself. No terminal, no config file. The full walkthrough, with
+screenshots and from a server with no photo folder (including Portainer), is in the setup guide:
 [Photos from cloud storage](setup-guide.md#photos-from-cloud-storage). In short:
 
-- **Dropbox, Google Drive, OneDrive:** click **Start sign-in**, then **Open the sign-in page**, sign in and approve.
-  Your browser then lands on a `http://localhost:53682/...` address that doesn't load. That's expected: copy the
-  whole address from the address bar, paste it into the box and click **Finish**. (The server has no browser of
-  its own, so this is how the approval gets back to it.)
+![Choose your storage: a search box, "Paste a share link", then groups of services (Cloud sign-in, Your own server or NAS, Object storage, More services), each with a one-line description](images/settings-storage-picker.webp)
+
+- **Services you sign in to in the browser** (Dropbox, Google Drive, OneDrive, pCloud, Box, Yandex, Zoho, ...):
+  click **Sign in**, then **Open the sign-in page**, sign in and choose Allow. Your browser then lands on a
+  `http://localhost:53682/...` address that doesn't load. That's expected: copy the whole address from the address
+  bar, paste it into the box and click **Finish**. (The server has no browser of its own, so this is how the approval
+  gets back to it.) Your password never reaches the server.
 - **Everything else:** fill in the form ([what to enter for each provider](#what-to-enter-for-each-provider)) and
-  click **Test connection**. The server signs in and lists the top folders; if that fails it says why and keeps
-  nothing.
+  click **Test connection** (or **Connect**). If the service asks something more (a two-step sign-in code, a choice,
+  a second password), the page asks you, one question at a time. The server signs in and lists the top folders; if
+  that fails it says why in plain words, what to do next, and keeps nothing.
 - Then pick the folder whose subfolders are your cameras, click **Check this folder** to count the photos, and
   **Use as photo source**.
 
@@ -85,8 +93,8 @@ password shows as `••••••••`), the API never returns one, and th
 
 ## What to enter for each provider
 
-The forms in **Settings → Photo source**. Each one asks for a **Name on this server** first: a label of your choice
-(letters, digits, `-` and `_`), used in `PHOTO_SOURCE` as `rclone:<name>:<folder>`.
+The hand-made forms in **Settings → Photo source**. The server names each connection itself (shown nowhere but in
+`PHOTO_SOURCE`, as `rclone:<name>:<folder>`); the web app shows the service, the account or address, and the folder.
 
 ### Nextcloud
 
@@ -208,11 +216,50 @@ bucket); Wasabi, a sub-user with a read-only bucket policy.
 The **Key ID** and **Application key** of an application key restricted to your bucket, with **Read Only** access
 (Backblaze → **Application Keys → Add a New Application Key**). Optionally the bucket name, to start there.
 
-### Other (any rclone remote)
+### Any other provider
 
-For anything else rclone supports: pCloud, Box, Mega, Proton Drive, Koofr, Jottacloud, Yandex Disk, Internet
-Archive, and [many more](https://rclone.org/overview/). Set the remote up with `rclone config` on any computer (or
-in the container, see below), then paste its section from rclone.conf (`rclone config file` shows where it is):
+Every other service the server's storage engine (rclone) supports is in the list too, under **Cloud sign-in** for
+the best-known ones and **More services** for the rest (search finds them all). Its form is built from the engine's
+own description of the service:
+
+- the boxes you must fill in come first; the rest are folded under **More options** (most people leave them alone);
+- passwords and keys are password boxes, saved obscured or as the service needs them, never shown again;
+- fixed choices (a region, a sub-service) are dropdowns, with the usual value already picked;
+- the help under each box is the engine's own, shortened, with a **What's this?** for longer notes, and a link to
+  that service's setup notes;
+- services you sign in to in the browser (pCloud, Box, Jottacloud, Yandex, Zoho, HiDrive, kDrive, put.io, ...) get the
+  same sign-in as Dropbox: click **Next: sign in**, sign in on the service's own page, paste the `localhost:53682`
+  address back;
+- anything the service asks while connecting (a two-step code for MEGA, a second password,
+  Jottacloud's one-time login code, which team for Zoho) is asked in the page, one question at a time.
+
+![The MEGA form: user name, password and two-step code boxes, "More options" folded, the read-only advice, a link to the setup notes, and Connect and Back buttons](images/settings-cloud-generated.webp)
+
+![A question asked while connecting: "Two-step sign-in code", a line of help, a box and a Next button](images/settings-cloud-question.webp)
+
+What's left out, on purpose: anything that would read this server's own disk (`local`), wrap or merge other
+connections by path (`alias`, `union`, `combine`, `crypt`, `chunker`, `hasher`, `compress`, `cache`), memory, plain
+web indexes and archive readers (`http`, `archive`, `doi`), Google Photos (its API only lets other apps see photos
+they uploaded themselves), and every option that runs a program (`ssh`, `*_command`), reads a file on the server
+(`*_file`, `*_path`) or uses the server's own cloud identity (`env_auth`, MSI). The server checks this again on what
+the browser sends, so a form can't be edited into one of them.
+
+| Kind of service | Examples | How you connect |
+|---|---|---|
+| Browser sign-in | Dropbox, Google Drive, OneDrive, pCloud, Box, Yandex Disk, Zoho WorkDrive, HiDrive, kDrive, put.io, premiumize.me, ShareFile, Mail.ru, Huawei Drive, Google Cloud Storage | Sign in on the service's page, paste the `localhost:53682` address back |
+| Password (and maybe a code) | MEGA, Koofr, Filen, Internxt, OpenDrive, PikPak, Files.com, Linkbox | User name and password; the page asks for a two-step code if the service wants one |
+| One-time code from the website | Jottacloud | Choose "Standard", then paste the personal login token from Jottacloud's security settings |
+| API key or token | 1Fichier, Gofile, Pixeldrain, Drime, dosya.dev, Storj, Sia, FileLu | Paste the key from the service's account page |
+| Business storage | Azure Blob/Files, OpenStack Swift, Oracle Object Storage, Akamai NetStorage, QingStor, Hadoop (HDFS), Enterprise File Fabric | The account, key or address your administrator gives you |
+
+**Not in the list on purpose.** iCloud Drive and Proton Drive don't offer other apps an official way in (the
+storage engine would have to use their private web interfaces), so the list leaves them out. Move the camera folder to
+a service from the list instead. Google Photos is left out too: its API no longer lets other apps read your photos.
+
+### Expert: paste a config section
+
+At the bottom of the list, **Expert: paste a connection's settings** takes a section you set up with `rclone config`
+on another computer (or in the container, see below), from its rclone.conf (`rclone config file` shows where it is):
 
 ```ini
 [mypcloud]
@@ -225,6 +272,79 @@ server's own disk (`local`, `alias`, `union`...) and options that run a program 
 stay as rclone wrote them (obscured); a plain one is obscured when saved. Like the forms, it's stored only in
 rclone.conf, tested by listing the top folders, and never shown again. Prefer a read-only login where the
 provider has one.
+
+## Paste a share link
+
+Someone (or you) shared a folder of trail-camera photos as a link? **Choose your storage → Paste a share link**,
+paste it and click **Check link**. The server looks at the link only (it contacts nothing yet) and says what it is:
+
+- **A link it can read without signing in:** it shows the kind of link and the host, an optional **Link password
+  (if the link has one)** box, and the warning below, which you must tick before **Connect** works. The server then
+  lists the folder through the service's own file protocol or API, as a connection like any other.
+- **A link that needs its service's sign-in:** it says so plainly and offers that service's sign-in instead.
+- **A link it doesn't know:** it lists the kinds that work and points you to the list.
+
+It never reads a share link's web page, never scrapes, and never works around a provider's sign-in.
+
+| Link | Works without signing in? | How the server reads it |
+|---|---|---|
+| Nextcloud `https://host/s/TOKEN` (also `/index.php/s/TOKEN`, `?path=/folder`) | **Yes** (also with a share password) | WebDAV at `https://host/public.php/dav/files/TOKEN` (Nextcloud 29 and later), user `anonymous` plus the share password if it has one |
+| ownCloud, and older Nextcloud, same link | **Yes** (also with a share password) | WebDAV at `https://host/public.php/webdav`, the token as user and the share password as password (tried when the first way fails) |
+| Azure storage container with a SAS token (`https://ACCOUNT.blob.core.windows.net/CONTAINER?sv=…&sig=…`) | **Yes** | The SAS URL (give it read and list permission, and an expiry) |
+| Azure container with public access (same address, no `sig=`) | **Yes** | The account name, anonymously |
+| Amazon S3 public bucket (`https://BUCKET.s3.REGION.amazonaws.com/…`, `https://s3.REGION.amazonaws.com/BUCKET/…`) | **Yes**, if the bucket allows public listing | S3 without keys |
+| Google Cloud Storage public bucket (`https://storage.googleapis.com/BUCKET/…`, the console's `storage/browser/BUCKET`) | **Yes**, if the bucket allows public listing | GCS anonymous access |
+| Pixeldrain shared folder (`https://pixeldrain.com/d/ID`) | **Yes** | Pixeldrain's shared-directory access |
+| Internet Archive item (`https://archive.org/details/ID`) | **Yes** | Internet Archive without keys |
+| Google Drive, Dropbox, OneDrive / SharePoint | No | Sign in to that service instead (read-only where it allows) |
+| MEGA, Box, pCloud, Yandex Disk, Koofr, Jottacloud, Filen, Internxt, Gofile, kDrive, HiDrive, Zoho | No | Sign in to that service instead |
+| Seafile `https://host/d/…` (with or without a password) | No: Seafile documents no official way for another app to read a share link without signing in | Connect with your Seafile account instead (best: one that can only read the camera library) |
+| Synology `gofile.me` / QuickConnect share links | No | Connect to the NAS itself (SMB, SFTP or WebDAV), with a read-only account |
+| Google Photos shared albums | No: Google Photos doesn't let other apps read shared albums | Move the photos to a storage service in the list |
+| WeTransfer, MediaFire and other download pages | No | Pick your storage service from the list |
+
+**Password-protected links.** For Nextcloud and ownCloud, type the share's password in **Link password**. A link
+that needs one says "This link needs a password"; a wrong one says "Wrong password". The password is a secret like
+any other: stored obscured, taken out of every message and log, never shown or returned again. To change it later,
+use **Link password** next to the connection: the box says "saved: leave blank to keep", and a new password is
+tested before it replaces the old one.
+
+![Paste a share link: the link box, "Nextcloud or ownCloud share on cloud.example.com", the Link password box, the warning with its tick box, and a Connect button that stays off until it's ticked](images/settings-share-link.webp)
+
+![A Dropbox link pasted: "Dropbox: this link needs a sign-in", why, and a "Sign in to Dropbox instead" button](images/settings-share-link-signin.webp)
+
+### Public share links: read this first
+
+The web app shows this before a share link can be saved, and **Connect** stays off until you tick that you've read
+it. The server refuses a share link without that tick too.
+
+- Anyone who has a public link can see every photo in that folder. Links get forwarded, leaked and found by search
+  engines. CheapHunter Forecast doesn't create, control or protect the link: your storage service does.
+- You alone decide to share your photos this way, and you're solely responsible for who can see them. That
+  includes any locations, people, vehicles or property in the photos and in their hidden details (for example the
+  GPS position some cameras save in each photo).
+- Some states restrict using, sharing or sending trail-camera images or live game information for hunting. You're
+  responsible for following your state's laws and regulations. Check them.
+- A password helps, but anyone who has both the link and the password can see these photos.
+- Only use links to photos you own or have permission to use.
+- CheapHunter Forecast is provided as is, without warranty, under the GPL-3.0-or-later license (see the
+  [LICENSE](../LICENSE), sections 15 and 16, and the README's "No warranty"). Its authors aren't liable for how you
+  share your data. This is not legal advice.
+- Safer choices: a share with a password or an expiry date, or a private connection to your storage (pick your
+  service from the list instead).
+
+**What the server keeps.** With the connection, the server records when you accepted the warning and which version
+of it you accepted. **Settings → Photo source** shows it ("Public link: you accepted the warning on ..."), and while a
+share link is the photo source a reminder stays on that card, on the Server card and at the top of the page; it
+can't be dismissed. If a later update changes the warning, a share-link source **pauses** (nothing is listed or
+read) until you read and accept the new one (**Read and accept**). That's on purpose: the acceptance always matches
+the text you saw.
+
+![The Photo source card reading from a share link: the reminder that anyone with the link can see the photos, the date the warning was accepted, and the connection with its Link password, Choose folder and Remove buttons](images/settings-share-link-reminder.webp)
+
+The link only ever goes from your server to the host in the link, to list and read photos. It's stored like a
+password (it is one: whoever has it can read the folder), shown nowhere but as its host name, and taken out of every
+message and log.
 
 ## Cloud folders with rclone in a terminal
 
@@ -336,7 +456,10 @@ checked.
 | "the server's TLS certificate isn't trusted" (FTPS, WebDAV) | A self-signed certificate (common on a NAS), or one made for another name. For FTPS, tick **self-signed certificate** |
 | Nextcloud: "the remote url looks incorrect" | The address must end in `/remote.php/dav/files/<user>/`: copy it from Files → Files settings → WebDAV |
 | "the server refused the user name, password or key" | Check them; for Nextcloud and ownCloud use an app password; for Seafile with two-factor sign-in use an API token |
-| Dashboard shows a poll error mentioning `rclone lsjson failed` | Run the `rclone lsf` test above: the remote name, folder or sign-in is wrong |
+| "Can't read the photo source: couldn't list the photos ..." | The sign-in expired, the password changed or the folder moved: connect again. In a terminal, the `rclone lsf` test above shows the engine's own message (it's also in the server log) |
+| Share link: "This link needs a password" / "Wrong password" | Type the share's password in **Link password** (or fix it with **Link password** next to the connection) |
+| Share link: "nothing was found at that address" | The link expired or was removed, or (Nextcloud) the server doesn't allow public WebDAV access: its admin turns on "Allow users on this server to send shares to other servers" |
+| "Paused: this photo source is a public share link ..." | The warning changed in an update: **Settings → Photo source → Read and accept** |
 | `didn't find section in config file` | The remote name in `PHOTO_SOURCE` doesn't match the name you gave in `rclone config` |
 | Token expired or `invalid_grant` | Run `rclone config` again, choose the remote, **e** (edit), keep the settings and sign in again |
 | Dropbox: `invalid_scope` while signing in | A permission from Dropbox step 2 is missing; tick it, **Submit**, sign in again |

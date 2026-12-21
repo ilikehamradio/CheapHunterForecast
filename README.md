@@ -49,7 +49,8 @@ your phone or computer (location, time zone, address, photos). The server listen
 port 80; everything, models included, in a Docker volume, with no folders on the host), the one-tap models download,
 how to build the image before a release is published, and how to update are in the setup guide:
 **[Portainer (stacks)](docs/setup-guide.md#portainer-stacks)**. Photos in Dropbox, Google Drive,
-OneDrive or other cloud storage: **[Photos from cloud storage](docs/setup-guide.md#photos-from-cloud-storage)**.
+OneDrive, pCloud, MEGA, your NAS or other storage, or in a shared folder link: pick it from one list in the web app,
+no terminal needed: **[Photos from cloud storage](docs/setup-guide.md#photos-from-cloud-storage)**.
 
 **Smallest possible setup** (a NAS's container app, or `docker compose up -d`):
 
@@ -113,7 +114,8 @@ building the image from source.
   troubleshooting.
 - **[User guide](docs/user-guide.md):** the report, the forecast and what it means, settings, and share keys.
 - [Photo sources](docs/sources.md): folder layout, what to enter for each provider (cloud, Nextcloud, SFTP, FTP,
-  SMB, S3...), rclone in a terminal.
+  SMB, S3...), any other provider, pasting a share link (and
+  [read this first](docs/sources.md#public-share-links-read-this-first)), rclone in a terminal.
 - [Reverse proxies](docs/reverse-proxy.md): Nginx Proxy Manager, Traefik, Caddy, nginx/SWAG, Cloudflare Tunnel,
   Tailscale.
 - [API](docs/api.md): the REST API the CheapHunter app uses.
@@ -129,7 +131,7 @@ building the image from source.
 ## How it works
 
 ```
-your photo folder (local, NAS, or any rclone remote: Dropbox, Google Drive, OneDrive, Nextcloud, SFTP, SMB, S3...)
+your photo folder (local, NAS, cloud storage, a share link: Dropbox, Google Drive, OneDrive, Nextcloud, SFTP, SMB, S3...)
         │  listed every POLL_MINUTES, read-only
         ▼
 poller ─► queue (SQLite) ─► worker: time + temperature + IR from the photo
@@ -318,7 +320,8 @@ chforecast recount [--no-requeue]
   telemetry and no account with this project.
 - The server contacts only what its features need: your photo source (your folder, or your own cloud storage or
   server, such as Nextcloud, a NAS over SFTP/FTP/SMB or an S3 bucket, through rclone, with your own sign-in, only to
-  list and read your photos), and Open-Meteo for weather, sending only coordinates rounded to about
+  list and read your photos; or the host of a share link you paste, only after you accept its warning), and
+  Open-Meteo for weather, sending only coordinates rounded to about
   10 km, the time zone and a date range. Only when you press **Download models** (or run
   `chforecast models download`, or say yes in the installer) does it fetch the two model files from this project's
   GitHub release (github.com and GitHub's download storage): an ordinary anonymous HTTPS download with a User-Agent
@@ -361,6 +364,14 @@ chforecast recount [--no-requeue]
 - **Forecasts and shooting times aren't authoritative.** The odds are statistical estimates from your own photos and
   model weather. The shooting light shown (sunrise−30 min to sunset+30 min) is an approximation. Neither is legal
   advice; your state's official rules govern.
+- **Public share links are your choice.** If your photo source is a public share link, anyone who has the link
+  (and its password, if it has one) can see those photos, including any locations, people or property in them and
+  their hidden details such as GPS. CheapHunter Forecast doesn't create, control or protect the link; you decide to
+  use it, you're solely responsible for who can see the photos and for following your state's laws (some restrict
+  sharing trail-camera images or live game information for hunting), and you must own or have permission to use
+  them. The web app requires you to accept this before a link is used, records when, and keeps a reminder on screen.
+  See [Public share links: read this first](docs/sources.md#public-share-links-read-this-first). This isn't legal
+  advice.
 - **Sharing is your choice.** A share key with the **activity** scope lets someone else read your visit and sighting
   history (never photos). Some states restrict sharing recent game sightings or trail-camera data during hunting
   season. Whether, when and with whom you share is up to you, and you're responsible for it. The web app and

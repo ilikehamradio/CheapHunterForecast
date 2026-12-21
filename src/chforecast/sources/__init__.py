@@ -86,7 +86,7 @@ class RcloneSource:
             self.env["RCLONE_CONFIG"] = str(config)
 
     def describe(self) -> str:
-        return f"rclone remote {self.remote}"
+        return f"connected storage {self.remote}"
 
     def _run(self, *args, binary=False):
         r = subprocess.run(["rclone", *args], capture_output=True, env=self.env, timeout=3600)
@@ -94,7 +94,8 @@ class RcloneSource:
             from ..connect import conf_secrets, friendly, scrub          # shown in the web app: no secrets in it
             err = r.stderr.decode(errors="replace").strip()
             err = scrub(err, conf_secrets(self.config) if self.config else ())
-            raise RuntimeError(f"rclone {args[0]} failed: {friendly(err.splitlines()[-1] if err else '')[:500]}")
+            what = "list the photos" if args[0] == "lsjson" else "read a photo"
+            raise RuntimeError(f"couldn't {what}: {friendly(err.splitlines()[-1] if err else '')[:500]}")
         return r.stdout if binary else r.stdout.decode()
 
     def list(self) -> list[Entry]:

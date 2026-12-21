@@ -84,7 +84,8 @@ def test_oauth_start_gives_provider_url_and_cancel_cleans_up(client):
     assert r.status_code == 200, r.text
     url = r.json()["auth_url"]
     assert url.startswith("https://accounts.google.com/") and "drive.readonly" in url
-    assert client.get("/web/api/admin/sources", headers=A).json()["pending"] == {"name": "gd", "provider": "drive"}
+    assert client.get("/web/api/admin/sources", headers=A).json()["pending"] == {
+        "kind": "oauth", "provider": "drive", "label": "Google Drive (read-only)", "step": "oauth"}
     bad = client.post("/web/api/admin/sources/oauth/finish", headers=A,
                       json={"url": "http://localhost:53682/?code=abc&state=wrong"})
     assert bad.status_code == 400 and "doesn't belong" in bad.json()["detail"]
@@ -146,7 +147,9 @@ def fake_rclone(tmp_path, monkeypatch):
         import json
         log = d / "calls.jsonl"
         return [json.loads(x) for x in log.read_text().splitlines()] if log.exists() else []
-    return d, calls, seen
+    yield d, calls, seen
+    import subprocess
+    subprocess.run(["pkill", "-f", str(exe)], check=False)       # a sign-in a failed test left waiting
 
 
 def test_own_client_options():
@@ -184,7 +187,7 @@ def test_drive_sign_in_with_own_client_passes_it_to_rclone(client, fake_rclone, 
     out = client.get("/web/api/admin/sources", headers=A)
     assert GSECRET not in out.text
     assert out.json()["remotes"] == [{"name": "gd", "type": "drive", "connected": False, "client_id": GCID,
-                                      "client_secret_set": True}]
+                                      "client_secret_set": True, "label": "Google Drive"}]
     client.post("/web/api/admin/sources/oauth/cancel", headers=A)
     assert client.get("/web/api/admin/sources", headers=A).json()["remotes"] == []
     assert not any(GSECRET in rec.getMessage() for rec in caplog.records)
@@ -208,8 +211,10 @@ def test_own_client_secret_stays_out_of_errors(client, fake_rclone, caplog):
     (d / "fail").touch()
     r = client.post("/web/api/admin/sources/oauth/start", headers=A,
                     json={"provider": "drive", "name": "gd", "client_id": GCID, "client_secret": GSECRET})
-    assert r.status_code == 400 and "didn't start its sign-in" in r.text and "***" in r.text
+    assert r.status_code == 400 and "didn't start" in r.text and "rclone" not in r.text
     assert GSECRET not in r.text
+    logged = " ".join(rec.getMessage() for rec in caplog.records)
+    assert "***" in logged and GSECRET not in logged
     assert client.get("/web/api/admin/sources", headers=A).json()["remotes"] == []    # the half-made remote is gone
     # bad input is refused before rclone runs, and the reply doesn't echo the secret
     n = len(calls())

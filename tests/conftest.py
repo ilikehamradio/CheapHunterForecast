@@ -1,4 +1,6 @@
 import io
+import ipaddress
+import socket
 from datetime import datetime
 
 import pytest
@@ -16,6 +18,45 @@ def jpeg(ts: datetime, color=(90, 120, 60)) -> bytes:
     buf = io.BytesIO()
     im.save(buf, "JPEG", exif=ex)
     return buf.getvalue()
+
+
+_real_connect = socket.socket.connect
+_real_connect_ex = socket.socket.connect_ex
+
+
+def _local_only(addr):
+    host = addr[0] if isinstance(addr, tuple) else None
+    if host is None or host in ("localhost", "testserver"):
+        return
+    try:
+        if ipaddress.ip_address(host.split("%")[0]).is_loopback:
+            return
+    except ValueError:
+        pass
+    raise OSError(f"tests must not reach the internet (tried {host})")
+
+
+@pytest.fixture(autouse=True)
+def no_internet(monkeypatch):
+    """No test may reach anything but this machine: Python sockets may only connect to loopback, and every program
+    the tests start (rclone above all) gets a proxy that doesn't exist, so a web request to a real provider fails
+    at once instead of reaching it. Local servers (rclone serve on 127.0.0.1) are exempt through NO_PROXY."""
+    for k in ("HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy", "ALL_PROXY", "all_proxy"):
+        monkeypatch.setenv(k, "http://127.0.0.1:9")
+    for k in ("NO_PROXY", "no_proxy"):
+        monkeypatch.setenv(k, "127.0.0.1,localhost,::1")
+
+    def connect(self, addr):
+        if self.family in (socket.AF_INET, socket.AF_INET6):
+            _local_only(addr)
+        return _real_connect(self, addr)
+
+    def connect_ex(self, addr):
+        if self.family in (socket.AF_INET, socket.AF_INET6):
+            _local_only(addr)
+        return _real_connect_ex(self, addr)
+    monkeypatch.setattr(socket.socket, "connect", connect)
+    monkeypatch.setattr(socket.socket, "connect_ex", connect_ex)
 
 
 class FakeSource:

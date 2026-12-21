@@ -8,10 +8,11 @@ import logging
 import threading
 import time
 from contextlib import contextmanager
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
-from . import db, forecast, model_download, models, pipeline, recount, settings_store, teach
+from . import db, forecast, model_download, models, pipeline, recount, settings_store, sharelink, teach
 from .config import Settings
+from .connect import link_name, source_text
 from .sources import open_source
 
 log = logging.getLogger(__name__)
@@ -26,7 +27,8 @@ class Service:
         con = db.init(settings.db_path)
         settings_store.apply_saved(settings, con)
         con.close()
-        self.source = source or open_source(settings.source, settings.data_dir)
+        self._local = threading.local()
+        self.source = source or self._open_source()
         self._settings_lock = threading.Lock()
         self._poll_now = threading.Event()
         # with no models given, the server loads them from MODELS_DIR, and again whenever they change there (a
@@ -40,7 +42,6 @@ class Service:
         self.downloader = model_download.ModelDownloader(settings.models_dir, on_done=lambda names: self.wake())
         if hasattr(self.classifier, "set_species_off"):
             self.classifier.set_species_off(settings.species_off)
-        self._local = threading.local()
         self._stop = threading.Event()
         self._wake = threading.Event()
         self._forecast_wanted = threading.Event()
@@ -154,7 +155,7 @@ class Service:
         s = self.settings
         changed = {k for k, v in settings_store.snapshot(s).items() if old[k] != v}
         if "source" in changed:
-            self.source = open_source(s.source, s.data_dir)
+            self.source = self._open_source()
             self.last_poll_error = None
             self._poll_now.set()
             log.info("photo source is now %s", self.source.describe())
@@ -203,8 +204,59 @@ class Service:
     def reset_camera(self, con, camera: str):
         pipeline.reset_camera(con, camera, self.settings)
 
+    # ------------------------------------------------------------------ share links
+    def link_ack(self, name: str) -> dict | None:
+        raw = db.get_meta(self.reader(), "share_link_ack:" + name)
+        try:
+            return json.loads(raw) if raw else None
+        except ValueError:
+            return None
+
+    def record_link_ack(self, name: str, kind: str = "", host: str = ""):
+        """The user ticked the share-link disclaimer: when, which version, and which connection it covers."""
+        ack = {"accepted_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+               "version": sharelink.DISCLAIMER_VERSION, "source": f"rclone:{name}:", "kind": kind, "host": host}
+        old = self.link_ack(name) or {}
+        ack["kind"], ack["host"] = kind or old.get("kind", ""), host or old.get("host", "")
+        with self.writer() as con:
+            db.set_meta(con, "share_link_ack:" + name, json.dumps(ack))
+        return ack
+
+    def forget_link(self, name: str):
+        with self.writer() as con:
+            con.execute("DELETE FROM meta WHERE key = ?", ("share_link_ack:" + name,))
+
+    def link_status(self) -> dict | None:
+        """For a share-link photo source: its acceptance, and whether reading is paused until it's accepted."""
+        name = link_name(self.settings.source)
+        if not name:
+            return None
+        ack = self.link_ack(name)
+        return {"name": name, "accepted_at": (ack or {}).get("accepted_at"), "version": (ack or {}).get("version"),
+                "current_version": sharelink.DISCLAIMER_VERSION, "ok": sharelink.ack_ok(ack),
+                "paused": bool(getattr(self.source, "paused", False)), "reminder": sharelink.REMINDER}
+
+    def _open_source(self):
+        """The photo source; a share link whose disclaimer isn't accepted (or was accepted in an older version)
+        stays paused: nothing is listed or read from it until the user accepts it again."""
+        s = self.settings
+        src = open_source(s.source, s.data_dir)
+        name = link_name(s.source)
+        if name and not sharelink.ack_ok(self.link_ack(name)):
+            log.warning("photo source is a share link without an accepted warning: paused")
+            return PausedSource(src)
+        return src
+
+    def reopen_source(self):
+        with self._settings_lock:
+            self.source = self._open_source()
+            self.last_poll_error = None
+            self._poll_now.set()
+
     def status_extra(self) -> dict:
         return {"source": self.source.describe(), "detector_installed": self.detector is not None,
+                "source_text": source_text(self.settings.source, self.settings.data_dir),
+                "share_link": self.link_status(),
                 "classifier": type(self.classifier).__name__,
                 "species_head": getattr(self.classifier, "kind", None), "last_poll": self.last_poll,
                 "last_poll_error": self.last_poll_error, "poll_minutes": self.settings.poll_minutes}
@@ -228,7 +280,7 @@ class Service:
         self.maybe_reload_models()
         con = self.reader()
         started = db.now_local(self.settings.zone)
-        if self.detector is not None:
+        if self.detector is not None and not getattr(self.source, "paused", False):
             while not self._stop.is_set() and pipeline.process_one(con, self.source, self.detector,
                                                                   self.classifier, self.settings):
                 n += 1
@@ -333,3 +385,22 @@ class Service:
         for t in self._threads:
             t.join(max(0.0, deadline - time.monotonic()))
 
+
+
+class PausedSource:
+    """A share-link source waiting for its disclaimer to be accepted: lists and reads nothing."""
+    paused = True
+    MESSAGE = ("Paused: this photo source is a public share link, and its warning needs to be accepted (again) in "
+               "Settings → Photo source before photos are read from it.")
+
+    def __init__(self, inner):
+        self.inner = inner
+
+    def describe(self) -> str:
+        return "paused share link"
+
+    def list(self):
+        raise RuntimeError(self.MESSAGE)
+
+    def read(self, path):
+        raise RuntimeError(self.MESSAGE)

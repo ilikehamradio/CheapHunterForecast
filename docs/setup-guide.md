@@ -607,16 +607,19 @@ instead: [Stack 2](#stack-2-a-photo-folder-behind-a-reverse-proxy).
 
 ### Photos from cloud storage
 
-Your photos can stay in **Dropbox, Google Drive, OneDrive**, your own **Nextcloud, ownCloud or Seafile**, a NAS or
-server over **SFTP, FTP/FTPS, SMB (Windows/Samba share) or WebDAV**, an **S3-compatible bucket** (AWS, Cloudflare
-R2, Wasabi, MinIO, Backblaze...), **Backblaze B2**, or anything else rclone supports, all listed in
-**Settings → Photo source** ([docs/sources.md](sources.md) has a section for each:
-[what to enter for each provider](sources.md#what-to-enter-for-each-provider)). You connect it in the web app, after the first setup; nothing about it goes in `.env` or the
+Your photos can stay in **Dropbox, Google Drive, OneDrive, pCloud, Box, MEGA, Koofr, Yandex Disk**, your
+own **Nextcloud, ownCloud or Seafile**, a NAS or server over **SFTP, FTP/FTPS, SMB (Windows/Samba share) or
+WebDAV**, an **S3-compatible bucket** (AWS, Cloudflare R2, Wasabi, MinIO, Backblaze...), **Backblaze B2**, dozens of
+other services, or a **shared folder link**, all in one searchable list in **Settings → Photo source**
+([docs/sources.md](sources.md) has a section for each:
+[what to enter for each provider](sources.md#what-to-enter-for-each-provider),
+[any other provider](sources.md#any-other-provider), [paste a share link](sources.md#paste-a-share-link)). You pick
+the service and fill in plain boxes; the server sets up the connection. No terminal needed. You connect it in the web app, after the first setup; nothing about it goes in `.env` or the
 stack. The server lists the folder every few minutes and reads new photos from it; it doesn't keep copies of them
 (only small thumbnails of the photos you look at).
 
-**Tip: do this on a computer, not a phone.** The sign-in for Dropbox, Google Drive and OneDrive ends with copying an
-address from the browser's address bar back into the page, which is fiddly on a phone.
+**Tip: do this on a computer, not a phone.** The browser sign-in (Dropbox, Google Drive, OneDrive, pCloud, Box, ...)
+ends with copying an address from the browser's address bar back into the page, which is fiddly on a phone.
 
 **1. Start without a photo folder.** Install with no photo folder: leave `PHOTO_DIR` in `.env` empty (or answer
 the installer's photo question with the default), or use the `no-photos` volume in Portainer
@@ -625,27 +628,29 @@ page's **Your photos** step that shows as "No photos found in the photo folder y
 **Continue** and finish setup.
 
 **2. Open Settings → Photo source.** After setup, click **Open my forecast**, then **Settings** at the top. The
-first card, **Photo source**, shows what the server reads now (`local:/photos`, the empty placeholder) and a button
-for each kind of storage.
+first card, **Photo source**, shows what the server reads now (the empty placeholder folder) and **Choose your
+storage**: a search box, **Paste a share link**, and the services in groups (Cloud sign-in, Your own server or NAS,
+Object storage, More services). Type a name in the search box or click your service.
 
-![The Photo source card in Settings, showing the current source local:/photos and rows of buttons: sign in to Dropbox, Google Drive or OneDrive; your own server or NAS (Nextcloud, ownCloud, WebDAV, Seafile, SFTP, FTP/FTPS, SMB); object storage (S3-compatible, Backblaze B2); and Other (any rclone remote)](images/settings-photo-source.webp)
+![The Photo source card in Settings: what the server reads now, and "Choose your storage" with a search box, "Paste a share link" and the services in groups](images/settings-photo-source.webp)
 
-**3a. Dropbox, Google Drive or OneDrive: sign in.**
+**3a. Dropbox, Google Drive, OneDrive, pCloud, Box and other browser sign-ins.**
 
-1. Click the provider. Keep the suggested **Name on this server** (it's only a label).
+1. Click the service.
    - **Google Drive:** first make your own free Google OAuth client and paste its **Client ID** and
-     **Client secret** under **Use your own Google OAuth client**. Why: rclone, the tool the server uses to talk to
-     cloud storage, has a shared Google client that is being retired and stops working during 2026. Your own client
+     **Client secret** under **Your own Google sign-in app**. Why: the shared Google sign-in app the server uses
+     otherwise is being retired and stops working during 2026. Your own client
      takes about ten minutes, costs nothing and is used only by you. Step by step:
      **[Your own Google OAuth client](sources.md#your-own-google-oauth-client)**.
    - **Dropbox:** works as is. Optional, for a Dropbox app that can see only one folder:
      [Dropbox (start here)](sources.md#dropbox-start-here), then paste its App key and App secret under
-     **Use your own Dropbox app**.
-   - **OneDrive:** works as is.
+     **Your own Dropbox app**.
+   - **OneDrive**, and the services under **Cloud sign-in** or **More services** that sign in in the browser
+     (pCloud, Box, Yandex, Zoho, ...): work as is.
 
-   ![The Google Drive form: a name for the connection, the open "Use your own Google OAuth client" section with Client ID and Client secret fields, and a Start sign-in button](images/settings-cloud-drive-start.webp)
+   ![The Google Drive form: the open "Your own Google sign-in app" section with Client ID and Client secret fields, and a "Sign in with Google Drive" button](images/settings-cloud-drive-start.webp)
 
-2. Click **Start sign-in**, then **Open the ... sign-in page**. It opens the provider's own sign-in page in a new
+2. Click **Sign in with ...** (or **Next: sign in**), then **Open the ... sign-in page**. It opens the provider's own sign-in page in a new
    tab. Sign in with your own account and approve.
 3. The tab then goes to an address starting with `http://localhost:53682/` that **doesn't load** ("This site
    can't be reached" or similar). **That's expected**, not an error: the approval is in that address, and the server
@@ -656,9 +661,11 @@ for each kind of storage.
 
    ![Step two of the sign-in: three numbered instructions, a button to open the sign-in page, and a box to paste the localhost:53682 address into, with a Finish button](images/settings-cloud-dropbox-finish.webp)
 
-**3b. Any other storage (Nextcloud, SFTP, SMB, S3 and the rest of the list): fill in the form.** Pick your
-provider, fill in its form and click **Test connection**. The server signs in, lists the top folders, and keeps the
-connection only if that worked; otherwise it shows why (wrong password, address not found, ...) and keeps nothing.
+**3b. Any other storage (Nextcloud, SFTP, SMB, S3, MEGA and the rest of the list): fill in the
+form.** Pick your service, fill in its form (the boxes you need are on top; **More options** can stay folded) and
+click **Test connection** or **Connect**. If the service asks something more, like a two-step sign-in code, the page
+asks you. The server signs in, lists the top folders, and keeps the connection only if that worked; otherwise it says
+why in plain words (wrong password, address not found, ...) and keeps nothing.
 Use a login, key or share that can **only read** your photos where the provider offers one. What each provider's
 fields mean, where to find them, and how to make a read-only login, is in
 **[docs/sources.md](sources.md#what-to-enter-for-each-provider)**. Two forms ask one more thing:
@@ -668,9 +675,16 @@ fields mean, where to find them, and how to make a read-only login, is in
 - **Plain FTP or an `http://` address** sends your password unencrypted. The form warns you (more strongly for an
   address on the internet than on your home network) and connects only if you tick **Send it unencrypted**.
 
-![The Nextcloud form: name on this server, server address, user name and app password fields, the read-only advice, and Test connection and Cancel buttons](images/settings-cloud-nextcloud.webp)
+![The Nextcloud form: server address, user name and app password fields, the read-only advice, and Test connection, Back and Cancel buttons](images/settings-cloud-nextcloud.webp)
 
 ![The SFTP form after asking the server for its key: the fingerprint, how to check it, and the "It matches: trust this server" tick box](images/settings-cloud-sftp-fingerprint.webp)
+
+**3c. A share link.** Got a link to a shared folder (Nextcloud, ownCloud, and a few others)? Click **Paste a share
+link**, paste it, **Check link**, add its password if it has one, then **read the warning and tick it**: anyone who
+has a public link can see those photos, and you're responsible for who has it and for following your state's laws.
+**Before you use one, read [Public share links: read this first](sources.md#public-share-links-read-this-first).**
+Links from Google Drive, Dropbox, OneDrive, MEGA and most other services can't be read without signing in:
+the page says so and offers that service's sign-in instead. Which links work: [sources.md](sources.md#paste-a-share-link).
 
 **4. Choose the folder.** Right after connecting, the page lists your storage's folders. Click your way to the
 folder whose **subfolders are your cameras** (one folder per camera, as [above](#2-connect-your-photos)). Click
@@ -678,23 +692,25 @@ folder whose **subfolders are your cameras** (one folder per camera, as [above](
 numbers look right, click **Use as photo source** and confirm. The server starts reading the new photos within a few
 minutes; the queue on **Settings → Server** shows them coming in.
 
-The connection then appears under **Connected storage** in the same card: **Choose folder** picks another folder,
+The connection then appears under **Your connections** in the same card (the service, account or address, and the
+folder in use): **Choose folder** picks another folder,
 **Remove** deletes the connection and its sign-in from the server.
 
 **Read-only.** The server only lists and reads your photos: it never uploads, moves, changes or deletes anything in
-your storage. Google Drive and OneDrive are connected with read-only permission. Dropbox, through rclone's own app,
-gets the access rclone asks for, but the server still only reads (your own Dropbox app limits it to one folder).
+your storage. Google Drive and OneDrive are connected with read-only permission. Dropbox, through the standard shared
+app, gets the access that app asks for, but the server still only reads (your own Dropbox app limits it to one
+folder).
 With key- or password-based storage, a read-only key or login enforces it.
 
 **Where the sign-in is kept.** The sign-in token, key or password is stored only on your server, in the data volume
 (`/data/rclone/rclone.conf`, readable only by the server; SFTP keys in `/data/rclone/ssh/`). Passwords are
-*obscured* the way rclone stores them, which hides them from a glance but is not encryption: anyone who can read the
+*obscured* the way the storage engine (rclone) stores them, which hides them from a glance but is not encryption: anyone who can read the
 file can recover them. They're never shown in the web app (a saved password shows as `••••••••`), returned by the
 API or sent anywhere but to that provider. It's included in `chforecast backup` ([Backups](#backups)), so a restore
 reconnects your storage; keep backups private for that reason.
 
-If the photos stop coming in (a "Can't read the photo source" banner), the sign-in has usually expired or the folder
-was moved: connect again, or see [sources.md: Troubleshooting](sources.md#troubleshooting). Each provider's API
+If the photos stop coming in (a "Can't read the photo source" banner, in plain words), the sign-in has usually
+expired, the password changed or the folder was moved: connect again, or see [sources.md: Troubleshooting](sources.md#troubleshooting). Each provider's API
 terms are linked in [data-sources.md](data-sources.md#cloud-storage-through-rclone). More options (rclone in a
 terminal, other providers) are in **[docs/sources.md](sources.md)**.
 

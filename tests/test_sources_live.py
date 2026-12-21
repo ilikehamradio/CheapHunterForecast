@@ -116,7 +116,7 @@ def test_webdav_wrong_password_keeps_nothing(client, photos, serve):
     port = serve("webdav", photos, "--user", "hunter", "--pass", PW)
     r = client.post("/web/api/admin/sources/remotes", headers=A, json={"provider": "webdav", "name": "dav", "fields": {
         "url": f"http://127.0.0.1:{port}/", "user": "hunter", "pass": "wrong-" + PW, "plain_ok": True}})
-    assert r.status_code == 400 and "couldn't connect" in r.text and PW not in r.text, r.text
+    assert r.status_code == 400 and "Couldn't connect" in r.text and PW not in r.text, r.text
     assert client.get("/web/api/admin/sources", headers=A).json()["remotes"] == []
 
 
@@ -215,6 +215,51 @@ def test_passwords_are_obscured_in_rclone_conf(client, service, photos, serve):
     assert revealed == PW                            # obscured, not encrypted: rclone can read it back
 
 
+# ---------------------------------------------------------------- "Paste a share link": a Nextcloud-style public share
+@pytest.mark.parametrize("style", ["current", "legacy", "password"])
+def test_share_link_end_to_end(client, service, photos, serve, style):
+    """A local WebDAV server answering like Nextcloud's public-share endpoints: /public.php/dav/files/TOKEN
+    (Nextcloud 29+, user `anonymous` + the share password if set) or the older /public.php/webdav (the token as user,
+    the share password as password). The pasted link is http://127.0.0.1:PORT/s/TOKEN?path=/trailcam."""
+    from chforecast import sharelink
+    token = "AbCdEf12345"
+    if style == "current":
+        port = serve("webdav", photos, "--baseurl", f"/public.php/dav/files/{token}")
+    elif style == "legacy":
+        port = serve("webdav", photos, "--baseurl", "/public.php/webdav", "--user", token, "--pass", PW)
+    else:
+        port = serve("webdav", photos, "--baseurl", f"/public.php/dav/files/{token}", "--user", "anonymous",
+                     "--pass", PW)
+    url = f"http://127.0.0.1:{port}/s/{token}?path=%2Ftrailcam"
+
+    def add(password):
+        return client.post("/web/api/admin/sources/sharelink", headers=A, json={
+            "url": url, "password": password, "accept": True, "plain_ok": True,
+            "disclaimer_version": sharelink.DISCLAIMER_VERSION})
+    if style == "password":
+        r = add("")
+        assert r.status_code == 400 and "needs a password" in r.text, r.text
+        r = add("wrong-" + PW)
+        assert r.status_code == 400 and "Wrong password" in r.text, r.text
+    r = add("" if style == "current" else PW)
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert out["start"] == "trailcam" and out["listing"]["dirs"] == ["creek", "feeder"]
+    assert token not in r.text and PW not in r.text
+    spec = f"rclone:{out['name']}:trailcam"
+    t = client.post("/web/api/admin/sources/test", headers=A, json={"source": spec}).json()
+    assert t == {"ok": True, "photos": 3, "cameras": {"feeder": 2, "creek": 1}}, t
+    assert client.put("/web/api/admin/settings", headers=A, json={"source": spec}).status_code == 200
+    service.poll_once()
+    assert service.last_poll_error is None
+    assert service.work_once() == 3
+    st = client.get("/api/v1/status", headers=A)
+    assert st.json()["share_link"]["ok"] and token not in st.text and PW not in st.text
+    assert token not in client.get("/web/api/admin/sources", headers=A).text
+    conf = (service.settings.data_dir / "rclone" / "rclone.conf").read_text()
+    assert PW not in conf                                            # the share password is obscured
+
+
 # ---------------------------------------------------------------- containers (tools/test_sources_docker.sh)
 SMB = os.environ.get("CHF_TEST_SMB")          # host:port:share:user:pass
 S3 = os.environ.get("CHF_TEST_S3")            # endpoint|access|secret|bucket (SeaweedFS)
@@ -244,3 +289,24 @@ def test_ftps_from_a_container(client, service):
     assert r.status_code == 400 and "isn't trusted" in r.text and pw not in r.text, r.text   # self-signed: refused
     connect_and_process(client, service, "ftp", {"host": host, "port": port, "user": user, "pass": pw,
                                                  "no_check_certificate": True}, "ftps", "trailcam")
+
+
+# ---------------------------------------------------------------- the real engine's questions, offline
+def test_real_engine_questions_and_sign_in_start(client):
+    """The real rclone's question-and-answer setup through the API, up to the point where it would contact the
+    service: Jottacloud's first two questions, and pCloud's browser sign-in link (only rclone's own local page is
+    read; the provider's page is never opened). Each is cancelled, and nothing is kept."""
+    r = client.post("/web/api/admin/sources/config/start", headers=A, json={"type": "jottacloud", "fields": {}})
+    assert r.status_code == 200, r.text
+    q = r.json()["question"]
+    assert q["kind"] == "select" and "standard" in [c[0] for c in q["choices"]] and "rclone" not in r.text.lower()
+    r = client.post("/web/api/admin/sources/config/answer", headers=A, json={"value": "standard"})
+    assert r.json()["question"]["secret"] and r.json()["question"]["kind"] == "password"
+    client.post("/web/api/admin/sources/config/cancel", headers=A)
+    r = client.post("/web/api/admin/sources/config/start", headers=A, json={"type": "pcloud", "fields": {}})
+    assert r.status_code == 200, r.text
+    assert r.json()["step"] == "oauth" and r.json()["auth_url"].startswith("https://my.pcloud.com/oauth2/authorize")
+    client.post("/web/api/admin/sources/config/cancel", headers=A)
+    out = client.get("/web/api/admin/sources", headers=A).json()
+    assert out["remotes"] == [] and out["config"] is None and out["pending"] is None
+    assert {e["type"] for e in out["catalog"]} >= {"pcloud", "box", "mega", "koofr"}

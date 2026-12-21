@@ -21,6 +21,7 @@ async function main() {
   await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
   const page = ctx.pages()[0] || (await ctx.newPage());
   const shot = async (name, el) => {
+    await scrub();               // re-rendered parts (the storage picker) show the temporary folder again
     // refuse to save a shot that shows the temporary folder (it holds the local user's home path)
     const leak = await page.evaluate((w) => document.body.innerText.includes(w)
       || [...document.querySelectorAll("input")].some((i) => i.value.includes(w)), work);
@@ -123,6 +124,13 @@ async function main() {
 
   // cloud storage wizard, local states only. Clicking a provider just shows its form; "Start sign-in" is never
   // pressed. Step 2 is revealed in the page without contacting anyone, with a dummy button in place of the link.
+  const chooser = async () => {
+    await page.waitForLoadState("networkidle");
+    if (!(await page.locator("#chooser").count())) await page.click("#srcadd");
+    await page.locator("#chooser").waitFor();
+  };
+  await chooser();
+  await shot("settings-storage-picker", page.locator("#chooser"));
   await page.click('[data-oauth="dropbox"]');
   await page.locator("#oastart").waitFor();
   await shot("settings-cloud-dropbox-start", page.locator("#srcwizard .card"));
@@ -132,10 +140,12 @@ async function main() {
     document.getElementById("oalink").innerHTML = '<a class="btn primary" href="#" onclick="return false">Open the Dropbox sign-in page</a>';
   });
   await shot("settings-cloud-dropbox-finish", page.locator("#srcwizard .card"));
+  await chooser();
   await page.click('[data-oauth="drive"]');
   await page.locator("#oastart").waitFor();
   await shot("settings-cloud-drive-start", page.locator("#srcwizard .card"));
   // password and key forms: filled with example values only; "Test connection" is never pressed
+  await chooser();
   await page.click('[data-prov="nextcloud"]');
   await page.locator("#kform").waitFor();
   await page.fill('#kform [name="url"]', "https://cloud.example.com/remote.php/dav/files/hunter/");
@@ -144,6 +154,7 @@ async function main() {
   // SFTP's fingerprint step: the host-key request is answered in the page with a made-up key, no server is asked
   await page.route("**/web/api/admin/sources/sftp/hostkey", (r) => r.fulfill({ contentType: "application/json",
     body: JSON.stringify({ host: "nas.example.lan", port: 22, key_type: "ssh-ed25519", fingerprint: FAKE_FINGERPRINT }) }));
+  await chooser();
   await page.click('[data-prov="sftp"]');
   await page.locator("#kform").waitFor();
   await page.fill('#kform [name="host"]', "nas.example.lan");
@@ -152,6 +163,7 @@ async function main() {
   await page.locator("#hkok").waitFor();
   await shot("settings-cloud-sftp-fingerprint", page.locator("#srcwizard .card"));
   // plain FTP to a home-network address: the milder warning and the tick box (asked of the local demo server only)
+  await chooser();
   await page.click('[data-prov="ftp"]');
   await page.locator("#kform").waitFor();
   await page.fill('#kform [name="host"]', "192.168.1.20");
@@ -159,6 +171,51 @@ async function main() {
   await page.locator("#plainbox:not([hidden])").waitFor();
   await shot("settings-cloud-ftp-plain", page.locator("#srcwizard .card"));
   await page.click("#kcancel");
+  // a generated form (built from the storage engine's description of MEGA), example values, never sent
+  await chooser();
+  await page.fill("#srcfind", "mega");
+  await page.click('[data-svc="mega"]');
+  await page.locator("#gform").waitFor();
+  await page.fill('#gform [name="user"]', "hunter@example.com");
+  await shot("settings-cloud-generated", page.locator("#srcwizard .card"));
+  // a question the service asks while connecting, answered in the page (made up, nothing is started)
+  await page.route("**/web/api/admin/sources/config/start", (r) => r.fulfill({ contentType: "application/json",
+    body: JSON.stringify({ step: "question", question: { name: "config_2fa", label: "Two-step sign-in code", kind: "text",
+      help: "Type the 6-digit code your phone or authenticator app shows for this account.", required: true,
+      secret: true, choices: [], default: "", error: "" } }) }));
+  await page.click("#gform button[type=submit]");
+  await page.locator("#qform").waitFor();
+  await shot("settings-cloud-question", page.locator("#srcwizard .card"));
+  await page.unroute("**/web/api/admin/sources/config/start");
+  await page.click("#qcancel");
+  // "Paste a share link": the server only classifies the link (no network); "Connect" is never pressed
+  await page.locator("#srccard dl").waitFor();
+  await chooser();
+  await page.click("[data-link]");
+  await page.fill('#lcheck [name="url"]', "https://cloud.example.com/s/AbCdEfExample");
+  await page.click("#lcheck button[type=submit]");
+  await page.locator("#ladd").waitFor();
+  await shot("settings-share-link", page.locator("#srcwizard .card"));
+  await page.fill('#lcheck [name="url"]', "https://www.dropbox.com/scl/fo/example/folder");
+  await page.click("#lcheck button[type=submit]");
+  await page.locator("#lneeds").waitFor();
+  await shot("settings-share-link-signin", page.locator("#srcwizard .card"));
+  // the reminder a share-link source keeps showing: the sources answer is dressed up in the page, made up
+  await page.route("**/web/api/admin/sources", async (r) => {
+    const res = await r.fetch(), j = await res.json();
+    j.current_text = "Shared link · Nextcloud or ownCloud share · cloud.example.com · folder Trailcams";
+    j.share_link = { name: "publink", ok: true, accepted_at: "2026-12-01T15:00:00+00:00", paused: false,
+      reminder: "Your photos come from a public share link: anyone who has the link can see them. You're responsible for who has it and for following your state's laws." };
+    j.remotes = [{ name: "publink", type: "webdav", connected: true, label: "Shared link · Nextcloud or ownCloud share",
+      detail: "cloud.example.com", secret_set: true, share_link: true, can_password: true, has_password: true,
+      current: true, folder: "Trailcams", accepted_at: "2026-12-01T15:00:00+00:00", accepted_ok: true }];
+    r.fulfill({ response: res, json: j });
+  });
+  await page.reload();
+  await page.locator("#linkreminder").waitFor();
+  await settle();
+  await shot("settings-share-link-reminder", card("Photo source"));
+  await page.unroute("**/web/api/admin/sources");
 
   // dark theme, for the README
   await page.goto(base + "/#week");

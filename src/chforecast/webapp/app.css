@@ -256,3 +256,16 @@ button.btn.mbtn{font-size:17px;padding:14px 26px;min-height:52px;flex:1 1 auto;m
 .mfail{margin:12px 0}.mdetails{margin-top:10px}.mdetails summary{cursor:pointer;font-weight:600;padding:6px 0}
 .mtable th{text-align:left;font-size:13px}.mtable td{vertical-align:top}code.hash{word-break:break-all;font-size:11px}
 #mdcard .ok{color:var(--down)}#mdcard .row{flex-wrap:wrap;gap:8px}
+/* photo source: "Choose your storage" */
+#srcfind{width:100%;margin:6px 0 10px;font-size:15px;padding:8px 10px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(210px,100%),1fr));gap:8px;margin:6px 0 10px}
+button.tile{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;cursor:pointer;min-width:0;
+  font:14px system-ui,sans-serif;color:var(--text-primary);background:var(--surface-1);border:1px solid var(--border);border-radius:8px;padding:9px 11px;min-height:44px}
+button.tile:hover{outline:1px solid var(--axis)}button.tile span{font-size:12.5px;color:var(--text-secondary);overflow-wrap:anywhere}
+button.tile[hidden],.grp[hidden]{display:none}
+.grp h5,details.grp summary{margin:10px 0 2px;font-size:13.5px}
+details.hint{margin:2px 0 0}details.hint summary{font-size:12.5px}
+.disclaimer h5{margin:0 0 6px;font-size:15px}.disclaimer ul{margin:4px 0 10px;padding-left:20px}.disclaimer li{margin:4px 0}
+.disclaimer label.accept{display:block;font-weight:600;margin-top:8px}
+table.conns td.acts{white-space:nowrap;text-align:right}
+@media (max-width:600px){table.conns td.acts{white-space:normal}}

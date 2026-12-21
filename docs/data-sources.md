@@ -16,6 +16,7 @@ linked terms are what count.
 |---|---|---|
 | [Open-Meteo](#open-meteo-weather) | While the server runs, with weather on (`WEATHER_ENABLED=true`, the default) | Coordinates rounded to 0.1° (~10 km), a time zone name, a date range, the weather variables and units, and a User-Agent |
 | [Your cloud storage or own server, through rclone](#cloud-storage-through-rclone) | While the server runs, only with an `rclone:` photo source (and once when you check an SFTP server's key) | Your own sign-in token, key or password, and list/read requests for your photo folder |
+| [The host of a share link you paste](#share-links) | Only after you paste a link, check it and tick the warning; then while it's the photo source | The link's token and its password (if any) to that host only, and list/read requests for that folder |
 | [GitHub (github.com, its release download host)](#github-and-ghcrio) | Installing and updating | Plain anonymous downloads of `install.sh`, `docker-compose.yml`, `env.example` |
 | [ghcr.io](#github-and-ghcrio) | `docker compose pull` | Anonymous image pull |
 | [GitHub release downloads of the models](#github-model-downloads) | Only when the admin presses **Download models** (setup page or Settings), runs `chforecast models download`, or says yes in the installer | An ordinary anonymous HTTPS download of `megadetector.onnx` and `embedder.onnx`, with a User-Agent naming the server and its version (and a Range header when resuming). No user data |
@@ -83,7 +84,9 @@ Only when your photo source is `rclone:<remote>:<folder>`. With a local folder, 
 - **Who you talk to:** only the storage **you** connect, which is your own service or account: Dropbox, Google
   Drive, Microsoft OneDrive, any S3-compatible storage (Amazon S3, Cloudflare R2, Wasabi, MinIO, ...), Backblaze B2,
   your own or your host's Nextcloud, ownCloud or Seafile, a WebDAV, SFTP, FTP/FTPS or SMB server (often your own
-  NAS), or anything else rclone supports (pasted as **Other**). It's contacted only to list your photo folder and
+  NAS), any other service in the **Choose your storage** list (pCloud, Box, MEGA, Koofr,
+  Jottacloud, Yandex, Zoho, ...: forms built from rclone's own description of each), or a section pasted in the
+  **Expert** box. It's contacted only to list your photo folder and
   read your photos, at the address you enter; the server never writes there. No third party is involved and nothing
   goes to this project. Self-hosted servers (Nextcloud, ownCloud, Seafile, WebDAV, SFTP, FTP, SMB, MinIO) have no API
   terms beyond your own or your host's; if someone else runs the server for you, their terms apply. Hosted APIs:
@@ -93,14 +96,21 @@ Only when your photo source is `rclone:<remote>:<folder>`. With a local folder, 
   - OneDrive: Microsoft APIs Terms of Use, <https://learn.microsoft.com/en-us/legal/microsoft-apis/terms-of-use>
   - Amazon S3: <https://aws.amazon.com/service-terms/>; Backblaze B2: <https://www.backblaze.com/company/policy/terms-of-service>;
     Cloudflare R2: <https://www.cloudflare.com/terms/>; Wasabi: <https://wasabi.com/legal/>;
-    other S3-compatible providers and anything pasted as **Other**: their own terms.
+    other S3-compatible providers, every other service in the list and anything pasted in the **Expert** box: their
+    own terms (each form links that service's setup notes on rclone.org, opened only in your own browser if you click
+    it).
+  - **Left out on purpose:** iCloud Drive and Proton Drive offer no official interface for other apps (rclone would
+    use their private web interfaces), so they aren't in the list, and their share links are answered with "not
+    supported". Google Photos is left out too: its API no longer lets other apps read your photos.
 
   These terms bind whoever registered the API app. Signing in through rclone's built-in apps uses the rclone
   project's registration; using your own app (a Dropbox app with App folder access, your own Google client id)
   makes you the developer under those terms, for your own account only. This project registers no app and receives
   nothing.
 - **Sign-in:** the provider's official OAuth flow, run by rclone (`rclone config create ... config_is_local=true`,
-  see `src/chforecast/connect.py`). You open the provider's own sign-in page in your own browser, approve, and paste
+  or for the other services rclone's own step-by-step setup, `rclone config create --non-interactive` then
+  `config update --continue --state ... --result ...`, which asks each question the service needs, such as a
+  two-step code, in the web page; see `src/chforecast/connect.py`). You open the provider's own sign-in page in your own browser, approve, and paste
   the `http://localhost:53682/...` address back; the server never sees your password and never opens a browser.
   S3 and B2 use an access key you create; make it read-only for one bucket. Nextcloud and ownCloud use an app
   password you create, Seafile a password or API token, WebDAV, FTP and SMB a user name and password, SFTP a password
@@ -127,6 +137,34 @@ Only when your photo source is `rclone:<remote>:<folder>`. With a local folder, 
   photos are never served through the CheapHunter API or to share keys.
 - **What we send:** your token, key or password (to that storage only), and list and read requests for the folder
   you chose. rclone identifies itself with its own default User-Agent (`rclone/<version>`) to HTTP-based storage.
+- **Proxy:** if the server's environment sets `HTTPS_PROXY`/`HTTP_PROXY`/`NO_PROXY`, rclone uses them. The tests set
+  a proxy that doesn't exist, so no test can reach a real provider.
+
+## Share links
+
+Only when you use **Paste a share link** ([sources.md](sources.md#paste-a-share-link)).
+
+- **Checking a link contacts nothing:** the server only looks at the link's shape to say what it is.
+- **Who you talk to:** after you tick the warning, only the host in the link: your own or someone's Nextcloud or
+  ownCloud server (its public WebDAV endpoint, `public.php/dav/files/TOKEN` or `public.php/webdav`, the documented way
+  to read a public share), an Azure storage account (a SAS URL or a public container), a public Amazon S3 or Google
+  Cloud Storage bucket, Pixeldrain (a shared directory) or the Internet Archive (an item). Each through its own file
+  protocol or API, through rclone, only to list and read photos in that folder. The server never fetches a share
+  link's web page, never scrapes, and never works around a sign-in: links from Google Drive, Dropbox, OneDrive,
+  MEGA, Seafile and the rest are recognized by their address only and answered with that service's sign-in (iCloud,
+  Proton Drive and Google Photos links with "not supported").
+- **Terms:** the host's own (for someone else's server, theirs). Microsoft Azure: <https://azure.microsoft.com/support/legal/>;
+  Amazon S3 and Google Cloud Storage as above; Pixeldrain: <https://pixeldrain.com/about>; Internet Archive:
+  <https://archive.org/about/terms.php>. Use only links to photos you own or may use.
+- **What we send:** the link's token (it's in the address) and its password if it has one, to that host only, and
+  list/read requests. Rate limits are the host's; the server lists every `POLL_MINUTES` and reads each new photo
+  once.
+- **Stored:** the link and its password in `/data/rclone/rclone.conf` like any password (obscured where it's a
+  password; the link is treated as a secret: shown only as its host name, never returned, scrubbed from messages
+  and logs), plus when you accepted the warning and which version (`share_link_ack:<connection>` in the database).
+- **Privacy:** a public link lets anyone who has it see those photos; that's the user's own sharing, set up at their
+  storage provider. The server itself never serves photos to share keys or the CheapHunter API, and never makes a
+  link public.
 
 ## GitHub and ghcr.io
 

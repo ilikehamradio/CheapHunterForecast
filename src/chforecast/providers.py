@@ -56,6 +56,7 @@ class Spec:
     hostkey: bool = False       # SFTP: confirm the server's key first
     plain: str = ""             # "ftp" or "http": may be asked to send things unencrypted, with a warning
     extra: dict = field(default_factory=dict)
+    blurb: str = ""             # one line in the "Choose your storage" list
 
     def out(self) -> dict:
         d = asdict(self)
@@ -78,6 +79,7 @@ S3_PROVIDERS = (("Other", "Other S3-compatible (Backblaze S3, ...)"), ("AWS", "A
 PROVIDERS: dict[str, Spec] = {
     "nextcloud": Spec(
         "Nextcloud", "webdav", "Your own server or NAS", docs="nextcloud", plain="http",
+        blurb="Your own Nextcloud, or a provider's (Hetzner Storage Share, ...).",
         fields=(_url_field("https://cloud.example.com/remote.php/dav/files/USER/"), USER,
                 F("pass", "App password", "password", required=True,
                   help="Nextcloud → Personal settings → Security → Devices & sessions → Create new app password.")),
@@ -86,19 +88,24 @@ PROVIDERS: dict[str, Spec] = {
         extra={"vendor": "nextcloud"}),
     "owncloud": Spec(
         "ownCloud", "webdav", "Your own server or NAS", docs="owncloud", plain="http",
+        blurb="Your own ownCloud server.",
         fields=(_url_field("https://cloud.example.com/remote.php/dav/files/USER/"), USER,
                 F("pass", "Password or app password", "password", required=True)),
         note="Prefer an app password (ownCloud → Settings → Security). The address is shown in the Files app's "
              "settings (gear icon, bottom left) under WebDAV.",
         extra={"vendor": "owncloud"}),
     "webdav": Spec(
-        "WebDAV", "webdav", "Your own server or NAS", docs="webdav", plain="http",
+        "Web folder (WebDAV)", "webdav", "Your own server or NAS", docs="webdav", plain="http",
+        blurb="A NAS or server that shares folders over the web (WebDAV).",
         fields=(_url_field("https://dav.example.com/photos/"), F("user", "User name"),
                 F("pass", "Password", "password"),
-                F("bearer_token", "Bearer token (instead of a password)", "password")),
-        note="Any WebDAV server: a NAS's WebDAV service, Apache or nginx WebDAV, SeafDAV, Koofr, ..."),
+                F("bearer_token", "Access token (instead of a password)", "password",
+                  help="Only if your server gave you a token instead of a password.")),
+        note="Many NAS boxes (Synology, QNAP, TrueNAS) can share folders this way: turn on their WebDAV service, "
+             "then paste its address here."),
     "seafile": Spec(
         "Seafile", "seafile", "Your own server or NAS", docs="seafile", plain="http",
+        blurb="Your own Seafile server, or a Seafile provider.",
         fields=(_url_field("https://seafile.example.com"), F("user", "Email or user name"),
                 F("pass", "Password", "password"),
                 F("auth_token", "API token (instead of the password)", "password",
@@ -109,7 +116,8 @@ PROVIDERS: dict[str, Spec] = {
         note="Two-factor sign-in can't be completed here: use an API token instead of the password. An encrypted "
              "library works only when you name it and give its password."),
     "sftp": Spec(
-        "SFTP (SSH)", "sftp", "Your own server or NAS", docs="sftp", hostkey=True,
+        "SFTP (secure file transfer)", "sftp", "Your own server or NAS", docs="sftp", hostkey=True,
+        blurb="A NAS, Raspberry Pi or Linux computer you can log in to with SSH.",
         fields=(F("host", "Server", required=True, placeholder="nas.example.lan or 192.168.1.20"),
                 F("port", "Port", "number", default="22"), USER,
                 F("pass", "Password", "password", help="Or use a private key below."),
@@ -122,6 +130,7 @@ PROVIDERS: dict[str, Spec] = {
              "your server."),
     "ftp": Spec(
         "FTP / FTPS", "ftp", "Your own server or NAS", docs="ftp", plain="ftp",
+        blurb="A NAS, router or camera hub that offers FTP.",
         fields=(F("host", "Server", required=True, placeholder="nas.example.lan or 192.168.1.20"),
                 F("port", "Port", "number", placeholder="21", help="21, or 990 for implicit FTPS."), USER,
                 F("pass", "Password", "password", required=True),
@@ -132,20 +141,23 @@ PROVIDERS: dict[str, Spec] = {
                   help="Common on a NAS. The connection is still encrypted, but the certificate isn't checked.")),
         note="FTPS encrypts the password and photos. Plain FTP sends both readable by anyone on the way."),
     "smb": Spec(
-        "SMB / Samba (Windows share, NAS)", "smb", "Your own server or NAS", docs="smb",
+        "Windows share / NAS share (SMB)", "smb", "Your own server or NAS", docs="smb",
+        blurb="A shared folder on a NAS or a Windows PC.",
         fields=(F("host", "Server", required=True, placeholder="nas.example.lan or 192.168.1.20"),
                 F("share", "Share", placeholder="photos", help="Leave empty to choose from the server's shares."),
                 F("user", "User name"), F("pass", "Password", "password"),
                 F("domain", "Domain or workgroup", placeholder="WORKGROUP"),
                 F("port", "Port", "number", default="445")),
-        note="A share on a NAS or a Windows PC. This replaces mounting the share on the host for PHOTO_DIR. Use an "
-             "account that can only read the share."),
+        note="A shared folder on a NAS or a Windows PC, the same one you open from File Explorer. Use an account "
+             "that can only read the share."),
     "s3": Spec(
         "S3-compatible (AWS, R2, Wasabi, MinIO, ...)", "s3", "Object storage", docs="s3-and-s3-compatible-storage",
+        blurb="Amazon S3, Cloudflare R2, Wasabi, MinIO and other bucket storage.",
         plain="http",
         fields=(F("provider", "Provider", "select", default="Other", choices=S3_PROVIDERS),
-                F("endpoint", "Endpoint", placeholder="s3.us-west-004.backblazeb2.com",
-                  help="Not needed for Amazon S3. R2: https://ACCOUNT_ID.r2.cloudflarestorage.com"),
+                F("endpoint", "Storage address (endpoint)", placeholder="s3.us-west-004.backblazeb2.com",
+                  help="Your provider shows it next to your bucket. Not needed for Amazon S3. "
+                       "R2: https://ACCOUNT_ID.r2.cloudflarestorage.com"),
                 F("region", "Region", placeholder="us-east-1 (R2: auto)"),
                 F("access_key_id", "Access key ID", required=True),
                 F("secret_access_key", "Secret access key", "password", required=True),
@@ -153,6 +165,7 @@ PROVIDERS: dict[str, Spec] = {
         note="Use a key that can only read the one bucket (s3:ListBucket and s3:GetObject)."),
     "b2": Spec(
         "Backblaze B2", "b2", "Object storage", docs="backblaze-b2",
+        blurb="Backblaze's bucket storage.",
         fields=(F("account", "Key ID", required=True), F("key", "Application key", "password", required=True),
                 F("bucket", "Bucket", placeholder="optional: start in this bucket")),
         note="Use an application key restricted to the bucket, with read-only access."),
@@ -389,15 +402,15 @@ def _s3(spec: Spec, f: dict) -> Plan:
     provider = _val(f, "provider", "Provider") or "Other"
     if provider not in dict(S3_PROVIDERS):
         raise FormError("Provider: choose one from the list (or Other)")
-    endpoint = _val(f, "endpoint", "Endpoint", max_len=300)
+    endpoint = _val(f, "endpoint", "Storage address", max_len=300)
     if endpoint:
         if "://" in endpoint:
-            _url({"e": endpoint}, "e", "Endpoint")
+            _url({"e": endpoint}, "e", "Storage address")
         elif "/" in endpoint or "@" in endpoint or " " in endpoint:
-            raise FormError("Endpoint: a host name such as s3.example.com, or an https:// address")
+            raise FormError("Storage address: a name such as s3.example.com, or an https:// address")
         _http_gate(f, endpoint)
     elif provider != "AWS":
-        raise FormError("Endpoint is needed for this provider (your provider's S3 endpoint)")
+        raise FormError("Storage address is needed for this provider: copy it from your provider's bucket page")
     region = _val(f, "region", "Region", max_len=64)
     opts = {"provider": provider, "env_auth": "false",
             "access_key_id": _val(f, "access_key_id", "Access key ID", required=True, max_len=200),

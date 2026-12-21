@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from . import __version__, db, firstrun, model_download, pairing, settings_store, web
+from .connect import source_text
 
 log = logging.getLogger(__name__)
 
@@ -106,7 +107,7 @@ def router(service, admin, fr: firstrun.FirstRun) -> APIRouter:
         return {"tz": s.tz, "tz_env": env.tz if _env_set("TZ") else None, "tz_saved": "tz" in saved,
                 "zones": firstrun.zones(),
                 "lat": s.lat, "lon": s.lon, "public_url": s.public_url,
-                "source": s.source, "source_text": service.source.describe(),
+                "source": s.source, "source_text": source_text(s.source, s.data_dir),
                 "photos_mounted": Path("/photos").is_dir(),
                 "detector_installed": service.detector is not None,
                 "classifier": type(service.classifier).__name__, "models": models,
