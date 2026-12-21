@@ -195,3 +195,19 @@ def test_admin_token_has_a_copy_button_and_spaced_buttons(client):
     assert re.search(r"\.row\{display:flex;gap:8px", client.get("/static/app.css").text)
     for js in (app, setup, plain):
         assert not re.search(r"console\.\w+\([^)]*tok", js, re.I) and "token=" not in js.replace("token = {", "")
+
+
+def test_tip_link_is_a_plain_link_and_nothing_is_loaded_from_ko_fi(client):
+    # optional tip jar: one plain link in the footer, opened in a new tab, no tracking, no widget, script or iframe
+    page = client.get("/").text
+    static = "".join(client.get("/static/" + n).text for n in re.findall(r'src="static/([\w.]+\.js)"', page))
+    m = re.search(r'<a href=\\"https://ko-fi\.com/cheaphunter\\"([^>]*)>', static)
+    assert m, "tip link missing from the footer"
+    assert 'target=\\"_blank\\"' in m.group(1) and 'rel=\\"noopener noreferrer\\"' in m.group(1)
+    assert static.count("ko-fi.com") == 1 and "ko-fi.com/cheaphunter?" not in static
+    assert "donat" not in static.lower()
+    assert "Tips are optional, aren’t tax-deductible, and don’t buy support or features" in static
+    for text in (page, static, client.get("/static/app.css").text):
+        low = text.lower()
+        assert not re.search(r"<(script|iframe|img|link)[^>]*ko-fi", low) and "storage.ko-fi.com" not in low
+        assert "kofiwidget" not in low and "ko-fi.com/widgets" not in low

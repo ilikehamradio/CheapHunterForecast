@@ -329,6 +329,9 @@ chforecast recount [--no-requeue]
   and sizes, never photos or locations.
 - People in photos are detected only so their trips count as disturbance. No faces are recognized and nothing about
   them leaves your server.
+- The optional tip link in the web app's footer is a plain link: the page loads nothing from Ko-fi (no widget,
+  script, iframe or tracking parameters) and the server never contacts it. Only if you click it does your browser
+  open ko-fi.com in a new tab, under Ko-fi's own privacy policy.
 - During setup, the installer contacts only: **GitHub** (github.com and its release download host, for the
   installer itself and its release's `docker-compose.yml` and `.env.example`); **get.docker.com** and Docker's package
   repository, only if Docker isn't installed and you agree to install it (or your system's package repository, if
@@ -418,6 +421,15 @@ GPL-2.0-or-later, used here under GPL-2.0-or-later, which is compatible with GPL
 typing_extensions: PSF-2.0: without an OpenTelemetry SDK and exporter, which this image
 doesn't have, its calls do nothing). No ONNX models are in the image (they're downloaded on request, see Models); the starter classifier head (a 90 KB
 JSON derived from BioCLIP, MIT, see Credits) is. The built-in HTTPS uses the official `caddy:2` image (Apache-2.0) unchanged.
+
+## Support the project
+
+Like CheapHunter? It's free and always will be. If it helped you,
+[tip whatever it was worth to you](https://ko-fi.com/cheaphunter). It keeps the updates coming. ☕
+
+Tips are optional, aren't tax-deductible, and don't buy support or features. The software stays as is under the
+GPL. There are no ads, no paid tiers and no tracking: the web app shows only a plain link in its footer and loads
+nothing from Ko-fi.
 
 ## License
 
