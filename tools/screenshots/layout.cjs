@@ -386,6 +386,31 @@ async function pasteAndPickerChecks(browser, problems) {
   await page.locator("#app:not([hidden])").waitFor();
   const pressed = () => page.locator('.seg [data-a][aria-pressed="true"]').first().getAttribute("data-a");
   await page.locator(".seg [data-a]").first().waitFor();
+  // the banner's headline names what the camera picker shows ("All cameras"/"All properties"), never just one camera
+  const head = await page.evaluate(() => {
+    const s = document.querySelector("#selbox select");
+    return { t: document.getElementById("title").textContent.trim(), sel: s ? s.value : "all" };
+  });
+  if (head.sel === "all" && !/^All (cameras|properties)$/.test(head.t))
+    problems.push(`banner: the picker shows everything but the headline says "${head.t}", not "All cameras"/"All properties"`);
+  // and with every camera on one property (the demo's cameras moved there, inside this page only): "All cameras"
+  {
+    const one = await ctx.newPage();
+    let n = 0;
+    await one.route("**/web/api/season*", async (r) => {
+      const res = await r.fetch(), j = await res.json(), pid = (j.cameras[0] || {}).property_id;
+      n = j.cameras.length;
+      j.cameras.forEach((c) => { c.property_id = pid; });
+      r.fulfill({ response: res, json: j });
+    });
+    await one.goto(base + "/");
+    await one.locator("#app:not([hidden])").waitFor();
+    await one.locator(".seg [data-a]").first().waitFor();
+    const t = (await one.locator("#title").textContent()).trim();
+    if (n < 2) problems.push("banner: the demo needs two cameras or more for the one-property headline check");
+    else if (t !== "All cameras") problems.push(`banner: ${n} cameras on one property, but the headline says "${t}", not "All cameras"`);
+    await one.close();
+  }
   if (await page.locator('.seg [data-a="doe"]').count()) {
     await page.locator('.seg [data-a="doe"]').first().click();
     if ((await pressed()) !== "doe") problems.push("picker: Doe didn't get picked");

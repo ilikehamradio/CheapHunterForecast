@@ -104,7 +104,7 @@ function selValue() {
 }
 function selLabel() { // what the page shows, for the title when there are several properties
   const v = selValue(), sel = S.selection || {};
-  if (v === "all") return propsWithCams().length > 1 ? "All properties" : null;
+  if (v === "all") return propsWithCams().length > 1 ? "All properties" : "All cameras";
   if (v.startsWith("p:")) return propName(v.slice(2));
   if (v.startsWith("c:")) { const c = S.cameras.find(x => x.camera === v.slice(2)); return c ? c.name + (propsWithCams().length > 1 ? " · " + propName(c.property_id) : "") : null; }
   const n = (sel.cameras || []).length, np = (sel.properties || []).length;
@@ -1507,7 +1507,7 @@ function renderBanners() {
 function renderReport() {
   if (!groupsAll().includes(animal)) animal = groupsAll().includes("buck") ? "buck" : (groupsAll()[0] || "any");
   PEOPLE = S.people.map(pt).sort((a, b) => a - b);
-  const main = S.cameras.find(c => c.camera === "main") || S.cameras[0], sl = (propsWithCams().length > 1 || SEL) ? selLabel() : null;
+  const main = S.cameras.find(c => c.camera === "main") || S.cameras[0], sl = (propsWithCams().length > 1 || SEL || S.cameras.length > 1) ? selLabel() : null;   // several cameras: name what the picker shows, never just the first camera
   const shown = S.selection && !S.selection.all ? S.cameras.filter(c => S.selection.cameras.includes(c.camera)) : S.cameras;
   $("title").textContent = (GUEST && GUEST.me.label ? GUEST.me.label + " · " : "") + (sl || (main ? main.name : "Trail-cam forecast")); document.title = "Cheap Hunter Forecast";
   $("subtitle").innerHTML = window.chfPlain.heroLine([shown.map(c => c.name).join(" + ") || "No cameras yet",   // the banner's small line, in pieces that wrap whole
