@@ -10,10 +10,20 @@ Nothing is sent anywhere. The routes (teach_web.py) are admin-only.
   head, then reclassify() every stored embedding and recount, so sightings, visits and the forecast follow.
 - backfill(): boxes processed before embeddings were stored (or before the embedder was installed) get embedded
   from their photo, a few photos at a time on the worker thread, and classified with the current head.
+
+Which head made each label: detections.label_head holds the fingerprint of the species head (models.head_fingerprint:
+classes and weights, species mask included). Every head this server has labelled with is remembered in
+DATA_DIR/KNOWN_FILE, which isn't in backups, so a restored or merged database's heads aren't taken for this
+server's. A box whose label came from a head this server doesn't know (label_head NULL from before it was stored, or
+another server's) has "labels from another model": reclassify and backfill never overwrite such a label with a
+different guess. They take it on (label_head = the current head) only where the current head agrees with it, or
+when the admin asked to relabel them with this server's model (RELABEL_META).
 """
 from __future__ import annotations
 
+import json
 import logging
+import os
 from collections import Counter
 from pathlib import Path
 
@@ -30,6 +40,10 @@ LABEL_CHOICES = ("buck", "doe", "fawn", "deer", training.NOT_DEER, "none", SKIP)
 MAX_POOL = 20000               # newest boxes considered for the next page
 BATCH = 1000                   # embeddings per reclassify transaction
 BACKFILL_PHOTOS = 20           # photos per backfill step
+KNOWN_FILE = "label_heads.json"  # in DATA_DIR: every species head this server has labelled with
+KNOWN_MAX = 200
+LABELS_META = "labels_head"      # the head the stored labels were last brought up to date with
+RELABEL_META = "relabel_foreign"  # the head the admin chose to relabel labels from another model with
 
 
 def unpack(blob: bytes) -> np.ndarray:
@@ -145,7 +159,8 @@ def progress(con, classifier, s: Settings) -> dict:
             "head": getattr(classifier, "kind", None), "classes": list(classifier.head()[0]),
             "species_off": list(getattr(classifier, "species_off", [])),
             "embedded": con.execute("SELECT count(*) FROM embeddings").fetchone()[0],
-            "to_embed": missing_count(con, s), "trained": trained}
+            "to_embed": missing_count(con, s), "trained": trained,
+            "other_model": foreign_counts(con, known_heads(s))}
 
 
 def trained_info(s: Settings) -> dict | None:
@@ -219,6 +234,74 @@ def revert(classifier, s: Settings) -> bool:
     return had
 
 
+# --------------------------------------------------------------------------- which head made the labels
+def known_heads(s: Settings) -> list[str] | None:
+    """The fingerprints of every head this server has labelled with, or None before the file exists."""
+    p = Path(s.data_dir) / KNOWN_FILE
+    try:
+        d = json.loads(p.read_text())
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError):
+        log.warning("%s can't be read: labels from earlier heads count as another model's", KNOWN_FILE)
+        return []
+    return [str(x) for x in d.get("heads", [])] if isinstance(d, dict) else []
+
+
+def remember_heads(s: Settings, heads) -> list[str]:
+    """Add heads to KNOWN_FILE (written only when something is new). Returns the list."""
+    have = known_heads(s)
+    old = have or []
+    new = [h for h in dict.fromkeys(heads) if h and h not in old]
+    if not new and have is not None:
+        return old
+    out = (old + new)[-KNOWN_MAX:]
+    p = Path(s.data_dir) / KNOWN_FILE
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(p.name + ".tmp")
+    tmp.write_text(json.dumps({"heads": out}))
+    os.replace(tmp, p)
+    return out
+
+
+def _foreign_where(known) -> tuple[str, list]:
+    """SQL (on detections d) for a classified animal box whose label came from a head this server doesn't know."""
+    known = list(known or [])
+    q = "d.cat = 'animal' AND d.label IS NOT NULL AND COALESCE(d.label_source, '') != 'unclassified'"
+    if known:
+        q += f" AND (d.label_head IS NULL OR d.label_head NOT IN ({','.join('?' * len(known))}))"
+    return q, known
+
+
+def foreign_counts(con, known) -> dict:
+    """Boxes (and their photos) labelled by another species model than any this server has used."""
+    w, params = _foreign_where(known)
+    r = con.execute(f"SELECT count(*), count(DISTINCT d.photo_id) FROM detections d JOIN photos p USING (photo_id) "
+                    f"WHERE p.status = 'done' AND {w}", params).fetchone()
+    return {"boxes": r[0], "photos": r[1]}
+
+
+def _own(row, known) -> bool:
+    return known is None or row["label_source"] == "unclassified" or row["label_head"] in known
+
+
+def needs_reclassify(con, known, head: str, head_changed: bool) -> bool:
+    """True if stored labels should be brought up to date with the current head: a box with an embedding labelled
+    by an earlier head of this server's, or (after the head changed) one labelled by another model, which may now
+    agree."""
+    known = list(known or [])
+    if known:
+        q = ",".join("?" * len(known))
+        if con.execute(f"SELECT 1 FROM detections d JOIN embeddings e USING (det_id) WHERE d.label_head IN ({q}) "
+                       "AND d.label_head != ? LIMIT 1", (*known, head)).fetchone():
+            return True
+    if head_changed:
+        w, params = _foreign_where(known)
+        return con.execute(f"SELECT 1 FROM detections d JOIN embeddings e USING (det_id) WHERE {w} LIMIT 1",
+                           params).fetchone() is not None
+    return False
+
+
 # --------------------------------------------------------------------------- applying the head
 def _immediate(con):
     if con.in_transaction:
@@ -226,16 +309,21 @@ def _immediate(con):
     con.execute("BEGIN IMMEDIATE")
 
 
-def reclassify(con, classifier, batch: int = BATCH) -> dict:
+def reclassify(con, classifier, batch: int = BATCH, known=None, foreign: bool = False, on_progress=None) -> dict:
     """Relabel every box with a stored embedding with the current head, in short write transactions. Only rows
-    whose label or runner-up changes are written. Returns {"boxes", "changed", "photos": [photo ids changed]}."""
+    whose label, runner-up or head changes are written. known: the heads this server has used (KNOWN_FILE; None:
+    every label is this server's); a label from another model is kept unless the current head agrees with it, or
+    foreign is True (the admin chose to relabel them). on_progress(done, total) after each batch.
+    Returns {"boxes", "changed", "kept", "photos": [photo ids changed]}."""
     head = classifier.head()
     classes = head[0]
-    last, total, changed, photos = 0, 0, 0, set()
+    fp = getattr(classifier, "fingerprint", None) or models.head_fingerprint(head)
+    total_n = con.execute("SELECT count(*) FROM embeddings").fetchone()[0]
+    last, total, changed, kept, photos = 0, 0, 0, 0, set()
     while True:
-        rows = con.execute("SELECT e.det_id, e.vec, d.photo_id, d.label, d.alt_label, d.label_prob FROM embeddings e "
-                           "JOIN detections d USING (det_id) WHERE e.det_id > ? ORDER BY e.det_id LIMIT ?",
-                           (last, batch)).fetchall()
+        rows = con.execute("SELECT e.det_id, e.vec, d.photo_id, d.label, d.alt_label, d.label_prob, d.label_source, "
+                           "d.label_head FROM embeddings e JOIN detections d USING (det_id) WHERE e.det_id > ? "
+                           "ORDER BY e.det_id LIMIT ?", (last, batch)).fetchall()
         if not rows:
             break
         last = rows[-1]["det_id"]
@@ -248,20 +336,27 @@ def reclassify(con, classifier, batch: int = BATCH) -> dict:
             k = int(o[i, 1]) if P.shape[1] > 1 else None
             lab, alt = classes[j], (classes[k] if k is not None else None)
             p1, p2 = float(P[i, j]), (float(P[i, k]) if k is not None else None)
-            if (lab, alt) != (r["label"], r["alt_label"]) or abs(p1 - (r["label_prob"] or 0)) > 1e-4:
-                up.append((lab, p1, alt, p2, r["det_id"]))
-                photos.add(r["photo_id"])
+            if not (foreign or _own(r, known) or r["label"] is None or lab == r["label"]):
+                kept += 1                      # another model's label: never overwritten by a different guess
+                continue
+            if ((lab, alt) != (r["label"], r["alt_label"]) or abs(p1 - (r["label_prob"] or 0)) > 1e-4
+                    or r["label_head"] != fp):
+                up.append((lab, p1, alt, p2, fp, r["det_id"]))
+                if (lab, alt) != (r["label"], r["alt_label"]) or abs(p1 - (r["label_prob"] or 0)) > 1e-4:
+                    photos.add(r["photo_id"])
         if up:
             _immediate(con)
             try:
                 con.executemany("UPDATE detections SET label = ?, label_prob = ?, label_source = 'model', "
-                                "alt_label = ?, alt_prob = ? WHERE det_id = ?", up)
+                                "alt_label = ?, alt_prob = ?, label_head = ? WHERE det_id = ?", up)
                 con.commit()
             except Exception:
                 con.rollback()
                 raise
             changed += len(up)
-    return {"boxes": total, "changed": changed, "photos": sorted(photos)}
+        if on_progress:
+            on_progress(total, max(total, total_n))
+    return {"boxes": total, "changed": changed, "kept": kept, "photos": sorted(photos)}
 
 
 def _missing(con, s: Settings, limit: int | None):
@@ -277,33 +372,39 @@ def missing_count(con, s: Settings) -> int:
                        "AND d.label IS NOT NULL AND p.status = 'done'").fetchone()[0]
 
 
-def backfill(con, source, classifier, s: Settings, limit: int = BACKFILL_PHOTOS, failed: set | None = None) -> list:
+def backfill(con, source, classifier, s: Settings, limit: int = BACKFILL_PHOTOS, failed: set | None = None,
+             known=None, foreign: bool = False) -> list:
     """Embed and classify the classified animal boxes of up to `limit` photos that have no embeddings yet, from
     the stored boxes (no detector run). Returns the photo ids done; their sightings need a recount. Photos that
-    can't be read are added to `failed` and skipped next time (until a restart)."""
+    can't be read are added to `failed` and skipped next time (until a restart). known, foreign: as reclassify; a
+    label from another model gets its embedding but keeps its label unless the current head agrees (or foreign)."""
     from .extract import _decode_half
     failed = failed if failed is not None else set()
+    fp = getattr(classifier, "fingerprint", None)
     done = []
     for pid in [p for p in _missing(con, s, limit + len(failed)) if p not in failed][:limit]:
         row = con.execute("SELECT path FROM photos WHERE photo_id = ?", (pid,)).fetchone()
-        dets = con.execute("SELECT det_id, x, y, w, h FROM detections WHERE photo_id = ? AND cat = 'animal' "
-                           "AND label IS NOT NULL", (pid,)).fetchall()
+        dets = con.execute("SELECT det_id, x, y, w, h, label, label_source, label_head FROM detections "
+                           "WHERE photo_id = ? AND cat = 'animal' AND label IS NOT NULL", (pid,)).fetchall()
         try:
             im, _ = _decode_half(source.read(row["path"]))
             out = []
             for d in dets:
                 lab, p1, src, alt, p2, vec = classifier.classify_embedding(
                     models.square_crop(im, (d["x"], d["y"], d["w"], d["h"])))
-                out.append((d["det_id"], lab, p1, alt, p2, pipeline.pack(vec)))
+                take = foreign or _own(d, known) or lab == d["label"]
+                out.append((d["det_id"], take, lab, p1, alt, p2, pipeline.pack(vec)))
         except Exception as e:
             log.warning("backfill: photo %s: %s", row["path"], e)
             failed.add(pid)
             continue
         _immediate(con)
         try:
-            for det_id, lab, p1, alt, p2, blob in out:
-                con.execute("UPDATE detections SET label = ?, label_prob = ?, label_source = 'model', alt_label = ?, "
-                            "alt_prob = ? WHERE det_id = ?", (lab, p1, alt, p2, det_id))
+            for det_id, take, lab, p1, alt, p2, blob in out:
+                if take:
+                    con.execute("UPDATE detections SET label = ?, label_prob = ?, label_source = 'model', "
+                                "alt_label = ?, alt_prob = ?, label_head = ? WHERE det_id = ?",
+                                (lab, p1, alt, p2, fp, det_id))
                 con.execute("INSERT OR REPLACE INTO embeddings (det_id, vec) VALUES (?, ?)", (det_id, blob))
             con.commit()
         except Exception:

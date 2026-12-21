@@ -15,8 +15,12 @@ covers "any animal" only.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
+import os
+import re
+import shutil
 import threading
 from dataclasses import dataclass
 from pathlib import Path
@@ -207,6 +211,86 @@ class Detector:
 
 
 STARTER = Path(__file__).parent / "starter_classifier.json"
+OWN_HEAD = "classifier.json"            # your own species model in MODELS_DIR
+MAX_HEAD_BYTES = 8 * 1024 * 1024        # an uploaded classifier.json (the starter is under 100 KB)
+MAX_HEAD_CLASSES = 200
+_WORD = re.compile(r"[a-z]+(?:[ _-][a-z]+)*")
+
+
+def head_fingerprint(head) -> str:
+    """Which head made a label (detections.label_head): sha256 of the classes and weights as it classifies (the
+    species mask included, so turning a species off is a new head), first 16 hex digits."""
+    classes, W, b = head
+    h = hashlib.sha256(json.dumps(list(classes)).encode())
+    h.update(np.asarray(W, np.float32).tobytes())
+    h.update(np.asarray(b, np.float32).tobytes())
+    return h.hexdigest()[:16]
+
+
+def head_dim(classifier) -> int:
+    """The embedding size a species head must take: the loaded head's (it works with the embedder), else the
+    starter's (BioCLIP, 512)."""
+    if hasattr(classifier, "raw_head"):
+        return int(np.asarray(classifier.raw_head()[1]).shape[1])
+    return int(read_head(STARTER)[1].shape[1])
+
+
+def check_head_json(data: bytes, dim: int) -> tuple[list[str], np.ndarray, np.ndarray]:
+    """An uploaded classifier.json, checked: at most MAX_HEAD_BYTES, JSON {"classes", "coef", "intercept"}, coef
+    [classes, dim] of finite numbers, 2 to MAX_HEAD_CLASSES distinct classes, each a known label or plain lowercase
+    words. Raises ValueError with what's wrong (never the file's contents)."""
+    if len(data) > MAX_HEAD_BYTES:
+        raise ValueError(f"that file is too large for a species model (at most {MAX_HEAD_BYTES // 1024 ** 2} MB)")
+    try:
+        p = json.loads(data)
+    except (ValueError, UnicodeDecodeError):
+        raise ValueError("that file isn't a classifier.json (it isn't JSON)")
+    if not isinstance(p, dict) or not {"classes", "coef", "intercept"} <= set(p):
+        raise ValueError('a classifier.json needs "classes", "coef" and "intercept"')
+    classes = p["classes"]
+    if not isinstance(classes, list) or not 2 <= len(classes) <= MAX_HEAD_CLASSES:
+        raise ValueError(f'"classes" must be a list of 2 to {MAX_HEAD_CLASSES} names')
+    bad = [i for i, c in enumerate(classes) if not isinstance(c, str) or not (c in LABELS or (
+        len(c) <= 32 and _WORD.fullmatch(c)))]
+    if bad:
+        raise ValueError(f"class {bad[0] + 1} isn't a known label or plain lowercase words")
+    if len(set(classes)) != len(classes):
+        raise ValueError("a class name appears twice")
+    try:
+        W, b = np.asarray(p["coef"], np.float64), np.asarray(p["intercept"], np.float64)
+    except (ValueError, TypeError):
+        raise ValueError('"coef" and "intercept" must be numbers')
+    if W.dtype.kind not in "fiu" or b.dtype.kind not in "fiu":
+        raise ValueError('"coef" and "intercept" must be numbers')
+    if W.ndim != 2 or W.shape[0] != len(classes) or b.shape != (len(classes),):
+        raise ValueError('"coef" must be [classes, values] and "intercept" [classes]')
+    if W.shape[1] != dim:
+        raise ValueError(f"this model takes {W.shape[1]} values per photo, but this server's embedder gives {dim}: "
+                         "it was made for another embedder")
+    if not (np.isfinite(W).all() and np.isfinite(b).all()):
+        raise ValueError('"coef" and "intercept" must be finite numbers')
+    return list(classes), W.astype(np.float32), b.astype(np.float32)
+
+
+def install_head(models_dir: Path, data: bytes, dim: int) -> Path:
+    """Check an uploaded classifier.json and put it in MODELS_DIR atomically; the one it replaces is kept as
+    classifier.json.bak. Returns the path."""
+    check_head_json(data, dim)
+    d = Path(models_dir)
+    d.mkdir(parents=True, exist_ok=True)
+    dst = d / OWN_HEAD
+    tmp = d / f".{OWN_HEAD}.{os.getpid()}.tmp"
+    try:
+        with open(tmp, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        if dst.exists():
+            shutil.copy2(dst, d / (OWN_HEAD + ".bak"))
+        os.replace(tmp, dst)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return dst
 
 
 def read_head(path: Path) -> tuple[list[str], np.ndarray, np.ndarray]:
@@ -221,7 +305,7 @@ def read_head(path: Path) -> tuple[list[str], np.ndarray, np.ndarray]:
 def base_head(models_dir: Path) -> tuple[tuple[list[str], np.ndarray, np.ndarray], str]:
     """The species head before any web-app training: your classifier.json in MODELS_DIR, else the starter.
     Returns (head, "custom" | "starter")."""
-    own = Path(models_dir) / "classifier.json"
+    own = Path(models_dir) / OWN_HEAD
     if own.exists():
         return read_head(own), "custom"
     return read_head(STARTER), "starter"
@@ -238,6 +322,7 @@ class Classifier:
         self.input = self.sess.get_inputs()[0].name
         self._lock = threading.Lock()
         self._off: frozenset[str] = frozenset()
+        self.seen: set[str] = set()      # every head fingerprint this classifier has labelled with (teach.KNOWN_FILE)
         self.set_head(*(head if head is not None else read_head(probe)), kind=kind)
 
     def set_head(self, classes, W, b, kind: str = "custom"):
@@ -248,6 +333,7 @@ class Classifier:
             self._raw = (list(classes), np.asarray(W, np.float32), np.asarray(b, np.float32))
             self._head = mask_head(self._raw, self._off)
             self.kind = kind
+            self._stamp()
 
     def set_species_off(self, off) -> None:
         """The species the owner said don't live where the cameras are (SPECIES_OFF): their classes get no
@@ -256,6 +342,11 @@ class Classifier:
         with self._lock:
             self._off = frozenset(clean_species_off(off))
             self._head = mask_head(self._raw, self._off)
+            self._stamp()
+
+    def _stamp(self):
+        self.fingerprint = head_fingerprint(self._head)
+        self.seen.add(self.fingerprint)
 
     @property
     def species_off(self) -> list[str]:

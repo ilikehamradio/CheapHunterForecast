@@ -48,6 +48,7 @@ class Service:
         self.downloader = model_download.ModelDownloader(settings.models_dir, on_done=lambda names: self.wake())
         if hasattr(self.classifier, "set_species_off"):
             self.classifier.set_species_off(settings.species_off)
+        self._remember_heads()
         self._stop = threading.Event()
         self._wake = threading.Event()
         self._forecast_wanted = threading.Event()
@@ -134,6 +135,7 @@ class Service:
             except Exception as e:
                 log.warning("models changed in %s but couldn't be loaded yet: %s", self.settings.models_dir, e)
                 return False
+            self._remember_heads()                    # the heads the stored labels may come from
             self.detector, self.classifier = det, cls
             self._models_stamp = stamp
             log.info("models loaded: detector %s, classifier %s", "installed" if det is not None else "missing",
@@ -144,6 +146,58 @@ class Service:
             log.exception("species mask check after loading the models")
         self.wake()
         return True
+
+    def reload_head(self):
+        """Load the species head again from MODELS_DIR (a classifier.json installed from the web app), keeping the
+        embedder, then bring the stored labels up to date with it on the worker thread."""
+        with self._reload_lock:
+            self._remember_heads()
+            if hasattr(self.classifier, "set_head"):
+                head, kind = models.head_for(self.settings.models_dir, self.settings.data_dir)
+                self.classifier.set_head(*head, kind=kind)
+                log.info("species classifier: %s (%d classes)", kind, len(head[0]))
+            if self._own_models:
+                self._models_stamp = self._model_files_stamp()
+        self._remember_heads()
+        self.check_species_mask(self.reader())
+        self.wake()
+
+    def _remember_heads(self) -> list[str]:
+        """Every head the classifier has labelled with, added to DATA_DIR/label_heads.json (teach.KNOWN_FILE).
+        The first start of a version that stores label_head takes the labels its own database had (db.PRE7) as
+        its own; after that, labels from a restored or merged database are another model's."""
+        seen = sorted(getattr(self.classifier, "seen", ()))
+        if teach.known_heads(self.settings) is None:
+            con = db.connect(self.settings.db_path)
+            try:
+                pre = con.execute("SELECT 1 FROM detections WHERE label_head = ? LIMIT 1", (db.PRE7,)).fetchone()
+            finally:
+                con.close()
+            return teach.remember_heads(self.settings, ([db.PRE7] if pre else []) + seen)
+        return teach.remember_heads(self.settings, seen)
+
+    def request_relabel_other_model(self) -> bool:
+        """The admin's "Relabel with this server's model": labels from another model are replaced too, with the
+        current head (until the head changes again). False without a species model."""
+        if not teach.has_embedder(self.classifier):
+            return False
+        with self.writer() as con:
+            db.set_meta(con, teach.RELABEL_META, self.classifier.fingerprint)
+        self.request_reclassify()
+        return True
+
+    def labels_status(self) -> dict:
+        """Which species model labels the photos, and how many photos have labels from another one."""
+        con = self.reader()
+        own = self.settings.models_dir / models.OWN_HEAD
+        clf = self.classifier
+        other = teach.foreign_counts(con, teach.known_heads(self.settings)) if teach.has_embedder(clf) \
+            else {"boxes": 0, "photos": 0}
+        return {"head": getattr(clf, "kind", None), "classified": teach.has_embedder(clf),
+                "own_model": own.exists(), "own_model_backup": own.with_name(own.name + ".bak").exists(),
+                "other_model": other, "relabel_pending": self.reclassify_pending,
+                "relabel_chosen": teach.has_embedder(clf) and db.get_meta(con, teach.RELABEL_META) == clf.fingerprint,
+                "max_bytes": models.MAX_HEAD_BYTES, "last_reclassify": self.last_reclassify}
 
     # ------------------------------------------------------------------ connections
     def reader(self):
@@ -557,28 +611,52 @@ class Service:
         return n
 
     def _apply_head(self, con) -> bool:
-        """After training: relabel from stored embeddings. Then embed boxes stored without one (a few photos at a
-        time, new photos first). Recounts the photos whose labels changed. Returns True if counts may change."""
-        if not teach.has_embedder(self.classifier):
+        """After the head changed: relabel from stored embeddings. Then embed boxes stored without one (a few photos
+        at a time, new photos first). Recounts the photos whose labels changed. Labels from another model are kept
+        (teach.py). Returns True if counts may change."""
+        clf = self.classifier
+        if not teach.has_embedder(clf):
             return False
+        known = self._remember_heads()
+        fp = clf.fingerprint
+        foreign = db.get_meta(con, teach.RELABEL_META) == fp
         changed = False
         if self._reclassify_wanted.is_set():
             self._reclassify_wanted.clear()
-            mask = json.dumps(getattr(self.classifier, "species_off", []))
-            res = teach.reclassify(con, self.classifier)
-            with con:
-                db.set_meta(con, SPECIES_META, mask)
-            rc = teach.recount_photos(con, self.settings, res["photos"])
+            mask = json.dumps(getattr(clf, "species_off", []))
+            job = self.jobs.begin("relabel", "Updating animal labels",
+                                  con.execute("SELECT count(*) FROM embeddings").fetchone()[0])
+            try:
+                res = teach.reclassify(con, clf, known=known, foreign=foreign,
+                                       on_progress=lambda d, n: job.update(d, n))
+                with con:
+                    db.set_meta(con, SPECIES_META, mask)
+                    db.set_meta(con, teach.LABELS_META, fp)
+                job.update(note="counting again")
+                rc = teach.recount_photos(con, self.settings, res["photos"])
+            finally:
+                job.end()
             self.last_reclassify = {"at": db.now_local(self.settings.zone), "boxes": res["boxes"],
-                                    "changed": res["changed"], "photos_recounted": rc["changed"]}
+                                    "changed": res["changed"], "kept": res["kept"],
+                                    "photos_recounted": rc["changed"]}
             log.info("reclassify: %s", self.last_reclassify)
             changed = True
-        while not self._stop.is_set() and pipeline.next_queued(con) is None and not self._reclassify_wanted.is_set():
-            done = teach.backfill(con, self.source, self.classifier, self.settings, failed=self._backfill_failed)
-            if not done:
-                break
-            teach.recount_photos(con, self.settings, done)
-            changed = True
+        job = None
+        try:
+            while not self._stop.is_set() and pipeline.next_queued(con) is None and not self._reclassify_wanted.is_set():
+                done = teach.backfill(con, self.source, clf, self.settings, failed=self._backfill_failed,
+                                      known=known, foreign=foreign)
+                if not done:
+                    break
+                if job is None:
+                    job = self.jobs.begin("label-backfill", "Reading older photos for animal labels",
+                                          len(done) + teach.missing_count(con, self.settings))
+                job.update(job.done + len(done))
+                teach.recount_photos(con, self.settings, done)
+                changed = True
+        finally:
+            if job is not None:
+                job.end()
         return changed
 
     def _poll_loop(self):
@@ -597,10 +675,16 @@ class Service:
             self._wake.clear()
 
     def check_species_mask(self, con) -> bool:
-        """Relabel if the stored labels were made with another species mask (SPECIES_OFF changed in .env while the
-        server was stopped). True if a relabel was asked for."""
+        """Relabel if the stored labels were made with another head: another species mask (SPECIES_OFF changed in
+        .env while the server was stopped), a classifier.json put in MODELS_DIR, a trained correction added or
+        removed (teach.needs_reclassify). True if a relabel was asked for."""
+        clf = self.classifier
+        if not teach.has_embedder(clf):
+            return False
         applied = db.get_meta(con, SPECIES_META) or "[]"
-        if teach.has_embedder(self.classifier) and applied != json.dumps(getattr(self.classifier, "species_off", [])):
+        fp = clf.fingerprint
+        if (applied != json.dumps(getattr(clf, "species_off", []))
+                or teach.needs_reclassify(con, self._remember_heads(), fp, db.get_meta(con, teach.LABELS_META) != fp)):
             self.request_reclassify()
             return True
         return False

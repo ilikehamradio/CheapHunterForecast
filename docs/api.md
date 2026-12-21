@@ -179,7 +179,14 @@ damaged) and the job's is `idle`, `running`, `done`, `error` or `cancelled`. `PO
 `replace`, files in state `other` are replaced too); poll `GET /web/api/admin/models` for progress. The server
 loads the files as soon as they're in place, with no restart. `POST /web/api/admin/models/check` hashes the files
 (a few seconds) and answers the same; `POST /web/api/admin/models/cancel` stops a download (the partial file is
-kept, so the next one resumes).
+kept, so the next one resumes). `labels` in the answer is `{"head", "classified", "own_model", "own_model_backup",
+"other_model": {"boxes", "photos"}, "relabel_pending", "relabel_chosen", "max_bytes", "last_reclassify"}`:
+`other_model` counts the labels made by a species head this server has never used (a restored or merged database),
+which are kept as they are. `POST /web/api/admin/models/classifier` with a `classifier.json` as the request body
+installs your own species model (400 with what's wrong, never the file's contents: not `{"classes", "coef",
+"intercept"}`, the wrong size for the embedder, a class name that isn't plain lowercase words; 413 over
+`max_bytes`); the photos are relabelled with it. `POST /web/api/admin/models/relabel` relabels the `other_model`
+photos with this server's head too (409 without the embedder).
 
 **The setup link** is stable, for clients that want to accept it (scanned from a QR code, or pasted):
 

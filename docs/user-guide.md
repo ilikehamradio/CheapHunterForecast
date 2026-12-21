@@ -765,6 +765,42 @@ and the credits. **Check the files** compares them with the release's (a few sec
 release's, **Replace with the release's files** downloads it again. Files you copied in yourself are found within a
 minute and show as "your own copy".
 
+#### Your own species model
+
+Out of the box the server tells species apart with its built-in species list (the starter). If you made your own
+species model with the [export tool](../tools/export/README.md) (a `classifier.json`), you can install it here.
+
+1. Open **Settings → Detection models**.
+2. Click **Install your own species model (classifier.json)** and pick the file.
+3. **What you'll see:** "Installed your species model", the card says **Species model: your own
+   (classifier.json)**, and a progress line at the top of the page says **Updating animal labels: X of Y** while
+   every photo is labelled again with it. Sightings, visits and the forecast follow by themselves.
+
+The one it replaces is kept next to it as `classifier.json.bak`. Copying a `classifier.json` into the models folder
+by hand works too: the server notices it within a minute, or at the next start, and labels the photos again.
+
+**If it doesn't work:** the message says what's wrong with the file, and nothing is changed. The file must be the
+export tool's JSON (`classes`, `coef`, `intercept`), made for this server's embedder (BioCLIP, 512 values), with
+class names that are plain lowercase words, and at most 8 MB.
+
+The model stays on your server. You're responsible for the model you install: where it came from, what it was
+trained on and its licence. Like every forecast, its labels are a guess, not a fact.
+
+#### Photos labelled by a different species model
+
+Every label remembers which species model made it. When you restore an old backup or bring in results from another
+server, their labels may come from a model this server doesn't have (often your own `classifier.json`, which isn't
+in backups). The server **keeps those labels**: it never swaps them for its own, weaker guess. Where its model agrees,
+nothing changes. Where it doesn't, the card says:
+
+> **N photos were labelled by a different species model than this server has.** Install that model
+> (classifier.json) to keep them consistent, or relabel them all with this server's model.
+
+- **Install that model** ([above](#your-own-species-model)): the photos it agrees with stop counting as "another
+  model". Any left are ones it now sees differently.
+- **Relabel with this server's model**: every one of those photos gets this server's label. Use it when you don't
+  have the old model any more. The labels from the old model are replaced (a backup made before keeps them).
+
 #### Change the server settings
 
 **Server settings** changes the server's settings without editing any files. They're saved on the server and apply
@@ -851,7 +887,8 @@ put things back after a problem. Backups made here and with `chforecast backup` 
    admin token: the one you saved when you set it up. The page says so when it applies. Share keys and the
    CheapHunter app pairing come back as they were in the backup, so an app paired with that server keeps working.
 7. Open **Settings → Detection models** and click **Download models** if the models aren't there yet (on a new
-   server they aren't).
+   server they aren't). If the old server had your own species model, install its `classifier.json` too
+   ([why](#photos-labelled-by-a-different-species-model)).
 
 **If it doesn't work:** nothing on the server was changed, and a message says why:
 
@@ -936,6 +973,7 @@ Notices appear under the tabs when something needs you. What they mean and what 
 | … photos waiting · about … left (≈…/min) | The models are working through new photos. It says **working out time left…** until it has a speed. | Nothing: the page updates as they finish. [How do I know it's working?](#how-do-i-know-its-working) |
 | Photos can't be shown: the photo source isn't connected. Set it in Settings → Photo source. | No photo can be fetched: the photo source setting is missing, its folder isn't there, the NAS or cloud storage doesn't answer, or the connection is paused. **Why:** gives the reason. | Check [Photo source](#photo-source). Photos show again as soon as the server can read them. |
 | Can't read the photo source: … | The server couldn't list your photo folder or cloud storage. A cloud sign-in may have expired, or the folder moved. | See [Photo source](#photo-source) and [sources.md: Troubleshooting](sources.md#troubleshooting). |
+| N photos were labelled by a different species model than this server has (Settings → Detection models) | A restored backup or results from another server came with labels from a species model this server doesn't have. They are kept as they were. | [Install that model, or relabel them](#photos-labelled-by-a-different-species-model). |
 | LAT and LON aren't set | No default location: no sun times, dawn and dusk, or weather. | Set it in [Server settings](#change-the-server-settings). |
 | Your server's address starts with http://, so the connection isn't encrypted … (on the pairing card) | The app would talk to the server unencrypted. | Fine on your home network, the app asks once. Over the internet, use `https://` ([reverse proxy guide](reverse-proxy.md)). |
 | Wrong token (sign-in screen) | The admin token doesn't match. | See [Sign in and sign out](#sign-in-and-sign-out). |

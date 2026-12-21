@@ -30,6 +30,21 @@ function friendly(e) {
 }
 const ago = s => s < 60 ? "less than a minute" : s < 3600 ? Math.round(s / 60) + " minute" + (Math.round(s / 60) === 1 ? "" : "s") : (s / 3600).toFixed(1) + " hours";
 
+// your own species model (classifier.json) and photos labelled by another model (server: teach.py)
+function speciesModel(L) {
+  if (!L) return "";
+  const n = (L.other_model || {}).photos || 0;
+  let h = '<div class="mown"><p><b>Species model:</b> ' + esc(L.own_model ? "your own (classifier.json)" : "the built-in species list")
+    + ((L.head || "").endsWith("+trained") ? ", plus what you taught it (Teach)" : "") + "</p>";
+  if (L.relabel_pending) h += '<p class="note">Updating animal labels… (the progress line at the top of the page shows how far along it is)</p>';
+  if (L.classified && n && !L.relabel_chosen) h += '<div class="banner">' + n.toLocaleString() + " photo" + (n === 1 ? " was" : "s were")
+    + " labelled by a different species model than this server has. Install that model (classifier.json) to keep them consistent, or relabel them all with this server’s model."
+    + '<div class="row"><button class="btn" type="button" data-m="relabel">Relabel with this server’s model</button></div></div>';
+  h += '<div class="row"><label class="btn">Install your own species model (classifier.json)<input type="file" accept=".json,application/json" data-m="headfile" hidden></label><span class="msg" data-m="headmsg"></span></div>'
+    + '<p class="note">A classifier.json you made with the export tools (classes, coef, intercept) for this server’s embedder. The one it replaces is kept as classifier.json.bak, and your photos are labelled again with the new one. It stays on your server. You’re responsible for the model you install.</p></div>';
+  return h;
+}
+
 function render(el, opts) {
   opts = opts || {};
   let timer = null, samples = [], open = false;
@@ -73,6 +88,7 @@ function render(el, opts) {
     if (!running && (job.state === "error" || job.state === "cancelled")) html += '<div class="banner bad mfail">' + esc(friendly(job.error)) + "</div>";
     if (!running && job.state === "done" && ready && (job.installed || []).length) html += '<p class="note">Downloaded and checked. New photos are being looked at now.</p>';
     if (msg) html += '<p class="note">' + esc(msg) + "</p>";
+    if (opts.settings) html += speciesModel(d.labels);
 
     const acts = [];
     if (running) acts.push('<button class="btn" type="button" data-m="cancel">Stop</button>');
@@ -97,21 +113,37 @@ function render(el, opts) {
     el.innerHTML = html;
     const det = el.querySelector("details"); if (det) det.ontoggle = () => { open = det.open; };
     el.querySelectorAll("button[data-m]").forEach(b => b.onclick = () => act(b.dataset.m, b));
+    const file = el.querySelector('input[data-m="headfile"]');
+    if (file) file.onchange = () => install(file);
     if (opts.onChange) opts.onChange(d);
     stop();
-    if (running || (d.installed && !d.detector_installed)) timer = setTimeout(refresh, running ? 1000 : 3000);
+    const relabelling = d.labels && d.labels.relabel_pending;
+    if (running || (d.installed && !d.detector_installed) || relabelling) timer = setTimeout(refresh, running ? 1000 : 3000);
   }
   async function refresh() {
     if (!document.body.contains(el)) { stop(); return; }
     try { draw(await api("web/api/admin/models")); } catch (e) { timer = setTimeout(refresh, 5000); }
   }
+  async function install(input) {
+    const f = input.files && input.files[0], m = el.querySelector('[data-m="headmsg"]');
+    if (!f) return;
+    if (m) { m.className = "msg"; m.textContent = "Installing…"; }
+    try {
+      const r = await fetch("web/api/admin/models/classifier", {method: "POST", credentials: "same-origin", headers: {"Content-Type": "application/json"}, body: f});
+      let j = null; try { j = await r.json(); } catch (e) { /* empty */ }
+      if (!r.ok) throw new Error(j && typeof j.detail === "string" ? j.detail : r.status + " " + r.statusText);
+      draw(j, "Installed your species model. Your photos are being labelled again with it.");
+    } catch (e) { if (m) { m.className = "msg err"; m.textContent = "Not installed: " + e.message; } input.value = ""; }
+  }
   async function act(what, b) {
+    if (what === "relabel" && !confirm("Relabel every photo with this server’s species model? Labels that came from the other model are replaced.")) return;
     b.disabled = true;
     const m = el.querySelector('[data-m="msg"]');
     if (what === "check" && m) m.textContent = "Checking the files (a few seconds)…";
     try {
       samples = [];
       const d = await api("web/api/admin/models/" + (what === "replace" ? "download" : what), {method: "POST", body: what === "download" || what === "replace" ? {replace: what === "replace"} : {}});
+      if (what === "relabel") { draw(d, "Relabelling with this server’s species model."); return; }
       draw(d, what === "check" ? (d.files.every(f => f.state === "ok") ? "Checked: both files match the release." : d.files.some(f => f.state === "other") ? "A file isn’t the release’s (your own export, or damaged)." : "") : "");
     } catch (e) { b.disabled = false; if (m) { m.className = "msg err"; m.textContent = friendly(e.message); } }
   }
@@ -119,5 +151,5 @@ function render(el, opts) {
   refresh();
   return {refresh, stop};
 }
-window.chfModels = {render};
+window.chfModels = {render, speciesModel};
 })();

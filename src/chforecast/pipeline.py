@@ -94,6 +94,7 @@ def process_one(con, source, detector, classifier, s: Settings) -> bool:
             return True
         dets = detector.detect(facts.image)
         rows, vecs = [], []
+        head = getattr(classifier, "fingerprint", None)       # which head made the labels (teach.py)
         for d in dets:
             lab, vec = (None,) * 5, None
             if d.cat == "animal" and d.conf >= s.min_animal_conf:
@@ -112,8 +113,8 @@ def process_one(con, source, detector, classifier, s: Settings) -> bool:
             for r, vec in zip(rows, vecs):
                 did = con.execute(
                     "INSERT INTO detections (photo_id, cat, conf, x, y, w, h, label, label_prob, label_source, "
-                    "alt_label, alt_prob) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (pid, *(r[k] for k in DET_COLS))).lastrowid
+                    "alt_label, alt_prob, label_head) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (pid, *(r[k] for k in DET_COLS), head if r["label_source"] == "model" else None)).lastrowid
                 if vec is not None:
                     con.execute("INSERT INTO embeddings (det_id, vec) VALUES (?, ?)", (did, pack(vec)))
             persons = sum(1 for d in dets if d.cat == "person" and d.conf >= PERSON_CONF)

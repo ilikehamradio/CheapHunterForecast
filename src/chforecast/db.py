@@ -9,7 +9,7 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS detections (
     label        TEXT,                       -- species label for animal boxes (the classifier's top class)
     label_prob   REAL,
     label_source TEXT,
+    label_head   TEXT,                       -- fingerprint of the species head that made the label (teach.py)
     alt_label    TEXT,                       -- the classifier's runner-up class (models.counted_label)
     alt_prob     REAL,
     flag         TEXT                        -- 'repeat': a static false trigger, not counted (repeats.py)
@@ -249,7 +250,23 @@ def _migrate_5_to_6(con):
         con.execute("ALTER TABLE share_keys ADD COLUMN revoked_at TEXT")
 
 
-MIGRATIONS = {1: _migrate_1_to_2, 2: _migrate_2_to_3, 3: _migrate_3_to_4, 4: _migrate_4_to_5, 5: _migrate_5_to_6}
+def _migrate_6_to_7(con):
+    """Which species head made each label (detections.label_head, teach.py). Boxes with a stored embedding were
+    labelled by this server's code with its head of the time: they get the PRE7 mark, which a server upgraded in
+    place takes as its own (teach.KNOWN_FILE). Boxes without one (results from before embeddings were stored, a
+    restored old backup) keep NULL: labels from another model, never overwritten by a guess."""
+    if "detections" not in _tables(con):
+        return
+    if "label_head" not in _columns(con, "detections"):
+        con.execute("ALTER TABLE detections ADD COLUMN label_head TEXT")
+    if "embeddings" in _tables(con):
+        con.execute("UPDATE detections SET label_head = ? WHERE label_head IS NULL AND label IS NOT NULL "
+                    "AND det_id IN (SELECT det_id FROM embeddings)", (PRE7,))
+
+
+PRE7 = "pre7"
+MIGRATIONS = {1: _migrate_1_to_2, 2: _migrate_2_to_3, 3: _migrate_3_to_4, 4: _migrate_4_to_5, 5: _migrate_5_to_6,
+              6: _migrate_6_to_7}
 
 
 def init(path: Path | str) -> sqlite3.Connection:

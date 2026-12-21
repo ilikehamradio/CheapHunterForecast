@@ -160,7 +160,7 @@ match, and loads them without a restart. Offline servers, or to build them yours
 |---|---|---|
 | `megadetector.onnx` (80 MB) | MegaDetector exported to ONNX | Yes. Without it, photos wait in the queue. |
 | `embedder.onnx` (345 MB) | BioCLIP image encoder | Recommended. Without it every animal is labeled "animal" and the forecast covers "any animal" only. |
-| `classifier.json` | Your own linear species classifier (export tool) | No. Without it the built-in starter is used. Never downloaded or published. |
+| `classifier.json` | Your own linear species classifier (export tool) | No. Without it the built-in starter is used. Never downloaded or published. Install it in **Settings → Detection models** or copy it in. |
 
 The export tool runs in its own environment (PyTorch CPU); the server itself needs only ONNX Runtime. The default
 detector is MegaDetector v6 `MDV6-apa-rtdetr-c` (Apache-2.0); the embedder is BioCLIP (MIT).
@@ -174,6 +174,19 @@ and rarer animals are hit and miss (at night it sometimes calls raccoons a skunk
 animals that don't live where your cameras are (on the setup page, or **Settings → Animals in your area**) and it
 never picks them: on that test archive, from a place without bears, turning off bear and elk took out 118 phantom
 bear visits, and turning off armadillo and skunk too lifted the share of labelled crops it got right from 75% to 79%.
+
+**Your own species model, and labels from another one.** **Settings → Detection models → Install your own species
+model (classifier.json)** checks the file (`classes`, `coef`, `intercept`; the embedder's 512 values; plain
+lowercase class names; at most 8 MB), puts it in `/data/models/` (the old one kept as `classifier.json.bak`) and
+labels every photo again with it; a file copied in by hand is picked up within a minute. Each label records which
+head made it (a fingerprint of the classes and weights, in `detections.label_head`), and the heads this server has
+used are listed in `/data/label_heads.json`, which isn't in backups. Whenever the head changes (a new
+`classifier.json`, Teach, Animals in your area), the server relabels its own labels and shows **Updating animal
+labels** in the progress line. Labels from a head it doesn't know (a restored backup or results brought in from
+another server) are kept, never replaced by a different guess from its own head; the card counts those photos and
+offers **Relabel with this server's model** ([user guide](docs/user-guide.md#photos-labelled-by-a-different-species-model)).
+The model you install is your own data on your own server, and you're responsible for it (its source, training
+data and licence).
 
 **Teach it bucks and does.** On the web app's **Teach** page you label crops from your own photos with big buttons
 (Buck, Doe, Fawn, Not a deer, other species), then tap Train: the server fits a correction to the classifier in

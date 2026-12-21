@@ -262,7 +262,7 @@ def router(service, admin) -> APIRouter:
             service.maybe_reload_models()          # a finished download, or files copied in by hand
         st = dl.status(verify=verify)
         return {**st, "detector_installed": service.detector is not None,
-                "classifier": type(service.classifier).__name__,
+                "classifier": type(service.classifier).__name__, "labels": service.labels_status(),
                 "models_dir": "/data/models" if str(s.models_dir) == "/data/models" else str(s.models_dir)}
 
     @r.get("/models")
@@ -291,6 +291,44 @@ def router(service, admin) -> APIRouter:
     @r.post("/models/cancel")
     def models_cancel():
         service.downloader.cancel()
+        return models_out()
+
+    @r.post("/models/classifier")
+    async def models_install_classifier(request: Request):
+        """Install your own species model: the request body is a classifier.json ({"classes", "coef",
+        "intercept"}, models.check_head_json). It goes to MODELS_DIR/classifier.json (the old one kept as
+        classifier.json.bak), the head is loaded again and the stored labels follow it. The file's contents are
+        never logged nor echoed back."""
+        limit = models.MAX_HEAD_BYTES
+        try:
+            size = int(request.headers.get("content-length") or 0)
+        except ValueError:
+            size = 0
+        if size > limit:
+            raise HTTPException(413, f"that file is too large for a species model (at most {limit // 1024 ** 2} MB)")
+        data = bytearray()
+        async for chunk in request.stream():
+            data += chunk
+            if len(data) > limit:
+                raise HTTPException(413, f"that file is too large for a species model (at most {limit // 1024 ** 2} MB)")
+        if not data:
+            raise HTTPException(400, "choose a classifier.json file")
+        try:
+            await run_in_threadpool(models.install_head, s.models_dir, bytes(data), models.head_dim(service.classifier))
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        except OSError as e:
+            log.warning("couldn't save classifier.json in the models folder: %s", e.strerror or type(e).__name__)
+            raise HTTPException(500, "couldn't write classifier.json in the models folder")
+        log.info("installed a species model (classifier.json) from the web app")
+        await run_in_threadpool(service.reload_head)
+        return models_out()
+
+    @r.post("/models/relabel")
+    def models_relabel():
+        """Relabel the photos labelled by another species model with this server's (on the worker thread)."""
+        if not service.request_relabel_other_model():
+            raise HTTPException(409, "install the species model (embedder) first")
         return models_out()
 
     # ---------------------------------------------------------------- backup and restore (backup.py)

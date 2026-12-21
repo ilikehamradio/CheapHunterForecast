@@ -279,8 +279,10 @@ def _merge_photo(con, inc, r, q: str, s, stats: Counter) -> tuple | None:
     for d in dets:
         did = con.execute(
             "INSERT INTO detections (photo_id, cat, conf, x, y, w, h, label, label_prob, label_source, alt_label, "
-            "alt_prob, flag) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (pid, *(d[k] for k in pipeline.DET_COLS), d["flag"])).lastrowid
+            "alt_prob, flag, label_head) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (pid, *(d[k] for k in pipeline.DET_COLS), d["flag"],
+             # the other server's head: the same as this one's, or labels from another model (teach.py)
+             d["label_head"] if "label_head" in d.keys() and d["label_head"] != db.PRE7 else None)).lastrowid
         e = inc.execute("SELECT vec FROM embeddings WHERE det_id = ?", (d["det_id"],)).fetchone()
         if e is not None:
             con.execute("INSERT INTO embeddings (det_id, vec) VALUES (?, ?)", (did, e["vec"]))
