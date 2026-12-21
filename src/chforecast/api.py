@@ -659,7 +659,7 @@ def create_app(service) -> FastAPI:
             raise HTTPException(404, "no such share key")
         return share_out(*got)
 
-    app.include_router(web.router(service, admin, resolve, scope("photos")))
+    app.include_router(web.router(service, admin, resolve, scope("photos"), principal))
     app.include_router(admin_web.router(service, admin))
     app.add_exception_handler(admin_web.RequestValidationError, admin_web.validation_handler)
     app.include_router(teach_web.router(service, admin))

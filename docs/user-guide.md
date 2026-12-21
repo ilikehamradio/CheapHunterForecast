@@ -773,17 +773,44 @@ The same key works in both places. They pick whichever suits them.
 
 1. Open your server's address in a browser.
 2. Paste the share key (the part starting with `chs_`) in the sign-in box and click **Sign in**.
-3. The **shared view** opens: *Shared view · read-only* and the key's name at the top, the animal buttons, a
-   camera picker with only the key's cameras, **This week** (best sits and the 7-day grid), and **Recent activity**
-   as text if the key has Activity. With **Include photos**, each visit there has a small photo (a spinner shows
-   while it loads); tap it to see it bigger, and a red banner reminds them the photos are for personal viewing and
-   to follow their state's laws. There are no Settings, Teach, Season log or Bucks tabs: the server refuses those
-   to a share key, and the page doesn't show them.
-4. The browser remembers the key (apart from any admin sign-in). **Sign out** at the top forgets it.
+3. The **shared view** opens. It looks like your own page, read-only: *Shared view · read-only* and the key's name
+   on the banner, **Sign out**, the notices, the animal buttons, the status cards and a camera picker with only the
+   key's cameras. What else they see depends on what you ticked:
 
-![The shared view for the Neighbor key: Shared view, read-only; the read-only notice and reminder to follow state laws; the animal buttons and camera picker; the regulations note; the best sits for any deer; and the 7-day grid](images/web-guest-view.webp)
+   <details open>
+   <summary><b>Forecast</b></summary>
 
-<img src="images/web-guest-phone.webp" width="320" alt="The shared view on a phone: the header with Sign out, the This week and Recent activity tabs, the read-only notice, the animal buttons and the camera picker"> <img src="images/web-guest-activity.webp" width="440" alt="Recent activity in the shared view: the state-law notice, sightings per animal over the last 14 days, and the newest visits as text, with Show more">
+   **This week** (best sits and the 7-day grid) and **How it works**.
+
+   </details>
+   <details open>
+   <summary><b>Activity</b></summary>
+
+   **Season log**, **Patterns** and **Bucks**, with their charts, and the state-law notice. Each day's visits are
+   listed as text, without photos.
+
+   </details>
+   <details open>
+   <summary><b>Include photos</b></summary>
+
+   The day's visits show their photos, and the **Photos** and **Bucks** galleries are there too, with the same
+   viewer as yours (a spinner shows while each loads; tap one to see it bigger). A red banner reminds them the
+   photos are for personal viewing and to follow their state's laws. Photos with a person or vehicle in them are
+   never sent; those visits show as text.
+
+   </details>
+
+   Never there: **Settings**, **Teach**, the Cameras table, camera and property notes or locations, when people
+   were at the camera, the server's status, and any button that changes something. The server refuses those to a
+   share key, and the page leaves them out.
+4. The page loads what's there when it's opened. It doesn't update by itself; they reload to see newer data.
+5. The browser remembers the key (apart from any admin sign-in). **Sign out** at the top forgets it.
+
+![The shared view for the Neighbor key: the banner with Shared view, read-only, the key's name and Sign out; the read-only and state-law notices; the animal buttons and status cards; the regulations note; the best sits; and the 7-day grid](images/web-guest-view.webp)
+
+<img src="images/web-guest-phone.webp" width="320" alt="The shared view on a phone: the banner with Sign out and the camera picker, the This week, Season log, Patterns, Bucks and How it works tabs, the notices and the animal buttons"> <img src="images/web-guest-activity.webp" width="440" alt="The season log in the shared view without photos: the calendar, and the chosen day's hours with its visits listed as text">
+
+<img src="images/web-guest-photos.webp" width="440" alt="The season log in the shared view with Include photos: the calendar, and the chosen day's visits with their photos">
 
 If you revoke the key, the page goes back to sign-in with *This share key was revoked or no longer works*.
 

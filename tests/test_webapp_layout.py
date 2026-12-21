@@ -107,7 +107,9 @@ def test_header_banner_art_is_inline_small_and_decorative():
     assert '<header class="top hero">' in page and "<h1>CheapHunter Forecast</h1>" in page
     plain, guest, setup = ((WEB / n).read_text() for n in ("plain.js", "guest.js", "setup.js"))
     assert 'aria-hidden="true" focusable="false"><use href="#chf-art"/>' in plain
-    assert "chfPlain.heroArt" in guest and "chfPlain.heroArt" in setup
+    assert "chfPlain.heroArt" in setup
+    # the shared view is the owner's page (app.js guest mode): the same banner, with its read-only badge
+    assert "guest.js" in page and 'class="gbadge">Shared view · read-only' in APP and "chfPlain.heroArt" not in guest
     # the theme-dependent colours come from the page, in light and dark
     for v in ("--sky1", "--h-text", "--hn"):
         assert CSS.count(v + ":") >= 3, v

@@ -27,8 +27,9 @@ def test_every_page_credits_open_meteo_with_links(client):
     js = client.get("/static/plain.js").text
     assert 'href=\\"https://open-meteo.com/\\"' in js and "Weather data by Open-Meteo.com" in js
     assert 'href=\\"https://creativecommons.org/licenses/by/4.0/\\"' in js
-    for page in ("app.js", "guest.js"):
-        assert "chfPlain.footer(" in client.get("/static/" + page).text, page
+    # the shared view is app.js in its guest mode: the same footer, its own lead line
+    app = client.get("/static/app.js").text
+    assert "chfPlain.footer(" in app and "a read-only shared view" in app
 
 
 def test_general_text_does_not_assume_a_feeder(client):

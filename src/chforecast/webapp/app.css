@@ -354,22 +354,12 @@ th.axt{font-size:11px;font-weight:600;color:var(--text-secondary);text-align:lef
 table.hstrip tr.axr th.axt{text-align:left}svg text.axt{fill:var(--text-secondary);font-size:12px;font-weight:600}
 #weeklegend{flex-direction:column;align-items:flex-start;gap:8px}#weeklegend .lrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
 #weeklegend .scale{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;border:1px solid var(--border);border-radius:8px;padding:5px 10px}
-/* ---- the shared view (guest.js): a share key's read-only page */
-#guest[hidden]{display:none}
-.gtop .gbadge{display:inline-block;margin:0 0 4px;font-size:12px;font-weight:650;text-transform:uppercase;letter-spacing:.05em;
-color:var(--text-secondary);background:var(--chip);border-radius:999px;padding:3px 10px}
-.gtop h1{overflow-wrap:anywhere}
-#guest details summary{cursor:pointer;color:var(--link);font-size:14px;padding:6px 0}
-#guest section{margin-top:8px}#guest section h2{margin-top:20px}#guest .sbar{margin-bottom:4px}#guest .sbar[hidden]{display:none}
-#guest .selpick{display:inline-block;margin-top:8px}#guest .selpick select{max-width:100%}
-ul.gvisits{list-style:none;margin:0;padding:0}
-ul.gvisits li{display:flex;flex-direction:column;gap:2px;padding:7px 0;border-top:1px solid var(--border);font-size:14px;overflow-wrap:anywhere}
-ul.gvisits li:first-child{border-top:0}ul.gvisits .sub{font-size:12.5px;color:var(--text-secondary)}
-/* with the Photos permission: each visit's photo as a thumbnail that opens it (the same spinner as the admin pages) */
-ul.gvisits li.withph{flex-direction:row;align-items:center;gap:12px}ul.gvisits .gtext{display:flex;flex-direction:column;gap:2px;min-width:0}
-button.gshot{flex:0 0 80px;width:80px;padding:0;border:1px solid var(--border);border-radius:6px;overflow:hidden;background:none;cursor:zoom-in}
-button.gshot img{width:100%;object-fit:cover;display:block}button.gshot .ph{font-size:11px}
-ul.gnotes{padding-left:18px}
+/* ---- the shared view (guest.js, app.js guest mode): the owner's page, read-only */
+.hero .gbadge{display:inline-block;margin:0 0 4px;font-size:12px;font-weight:650;text-transform:uppercase;letter-spacing:.05em;
+border-radius:999px;padding:3px 10px}
+.hero .gout{align-self:flex-end}
+/* a visit without a photo (no Photos permission, or held back): the same tile, its words only */
+.shot.nophoto{cursor:default;padding-top:30px}.shot.nophoto .badge{top:6px}
 /* ---- Settings: sections of one column of cards each, a section list beside them (a chip bar under 900 px).
    One set of spacing steps (--s1..--s6) for everything in it. */
 .setwrap{--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:40px;

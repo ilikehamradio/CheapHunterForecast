@@ -2,6 +2,7 @@
 fails here (deny by default). The server enforces all of it; the web app's shared view (guest.js) only hides
 what the server would refuse anyway."""
 import io
+from datetime import datetime
 import json
 import re
 
@@ -43,6 +44,7 @@ def world(service, source):
 
     full, _ = key(["forecast", "activity"])
     fc_only, _ = key(["forecast"])
+    act_only, _ = key(["activity"])
     one_cam, _ = key(["forecast", "activity"], cameras=["creek"])
     photos, _ = key(PHOTOS)
     one_cam_photos, _ = key(PHOTOS, cameras=["creek"])
@@ -53,7 +55,7 @@ def world(service, source):
     assert client.post(f"/api/v1/share-keys/{kid}/revoke", headers=ADMIN).status_code == 200
     deleted, kid = key(["forecast", "activity"])
     assert client.delete(f"/api/v1/share-keys/{kid}", headers=ADMIN).status_code == 204
-    return {"client": client, "pid": pid, "full": full, "fc_only": fc_only, "one_cam": one_cam, "photos": photos,
+    return {"client": client, "pid": pid, "full": full, "fc_only": fc_only, "act_only": act_only, "one_cam": one_cam, "photos": photos,
             "one_cam_photos": one_cam_photos, "creek_photo": creek, "north_photo": north,
             "revoked": revoked, "deleted": deleted, "wrong": {"Authorization": "Bearer chs_madeUpKey"},
             "wrong_admin": {"X-API-Token": "not-the-token"}, "none": {}}
@@ -69,16 +71,19 @@ def test_the_allowlist_matches_the_route_table(world):
     assert set(access.SHARE_ROUTES) <= routes and access.PUBLIC_ROUTES <= routes
     # nothing on the share list may write; the only photo routes on it are the two image routes, behind "photos"
     assert all(m == "GET" for m, p in access.SHARE_ROUTES)
-    photo = {k for k in access.SHARE_ROUTES if "/photos" in k[1] or "/web/api" in k[1]}
+    # under /web/api: the season statistics for the shared view (filtered: web.share_season) and the two image routes
+    assert {k for k in access.SHARE_ROUTES if "/web/api" in k[1]} == access.PHOTO_ROUTES | {("GET", "/web/api/season")}
+    photo = {k for k in access.SHARE_ROUTES if "/photos" in k[1]}
     assert photo == access.PHOTO_ROUTES == {("GET", "/web/api/photos/{pid}/thumb"), ("GET", "/web/api/photos/{pid}")}
     assert all(access.SHARE_ROUTES[k] == "photos" for k in photo)
     assert ("GET", "/web/api/photos/{pid}/info") not in access.SHARE_ROUTES      # file paths: admin only
 
 
-@pytest.mark.parametrize("who", ["full", "fc_only", "one_cam", "photos", "one_cam_photos"])
+@pytest.mark.parametrize("who", ["full", "fc_only", "act_only", "one_cam", "photos", "one_cam_photos"])
 def test_share_keys_reach_only_their_routes(world, who):
     client, hdr = world["client"], world[who]
-    scopes = {"full": {"forecast", "activity"}, "fc_only": {"forecast"}, "one_cam": {"forecast", "activity"},
+    scopes = {"full": {"forecast", "activity"}, "fc_only": {"forecast"}, "act_only": {"activity"},
+              "one_cam": {"forecast", "activity"},
               "photos": set(PHOTOS), "one_cam_photos": set(PHOTOS)}[who]
     for method, path in api_routes(client.app):
         r = client.request(method, url(path, world["creek_photo"]), headers=hdr, json={})
@@ -173,14 +178,15 @@ def test_a_key_whose_cameras_moved_away_sees_nothing(world, service):
 
 
 def test_what_the_web_guest_view_calls(world):
-    # guest.js: whoami, properties, forecast, and (with Activity) visits and sightings, all with the key in a header
+    # the shared view (app.js guest mode, through guest.js): whoami, the season statistics, the forecast, all with
+    # the key in a header
     client, hdr = world["client"], world["full"]
-    for path in ("whoami", "properties", "forecast?days=8", "visits?from=2026-11-01T00:00:00&limit=100",
-                 "sightings?from=2026-11-01T00:00:00&limit=5000"):
-        assert client.get("/api/v1/" + path, headers=hdr).status_code == 200, path
-    # what it never gets: the admin pages, photos, status, settings
-    for path in ("/web/api/season", "/web/api/config", "/api/v1/status", "/web/api/photos/1/thumb", "/web/api/photos/1",
-                 "/web/api/admin/settings", "/api/v1/share-keys", "/web/api/pairing", "/web/api/teach"):
+    for path in ("/api/v1/whoami", "/web/api/season", "/api/v1/forecast?days=8"):
+        assert client.get(path, headers=hdr).status_code == 200, path
+    # what it never gets: the admin pages, status, settings, photos without the Photos permission
+    for path in ("/web/api/config", "/api/v1/status", "/web/api/photos/1/thumb", "/web/api/photos/1",
+                 "/web/api/admin/settings", "/api/v1/share-keys", "/web/api/pairing", "/web/api/teach",
+                 "/api/v1/cameras", "/api/v1/refills", "/api/v1/feeder"):
         assert client.get(path, headers=hdr).status_code == 403, path
     # the web sign-in still never gives a share key the admin cookie
     tok = hdr["Authorization"][7:]
@@ -188,31 +194,162 @@ def test_what_the_web_guest_view_calls(world):
     assert r.status_code == 403 and "shared view" in r.json()["detail"] and "chf_token" not in r.cookies
 
 
+# ---------------------------------------------------------------------------------------------- /web/api/season
+SECRET_NOTE, SECRET_PLACE = "gate code 4321 under the rock", "Uncle's back forty"
+ADMIN_ONLY_KEYS = {"note", "lat", "lon", "clock", "offset_hours", "version", "own_location", "path"}
+
+
+def keys_in(v) -> set:
+    if isinstance(v, dict):
+        return set(v) | set().union(*(keys_in(x) for x in v.values()))
+    if isinstance(v, list):
+        return set().union(*(keys_in(x) for x in v)) if v else set()
+    return set()
+
+
+def secrets_out(client, service, world):
+    """Notes, locations and names a share key must never see; and a vehicle on one of creek's best photos."""
+    pid = world["pid"]
+    assert client.patch("/api/v1/cameras/creek", headers=ADMIN, json={"note": SECRET_NOTE, "lat": 33.123456,
+                                                                       "lon": -108.654321}).status_code == 200
+    assert client.patch("/api/v1/cameras/north", headers=ADMIN, json={"note": SECRET_NOTE}).status_code == 200
+    assert client.patch(f"/api/v1/properties/{pid}", headers=ADMIN, json={"name": "River farm", "note": SECRET_NOTE,
+                                                                          "lat": 33.123456, "lon": -108.654321}).status_code == 200
+    assert client.patch("/api/v1/properties/1", headers=ADMIN, json={"name": SECRET_PLACE}).status_code == 200
+    full = client.get("/web/api/season", headers=ADMIN).json()
+    held = next(v[4] for v in full["log"]["deer_all"] if v[3] == "creek")
+    with service.writer() as w:
+        w.execute("INSERT INTO detections (photo_id, cat, conf, x, y, w, h) VALUES (?, 'vehicle', 0.9, .1, .1, .2, .2)",
+                  (held,))
+    return held
+
+
+def season(client, hdr, **params):
+    r = client.get("/web/api/season", headers=hdr, params=params)
+    assert r.status_code == 200, r.text
+    return r.json(), r.text
+
+
+@pytest.mark.parametrize("who", ["full", "fc_only", "act_only", "one_cam", "photos", "one_cam_photos"])
+def test_the_shared_season_has_nothing_admin_only(world, service, who):
+    client, hdr = world["client"], world[who]
+    held = secrets_out(client, service, world)
+    me = client.get("/api/v1/whoami", headers=hdr).json()
+    s, text = season(client, hdr)
+    assert not (keys_in(s) & ADMIN_ONLY_KEYS), keys_in(s) & ADMIN_ONLY_KEYS
+    for bad in (SECRET_NOTE, "33.12", "108.65", "test-token", hdr["Authorization"][7:], ".jpg", "chs_", "zero-shot",
+                "manual", "label_head"):
+        assert bad not in text, (who, bad)
+    assert s["people"] == [] and s["properties_without_location"] == []          # never people at the camera
+    cams = {c["camera"] for c in s["cameras"]}
+    want = {"creek"} if me["cameras"] == ["creek"] else {"north", "south", "creek"}
+    assert cams == want and set(s["selection"]["cameras"]) == want
+    if want == {"creek"}:
+        assert [p["name"] for p in s["properties"]] == ["River farm"] and SECRET_PLACE not in text
+        assert "north" not in text and "south" not in text
+    log_ids = {v[4] for vs in s["log"].values() for v in vs}
+    if "activity" not in me["scopes"]:
+        assert s["log"] == {} and s["summary"] == [] and s["tod"] == {} and s["first"] is None and s["last"] is None
+        assert s["tiles"] == {} and "bucks_does" not in s
+        today = datetime.now(service.settings.zone).date().isoformat()
+        assert s["days"] and min(s["days"]) >= today and all(d[0] == 0 for d in s["days"].values())
+    else:
+        assert s["log"] and s["summary"] and s["first"]
+        assert {v[6] for vs in s["log"].values() for v in vs} <= {"checked", "model"}
+        assert {v[3] for vs in s["log"].values() for v in vs} <= {",".join(sorted(want))} | want | {"north,south"}
+    if "photos" not in me["scopes"]:
+        assert log_ids <= {None}
+    else:
+        ids = log_ids - {None}
+        assert ids and held not in log_ids                      # a vehicle on it: held back, the visit stays as text
+        photo_cam = dict(service.reader().execute("SELECT photo_id, camera FROM photos").fetchall())
+        assert {photo_cam[i] for i in ids} <= want
+        for i in ids:                                          # every id it's given, it may open
+            assert client.get(f"/web/api/photos/{i}/thumb", headers=hdr).status_code == 200
+        assert client.get(f"/web/api/photos/{held}/thumb", headers=hdr).status_code == 403
+
+
+def test_the_shared_season_refuses_other_cameras(world):
+    client, hdr = world["client"], world["one_cam"]
+    for params in ({"cameras": "north"}, {"properties": "1"}, {"cameras": "creek,south"}, {"cameras": "no-such-cam"},
+                   {"properties": "99"}):
+        r = client.get("/web/api/season", headers=hdr, params=params)
+        assert r.status_code == 403, (params, r.status_code)
+        assert "log" not in r.text and "north" not in r.text.replace(params.get("cameras", ""), "")
+    # its own camera or property, by name: fine
+    assert season(client, hdr, cameras="creek")[0]["selection"]["cameras"] == ["creek"]
+    assert season(client, hdr, properties=str(world["pid"]))[0]["selection"]["cameras"] == ["creek"]
+    # the admin still learns that an id doesn't exist
+    assert client.get("/web/api/season", headers=ADMIN, params={"cameras": "no-such-cam"}).status_code == 404
+
+
+def test_the_shared_season_doesnt_change_the_admins(world, service):
+    # the season is cached for every caller: what a share key gets is built afresh, never edited in place
+    client = world["client"]
+    before = client.get("/web/api/season", headers=ADMIN).json()
+    for who in ("full", "fc_only", "photos", "one_cam"):
+        season(client, world[who])
+    after = client.get("/web/api/season", headers=ADMIN).json()
+    assert after == before and before["version"] and any(c.get("clock") for c in before["cameras"])
+
+
+def test_a_moved_away_key_gets_no_season(world):
+    # no cameras is not every camera (both would be the cache key '')
+    client, pid = world["client"], world["pid"]
+    r = client.post("/api/v1/share-keys", headers=ADMIN,
+                    json={"label": "Neighbor", "scopes": ["forecast", "activity"], "properties": [pid]})
+    hdr = {"Authorization": "Bearer " + r.json()["token"]}
+    assert client.patch("/api/v1/cameras/creek", headers=ADMIN, json={"property_id": 1}).status_code == 200
+    s, text = season(client, hdr)
+    assert s["cameras"] == [] and s["properties"] == [] and s["selection"]["cameras"] == [] and s["log"] == {}
+    assert s["week"] == {} and s["feeders"] == {} and "north" not in text
+
+
 def test_the_guest_page_calls_only_share_routes():
-    # guest.js (the web app's shared view): one fetch, to api/v1/ plus a share route, or (with photos) one of the
-    # two photo image routes; never another photo route or an admin route
+    # The shared view is app.js in guest mode, with guest.js's one fetch (the key in a header, never a cookie or
+    # URL). In guest mode, app.js asks only for share routes: season, forecast (with the Forecast scope), and with
+    # photos the two image routes, as blobs. guest.js asks only for whoami.
     from chforecast.web import WEB_DIR
-    js = (WEB_DIR / "guest.js").read_text()
+    js, app = (WEB_DIR / "guest.js").read_text(), (WEB_DIR / "app.js").read_text()
     assert js.count("fetch(") == 1 and "fetch(url" in js and 'credentials: "omit"' in js
-    called = set(re.findall(r'\bget\("([a-z]+)', js))
-    assert called == {"whoami", "properties", "forecast", "visits", "sightings"}, called
-    assert {("GET", "/api/v1/" + c) for c in called} <= set(access.SHARE_ROUTES)
-    assert set(re.findall(r'"(?:api/v1|web/api)/[^"]*"', js)) == {'"api/v1/"', '"web/api/photos/"'}
-    assert set(re.findall(r'"web/api/photos/" \+ [a-z]+ \+ "([^"]*)"', js)) <= {"", "/thumb"}
-    for bad in ("/info", "share-keys", 'get("status', "admin/", "chf_token", "web/api/season", "innerHTML = '<img"):
-        assert bad not in js, bad
-    # photos only behind the photos scope, as blobs fetched with the key in a header (never the key in a URL)
-    assert 'can("photos")' in js and "createObjectURL" in js and "revokeObjectURL" in js and "?key=" not in js
-    # the state-law notices, word for word, and the regulations note
-    assert access.ACTIVITY_NOTICE in js and "check your state’s regulations" in js and "not legal advice" in js
-    assert access.PHOTOS_NOTICE in js
+    assert set(re.findall(r'\bget\("([^"]+)"', js)) == {"api/v1/whoami"}
+    guest = app[app.index("async function guestReload"):app.index("async function startGuest")]
+    called = set(re.findall(r'api\("([^"?]+)', guest))
+    assert called == {"web/api/season", "api/v1/forecast"}, called
+    assert {("GET", "/" + c) for c in called} <= set(access.SHARE_ROUTES)
+    assert 'can("forecast") ? api("api/v1/forecast' in guest
+    # every other api() call in app.js is the owner's: guest mode refuses anything but a GET, and its pages that
+    # would call them (Settings, Teach, the Cameras table, status) aren't in its DOM
+    assert 'if (opts.method && opts.method !== "GET") throw new Error("the shared view is read-only")' in app
+    for gone in ('"view-settings", "view-teach", "cameras"', 'nav.tabs a[data-view="teach"], nav.tabs a[data-view="settings"]'):
+        assert gone in app
+    assert "if (GUEST) return guestReload(q);" in app and 'if (GUEST) { $("banners").innerHTML = GUEST.banners(); return; }' in app
+    # photos as blobs through guest.js (never the key in a URL), only behind the photos scope
+    assert "createObjectURL" in js and "revokeObjectURL" in js and "?key=" not in js and "?key=" not in app
+    assert "GUEST.blob(im.dataset.gsrc)" in app and "if (GUEST) GUEST.blob(url)" in app
+    assert 'photos: "photos"' in app and 'if (can("photos")) h += gallery("buck"' in app
+    # uploading photos is the owner's alone: no Upload button in the shared view, and no upload route for a share key
+    assert '(GUEST ? "" : \'<div class="ctl"><button class="btn primary" type="button" id="upopen">Upload photos' in app
+    assert not any("upload" in path for _, path in access.SHARE_ROUTES)
+    for bad in ("/info", "share-keys", "api/v1/status", "admin/", "chf_token", "web/api/config"):
+        assert bad not in js and bad not in guest, bad
+    # the state-law notices, word for word; the regulations note is on the page itself
+    assert access.ACTIVITY_NOTICE in js and access.PHOTOS_NOTICE in js and "not legal advice" in js
+    page = (WEB_DIR / "index.html").read_text()
+    assert "check your state’s regulations" in page.replace("\n  ", " ")
 
 
 def test_the_guest_page_never_polls():
-    # like the app's activity screen: fetched when opened or reloaded, never in the background (no live sightings)
+    # like the app's activity screen: fetched when opened or reloaded, never in the background (no live sightings).
+    # The owner's 60 s status timer is never started in guest mode, and stopped if it was.
     from chforecast.web import WEB_DIR
-    js = (WEB_DIR / "guest.js").read_text()
+    js, app = (WEB_DIR / "guest.js").read_text(), (WEB_DIR / "app.js").read_text()
     assert "setInterval" not in js and "setTimeout" not in js and "EventSource" not in js
+    guest = app[app.index("async function guestReload"):app.index("// a new server shows the setup wizard")]
+    assert "setInterval" not in guest and "setTimeout" not in guest and "clearInterval(timer)" in guest
+    assert app.count("setInterval(") == 1 and "EventSource" not in app and "WebSocket" not in app
+    # the owner's start() (with the timer) runs only when no share key is remembered
+    assert "if (window.chfGuest && window.chfGuest.resume(startGuest" in app
 
 
 # ---------------------------------------------------------------------------------------------- photos, opt-in

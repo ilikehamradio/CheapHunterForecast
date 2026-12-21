@@ -23,7 +23,7 @@
   <p class="note"><b>Server owner:</b> enter the admin token. Run <code>docker compose exec forecast chforecast pair</code>
   on the server to see it.</p>
   <p class="note"><b>Someone shared this with you?</b> Enter the share key you were given. It opens a read-only view:
-  the forecast, and recent activity as text if they allowed it. Never photos.</p>
+  the forecast, and the season’s activity if they allowed it. Photos only if they chose to share them.</p>
   <p class="note">This browser remembers it.</p>
   <form id="loginform"><input id="token" type="password" autocomplete="current-password" placeholder="Admin token or share key"
    aria-label="Admin token or share key" required><button class="btn primary" type="submit">Sign in</button></form>
@@ -64,7 +64,7 @@
 <section id="log">
   <div class="sechead"><h2>Season log</h2></div>
   <p class="note">What the cameras actually saw. Each square is a day, shaded by visits of the chosen animal.
-  <span class="pmark">●</span> = people at the camera (a card pull, a refill, a check). Grey = no camera running. Click a day
+  <span class="ownonly"><span class="pmark">●</span> = people at the camera (a card pull, a refill, a check).</span> Grey = no camera running. Click a day
   for its hours, weather and photos.</p>
   <div id="logsum" class="logsum"></div>
   <div class="logwrap">

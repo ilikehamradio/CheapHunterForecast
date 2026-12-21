@@ -111,7 +111,16 @@ mkdir -p "$WORK/png" "$OUT"
 NODE_PATH="$TOOLS/node_modules" node "$ROOT/tools/screenshots/shoot.cjs" \
     "http://127.0.0.1:$PORT" "$API_TOKEN" "$WORK/png" "$WORK/profile" "$WORK"
 # the shared view: what a share key opens on the web page
-NODE_PATH="$TOOLS/node_modules" node "$ROOT/tools/screenshots/guest.cjs" "http://127.0.0.1:$PORT" "$WORK/png"
+# (SHOTS_COMPARE=DIR also saves the owner's page next to the shared view's, full page, to look at side by side)
+[[ -z ${SHOTS_COMPARE:-} ]] || mkdir -p "$SHOTS_COMPARE"
+COMPARE_DIR=${SHOTS_COMPARE:-} ADMIN_TOKEN=$API_TOKEN \
+    NODE_PATH="$TOOLS/node_modules" node "$ROOT/tools/screenshots/guest.cjs" "http://127.0.0.1:$PORT" "$WORK/png"
+if [[ -n ${SHOTS_COMPARE:-} ]]; then
+    for f in "$SHOTS_COMPARE"/*-owner.png; do
+        b=${f%-owner.png}
+        magick "$f" "$b-guest-photos.png" "$b-guest-nophotos.png" -background '#808080' -splice 12x0 +append "$b-side-by-side.png"
+    done
+fi
 
 # First-run setup wizard: a second server, new and unclaimed (no API_TOKEN, an empty data folder, no models), that
 # reads the same made-up demo photos. Only its own setup code is used; nothing else is set but the demo folders.

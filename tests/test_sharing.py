@@ -19,6 +19,8 @@ SHARE_ROUTES = {
     ("GET", "/api/v1/forecast"): "forecast",
     ("GET", "/api/v1/visits"): "activity",
     ("GET", "/api/v1/sightings"): "activity",
+    # the web app's shared view (the owner's page, read-only): only the key's cameras, filtered (web.share_season)
+    ("GET", "/web/api/season"): None,
     # opt-in per key, with the owner's acceptance of the photos warning; only photos of the key's own cameras
     ("GET", "/web/api/photos/{pid}/thumb"): "photos",
     ("GET", "/web/api/photos/{pid}"): "photos",
@@ -100,8 +102,10 @@ def test_share_key_cant_sign_in_to_the_web_app(client):
     assert "chf_token" not in r.cookies
     # a hand-made cookie doesn't help either
     client.cookies.set("chf_token", key["token"])
-    assert client.get("/web/api/season").status_code == 403
+    r = client.get("/web/api/season")          # a share route: only the shared view's part of it, as with a header
+    assert r.status_code == 200 and "version" not in r.json() and r.json()["people"] == []
     assert client.get("/web/api/pairing").status_code == 403
+    assert client.get("/web/api/config").status_code == 403
 
 
 def test_key_is_shown_once_and_stored_hashed(client, service):

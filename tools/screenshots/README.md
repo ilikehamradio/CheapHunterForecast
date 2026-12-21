@@ -147,6 +147,7 @@ same way (the photo held back in the browser).
 ```sh
 SHOTS_LAYOUT_ONLY=1 tools/screenshots/shoot.sh                     # only the check
 LAYOUT_SHOTS=/tmp/layout SHOTS_LAYOUT_ONLY=1 tools/screenshots/shoot.sh   # and keep a picture of each state
+SHOTS_COMPARE=/tmp/compare tools/screenshots/shoot.sh                 # also the owner's page next to the shared view, full page
 CHF_LAYOUT=1 pytest tests/test_webapp_layout.py                    # the same check from pytest
 ```
 

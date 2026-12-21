@@ -25,6 +25,10 @@ const longTime = s => { const t = pt(s); return fmtDay(t) + " · " + clock(t); }
 // ------------------------------------------------------------------ server
 async function api(path, opts) {
   opts = opts || {};
+  if (GUEST) {   // the shared view: reads only, through guest.js (the key in a header, share routes only)
+    if (opts.method && opts.method !== "GET") throw new Error("the shared view is read-only");
+    try { return await GUEST.get(path); } catch (e) { if (e instanceof GUEST.Gone) GUEST.signOut(e.message); throw e; }
+  }
   const r = await fetch(path, {method: opts.method || "GET", credentials: "same-origin",
     headers: opts.body !== undefined ? {"Content-Type": "application/json"} : {},
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined});
@@ -36,7 +40,11 @@ async function api(path, opts) {
 const thumb = pid => "web/api/photos/" + pid + "/thumb?v=4";   // v=4: no hidden details from the file (photocache.VERSION)
 const full = pid => "web/api/photos/" + pid;
 
-let S = null, F = null, ST = null, CFG = null, LOADED = "", photoCheck = null;   // LOADED: the status the page was last loaded with (stKey)
+let S = null, F = null, ST = null, CFG = null, LOADED = "", photoCheck = null;
+// GUEST: the shared view (guest.js's context: the key's whoami as GUEST.me, its fetches), or null for the owner.
+// The page is the same; guest mode leaves out of the DOM what the key can't see or the owner alone may do.
+let GUEST = null;
+const can = s => !GUEST || (GUEST.me.scopes || []).includes(s);   // LOADED: the status the page was last loaded with (stKey)
 const stKey = st => [st.data_as_of, st.forecast_built_at, st.queue.done].join("|");
 let animal = "deer_all", night = store.get("night") === "1", selDay = null;   // every page load starts at All deer; the pick lasts for the visit only
 const galleryShown = {};
@@ -77,10 +85,12 @@ const nameOf = g => (S.names[g] || (F && F.animals[g] && F.animals[g].name) || g
 // ------------------------------------------------------------------ camera selection
 // SEL: null = every camera, or {properties: [ids], cameras: [ids]}: the union of every camera on those properties
 // (including ones added later) and those cameras. The server resolves it; this only picks and remembers it.
-let SEL = (() => { try { const v = JSON.parse(store.get("sel")); return v && (v.properties || v.cameras) ? {properties: v.properties || [], cameras: v.cameras || []} : null; } catch (e) { return null; } })();
+let SEL = null;   // read when the page starts (readSel): the owner's and the shared view's are kept apart
 const selQuery = () => !SEL ? "" : [SEL.cameras.length ? "cameras=" + SEL.cameras.map(encodeURIComponent).join(",") : "",
   SEL.properties.length ? "properties=" + SEL.properties.join(",") : ""].filter(Boolean).join("&");
-function setSel(v) { SEL = v; store.set("sel", v ? JSON.stringify(v) : ""); }
+const SEL_SLOT = () => GUEST ? "guest-sel" : "sel";
+function readSel() { try { const v = JSON.parse(store.get(SEL_SLOT())); return v && (v.properties || v.cameras) ? {properties: v.properties || [], cameras: v.cameras || []} : null; } catch (e) { return null; } }
+function setSel(v) { SEL = v; store.set(SEL_SLOT(), v ? JSON.stringify(v) : ""); }
 const propsWithCams = () => (S.properties || []).filter(p => S.cameras.some(c => c.property_id === p.property_id));
 const camsOf = pid => S.cameras.filter(c => c.property_id === pid);
 function selValue() {
@@ -156,7 +166,7 @@ function renderToday() {
   const last = S.last ? pt(S.last + "T12:00") : null, stale = last === null ? null : Math.floor((td - last) / DAY);
   const at = (S.selection && S.selection.properties.length > 1) ? " · " + esc(propName(S.focus_property)) : "";
   let h = '<div class="sbar"><div class="pick">' + picker() + "</div>"
-    + '<div class="stat"><div class="k">Today' + at + '</div><div class="v">' + fmtDay(td) + '</div><div class="s">' + (s ? "Sunrise " + clock(s[0]) + " · sunset " + clock(s[1]) : "set LAT/LON for sun times") + "</div></div>"
+    + '<div class="stat"><div class="k">Today' + at + '</div><div class="v">' + fmtDay(td) + '</div><div class="s">' + (s ? "Sunrise " + clock(s[0]) + " · sunset " + clock(s[1]) : GUEST ? "no sun times here" : "set LAT/LON for sun times") + "</div></div>"
     + (s ? '<div class="stat"><div class="k">Shooting light (approx.)</div><div class="v">' + clock(s[0] - 30 * 60e3) + " – " + clock(s[1] + 30 * 60e3) + '</div><div class="s">verify with your state</div></div>' : "")
     + '<div class="stat"><div class="k">Moon</div><div class="v">' + esc(d[8] || "") + '</div><div class="s">tonight</div></div>';
   if (DROPS().length) {
@@ -164,8 +174,9 @@ function renderToday() {
     const dm = nx - mins;
     h += '<div class="stat"><div class="k">Feeder' + at + '</div><div class="v">' + dropTxt() + '</div><div class="s">' + (AF().seconds ? AF().seconds + " s bursts · " : "") + "next drop in " + (dm >= 60 ? Math.floor(dm / 60) + " h " : "") + (dm % 60) + " min</div></div>";
   }
-  h += '<div class="stat"><div class="k">Newest photo</div><div class="v">' + (last === null ? "none yet" : fmtDay(last)) + '</div><div class="s">'
-    + (stale === null ? "" : stale > 3 ? stale + " days old: pull the cards to update" : "up to date") + "</div></div></div>";
+  if (can("activity")) h += '<div class="stat"><div class="k">Newest photo</div><div class="v">' + (last === null ? "none yet" : fmtDay(last)) + '</div><div class="s">'
+    + (stale === null ? "" : stale > 3 ? stale + " days old" + (GUEST ? "" : ": pull the cards to update") : "up to date") + "</div></div>";
+  h += "</div>";
   $("today").innerHTML = h; bindPicker($("today"));
 }
 
@@ -205,11 +216,12 @@ function bestSits(hrs) { // the best non-overlapping 2-hour sits at one property
 }
 let weekProp = null;   // the property the week grid shows when the selection spans several
 function renderWeek() {
+  if (!$("best")) return;   // a shared view without the forecast
   const m = F && F.animals ? F.animals[animal] : null;
   const ctxs = m ? weekCtxs(m) : [], multi = ctxs.length > 1;
   if (!m || !ctxs.some(c => c.P.length)) {
     $("best").innerHTML = '<p class="note">' + (!m ? (F && F.skipped && F.skipped[animal] ? esc(F.skipped[animal].note) : "No forecast for " + esc(nameOf(animal).toLowerCase().replace(/^any /, "")) + " yet. The season log below still shows every one.")
-      : "No weather forecast yet, so no odds for the coming week (set the default location under Settings → Location &amp; time and keep “Fetch weather” on).") + "</p>";
+      : "No weather forecast yet, so no odds for the coming week" + (GUEST ? "." : " (set the default location under Settings → Location &amp; time and keep “Fetch weather” on).")) + "</p>";
     $("weektabs").innerHTML = ""; $("weekgrid").innerHTML = ""; $("weeklegend").innerHTML = ""; $("weekgrid").closest(".card").hidden = true; return;
   }
   $("weekgrid").closest(".card").hidden = false;   // hidden above while there's nothing to show (no empty box)
@@ -251,6 +263,7 @@ function renderWeek() {
 // ------------------------------------------------------------------ season log
 function logIndex() { const byDay = {}; for (const v of (S.log[animal] || [])) { const d = v[0].slice(0, 10); (byDay[d] = byDay[d] || []).push(v); } return byDay; }
 function renderLog() {
+  if (!$("cal")) return;    // a shared view without activity
   const V = S.log[animal] || [];
   if (!S.first) { $("logsum").innerHTML = ""; $("cal").innerHTML = '<p class="note">No photos processed yet.</p>'; $("daycard").innerHTML = ""; $("daycard").hidden = true; return; }
   $("daycard").hidden = false;
@@ -287,15 +300,38 @@ function renderLog() {
 }
 function shotHtml(v, cap, list) {
   const badge = checked(v[6]) ? '<em class="badge ok">checked</em>' : '<em class="badge guess">model guess ' + Math.round(100 * v[5]) + "%</em>";
+  if (v[4] == null) return '<div class="shot nophoto">' + badge + "<span>" + cap + "</span></div>";
   list.push({pid: v[4], cap: cap.replace(/<[^>]+>/g, " ")});
-  return '<a class="shot" href="' + full(v[4]) + '" data-i="' + (list.length - 1) + '">' + frameHtml(thumb(v[4])) + badge + "<span>" + cap + "</span></a>";
+  return '<a class="shot" href="' + full(v[4]) + '" data-pid="' + v[4] + '" data-i="' + (list.length - 1) + '">' + frameHtml(thumb(v[4])) + badge + "<span>" + cap + "</span></a>";
 }
 // A thumbnail comes through this server from the photo source, which can take seconds the first time (an old NAS):
 // a box the card's size says "Loading…" until it's there. One listener for every thumbnail (load and error don't
 // bubble, so it listens on the way down). The server answers a photo it can't fetch with its own "Photo not
 // available" picture; the error look here is only for a request that failed outright (the server unreachable).
-const frameHtml = src => '<div class="frame busy" aria-busy="true"><img loading="lazy" decoding="async" src="' + src + '" alt="">'
+// The shared view can't put the photo's address in the <img> (the key goes in a header, never a cookie or URL):
+// its thumbnails come as blobs (guest.js), a few at a time, as they come near the screen (guestFrames).
+const frameHtml = src => '<div class="frame busy" aria-busy="true"><img ' + (GUEST ? 'data-gsrc="' + src + '"' : 'loading="lazy" decoding="async" src="' + src + '"') + ' alt="">'
   + '<div class="ph"><i class="spinner" aria-hidden="true"></i>Loading…</div></div>';
+const GQ = [], G_AT_ONCE = 4;
+let gBusy = 0, gObs = null;
+function guestFrames(root) {
+  if (!GUEST) return;
+  const ims = [...root.querySelectorAll("img[data-gsrc]:not([data-gq])")];
+  if (!ims.length) return;
+  if (!gObs && window.IntersectionObserver) gObs = new IntersectionObserver(es => { es.forEach(e => { if (e.isIntersecting) { gObs.unobserve(e.target); GQ.push(e.target); } }); gPump(); }, {rootMargin: "400px"});
+  ims.forEach(im => { im.dataset.gq = "1"; if (gObs) gObs.observe(im); else GQ.push(im); });
+  gPump();
+}
+function gPump() {
+  while (gBusy < G_AT_ONCE && GQ.length) {
+    const im = GQ.shift(); if (!im.isConnected) continue;
+    gBusy++;
+    GUEST.blob(im.dataset.gsrc).then(u => { if (im.isConnected) im.src = u; })
+      .catch(e => { if (e instanceof GUEST.Gone) { GUEST.signOut(e.message); return; }
+        const f = im.parentElement; if (f && f.classList.contains("frame")) { f.classList.remove("busy"); f.removeAttribute("aria-busy"); f.classList.add("bad"); f.querySelector(".ph").textContent = "Photo not available"; } })
+      .finally(() => { gBusy--; gPump(); });
+  }
+}
 function frameDone(e) {
   const im = e.target, f = im && im.tagName === "IMG" && im.parentElement;
   if (!f || !f.classList.contains("frame")) return;
@@ -303,7 +339,7 @@ function frameDone(e) {
   if (e.type === "error") { f.classList.add("bad"); f.querySelector(".ph").textContent = "Photo not available"; }
 }
 document.addEventListener("load", frameDone, true); document.addEventListener("error", frameDone, true);
-function bindShots(root, list) { root.querySelectorAll("a.shot[data-i]").forEach(a => a.onclick = e => { e.preventDefault(); openBox(list, +a.dataset.i); }); }
+function bindShots(root, list) { root.querySelectorAll("a.shot[data-i]").forEach(a => a.onclick = e => { e.preventDefault(); openBox(list, +a.dataset.i); }); guestFrames(root); }
 function renderDay(d, byDay, pdays) {
   const t = pt(d + "T00:00"), vs = (byDay[d] || []).slice().sort((a, b) => a[0] < b[0] ? -1 : 1), w = day(d), cov = w[0], s = sunOf(t);
   const per = [...Array(24)].map(() => 0); vs.forEach(v => per[+v[0].slice(11, 13)]++); const mx = Math.max(1, ...per);
@@ -357,6 +393,7 @@ function oddsHtml() {
   return '<section><h3>What moves the odds</h3><p class="note">From the forecast model, compared with the average for each factor: ×2 = twice as likely, ×0.5 = half as likely. “Since people were there” counts from the last person the cameras saw, or a logged visit.</p><div class="fgrid">' + cards.join("") + "</div></section>";
 }
 function renderPatterns() {
+  if (!$("patterns")) return;   // a shared view without activity
   const T = S.tiles, tile = (v, k) => '<div class="tile"><div class="v">' + Number(v || 0).toLocaleString() + '</div><div class="k">' + k + "</div></div>";
   let h = '<h2>Patterns</h2><p class="note">The whole season at a glance: when each animal shows up and what conditions bring it in.</p><div class="tiles">'
     + tile(T.photos, "photos") + tile(T.visits, "animal visits") + tile(T.camera_days, "camera days")
@@ -390,7 +427,7 @@ function grouped(cats, series, tip, yT, xT) {   // tip(i, j): bar j of category 
   return '<div class="legend">' + series.map(([nm, v]) => '<span class="key"><i style="background:var(' + v + ')"></i>' + esc(nm) + "</span>").join("") + "</div>" + o + "</svg>";
 }
 function gallery(g, title, minProb, step) {
-  const all = (S.log[g] || []).slice().reverse(), ok = all.filter(v => checked(v[6]) || v[5] >= minProb);
+  const all = (S.log[g] || []).slice().reverse().filter(v => v[4] != null), ok = all.filter(v => checked(v[6]) || v[5] >= minProb);
   if (!ok.length) return "";
   const shown = galleryShown[g] || step, list = [];
   const items = ok.slice(0, shown).map(v => { const st = pt(v[0]);
@@ -403,28 +440,32 @@ function gallery(g, title, minProb, step) {
 const galleryLists = {};
 function bindGalleries(root) {
   root.querySelectorAll("[data-gal]").forEach(el => {
-    const list = []; el.querySelectorAll("a.shot").forEach(a => { list.push({pid: +a.getAttribute("href").split("/").pop(), cap: a.querySelector("span").textContent}); });
+    const list = []; el.querySelectorAll("a.shot").forEach(a => { list.push({pid: +a.dataset.pid, cap: a.querySelector("span").textContent}); });
     el.querySelectorAll("a.shot").forEach((a, i) => a.onclick = e => { e.preventDefault(); openBox(list, i); }); });
+  guestFrames(root);
   root.querySelectorAll("[data-more]").forEach(b => b.onclick = () => { const g = b.dataset.more; galleryShown[g] = (galleryShown[g] || +b.dataset.step) + 4 * +b.dataset.step; renderGalleries(); });
 }
 function renderGalleries() {
+  if (!$("bucks")) return;  // a shared view without activity
   let h = "";
   if (S.log.buck) {
     h += "<h2>Bucks</h2>";
     if (S.bucks_does) { const N = S.tiles.camera_days || 0, ser = [["Buck", "--series-1", S.bucks_does.buck], ["Doe", "--series-2", S.bucks_does.doe]];
       h += '<h3>Bucks vs does</h3><p class="note">Number of days (out of ' + N + " camera days) with at least one visit starting in that hour.</p>" + '<div class="card">' + grouped([...Array(24).keys()].map(hlab),
         ser, (i, j) => ampm(i) + " · " + ser[j][0] + ": " + ser[j][2][i] + " of " + N + " days", "Days", "Hour of day (visit start)") + "</div>"; }
-    h += gallery("buck", "Buck visits", 0.75, 28);
+    if (can("photos")) h += gallery("buck", "Buck visits", 0.75, 28);
   }
-  $("bucks").innerHTML = h; $("navbucks").hidden = !S.log.buck; bindGalleries($("bucks"));
+  $("bucks").innerHTML = h; if ($("navbucks")) $("navbucks").hidden = !S.log.buck; bindGalleries($("bucks"));
+  if (!$("photos")) return; // a shared view without photos
   const common = ["deer_all", "buck", "doe", "deer", "other"], rare = S.groups.filter(g => !common.includes(g)).sort((a, b) => S.log[a].length - S.log[b].length);
-  let p = '<div class="sechead"><h2>Photos</h2><div class="ctl"><button class="btn primary" type="button" id="upopen">Upload photos</button></div></div>'
+  let p = '<div class="sechead"><h2>Photos</h2>' + (GUEST ? "" : '<div class="ctl"><button class="btn primary" type="button" id="upopen">Upload photos</button></div>') + "</div>"
     + '<p class="note">The less common visitors, rarest first. Every visit of every animal is in the season log above. Click a photo to enlarge it.</p>';
   p += rare.map(g => gallery(g, nameOf(g) + " visits", 0.75, 14)).join("") || '<p class="note">No photos yet.</p>';
   $("photos").innerHTML = p; bindGalleries($("photos"));
-  $("upopen").onclick = () => window.chfUpload.openDialog({onDone: () => { reload(); }});
+  if ($("upopen")) $("upopen").onclick = () => window.chfUpload.openDialog({onDone: () => { reload(); }});   // the owner's only
 }
 function renderCameras() {
+  if (!$("cameras")) return;   // the owner's only: folders, clocks, notes
   const cams = (ST && ST.cameras) || S.cameras;
   $("cameras").innerHTML = '<h2>Cameras</h2><p class="note">One folder per camera in the photo source. Rename them, ' + (manyProps() ? "move them to another property, " : "") + 'add notes or fix their clocks in <a href="#settings">Settings</a>.</p>'
     + '<div class="scroll"><table class="summary"><thead><tr><th>Camera</th>' + (manyProps() ? "<th>Property</th>" : "") + '<th>Folder</th><th>Photos</th><th>Newest photo</th><th>Clock</th><th>Note</th></tr></thead><tbody>'
@@ -433,18 +474,19 @@ function renderCameras() {
 }
 const clockName = c => ({local: "follows daylight saving", always_dst: "stays on daylight time", always_std: "stays on standard time"}[c] || c);
 function renderMethod() {
-  const gap = CFG ? CFG.visit_gap_minutes : 10;
+  const gap = CFG ? CFG.visit_gap_minutes : S.visit_gap_minutes || 10;
   $("method").innerHTML = '<h2>How it works</h2><ul class="method">'
     + "<li>“This week” runs a model fitted on every hour the selected cameras ran" + (F && F.fit_hours ? " (" + F.fit_hours.toLocaleString() + " hours over " + F.fit_days + " days)" : "") + ". It weighs time of day, light, moon, air temperature and how long since people were at the spot (people the camera saw, plus visits you log). The page leads with “better/worse than usual” because the raw percentages are rough.</li>"
     + "<li>The season log shows only what the cameras recorded.</li>"
-    + "<li>Each photo’s time comes from EXIF or the file name, corrected for each camera’s clock setting (Settings → Cameras &amp; properties).</li>"
+    + "<li>Each photo’s time comes from EXIF or the file name, corrected for each camera’s clock setting" + (GUEST ? "" : " (Settings → Cameras &amp; properties)") + ".</li>"
     + "<li>Animals are found with MegaDetector, and each animal box is labeled by the species classifier; “checked” photos were confirmed by eye.</li>"
     + "<li>A visit is a run of photos of the same animal no more than " + gap + " minutes apart. “Most at once” is the most of that animal in one frame, a minimum head count.</li>"
     + "<li>Light: " + (S.location_set ? (manyProps() ? "sunrise/sunset ±1 h at each property’s location (the default location for properties without one)." : "sunrise/sunset ±1 h for the configured location.") : "day/night from the camera’s IR mode; set LAT and LON to split out dawn and dusk.") + " Moon phase is computed from the date.</li>"
     + '<li>Weather is hourly model data from <a href="https://open-meteo.com/" rel="noopener">Open-Meteo</a> (CC BY 4.0), fetched by this server for a point rounded to ~10 km.</li>'
     + "<li>Rates divide visits by the camera time spent in each condition. With a few months of data, differences of a few tenths are noise.</li>"
     + "<li>Forecast only: this server never sends live alerts. Check your state’s rules on trail cameras, baiting and shooting hours.</li>"
-    + "<li>Your responsibility: forecasts and shooting times are estimates, not legal advice, and sharing activity with other people is your choice. See “Your responsibility” in the README.</li></ul>";
+    + (GUEST ? "<li>This is a read-only view someone shared with you. Forecasts and shooting times are estimates, not legal advice: follow your state’s laws on hunting, trail cameras and sharing game sightings.</li></ul>"
+      : "<li>Your responsibility: forecasts and shooting times are estimates, not legal advice, and sharing activity with other people is your choice. See “Your responsibility” in the README.</li></ul>");
 }
 
 // ------------------------------------------------------------------ lightbox
@@ -459,7 +501,9 @@ function loadFull(url) {
   if (!x) {
     const im = new Image(); im.decoding = "async"; im.alt = "";
     x = {im, p: new Promise(res => { im.addEventListener("load", () => res(true)); im.addEventListener("error", () => { FULL.delete(url); res(false); }); })};
-    im.src = url; FULL.set(url, x);
+    if (GUEST) GUEST.blob(url).then(u => { im.src = u; }, e => { if (e instanceof GUEST.Gone) GUEST.signOut(e.message); im.dispatchEvent(new Event("error")); });
+    else im.src = url;
+    FULL.set(url, x);
     if (FULL.size > 30) FULL.delete(FULL.keys().next().value);
   }
   return x;
@@ -1394,6 +1438,7 @@ async function pickFolder(remote, path, preview) {
 
 // ------------------------------------------------------------------ top level
 function renderBanners() {
+  if (GUEST) { $("banners").innerHTML = GUEST.banners(); return; }   // the shared view: its notices, never the server's state
   const b = [];
   const jobs = ST && ST.activity ? window.chfActivity.jobLines(ST.activity) : [];   // every job running now, stacked
   if (ST && !ST.detector_installed) b.push(["", "The animal-spotting models aren’t installed yet: new photos wait in line" + (ST.queue.pending ? " (" + ST.queue.pending.toLocaleString() + " waiting)" : "") + ". Press Download models in Settings → Advanced → Detection models."]);
@@ -1418,17 +1463,18 @@ function renderReport() {
   PEOPLE = S.people.map(pt).sort((a, b) => a - b);
   const main = S.cameras.find(c => c.camera === "main") || S.cameras[0], sl = (propsWithCams().length > 1 || SEL) ? selLabel() : null;
   const shown = S.selection && !S.selection.all ? S.cameras.filter(c => S.selection.cameras.includes(c.camera)) : S.cameras;
-  $("title").textContent = sl || (main ? main.name : "Trail-cam forecast"); document.title = "Cheap Hunter Forecast";
+  $("title").textContent = (GUEST && GUEST.me.label ? GUEST.me.label + " · " : "") + (sl || (main ? main.name : "Trail-cam forecast")); document.title = "Cheap Hunter Forecast";
   $("subtitle").innerHTML = window.chfPlain.heroLine([shown.map(c => c.name).join(" + ") || "No cameras yet",   // the banner's small line, in pieces that wrap whole
     S.first ? "photos " + fmtDay(pt(S.first + "T00:00")) + " – " + fmtDay(pt(S.last + "T00:00")) + ", " + S.last.slice(0, 4) : "",
     F && F.built_at ? "forecast built " + longTime(F.built_at) : ""]);
   renderSelPicker(); renderToday(); renderWeek(); renderLog(); renderPatterns(); renderGalleries(); renderCameras(); renderMethod(); renderBanners();
-  $("foot").innerHTML = window.chfPlain.footer("CheapHunter Forecast " + esc(S.version) + " · runs on your own server");   // plain.js: attribution and tip jar
+  $("foot").innerHTML = window.chfPlain.footer(GUEST ? "CheapHunter Forecast · a read-only shared view" : "CheapHunter Forecast " + esc(S.version) + " · runs on your own server");   // plain.js: attribution and tip jar
 }
 function prepForecast(f) { f._hours = {}; (f.hours || []).forEach(h => f._hours[h.ts.slice(0, 13)] = h); return f; }
 async function reload() {
   const q = selQuery();
   let s, f, st;
+  if (GUEST) return guestReload(q);
   try { [s, f, st] = await Promise.all([api("web/api/season" + (q ? "?" + q : "")), api("api/v1/forecast?days=8" + (q ? "&" + q : "")), api("api/v1/status")]); }
   catch (err) { // a remembered selection whose camera or property is gone: back to everything
     if (SEL && /^no (camera|property)/.test(err.message)) { setSel(null); return reload(); } throw err; }
@@ -1439,17 +1485,18 @@ async function reload() {
   clearTimeout(photoCheck); if (!ST.photos_unavailable) photoCheck = setTimeout(async () => {
     try { ST = await api("api/v1/status"); renderBanners(); } catch (e) { /* offline for a moment */ } }, 5e3);
 }
-const view = () => /^#settings(\/|$)/.test(location.hash) ? "settings" : location.hash === "#teach" ? "teach" : "report";
+const view = () => GUEST ? "report" : /^#settings(\/|$)/.test(location.hash) ? "settings" : location.hash === "#teach" ? "teach" : "report";
 let VIEW = null;
 function route() {
-  const v = view(), was = VIEW; VIEW = v; $("view-report").hidden = v !== "report"; $("view-settings").hidden = v !== "settings"; $("view-teach").hidden = v !== "teach";
+  const v = view(), was = VIEW; VIEW = v; $("view-report").hidden = v !== "report";
+  if (!GUEST) { $("view-settings").hidden = v !== "settings"; $("view-teach").hidden = v !== "teach"; }
   document.querySelectorAll("nav.tabs a").forEach(a => a.classList.toggle("on", a.dataset.view !== "report" && a.dataset.view === v));
   if (v === "settings" && S) { if (was !== "settings" || !$("setnav")) renderSettings(); goSettingsSection(was === "settings"); }
   if (v === "teach" && window.chfTeach) window.chfTeach.show($("teach"));
   if (v === "report" && location.hash.length > 1) { const el = document.getElementById(location.hash.slice(1)); if (el) el.scrollIntoView(); }
 }
 window.addEventListener("hashchange", route);
-function showLogin() { $("app").hidden = true; $("login").hidden = false; $("token").focus(); }
+function showLogin() { $("app").hidden = true; $("login").hidden = false; const m = window.chfGuest && window.chfGuest.message(); if (m) $("loginerr").textContent = m; $("token").focus(); }
 $("loginform").onsubmit = async e => { e.preventDefault(); $("loginerr").textContent = "";
   const G = window.chfGuest;   // a share key opens the read-only shared view (guest.js), never the admin pages
   if (G && G.isShareKey($("token").value)) { const m = await G.signIn($("token").value); if (!m) $("token").value = ""; $("loginerr").textContent = m; return; }
@@ -1467,6 +1514,36 @@ async function start() {
     try { const st = await api("api/v1/status"); const changed = stKey(st) !== LOADED;
       ST = st; if (changed) await reload(); else renderBanners(); } catch (e) { /* offline for a moment */ } }, 60e3);
 }
+// ------------------------------------------------------------------ the shared view (guest mode)
+// A share key sees this same page, read-only. Left out of the DOM (not just hidden): Settings, Teach, the Cameras
+// table, the owner's banners and every section the key's scopes don't include. It loads once when opened (and when
+// the cameras are changed): no timer, no status checks, no live updates.
+const GUEST_SECTIONS = {week: "forecast", log: "activity", patterns: "activity", bucks: "activity", photos: "photos"};
+async function guestReload(q) {
+  GUEST.dropPhotos(); FULL.clear(); GQ.length = 0;
+  let s, f;
+  try { [s, f] = await Promise.all([api("web/api/season" + (q ? "?" + q : "")), can("forecast") ? api("api/v1/forecast?days=8" + (q ? "&" + q : "")) : Promise.resolve(null)]); }
+  catch (err) { if (SEL && (err.status === 403 || err.status === 404)) { setSel(null); return guestReload(""); } throw err; }   // a camera the key no longer has
+  S = s; F = f ? prepForecast(f) : null;
+  renderReport();
+}
+async function startGuest(g) {
+  GUEST = g; clearInterval(timer); clearTimeout(photoCheck); SEL = readSel();
+  const drop = el => { if (el) el.remove(); };
+  ["view-settings", "view-teach", "cameras"].forEach(id => drop($(id)));
+  document.querySelectorAll('nav.tabs a[data-view="teach"], nav.tabs a[data-view="settings"], .ownonly').forEach(drop);
+  Object.entries(GUEST_SECTIONS).forEach(([id, need]) => { if (!can(need)) { drop($(id)); drop(document.querySelector('nav.tabs a[href="#' + id + '"]')); } });
+  $("app").classList.add("guest");
+  document.querySelector("header.hero .hero-text").insertAdjacentHTML("afterbegin", '<p class="gbadge">Shared view · read-only</p>');
+  document.querySelector("header.hero").insertAdjacentHTML("beforeend", '<div class="gout"><button class="btn" type="button" id="gout">Sign out</button></div>');
+  $("gout").onclick = () => GUEST.signOut("");
+  try { await reload(); }
+  catch (err) { if (err instanceof GUEST.Gone) return; $("login").hidden = true; $("app").hidden = false; $("banners").innerHTML = GUEST.banners() + '<div class="banner bad">Couldn’t load: ' + esc(err.message) + "</div>"; return; }
+  $("login").hidden = true; $("app").hidden = false; route();
+}
 // a new server shows the setup wizard (setup.js) instead, until someone has set it up
-(window.chfSetup ? window.chfSetup.check() : Promise.resolve(false)).then(taken => { if (!taken && !(window.chfGuest && window.chfGuest.resume())) start(); });
+(window.chfSetup ? window.chfSetup.check() : Promise.resolve(false)).then(taken => {
+  if (taken) return;
+  if (window.chfGuest && window.chfGuest.resume(startGuest, err => { $("login").hidden = false; $("loginerr").textContent = "Couldn’t reach the server: " + err.message; })) return;
+  SEL = readSel(); start(); });
 })();

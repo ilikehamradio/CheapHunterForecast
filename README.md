@@ -42,8 +42,9 @@ of the coming week, and shows the result in your browser and on the Forecast scr
 - **Camera-aware:** reads photo times and the temperature bar, and fixes cameras whose clocks ignore daylight saving.
 - **Phone app pairing by QR code**, and **read-only share keys** for hunting partners, made in the web app or the
   CheapHunter app and limited to the properties
-  and cameras you choose. A share key works in the CheapHunter app and on the web page (a view-only shared view):
-  the forecast, and recent activity as text if you allow it. Never settings or anything that changes. Photos
+  and cameras you choose. A share key works in the CheapHunter app and on the web page, where it opens your own
+  page, read-only: the forecast, and the season log, patterns and bucks if you allow activity. Never settings,
+  Teach, notes, locations or anything that changes. Photos
   only if you turn on **Include photos** for that one key and accept a warning about your state's laws (off by
   default; photos go out without their GPS and other hidden details, never ones with a person or vehicle in them).
 - **Made for a Raspberry Pi at home:** plug in a USB drive for the photos, copy photos from your phone or computer
@@ -353,8 +354,9 @@ chforecast recount [--no-requeue]
   unless you turned on **Include photos** for that key and accepted its warning: then it can open only the photos
   of the cameras it can see, without a person or vehicle in them, re-encoded with no EXIF, GPS or other hidden
   details, and nothing is pushed to anyone (the shared view loads when it's opened). A share key signed in on the
-  web page gets the read-only shared view: it calls only the same share routes the app does (`whoami`,
-  `properties`, `forecast`, with Activity `visits` and `sightings`, and with photos the two photo image routes),
+  web page gets the read-only shared view: it calls only share routes (`whoami`, the season statistics filtered
+  to the key's cameras with no notes, locations or people at the camera, `forecast`, and with photos the two photo
+  image routes),
   keeps the key in that browser's storage apart from the admin sign-in, and sends it in a header, never in a link.
   The server enforces this with one central allowlist checked before every route (anything else is 403 for a share
   key) and a second check in the photo routes, not just by hiding tabs.
@@ -416,7 +418,8 @@ chforecast recount [--no-requeue]
   information, for hunting, at least in some seasons; you're responsible for following your state's laws; and it
   isn't legal advice. The server records when you accepted it. The person you share with sees a banner that the
   photos are for personal viewing and they must follow their state's laws. See the
-  [legal review of shared photos](docs/legal-review-shared-photos.md).
+  [legal review of shared photos](docs/legal-review-shared-photos.md). The web page's shared view is your own page,
+  read-only, filtered by the server to the key's cameras: see the [legal review of the shared view](docs/legal-review-shared-view.md).
 
 ## Legal and safety notes
 

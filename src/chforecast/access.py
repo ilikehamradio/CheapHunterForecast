@@ -1,7 +1,7 @@
 """Who is calling: the admin token, or a share key the admin made.
 
 The admin token (pairing.get_token) can do everything. A share key can only *read* the data its scopes name. It
-never reaches settings, pairing, share-key management, the browser web app or any route that changes something.
+never reaches settings, pairing, share-key management, the web app's admin routes or any route that changes something.
 That boundary is in code (api.py marks every route), not in a per-key setting, so no key can be granted it.
 
 Photos are off for every key unless the owner turns on the "photos" scope for that one key and accepts
@@ -83,6 +83,9 @@ SHARE_ROUTES = {
     ("GET", "/api/v1/forecast"): "forecast",
     ("GET", "/api/v1/visits"): "activity",     # text and counts only
     ("GET", "/api/v1/sightings"): "activity",
+    # the web app's shared view: the owner's page, read-only. Any key: web.share_season gives only the key's
+    # cameras, the history only with activity, a photo id only with photos; never notes, locations or people
+    ("GET", "/web/api/season"): None,
     ("GET", "/web/api/photos/{pid}/thumb"): "photos",   # only photos of cameras the key can see; no EXIF or GPS
     ("GET", "/web/api/photos/{pid}"): "photos",
 }

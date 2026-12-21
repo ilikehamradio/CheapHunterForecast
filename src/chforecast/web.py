@@ -1,8 +1,9 @@
 """The browser web app: season statistics (a port of the DeerCam report), photos and settings.
 
 Routes live under /web/api and need the admin token: in a header, or the cookie /web/api/login sets so that <img>
-tags work. Share keys are refused here (the web app's shared view, guest.js, uses /api/v1 instead), except for the
-two photo routes, and only for a key the owner gave the opt-in photos scope (access.py): then only photos of the
+tags work. Share keys are refused here, except for /season and the two photo routes (access.SHARE_ROUTES). /season
+gives a share key (the web app's shared view) only its own cameras, without anything admin-only (share_season).
+The photo routes answer only a key the owner gave the opt-in photos scope (access.py): then only photos of the
 cameras that key can see, with no person or vehicle spotted in them (share_photo), 403 for any other id. Photos are
 served only here: the CheapHunter API under /api/v1 stays photo-free. Every photo and thumbnail is re-encoded
 (render), so none carries the original file's hidden details (EXIF, GPS, maker notes, ICC profile).
@@ -229,6 +230,49 @@ def season(con, s, cameras=None) -> dict:
     return base
 
 
+def share_season(con, p: access.Principal, full: dict, today: date, gap_minutes: int) -> dict:
+    """What a share key gets of the season statistics (full: season() for a selection inside the key's cameras).
+    Built afresh, never by editing full (it's cached for the admin too). Only the key's cameras and their
+    properties; no notes, clocks, offsets, camera or property locations, server version or missing-location names;
+    no people at the camera (person detections and logged trips) ever. The history (log, patterns, coverage,
+    newest photo) only with the activity scope; without it, just what the week's forecast needs (sun times, daily
+    weather, the feeder's drop times). A visit's best photo id only with the photos scope, and only for a photo this
+    key may open (shown_photos: its cameras, nothing with a person or a vehicle in it); otherwise None. How a
+    sighting was labelled says only "checked" (by eye) or "model", never the label head behind it."""
+    allowed = p.allowed(con)
+    cams = [{"camera": c["camera"], "name": c["name"], "property_id": c["property_id"]} for c in full["cameras"]
+            if allowed is None or c["camera"] in allowed]
+    mine = {c["property_id"] for c in cams}
+    sel = full["selection"]
+    shown = [c for c in sel["cameras"] if allowed is None or c in allowed]
+    pids = [q for q in sel["properties"] if q in mine]
+    out = {"tz": full["tz"], "cameras": cams,
+           "properties": [{"property_id": q["property_id"], "name": q["name"], "location_set": q["location_set"]}
+                          for q in full["properties"] if q["property_id"] in mine],
+           "feeder": full["feeder"] if full["focus_property"] in pids else None,
+           "feeders": {q: v for q, v in full["feeders"].items() if q in pids},
+           "week": {q: v for q, v in full["week"].items() if q in pids},
+           "selection": {"all": sel["all"] and allowed is None, "cameras": shown, "properties": pids},
+           "focus_property": full["focus_property"] if full["focus_property"] in pids else (pids or [None])[0],
+           "location_set": full["location_set"], "properties_without_location": [], "people": [],
+           "visit_gap_minutes": gap_minutes,
+           "groups": [], "names": {"any": "Any animal"}, "log": {}, "summary": [], "tod": {}, "first": None,
+           "last": None, "tiles": {}}
+    if not p.can("activity"):
+        t = today.isoformat()
+        out["days"] = {d: [0, *v[1:]] for d, v in full["days"].items() if d >= t}
+        return out
+    log = full["log"]
+    ids = shown_photos(con, p, [v[4] for vs in log.values() for v in vs]) or set()
+    coarse = lambda src: "checked" if checked(src) else "model"
+    out.update({k: full[k] for k in ("groups", "names", "summary", "tod", "first", "last", "tiles", "days")})
+    out["log"] = {g: [[v[0], v[1], v[2], v[3], v[4] if v[4] in ids else None, v[5], coarse(v[6]), v[7]] for v in vs]
+                  for g, vs in log.items()}
+    if "bucks_does" in full:
+        out["bucks_does"] = full["bucks_does"]
+    return out
+
+
 def day_info(con, s, cov, first: date, last: date, place) -> dict:
     """Per day at place: [camera hours, max temp, min temp, max wind, rain, mean cloud, sunrise, sunset, moon phase]."""
     wx = defaultdict(list)
@@ -390,10 +434,11 @@ def gone() -> Response:
 
 
 # --------------------------------------------------------------------------- routes
-def router(service, admin, resolve, photos) -> APIRouter:
+def router(service, admin, resolve, photos, anyone) -> APIRouter:
     """admin: the dependency that lets only the admin token through. resolve(token) -> access.Principal | None.
-    photos: the admin token, or a share key with the photos scope (api.scope("photos")). Every route here is
-    admin-only but the two photo routes, which also check the photo against the share key (share_photo)."""
+    photos: the admin token, or a share key with the photos scope (api.scope("photos")). anyone: any valid token.
+    Every route here is admin-only but the two photo routes, which also check the photo against the share key
+    (share_photo), and /season, which gives a share key only share_season's part of it."""
     s = service.settings
     r = APIRouter(prefix="/web/api", tags=["web app"])
     cache = {"key": None, "data": {}}       # data: selection key -> season stats, for one fingerprint
@@ -436,23 +481,32 @@ def router(service, admin, resolve, photos) -> APIRouter:
         response.delete_cookie(COOKIE, path="/")
         return {"ok": True}
 
-    @r.get("/season", dependencies=[Depends(admin)])
-    def get_season(cameras: str | None = None, properties: str | None = None):
+    @r.get("/season")
+    def get_season(cameras: str | None = None, properties: str | None = None,
+                   p: access.Principal = Depends(anyone)):
+        """The season statistics. The admin gets all of it; a share key (the web app's shared view) only its own
+        cameras, filtered by share_season."""
         c = service.reader()
         try:
             sel = places.resolve(c, [x for x in (cameras or "").split(",") if x],
-                                 [int(x) for x in (properties or "").split(",") if x])
+                                 [int(x) for x in (properties or "").split(",") if x], p.allowed(c))
         except ValueError:
             raise HTTPException(422, "properties are numbers, comma-separated")
         except LookupError as e:
+            if not p.admin:          # a share key learns nothing about cameras it can't see, not even that they exist
+                raise HTTPException(403, "this share key can't see that camera or property") from None
             raise HTTPException(404, str(e))
-        key, sk = fingerprint(c), places.selection_key(sel)
+        except PermissionError:
+            raise HTTPException(403, "this share key can't see that camera or property") from None
+        # no cameras at all (a key whose cameras moved away) is not "every camera", whose key is ''
+        key, sk = fingerprint(c), ("-none-" if sel == [] else places.selection_key(sel))
         with lock:
             if cache["key"] != key:
                 cache.update(key=key, data={})
             if sk not in cache["data"]:
                 cache["data"][sk] = season(c, s, sel)
-            return cache["data"][sk]
+            full = cache["data"][sk]
+        return full if p.admin else share_season(c, p, full, datetime.now(s.zone).date(), s.visit_gap_minutes)
 
     def unavailable(px: int) -> Response:
         # 200 with an image body: every browser shows it in the <img>; the header tells scripts and tests apart

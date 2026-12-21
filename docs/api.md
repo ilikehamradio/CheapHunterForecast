@@ -15,7 +15,8 @@ Interactive docs at `/api/docs`. A new server answers almost nothing until it's 
   (`access.SHARE_ROUTES`) is checked before every route, so a share key gets 403 on anything not in the table
   below as "any key", "forecast", "activity" or "photos", even a route added later. A key limited to properties or cameras
   that no longer have any camera sees nothing (never every camera). The key is shown once; the server stores
-  only its hash. The web page's read-only shared view uses only these same routes, with the key in the header.
+  only its hash. The web page's read-only shared view (the owner's page without Settings, Teach or any button that
+  changes something) uses only these same routes, with the key in the header.
 - **Photos are off for every share key** unless the owner turns on the opt-in `photos` scope for that one key
   (it needs `activity` too) and accepts the photo-sharing warning (`photos_disclaimer` in `GET /share-keys`).
   See [Share keys with photos](#share-keys-with-photos) and the
@@ -28,6 +29,7 @@ Interactive docs at `/api/docs`. A new server answers almost nothing until it's 
 | `POST /api/v1/properties`, `PATCH/DELETE /api/v1/properties/{id}` | admin | add `{name, note?, lat?, lon?}` (lat and lon together or neither), rename or relocate (both `null`: back to the default location), delete (refused for the first property, one with cameras, or one a share key uses) |
 | `GET /api/v1/forecast?days=7&animal=buck&cameras=&properties=` | admin, `forecast` | hourly chance per animal, hot/cold heat, best sit windows, weather, for a camera selection (see below) |
 | `GET /api/v1/visits`, `/api/v1/sightings` | admin, `activity` | history, filter with `from`, `to`, `cameras`, `properties`, `label` (`camera=` still works); visits carry `property_id`. With `photos` (and for the admin) each also carries `photo_id`: the photo this caller may open, or `null` (a key without `photos` gets no `photo_id` field at all) |
+| `GET /web/api/season?cameras=&properties=` | any key | the season statistics behind the web page (week, season log, patterns, bucks). The admin gets all of it. A share key gets only its own cameras and their properties (naming any other camera or property, even one that doesn't exist, is 403), and never notes, clocks, offsets, camera or property locations, the server version or when people were at the camera (`people` is always `[]`). Without `activity` it gets only what the week needs (`week`, sun times and daily weather from today, feeder times); with `activity` also `log`, `summary`, `tod`, `tiles`, `bucks_does`, `first`, `last` and the past `days`. Each visit's photo id is `null` unless the key has `photos` and may open that photo (its cameras, no person or vehicle); how it was labelled says only `checked` or `model` |
 | `GET /web/api/photos/{id}/thumb`, `GET /web/api/photos/{id}` | admin, `photos` | a thumbnail (360 px, cropped to the animal) or the photo (up to 1600 px) as a JPEG, re-encoded with no EXIF, GPS or other hidden details. A share key gets only photos of cameras it can see with no person or vehicle spotted in them, sent `Cache-Control: no-store`; any other id is 403 with no data |
 | `GET /api/v1/status` | admin | version, `data_as_of`, queue counts, cameras (with `property_id`), source health, and `activity` (below) |
 | `GET /api/v1/cameras`, `PATCH /api/v1/cameras/{id}` | admin | rename, notes, `property_id` (move it), `lat`/`lon`, clock fixes (a clock or offset change works that camera's photo times out again from the stored camera times; no photo is processed again) |
