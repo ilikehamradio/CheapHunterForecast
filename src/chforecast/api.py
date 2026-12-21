@@ -466,7 +466,7 @@ def create_app(service) -> FastAPI:
             cur = c.execute("SELECT clock, offset_hours FROM cameras WHERE camera = ?", (camera,)).fetchone()
             if cur is None:
                 raise HTTPException(404, "no such camera")
-            # the web form always sends the clock and offset: only a real change reprocesses the photos
+            # the web form always sends the clock and offset: only a real change updates the photo times
             changes = {k: v for k, v in changes.items() if k not in cur.keys() or v != cur[k]}
             for k, v in changes.items():
                 c.execute(f"UPDATE cameras SET {k} = ? WHERE camera = ?", (v, camera))
@@ -476,11 +476,13 @@ def create_app(service) -> FastAPI:
                 need_property(c, body.property_id)
                 pipeline.move_camera(c, camera, body.property_id, s)
                 service.request_forecast()
-            if {"clock", "offset_hours"} & changes.keys():
-                # timestamps depend on the clock setting: reprocess this camera's photos
-                c.execute("UPDATE photos SET status = 'queued', attempts = 0 WHERE camera = ? AND status = 'done'",
-                          (camera,))
-                service.reset_camera(c, camera)
+            retime = bool({"clock", "offset_hours"} & changes.keys())
+            if retime:
+                # photo times depend on the clock setting: worked out again from the stored camera times on the
+                # worker thread, with the sightings, visits and forecast (no photo is processed again)
+                service.request_retime(c, [camera])
+        if retime:
+            service.retime_soon()
         service.wake()
         return dict(con().execute(f"SELECT {CAM_COLS} FROM cameras WHERE camera = ?", (camera,)).fetchone())
 

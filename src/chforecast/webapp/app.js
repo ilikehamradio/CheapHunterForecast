@@ -440,7 +440,7 @@ const propOpts = sel => S.properties.map(p => '<option value="' + p.property_id 
 const num = v => v === "" ? null : Number(v);
 function renderSettings() {
   const fd = S.feeder || {}, many = manyProps();
-  const cams = '<p class="note">Changing a camera’s clock or offset reprocesses all of its photos (the detector has to run again). Names and notes change instantly.'
+  const cams = '<p class="note">Changing a camera’s clock or offset updates its photo times in seconds; photos aren’t processed again. Names and notes change instantly.'
       + (many ? " Moving a camera to another property regroups its visits there and uses that property’s location for sun times and weather." : "") + "</p>"
     + S.cameras.map(c => '<form class="camform" data-cam="' + esc(c.camera) + '"><div class="row"><b>' + esc(c.camera) + "</b></div>"
       + '<table class="form"><tr><td>Name</td><td><input type="text" name="name" maxlength="80" value="' + esc(c.name) + '"></td></tr>'
@@ -470,7 +470,6 @@ function renderSettings() {
     if ((lat === null) !== (lon === null)) { msg.className = "msg err"; msg.textContent = "Give both latitude and longitude, or neither"; return; }
     if (lat !== c.lat || lon !== c.lon) { body.lat = lat; body.lon = lon; }
     if (f.elements.property_id && +f.elements.property_id.value !== c.property_id) body.property_id = +f.elements.property_id.value;
-    if ((body.clock !== c.clock || body.offset_hours !== (c.offset_hours || 0)) && !confirm("Changing the clock reprocesses every photo from " + c.camera + ". Until that finishes its visits disappear from the log. Continue?")) return;
     try { await api("api/v1/cameras/" + encodeURIComponent(c.camera), {method: "PATCH", body}); msg.className = "msg okmsg"; msg.textContent = "Saved"; await reload(); } catch (err) { msg.className = "msg err"; msg.textContent = err.message; } });
   const ff = $("feederform"), feederPid = () => ff.elements.property ? +ff.elements.property.value : 1;
   if (ff.elements.property) ff.elements.property.onchange = async () => { const msg = ff.querySelector(".msg");
@@ -698,7 +697,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) tick
 const SET_FIELDS = [
   ["lat", "Default latitude", "number", "For weather and sun times; rounded to ~10 km before any weather request. Used by properties without their own location."],
   ["lon", "Default longitude", "number", ""],
-  ["tz", "Time zone", "tz", "Where the cameras are. Changing it fetches the weather again and reprocesses cameras whose clock is set to always-DST or always-standard time."],
+  ["tz", "Time zone", "tz", "Where the cameras are. Changing it fetches the weather again and updates photo times in seconds; photos aren’t processed again."],
   ["public_url", "Public address", "text", "The address CheapHunter uses to reach this server; goes into the pairing QR code. Use https:// (plain http:// works, with a warning)."],
   ["poll_minutes", "Check for new photos every (min)", "number", ""],
   ["visit_gap_minutes", "Visit gap (min)", "number", "Photos closer than this form one visit. Changing it regroups every visit."],

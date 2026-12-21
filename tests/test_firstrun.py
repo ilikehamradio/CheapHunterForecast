@@ -385,8 +385,11 @@ def test_time_zone_is_a_web_setting(svc, source):
                     "'2026-11-01T06:00', 40, 1)")
     r = c.put("/web/api/admin/settings", json={"tz": "America/Chicago"})
     assert r.status_code == 200 and "tz" in r.json()["overridden"] and s.tz == "America/Chicago"
+    svc.work_once()
     st = dict(svc.reader().execute("SELECT camera, max(status) FROM photos GROUP BY camera").fetchall())
-    assert st == {"north": "done", "east": "queued"}                          # always-DST camera reprocessed
+    assert st == {"north": "done", "east": "done"}           # always-DST camera: times updated, not reprocessed
+    ts = dict(svc.reader().execute("SELECT camera, ts FROM photos").fetchall())
+    assert ts == {"north": "2026-11-01T06:00:00", "east": "2026-11-01T06:00:00"}
     assert svc.reader().execute("SELECT count(*) FROM weather_hourly").fetchone()[0] == 0   # fetched again
     # a restart keeps the web-app value over the environment's; the reset endpoint (API only) puts the environment's back
     again = Settings(data_dir=s.data_dir, source=s.source, tz="America/Denver", weather_enabled=False)

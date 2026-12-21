@@ -20,6 +20,7 @@ from .sources import open_source
 log = logging.getLogger(__name__)
 FORECAST_EVERY = timedelta(hours=1)
 SPECIES_META = "species_off_applied"          # the species mask the stored labels were made with
+RETIME_META = "retime_pending"                 # cameras whose photo times wait to be worked out again (JSON)
 
 
 class Service:
@@ -49,6 +50,7 @@ class Service:
         self._forecast_wanted = threading.Event()
         self._recount_wanted = threading.Event()
         self._reclassify_wanted = threading.Event()
+        self._retime_wanted = threading.Event()
         self._backfill_failed: set[int] = set()
         self.last_reclassify: dict | None = None
         self._threads: list[threading.Thread] = []
@@ -228,20 +230,94 @@ class Service:
     def _after_tz(self):
         """A new time zone. Stored times are local wall-clock times, so: weather (fetched in the old zone's local
         time) is dropped and fetched again; cameras whose clock mode depends on daylight saving time (always_dst,
-        always_std) get their photos reprocessed, as on a clock change; every sighting's dawn/day/dusk/night is
-        worked out again from the new zone's sun times. Cameras on 'local' keep their times: they show local time."""
+        always_std) get their photo times worked out again from the stored camera times, as on a clock change
+        (request_retime: no photo is processed again); every other sighting's dawn/day/dusk/night is worked out
+        again from the new zone's sun times. Cameras on 'local' keep their times: they show local time."""
         s = self.settings
         with self.writer() as con:
             con.execute("DELETE FROM weather_hourly")
             con.execute("DELETE FROM weather_forecast")
             con.execute("DELETE FROM meta WHERE key LIKE 'forecast_wx_fetched%'")
-            for (cam,) in con.execute("SELECT camera FROM cameras WHERE clock != 'local'").fetchall():
-                con.execute("UPDATE photos SET status = 'queued', attempts = 0 WHERE camera = ? AND status = 'done'",
-                            (cam,))
-                self.reset_camera(con, cam)
-            pipeline.relight(con, s)
+            cams = [r[0] for r in con.execute("SELECT camera FROM cameras WHERE clock != 'local'")]
+            self.request_retime(con, cams)
+            pipeline.relight(con, s, [r[0] for r in con.execute("SELECT camera FROM cameras WHERE clock = 'local'")])
         log.info("time zone is now %s", s.tz)
-        self.wake()
+        self.retime_soon()
+
+    # ------------------------------------------------------------------ photo times (time zone, camera clocks)
+    def request_retime(self, con, cameras):
+        """Work these cameras' photo times out again from the stored camera times, on the worker thread: after a
+        time zone or clock change. Written in the caller's transaction (it survives a restart); call
+        retime_soon() once that's committed."""
+        if not cameras:
+            return
+        pending = json.loads(db.get_meta(con, RETIME_META) or "{}")
+        for cam in cameras:
+            pending[cam] = pending.get(cam, 0) + 1    # a request made while one runs is done again
+        db.set_meta(con, RETIME_META, json.dumps(pending))
+
+    def retime_soon(self):
+        self._retime_wanted.set()
+        self._forecast_wanted.set()                   # rebuilt once the times are updated (work_once)
+        self._wake.set()
+
+    @property
+    def retime_pending(self) -> bool:
+        return self._retime_wanted.is_set()
+
+    def _retime_safely(self, con) -> bool:
+        try:
+            return self._retime(con)
+        except Exception:
+            log.exception("updating photo times failed")
+            return False
+
+    def _retime(self, con) -> bool:
+        """Do the pending photo-time updates (request_retime), a camera per short transaction, then the repeat
+        flags around them, like after new photos. Returns True if anything was done."""
+        if not self._retime_wanted.is_set():
+            return False
+        self._retime_wanted.clear()
+        pending = json.loads(db.get_meta(con, RETIME_META) or "{}")
+        if not pending:
+            return False
+        s = self.settings
+        q = ",".join("?" * len(pending))
+        total = con.execute(f"SELECT count(*) FROM photos WHERE status = 'done' AND camera IN ({q})",
+                            list(pending)).fetchone()[0]
+        job = self.jobs.begin("retime", "Updating photo times", total)
+        done, stats = 0, {"photos": 0, "changed": 0, "requeued": 0}
+        try:
+            for cam, n in pending.items():
+                recount._immediate(con)
+                try:
+                    st = pipeline.retime_camera(con, cam, s, on_photo=lambda i: job.update(done + i))
+                    now = json.loads(db.get_meta(con, RETIME_META) or "{}")
+                    if now.get(cam) == n:              # not asked again meanwhile
+                        now.pop(cam)
+                    db.set_meta(con, RETIME_META, json.dumps(now))
+                    con.commit()
+                except Exception:
+                    con.rollback()
+                    raise
+                done += st["photos"]
+                job.update(done)
+                for k in stats:
+                    stats[k] += st[k]
+            if s.repeat_filter:                   # repeats are found within hours of each photo: as after new photos
+                around = [(r[0], r[1]) for r in con.execute(
+                    f"SELECT camera, ts FROM photos WHERE status = 'done' AND ts IS NOT NULL AND camera IN ({q})",
+                    list(pending))]
+                if around:
+                    recount.recount(con, s, around=around, requeue=False)
+            with con:
+                db.set_meta(con, "counts_changed_at", db.now_local(s.zone))
+        finally:
+            job.end()
+        if stats["requeued"]:
+            log.warning("photo times: %d photos had no stored camera time and are read again", stats["requeued"])
+        log.info("photo times updated for %s: %s", ", ".join(pending), stats)
+        return True
 
     def reset_camera(self, con, camera: str):
         pipeline.reset_camera(con, camera, self.settings)
@@ -354,6 +430,7 @@ class Service:
         self.maybe_reload_models()
         con = self.reader()
         started = db.now_local(self.settings.zone)
+        retimed = self._retime_safely(con)          # before the queue: a time zone or clock change is quick
         if self.detector is not None and not getattr(self.source, "paused", False):
             self.activity.pass_begin()
             try:
@@ -361,11 +438,12 @@ class Service:
                                                                       self.classifier, self.settings):
                     n += 1
                     self.activity.photo_done()
+                    retimed = self._retime_safely(con) or retimed      # asked for while photos are processed
                     if n % 100 == 0:
                         log.info("worker: %d photos processed, %s", n, pipeline.queue_counts(con))
             finally:
                 self.activity.pass_end(db.now_local(self.settings.zone))
-        recounted = False
+        recounted = retimed
         try:
             recounted = self._apply_head(con) or recounted
         except Exception:
@@ -449,6 +527,8 @@ class Service:
         con = self.reader()
         if db.get_meta(con, "count_rules") != str(recount.RULES_VERSION):
             self.request_recount()                    # first start after an upgrade that changed the rules
+        if json.loads(db.get_meta(con, RETIME_META) or "{}"):
+            self._retime_wanted.set()                 # photo times still to update from before a restart
         self.check_species_mask(con)
         for name, fn in (("poller", self._poll_loop), ("worker", self._work_loop)):
             t = threading.Thread(target=fn, name=name, daemon=True)

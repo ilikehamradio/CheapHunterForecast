@@ -59,7 +59,8 @@ def test_refills_feeder_and_camera_patch(client, service, source):
     service.work_once()
     r = client.patch("/api/v1/cameras/feeder", headers=H, json={"name": "Corn feeder", "clock": "always_dst"})
     assert r.json()["name"] == "Corn feeder"
-    assert service.reader().execute("SELECT status FROM photos").fetchone()[0] == "queued"
+    assert service.reader().execute("SELECT status FROM photos").fetchone()[0] == "done"    # times only: retime
+    assert service.retime_pending
     assert client.patch("/api/v1/cameras/nope", headers=H, json={"name": "x"}).status_code == 404
     assert client.patch("/api/v1/cameras/feeder", headers=H, json={"clock": "bogus"}).status_code == 422
 
@@ -73,5 +74,8 @@ def test_camera_patch_with_unchanged_clock_keeps_photos(client, service, source)
                      json={"name": "Corn feeder", "note": "", "clock": "local", "offset_hours": 0})
     assert r.json()["name"] == "Corn feeder"
     assert service.reader().execute("SELECT status FROM photos").fetchone()[0] == "done"
+    assert not service.retime_pending
     client.patch("/api/v1/cameras/feeder", headers=H, json={"offset_hours": 1})
-    assert service.reader().execute("SELECT status FROM photos").fetchone()[0] == "queued"
+    assert service.retime_pending
+    service.work_once()
+    assert tuple(service.reader().execute("SELECT status, ts FROM photos").fetchone()) == ("done", "2026-01-10T08:00:00")

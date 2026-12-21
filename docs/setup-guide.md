@@ -635,7 +635,8 @@ It's guessed from your device. If it's wrong, type a city in the search box (`de
 pick it from the list. Tap **Save and continue**.
 
 You can change it later in **Settings → Server settings**. Changing it fetches the weather again, re-works
-dawn/day/dusk/night and reprocesses cameras whose clock is set to always-DST or always-standard time. (`TZ` in `.env`
+dawn/day/dusk/night and updates the times of cameras whose clock is set to always-DST or always-standard time:
+photos aren't processed again. (`TZ` in `.env`
 only gives the starting value.)
 
 ### Step 3 of 7: your server's address

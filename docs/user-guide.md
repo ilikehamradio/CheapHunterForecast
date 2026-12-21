@@ -450,8 +450,8 @@ there, and it uses that property's location for sun times and weather.
    - *Follows daylight saving*: it changes with the clocks in spring and fall.
    - *Stays on daylight time* or *stays on standard time*: it never changes (many trail cameras do this).
 2. If it's simply off, put the hours to add or subtract in **Offset** (`-1`, `0.5`, ...).
-3. Click **Save** and confirm. Every photo from that camera is processed again, so its visits disappear from the log
-   for a while and come back when it's done.
+3. Click **Save**. Changing this updates photo times in seconds; photos aren't processed again. The camera's visits,
+   dawn/day/dusk/night and the forecast follow the new times; the Photo source card shows the progress.
 
 To check a camera's clock: take a photo of your phone's clock with it, and compare the time on the photo.
 
@@ -657,7 +657,7 @@ right away, overriding `.env` (which only gives the starting values).
    | Setting | What it does | When to change it |
    |---|---|---|
    | **Default latitude / longitude** | Weather and sun times for properties without their own location. Rounded to about 10 km before any weather request. | When you set up, or if you move. [How to find the numbers](#properties). |
-   | **Time zone** | Where the cameras are. | Only if it's wrong. Changing it fetches the weather again, works out dawn, day, dusk and night again, and reprocesses cameras whose clock is set to always-DST or always-standard time. |
+   | **Time zone** | Where the cameras are. | Only if it's wrong. Changing it fetches the weather again, works out dawn, day, dusk and night again, and updates the times of cameras whose clock is set to always-DST or always-standard time. Changing this updates photo times in seconds; photos aren't processed again. |
    | **Public address** | The address the CheapHunter app uses; it goes into the pairing QR code. | If your server's address changes. Use `https://` where you can. |
    | **Check for new photos every (min)** | How often it looks for new photos. | Rarely. |
    | **Visit gap (min)** | Photos of the same animal closer together than this are one visit (default 10). | Rarely. Changing it regroups every visit. |

@@ -234,7 +234,8 @@ def assign_visit(con, ts: datetime, s: Settings, property_id: int):
 
 
 def refresh_visit(con, vid):
-    rows = con.execute("SELECT photo_id, ts, camera, label, count, score FROM sightings WHERE visit_id = ?",
+    rows = con.execute("SELECT photo_id, ts, camera, label, count, score FROM sightings WHERE visit_id = ? "
+                       "ORDER BY ts, photo_id",            # the best photo of a tie: the first, whatever the order
                        (vid,)).fetchall()
     if not rows:
         con.execute("DELETE FROM visits WHERE visit_id = ?", (vid,))
@@ -268,6 +269,46 @@ def reset_camera(con, camera: str, s: Settings):
     con.execute("DELETE FROM detections WHERE photo_id IN (SELECT photo_id FROM photos WHERE camera = ?)",
                 (camera,))
     regroup(con, vids, s)
+
+
+def retime_camera(con, camera: str, s: Settings, on_photo=None) -> dict:
+    """Work out one camera's photo times again from the stored camera times (photos.cam_time), the way
+    process_one does, after its clock setting or the time zone changed; then rebuild its sightings and visits from
+    the stored detections. The same result as processing its photos again, without reading or detecting anything.
+    Done photos without a stored cam_time are put back in the queue (they need reading anyway). Runs in the
+    caller's transaction; on_photo(n) is told how many photos are done so far. Returns
+    {"photos", "changed", "requeued"}."""
+    cam = con.execute("SELECT clock, offset_hours FROM cameras WHERE camera = ?", (camera,)).fetchone()
+    rows = con.execute("SELECT photo_id, cam_time, ts, ir FROM photos WHERE camera = ? AND status = 'done' "
+                       "ORDER BY path", (camera,)).fetchall()
+    stats = {"photos": len(rows), "changed": 0, "requeued": 0}
+    if cam is None or not rows:
+        return stats
+    missing = [r["photo_id"] for r in rows if not r["cam_time"]]
+    for pid in missing:
+        remove_photo(con, pid, s)
+        con.execute("UPDATE photos SET status = 'queued', attempts = 0, error = NULL WHERE photo_id = ?", (pid,))
+    stats["requeued"] = len(missing)
+    vids = {r[0] for r in con.execute("SELECT DISTINCT visit_id FROM sightings WHERE camera = ? "
+                                      "AND visit_id IS NOT NULL", (camera,))}
+    con.execute("DELETE FROM sightings WHERE camera = ?", (camera,))
+    regroup(con, vids, s)
+    dets: dict = {}
+    for r in con.execute("SELECT d.* FROM detections d JOIN photos p USING (photo_id) WHERE p.camera = ? "
+                         "AND p.status = 'done' ORDER BY d.det_id", (camera,)):
+        dets.setdefault(r["photo_id"], []).append(r)
+    for i, r in enumerate(rows, 1):
+        if r["cam_time"]:
+            ts = astro.corrected_time(datetime.strptime(r["cam_time"], ISO), cam["clock"], cam["offset_hours"],
+                                      s.zone)
+            if ts.strftime(ISO) != r["ts"]:
+                con.execute("UPDATE photos SET ts = ? WHERE photo_id = ?", (ts.strftime(ISO), r["photo_id"]))
+                stats["changed"] += 1
+            add_sightings(con, r["photo_id"], ts, camera, bool(r["ir"]),
+                          labeled_from_rows(dets.get(r["photo_id"], []), s), s)
+        if on_photo and (i % 200 == 0 or i == len(rows)):
+            on_photo(i)
+    return stats
 
 
 def regroup(con, vids, s: Settings):
