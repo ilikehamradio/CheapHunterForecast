@@ -23,9 +23,12 @@ def test_page_and_static_files_serve_without_data(client):
 
 def test_every_page_credits_open_meteo_with_links(client):
     # CC BY 4.0, and Open-Meteo asks for an attribution link wherever its data is shown (docs/data-sources.md)
-    js = client.get("/static/app.js").text
+    # the footer lives in plain.js; both the admin report (app.js) and the shared view (guest.js) show it
+    js = client.get("/static/plain.js").text
     assert 'href=\\"https://open-meteo.com/\\"' in js and "Weather data by Open-Meteo.com" in js
     assert 'href=\\"https://creativecommons.org/licenses/by/4.0/\\"' in js
+    for page in ("app.js", "guest.js"):
+        assert "chfPlain.footer(" in client.get("/static/" + page).text, page
 
 
 def test_general_text_does_not_assume_a_feeder(client):

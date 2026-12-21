@@ -35,7 +35,7 @@ are cartoon animals. The app shots come from an Android emulator paired with a d
   - [Record a feeder](#feeder)
   - [Log your trips to the spot](#visits-to-the-spot)
   - [Pair the CheapHunter app](#pair-cheaphunter)
-  - [Share keys](#share-keys)
+  - [Share keys](#share-keys), and [what the person you share with sees](#share-with-someone-they-can-use-the-app-or-the-web-page)
   - [Server status, models and server settings](#server-and-server-settings)
   - [Back up and restore your server](#back-up-your-server)
 - [Messages you may see](#messages-you-may-see)
@@ -74,12 +74,15 @@ The browser you set the server up with is already signed in. To use the web app 
 device:
 
 1. Open your server's address in the browser.
-2. You'll see **Trail-cam forecast** with a box for the **API token**.
+2. You'll see **Trail-cam forecast** with one box for the **admin token or share key**.
 
-   ![The sign-in screen: Trail-cam forecast, a note on how to find the API token, a token box and a Sign in button](images/web-sign-in.webp)
+   ![The sign-in screen: Trail-cam forecast, a note for the server owner on finding the admin token, a note for someone given a share key, one box for either, and a Sign in button](images/web-sign-in.webp)
 
 3. Paste your **admin token** (the one you saved at the end of setup) and click **Sign in**.
 4. The report opens. The browser remembers the token, so you sign in once per browser.
+
+Someone gave you a **share key** (it starts with `chs_`)? Paste it in the same box: it opens the
+[read-only shared view](#share-with-someone-they-can-use-the-app-or-the-web-page), not the admin pages.
 
 **Lost the token?** On a device that's still signed in, open **Settings → Pair CheapHunter (admin)** and click
 **Copy** under Token (or **Show** to see it first). (No device signed in any more? See
@@ -630,9 +633,10 @@ The QR code the CheapHunter app scans, with the server address and the admin tok
 
 ### Share keys
 
-**Share read-only access** gives someone a key that can only **read** what you tick. A share key can never reach
-settings, pairing, photos or this web app, and it can't change anything. That limit is built into the server, not a
-per-key setting. You can make the same keys in the CheapHunter app (below).
+**Share read-only access** gives someone a key that can only **read** what you tick. They can use it in the
+CheapHunter app or on this web page ([below](#share-with-someone-they-can-use-the-app-or-the-web-page)). A share
+key can never reach settings, pairing, photos or the admin pages, and it can't change anything. That limit is built
+into the server, not a per-key setting. You can make the same keys in the CheapHunter app (below).
 
 For each key you choose:
 
@@ -679,12 +683,38 @@ With the phone paired as admin: **Settings → Trail-cam forecast**, the gear, *
 
 <img src="images/app-share-make.webp" width="320" alt="The app's Make a share key form: Who it's for Hunting buddy, Forecast on, Activity off, All cameras, and a big Make share key button"> <img src="images/app-share-created.webp" width="320" alt="Send this key: shown only now, anyone who has it can read what you ticked; a QR code; Share, Copy and Done buttons">
 
-#### For the person you share with
+#### Share with someone: they can use the app or the web page
 
-In their CheapHunter app: **Settings → Trail-cam forecast**, the gear, then **Scan QR code**, or paste the whole
-message you sent under **Or paste the key someone sent you** and tap **Pair**.
+The same key works in both places. They pick whichever suits them.
+
+<details open>
+<summary><b>In the CheapHunter app</b></summary>
+
+**Settings → Trail-cam forecast**, the gear, then **Scan QR code**, or paste the whole message you sent under
+**Or paste the key someone sent you** and tap **Pair**.
 
 <img src="images/app-share-paste.webp" width="320" alt="The app's pairing screen with the whole message pasted under Or paste the key someone sent you, and the Pair button">
+
+</details>
+
+<details open>
+<summary><b>On the web page</b></summary>
+
+1. Open your server's address in a browser.
+2. Paste the share key (the part starting with `chs_`) in the sign-in box and click **Sign in**.
+3. The **shared view** opens: *Shared view · read-only* and the key's name at the top, the animal buttons, a
+   camera picker with only the key's cameras, **This week** (best sits and the 7-day grid), and **Recent activity**
+   as text if the key has Activity. There are no photos, Settings, Teach, Season log or Bucks tabs: the server
+   refuses those to a share key, and the page doesn't show them.
+4. The browser remembers the key (apart from any admin sign-in). **Sign out** at the top forgets it.
+
+![The shared view for the Neighbor key: Shared view, read-only; the read-only notice and reminder to follow state laws; the animal buttons and camera picker; the regulations note; the best sits for any deer; and the 7-day grid](images/web-guest-view.webp)
+
+<img src="images/web-guest-phone.webp" width="320" alt="The shared view on a phone: the header with Sign out, the This week and Recent activity tabs, the read-only notice, the animal buttons and the camera picker"> <img src="images/web-guest-activity.webp" width="440" alt="Recent activity in the shared view: the state-law notice, sightings per animal over the last 14 days, and the newest visits as text, with Show more">
+
+If you revoke the key, the page goes back to sign-in with *This share key was revoked or no longer works*.
+
+</details>
 
 #### Change, revoke or remake a key
 

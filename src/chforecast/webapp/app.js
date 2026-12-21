@@ -655,7 +655,8 @@ function bindAllCams(f) {
 // The same message the Cheap Hunter app's Share button sends: plain steps, then the pairing data the app reads from it.
 function shareMessage(p) {
   return "Here's a read-only key for my CheapHunter Forecast server. In the Cheap Hunter app, open Settings, then Trail-cam forecast, tap the gear, then paste this whole message "
-    + "under \"Or paste the key someone sent you\" and tap Pair. Keep it to yourself: anyone who has it can read what I shared.\n\n" + JSON.stringify(p);
+    + "under \"Or paste the key someone sent you\" and tap Pair. Or open " + (p.url || "the server's address") + " in a web browser and sign in with the key (the part starting with chs_). "
+    + "Keep it to yourself: anyone who has it can read what I shared.\n\n" + JSON.stringify(p);
 }
 // The share key list: one row per key (name · what it can see · last used), one row open at a time. A key that
 // was just made or remade (SK_FRESH) is shown once in its open row; it lives only in this page's memory.
@@ -1292,12 +1293,7 @@ function renderReport() {
   $("subtitle").textContent = (shown.map(c => c.name).join(" + ") || "No cameras yet") + (S.first ? " · photos " + fmtDay(pt(S.first + "T00:00")) + " – " + fmtDay(pt(S.last + "T00:00")) + ", " + S.last.slice(0, 4) : "")
     + (F && F.built_at ? " · forecast built " + longTime(F.built_at) : "");
   renderSelPicker(); renderToday(); renderWeek(); renderLog(); renderPatterns(); renderGalleries(); renderCameras(); renderMethod(); renderBanners();
-  $("foot").innerHTML = "CheapHunter Forecast " + esc(S.version) + " · runs on your own server · <a href=\"https://open-meteo.com/\" rel=\"noopener\">Weather data by Open-Meteo.com</a>"
-    + " (<a href=\"https://creativecommons.org/licenses/by/4.0/\" rel=\"noopener\">CC BY 4.0</a>)"
-    + " · provided as is, without warranty: follow your state’s hunting, trail-camera and privacy laws (README: “Your responsibility”)"
-    // optional tip jar: a plain link only (no Ko-fi widget, script, iframe or tracking parameters), opened in a new tab
-    + "<br>Like CheapHunter? It’s free and always will be. If it helped you, <a href=\"https://ko-fi.com/cheaphunter\" target=\"_blank\" rel=\"noopener noreferrer\">tip whatever it was worth to you</a>."
-    + " It keeps the updates coming. ☕ Tips are optional, aren’t tax-deductible, and don’t buy support or features. The software stays as is under the GPL.";
+  $("foot").innerHTML = window.chfPlain.footer("CheapHunter Forecast " + esc(S.version) + " · runs on your own server");   // plain.js: attribution and tip jar
 }
 function prepForecast(f) { f._hours = {}; (f.hours || []).forEach(h => f._hours[h.ts.slice(0, 13)] = h); return f; }
 async function reload() {
@@ -1324,7 +1320,9 @@ function route() {
 window.addEventListener("hashchange", route);
 function showLogin() { $("app").hidden = true; $("login").hidden = false; $("token").focus(); }
 $("loginform").onsubmit = async e => { e.preventDefault(); $("loginerr").textContent = "";
-  try { await api("web/api/login", {method: "POST", body: {token: $("token").value}}); $("token").value = ""; start(); }
+  const G = window.chfGuest;   // a share key opens the read-only shared view (guest.js), never the admin pages
+  if (G && G.isShareKey($("token").value)) { const m = await G.signIn($("token").value); if (!m) $("token").value = ""; $("loginerr").textContent = m; return; }
+  try { await api("web/api/login", {method: "POST", body: {token: $("token").value}}); $("token").value = ""; if (G) G.forget(); start(); }
   catch (err) { $("loginerr").textContent = err.message === "signed out" ? "Wrong token." : err.message; } };
 $("theme").onclick = () => { const d = document.documentElement, cur = d.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"),
   n = cur === "dark" ? "light" : "dark"; d.dataset.theme = n; store.set("theme", n); };
@@ -1339,5 +1337,5 @@ async function start() {
       ST = st; if (changed) await reload(); else renderBanners(); } catch (e) { /* offline for a moment */ } }, 60e3);
 }
 // a new server shows the setup wizard (setup.js) instead, until someone has set it up
-(window.chfSetup ? window.chfSetup.check() : Promise.resolve(false)).then(taken => { if (!taken) start(); });
+(window.chfSetup ? window.chfSetup.check() : Promise.resolve(false)).then(taken => { if (!taken && !(window.chfGuest && window.chfGuest.resume())) start(); });
 })();

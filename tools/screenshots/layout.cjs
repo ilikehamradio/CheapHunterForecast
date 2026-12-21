@@ -339,6 +339,98 @@ async function pasteAndPickerChecks(browser, problems) {
   await ctx.close();
 }
 
+// The shared view (guest.js): a share key signs in on the same page and sees only what the key allows. Two demo
+// keys from shoot.sh (GUEST_KEY: forecast only; GUEST_ACT_KEY: forecast and activity, one property), and a third
+// made and revoked here. Every request the page makes is recorded: only the share routes, never a photo,
+// settings or admin route.
+const SHARE_PATHS = ["/api/v1/whoami", "/api/v1/properties", "/api/v1/forecast"];
+const ACT_PATHS = ["/api/v1/visits", "/api/v1/sightings"];
+const PAGE_PATHS = (p) => p === "/" || p.startsWith("/static/") || p === "/web/api/setup/status";
+async function guestChecks(browser, problems, check) {
+  const fail = (m) => problems.push("shared view: " + m);
+  const keys = [[process.env.GUEST_KEY, false, "Hunting buddy"], [process.env.GUEST_ACT_KEY, true, "Neighbor"]];
+  if (!keys.every(([k]) => k)) { fail("GUEST_KEY and GUEST_ACT_KEY aren't set (shoot.sh makes them)"); return; }
+  const open = async (width) => {
+    const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", locale: "en-US", timezoneId: "America/Denver" });
+    await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+    const page = await ctx.newPage(), seen = [];
+    page.on("request", (q) => seen.push(new URL(q.url()).pathname));
+    return { ctx, page, seen };
+  };
+  // from the moment the key is entered: before that, the sign-in page only learns it isn't signed in (401)
+  const signIn = async (page, key, seen) => {
+    await page.goto(base + "/");
+    await page.locator("#token").waitFor();
+    await page.waitForLoadState("networkidle");
+    if (seen) seen.length = 0;
+    await page.fill("#token", key);
+    await page.click("#loginform button[type=submit]");
+  };
+  for (const width of [360, 1280]) for (const [key, act, label] of keys) {
+    const what = `${width} px, ${act ? "with" : "without"} activity`;
+    const { ctx, page, seen } = await open(width);
+    await signIn(page, key, seen);
+    await page.locator("#guest:not([hidden])").waitFor({ timeout: 15000 });
+    await page.locator("#gbest h3, #gbest .note").first().waitFor({ timeout: 15000 });
+    if (act) await page.locator("#gactbody .card").first().waitFor({ timeout: 15000 });
+    await page.waitForLoadState("networkidle");
+    const head = await page.locator(".gtop").textContent();
+    if (!head.includes("Shared view · read-only") || !head.includes(label)) fail(`${what}: the header doesn't say "Shared view · read-only" and the key's label (${head})`);
+    if (!(await page.locator("#gout").isVisible())) fail(`${what}: no Sign out button`);
+    if ((await page.locator("#gbest .sit").count()) < 1) fail(`${what}: no best sits`);
+    if ((await page.locator("#gweekgrid table.wk td[class^=hq]").count()) < 24) fail(`${what}: no week grid`);
+    if (await page.locator("#app").isVisible()) fail(`${what}: the admin pages are on screen`);
+    const tabs = await page.locator("nav.tabs a:visible").allInnerTexts();
+    const want = act ? ["This week", "Recent activity"] : ["This week"];
+    if (JSON.stringify(tabs.map((t) => t.trim())) !== JSON.stringify(want)) fail(`${what}: tabs ${JSON.stringify(tabs)}, want ${JSON.stringify(want)}`);
+    for (const word of ["Photos", "Settings", "Teach", "Season log", "Bucks"])
+      if (await page.locator(`nav.tabs a:visible:text-is("${word}")`).count()) fail(`${what}: a ${word} tab is visible`);
+    if (await page.locator("img:visible").count()) fail(`${what}: an image is on the page`);
+    if ((await page.locator("#gact:visible").count()) !== (act ? 1 : 0)) fail(`${what}: activity ${act ? "missing" : "shown without the Activity scope"}`);
+    if (act && !(await page.locator("#gactbody .gvisits li, #gactbody .note").count())) fail(`${what}: no activity text`);
+    const text = await page.locator("#guest").textContent();
+    for (const t of ["check your state’s regulations", "not legal advice", "read-only", "Follow your state’s laws",
+      "Weather data by Open-Meteo.com", "CC BY 4.0", "tip whatever it was worth to you", ...(act ? ["Some states restrict sharing recent game sightings or trail-camera data"] : [])])
+      if (!text.includes(t)) fail(`${what}: "${t}" isn't shown`);
+    await check(page, "shared view, " + (act ? "with" : "without") + " activity", "#guest");
+    // a reload keeps the key (its own slot), and still calls nothing else
+    await page.reload();
+    await page.locator("#gbest h3, #gbest .note").first().waitFor({ timeout: 15000 });
+    await page.waitForLoadState("networkidle");
+    const ok = (p) => PAGE_PATHS(p) || SHARE_PATHS.includes(p) || (act && ACT_PATHS.includes(p));
+    const bad = [...new Set(seen.filter((p) => !ok(p)))];
+    if (bad.length) fail(`${what}: the page asked for ${bad.join(", ")}`);
+    if (!act && seen.some((p) => ACT_PATHS.includes(p))) fail(`${what}: activity was asked for without the Activity scope`);
+    if (seen.some((p) => p.startsWith("/web/api/photos") || p.startsWith("/web/api/admin"))) fail(`${what}: a photo or admin route was called`);
+    if (await ctx.cookies().then((cs) => cs.some((c) => c.name === "chf_token"))) fail(`${what}: the share key got the admin cookie`);
+    await page.click("#gout");
+    await page.locator("#login:not([hidden])").waitFor();
+    await page.reload();
+    await page.locator("#login:not([hidden])").waitFor().catch(() => fail(`${what}: Sign out didn't forget the key`));
+    await ctx.close();
+  }
+  // a key revoked while it's open: back to sign-in with the plain message
+  const H = { "X-API-Token": token, "Content-Type": "application/json" };
+  const made = await (await fetch(base + "/api/v1/share-keys", { method: "POST", headers: H,
+    body: JSON.stringify({ label: "Revoked later", scopes: ["forecast"] }) })).json();
+  const { ctx, page } = await open(360);
+  await signIn(page, made.token);
+  await page.locator("#guest:not([hidden])").waitFor({ timeout: 15000 });
+  await fetch(base + "/api/v1/share-keys/" + made.key_id + "/revoke", { method: "POST", headers: H });
+  await page.reload();
+  await page.locator("#login:not([hidden])").waitFor({ timeout: 15000 }).catch(() => {});
+  const msg = (await page.locator("#loginerr").textContent()) || "";
+  if (!(await page.locator("#login").isVisible()) || !msg.includes("This share key was revoked or no longer works")) fail(`a revoked key doesn't go back to sign-in with the message (${msg})`);
+  if (await page.locator("#guest:visible").count()) fail("a revoked key still shows the shared view");
+  // a made-up share key: refused at sign-in, no shared view
+  await page.fill("#token", "chs_madeUpKeyNotReal");
+  await page.click("#loginform button[type=submit]");
+  await page.waitForFunction(() => document.getElementById("loginerr").textContent.length > 0);
+  if (await page.locator("#guest:visible").count()) fail("a made-up share key opened the shared view");
+  await fetch(base + "/api/v1/share-keys/" + made.key_id, { method: "DELETE", headers: H });   // the demo's keys stay as they were
+  await ctx.close();
+}
+
 async function main() {
   const browser = await chromium.launch({ headless: true });
   const problems = [];
@@ -347,7 +439,7 @@ async function main() {
     await page.waitForTimeout(150);
     for (const p of await page.evaluate(inPage, sel)) problems.push(`${page.viewportSize().width} px, ${what}: ${p}`);
     if (process.env.LAYOUT_SHOTS) {                // for looking at: the box that was checked, or the Photo source card
-      const el = sel === "#setup" ? page.locator("#setup") : page.locator("#srccard").locator("xpath=..");
+      const el = sel === "#setup" || sel === "#guest" ? page.locator(sel) : page.locator("#srccard").locator("xpath=..");
       await el.screenshot({ path: `${process.env.LAYOUT_SHOTS}/${page.viewportSize().width}-${what.replace(/[^a-z0-9]+/gi, "_")}.png` });
     }
   };
@@ -536,9 +628,10 @@ async function main() {
   await shareChecks(browser, problems, check);
   await photoChecks(browser, problems);
   await pasteAndPickerChecks(browser, problems);
+  await guestChecks(browser, problems, check);
   await browser.close();
   if (problems.length) { console.error("Layout problems:\n  " + problems.join("\n  ")); process.exit(1); }
-  console.log(`Layout OK at ${WIDTHS.join(", ")} px; share keys at 360 px, photo loading, the day's animal chips, lat/lon paste, the animal picker and chart axes OK`);
+  console.log(`Layout OK at ${WIDTHS.join(", ")} px; share keys at 360 px, photo loading, the day's animal chips, lat/lon paste, the animal picker and chart axes OK; the shared view OK`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

@@ -18,10 +18,13 @@
 
 <div id="login" class="login" hidden>
   <h1>Trail-cam forecast</h1>
-  <p class="note">Enter the API token. Run <code>docker compose exec forecast chforecast pair</code> on the server to
-  see it. This browser remembers it.</p>
-  <form id="loginform"><input id="token" type="password" autocomplete="current-password" placeholder="API token"
-   aria-label="API token" required><button class="btn primary" type="submit">Sign in</button></form>
+  <p class="note"><b>Server owner:</b> enter the admin token. Run <code>docker compose exec forecast chforecast pair</code>
+  on the server to see it.</p>
+  <p class="note"><b>Someone shared this with you?</b> Enter the share key you were given. It opens a read-only view:
+  the forecast, and recent activity as text if they allowed it. Never photos.</p>
+  <p class="note">This browser remembers it.</p>
+  <form id="loginform"><input id="token" type="password" autocomplete="current-password" placeholder="Admin token or share key"
+   aria-label="Admin token or share key" required><button class="btn primary" type="submit">Sign in</button></form>
   <div class="err" id="loginerr"></div>
 </div>
 
@@ -105,6 +108,7 @@
 <script src="static/activity.js"></script>
 <script src="static/setup.js"></script>
 <script src="static/teach.js"></script>
+<script src="static/guest.js"></script>
 <script src="static/app.js"></script>
 </body>
 </html>

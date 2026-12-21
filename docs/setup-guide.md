@@ -1115,8 +1115,9 @@ using the old one is signed out, so pair again afterwards. Share keys keep worki
 
 Give a hunting partner their own **read-only share key** instead of your admin token. You decide what it can see:
 the **Forecast**, and if you choose, the **Activity** (recent visits and sightings, as text). You can limit it to
-some properties or cameras. A share key can never reach settings, pairing, photos or the web control panel, and it
-can't change anything. You can change what it sees, or revoke it, at any time.
+some properties or cameras. They can use it in the CheapHunter app or on your server's web page (a read-only
+shared view). A share key can never reach settings, pairing, photos or the admin pages, and it can't change
+anything. You can change what it sees, or revoke it, at any time.
 
 You can make one from the web control panel or from the CheapHunter app; it's the same key either way. The key is
 shown **once**: the server keeps only a scrambled copy (a hash) of it, so it can't be shown again. If it gets lost,

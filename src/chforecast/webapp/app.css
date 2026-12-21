@@ -358,3 +358,15 @@ th.axt{font-size:11px;font-weight:600;color:var(--text-secondary);text-align:lef
 table.hstrip tr.axr th.axt{text-align:left}svg text.axt{fill:var(--text-secondary);font-size:12px;font-weight:600}
 #weeklegend{flex-direction:column;align-items:flex-start;gap:8px}#weeklegend .lrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
 #weeklegend .scale{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;border:1px solid var(--border);border-radius:8px;padding:5px 10px}
+/* ---- the shared view (guest.js): a share key's read-only page */
+#guest[hidden]{display:none}
+.gtop .gbadge{display:inline-block;margin:0 0 4px;font-size:12px;font-weight:650;text-transform:uppercase;letter-spacing:.05em;
+color:var(--text-secondary);background:var(--chip);border-radius:999px;padding:3px 10px}
+.gtop h1{overflow-wrap:anywhere}@media (max-width:640px){header.gtop h1{font-size:23px}header.gtop{padding-right:0}}
+#guest details summary{cursor:pointer;color:var(--link);font-size:14px;padding:6px 0}
+#guest section{margin-top:8px}#guest section h2{margin-top:20px}#guest .sbar{margin-bottom:4px}#guest .sbar[hidden]{display:none}
+#guest .selpick{display:inline-block;margin-top:8px}#guest .selpick select{max-width:100%}
+ul.gvisits{list-style:none;margin:0;padding:0}
+ul.gvisits li{display:flex;flex-direction:column;gap:2px;padding:7px 0;border-top:1px solid var(--border);font-size:14px;overflow-wrap:anywhere}
+ul.gvisits li:first-child{border-top:0}ul.gvisits .sub{font-size:12.5px;color:var(--text-secondary)}
+ul.gnotes{padding-left:18px}

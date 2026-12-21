@@ -64,5 +64,15 @@ function copyButton(btn, getText, reveal, msg) {
     if (msg) { msg.className = "msg"; msg.textContent = "This browser wouldn’t copy it. It’s shown and selected: press Ctrl+C (or long-press → Copy)."; }
   };
 }
-root.chfPlain = {urlMessage, GUIDE, copyText, selectText, copyButton};
+// The page footer, the same for the admin report (app.js) and the shared view (guest.js): the Open-Meteo
+// attribution (CC BY 4.0), the "your responsibility" line and the optional tip jar. lead is HTML, already escaped.
+function footer(lead) {
+  return lead + " · <a href=\"https://open-meteo.com/\" rel=\"noopener\">Weather data by Open-Meteo.com</a>"
+    + " (<a href=\"https://creativecommons.org/licenses/by/4.0/\" rel=\"noopener\">CC BY 4.0</a>)"
+    + " · provided as is, without warranty: follow your state’s hunting, trail-camera and privacy laws (README: “Your responsibility”)"
+    // optional tip jar: a plain link only (no Ko-fi widget, script, iframe or tracking parameters), opened in a new tab
+    + "<br>Like CheapHunter? It’s free and always will be. If it helped you, <a href=\"https://ko-fi.com/cheaphunter\" target=\"_blank\" rel=\"noopener noreferrer\">tip whatever it was worth to you</a>."
+    + " It keeps the updates coming. ☕ Tips are optional, aren’t tax-deductible, and don’t buy support or features. The software stays as is under the GPL.";
+}
+root.chfPlain = {urlMessage, GUIDE, copyText, selectText, copyButton, footer};
 })(typeof window !== "undefined" ? window : globalThis);

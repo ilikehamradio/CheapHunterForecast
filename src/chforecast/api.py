@@ -184,8 +184,25 @@ async def _send(send, status, body, headers):
 def create_app(service) -> FastAPI:
     """service: object with .settings, .reader() -> sqlite connection, .wake(), .status_extra(), .activity_status()."""
     s = service.settings
+    def share_gate(request: Request):
+        """The central guard, before every route: a share key reaches only access.SHARE_ROUTES (with the scope
+        each names) and access.PUBLIC_ROUTES. Anything else, including a route added later without a guard of
+        its own, is 403 for it. The admin token, no token and a wrong token pass on to the route's own guard."""
+        p = caller(request)
+        if p is None or p.admin:
+            return
+        route = request.scope.get("route")
+        key = ("GET" if request.method == "HEAD" else request.method, getattr(route, "path", None))
+        if key in access.PUBLIC_ROUTES:
+            return
+        if key not in access.SHARE_ROUTES:
+            raise HTTPException(403, "this is a read-only share key: it can't do that")
+        need = access.SHARE_ROUTES[key]
+        if need is not None and not p.can(need):
+            raise HTTPException(403, f"this share key doesn't include {need!r}")
+
     app = FastAPI(title="CheapHunter Forecast", version=__version__, docs_url="/api/docs", redoc_url=None,
-                  openapi_url="/api/openapi.json")
+                  openapi_url="/api/openapi.json", dependencies=[Depends(share_gate)])
     origins = [o.strip().rstrip("/") for o in s.allowed_origins.split(",") if o.strip()]
     if origins:     # off by default
         app.add_middleware(ApiCORS, origins=origins)
@@ -212,10 +229,15 @@ def create_app(service) -> FastAPI:
                     c.execute("UPDATE share_keys SET last_used_at = ? WHERE key_id = ?", (now, p.key_id))
         return p
 
-    def principal(request: Request) -> access.Principal:
+    def caller(request: Request) -> access.Principal | None:
         # X-API-Token works alongside a proxy's username/password (e.g. an NPM Access List), which takes over
-        # the Authorization header for HTTP Basic auth.
-        p = resolve(web.request_token(request))
+        # the Authorization header for HTTP Basic auth. Looked up once per request (share_gate, then the route).
+        if not hasattr(request.state, "principal"):
+            request.state.principal = resolve(web.request_token(request))
+        return request.state.principal
+
+    def principal(request: Request) -> access.Principal:
+        p = caller(request)
         if p is None:
             raise HTTPException(401, "missing or wrong API token", headers={"WWW-Authenticate": "Bearer"})
         return p
@@ -298,7 +320,9 @@ def create_app(service) -> FastAPI:
         """Forecast for a camera selection: every camera the key can see by default. The top level describes the
         first property in the selection (the only one, usually); properties[] has each one's hours and windows,
         and each animal's windows are the best sits across all of them."""
-        fc = forecast.get(con(), s, pick(p, cameras, properties))
+        sel = pick(p, cameras, properties)
+        # a key whose cameras have all moved away sees nothing (never the every-camera forecast, whose key is '')
+        fc = forecast.get(con(), s, sel) if sel != [] else forecast.build(con(), s, [])
         if fc is None:
             return {"status": "building", "animals": {}, "hours": [], "properties": []}
         hours = fc.get("hours") or next((q["hours"] for q in fc.get("properties", []) if q["hours"]), [])
@@ -404,6 +428,8 @@ def create_app(service) -> FastAPI:
                properties: str | None = SEL_DOC["properties"], limit: int = Query(500, ge=1, le=5000),
                p: access.Principal = Depends(scope("activity"))):
         sel = pick(p, ",".join(filter(None, [camera, cameras])) or None, properties)
+        if sel == []:       # a key with no cameras left sees no visits
+            return []
         where, args = ["1 = 1"], []
         if frm:
             where.append("start_ts >= ?"); args.append(frm)

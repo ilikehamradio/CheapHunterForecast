@@ -10,9 +10,12 @@ Interactive docs at `/api/docs`. A new server answers almost nothing until it's 
 - **A share key** (starts with `chs_`) is read-only. The admin makes one per person in the web app (Settings >
   Share read-only access), in the CheapHunter app (Share with someone, admin pairing only) or with
   `chforecast share create`, ticks what it can read, can change that at any time,
-  and can revoke it. A share key never reaches settings, pairing, share-key management, photos, the web app or any
-  route that changes something. That limit is built in, not a per-key setting. The key is shown once; the server
-  stores only its hash.
+  and can revoke it. A share key never reaches settings, pairing, share-key management, photos, the web app's admin routes or any
+  route that changes something. That limit is built in, not a per-key setting: one central allowlist
+  (`access.SHARE_ROUTES`) is checked before every route, so a share key gets 403 on anything not in the table
+  below as "any key", "forecast" or "activity", even a route added later. A key limited to properties or cameras
+  that no longer have any camera sees nothing (never every camera). The key is shown once; the server stores
+  only its hash. The web page's read-only shared view uses only these same routes, with the key in the header.
 
 | Route | Who | |
 |---|---|---|

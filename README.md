@@ -38,7 +38,8 @@ of the coming week, and shows the result in your browser and on the Forecast scr
 - **Camera-aware:** reads photo times and the temperature bar, and fixes cameras whose clocks ignore daylight saving.
 - **Phone app pairing by QR code**, and **read-only share keys** for hunting partners, made in the web app or the
   CheapHunter app and limited to the properties
-  and cameras you choose.
+  and cameras you choose. A share key works in the CheapHunter app and on the web page (a view-only shared view):
+  the forecast, and recent activity as text if you allow it. Never photos, settings or anything that changes.
 - **Made for a Raspberry Pi at home:** plug in a USB drive for the photos, copy photos from your phone or computer
   to the built-in **SFTP inbox**, or put a camera's **SD card** in and it's copied by itself (read-only, checked file
   by file). The web app and the CheapHunter app show each copy live. See
@@ -339,6 +340,10 @@ chforecast recount [--no-requeue]
   your own server.
 - The CheapHunter API never serves photos, and share keys never reach photos. The browser web app's own routes
   (`/web/api/...`, admin token or its sign-in cookie only) do, so you can look at your photos on your own server.
+  A share key signed in on the web page gets the read-only shared view: it calls only the same share routes the
+  app does (`whoami`, `properties`, `forecast`, and with Activity `visits` and `sightings`), keeps the key in that
+  browser's storage apart from the admin sign-in, and shows no photos. The server enforces this with one central
+  allowlist checked before every route (anything else is 403 for a share key), not just by hiding tabs.
 - The photo drive, the SFTP inbox and SD-card import contact nothing outside your server. The inbox listens only
   for your own devices: it refuses connections from outside the home network's private addresses, and its import
   status, like everything under `/api/v1/admin/`, needs the admin token (never a share key) and shows file counts

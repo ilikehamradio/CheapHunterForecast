@@ -1,7 +1,7 @@
 """The browser web app: season statistics (a port of the DeerCam report), photos and settings.
 
 Routes live under /web/api and need the admin token: in a header, or the cookie /web/api/login sets so that <img>
-tags work. Share keys are refused here. Photos are served only here: the CheapHunter API under /api/v1 stays photo-free.
+tags work. Share keys are refused here (the web app's shared view, guest.js, uses /api/v1 instead). Photos are served only here: the CheapHunter API under /api/v1 stays photo-free.
 Photo bytes are always read from the source by this server and passed through (never a link to the source itself), so
 they show wherever the web app is opened, even when the source is only reachable from home.
 """
@@ -374,9 +374,9 @@ def router(service, admin, resolve) -> APIRouter:
         if p is None:
             raise HTTPException(401, "wrong token")
         if not p.admin:
-            # 403, not 401: the web app shows this message under the token box instead of "Wrong token."
-            raise HTTPException(403, "That's a read-only share key. It works in the CheapHunter app, not here: "
-                                     "the web app needs the server's admin token.")
+            # 403, not 401, and no cookie: a share key never signs in to the admin pages. The web app then opens
+            # its read-only shared view (guest.js), which sends the key itself, only to the share routes.
+            raise HTTPException(403, "That's a read-only share key: it opens the shared view, not the admin pages.")
         response.set_cookie(COOKIE, body.token.strip(), max_age=365 * 86400, httponly=True, samesite="strict",
                             secure=request.url.scheme == "https", path="/")
         return {"ok": True}

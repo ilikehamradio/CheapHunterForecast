@@ -50,6 +50,11 @@ def hdr(key):
     return {"Authorization": "Bearer " + key["token"]}
 
 
+def test_the_list_here_is_the_servers_allowlist():
+    # a route added to access.SHARE_ROUTES must be added here too, on purpose
+    assert SHARE_ROUTES == access.SHARE_ROUTES
+
+
 def test_every_route_refuses_a_share_key_unless_listed(client):
     key = make_key(client, scopes=("forecast", "activity"))
     routes = api_routes(client.app)

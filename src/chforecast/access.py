@@ -29,6 +29,23 @@ ACTIVITY_NOTICE = ("Some states restrict sharing recent game sightings or trail-
 
 TOUCH_EVERY = timedelta(minutes=10)   # last_used_at is updated at most this often per key
 
+# The central allowlist (api.share_gate runs it before every route): the only routes a request carrying a share key
+# may reach, and the scope each needs (None: any valid key). Every other route refuses a share key with 403,
+# whatever the route's own guard says, so a route added later without one is still closed (deny by default).
+# The per-route guards in api.py stay as a second layer. Add a route here only if it is read-only, serves no
+# photo, and filters what it returns by Principal.allowed.
+SHARE_ROUTES = {
+    ("GET", "/api/v1/whoami"): None,           # which key this is: label, scopes, limits (the guest view's tabs)
+    ("GET", "/api/v1/properties"): None,       # only what the key can see, no locations or notes
+    ("GET", "/api/v1/forecast"): "forecast",
+    ("GET", "/api/v1/visits"): "activity",     # text and counts only
+    ("GET", "/api/v1/sightings"): "activity",
+}
+# Routes that read no data and need no token: a share key passes through them like an anonymous request.
+PUBLIC_ROUTES = {("GET", "/api/v1/health"), ("GET", "/"), ("GET", "/static/{name}"), ("GET", "/favicon.ico"),
+                 ("GET", "/setup"), ("POST", "/web/api/login"), ("POST", "/web/api/logout"),
+                 ("GET", "/web/api/setup/status")}
+
 
 @dataclass(frozen=True)
 class Principal:

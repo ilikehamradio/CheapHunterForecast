@@ -70,8 +70,12 @@ export DATA_DIR="$WORK/data" MODELS_DIR="$WORK/models" PHOTO_SOURCE="local:$WORK
     HOME="$WORK" RCLONE_CONFIG="$WORK/none.conf" ALLOWED_ORIGINS="http://127.0.0.1:$APP_PORT"
 export PYTHONPATH="$ROOT/src"          # this checkout's code, even with a shared venv
 CHF="$PY -m chforecast.cli"
-$CHF share create "Hunting buddy" >/dev/null
-$CHF share create "Neighbor" --scope forecast --scope activity --property 2 >/dev/null
+# the made-up share keys, for the shared-view checks and shot (layout.cjs, shoot.cjs): forecast only, and
+# forecast plus activity on one property
+GUEST_KEY=$($CHF share create "Hunting buddy" | sed -n 's/^  Key: //p')
+GUEST_ACT_KEY=$($CHF share create "Neighbor" --scope forecast --scope activity --property 2 | sed -n 's/^  Key: //p')
+[[ $GUEST_KEY == chs_* && $GUEST_ACT_KEY == chs_* ]] || { echo "couldn't make the demo share keys" >&2; exit 1; }
+export GUEST_KEY GUEST_ACT_KEY
 
 echo "==> Server on 127.0.0.1:$PORT"
 $CHF serve --host 127.0.0.1 --port "$PORT" >"$WORK/server.log" 2>&1 &
@@ -103,6 +107,8 @@ echo "==> Shooting"
 mkdir -p "$WORK/png" "$OUT"
 NODE_PATH="$TOOLS/node_modules" node "$ROOT/tools/screenshots/shoot.cjs" \
     "http://127.0.0.1:$PORT" "$API_TOKEN" "$WORK/png" "$WORK/profile" "$WORK"
+# the shared view: what a share key opens on the web page
+NODE_PATH="$TOOLS/node_modules" node "$ROOT/tools/screenshots/guest.cjs" "http://127.0.0.1:$PORT" "$WORK/png"
 
 # First-run setup wizard: a second server, new and unclaimed (no API_TOKEN, an empty data folder, no models), that
 # reads the same made-up demo photos. Only its own setup code is used; nothing else is set but the demo folders.
