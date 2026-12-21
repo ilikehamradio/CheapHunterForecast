@@ -864,6 +864,114 @@ async function uploadChecks(browser, problems, check) {
   }
 }
 
+
+// A save in Settings keeps the owner's place (keep.js and the in-place redraws in app.js), at 360 and 1280 px,
+// light and dark: the card stays where it was on screen at every frame while the save and the redraw run, open
+// folds stay open, focus is on the button that was pressed, and what was typed but not saved in another card stays.
+// The same for a property added and deleted, and a share key made, revoked and deleted.
+async function keepPlaceChecks(browser, problems) {
+  for (const [width, scheme] of [[360, "light"], [360, "dark"], [1280, "light"], [1280, "dark"]]) {
+    const fail = (m) => problems.push(`${width} px ${scheme}, keep place: ${m}`);
+    const ctx = await browser.newContext({ viewport: { width, height: 800 }, colorScheme: scheme, locale: "en-US", timezoneId: "America/Denver" });
+    await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+    const page = await ctx.newPage();
+    page.on("dialog", (d) => d.accept());
+    await page.goto(base + "/");
+    await page.fill("#token", token);
+    await page.click("#loginform button[type=submit]");
+    await page.locator("#app:not([hidden])").waitFor();
+    await page.goto(base + "/#settings");
+    await page.locator("#config form").waitFor();
+    await page.locator("#config-det form").waitFor({ state: "attached" });
+    await page.locator("#share #sknew").waitFor();
+    await page.locator("#props #newprop").waitFor();
+    await page.waitForLoadState("networkidle");
+    await page.waitForTimeout(500);
+    // the folds the owner opened: the Advanced section and its Expert settings
+    const unfold = () => page.evaluate(() => { document.getElementById("set-advanced").open = true; document.querySelector("#config-det details.expert").open = true; });
+    await unfold();
+    // Runs in the page: the card of what's pressed, kept at the middle of the window, then watched every frame
+    const watch = (sel) => page.evaluate((sel) => {
+      const el = document.querySelector(sel), card = el.closest(".scard");
+      el.scrollIntoView({ block: "center" });
+      const title = card.querySelector("h3").textContent, at = () => { const c = [...document.querySelectorAll("#setgrid .scard")].find((x) => x.querySelector("h3") && x.querySelector("h3").textContent === title); return c ? c.getBoundingClientRect().top : NaN; };
+      const w = window.__keep = { top: at(), worst: 0, on: true };
+      const tick = () => { if (!w.on) return; const d = Math.abs(at() - w.top); if (!(d <= w.worst)) w.worst = d; requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    }, sel);
+    // moves: false where the page brings what it focuses on screen (a row that shrank above the window)
+    const done = async (what, moves) => {
+      await page.waitForLoadState("networkidle");
+      await page.waitForTimeout(700);
+      const w = await page.evaluate(() => { window.__keep.on = false; return window.__keep; });
+      if (!moves && !(w.worst <= 3)) fail(`${what}: the card moved ${Number.isNaN(w.worst) ? "away" : Math.round(w.worst) + " px"} on screen`);
+    };
+    const changed = (r) => r.request().method() !== "GET" && r.url().startsWith(base);
+    // a save: change one field, press Save, check, then put it back the same way
+    const save = async (what, form, field, value) => {
+      const btn = `${form} button[type=submit]`;
+      const old = await page.locator(`${form} [name=${field}]`).first().inputValue();
+      for (const v of [value, old]) {
+        // typed in another card and not saved: still there afterwards
+        const other = form === "form.camform" ? "#setform-det [name=visit_gap_minutes]" : "form.camform [name=note]";
+        await page.locator(other).first().fill("7" + width);
+        const f = page.locator(`${form} [name=${field}]`).first();
+        if ((await f.evaluate((x) => x.tagName)) === "SELECT") await f.selectOption(v); else await f.fill(v);
+        await watch(btn);
+        await Promise.all([page.waitForResponse(changed, { timeout: 10000 }), page.locator(btn).first().click()]).catch(async () => fail(`${what} Save (${v}): nothing was sent: ${await page.locator(form + " .msg").first().textContent()}`));
+        await done(what + " Save");
+        if (!(await page.evaluate((b) => document.activeElement === document.querySelector(b), btn))) fail(`${what} Save: focus isn't on the Save button (${await page.evaluate(() => document.activeElement && document.activeElement.outerHTML.slice(0, 60))})`);
+        if (!(await page.evaluate(() => document.getElementById("set-advanced").open && document.querySelector("#config-det details.expert").open))) { fail(`${what} Save: a fold the owner opened closed`); await unfold(); }
+        if ((await page.locator(other).first().inputValue()) !== "7" + width) fail(`${what} Save: an unsaved value in another card was wiped`);
+        await page.locator(other).first().evaluate((x) => { x.value = x.defaultValue; });
+      }
+    };
+    await save("Location & time", "#setform", "camera_clock", "always_std");
+    await save("Sharing & access", "#setform-addr", "public_url", `https://forecast-${width}-${scheme}.example.com`);
+    await save("Advanced", "#setform-det", "poll_minutes", "17");
+    await save("Cameras", "form.camform", "name", "Keep place check");
+    // a property added, then deleted
+    await page.fill("#newprop [name=name]", "Keep place lease");
+    await watch("#newprop button[type=submit]");
+    await Promise.all([page.waitForResponse(changed), page.click("#newprop button[type=submit]")]);
+    await page.locator('#props form.propform input[name=name][value="Keep place lease"]').waitFor().catch(() => fail("the new property isn't listed"));
+    await done("Properties Add");
+    if (!(await page.evaluate(() => document.activeElement === document.querySelector("#newprop button[type=submit]")))) fail("Properties Add: focus isn't on the Add button");
+    const del = page.locator('#props form.propform:has(input[name=name][value="Keep place lease"]) [data-delprop]');
+    await watch('#props form.propform:has(input[name=name][value="Keep place lease"]) [data-delprop]');
+    await Promise.all([page.waitForResponse(changed), del.click()]);
+    await page.locator('#props input[name=name][value="Keep place lease"]').waitFor({ state: "detached" }).catch(() => fail("the property wasn't deleted"));
+    await done("Properties Delete");
+    if (await page.evaluate(() => document.activeElement === document.body)) fail("Properties Delete: focus fell off the page");
+    // a share key made, revoked and deleted
+    await page.click("#sknew");
+    await page.fill("#skname", "Keep place check");
+    await watch("#newshare button[type=submit]");
+    await Promise.all([page.waitForResponse(changed), page.click("#newshare button[type=submit]")]);
+    await page.locator("#share .skmade").waitFor();
+    await done("Share Create key");
+    if (!(await page.evaluate(() => { const r = document.querySelector("#share .skmade").getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && document.activeElement.classList.contains("skmade"); })))
+      fail("Share Create key: the new key's heading isn't on screen with the focus on it");
+    const row = page.locator("#share .skrow:has(.skmade)"), kid = await row.getAttribute("data-id");
+    await watch(`#share .skrow[data-id="${kid}"] [data-revoke]`);
+    await Promise.all([page.waitForResponse(changed), row.locator("[data-revoke]").click()]);
+    await page.locator(`#share .skrow.revoked[data-id="${kid}"]`).waitFor();
+    await done("Share Revoke", true);
+    // the revoked row shrinks: its heading has the focus, on screen, not under the sticky bars
+    const onScreen = (sel) => page.evaluate((sel) => { const el = document.querySelector(sel), r = el.getBoundingClientRect();
+      const bars = [...document.querySelectorAll("nav.tabs, #setnav")].filter((b) => getComputedStyle(b).position === "sticky" && b.getBoundingClientRect().width > innerWidth / 2).reduce((y, b) => Math.max(y, b.getBoundingClientRect().bottom), 0);
+      return document.activeElement === el && r.top >= bars - 1 && r.bottom <= innerHeight + 1 ? "" : `focus ${document.activeElement.tagName}#${document.activeElement.id}, ${Math.round(r.top)}..${Math.round(r.bottom)}, bars end ${Math.round(bars)}`; }, sel);
+    let off = await onScreen(`#skh${kid}`);
+    if (off) fail(`Share Revoke: the revoked key's heading isn't on screen with the focus on it (${off})`);
+    await watch(`#share .skrow[data-id="${kid}"] [data-delete]`);
+    await Promise.all([page.waitForResponse(changed), page.click(`#share .skrow[data-id="${kid}"] [data-delete]`)]);
+    await page.locator(`#share .skrow[data-id="${kid}"]`).waitFor({ state: "detached" });
+    await done("Share Delete", true);
+    off = await onScreen("#sknew");
+    if (off) fail(`Share Delete: + New key isn't on screen with the focus on it (${off})`);
+    await ctx.close();
+  }
+}
 async function main() {
   const browser = await chromium.launch({ headless: true });
   const problems = [];
@@ -1081,9 +1189,10 @@ async function main() {
   await toastChecks(browser, problems);
   await heroChecks(browser, problems);
   await uploadChecks(browser, problems, check);
+  await keepPlaceChecks(browser, problems);
   await browser.close();
   if (problems.length) { console.error("Layout problems:\n  " + problems.join("\n  ")); process.exit(1); }
-  console.log(`Layout OK at ${WIDTHS.join(", ")} px (Settings sections also at 1600 px); share keys at 360 px, photo loading, the day's animal chips, lat/lon paste, the animal picker and chart axes OK; Include photos OK; the shared view OK (tabs by scope, no owner parts, share routes only, 360 and 1280 px, light and dark), with photos too; toasts OK at 360 and 1280 px, light and dark; the header banner OK at ${HERO_WIDTHS.join(", ")} px, light and dark; Upload photos OK`);
+  console.log(`Layout OK at ${WIDTHS.join(", ")} px (Settings sections also at 1600 px); share keys at 360 px, photo loading, the day's animal chips, lat/lon paste, the animal picker and chart axes OK; Include photos OK; the shared view OK (tabs by scope, no owner parts, share routes only, 360 and 1280 px, light and dark), with photos too; toasts OK at 360 and 1280 px, light and dark; the header banner OK at ${HERO_WIDTHS.join(", ")} px, light and dark; Upload photos OK; a save keeps the owner's place at 360 and 1280 px, light and dark`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

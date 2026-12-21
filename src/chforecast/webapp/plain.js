@@ -78,5 +78,13 @@ function footer(lead) {
 // of facts in pieces that wrap whole (app.js, guest.js, setup.js). parts are plain text; empty ones are left out.
 const heroArt = '<svg class="hero-art" aria-hidden="true" focusable="false"><use href="#chf-art"/></svg>';
 function heroLine(parts) { return parts.filter(Boolean).map(t => "<span>" + esc(t) + "</span>").join(""); }
-root.chfPlain = {urlMessage, GUIDE, copyText, selectText, copyButton, footer, heroArt, heroLine};
+// what was just put in focus, brought on screen only if it isn't (under the sticky bars counts as off screen)
+function showIfHidden(el) {
+  const r = el.getBoundingClientRect(), bars = [...document.querySelectorAll("nav.tabs, #setnav")].reduce((y, b) => { const q = b.getBoundingClientRect();
+    return getComputedStyle(b).position === "sticky" && q.width > innerWidth / 2 && q.top < innerHeight / 3 && q.bottom > 0 ? Math.max(y, q.bottom) : y; }, 0);
+  if (r.top >= bars && r.bottom <= innerHeight) return;
+  if (root.chfKeep) root.chfKeep.stop();
+  window.scrollBy(0, r.top < bars ? r.top - bars - 8 : Math.min(r.top - bars - 8, r.bottom - innerHeight + 8));
+}
+root.chfPlain = {urlMessage, showIfHidden, GUIDE, copyText, selectText, copyButton, footer, heroArt, heroLine};
 })(typeof window !== "undefined" ? window : globalThis);

@@ -103,6 +103,7 @@ async function send(path, opts) {
   const ms = opts.timeout === undefined ? (change ? TIMEOUT : 0) : opts.timeout;
   const ctl = ms && !opts.progress && window.AbortController ? new AbortController() : null;
   const timer = ctl ? setTimeout(() => ctl.abort(), ms) : null;
+  const had = !!btn && document.activeElement === btn;   // a disabled button loses focus: it gets it back after
   if (btn) btn.disabled = true;
   try {
     let r;
@@ -122,7 +123,8 @@ async function send(path, opts) {
     throw e;
   } finally {
     clearTimeout(timer);
-    if (btn) btn.disabled = was;
+    if (btn) { btn.disabled = was;
+      const a = document.activeElement; if (had && !was && btn.isConnected && (!a || a === document.body)) btn.focus({preventScroll: true}); }
   }
 }
 // the submit button of a form's submit event, for btn

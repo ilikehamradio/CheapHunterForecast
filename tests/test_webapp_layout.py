@@ -124,3 +124,15 @@ def test_browser_tab_title_is_the_product_name():
     for name in ("app.js", "guest.js", "setup.js"):
         for m in re.findall(r'document\.title\s*=\s*([^;]+);', (web / name).read_text()):
             assert m.strip().startswith('"Cheap Hunter Forecast'), (name, m)
+
+
+def test_a_save_in_settings_keeps_the_owners_place():
+    # a save draws only what changed, in place (refreshSettings), never the whole Settings page again; keep.js keeps
+    # the card on screen, the focus and what was typed (the browser check, keepPlaceChecks in layout.cjs, shows it)
+    page = (WEB / "index.html").read_text()
+    assert page.index("static/keep.js") < page.index("static/app.js")
+    assert 'if ($("setnav")) refreshSettings(); else renderSettings();' in APP
+    keep = (WEB / "keep.js").read_text()
+    assert "MutationObserver" in keep and "preventScroll: true" in keep and '"password"' in keep
+    assert "focus({preventScroll: true})" in (WEB / "toast.js").read_text()
+    assert "keepPlaceChecks(browser, problems)" in (ROOT / "tools" / "screenshots" / "layout.cjs").read_text()

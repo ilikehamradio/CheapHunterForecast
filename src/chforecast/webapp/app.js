@@ -568,6 +568,7 @@ const settingsNav = () => '<nav class="setnav" id="setnav" aria-label="Settings 
 // open whatever folds it, then bring it into view
 function revealSetting(el, smooth) {
   if (!el) return;
+  window.chfKeep.stop();
   for (let d = el.closest("details"); d; d = d.parentElement && d.parentElement.closest("details")) d.open = true;
   el.scrollIntoView({behavior: smooth ? "smooth" : "auto", block: "start"});
 }
@@ -617,7 +618,8 @@ function storeLoaded(d, h) {
 }
 const propOpts = sel => S.properties.map(p => '<option value="' + p.property_id + '"' + (p.property_id === sel ? " selected" : "") + ">" + esc(p.name) + "</option>").join("");
 const num = v => v === "" ? null : Number(v);
-function renderSettings() {
+// the Cameras, Feeder and Visits cards come from the season (S): drawn again in place after every reload
+function camCards() {
   const fd = S.feeder || {}, many = manyProps();
   const cams = '<p class="note">Changing a camera’s clock or offset updates its photo times in seconds; photos aren’t processed again. Names and notes change instantly.'
       + (many ? " Moving a camera to another property regroups its visits there and uses that property’s location for sun times and weather." : "") + "</p>"
@@ -638,7 +640,16 @@ function renderSettings() {
     + '<div class="row"><button class="btn primary" type="submit">Save</button><span class="msg"></span></div></form>';
   const refills = '<p class="note">Log trips to the spot (a card pull, a refill, a check) the camera may have missed. They count toward “since people were there” in the forecast.</p>'
     + '<form id="refillform" class="row">' + (many ? '<select name="property_id" aria-label="Property">' + propOpts(S.focus_property || 1) + "</select>" : "")
-    + '<input type="datetime-local" name="ts" required><input type="text" name="note" maxlength="200" placeholder="note (optional)"><button class="btn primary" type="submit">Add</button><span class="msg"></span></form><div id="refills"></div>';
+    + '<input type="datetime-local" name="ts" required><input type="text" name="note" maxlength="200" placeholder="note (optional)"><button class="btn primary" type="submit">Add</button><span class="msg"></span></form>';
+  return {cams, feeder, refills};
+}
+function drawCamCards() {
+  const h = camCards();
+  $("camsbox").innerHTML = h.cams; $("feederbox").innerHTML = h.feeder; $("refillbox").innerHTML = h.refills;
+  bindCamCards();
+}
+function renderSettings() {
+  const {cams, feeder, refills} = camCards();
   const wait = '<p class="spin">Loading…</p>';
   // the copy-onto-this-server cards (storage.js) sit folded under Photos until one of them is in use (storeLoaded)
   const here = '<details class="sethere" id="sethere"><summary>Keep photos on this server: USB drive, SFTP inbox, SD cards</summary>'
@@ -651,7 +662,8 @@ function renderSettings() {
       card("Photo source", '<div id="srclive" class="srclive"></div><div id="srccard">' + wait + "</div>")
       + card("Upload photos", '<div id="upcard" class="upcard">' + wait + "</div>") + here)
     + setSection("cameras", "Camera names and clocks, the places they’re at, the feeder and your trips to the spot.",
-      card("Properties", '<div id="props">' + wait + "</div>") + card("Cameras", cams) + card("Feeder", feeder) + card("Visits to the spot", refills))
+      card("Properties", '<div id="props">' + wait + "</div>") + card("Cameras", '<div id="camsbox" class="keepbox">' + cams + "</div>")
+      + card("Feeder", '<div id="feederbox" class="keepbox">' + feeder + "</div>") + card("Visits to the spot", '<div id="refillbox" class="keepbox">' + refills + '</div><div id="refills"></div>'))
     + setSection("location", "The default location and time zone, for sun times and weather.", card("Location and time zone", '<div id="config">' + wait + "</div>"))
     + setSection("animals", "Which animals live where your cameras are.", card("Animals in your area", '<div id="species">' + wait + "</div>"))
     + setSection("sharing", "The server’s address, pairing your CheapHunter app, and read-only keys for other people.",
@@ -660,7 +672,33 @@ function renderSettings() {
     + setSection("advanced", "How photos are checked and counted, and the detection models. The defaults suit most people.",
       card("Detection and counting", '<div id="config-det">' + wait + "</div>") + card("Detection models", '<div id="mdcard"></div>'), !(ST && !ST.detector_installed))
     + "</div>";
-  bindSettingsNav();
+  bindSettingsNav(); bindCamCards(); SHARE_SIG = shareSig();
+  loadProps(); loadRefills(); loadPair(); loadShare(); loadServer(); loadSources(); loadAdminSettings(); loadSpecies();
+  watchLive();
+  window.chfBackup.render($("bkcard"));
+  window.chfUpload.render($("upcard"), {onDone: () => { loadServer(); }});
+  const hereEl = $("sethere");
+  window.chfStorage.render({drive: $("stcard"), sftp: $("sfcard"), sd: $("sdcard")}, {onImported: () => { loadServer(); }, importsFor: d => storeLoaded(d, hereEl)});
+  window.chfModels.render($("mdcard"), {settings: true, onChange: d => { if (ST && d.detector_installed !== ST.detector_installed) { ST.detector_installed = d.detector_installed; renderBanners(); loadServer(); } }});
+  window.chfKeep.watch();
+}
+// after a save (or the minute's check found new photos): only what comes from the season is drawn again, each card
+// in place, so the owner stays where they were (keep.js keeps the card on screen, the focus and what was typed)
+let SHARE_SIG = "";
+const shareSig = () => JSON.stringify([S.cameras.map(c => [c.camera, c.name, c.property_id]), S.properties.map(p => [p.property_id, p.name])]);
+function refreshSettings() {
+  window.chfKeep.keep();
+  drawCamCards();
+  const quiet = p => { if (p && p.catch) p.catch(() => {}); };   // a card that can't load says so itself next time
+  quiet(loadProps()); quiet(loadRefills()); quiet(loadServer());
+  const sig = shareSig();
+  if (sig !== SHARE_SIG) {   // cameras or properties renamed, added or removed: the cards that list them
+    SHARE_SIG = sig;
+    if (SK) drawShare();
+    window.chfUpload.render($("upcard"), {onDone: () => { loadServer(); }});
+  }
+}
+function bindCamCards() {
   document.querySelectorAll("form.camform").forEach(f => f.onsubmit = async e => { e.preventDefault(); const c = S.cameras.find(x => x.camera === f.dataset.cam), msg = f.querySelector(".msg");
     const body = {name: f.elements.name.value.trim(), note: f.elements.note.value.trim(), clock: f.elements.clock.value, offset_hours: parseFloat(f.elements.offset_hours.value) || 0};
     const lat = num(f.elements.lat.value), lon = num(f.elements.lon.value);
@@ -685,13 +723,6 @@ function renderSettings() {
     if (f.elements.property_id) body.property_id = +f.elements.property_id.value;
     msg.textContent = "";
     try { await api("api/v1/refills", {method: "POST", body, btn: sub(e), ok: "Visit added"}); f.elements.ts.value = ""; f.elements.note.value = ""; await loadRefills(); } catch (err) { oops(err); } };
-  loadProps(); loadRefills(); loadPair(); loadShare(); loadServer(); loadSources(); loadAdminSettings(); loadSpecies();
-  watchLive();
-  window.chfBackup.render($("bkcard"));
-  window.chfUpload.render($("upcard"), {onDone: () => { loadServer(); }});
-  const hereEl = $("sethere");
-  window.chfStorage.render({drive: $("stcard"), sftp: $("sfcard"), sd: $("sdcard")}, {onImported: () => { loadServer(); }, importsFor: d => storeLoaded(d, hereEl)});
-  window.chfModels.render($("mdcard"), {settings: true, onChange: d => { if (ST && d.detector_installed !== ST.detector_installed) { ST.detector_installed = d.detector_installed; renderBanners(); loadServer(); } }});
 }
 // properties: places with their own cameras, location (weather, sun times), feeder and refills
 async function loadProps() {
@@ -905,7 +936,8 @@ function drawShare(focus) {
     $("freshdone").onclick = () => { if (!confirm("Done with this key? It can’t be shown again. If they didn’t get it, make them a new one.")) return;
       SK_FRESH = null; drawShare("#skh" + SK_OPEN); };
   }
-  if (focus) { const el = box.querySelector(focus); if (el) el.focus(); }
+  // in place (keep.js keeps the card on screen), unless what it points to is off screen: a new key is shown, say
+  if (focus) { const el = box.querySelector(focus); if (el) { el.focus({preventScroll: true}); window.chfPlain.showIfHidden(el); } }
 }
 const skState = f => JSON.stringify([f.elements.label.value.trim(), shareBody(f)]);
 function bindNewShare(nf) {
@@ -1098,7 +1130,7 @@ async function loadAdminSettings() {
     if (!Object.keys(body).length) { msg.className = "msg"; msg.textContent = "Nothing changed"; return; }
     if ("visit_gap_minutes" in body && !confirm("Changing the visit gap regroups every visit. Continue?")) return;
     msg.textContent = "";
-    try { await api("web/api/admin/settings", {method: "PUT", body, btn: sub(e), ok: savedText(Object.keys(body))}); CFG = await api("web/api/config"); await reload(); }
+    try { await api("web/api/admin/settings", {method: "PUT", body, btn: sub(e), ok: savedText(Object.keys(body))}); CFG = await api("web/api/config"); await reload(); await loadAdminSettings(); if ("public_url" in body) await loadPair(); }
     catch (err) { oops(err); } }; });
   $("recount").onclick = async () => { try { const x = await api("web/api/admin/recount", {method: "POST", body: {}, btn: $("recount"), ok: "Recount queued"});
     $("recount").disabled = true; $("recountmsg").textContent = recountText(x.recount); } catch (err) { /* toasted */ } };
@@ -1494,7 +1526,7 @@ async function reload() {
     if (SEL && /^no (camera|property)/.test(err.message)) { setSel(null); return reload(); } throw err; }
   S = s; F = prepForecast(f); ST = st; LOADED = stKey(st);
   if (!CFG) CFG = await api("web/api/config");
-  renderReport(); if (view() === "settings") renderSettings();
+  renderReport(); if (view() === "settings") { if ($("setnav")) refreshSettings(); else renderSettings(); }
   // the thumbnails load after the status: look once more so a source that just failed shows its banner now
   clearTimeout(photoCheck); if (!ST.photos_unavailable) photoCheck = setTimeout(async () => {
     try { ST = await api("api/v1/status"); renderBanners(); } catch (e) { /* offline for a moment */ } }, 5e3);

@@ -379,6 +379,8 @@ details.setsec[open]>summary .sechd::after{content:"Hide ▾"}
 .scard>h3{margin:0 0 var(--s3);font-size:17px}
 .scard h4{margin:var(--s4) 0 var(--s2)}.scard hr{border:0;border-top:1px solid var(--border);margin:var(--s4) 0}
 .scard p{margin:var(--s2) 0}.scard>div>p:first-child,.scard>div>form>p:first-child{margin-top:0}
+/* the cards drawn again in place (Cameras, Feeder, Visits) keep their first line where it was */
+.scard>.keepbox>p:first-child,.scard>.keepbox>form>p:first-child{margin-top:var(--s2)}
 .scard .row{margin:var(--s3) 0}.scard .msg:empty{display:none}
 .scard .msg{font-size:13px}.scard .msg.err{margin-top:0;min-height:0}
 /* a form's own buttons: Save on the right, a destructive one apart on the left, the message in between */
