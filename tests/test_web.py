@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import re
 import pytest
 from fastapi.testclient import TestClient
 
@@ -145,3 +146,52 @@ def test_activity_scope_needs_an_explicit_turn_on(client):
     assert bind.index("act.checked = false") < bind.index("await confirmActivity()") < bind.index("act.checked = ok")
     # both the new-key form and every existing key's form get the handler
     assert app.count("bindAllCams(f)") >= 1 and "bindAllCams(nf)" in app
+
+
+@pytest.mark.skipif(__import__("shutil").which("node") is None, reason="needs node")
+def test_copy_text_falls_back_without_the_clipboard_api():
+    """navigator.clipboard is missing on plain http: copyText falls back to a hidden textarea and execCommand, and
+    says false when that fails too, so the caller shows the text selected instead. The textarea is removed again."""
+    import json
+    import subprocess
+    from chforecast.web import WEB_DIR
+    js = """
+globalThis.window = globalThis; require(%s);
+const added = [];
+const setNav = v => Object.defineProperty(globalThis, "navigator", { value: v, configurable: true, writable: true });
+function doc(ok) { return { body: { appendChild: el => added.push(el) }, execCommand: c => { if (ok === "throw") throw new Error("no"); return c === "copy" && ok; },
+  createElement: () => { const el = { style: {}, setAttribute() {}, select() {}, setSelectionRange() {}, removed: false }; el.remove = () => { el.removed = true; }; return el; } }; }
+(async () => {
+  const out = {};
+  let got = null;
+  setNav({ clipboard: { writeText: async t => { got = t; } } }); globalThis.document = doc(false);
+  out.clip = [await window.chfPlain.copyText("tok-1"), got];
+  setNav({}); globalThis.document = doc(true);
+  out.fallback = [await window.chfPlain.copyText("tok-2"), added[0].value, added[0].removed];
+  setNav({ clipboard: { writeText: async () => { throw new Error("denied"); } } }); globalThis.document = doc(false);
+  out.none = await window.chfPlain.copyText("tok-3");
+  globalThis.document = doc("throw");
+  out.throws = await window.chfPlain.copyText("tok-4");
+  console.log(JSON.stringify(out));
+})();
+""" % json.dumps(str(WEB_DIR / "plain.js"))
+    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert out == {"clip": [True, "tok-1"], "fallback": [True, "tok-2", True], "none": False, "throws": False}
+
+
+def test_admin_token_has_a_copy_button_and_spaced_buttons(client):
+    """Settings pairing and the setup wizard's token step share one Copy helper; Show, Copy and New token sit in
+    one flex row (its gap spaces them). The token is never logged or put in a URL."""
+    app, setup = client.get("/static/app.js").text, client.get("/static/setup.js").text
+    plain = client.get("/static/plain.js").text
+    i = app.index("async function loadPair")
+    pair = app[i:app.index("\n}\n", i)]
+    assert re.search(r'<div class="row tokbtns"><button[^>]*id="showtok">Show</button><button[^>]*id="copytok">Copy</button>'
+                     r'\s*\'\s*\+\s*\'<button class="btn danger"[^>]*id="rotate">New token</button>', pair)
+    assert 'chfPlain.copyButton($("copytok"), () => p.token' in pair
+    assert 'chfPlain.copyButton($("scopy"), () => tok' in setup
+    assert 'chfPlain.copyButton($("copyshare")' in app
+    assert "navigator.clipboard" not in app + setup and "execCommand" in plain
+    assert re.search(r"\.row\{display:flex;gap:8px", client.get("/static/app.css").text)
+    for js in (app, setup, plain):
+        assert not re.search(r"console\.\w+\([^)]*tok", js, re.I) and "token=" not in js.replace("token = {", "")

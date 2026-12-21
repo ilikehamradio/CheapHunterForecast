@@ -521,9 +521,13 @@ async function loadRefills() {
 async function loadPair() {
   const p = await api("web/api/pairing");
   $("pair").innerHTML = (p.warning ? '<p class="banner' + (urlMsg(p.warning).bad ? " bad" : "") + '">' + urlMsg(p.warning).html + "</p>" : "") + (p.svg ? '<div class="qr">' + p.svg + '</div><p class="note">In the Cheap Hunter app: Settings → Trail-cam forecast → the gear (Forecast server) → Scan QR code.</p>' : '<p class="banner">No QR code yet. ' + (p.error ? urlMsg(p.error).html + " " : "") + 'Set the address CheapHunter will use under Server settings → Public address, and the QR code appears here.</p>')
-    + '<dl class="kv"><dt>URL</dt><dd>' + esc(p.url || "not set") + '</dd><dt>Token</dt><dd><code class="tok" id="tok">••••••••••••</code> <button class="btn" type="button" id="showtok">Show</button></dd></dl>'
-    + '<div class="row"><button class="btn danger" type="button" id="rotate">New token</button><span class="note">Signs out every app and browser using the admin token; pair again afterwards. Share keys keep working.</span></div>';
-  $("showtok").onclick = () => { const t = $("tok"); const shown = t.textContent === p.token; t.textContent = shown ? "••••••••••••" : p.token; $("showtok").textContent = shown ? "Show" : "Hide"; };
+    + '<dl class="kv"><dt>URL</dt><dd>' + esc(p.url || "not set") + '</dd><dt>Token</dt><dd><code class="tok" id="tok">••••••••••••</code></dd></dl>'
+    + '<div class="row tokbtns"><button class="btn" type="button" id="showtok">Show</button><button class="btn" type="button" id="copytok">Copy</button>'
+    + '<button class="btn danger" type="button" id="rotate">New token</button><span class="msg" id="copytokmsg"></span></div>'
+    + '<p class="note">New token signs out every app and browser using the admin token; pair again afterwards. Share keys keep working.</p>';
+  const showTok = on => { $("tok").textContent = on ? p.token : "••••••••••••"; $("showtok").textContent = on ? "Hide" : "Show"; return $("tok"); };
+  $("showtok").onclick = () => showTok($("tok").textContent !== p.token);
+  window.chfPlain.copyButton($("copytok"), () => p.token, () => showTok(true), $("copytokmsg"));
   $("rotate").onclick = async () => { if (!confirm("Make a new token? CheapHunter and other browsers will need it again.")) return;
     try { await api("web/api/pairing/rotate", {method: "POST", body: {}}); loadPair(); } catch (err) { alert(err.message); } };
 }
@@ -609,9 +613,7 @@ async function loadShare() {
           + '<div class="row"><button class="btn primary" type="button" id="copyshare">Copy message to send</button><span class="msg"></span></div>'
           + '<textarea id="sharemsg" class="sharemsg" rows="5" readonly hidden aria-label="Message to send"></textarea>' : "") + "</div>";
       if (k.pairing) { const text = shareMessage(k.pairing), ta = $("sharemsg"); ta.value = text;
-        $("copyshare").onclick = async e => { const msg = e.target.nextElementSibling;
-          try { await navigator.clipboard.writeText(text); msg.className = "msg okmsg"; msg.textContent = "Copied"; }
-          catch { ta.hidden = false; ta.focus(); ta.select(); msg.className = "msg"; msg.textContent = "Press Ctrl+C (or long-press → Copy) to copy it"; } }; } }
+        window.chfPlain.copyButton($("copyshare"), () => text, () => { ta.hidden = false; return ta; }, $("copyshare").nextElementSibling); } }
     catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
 }
 async function loadServer() {

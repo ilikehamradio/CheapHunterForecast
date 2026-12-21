@@ -24,5 +24,43 @@ function urlMessage(raw) {
   const t = s.replace(/^PUBLIC_URL\b/, "The public address").replace(/\bPUBLIC_URL\b/g, "the public address");
   return {bad: /internet/.test(s), text: t, html: esc(t)};
 }
-root.chfPlain = {urlMessage, GUIDE};
+// Copy text (a token, a message) to the clipboard without showing it. navigator.clipboard only exists on https (and
+// localhost), so plain http falls back to a hidden textarea and execCommand("copy"). Resolves true when copied;
+// false means the caller should show the text selected so it can be copied by hand. The text is never logged.
+async function copyText(text) {
+  const g = typeof window !== "undefined" ? window : globalThis;
+  if (g.navigator && g.navigator.clipboard && g.isSecureContext !== false) {
+    try { await g.navigator.clipboard.writeText(text); return true; } catch (e) { /* try the fallback */ }
+  }
+  if (typeof document === "undefined" || !document.execCommand) return false;
+  const ta = document.createElement("textarea");
+  ta.value = text; ta.setAttribute("readonly", ""); ta.setAttribute("aria-hidden", "true"); ta.tabIndex = -1;
+  ta.style.cssText = "position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none";
+  document.body.appendChild(ta);
+  let ok = false;
+  try { ta.select(); ta.setSelectionRange(0, text.length); ok = document.execCommand("copy"); } catch (e) { ok = false; }
+  ta.remove();
+  return !!ok;
+}
+// select an element's text, for copying by hand
+function selectText(el) {
+  if (el.select) { el.focus(); el.select(); return; }
+  const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+}
+// A Copy button: copies getText() and says "Copied" for a moment. If copying isn't possible, reveal() shows the text
+// (and returns the element holding it), which is selected, with plain words in msg saying to copy it by hand.
+function copyButton(btn, getText, reveal, msg) {
+  const label = btn.textContent;
+  btn.onclick = async () => {
+    const ok = await copyText(getText());
+    if (ok) {
+      btn.textContent = "Copied"; if (msg) { msg.className = "msg okmsg"; msg.textContent = ""; }
+      clearTimeout(btn._chfT); btn._chfT = setTimeout(() => { btn.textContent = label; }, 2000);
+      return;
+    }
+    const el = reveal(); if (el) selectText(el);
+    if (msg) { msg.className = "msg"; msg.textContent = "This browser wouldn’t copy it. It’s shown and selected: press Ctrl+C (or long-press → Copy)."; }
+  };
+}
+root.chfPlain = {urlMessage, GUIDE, copyText, selectText, copyButton};
 })(typeof window !== "undefined" ? window : globalThis);

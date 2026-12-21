@@ -218,14 +218,13 @@ async function stepDone() {
       : '<p class="note">No QR code yet: the server’s address isn’t set. Add it in <b>Settings → Server settings → Public address</b>, and the QR code appears under Settings → Pairing.</p>')
     + "<h3>Save your admin token</h3>"
     + "<p>It’s the key to your server: it signs in other browsers and the app. Keep it somewhere safe, like a password manager, and don’t share it. (To let someone else see your forecast, make them a read-only share key in Settings instead.)</p>"
-    + '<div class="tokrow"><code id="stok">••••••••••••••••</code><button class="btn" type="button" id="sshow">Show</button><button class="btn" type="button" id="scopy">Copy</button></div>'
+    + '<div class="tokrow"><code id="stok">••••••••••••••••</code><button class="btn" type="button" id="sshow">Show</button><button class="btn" type="button" id="scopy">Copy</button></div><p class="msg" id="scopymsg"></p>'
     + '<p class="note">Forecasts are a guide, not a promise, and not legal advice: check your state’s regulations on seasons, legal shooting hours, baiting and trail cameras.</p>',
     '<button class="btn primary" type="button" id="snext">Open my forecast</button>');
   const tok = p.token || "";
-  $("sshow").onclick = () => { const s = $("stok").textContent === tok; $("stok").textContent = s ? "••••••••••••••••" : tok; $("sshow").textContent = s ? "Show" : "Hide"; };
-  $("scopy").onclick = async () => {
-    try { await navigator.clipboard.writeText(tok); $("scopy").textContent = "Copied"; }
-    catch (e) { $("stok").textContent = tok; $("sshow").textContent = "Hide"; const r = document.createRange(); r.selectNodeContents($("stok")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); $("scopy").textContent = "Selected: copy it"; } };
+  const showTok = on => { $("stok").textContent = on ? tok : "••••••••••••••••"; $("sshow").textContent = on ? "Hide" : "Show"; return $("stok"); };
+  $("sshow").onclick = () => showTok($("stok").textContent !== tok);
+  window.chfPlain.copyButton($("scopy"), () => tok, () => showTok(true), $("scopymsg"));
   $("snext").onclick = async () => { try { await api("web/api/setup/finish", {method: "POST", body: {}}); } catch (e) { /* the forecast opens anyway */ } location.href = "./"; };
 }
 

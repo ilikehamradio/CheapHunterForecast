@@ -1,4 +1,5 @@
-// Layout check: nothing in a Settings card or the setup wizard may stick out past its card, at phone, tablet and
+// Layout check: nothing in a Settings card or the setup wizard may stick out past its card, and no two buttons may
+// touch (side by side or wrapped), at phone, tablet and
 // desktop widths, with every photo-source form open in turn. Run through shoot.sh (or SHOTS_LAYOUT_ONLY=1
 // shoot.sh, which only checks), which starts the demo servers first:
 //   node layout.cjs BASE_URL ADMIN_TOKEN SETUP_URL SETUP_CODE
@@ -37,6 +38,29 @@ function inPage(sel) {
       }
     }
   }
+  // buttons next to each other (side by side, or one wrapped under the other) need a gap between them
+  for (const box of document.querySelectorAll(sel)) {
+    const title = (box.querySelector("h3,h2") || box).textContent.trim().slice(0, 40);
+    const seen = (el) => {                         // the part of el not clipped by a scrolling ancestor, or null
+      const r = el.getBoundingClientRect();
+      let { left, right, top, bottom } = r;
+      for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+        const cs = getComputedStyle(a);
+        if (cs.overflowX === "visible" && cs.overflowY === "visible") continue;
+        const q = a.getBoundingClientRect();
+        left = Math.max(left, q.left); right = Math.min(right, q.right); top = Math.max(top, q.top); bottom = Math.min(bottom, q.bottom);
+      }
+      return right - left > 1 && bottom - top > 1 ? { left, right, top, bottom } : null;
+    };
+    const bs = [...box.querySelectorAll("button, .btn")].filter((el) => el.checkVisibility({ visibilityProperty: true })).map((el) => [el, seen(el)]).filter(([, r]) => r);
+    for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) {
+      const [x, a] = bs[i], [y, c] = bs[j];
+      if (x.contains(y) || y.contains(x)) continue;
+      const hgap = Math.max(c.left - a.right, a.left - c.right), vgap = Math.max(c.top - a.bottom, a.top - c.bottom);
+      if (Math.max(hgap, vgap) < 4)
+        bad.push(`"${title}": buttons "${x.textContent.trim().slice(0, 30)}" and "${y.textContent.trim().slice(0, 30)}" touch (gap ${Math.round(Math.max(hgap, vgap))} px)`);
+    }
+  }
   const sw = document.documentElement.scrollWidth;
   if (sw > innerWidth + 1) bad.push(`page scrolls sideways: ${sw} px wide in a ${innerWidth} px window`);
   return [...new Set(bad)].slice(0, 12);
@@ -71,6 +95,9 @@ async function main() {
     await page.waitForLoadState("networkidle");
     const cards = "#setgrid > .card";
     await check(page, "Settings", cards);
+    await page.click("#showtok");                    // the admin token shown: long, so it wraps
+    await check(page, "Settings, token shown", cards);
+    await page.click("#showtok");
     const chooser = async () => {
       await page.waitForLoadState("networkidle");
       if (!(await page.locator("#chooser").count())) await page.click("#srcadd");

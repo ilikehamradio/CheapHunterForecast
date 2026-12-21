@@ -928,7 +928,7 @@ The browser you set the server up with is signed in already. To sign in from ano
 3. Paste it and click **Sign in**. The browser remembers it, so you sign in once per browser.
 
 **Lost the token?** On any device that's still signed in, open **Settings → Pair CheapHunter (admin)** and click
-**Show** next to **Token**, then copy it. **"Wrong token"?** Copy it again, without spaces at either end; if someone
+**Copy** under **Token** (or **Show** to see it first). **"Wrong token"?** Copy it again, without spaces at either end; if someone
 pressed **New token**, the old one stopped working.
 
 This token is the **admin** key: it can do everything. Keep it to yourself; give other people a share key instead
@@ -965,12 +965,12 @@ You need the CheapHunter app on your phone, and a computer (or a second screen) 
 1. In the web app, open **Settings → Pair CheapHunter (admin)**. It shows a QR code made from your server's public
    address and the admin token.
 
-   ![The Pair CheapHunter card: a QR code, the URL https://forecast.example.com, the hidden token with a Show button, and a New token button](images/settings-pairing.webp)
+   ![The Pair CheapHunter card: a QR code, the URL https://forecast.example.com, the hidden token, and Show, Copy and New token buttons](images/settings-pairing.webp)
 
    With a plain `http://` address, the card shows a notice above the QR code. On your home network that's fine (the
    app asks once before using it); over the internet, set up `https://` first.
 
-   <img src="images/settings-pairing-http.webp" width="480" alt="The Pair CheapHunter card for http://192.168.1.50: a notice that the public address is plain http on your home network, so the token travels unencrypted on the LAN and CheapHunter will ask before using it, then the QR code, the URL, the hidden token and New token">
+   <img src="images/settings-pairing-http.webp" width="480" alt="The Pair CheapHunter card for http://192.168.1.50: a notice that the public address is plain http on your home network, so the token travels unencrypted on the LAN and CheapHunter will ask before using it, then the QR code, the URL, the hidden token, and Show, Copy and New token buttons">
 
 2. In the CheapHunter app: **Settings → Trail-cam forecast**, then the gear at the top right (**Forecast
    server**), then **Scan QR code**, and scan it. No camera handy? Use **Read QR code from a photo**, paste the

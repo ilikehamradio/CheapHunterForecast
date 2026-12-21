@@ -79,7 +79,7 @@ device:
 4. The report opens. The browser remembers the token, so you sign in once per browser.
 
 **Lost the token?** On a device that's still signed in, open **Settings → Pair CheapHunter (admin)** and click
-**Show** next to Token, then copy it. (No device signed in any more? See
+**Copy** under Token (or **Show** to see it first). (No device signed in any more? See
 [sign in to the web app](setup-guide.md#4-sign-in-to-the-web-app) in the setup guide.)
 
 **If it says "Wrong token":** the token was mistyped, or someone pressed **New token** since you saved it (that
