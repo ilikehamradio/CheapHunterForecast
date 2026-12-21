@@ -10,12 +10,13 @@ import threading
 import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from . import (db, forecast, imports, model_download, models, photocache, photocheck, pipeline, progress, recount,
-               reroot, sdcard, settings_store, sftp, sharelink, storage, teach)
+               reroot, sdcard, settings_store, sftp, sharelink, storage, teach, warmup)
 from .config import Settings
 from .connect import link_name, source_problem, source_text
-from .sources import open_source, root_relation
+from .sources import open_source, pool, root_relation
 
 log = logging.getLogger(__name__)
 FORECAST_EVERY = timedelta(hours=1)
@@ -66,6 +67,9 @@ class Service:
         self.photo_trouble = photocache.PhotoTrouble()   # the web app's last failed photo read (its banner)
         self.jobs = progress.Jobs()                      # background jobs for the banner (progress.active_jobs)
         self.photo_check = photocheck.Checker(jobs=self.jobs)   # "Rebuild thumbnails and check photo links"
+        self.warmer = warmup.Warmer(self)                # background thumbnails (warmup.py)
+        self._on_clear = lambda d: self.warmer.kick() if d == Path(self.settings.data_dir) else None
+        photocache.on_clear.append(self._on_clear)
         self.last_forecast_at: datetime | None = None
         self._forecast_stamp: str | None = None        # last_forecast_at in the server's time zone, as stored
         # storage on the server itself: the drive, the SFTP inbox and SD-card import (imports.py)
@@ -235,12 +239,19 @@ class Service:
                 if dropped["dropped"]:
                     log.info("photo source changed: %d photos the old one queued are dropped, cameras removed %s",
                              dropped["dropped"], dropped["cameras_removed"])
-            self.source = self._open_source()
+            self._swap_source()
             self.last_poll_error = None
             self._source_back()
             self.photo_trouble.ok()
             self._poll_now.set()
             log.info("photo source is now %s", self.source.describe())
+            self.warmer.kick()
+        if "photo_reads" in changed:
+            set_limit = getattr(getattr(self.source, "inner", self.source), "set_limit", None)
+            if set_limit is not None:
+                set_limit(s.photo_reads or None)      # 0: the default for its kind (sources/pool.py)
+        if "thumb_warmup_mb_s" in changed and s.thumb_warmup_mb_s:
+            self.warmer.kick()
         if "poll_minutes" in changed:
             self._poll_now.set()
         if {"lat", "lon"} & changed:
@@ -401,7 +412,7 @@ class Service:
         read access) is paused the same way, with its reason, until it's removed or connected again. Photos
         already on the server are kept either way."""
         s = self.settings
-        src = open_source(s.source, s.data_dir)
+        src = open_source(s.source, s.data_dir, reads=s.photo_reads or None)
         p = source_problem(s.source, s.data_dir)
         if p:
             log.warning("photo source isn't used: %s", p["message"])
@@ -412,12 +423,18 @@ class Service:
             return PausedSource(src)
         return src
 
+    def _swap_source(self):
+        """Open the photo source again and stop the old one's shared connection (sources/pool.py)."""
+        old, self.source = self.source, self._open_source()
+        close_source(old)
+
     def reopen_source(self):
         with self._settings_lock:
-            self.source = self._open_source()
+            self._swap_source()
             self.last_poll_error = None
             self.photo_trouble.ok()
             self._poll_now.set()
+        self.warmer.kick()
 
     def status_extra(self) -> dict:
         problem = source_problem(self.settings.source, self.settings.data_dir)
@@ -467,6 +484,7 @@ class Service:
                 if retry:
                     self._retry_failed.set()
                 raise
+            warm_again = was_down or self.photo_trouble.source_down()
             self.last_poll_error = None
             if was_down:                             # processed photos put back while it was down: again
                 self.request_recount()
@@ -474,6 +492,8 @@ class Service:
                 self.photo_trouble.ok()
             if n:
                 self._wake.set()
+            if warm_again:
+                self.warmer.kick(new_photos=True)      # thumbnails it stopped on when the source went away
         except Exception as e:                       # source offline, rclone misconfigured...
             self.last_poll_error = str(e)[:500]
             log.warning("poll failed: %s", e)
@@ -501,6 +521,8 @@ class Service:
                         log.info("worker: %d photos processed, %s", n, pipeline.queue_counts(con))
             finally:
                 self.activity.pass_end(db.now_local(self.settings.zone))
+            if n:
+                self.warmer.kick(new_photos=True)      # thumbnails of the new sightings
         recounted = retimed
         try:
             recounted = self._apply_head(con) or recounted
@@ -560,12 +582,14 @@ class Service:
         return changed
 
     def _poll_loop(self):
+        pool.priority.set(pool.DETECT)
         while not self._stop.is_set():
             self.poll_once()
             self._poll_now.wait(self.settings.poll_minutes * 60)   # or sooner, when the source changes
             self._poll_now.clear()
 
     def _work_loop(self):
+        pool.priority.set(pool.DETECT)                # its photo reads queue after the pages' (sources/pool.py)
         while not self._stop.is_set():
             self.work_once()
             # without a detector, look for model files more often (copied in by hand, or by the CLI)
@@ -592,6 +616,7 @@ class Service:
             t = threading.Thread(target=fn, name=name, daemon=True)
             t.start()
             self._threads.append(t)
+        self.warmer.start()                           # carries on from what's in the thumbnail cache
         self.start_storage()
 
     def start_storage(self):
@@ -613,8 +638,12 @@ class Service:
         self._wake.set()
         self._poll_now.set()
         deadline = time.monotonic() + timeout
+        self.warmer.stop(max(0.0, deadline - time.monotonic()))
         for t in self._threads:
             t.join(max(0.0, deadline - time.monotonic()))
+        if self._on_clear in photocache.on_clear:
+            photocache.on_clear.remove(self._on_clear)
+        close_source(self.source)                     # the shared connection, if one was started
 
 
 
@@ -637,3 +666,16 @@ class PausedSource:
 
     def read(self, path):
         raise RuntimeError(self.MESSAGE)
+
+    def close(self):
+        close_source(self.inner)
+
+
+def close_source(src):
+    """Stop a photo source's shared connection (sources/pool.py), if it has one."""
+    close = getattr(src, "close", None)
+    if close is not None:
+        try:
+            close()
+        except Exception:
+            log.exception("couldn't stop the photo source's connection")

@@ -42,11 +42,20 @@ def key(source_spec: str, path: str, size: int, box=None, px: int = 0) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
+on_clear: list = []          # called after clear(data_dir): the background thumbnails start again (warmup.py)
+
+
 def clear(data_dir: Path) -> None:
-    """Empty the cache (restore, merge, anything that rebuilds the photos table). It's rebuilt on demand."""
+    """Empty the cache (restore, merge, anything that rebuilds the photos table). It's rebuilt on demand, and in
+    the background (warmup.py)."""
     d = cache_dir(data_dir)
     if d.is_dir():
         shutil.rmtree(d, ignore_errors=True)
+    for fn in list(on_clear):
+        try:
+            fn(Path(data_dir))
+        except Exception:
+            log.exception("after emptying the thumbnail cache")
 
 
 def drop_old(data_dir: Path) -> int:

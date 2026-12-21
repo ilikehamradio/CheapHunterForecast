@@ -55,6 +55,9 @@ class Settings:
     sftp_mode: str = "upload"              # upload (upload only) | readwrite (inside the inbox)
     sftp_port: int = 2222                  # the port people connect to (docker-compose.yml maps it to 2222)
     sd_import: bool = False                # copy camera SD cards by themselves (needs the sdcard add-on)
+    # Expert: how hard photos are read from a connected photo source (sources/pool.py, warmup.py)
+    photo_reads: int = 0                   # photos read from it at once (0: 2 for SFTP, 4 for others); the rest wait
+    thumb_warmup_mb_s: float = 1.0         # background thumbnails read at most this fast (MB/s); 0: off
     models_dir: Path = field(default=None)  # type: ignore[assignment]
     backup_dir: Path = field(default=None)  # type: ignore[assignment]
 
@@ -102,6 +105,8 @@ class Settings:
             sftp_mode="readwrite" if os.environ.get("SFTP_MODE", "").strip().lower() == "readwrite" else "upload",
             sftp_port=_i("SFTP_PORT", 2222),
             sd_import=_b("SD_IMPORT", False),
+            photo_reads=max(0, min(16, _i("PHOTO_READS", 0))),
+            thumb_warmup_mb_s=max(0.0, _f("THUMB_WARMUP_MB_S", 1.0)),
             models_dir=Path(models) if models else data / "models",
             backup_dir=Path(os.environ["BACKUP_DIR"].strip()) if os.environ.get("BACKUP_DIR", "").strip() else None,
         )

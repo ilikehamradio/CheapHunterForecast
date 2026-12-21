@@ -7,9 +7,11 @@ they show wherever the web app is opened, even when the source is only reachable
 """
 from __future__ import annotations
 
+import asyncio
 import io
 import json
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -21,6 +23,7 @@ from pydantic import BaseModel, Field
 
 from . import __version__, astro, forecast, model_download, pairing, photocache, places, weather
 from .models import DEER, LABELS, inside_crop
+from .sources import pool
 
 COOKIE = "chf_token"
 ISO = "%Y-%m-%dT%H:%M:%S"
@@ -267,6 +270,8 @@ def render(source, path: str, box, size: int, crop: bool) -> bytes:
     """The photo, read from the source by this server (never linked to directly), as a JPEG of at most size px."""
     try:
         raw = source.read(path)
+    except pool.Cancelled:
+        raise                                    # the browser left: not the source's fault
     except Exception as e:
         raise Unavailable(*photocache.classify(source, e)) from None
     try:
@@ -284,6 +289,50 @@ def render(source, path: str, box, size: int, crop: bool) -> bytes:
     buf = io.BytesIO()
     im.save(buf, "JPEG", quality=82)
     return buf.getvalue()
+
+
+# --------------------------------------------------------------------------- photo fetches, off the API's threads
+# Photo and thumbnail reads wait on the photo source (seconds a photo on a slow NAS), so they run on these threads
+# of their own, never the threadpool the other routes share: a page of 28 thumbnails can't hold up the rest of the
+# web app. How many are read from the source at once is up to the source (sources/pool.py Gate).
+PHOTO_THREADS = 16
+_photo_threads = ThreadPoolExecutor(PHOTO_THREADS, thread_name_prefix="photo")
+DISCONNECT_CHECK = 0.5          # seconds between looks at whether the browser is still there
+
+
+class Gone(Exception):
+    """The browser went away (it left the page) before its photo was read."""
+
+
+async def off_loop(request: Request, fn, *args):
+    """fn(*args) on the photo threads, as a page read (first in the source's queue). Not started, or dropped
+    while still queued, when the browser has gone away: then Gone."""
+    if await request.is_disconnected():
+        raise Gone()
+    ev = threading.Event()
+
+    def run():
+        with pool.reading_as(pool.INTERACTIVE, ev):
+            return fn(*args)
+    fut = asyncio.get_running_loop().run_in_executor(_photo_threads, run)
+    try:
+        while True:
+            done, _ = await asyncio.wait({fut}, timeout=DISCONNECT_CHECK)
+            if done:
+                try:
+                    return fut.result()
+                except pool.Cancelled:
+                    raise Gone() from None
+            if await request.is_disconnected():
+                raise Gone()
+    except BaseException:
+        ev.set()                  # a read still waiting for its turn is dropped; one already reading finishes
+        fut.cancel()
+        raise
+
+
+def gone() -> Response:
+    return Response(status_code=204, headers={"Cache-Control": "no-store"})
 
 
 # --------------------------------------------------------------------------- routes
@@ -364,30 +413,51 @@ def router(service, admin, resolve) -> APIRouter:
         trouble.ok()
         return data
 
+    def make_thumb(path, box, name) -> bytes | None:
+        f = thumbs / f"{name}.jpg"
+        with photocache.making(name):            # the same thumbnail asked for twice at once: one source read
+            if f.exists():
+                try:
+                    return f.read_bytes()
+                except OSError:
+                    pass
+            data = fetch(path, box, THUMB_PX, crop=True)
+            if data is not None:
+                photocache.store(s.data_dir, name, data)      # kept even if the browser left meanwhile
+        return data
+
+    # async, with the reads on their own threads (off_loop): the other routes are answered however many photos wait
     @r.get("/photos/{pid}/thumb", dependencies=[Depends(admin)])
-    def thumb(pid: int):
+    async def thumb(pid: int, request: Request):
         path, size, box = photo_row(service.reader(), pid)
         # named after what it shows, never the id alone: ids are reused after a restore or merge (photocache)
         name = photocache.key(s.source, path, size, box, THUMB_PX)
         f = thumbs / f"{name}.jpg"
-        if not f.exists():
-            with photocache.making(name):            # the same thumbnail asked for twice at once: one source read
-                if not f.exists():
-                    data = fetch(path, box, THUMB_PX, crop=True)
-                    if data is None:
-                        return unavailable(THUMB_PX)
-                    if photocache.store(s.data_dir, name, data) is None:
-                        return Response(data, media_type="image/jpeg",
-                                        headers={"Cache-Control": "private, max-age=86400"})
-        return FileResponse(f, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+        if f.exists():
+            return FileResponse(f, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+        try:
+            data = await off_loop(request, make_thumb, path, box, name)
+        except Gone:
+            return gone()
+        if data is None:
+            return unavailable(THUMB_PX)
+        return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
 
     @r.get("/photos/{pid}", dependencies=[Depends(admin)])
-    def photo(pid: int):
+    async def photo(pid: int, request: Request):
         path, _, box = photo_row(service.reader(), pid)
-        data = fetch(path, box, FULL_PX, crop=False)
+        try:
+            data = await off_loop(request, fetch, path, box, FULL_PX, False)
+        except Gone:
+            return gone()
         if data is None:
             return unavailable(FULL_PX // 2)
         return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+    @r.post("/thumbs/warmup/cancel", dependencies=[Depends(admin)])
+    def warmup_cancel():
+        w = getattr(service, "warmer", None)
+        return {"cancelled": bool(w and w.cancel())}
 
     @r.get("/photos/{pid}/info", dependencies=[Depends(admin)])
     def photo_info(pid: int):

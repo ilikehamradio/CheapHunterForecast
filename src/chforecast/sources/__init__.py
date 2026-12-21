@@ -2,16 +2,21 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import subprocess
 import tempfile
 import threading
+import time
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 from ..profiles import UBIA_THUMB_RE
+from . import pool
+
+log = logging.getLogger(__name__)
 
 DATE_DIR = re.compile(r"^\d{1,4}[-_.]\d{1,2}[-_.]\d{1,4}$")
 SAMPLE_FILES = 60_000      # the folder picker's preview reads at most this many files...
@@ -171,12 +176,19 @@ class RcloneSource:
     decides which kinds are used).
     The remote is configured once with `rclone config` (stored in /data/rclone/rclone.conf)."""
 
-    def __init__(self, remote: str, config: Path | None = None):
+    shared = True                  # read photos through one long-lived connection (pool.py)
+
+    def __init__(self, remote: str, config: Path | None = None, reads: int | None = None):
         self.remote = remote.rstrip("/")
         self.config = config
-        self.env = dict(os.environ)
+        self.env = {k: v for k, v in os.environ.items() if k not in ("RCLONE_USER", "RCLONE_PASS")}
         if config:
             self.env["RCLONE_CONFIG"] = str(config)
+        self.backend = _backend_type(self.remote, config)
+        self.gate = pool.Gate(reads or pool.default_reads(self.backend))
+        self._serve: pool.ServeHttp | None = None
+        self._serve_lock = threading.Lock()
+        self._warned = 0.0
 
     def describe(self) -> str:
         return f"connected storage {self.remote}"
@@ -191,9 +203,20 @@ class RcloneSource:
             raise RuntimeError(f"couldn't {what}: {friendly(err.splitlines()[-1] if err else '')[:500]}")
         return r.stdout if binary else r.stdout.decode()
 
+    def set_limit(self, reads: int | None):
+        """Photos read at once (None: the default for this kind of source). rclone's own connection cap follows."""
+        n = reads or pool.default_reads(self.backend)
+        if n != self.gate.limit:
+            self.gate.set_limit(n)
+            if self._serve is not None:
+                self._serve.limit = n
+                self._serve.stop(final=False)     # started again with the new cap at the next read
+
     def list(self) -> list[Entry]:
-        items = json.loads(self._run("lsjson", "-R", "--files-only", "--no-mimetype", "--no-modtime",
-                                     self.remote) or "[]")
+        # one connection, and one of the source's read slots: a poll never adds sessions on top of the limit
+        with self.gate.slot(pool.DETECT):
+            items = json.loads(self._run("lsjson", "-R", "--files-only", "--no-mimetype", "--no-modtime",
+                                         *pool.ONE_SESSION, self.remote) or "[]")
         return _filter([Entry(i["Path"], int(i["Size"])) for i in items])
 
     def sample(self, max_files: int = SAMPLE_FILES, max_depth: int = SAMPLE_DEPTH,
@@ -202,7 +225,7 @@ class RcloneSource:
         and stopped after max_files files or `seconds`. Returns (entries, cut short)."""
         errf = tempfile.TemporaryFile()        # a file, not a pipe: a chatty stderr can't block the listing
         p = subprocess.Popen(["rclone", "lsjson", "-R", "--files-only", "--no-mimetype", "--no-modtime",
-                              "--max-depth", str(max_depth), self.remote], stdout=subprocess.PIPE,
+                              *pool.ONE_SESSION, "--max-depth", str(max_depth), self.remote], stdout=subprocess.PIPE,
                              stderr=errf, env=self.env)
         stopped = threading.Event()
 
@@ -241,14 +264,60 @@ class RcloneSource:
             raise RuntimeError(f"couldn't list the photos: {friendly(e.splitlines()[-1] if e else '')[:500]}")
         return _filter(out), stopped.is_set()
 
+    def _scrub(self, text: str) -> str:
+        from ..connect import conf_secrets, scrub
+        return scrub(text, conf_secrets(self.config) if self.config else ())
+
     def read(self, path: str) -> bytes:
-        return self._run("cat", f"{self.remote}/{path}", binary=True)
+        """One photo, through the shared connection (pool.py), at most gate.limit at once. A photo the shared
+        connection can't answer (newer than its folder listing, or it couldn't start) is read with rclone cat."""
+        with self.gate.slot():
+            if self.shared:
+                if self._serve is None:
+                    with self._serve_lock:
+                        if self._serve is None:
+                            self._serve = pool.ServeHttp(self.remote, self.env, scrub=self._scrub,
+                                                         limit=self.gate.limit)
+                try:
+                    return self._serve.get(path)
+                except FileNotFoundError:
+                    pass                          # maybe newer than rclone's folder listing: rclone cat checks
+                except pool.NotServing as e:
+                    now = time.monotonic()
+                    if now - self._warned > 600:
+                        self._warned = now
+                        log.warning("photo source: the shared connection couldn't read a photo (%s): reading "
+                                    "photos one at a time instead", self._scrub(str(e)))
+            return self._run("cat", *pool.ONE_SESSION, f"{self.remote}/{path}", binary=True)
+
+    def close(self):
+        """Stop the shared connection (the photo source changed, or the server stops)."""
+        if self._serve is not None:
+            self._serve.stop()
 
 
-def open_source(spec: str, data_dir: Path):
+def _backend_type(remote: str, config: Path | None) -> str:
+    """The kind of an rclone remote ('sftp', 's3'...) from rclone.conf; 'local' for a plain path."""
+    name, sep, _ = remote.partition(":")
+    if not sep or "/" in name:
+        return "local"
+    if name.startswith(":"):
+        return name[1:]
+    if config is None or not Path(config).is_file():
+        return ""
+    import configparser
+    cp = configparser.RawConfigParser(strict=False, interpolation=None)
+    try:
+        cp.read(config)
+        return cp.get(name, "type", fallback="").strip().lower()
+    except configparser.Error:
+        return ""
+
+
+def open_source(spec: str, data_dir: Path, reads: int | None = None):
     kind, _, rest = spec.partition(":")
     if kind == "local":
         return LocalSource(rest)
     if kind == "rclone":
-        return RcloneSource(rest, data_dir / "rclone" / "rclone.conf")
+        return RcloneSource(rest, data_dir / "rclone" / "rclone.conf", reads=reads)
     raise ValueError(f"PHOTO_SOURCE must start with local: or rclone: (got {spec!r})")

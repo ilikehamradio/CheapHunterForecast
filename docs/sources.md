@@ -92,7 +92,10 @@ service's terms, and what the server sends, are in
 ### Read-only is best
 
 The server only ever lists folders and reads photos: it never uploads, moves, changes or deletes anything, and it
-asks rclone for nothing more (`lsjson` to list, `cat` to read). Even so, give it the least it needs, so a leaked
+asks rclone for nothing more (`lsjson` to list; to read, one `rclone serve http --read-only` on 127.0.0.1 inside
+the server, which keeps a single connection to your storage open and refuses every write, with `cat` for a photo
+newer than its folder listing). It reads at most 2 photos at once from SFTP and 4 from the others (Settings →
+Server settings → Expert settings), and for SFTP rclone itself opens no more connections than that. Even so, give it the least it needs, so a leaked
 password can't harm your photos:
 
 - a **read-only user, app password, share or key** (each section below says how);

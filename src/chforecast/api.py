@@ -151,7 +151,7 @@ class PeerRecorder:
         return await self.app(scope, receive, send)
 
 
-SETUP_OPEN = ("/api/v1/health", firstrun.SETUP_PATH, "/web/api/setup/status", "/web/api/setup/claim")
+SETUP_OPEN = ("/api/v1/health", firstrun.SETUP_PATH, "/web/api/setup/status", "/web/api/setup/claim", "/favicon.ico")
 SETUP_REQUIRED = ("This server isn't set up yet. Open the setup link from the server's log or installer "
                   "(it looks like https://your-server/setup?code=XXX-XXX-XXX), or open /setup from your home network.")
 
@@ -590,6 +590,11 @@ def create_app(service) -> FastAPI:
     @app.get("/", include_in_schema=False)
     def index():
         return web.index_html()
+
+    @app.get("/favicon.ico", include_in_schema=False)
+    def favicon():
+        return FileResponse(web.WEB_DIR / "favicon.ico", media_type="image/x-icon",
+                            headers={"Cache-Control": "public, max-age=86400"})
 
     @app.get("/static/{name}", include_in_schema=False)
     def static(name: str):

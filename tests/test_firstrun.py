@@ -21,7 +21,8 @@ from tests.conftest import FakeClassifier, FakeDetector, api_routes
 DOCKER = firstrun.NetInfo(hops=[ipaddress.ip_network("172.18.0.0/16")], gateways={ipaddress.ip_address("172.18.0.1")})
 LAN = ("192.168.1.20", 50000)
 OPEN = {("GET", "/api/v1/health"), ("GET", "/setup"), ("GET", "/web/api/setup/status"),
-        ("POST", "/web/api/setup/claim"), ("GET", "/static/{name}")}
+        ("POST", "/web/api/setup/claim"), ("GET", "/static/{name}"),
+        ("GET", "/favicon.ico")}          # a plain icon, no data
 
 
 @pytest.fixture

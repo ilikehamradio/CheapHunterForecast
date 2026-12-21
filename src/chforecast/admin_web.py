@@ -68,6 +68,8 @@ class SettingsPatch(BaseModel):
     species_off: list[str] | None = Field(None, max_length=64)
     camera_clock: str | None = Field(None, pattern="^(local|always_dst|always_std)$")
     weather_enabled: bool | None = None
+    photo_reads: int | None = Field(None, ge=0, le=16)        # 0: automatic
+    thumb_warmup_mb_s: float | None = Field(None, ge=0, le=100)
 
     @field_validator("source")
     @classmethod

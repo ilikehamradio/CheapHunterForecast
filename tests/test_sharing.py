@@ -23,7 +23,8 @@ SHARE_ROUTES = {
 OPEN_ROUTES = {("GET", "/api/v1/health"), ("POST", "/web/api/login"), ("POST", "/web/api/logout"),
                ("GET", "/"), ("GET", "/static/{name}"),
                # first-run setup: the page, whether the server has an owner, and the claim (409 once it has one)
-               ("GET", "/setup"), ("GET", "/web/api/setup/status"), ("POST", "/web/api/setup/claim")}
+               ("GET", "/setup"), ("GET", "/web/api/setup/status"), ("POST", "/web/api/setup/claim"),
+               ("GET", "/favicon.ico")}            # the browser tab icon: a plain image, no data
 
 
 @pytest.fixture

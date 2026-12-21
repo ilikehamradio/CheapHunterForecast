@@ -222,6 +222,8 @@ Settings → Server settings), which overrides the environment: that only gives 
 | `LAT`, `LON` | none | Rough location of your cameras, for weather and sunrise. Rounded to ~10 km before any weather request. |
 | `TZ` | `America/Denver` | Time zone of your cameras. Asked on the setup page (guessed from your browser) and editable in the web app |
 | `POLL_MINUTES` | `5` | How often the source is checked for new photos |
+| `PHOTO_READS` | `0` | Photos read at once from a connected source, over one shared connection (0: automatic, 2 for SFTP and 4 for the others). Pages go first, then the detector, then background thumbnails |
+| `THUMB_WARMUP_MB_S` | `1` | How fast background thumbnails may read from the photo source, in MB/s. `0` turns them off |
 | `VISIT_GAP_MINUTES` | `10` | Photos closer than this form one visit |
 | `MIN_ANIMAL_CONF` | `0.6` | Animal boxes below this detector confidence are ignored. 0.6 suits MegaDetector v6; lower finds a few more faint animals and more false triggers. Changing it recounts every photo from the stored boxes; photos with boxes between the new and the old value that were never classified are processed again |
 | `REPEAT_FILTER` | `true` | Ignore repeat detections: static objects the camera keeps mistaking for animals (see [Models](#models)). Changing it recounts every photo |

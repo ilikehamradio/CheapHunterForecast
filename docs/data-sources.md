@@ -140,7 +140,9 @@ Only when your photo source is `rclone:<remote>:<folder>`. With a local folder, 
   docs note that its shared Google Drive client id is rate-limited and **is being retired during 2026**; for
   Google Drive, [make your own client id](https://rclone.org/drive/#making-your-own-client-id) (see
   [sources.md](sources.md#your-own-google-oauth-client)) and paste it in the web app or in `rclone config`. The server lists the folder every `POLL_MINUTES` (default 5) and reads
-  each new photo once.
+  each new photo once. Photos are read over one connection kept open (an `rclone serve http --read-only` that
+  listens only on 127.0.0.1 inside the server, with a password made at each start), at most 2 at a time for SFTP
+  and 4 for the others (`PHOTO_READS`), and background thumbnails no faster than 1 MB/s (`THUMB_WARMUP_MB_S`).
 - **Caching and redistribution:** the server reads your own files. It keeps small thumbnails of your photos
   (`/data/thumbs`, a cache) and what it detected; it never writes, moves or deletes anything in your storage, and
   photos are never served through the CheapHunter API or to share keys.

@@ -221,6 +221,18 @@ Photos are fetched by your server, so they show anywhere you open the web app, e
 browser never links to your photo storage itself: every photo and thumbnail comes through your server, and only
 after you sign in with the admin token.
 
+**Photos open fast after the first time.** Thumbnails are kept on your server (a cache), so a page shows them
+without asking your photo storage again. The server also makes the thumbnails of every sighting ahead, in the
+background, newest first: the banner shows **Making thumbnails: 120 of 2,400 · about 40 min left** while it does,
+with a **Cancel** button. It goes gently: one photo at a time, only while no page is loading photos and no new photos
+wait for the detector, and no faster than **Background thumbnails (MB/s)** in
+[the expert settings](#change-the-server-settings). If the server restarts, it carries on where it was.
+
+With a NAS or other connected storage, the server keeps **one connection** to it open and reads every photo through
+it (it closes after 15 minutes without use and opens again when needed). It reads only a few photos at once (2 for
+SFTP, 4 for the others; **Photos read at once** in the expert settings), so an old NAS isn't swamped. Photos you're
+looking at go first, then new photos for the detector, then the background thumbnails.
+
 A photo the server can't fetch right now shows a grey **Photo not available** picture instead of a broken image:
 the file was moved or deleted, or the photo source isn't reachable. When no photo can be shown because the photo
 source isn't connected (its setting was lost, the NAS is off, or the connection was paused), one notice says so
@@ -454,6 +466,7 @@ what it's doing, how far it is and about how long is left. For example:
 
 - **Spotting animals: 1,240 of 18,840 · about 2 h left (≈95/min)**
 - **Rebuilding thumbnails: 32 of 48 · about 1 min left**
+- **Making thumbnails: 120 of 2,400 · about 40 min left** (made ahead in the background: [Look at your photos](#look-at-your-photos))
 - **Checking photo links: 9,000 of 18,840 · about 4 min left**
 - **Copying from SD card…** (or **Copying from the SFTP inbox**)
 - **Bringing in results: 600 of 2,400 · about 3 min left** ([Bring in results](#bring-in-results-from-another-server))
@@ -466,7 +479,8 @@ The time left is a rough guess from the last few minutes. Right at the start a l
 
 At the bottom of the **Photo source** card, **Rebuild thumbnails and check photo links** does two things:
 
-1. It empties the thumbnail cache. The pages make thumbnails again as they need them.
+1. It empties the thumbnail cache. The pages make thumbnails again as they need them, and the background
+   thumbnails start over ([Look at your photos](#look-at-your-photos)).
 2. It checks that every photo the server has processed is still in your photo source, with the same size. To do
    that it lists your storage for file names and sizes only. No photo is downloaded for the check, so it's quick
    even on a slow NAS.
@@ -751,6 +765,13 @@ right away, overriding `.env` (which only gives the starting values).
    | **Ignore repeat detections** | Leaves out static objects the camera keeps mistaking for an animal, like a bucket or a stump (default on). | Leave it on. |
    | **Clock for new cameras** | The clock setting new cameras start with. | If all your cameras ignore daylight saving time. |
    | **Fetch weather (Open-Meteo)** | Gets the hourly weather forecast and history. | Leave it on: without weather there's no week forecast. |
+
+   Under **Expert settings** (click to open), for a connected photo source (a NAS or cloud storage):
+
+   | Setting | What it does | When to change it |
+   |---|---|---|
+   | **Photos read at once** | How many photos the server reads from your storage at the same time, over one shared connection. Everything that reads photos shares it: pages first, then new photos, then background thumbnails. 0 = automatic: 2 for SFTP, 4 for the others. | Set 1 for a very slow NAS; raise it for fast storage. |
+   | **Background thumbnails (MB/s)** | How fast the background thumbnails may read from your storage (default 1). 0 turns them off: pages then make thumbnails as they need them. | Lower it if your NAS is busy or slow; 0 to turn it off. |
 
 3. Click **Save**.
 

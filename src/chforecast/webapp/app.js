@@ -766,6 +766,9 @@ const SET_FIELDS = [
   ["repeat_filter", "Ignore repeat detections", "bool", "Don’t count static objects the camera keeps mistaking for animals (a bucket, a stump). Their boxes are kept, just not counted."],
   ["camera_clock", "Clock for new cameras", "clock", ""],
   ["weather_enabled", "Fetch weather (Open-Meteo)", "bool", ""],
+  // Expert (shown folded): how hard photos are read from a connected photo source (a NAS, cloud storage)
+  ["photo_reads", "Photos read at once", "number", "From a connected photo source, over one shared connection; everything that reads photos shares this limit. The rest wait their turn: pages first, then new photos, then background thumbnails. 0 = automatic: 2 for SFTP, 4 for the others. Lower it for a slow NAS.", true],
+  ["thumb_warmup_mb_s", "Background thumbnails (MB/s)", "number", "Thumbnails of every sighting are made ahead in the background, so pages open fast. This is how fast it may read from the photo source; 0 turns it off.", true],
 ];
 function recountText(rc) {
   if (!rc) return "";
@@ -783,13 +786,15 @@ async function loadAdminSettings() {
   let r;
   try { r = await api("web/api/admin/settings"); if (!ZONES.length) ZONES = await api("web/api/admin/timezones"); } catch (err) { $("config").innerHTML = '<p class="err">' + esc(err.message) + "</p>"; return; }
   const v = r.values, warn = r.warnings || {};
+  const setRow = f => "<tr><td>" + esc(f[1]) + (f[3] ? '<br><small class="note">' + esc(f[3]) + "</small>" : "") + "</td><td>" + input(f) + (warn[f[0]] ? '<br><small class="' + (urlMsg(warn[f[0]]).bad ? "err" : "note") + '">' + urlMsg(warn[f[0]]).html + "</small>" : "")
+    + "</td></tr>";
   const input = ([k, , type]) => type === "bool" ? '<input type="checkbox" name="' + k + '"' + (v[k] ? " checked" : "") + ">"
     : type === "tz" ? '<select name="' + k + '">' + (ZONES.includes(v[k]) ? ZONES : [v[k], ...ZONES]).map(z => '<option value="' + esc(z) + '"' + (z === v[k] ? " selected" : "") + ">" + esc(z.replace(/_/g, " ")) + "</option>").join("") + "</select>"
     : type === "clock" ? '<select name="' + k + '">' + ["local", "always_dst", "always_std"].map(c => '<option value="' + c + '"' + (c === v[k] ? " selected" : "") + ">" + clockName(c) + "</option>").join("") + "</select>"
     : '<input type="' + type + '" name="' + k + '"' + (type === "number" ? ' step="any" class="num"' : "") + ' value="' + esc(v[k] == null ? "" : v[k]) + '">';
   $("config").innerHTML = '<form id="setform"><p class="note">Saved on the server and applied right away.</p>'
-    + '<table class="form">' + SET_FIELDS.map(f => "<tr><td>" + esc(f[1]) + (f[3] ? '<br><small class="note">' + esc(f[3]) + "</small>" : "") + "</td><td>" + input(f) + (warn[f[0]] ? '<br><small class="' + (urlMsg(warn[f[0]]).bad ? "err" : "note") + '">' + urlMsg(warn[f[0]]).html + "</small>" : "")
-      + "</td></tr>").join("") + "</table>"
+    + '<table class="form">' + SET_FIELDS.filter(f => !f[4]).map(setRow).join("") + "</table>"
+    + '<details class="expert"><summary>Expert settings</summary><table class="form">' + SET_FIELDS.filter(f => f[4]).map(setRow).join("") + "</table></details>"
     + '<div class="row"><button class="btn primary" type="submit">Save</button><span class="msg"></span></div></form>'
     + '<h4>Recount</h4><p class="note">Works out sightings and visits again from the boxes already stored, at the settings above. No models needed; the server keeps running. It happens by itself when you change the confidence or the repeat filter.</p>'
     + '<div class="row"><button class="btn" type="button" id="recount"' + (r.recount && r.recount.pending ? " disabled" : "") + ">Recount now</button>"
