@@ -39,7 +39,7 @@ from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
-from . import astro, backup, db, pipeline
+from . import astro, backup, db, photocache, pipeline
 from .sources import camera_of
 
 log = logging.getLogger(__name__)
@@ -343,6 +343,7 @@ def apply(s, staged: Path, add_unseen: bool = False, progress=None) -> dict:
     finally:
         inc.close()
         con.close()
+        photocache.clear(s.data_dir)        # even after a partial merge: thumbnails are rebuilt on demand
 
 
 # --------------------------------------------------------------------------- the web app's staged file

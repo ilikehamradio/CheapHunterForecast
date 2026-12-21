@@ -46,6 +46,10 @@ The "is it working?" shots (`settings-photo-source-working`, `settings-photo-sou
 show made-up progress (13,240 photos waiting, about 100 a minute) that the browser answers itself for the page's
 status calls. No photo is processed and no model runs.
 
+The stacked progress shot (`web-banner-jobs`) and the link-check result (`settings-photo-check`) are made-up answers the
+browser gives itself for the page's status and photo-check calls: no check runs, nothing is merged, and the missing
+file names are invented.
+
 The "no longer supported" notice (`settings-source-unsupported`) is a made-up answer the browser gives itself for the
 page's photo-source call: no Dropbox or Google Drive connection exists and nothing is removed. The cloud-storage
 wizard is only shown in its local states. "Start sign-in" and "Test connection" are never

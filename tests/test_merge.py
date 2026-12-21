@@ -459,3 +459,22 @@ def test_web_never_echoes_the_password(client, me, tmp_path, caplog):
     everything = caplog.text + "\n".join(texts)
     for secret in (PW, "wrong one here", "other-server-token", OTHER_SECRET, "made-up-private-key"):
         assert secret not in everything, secret
+
+
+def test_web_merge_reports_into_the_job_list(client, me, tmp_path, monkeypatch):
+    """Bringing in results shows as its own line in the page banner's job list while it runs."""
+    _, f = processed_backup(tmp_path, photos_of())
+    j = check(client, f).json()
+    seen = []
+    real = merge.apply
+
+    def spy(s, staged, add_unseen=False, progress=None):
+        def prog(done, total):
+            progress(done, total)
+            seen.append([(x["kind"], x["label"], x["done"], x["total"]) for x in me.jobs.list()])
+        return real(s, staged, add_unseen=add_unseen, progress=prog)
+    monkeypatch.setattr(merge, "apply", spy)
+    assert client.post("/web/api/admin/merge/apply", headers=A, json={"id": j["id"]}).status_code == 200
+    assert wait_done(client)["state"] == "done"
+    assert seen[0] == [("merge", "Bringing in results", 0, 6)] and seen[-1] == [("merge", "Bringing in results", 6, 6)]
+    assert me.jobs.list() == []

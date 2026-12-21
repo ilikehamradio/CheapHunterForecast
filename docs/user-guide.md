@@ -209,6 +209,15 @@ head count, not a herd size.
 
 Photos are only shown here, in your own web app, to you. The CheapHunter app and share keys never get photos.
 
+Photos are fetched by your server, so they show anywhere you open the web app, even if your NAS is home-only. The
+browser never links to your photo storage itself: every photo and thumbnail comes through your server, and only
+after you sign in with the admin token.
+
+A photo the server can't fetch right now shows a grey **Photo not available** picture instead of a broken image:
+the file was moved or deleted, or the photo source isn't reachable. When no photo can be shown because the photo
+source isn't connected (its setting was lost, the NAS is off, or the connection was paused), one notice says so
+under the tabs: **Photos can't be shown: the photo source isn't connected. Set it in Settings → Photo source.**
+
 **Enlarge a photo:**
 
 1. Click any photo: in a season-log day, in **Bucks** or in **Photos**.
@@ -353,6 +362,41 @@ The **Photos** line counts every photo on the server: **done** (checked), **wait
 The banner under the tabs shows the same numbers on every page while photos wait, with a thin progress bar:
 
 ![The page banner: photos waiting, about how long is left and the speed, with a thin progress bar](images/web-banner-progress.webp)
+
+When more than one thing runs at once, the card and the banner show each on its own line with its own small bar:
+what it's doing, how far it is and about how long is left. For example:
+
+- **Spotting animals: 1,240 of 18,840 · about 2 h left (≈95/min)**
+- **Rebuilding thumbnails: 32 of 48 · about 1 min left**
+- **Checking photo links: 9,000 of 18,840 · about 4 min left**
+- **Copying from SD card…** (or **Copying from the SFTP inbox**)
+- **Bringing in results: 600 of 2,400 · about 3 min left** ([Bring in results](#bring-in-results-from-another-server))
+
+The time left is a rough guess from the last few minutes. Right at the start a line says **working out time left…**
+
+![The page banner with three lines, each with a thin bar: spotting animals, checking photo links and bringing in results, each with how far it is and about how long is left](images/web-banner-jobs.webp)
+
+#### Rebuild thumbnails and check photo links
+
+At the bottom of the **Photo source** card, **Rebuild thumbnails and check photo links** does two things:
+
+1. It empties the thumbnail cache. The pages make thumbnails again as they need them.
+2. It checks that every photo the server has processed is still in your photo source, with the same size. To do
+   that it lists your storage for file names and sizes only. No photo is downloaded for the check, so it's quick
+   even on a slow NAS.
+
+With **Also make thumbnails for the newest photos now** ticked, it then makes thumbnails for the photos the pages
+show first (the newest bucks and sightings). It makes a few dozen at most, slowly, so an old NAS isn't swamped.
+
+Its progress shows at the top of the card. **Cancel** stops it, and only one check runs at a time. At the end it
+says, for example, **18,840 photos checked: 18,840 found, 0 missing, 0 changed size**. If any are missing or changed
+size, **Missing photos** and **Photos that changed size** open lists of their file names (as they are in your
+storage). Missing photos keep their counts. Usually the photo source points at the wrong folder, or the files were
+moved or renamed.
+
+Use it after you move your photos, after you restore a backup or bring in results, or when thumbnails look wrong.
+
+![The Photo source card after a check: 18,840 photos checked, 18,838 found, 2 missing, 0 changed size, with the Missing photos list open](images/settings-photo-check.webp)
 
 ### Properties
 
@@ -762,6 +806,7 @@ Notices appear under the tabs when something needs you. What they mean and what 
 |---|---|---|
 | The animal-spotting models aren't installed yet: new photos wait in line | The server has no detection models. | [Download the detection models](#download-the-detection-models). |
 | … photos waiting · about … left (≈…/min) | The models are working through new photos. It says **working out time left…** until it has a speed. | Nothing: the page updates as they finish. [How do I know it's working?](#how-do-i-know-its-working) |
+| Photos can't be shown: the photo source isn't connected. Set it in Settings → Photo source. | No photo can be fetched: the photo source setting is missing, its folder isn't there, the NAS or cloud storage doesn't answer, or the connection is paused. **Why:** gives the reason. | Check [Photo source](#photo-source). Photos show again as soon as the server can read them. |
 | Can't read the photo source: … | The server couldn't list your photo folder or cloud storage. A cloud sign-in may have expired, or the folder moved. | See [Photo source](#photo-source) and [sources.md: Troubleshooting](sources.md#troubleshooting). |
 | LAT and LON aren't set | No default location: no sun times, dawn and dusk, or weather. | Set it in [Server settings](#change-the-server-settings). |
 | Your server's address starts with http://, so the connection isn't encrypted … (on the pairing card) | The app would talk to the server unencrypted. | Fine on your home network, the app asks once. Over the internet, use `https://` ([reverse proxy guide](reverse-proxy.md)). |

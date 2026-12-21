@@ -4,6 +4,11 @@
 turns that, the queue counts and any SD-card or SFTP import into one plain answer: the phase, the current pass's
 progress, the rate and a rough time left. Admin only, like the rest of /api/v1/status.
 
+`jobs` (the `activity.jobs` list) is every background job running right now, each with its own phase words,
+X of Y and a rough time left, so the page banner and the card can show them all as stacked lines: spotting animals
+(the worker's pass), copying (each SD-card or SFTP import), and whatever reports into `Jobs` (the photo link check,
+rebuilding thumbnails, bringing in results from another server).
+
 Phases, first match wins:
   paused         the source is paused (a share link waiting for its warning, a connection no longer supported)
   copying        an SD-card or SFTP import is copying files into the photo library
@@ -101,6 +106,74 @@ class Tracker:
                     "last_pass": dict(self.last_pass) if self.last_pass else None}
 
 
+class Job:
+    """One background job reporting into Jobs: update(done, total) as it goes, end() when it stops."""
+
+    def __init__(self, registry: "Jobs", kind: str, label: str, total: int | None, note: str, cancel: str | None):
+        self._reg, self.kind, self.label, self.note, self.cancel = registry, kind, label, note, cancel
+        self.total, self.done = total, 0
+        self.started = registry._clock()
+        self._samples: deque = deque(maxlen=400)       # (monotonic time, done)
+        self._samples.append((self.started, 0))
+
+    def update(self, done: int | None = None, total: int | None = None, note: str | None = None):
+        with self._reg._lock:
+            if total is not None:
+                self.total = total
+            if note is not None:
+                self.note = note
+            if done is not None:
+                self.done = done
+                self._samples.append((self._reg._clock(), done))
+
+    def end(self):
+        self._reg._end(self)
+
+    def rate(self, now: float) -> float | None:
+        """Units a minute over the last RATE_WINDOW seconds; None while there's too little to say."""
+        recent = [(t, d) for t, d in self._samples if now - t <= RATE_WINDOW]
+        if len(recent) < 2:
+            return None
+        (t0, d0), (t1, d1) = recent[0], recent[-1]
+        span, n = max(now, t1) - t0, d1 - d0
+        if n < RATE_MIN_PHOTOS or span < RATE_MIN_SPAN:
+            return None
+        return round(n / span * 60, 1)
+
+    def to_api(self, now: float) -> dict:
+        r = self.rate(now)
+        left = None if self.total is None else max(0, self.total - self.done)
+        return {"kind": self.kind, "label": self.label, "note": self.note, "done": self.done, "total": self.total,
+                "percent": percent(self.done, self.total), "rate_per_min": r,
+                "eta_seconds": None if left is None else eta_seconds(left, r), "cancel": self.cancel}
+
+
+class Jobs:
+    """The background jobs running now, besides the worker's pass and imports (snapshot adds those)."""
+
+    def __init__(self, clock=time.monotonic):
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._jobs: list[Job] = []
+
+    def begin(self, kind: str, label: str, total: int | None = None, note: str = "", cancel: str | None = None) -> Job:
+        """cancel: the admin route (POST) that stops it, shown as a Cancel button; None: it can't be cancelled."""
+        j = Job(self, kind, label, total, note, cancel)
+        with self._lock:
+            self._jobs.append(j)
+        return j
+
+    def _end(self, j: Job):
+        with self._lock:
+            if j in self._jobs:
+                self._jobs.remove(j)
+
+    def list(self) -> list[dict]:
+        with self._lock:
+            now = self._clock()
+            return [j.to_api(now) for j in self._jobs]
+
+
 def _seconds_between(a: str | None, b: str) -> int | None:
     try:
         return int((datetime.fromisoformat(b) - datetime.fromisoformat(a)).total_seconds()) if a else None
@@ -110,9 +183,10 @@ def _seconds_between(a: str | None, b: str) -> int | None:
 
 def snapshot(facts: dict, queue: dict, *, now_local: str, last_poll: str | None, poll_minutes: int,
              detector_installed: bool, paused_reason: str | None, poll_error: str | None,
-             copy: dict | None = None) -> dict:
+             copy: dict | None = None, copies: list[dict] | None = None, jobs: list[dict] | None = None) -> dict:
     """The `activity` object of /api/v1/status. `queue`: queue_counts (queued, done, error...). `copy`: the active
-    import as the imports API shows it, or None. Times are local ISO strings in the server's zone, as stored."""
+    import as the imports API shows it, or None; `copies`: every import that's copying (default: just `copy`).
+    `jobs`: Jobs.list(). Times are local ISO strings in the server's zone, as stored."""
     queued = queue.get("queued", 0)
     ago = _seconds_between(last_poll, now_local)
     next_in = None
@@ -137,6 +211,7 @@ def snapshot(facts: dict, queue: dict, *, now_local: str, last_poll: str | None,
                        "percent": percent(copy.get("files_done", 0) + copy.get("files_skipped", 0),
                                           copy.get("files_total")),
                        "source": copy.get("source"), "state": copy.get("state")}
+    out["jobs"] = active_jobs(out, copies if copies is not None else ([copy] if copy else []), jobs or [])
     if paused_reason:
         out["phase"], out["paused_reason"] = "paused", paused_reason
     elif copy:
@@ -152,3 +227,25 @@ def snapshot(facts: dict, queue: dict, *, now_local: str, last_poll: str | None,
     elif poll_error:
         out["phase"] = "error"
     return out
+
+
+COPY_LABEL = {"sd": "Copying from SD card", "sftp": "Copying from the SFTP inbox"}
+
+
+def active_jobs(out: dict, copies: list[dict], jobs: list[dict]) -> list[dict]:
+    """Every job running now, in one shape (Job.to_api): spotting, each import's copy, then the reported jobs."""
+    lst = []
+    p = out["pass"]
+    if p and out["counts"]["waiting"]:
+        lst.append({"kind": "spotting", "label": "Spotting animals", "note": "", "done": p["done"],
+                    "total": p["total"], "percent": p["percent"], "rate_per_min": out["rate_per_min"],
+                    "eta_seconds": out["eta_seconds"], "cancel": None})
+    for c in copies:
+        if c.get("state") not in ("copying", "verifying"):
+            continue
+        done = c.get("files_done", 0) + c.get("files_skipped", 0)
+        lst.append({"kind": "copying", "label": COPY_LABEL.get(c.get("source"), "Copying photos"),
+                    "note": "checking the copies" if c.get("state") == "verifying" else "", "done": done,
+                    "total": c.get("files_total"), "percent": percent(done, c.get("files_total")),
+                    "rate_per_min": None, "eta_seconds": c.get("eta_s"), "cancel": None})
+    return lst + list(jobs)

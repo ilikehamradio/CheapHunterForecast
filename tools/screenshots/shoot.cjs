@@ -128,6 +128,40 @@ async function main() {
     if (detector) await shot("web-banner-progress", page.locator("#banners"));
     await page.unroute("**/api/v1/status");
   }
+  // several jobs at once, stacked in the banner and the card: made-up numbers the browser answers itself, nothing runs
+  const J = (kind, label, done, total, eta, rate, cancel) => ({ kind, label, note: "", done, total,
+    percent: total ? Math.floor(done * 100 / total) : null, rate_per_min: rate, eta_seconds: eta, cancel: cancel || null });
+  await page.route("**/api/v1/status", async (r) => {
+    const res = await r.fetch(), j = await res.json();
+    j.queue = { ...j.queue, pending: 17600 };
+    j.activity = { ...j.activity, phase: "spotting", checking: false, pass: { done: 1240, total: 18840, percent: 6 },
+      rate_per_min: 95, eta_seconds: 7200, counts: { ...j.activity.counts, waiting: 17600 }, error: null,
+      jobs: [J("spotting", "Spotting animals", 1240, 18840, 7200, 95),
+        J("linkcheck", "Checking photo links", 9000, 18840, 240, null, "web/api/admin/photos/check/cancel"),
+        J("merge", "Bringing in results", 600, 2400, 180, null)] };
+    r.fulfill({ response: res, json: j });
+  });
+  await page.reload();
+  await page.locator("#srclive .job").first().waitFor();
+  await settle();
+  await scrub();
+  await shot("web-banner-jobs", page.locator("#banners"));
+  await page.unroute("**/api/v1/status");
+  // "Rebuild thumbnails and check photo links" after a run: a made-up result with two made-up missing files, answered
+  // inside the browser (nothing is checked, no thumbnail is rebuilt)
+  await page.route("**/web/api/admin/photos/check", (r) => r.request().method() !== "GET" ? r.abort() : r.fulfill({
+    contentType: "application/json", body: JSON.stringify({ state: "done", running: false, percent: null,
+      total: 18840, checked: 18840, found: 18838, missing: 2, changed: 0, thumbs_total: 0, thumbs_done: 0,
+      error: null, started_at: "2026-11-02T06:10:00", finished_at: "2026-11-02T06:11:00",
+      missing_paths: ["Ridge cam/IMG_0412.JPG", "Ridge cam/IMG_0413.JPG"], changed_paths: [] }) }));
+  await page.reload();
+  await page.locator("#chkout b").waitFor();
+  await page.locator("#chkout details summary").click();
+  await page.locator("#srcwizard").evaluate((e) => { e.innerHTML = ""; });   // as the chooser's Close button does
+  await settle();
+  await scrub();
+  await shot("settings-photo-check", card("Photo source"));
+  await page.unroute("**/web/api/admin/photos/check");
   await page.reload();
   await page.locator("#srclive .srcnow").waitFor();
   await page.locator("#config form").waitFor();

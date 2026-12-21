@@ -449,6 +449,12 @@ class Hub:
         r = self._connect().execute("SELECT * FROM imports WHERE import_id = ?", (imp_id,)).fetchone()
         return _row(r) if r else None
 
+    def copying(self) -> list[dict]:
+        """Every import copying or verifying right now, as the API shows it (for the activity's job list)."""
+        with self._lock:
+            live = [Import.from_dict(asdict(i)) for i in self._live.values() if i.state in ("copying", "verifying")]
+        return [self.api(i) for i in sorted(live, key=lambda i: i.started_at)]
+
     def active(self) -> Import | None:
         with self._lock:
             live = [i for i in self._live.values() if i.state in ACTIVE]

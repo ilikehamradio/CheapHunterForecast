@@ -34,7 +34,7 @@ async function api(path, opts) {
 const thumb = pid => "web/api/photos/" + pid + "/thumb";
 const full = pid => "web/api/photos/" + pid;
 
-let S = null, F = null, ST = null, CFG = null, LOADED = "";   // LOADED: the status the page was last loaded with (stKey)
+let S = null, F = null, ST = null, CFG = null, LOADED = "", photoCheck = null;   // LOADED: the status the page was last loaded with (stKey)
 const stKey = st => [st.data_as_of, st.forecast_built_at, st.queue.done].join("|");
 let animal = store.get("animal"), night = store.get("night") === "1", selDay = null;
 const galleryShown = {};
@@ -641,6 +641,40 @@ function renderLive() {
   if (!el || !ST || !ST.activity) return;
   el.innerHTML = window.chfActivity.html(ST.activity, ST.source_text || ST.source);
   el.querySelectorAll("[data-jump]").forEach(b => b.onclick = () => { const c = $(b.dataset.jump); if (c) c.closest(".card").scrollIntoView({behavior: "smooth", block: "start"}); });
+  el.querySelectorAll("[data-jobcancel]").forEach(b => b.onclick = async () => { b.disabled = true;
+    try { await api(b.dataset.jobcancel, {method: "POST", body: {}}); } catch (err) { alert(err.message); } tickLive(); });
+  const lc = ST.activity.linkcheck, k = lc ? lc.state + "|" + lc.finished_at : "";
+  if (k !== CHK_SEEN) { CHK_SEEN = k; loadCheck(); }   // started or finished: the summary below the button follows
+}
+// "Rebuild thumbnails and check photo links" (photocheck.py): progress shows in the live block above (activity.js)
+let CHK_SEEN = null;
+function checkSection() {
+  return '<h4>Thumbnails and photo links</h4><p class="note">Empties the thumbnail cache and checks that every processed photo is still in your photo source, with the same size. '
+    + "The server lists the photo source for names and sizes: no photo is downloaded for the check. Thumbnails are made again as pages need them.</p>"
+    + '<div class="row"><label><input type="checkbox" id="chkpre" checked> Also make thumbnails for the newest photos now (a few dozen, slowly)</label></div>'
+    + '<div class="row"><button class="btn" type="button" id="chkstart">Rebuild thumbnails and check photo links</button></div><div id="chkout" aria-live="polite"></div>';
+}
+const pathList = (title, paths, count) => !count ? "" : "<details><summary>" + esc(title) + " (" + count.toLocaleString() + ")</summary><ul class=\"paths\">"
+  + paths.map(p => "<li>" + esc(p) + "</li>").join("") + "</ul>" + (count > paths.length ? '<p class="note">The first ' + paths.length.toLocaleString() + " are listed.</p>" : "") + "</details>";
+async function loadCheck() {
+  const out = $("chkout"), btn = $("chkstart");
+  if (!out) return;
+  let c;
+  try { c = await api("web/api/admin/photos/check"); } catch (err) { out.innerHTML = '<p class="err">' + esc(err.message) + "</p>"; return; }
+  if (btn) btn.disabled = c.running;
+  const sum = window.chfActivity.checkSummary(c);
+  out.innerHTML = !sum ? "" : '<p class="' + (c.state === "failed" ? "err" : "") + '"><b>' + esc(sum) + "</b></p>"
+    + pathList("Missing photos", c.missing_paths, c.missing) + pathList("Photos that changed size", c.changed_paths, c.changed)
+    + (c.missing || c.changed ? '<p class="note">Missing photos keep their counts here. Check that the photo source is the right folder, or that the files weren’t moved or renamed.</p>' : "");
+}
+function bindCheck() {
+  const btn = $("chkstart");
+  if (!btn) return;
+  btn.onclick = async () => { btn.disabled = true;
+    try { await api("web/api/admin/photos/check", {method: "POST", body: {prebuild: $("chkpre").checked}}); }
+    catch (err) { $("chkout").innerHTML = '<p class="err">' + esc(err.message) + "</p>"; btn.disabled = false; return; }
+    CHK_SEEN = null; tickLive(); };
+  loadCheck();
 }
 function watchLive() {
   const el = $("srclive");
@@ -774,7 +808,8 @@ async function loadSources() {
       + '<button class="btn danger" type="button" data-delremote="' + esc(r.name) + '" data-label="' + esc(r.label || r.type) + '">Remove its saved sign-in</button>'
       : '<button class="btn" type="button" data-pick="' + esc(r.name) + '">Choose folder</button> <button class="btn danger" type="button" data-delremote="' + esc(r.name) + '" data-label="' + esc(r.label || r.type) + '">Remove</button>') + "</td></tr>").join("") + "</table>";
   h += '<div class="row"><button class="btn primary" type="button" id="srcadd">' + (rem.length ? "Connect other storage" : "Choose your storage") + "</button></div>"
-    + '<div id="srcwizard"></div>';
+    + '<div id="srcwizard"></div>'
+  h += checkSection();
   $("srccard").innerHTML = h;
   const root = $("srccard");
   root.querySelectorAll("[data-pick]").forEach(b => b.onclick = () => pickFolder(b.dataset.pick, ""));
@@ -786,6 +821,7 @@ async function loadSources() {
   root.querySelectorAll("[data-reconnect]").forEach(b => b.onclick = async () => { if (!confirm("Remove the old " + b.dataset.label + " sign-in and connect again, read-only? Photos already on this server stay.")) return;
     try { await drop(b.dataset.reconnect); await loadSources(); oauthWizard(b.dataset.provider); } catch (err) { alert(err.message); } });
   $("srcadd").onclick = chooser;
+  bindCheck();
   if (SRC.pending && SRC.pending.kind === "oauth") oauthWizard(SRC.pending.provider, true);
   else if (!rem.length && !SRC.share_link) chooser();
 }
@@ -1015,15 +1051,21 @@ async function pickFolder(remote, path) {
 // ------------------------------------------------------------------ top level
 function renderBanners() {
   const b = [];
+  const jobs = ST && ST.activity ? window.chfActivity.jobLines(ST.activity) : [];   // every job running now, stacked
   if (ST && !ST.detector_installed) b.push(["", "The animal-spotting models aren’t installed yet: new photos wait in line" + (ST.queue.pending ? " (" + ST.queue.pending.toLocaleString() + " waiting)" : "") + ". Press Download models in Settings → Detection models."]);
-  else if (ST && ST.queue.pending) { const w = ST.activity && window.chfActivity.banner(ST.activity);   // same numbers as the Photo source card
+  if (jobs.length && ST.detector_installed && ST.queue.pending && !jobs.some(j => j.kind === "spotting")) { const w = window.chfActivity.banner(ST.activity); if (w) jobs.unshift({text: w.text, pct: null}); }
+  if (jobs.length) b.push(["jobs", null, null, jobs]);
+  else if (ST && ST.detector_installed && ST.queue.pending) { const w = ST.activity && window.chfActivity.banner(ST.activity);   // same numbers as the Photo source card
     b.push(["", w ? w.text : ST.queue.pending.toLocaleString() + " photos waiting to be processed. The page updates as they finish.", w && w.pct != null ? w.pct : null]); }
-  if (ST && ST.share_link) b.push(["bad", ST.share_link.ok ? ST.share_link.reminder : "Photo source paused: it’s a public share link whose warning needs accepting again. Settings → Photo source."]);
-  if (ST && ST.source_problem) b.push(["bad", ST.source_problem.message + " Settings → Photo source."]);
+  const pu = ST && ST.photos_unavailable;   // one banner when no photo can be shown (the server decides why), not one per image
+  if (ST && ST.share_link && (ST.share_link.ok || !pu)) b.push(["bad", ST.share_link.ok ? ST.share_link.reminder : "Photo source paused: it’s a public share link whose warning needs accepting again. Settings → Photo source."]);
+  if (pu) b.push(["bad", pu.message + (pu.detail ? " Why: " + pu.detail : "")]);
+  else if (ST && ST.source_problem) b.push(["bad", ST.source_problem.message + " Settings → Photo source."]);
   else if (ST && ST.last_poll_error && !(ST.share_link && !ST.share_link.ok)) b.push(["bad", "Can’t read the photo source: " + ST.last_poll_error]);
   if (S && !S.location_set) b.push(["", "LAT and LON aren’t set, so there are no sun times, dawn/dusk or weather. Set them in Settings → Server settings."]);
-  $("banners").innerHTML = b.map(([c, t, pct]) => '<div class="banner ' + c + '">' + esc(t)
-    + (pct == null ? "" : '<div class="pbar thin" role="progressbar" aria-label="Photos done this run" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + Math.max(pct, 1) + '%"></i></div>') + "</div>").join("");
+  const thin = (pct, label) => pct == null ? "" : '<div class="pbar thin" role="progressbar" aria-label="' + esc(label) + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + Math.max(pct, 1) + '%"></i></div>';
+  $("banners").innerHTML = b.map(([c, t, pct, lines]) => '<div class="banner ' + c + '">'
+    + (lines ? lines.map(l => '<div class="jobline">' + esc(l.text) + thin(l.pct, l.text) + "</div>").join("") : esc(t) + thin(pct, "Photos done this run")) + "</div>").join("");
 }
 function renderReport() {
   if (!groupsAll().includes(animal)) animal = groupsAll().includes("buck") ? "buck" : (groupsAll()[0] || "any");
@@ -1048,6 +1090,9 @@ async function reload() {
   S = s; F = prepForecast(f); ST = st; LOADED = stKey(st);
   if (!CFG) CFG = await api("web/api/config");
   renderReport(); if (view() === "settings") renderSettings();
+  // the thumbnails load after the status: look once more so a source that just failed shows its banner now
+  clearTimeout(photoCheck); if (!ST.photos_unavailable) photoCheck = setTimeout(async () => {
+    try { ST = await api("api/v1/status"); renderBanners(); } catch (e) { /* offline for a moment */ } }, 5e3);
 }
 const view = () => location.hash === "#settings" ? "settings" : location.hash === "#teach" ? "teach" : "report";
 function route() {

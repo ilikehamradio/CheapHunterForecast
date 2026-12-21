@@ -34,6 +34,20 @@ Also `paused_reason`, `error`, `pass{done, total, percent}` (the current run thr
 `copy{done, total, percent, eta_seconds, source, state}` (or `null`), `rate_per_min` and `eta_seconds` (rough, over
 the last five minutes; `null` until there are a few photos), `counts{done, waiting, failed, duplicates}`,
 `last_check`, `last_check_ago_s`, `next_check_in_s`, `checking` and `last_pass{photos, seconds, finished_at}`.
+`jobs` lists every background job running now, one entry each, for stacked progress lines:
+`{kind, label, note, done, total, percent, rate_per_min, eta_seconds, cancel}`. `kind` is `spotting`, `copying`
+(one per SD-card or SFTP import), `linkcheck`, `thumbnails` or `merge`; `total` is `null` while unknown; `cancel` is
+the admin route (POST) that stops the job, or `null`. `linkcheck` is the last or current "Rebuild thumbnails and
+check photo links" run, counts only (`state` idle, listing, comparing, thumbnails, done, cancelled or failed).
+
+**Photos in the web app.** `GET /web/api/photos/{id}` and `/web/api/photos/{id}/thumb` (admin) are read from the
+photo source by the server and passed through: the browser never links to the source. A photo the server can't read
+answers `200` with a small "Photo not available" JPEG, the header `X-CHF-Photo: unavailable` and
+`Cache-Control: no-store`; an unknown id is `404`. The status's `photos_unavailable` is `{message, detail}` when no
+photo can be shown (the source isn't connected or doesn't answer), else `null`.
+`GET/POST /web/api/admin/photos/check` (admin) shows or starts the link check (`{"prebuild": true}` also makes the
+first thumbnails, throttled); the `GET` adds `missing_paths` and `changed_paths` (relative to the source, the first
+500). `POST /web/api/admin/photos/check/cancel` stops it. A second start while one runs is `409`.
 
 **Camera selections.** `cameras=a,b` and `properties=1,2` (comma-separated ids) select the union of the cameras
 named and every camera on the properties named. With neither, the selection is everything the key can see. An

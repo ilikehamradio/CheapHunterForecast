@@ -11,8 +11,8 @@ import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
-from . import (db, forecast, imports, model_download, models, pipeline, progress, recount, sdcard, settings_store,
-               sftp, sharelink, storage, teach)
+from . import (db, forecast, imports, model_download, models, photocache, photocheck, pipeline, progress, recount,
+               sdcard, settings_store, sftp, sharelink, storage, teach)
 from .config import Settings
 from .connect import link_name, source_problem, source_text
 from .sources import open_source
@@ -55,6 +55,9 @@ class Service:
         self.last_poll: str | None = None
         self.last_poll_error: str | None = None
         self.activity = progress.Tracker()           # what the loops are doing, for the Photo source card
+        self.photo_trouble = photocache.PhotoTrouble()   # the web app's last failed photo read (its banner)
+        self.jobs = progress.Jobs()                      # background jobs for the banner (progress.active_jobs)
+        self.photo_check = photocheck.Checker(jobs=self.jobs)   # "Rebuild thumbnails and check photo links"
         self.last_forecast_at: datetime | None = None
         self._forecast_stamp: str | None = None        # last_forecast_at in the server's time zone, as stored
         # storage on the server itself: the drive, the SFTP inbox and SD-card import (imports.py)
@@ -193,6 +196,7 @@ class Service:
         if "source" in changed:
             self.source = self._open_source()
             self.last_poll_error = None
+            self.photo_trouble.ok()
             self._poll_now.set()
             log.info("photo source is now %s", self.source.describe())
         if "poll_minutes" in changed:
@@ -296,13 +300,16 @@ class Service:
         with self._settings_lock:
             self.source = self._open_source()
             self.last_poll_error = None
+            self.photo_trouble.ok()
             self._poll_now.set()
 
     def status_extra(self) -> dict:
-        return {"source": self.source.describe(), "detector_installed": self.detector is not None,
+        problem = source_problem(self.settings.source, self.settings.data_dir)
+        return {"photos_unavailable": photocache.unavailable(self.source, problem, self.photo_trouble),
+                "source": self.source.describe(), "detector_installed": self.detector is not None,
                 "source_text": source_text(self.settings.source, self.settings.data_dir),
                 "share_link": self.link_status(),
-                "source_problem": source_problem(self.settings.source, self.settings.data_dir),
+                "source_problem": problem,
                 "classifier": type(self.classifier).__name__,
                 "species_head": getattr(self.classifier, "kind", None), "last_poll": self.last_poll,
                 "last_poll_error": self.last_poll_error, "poll_minutes": self.settings.poll_minutes}
@@ -315,10 +322,13 @@ class Service:
             paused = paused.removeprefix("Paused: ")
         imp = self.hub.active()
         copy = self.hub.api(imp) if imp is not None and imp.state in ("copying", "verifying") else None
-        return progress.snapshot(self.activity.facts(), queue, now_local=db.now_local(self.settings.zone),
-                                 last_poll=self.last_poll, poll_minutes=self.settings.poll_minutes,
-                                 detector_installed=self.detector is not None, paused_reason=paused,
-                                 poll_error=self.last_poll_error, copy=copy)
+        out = progress.snapshot(self.activity.facts(), queue, now_local=db.now_local(self.settings.zone),
+                                last_poll=self.last_poll, poll_minutes=self.settings.poll_minutes,
+                                detector_installed=self.detector is not None, paused_reason=paused,
+                                poll_error=self.last_poll_error, copy=copy, copies=self.hub.copying(),
+                                jobs=self.jobs.list())
+        out["linkcheck"] = self.photo_check.status()     # counts only: the paths come from the admin route
+        return out
 
     # ------------------------------------------------------------------ loops
     def poll_once(self):
@@ -326,6 +336,8 @@ class Service:
         try:
             n = pipeline.ingest(self.reader(), self.source, self.settings)
             self.last_poll_error = None
+            if self.photo_trouble.source_down():     # the source answers again: the web app may try photos again
+                self.photo_trouble.ok()
             if n:
                 self._wake.set()
         except Exception as e:                       # source offline, rclone misconfigured...

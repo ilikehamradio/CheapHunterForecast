@@ -2,6 +2,8 @@
 
 Routes live under /web/api and need the admin token: in a header, or the cookie /web/api/login sets so that <img>
 tags work. Share keys are refused here. Photos are served only here: the CheapHunter API under /api/v1 stays photo-free.
+Photo bytes are always read from the source by this server and passed through (never a link to the source itself), so
+they show wherever the web app is opened, even when the source is only reachable from home.
 """
 from __future__ import annotations
 
@@ -17,7 +19,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 
-from . import __version__, astro, forecast, model_download, pairing, places, weather
+from . import __version__, astro, forecast, model_download, pairing, photocache, places, weather
 from .models import DEER, LABELS, square_crop
 
 COOKIE = "chf_token"
@@ -243,16 +245,37 @@ def day_info(con, s, cov, first: date, last: date, place) -> dict:
 
 
 # --------------------------------------------------------------------------- photos
-def make_thumb(con, source, pid: int, size: int, crop: bool) -> bytes:
-    row = con.execute("SELECT path FROM photos WHERE photo_id = ? AND status = 'done'", (pid,)).fetchone()
+class Unavailable(Exception):
+    """The photo is in the database but can't be shown: the source isn't connected or failed, or the file is gone
+    or unreadable. kind and reason come from photocache.classify (no secrets)."""
+    def __init__(self, kind: str, reason: str):
+        super().__init__(reason)
+        self.kind, self.reason = kind, reason
+
+
+def photo_row(con, pid: int):
+    """(path, size, best animal box or None) of a processed photo; 404 for an unknown one."""
+    row = con.execute("SELECT path, size FROM photos WHERE photo_id = ? AND status = 'done'", (pid,)).fetchone()
     if row is None:
         raise HTTPException(404, "no such photo")
-    im = ImageOps.exif_transpose(Image.open(io.BytesIO(source.read(row["path"])))).convert("RGB")
+    det = con.execute("SELECT x, y, w, h FROM detections WHERE photo_id = ? AND cat = 'animal' "
+                      "ORDER BY conf DESC LIMIT 1", (pid,)).fetchone()
+    return row["path"], row["size"], tuple(det) if det else None
+
+
+def render(source, path: str, box, size: int, crop: bool) -> bytes:
+    """The photo, read from the source by this server (never linked to directly), as a JPEG of at most size px."""
+    try:
+        raw = source.read(path)
+    except Exception as e:
+        raise Unavailable(*photocache.classify(source, e)) from None
+    try:
+        im = ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert("RGB")
+    except Exception:
+        raise Unavailable(photocache.UNREADABLE, "a photo file couldn't be read as an image") from None
     if crop:
-        det = con.execute("SELECT x, y, w, h FROM detections WHERE photo_id = ? AND cat = 'animal' "
-                          "ORDER BY conf DESC LIMIT 1", (pid,)).fetchone()
-        if det:
-            im = square_crop(im, tuple(det), pad=0.35)
+        if box:
+            im = square_crop(im, box, pad=0.35)
         else:
             side = min(im.size)
             im = im.crop(((im.width - side) // 2, (im.height - side) // 2,
@@ -271,7 +294,11 @@ def router(service, admin, resolve) -> APIRouter:
     r = APIRouter(prefix="/web/api", tags=["web app"])
     cache = {"key": None, "data": {}}       # data: selection key -> season stats, for one fingerprint
     lock = threading.Lock()
-    thumbs = s.data_dir / "thumbs"
+    thumbs = photocache.cache_dir(s.data_dir)
+    photocache.drop_old(s.data_dir)         # id-named thumbnails from before v0.1.8 could show the wrong photo
+    trouble = getattr(service, "photo_trouble", None)
+    if trouble is None:
+        trouble = service.photo_trouble = photocache.PhotoTrouble()
 
     def fingerprint(c):
         return (tuple(c.execute("SELECT count(*), max(sighting_id) FROM sightings").fetchone()),
@@ -323,20 +350,40 @@ def router(service, admin, resolve) -> APIRouter:
                 cache["data"][sk] = season(c, s, sel)
             return cache["data"][sk]
 
+    def unavailable(px: int) -> Response:
+        # 200 with an image body: every browser shows it in the <img>; the header tells scripts and tests apart
+        return Response(photocache.placeholder(px), media_type="image/jpeg",
+                        headers={"Cache-Control": "no-store", photocache.HEADER: "unavailable"})
+
+    def fetch(path: str, box, px: int, crop: bool) -> bytes | None:
+        try:
+            data = render(service.source, path, box, px, crop)
+        except Unavailable as e:
+            trouble.failed(e.kind, e.reason)
+            return None
+        trouble.ok()
+        return data
+
     @r.get("/photos/{pid}/thumb", dependencies=[Depends(admin)])
     def thumb(pid: int):
-        f = thumbs / f"{pid}.jpg"
+        path, size, box = photo_row(service.reader(), pid)
+        # named after what it shows, never the id alone: ids are reused after a restore or merge (photocache)
+        name = photocache.key(s.source, path, size, box, THUMB_PX)
+        f = thumbs / f"{name}.jpg"
         if not f.exists():
-            data = make_thumb(service.reader(), service.source, pid, THUMB_PX, crop=True)
-            thumbs.mkdir(parents=True, exist_ok=True)
-            tmp = f.with_suffix(".tmp")
-            tmp.write_bytes(data)
-            tmp.replace(f)
+            data = fetch(path, box, THUMB_PX, crop=True)
+            if data is None:
+                return unavailable(THUMB_PX)
+            if photocache.store(s.data_dir, name, data) is None:
+                return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
         return FileResponse(f, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
 
     @r.get("/photos/{pid}", dependencies=[Depends(admin)])
     def photo(pid: int):
-        data = make_thumb(service.reader(), service.source, pid, FULL_PX, crop=False)
+        path, _, box = photo_row(service.reader(), pid)
+        data = fetch(path, box, FULL_PX, crop=False)
+        if data is None:
+            return unavailable(FULL_PX // 2)
         return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
 
     @r.get("/photos/{pid}/info", dependencies=[Depends(admin)])

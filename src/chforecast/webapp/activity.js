@@ -38,6 +38,36 @@ function headline(a, sourceText) {
 function bar(pct, label) {
   return '<div class="pbar" role="progressbar" aria-label="' + esc(label) + '" aria-valuemin="0" aria-valuemax="100"' + (pct == null ? "" : ' aria-valuenow="' + pct + '"') + '><i style="width:' + (pct == null ? 3 : Math.max(pct, 1)) + '%"></i></div>';
 }
+// "Rebuild thumbnails and check photo links" (photocheck.py): the running line, and the plain summary after
+const CHECK_RUNNING = ["listing", "comparing", "thumbnails"];
+function checkLine(c) {
+  switch (c && c.state) {
+    case "listing": return "Checking photo links: listing the photo source (names and sizes only, no photo is downloaded)…";
+    case "comparing": return "Checking photo links: " + n(c.checked) + " of " + n(c.total) + " photos";
+    case "thumbnails": return "Making thumbnails ahead: " + n(c.thumbs_done) + " of " + n(c.thumbs_total) + " (slowly, to go easy on the photo source)";
+    default: return "";
+  }
+}
+function checkSummary(c) {
+  if (!c || c.state === "idle" || CHECK_RUNNING.includes(c.state)) return "";
+  const counts = n(c.checked) + " photos checked: " + n(c.found) + " found, " + n(c.missing) + " missing, " + n(c.changed) + " changed size";
+  if (c.state === "done") return counts + (c.thumbs_done ? " · " + n(c.thumbs_done) + " thumbnails made ahead" : "");
+  if (c.state === "cancelled") return "Cancelled. " + (c.checked ? counts + " (of " + n(c.total) + ")" : "No photos were checked.");
+  return "Couldn’t check the photo links: " + (c.error || "the check stopped.");
+}
+// every background job running now (progress.active_jobs), one line each: phase, X of Y, time left, speed
+function jobLine(j) {
+  const known = j.total != null;
+  return j.label + (known ? ": " + n(j.done) + " of " + n(j.total) + (j.note ? " (" + j.note + ")" : "")
+      + (j.eta_seconds != null ? " · " + left(j.eta_seconds) : j.done < j.total ? " · " + left(null) : "")
+      + (j.rate_per_min != null ? " (" + rate(j.rate_per_min) + ")" : "")
+    : (j.note ? ": " + j.note : "") + "…");
+}
+const jobLines = a => (a && a.jobs || []).map(j => ({text: jobLine(j), pct: j.total != null ? j.percent : null, kind: j.kind, cancel: j.cancel}));
+function jobsHtml(list) {
+  return list.map(j => '<div class="job"><p class="srcnow busy"><b>' + esc(j.text) + "</b></p>" + bar(j.pct, j.text)
+    + (j.cancel ? '<div class="row"><button class="btn" type="button" data-jobcancel="' + esc(j.cancel) + '">Cancel</button></div>' : "") + "</div>").join("");
+}
 // the card's live block (HTML)
 function html(a, sourceText) {
   if (!a) return "";
@@ -56,6 +86,9 @@ function html(a, sourceText) {
   if (a.last_pass && a.phase === "idle") h += "<dt>Last run</dt><dd>" + n(a.last_pass.photos) + " photos in " + esc(dur(a.last_pass.seconds)) + "</dd>";
   if (a.error && a.phase !== "paused") h += '<dt>Problem</dt><dd class="err">' + esc(plainError(a.error)) + "</dd>";
   h += "</dl>";
+  // the other jobs running at the same time (the headline above already shows the one its phase names)
+  let said1 = false;
+  h += jobsHtml(jobLines(a).filter(j => { if (!said1 && j.kind === a.phase && ["spotting", "copying"].includes(j.kind)) { said1 = true; return false; } return true; }));
   if (a.phase === "waiting_models") h += '<p class="note">Photos are kept and wait in line: nothing is lost. They are checked as soon as Animal spotting is installed.</p>'
     + '<div class="row"><button class="btn primary" type="button" data-jump="mdcard">Go to Download models</button></div>';
   return h;
@@ -80,5 +113,5 @@ function banner(a) {
   else t += " · " + left(null);
   return {text: t + ". The page updates as they finish.", pct: a.phase === "spotting" ? a.pass.percent : null};
 }
-root.chfActivity = {dur, headline, html, banner, plainError};
+root.chfActivity = {dur, headline, html, banner, plainError, checkLine, checkSummary, CHECK_RUNNING, jobLine, jobLines};
 })(typeof window !== "undefined" ? window : globalThis);

@@ -224,3 +224,119 @@ def test_card_is_wired_into_the_page(client):
     assert '<div id="srclive" class="srclive"></div><div id="srccard">' in app
     assert "IntersectionObserver" in app and "document.hidden" in app and "setTimeout(tickLive, 5000)" in app
     assert "window.chfActivity.banner(ST.activity)" in app
+
+
+# ------------------------------------------------------------------ every background job, stacked
+def test_jobs_each_have_their_own_progress_and_eta():
+    clk = Clock()
+    jobs = progress.Jobs(clock=clk)
+    check = jobs.begin("linkcheck", "Checking photo links", None, note="listing the photo source", cancel="x/cancel")
+    merge = jobs.begin("merge", "Bringing in results", 1000)
+    [c, m] = jobs.list()
+    assert c["total"] is None and c["eta_seconds"] is None and c["note"] == "listing the photo source"
+    assert c["cancel"] == "x/cancel" and m["cancel"] is None
+    assert m["done"] == 0 and m["eta_seconds"] is None and m["percent"] == 0       # no rate yet
+    check.update(0, 18840, note="")
+    for i in range(1, 7):                    # the check goes 10x faster than the merge
+        clk.t += 10
+        check.update(i * 1500)
+        merge.update(i * 50)
+    [c, m] = jobs.list()
+    assert c["done"] == 9000 and c["percent"] == 47 and c["rate_per_min"] == 9000.0
+    assert c["eta_seconds"] == round((18840 - 9000) / 9000 * 60)
+    assert m["rate_per_min"] == 300.0 and m["eta_seconds"] == round(700 / 300 * 60)
+    merge.update(1000)
+    assert jobs.list()[1]["eta_seconds"] == 0
+    check.end()
+    assert [j["kind"] for j in jobs.list()] == ["merge"]
+    merge.end()
+    merge.end()                              # twice is harmless
+    assert jobs.list() == []
+
+
+def test_snapshot_lists_spotting_copies_and_reported_jobs_together():
+    facts = {"checking": False, "in_pass": True, "pass_done": 1240, "rate": 95.0, "last_pass": None}
+    copies = [{"source": "sd", "state": "copying", "files_done": 10, "files_skipped": 2, "files_total": None,
+               "eta_s": None},
+              {"source": "sftp", "state": "verifying", "files_done": 5, "files_skipped": 0, "files_total": 8,
+               "eta_s": 30},
+              {"source": "sd", "state": "done", "files_done": 1, "files_skipped": 0, "files_total": 1, "eta_s": 0}]
+    other = progress.Jobs().begin("merge", "Bringing in results", 10)
+    a = progress.snapshot(facts, {"queued": 17600, "done": 1240}, now_local=NOW, last_poll=NOW, poll_minutes=5,
+                          detector_installed=True, paused_reason=None, poll_error=None, copies=copies,
+                          jobs=[other.to_api(0)])
+    kinds = [(j["kind"], j["label"]) for j in a["jobs"]]
+    assert kinds == [("spotting", "Spotting animals"), ("copying", "Copying from SD card"),
+                     ("copying", "Copying from the SFTP inbox"), ("merge", "Bringing in results")]
+    sp = a["jobs"][0]
+    assert (sp["done"], sp["total"], sp["rate_per_min"]) == (1240, 18840, 95.0)
+    assert sp["eta_seconds"] == round(17600 / 95 * 60)
+    assert a["jobs"][2]["note"] == "checking the copies" and a["jobs"][2]["eta_seconds"] == 30
+    # nothing running: an empty list
+    idle = progress.snapshot({**facts, "in_pass": False, "pass_done": 0}, {}, now_local=NOW, last_poll=NOW,
+                             poll_minutes=5, detector_installed=True, paused_reason=None, poll_error=None)
+    assert idle["jobs"] == []
+
+
+def test_status_shows_concurrent_jobs(client, service):
+    a = service.jobs.begin("merge", "Bringing in results", 100)
+    b = service.jobs.begin("thumbnails", "Rebuilding thumbnails", 1500, cancel="web/api/admin/photos/check/cancel")
+    jobs = client.get("/api/v1/status", headers=ADMIN).json()["activity"]["jobs"]
+    assert [j["label"] for j in jobs] == ["Bringing in results", "Rebuilding thumbnails"]
+    a.end()
+    b.end()
+    assert client.get("/api/v1/status", headers=ADMIN).json()["activity"]["jobs"] == []
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_job_lines_words():
+    from chforecast.web import WEB_DIR
+    jobs = [{"kind": "spotting", "label": "Spotting animals", "note": "", "done": 1240, "total": 18840,
+             "percent": 6, "rate_per_min": 95, "eta_seconds": 7200, "cancel": None},
+            {"kind": "thumbnails", "label": "Rebuilding thumbnails", "note": "", "done": 312, "total": 1500,
+             "percent": 20, "rate_per_min": None, "eta_seconds": 360, "cancel": "web/api/admin/photos/check/cancel"},
+            {"kind": "linkcheck", "label": "Checking photo links", "note": "", "done": 9000, "total": 18840,
+             "percent": 47, "rate_per_min": None, "eta_seconds": 240, "cancel": "c"},
+            {"kind": "copying", "label": "Copying from SD card", "note": "", "done": 3, "total": None,
+             "percent": None, "rate_per_min": None, "eta_seconds": None, "cancel": None},
+            {"kind": "merge", "label": "Bringing in results", "note": "comparing the photos", "done": 0, "total": None,
+             "percent": None, "rate_per_min": None, "eta_seconds": None, "cancel": None},
+            {"kind": "merge", "label": "Bringing in results", "note": "", "done": 10, "total": 100,
+             "percent": 10, "rate_per_min": None, "eta_seconds": None, "cancel": None}]
+    act = {**ACT, **STATES["spotting"], "jobs": jobs}
+    js = ("globalThis.window = globalThis; require(%s); const A = window.chfActivity, a = %s;"
+          "console.log(JSON.stringify({lines: A.jobLines(a), html: A.html(a, 'x')}))"
+          % (json.dumps(str(WEB_DIR / "activity.js")), json.dumps(act)))
+    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert [x["text"] for x in out["lines"]] == [
+        "Spotting animals: 1,240 of 18,840 · about 2 h left (≈95/min)",
+        "Rebuilding thumbnails: 312 of 1,500 · about 6 min left",
+        "Checking photo links: 9,000 of 18,840 · about 4 min left",
+        "Copying from SD card…",
+        "Bringing in results: comparing the photos…",
+        "Bringing in results: 10 of 100 · working out time left…"]
+    assert [x["pct"] for x in out["lines"]] == [6, 20, 47, None, None, 10]
+    h = out["html"]
+    # the headline shows spotting; the other five follow, each with its own bar, Cancel where it can be cancelled
+    assert h.count('class="job"') == 5 and "Spotting animals: 1,240" not in h.split('class="job"', 1)[1]
+    assert h.count('data-jobcancel="web/api/admin/photos/check/cancel"') == 1 and h.count("data-jobcancel=") == 2
+    assert h.count('role="progressbar"') == 6
+
+
+def test_banner_stacks_the_jobs(client):
+    app = client.get("/static/app.js").text
+    assert "window.chfActivity.jobLines(ST.activity)" in app and 'b.push(["jobs", null, null, jobs])' in app
+    assert 'lines.map(l => \'<div class="jobline">\'' in app
+
+
+def test_imports_copying_show_as_jobs(client, service):
+    from chforecast.imports import Import
+    with service.hub._lock:
+        service.hub._live["a"] = Import(id="a", source="sd", state="copying", files_total=200, files_done=50)
+        service.hub._live["b"] = Import(id="b", source="sftp", state="copying")
+        service.hub._live["c"] = Import(id="c", source="sd", state="done")
+    jobs = client.get("/api/v1/status", headers=ADMIN).json()["activity"]["jobs"]
+    assert sorted((j["label"], j["done"], j["total"]) for j in jobs) == [
+        ("Copying from SD card", 50, 200), ("Copying from the SFTP inbox", 0, None)]
+    with service.hub._lock:
+        service.hub._live.clear()

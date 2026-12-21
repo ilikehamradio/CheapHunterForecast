@@ -24,8 +24,8 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field, field_validator
 
-from . import backup, db, firstrun, hostkey, merge, model_download, models, pairing, providers, settings_store, \
-    sharelink, species
+from . import backup, db, firstrun, hostkey, merge, model_download, models, pairing, photocheck, providers, \
+    settings_store, sharelink, species
 from .connect import OAUTH, REVOKE, ConnectError, Rclone, browse_local, check_name, choices, clean_path, link_name, \
     source_problem, source_text
 from .sources import open_source
@@ -153,6 +153,10 @@ class BackupMake(BaseModel):
 class MergeApply(BaseModel):
     id: str = Field(..., pattern="^[0-9a-f]{32}$")
     add_unseen: bool = False
+
+
+class PhotoCheck(BaseModel):
+    prebuild: bool = True
 
 
 class SourceTest(BaseModel):
@@ -435,8 +439,11 @@ def router(service, admin) -> APIRouter:
                 raise HTTPException(409, "check the file again first (it was cleared, or the server restarted)")
             job.update(state="running", done=0, total=0, summary=None, error=None)
 
+        jl = service.jobs.begin("merge", "Bringing in results", None, note="comparing the photos")
+
         def progress(done, total):
             job.update(done=done, total=total)
+            jl.update(done, total, note="")
 
         def run():
             try:
@@ -453,6 +460,7 @@ def router(service, admin) -> APIRouter:
                     ". What was brought in before this stays; checking the file again and running it once more "
                     "finishes the rest.")
             finally:
+                jl.end()
                 staged.unlink(missing_ok=True)
                 job.update(id=None)
         threading.Thread(target=run, name="merge", daemon=True).start()
@@ -631,5 +639,22 @@ def router(service, admin) -> APIRouter:
         from .sources import camera_of
         cams = Counter(camera_of(e.path) for e in entries)
         return {"ok": True, "photos": len(entries), "cameras": dict(cams.most_common(20))}
+
+    # ---------------------------------------------------------------- rebuild thumbnails, check photo links
+    @r.get("/photos/check")
+    def photo_check():
+        """The last or current check, with the missing and changed photos' paths (relative to the source)."""
+        return service.photo_check.status(details=True)
+
+    @r.post("/photos/check", status_code=202)
+    def photo_check_start(body: PhotoCheck):
+        try:
+            return service.photo_check.start(service, prebuild=body.prebuild)
+        except photocheck.Busy:
+            raise HTTPException(409, "a check is running already: wait for it, or cancel it")
+
+    @r.post("/photos/check/cancel")
+    def photo_check_cancel():
+        return {"cancelled": service.photo_check.cancel()}
 
     return r

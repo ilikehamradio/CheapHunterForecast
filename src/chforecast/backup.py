@@ -431,7 +431,9 @@ def restore(s, archive: str, force: bool = False, password: str | None = None) -
         for rel in stale:
             (s.data_dir / rel).unlink(missing_ok=True)
     from .firstrun import drop_code
+    from .photocache import clear
     drop_code(s.data_dir)                           # a restored server is set up already
+    clear(s.data_dir)                               # thumbnails of the old database's photos
     return restored
 
 
