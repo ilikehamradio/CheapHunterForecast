@@ -31,8 +31,10 @@ of the coming week, and shows the result in your browser and on the Forecast scr
 - **Patterns:** when each animal shows up, which light, temperature and moon bring it in, and what moves the odds.
 - **Several properties and cameras:** each property with its own location, weather, feeder and trip log. Look at
   everything at once, one property, one camera, or any mix.
-- **Works with your storage:** a local or NAS folder, or Dropbox, Google Drive, OneDrive, S3 or Backblaze B2,
-  connected from the browser.
+- **Works with your storage, with limited access only:** a local folder, your NAS or server (SFTP, SMB, WebDAV),
+  Nextcloud or ownCloud (an app password or a share link), S3 or Backblaze B2 (a read-only key for one bucket), or
+  Google Drive and OneDrive (read-only sign-in), connected from the browser.
+  [Why only these?](docs/sources.md#why-only-these)
 - **Camera-aware:** reads photo times and the temperature bar, and fixes cameras whose clocks ignore daylight saving.
 - **Phone app pairing by QR code**, and **read-only share keys** for hunting partners, made in the web app or the
   CheapHunter app and limited to the properties
@@ -49,9 +51,9 @@ your phone or computer (location, time zone, address, photos). The server listen
 **Portainer (stacks).** Ready-to-paste stacks (photos from the cloud or a folder, behind Nginx Proxy Manager or on
 port 80; everything, models included, in a Docker volume, with no folders on the host), the one-tap models download,
 how to build the image before a release is published, and how to update are in the setup guide:
-**[Portainer (stacks)](docs/setup-guide.md#portainer-stacks)**. Photos in Dropbox, Google Drive,
-OneDrive, pCloud, MEGA, your NAS or other storage, or in a shared folder link: pick it from one list in the web app,
-no terminal needed: **[Photos from cloud storage](docs/setup-guide.md#photos-from-cloud-storage)**.
+**[Portainer (stacks)](docs/setup-guide.md#portainer-stacks)**. Photos on your NAS, in Nextcloud, an S3 bucket,
+Google Drive or OneDrive, or in a Nextcloud share link: pick it from one short list in the web app, no terminal
+needed: **[Photos from cloud storage](docs/setup-guide.md#photos-from-cloud-storage)**.
 
 **Smallest possible setup** (a NAS's container app, or `docker compose up -d`):
 
@@ -114,9 +116,11 @@ building the image from source.
   or [cloud storage](docs/setup-guide.md#photos-from-cloud-storage)); models; pairing the app; backups, updates and
   troubleshooting.
 - **[User guide](docs/user-guide.md):** the report, the forecast and what it means, settings, and share keys.
-- [Photo sources](docs/sources.md): folder layout, what to enter for each provider (cloud, Nextcloud, SFTP, FTP,
-  SMB, S3...), any other provider, pasting a share link (and
-  [read this first](docs/sources.md#public-share-links-read-this-first)), rclone in a terminal.
+- [Photo sources](docs/sources.md): folder layout, [why only these](docs/sources.md#why-only-these), what to enter
+  for each (SFTP, SMB, WebDAV, Nextcloud, ownCloud, S3, B2, Google Drive, OneDrive), how to make the limited
+  login, key or read-only sign-in and cancel it, pasting a Nextcloud share link (and
+  [read this first](docs/sources.md#public-share-links-read-this-first)), connections from before, rclone in a
+  terminal.
 - [Reverse proxies](docs/reverse-proxy.md): Nginx Proxy Manager, Traefik, Caddy, nginx/SWAG, Cloudflare Tunnel,
   Tailscale.
 - [API](docs/api.md): the REST API the CheapHunter app uses.
@@ -132,7 +136,7 @@ building the image from source.
 ## How it works
 
 ```
-your photo folder (local, NAS, cloud storage, a share link: Dropbox, Google Drive, OneDrive, Nextcloud, SFTP, SMB, S3...)
+your photo folder (local, NAS over SFTP/SMB/WebDAV, Nextcloud, S3, B2, read-only Google Drive or OneDrive...)
         │  listed every POLL_MINUTES, read-only
         ▼
 poller ─► queue (SQLite) ─► worker: time + temperature + IR from the photo
@@ -321,9 +325,10 @@ chforecast recount [--no-requeue]
 
 - Photos, detections, visits, settings, and the labels you make on the Teach page (with what it learns from them) stay on your server and in your own storage. There's no analytics, no
   telemetry and no account with this project.
-- The server contacts only what its features need: your photo source (your folder, or your own cloud storage or
-  server, such as Nextcloud, a NAS over SFTP/FTP/SMB or an S3 bucket, through rclone, with your own sign-in, only to
-  list and read your photos; or the host of a share link you paste, only after you accept its warning), and
+- The server contacts only what its features need: your photo source (your folder, or your own server or storage:
+  a NAS over SFTP/SMB/WebDAV, Nextcloud or ownCloud, an S3 or B2 bucket, or Google Drive or OneDrive with a
+  read-only sign-in, through rclone, with a login, key or sign-in you can cancel, only to list and read your photos;
+  or the Nextcloud or ownCloud host of a share link you paste, only after you accept its warning), and
   Open-Meteo for weather, sending only coordinates rounded to about
   10 km, the time zone and a date range. Only when you press **Download models** (or run
   `chforecast models download`, or say yes in the installer) does it fetch the two model files from this project's
@@ -406,7 +411,8 @@ This project isn't affiliated with or endorsed by any of the projects or service
   ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), fetched directly by your server under Open-Meteo's
   free, non-commercial terms; running it for a business needs an Open-Meteo subscription
   ([data sources](docs/data-sources.md#open-meteo-weather)).
-- **rclone** (MIT) connects cloud storage and your own servers (Nextcloud, SFTP, FTP, SMB, S3...). **Caddy** (Apache-2.0) provides the built-in HTTPS, with certificates
+- **rclone** (MIT) connects your own servers and storage (SFTP, SMB, WebDAV, Nextcloud, S3, B2, Google Drive,
+  OneDrive). **Caddy** (Apache-2.0) provides the built-in HTTPS, with certificates
   from Let's Encrypt, and **sslip.io** the free host names.
 - The report, the forecast model and the camera handling are ported from **DeerCam**, an earlier personal
   trail-camera pipeline.

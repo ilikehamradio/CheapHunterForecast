@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 
 from . import db, forecast, model_download, models, pipeline, recount, settings_store, sharelink, teach
 from .config import Settings
-from .connect import link_name, source_text
+from .connect import link_name, source_problem, source_text
 from .sources import open_source
 
 log = logging.getLogger(__name__)
@@ -238,9 +238,16 @@ class Service:
 
     def _open_source(self):
         """The photo source; a share link whose disclaimer isn't accepted (or was accepted in an older version)
-        stays paused: nothing is listed or read from it until the user accepts it again."""
+        stays paused: nothing is listed or read from it until the user accepts it again. A connection this server
+        no longer supports (connect.problem: a removed service, or a Google Drive or OneDrive sign-in with more than
+        read access) is paused the same way, with its reason, until it's removed or connected again. Photos
+        already on the server are kept either way."""
         s = self.settings
         src = open_source(s.source, s.data_dir)
+        p = source_problem(s.source, s.data_dir)
+        if p:
+            log.warning("photo source isn't used: %s", p["message"])
+            return PausedSource(src, "Paused: " + p["message"])
         name = link_name(s.source)
         if name and not sharelink.ack_ok(self.link_ack(name)):
             log.warning("photo source is a share link without an accepted warning: paused")
@@ -257,6 +264,7 @@ class Service:
         return {"source": self.source.describe(), "detector_installed": self.detector is not None,
                 "source_text": source_text(self.settings.source, self.settings.data_dir),
                 "share_link": self.link_status(),
+                "source_problem": source_problem(self.settings.source, self.settings.data_dir),
                 "classifier": type(self.classifier).__name__,
                 "species_head": getattr(self.classifier, "kind", None), "last_poll": self.last_poll,
                 "last_poll_error": self.last_poll_error, "poll_minutes": self.settings.poll_minutes}
@@ -388,16 +396,18 @@ class Service:
 
 
 class PausedSource:
-    """A share-link source waiting for its disclaimer to be accepted: lists and reads nothing."""
+    """A source that lists and reads nothing: a share link waiting for its disclaimer to be accepted, or a
+    connection this server no longer supports (its own message)."""
     paused = True
     MESSAGE = ("Paused: this photo source is a public share link, and its warning needs to be accepted (again) in "
                "Settings → Photo source before photos are read from it.")
 
-    def __init__(self, inner):
+    def __init__(self, inner, message: str = ""):
         self.inner = inner
+        self.MESSAGE = message or self.MESSAGE
 
     def describe(self) -> str:
-        return "paused share link"
+        return "paused share link" if self.MESSAGE == PausedSource.MESSAGE else "paused: no longer supported"
 
     def list(self):
         raise RuntimeError(self.MESSAGE)

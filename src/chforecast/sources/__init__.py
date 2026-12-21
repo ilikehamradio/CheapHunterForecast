@@ -75,7 +75,8 @@ class LocalSource:
 
 
 class RcloneSource:
-    """Any rclone remote (Dropbox, Google Drive, OneDrive, S3, B2, WebDAV, SMB, Filen...).
+    """An rclone remote (SFTP, SMB, WebDAV, Nextcloud, S3, B2, read-only Google Drive or OneDrive; connect.problem()
+    decides which kinds are used).
     The remote is configured once with `rclone config` (stored in /data/rclone/rclone.conf)."""
 
     def __init__(self, remote: str, config: Path | None = None):

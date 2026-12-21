@@ -257,17 +257,18 @@ button.btn.mbtn{font-size:17px;padding:14px 26px;min-height:52px;flex:1 1 auto;m
 .mtable th{text-align:left;font-size:13px}.mtable td{vertical-align:top}code.hash{word-break:break-all;font-size:11px}
 #mdcard .ok{color:var(--down)}#mdcard .row{flex-wrap:wrap;gap:8px}
 /* photo source: "Choose your storage" */
-#srcfind{width:100%;margin:6px 0 10px;font-size:15px;padding:8px 10px}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(210px,100%),1fr));gap:8px;margin:6px 0 10px}
 button.tile{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;cursor:pointer;min-width:0;
   font:14px system-ui,sans-serif;color:var(--text-primary);background:var(--surface-1);border:1px solid var(--border);border-radius:8px;padding:9px 11px;min-height:44px}
 button.tile:hover{outline:1px solid var(--axis)}button.tile span{font-size:12.5px;color:var(--text-secondary);overflow-wrap:anywhere}
-button.tile[hidden],.grp[hidden]{display:none}
-.grp h5,details.grp summary{margin:10px 0 2px;font-size:13.5px}
+.grp h5{margin:10px 0 2px;font-size:13.5px}
 details.hint{margin:2px 0 0}details.hint summary{font-size:12.5px}
 .disclaimer h5{margin:0 0 6px;font-size:15px}.disclaimer ul{margin:4px 0 10px;padding-left:20px}.disclaimer li{margin:4px 0}
 .disclaimer label.accept{display:block;font-weight:600;margin-top:8px}
 table.conns td.acts{white-space:nowrap;text-align:right}
+table.conns td,table.conns td .err{overflow-wrap:anywhere}table.conns td.acts.stack{white-space:normal}
+table.conns td.acts{overflow-wrap:normal}table.conns td.acts.stack{width:10.5em}
+table.conns td.acts.stack .btn{display:block;width:100%;margin:0 0 8px auto}
 @media (max-width:600px){table.conns td.acts{white-space:normal}}
 textarea.sharemsg{width:100%;box-sizing:border-box;margin-top:8px;font:12px/1.4 ui-monospace,monospace;resize:vertical}
 /* confirm dialogs (e.g. turning on a share key's Activity) */
@@ -282,4 +283,3 @@ dialog.confirm h3{margin:0 0 8px}dialog.confirm .row{justify-content:flex-end;ga
 .bkcard .msg.err{color:var(--up)}
 button.btn.bkbig{font-size:16px;padding:12px 20px;min-height:48px;flex:1 1 auto;max-width:420px}
 .bkconfirm{border-left-width:8px}.bkconfirm p{margin:6px 0}.bkbigtext{font-size:19px;font-weight:700;color:var(--up)}
-.howto{max-width:900px;margin:8px 0}.howto p{margin:4px 0}.howto ol{margin:4px 0;padding-left:22px}.howto li{margin:3px 0;overflow-wrap:break-word}

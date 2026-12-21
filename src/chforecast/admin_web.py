@@ -23,9 +23,10 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field, field_validator
 
-from . import backup, catalog, db, firstrun, hostkey, model_download, models, pairing, providers, settings_store, sharelink, \
+from . import backup, db, firstrun, hostkey, model_download, models, pairing, providers, settings_store, sharelink, \
     species
-from .connect import OAUTH, ConnectError, Rclone, browse_local, check_name, clean_path, link_name, source_text
+from .connect import OAUTH, REVOKE, ConnectError, Rclone, browse_local, check_name, choices, clean_path, link_name, \
+    source_problem, source_text
 from .sources import open_source
 
 LOCAL_BASE = Path("/photos")
@@ -111,20 +112,6 @@ class NewRemote(BaseModel):
     fields: dict = Field(default_factory=dict)      # checked by providers.build, never echoed
 
 
-class RawRemote(BaseModel):
-    name: str = ""
-    config: str                                      # length checked in the route
-
-
-class ConfigStart(BaseModel):
-    type: str = Field(..., max_length=64)
-    fields: dict = Field(default_factory=dict)      # checked by catalog.check_values, never echoed
-
-
-class ConfigAnswer(BaseModel):
-    value: str | bool | int | float | None = None   # checked by catalog.check_answer, never echoed
-
-
 class LinkCheck(BaseModel):
     url: str                                         # length checked in sharelink: a 422 would echo it
 
@@ -191,6 +178,11 @@ def router(service, admin) -> APIRouter:
         return settings_out()
 
     def need_link_ack(spec: str):
+        """A share link needs its warning accepted, and only supported connections are read (connect.problem):
+        refused here, not just hidden in the web app."""
+        p = source_problem(spec, s.data_dir)
+        if p:
+            raise HTTPException(400, p["message"])
         name = link_name(spec)
         if name and not sharelink.ack_ok(service.link_ack(name)):
             raise HTTPException(400, "this photo source is a public share link: read and accept its warning in "
@@ -371,50 +363,12 @@ def router(service, admin) -> APIRouter:
             if x.get("share_link"):
                 ack = service.link_ack(x["name"]) or {}
                 x["accepted_at"], x["accepted_ok"] = ack.get("accepted_at"), sharelink.ack_ok(ack)
-        try:
-            more = rc.catalog()
-        except ConnectError:
-            more = []
         return {"current": s.source, "current_text": source_text(s.source, s.data_dir), "remotes": remotes,
-                "error": err, "pending": rc.pending(), "config": rc.config_current(),
-                "share_link": service.link_status(), "disclaimer": sharelink.DISCLAIMER,
+                "error": err, "pending": rc.pending(), "share_link": service.link_status(),
+                "source_problem": source_problem(s.source, s.data_dir), "disclaimer": sharelink.DISCLAIMER,
                 "local_base": str(LOCAL_BASE) if LOCAL_BASE.is_dir() else None,
-                "oauth": {k: v[2] for k, v in OAUTH.items()},
-                "providers": providers.specs_out(), "groups": list(catalog.GROUPS),
-                "dedicated": catalog.dedicated_entries(), "catalog": more}
-
-    @r.get("/sources/form")
-    def generated_form(type: str = ""):
-        """The form for any other service, built from the storage engine's own description of it."""
-        try:
-            return rc.form(type[:64])
-        except ConnectError as e:
-            fail(e)
-
-    @r.post("/sources/config/start")
-    def config_start(body: ConfigStart):
-        """Save a generated form and go on with the service's own questions (a code, a choice, a browser
-        sign-in) one step at a time. On failure nothing is kept and the error never quotes a secret."""
-        try:
-            return rc.config_start(body.type, body.fields)
-        except ConnectError as e:
-            fail(e)
-
-    @r.post("/sources/config/answer")
-    def config_answer(body: ConfigAnswer):
-        try:
-            return rc.config_answer(body.value)
-        except ConnectError as e:
-            fail(e)
-
-    @r.get("/sources/config")
-    def config_current():
-        return {"config": rc.config_current()}
-
-    @r.post("/sources/config/cancel")
-    def config_cancel():
-        rc.cancel()
-        return {"ok": True}
+                "oauth": {k: v[2] for k, v in OAUTH.items()}, "revoke": REVOKE,
+                "providers": providers.specs_out(), "groups": list(providers.GROUPS), "choices": choices()}
 
     # ---------------------------------------------------------------- share links
     @r.post("/sources/sharelink/check")
@@ -488,16 +442,6 @@ def router(service, admin) -> APIRouter:
         except ConnectError as e:
             fail(e)
 
-    @r.post("/sources/remotes/raw")
-    def add_raw(body: RawRemote):
-        """"Other": a pasted rclone config section, for any backend rclone has."""
-        if len(body.config) > 32 * 1024 or len(body.name) > 32:
-            raise HTTPException(400, "that config is too long")
-        try:
-            return rc.add_raw(body.name, body.config)
-        except ConnectError as e:
-            fail(e)
-
     @r.post("/sources/sftp/hostkey")
     def sftp_hostkey(body: HostKeyCheck):
         """The SFTP server's host key fingerprint, for the user to confirm before it's trusted. Only the start of
@@ -516,7 +460,10 @@ def router(service, admin) -> APIRouter:
 
     @r.delete("/sources/remotes/{name}")
     def delete_remote(name: str):
-        if s.source.startswith(f"rclone:{name}:"):
+        """Remove a connection and its saved sign-in, password or key. The photo source's own connection only when
+        it's no longer supported (connect.problem): the server isn't reading from it anyway."""
+        current = s.source.startswith(f"rclone:{name}:")
+        if current and not source_problem(s.source, s.data_dir):
             raise HTTPException(409, "this remote is the current photo source: switch source first")
         try:
             rc.delete(name)
@@ -524,6 +471,8 @@ def router(service, admin) -> APIRouter:
             fail(e)
         if sharelink.is_link_remote(name):
             service.forget_link(name)
+        if current:
+            service.reopen_source()
         return {"ok": True}
 
     @r.get("/sources/browse")

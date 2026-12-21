@@ -316,9 +316,16 @@ The **Settings** tab holds a set of cards. Everything here needs the admin token
 
 ### Photo source
 
-Where the photos come from: a folder on the server, or cloud storage (Dropbox, Google Drive, OneDrive,
-S3-compatible, Backblaze B2). The server only lists and reads photos; it never changes or deletes anything. How to
-connect each kind is in the [setup guide](setup-guide.md#2-connect-your-photos).
+Where the photos come from: a folder on the server, your own server or NAS (SFTP, SMB, WebDAV), Nextcloud or
+ownCloud (an app password or a share link), S3-compatible or Backblaze B2 storage (a read-only key for one bucket),
+or Google Drive or OneDrive (read-only sign-in). Only services where you can give limited, cancellable access are
+offered ([why only these?](sources.md#why-only-these)). The server only lists and reads photos; it never changes or
+deletes anything. How to connect each kind is in the [setup guide](setup-guide.md#2-connect-your-photos).
+
+A connection made with an older version to a service that's no longer supported (Dropbox, MEGA, FTP, ...) shows a
+notice in this card and on the Server card: it's no longer read from, your photos already on the server stay, and
+**Remove its saved sign-in** deletes it. A Google Drive or OneDrive sign-in with more than read access says **needs
+reconnecting (read-only)** ([details](sources.md#connections-from-before)).
 
 ### Properties
 

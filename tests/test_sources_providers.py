@@ -1,4 +1,4 @@
-"""Guided photo-source forms (Nextcloud, ownCloud, WebDAV, Seafile, SFTP, FTP, SMB, S3, B2, "Other") with a fake
+"""Guided photo-source forms (Nextcloud, ownCloud, WebDAV, SFTP, SMB, S3, B2) with a fake
 rclone that records its exact command lines and writes an rclone.conf like the real one. No server or provider is
 contacted: the SFTP host-key check is replaced by a fixed key. Real servers are in test_sources_live.py."""
 import base64
@@ -29,7 +29,7 @@ args = sys.argv[1:]
 with (d / "calls.jsonl").open("a") as f:
     f.write(json.dumps(args) + "\n")
 rem = json.loads(state.read_text()) if state.exists() else {{}}
-PASSWORDS = {{"pass", "key_file_pass", "library_key"}}
+PASSWORDS = {{"pass", "key_file_pass"}}
 
 def save():
     state.write_text(json.dumps(rem))
@@ -43,14 +43,6 @@ if args[:2] == ["config", "dump"]:
     print(json.dumps(rem))
 elif args[:2] == ["config", "delete"]:
     rem.pop(args[2], None); save()
-elif args[:2] == ["config", "providers"]:
-    print(json.dumps([
-        {{"Name": "pcloud", "Options": [{{"Name": "token", "Sensitive": True}}, {{"Name": "client_id"}},
-                                       {{"Name": "client_secret", "Sensitive": True}}, {{"Name": "hostname"}}]}},
-        {{"Name": "sftp", "Options": [{{"Name": "host"}}, {{"Name": "pass", "IsPassword": True}}, {{"Name": "ssh"}},
-                                     {{"Name": "md5sum_command"}}]}},
-        {{"Name": "crypt", "Options": [{{"Name": "remote"}}, {{"Name": "password", "IsPassword": True}}]}},
-        {{"Name": "local", "Options": []}}, {{"Name": "alias", "Options": [{{"Name": "remote"}}]}}]))
 elif args[:2] == ["config", "create"]:
     flags = [a for a in args if a.startswith("--")]
     rest = [a for a in args[4:] if not a.startswith("--")]
@@ -126,16 +118,6 @@ CASES = [
      ["url", "https://oc.example.com/remote.php/webdav/", "vendor", "owncloud", "user", "hunter", "pass", PW], ""),
     ("webdav", {"url": "https://dav.example.com/x/", "bearer_token": SECRET},
      ["url", "https://dav.example.com/x/", "vendor", "other", "bearer_token", SECRET], ""),
-    ("seafile", {"url": "https://sf.example.com", "user": "h@example.com", "pass": PW, "library": "Trail cams",
-                 "library_key": SECRET},
-     ["url", "https://sf.example.com", "user", "h@example.com", "pass", PW, "library", "Trail cams",
-      "library_key", SECRET], ""),
-    ("ftp", {"host": "nas.example.lan", "user": "cam", "pass": PW},
-     ["host", "nas.example.lan", "user", "cam", "pass", PW, "explicit_tls", "true"], ""),
-    ("ftp", {"host": "192.168.1.20", "port": "990", "user": "cam", "pass": PW, "security": "implicit",
-             "no_check_certificate": True},
-     ["host", "192.168.1.20", "user", "cam", "pass", PW, "port", "990", "tls", "true", "no_check_certificate",
-      "true"], ""),
     ("smb", {"host": "nas.example.lan", "share": "photos", "user": "cam", "pass": PW, "domain": "WORKGROUP"},
      ["host", "nas.example.lan", "user", "cam", "pass", PW, "domain", "WORKGROUP"], "photos"),
     ("s3", {"provider": "Cloudflare", "endpoint": "https://acct.r2.cloudflarestorage.com", "region": "auto",
@@ -236,7 +218,7 @@ def test_sftp_private_key_goes_to_a_0600_file_never_back(client, service, fake):
     ({"host": "nas", "user": "cam", "key_pem": "ssh-ed25519 AAAA... me@pc"}, "whole private key"),
     ({"host": "nas", "user": "cam", "key_pem": "PuTTY-User-Key-File-3: ssh-ed25519"}, "PuTTY"),
     ({"host": "nas", "user": "cam", "pass": PW, "key_file_pass": SECRET}, "needs a private key"),
-    ({"host": "sftp://nas/x", "user": "cam", "pass": PW}, "without ftp://"),
+    ({"host": "sftp://nas/x", "user": "cam", "pass": PW}, "without sftp://"),
     ({"host": "nas", "port": "70000", "user": "cam", "pass": PW}, "1 to 65535"),
     ({"host": "nas", "user": "", "pass": PW}, "User name is needed"),
 ])
@@ -253,32 +235,28 @@ def test_host_key_endpoint_checks_the_address(client, fake):
 
 # ---------------------------------------------------------------- unencrypted: warned, scaled, and only when ticked
 @pytest.mark.parametrize("provider,fields,level", [
-    ("ftp", {"host": "192.168.1.20", "user": "cam", "pass": PW, "security": "none"}, "lan"),
-    ("ftp", {"host": "ftp.example.com", "user": "cam", "pass": PW, "security": "none"}, "public"),
     ("nextcloud", {"url": "http://10.0.0.2/remote.php/dav/files/h/", "user": "h", "pass": PW}, "lan"),
     ("webdav", {"url": "http://dav.example.com/", "user": "h", "pass": PW}, "public"),
-    ("seafile", {"url": "http://203.0.113.9", "user": "h", "pass": PW}, "public"),
+    ("owncloud", {"url": "http://203.0.113.9/remote.php/dav/files/h/", "user": "h", "pass": PW}, "public"),
     ("s3", {"endpoint": "http://127.0.0.1:9000", "access_key_id": "AK", "secret_access_key": SECRET}, "lan"),
 ])
 def test_plain_transport_needs_the_scaled_warning_ticked(client, fake, provider, fields, level):
     r = add(client, provider, fields)
-    kind = "ftp" if provider == "ftp" else "http"
+    kind = "http"
     assert r.status_code == 400 and r.json()["detail"] == providers.PLAIN[(kind, level)] + providers.PLAIN_ACK
     assert fake.creates() == []
-    host = fields.get("host") or fields.get("url") or fields["endpoint"]
+    host = fields.get("url") or fields["endpoint"]
     from urllib.parse import urlsplit
     h = urlsplit(host).hostname if "://" in host else host
     w = client.get("/web/api/admin/sources/plain-warning", headers=A, params={"host": h, "kind": kind}).json()
     assert w["level"] == level
     r = add(client, provider, {**fields, "plain_ok": True})
     assert r.status_code == 200, r.text
-    if provider == "ftp":
-        assert "explicit_tls" not in fake.creates()[0] and "tls" not in fake.creates()[0]
 
 
 def test_public_warning_is_stronger():
-    assert "across the internet" in providers.plain_warning("ftp", "ftp.example.com")["warning"]
-    assert "home network" in providers.plain_warning("ftp", "192.168.0.9")["warning"]
+    assert "across the internet" in providers.plain_warning("http", "dav.example.com")["warning"]
+    assert "home network" in providers.plain_warning("http", "192.168.0.9")["warning"]
 
 
 # ---------------------------------------------------------------- validation, never echoing a secret
@@ -289,16 +267,13 @@ def test_public_warning_is_stronger():
     ("nextcloud", {"url": "https://c.example.com/remote.php/dav/files/h/", "user": "h"}, "App password is needed"),
     ("nextcloud", {"url": "https://c.example.com/remote.php/webdav/", "user": "h", "pass": PW}, "/dav/files/USER/"),
     ("webdav", {"url": "https://d.example.com/", "pass": PW, "bearer_token": SECRET}, "not both"),
-    ("seafile", {"url": "https://s.example.com", "user": "h"}, "or an API token"),
-    ("seafile", {"url": "https://s.example.com", "auth_token": SECRET, "library_key": PW}, "needs that library"),
-    ("ftp", {"host": "nas", "user": "cam", "pass": PW, "security": "sometimes"}, "explicit, implicit or none"),
-    ("ftp", {"host": "nas", "user": "cam", "pass": PW + "\nssh = /bin/sh"}, "no line breaks"),
+    ("smb", {"host": "nas", "user": "cam", "pass": PW + "\nssh = /bin/sh"}, "no line breaks"),
     ("smb", {"host": "nas", "share": "a/b"}, "without slashes"),
     ("s3", {"provider": "Wasabi", "access_key_id": "AK", "secret_access_key": SECRET}, "Storage address is needed"),
     ("s3", {"provider": "Nope", "endpoint": "x.example.com", "access_key_id": "AK", "secret_access_key": SECRET},
      "choose one"),
     ("b2", {"account": "1", "key": ["not", "text"]}, "expected text"),
-    ("nosuch", {}, "unknown provider"),
+    ("nosuch", {}, "isn't supported"),
 ])
 def test_form_errors_are_400_and_quote_no_secret(client, fake, provider, fields, msg):
     r = add(client, provider, fields)
@@ -308,12 +283,10 @@ def test_form_errors_are_400_and_quote_no_secret(client, fake, provider, fields,
 
 
 def test_malformed_requests_are_400_without_the_input(client, fake):
-    for body in [{"provider": "ftp", "name": "x", "fields": PW}, {"provider": "ftp", "name": ["x"], "fields": {}},
-                 {"provider": "ftp", "fields": {"pass": PW}}]:
+    for body in [{"provider": "smb", "name": "x", "fields": PW}, {"provider": "smb", "name": ["x"], "fields": {}},
+                 {"provider": "smb", "fields": {"pass": PW}}]:
         r = client.post("/web/api/admin/sources/remotes", headers=A, json=body)
         assert r.status_code == 400 and PW not in r.text, r.text
-    r = client.post("/web/api/admin/sources/remotes/raw", headers=A, json={"config": {"pass": PW}})
-    assert r.status_code == 400 and PW not in r.text
     r = client.post("/web/api/admin/sources/oauth/start", headers=A,
                     json={"provider": "drive", "name": "gd", "client_secret": {"x": PW}})
     assert r.status_code == 400 and PW not in r.text
@@ -354,7 +327,7 @@ def test_rclone_refusing_an_option_is_an_error_without_the_secret(client, fake, 
 
 def test_scrub_knows_the_new_secret_names():
     s = connect.scrub
-    for k in ("key_file_pass", "library_key", "auth_token", "bearer_token", "secret_access_key"):
+    for k in ("key_file_pass", "bearer_token", "secret_access_key"):
         assert s(f"{k} = abc123") == f"{k} = ***"
     assert s("dial https://hunter:hunter2@dav.example.com/x") == "dial https://***@dav.example.com/x"
 
@@ -375,58 +348,10 @@ def test_source_errors_are_scrubbed_too(tmp_path, fake, caplog):
     assert obscured not in logged and PW not in logged
 
 
-# ---------------------------------------------------------------- "Other": a pasted rclone section
-PCLOUD = """[mypcloud]
-type = pcloud
-hostname = eapi.pcloud.com
-token = {"access_token":"tok-never-shown","token_type":"bearer","expiry":"0001-01-01T00:00:00Z"}
-"""
-
-
-def test_raw_section_is_checked_against_rclone_and_stored(client, service, fake):
-    r = client.post("/web/api/admin/sources/remotes/raw", headers=A, json={"config": PCLOUD})
-    assert r.status_code == 200, r.text
-    assert r.json()["name"] == "mypcloud" and "tok-never-shown" not in r.text
-    create = fake.creates()[0]
-    assert create[:6] == ["config", "create", "mypcloud", "pcloud", "--non-interactive", "--"]
-    assert "--obscure" not in create          # pasted passwords may already be obscured: rclone tells
-    out = client.get("/web/api/admin/sources", headers=A)
-    assert "tok-never-shown" not in out.text and out.json()["remotes"][0]["secret_set"] is True
-    # a name typed in the form wins over the pasted one
-    r = client.post("/web/api/admin/sources/remotes/raw", headers=A, json={"name": "pc2", "config": PCLOUD})
-    assert r.json()["name"] == "pc2"
-
-
-@pytest.mark.parametrize("text,msg", [
-    ("hostname = x", "needs a `type"),
-    ("type = nosuch", "no backend called"),
-    ("type = local", "isn't allowed"),
-    ("type = alias\nremote = /data", "isn't allowed"),
-    ("type = sftp\nhost = x\nssh = /bin/sh -c id", "runs a program"),
-    ("type = sftp\nhost = x\nmd5sum_command = id", "runs a program"),
-    ("type = pcloud\ntoken = tok-never-shown\nbogus = 1", "no option called"),
-    ("type = crypt\nremote = /etc\npassword = tok-never-shown", "another remote"),
-    ("type = pcloud\n[second]\ntype = pcloud", "one section only"),
-    ("type = pcloud\nnot an option line", "isn't `option = value`"),
-    ("type = pcloud\ntoken = a\ntoken = tok-never-shown", "given twice"),
-])
-def test_raw_section_errors(client, fake, text, msg):
-    r = client.post("/web/api/admin/sources/remotes/raw", headers=A, json={"name": "x", "config": text})
-    assert r.status_code == 400 and msg in r.json()["detail"], r.text
-    assert "tok-never-shown" not in r.text and fake.creates() == []
-
-
-def test_raw_crypt_over_another_remote_is_fine(client, fake):
-    add(client, "b2", {"account": "1", "key": SECRET}, name="cloud")
-    r = client.post("/web/api/admin/sources/remotes/raw", headers=A,
-                    json={"name": "enc", "config": "type = crypt\nremote = cloud:cams\npassword = obscuredvalue"})
-    assert r.status_code == 200, r.text
-
-
 def test_sources_lists_every_form_without_values(client, fake):
     out = client.get("/web/api/admin/sources", headers=A).json()
-    assert set(out["providers"]) == {"nextcloud", "owncloud", "webdav", "seafile", "sftp", "ftp", "smb", "s3", "b2"}
-    assert out["providers"]["sftp"]["hostkey"] is True and out["providers"]["ftp"]["plain"] == "ftp"
+    assert set(out["providers"]) == {"nextcloud", "owncloud", "webdav", "sftp", "smb", "s3", "b2"}
+    assert out["providers"]["sftp"]["hostkey"] is True and out["providers"]["webdav"]["plain"] == "http"
     pw = [f for f in out["providers"]["nextcloud"]["fields"] if f["name"] == "pass"][0]
     assert pw["secret"] is True and pw["kind"] == "password"
     assert "keyed" not in out

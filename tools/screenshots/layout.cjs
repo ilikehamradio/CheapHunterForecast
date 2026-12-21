@@ -105,8 +105,6 @@ async function main() {
     };
     await chooser();
     await check(page, "storage picker", cards);
-    await page.evaluate(() => document.querySelectorAll("#chooser details").forEach((d) => { d.open = true; }));
-    await check(page, "storage picker, all open", cards);
 
     for (const k of await page.locator("[data-oauth]").evaluateAll((bs) => bs.map((b) => b.dataset.oauth))) {
       await chooser();
@@ -126,7 +124,7 @@ async function main() {
       await check(page, k, cards);
       for (const inp of await page.locator('#kform input[type=text], #kform textarea').all()) await inp.fill("https://" + LONG);
       await check(page, `${k}, long values`, cards);
-      if (k === "sftp" || k === "ftp") {          // a fresh form for the next steps
+      if (k === "sftp" || k === "webdav") {       // a fresh form for the next steps
         await chooser();
         await page.click(`[data-prov="${k}"]`);
         await page.locator("#kform").waitFor();
@@ -138,26 +136,16 @@ async function main() {
         await page.locator("#hkok").waitFor();
         await check(page, "sftp fingerprint", cards);
       }
-      if (k === "ftp") {
-        await page.fill('#kform [name="host"]', "192.168.1.20");
-        await page.locator('#kform [name="host"]').press("Tab");
-        await page.selectOption('#kform [name="security"]', "none");
+      if (k === "webdav") {
+        await page.fill('#kform [name="url"]', "http://192.168.1.20/photos/");
+        await page.locator('#kform [name="url"]').press("Tab");
         await page.locator("#plainbox:not([hidden])").waitFor();
-        await check(page, "ftp plain warning", cards);
+        await check(page, "http plain warning", cards);
       }
     }
-    for (const k of ["mega", "koofr", "pcloud", "filen", "google cloud storage"]) {   // generated forms
-      await chooser();
-      await page.evaluate(() => document.querySelectorAll("#chooser details.grp").forEach((d) => { d.open = true; }));
-      await page.click(`[data-svc="${k}"]`);
-      await page.locator("#gform").waitFor();
-      await page.evaluate(() => document.querySelectorAll("#gform details").forEach((d) => { d.open = true; }));
-      await check(page, `generated ${k}`, cards);
-      for (const inp of await page.locator('#gform input[type=text]:visible').all()) await inp.fill("https://" + LONG);
-      await check(page, `generated ${k}, long values`, cards);
-    }
     for (const [url, what] of [["https://cloud.example.com/s/" + LONG.slice(0, 40), "#ladd"],
-      ["https://www.dropbox.com/scl/fo/" + LONG, "#lneeds"], ["https://example.com/" + LONG, "#lneeds"]]) {
+      ["https://www.dropbox.com/scl/fo/" + LONG, "#lneeds"], ["https://drive.google.com/drive/folders/" + LONG, "#lneeds"],
+      ["https://example.com/" + LONG, "#lneeds"]]) {
       await chooser();
       await page.click("[data-link]");
       await page.fill('#lcheck [name="url"]', url);
@@ -166,19 +154,27 @@ async function main() {
       await check(page, `share link ${what}`, cards);
     }
     await chooser();
-    await page.click("#chooser details.expert summary");
-    await page.click("[data-rawremote]");
-    await page.locator("#rform").waitFor();
-    await check(page, "Other (any rclone remote)", cards);
-    await page.fill('#rform [name="config"]', "[remote]\ntype = pcloud\ntoken = " + LONG);
-    await check(page, "Other, long config", cards);
-    await page.click("#rcancel");
-    await chooser();
     if (await page.locator('[data-pick="local"]').count()) {
       await page.click('[data-pick="local"]');
       await page.locator("#srcwizard .crumbs").waitFor();
       await check(page, "folder picker", cards);
     }
+    // a connection this server no longer supports, and a sign-in to reconnect read-only (made up in the page)
+    await page.route("**/web/api/admin/sources", async (r) => {
+      const res = await r.fetch(), j = await res.json(), msg = (svc) => svc + " is no longer supported because this server only connects where you can give limited, cancellable access, or to your own hardware. Your photos already on this server stay. Switch to one of: " + LONG;
+      j.source_problem = { service: "Dropbox", action: "remove", provider: "", message: msg("Dropbox") };
+      j.remotes = [{ name: "dropbox" + LONG.slice(0, 20), type: "dropbox", connected: true, label: "Dropbox", detail: "", secret_set: true, current: true, folder: LONG.slice(0, 50),
+        problem: j.source_problem },
+        { name: "gd", type: "drive", connected: true, client_id: "", client_secret_set: false, label: "Google Drive",
+          problem: { service: "Google Drive", action: "reconnect", provider: "drive", message: "Google Drive needs reconnecting (read-only): " + LONG } }];
+      r.fulfill({ response: res, json: j });
+    });
+    await page.reload();
+    await page.locator("#srcproblem").waitFor();
+    await check(page, "no longer supported", cards);
+    await page.unroute("**/web/api/admin/sources");
+    await page.reload();
+    await page.locator("#bkcard").waitFor();
     // Backup and restore: without a password (its warning), and the big confirm with a long file name. The
     // confirm's "Replace everything" is never pressed, and the made-up file never leaves the page.
     await page.locator("#bkcard").scrollIntoViewIfNeeded();

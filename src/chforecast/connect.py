@@ -1,6 +1,6 @@
 """Connect cloud storage from the web app with rclone, on a server that has no browser.
 
-Sign-in (Dropbox, Google Drive, OneDrive): `rclone config create ... config_is_local=true` starts its sign-in
+Sign-in (Google Drive and OneDrive, read-only only): `rclone config create ... config_is_local=true` starts its sign-in
 listener on the server (127.0.0.1:53682) and waits. We follow its local link to get the provider's sign-in URL and
 hand that to the user. After approving, their browser is sent to http://localhost:53682/?code=... , which fails to
 load on their own computer; they paste that address back, and we pass it on to the waiting rclone on the server.
@@ -9,10 +9,14 @@ rclone never gets a chance to open a browser: it runs with a PATH holding only i
 client's secret, stay in data/rclone/rclone.conf (mode 0600), as rclone keeps them. They are never returned by the
 API, and rclone's output is scrubbed of them before it goes into an error message.
 
-Password and key sources (Nextcloud, ownCloud, WebDAV, Seafile, SFTP, FTP, SMB, S3, B2: providers.py, and "Other",
-a pasted rclone section): `rclone config create ... --non-interactive --obscure`, then one listing of the first
-folder as the connection test; a remote that fails it is removed again. SFTP host keys are trusted on first use only
+Password and key sources (Nextcloud, ownCloud, WebDAV, SFTP, SMB, S3, B2: providers.py): `rclone config create ...
+--non-interactive --obscure`, then one listing of the first folder as the connection test; a remote that fails it is
+removed again. SFTP host keys are trusted on first use only
 after the user confirms the fingerprint (hostkey.py); they and any private key go in data/rclone/ssh (mode 0600).
+
+Only those services are used (problem()): a connection of any other kind, made before this server was limited to
+them or by hand in a terminal, is listed with a plain reason and isn't read from until it's removed or, for a Google
+Drive or OneDrive sign-in with more than read access, connected again read-only.
 """
 from __future__ import annotations
 
@@ -30,19 +34,28 @@ import urllib.parse
 import urllib.request
 from pathlib import Path, PurePosixPath
 
-from . import catalog, hostkey, providers, sharelink
+from . import hostkey, providers, sharelink
 
 log = logging.getLogger(__name__)
 
 AUTH_PORT = 53682
 NAME_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_-]{0,31}$")   # no leading "-": rclone would read it as a flag
 LINK_RE = re.compile(r"http://127\.0\.0\.1:%d/auth\?state=[A-Za-z0-9_-]+" % AUTH_PORT)
+# The read-only scopes, as rclone v1.76 names them (`rclone config providers`: drive's "scope" example
+# "drive.readonly", onedrive's "access_scopes" example "Read only access to all resources").
+DRIVE_SCOPE = "drive.readonly"
+ONEDRIVE_SCOPES = "Files.Read Files.Read.All Sites.Read.All offline_access"
 OAUTH = {
     # provider: (rclone type, fixed options, label)
-    "dropbox": ("dropbox", {}, "Dropbox"),
-    "drive": ("drive", {"scope": "drive.readonly"}, "Google Drive (read-only)"),
-    "onedrive": ("onedrive", {"access_scopes": "Files.Read Files.Read.All Sites.Read.All offline_access"},
-                 "OneDrive (read-only)"),
+    "drive": ("drive", {"scope": DRIVE_SCOPE}, "Google Drive (read-only)"),
+    "onedrive": ("onedrive", {"access_scopes": ONEDRIVE_SCOPES}, "OneDrive (read-only)"),
+}
+# Where to cancel a sign-in, in plain words (the web app and docs/sources.md say the same).
+REVOKE = {
+    "drive": "To cancel this access at any time: your Google Account → Security → Your connections to third-party "
+             "apps & services (third-party access) → rclone (or your own app's name) → Delete all connections.",
+    "onedrive": "To cancel this access at any time: your Microsoft account → Privacy → Apps and services (apps "
+                "that can access your data) → rclone (or your own app's name) → Remove these permissions.",
 }
 SECRET_FIELDS = {"secret_access_key", "key", "client_secret", "token", "pass", "password", "key_file_pass",
                  "key_pem", "library_key", "auth_token", "bearer_token", "session_token", "password2", "api_key",
@@ -55,7 +68,6 @@ SECRET_FIELDS = {"secret_access_key", "key", "client_secret", "token", "pass", "
 LINK_SECRET_FIELDS = {"url", "sas_url", "user", "root_folder_id", "pass"}
 PROXY_ENV = ("HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "https_proxy", "http_proxy", "no_proxy")
 FLOW_TTL = 30 * 60                  # an unfinished connection is dropped after half an hour
-MAX_STEPS = 25
 GOOGLE_CLIENT_SUFFIX = ".apps.googleusercontent.com"
 _SECRET_LINE = re.compile(r"\b(%s)\b(\s*[=:]\s*).*" % "|".join(sorted(SECRET_FIELDS, key=len, reverse=True)), re.I)
 _URL_USERINFO = re.compile(r"(?<=://)[^/\s@]+@")
@@ -119,27 +131,6 @@ class Rclone:
     def ssh_dir(self) -> Path:
         return self.dir / "ssh"
 
-    def info(self) -> list:
-        """Every service the engine supports, with its options (`rclone config providers`), read once."""
-        if not hasattr(self, "_info"):
-            try:
-                info = json.loads(self.run("config", "providers"))
-            except ValueError:
-                raise ConnectError("this server's storage connector didn't list its services: update or "
-                                   "reinstall CheapHunter Forecast")
-            if not isinstance(info, list):
-                raise ConnectError("this server's storage connector didn't list its services")
-            self._info = info
-        return self._info
-
-    def backends(self) -> dict:
-        """{rclone type: {option: is_secret}}, from rclone itself."""
-        if not hasattr(self, "_backends"):
-            self._backends = {b["Name"]: {o["Name"]: bool(o.get("IsPassword") or o.get("Sensitive")
-                                                          or o["Name"] in SECRET_FIELDS)
-                                          for o in b.get("Options", [])} for b in self.info()}
-        return self._backends
-
     def free_name(self, base: str) -> str:
         """An internal connection name nobody has to see or type: the service's name, numbered if taken."""
         base = re.sub(r"[^a-z0-9]", "", (base or "").lower())[:24] or "storage"
@@ -165,15 +156,16 @@ class Rclone:
                 label, host = sharelink.describe(opts)
                 r.update(label=label, detail=host, secret_set=True, share_link=True,
                          can_password=typ == "webdav", has_password=bool(opts.get("pass")))
-            elif typ in ("dropbox", "drive", "onedrive"):
+            elif typ in OAUTH:
                 # the client id is public (it's in every sign-in URL); the secret is only ever reported as set
                 r.update(connected=bool(opts.get("token")), client_id=opts.get("client_id", ""),
                          client_secret_set=bool(opts.get("client_secret")), label=type_label(typ, opts))
             else:
                 r.update(label=type_label(typ, opts), detail=describe(opts),
                          secret_set=any(opts.get(k) for k in SECRET_FIELDS) or bool(opts.get("key_file")))
-                if typ in self._oauth_types() and not opts.get("token"):
-                    r["connected"] = False
+            p = problem(name, opts)
+            if p:
+                r["problem"] = p
             out.append(r)
         return out
 
@@ -186,11 +178,8 @@ class Rclone:
         for ext in (".key", ".known_hosts"):
             (self.ssh_dir / (name + ext)).unlink(missing_ok=True)
 
-    def _create(self, name: str, typ: str, opts: dict, secrets=(), obscure=True):
-        args = ["config", "create", name, typ, "--non-interactive"]
-        if obscure:          # always for our forms; a pasted section is left to rclone, as it may be obscured already
-            args.append("--obscure")
-        self.run(*args, *option_args(opts), secrets=secrets)
+    def _create(self, name: str, typ: str, opts: dict, secrets=()):
+        self.run("config", "create", name, typ, "--non-interactive", "--obscure", *option_args(opts), secrets=secrets)
 
     def add(self, provider: str, name: str, fields: dict) -> dict:
         """Check the form, create the remote, and list its first folder ("Test connection"). If that fails, the
@@ -209,26 +198,11 @@ class Rclone:
         opts = dict(plan.opts)
         if plan.type == "sftp":
             opts.update(self._sftp_files(name, plan, fields))
-        return self._create_and_test(name, plan.type, opts, plan.start, plan.secrets, obscure=True)
+        return self._create_and_test(name, plan.type, opts, plan.start, plan.secrets)
 
-    def add_raw(self, name: str, text: str) -> dict:
-        """"Other": a pasted rclone config section, checked against rclone's own backend and option list."""
+    def _create_and_test(self, name, typ, opts, start, secrets) -> dict:
         try:
-            pasted_name, opts = providers.parse_section(text)
-            typ, opts, secrets = providers.check_section(opts, self.backends())
-            name = (name or "").strip() or pasted_name or self.free_name(typ)
-            check_name(name)
-            if sharelink.is_link_remote(name):
-                raise providers.FormError("that name is kept for share links: pick another")
-        except providers.FormError as e:
-            raise ConnectError(scrub(str(e)))
-        if self.exists(name):
-            raise ConnectError(f"a connection called {name!r} already exists: remove it first or pick another name")
-        return self._create_and_test(name, typ, opts, "", secrets, obscure=False)
-
-    def _create_and_test(self, name, typ, opts, start, secrets, obscure) -> dict:
-        try:
-            self._create(name, typ, opts, secrets, obscure)
+            self._create(name, typ, opts, secrets)
             listing = self.browse(name, start, secrets=secrets)
         except (ConnectError, subprocess.TimeoutExpired) as e:
             try:
@@ -255,7 +229,7 @@ class Rclone:
         errors = []
         for c in cands:
             try:
-                out = self._create_and_test(name, c.type, c.opts, c.start, c.secrets, obscure=True)
+                out = self._create_and_test(name, c.type, c.opts, c.start, c.secrets)
                 return {**out, "kind": info["kind"], "label": info["label"], "host": info["host"]}
             except ConnectError as e:
                 errors.append(scrub(str(e), c.secrets))
@@ -300,154 +274,6 @@ class Rclone:
                                + scrub(str(e), [password]))
         return {"ok": True, "changed": True}
 
-    # ------------------------------------------------------------------ any other service: generated forms
-    def _oauth_types(self) -> set:
-        if not hasattr(self, "_info"):
-            return set()
-        return {b["Name"] for b in self._info if catalog.is_oauth(b)}
-
-    def catalog(self) -> list:
-        return catalog.entries(self.info())
-
-    def form(self, typ: str) -> dict:
-        try:
-            return catalog.form(self.info(), typ)
-        except catalog.CatalogError as e:
-            raise ConnectError(str(e))
-
-    def config_start(self, typ: str, fields: dict) -> dict:
-        """Start connecting a service from its generated form. Saves what was typed, then follows the questions
-        the service asks (a code, a choice, a browser sign-in) one step at a time: config_answer and
-        finish_oauth go on. Returns the next step: {"step": "question"|"oauth"|"done", ...}."""
-        try:
-            opts, secrets = catalog.check_values(self.info(), typ, fields)
-        except catalog.CatalogError as e:
-            raise ConnectError(str(e))
-        prefix = next((b.get("Prefix") for b in self.info() if b["Name"] == typ), "") or typ
-        with self._lock:
-            self._cancel_locked()
-            name = self.free_name(prefix)
-            args = ["config", "create", name, typ, "--non-interactive", "--obscure", *option_args(opts)]
-            self._flow = {"kind": "config", "name": name, "type": typ, "secrets": list(secrets), "steps": 0,
-                          "started": time.monotonic(), "step": "starting", "provider": typ,
-                          "label": catalog.label_of(typ)}
-            return self._config_run(args)
-
-    def config_answer(self, value) -> dict:
-        with self._lock:
-            f = self._live_flow("config")
-            if f.get("step") != "question":
-                raise ConnectError("nothing is waiting for an answer: start again")
-            try:
-                v = catalog.check_answer(f["question"], value)
-            except catalog.CatalogError as e:
-                raise ConnectError(str(e))
-            if v:                                     # any answer (a code, a token) stays out of messages and logs
-                f["secrets"].append(v)
-            return self._config_run(["config", "update", f["name"], "--continue", "--state", f["state"],
-                                     "--result", v, "--non-interactive"])
-
-    def config_current(self) -> dict | None:
-        """The step a connection in progress waits on (to pick it up again after a page reload)."""
-        f = self._flow
-        if not f or f.get("kind") != "config" or self._expired(f):
-            return None
-        out = {"step": f["step"], "type": f["type"], "label": f["label"]}
-        if f["step"] == "question":
-            out["question"] = f["question"]
-        if f["step"] == "oauth":
-            out["auth_url"] = f["auth_url"]
-        return out
-
-    def _live_flow(self, kind: str) -> dict:
-        f = self._flow
-        if f is None or f.get("kind") != kind or self._expired(f):
-            self._cancel_locked()
-            raise ConnectError("that connection timed out or was cancelled: start again")
-        return f
-
-    @staticmethod
-    def _expired(f: dict) -> bool:
-        return time.monotonic() - f.get("started", 0) > FLOW_TTL
-
-    def _config_run(self, args: list) -> dict:
-        """One step of the engine's question-and-answer setup. Any failure removes the half-made connection."""
-        f = self._flow
-        f["steps"] += 1
-        try:
-            if f["steps"] > MAX_STEPS:
-                raise ConnectError("the service kept asking questions: start again")
-            r = subprocess.run(["rclone", *args], capture_output=True, env=self.env(), timeout=180,
-                               executable=str(self.bin_dir / "rclone"))
-            self.secure()
-            if r.returncode:
-                err = (r.stderr.decode(errors="replace").strip().splitlines() or [""])[-1]
-                raise ConnectError(friendly(scrub(err, [*f["secrets"], *conf_secrets(self.conf)])))
-            try:
-                out = json.loads(r.stdout.decode(errors="replace") or "{}")
-            except ValueError:
-                raise ConnectError("the service's answer wasn't understood: start again")
-            return self._config_next(out)
-        except subprocess.TimeoutExpired:
-            self._cancel_locked()
-            raise ConnectError("the service took too long to answer: check your internet connection and start "
-                               "again")
-        except ConnectError:
-            self._cancel_locked()
-            raise
-
-    def _config_next(self, out: dict) -> dict:
-        f = self._flow
-        state, opt, err = out.get("State") or "", out.get("Option"), out.get("Error") or ""
-        if not state:
-            if err:
-                raise ConnectError(friendly(scrub(err, [*f["secrets"], *conf_secrets(self.conf)])))
-            name, secrets = f["name"], f["secrets"]
-            try:
-                listing = self.browse(name, "", secrets=secrets)
-            except (ConnectError, subprocess.TimeoutExpired) as e:
-                msg = "it took too long to answer" if isinstance(e, subprocess.TimeoutExpired) else str(e)
-                raise ConnectError("Couldn't connect: " + scrub(msg, secrets))
-            self._flow = None
-            return {"step": "done", "name": name, "start": listing["path"], "listing": listing}
-        if not opt:                                   # nothing to ask: go on with the default
-            return self._config_run(["config", "update", f["name"], "--continue", "--state", state, "--result", "",
-                                     "--non-interactive"])
-        if opt.get("Name") == "config_is_local":       # a browser sign-in: run it like the Dropbox one
-            return self._config_oauth(state)
-        f.update(step="question", state=state, question=catalog.question(opt, scrub(err, f["secrets"])))
-        return {"step": "question", "question": f["question"]}
-
-    def _config_oauth(self, state: str) -> dict:
-        f = self._flow
-        args = ["rclone", "config", "update", f["name"], "--continue", "--state", state, "--result", "true",
-                "--non-interactive"]
-        proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=self.env(),
-                                executable=str(self.bin_dir / "rclone"))
-        lines: list[str] = []
-        out: list[bytes] = []
-        threading.Thread(target=_drain, args=(proc, lines, "stderr"), daemon=True).start()
-        reader = threading.Thread(target=_collect, args=(proc, out), daemon=True)
-        reader.start()
-        f.update(proc=proc, lines=lines, out=out, reader=reader)
-        link = self._wait_link(proc, lines)
-        if link is None:
-            raise ConnectError("the sign-in didn't start: start again")
-        provider_url = _follow_once(link)
-        f.update(step="oauth", auth_url=provider_url,
-                 state_param=urllib.parse.parse_qs(urllib.parse.urlparse(provider_url).query).get("state", [""])[0])
-        return {"step": "oauth", "auth_url": provider_url}
-
-    @staticmethod
-    def _wait_link(proc, lines, seconds=20):
-        deadline = time.monotonic() + seconds
-        while time.monotonic() < deadline and proc.poll() is None:
-            m = next((LINK_RE.search(x) for x in list(lines) if LINK_RE.search(x)), None)
-            if m:
-                return m.group(0)
-            time.sleep(0.1)
-        return None
-
     def _sftp_files(self, name: str, plan, fields: dict) -> dict:
         """Trust on first use, confirmed: the host key is read again now and must be the one the user confirmed.
         It goes into a known_hosts file of this remote's own, and the private key (if any) into a key file; both
@@ -476,7 +302,7 @@ class Rclone:
     def start_oauth(self, provider: str, name: str, client_id: str = "", client_secret: str = "") -> str:
         """Start a sign-in. Returns the provider URL the user opens in their own browser."""
         if provider not in OAUTH:
-            raise ConnectError(f"unknown provider {provider!r}")
+            raise ConnectError(providers.NOT_OFFERED)
         client = own_client(provider, client_id, client_secret)
         with self._lock:
             self._cancel_locked()
@@ -523,31 +349,7 @@ class Rclone:
             if f is None or f.get("proc") is None or f["proc"].poll() is not None or f.get("step") != "oauth":
                 self._cancel_locked()
                 raise ConnectError("no sign-in is waiting: start again")
-            want = f["state_param"] if f["kind"] == "config" else f["state"]
-            self._deliver_code(pasted, want)
-            if f["kind"] == "config":
-                try:
-                    f["proc"].wait(timeout=120)
-                except subprocess.TimeoutExpired:
-                    self._cancel_locked()
-                    raise ConnectError("the sign-in didn't finish: start again")
-                f["reader"].join(timeout=10)
-                if f["proc"].returncode:
-                    self._cancel_locked()
-                    raise ConnectError("the sign-in didn't work: start again, and approve the access on the "
-                                       "service's page")
-                f.pop("proc", None)
-                try:
-                    out = json.loads(b"".join(f["out"]).decode(errors="replace") or "{}")
-                except ValueError:
-                    self._cancel_locked()
-                    raise ConnectError("the service's answer wasn't understood: start again")
-                f["steps"] += 1
-                try:
-                    return self._config_next(out)
-                except ConnectError:
-                    self._cancel_locked()
-                    raise
+            self._deliver_code(pasted, f["state"])
             try:
                 f["proc"].wait(timeout=60)
             except subprocess.TimeoutExpired:
@@ -588,9 +390,7 @@ class Rclone:
 
     def pending(self) -> dict | None:
         f = self._flow
-        if f is None or self._expired(f):
-            return None
-        if f["kind"] == "oauth" and f["proc"].poll() is not None:
+        if f is None or time.monotonic() - f.get("started", 0) > FLOW_TTL or f["proc"].poll() is not None:
             return None
         return {"kind": f["kind"], "provider": f["provider"], "label": f["label"], "step": f.get("step")}
 
@@ -601,14 +401,7 @@ class Rclone:
         if f.get("proc") is not None and f["proc"].poll() is None:
             f["proc"].kill()
             f["proc"].wait(timeout=10)
-        if f.get("kind") == "config":                 # made by this flow and never finished: remove it
-            try:
-                if self.exists(f["name"]):
-                    self.run("config", "delete", f["name"])
-            except ConnectError:
-                pass
-        else:
-            self._drop_unfinished(f["name"])
+        self._drop_unfinished(f["name"])
 
     def _drop_unfinished(self, name: str):
         """rclone writes the remote before sign-in finishes: remove it if it never got a token."""
@@ -684,6 +477,8 @@ def conf_secrets(conf: Path) -> list[str]:
 
 
 FRIENDLY = (
+    ("didn't find section in config file", "the connection this photo source used was removed. Choose a new photo "
+                                           "source in Settings → Photo source"),
     ("knownhosts: key mismatch", "the server's identity (host key) isn't the one you trusted. If you changed or "
                                  "reinstalled that server, remove this connection and add it again; otherwise "
                                  "someone may be pretending to be your server"),
@@ -735,6 +530,18 @@ def friendly(msg: str) -> str:
     return GENERIC
 
 
+# Names of services this server no longer connects to, for the notice on a connection made before (or by hand).
+OLD_LABELS = {
+    "dropbox": "Dropbox", "filen": "Filen", "mega": "MEGA", "box": "Box", "pcloud": "pCloud", "koofr": "Koofr",
+    "jottacloud": "Jottacloud", "yandex": "Yandex Disk", "zoho": "Zoho WorkDrive", "seafile": "Seafile",
+    "ftp": "FTP / FTPS", "azureblob": "Azure Blob Storage", "azurefiles": "Azure Files",
+    "google cloud storage": "Google Cloud Storage", "hdfs": "Hadoop (HDFS)", "pixeldrain": "Pixeldrain",
+    "internetarchive": "Internet Archive", "iclouddrive": "iCloud Drive", "protondrive": "Proton Drive",
+    "internxt": "Internxt", "hidrive": "HiDrive", "kdrive": "kDrive", "putio": "put.io", "swift": "OpenStack Swift",
+    "storj": "Storj", "crypt": "An encrypted connection (crypt)", "local": "A folder through the storage engine",
+}
+
+
 def type_label(typ: str, opts: dict) -> str:
     if typ in OAUTH:
         return OAUTH[typ][2].replace(" (read-only)", "")
@@ -743,7 +550,74 @@ def type_label(typ: str, opts: dict) -> str:
     if typ == "s3":
         return dict(providers.S3_PROVIDERS).get(opts.get("provider", ""), "S3")
     spec = next((v for v in providers.PROVIDERS.values() if v.type == typ), None)
-    return spec.label if spec else catalog.label_of(typ)
+    return spec.label if spec else OLD_LABELS.get(typ) or (typ or "storage").capitalize()
+
+
+# ------------------------------------------------------------------ what this server connects to, and nothing else
+SUPPORTED = {spec.type for spec in providers.PROVIDERS.values()} | {v[0] for v in OAUTH.values()}
+RUNS_PROGRAM = re.compile(r"^ssh$|_command$")
+ONEDRIVE_OK = set(ONEDRIVE_SCOPES.split())
+
+
+def problem(name: str, opts: dict) -> dict | None:
+    """Why a saved connection isn't used any more, or None. {"service", "action": "remove" (no longer supported:
+    remove its saved sign-in) or "reconnect" (Google Drive or OneDrive with more than read access: connect again
+    read-only), "provider" (for reconnect), "message"}. Reads only the connection's type and options, never a
+    secret into the message."""
+    typ = (opts.get("type") or "").strip().lower()
+    label = type_label(typ, opts)
+    link = sharelink.is_link_remote(name)
+    if link and typ != "webdav":
+        label = "This shared link (" + sharelink.KIND_LABELS.get(typ, typ or "unknown kind") + ")"
+        why = "only Nextcloud and ownCloud share links are supported now"
+    elif typ not in SUPPORTED:
+        why = providers.WHY_ONLY
+    elif any(RUNS_PROGRAM.search(k) for k in opts):
+        why = "it is set up to run a program on this server"
+    else:
+        why = ""
+    if why:
+        return {"service": label, "action": "remove", "provider": "",
+                "message": f"{label} is no longer supported because {why}. Your photos already on this server "
+                           f"stay. Switch to one of: {providers.SWITCH_TO}."}
+    broad = (typ == "drive" and (opts.get("scope") or "").strip() != DRIVE_SCOPE) or (
+        typ == "onedrive" and not (set((opts.get("access_scopes") or "").split()) or {"default"}) <= ONEDRIVE_OK)
+    if broad:
+        return {"service": label, "action": "reconnect", "provider": typ,
+                "message": f"{label} needs reconnecting (read-only): it was connected with permission to change "
+                           "files, and this server now only accepts read-only access. It isn't used until you "
+                           "connect it again. Your photos already on this server stay."}
+    return None
+
+
+def conf_section(data_dir: Path, name: str) -> dict | None:
+    """One connection's options straight from rclone.conf (None if there's no such connection)."""
+    cp = configparser.ConfigParser(interpolation=None, strict=False)
+    try:
+        cp.read(data_dir / "rclone" / "rclone.conf")
+    except (OSError, configparser.Error):
+        return None
+    return dict(cp[name]) if cp.has_section(name) else None
+
+
+def source_problem(spec: str, data_dir: Path) -> dict | None:
+    """problem() for the photo source, if it's a connection: what the web app and the status show instead."""
+    if not (spec or "").startswith("rclone:"):
+        return None
+    name = spec[len("rclone:"):].split(":", 1)[0]
+    opts = conf_section(data_dir, name)
+    return problem(name, opts) if opts is not None else None
+
+
+def choices() -> list[dict]:
+    """Every way to connect, for the "Choose your storage" list (no values): the forms, then the sign-ins."""
+    out = [{"key": k, "kind": "form", "type": spec.type, "label": spec.label, "blurb": spec.blurb,
+            "group": spec.group} for k, spec in providers.PROVIDERS.items()]
+    blurbs = {"drive": "Sign in with your Google account. Read-only: the server can't change anything.",
+              "onedrive": "Sign in with your Microsoft account. Read-only: the server can't change anything."}
+    out += [{"key": k, "kind": "oauth", "type": v[0], "label": v[2].replace(" (read-only)", ""),
+             "blurb": blurbs[k], "group": providers.GROUPS[-1], "revoke": REVOKE[k]} for k, v in OAUTH.items()]
+    return out
 
 
 def describe(opts: dict) -> str:
@@ -784,15 +658,10 @@ def clean_path(path: str) -> str:
     return str(p).lstrip("/")
 
 
-def _drain(proc, lines, stream="stdout"):
-    for raw in getattr(proc, stream):
+def _drain(proc, lines):
+    for raw in proc.stdout:
         lines.append(raw.decode(errors="replace").rstrip())
         del lines[:-50]
-
-
-def _collect(proc, out):
-    for raw in proc.stdout:
-        out.append(raw)
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -821,7 +690,7 @@ def link_name(spec: str) -> str:
 
 
 def source_text(spec: str, data_dir: Path) -> str:
-    """The photo source in plain words: "Dropbox · folder Trailcams", "Nextcloud · cloud.example.com · folder
+    """The photo source in plain words: "Google Drive · folder Trailcams", "Nextcloud · cloud.example.com · folder
     Cams", "Folder on this server: /photos". Reads rclone.conf directly (no secret is ever part of it)."""
     spec = spec or ""
     if spec.startswith("local:"):
@@ -829,12 +698,7 @@ def source_text(spec: str, data_dir: Path) -> str:
     if not spec.startswith("rclone:"):
         return "not set"
     name, _, path = spec[len("rclone:"):].partition(":")
-    cp = configparser.ConfigParser(interpolation=None, strict=False)
-    try:
-        cp.read(data_dir / "rclone" / "rclone.conf")
-    except (OSError, configparser.Error):
-        pass
-    opts = dict(cp[name]) if cp.has_section(name) else {}
+    opts = conf_section(data_dir, name) or {}
     if sharelink.is_link_remote(name):
         label, detail = sharelink.describe(opts)
     elif opts:

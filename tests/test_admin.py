@@ -204,6 +204,18 @@ def test_drive_sign_in_without_own_client_uses_rclones_default(client, fake_rclo
     client.post("/web/api/admin/sources/oauth/cancel", headers=A)
 
 
+def test_onedrive_sign_in_asks_rclone_for_read_only_scopes(client, fake_rclone):
+    d, calls, _ = fake_rclone
+    r = client.post("/web/api/admin/sources/oauth/start", headers=A, json={"provider": "onedrive", "name": "od"})
+    assert r.status_code == 200, r.text
+    assert [c for c in calls() if c[:2] == ["config", "create"]] == [
+        ["config", "create", "od", "onedrive", "--", "access_scopes",
+         "Files.Read Files.Read.All Sites.Read.All offline_access", "config_is_local", "true"]]
+    rem = client.get("/web/api/admin/sources", headers=A).json()["remotes"]
+    assert rem[0]["type"] == "onedrive" and "problem" not in rem[0]          # read-only: nothing to fix
+    client.post("/web/api/admin/sources/oauth/cancel", headers=A)
+
+
 def test_own_client_secret_stays_out_of_errors(client, fake_rclone, caplog):
     import logging
     caplog.set_level(logging.DEBUG)
@@ -224,6 +236,31 @@ def test_own_client_secret_stays_out_of_errors(client, fake_rclone, caplog):
         assert r.status_code == 400 and GSECRET not in r.text, r.text
     assert len(calls()) == n
     assert not any(GSECRET in rec.getMessage() for rec in caplog.records)
+
+
+@needs_rclone
+def test_real_rclone_asks_microsoft_for_read_only_scopes(client):
+    """The bundled rclone with the read-only access_scopes: the sign-in address it hands out (read from its own
+    local page, never opened) asks only for reading."""
+    from urllib.parse import parse_qs, urlsplit
+    r = client.post("/web/api/admin/sources/oauth/start", headers=A, json={"provider": "onedrive", "name": "od"})
+    assert r.status_code == 200, r.text
+    url = r.json()["auth_url"]
+    assert url.startswith("https://login.microsoftonline.com/")
+    scopes = set(parse_qs(urlsplit(url).query)["scope"][0].split())
+    assert scopes == {"Files.Read", "Files.Read.All", "Sites.Read.All", "offline_access"}, scopes
+    client.post("/web/api/admin/sources/oauth/cancel", headers=A)
+    assert client.get("/web/api/admin/sources", headers=A).json()["remotes"] == []
+
+
+@needs_rclone
+def test_real_rclone_asks_google_for_read_only_drive(client):
+    from urllib.parse import parse_qs, urlsplit
+    r = client.post("/web/api/admin/sources/oauth/start", headers=A, json={"provider": "drive", "name": "gd"})
+    assert r.status_code == 200, r.text
+    scopes = parse_qs(urlsplit(r.json()["auth_url"]).query)["scope"][0].split()
+    assert scopes == ["https://www.googleapis.com/auth/drive.readonly"], scopes
+    client.post("/web/api/admin/sources/oauth/cancel", headers=A)
 
 
 @needs_rclone

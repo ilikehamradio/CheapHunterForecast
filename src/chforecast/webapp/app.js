@@ -619,9 +619,9 @@ async function loadShare() {
 async function loadServer() {
   ST = await api("api/v1/status"); CFG = await api("web/api/config");
   const q = ST.queue;
-  $("server").innerHTML = '<dl class="kv"><dt>Version</dt><dd>' + esc(ST.version) + "</dd><dt>Photo source</dt><dd>" + esc(ST.source_text || ST.source) + (ST.share_link ? '<br><span class="err">Public share link' + (ST.share_link.ok ? ": anyone who has the link can see these photos." : ": paused until its warning is accepted again (Photo source card).") + "</span>" : "") + "</dd>"
+  $("server").innerHTML = '<dl class="kv"><dt>Version</dt><dd>' + esc(ST.version) + "</dd><dt>Photo source</dt><dd>" + esc(ST.source_text || ST.source) + (ST.source_problem ? '<br><span class="err">' + esc(ST.source_problem.message) + "</span>" : "") + (ST.share_link ? '<br><span class="err">Public share link' + (ST.share_link.ok ? ": anyone who has the link can see these photos." : ": paused until its warning is accepted again (Photo source card).") + "</span>" : "") + "</dd>"
     + "<dt>Last check</dt><dd>" + esc(ST.last_poll ? longTime(ST.last_poll) : "not yet") + " (every " + ST.poll_minutes + " min)</dd>"
-    + (ST.last_poll_error ? '<dt>Source error</dt><dd class="err">' + esc(ST.last_poll_error) + "</dd>" : "")
+    + (ST.last_poll_error && !ST.source_problem ? '<dt>Source error</dt><dd class="err">' + esc(ST.last_poll_error) + "</dd>" : "")
     + "<dt>Photos</dt><dd>" + q.done.toLocaleString() + " done · " + q.pending.toLocaleString() + " waiting · " + q.errors + " failed · " + q.duplicates + " duplicates</dd>"
     + "<dt>Animal spotting</dt><dd>" + (ST.detector_installed ? "ready" : '<span class="err">not installed yet: photos wait until it is (Detection models, below)</span>') + "</dd>"
     + "<dt>Species</dt><dd>" + esc(ST.classifier === "Unclassified" ? "not installed yet: animals are counted, not told apart (Detection models, below)" : ({starter: "built-in species list", custom: "your own species model"}[(ST.species_head || "").split("+")[0]] || "ready") + ((ST.species_head || "").endsWith("+trained") ? ", plus what you taught it (Teach)" : "")) + "</dd>"
@@ -709,9 +709,11 @@ async function loadSpecies() {
 }
 
 // ------------------------------------------------------------------ admin: photo source
-// Service first: "Choose your storage" lists every way in (sign-in services, own server or NAS, bucket storage,
-// more services, a pasted share link), the server sets the connection up, and nothing here names the storage
-// engine or its internal connection names (only the Expert box does).
+// Service first: "Choose your storage" lists every way in (your own server or NAS, Nextcloud or ownCloud, bucket
+// storage with a read-only key, the read-only Google Drive and OneDrive sign-ins, a Nextcloud or ownCloud share
+// link), the server sets the connection up, and nothing here names the storage engine or its internal connection
+// names. Only services where the user can give limited, cancellable access are offered; a connection of any other
+// kind (made before, or by hand) shows why it's no longer used (r.problem) and a button to remove or reconnect it.
 let SRC = null, PICK = null;
 const linkify = s => esc(s).replace(/https:\/\/[^\s<>"')]+[^\s<>"').,]/g, u => '<a href="' + u + '" target="_blank" rel="noopener noreferrer">' + u + "</a>");
 const hint = h => !h ? "" : h.length > 90 ? '<details class="hint"><summary>What’s this?</summary><span class="note">' + linkify(h) + "</span></details>" : '<br><span class="note">' + linkify(h) + "</span>";
@@ -723,18 +725,24 @@ function linkBanner(L) {
       : ' <b>Paused:</b> the warning changed (or was never accepted), so no photos are read until you accept it again. <button class="btn" type="button" data-reaccept="' + esc(L.name) + '">Read and accept</button>')
     + "</div>";
 }
+const WHY_ONLY = "https://github.com/ilikehamradio/CheapHunterForecast/blob/master/docs/sources.md#why-only-these";
+const problemBanner = p => !p ? "" : '<div class="banner bad" id="srcproblem"><b>' + (p.action === "reconnect" ? "Needs reconnecting (read-only)." : "No longer supported.") + "</b> " + esc(p.message)
+  + ' <a href="' + WHY_ONLY + '" target="_blank" rel="noopener noreferrer">Why?</a></div>';
 async function loadSources() {
   try { SRC = await api("web/api/admin/sources"); } catch (err) { $("srccard").innerHTML = '<p class="err">' + esc(err.message) + "</p>"; return; }
-  let h = '<dl class="kv"><dt>Now reading</dt><dd>' + esc(SRC.current_text) + "</dd></dl>" + linkBanner(SRC.share_link)
+  let h = '<dl class="kv"><dt>Now reading</dt><dd>' + esc(SRC.current_text) + "</dd></dl>" + problemBanner(SRC.source_problem) + linkBanner(SRC.share_link)
     + '<p class="note">The server only lists and reads photos: it never changes or deletes anything in your storage.</p>';
   if (SRC.error) h += '<p class="err">' + esc(SRC.error) + "</p>";
   const rem = SRC.remotes;
   if (rem.length) h += "<h4>Your connections</h4><table class=\"form conns\">" + rem.map(r => "<tr><td><b>" + esc(r.label || r.type) + "</b>" + remoteText(r) + clientText(r)
     + (r.current ? ' <span class="chip">in use' + (r.folder ? ": " + esc(r.folder) : "") + "</span>" : "")
     + (r.connected ? "" : ' <span class="err">sign-in not finished</span>')
+    + (r.problem ? '<br><span class="err">' + (r.current && SRC.source_problem ? "Not used: see the notice above." : esc(r.problem.message)) + "</span>" : "")
     + (r.share_link ? '<br><span class="note">' + (r.accepted_ok ? "Public link: you accepted the warning on " + esc(dateOnly(r.accepted_at)) + "." : '<span class="err">Public link: its warning needs accepting again.</span> <button class="btn" type="button" data-reaccept="' + esc(r.name) + '">Read and accept</button>') + "</span>" : "")
     + (r.can_password ? ' <button class="btn" type="button" data-linkpw="' + esc(r.name) + '" data-haspw="' + (r.has_password ? 1 : "") + '">Link password</button>' : "")
-    + '</td><td class="acts"><button class="btn" type="button" data-pick="' + esc(r.name) + '">Choose folder</button> <button class="btn danger" type="button" data-delremote="' + esc(r.name) + '" data-label="' + esc(r.label || r.type) + '">Remove</button></td></tr>').join("") + "</table>";
+    + '</td><td class="acts' + (r.problem ? ' stack">' : '">') + (r.problem ? (r.problem.action === "reconnect" ? '<button class="btn primary" type="button" data-reconnect="' + esc(r.name) + '" data-provider="' + esc(r.problem.provider) + '" data-label="' + esc(r.label || r.type) + '">Reconnect read-only</button> ' : "")
+      + '<button class="btn danger" type="button" data-delremote="' + esc(r.name) + '" data-label="' + esc(r.label || r.type) + '">Remove its saved sign-in</button>'
+      : '<button class="btn" type="button" data-pick="' + esc(r.name) + '">Choose folder</button> <button class="btn danger" type="button" data-delremote="' + esc(r.name) + '" data-label="' + esc(r.label || r.type) + '">Remove</button>') + "</td></tr>").join("") + "</table>";
   h += '<div class="row"><button class="btn primary" type="button" id="srcadd">' + (rem.length ? "Connect other storage" : "Choose your storage") + "</button></div>"
     + '<div id="srcwizard"></div>';
   $("srccard").innerHTML = h;
@@ -742,51 +750,35 @@ async function loadSources() {
   root.querySelectorAll("[data-pick]").forEach(b => b.onclick = () => pickFolder(b.dataset.pick, ""));
   root.querySelectorAll("[data-reaccept]").forEach(b => b.onclick = () => reacceptWizard(b.dataset.reaccept));
   root.querySelectorAll("[data-linkpw]").forEach(b => b.onclick = () => linkPasswordWizard(b.dataset.linkpw, !!b.dataset.haspw));
-  root.querySelectorAll("[data-delremote]").forEach(b => b.onclick = async () => { if (!confirm("Remove the connection to " + b.dataset.label + " from this server? Its password or sign-in is deleted too.")) return;
-    try { await api("web/api/admin/sources/remotes/" + encodeURIComponent(b.dataset.delremote), {method: "DELETE"}); loadSources(); } catch (err) { alert(err.message); } });
+  const drop = async name => { await api("web/api/admin/sources/remotes/" + encodeURIComponent(name), {method: "DELETE"}); loadServer(); };
+  root.querySelectorAll("[data-delremote]").forEach(b => b.onclick = async () => { if (!confirm("Remove the connection to " + b.dataset.label + " from this server? Its password or sign-in is deleted too. Photos already on this server stay.")) return;
+    try { await drop(b.dataset.delremote); loadSources(); } catch (err) { alert(err.message); } });
+  root.querySelectorAll("[data-reconnect]").forEach(b => b.onclick = async () => { if (!confirm("Remove the old " + b.dataset.label + " sign-in and connect again, read-only? Photos already on this server stay.")) return;
+    try { await drop(b.dataset.reconnect); await loadSources(); oauthWizard(b.dataset.provider); } catch (err) { alert(err.message); } });
   $("srcadd").onclick = chooser;
-  if (SRC.config) stepWizard(SRC.config);
-  else if (SRC.pending && SRC.pending.kind === "oauth") oauthWizard(SRC.pending.provider, true);
+  if (SRC.pending && SRC.pending.kind === "oauth") oauthWizard(SRC.pending.provider, true);
   else if (!rem.length && !SRC.share_link) chooser();
 }
-// one list of every way to connect, grouped and searchable
-function allChoices() {
-  const out = (SRC.dedicated || []).map(d => ({...d, attr: d.kind === "oauth" ? 'data-oauth="' + esc(d.key) + '"' : 'data-prov="' + esc(d.key) + '"'}));
-  (SRC.catalog || []).forEach(c => out.push({...c, attr: 'data-svc="' + esc(c.type) + '"'}));
-  const order = SRC.groups || [];
-  return out.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group) || (a.kind === "oauth" ? -1 : 0) - (b.kind === "oauth" ? -1 : 0) || 0);
-}
+// one short list of every way to connect, grouped
 function chooser() {
-  const w = $("srcwizard"), all = allChoices(), groups = SRC.groups || [];
-  const tile = c => '<button type="button" class="tile" ' + c.attr + ' data-find="' + esc((c.label + " " + c.blurb).toLowerCase()) + '"><b>' + esc(c.label) + "</b>" + (c.blurb ? "<span>" + esc(c.blurb) + "</span>" : "") + "</button>";
+  const w = $("srcwizard"), all = SRC.choices || [], groups = SRC.groups || [];
+  const tile = c => '<button type="button" class="tile" ' + (c.kind === "oauth" ? "data-oauth" : "data-prov") + '="' + esc(c.key) + '"><b>' + esc(c.label) + "</b>" + (c.blurb ? "<span>" + esc(c.blurb) + "</span>" : "") + "</button>";
   w.innerHTML = '<div class="card" id="chooser"><h4>Choose your storage</h4><p class="note">Where are your trail-camera photos? Pick the service or device. The server sets up the connection and only ever reads.</p>'
-    + '<input type="search" id="srcfind" placeholder="Search: Dropbox, Google Drive, NAS, pCloud…" autocomplete="off" spellcheck="false">'
-    + '<div class="tiles"><button type="button" class="tile" data-link="1" data-find="share link shared public folder url nextcloud owncloud"><b>Paste a share link</b><span>Someone gave you a link to a shared folder.</span></button>'
-    + (SRC.local_base ? '<button type="button" class="tile" data-pick="local" data-find="folder on this server local disk usb"><b>Folder on this server</b><span>Photos copied onto this computer (' + esc(SRC.local_base) + ").</span></button>" : "") + "</div>"
+    + '<div class="tiles"><button type="button" class="tile" data-link="1"><b>Paste a share link</b><span>A Nextcloud or ownCloud link to a shared folder.</span></button>'
+    + (SRC.local_base ? '<button type="button" class="tile" data-pick="local"><b>Folder on this server</b><span>Photos copied onto this computer (' + esc(SRC.local_base) + ").</span></button>" : "") + "</div>"
     + groups.map(g => { const items = all.filter(c => c.group === g); if (!items.length) return "";
-      const body = '<div class="tiles">' + items.map(tile).join("") + "</div>";
-      return g === "More services" ? '<details class="grp" data-grp="1"><summary><b>' + esc(g) + "</b> (" + items.length + ")</summary>" + body + "</details>" : '<div class="grp"><h5>' + esc(g) + "</h5>" + body + "</div>"; }).join("")
-    + '<p class="note" id="srcnone" hidden>Nothing matches. Try another name, or paste a share link.</p>'
-    + '<details class="expert"><summary>Expert: paste a connection’s settings (an rclone config section)</summary><p class="note">Only if you already set this storage up with rclone on another computer.</p><button class="btn" type="button" data-rawremote="1">Paste a config section</button></details>'
+      return '<div class="grp"><h5>' + esc(g) + '</h5><div class="tiles">' + items.map(tile).join("") + "</div></div>"; }).join("")
+    + '<p class="note">Not in the list? This server only connects where you can give limited, cancellable access (a read-only login, key or sign-in you can cancel), or to your own hardware. <a href="' + WHY_ONLY + '" target="_blank" rel="noopener noreferrer">Why only these?</a></p>'
     + '<div class="row"><button class="btn" type="button" id="chclose">Close</button></div></div>';
-  const find = $("srcfind");
-  find.oninput = () => { const q = find.value.trim().toLowerCase(); let any = false;
-    w.querySelectorAll(".tile").forEach(t => { const hit = !q || t.dataset.find.includes(q); t.hidden = !hit; any = any || hit; });
-    w.querySelectorAll(".grp").forEach(g => { g.hidden = ![...g.querySelectorAll(".tile")].some(t => !t.hidden); if (g.dataset.grp) g.open = !!q; });
-    $("srcnone").hidden = any; };
   w.querySelectorAll("[data-oauth]").forEach(b => b.onclick = () => oauthWizard(b.dataset.oauth));
   w.querySelectorAll("[data-prov]").forEach(b => b.onclick = () => providerWizard(b.dataset.prov));
-  w.querySelectorAll("[data-svc]").forEach(b => b.onclick = () => serviceWizard(b.dataset.svc));
   w.querySelectorAll("[data-pick]").forEach(b => b.onclick = () => pickFolder(b.dataset.pick, ""));
   w.querySelector("[data-link]").onclick = linkWizard;
-  w.querySelector("[data-rawremote]").onclick = rawWizard;
   $("chclose").onclick = () => { w.innerHTML = ""; };
-  find.focus();
 }
 const backBtn = id => '<button class="btn" type="button" id="' + id + '">Back</button>';
 function wireBack(id) { const b = $(id); if (b) b.onclick = chooser; }
 function ownClientHelp(provider) {
-  if (provider === "dropbox") return '<details><summary>Optional: your own Dropbox app (the server then sees only its app folder)</summary><p class="note">Make one at dropbox.com/developers/apps with the permissions in the photo sources guide and the redirect address <code>http://localhost:53682/</code>. Without it, a standard shared app is used and can see your whole Dropbox (the server still only reads).</p>';
   if (provider === "drive") return '<details open><summary>Recommended: your own Google sign-in app</summary><p class="note">The standard shared Google sign-in app is being retired during 2026. For a connection that keeps working, make your own (free): in Google Cloud, turn on the Google Drive API and make an OAuth client of type <b>Desktop app</b> (steps in the photo sources guide, or this <a href="https://rclone.org/drive/#making-your-own-client-id" target="_blank" rel="noopener noreferrer">step-by-step guide</a>), then paste its client ID and secret here. Leave both empty to use the shared app while it still works.</p>';
   return '<details><summary>Optional: your own app’s ID</summary>';
 }
@@ -801,16 +793,17 @@ function clientText(r) {
   return ' <span class="note">· own app <code>' + esc(r.client_id.length > 24 ? r.client_id.slice(0, 16) + "…" : r.client_id) + "</code>"
     + (r.client_secret_set ? ", secret ••••••••" : "") + "</span>";
 }
-// the browser sign-in panel, shared by Dropbox/Drive/OneDrive and every other sign-in service
+// the browser sign-in panel for the read-only Google Drive and OneDrive sign-ins
 const SIGNIN_STEPS = '<ol class="note"><li>Open the sign-in page, sign in and choose Allow.</li><li>Your browser then goes to a <code>localhost:53682</code> address that won’t load. That’s expected.</li><li>Copy that whole address from the address bar and paste it here.</li></ol>';
 function oauthWizard(provider, resume) {
   const w = $("srcwizard"), label = SRC.oauth[provider], short = label.replace(/ \(.*/, "");
   w.innerHTML = '<div class="card"><h4>' + esc(label) + "</h4>"
     + (resume ? '<p class="note">A sign-in is waiting. Paste the address below, or cancel and start again.</p>' :
-      '<form id="oastart"><p class="note">You sign in on ' + esc(short) + "’s own page: your password never reaches this server. Read-only where " + esc(short) + " allows it.</p>"
+      '<form id="oastart"><p class="note">You sign in on ' + esc(short) + "’s own page: your password never reaches this server. The server asks only for read-only access: it can’t change or delete anything.</p>"
+      + '<p class="note" id="oarevoke">' + esc((SRC.revoke || {})[provider] || "") + "</p>"
       + ownClientHelp(provider)
-      + '<div class="row"><label>' + (provider === "dropbox" ? "App key" : "Client ID") + ' <input type="text" name="client_id" autocomplete="off" spellcheck="false" ' + (provider === "drive" ? 'placeholder="….apps.googleusercontent.com" style="width:min(340px,100%)"' : 'placeholder="optional"') + '></label>'
-      + '<label>' + (provider === "dropbox" ? "App secret" : "Client secret") + ' <input type="password" name="client_secret" autocomplete="new-password" placeholder="' + (provider === "drive" ? "" : "optional") + '"></label></div></details>'
+      + '<div class="row"><label>Client ID <input type="text" name="client_id" autocomplete="off" spellcheck="false" ' + (provider === "drive" ? 'placeholder="….apps.googleusercontent.com" style="width:min(340px,100%)"' : 'placeholder="optional"') + '></label>'
+      + '<label>Client secret <input type="password" name="client_secret" autocomplete="new-password" placeholder="' + (provider === "drive" ? "" : "optional") + '"></label></div></details>'
       + '<div class="row"><button class="btn primary" type="submit">Sign in with ' + esc(short) + "</button></div></form>")
     + '<div id="oastep2"' + (resume ? "" : " hidden") + ">" + SIGNIN_STEPS
     + '<p id="oalink"></p><form id="oafinish" class="row"><input type="text" name="url" placeholder="http://localhost:53682/?state=…&code=…" style="flex:1 1 240px;min-width:0" required><button class="btn primary" type="submit">Finish</button></form></div>'
@@ -828,16 +821,10 @@ function oauthWizard(provider, resume) {
     catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
   $("oacancel").onclick = async () => { await api("web/api/admin/sources/oauth/cancel", {method: "POST", body: {}}); loadSources(); };
 }
-const READ_ONLY_NOTE = '<p class="note">The server only lists and reads photos. Best: an account, key or share that can only read the camera folder.</p>';
-// the one-line least-privilege tip under a form, with a "How?" link to the guide; without a tip, the general advice,
-// or none where the service has no limited login (its warning, k.warn, says so)
+// the one-line least-privilege tip under a form, with a "How?" link to the guide
 const LIMITED_GUIDE = "https://github.com/ilikehamradio/CheapHunterForecast/blob/master/docs/sources.md#use-a-limited-login-recommended";
-const LISTS_ONLY = '<p class="note">The server only lists and reads photos.</p>';
-const readOnlyNote = k => !k.tip ? (k.warn ? LISTS_ONLY : READ_ONLY_NOTE) : LISTS_ONLY + '<p class="note tip">' + esc(k.tip)
-  + ' <a href="' + LIMITED_GUIDE + '" target="_blank" rel="noopener noreferrer">How?</a></p>';
-// numbered steps from the server: plain text with https:// links and `commands`
-const stepsBox = k => !(k.steps && k.steps.length) ? "" : '<div class="howto">' + (k.steps_title ? "<p><b>" + esc(k.steps_title) + "</b></p>" : "")
-  + "<ol>" + k.steps.map(s => "<li>" + linkify(s).replace(/`([^`<>]+)`/g, "<code>$1</code>") + "</li>").join("") + "</ol></div>";
+const readOnlyNote = k => '<p class="note">The server only lists and reads photos.</p>' + (k.tip ? '<p class="note tip">' + esc(k.tip)
+  + ' <a href="' + LIMITED_GUIDE + '" target="_blank" rel="noopener noreferrer">How?</a></p>' : "");
 function fieldRow(f) {
   const id = ' name="' + esc(f.name) + '"', ph = f.placeholder ? ' placeholder="' + esc(f.placeholder) + '"' : "";
   let input;
@@ -864,9 +851,8 @@ function providerWizard(provider) {
   f.querySelectorAll("[data-loadinto]").forEach(inp => inp.onchange = () => { const file = inp.files[0]; if (!file) return;
     if (file.size > 16384) { msg.className = "msg err"; msg.textContent = "That file is too big for a key"; return; }
     const rd = new FileReader(); rd.onload = () => { f.elements[inp.dataset.loadinto].value = rd.result; inp.value = ""; }; rd.readAsText(file); });
-  // plain FTP or http://: show the warning, scaled to the address, and ask for the tick
+  // plain http://: show the warning, scaled to the address, and ask for the tick
   const plainHost = () => {
-    if (k.plain === "ftp") return f.elements.security.value === "none" ? f.elements.host.value.trim() : null;
     const v = ((f.elements.url || f.elements.endpoint || {}).value || "").trim();
     if (!/^http:\/\//i.test(v)) return null;
     try { return new URL(v).hostname; } catch (e) { return ""; }
@@ -875,7 +861,7 @@ function providerWizard(provider) {
     if (h === null) { box.hidden = true; f.elements.plain_ok.checked = false; return; }
     const r = await api("web/api/admin/sources/plain-warning?kind=" + k.plain + "&host=" + encodeURIComponent(h));
     $("plaintext").textContent = r.warning; box.hidden = false; };
-  if (k.plain) ["security", "host", "url", "endpoint"].forEach(n => { if (f.elements[n]) f.elements[n].addEventListener("change", checkPlain); });
+  if (k.plain) ["url", "endpoint"].forEach(n => { if (f.elements[n]) f.elements[n].addEventListener("change", checkPlain); });
   if (k.hostkey) ["host", "port"].forEach(n => f.elements[n].addEventListener("input", () => { fp = null; $("hkbox").hidden = true; $("ksubmit").textContent = "Test connection"; }));
   const values = () => { const out = {}; k.fields.forEach(x => { const el = f.elements[x.name]; out[x.name] = x.kind === "check" ? el.checked : el.value; });
     if (k.plain) out.plain_ok = f.elements.plain_ok.checked; return out; };
@@ -900,91 +886,15 @@ function providerWizard(provider) {
       await loadSources(); pickFolder(r.name, r.start); }
     catch (err) { msg.className = "msg err"; msg.textContent = err.message; await checkPlain(); } };
 }
-// any other service: a form built from the storage engine's description of it
-function genRow(f) {
-  const id = ' name="' + esc(f.name) + '" data-prov-if="' + esc(f.provider || "") + '"';
-  let input;
-  if (f.kind === "check") input = '<label><input type="checkbox"' + id + (f.preset === "true" ? " checked" : "") + "> " + esc(f.label) + "</label>";
-  else if (f.kind === "select") {
-    const has = f.choices.some(([v]) => v === f.preset);
-    input = "<select" + id + ">" + (f.required || has ? "" : '<option value="">(leave as is)</option>') + f.choices.map(([v, l]) => '<option value="' + esc(v) + '"' + (v === f.preset ? " selected" : "") + ">" + esc(l) + "</option>").join("")
-      + (f.exclusive ? "" : '<option value="__other">Something else…</option>') + "</select>"
-      + (f.exclusive ? "" : '<input type="text" data-other-for="' + esc(f.name) + '" hidden autocomplete="off" spellcheck="false" placeholder="type it here">');
-  } else input = '<input type="' + (f.kind === "password" ? "password" : "text") + '"' + id + (f.preset ? ' value="' + esc(f.preset) + '"' : "")
-    + (f.kind === "password" ? ' autocomplete="new-password"' : ' autocomplete="off" spellcheck="false"') + ">";
-  return '<tr data-row="' + esc(f.name) + '" data-prov-if="' + esc(f.provider || "") + '"><td>' + (f.kind === "check" ? "" : esc(f.label) + (f.required ? " *" : "")) + "</td><td>" + input + hint(f.help) + "</td></tr>";
-}
-const provApplies = (cond, p) => { if (!cond) return true; const neg = cond[0] === "!", hit = cond.replace(/^!/, "").split(",").map(s => s.trim()).includes(p); return hit !== neg; };
-async function serviceWizard(type) {
-  const w = $("srcwizard");
-  w.innerHTML = '<div class="card"><p class="spin">Loading…</p></div>';
-  let k; try { k = await api("web/api/admin/sources/form?type=" + encodeURIComponent(type)); }
-  catch (err) { w.innerHTML = '<div class="card"><p class="err">' + esc(err.message) + '</p><div class="row">' + backBtn("gback") + "</div></div>"; wireBack("gback"); return; }
-  const basic = k.fields.filter(f => !f.advanced), adv = k.fields.filter(f => f.advanced);
-  w.innerHTML = '<div class="card"><h4>' + esc(k.label) + "</h4>" + (k.blurb ? '<p class="note">' + esc(k.blurb) + "</p>" : "")
-    + (k.warn ? '<p class="banner bad">' + esc(k.warn) + "</p>" : "")
-    + (k.note ? '<p class="banner">' + esc(k.note) + "</p>" : "") + stepsBox(k)
-    + (k.oauth ? '<p class="note">Next you sign in on ' + esc(k.label) + "’s own page: your password never reaches this server.</p>" : "")
-    + '<form id="gform" autocomplete="off">' + (basic.length ? '<table class="form">' + basic.map(genRow).join("") + "</table>" : "")
-    + (adv.length ? '<details id="gmore"><summary>More options (most people leave these alone)</summary><table class="form">' + adv.map(genRow).join("") + "</table></details>" : "")
-    + readOnlyNote(k) + '<p class="note">Setup notes for ' + esc(k.label) + ': <a href="' + esc(k.docs) + '" target="_blank" rel="noopener noreferrer">open the guide</a>.</p>'
-    + '<div class="row"><button class="btn primary" type="submit">' + (k.oauth ? "Next: sign in" : "Connect") + "</button>" + backBtn("gback") + '<span class="msg"></span></div></form></div>';
-  wireBack("gback");
-  const f = $("gform"), msg = f.querySelector(".msg");
-  const prov = () => (f.elements.provider && f.elements.provider.value) || "";
-  const sync = () => { const p = prov();
-    f.querySelectorAll("tr[data-row]").forEach(tr => { tr.hidden = !provApplies(tr.dataset.provIf, p); });
-    f.querySelectorAll("select").forEach(s => { const o = f.querySelector('[data-other-for="' + s.name + '"]'); if (o) o.hidden = s.value !== "__other"; }); };
-  f.addEventListener("change", sync); sync();
-  f.onsubmit = async e => { e.preventDefault(); msg.className = "msg"; msg.textContent = "Connecting…";
-    const fields = {}, p = prov();
-    k.fields.forEach(x => { if (!provApplies(x.provider, p)) return;
-      const el = [...f.querySelectorAll('[name="' + x.name + '"]')].find(n => n.dataset.provIf === (x.provider || "")); if (!el) return;
-      let v = x.kind === "check" ? el.checked : el.value;
-      if (v === "__other") v = f.querySelector('[data-other-for="' + x.name + '"]').value;
-      if (x.kind === "check" ? v !== (x.preset === "true") : v !== "" && v !== x.default) fields[x.name] = v; });
-    try { const r = await api("web/api/admin/sources/config/start", {method: "POST", body: {type, fields}});
-      f.querySelectorAll('input[type="password"]').forEach(i => { i.value = ""; }); stepWizard(r); }
-    catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
-}
-// what the service asks next while connecting: a question, a browser sign-in, or done
-async function stepWizard(r) {
-  const w = $("srcwizard");
-  if (r.step === "done") { await loadSources(); pickFolder(r.name, r.start || ""); return; }
-  const cancel = '<button class="btn" type="button" id="qcancel">Cancel</button>';
-  if (r.step === "oauth") {
-    w.innerHTML = '<div class="card"><h4>Sign in' + (r.label ? " to " + esc(r.label) : "") + "</h4>" + SIGNIN_STEPS
-      + '<p><a class="btn primary" href="' + esc(r.auth_url) + '" target="_blank" rel="noopener noreferrer">Open the sign-in page</a></p>'
-      + '<form id="qfinish" class="row"><input type="text" name="url" placeholder="http://localhost:53682/?state=…&code=…" style="flex:1 1 240px;min-width:0" required><button class="btn primary" type="submit">Finish</button></form>'
-      + '<div class="row">' + cancel + '<span class="msg"></span></div></div>';
-    $("qfinish").onsubmit = async e => { e.preventDefault(); const msg = w.querySelector(".msg"); msg.className = "msg"; msg.textContent = "Finishing…";
-      try { stepWizard(await api("web/api/admin/sources/oauth/finish", {method: "POST", body: {url: e.target.url.value}})); }
-      catch (err) { msg.className = "msg err"; msg.textContent = err.message; if (/start again/.test(err.message)) loadSources(); } };
-  } else if (r.step === "question") {
-    const q = r.question;
-    let input;
-    if (q.kind === "check") input = '<label><input type="checkbox" name="answer"' + (q.default === "true" ? " checked" : "") + "> Yes</label>";
-    else if (q.kind === "select") input = '<select name="answer">' + q.choices.map(([v, l]) => '<option value="' + esc(v) + '"' + (v === q.default ? " selected" : "") + ">" + esc(l) + "</option>").join("") + "</select>";
-    else input = '<input type="' + (q.secret ? "password" : "text") + '" name="answer" style="width:min(340px,100%)"' + (q.default ? ' value="' + esc(q.default) + '"' : "") + (q.secret ? ' autocomplete="one-time-code"' : ' autocomplete="off" spellcheck="false"') + ">";
-    w.innerHTML = '<div class="card"><h4>' + esc(q.label) + "</h4>" + (q.help ? '<p class="note">' + linkify(q.help) + "</p>" : "")
-      + (q.error ? '<p class="err">' + esc(q.error) + "</p>" : "")
-      + '<form id="qform" autocomplete="off"><div class="row">' + input + '</div><div class="row"><button class="btn primary" type="submit">Next</button>' + cancel + '<span class="msg"></span></div></form></div>';
-    const f = $("qform"); const a = f.elements.answer; if (a && a.focus) a.focus();
-    f.onsubmit = async e => { e.preventDefault(); const msg = f.querySelector(".msg"); msg.className = "msg"; msg.textContent = "Checking…";
-      const value = q.kind === "check" ? (a.checked ? "true" : "false") : a.value;
-      try { const n = await api("web/api/admin/sources/config/answer", {method: "POST", body: {value}}); if (q.secret) a.value = ""; stepWizard(n); }
-      catch (err) { msg.className = "msg err"; msg.textContent = err.message; if (/start again/.test(err.message)) loadSources(); } };
-  } else { loadSources(); return; }
-  $("qcancel").onclick = async () => { await api("web/api/admin/sources/config/cancel", {method: "POST", body: {}}); loadSources(); };
-}
-// "Paste a share link": detect the kind of link, warn, require the tick, connect read-only without signing in
+// "Paste a share link": Nextcloud and ownCloud only. Detect the kind of link, warn, require the tick, connect
+// read-only without signing in; any other link says plainly why it isn't supported and what to use instead
 function disclaimerBox(d) {
   return '<div class="banner bad disclaimer"><h5>' + esc(d.title) + "</h5><ul>" + d.points.map(p => "<li>" + esc(p) + "</li>").join("") + "</ul>"
     + '<label class="accept"><input type="checkbox" name="accept" required> ' + esc(d.accept) + "</label></div>";
 }
 function linkWizard() {
   const w = $("srcwizard");
-  w.innerHTML = '<div class="card" id="linkcard"><h4>Paste a share link</h4><p class="note">Got a link to a shared folder of your trail-camera photos? Paste it here and the server checks what kind of link it is. Nothing is read until you confirm below.</p>'
+  w.innerHTML = '<div class="card" id="linkcard"><h4>Paste a share link</h4><p class="note">Got a Nextcloud or ownCloud link to a shared folder of your trail-camera photos? Paste it here and the server checks what kind of link it is. Nothing is read until you confirm below.</p>'
     + '<form id="lcheck" class="row" autocomplete="off"><input type="url" name="url" placeholder="https://cloud.example.com/s/AbCdEf123" style="flex:1 1 260px;min-width:0" required spellcheck="false"><button class="btn primary" type="submit">Check link</button></form>'
     + '<div id="lresult"></div><div class="row">' + backBtn("lback") + '<span class="msg"></span></div></div>';
   wireBack("lback");
@@ -994,13 +904,13 @@ function linkWizard() {
     let c; try { c = await api("web/api/admin/sources/sharelink/check", {method: "POST", body: {url}}); msg.textContent = ""; }
     catch (err) { msg.className = "msg err"; msg.textContent = err.message; return; }
     if (!c.ok) {
-      const o = c.offer, target = o ? (o.kind === "oauth" ? 'data-oauth="' + esc(o.key) + '"' : o.kind === "form" ? 'data-prov="' + esc(o.key) + '"' : 'data-svc="' + esc(o.key) + '"') : "";
-      out.innerHTML = '<div class="banner" id="lneeds"><p><b>' + esc(c.service ? c.service + ": this link needs a sign-in" : "This link can’t be read here") + "</b></p><p>" + esc(c.message) + "</p>"
-        + '<div class="row">' + (o ? '<button class="btn primary" type="button" ' + target + ">" + (c.button ? esc(c.button) : o.kind === "form" && o.key === "smb" ? "Connect to the NAS instead" : "Sign in to " + esc(c.service) + " instead") + "</button>" : "")
-        + '<button class="btn" type="button" id="lchoose">Choose your storage</button></div></div>';
+      const o = c.offer, target = o ? (o.kind === "oauth" ? 'data-oauth="' : 'data-prov="') + esc(o.key) + '"' : "";
+      const go = !o ? "" : o.kind === "oauth" ? "Sign in to " + esc(c.service) + " instead (read-only)" : o.key === "smb" ? "Connect to the NAS instead" : "Connect the bucket with a read-only key";
+      out.innerHTML = '<div class="banner" id="lneeds"><p><b>' + esc(o && o.kind === "oauth" ? c.service + ": sign in instead" : c.service ? c.service + ": not supported" : "This link isn’t supported") + "</b></p><p>" + esc(c.message) + "</p>"
+        + '<div class="row">' + (o ? '<button class="btn primary" type="button" ' + target + ">" + go + "</button>" : "")
+        + '<button class="btn" type="button" id="lchoose">See what’s supported</button></div></div>';
       out.querySelectorAll("[data-oauth]").forEach(b => b.onclick = () => oauthWizard(b.dataset.oauth));
       out.querySelectorAll("[data-prov]").forEach(b => b.onclick = () => providerWizard(b.dataset.prov));
-      out.querySelectorAll("[data-svc]").forEach(b => b.onclick = () => serviceWizard(b.dataset.svc));
       $("lchoose").onclick = chooser; return;
     }
     const d = SRC.disclaimer;
@@ -1040,19 +950,6 @@ function reacceptWizard(name) {
   f.onsubmit = async e => { e.preventDefault(); try { await api("web/api/admin/sources/sharelink/accept", {method: "POST", body: {name, accept: true, disclaimer_version: d.version}}); w.innerHTML = ""; await loadSources(); loadServer(); }
     catch (err) { const m = f.querySelector(".msg"); m.className = "msg err"; m.textContent = err.message; } };
 }
-function rawWizard() {
-  const w = $("srcwizard");
-  w.innerHTML = '<div class="card"><h4>Expert: paste an rclone config section</h4><p class="note">For storage you already set up with <code>rclone config</code> on another computer: paste its section from <code>rclone.conf</code> (<code>rclone config file</code> shows where). Passwords stay as rclone wrote them (obscured). Secrets are stored only on this server and never shown again. '
-    + 'More in the photo sources guide, “Expert: paste a config section”.</p>'
-    + '<form id="rform" autocomplete="off"><table class="form"><tr><td>rclone config section</td><td><textarea name="config" rows="7" spellcheck="false" placeholder="[mypcloud]\ntype = pcloud\ntoken = {…}"></textarea></td></tr></table>'
-    + READ_ONLY_NOTE + '<div class="row"><button class="btn primary" type="submit">Test connection</button>' + backBtn("rback") + '<button class="btn" type="button" id="rcancel">Cancel</button><span class="msg"></span></div></form></div>';
-  wireBack("rback");
-  $("rcancel").onclick = () => { w.innerHTML = ""; };
-  $("rform").onsubmit = async e => { e.preventDefault(); const f = e.target, msg = f.querySelector(".msg"); msg.className = "msg"; msg.textContent = "Connecting…";
-    try { const r = await api("web/api/admin/sources/remotes/raw", {method: "POST", body: {config: f.elements.config.value}});
-      f.elements.config.value = ""; await loadSources(); pickFolder(r.name, r.start); }
-    catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
-}
 const remoteLabel = name => { const r = (SRC.remotes || []).find(x => x.name === name); return r ? (r.label || r.type) + (r.detail ? " · " + r.detail : "") : "your storage"; };
 async function pickFolder(remote, path) {
   const w = $("srcwizard"); PICK = {remote, path};
@@ -1088,7 +985,8 @@ function renderBanners() {
   if (ST && !ST.detector_installed) b.push(["", "The animal-spotting models aren’t installed yet: new photos wait in line" + (ST.queue.pending ? " (" + ST.queue.pending.toLocaleString() + " waiting)" : "") + ". Press Download models in Settings → Detection models."]);
   else if (ST && ST.queue.pending) b.push(["", ST.queue.pending.toLocaleString() + " photos waiting to be processed. The page updates as they finish."]);
   if (ST && ST.share_link) b.push(["bad", ST.share_link.ok ? ST.share_link.reminder : "Photo source paused: it’s a public share link whose warning needs accepting again. Settings → Photo source."]);
-  if (ST && ST.last_poll_error && !(ST.share_link && !ST.share_link.ok)) b.push(["bad", "Can’t read the photo source: " + ST.last_poll_error]);
+  if (ST && ST.source_problem) b.push(["bad", ST.source_problem.message + " Settings → Photo source."]);
+  else if (ST && ST.last_poll_error && !(ST.share_link && !ST.share_link.ok)) b.push(["bad", "Can’t read the photo source: " + ST.last_poll_error]);
   if (S && !S.location_set) b.push(["", "LAT and LON aren’t set, so there are no sun times, dawn/dusk or weather. Set them in Settings → Server settings."]);
   $("banners").innerHTML = b.map(([c, t]) => '<div class="banner ' + c + '">' + esc(t) + "</div>").join("");
 }

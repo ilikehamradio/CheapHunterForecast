@@ -143,19 +143,19 @@ async function main() {
   };
   await chooser();
   await shot("settings-storage-picker", page.locator("#chooser"));
-  await page.click('[data-oauth="dropbox"]');
-  await page.locator("#oastart").waitFor();
-  await shot("settings-cloud-dropbox-start", page.locator("#srcwizard .card"));
-  await page.evaluate(() => {
-    document.getElementById("oastart").hidden = true;
-    document.getElementById("oastep2").hidden = false;
-    document.getElementById("oalink").innerHTML = '<a class="btn primary" href="#" onclick="return false">Open the Dropbox sign-in page</a>';
-  });
-  await shot("settings-cloud-dropbox-finish", page.locator("#srcwizard .card"));
-  await chooser();
   await page.click('[data-oauth="drive"]');
   await page.locator("#oastart").waitFor();
   await shot("settings-cloud-drive-start", page.locator("#srcwizard .card"));
+  await chooser();
+  await page.click('[data-oauth="onedrive"]');
+  await page.locator("#oastart").waitFor();
+  await shot("settings-cloud-onedrive-start", page.locator("#srcwizard .card"));
+  await page.evaluate(() => {
+    document.getElementById("oastart").hidden = true;
+    document.getElementById("oastep2").hidden = false;
+    document.getElementById("oalink").innerHTML = '<a class="btn primary" href="#" onclick="return false">Open the OneDrive sign-in page</a>';
+  });
+  await shot("settings-cloud-signin-finish", page.locator("#srcwizard .card"));
   // password and key forms: filled with example values only; "Test connection" is never pressed
   await chooser();
   await page.click('[data-prov="nextcloud"]');
@@ -174,40 +174,15 @@ async function main() {
   await page.click("#ksubmit");
   await page.locator("#hkok").waitFor();
   await shot("settings-cloud-sftp-fingerprint", page.locator("#srcwizard .card"));
-  // plain FTP to a home-network address: the milder warning and the tick box (asked of the local demo server only)
+  // plain http:// to a home-network address: the milder warning and the tick box (asked of the local demo server only)
   await chooser();
-  await page.click('[data-prov="ftp"]');
+  await page.click('[data-prov="webdav"]');
   await page.locator("#kform").waitFor();
-  await page.fill('#kform [name="host"]', "192.168.1.20");
-  await page.selectOption('#kform [name="security"]', "none");
+  await page.fill('#kform [name="url"]', "http://192.168.1.20/photos/");
+  await page.locator('#kform [name="url"]').press("Tab");
   await page.locator("#plainbox:not([hidden])").waitFor();
-  await shot("settings-cloud-ftp-plain", page.locator("#srcwizard .card"));
+  await shot("settings-cloud-http-plain", page.locator("#srcwizard .card"));
   await page.click("#kcancel");
-  // a generated form (built from the storage engine's description of MEGA), example values, never sent
-  await chooser();
-  await page.fill("#srcfind", "mega");
-  await page.click('[data-svc="mega"]');
-  await page.locator("#gform").waitFor();
-  await page.fill('#gform [name="user"]', "hunter@example.com");
-  await shot("settings-cloud-generated", page.locator("#srcwizard .card"));
-  // a question the service asks while connecting, answered in the page (made up, nothing is started)
-  await page.route("**/web/api/admin/sources/config/start", (r) => r.fulfill({ contentType: "application/json",
-    body: JSON.stringify({ step: "question", question: { name: "config_2fa", label: "Two-step sign-in code", kind: "text",
-      help: "Type the 6-digit code your phone or authenticator app shows for this account.", required: true,
-      secret: true, choices: [], default: "", error: "" } }) }));
-  await page.click("#gform button[type=submit]");
-  await page.locator("#qform").waitFor();
-  await shot("settings-cloud-question", page.locator("#srcwizard .card"));
-  await page.unroute("**/web/api/admin/sources/config/start");
-  await page.click("#qcancel");
-  // Filen's generated form: the API-key steps, the full-access warning and the safer way (example email only)
-  await page.locator("#srccard dl").waitFor();
-  await chooser();
-  await page.fill("#srcfind", "filen");
-  await page.click('[data-svc="filen"]');
-  await page.locator("#gform").waitFor();
-  await page.fill('#gform [name="email"]', "hunter@example.com");
-  await shot("settings-cloud-filen", page.locator("#srcwizard .card"));
   // "Paste a share link": the server only classifies the link (no network); "Connect" is never pressed
   await page.locator("#srccard dl").waitFor();
   await chooser();
@@ -216,15 +191,14 @@ async function main() {
   await page.click("#lcheck button[type=submit]");
   await page.locator("#ladd").waitFor();
   await shot("settings-share-link", page.locator("#srcwizard .card"));
-  await page.fill('#lcheck [name="url"]', "https://www.dropbox.com/scl/fo/example/folder");
+  await page.fill('#lcheck [name="url"]', "https://drive.google.com/drive/folders/example");
   await page.click("#lcheck button[type=submit]");
   await page.locator("#lneeds").waitFor();
   await shot("settings-share-link-signin", page.locator("#srcwizard .card"));
-  await page.fill('#lcheck [name="url"]', "https://app.filen.io/#/d/00000000-0000-4000-8000-000000000000%23example");
+  await page.fill('#lcheck [name="url"]', "https://www.dropbox.com/scl/fo/example/folder");
   await page.click("#lcheck button[type=submit]");
-  await page.locator("#lneeds").waitFor({ state: "attached" });
-  await page.waitForFunction(() => /Filen/.test(document.querySelector("#lneeds").textContent));
-  await shot("settings-share-link-filen", page.locator("#srcwizard .card"));
+  await page.waitForFunction(() => /Dropbox/.test(document.querySelector("#lneeds").textContent));
+  await shot("settings-share-link-unsupported", page.locator("#srcwizard .card"));
   // the reminder a share-link source keeps showing: the sources answer is dressed up in the page, made up
   await page.route("**/web/api/admin/sources", async (r) => {
     const res = await r.fetch(), j = await res.json();
@@ -241,6 +215,26 @@ async function main() {
   await settle();
   await shot("settings-share-link-reminder", card("Photo source"));
   await page.unroute("**/web/api/admin/sources");
+  // a connection from before photo sources were limited: its notice and the one-click removal (made up in the page,
+  // nothing is removed), and a Google Drive sign-in that needs reconnecting read-only
+  const OLD = "Dropbox is no longer supported because this server only connects where you can give limited, cancellable access, or to your own hardware. Your photos already on this server stay. Switch to one of: your own server or NAS (SFTP, SMB or WebDAV), Nextcloud or ownCloud (an app password or a share link), S3-compatible or Backblaze B2 storage (a read-only key for one bucket), Google Drive (read-only) or OneDrive (read-only).";
+  await page.route("**/web/api/admin/sources", async (r) => {
+    const res = await r.fetch(), j = await res.json();
+    j.current_text = "Dropbox · folder Trailcams";
+    j.source_problem = { service: "Dropbox", action: "remove", provider: "", message: OLD };
+    j.remotes = [{ name: "dropbox", type: "dropbox", connected: true, label: "Dropbox", detail: "", secret_set: true,
+      current: true, folder: "Trailcams", problem: j.source_problem },
+      { name: "gdrive", type: "drive", connected: true, client_id: "", client_secret_set: false, label: "Google Drive",
+        problem: { service: "Google Drive", action: "reconnect", provider: "drive", message: "Google Drive needs reconnecting (read-only): it was connected with permission to change files, and this server now only accepts read-only access. It isn't used until you connect it again. Your photos already on this server stay." } }];
+    r.fulfill({ response: res, json: j });
+  });
+  await page.reload();
+  await page.locator("#srcproblem").waitFor();
+  await settle();
+  await shot("settings-source-unsupported", card("Photo source"));
+  await page.unroute("**/web/api/admin/sources");
+  await page.reload();
+  await page.locator("#srccard dl").waitFor();
 
   // backup and restore. The download is a real backup of the demo data, made by the demo server and saved only in
   // the throwaway profile's download folder; the password is a made-up example. The restore shows its big confirm

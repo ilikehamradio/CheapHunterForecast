@@ -1,6 +1,6 @@
-"""Photo sources against real, throwaway servers on 127.0.0.1: `rclone serve` (WebDAV, SFTP, FTP/FTPS, S3) from a
-temporary folder of made-up JPEGs. Each test connects through the web-app API, picks the camera folder, saves it as
-the photo source, and processes the photos. No real account or provider is involved. SMB, S3 (SeaweedFS) and FTPS (pure-ftpd) run in
+"""Photo sources against real, throwaway servers on 127.0.0.1: `rclone serve` (WebDAV, SFTP, S3) from a temporary
+folder of made-up JPEGs. Each test connects through the web-app API, picks the camera folder, saves it as the photo
+source, and processes the photos. No real account or provider is involved. SMB and S3 (SeaweedFS) run in
 containers: tools/test_sources_docker.sh."""
 import json
 import os
@@ -169,14 +169,6 @@ def test_sftp_refuses_a_server_whose_key_changed(client, service, photos, serve,
     assert r.status_code == 400 and "isn't the one you trusted" in r.json()["detail"], r.text
 
 
-def test_ftp_plain_with_the_warning_ticked(client, service, photos, serve):
-    port = serve("ftp", photos, "--user", "hunter", "--pass", PW)
-    fields = {"host": "127.0.0.1", "port": str(port), "user": "hunter", "pass": PW, "security": "none"}
-    r = client.post("/web/api/admin/sources/remotes", headers=A, json={"provider": "ftp", "name": "f", "fields": fields})
-    assert r.status_code == 400 and "home network" in r.text
-    connect_and_process(client, service, "ftp", {**fields, "plain_ok": True}, "ftp", "trailcam")
-
-
 def test_s3_compatible_endpoint(client, service, photos, serve):
     port = serve("s3", photos, "--auth-key", f"AKLIVETEST,{PW}")
     out = connect_and_process(client, service, "s3", {
@@ -184,22 +176,6 @@ def test_s3_compatible_endpoint(client, service, photos, serve):
         "access_key_id": "AKLIVETEST", "secret_access_key": PW, "bucket": "trailcam", "plain_ok": True},
         "s3cams", "trailcam")
     assert out["start"] == "trailcam"
-
-
-def test_other_pasted_section(client, service, photos, serve):
-    """"Other": a pasted section, checked against the real rclone's backend and option list."""
-    port = serve("webdav", photos, "--user", "hunter", "--pass", PW)
-    obscured = subprocess.run(["rclone", "obscure", "--", PW], capture_output=True, text=True, check=True).stdout.strip()
-    text = f"[mydav]\ntype = webdav\nurl = http://127.0.0.1:{port}/\nvendor = other\nuser = hunter\npass = {obscured}\n"
-    r = client.post("/web/api/admin/sources/remotes/raw", headers=A, json={"config": text})
-    assert r.status_code == 200, r.text
-    assert obscured not in r.text and r.json()["listing"]["dirs"] == ["trailcam"]
-    r = client.post("/web/api/admin/sources/remotes/raw", headers=A,
-                    json={"name": "x", "config": "type = webdav\nurl = http://x/\nbogus_option = 1"})
-    assert r.status_code == 400 and "no option called" in r.text
-    r = client.post("/web/api/admin/sources/remotes/raw", headers=A,
-                    json={"name": "y", "config": "type = webdav\nurl = http://x/\nbearer_token_command = id"})
-    assert r.status_code == 400 and "runs a program" in r.text
 
 
 def test_passwords_are_obscured_in_rclone_conf(client, service, photos, serve):
@@ -232,6 +208,40 @@ def test_values_starting_with_a_dash_are_values_not_flags(client, service, photo
     assert rc.run("reveal", "--", obscured).strip() == dash
     with pytest.raises(connect.ConnectError, match="start with -"):
         connect.check_name("--no-obscure")
+
+
+def test_an_older_ftp_connection_is_paused_then_removed(client, service, photos, serve):
+    """After the upgrade that limited photo sources: an FTP connection made before (here with the real rclone,
+    against a local FTP server) is no longer read from. The photos already processed stay, the reason is shown, the
+    web app can't pick or test it, and one click removes it and its saved password from rclone.conf."""
+    from chforecast import connect
+    dav = serve("webdav", photos, "--user", "hunter", "--pass", PW)
+    connect_and_process(client, service, "webdav", {"url": f"http://127.0.0.1:{dav}/", "user": "hunter", "pass": PW,
+                                                    "plain_ok": True}, "dav", "trailcam")
+    ftp = serve("ftp", photos, "--user", "hunter", "--pass", PW)
+    rc = connect.Rclone(service.settings.data_dir)
+    rc.run("config", "create", "oldftp", "ftp", "--non-interactive", "--obscure",
+           *connect.option_args({"host": "127.0.0.1", "port": str(ftp), "user": "hunter", "pass": PW}))
+    conf = service.settings.data_dir / "rclone" / "rclone.conf"
+    obscured = json.loads(rc.run("config", "dump"))["oldftp"]["pass"]
+    assert client.put("/web/api/admin/settings", headers=A, json={"source": "rclone:oldftp:trailcam"}).status_code == 400
+    service.update_settings({"source": "rclone:oldftp:trailcam"})          # as saved before the upgrade
+    assert service.source.paused
+    service.poll_once()
+    assert "FTP / FTPS is no longer supported" in service.last_poll_error
+    assert service.work_once() == 0
+    done = service.reader().execute("SELECT COUNT(*) FROM photos WHERE status = 'done'").fetchone()[0]
+    assert done == 3                                                         # the photos already processed stay
+    st = client.get("/api/v1/status", headers=A).json()
+    assert st["source_problem"]["action"] == "remove" and "Switch to one of" in st["source_problem"]["message"]
+    for r in (client.get("/web/api/admin/sources/browse", headers=A, params={"remote": "oldftp"}),
+              client.post("/web/api/admin/sources/test", headers=A, json={"source": "rclone:oldftp:"})):
+        assert r.status_code == 400 and "no longer supported" in r.text
+    assert client.delete("/web/api/admin/sources/remotes/oldftp", headers=A).status_code == 200
+    assert "oldftp" not in conf.read_text() and obscured not in conf.read_text()
+    assert "dav" in json.loads(rc.run("config", "dump"))                     # the other connection is untouched
+    assert client.get("/api/v1/status", headers=A).json()["source_problem"] is None
+    assert service.reader().execute("SELECT COUNT(*) FROM photos WHERE status = 'done'").fetchone()[0] == 3
 
 
 # ---------------------------------------------------------------- "Paste a share link": a Nextcloud-style public share
@@ -282,7 +292,6 @@ def test_share_link_end_to_end(client, service, photos, serve, style):
 # ---------------------------------------------------------------- containers (tools/test_sources_docker.sh)
 SMB = os.environ.get("CHF_TEST_SMB")          # host:port:share:user:pass
 S3 = os.environ.get("CHF_TEST_S3")            # endpoint|access|secret|bucket (SeaweedFS)
-FTPS = os.environ.get("CHF_TEST_FTPS")        # host:port:user:pass (explicit TLS, self-signed)
 
 
 @pytest.mark.skipif(not SMB, reason="CHF_TEST_SMB not set (tools/test_sources_docker.sh)")
@@ -298,34 +307,3 @@ def test_s3_server_from_a_container(client, service):
     connect_and_process(client, service, "s3", {"provider": "Other", "endpoint": endpoint, "access_key_id": ak,
                                                 "secret_access_key": sk, "bucket": bucket, "plain_ok": True},
                         "s3server", f"{bucket}/trailcam")
-
-
-@pytest.mark.skipif(not FTPS, reason="CHF_TEST_FTPS not set (tools/test_sources_docker.sh)")
-def test_ftps_from_a_container(client, service):
-    host, port, user, pw = FTPS.split(":", 3)
-    fields = {"host": host, "port": port, "user": user, "pass": pw}         # explicit FTPS is the default
-    r = client.post("/web/api/admin/sources/remotes", headers=A, json={"provider": "ftp", "name": "f", "fields": fields})
-    assert r.status_code == 400 and "isn't trusted" in r.text and pw not in r.text, r.text   # self-signed: refused
-    connect_and_process(client, service, "ftp", {"host": host, "port": port, "user": user, "pass": pw,
-                                                 "no_check_certificate": True}, "ftps", "trailcam")
-
-
-# ---------------------------------------------------------------- the real engine's questions, offline
-def test_real_engine_questions_and_sign_in_start(client):
-    """The real rclone's question-and-answer setup through the API, up to the point where it would contact the
-    service: Jottacloud's first two questions, and pCloud's browser sign-in link (only rclone's own local page is
-    read; the provider's page is never opened). Each is cancelled, and nothing is kept."""
-    r = client.post("/web/api/admin/sources/config/start", headers=A, json={"type": "jottacloud", "fields": {}})
-    assert r.status_code == 200, r.text
-    q = r.json()["question"]
-    assert q["kind"] == "select" and "standard" in [c[0] for c in q["choices"]] and "rclone" not in r.text.lower()
-    r = client.post("/web/api/admin/sources/config/answer", headers=A, json={"value": "standard"})
-    assert r.json()["question"]["secret"] and r.json()["question"]["kind"] == "password"
-    client.post("/web/api/admin/sources/config/cancel", headers=A)
-    r = client.post("/web/api/admin/sources/config/start", headers=A, json={"type": "pcloud", "fields": {}})
-    assert r.status_code == 200, r.text
-    assert r.json()["step"] == "oauth" and r.json()["auth_url"].startswith("https://my.pcloud.com/oauth2/authorize")
-    client.post("/web/api/admin/sources/config/cancel", headers=A)
-    out = client.get("/web/api/admin/sources", headers=A).json()
-    assert out["remotes"] == [] and out["config"] is None and out["pending"] is None
-    assert {e["type"] for e in out["catalog"]} >= {"pcloud", "box", "mega", "koofr"}

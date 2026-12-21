@@ -161,7 +161,7 @@ async function stepPhotos() {
   const cams = t.ok ? Object.entries(t.cameras) : [];
   const how = '<p>To use a folder on this computer or NAS, add it to the container in <code>docker-compose.yml</code> or your Portainer stack (one folder per camera inside it), then run <code>docker compose up -d</code> again (Portainer: update the stack):</p>'
     + "<pre>volumes:\n  - /path/to/your/photos:/photos:ro</pre>"
-    + "<p>Photos in Dropbox, Google Drive or other cloud storage? Then finding nothing here is expected: click <b>Continue</b>, finish setup, and connect them in <b>Settings → Photo source</b>. Step by step: “Photos from cloud storage” in the setup guide (docs/setup-guide.md).</p>";
+    + "<p>Photos on a NAS, in Nextcloud, Google Drive or other storage? Then finding nothing here is expected: click <b>Continue</b>, finish setup, and connect them in <b>Settings → Photo source</b>. Step by step: “Photos from cloud storage” in the setup guide (docs/setup-guide.md).</p>";
   let body;
   if (t.ok && t.photos) {
     body = "<p>Found <b>" + t.photos.toLocaleString() + " photos</b> in " + cams.length + " camera folder" + (cams.length === 1 ? "" : "s") + ":</p>"

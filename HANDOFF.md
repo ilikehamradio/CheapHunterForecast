@@ -120,6 +120,15 @@ and backed up. Plain FTP/http needs `plain_ok` after a LAN/public-scaled warning
 lines), `test_sources_live.py` (`rclone serve` WebDAV/SFTP/FTP/S3 on 127.0.0.1; CI installs the Dockerfile's rclone),
 `tools/test_sources_docker.sh` (Samba, SeaweedFS S3, pure-ftpd FTPS containers). Seafile is covered by mocks only.
 
+Strict photo sources (2026-12-21): only services where the user can give limited, cancellable access, plus own
+hardware: SFTP, SMB, WebDAV, Nextcloud/ownCloud (app password, or share link: `sharelink.py` now reads only
+Nextcloud/ownCloud links), S3/B2 (read-only bucket key), Google Drive (`drive.readonly`) and OneDrive (read-only
+`access_scopes`). Removed: Dropbox, Seafile, FTP/FTPS, the generated forms (`catalog.py`), the question-and-answer
+setup and the Expert pasted section. `connect.problem()` marks any other saved connection (or a Drive/OneDrive
+with broader scopes, or one with `ssh`/`*_command`): the service pauses it (`PausedSource` with the reason), the
+routes refuse to pick, list or test it, and DELETE removes it even while it's the source. Tests:
+`test_sources_strict.py`. The notes below describe the earlier, wider list.
+
 Multiple properties (2026-12-20, merged): schema v2, `places.py`, selections in the forecast, visits, sightings
 and season stats, per-property feeders and refills, property limits on share keys. Web app: a selection picker in
 the header (All properties / a property / a camera / Custom checkbox tree; remembered in localStorage; shown from two cameras

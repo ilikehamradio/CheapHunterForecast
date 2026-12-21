@@ -1,4 +1,9 @@
-"""The guided photo-source forms that sign in with a password or key (OAuth sign-ins are in connect.py).
+"""The guided photo-source forms that sign in with a password or key (the read-only Google Drive and OneDrive
+sign-ins are in connect.py).
+
+Only services where the user can give this server limited, cancellable access are offered, plus their own hardware
+(docs/sources.md, "Why only these?"): a NAS or server over SFTP, SMB or WebDAV, Nextcloud and ownCloud with an app
+password, and S3-compatible or B2 buckets with a read-only key limited to one bucket.
 
 Each provider is a form spec the web app renders (PROVIDERS, served without any value) and a builder that turns the
 filled-in form into rclone options. Builders check every value first and their errors never quote a secret. rclone
@@ -54,7 +59,7 @@ class Spec:
     note: str = ""
     docs: str = ""              # anchor in docs/sources.md
     hostkey: bool = False       # SFTP: confirm the server's key first
-    plain: str = ""             # "ftp" or "http": may be asked to send things unencrypted, with a warning
+    plain: str = ""             # "http": may be asked to send things unencrypted, with a warning
     extra: dict = field(default_factory=dict)
     blurb: str = ""             # one line in the "Choose your storage" list
     tip: str = ""               # one line: the limited login to use (docs: "Use a limited login")
@@ -71,19 +76,19 @@ def _url_field(ph):
 
 
 USER = F("user", "User name", required=True)
-S3_PROVIDERS = (("Other", "Other S3-compatible (Backblaze S3, ...)"), ("AWS", "Amazon S3"),
+S3_PROVIDERS = (("Other", "Other S3-compatible (Backblaze B2's S3 address, ...)"), ("AWS", "Amazon S3"),
                 ("Cloudflare", "Cloudflare R2"), ("Minio", "MinIO"), ("Wasabi", "Wasabi"),
                 ("DigitalOcean", "DigitalOcean Spaces"), ("Hetzner", "Hetzner Object Storage"),
                 ("IDrive", "IDrive e2"), ("Scaleway", "Scaleway"), ("Synology", "Synology C2"),
                 ("Ceph", "Ceph"), ("Storj", "Storj (S3 gateway)"))
 
-# The one-line least-privilege tip under each form (catalog.TIP is the generic one for the generated forms).
+# The one-line least-privilege tip under each form.
 def _tip(what: str) -> str:
     return "Tip: use " + what + "If this server is ever lost or stolen, you cancel just that one."
 
 PROVIDERS: dict[str, Spec] = {
     "nextcloud": Spec(
-        "Nextcloud", "webdav", "Your own server or NAS", docs="nextcloud", plain="http",
+        "Nextcloud", "webdav", "Nextcloud or ownCloud", docs="nextcloud", plain="http",
         blurb="Your own Nextcloud, or a provider's (Hetzner Storage Share, ...).",
         fields=(_url_field("https://cloud.example.com/remote.php/dav/files/USER/"), USER,
                 F("pass", "App password", "password", required=True,
@@ -94,11 +99,13 @@ PROVIDERS: dict[str, Spec] = {
                  "password. "),
         extra={"vendor": "nextcloud"}),
     "owncloud": Spec(
-        "ownCloud", "webdav", "Your own server or NAS", docs="owncloud", plain="http",
+        "ownCloud", "webdav", "Nextcloud or ownCloud", docs="owncloud", plain="http",
         blurb="Your own ownCloud server.",
         fields=(_url_field("https://cloud.example.com/remote.php/dav/files/USER/"), USER,
-                F("pass", "Password or app password", "password", required=True)),
-        note="The address is shown in the Files app's settings (gear icon, bottom left) under WebDAV.",
+                F("pass", "App password", "password", required=True,
+                  help="ownCloud → Settings → Security → App passcodes → Create new app passcode.")),
+        note="Use an app password, not your login password: you can cancel it alone. The address is shown in the "
+             "Files app's settings (gear icon, bottom left) under WebDAV.",
         tip=_tip("an app password (ownCloud → Settings → Security), not your main password. "),
         extra={"vendor": "owncloud"}),
     "webdav": Spec(
@@ -111,21 +118,8 @@ PROVIDERS: dict[str, Spec] = {
         note="Many NAS boxes (Synology, QNAP, TrueNAS) can share folders this way: turn on their WebDAV service, "
              "then paste its address here.",
         tip=_tip("a user that can only read the photo folder, not your main password. ")),
-    "seafile": Spec(
-        "Seafile", "seafile", "Your own server or NAS", docs="seafile", plain="http",
-        blurb="Your own Seafile server, or a Seafile provider.",
-        fields=(_url_field("https://seafile.example.com"), F("user", "Email or user name"),
-                F("pass", "Password", "password"),
-                F("auth_token", "API token (instead of the password)", "password",
-                  help="For an account with two-factor sign-in: Seafile → Settings → Web API Auth Token."),
-                F("library", "Library", placeholder="all libraries",
-                  help="Name one library to see only that one. Needed for an encrypted library."),
-                F("library_key", "Encrypted library's password", "password")),
-        note="Two-factor sign-in can't be completed here: use an API token instead of the password. An encrypted "
-             "library works only when you name it and give its password.",
-        tip=_tip("a user that can only read the camera library, not your main password. ")),
     "sftp": Spec(
-        "SFTP (secure file transfer)", "sftp", "Your own server or NAS", docs="sftp", hostkey=True,
+        "SFTP (secure file transfer)", "sftp", "Your own server or NAS", docs="sftp-ssh", hostkey=True,
         blurb="A NAS, Raspberry Pi or Linux computer you can log in to with SSH.",
         fields=(F("host", "Server", required=True, placeholder="nas.example.lan or 192.168.1.20"),
                 F("port", "Port", "number", default="22"), USER,
@@ -139,21 +133,8 @@ PROVIDERS: dict[str, Spec] = {
              "your server.",
         tip=_tip("a read-only user limited to the photo folder, with a key login, not your main "
                  "password. ")),
-    "ftp": Spec(
-        "FTP / FTPS", "ftp", "Your own server or NAS", docs="ftp", plain="ftp",
-        blurb="A NAS, router or camera hub that offers FTP.",
-        fields=(F("host", "Server", required=True, placeholder="nas.example.lan or 192.168.1.20"),
-                F("port", "Port", "number", placeholder="21", help="21, or 990 for implicit FTPS."), USER,
-                F("pass", "Password", "password", required=True),
-                F("security", "Encryption", "select", default="explicit",
-                  choices=(("explicit", "FTPS: explicit TLS (recommended)"), ("implicit", "FTPS: implicit TLS"),
-                           ("none", "None: plain FTP (unencrypted)"))),
-                F("no_check_certificate", "The server uses a self-signed certificate", "check",
-                  help="Common on a NAS. The connection is still encrypted, but the certificate isn't checked.")),
-        note="FTPS encrypts the password and photos. Plain FTP sends both readable by anyone on the way.",
-        tip=_tip("a read-only user limited to the photo folder, not your main password. ")),
     "smb": Spec(
-        "Windows share / NAS share (SMB)", "smb", "Your own server or NAS", docs="smb",
+        "Windows share / NAS share (SMB)", "smb", "Your own server or NAS", docs="smb--samba-windows-share-nas",
         blurb="A shared folder on a NAS or a Windows PC.",
         fields=(F("host", "Server", required=True, placeholder="nas.example.lan or 192.168.1.20"),
                 F("share", "Share", placeholder="photos", help="Leave empty to choose from the server's shares."),
@@ -163,7 +144,8 @@ PROVIDERS: dict[str, Spec] = {
         note="A shared folder on a NAS or a Windows PC, the same one you open from File Explorer.",
         tip=_tip("a read-only user, not your main password. ")),
     "s3": Spec(
-        "S3-compatible (AWS, R2, Wasabi, MinIO, ...)", "s3", "Object storage", docs="s3-and-s3-compatible-storage",
+        "S3-compatible (AWS, R2, Wasabi, MinIO, ...)", "s3", "Bucket storage (S3)",
+        docs="s3-compatible-storage",
         blurb="Amazon S3, Cloudflare R2, Wasabi, MinIO and other bucket storage.",
         plain="http",
         fields=(F("provider", "Provider", "select", default="Other", choices=S3_PROVIDERS),
@@ -174,26 +156,27 @@ PROVIDERS: dict[str, Spec] = {
                 F("access_key_id", "Access key ID", required=True),
                 F("secret_access_key", "Secret access key", "password", required=True),
                 F("bucket", "Bucket", placeholder="optional: start in this bucket")),
-        note="The key needs only s3:ListBucket and s3:GetObject on that bucket.",
+        note="Use a key that can only read this one bucket: it needs only s3:ListBucket and s3:GetObject.",
         tip=_tip("a read-only key limited to the one bucket, not your main key. ")),
     "b2": Spec(
-        "Backblaze B2", "b2", "Object storage", docs="backblaze-b2",
+        "Backblaze B2", "b2", "Bucket storage (S3)", docs="backblaze-b2",
         blurb="Backblaze's bucket storage.",
         fields=(F("account", "Key ID", required=True), F("key", "Application key", "password", required=True),
                 F("bucket", "Bucket", placeholder="optional: start in this bucket")),
         note="Backblaze → Application Keys → Add a New Application Key: pick the bucket and Read Only.",
         tip=_tip("a read-only key limited to the one bucket, not your main key. ")),
 }
-GROUPS = ("Your own server or NAS", "Object storage")
+GROUPS = ("Your own server or NAS", "Nextcloud or ownCloud", "Bucket storage (S3)", "Cloud sign-in, read-only")
+# What a refusal or a no-longer-supported connection points to instead (the same list as the picker).
+SWITCH_TO = ("your own server or NAS (SFTP, SMB or WebDAV), Nextcloud or ownCloud (an app password or a share "
+             "link), S3-compatible or Backblaze B2 storage (a read-only key for one bucket), Google Drive "
+             "(read-only) or OneDrive (read-only)")
+WHY_ONLY = "this server only connects where you can give limited, cancellable access, or to your own hardware"
+NOT_OFFERED = "That service isn't supported: " + WHY_ONLY + ". Supported: " + SWITCH_TO + "."
 
 
 # ---------------------------------------------------------------------------- warnings
 PLAIN = {
-    ("ftp", "lan"): "Plain FTP to a private or local address: your password and photos travel unencrypted on your "
-                    "home network, where any device on it could read them. Prefer FTPS.",
-    ("ftp", "public"): "Plain FTP to an address that isn't a private or local IP: your password and photos would "
-                       "travel unencrypted across the internet, where anyone along the way could read them and log "
-                       "in to your storage. Use FTPS.",
     ("http", "lan"): "Plain http:// to a private or local address: your password and photos travel unencrypted on "
                      "your home network, where any device on it could read them. Prefer https://.",
     ("http", "public"): "Plain http:// to an address that isn't a private or local IP: your password and photos "
@@ -204,8 +187,9 @@ PLAIN_ACK = " To use it anyway, tick “Send it unencrypted”."
 
 
 def plain_warning(kind: str, host: str) -> dict:
+    """How strongly to warn about plain http:// (`kind` is kept for the API: everything is http now)."""
     level = "lan" if local_host(host.strip("[]")) else "public"
-    return {"level": level, "warning": PLAIN[(kind if kind in ("ftp", "http") else "http", level)]}
+    return {"level": level, "warning": PLAIN[("http", level)]}
 
 
 # ---------------------------------------------------------------------------- checks
@@ -228,7 +212,7 @@ def _val(f: dict, name: str, label: str, required=False, max_len=300) -> str:
 def _host(f: dict) -> str:
     v = _val(f, "host", "Server", required=True, max_len=253)
     if "/" in v or "@" in v:
-        raise FormError("Server: just the name or IP address, without ftp://, sftp://, a user or a folder")
+        raise FormError("Server: just the name or IP address, without sftp://, a user or a folder")
     v = v[1:-1] if v.startswith("[") and v.endswith("]") else v
     if not HOST_RE.match(v):
         raise FormError("Server: letters, digits, dots and dashes only (or an IP address)")
@@ -288,7 +272,7 @@ class Plan:
 
 def build(provider: str, f: dict) -> Plan:
     if provider not in PROVIDERS:
-        raise FormError(f"unknown provider {provider!r}"[:80])
+        raise FormError(NOT_OFFERED)
     if not isinstance(f, dict):
         raise FormError("fields: expected an object")
     spec = PROVIDERS[provider]
@@ -314,26 +298,6 @@ def _webdav(spec: Spec, f: dict) -> Plan:
     opts = {"url": url, "vendor": vendor}
     opts.update({k: v for k, v in (("user", user), ("pass", pw), ("bearer_token", bearer)) if v})
     return Plan("webdav", opts)
-
-
-def _seafile(spec: Spec, f: dict) -> Plan:
-    url = _url(f)
-    _http_gate(f, url)
-    user = _val(f, "user", "User name")
-    pw = _val(f, "pass", "Password")
-    token = _val(f, "auth_token", "API token", max_len=200)
-    library = _val(f, "library", "Library", max_len=200)
-    lib_key = _val(f, "library_key", "Encrypted library's password")
-    if not token and not (user and pw):
-        raise FormError("give the user name and password, or an API token")
-    if lib_key and not library:
-        raise FormError("an encrypted library's password needs that library's name")
-    if library and ("/" in library or library.startswith(".")):
-        raise FormError("Library: just the library's name")
-    opts = {"url": url}
-    opts.update({k: v for k, v in (("user", user), ("pass", pw), ("auth_token", token), ("library", library),
-                                   ("library_key", lib_key)) if v})
-    return Plan("seafile", opts)
 
 
 def _sftp(spec: Spec, f: dict) -> Plan:
@@ -367,28 +331,6 @@ def _sftp(spec: Spec, f: dict) -> Plan:
     # read-only and polite: no shell commands on the server (rclone otherwise probes the shell), no hash checks
     opts.update(shell_type="none", disable_hashcheck="true")
     return Plan("sftp", opts, key_pem=key, host=host, port=port)
-
-
-def _ftp(spec: Spec, f: dict) -> Plan:
-    host = _host(f)
-    sec = _val(f, "security", "Encryption") or "explicit"
-    if sec not in ("explicit", "implicit", "none"):
-        raise FormError("Encryption: explicit, implicit or none")
-    port = _port(f, None)
-    user = _val(f, "user", "User name", required=True)
-    pw = _val(f, "pass", "Password", required=True)
-    if sec == "none":
-        _plain_gate(f, "ftp", host)
-    opts = {"host": host, "user": user, "pass": pw}
-    if port:
-        opts["port"] = str(port)
-    if sec == "explicit":
-        opts["explicit_tls"] = "true"
-    elif sec == "implicit":
-        opts["tls"] = "true"
-    if sec != "none" and _check(f, "no_check_certificate"):
-        opts["no_check_certificate"] = "true"
-    return Plan("ftp", opts)
 
 
 def _smb(spec: Spec, f: dict) -> Plan:
@@ -441,68 +383,6 @@ def _b2(spec: Spec, f: dict) -> Plan:
     opts = {"account": _val(f, "account", "Key ID", required=True, max_len=200),
             "key": _val(f, "key", "Application key", required=True, max_len=200)}
     return Plan("b2", opts, start=_bucket(f))
-
-
-# ---------------------------------------------------------------------------- "Other": a pasted rclone section
-# Backends that would read the server's own disk or wrap other remotes by path, and options that run a program.
-DENIED_TYPES = {"local", "alias", "memory", "union", "combine", "chunker", "hasher", "compress", "cache", "tardigrade"}
-WRAPS_REMOTE = {"crypt"}
-DENIED_OPTION = re.compile(r"(^ssh$|_command$|^server_command$)")
-SECTION_RE = re.compile(r"^\[([^\]]*)\]$")
-OPT_RE = re.compile(r"^([A-Za-z0-9_]+)\s*=\s*(.*)$")
-
-
-def parse_section(text: str) -> tuple[str, dict]:
-    """A pasted rclone.conf section: ("name" or "", {option: value}). Errors never quote a value."""
-    if not isinstance(text, str) or not text.strip():
-        raise FormError("paste an rclone config section (type = ... and its options)")
-    if len(text) > 32 * 1024:
-        raise FormError("that config is too long")
-    name, opts = "", {}
-    for n, raw in enumerate(text.replace("\r\n", "\n").split("\n"), 1):
-        ln = raw.strip()
-        if not ln or ln.startswith(("#", ";")):
-            continue
-        m = SECTION_RE.match(ln)
-        if m:
-            if name or opts:
-                raise FormError("paste one section only")
-            name = m.group(1).strip()
-            continue
-        m = OPT_RE.match(ln)
-        if not m:
-            raise FormError(f"line {n} isn't `option = value`")
-        k, v = m.group(1).lower(), m.group(2).strip()
-        if k in opts:
-            raise FormError(f"line {n}: {k} is given twice")
-        if CTRL_RE.search(v):
-            raise FormError(f"line {n}: control characters in the value")
-        opts[k] = v
-    if "type" not in opts:
-        raise FormError("the section needs a `type = ...` line (e.g. type = pcloud)")
-    return name, opts
-
-
-def check_section(opts: dict, backends: dict) -> tuple[str, dict, list]:
-    """(type, options without type, secret values) after checking them against rclone's own list of backends and
-    their options (`rclone config providers`, as {type: {option: is_secret}})."""
-    opts = dict(opts)
-    typ = opts.pop("type").strip().lower()
-    if typ in DENIED_TYPES:
-        raise FormError(f"type {typ} isn't allowed here: it would read this server's own disk or other remotes "
-                        "by path")
-    if typ not in backends:
-        raise FormError(f"rclone has no backend called {typ!r}"[:120])
-    known = backends[typ]
-    for k, v in opts.items():
-        if DENIED_OPTION.search(k):
-            raise FormError(f"option {k} runs a program on this server and isn't allowed")
-        if k not in known:
-            raise FormError(f"{typ} has no option called {k!r}"[:120])
-        if typ in WRAPS_REMOTE and k == "remote" and not re.match(r"^[A-Za-z0-9_-]{1,32}:", v):
-            raise FormError("crypt: remote must be another remote on this server, as name:folder")
-    secrets = [v for k, v in opts.items() if v and known.get(k)]
-    return typ, opts, secrets
 
 
 def specs_out() -> dict:
