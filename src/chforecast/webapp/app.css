@@ -298,3 +298,6 @@ button.btn.bkbig{font-size:16px;padding:12px 20px;min-height:48px;flex:1 1 auto;
 .pbar i{display:block;height:100%;background:var(--q4);transition:width .5s}
 .stcard label.ck{white-space:normal;min-width:0;display:inline-flex;gap:6px;align-items:flex-start}
 .stcard dl.kv dd{overflow-wrap:break-word;word-break:normal}.stcard dl.kv dd code{overflow-wrap:anywhere}
+.srclive:not(:empty){margin:0 0 10px;padding:0 0 10px;border-bottom:1px solid var(--border)}
+.srcnow{margin:4px 0}
+.banner .pbar.thin{height:4px;margin:8px 0 0;border:0}

@@ -103,7 +103,37 @@ async function main() {
   // the demo runs with WEATHER_ENABLED=false (no network); show the default, on
   await page.locator('#setform [name="weather_enabled"]').check();
 
+  await page.locator("#srclive .srcnow").waitFor();
   await shot("settings-photo-source", card("Photo source"));
+  // "is it working?": the Photo source card and the page banner while photos are being checked, and while they
+  // wait for the models. Made-up progress the browser answers itself for the page's status calls; nothing runs.
+  const working = (detector) => async (r) => {
+    const res = await r.fetch(), j = await res.json();
+    const waiting = 13240, done = 5600;
+    j.detector_installed = detector;
+    j.queue = { ...j.queue, pending: waiting };
+    j.activity = { ...j.activity, phase: detector ? "spotting" : "waiting_models", checking: false,
+      pass: detector ? { done, total: done + waiting, percent: 29 } : null, rate_per_min: detector ? 101.6 : null,
+      eta_seconds: detector ? 7800 : null, counts: { ...j.activity.counts, done: j.activity.counts.done + (detector ? done : 0), waiting },
+      last_check_ago_s: 180, next_check_in_s: 120, error: null };
+    r.fulfill({ response: res, json: j });
+  };
+  for (const [name, detector] of [["settings-photo-source-working", true], ["settings-photo-source-models", false]]) {
+    await page.route("**/api/v1/status", working(detector));
+    await page.reload();
+    await page.locator("#srclive .srcnow").waitFor();
+    await settle();
+    await scrub();
+    await shot(name, card("Photo source"));
+    if (detector) await shot("web-banner-progress", page.locator("#banners"));
+    await page.unroute("**/api/v1/status");
+  }
+  await page.reload();
+  await page.locator("#srclive .srcnow").waitFor();
+  await page.locator("#config form").waitFor();
+  await settle();
+  await scrub();
+  await page.locator('#setform [name="weather_enabled"]').check();
   await shot("settings-properties", card("Properties"));
   await shot("settings-cameras", card("Cameras"));
   await page.locator("#species .spcheck").waitFor();

@@ -26,6 +26,7 @@ are cartoon animals. The app shots come from an Android emulator paired with a d
 - [Teach it bucks and does](#teach-it-bucks-and-does)
 - **Settings**
   - [Photo source](#photo-source)
+    - [How do I know it's working?](#how-do-i-know-its-working)
   - [Add and change properties](#properties)
   - [Rename cameras and fix their clocks](#cameras)
   - [Choose the animals in your area](#animals-in-your-area)
@@ -326,6 +327,32 @@ A connection made with an older version to a service that's no longer supported 
 notice in this card and on the Server card: it's no longer read from, your photos already on the server stay, and
 **Remove its saved sign-in** deletes it. A Google Drive or OneDrive sign-in with more than read access says **needs
 reconnecting (read-only)** ([details](sources.md#connections-from-before)).
+
+#### How do I know it's working?
+
+The top of the **Photo source** card says what the server is doing right now, in one line. It updates by itself
+every few seconds while the card is on screen.
+
+![The Photo source card while the server spots animals in new photos: a progress bar, photos done, waiting and failed, the speed, a rough time left and the last and next check](images/settings-photo-source-working.webp)
+
+| The card says | What it means |
+|---|---|
+| **Looking for new photos on** your storage… | The server is listing your folder or storage for new photos. On a big folder this can take a minute or two. |
+| **Copying photos: 1,234 of 18,840** | An SD card or SFTP upload is being copied onto the server (see the Import card). |
+| **Spotting animals: 5,600 of 18,840** (about 2 h 10 min left) | The detection models are checking new photos. The bar shows this run. **Speed** is photos a minute, and **Time left** is a rough guess from the last five minutes. Right at the start it says **working out time left…** |
+| **Up to date: checked 3 min ago, next check in 2 min.** | Every photo has been checked. The server looks for new ones every 5 minutes (**Check for new photos every** in Server settings). |
+| **Waiting for Animal spotting** | Photos were found, but the detection models aren't installed yet. Nothing is lost: they wait in line. **Go to Download models** takes you to the [Detection models](#download-the-detection-models) card. |
+| **Paused:** … | The server doesn't read this source right now, with the reason (a share link whose warning needs accepting again, or a connection that's no longer supported). |
+| **Couldn't check** your storage | The last look failed. **Problem** says why in plain words, with the server's own message after **Details**. It tries again at the next check. |
+
+The **Photos** line counts every photo on the server: **done** (checked), **waiting** (in line) and **failed**
+(couldn't be read after three tries, for example a damaged file).
+
+![The Photo source card while photos wait for the detection models, with the Go to Download models button](images/settings-photo-source-models.webp)
+
+The banner under the tabs shows the same numbers on every page while photos wait, with a thin progress bar:
+
+![The page banner: photos waiting, about how long is left and the speed, with a thin progress bar](images/web-banner-progress.webp)
 
 ### Properties
 
@@ -679,7 +706,7 @@ Notices appear under the tabs when something needs you. What they mean and what 
 | Message | What it means | What to do |
 |---|---|---|
 | The animal-spotting models aren't installed yet: new photos wait in line | The server has no detection models. | [Download the detection models](#download-the-detection-models). |
-| … photos waiting to be processed | The models are working through new photos. | Nothing: the page updates as they finish. |
+| … photos waiting · about … left (≈…/min) | The models are working through new photos. It says **working out time left…** until it has a speed. | Nothing: the page updates as they finish. [How do I know it's working?](#how-do-i-know-its-working) |
 | Can't read the photo source: … | The server couldn't list your photo folder or cloud storage. A cloud sign-in may have expired, or the folder moved. | See [Photo source](#photo-source) and [sources.md: Troubleshooting](sources.md#troubleshooting). |
 | LAT and LON aren't set | No default location: no sun times, dawn and dusk, or weather. | Set it in [Server settings](#change-the-server-settings). |
 | Your server's address starts with http://, so the connection isn't encrypted … (on the pairing card) | The app would talk to the server unencrypted. | Fine on your home network, the app asks once. Over the internet, use `https://` ([reverse proxy guide](reverse-proxy.md)). |

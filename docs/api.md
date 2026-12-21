@@ -21,11 +21,19 @@ Interactive docs at `/api/docs`. A new server answers almost nothing until it's 
 | `POST /api/v1/properties`, `PATCH/DELETE /api/v1/properties/{id}` | admin | add `{name, note?, lat?, lon?}` (lat and lon together or neither), rename or relocate (both `null`: back to the default location), delete (refused for the first property, one with cameras, or one a share key uses) |
 | `GET /api/v1/forecast?days=7&animal=buck&cameras=&properties=` | admin, `forecast` | hourly chance per animal, hot/cold heat, best sit windows, weather, for a camera selection (see below) |
 | `GET /api/v1/visits`, `/api/v1/sightings` | admin, `activity` | history, filter with `from`, `to`, `cameras`, `properties`, `label` (`camera=` still works); visits carry `property_id` |
-| `GET /api/v1/status` | admin | version, `data_as_of`, queue counts, cameras (with `property_id`), source health |
+| `GET /api/v1/status` | admin | version, `data_as_of`, queue counts, cameras (with `property_id`), source health, and `activity` (below) |
 | `GET /api/v1/cameras`, `PATCH /api/v1/cameras/{id}` | admin | rename, notes, `property_id` (move it), `lat`/`lon`, clock fixes (a clock or offset change reprocesses that camera) |
 | `GET /api/v1/refills?property=`, `POST/DELETE /api/v1/refills` | admin | feeder refills and other trips to the spot; `POST` takes `property_id` (default 1) |
 | `GET/PUT /api/v1/feeder?property=` | admin | one property's automatic feeder schedule (default property 1) |
 | `GET/POST /api/v1/share-keys`, `PATCH/DELETE /api/v1/share-keys/{id}` | admin | list, make, edit and revoke share keys, with optional `properties` and `cameras` limits; the key itself is only in the `POST` response |
+
+**Status `activity`** (admin only; the web app's Photo source card shows it). What the server is doing with photos
+right now: `phase` is one of `paused`, `copying` (an SD-card or SFTP import), `waiting_models` (Animal spotting isn't
+installed), `spotting`, `starting`, `looking` (listing the source), `error` (the last check failed) or `idle`.
+Also `paused_reason`, `error`, `pass{done, total, percent}` (the current run through the queue, or `null`),
+`copy{done, total, percent, eta_seconds, source, state}` (or `null`), `rate_per_min` and `eta_seconds` (rough, over
+the last five minutes; `null` until there are a few photos), `counts{done, waiting, failed, duplicates}`,
+`last_check`, `last_check_ago_s`, `next_check_in_s`, `checking` and `last_pass{photos, seconds, finished_at}`.
 
 **Camera selections.** `cameras=a,b` and `properties=1,2` (comma-separated ids) select the union of the cameras
 named and every camera on the properties named. With neither, the selection is everything the key can see. An

@@ -182,7 +182,7 @@ async def _send(send, status, body, headers):
 
 
 def create_app(service) -> FastAPI:
-    """service: object with .settings, .reader() -> sqlite connection, .wake(), .status_extra()."""
+    """service: object with .settings, .reader() -> sqlite connection, .wake(), .status_extra(), .activity_status()."""
     s = service.settings
     app = FastAPI(title="CheapHunter Forecast", version=__version__, docs_url="/api/docs", redoc_url=None,
                   openapi_url="/api/openapi.json")
@@ -264,7 +264,8 @@ def create_app(service) -> FastAPI:
                 "forecast_built_at": fc["built_at"] if fc else None,
                 "queue": {"pending": q.get("queued", 0), "done": q.get("done", 0), "errors": q.get("error", 0),
                           "duplicates": q.get("duplicate", 0)},
-                "cameras": cams, "location_set": s.has_location, **service.status_extra()}
+                "cameras": cams, "location_set": s.has_location, **service.status_extra(),
+                "activity": service.activity_status(q)}
 
     # ---------------------------------------------------------------- camera selections
     def csv(v: str | None) -> list[str]:

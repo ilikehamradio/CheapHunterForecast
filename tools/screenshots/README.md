@@ -39,6 +39,10 @@ data with a made-up password, into the throwaway profile only. The restore is sh
 a real wrong-password answer (nothing is replaced); its success message is answered inside the browser, so the demo
 server never restarts. `setup-restore` only opens the wizard's restore page.
 
+The "is it working?" shots (`settings-photo-source-working`, `settings-photo-source-models`, `web-banner-progress`)
+show made-up progress (13,240 photos waiting, about 100 a minute) that the browser answers itself for the page's
+status calls. No photo is processed and no model runs.
+
 The "no longer supported" notice (`settings-source-unsupported`) is a made-up answer the browser gives itself for the
 page's photo-source call: no Dropbox or Google Drive connection exists and nothing is removed. The cloud-storage
 wizard is only shown in its local states. "Start sign-in" and "Test connection" are never

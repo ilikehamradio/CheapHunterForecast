@@ -34,7 +34,8 @@ async function api(path, opts) {
 const thumb = pid => "web/api/photos/" + pid + "/thumb";
 const full = pid => "web/api/photos/" + pid;
 
-let S = null, F = null, ST = null, CFG = null;
+let S = null, F = null, ST = null, CFG = null, LOADED = "";   // LOADED: the status the page was last loaded with (stKey)
+const stKey = st => [st.data_as_of, st.forecast_built_at, st.queue.done].join("|");
 let animal = store.get("animal"), night = store.get("night") === "1", selDay = null;
 const galleryShown = {};
 
@@ -459,7 +460,7 @@ function renderSettings() {
   const refills = '<p class="note">Log trips to the spot (a card pull, a refill, a check) the camera may have missed. They count toward “since people were there” in the forecast.</p>'
     + '<form id="refillform" class="row">' + (many ? '<select name="property_id" aria-label="Property">' + propOpts(S.focus_property || 1) + "</select>" : "")
     + '<input type="datetime-local" name="ts" required><input type="text" name="note" maxlength="200" placeholder="note (optional)"><button class="btn primary" type="submit">Add</button><span class="msg"></span></form><div id="refills"></div>';
-  $("setgrid").innerHTML = card("Import", '<div id="impcard" aria-live="polite"><p class="spin">Loading…</p></div>') + card("Photo source", '<div id="srccard"><p class="spin">Loading…</p></div>') + card("Properties", '<div id="props"><p class="spin">Loading…</p></div>') + card("Cameras", cams) + card("Animals in your area", '<div id="species"><p class="spin">Loading…</p></div>') + card("Feeder", feeder) + card("Visits to the spot", refills)
+  $("setgrid").innerHTML = card("Import", '<div id="impcard" aria-live="polite"><p class="spin">Loading…</p></div>') + card("Photo source", '<div id="srclive" class="srclive"></div><div id="srccard"><p class="spin">Loading…</p></div>') + card("Properties", '<div id="props"><p class="spin">Loading…</p></div>') + card("Cameras", cams) + card("Animals in your area", '<div id="species"><p class="spin">Loading…</p></div>') + card("Feeder", feeder) + card("Visits to the spot", refills)
     + card("Pair CheapHunter (admin)", '<div id="pair"><p class="spin">Loading…</p></div>') + card("Share read-only access", '<div id="share"><p class="spin">Loading…</p></div>') + card("Server", '<div id="server"><p class="spin">Loading…</p></div>') + card("Detection models", '<div id="mdcard"></div>')
     + card("Storage", '<div id="stcard" class="stcard"><p class="spin">Loading…</p></div>') + card("SFTP inbox", '<div id="sfcard" class="stcard"><p class="spin">Loading…</p></div>') + card("SD-card import", '<div id="sdcard" class="stcard"><p class="spin">Loading…</p></div>')
     + card("Server settings", '<div id="config"><p class="spin">Loading…</p></div>') + card("Backup and restore", '<div id="bkcard" class="bkcard"></div>');
@@ -486,6 +487,7 @@ function renderSettings() {
     if (f.elements.property_id) body.property_id = +f.elements.property_id.value;
     try { await api("api/v1/refills", {method: "POST", body}); f.elements.ts.value = ""; f.elements.note.value = ""; msg.textContent = ""; loadRefills(); } catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
   loadProps(); loadRefills(); loadPair(); loadShare(); loadServer(); loadSources(); loadAdminSettings(); loadSpecies();
+  watchLive();
   window.chfBackup.render($("bkcard"));
   window.chfStorage.render({imports: $("impcard"), drive: $("stcard"), sftp: $("sfcard"), sd: $("sdcard")}, {onImported: () => { loadServer(); }});
   window.chfModels.render($("mdcard"), {settings: true, onChange: d => { if (ST && d.detector_installed !== ST.detector_installed) { ST.detector_installed = d.detector_installed; renderBanners(); loadServer(); } }});
@@ -630,7 +632,33 @@ async function loadServer() {
     + "<dt>Forecast built</dt><dd>" + esc(ST.forecast_built_at ? longTime(ST.forecast_built_at) : "not yet") + "</dd></dl>"
     + '<div class="row"><button class="btn" type="button" id="logout">Sign out of this browser</button></div>';
   $("logout").onclick = async () => { await api("web/api/logout", {method: "POST", body: {}}); showLogin(); };
+  renderLive();
 }
+// the Photo source card's live status (activity.js): refreshed every few seconds while the card is on screen
+let LIVE_T = null, LIVE_VIS = false, LIVE_OBS = null, LIVE_BUSY = false;
+function renderLive() {
+  const el = $("srclive");
+  if (!el || !ST || !ST.activity) return;
+  el.innerHTML = window.chfActivity.html(ST.activity, ST.source_text || ST.source);
+  el.querySelectorAll("[data-jump]").forEach(b => b.onclick = () => { const c = $(b.dataset.jump); if (c) c.closest(".card").scrollIntoView({behavior: "smooth", block: "start"}); });
+}
+function watchLive() {
+  const el = $("srclive");
+  if (LIVE_OBS) LIVE_OBS.disconnect();
+  if (!el) return;
+  if (window.IntersectionObserver) { LIVE_OBS = new IntersectionObserver(es => { LIVE_VIS = es.some(e => e.isIntersecting); if (LIVE_VIS) tickLive(); }); LIVE_OBS.observe(el); }
+  else LIVE_VIS = true;
+}
+async function tickLive() {
+  clearTimeout(LIVE_T);
+  const el = $("srclive");
+  if (!el || !el.isConnected || !LIVE_VIS || document.hidden || LIVE_BUSY) return;   // the observer or a tab switch starts it again
+  LIVE_BUSY = true;
+  try { ST = await api("api/v1/status"); renderLive(); renderBanners(); } catch (e) { /* offline for a moment */ }
+  LIVE_BUSY = false;
+  LIVE_T = setTimeout(tickLive, 5000);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) tickLive(); });
 
 // ------------------------------------------------------------------ admin: server settings (editable)
 const SET_FIELDS = [
@@ -988,12 +1016,14 @@ async function pickFolder(remote, path) {
 function renderBanners() {
   const b = [];
   if (ST && !ST.detector_installed) b.push(["", "The animal-spotting models aren’t installed yet: new photos wait in line" + (ST.queue.pending ? " (" + ST.queue.pending.toLocaleString() + " waiting)" : "") + ". Press Download models in Settings → Detection models."]);
-  else if (ST && ST.queue.pending) b.push(["", ST.queue.pending.toLocaleString() + " photos waiting to be processed. The page updates as they finish."]);
+  else if (ST && ST.queue.pending) { const w = ST.activity && window.chfActivity.banner(ST.activity);   // same numbers as the Photo source card
+    b.push(["", w ? w.text : ST.queue.pending.toLocaleString() + " photos waiting to be processed. The page updates as they finish.", w && w.pct != null ? w.pct : null]); }
   if (ST && ST.share_link) b.push(["bad", ST.share_link.ok ? ST.share_link.reminder : "Photo source paused: it’s a public share link whose warning needs accepting again. Settings → Photo source."]);
   if (ST && ST.source_problem) b.push(["bad", ST.source_problem.message + " Settings → Photo source."]);
   else if (ST && ST.last_poll_error && !(ST.share_link && !ST.share_link.ok)) b.push(["bad", "Can’t read the photo source: " + ST.last_poll_error]);
   if (S && !S.location_set) b.push(["", "LAT and LON aren’t set, so there are no sun times, dawn/dusk or weather. Set them in Settings → Server settings."]);
-  $("banners").innerHTML = b.map(([c, t]) => '<div class="banner ' + c + '">' + esc(t) + "</div>").join("");
+  $("banners").innerHTML = b.map(([c, t, pct]) => '<div class="banner ' + c + '">' + esc(t)
+    + (pct == null ? "" : '<div class="pbar thin" role="progressbar" aria-label="Photos done this run" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + Math.max(pct, 1) + '%"></i></div>') + "</div>").join("");
 }
 function renderReport() {
   if (!groupsAll().includes(animal)) animal = groupsAll().includes("buck") ? "buck" : (groupsAll()[0] || "any");
@@ -1015,7 +1045,7 @@ async function reload() {
   try { [s, f, st] = await Promise.all([api("web/api/season" + (q ? "?" + q : "")), api("api/v1/forecast?days=8" + (q ? "&" + q : "")), api("api/v1/status")]); }
   catch (err) { // a remembered selection whose camera or property is gone: back to everything
     if (SEL && /^no (camera|property)/.test(err.message)) { setSel(null); return reload(); } throw err; }
-  S = s; F = prepForecast(f); ST = st;
+  S = s; F = prepForecast(f); ST = st; LOADED = stKey(st);
   if (!CFG) CFG = await api("web/api/config");
   renderReport(); if (view() === "settings") renderSettings();
 }
@@ -1041,7 +1071,7 @@ async function start() {
   $("login").hidden = true; $("app").hidden = false; route();
   clearInterval(timer);
   timer = setInterval(async () => { // pick up new photos and forecasts without a reload
-    try { const st = await api("api/v1/status"); const changed = !ST || st.data_as_of !== ST.data_as_of || st.forecast_built_at !== ST.forecast_built_at || st.queue.done !== ST.queue.done;
+    try { const st = await api("api/v1/status"); const changed = stKey(st) !== LOADED;
       ST = st; if (changed) await reload(); else renderBanners(); } catch (e) { /* offline for a moment */ } }, 60e3);
 }
 // a new server shows the setup wizard (setup.js) instead, until someone has set it up

@@ -11,8 +11,8 @@ import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
-from . import (db, forecast, imports, model_download, models, pipeline, recount, sdcard, settings_store, sftp,
-               sharelink, storage, teach)
+from . import (db, forecast, imports, model_download, models, pipeline, progress, recount, sdcard, settings_store,
+               sftp, sharelink, storage, teach)
 from .config import Settings
 from .connect import link_name, source_problem, source_text
 from .sources import open_source
@@ -54,6 +54,7 @@ class Service:
         self._threads: list[threading.Thread] = []
         self.last_poll: str | None = None
         self.last_poll_error: str | None = None
+        self.activity = progress.Tracker()           # what the loops are doing, for the Photo source card
         self.last_forecast_at: datetime | None = None
         self._forecast_stamp: str | None = None        # last_forecast_at in the server's time zone, as stored
         # storage on the server itself: the drive, the SFTP inbox and SD-card import (imports.py)
@@ -306,8 +307,22 @@ class Service:
                 "species_head": getattr(self.classifier, "kind", None), "last_poll": self.last_poll,
                 "last_poll_error": self.last_poll_error, "poll_minutes": self.settings.poll_minutes}
 
+    def activity_status(self, queue: dict) -> dict:
+        """What's happening with photos right now (progress.snapshot), for /api/v1/status. Admin only."""
+        paused = None
+        if getattr(self.source, "paused", False):
+            paused = getattr(self.source, "MESSAGE", "") or "the photo source is paused"
+            paused = paused.removeprefix("Paused: ")
+        imp = self.hub.active()
+        copy = self.hub.api(imp) if imp is not None and imp.state in ("copying", "verifying") else None
+        return progress.snapshot(self.activity.facts(), queue, now_local=db.now_local(self.settings.zone),
+                                 last_poll=self.last_poll, poll_minutes=self.settings.poll_minutes,
+                                 detector_installed=self.detector is not None, paused_reason=paused,
+                                 poll_error=self.last_poll_error, copy=copy)
+
     # ------------------------------------------------------------------ loops
     def poll_once(self):
+        self.activity.check_started()
         try:
             n = pipeline.ingest(self.reader(), self.source, self.settings)
             self.last_poll_error = None
@@ -316,6 +331,8 @@ class Service:
         except Exception as e:                       # source offline, rclone misconfigured...
             self.last_poll_error = str(e)[:500]
             log.warning("poll failed: %s", e)
+        finally:
+            self.activity.check_ended()
         self.last_poll = db.now_local(self.settings.zone)
 
     def work_once(self) -> int:
@@ -326,11 +343,16 @@ class Service:
         con = self.reader()
         started = db.now_local(self.settings.zone)
         if self.detector is not None and not getattr(self.source, "paused", False):
-            while not self._stop.is_set() and pipeline.process_one(con, self.source, self.detector,
-                                                                  self.classifier, self.settings):
-                n += 1
-                if n % 100 == 0:
-                    log.info("worker: %d photos processed, %s", n, pipeline.queue_counts(con))
+            self.activity.pass_begin()
+            try:
+                while not self._stop.is_set() and pipeline.process_one(con, self.source, self.detector,
+                                                                      self.classifier, self.settings):
+                    n += 1
+                    self.activity.photo_done()
+                    if n % 100 == 0:
+                        log.info("worker: %d photos processed, %s", n, pipeline.queue_counts(con))
+            finally:
+                self.activity.pass_end(db.now_local(self.settings.zone))
         recounted = False
         try:
             recounted = self._apply_head(con) or recounted
