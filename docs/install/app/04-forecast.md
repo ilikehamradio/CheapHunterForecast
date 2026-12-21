@@ -14,7 +14,7 @@ your photos: a few minutes for a few hundred, longer on a Pi.
 <details>
 <summary>Empty for a long time?</summary>
 
-Check **Settings → Server** in the web app: the photo source, and whether the models are installed. More in the
+Check **Settings → Status** in the web app: the photo source, and whether the models are installed. More in the
 [user guide](../../user-guide.md#your-first-look-at-a-new-server).
 </details>
 

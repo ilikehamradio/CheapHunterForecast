@@ -32,7 +32,7 @@ async function main() {
     await (el || page).screenshot({ path: `${out}/${name}.png`, animations: "disabled",
       style: el ? "nav.tabs{position:static !important}" : undefined });
   };
-  const card = (title) => page.locator("#setgrid > .card").filter({ has: page.locator(`h3:text-is("${title}")`) });
+  const card = (title) => page.locator("#setgrid .scard").filter({ has: page.locator(`h3:text-is("${title}")`) });
   const settle = () => page.waitForLoadState("networkidle").then(() => page.waitForTimeout(400));
   // The demo server runs from a temporary folder: show the paths a Docker install has instead (/photos, /data).
   const scrub = () => page.evaluate((w) => {
@@ -179,6 +179,9 @@ async function main() {
   await settle();
   await scrub();
   await page.locator('#setform [name="weather_enabled"]').check();
+  await page.locator("#srcwizard").evaluate((e) => { e.innerHTML = ""; });   // the storage chooser closed, as Close does
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await shot("settings-overview");                  // the section list and the first sections
   await shot("settings-properties", card("Properties"));
   await shot("settings-cameras", card("Cameras"));
   await page.locator("#species .spcheck").waitFor();
@@ -189,7 +192,10 @@ async function main() {
   await shot("settings-visits", card("Visits to the spot"));
   await shot("settings-pairing", card("Pair CheapHunter (admin)"));
   await shot("settings-server-status", card("Server"));
-  await shot("settings-server-settings", card("Server settings"));
+  await shot("settings-location-time", card("Location and time zone"));
+  await shot("settings-server-address", card("Server address"));
+  await page.evaluate(() => { document.getElementById("set-advanced").open = true; });   // Advanced starts folded
+  await shot("settings-detection", card("Detection and counting"));
   await page.locator("#mdcard details summary").click();
   await shot("settings-models", card("Detection models"));
   await page.unroute("**/web/api/admin/models");

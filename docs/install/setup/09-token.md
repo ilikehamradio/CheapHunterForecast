@@ -15,7 +15,7 @@
 <details>
 <summary>Lost the token later?</summary>
 
-Any browser still signed in shows it in **Settings → Pair CheapHunter (admin)**. Or on the server:
+Any browser still signed in shows it in **Settings → Sharing & access → Pair CheapHunter (admin)**. Or on the server:
 `docker compose exec forecast chforecast pair` (Portainer: the container's **Console**, then `chforecast pair`).
 </details>
 

@@ -2,7 +2,7 @@
 
 # Put a camera's SD card into the server
 
-1. **Settings → SD-card import → Copy camera SD cards by themselves.**
+1. **Settings → Photos → SD-card import → Copy camera SD cards by themselves.**
 2. Put the card (in a USB card reader) into the server.
 3. The first time, say which camera it's from. Then wait for **Safe to take the card out**.
 

@@ -545,7 +545,7 @@ docker cp cheaphunter-forecast:/data/backups/. ./backups      # copy the backups
 
 #### The models, into the data volume
 
-Press **Download models** in the setup page's **Animal detection** step (or **Settings → Detection models**). That's
+Press **Download models** in the setup page's **Animal detection** step (or **Settings → Advanced → Detection models**). That's
 all: the server downloads them (about 425 MB, from this project's GitHub release), checks them and puts them in
 `/data/models`, inside the data volume, so nothing is kept on the host. No terminal, no restart. Portainer's
 console (**Containers → cheaphunter-forecast → Console → Connect**) works too: `chforecast models download`.
@@ -554,7 +554,7 @@ For a server without internet access, see
 [Instead: build or copy them yourself](#instead-build-or-copy-them-yourself-offline-servers).
 
 **What you should see:** the step says "Ready: your server can spot animals and tell species apart", and
-**Settings → Server** says **Animal spotting: ready**. Since the models are in the data volume,
+**Settings → Status** says **Animal spotting: ready**. Since the models are in the data volume,
 `chforecast backup --models` (in the console) includes them in a backup ([Backups](#backups)).
 
 <a id="portainer-updating-the-stack"></a>
@@ -629,8 +629,8 @@ goes to the previous step.
    into either box: both fill.
 3. Tap **Save and continue**.
 
-Not sure yet? **Skip for now**: there's no weather or sunrise and sunset until it's set, in **Settings → Server
-settings**. Each property can have its own location later.
+Not sure yet? **Skip for now**: there's no weather or sunrise and sunset until it's set, in **Settings → Location &
+time**. Each property can have its own location later.
 
 ### Step 2 of 7: your time zone
 
@@ -639,7 +639,7 @@ settings**. Each property can have its own location later.
 It's guessed from your device. If it's wrong, type a city in the search box (`denver`, `chicago`, `new york`) and
 pick it from the list. Tap **Save and continue**.
 
-You can change it later in **Settings → Server settings**. Changing it fetches the weather again, re-works
+You can change it later in **Settings → Location & time**. Changing it fetches the weather again, re-works
 dawn/day/dusk/night and updates the times of cameras whose clock is set to always-DST or always-standard time:
 photos aren't processed again. (`TZ` in `.env`
 only gives the starting value.)
@@ -653,7 +653,7 @@ on, which is usually right: tap **Save and continue** (or **Set it later**).
 
 **A warning about plain `http://`?** On your home network that's fine: the app asks once before using it.
 Over the internet, set up `https://` first ([Route A](#route-a-a-fresh-cloud-vm-with-built-in-https) or
-[a reverse proxy](reverse-proxy.md)); you can change the address later in **Settings → Server settings**.
+[a reverse proxy](reverse-proxy.md)); you can change the address later in **Settings → Sharing & access → Server address**.
 
 ### Step 4 of 7: your photos
 
@@ -667,7 +667,7 @@ It lists the camera folders in `/photos` and how many photos each holds. If they
   [Photos from cloud storage](#photos-from-cloud-storage) and [sources.md](sources.md).
 
 Each top folder becomes one camera; you can give
-them friendly names later in **Settings → Cameras**.
+them friendly names later in **Settings → Cameras & properties → Cameras**.
 
 ### Step 5 of 7: which animals live where your cameras are?
 
@@ -676,7 +676,7 @@ them friendly names later in **Settings → Cameras**.
 A checklist of the species the classifier knows, all ticked. **Untick** the ones that don't live there (no bears,
 say, or no armadillos): the classifier then never picks them, so a raccoon at night isn't counted as a bear. Deer
 and "not an animal" are always on. Not sure? Leave it ticked. Tap **Save and continue**. You can change it later in
-**Settings → Animals in your area**.
+**Settings → Animals**.
 
 ### Step 6 of 7: animal detection (download the models)
 
@@ -688,7 +688,7 @@ and "not an animal" are always on. Not sure? Leave it ticked. Tap **Save and con
 3. Tap **Continue**.
 
 Photos wait in the queue until the models are in; the server starts using them by itself, with no restart
-([step 3](#3-install-the-models)). You can also **Skip for now** and do it later in **Settings → Detection models**.
+([step 3](#3-install-the-models)). You can also **Skip for now** and do it later in **Settings → Advanced → Detection models**.
 **Download stopped?** Tap **Try again**: it carries on where it stopped.
 
 ### Step 7 of 7: save your admin token
@@ -698,7 +698,7 @@ Photos wait in the queue until the models are in; the server starts using them b
 1. **Save your admin token now.** Tap **Copy** and paste it somewhere safe, like a password manager. It's the key
    to everything on your server: you need it to sign in from another browser.
 2. The QR code is for the CheapHunter app: [pair it now](#5-pair-the-cheaphunter-app) if your phone is handy, or
-   later from **Settings → Pair CheapHunter**.
+   later from **Settings → Sharing & access → Pair CheapHunter**.
 3. Tap **Open my forecast**. This browser is signed in already.
 
 On a computer it's the same page, centered:
@@ -772,7 +772,7 @@ docker compose up -d          # add --profile https with built-in HTTPS
 
 The folder is mounted read-only at `/photos` inside the container. Photos can live on a NAS share; the server's own
 data volume can't (see [Backups](#backups)). The folder must be readable by the user the server runs as
-(`PUID`/`PGID` in `.env`, set by the installer to your own user). In the web app, **Settings → Photo source →
+(`PUID`/`PGID` in `.env`, set by the installer to your own user). In the web app, **Settings → Photos → Photo source →
 Folder on this server** lets you pick a subfolder and check it. With Portainer, the folder goes in the stack
 instead: [Stack 2](#stack-2-a-photo-folder-behind-a-reverse-proxy).
 
@@ -783,7 +783,7 @@ instead: [Stack 2](#stack-2-a-photo-folder-behind-a-reverse-proxy).
 Your photos can stay on a NAS or server over **SFTP, SMB (Windows/Samba share) or WebDAV**, in your own
 **Nextcloud or ownCloud**, in an **S3-compatible bucket** (AWS, Cloudflare R2, Wasabi, MinIO, Backblaze...) or
 **Backblaze B2**, in **Google Drive** or **OneDrive** (read-only sign-in), or behind a **Nextcloud or ownCloud
-share link**, all in one short list in **Settings → Photo source** ([docs/sources.md](sources.md) has a section for
+share link**, all in one short list in **Settings → Photos → Photo source** ([docs/sources.md](sources.md) has a section for
 each: [what to enter for each provider](sources.md#what-to-enter-for-each-provider),
 [paste a share link](sources.md#paste-a-share-link)). The list only has services where you can give limited,
 cancellable access ([why only these?](sources.md#why-only-these)): Dropbox, MEGA, pCloud and the like aren't in
@@ -800,7 +800,7 @@ the installer's photo question with the default), or use the `no-photos` volume 
 page's **Your photos** step that shows as "No photos found in the photo folder yet". That's expected: click
 **Continue** and finish setup.
 
-**2. Open Settings → Photo source.** After setup, click **Open my forecast**, then **Settings** at the top. The
+**2. Open Settings → Photos → Photo source.** After setup, click **Open my forecast**, then **Settings** at the top. The
 first card, **Photo source**, shows what the server reads now (the empty placeholder folder) and **Choose your
 storage**: **Paste a share link**, and the services in groups (On this server, Your own server or NAS, Nextcloud or ownCloud,
 Bucket storage (S3), Cloud sign-in, read-only). Click your service.
@@ -943,7 +943,7 @@ location or your photos is sent ([data sources](data-sources.md#github-model-dow
 | `classifier.json` | Your own species classifier, if you trained one with the export tool | No. Without it the built-in starter is used. It's never downloaded or published. |
 
 **What you should see:** the **Animal detection** step says "Ready: your server can spot animals and tell species
-apart", **Settings → Server** says **Animal spotting: ready**, and the "animal-spotting models aren’t installed yet" banner is gone.
+apart", **Settings → Status** says **Animal spotting: ready**, and the "animal-spotting models aren’t installed yet" banner is gone.
 Photos start being processed; the page updates as they finish, with species names (deer, turkey, raccoon...).
 Photos processed before the embedder was installed get their species in the background, a few at a time. The
 models are in the data volume, so `chforecast backup --models` includes them ([Backups](#backups)).
@@ -968,7 +968,7 @@ tools/export/export_models.sh
 That writes `data/models/megadetector.onnx` and `data/models/embedder.onnx`. (If you already have labeled crops
 from another tool, the export tool can train a full `classifier.json` from them too; see
 [tools/export/README.md](../tools/export/README.md).) A file you built yourself is used as it is, even though its
-hash differs from the release's (**Settings → Detection models → Details** says "your own copy").
+hash differs from the release's (**Settings → Advanced → Detection models → Details** says "your own copy").
 
 The models go in the data volume, in `/data/models`. Stream them from your computer straight into the running
 container over SSH, so nothing is written to the server's disk outside the volume (run it in the folder that holds
@@ -1020,7 +1020,7 @@ The browser you set the server up with is signed in already. To sign in from ano
 
 3. Paste it and click **Sign in**. The browser remembers it, so you sign in once per browser.
 
-**Lost the token?** On any device that's still signed in, open **Settings → Pair CheapHunter (admin)** and click
+**Lost the token?** On any device that's still signed in, open **Settings → Sharing & access → Pair CheapHunter (admin)** and click
 **Copy** under **Token** (or **Show** to see it first). **"Wrong token"?** Copy it again, without spaces at either end; if someone
 pressed **New token**, the old one stopped working.
 
@@ -1041,21 +1041,21 @@ Copy the `Token:` line. That command shows the token only once `PUBLIC_URL` is s
 
 </details>
 
-**Then check the server settings.** Open **Settings → Server settings** and look over your location, the public
-address and how often to look for new photos. Changes are saved on the server and apply right away. They override
+**Then check the server settings.** Open **Settings** and look over your location and time zone (**Location & time**), the public
+address (**Sharing & access**) and how often to look for new photos (**Advanced → Detection and counting**). Changes are saved on the server and apply right away. They override
 `.env`, which only gives the starting values on the first start. **Minimum animal confidence** (default 0.6) is how
 sure the detector must be before a box counts as an animal; changing it recounts every photo from the boxes already
 stored (photos with boxes that were never classified at the new value go through the models again). **Ignore repeat
 detections** (default on) leaves out static objects the camera keeps mistaking for animals, like a bucket or a
-stump. Every setting is explained in the [user guide](user-guide.md#change-the-server-settings).
+stump. Every setting is explained in the [user guide](user-guide.md#status-and-server-settings).
 
-![The Server settings card: default latitude and longitude, public address, check interval, visit gap, minimum animal confidence, ignore repeat detections, clock for new cameras and fetch weather, a Save button, and a Recount now button](images/settings-server-settings.webp)
+![The Location and time zone card: time zone, default latitude and longitude, clock for new cameras and fetch weather, and a Save button](images/settings-location-time.webp)
 
 ## 5. Pair the CheapHunter app
 
 You need the CheapHunter app on your phone, and a computer (or a second screen) showing the web app.
 
-1. In the web app, open **Settings → Pair CheapHunter (admin)**. It shows a QR code made from your server's public
+1. In the web app, open **Settings → Sharing & access → Pair CheapHunter (admin)**. It shows a QR code made from your server's public
    address and the admin token.
 
    ![The Pair CheapHunter card: a QR code, the URL https://forecast.example.com, the hidden token, and Show, Copy and New token buttons](images/settings-pairing.webp)
@@ -1104,7 +1104,7 @@ Using the forecast in the app (cameras, recent activity, share keys, offline) is
 
 </details>
 
-No QR code? `PUBLIC_URL` isn't set. Set it under **Settings → Server settings → Public address** (or in `.env`),
+No QR code? `PUBLIC_URL` isn't set. Set it under **Settings → Sharing & access → Server address** (or in `.env`),
 and the QR code appears.
 
 **New token** (on the pairing card, or `chforecast pair --rotate`) makes a new admin token: every app and browser
@@ -1247,11 +1247,11 @@ These three work on any server, and are made for a [Raspberry Pi at home](#recom
 Photos from the SFTP inbox and SD cards go into the **photo library** at `/drive/CheapHunter/photos` in the
 container, one folder per camera: on the external drive if there is one, else on the server's own disk (the
 `cheaphunter-internal-storage` volume). For the server to analyse them, it has to read its photos from there:
-**Settings → Storage → Read photos from the drive** (or "from here") does it.
+**Settings → Photos → Storage → Read photos from the drive** (or "from here") does it.
 
 ### The photo drive
 
-**Settings → Storage** shows the drive's name and format, how much space is free, and whether it's healthy. "Read-only"
+**Settings → Photos → Storage** shows the drive's name and format, how much space is free, and whether it's healthy. "Read-only"
 or "Not responding" means the drive had a problem: unplug it, check it on a computer, plug it back in, and restart
 the server. Under 2 GB or 5 % free you get a warning: move old photos off it, or use a bigger drive.
 
@@ -1269,7 +1269,7 @@ system card; it's small, and keeping it there means the server still starts if t
 
 ### SFTP inbox: copy from your phone or computer
 
-**Settings → SFTP inbox → Turn on the SFTP inbox.** The first time, it shows a strong password **once**: press
+**Settings → Photos → SFTP inbox → Turn on the SFTP inbox.** The first time, it shows a strong password **once**: press
 **Copy** and save it in your SFTP app (or a password manager). Then connect with any SFTP app:
 
 | | |
@@ -1310,7 +1310,7 @@ The inbox's login and host key are in backups, so a restored server keeps its fi
 Put a trail camera's SD card (in a USB card reader, or the computer's own slot) into the server, and it copies the
 new photos and videos to the photo library by itself. It needs the **SD-card add-on**, started with the `sdcard`
 profile (`docker compose --profile sdcard up -d`; Portainer: `COMPOSE_PROFILES=sdcard`), then
-**Settings → SD-card import → Copy camera SD cards by themselves**.
+**Settings → Photos → SD-card import → Copy camera SD cards by themselves**.
 
 ![Settings, SD-card import](images/settings-sdcard.webp)
 
@@ -1399,7 +1399,7 @@ Restoring replaces everything on the server with the backup: on the same machine
    the page reloads.
 6. Sign in with the admin token of the server the backup came from, if the page asks you to. Share keys and the
    app's pairing come back as they were.
-7. Press **Download models** in **Settings → Detection models** if the models aren't there.
+7. Press **Download models** in **Settings → Advanced → Detection models** if the models aren't there.
 
 ![The confirm box: This replaces everything on this server, with Replace everything and Cancel](images/settings-restore-confirm.webp)
 
@@ -1418,7 +1418,7 @@ network):
 3. Choose the backup file, type its password, click **Restore from a backup…** and then **Replace everything**.
 4. The server restarts with the old server's settings, and setup counts as done. Sign in with the **old** server's
    admin token. The CheapHunter app keeps working once the new server is at the same address; if the address
-   changed, set it in **Settings → Server settings → Public address** and pair again from **Settings → Pair
+   changed, set it in **Settings → Sharing & access → Server address** and pair again from **Settings → Sharing & access → Pair
    CheapHunter**.
 
 <img src="images/setup-restore.webp" width="300" alt="The setup wizard's Restore from a backup page on a phone: choose the backup file, its password, and the Restore from a backup button, with Back to setup">
@@ -1661,17 +1661,17 @@ Look at the logs first: `docker compose logs -f forecast` (Ctrl+C to stop watchi
 | NPM shows "502 Bad Gateway" | NPM can't reach the server: both must be on the same Docker network, and the forward host must be the container name (`cheaphunter-forecast` in the Portainer stacks) with port 80. |
 | `docker compose` complains about `configs` or `content`, or the installer says Compose is too old | Docker Compose is older than 2.24. Update the compose plugin ([installer reference](#installer-reference)). |
 | Caddy keeps restarting, log says "set DOMAIN in .env" | Built-in HTTPS needs `DOMAIN` in `.env`. Set it, or start without `--profile https`. |
-| Banner "The animal-spotting models aren’t installed yet", photos waiting | Press **Download models** in **Settings → Detection models** ([step 3](#3-install-the-models)). No restart needed. |
+| Banner "The animal-spotting models aren’t installed yet", photos waiting | Press **Download models** in **Settings → Advanced → Detection models** ([step 3](#3-install-the-models)). No restart needed. |
 | Download models fails | The message says why: no internet on the server (it needs `github.com` and `release-assets.githubusercontent.com`), not enough disk space (about 500 MB free), or a damaged download (thrown away; press **Try again**). Offline servers: [copy them in](#instead-build-or-copy-them-yourself-offline-servers). |
 | Banner "Can't read the photo source" | Local: check `PHOTO_DIR` exists and is readable by `PUID`/`PGID`. Cloud: the sign-in expired or the folder moved; see [sources.md](sources.md#troubleshooting). |
-| Banner "LAT and LON aren't set" | Set your location in **Settings → Server settings** (or `.env`). |
+| Banner "LAT and LON aren't set" | Set your location in **Settings → Location & time** (or `.env`). |
 | "Not enough visits to forecast yet" | An animal needs about a dozen visits before it gets a forecast. The season log still shows every visit. |
-| No QR code / `PUBLIC_URL is not set` | Set the public address in **Settings → Server settings** or `PUBLIC_URL` in `.env`. |
+| No QR code / `PUBLIC_URL is not set` | Set the public address in **Settings → Sharing & access → Server address** or `PUBLIC_URL` in `.env`. |
 | Warning that `PUBLIC_URL` is plain http | Expected on a home network (Route C). Across the internet, set up https ([reverse-proxy.md](reverse-proxy.md)). |
 | The app can't connect | Open `<your address>/api/v1/health` on the phone's browser. If that fails, it's the network, firewall or proxy. Route C only works on your home Wi-Fi. |
 | Certificate errors (Route A) | Ports 80 and 443 must be open to the VM, and `DOMAIN` must point at it. `docker compose logs caddy` shows why. |
 | Some photos "failed" | They're tried again at the next start, when the photo folder changes or when your storage answers again. `docker compose exec forecast chforecast retry` queues them again now. |
-| Photos under the wrong camera, or times off by an hour | Check the folder layout above, and each camera's clock setting in **Settings → Cameras** ([user guide](user-guide.md#cameras)). |
+| Photos under the wrong camera, or times off by an hour | Check the folder layout above, and each camera's clock setting in **Settings → Cameras & properties → Cameras** ([user guide](user-guide.md#cameras)). |
 | "database is locked" errors | The data volume is on a network share. Move it to a local disk ([Why SQLite](#why-sqlite)). |
 | The app or a page says "This server isn't set up yet" (503) | Nobody has finished the first setup step. Open the setup link: `docker compose exec forecast chforecast setup-link` shows it. |
 | The setup page asks for a code although you're at home | The server couldn't be sure you're on its home network (Docker's IPv6 or localhost forwarding, a proxy on the host, a tunnel, a Tailscale address: see [how the server knows](#how-the-server-knows-youre-at-home)). Use the setup link. |
@@ -1680,10 +1680,10 @@ Look at the logs first: `docker compose logs -f forecast` (Ctrl+C to stop watchi
 | `error while mounting volume ... invalid argument` or `unknown filesystem type` | `DRIVE_FS` doesn't match the drive's format (exfat, vfat, ntfs3, ext4), or for ext4 `DRIVE_OPTIONS=noatime` is missing. Fix `.env`, run `docker volume rm cheaphunter-photo-drive`, then `docker compose up -d`. |
 | The server won't start with the drive: `failed to copy file info ... lchown ... operation not permitted` | Your `docker-compose.yml` is from v0.1.8 or older: get the current one, or change both `${DRIVE:-internal-storage}:/drive` lines to end in `:/drive:nocopy`. Then `docker compose up -d` again. |
 | Storage says "Read-only" or "Not responding" | The drive had an error. Stop the server, check the drive on a computer, plug it back in, start again. |
-| SFTP app: "connection refused" | The inbox is off (Settings → SFTP inbox), the port is wrong (2222), or your device isn't on the home network. |
+| SFTP app: "connection refused" | The inbox is off (Settings → Photos → SFTP inbox), the port is wrong (2222), or your device isn't on the home network. |
 | SFTP app: "permission denied" when copying | Upload-only mode: files can't be replaced, read back or deleted. Upload under a new name, or switch to "Read and write". |
 | SD-card import: "The SD-card add-on isn't running" | Start with `docker compose --profile sdcard up -d` (Portainer: `COMPOSE_PROFILES=sdcard`). `docker compose logs sdcard` shows why it stopped. |
-| A card is put in and nothing happens | Turn on **Settings → SD-card import**. The card must be FAT32 or exFAT; a card the computer opened by itself (a desktop) is left alone. |
+| A card is put in and nothing happens | Turn on **Settings → Photos → SD-card import**. The card must be FAT32 or exFAT; a card the computer opened by itself (a desktop) is left alone. |
 | Forgot the admin token | `docker compose exec forecast chforecast pair` shows it (or `docker compose exec forecast cat /data/api_token`). |
 
 More for proxies: [reverse-proxy.md](reverse-proxy.md#troubleshooting). For cloud storage:

@@ -33,7 +33,7 @@ def test_grid_columns_never_ask_for_more_than_the_row():
 
 
 def test_grid_children_may_shrink_and_fields_fit_their_cell():
-    assert re.search(r"\.setgrid>\*[^{]*\{min-width:0\}", CSS)
+    assert re.search(r"\.setwrap>\*[^{]*\{min-width:0\}", CSS)
     assert "input,select,textarea{max-width:100%}" in CSS
     assert re.search(r"textarea\{width:100%", CSS)
     assert "overflow-wrap:anywhere" in CSS
@@ -59,6 +59,37 @@ def test_browser_layout_check():
 
 
 def test_number_fields_fit_a_longitude():
-    # 80 px cut "-108.45" off to "-108.4" next to the number spinner (Server settings, Properties, Cameras)
+    # 80 px cut "-108.45" off to "-108.4" next to the number spinner (Location & time, Properties, Cameras)
     w = re.search(r"table\.form input\.num\{width:(\d+)px\}", CSS)
     assert w and int(w.group(1)) >= 100
+
+
+APP = (WEB / "app.js").read_text()
+
+
+def test_settings_is_sections_with_a_section_list():
+    # Settings: a few sections, one column of cards each, a section list that links to each (#settings/<id>), and
+    # nothing hidden in place of being left out (layout.cjs checks the page itself)
+    ids = re.findall(r'\["(\w+)", "[^"]+"\]', re.search(r"const SET_SECTIONS = \[(.*?)\];", APP, re.S).group(1))
+    assert ids == ["status", "photos", "cameras", "location", "animals", "sharing", "backup", "advanced"]
+    for i in ids:
+        assert f'setSection("{i}"' in APP
+    assert "#settings/" in APP and r"/^#settings(\/|$)/" in APP
+    assert ".setcol{display:flex;flex-direction:column" in CSS
+    assert "auto-fill,minmax(min(420px" not in CSS          # the old grid of cards, with its holes
+
+
+def test_time_zone_and_location_are_under_location_and_time():
+    groups = dict(re.findall(r"(\w+): \"(\w+)\"", re.search(r"const SET_GROUP = \{(.*?)\};", APP, re.S).group(1)))
+    assert {k for k, g in groups.items() if g == "loc"} == {"lat", "lon", "tz", "camera_clock", "weather_enabled"}
+    assert groups["public_url"] == "addr"
+    # every server setting is in one of the three forms
+    fields = re.findall(r'^\s+\["(\w+)", "', re.search(r"const SET_FIELDS = \[(.*?)\n\];", APP, re.S).group(1), re.M)
+    assert fields and set(fields) <= set(groups)
+    assert 'card("Location and time zone", \'<div id="config">' in APP
+
+
+def test_import_card_only_when_there_is_a_way_in():
+    # added by storeLoaded once the SD cards or the SFTP inbox are on, never drawn empty and hidden
+    assert 'id="impcard"' not in re.search(r"function renderSettings\(\)(.*?)\n}\n", APP, re.S).group(1)
+    assert "importsFor: d => storeLoaded(d, hereEl)" in APP

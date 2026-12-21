@@ -2,7 +2,7 @@
 
 # Connect your photos
 
-Setup is done. Now tell the server where the photos are. Everything is in the web app: **Settings → Photo source →
+Setup is done. Now tell the server where the photos are. Everything is in the web app: **Settings → Photos → Photo source →
 Choose your storage**.
 
 <img src="../../images/settings-storage-picker.webp" width="560" alt="Choose your storage: Paste a share link, then On this server (a drive, the SFTP inbox, SD-card import), Your own server or NAS (WebDAV, SFTP, SMB), Nextcloud or ownCloud, Bucket storage (S3-compatible, Backblaze B2) and Cloud sign-in, read-only (Google Drive, OneDrive)">

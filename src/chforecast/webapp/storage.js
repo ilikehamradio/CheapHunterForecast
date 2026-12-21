@@ -182,7 +182,9 @@ async function render(els, opts) {
   EL = els; onAfter = (opts || {}).onImported || null;
   try { D = await api("web/api/admin/storage"); } catch (e) { Object.values(els).forEach(x => { if (x) x.innerHTML = '<p class="err">' + esc(e.message) + "</p>"; }); return; }
   renderAll();
-  if (els.imports) renderImportCard(els.imports);
+  // the caller may add the Import card only now that it knows what's set up (Settings: only with SD cards or SFTP on)
+  const imp = opts && opts.importsFor ? opts.importsFor(D) : els.imports;
+  if (imp) renderImportCard(imp);
 }
 // the setup wizard's "Where to keep photos" step
 async function info() { return api("web/api/admin/storage"); }

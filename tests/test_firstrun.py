@@ -427,6 +427,6 @@ def test_models_dir_from_env_is_what_the_wizard_and_loader_use(tmp_path, monkeyp
 def test_setup_wizard_points_cloud_users_to_the_guide():
     from pathlib import Path
     js = (Path(__file__).resolve().parents[1] / "src/chforecast/webapp/setup.js").read_text()
-    assert "Photos from cloud storage" in js and "docs/setup-guide.md" in js and "Settings → Photo source" in js
+    assert "Photos from cloud storage" in js and "docs/setup-guide.md" in js and "Settings → Photos → Photo source" in js
     guide = (Path(__file__).resolve().parents[1] / "docs/setup-guide.md").read_text()
     assert "### Photos from cloud storage" in guide        # the heading the wizard names

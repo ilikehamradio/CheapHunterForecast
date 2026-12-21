@@ -3,7 +3,7 @@
 # A storage bucket: S3, Backblaze B2, Cloudflare R2
 
 1. In your storage provider's console, make a **key that can only read** the bucket with the photos.
-2. **Settings → Photo source → Choose your storage → Bucket storage**, pick your provider, and enter the key, its
+2. **Settings → Photos → Photo source → Choose your storage → Bucket storage**, pick your provider, and enter the key, its
    secret, the bucket and the folder.
 3. Press **Test connection**, then **Save**.
 

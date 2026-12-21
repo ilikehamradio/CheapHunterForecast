@@ -5,7 +5,7 @@
 Two ways, both cancellable:
 
 - **An app password:** in Nextcloud, **Personal settings → Security → Devices & sessions → Create new app password**. Then in the web app,
-  **Settings → Photo source → Choose your storage → Nextcloud**, and enter the server address, your user name and the app
+  **Settings → Photos → Photo source → Choose your storage → Nextcloud**, and enter the server address, your user name and the app
   password.
 - **A share link:** share the camera folder as a link in Nextcloud, then **Paste a share link** in the web app.
 

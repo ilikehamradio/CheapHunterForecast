@@ -1,7 +1,7 @@
 """Recount: re-derive sightings and visits from the stored detections, without running the models again.
 
 Run after MIN_ANIMAL_CONF or REPEAT_FILTER changes (the service does it by itself), after an upgrade that changed
-the counting rules, or by hand (`chforecast recount`, or Settings > Server settings > Recount in the web app).
+the counting rules, or by hand (`chforecast recount`, or Settings > Advanced > Detection and counting > Recount in the web app).
 
 Safe on a live server: the repeat flags are worked out from a read, then each batch of photos is re-read, compared
 and rewritten in one short write transaction (BEGIN IMMEDIATE, so the worker never sees half a batch). Only photos

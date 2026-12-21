@@ -160,7 +160,7 @@ async function stepStorage() {
   bindBack();
   let d; try { d = await window.chfStorage.info(); } catch (e) { d = null; }
   if (STEPS[cur] !== "storage") return;
-  if (!d) { page("storage", title, "<p>You can set this up later, in <b>Settings → Storage</b>.</p>", backBtn() + '<button class="btn primary" type="button" id="snext">Continue</button>'); bindBack(); $("snext").onclick = next; return; }
+  if (!d) { page("storage", title, "<p>You can set this up later, in <b>Settings → Photos → Storage</b>.</p>", backBtn() + '<button class="btn primary" type="button" id="snext">Continue</button>'); bindBack(); $("snext").onclick = next; return; }
   const pi = d.hardware.is_pi, present = d.drive.present;
   page("storage", title,
     (pi ? "<p>This server is a <b>" + esc(d.hardware.model) + "</b>. Its own memory card is small and wears out, so photos are best kept on a USB stick or an external hard disk.</p>" : "")
@@ -182,7 +182,7 @@ async function stepPhotos() {
   const cams = t.ok ? Object.entries(t.cameras) : [];
   const how = '<p>To use a folder on this computer or NAS, add it to the container in <code>docker-compose.yml</code> or your Portainer stack (one folder per camera inside it), then run <code>docker compose up -d</code> again (Portainer: update the stack):</p>'
     + "<pre>volumes:\n  - /path/to/your/photos:/photos:ro</pre>"
-    + "<p>Photos on a NAS, in Nextcloud, Google Drive or other storage? Then finding nothing here is expected: click <b>Continue</b>, finish setup, and connect them in <b>Settings → Photo source</b>. Step by step: “Photos from cloud storage” in the setup guide (docs/setup-guide.md).</p>";
+    + "<p>Photos on a NAS, in Nextcloud, Google Drive or other storage? Then finding nothing here is expected: click <b>Continue</b>, finish setup, and connect them in <b>Settings → Photos → Photo source</b>. Step by step: “Photos from cloud storage” in the setup guide (docs/setup-guide.md).</p>";
   let body;
   if (t.ok && t.photos) {
     body = "<p>Found <b>" + t.photos.toLocaleString() + " photos</b> in " + cams.length + " camera folder" + (cams.length === 1 ? "" : "s") + ":</p>"
@@ -192,7 +192,7 @@ async function stepPhotos() {
     page("photos", "Your photos", body, backBtn() + '<button class="btn primary" type="button" id="snext">Looks right</button>');
   } else {
     body = (local ? "<p>No photos found" + (INFO.photos_mounted ? " in the photo folder yet." : ": no photo folder is connected to the server.") + "</p>" + how
-      : "<p>The server reads photos from <code>" + esc(INFO.source_text) + "</code>, but couldn’t list any" + (t.error ? ": " + esc(t.error) : ".") + "</p><p>You can fix it after this, in <b>Settings → Photo source</b>.</p>")
+      : "<p>The server reads photos from <code>" + esc(INFO.source_text) + "</code>, but couldn’t list any" + (t.error ? ": " + esc(t.error) : ".") + "</p><p>You can fix it after this, in <b>Settings → Photos → Photo source</b>.</p>")
       + '<p class="note">That’s fine for now: the server checks for new photos every few minutes once it’s set up.</p>';
     page("photos", "Your photos", body, backBtn() + '<button class="btn primary" type="button" id="snext">Continue</button><button class="skip" type="button" id="sagain">Check again</button>');
     $("sagain").onclick = stepPhotos;
@@ -207,7 +207,7 @@ async function stepSpecies() {
   bindBack();
   let d; try { d = await api("web/api/admin/species"); } catch (e) { d = null; err(e.message); }
   if (STEPS[cur] !== "species") return;
-  if (!d) { page("species", title, "<p>You can choose them later, in <b>Settings → Animals in your area</b>.</p>", backBtn() + '<button class="btn primary" type="button" id="snext">Continue</button>'); bindBack(); $("snext").onclick = next; return; }
+  if (!d) { page("species", title, "<p>You can choose them later, in <b>Settings → Animals</b>.</p>", backBtn() + '<button class="btn primary" type="button" id="snext">Continue</button>'); bindBack(); $("snext").onclick = next; return; }
   page("species", title,
     "<p>Untick the animals that don’t live there. The species guesser then never picks them, so a raccoon at night can’t turn into a bear.</p>"
     + window.chfSpecies.html(d)
@@ -220,7 +220,7 @@ async function stepSpecies() {
 
 // ------------------------------------------------------------------ 6: models
 function stepModels() {
-  page("models", "Animal detection", '<div id="smodels"></div><p class="note">Everything else (the forecast pages, settings, pairing the app) works already, so you can also do this later in <b>Settings → Detection models</b>.</p>',
+  page("models", "Animal detection", '<div id="smodels"></div><p class="note">Everything else (the forecast pages, settings, pairing the app) works already, so you can also do this later in <b>Settings → Advanced → Detection models</b>.</p>',
     backBtn() + '<button class="btn primary" type="button" id="snext">Continue</button>');
   bindBack(); $("snext").onclick = next;
   // until the models are there, the big Download button is the main action and Continue is "Skip for now"
@@ -236,7 +236,7 @@ async function stepDone() {
     + "<h3>Pair the CheapHunter app</h3>"
     + (p.warning ? '<p class="banner' + (window.chfPlain.urlMessage(p.warning).bad ? " bad" : "") + '">' + window.chfPlain.urlMessage(p.warning).html + "</p>" : "")
     + (p.svg ? '<div class="qr">' + p.svg + '</div><p class="note">In the Cheap Hunter app: Settings → Trail-cam forecast → the gear (Forecast server) → Scan QR code.</p>'
-      : '<p class="note">No QR code yet: the server’s address isn’t set. Add it in <b>Settings → Server settings → Public address</b>, and the QR code appears under Settings → Pairing.</p>')
+      : '<p class="note">No QR code yet: the server’s address isn’t set. Add it in <b>Settings → Sharing &amp; access → Server address</b>, and the QR code appears there under Pair CheapHunter.</p>')
     + "<h3>Save your admin token</h3>"
     + "<p>It’s the key to your server: it signs in other browsers and the app. Keep it somewhere safe, like a password manager, and don’t share it. (To let someone else see your forecast, make them a read-only share key in Settings instead.)</p>"
     + '<div class="tokrow"><code id="stok">••••••••••••••••</code><button class="btn" type="button" id="sshow">Show</button><button class="btn" type="button" id="scopy">Copy</button></div><p class="msg" id="scopymsg"></p>'

@@ -1,4 +1,4 @@
-"""Settings → Photo source → "Rebuild thumbnails and check photo links" (photocheck.py)."""
+"""Settings → Photos → Photo source → "Rebuild thumbnails and check photo links" (photocheck.py)."""
 import json
 import shutil
 import subprocess

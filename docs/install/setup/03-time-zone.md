@@ -14,7 +14,7 @@ It's guessed from your device. If it's wrong, type a city (`denver`, `chicago`, 
 <details>
 <summary>Change it later?</summary>
 
-**Settings → Server settings.** Changing it re-works dawn, day, dusk and night for every photo.
+**Settings → Location & time.** Changing it re-works dawn, day, dusk and night for every photo.
 </details>
 
 <!-- nav-bottom -->

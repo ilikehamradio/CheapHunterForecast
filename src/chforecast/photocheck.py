@@ -1,4 +1,4 @@
-"""Settings → Photo source → "Rebuild thumbnails and check photo links": one run at a time, in the background.
+"""Settings → Photos → Photo source → "Rebuild thumbnails and check photo links": one run at a time, in the background.
 
 1. The thumbnail cache is emptied (photocache.clear); pages make thumbnails again as they need them.
 2. The photo source is listed once (rclone lsjson or a folder walk: names and sizes only, no photo is downloaded),

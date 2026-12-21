@@ -18,7 +18,7 @@ fine.
 You need an `https://` address: a [rented server with built-in HTTPS](../vps/README.md), your own reverse proxy
 ([Nginx Proxy Manager](../portainer/07-proxy.md) and others in [reverse-proxy.md](../../reverse-proxy.md)), or
 Tailscale. Never forward the server's port on your router. You can change the address later in
-**Settings → Server settings**.
+**Settings → Sharing & access → Server address**.
 </details>
 
 <!-- nav-bottom -->

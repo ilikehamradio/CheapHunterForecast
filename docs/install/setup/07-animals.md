@@ -14,7 +14,7 @@ are (no bears, say), so it never guesses them. Not sure? Leave it ticked. Tap **
 <details>
 <summary>Change it later?</summary>
 
-**Settings → Animals in your area.**
+**Settings → Animals.**
 </details>
 
 <!-- nav-bottom -->

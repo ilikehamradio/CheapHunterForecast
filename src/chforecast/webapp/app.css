@@ -175,8 +175,6 @@ padding:10px 14px;margin:14px 0;font-size:14px}
 .banner.bad{border-left-color:var(--q5)}
 table.form{width:100%}table.form td{vertical-align:middle}table.form input[type=text]{width:100%}
 table.form input.num{width:100px}
-.setgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px;align-items:start}
-.setgrid .card h3{margin:2px 0 10px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
 .row label{font-size:14px}
 dl.kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;font-size:13.5px;margin:0}
@@ -263,20 +261,19 @@ button.folderrow .open{color:var(--series-1);font-weight:600;white-space:nowrap}
 /* ---- nothing may push a card wider than its column (tools/screenshots/layout.cjs checks this, 360 to 1280 px):
    grid columns never ask for more than the row has, grid children may shrink, form fields fill their cell instead
    of sizing to cols=, and long code-ish text (URLs, keys, fingerprints, rclone config) breaks or scrolls inside */
-.grid,.fgrid,.setgrid,.sits,.gallery,.spcheck,.sbar{min-width:0}
+.grid,.fgrid,.setwrap,.setmain,.setcol,.sits,.gallery,.spcheck,.sbar{min-width:0}
 .grid{grid-template-columns:repeat(auto-fill,minmax(min(330px,100%),1fr))}
 .fgrid{grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr))}
-.setgrid{grid-template-columns:repeat(auto-fill,minmax(min(420px,100%),1fr))}
 .sits{grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr))}
 .spcheck{grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr))}
-.grid>*,.fgrid>*,.setgrid>*,.sits>*,.sbar>*{min-width:0}
+.grid>*,.fgrid>*,.setwrap>*,.setcol>*,.sits>*,.sbar>*{min-width:0}
 input,select,textarea{max-width:100%}
 textarea{width:100%;resize:vertical;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
 table.form input:not([type=checkbox]):not([type=radio]):not(.num),table.form select{width:100%}
 table.form td{overflow-wrap:break-word}table.form td .note{overflow-wrap:anywhere}
 code,dl.kv dd{overflow-wrap:anywhere}.banner,.note,.err{overflow-wrap:break-word}
 .row>label{max-width:100%}
-#setform table.form td:first-child{width:55%}#kform table.form td:first-child,#rform table.form td:first-child{width:30%}
+#kform table.form td:first-child,#rform table.form td:first-child{width:30%}
 /* detection models card (models.js) */
 .mprog{display:flex;align-items:center;gap:12px;margin:12px 0 4px}.mprog progress{flex:1 1 auto;height:20px;accent-color:var(--series-1)}
 .mprog b{font-size:17px;min-width:3.2em;text-align:right}.mbig{font-size:16px;font-weight:600}
@@ -370,3 +367,53 @@ ul.gvisits{list-style:none;margin:0;padding:0}
 ul.gvisits li{display:flex;flex-direction:column;gap:2px;padding:7px 0;border-top:1px solid var(--border);font-size:14px;overflow-wrap:anywhere}
 ul.gvisits li:first-child{border-top:0}ul.gvisits .sub{font-size:12.5px;color:var(--text-secondary)}
 ul.gnotes{padding-left:18px}
+/* ---- Settings: sections of one column of cards each, a section list beside them (a chip bar under 900 px).
+   One set of spacing steps (--s1..--s6) for everything in it. */
+.setwrap{--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:40px;
+display:grid;grid-template-columns:190px minmax(0,1fr);gap:var(--s5);align-items:start}
+#settings>h2{margin:var(--s5) 0 var(--s4)}
+.setnav{position:sticky;top:calc(var(--tabsh,52px) + var(--s3));display:flex;flex-direction:column;gap:2px}
+.setnav a{display:block;padding:7px 12px;border-radius:8px;color:var(--text-primary);text-decoration:none;font-size:14px}
+.setnav a:hover{background:var(--chip)}.setnav a[aria-current]{background:var(--chip);font-weight:650}
+.setmain{max-width:880px}
+.setsec{margin:0 0 var(--s6);scroll-margin-top:calc(var(--tabsh,52px) + var(--s3))}
+.setsec .sechd{margin:0 0 var(--s1);font-size:20px}.setsec>.note,.setsec>summary .note{margin:0 0 var(--s4)}
+details.setsec>summary{list-style:none;cursor:pointer;color:inherit}details.setsec>summary::-webkit-details-marker{display:none}
+details.setsec>summary .sechd::after{content:"Show ▸";font-size:13px;font-weight:600;color:var(--link);margin-left:var(--s3)}
+details.setsec[open]>summary .sechd::after{content:"Hide ▾"}
+.setcol{display:flex;flex-direction:column;gap:var(--s4)}
+.setcol>.card{padding:var(--s4) 18px}
+.scard>h3{margin:0 0 var(--s3);font-size:17px}
+.scard h4{margin:var(--s4) 0 var(--s2)}.scard hr{border:0;border-top:1px solid var(--border);margin:var(--s4) 0}
+.scard p{margin:var(--s2) 0}.scard>div>p:first-child,.scard>div>form>p:first-child{margin-top:0}
+.scard .row{margin:var(--s3) 0}.scard .msg:empty{display:none}
+.scard .msg{font-size:13px}.scard .msg.err{margin-top:0;min-height:0}
+/* a form's own buttons: Save on the right, a destructive one apart on the left, the message in between */
+.scard :is(form:not(.pickcam)>.row:last-child,.row:has(>#spsave)):has(>.btn.primary):not(:has(>input,>select,>textarea,>label)){justify-content:flex-end;margin-bottom:0}
+.scard :is(form:not(.pickcam)>.row:last-child,.row:has(>#spsave)):has(>.btn.primary):not(:has(>input,>select,>textarea,>label))>.msg{order:-1;margin-right:auto}
+.scard :is(form:not(.pickcam)>.row:last-child,.row:has(>#spsave)):has(>.btn.primary):not(:has(>input,>select,>textarea,>label))>:is(.btn.danger,.note){order:-2;margin-right:auto}
+/* every label-and-field table the same: the label a third of the row */
+.scard table.form{border-radius:8px}.scard table.form td{padding:8px 10px}
+.scard table.form:not(.conns):not(.mtable) td:first-child:not(:only-child){width:36%}
+.scard table.form tr:last-child td{border-bottom:0}
+.sethere{border:1px dashed var(--border);border-radius:10px;padding:var(--s3) var(--s4)}
+.sethere>summary{font-weight:600;color:var(--text-primary);font-size:14px}.sethere[open]>summary{margin-bottom:var(--s2)}
+.sethere>.note{margin:0 0 var(--s3)}
+@media (max-width:900px){
+  .setwrap{grid-template-columns:minmax(0,1fr);gap:var(--s3)}
+  .setnav{flex-direction:row;overflow-x:auto;top:var(--tabsh,52px);z-index:4;background:var(--page);padding:var(--s2) 0;
+    border-bottom:1px solid var(--border);scrollbar-width:none;gap:6px}
+  .setnav::-webkit-scrollbar{display:none}
+  .setnav a{white-space:nowrap;border-radius:999px;background:var(--chip);padding:6px 12px;font-size:13.5px}
+  .setnav a[aria-current]{background:var(--text-primary);color:var(--surface-1)}
+  .setsec{scroll-margin-top:calc(var(--tabsh,52px) + 60px)}
+  .setmain{max-width:none}
+}
+@media (max-width:560px){
+  .setcol>.card{padding:var(--s3)}
+  .scard table.form:not(.conns):not(.mtable),.scard table.form:not(.conns):not(.mtable) tbody,.scard table.form:not(.conns):not(.mtable) tr,.scard table.form:not(.conns):not(.mtable) td{display:block;width:auto}
+  .scard table.form:not(.conns):not(.mtable) td:first-child:not(:only-child){width:auto;padding-bottom:var(--s1);border-bottom:0}
+  .scard table.form:not(.conns):not(.mtable) td{padding:6px 10px;border-bottom:0}
+  .scard table.form:not(.conns):not(.mtable) tr{border-bottom:1px solid var(--grid)}.scard table.form:not(.conns):not(.mtable) tr:last-child{border-bottom:0}
+}
+.scard p.note:empty{display:none}

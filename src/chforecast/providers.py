@@ -168,7 +168,7 @@ PROVIDERS: dict[str, Spec] = {
 }
 GROUPS = ("On this server", "Your own server or NAS", "Nextcloud or ownCloud", "Bucket storage (S3)", "Cloud sign-in, read-only")
 # What a refusal or a no-longer-supported connection points to instead (the same list as the picker).
-SWITCH_TO = ("a drive plugged into this server, its SFTP inbox or SD-card import (Settings → Storage), "
+SWITCH_TO = ("a drive plugged into this server, its SFTP inbox or SD-card import (Settings → Photos), "
              "your own server or NAS (SFTP, SMB or WebDAV), Nextcloud or ownCloud (an app password or a share "
              "link), S3-compatible or Backblaze B2 storage (a read-only key for one bucket), Google Drive "
              "(read-only) or OneDrive (read-only)")

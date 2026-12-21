@@ -84,7 +84,7 @@ local routing table, without sending anything.
   like any web request. Nothing about photos, cameras, properties or you.
 - **Their logging:** Open-Meteo's terms say its web server logs (which can contain the coordinates asked for) are
   deleted after 90 days and not shared with third parties.
-- **Turn it off:** `WEATHER_ENABLED=false` (or **Settings → Server settings**). The forecast then has no weather.
+- **Turn it off:** `WEATHER_ENABLED=false` (or **Settings → Location & time**). The forecast then has no weather.
 
 ## Cloud storage, through rclone
 
@@ -198,7 +198,7 @@ Only when you use **Paste a share link** ([sources.md](sources.md#paste-a-share-
 - **Who:** GitHub, Inc., as above. The files are this project's own release
   [`models-v1`](https://github.com/ilikehamradio/CheapHunterForecast/releases/tag/models-v1).
 - **When:** only when the admin asks: the **Download models** button in the setup page's Animal detection step or
-  in **Settings → Detection models** (admin only: share keys get 403, and an unclaimed server answers nothing but
+  in **Settings → Advanced → Detection models** (admin only: share keys get 403, and an unclaimed server answers nothing but
   its setup page until someone has claimed it), `chforecast models download`, or "yes" to the installer's question
   (`CHF_MODELS=download`). Never on its own, never in the background, never on a schedule.
 - **Hosts contacted:** `github.com` (`/ilikehamradio/CheapHunterForecast/releases/download/models-v1/<file>`), which

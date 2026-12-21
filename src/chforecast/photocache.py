@@ -23,7 +23,7 @@ log = logging.getLogger(__name__)
 
 DIR = "thumbs"
 OLD_NAME = re.compile(r"^\d+\.(jpg|tmp)$")       # before v0.1.8: thumbs/{photo_id}.jpg, keyed by the id alone
-BANNER = "Photos can't be shown: the photo source isn't connected. Set it in Settings → Photo source."
+BANNER = "Photos can't be shown: the photo source isn't connected. Set it in Settings → Photos → Photo source."
 LOG_EVERY = 600                                   # seconds: the same cause is logged again after this long at most
 HEADER = "X-CHF-Photo"
 # Bumped whenever thumbnails would look different: v3 keeps crops inside the photo (no black bands at the edges).

@@ -478,7 +478,7 @@ def conf_secrets(conf: Path) -> list[str]:
 
 FRIENDLY = (
     ("didn't find section in config file", "the connection this photo source used was removed. Choose a new photo "
-                                           "source in Settings → Photo source"),
+                                           "source in Settings → Photos → Photo source"),
     ("knownhosts: key mismatch", "the server's identity (host key) isn't the one you trusted. If you changed or "
                                  "reinstalled that server, remove this connection and add it again; otherwise "
                                  "someone may be pretending to be your server"),

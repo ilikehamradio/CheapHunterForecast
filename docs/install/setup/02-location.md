@@ -17,7 +17,7 @@ the rounded spot the weather forecast needs.
 <details>
 <summary>Not sure yet?</summary>
 
-Tap **Skip for now**: you can set it later in **Settings → Server settings**. Without it there's no weather or
+Tap **Skip for now**: you can set it later in **Settings → Location & time**. Without it there's no weather or
 sunrise and sunset. The "Use my location" button appears only on an `https://` page or on the server itself.
 </details>
 

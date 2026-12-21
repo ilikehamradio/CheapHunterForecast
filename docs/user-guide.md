@@ -36,7 +36,7 @@ are cartoon animals. The app shots come from an Android emulator paired with a d
   - [Log your trips to the spot](#visits-to-the-spot)
   - [Pair the CheapHunter app](#pair-cheaphunter)
   - [Share keys](#share-keys), and [what the person you share with sees](#share-with-someone-they-can-use-the-app-or-the-web-page)
-  - [Server status, models and server settings](#server-and-server-settings)
+  - [Server status, location and time, the server's address, models and expert settings](#status-and-server-settings)
   - [Back up and restore your server](#back-up-your-server)
 - [Messages you may see](#messages-you-may-see)
 - [In the CheapHunter app](#in-the-cheaphunter-app): cameras, recent activity, share keys, offline
@@ -84,7 +84,7 @@ device:
 Someone gave you a **share key** (it starts with `chs_`)? Paste it in the same box: it opens the
 [read-only shared view](#share-with-someone-they-can-use-the-app-or-the-web-page), not the admin pages.
 
-**Lost the token?** On a device that's still signed in, open **Settings → Pair CheapHunter (admin)** and click
+**Lost the token?** On a device that's still signed in, open **Settings → Sharing & access → Pair CheapHunter (admin)** and click
 **Copy** under Token (or **Show** to see it first). (No device signed in any more? See
 [sign in to the web app](setup-guide.md#4-sign-in-to-the-web-app) in the setup guide.)
 
@@ -93,7 +93,7 @@ replaces the old one). Copy it again from a signed-in device, and check you didn
 
 <img src="images/web-sign-in-error.webp" width="440" alt="The sign-in screen after a wrong token: the token box and Sign in button, and the message Wrong token in red">
 
-**To sign out** of one browser (a shared computer, say): **Settings → Server → Sign out of this browser**. It only
+**To sign out** of one browser (a shared computer, say): **Settings → Status → Sign out of this browser**. It only
 forgets the token in that browser. To sign out *everywhere*, make a new token instead
 ([Pair CheapHunter](#pair-cheaphunter)).
 
@@ -106,16 +106,16 @@ Right after setup, the report is mostly empty. That's normal: nothing has been c
 What you'll see, and what to do:
 
 1. **"The animal-spotting models aren't installed yet: new photos wait in line."** Press **Download models** in
-   **Settings → Detection models** ([how](#server-and-server-settings)). Until then, photos wait safely.
+   **Settings → Advanced → Detection models** ([how](#download-the-detection-models)). Until then, photos wait safely.
 2. **"… photos waiting to be processed."** The models are in and working through your photos. The page updates by
    itself as they finish. A few thousand photos can take an hour or more on a small server.
 3. **"Not enough … visits to forecast yet (… so far; it takes about 12)."** The forecast needs about a dozen visits
    of an animal before it can say anything. Keep the cameras running. (Rarely: "a visit started in every hour the
    cameras were running" means there are no quiet hours to compare against, so there's no forecast for that animal.)
 4. **"LAT and LON aren't set."** There are no sunrise, sunset or weather until you set the default location in
-   **Settings → Server settings**.
+   **Settings → Location & time**.
 
-A typical first day: download the models, check the photo count on **Settings → Server**, then come back once the
+A typical first day: download the models, check the photo count on **Settings → Status**, then come back once the
 photos are done.
 
 ## Choose properties and cameras
@@ -190,7 +190,7 @@ See [what the forecast means](#what-the-forecast-means-and-its-limits).
 
 **If there are no best sits:** "Not enough … visits" means that animal needs about a dozen visits first. "No
 weather forecast yet" means the default location isn't set or **Fetch weather** is off (both in
-**Settings → Server settings**).
+**Settings → Location & time**).
 
 ## Look back at the season log
 
@@ -213,7 +213,7 @@ What the cameras actually recorded, day by day.
 5. Click a photo to [enlarge it](#look-at-your-photos).
 
 A **visit** is a run of photos of the same animal no more than 10 minutes apart (the visit gap, changeable in
-[Server settings](#server-and-server-settings)). "Most at once" is the most of that animal in one photo: a minimum
+[Detection and counting](#change-how-photos-are-checked-and-counted)). "Most at once" is the most of that animal in one photo: a minimum
 head count, not a herd size.
 
 ## Look at your photos
@@ -229,7 +229,7 @@ without asking your photo storage again. The server also makes the thumbnails of
 background, newest first: the banner shows **Making thumbnails: 120 of 2,400 · about 40 min left** while it does,
 with a **Cancel** button. It goes gently: one photo at a time, only while no page is loading photos and no new photos
 wait for the detector, and no faster than **Background thumbnails (MB/s)** in
-[the expert settings](#change-the-server-settings). If the server restarts, it carries on where it was.
+[the expert settings](#change-how-photos-are-checked-and-counted). If the server restarts, it carries on where it was.
 
 With a NAS or other connected storage, the server keeps **one connection** to it open and reads every photo through
 it (it closes after 15 minutes without use and opens again when needed). It reads only a few photos at once (2 for
@@ -239,7 +239,7 @@ looking at go first, then new photos for the detector, then the background thumb
 A photo the server can't fetch right now shows a grey **Photo not available** picture instead of a broken image:
 the file was moved or deleted, or the photo source isn't reachable. When no photo can be shown because the photo
 source isn't connected (its setting was lost, the NAS is off, or the connection was paused), one notice says so
-under the tabs: **Photos can't be shown: the photo source isn't connected. Set it in Settings → Photo source.**
+under the tabs: **Photos can't be shown: the photo source isn't connected. Set it in Settings → Photos → Photo source.**
 
 The first time a photo is shown, your server fetches it from your photo source, which can take a few seconds (an
 older NAS, say). Until it's there, its box says **Loading…**. Once seen, a thumbnail shows at once.
@@ -306,7 +306,7 @@ responsibilities.
 The **Teach** tab lets you correct the species classifier for your own cameras, in a few minutes on your phone.
 It's the only way to get bucks and does apart: the built-in starter calls every deer just "deer".
 
-**Before you start:** the detection models must be installed (**Settings → Detection models**), and your photos
+**Before you start:** the detection models must be installed (**Settings → Advanced → Detection models**), and your photos
 processed.
 
 <img src="images/web-teach-label.webp" width="390" alt="The Teach page on a phone: bars for 34 bucks, 38 does and 1 fawn labelled, a note that this is enough to train, a cropped animal from a camera, its guess, and big Buck, Doe, Fawn, Deer can't tell, Not a deer, Not an animal and Skip buttons, with an Other species list and Undo">
@@ -334,7 +334,7 @@ and then: new photos bring new crops, and more labels make it better.
 
 **If it doesn't work:**
 
-- *"Nothing to label yet"*: no photos have been processed with the models yet. Check **Settings → Server**: are
+- *"Nothing to label yet"*: no photos have been processed with the models yet. Check **Settings → Status**: are
   the models installed, and are the photos done?
 - *"Nothing left to label right now"*: you've seen every crop. New photos bring more.
 - *The test result is poor* (it often mixes up bucks and does): label more, especially the side you have fewer of (often bucks),
@@ -353,7 +353,22 @@ you and your state's regulations to decide.
 
 ## Settings
 
-The **Settings** tab holds a set of cards. Everything here needs the admin token.
+The **Settings** tab is one page in sections. The list on the left (on a phone, the row of buttons at the top) jumps
+to each section, and the address follows it (`#settings/location`, say), so you can bookmark one. Everything here
+needs the admin token.
+
+![Settings on a computer: the list of sections on the left, and the Status and Photos sections, each a column of cards](images/settings-overview.webp)
+
+| Section | What's in it |
+|---|---|
+| **Status** | What the server is doing: version, photo counts, whether the models are ready, and **Sign out of this browser**. |
+| **Photos** | Where the photos come from ([Photo source](#photo-source)). Folded under it, **Keep photos on this server**: a USB drive, the SFTP inbox and SD cards ([setup guide](setup-guide.md)). It opens by itself once one of them is in use, and then an **Import** card shows each copy as it happens. |
+| **Cameras & properties** | [Properties](#properties), [Cameras](#cameras), the [Feeder](#feeder) and your [visits to the spot](#visits-to-the-spot). |
+| **Location & time** | The [time zone and the default location](#set-the-location-and-time-zone), the clock for new cameras, and weather on or off. |
+| **Animals** | [The animals in your area](#animals-in-your-area). |
+| **Sharing & access** | The [server's address](#change-the-servers-address), [pairing the CheapHunter app](#pair-cheaphunter) and [share keys](#share-keys). |
+| **Backup & restore** | [Back up, restore, or bring in results from another server](#back-up-your-server). |
+| **Advanced** | Folded until you open it: [how photos are checked and counted](#change-how-photos-are-checked-and-counted) and the [detection models](#download-the-detection-models). It's open by itself while the models still need downloading. |
 
 ### Photo source
 
@@ -448,7 +463,7 @@ every few seconds while the card is on screen.
 | **Looking for new photos on** your storage… | The server is listing your folder or storage for new photos. On a big folder this can take a minute or two. |
 | **Copying photos: 1,234 of 18,840** | An SD card or SFTP upload is being copied onto the server (see the Import card). |
 | **Spotting animals: 5,600 of 18,840** (about 2 h 10 min left) | The detection models are checking new photos. The bar shows this run. **Speed** is photos a minute, and **Time left** is a rough guess from the last five minutes. Right at the start it says **working out time left…** |
-| **Up to date: checked 3 min ago, next check in 2 min.** | Every photo has been checked. The server looks for new ones every 5 minutes (**Check for new photos every** in Server settings). |
+| **Up to date: checked 3 min ago, next check in 2 min.** | Every photo has been checked. The server looks for new ones every 5 minutes (**Check for new photos every** in Settings → Advanced → Detection and counting). |
 | **Waiting for Animal spotting** | Photos were found, but the detection models aren't installed yet. Nothing is lost: they wait in line. **Go to Download models** takes you to the [Detection models](#download-the-detection-models) card. |
 | **Paused:** … | The server doesn't read this source right now, with the reason (a share link whose warning needs accepting again, or a connection that's no longer supported). |
 | **Couldn't check** your storage | The last look failed. **Problem** says why in plain words, with the server's own message after **Details**. It tries again at the next check. |
@@ -511,10 +526,10 @@ you can ignore properties entirely: everything starts on the first one.
 
 **Add a property:**
 
-1. Open **Settings**. The **Properties** card is the second one.
+1. Open **Settings → Cameras & properties**. The **Properties** card is the first one.
 2. Under **New property**, type a name, like "River farm".
 3. Optional: type its latitude and longitude (see below). Leave both empty to use the default location from
-   **Server settings**.
+   **Settings → Location & time**.
 4. Click **Add**. It appears in the list above.
 5. Move cameras onto it in the [Cameras](#cameras) card: new cameras always land on the first property.
 
@@ -546,7 +561,7 @@ you fix up each one.
 
 **Give a camera a friendly name:**
 
-1. Open **Settings → Cameras**. Each camera is listed by its folder name in bold (`water`, `creek`, ...).
+1. Open **Settings → Cameras & properties → Cameras**. Each camera is listed by its folder name in bold (`water`, `creek`, ...).
 2. Type a **Name**, like "Water hole", and an optional **Note** ("on the oak, facing north").
 3. Click **Save**. Names and notes change at once. The folder name stays the camera's id.
 
@@ -576,7 +591,7 @@ The species the classifier may choose from. The starter classifier is a zero-sho
 sees badly at night, so a raccoon can come out as a bear, a skunk or an armadillo. Turn off the animals that don't
 live where your cameras are, and it never picks them.
 
-1. Open **Settings → Animals in your area**. It's the same checklist as in the setup wizard.
+1. Open **Settings → Animals**. It's the same checklist as in the setup wizard.
 2. **Untick** the animals that don't live there (no bears, say, or no armadillos). Deer (bucks, does and fawns) and
    "not an animal" are always on.
 3. Click **Save**. It says **Saved**.
@@ -598,7 +613,7 @@ If a property has an automatic feeder, the forecast can take its drop times into
 baiting and feeding are illegal for hunting in some states and counties, in many CWD zones and on many public lands.
 Check your state's rules before you put one out. (The demo is on public land, so its feeder is off.)
 
-1. Open **Settings → Feeder**.
+1. Open **Settings → Cameras & properties → Feeder**.
 2. Pick the **Property** it's on (with several properties).
 3. Tick **Automatic feeder in use**.
 4. **Since**: the date you started it.
@@ -617,7 +632,7 @@ Deer notice when people have been around. The forecast learns from your own phot
 and days after people were at the spot. People the cameras see count by themselves; log the trips they missed: card
 pulls, refills, checking a stand.
 
-1. Open **Settings → Visits to the spot**.
+1. Open **Settings → Cameras & properties → Visits to the spot**.
 2. Pick the property (with several properties).
 3. Set the date and time you were there.
 4. Optional: a note, like "SD card swap".
@@ -653,7 +668,7 @@ again. Lost it? Make a new one for the same person (below).
 The **Share read-only access** card lists every key as one row: its name, what it can see, and when it was last
 used. Click a row to open it; one row is open at a time.
 
-1. Open **Settings**, find **Share read-only access** and click **+ New key**.
+1. Open **Settings → Sharing & access**, find **Share read-only access** and click **+ New key**.
 2. Under **Who it's for**, type a name, e.g. *Neighbor*.
 3. Keep **Forecast** ticked. Tick **Activity** only if you mean to share recent visits and sightings: the state-law
    note opens, and Activity turns on only when you click **Turn on** (**Cancel** leaves it off).
@@ -749,9 +764,9 @@ Step by step, with every screen: [setup guide, step 6](setup-guide.md#6-share-wi
 
 </details>
 
-### Server and Server settings
+### Status and server settings
 
-**Check what the server is doing:** open **Settings → Server**.
+**Check what the server is doing:** open **Settings → Status**.
 
 ![The Server card: version, photo source, last check, photo counts, animal spotting ready, species from your own species model, forecast built, and a sign-out button](images/settings-server-status.webp)
 
@@ -774,12 +789,12 @@ did that in the setup wizard, there's nothing to do here.
 
 ![The Detection models card on a new server: your server needs its animal-spotting brains, a one-time download of about 425 MB, a big Download models button, the credits and a closed Details section](images/settings-models-download.webp)
 
-1. Open **Settings → Detection models**.
+1. Open **Settings → Advanced → Detection models**.
 2. Click **Download models**.
 3. Wait. A progress bar shows how far along it is and about how long is left (a few minutes on a fast
    connection). You can close the page: the server keeps going.
 4. **What you'll see when it's done:** "Ready: your server can spot animals and tell species apart", and
-   **Settings → Server** says **Animal spotting: ready**. No restart is needed: photos start being processed by
+   **Settings → Status** says **Animal spotting: ready**. No restart is needed: photos start being processed by
    themselves.
 
 <img src="images/setup-models-progress.webp" width="300" alt="The download in progress: a progress bar with the percentage, megabytes done and about how many minutes are left, and a Stop button">
@@ -800,7 +815,7 @@ minute and show as "your own copy".
 Out of the box the server tells species apart with its built-in species list (the starter). If you made your own
 species model with the [export tool](../tools/export/README.md) (a `classifier.json`), you can install it here.
 
-1. Open **Settings → Detection models**.
+1. Open **Settings → Advanced → Detection models**.
 2. Click **Install your own species model (classifier.json)** and pick the file.
 3. **What you'll see:** "Installed your species model", the card says **Species model: your own
    (classifier.json)**, and a progress line at the top of the page says **Updating animal labels: X of Y** while
@@ -831,27 +846,47 @@ nothing changes. Where it doesn't, the card says:
 - **Relabel with this server's model**: every one of those photos gets this server's label. Use it when you don't
   have the old model any more. The labels from the old model are replaced (a backup made before keeps them).
 
-#### Change the server settings
+#### Set the location and time zone
 
-**Server settings** changes the server's settings without editing any files. They're saved on the server and apply
-right away, overriding `.env` (which only gives the starting values).
+The settings here are saved on the server and apply right away, overriding `.env` (which only gives the starting
+values).
 
-![The Server settings card: default latitude and longitude, public address, check interval, visit gap, minimum animal confidence, ignore repeat detections, clock for new cameras and fetch weather, a Save button, and a Recount now button](images/settings-server-settings.webp)
+![The Location and time zone card: time zone, default latitude and longitude, clock for new cameras and fetch weather, and a Save button](images/settings-location-time.webp)
 
-1. Open **Settings → Server settings**.
+1. Open **Settings → Location & time**.
 2. Change what you need (each field has a short explanation under its name):
 
    | Setting | What it does | When to change it |
    |---|---|---|
-   | **Default latitude / longitude** | Weather and sun times for properties without their own location. Rounded to about 10 km before any weather request. | When you set up, or if you move. [How to find the numbers](#properties). |
    | **Time zone** | Where the cameras are. | Only if it's wrong. Changing it fetches the weather again, works out dawn, day, dusk and night again, and updates the times of cameras whose clock is set to always-DST or always-standard time. Changing this updates photo times in seconds; photos aren't processed again. |
-   | **Public address** | The address the CheapHunter app uses; it goes into the pairing QR code. | If your server's address changes. Use `https://` where you can. |
+   | **Default latitude / longitude** | Weather and sun times for properties without their own location. Rounded to about 10 km before any weather request. | When you set up, or if you move. [How to find the numbers](#properties). |
+   | **Clock for new cameras** | The clock setting new cameras start with. | If all your cameras ignore daylight saving time. |
+   | **Fetch weather (Open-Meteo)** | Gets the hourly weather forecast and history. | Leave it on: without weather there's no week forecast. |
+
+3. Click **Save**.
+
+#### Change the server's address
+
+![The Server address card: the public address, and a Save button](images/settings-server-address.webp)
+
+1. Open **Settings → Sharing & access → Server address**.
+2. Change **Public address**: the address the CheapHunter app uses; it goes into the pairing QR code. Change it
+   only if your server's address changes. Use `https://` where you can.
+3. Click **Save**, then pair the app again ([Pair CheapHunter](#pair-cheaphunter)).
+
+#### Change how photos are checked and counted
+
+![The Detection and counting card: check interval, visit gap, minimum animal confidence, ignore repeat detections, the folded expert settings, a Save button, and a Recount now button](images/settings-detection.webp)
+
+1. Open **Settings → Advanced** (click **Show**), then **Detection and counting**.
+2. Change what you need:
+
+   | Setting | What it does | When to change it |
+   |---|---|---|
    | **Check for new photos every (min)** | How often it looks for new photos. | Rarely. |
    | **Visit gap (min)** | Photos of the same animal closer together than this are one visit (default 10). | Rarely. Changing it regroups every visit. |
    | **Minimum animal confidence** | How sure the detector must be before a box counts as an animal (default 0.6). | Raise it if leaves and shadows count as animals; lower it if animals are missed. |
    | **Ignore repeat detections** | Leaves out static objects the camera keeps mistaking for an animal, like a bucket or a stump (default on). | Leave it on. |
-   | **Clock for new cameras** | The clock setting new cameras start with. | If all your cameras ignore daylight saving time. |
-   | **Fetch weather (Open-Meteo)** | Gets the hourly weather forecast and history. | Leave it on: without weather there's no week forecast. |
 
    Under **Expert settings** (click to open), for a connected photo source (a NAS or cloud storage):
 
@@ -916,7 +951,7 @@ put things back after a problem. Backups made here and with `chforecast backup` 
 6. If the backup came from another server (or from before a **New token**), sign in again with **that** server's
    admin token: the one you saved when you set it up. The page says so when it applies. Share keys and the
    CheapHunter app pairing come back as they were in the backup, so an app paired with that server keeps working.
-7. Open **Settings → Detection models** and click **Download models** if the models aren't there yet (on a new
+7. Open **Settings → Advanced → Detection models** and click **Download models** if the models aren't there yet (on a new
    server they aren't). If the old server had your own species model, install its `classifier.json` too
    ([why](#photos-labelled-by-a-different-species-model)).
 
@@ -943,7 +978,7 @@ what it found (the animals, species and times) so this server doesn't process ev
 restore, **only the results come in**: this server keeps its own settings, admin token, app pairing, share keys,
 storage sign-ins and photo source.
 
-1. First let this server find your photos: connect its photo source (**Settings → Photo source**) and wait until
+1. First let this server find your photos: connect its photo source (**Settings → Photos → Photo source**) and wait until
    the queue shows your photos (it can already be processing them; that's fine).
 2. On the other server, download a backup (see [Download a backup](#download-a-backup)). A password-protected one
    is best. Backups from older versions work too.
@@ -1001,10 +1036,10 @@ Notices appear under the tabs when something needs you. What they mean and what 
 |---|---|---|
 | The animal-spotting models aren't installed yet: new photos wait in line | The server has no detection models. | [Download the detection models](#download-the-detection-models). |
 | … photos waiting · about … left (≈…/min) | The models are working through new photos. It says **working out time left…** until it has a speed. | Nothing: the page updates as they finish. [How do I know it's working?](#how-do-i-know-its-working) |
-| Photos can't be shown: the photo source isn't connected. Set it in Settings → Photo source. | No photo can be fetched: the photo source setting is missing, its folder isn't there, the NAS or cloud storage doesn't answer, or the connection is paused. **Why:** gives the reason. | Check [Photo source](#photo-source). Photos show again as soon as the server can read them. |
+| Photos can't be shown: the photo source isn't connected. Set it in Settings → Photos → Photo source. | No photo can be fetched: the photo source setting is missing, its folder isn't there, the NAS or cloud storage doesn't answer, or the connection is paused. **Why:** gives the reason. | Check [Photo source](#photo-source). Photos show again as soon as the server can read them. |
 | Can't read the photo source: … | The server couldn't list your photo folder or cloud storage. A cloud sign-in may have expired, or the folder moved. | See [Photo source](#photo-source) and [sources.md: Troubleshooting](sources.md#troubleshooting). |
-| N photos were labelled by a different species model than this server has (Settings → Detection models) | A restored backup or results from another server came with labels from a species model this server doesn't have. They are kept as they were. | [Install that model, or relabel them](#photos-labelled-by-a-different-species-model). |
-| LAT and LON aren't set | No default location: no sun times, dawn and dusk, or weather. | Set it in [Server settings](#change-the-server-settings). |
+| N photos were labelled by a different species model than this server has (Settings → Advanced → Detection models) | A restored backup or results from another server came with labels from a species model this server doesn't have. They are kept as they were. | [Install that model, or relabel them](#photos-labelled-by-a-different-species-model). |
+| LAT and LON aren't set | No default location: no sun times, dawn and dusk, or weather. | Set it in [Settings → Location & time](#set-the-location-and-time-zone). |
 | Your server's address starts with http://, so the connection isn't encrypted … (on the pairing card) | The app would talk to the server unencrypted. | Fine on your home network, the app asks once. Over the internet, use `https://` ([reverse proxy guide](reverse-proxy.md)). |
 | Wrong token (sign-in screen) | The admin token doesn't match. | See [Sign in and sign out](#sign-in-and-sign-out). |
 | Couldn't load: … | The page couldn't reach the server. | Check the server is running and the address is right, then reload the page. |

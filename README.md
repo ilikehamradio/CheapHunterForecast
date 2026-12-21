@@ -149,7 +149,7 @@ sign-ins. Step by step: [Backups](docs/setup-guide.md#backups).
 ## Models
 
 Models aren't in the image (about 425 MB). They live in `/data/models/` inside the data volume. **Press Download
-models** in the setup page (or **Settings → Detection models**), say yes when the installer offers it, or run
+models** in the setup page (or **Settings → Advanced → Detection models**), say yes when the installer offers it, or run
 `chforecast models download`: the server fetches them once from this project's GitHub release
 [`models-v1`](https://github.com/ilikehamradio/CheapHunterForecast/releases/tag/models-v1), checks each file
 against the SHA-256 built into the server (`src/chforecast/models_manifest.json`), throws away anything that doesn't
@@ -161,7 +161,7 @@ match, and loads them without a restart. Offline servers, or to build them yours
 |---|---|---|
 | `megadetector.onnx` (80 MB) | MegaDetector exported to ONNX | Yes. Without it, photos wait in the queue. |
 | `embedder.onnx` (345 MB) | BioCLIP image encoder | Recommended. Without it every animal is labeled "animal" and the forecast covers "any animal" only. |
-| `classifier.json` | Your own linear species classifier (export tool) | No. Without it the built-in starter is used. Never downloaded or published. Install it in **Settings → Detection models** or copy it in. |
+| `classifier.json` | Your own linear species classifier (export tool) | No. Without it the built-in starter is used. Never downloaded or published. Install it in **Settings → Advanced → Detection models** or copy it in. |
 
 The export tool runs in its own environment (PyTorch CPU); the server itself needs only ONNX Runtime. The default
 detector is MegaDetector v6 `MDV6-apa-rtdetr-c` (Apache-2.0); the embedder is BioCLIP (MIT).
@@ -172,11 +172,11 @@ a linear head built zero-shot from BioCLIP's text encoder and a list of taxonomi
 tells deer from other animals well (about 96% of crops on a real test archive) and knows the common visitors
 (raccoon, turkey, hog) fairly well, but it can't tell bucks from does, so every deer is "deer" until you teach it,
 and rarer animals are hit and miss (at night it sometimes calls raccoons a skunk, armadillo or bear). Untick the
-animals that don't live where your cameras are (on the setup page, or **Settings → Animals in your area**) and it
+animals that don't live where your cameras are (on the setup page, or **Settings → Animals**) and it
 never picks them: on that test archive, from a place without bears, turning off bear and elk took out 118 phantom
 bear visits, and turning off armadillo and skunk too lifted the share of labelled crops it got right from 75% to 79%.
 
-**Your own species model, and labels from another one.** **Settings → Detection models → Install your own species
+**Your own species model, and labels from another one.** **Settings → Advanced → Detection models → Install your own species
 model (classifier.json)** checks the file (`classes`, `coef`, `intercept`; the embedder's 512 values; plain
 lowercase class names; at most 8 MB), puts it in `/data/models/` (the old one kept as `classifier.json.bak`) and
 labels every photo again with it; a file copied in by hand is picked up within a minute. Each label records which
@@ -227,7 +227,7 @@ data folder and compares photos, species counts, visits and the forecast.
 
 Every setting is optional. They're environment variables (in `.env`, or `environment:` in your compose file); see
 [.env.example](.env.example) for the full list. Many can also be changed in the web app (the setup page, and
-Settings → Server settings), which overrides the environment: that only gives the starting values.
+Settings: Location & time, Sharing & access and Advanced), which overrides the environment: that only gives the starting values.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -242,7 +242,7 @@ Settings → Server settings), which overrides the environment: that only gives 
 | `MIN_ANIMAL_CONF` | `0.6` | Animal boxes below this detector confidence are ignored. 0.6 suits MegaDetector v6; lower finds a few more faint animals and more false triggers. Changing it recounts every photo from the stored boxes; photos with boxes between the new and the old value that were never classified are processed again |
 | `REPEAT_FILTER` | `true` | Ignore repeat detections: static objects the camera keeps mistaking for animals (see [Models](#models)). Changing it recounts every photo |
 | `WEATHER_ENABLED` | `true` | Fetch weather from Open-Meteo |
-| `SPECIES_OFF` | none | Species that don't live where your cameras are, comma-separated (e.g. `bear,elk,armadillo`): the classifier never picks them. Asked on the setup page and editable in the web app (Settings → Animals in your area). Deer and "not an animal" can't be turned off |
+| `SPECIES_OFF` | none | Species that don't live where your cameras are, comma-separated (e.g. `bear,elk,armadillo`): the classifier never picks them. Asked on the setup page and editable in the web app (Settings → Animals). Deer and "not an animal" can't be turned off |
 | `PUBLIC_URL` | none | The address CheapHunter uses to reach this server; goes into the pairing QR code. Use `https://`. Plain `http://` still pairs (the app tries https first and asks before using http) but the web app, `chforecast pair` and the settings warn, more strongly when the host isn't a private/local IP (10.x, 172.16-31.x, 192.168.x, 127.x, 169.254.x, `localhost`, IPv6 `::1`, `fe80::`, `fc00::/7`). No QR code while it's unset |
 | `ALLOWED_ORIGINS` | none | Browser origins (comma-separated) allowed to call `/api/v1` cross-origin (CORS), for a browser build of CheapHunter. Off by default; the phone app doesn't need it. The web app itself stays same-origin |
 | `TRUSTED_PROXIES` | private ranges | Proxy IPs or subnets whose `X-Forwarded-*` headers are trusted. Default `10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8,fc00::/7,::1`, so a proxy in Docker works as it is |
@@ -255,10 +255,10 @@ Settings → Server settings), which overrides the environment: that only gives 
 | `BACKUP_DIR` | `/data/backups` | Default folder for `chforecast backup` |
 | `DOMAIN` | none | Your domain or `<ip-with-dashes>.sslip.io`, for the built-in HTTPS (`--profile https`) |
 | `DRIVE` | none | `photo-drive`: use the USB drive named `DRIVE_LABEL` (default `CHFPHOTOS`) for the photo library (Docker Compose). `DRIVE_FS`: `exfat` (default), `vfat`, `ntfs3` or `ext4`; `DRIVE_OPTIONS`: its mount options |
-| `SFTP_ENABLED`, `SFTP_MODE` | `false`, `upload` | The built-in SFTP inbox (user `upload`), and whether it's upload-only or `readwrite` inside the inbox. Usually set in Settings → SFTP inbox |
+| `SFTP_ENABLED`, `SFTP_MODE` | `false`, `upload` | The built-in SFTP inbox (user `upload`), and whether it's upload-only or `readwrite` inside the inbox. Usually set in Settings → Photos → SFTP inbox |
 | `SFTP_PORT`, `SFTP_BIND_ADDR` | `2222`, `0.0.0.0` | Host port and address for the SFTP inbox (Docker Compose). Home network only: never forward it |
 | `SFTP_ALLOW_ANY_ADDRESS` | `false` | Accept SFTP sign-ins from outside the home network's private addresses |
-| `SD_IMPORT` | `false` | Copy camera SD cards by themselves (needs `--profile sdcard`). Usually set in Settings → SD-card import |
+| `SD_IMPORT` | `false` | Copy camera SD cards by themselves (needs `--profile sdcard`). Usually set in Settings → Photos → SD-card import |
 
 ## Development / running the tests
 

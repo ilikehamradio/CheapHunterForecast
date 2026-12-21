@@ -48,7 +48,7 @@ function render() {
     + '<div class="row"><label>Other species <select id="tspecies"' + (cur ? "" : " disabled") + '><option value="">choose…</option>'
     + species.map(c => '<option value="' + esc(c) + '">' + esc(c) + "</option>").join("") + "</select></label>"
     + '<button class="btn" type="button" id="tundo"' + (last.length ? "" : " disabled") + ">Undo</button></div>"
-    + (off.size ? '<p class="note">Not in the list (turned off in <a href="#settings">Settings → Animals in your area</a>): ' + esc([...off].sort().join(", ")) + "</p>" : "") + "</div>"
+    + (off.size ? '<p class="note">Not in the list (turned off in <a href="#settings/animals">Settings → Animals</a>): ' + esc([...off].sort().join(", ")) + "</p>" : "") + "</div>"
     + '<div class="card"><h3>Train</h3><p class="note">' + headText() + "</p>"
     + '<div class="row"><button class="btn primary" type="button" id="ttrain"' + (T.can_train ? "" : " disabled") + ">Train now</button>"
     + (T.trained ? '<button class="btn" type="button" id="trevert">Revert to the starter</button>' : "")

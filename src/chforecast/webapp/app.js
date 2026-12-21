@@ -209,7 +209,7 @@ function renderWeek() {
   const ctxs = m ? weekCtxs(m) : [], multi = ctxs.length > 1;
   if (!m || !ctxs.some(c => c.P.length)) {
     $("best").innerHTML = '<p class="note">' + (!m ? (F && F.skipped && F.skipped[animal] ? esc(F.skipped[animal].note) : "No forecast for " + esc(nameOf(animal).toLowerCase().replace(/^any /, "")) + " yet. The season log below still shows every one.")
-      : "No weather forecast yet, so no odds for the coming week (set the default location under Settings → Server settings and keep “Fetch weather” on).") + "</p>";
+      : "No weather forecast yet, so no odds for the coming week (set the default location under Settings → Location &amp; time and keep “Fetch weather” on).") + "</p>";
     $("weektabs").innerHTML = ""; $("weekgrid").innerHTML = ""; $("weeklegend").innerHTML = ""; $("weekgrid").closest(".card").hidden = true; return;
   }
   $("weekgrid").closest(".card").hidden = false;   // hidden above while there's nothing to show (no empty box)
@@ -435,7 +435,7 @@ function renderMethod() {
   $("method").innerHTML = '<h2>How it works</h2><ul class="method">'
     + "<li>“This week” runs a model fitted on every hour the selected cameras ran" + (F && F.fit_hours ? " (" + F.fit_hours.toLocaleString() + " hours over " + F.fit_days + " days)" : "") + ". It weighs time of day, light, moon, air temperature and how long since people were at the spot (people the camera saw, plus visits you log). The page leads with “better/worse than usual” because the raw percentages are rough.</li>"
     + "<li>The season log shows only what the cameras recorded.</li>"
-    + "<li>Each photo’s time comes from EXIF or the file name, corrected for each camera’s clock setting (Settings → Cameras).</li>"
+    + "<li>Each photo’s time comes from EXIF or the file name, corrected for each camera’s clock setting (Settings → Cameras &amp; properties).</li>"
     + "<li>Animals are found with MegaDetector, and each animal box is labeled by the species classifier; “checked” photos were confirmed by eye.</li>"
     + "<li>A visit is a run of photos of the same animal no more than " + gap + " minutes apart. “Most at once” is the most of that animal in one frame, a minimum head count.</li>"
     + "<li>Light: " + (S.location_set ? (manyProps() ? "sunrise/sunset ±1 h at each property’s location (the default location for properties without one)." : "sunrise/sunset ±1 h for the configured location.") : "day/night from the camera’s IR mode; set LAT and LON to split out dawn and dusk.") + " Moon phase is computed from the date.</li>"
@@ -503,7 +503,69 @@ $("lightbox").onclick = e => { if (BOX && (e.target.id === "lightbox" || e.targe
 document.addEventListener("keydown", e => { if (!BOX) return; if (e.key === "Escape") closeBox(); else if (e.key === "ArrowLeft") stepBox(-1); else if (e.key === "ArrowRight") stepBox(1); });
 
 // ------------------------------------------------------------------ settings
-function card(title, body) { return '<div class="card"><h3>' + esc(title) + "</h3>" + body + "</div>"; }
+function card(title, body) { return '<div class="card scard"><h3>' + esc(title) + "</h3>" + body + "</div>"; }
+// Settings is one page of sections, one column of cards each, with a section list beside it (a chip bar on phones).
+// #settings/<section> links straight to one. Advanced starts folded, unless the models still need downloading.
+const SET_SECTIONS = [["status", "Status"], ["photos", "Photos"], ["cameras", "Cameras & properties"], ["location", "Location & time"],
+  ["animals", "Animals"], ["sharing", "Sharing & access"], ["backup", "Backup & restore"], ["advanced", "Advanced"]];
+const secTitle = id => SET_SECTIONS.find(s => s[0] === id)[1];
+function setSection(id, blurb, body, folded) {
+  const head = '<h2 class="sechd">' + esc(secTitle(id)) + '</h2><p class="note">' + esc(blurb) + "</p>";
+  return folded !== undefined ? '<details class="setsec" id="set-' + id + '" data-sec="' + id + '"' + (folded ? "" : " open") + '><summary>' + head + '</summary><div class="setcol">' + body + "</div></details>"
+    : '<section class="setsec" id="set-' + id + '" data-sec="' + id + '">' + head + '<div class="setcol">' + body + "</div></section>";
+}
+const settingsNav = () => '<nav class="setnav" id="setnav" aria-label="Settings sections">'
+  + SET_SECTIONS.map(([id, t]) => '<a href="#settings/' + id + '" data-sec="' + id + '">' + esc(t) + "</a>").join("") + "</nav>";
+// open whatever folds it, then bring it into view
+function revealSetting(el, smooth) {
+  if (!el) return;
+  for (let d = el.closest("details"); d; d = d.parentElement && d.parentElement.closest("details")) d.open = true;
+  el.scrollIntoView({behavior: smooth ? "smooth" : "auto", block: "start"});
+}
+function goSettingsSection(smooth) {
+  const id = location.hash.split("/")[1];
+  if (id && $("set-" + id)) { revealSetting($("set-" + id), smooth); markSection(id); if (!smooth) holdSection(id); }
+}
+// a link straight to a section: keep it in place while the cards above it are still loading (they grow), until
+// the person scrolls or does anything else, or for a few seconds
+let SEC_HOLD = null;
+function holdSection(id) {
+  if (SEC_HOLD) SEC_HOLD();
+  const main = document.querySelector("#setgrid .setmain"), evs = ["wheel", "touchstart", "keydown", "mousedown"];
+  if (!main || !window.ResizeObserver) return;
+  const ro = new ResizeObserver(() => { const el = $("set-" + id); if (el && el.isConnected) el.scrollIntoView({block: "start"}); });
+  const stop = () => { ro.disconnect(); evs.forEach(e => removeEventListener(e, stop, true)); clearTimeout(t); SEC_HOLD = null; };
+  const t = setTimeout(stop, 4000);
+  evs.forEach(e => addEventListener(e, stop, true)); ro.observe(main); SEC_HOLD = stop;
+}
+function markSection(id) {
+  document.querySelectorAll("#setnav a").forEach(a => { if (a.dataset.sec === id) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); });
+  const on = document.querySelector('#setnav a[aria-current]'), nav = $("setnav");
+  if (on && nav && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = on.offsetLeft - (nav.clientWidth - on.offsetWidth) / 2;   // the chip bar keeps it in view
+}
+let SEC_OBS = null, TABS_OBS = null;
+function bindSettingsNav() {
+  // the sticky tab bar's height, so the section list and section headings stop just under it
+  const tabs = document.querySelector("nav.tabs"), setH = () => document.documentElement.style.setProperty("--tabsh", tabs.offsetHeight + "px");
+  if (tabs) { setH(); if (window.ResizeObserver && !TABS_OBS) { TABS_OBS = new ResizeObserver(setH); TABS_OBS.observe(tabs); } }   // it wraps differently as the page settles
+  document.querySelectorAll("#setnav a").forEach(a => a.onclick = e => { e.preventDefault();
+    history.replaceState(null, "", "#settings/" + a.dataset.sec); goSettingsSection(true); });
+  if (SEC_OBS) SEC_OBS.disconnect();
+  if (!window.IntersectionObserver) return;
+  SEC_OBS = new IntersectionObserver(es => { const v = es.filter(x => x.isIntersecting); if (v.length) markSection(v[0].target.dataset.sec); }, {rootMargin: "-20% 0px -70% 0px"});
+  document.querySelectorAll(".setsec").forEach(s => SEC_OBS.observe(s));
+}
+// storage.js has the server's own storage: unfold the copy-onto-this-server cards when one is in use, and add the
+// Import card (live SD-card and SFTP copies) only when there's a way in for them
+// (h: this drawing's fold; Settings drawn again meanwhile means a newer storage answer fills the new one)
+function storeLoaded(d, h) {
+  const used = d.drive.present || d.drive.uses_library || d.sftp.enabled || d.sd.enabled;
+  if (!h || !h.isConnected || $("impcard")) return null;
+  if (used) h.open = true;
+  if (!(d.sftp.enabled || d.sd.enabled)) return null;
+  h.insertAdjacentHTML("beforebegin", card("Import", '<div id="impcard" aria-live="polite"><p class="spin">Loading…</p></div>'));
+  return $("impcard");
+}
 const propOpts = sel => S.properties.map(p => '<option value="' + p.property_id + '"' + (p.property_id === sel ? " selected" : "") + ">" + esc(p.name) + "</option>").join("");
 const num = v => v === "" ? null : Number(v);
 function renderSettings() {
@@ -518,20 +580,37 @@ function renderSettings() {
       + '<tr><td>Offset</td><td><input class="num" type="number" name="offset_hours" step="0.25" min="-24" max="24" value="' + (c.offset_hours || 0) + '"> hours</td></tr>'
       + '<tr><td>Location</td><td><input class="num" type="number" name="lat" data-ll="lat" step="any" min="-90" max="90" placeholder="lat" aria-label="Latitude" value="' + (c.lat == null ? "" : c.lat) + '"> <input class="num" type="number" name="lon" data-ll="lon" step="any" min="-180" max="180" placeholder="lon" aria-label="Longitude" value="' + (c.lon == null ? "" : c.lon) + '"> <small class="note">optional; filled from photo GPS</small><br>' + window.chfLatLon.hint() + "</td></tr></table>"
       + '<div class="row"><button class="btn primary" type="submit">Save</button><span class="msg"></span></div></form>').join("<hr>") || '<p class="note">No cameras yet: they appear when photos are found.</p>';
-  const feeder = '<form id="feederform"><p class="note">An automatic feeder’s drop times are shown on the forecast. Record keeping only: check your state’s baiting rules.</p>'
-    + (many ? '<div class="row"><label>Property <select name="property">' + propOpts(fd.property_id || 1) + "</select></label></div>" : "")
-    + '<div class="row"><label><input type="checkbox" name="enabled"' + (fd.enabled ? " checked" : "") + "> Automatic feeder in use</label></div>"
-    + '<div class="row"><label>Since <input type="date" name="since" value="' + esc(fd.since || "") + '"></label></div>'
-    + '<div class="row"><label>Drop times <input type="text" name="times" placeholder="06:30, 17:00" value="' + esc((fd.times || []).join(", ")) + '"></label></div>'
-    + '<div class="row"><label>Burst <input class="num" type="number" name="seconds" min="0" max="600" value="' + (fd.seconds == null ? "" : fd.seconds) + '"> seconds</label></div>'
+  const feeder = '<form id="feederform"><p class="note">An automatic feeder’s drop times are shown on the forecast. Record keeping only: check your state’s baiting rules.</p><table class="form">'
+    + (many ? '<tr><td><label for="fdprop">Property</label></td><td><select id="fdprop" name="property">' + propOpts(fd.property_id || 1) + "</select></td></tr>" : "")
+    + '<tr><td><label for="fdon">Feeder</label></td><td><label class="ck"><input type="checkbox" id="fdon" name="enabled"' + (fd.enabled ? " checked" : "") + "> Automatic feeder in use</label></td></tr>"
+    + '<tr><td><label for="fdsince">Since</label></td><td><input type="date" id="fdsince" name="since" value="' + esc(fd.since || "") + '"></td></tr>'
+    + '<tr><td><label for="fdtimes">Drop times</label></td><td><input type="text" id="fdtimes" name="times" placeholder="06:30, 17:00" value="' + esc((fd.times || []).join(", ")) + '"></td></tr>'
+    + '<tr><td><label for="fdsec">Burst</label></td><td><input class="num" type="number" id="fdsec" name="seconds" min="0" max="600" value="' + (fd.seconds == null ? "" : fd.seconds) + '"> seconds</td></tr></table>'
     + '<div class="row"><button class="btn primary" type="submit">Save</button><span class="msg"></span></div></form>';
   const refills = '<p class="note">Log trips to the spot (a card pull, a refill, a check) the camera may have missed. They count toward “since people were there” in the forecast.</p>'
     + '<form id="refillform" class="row">' + (many ? '<select name="property_id" aria-label="Property">' + propOpts(S.focus_property || 1) + "</select>" : "")
     + '<input type="datetime-local" name="ts" required><input type="text" name="note" maxlength="200" placeholder="note (optional)"><button class="btn primary" type="submit">Add</button><span class="msg"></span></form><div id="refills"></div>';
-  $("setgrid").innerHTML = card("Import", '<div id="impcard" aria-live="polite"><p class="spin">Loading…</p></div>') + card("Photo source", '<div id="srclive" class="srclive"></div><div id="srccard"><p class="spin">Loading…</p></div>') + card("Properties", '<div id="props"><p class="spin">Loading…</p></div>') + card("Cameras", cams) + card("Animals in your area", '<div id="species"><p class="spin">Loading…</p></div>') + card("Feeder", feeder) + card("Visits to the spot", refills)
-    + card("Pair CheapHunter (admin)", '<div id="pair"><p class="spin">Loading…</p></div>') + card("Share read-only access", '<div id="share"><p class="spin">Loading…</p></div>') + card("Server", '<div id="server"><p class="spin">Loading…</p></div>') + card("Detection models", '<div id="mdcard"></div>')
-    + card("Storage", '<div id="stcard" class="stcard"><p class="spin">Loading…</p></div>') + card("SFTP inbox", '<div id="sfcard" class="stcard"><p class="spin">Loading…</p></div>') + card("SD-card import", '<div id="sdcard" class="stcard"><p class="spin">Loading…</p></div>')
-    + card("Server settings", '<div id="config"><p class="spin">Loading…</p></div>') + card("Backup and restore", '<div id="bkcard" class="bkcard"></div>');
+  const wait = '<p class="spin">Loading…</p>';
+  // the copy-onto-this-server cards (storage.js) sit folded under Photos until one of them is in use (storeLoaded)
+  const here = '<details class="sethere" id="sethere"><summary>Keep photos on this server: USB drive, SFTP inbox, SD cards</summary>'
+    + '<p class="note">For copying photos onto this server itself, instead of reading them from storage elsewhere.</p><div class="setcol">'
+    + card("Storage", '<div id="stcard" class="stcard">' + wait + "</div>") + card("SFTP inbox", '<div id="sfcard" class="stcard">' + wait + "</div>")
+    + card("SD-card import", '<div id="sdcard" class="stcard">' + wait + "</div>") + "</div></details>";
+  $("setgrid").innerHTML = settingsNav() + '<div class="setmain">'
+    + setSection("status", "What the server is doing right now.", card("Server", '<div id="server">' + wait + "</div>"))
+    + setSection("photos", "Where the server finds your trail-camera photos, and how it reads them.",
+      card("Photo source", '<div id="srclive" class="srclive"></div><div id="srccard">' + wait + "</div>") + here)
+    + setSection("cameras", "Camera names and clocks, the places they’re at, the feeder and your trips to the spot.",
+      card("Properties", '<div id="props">' + wait + "</div>") + card("Cameras", cams) + card("Feeder", feeder) + card("Visits to the spot", refills))
+    + setSection("location", "The default location and time zone, for sun times and weather.", card("Location and time zone", '<div id="config">' + wait + "</div>"))
+    + setSection("animals", "Which animals live where your cameras are.", card("Animals in your area", '<div id="species">' + wait + "</div>"))
+    + setSection("sharing", "The server’s address, pairing your CheapHunter app, and read-only keys for other people.",
+      card("Server address", '<div id="config-addr">' + wait + "</div>") + card("Pair CheapHunter (admin)", '<div id="pair">' + wait + "</div>") + card("Share read-only access", '<div id="share">' + wait + "</div>"))
+    + setSection("backup", "Save everything to one file, or move it to another server.", card("Backup and restore", '<div id="bkcard" class="bkcard"></div>'))
+    + setSection("advanced", "How photos are checked and counted, and the detection models. The defaults suit most people.",
+      card("Detection and counting", '<div id="config-det">' + wait + "</div>") + card("Detection models", '<div id="mdcard"></div>'), !(ST && !ST.detector_installed))
+    + "</div>";
+  bindSettingsNav();
   document.querySelectorAll("form.camform").forEach(f => f.onsubmit = async e => { e.preventDefault(); const c = S.cameras.find(x => x.camera === f.dataset.cam), msg = f.querySelector(".msg");
     const body = {name: f.elements.name.value.trim(), note: f.elements.note.value.trim(), clock: f.elements.clock.value, offset_hours: parseFloat(f.elements.offset_hours.value) || 0};
     const lat = num(f.elements.lat.value), lon = num(f.elements.lon.value);
@@ -556,7 +635,8 @@ function renderSettings() {
   loadProps(); loadRefills(); loadPair(); loadShare(); loadServer(); loadSources(); loadAdminSettings(); loadSpecies();
   watchLive();
   window.chfBackup.render($("bkcard"));
-  window.chfStorage.render({imports: $("impcard"), drive: $("stcard"), sftp: $("sfcard"), sd: $("sdcard")}, {onImported: () => { loadServer(); }});
+  const hereEl = $("sethere");
+  window.chfStorage.render({drive: $("stcard"), sftp: $("sfcard"), sd: $("sdcard")}, {onImported: () => { loadServer(); }, importsFor: d => storeLoaded(d, hereEl)});
   window.chfModels.render($("mdcard"), {settings: true, onChange: d => { if (ST && d.detector_installed !== ST.detector_installed) { ST.detector_installed = d.detector_installed; renderBanners(); loadServer(); } }});
 }
 // properties: places with their own cameras, location (weather, sun times), feeder and refills
@@ -564,7 +644,7 @@ async function loadProps() {
   const ps = await api("api/v1/properties"), box = $("props");
   const loc = p => '<input class="num" type="number" name="lat" data-ll="lat" step="any" min="-90" max="90" placeholder="lat" aria-label="Latitude" value="' + (p && p.lat != null ? p.lat : "") + '"> '
     + '<input class="num" type="number" name="lon" data-ll="lon" step="any" min="-180" max="180" placeholder="lon" aria-label="Longitude" value="' + (p && p.lon != null ? p.lon : "") + '">';
-  box.innerHTML = '<p class="note">Group cameras by where they are. Each property has its own location (for weather and sun times), feeder and visit log; visits never span properties. Leave the location empty to use the default location (Server settings). New cameras start on the first property.</p>'
+  box.innerHTML = '<p class="note">Group cameras by where they are. Each property has its own location (for weather and sun times), feeder and visit log; visits never span properties. Leave the location empty to use the default location (Location &amp; time). New cameras start on the first property.</p>'
     + ps.map(p => '<form class="propform" data-id="' + p.property_id + '"><table class="form"><tr><td>Name</td><td><input type="text" name="name" maxlength="80" required value="' + esc(p.name) + '"></td></tr>'
       + '<tr><td>Note</td><td><input type="text" name="note" maxlength="500" value="' + esc(p.note || "") + '"></td></tr>'
       + "<tr><td>Location</td><td>" + loc(p) + (p.lat == null ? ' <small class="note">default location</small>' : "") + "<br>" + window.chfLatLon.hint() + "</td></tr>"
@@ -591,7 +671,7 @@ async function loadRefills() {
 }
 async function loadPair() {
   const p = await api("web/api/pairing");
-  $("pair").innerHTML = (p.warning ? '<p class="banner' + (urlMsg(p.warning).bad ? " bad" : "") + '">' + urlMsg(p.warning).html + "</p>" : "") + (p.svg ? '<div class="qr">' + p.svg + '</div><p class="note">In the Cheap Hunter app: Settings → Trail-cam forecast → the gear (Forecast server) → Scan QR code.</p>' : '<p class="banner">No QR code yet. ' + (p.error ? urlMsg(p.error).html + " " : "") + 'Set the address CheapHunter will use under Server settings → Public address, and the QR code appears here.</p>')
+  $("pair").innerHTML = (p.warning ? '<p class="banner' + (urlMsg(p.warning).bad ? " bad" : "") + '">' + urlMsg(p.warning).html + "</p>" : "") + (p.svg ? '<div class="qr">' + p.svg + '</div><p class="note">In the Cheap Hunter app: Settings → Trail-cam forecast → the gear (Forecast server) → Scan QR code.</p>' : '<p class="banner">No QR code yet. ' + (p.error ? urlMsg(p.error).html + " " : "") + 'Set the address CheapHunter will use under Sharing &amp; access → Server address, and the QR code appears here.</p>')
     + '<dl class="kv"><dt>URL</dt><dd>' + esc(p.url || "not set") + '</dd><dt>Token</dt><dd><code class="tok" id="tok">••••••••••••</code></dd></dl>'
     + '<div class="row tokbtns"><button class="btn" type="button" id="showtok">Show</button><button class="btn" type="button" id="copytok">Copy</button>'
     + '<button class="btn danger" type="button" id="rotate">New token</button><span class="msg" id="copytokmsg"></span></div>'
@@ -677,7 +757,7 @@ function skFresh(k) {
     + '<div class="row"><button class="btn primary" type="button" id="copykey">Copy key</button><span class="msg" id="copykeymsg" role="status"></span></div>'
     + (f.qr_svg ? '<div class="qr">' + f.qr_svg + '</div><p class="note">In the Cheap Hunter app: Settings → Trail-cam forecast → the gear (Forecast server) → Scan QR code.</p>'
       : '<p class="note">No QR code yet. ' + (f.pairing_error ? urlMsg(f.pairing_error).html + " " : "") + "The key still works typed into the app by hand.</p>")
-    + '<dl class="kv"><dt>URL</dt><dd>' + esc((f.pairing && f.pairing.url) || "not set (Server settings → Public address)") + "</dd></dl>"
+    + '<dl class="kv"><dt>URL</dt><dd>' + esc((f.pairing && f.pairing.url) || "not set (Settings → Sharing & access → Server address)") + "</dd></dl>"
     + (f.pairing ? '<p class="note">Not standing together? Copy the message, paste it into a text or email to ' + esc(k.label) + " (you pick how), and they paste the whole message into the app under “Or paste the key someone sent you”.</p>"
       + '<div class="row"><button class="btn" type="button" id="copyshare">Copy message to send</button><span class="msg" role="status"></span></div>'
       + '<textarea id="sharemsg" class="sharemsg" rows="5" readonly hidden aria-label="Message to send"></textarea>' : "")
@@ -788,8 +868,8 @@ async function loadServer() {
     + "<dt>Last check</dt><dd>" + esc(ST.last_poll ? longTime(ST.last_poll) : "not yet") + " (every " + ST.poll_minutes + " min)</dd>"
     + (ST.last_poll_error && !ST.source_problem ? '<dt>Source error</dt><dd class="err">' + esc(ST.last_poll_error) + "</dd>" : "")
     + "<dt>Photos</dt><dd>" + q.done.toLocaleString() + " done · " + q.pending.toLocaleString() + " waiting · " + q.errors + " failed · " + q.duplicates + " duplicates</dd>"
-    + "<dt>Animal spotting</dt><dd>" + (ST.detector_installed ? "ready" : '<span class="err">not installed yet: photos wait until it is (Detection models, below)</span>') + "</dd>"
-    + "<dt>Species</dt><dd>" + esc(ST.classifier === "Unclassified" ? "not installed yet: animals are counted, not told apart (Detection models, below)" : ({starter: "built-in species list", custom: "your own species model"}[(ST.species_head || "").split("+")[0]] || "ready") + ((ST.species_head || "").endsWith("+trained") ? ", plus what you taught it (Teach)" : "")) + "</dd>"
+    + "<dt>Animal spotting</dt><dd>" + (ST.detector_installed ? "ready" : '<span class="err">not installed yet: photos wait until it is (Settings → Advanced → Detection models)</span>') + "</dd>"
+    + "<dt>Species</dt><dd>" + esc(ST.classifier === "Unclassified" ? "not installed yet: animals are counted, not told apart (Settings → Advanced → Detection models)" : ({starter: "built-in species list", custom: "your own species model"}[(ST.species_head || "").split("+")[0]] || "ready") + ((ST.species_head || "").endsWith("+trained") ? ", plus what you taught it (Teach)" : "")) + "</dd>"
     + "<dt>Forecast built</dt><dd>" + esc(ST.forecast_built_at ? longTime(ST.forecast_built_at) : "not yet") + "</dd></dl>"
     + '<div class="row"><button class="btn" type="button" id="logout">Sign out of this browser</button></div>';
   $("logout").onclick = async () => { await api("web/api/logout", {method: "POST", body: {}}); showLogin(); };
@@ -801,7 +881,7 @@ function renderLive() {
   const el = $("srclive");
   if (!el || !ST || !ST.activity) return;
   el.innerHTML = window.chfActivity.html(ST.activity, ST.source_text || ST.source);
-  el.querySelectorAll("[data-jump]").forEach(b => b.onclick = () => { const c = $(b.dataset.jump); if (c) c.closest(".card").scrollIntoView({behavior: "smooth", block: "start"}); });
+  el.querySelectorAll("[data-jump]").forEach(b => b.onclick = () => { const c = $(b.dataset.jump); if (c) revealSetting(c.closest(".card"), true); });
   el.querySelectorAll("[data-jobcancel]").forEach(b => b.onclick = async () => { b.disabled = true;
     try { await api(b.dataset.jobcancel, {method: "POST", body: {}}); } catch (err) { alert(err.message); } tickLive(); });
   const lc = ST.activity.linkcheck, k = lc ? lc.state + "|" + lc.finished_at : "";
@@ -871,6 +951,9 @@ const SET_FIELDS = [
   ["photo_reads", "Photos read at once", "number", "From a connected photo source, over one shared connection; everything that reads photos shares this limit. The rest wait their turn: pages first, then new photos, then background thumbnails. 0 = automatic: 2 for SFTP, 4 for the others. Lower it for a slow NAS.", true],
   ["thumb_warmup_mb_s", "Background thumbnails (MB/s)", "number", "Thumbnails of every sighting are made ahead in the background, so pages open fast. This is how fast it may read from the photo source; 0 turns it off.", true],
 ];
+// which Settings section each of them is in: Location & time, Sharing & access, Advanced
+const SET_GROUP = {lat: "loc", lon: "loc", tz: "loc", camera_clock: "loc", weather_enabled: "loc", public_url: "addr",
+  poll_minutes: "det", visit_gap_minutes: "det", min_animal_conf: "det", repeat_filter: "det", photo_reads: "det", thumb_warmup_mb_s: "det"};
 function recountText(rc) {
   if (!rc) return "";
   if (rc.pending) return "Recount queued: it runs after any photos being processed. Reload to see the result.";
@@ -885,7 +968,7 @@ const urlMsg = s => window.chfPlain.urlMessage(s);
 let ZONES = [];
 async function loadAdminSettings() {
   let r;
-  try { r = await api("web/api/admin/settings"); if (!ZONES.length) ZONES = await api("web/api/admin/timezones"); } catch (err) { $("config").innerHTML = '<p class="err">' + esc(err.message) + "</p>"; return; }
+  try { r = await api("web/api/admin/settings"); if (!ZONES.length) ZONES = await api("web/api/admin/timezones"); } catch (err) { ["config", "config-addr", "config-det"].forEach(id => { $(id).innerHTML = '<p class="err">' + esc(err.message) + "</p>"; }); return; }
   const v = r.values, warn = r.warnings || {};
   const setRow = f => "<tr><td>" + esc(f[1]) + (f[3] ? '<br><small class="note">' + esc(f[3]) + "</small>" : "") + "</td><td>" + input(f) + (warn[f[0]] ? '<br><small class="' + (urlMsg(warn[f[0]]).bad ? "err" : "note") + '">' + urlMsg(warn[f[0]]).html + "</small>" : "")
     + "</td></tr>";
@@ -894,16 +977,21 @@ async function loadAdminSettings() {
     : type === "clock" ? '<select name="' + k + '">' + ["local", "always_dst", "always_std"].map(c => '<option value="' + c + '"' + (c === v[k] ? " selected" : "") + ">" + clockName(c) + "</option>").join("") + "</select>"
     : '<input type="' + type + '" name="' + k + '"' + (k === "lat" || k === "lon" ? ' data-ll="' + k + '"' : "") + (type === "number" ? ' step="any" class="num"' : "") + ' value="' + esc(v[k] == null ? "" : v[k]) + '">'
       + (k === "lon" ? "<br>" + window.chfLatLon.hint() : "");
-  $("config").innerHTML = '<form id="setform"><p class="note">Saved on the server and applied right away.</p>'
-    + '<table class="form">' + SET_FIELDS.filter(f => !f[4]).map(setRow).join("") + "</table>"
-    + '<details class="expert"><summary>Expert settings</summary><table class="form">' + SET_FIELDS.filter(f => f[4]).map(setRow).join("") + "</table></details>"
-    + '<div class="row"><button class="btn primary" type="submit">Save</button><span class="msg"></span></div></form>'
+  // three forms, each in its own section: Location & time, Sharing & access (the address), Advanced (detection)
+  // the time zone first: it's what people come here for
+  const rows = (g, expert) => SET_FIELDS.filter(f => (SET_GROUP[f[0]] || "det") === g && !f[4] === !expert).sort((a, b) => (b[0] === "tz") - (a[0] === "tz")).map(setRow).join("");
+  const save = '<div class="row"><button class="btn primary" type="submit">Save</button><span class="msg"></span></div></form>';
+  $("config").innerHTML = '<form id="setform" data-group="loc"><p class="note">Saved on the server and applied right away.</p><table class="form">' + rows("loc") + "</table>" + save;
+  $("config-addr").innerHTML = '<form id="setform-addr" data-group="addr"><table class="form">' + rows("addr") + "</table>" + save;
+  $("config-det").innerHTML = '<form id="setform-det" data-group="det"><table class="form">' + rows("det") + "</table>"
+    + '<details class="expert"><summary>Expert settings</summary><table class="form">' + rows("det", true) + "</table></details>" + save
     + '<h4>Recount</h4><p class="note">Works out sightings and visits again from the boxes already stored, at the settings above. No models needed; the server keeps running. It happens by itself when you change the confidence or the repeat filter.</p>'
     + '<div class="row"><button class="btn" type="button" id="recount"' + (r.recount && r.recount.pending ? " disabled" : "") + ">Recount now</button>"
     + '<span class="note" id="recountmsg">' + esc(recountText(r.recount)) + "</span></div>";
-  const f = $("setform");
+  ["setform", "setform-addr", "setform-det"].forEach(id => { const f = $(id);
   f.onsubmit = async e => { e.preventDefault(); const msg = f.querySelector(".msg"), body = {};
     for (const [k, , type] of SET_FIELDS) {
+      if ((SET_GROUP[k] || "det") !== f.dataset.group) continue;
       const el = f.elements[k]; let x = type === "bool" ? el.checked : el.value.trim();
       if (type === "number") x = x === "" ? null : Number(x);
       if (k === "public_url" && x === "") x = "";
@@ -913,7 +1001,7 @@ async function loadAdminSettings() {
     if (!Object.keys(body).length) { msg.className = "msg"; msg.textContent = "Nothing changed"; return; }
     if ("visit_gap_minutes" in body && !confirm("Changing the visit gap regroups every visit. Continue?")) return;
     try { await api("web/api/admin/settings", {method: "PUT", body}); msg.className = "msg okmsg"; msg.textContent = "Saved"; CFG = await api("web/api/config"); await reload(); }
-    catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
+    catch (err) { msg.className = "msg err"; msg.textContent = err.message; } }; });
   $("recount").onclick = async () => { try { const x = await api("web/api/admin/recount", {method: "POST", body: {}});
     $("recount").disabled = true; $("recountmsg").textContent = recountText(x.recount); } catch (err) { $("recountmsg").textContent = err.message; } };
 }
@@ -1009,7 +1097,7 @@ function chooser() {
   w.querySelectorAll("[data-pick]").forEach(b => b.onclick = () => pickFolder(b.dataset.pick, ""));
   // on this server: open its own Settings card (Storage, SFTP inbox, SD-card import)
   w.querySelectorAll("[data-here]").forEach(b => b.onclick = () => { w.innerHTML = "";
-    const c = $({drive: "stcard", sftp: "sfcard", sdcard: "sdcard"}[b.dataset.here]); if (c) c.scrollIntoView({behavior: "smooth", block: "start"}); });
+    revealSetting($({drive: "stcard", sftp: "sfcard", sdcard: "sdcard"}[b.dataset.here]), true); });
   w.querySelector("[data-link]").onclick = linkWizard;
   $("chclose").onclick = () => { w.innerHTML = ""; };
 }
@@ -1267,19 +1355,19 @@ async function pickFolder(remote, path, preview) {
 function renderBanners() {
   const b = [];
   const jobs = ST && ST.activity ? window.chfActivity.jobLines(ST.activity) : [];   // every job running now, stacked
-  if (ST && !ST.detector_installed) b.push(["", "The animal-spotting models aren’t installed yet: new photos wait in line" + (ST.queue.pending ? " (" + ST.queue.pending.toLocaleString() + " waiting)" : "") + ". Press Download models in Settings → Detection models."]);
+  if (ST && !ST.detector_installed) b.push(["", "The animal-spotting models aren’t installed yet: new photos wait in line" + (ST.queue.pending ? " (" + ST.queue.pending.toLocaleString() + " waiting)" : "") + ". Press Download models in Settings → Advanced → Detection models."]);
   if (jobs.length && ST.detector_installed && ST.queue.pending && !jobs.some(j => j.kind === "spotting")) { const w = window.chfActivity.banner(ST.activity); if (w) jobs.unshift({text: w.text, pct: null}); }
   if (jobs.length) b.push(["jobs", null, null, jobs]);
   else if (ST && ST.detector_installed && ST.queue.pending) { const w = ST.activity && window.chfActivity.banner(ST.activity);   // same numbers as the Photo source card
     b.push(["", w ? w.text : ST.queue.pending.toLocaleString() + " photos waiting to be processed. The page updates as they finish.", w && w.pct != null ? w.pct : null]); }
   const pu = ST && ST.photos_unavailable;   // one banner when no photo can be shown (the server decides why), not one per image
-  if (ST && ST.share_link && (ST.share_link.ok || !pu)) b.push(["bad", ST.share_link.ok ? ST.share_link.reminder : "Photo source paused: it’s a public share link whose warning needs accepting again. Settings → Photo source."]);
+  if (ST && ST.share_link && (ST.share_link.ok || !pu)) b.push(["bad", ST.share_link.ok ? ST.share_link.reminder : "Photo source paused: it’s a public share link whose warning needs accepting again. Settings → Photos → Photo source."]);
   if (pu) b.push(["bad", pu.message + (pu.detail ? " Why: " + pu.detail : "")]);
-  else if (ST && ST.source_problem) b.push(["bad", ST.source_problem.message + " Settings → Photo source."]);
+  else if (ST && ST.source_problem) b.push(["bad", ST.source_problem.message + " Settings → Photos → Photo source."]);
   else if (ST && ST.last_poll_error && !(ST.share_link && !ST.share_link.ok)) b.push(["bad", "Can’t read the photo source: " + ST.last_poll_error]);
   if (S && !S.location_set) { const nl = S.properties_without_location || [];   // the selected properties with no location of their own and no default
     b.push(["", (nl.length ? "No location for " + nl.join(", ") : "No location set") + ", so there are no sun times, dawn/dusk or weather there. Set "
-      + (nl.length === 1 ? "its" : "one") + " in Settings → Properties, or a default for every property in Settings → Server settings."]); }
+      + (nl.length === 1 ? "its" : "one") + " in Settings → Cameras & properties → Properties, or a default for every property in Settings → Location & time."]); }
   const thin = (pct, label) => pct == null ? "" : '<div class="pbar thin" role="progressbar" aria-label="' + esc(label) + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + Math.max(pct, 1) + '%"></i></div>';
   $("banners").innerHTML = b.map(([c, t, pct, lines]) => '<div class="banner ' + c + '">'
     + (lines ? lines.map(l => '<div class="jobline">' + esc(l.text) + thin(l.pct, l.text) + "</div>").join("") : esc(t) + thin(pct, "Photos done this run")) + "</div>").join("");
@@ -1309,11 +1397,12 @@ async function reload() {
   clearTimeout(photoCheck); if (!ST.photos_unavailable) photoCheck = setTimeout(async () => {
     try { ST = await api("api/v1/status"); renderBanners(); } catch (e) { /* offline for a moment */ } }, 5e3);
 }
-const view = () => location.hash === "#settings" ? "settings" : location.hash === "#teach" ? "teach" : "report";
+const view = () => /^#settings(\/|$)/.test(location.hash) ? "settings" : location.hash === "#teach" ? "teach" : "report";
+let VIEW = null;
 function route() {
-  const v = view(); $("view-report").hidden = v !== "report"; $("view-settings").hidden = v !== "settings"; $("view-teach").hidden = v !== "teach";
+  const v = view(), was = VIEW; VIEW = v; $("view-report").hidden = v !== "report"; $("view-settings").hidden = v !== "settings"; $("view-teach").hidden = v !== "teach";
   document.querySelectorAll("nav.tabs a").forEach(a => a.classList.toggle("on", a.dataset.view !== "report" && a.dataset.view === v));
-  if (v === "settings" && S) renderSettings();
+  if (v === "settings" && S) { if (was !== "settings" || !$("setnav")) renderSettings(); goSettingsSection(was === "settings"); }
   if (v === "teach" && window.chfTeach) window.chfTeach.show($("teach"));
   if (v === "report" && location.hash.length > 1) { const el = document.getElementById(location.hash.slice(1)); if (el) el.scrollIntoView(); }
 }

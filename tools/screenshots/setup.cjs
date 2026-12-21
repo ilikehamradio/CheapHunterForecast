@@ -154,7 +154,7 @@ async function main() {
   await page.evaluate(() => window.scrollTo(0, 0));
   if (await work_(page)) throw new Error("web-new-server: the page shows the work folder path");
   await page.screenshot({ path: `${out}/web-new-server.png`, animations: "disabled" });
-  const card = (title) => page.locator("#setgrid > .card").filter({ has: page.locator(`h3:text-is("${title}")`) });
+  const card = (title) => page.locator("#setgrid .scard").filter({ has: page.locator(`h3:text-is("${title}")`) });
   await page.goto(base + "/#settings");
   await page.locator('#mdcard button[data-m="download"]').waitFor();
   await page.locator("#pair dl").waitFor();

@@ -1,6 +1,6 @@
 """The built-in SFTP inbox: copy photos from a phone or computer straight onto the server's drive.
 
-Off by default; turned on in Settings → SFTP inbox. One upload user (`upload`), with a generated password (only
+Off by default; turned on in Settings → Photos → SFTP inbox. One upload user (`upload`), with a generated password (only
 its scrypt hash is kept) and/or pasted public keys. It is an SFTP server only (AsyncSSH, used under its
 GPL-2.0-or-later option): no shell, no commands, no SCP, no port or agent forwarding, no links. The user is
 locked into the inbox folder on the drive (storage.inbox_dir). "Upload only" (the default) may list folders,

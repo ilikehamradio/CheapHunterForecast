@@ -736,7 +736,7 @@ class PausedSource:
     connection this server no longer supports (its own message)."""
     paused = True
     MESSAGE = ("Paused: this photo source is a public share link, and its warning needs to be accepted (again) in "
-               "Settings → Photo source before photos are read from it.")
+               "Settings → Photos → Photo source before photos are read from it.")
 
     def __init__(self, inner, message: str = ""):
         self.inner = inner

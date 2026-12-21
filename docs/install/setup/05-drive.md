@@ -16,7 +16,7 @@ With the drive found, tap **Read photos from the drive**.
 <summary>If it doesn't work</summary>
 
 - **"No drive found":** it isn't plugged in, or isn't named `CHFPHOTOS`, or `DRIVE=photo-drive` is missing from
-  `.env`. See [Pi step 20](../pi/20-drive.md). You can also set it up later in **Settings → Storage**.
+  `.env`. See [Pi step 20](../pi/20-drive.md). You can also set it up later in **Settings → Photos → Storage**.
 </details>
 
 <!-- nav-bottom -->

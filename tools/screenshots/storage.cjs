@@ -17,7 +17,7 @@ async function main() {
   const ctx = await browser.newContext({ ...PHONE, colorScheme: "light", timezoneId: "America/Denver", locale: "en-US" });
   await ctx.route("**/*", (r) => (r.request().url().startsWith(base) || r.request().url().startsWith(setupBase) ? r.continue() : r.abort()));
   const page = await ctx.newPage();
-  const card = (title) => page.locator("#setgrid > .card").filter({ has: page.locator(`h3:text-is("${title}")`) });
+  const card = (title) => page.locator("#setgrid .scard").filter({ has: page.locator(`h3:text-is("${title}")`) });
   // the throwaway secrets, and the temporary folder shown as the Docker paths (/drive, /data)
   const scrub = (p) => p.evaluate(([pw, fp, w]) => {
     document.querySelectorAll("#sfpw").forEach((e) => { e.textContent = pw; });

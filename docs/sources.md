@@ -1,7 +1,7 @@
 # Photo sources
 
 The server reads your trail-camera photos from one place, set by `PHOTO_SOURCE` in `.env` or in the web app
-(**Settings → Photo source**). It only ever lists and reads files: it never writes, moves or deletes anything there.
+(**Settings → Photos → Photo source**). It only ever lists and reads files: it never writes, moves or deletes anything there.
 It checks for new photos every `POLL_MINUTES` (default 5).
 
 | `PHOTO_SOURCE` | Where photos come from |
@@ -62,7 +62,7 @@ host.
 
 ## Connecting in the web app (easiest)
 
-Open the web app → **Settings → Photo source → Choose your storage**. The list is short and grouped:
+Open the web app → **Settings → Photos → Photo source → Choose your storage**. The list is short and grouped:
 **[Paste a share link](#paste-a-share-link)** (Nextcloud or ownCloud), **On this server** (a drive plugged into it,
 its SFTP inbox or SD-card import: see [Storage on the server](setup-guide.md#7-storage-on-the-server-drive-sftp-inbox-sd-cards)), **Your own server or NAS** (a web folder
 (WebDAV), SFTP, a Windows or NAS share (SMB)), **Nextcloud or ownCloud**, **Bucket storage (S3)** (S3-compatible,
@@ -94,8 +94,8 @@ service's terms, and what the server sends, are in
 The server only ever lists folders and reads photos: it never uploads, moves, changes or deletes anything, and it
 asks rclone for nothing more (`lsjson` to list; to read, one `rclone serve http --read-only` on 127.0.0.1 inside
 the server, which keeps a single connection to your storage open and refuses every write, with `cat` for a photo
-newer than its folder listing). It reads at most 2 photos at once from SFTP and 4 from the others (Settings →
-Server settings → Expert settings), and for SFTP rclone itself opens no more connections than that. Even so, give it the least it needs, so a leaked
+newer than its folder listing). It reads at most 2 photos at once from SFTP and 4 from the others (Settings → Advanced →
+Detection and counting → Expert settings), and for SFTP rclone itself opens no more connections than that. Even so, give it the least it needs, so a leaked
 password can't harm your photos:
 
 - a **read-only user, app password, share or key** (each section below says how);
@@ -146,7 +146,7 @@ password shows as `••••••••`), the API never returns one, and th
 
 ## What to enter for each provider
 
-The forms in **Settings → Photo source**. The server names each connection itself (shown nowhere but in
+The forms in **Settings → Photos → Photo source**. The server names each connection itself (shown nowhere but in
 `PHOTO_SOURCE`, as `rclone:<name>:<folder>`); the web app shows the service, the account or address, and the folder.
 
 ### Nextcloud
@@ -309,7 +309,7 @@ Pick **Google Drive** and sign in. The server asks Google only for **read-only**
 **To cancel the access** at any time: open your [Google Account](https://myaccount.google.com/) → **Security** →
 **Your connections to third-party apps & services** (called "third-party access" in places), pick **rclone** (or
 your own app's name, below) → **Delete all connections**. The server can't read anything after that; remove the
-connection in **Settings → Photo source** too.
+connection in **Settings → Photos → Photo source** too.
 
 rclone's built-in Google client is shared by every rclone user and gets slowed down at busy times, and rclone's
 docs say it [is being retired and stops working during 2026](https://rclone.org/drive/#making-your-own-client-id).
@@ -357,7 +357,7 @@ them. Your Microsoft password never reaches the server.
 **To cancel the access** at any time: a personal Microsoft account, [account.microsoft.com](https://account.microsoft.com/)
 → **Privacy** → **Apps and services** (the apps that can access your data) → **rclone** (or your own app's name) →
 **Remove these permissions**. A work or school account: **My Apps** (myapps.microsoft.com) → the app → **Revoke
-permissions**, or ask your IT admin. Then remove the connection in **Settings → Photo source** too.
+permissions**, or ask your IT admin. Then remove the connection in **Settings → Photos → Photo source** too.
 
 ## Paste a share link
 
@@ -420,7 +420,7 @@ it. The server refuses a share link without that tick too.
   service from the list instead).
 
 **What the server keeps.** With the connection, the server records when you accepted the warning and which version
-of it you accepted. **Settings → Photo source** shows it ("Public link: you accepted the warning on ..."), and while a
+of it you accepted. **Settings → Photos → Photo source** shows it ("Public link: you accepted the warning on ..."), and while a
 share link is the photo source a reminder stays on that card, on the Server card and at the top of the page; it
 can't be dismissed. If a later update changes the warning, a share-link source **pauses** (nothing is listed or
 read) until you read and accept the new one (**Read and accept**). That's on purpose: the acceptance always matches
@@ -437,7 +437,7 @@ message and log.
 Older versions offered more services (Dropbox, MEGA, Filen, pCloud, Box, Seafile, FTP, public bucket links, a box to
 paste any rclone settings, and others), and a connection can also be made by hand in a terminal. After the update:
 
-- A connection of a kind that's **no longer supported** isn't read from any more. **Settings → Photo source** and the
+- A connection of a kind that's **no longer supported** isn't read from any more. **Settings → Photos → Photo source** and the
   Server card say so in plain words: "*Service* is no longer supported because ... Your photos already on this
   server stay. Switch to one of: ...". Its row has a **Remove its saved sign-in** button, which deletes that
   connection and its saved password, key or sign-in from the server's settings file (`rclone.conf`), even while
@@ -477,17 +477,17 @@ other kind is paused as in [Connections from before](#connections-from-before).
 | Symptom | What to check |
 |---|---|
 | "... is no longer supported because ..." | See [Connections from before](#connections-from-before): remove it and connect a [supported](#why-only-these) source |
-| "... needs reconnecting (read-only)" | **Reconnect read-only** next to it in **Settings → Photo source** |
+| "... needs reconnecting (read-only)" | **Reconnect read-only** next to it in **Settings → Photos → Photo source** |
 | "the server's host key isn't the one you trusted" (SFTP) | The SFTP server's key changed. If you reinstalled it or changed its key, remove the connection and add it again, checking the new fingerprint. If not, don't connect: something else may be answering at that address |
 | "the server's TLS certificate isn't trusted" (WebDAV) | A self-signed certificate (common on a NAS), or one made for another name |
 | Nextcloud: "the remote url looks incorrect" | The address must end in `/remote.php/dav/files/<user>/`: copy it from Files → Files settings → WebDAV |
 | "the server refused the user name, password or key" | Check them; for Nextcloud and ownCloud use an app password |
 | S3: "this key or link isn't allowed to read that folder" | Fill in **Bucket**: a key limited to one bucket usually can't list the others |
 | "Can't read the photo source: couldn't list the photos ..." | The sign-in was cancelled or expired, the password changed or the folder moved: connect again. In a terminal, the `rclone lsf` test above shows the engine's own message (it's also in the server log) |
-| "the connection this photo source used was removed" | Choose a new photo source in **Settings → Photo source** |
+| "the connection this photo source used was removed" | Choose a new photo source in **Settings → Photos → Photo source** |
 | Share link: "This link needs a password" / "Wrong password" | Type the share's password in **Link password** (or fix it with **Link password** next to the connection) |
 | Share link: "nothing was found at that address" | The link expired or was removed, or (Nextcloud) the server doesn't allow public WebDAV access: its admin turns on "Allow users on this server to send shares to other servers" |
-| "Paused: this photo source is a public share link ..." | The warning changed in an update: **Settings → Photo source → Read and accept** |
+| "Paused: this photo source is a public share link ..." | The warning changed in an update: **Settings → Photos → Photo source → Read and accept** |
 | `didn't find section in config file` | The connection name in `PHOTO_SOURCE` doesn't match the name you gave in `rclone config` |
 | Photos show up under the wrong camera | They aren't in a per-camera top folder (see [How to lay out the folders](#how-to-lay-out-the-folders)) |
-| Nothing is processed, the queue keeps growing | The models aren't installed yet: press **Download models** in Settings → Detection models (README, "Models") |
+| Nothing is processed, the queue keeps growing | The models aren't installed yet: press **Download models** in Settings → Advanced → Detection models (README, "Models") |

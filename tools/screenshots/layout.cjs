@@ -67,6 +67,87 @@ function inPage(sel) {
   return [...new Set(bad)].slice(0, 12);
 }
 
+// Runs in the page: Settings is sections of one column of cards (app.js renderSettings). No card or section may
+// be empty, nothing of zero size (a hidden leftover) may sit in a column and leave a gap, the cards of one column
+// share one width, and the Location & time section shows the time zone.
+function settingsInPage() {
+  const bad = [], vis = (el) => el.checkVisibility({ visibilityProperty: true });
+  const name = (el) => el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (typeof el.className === "string" && el.className ? "." + el.className.trim().split(/\s+/).join(".") : "");
+  for (const col of document.querySelectorAll("#setgrid, #setgrid .setmain, #setgrid .setcol")) {
+    if (!vis(col)) continue;
+    for (const el of col.children) {
+      const r = el.getBoundingClientRect();
+      if (el.hidden || getComputedStyle(el).display === "none" || !r.width || !r.height) bad.push(`${name(el)} is in ${name(col)} with no size: remove it instead of hiding it`);
+    }
+    const widths = [...col.children].filter((c) => c.classList.contains("card") && vis(c)).map((c) => Math.round(c.getBoundingClientRect().width));
+    if (new Set(widths).size > 1) bad.push(`the cards in ${name(col)} differ in width: ${[...new Set(widths)].join(", ")} px`);
+  }
+  for (const c of document.querySelectorAll("#setgrid .scard")) {
+    if (!vis(c)) continue;
+    const h = c.querySelector(":scope > h3"), rest = [...c.children].filter((x) => x !== h);
+    const filled = rest.some((x) => x.textContent.trim() || x.querySelector("input, select, button, svg, img"));
+    if (!h || !filled) bad.push(`card "${h ? h.textContent : "?"}" is empty`);
+  }
+  for (const sec of document.querySelectorAll("#setgrid .setsec")) {
+    const id = sec.dataset.sec;
+    if (!document.querySelector(`#setnav a[href="#settings/${id}"]`)) bad.push(`section ${id} has no link in the section list`);
+    if (!sec.querySelector(".setcol > .card")) bad.push(`section ${id} has no card`);
+  }
+  const ids = [...document.querySelectorAll("#setgrid [id]")].map((e) => e.id), dup = ids.filter((x, i) => ids.indexOf(x) !== i);
+  if (dup.length) bad.push(`drawn twice: ${[...new Set(dup)].join(", ")}`);
+  const tz = document.querySelector("#set-location select[name=tz]");
+  if (!tz || !vis(tz)) bad.push("no time zone in Location & time");
+  else if (!tz.closest("tr").textContent.includes("Time zone")) bad.push("the time zone field isn't labelled Time zone");
+  if (document.documentElement.scrollWidth > innerWidth + 1) bad.push(`page scrolls sideways: ${document.documentElement.scrollWidth} px wide in a ${innerWidth} px window`);
+  return bad;
+}
+
+// Settings' structure at one width, in its usual state and with every card a server can have (the SFTP inbox and
+// SD cards on, so the Import card is there too: made up in the page, nothing is turned on), and every section's
+// link in the section list taking you to it
+async function settingsChecks(page, problems) {
+  const w = page.viewportSize().width, add = (what, list) => list.forEach((p) => problems.push(`${w} px, Settings structure${what}: ${p}`));
+  for (const full of [false, true]) {
+    if (full) await page.route("**/web/api/admin/storage", async (r) => { const res = await r.fetch(), j = await res.json();
+      j.sftp.enabled = true; j.sftp.fingerprint = FAKE_FINGERPRINT; j.sd.enabled = true; r.fulfill({ response: res, json: j }); });
+    await page.goto(base + "/#settings");
+    await page.reload();                             // a fresh load, so the made-up storage answer is used
+    await page.locator("#config form").waitFor();
+    await page.locator("#species .spcheck").waitFor();
+    if (full) await page.locator("#impcard .note, #impcard .imp").first().waitFor();
+    await page.waitForLoadState("networkidle");
+    await page.waitForTimeout(200);
+    const tag = full ? ", every card" : "";
+    add(tag, await page.evaluate(settingsInPage));
+    if (full && !(await page.locator("#sethere").evaluate((d) => d.open))) problems.push(`${w} px: the server's own storage cards stay folded while in use`);
+    if (!full && (await page.locator("#impcard").count())) problems.push(`${w} px: an Import card with no SD cards or SFTP inbox set up`);
+    if (full) await page.unroute("**/web/api/admin/storage");
+  }
+  for (const id of await page.locator("#setnav a").evaluateAll((as) => as.map((a) => a.dataset.sec))) {
+    await page.click(`#setnav a[data-sec="${id}"]`);
+    await page.waitForFunction((id) => { const t = document.getElementById("set-" + id).getBoundingClientRect().top;   // the smooth scroll got there
+      return (t > -2 && t < 300) || scrollY + innerHeight >= document.documentElement.scrollHeight - 2; }, id, { timeout: 5000 }).catch(() => {});
+    for (let last = -1, same = 0, k = 0; same < 3 && k < 50; k++) {   // and has stopped
+      const y = await page.evaluate(() => scrollY); same = y === last ? same + 1 : 0; last = y; await page.waitForTimeout(100); }
+    const r = await page.locator(`#set-${id}`).evaluate((s) => { const b = s.getBoundingClientRect(), h = s.querySelector(".sechd").getBoundingClientRect();
+      const under = [...document.querySelectorAll("nav.tabs, #setnav")].filter((n) => getComputedStyle(n).position === "sticky").map((n) => n.getBoundingClientRect())
+        .filter((q) => q.left < h.right && q.right > h.left);   // only bars above the heading, not the list beside it
+      const stick = Math.max(0, ...under.map((q) => q.bottom));
+      return { top: b.top - stick, hTop: h.top, covered: h.top < stick - 2, open: s.tagName !== "DETAILS" || s.open, hash: location.hash, end: scrollY + innerHeight >= document.documentElement.scrollHeight - 2 }; });
+    if (!r.open) problems.push(`${w} px: the ${id} link leaves its section folded`);
+    if (r.hash !== `#settings/${id}`) problems.push(`${w} px: the ${id} link doesn't link to #settings/${id} (${r.hash})`);
+    if (r.covered || (!r.end && Math.abs(r.top) > 80) || r.hTop > 900) problems.push(`${w} px: the ${id} link doesn't bring its heading into view (heading at ${Math.round(r.hTop)} px)`);
+  }
+  await page.goto(base + "/#settings/location");      // a deep link, opened fresh
+  await page.reload();
+  await page.locator("#config form").waitFor();
+  await page.waitForTimeout(300);
+  const tzTop = await page.locator("#set-location select[name=tz]").evaluate((e) => e.getBoundingClientRect().top);
+  if (tzTop < 0 || tzTop > 900) problems.push(`${w} px: #settings/location doesn't show the time zone (at ${Math.round(tzTop)} px)`);
+  await page.goto(base + "/#settings");
+  await page.reload();
+}
+
 // Photos in the report (made-up demo photos): a made-up slow photo source, by delaying the photo routes inside the
 // browser. The loading boxes show and go, a double-click opens one photo with one request, a slow photo that comes
 // in after the next one was asked for is not shown, and the day's "Came by" chips switch the animal picker at top.
@@ -197,7 +278,7 @@ async function shareChecks(browser, problems, check) {
   await page.goto(base + "/#settings");
   await page.locator("#share #sknew").waitFor();
   await page.waitForLoadState("networkidle");
-  const cards = "#setgrid > .card", share = page.locator("#share");
+  const cards = "#setgrid .scard", share = page.locator("#share");
   const openRows = () => share.locator('.skhead[aria-expanded="true"]').count();
   // 1. + New key, then Create key with no name: a plain message by the field, nothing made
   const before = await share.locator(".skrow:not(.new)").count();
@@ -458,8 +539,12 @@ async function main() {
     await page.locator("#config form").waitFor();
     await page.locator("#species .spcheck").waitFor();
     await page.waitForLoadState("networkidle");
-    const cards = "#setgrid > .card";
+    const cards = "#setgrid .scard";
     await check(page, "Settings", cards);
+    await settingsChecks(page, problems);
+    await page.locator("#srccard dl").waitFor();
+    await page.locator("#config form").waitFor();
+    await page.waitForLoadState("networkidle");
     await page.click("#showtok");                    // the admin token shown: long, so it wraps
     await check(page, "Settings, token shown", cards);
     await page.click("#showtok");
@@ -625,13 +710,24 @@ async function main() {
     }
     await sctx.close();
   }
+  // Settings' structure on a wide screen too (the forms above are checked up to 1280 px)
+  const wctx = await browser.newContext({ viewport: { width: 1600, height: 900 }, colorScheme: "dark", locale: "en-US", timezoneId: "America/Denver" });
+  await wctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+  const wp = await wctx.newPage();
+  await wp.goto(base + "/");
+  await wp.fill("#token", token);
+  await wp.click("#loginform button[type=submit]");
+  await wp.locator("#app:not([hidden])").waitFor();
+  await settingsChecks(wp, problems);
+  for (const p of await wp.evaluate(inPage, "#setgrid .scard")) problems.push(`1600 px, Settings: ${p}`);
+  await wctx.close();
   await shareChecks(browser, problems, check);
   await photoChecks(browser, problems);
   await pasteAndPickerChecks(browser, problems);
   await guestChecks(browser, problems, check);
   await browser.close();
   if (problems.length) { console.error("Layout problems:\n  " + problems.join("\n  ")); process.exit(1); }
-  console.log(`Layout OK at ${WIDTHS.join(", ")} px; share keys at 360 px, photo loading, the day's animal chips, lat/lon paste, the animal picker and chart axes OK; the shared view OK`);
+  console.log(`Layout OK at ${WIDTHS.join(", ")} px (Settings sections also at 1600 px); share keys at 360 px, photo loading, the day's animal chips, lat/lon paste, the animal picker and chart axes OK; the shared view OK`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

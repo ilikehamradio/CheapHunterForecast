@@ -4,7 +4,7 @@
 
 # Show the pairing code
 
-In the web app, open **Settings → Pair CheapHunter (admin)**. (Right after setup, the last setup page shows the
+In the web app, open **Settings → Sharing & access → Pair CheapHunter (admin)**. (Right after setup, the last setup page shows the
 same QR code.)
 
 <img src="../../images/settings-pairing-http.webp" width="480" alt="The Pair CheapHunter card for http://192.168.1.50: a notice that the address is plain http on your home network, then the QR code, the URL, the hidden token, and Show, Copy and New token buttons">

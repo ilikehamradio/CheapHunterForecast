@@ -3,7 +3,7 @@
 # Your own NAS or computer (SFTP, SMB or WebDAV)
 
 1. On the NAS, make a **user that can only read** the camera folder.
-2. **Settings → Photo source → Choose your storage**, then under **Your own server or NAS** pick **SFTP**, **SMB**
+2. **Settings → Photos → Photo source → Choose your storage**, then under **Your own server or NAS** pick **SFTP**, **SMB**
    or **WebDAV**.
 3. Fill in the address, that user and its password, and the folder. Press **Test connection**, then **Save**.
 
