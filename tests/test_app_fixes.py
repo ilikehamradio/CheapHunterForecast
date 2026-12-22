@@ -238,8 +238,8 @@ def test_a_camera_matches_by_its_own_name_too(lib):
 @pytest.mark.parametrize("camera", ["main", "Main", "MAIN", camera_of("IMG_0001.JPG")])
 def test_a_new_camera_cant_take_the_top_of_storage_key(lib, camera):
     svc, client, _ = lib
-    r = begin(client, camera)
-    assert r.status_code == 422 and "reserved" in r.json()["detail"]
+    r = begin(client, camera)                 # the top's key ("/") isn't even a name: refused before it's checked
+    assert r.status_code == 422 and ("reserved" in r.json()["detail"] or "/" in camera)
     assert q(svc, "SELECT count(*) FROM cameras") == [(0,)]
 
 
@@ -256,7 +256,7 @@ def test_status_counts_photos_waiting_at_the_top(tmp_path):
     st = client.get("/api/v1/status", headers=ADMIN).json()
     assert st["waiting_for_camera"] == {"total": 5, "storages": [{"storage": 1, "photos": 5}]}
     r = client.post("/web/api/admin/folders", headers=ADMIN,
-                    json={"folders": [{"storage": 1, "folder": "main", "read": True, "camera": "creek"}]})
+                    json={"folders": [{"storage": 1, "folder": "/", "read": True, "camera": "creek"}]})
     assert r.status_code == 200, r.text
     assert client.get("/api/v1/status", headers=ADMIN).json()["waiting_for_camera"]["total"] == 0
     svc.poll_once()

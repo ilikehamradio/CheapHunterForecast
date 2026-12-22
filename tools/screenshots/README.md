@@ -56,6 +56,11 @@ The Folders & cameras shot (`settings-folders`) and the layout check's Folders &
 storages from `folders_demo.cjs` (a library on this server, a NAS share at `nas.example.lan`, an S3 bucket that
 isn't answering), answered inside the browser: nothing is listed, saved or connected.
 
+`tidy.sh OUT_DIR` takes the "loose photos at the top" shots (`tidy-*.png`: the offer, the write warning, the move in
+progress, done, and a read-only storage; desktop and phone, light and dark) from made-up storages in
+`tidy_demo.cjs`, answered inside the browser: nothing is listed, written or moved. Its demo server uses port 8951
+(`SHOTS_TIDY_PORT`).
+
 The "is it working?" shots (`settings-photo-source-working`, `settings-photo-source-models`, `web-banner-progress`)
 show made-up progress (13,240 photos waiting, about 100 a minute) that the browser answers itself for the page's
 status calls. No photo is processed and no model runs.

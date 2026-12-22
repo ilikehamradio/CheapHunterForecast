@@ -9,7 +9,7 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
-SCHEMA_VERSION = 12
+SCHEMA_VERSION = 13
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -204,7 +204,7 @@ CREATE TABLE IF NOT EXISTS uploaded_files (  -- photos uploaded to a storage, so
 );
 CREATE TABLE IF NOT EXISTS folder_cameras (  -- a top folder of a storage: read or not, and its camera (photosync.py, folders.py)
     source_id INTEGER NOT NULL DEFAULT 1,
-    folder  TEXT NOT NULL,                   -- sources.camera_of of its photos' paths ('main': loose and dated photos)
+    folder  TEXT NOT NULL,                   -- sources.camera_of of its photos' paths ('/': the top, loose/dated/card)
     camera  TEXT,                            -- the camera its photos belong to; NULL: the camera named like the folder
     read    INTEGER NOT NULL DEFAULT 1,      -- 0: the owner unticked it, its photos aren't read
     PRIMARY KEY (source_id, folder)
@@ -229,6 +229,27 @@ CREATE TABLE IF NOT EXISTS hash_backfill (   -- older photos the fingerprint job
     size     INTEGER NOT NULL,               -- the photo's size when it was tried (another size: tried afresh)
     tries    INTEGER NOT NULL,               -- MAX_TRIES of them, its storage answering: left out
     tried_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tidy_jobs (      -- loose photos at the top of a storage moved into a folder (tidy.py)
+    job_id      INTEGER PRIMARY KEY,
+    source_id   INTEGER NOT NULL,
+    folder      TEXT NOT NULL,               -- the new top folder they go into
+    camera      TEXT NOT NULL,               -- its camera
+    target      TEXT NOT NULL,               -- the storage's write_acks key (uploads.Target.key)
+    state       TEXT NOT NULL,               -- running | stopped | done | failed
+    error       TEXT,
+    created_at  TEXT NOT NULL,
+    finished_at TEXT
+);
+CREATE TABLE IF NOT EXISTS tidy_files (     -- one photo of a tidy job: copied, checked, then the original deleted
+    job_id INTEGER NOT NULL REFERENCES tidy_jobs(job_id) ON DELETE CASCADE,
+    src    TEXT NOT NULL,                    -- where it was (relative to the storage)
+    dest   TEXT,                             -- where it goes: set before the copy starts, never an existing file
+    size   INTEGER NOT NULL,
+    sha256 TEXT,                             -- of the original, read before the copy
+    state  TEXT NOT NULL DEFAULT 'todo',     -- todo | copying | done | skipped | failed
+    error  TEXT,
+    PRIMARY KEY (job_id, src)
 );
 CREATE TABLE IF NOT EXISTS settings (        -- server settings changed in the web app; override .env (settings_store.py)
     key   TEXT PRIMARY KEY,
@@ -379,10 +400,57 @@ def _migrate_11_to_12(con):
     con.executemany("UPDATE cameras SET name_set = 1 WHERE camera = ?", owned)
 
 
+def _migrate_12_to_13(con):
+    """The top of a storage gets a folder key no real folder can have ('/', sources.TOP) instead of 'main', so a
+    real folder named main/ is a camera folder like any other. A memory card's DCIM/100MEDIA folders at the top
+    are part of the top now: a storage whose card folders were read as a camera keeps that camera for its top
+    (unless its loose photos were on another one). Cameras named by the old title-casing ('Dcim') get the name
+    now made from their id ('DCIM'). Nothing is read or processed again. The tidy tables are new (SCHEMA)."""
+    from .sources import CARD_DIR, DATE_DIR, TOP, camera_name
+    tables = _tables(con)
+    if "folder_cameras" in tables:
+        con.execute("UPDATE folder_cameras SET folder = ? WHERE folder = 'main'", (TOP,))
+    if "photos" in tables and "folder_cameras" in tables:
+        card: dict[int, dict[str, set]] = {}
+        for sid, path, cam in con.execute("SELECT source_id, path, camera FROM photos"):
+            parts = path.split("/")
+            if len(parts) < 2:
+                kind = "top"
+            elif CARD_DIR.match(parts[0]):
+                kind = "card"
+            elif DATE_DIR.match(parts[0]):
+                kind = "top"
+            else:
+                continue
+            card.setdefault(sid, {"card": set(), "top": set(), "folders": set()})[kind].add(cam)
+            if kind == "card":
+                card[sid]["folders"].add(parts[0])
+        for sid, k in card.items():
+            if not k["card"]:
+                continue
+            rows = {r[0]: (r[1], r[2]) for r in con.execute("SELECT folder, camera, read FROM folder_cameras WHERE "
+                                                             "source_id = ?", (sid,))}
+            if TOP not in rows and len(k["card"]) == 1 and k["top"] <= k["card"]:
+                cam = next(iter(k["card"]))
+                unread = any(rows.get(f, (None, 1))[1] == 0 for f in k["folders"])
+                if cam != "main" or unread:
+                    con.execute("INSERT INTO folder_cameras (source_id, folder, camera, read) VALUES (?, ?, ?, ?)",
+                                (sid, TOP, None if cam == "main" else cam, 0 if unread else 1))
+            con.executemany("DELETE FROM folder_cameras WHERE source_id = ? AND folder = ?",
+                            [(sid, f) for f in k["folders"] if f in rows])
+    if "cameras" in tables:
+        for cam, name in con.execute("SELECT camera, name FROM cameras").fetchall():
+            if cam != "main" and name == cam.replace("_", " ").title() and camera_name(cam) != name:
+                con.execute("UPDATE cameras SET name = ? WHERE camera = ?", (camera_name(cam), cam))
+                if "name_set" in _columns(con, "cameras"):       # the old automatic name: not the owner's
+                    con.execute("UPDATE cameras SET name_set = 0 WHERE camera = ?", (cam,))
+
+
 PRE7 = "pre7"
 MIGRATIONS = {1: _migrate_1_to_2, 2: _migrate_2_to_3, 3: _migrate_3_to_4, 4: _migrate_4_to_5, 5: _migrate_5_to_6,
               6: _migrate_6_to_7, 7: _migrate_7_to_8, 8: _migrate_8_to_9,
-              9: _migrate_9_to_10, 10: _migrate_10_to_11, 11: _migrate_11_to_12}
+              9: _migrate_9_to_10, 10: _migrate_10_to_11, 11: _migrate_11_to_12,
+              12: _migrate_12_to_13}
 
 
 def init(path: Path | str) -> sqlite3.Connection:

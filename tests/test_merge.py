@@ -54,7 +54,7 @@ def server(tmp_path, name, src, token="test-token"):
 def pick_top(sv):
     """The owner picked a camera for the date folders at the top (else they wait for one: pipeline.main_waits)."""
     with sv.writer() as con:
-        con.execute("INSERT OR IGNORE INTO folder_cameras (source_id, folder, camera, read) VALUES (1, 'main', NULL, 1)")
+        con.execute("INSERT OR IGNORE INTO folder_cameras (source_id, folder, camera, read) VALUES (1, '/', NULL, 1)")
 
 
 def processed_backup(tmp_path, src, password=PW, embed=True, extra=None):

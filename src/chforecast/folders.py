@@ -25,7 +25,7 @@ from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor, wait
 
 from . import db, hashfill, imports, photosync, pipeline, storage, storages
-from .sources import DATE_DIR, camera_name, camera_of
+from .sources import TOP, camera_name, camera_of, default_camera, top_like
 
 log = logging.getLogger(__name__)
 
@@ -111,13 +111,17 @@ class Overview:
             keys, err = tops.get(sid, (None, None))
             names = set(counts[sid]) | {f for (s2, f) in rows if s2 == sid} | (keys or set())
             folders = []
-            for f in sorted(names, key=lambda x: (x == "main", x.lower())):
-                if f == "main" and keys is not None and f not in keys:
+            for f in sorted(names, key=lambda x: (x == TOP, x.lower())):
+                if f == TOP and keys is not None and f not in keys:
                     continue        # the top holds no photos now: no row (photos moved from it keep their results)
+                if f == TOP and not counts[sid][f] and _no_photos_left(svc, sid):
+                    continue        # only videos or hidden files left there (a tidy's last look says so)
                 mapped, read = rows.get((sid, f), (None, 1))
-                cam = mapped or follows[sid].get(f) or (on[sid, f].most_common(1)[0][0] if on[sid, f] else f)
-                waits = f == "main" and pipeline.main_waits(con, sid)
-                folders.append({"folder": f, "name": (LOOSE_NAME if waits else MAIN_NAME) if f == "main" else f,
+                cam = mapped or follows[sid].get(f) or (on[sid, f].most_common(1)[0][0] if on[sid, f] else
+                                                        default_camera(f))
+                waits = f == TOP and pipeline.main_waits(con, sid)
+                folders.append({"folder": f, "top": f == TOP,
+                                "name": (LOOSE_NAME if waits else MAIN_NAME) if f == TOP else f,
                                 "place": storages.place(st["short"], f), "photos": counts[sid][f],
                                 "read": bool(read) and not waits, "camera": None if waits else cam,
                                 "camera_exists": not waits and cam in cams, "waiting": waits,
@@ -125,7 +129,10 @@ class Overview:
                                 "in_storage": None if keys is None else f in keys,
                                 "new": keys is not None and f in keys and not counts[sid][f] and (sid, f) not in rows})
             more = max(0, len(folders) - FOLDERS_MAX)
-            out.append({**st, "folders": folders[:FOLDERS_MAX], "folders_more": more,
+            top_there = keys is not None and TOP in keys
+            tidy = svc.tidy.brief(con, sid, top_there, pipeline.main_waits(con, sid)) if st["enabled"] else None
+            out.append({**st, "folders": folders[:FOLDERS_MAX], "folders_more": more, "tidy": tidy,
+                        "top_there": top_there,
                         "listed": keys is not None, "list_error": err if keys is None and st["state"] in
                         ("ok", "waiting") else None})
         active = [st for st in sts if st["enabled"]]
@@ -138,12 +145,18 @@ class Overview:
                             "added": storages.by_spec(con, storage.library_source(svc.settings)) is not None}}
 
 
+def _no_photos_left(svc, sid: int) -> bool:
+    sc = svc.tidy.scanned(sid)
+    return bool(sc) and not sc.get("error") and sc.get("photos") == 0 and not sc.get("cut")
+
+
 # --------------------------------------------------------------------------- the owner's picks
 def new_camera_id(con, name: str) -> str:
     """A camera id for a camera the owner names: a safe folder name, never a date, unique."""
     cam = imports.clean_camera(name)
-    if not cam or DATE_DIR.match(cam):
-        raise FolderError("a camera name can't be empty or look like a date (that's how dated folders are read)")
+    if not cam or top_like(cam):
+        raise FolderError("a camera name can't be empty, look like a date or be a memory card's folder name "
+                          "(DCIM, 100MEDIA): that's how the top of a storage is read")
     base, n = cam, 1
     while con.execute("SELECT 1 FROM cameras WHERE camera = ?", (cam,)).fetchone():
         n += 1
@@ -165,14 +178,14 @@ def save(con, s, picks: list[dict]) -> dict:
         sid, folder = p.get("storage"), str(p.get("folder") or "")
         if sid not in known:
             raise FolderError("that storage isn't there any more: reload the page")
-        if not FOLDER_OK.match(folder) or folder.startswith("."):
+        if folder != TOP and (not FOLDER_OK.match(folder) or folder.startswith(".")):
             raise FolderError(f"'{folder[:60]}' isn't a folder name")
         new_name = (p.get("new_name") or "").strip()
-        if folder == "main" and not new_name and not p.get("camera") and pipeline.main_waits(con, sid):
+        if folder == TOP and not new_name and not p.get("camera") and not _top_read(con, sid):
             if p.get("read", True):          # never a camera made up from the top of a storage
                 raise FolderError("pick the camera the loose photos at the top are from")
-            con.execute("INSERT INTO folder_cameras (source_id, folder, camera, read) VALUES (?, 'main', NULL, 0) "
-                        "ON CONFLICT (source_id, folder) DO UPDATE SET read = 0", (sid,))
+            con.execute("INSERT INTO folder_cameras (source_id, folder, camera, read) VALUES (?, ?, NULL, 0) "
+                        "ON CONFLICT (source_id, folder) DO UPDATE SET read = 0", (sid, TOP))
             continue
         if new_name:
             cam = new_camera_id(con, new_name)
@@ -181,9 +194,9 @@ def save(con, s, picks: list[dict]) -> dict:
             cams.add(cam)
             added.append(cam)
         else:
-            cam = p.get("camera") or folder
+            cam = p.get("camera") or default_camera(folder)
             if cam not in cams:
-                if cam != folder:
+                if cam != default_camera(folder):
                     raise FolderError(f"there's no camera '{cam}' any more: reload the page")
                 pipeline.ensure_camera(con, cam, s)
                 cams.add(cam)
@@ -194,8 +207,8 @@ def save(con, s, picks: list[dict]) -> dict:
         was_read = True if was is None else bool(was[0])
         on += read and not was_read
         off += was_read and not read
-        default = pipeline.inherited_map(con, sid).get(folder, folder)    # as the same folder on another storage
-        if cam == default and read and folder != "main":     # the top keeps its row: the owner picked its camera
+        default = pipeline.inherited_map(con, sid).get(folder, default_camera(folder))   # as on another storage
+        if cam == default and read and folder != TOP:     # the top keeps its row: the owner picked its camera
             con.execute("DELETE FROM folder_cameras WHERE source_id = ? AND folder = ?", (sid, folder))
         else:
             con.execute("INSERT INTO folder_cameras (source_id, folder, camera, read) VALUES (?, ?, ?, ?) ON CONFLICT "
@@ -211,6 +224,15 @@ def save(con, s, picks: list[dict]) -> dict:
     follow = photosync.follow_folders(con, s, before)       # the same folder on the other storages goes along
     return {"moved": moved + follow["moved"], "cameras_added": added,
             "cameras_removed": sorted(set(removed) | set(follow["cameras_removed"])), "read_on": on, "read_off": off}
+
+
+def _top_read(con, sid: int) -> bool:
+    """The top of storage sid has a camera already: one picked for it here, or photos there read before the top
+    waited for a pick (a server from before then: "Main camera")."""
+    r = con.execute("SELECT camera FROM folder_cameras WHERE source_id = ? AND folder = ?", (sid, TOP)).fetchone()
+    if r is not None and r[0]:
+        return True
+    return not pipeline.main_waits(con, sid) and r is None
 
 
 def remove_storage(con, s, sid: int, drop_photos: bool) -> dict:

@@ -26,6 +26,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import connect, sharelink
+from .sources import TOP
 
 log = logging.getLogger(__name__)
 
@@ -239,7 +240,7 @@ def labelled(rs: list[dict], data_dir: Path, library_spec: str = "") -> list[dic
 
 def place(short: str, folder: str) -> str:
     """'NAS › creek'; the loose and dated photos at the top as 'NAS › top folder'."""
-    return f"{short} › " + ("top folder" if folder == "main" else folder)
+    return f"{short} › " + ("top folder" if folder == TOP else folder)
 
 
 # --------------------------------------------------------------------------- the storages read now, opened

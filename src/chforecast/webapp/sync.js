@@ -4,7 +4,7 @@
 "use strict";
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const NEWCAM = "+new";
-const folderCamName = f => f === "main" ? "Main camera" : f.replace(/_/g, " ").replace(/\b\w/g, ch => ch.toUpperCase());
+const folderCamName = f => f === "/" ? "Main camera" : f.replace(/_/g, " ").split(" ").map(w => w && w === w.toLowerCase() ? w[0].toUpperCase() + w.slice(1) : w).join(" ");
 // what Sync now would do with the picks (folder -> camera id or NEWCAM) as they are: the server does the same (photosync.apply) and says what it did
 function syncEffects(c, picks) {
   const known = new Set(c.cameras.map(x => x.camera)), targets = new Set();

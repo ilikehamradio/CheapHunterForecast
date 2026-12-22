@@ -504,7 +504,7 @@ def test_an_old_key_has_no_photos(tmp_path):
         con.execute("UPDATE meta SET value = '7' WHERE key = 'schema_version'")
     con.close()
     con = db.init(path)
-    assert db.get_meta(con, "schema_version") == str(db.SCHEMA_VERSION) == "12"
+    assert db.get_meta(con, "schema_version") == str(db.SCHEMA_VERSION) == "13"
     assert {"photos_ack_version", "photos_ack_at"} <= {r[1] for r in con.execute("PRAGMA table_info(share_keys)")}
     for k in access.list_keys(con):
         assert "photos" not in k["scopes"] and k["photos_accepted_at"] is None

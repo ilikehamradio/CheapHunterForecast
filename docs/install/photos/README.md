@@ -23,6 +23,13 @@ Choose your storage**.
 - [Google Drive or OneDrive →](google-onedrive.md)
 
 <details>
+<summary>Photos loose at the top of your storage, not in a folder per camera?</summary>
+
+They wait until you say which camera took them. The server can also move them into a folder of their own for you,
+after asking: [Loose photos at the top](../tidy/README.md).
+</details>
+
+<details>
 <summary>Photos in Dropbox, MEGA, iCloud or something else?</summary>
 
 The server only connects where you can give it limited, cancellable access, so those aren't offered

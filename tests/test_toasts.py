@@ -14,6 +14,7 @@ TOAST_OFF = {
     "app.js": 1,       # signing in: "Wrong token." under the token field
     "setup.js": 1,     # the setup wizard: one alert line on each step (role="alert"), and each step moves on when saved
     "upload.js": 4,    # an upload run (start, each photo, finish, Stop): one toast sums the run up at the end (drawDone)
+    "folders.js": 1,   # moving loose photos (tidy): the write warning comes back when needed, else one error toast
 }
 
 

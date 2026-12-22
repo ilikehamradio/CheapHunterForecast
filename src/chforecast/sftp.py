@@ -710,8 +710,8 @@ class Inbox:
 
 
 def _camera_of(rel: str) -> str:
-    from .sources import camera_of
-    return camera_of(rel)
+    from .sources import camera_of, default_camera
+    return default_camera(camera_of(rel))
 
 
 def _same_device(a: Path, b: Path) -> bool:

@@ -4,15 +4,15 @@ from zoneinfo import ZoneInfo
 import numpy as np
 
 from chforecast import astro, forecast
-from chforecast.sources import camera_of, wanted
+from chforecast.sources import TOP, camera_of, wanted
 
 CT = ZoneInfo("America/Denver")
 
 
 def test_camera_of():
     assert camera_of("feeder/IMG_1.JPG") == "feeder"
-    assert camera_of("10-03-2026/IMG_1.JPG") == "main"
-    assert camera_of("IMG_1.JPG") == "main"
+    assert camera_of("10-03-2026/IMG_1.JPG") == TOP
+    assert camera_of("IMG_1.JPG") == TOP
 
 
 def test_wanted_skips_thumbnails_hidden_and_non_jpeg():

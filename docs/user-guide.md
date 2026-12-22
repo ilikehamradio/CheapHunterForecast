@@ -516,9 +516,16 @@ its storage in front of its name (**NAS › creek**), so look-alike folders on t
   Photos that move keep their results. Nothing changes until you press **Save changes**: while picks wait, the
   card says **Not saved yet** and the button counts them (**Save 2 changes**). It says **Saving…** while the server
   works, then a message says it's saved, or why not.
-- **Loose photos at the top** of a storage (and dated folders there) aren't a camera of their own: their row says
-  **no camera yet** and they aren't read until you pick their camera. If the top holds no photos any more (you moved
-  them into a camera folder), it has no row.
+- **Loose photos at the top** of a storage (and dated folders there, and a memory card's `DCIM/100MEDIA` folders
+  there) aren't a camera of their own: their row says **no camera yet** and they aren't read until you pick their
+  camera. Each storage's top waits for its own pick: picking a camera for the top of one storage doesn't decide it
+  for another. A real folder named `main` is a camera folder like any other. If the top holds no photos any more
+  (you moved them into a camera folder), it has no row.
+- **Move loose photos into a folder:** when you add a storage (or press **Look for loose photos** in its box), the
+  server counts the loose photos at its top and offers to move them into a new folder you name, as a camera you
+  pick, so you can sort them later. Only with your yes, after the write warning; each photo is copied, checked,
+  then the original deleted, and nothing is lost if it stops partway. Step by step:
+  [Loose photos at the top](install/tidy/README.md).
 - **Moved your photos?** Photos you move inside a storage (from the top into a camera folder, or from one folder to
   another) keep their results and count once: the server finds each by its file name and size, or, when your file
   manager renamed it on the way (`IMG_0002 (1).JPG`), by its content. Look-alikes (another photo with the same name

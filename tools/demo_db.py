@@ -44,7 +44,11 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from chforecast import astro, db, forecast, pipeline, places, recount  # noqa: E402
 from chforecast.config import Settings  # noqa: E402
-from chforecast.sources import camera_of  # noqa: E402
+from chforecast.sources import camera_of as _folder_of, default_camera  # noqa: E402
+
+
+def camera_of(path):
+    return default_camera(_folder_of(path))
 
 # archive mode: old DeerCam camera id -> (display name, clock)
 OLD_CAMS = {"feed": ("Main camera", "always_dst"), "trail2": ("Trail cam", "local")}

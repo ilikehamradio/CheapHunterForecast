@@ -91,3 +91,9 @@ upload/02-camera.md
 upload/03-pick.md
 upload/04-warning.md
 upload/05-done.md
+
+== tidy | Loose photos at the top | ../../user-guide.md#folders--cameras
+tidy/01-offer.md
+tidy/02-warning.md
+tidy/03-progress.md
+tidy/04-done.md

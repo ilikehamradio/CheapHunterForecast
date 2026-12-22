@@ -558,7 +558,7 @@ def test_storage_words(tmp_path):
     assert storages.describe("rclone:gone:x", d, lib)["kind"] == "gone"
     rows = storages.labelled([{"spec": "rclone:nas:a"}, {"spec": "rclone:nas2:b"}], d, lib)
     assert [r["short"] for r in rows] == ["NAS", "NAS 2"]
-    assert storages.place("NAS", "creek") == "NAS › creek" and storages.place("NAS", "main") == "NAS › top folder"
+    assert storages.place("NAS", "creek") == "NAS › creek" and storages.place("NAS", "/") == "NAS › top folder"
     for r in rows:                                                # never a secret in the words
         assert "pass" not in str(r).lower()
 

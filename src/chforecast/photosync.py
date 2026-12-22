@@ -23,7 +23,7 @@ from datetime import datetime
 
 from . import astro, db, pipeline
 from .reroot import _share_keys
-from .sources import Entry, camera_name, camera_of
+from .sources import TOP, Entry, camera_name, camera_of, default_camera
 
 NEW = "+new"                 # the picker's "new camera named like the folder"
 FOLDERS_MAX = 500            # top folders shown in the preview
@@ -53,13 +53,13 @@ def folder_stats(con, listing: dict[str, int], sid: int = 1) -> list[dict]:
         st["found" if k[0] == size else "changed"] += 1
         st["cameras"][k[1]] += 1
     for f, st in out.items():
-        st["camera"] = fmap.get(f) or (st["cameras"].most_common(1)[0][0] if st["cameras"] else f)
+        st["camera"] = fmap.get(f) or (st["cameras"].most_common(1)[0][0] if st["cameras"] else default_camera(f))
         st["cameras"] = dict(st["cameras"])
-    return sorted(out.values(), key=lambda st: (st["folder"] == "main", st["folder"].lower()))
+    return sorted(out.values(), key=lambda st: (st["folder"] == TOP, st["folder"].lower()))
 
 
 def _folder_name(f: str) -> str:
-    return "Photos at the top and in dated folders" if f == "main" else f
+    return "Photos at the top and in dated folders" if f == TOP else f
 
 
 def camera_list(con) -> list[dict]:
@@ -82,7 +82,7 @@ def targets(con, listing: dict[str, int], mapping: dict[str, str] | None, sid: i
         if f not in out:
             raise SyncError(f"the folder '{f}' isn't in the storage's listing any more: check the storage again")
         if c == NEW:
-            c = f
+            c = default_camera(f)
         elif c not in cams:
             raise SyncError(f"there's no camera '{c}' any more: check the storage again")
         out[f] = c
@@ -95,8 +95,8 @@ def apply(con, s, listing: dict[str, int], listed_at: str, mapping: dict[str, st
     (None: no limit), inside the caller's transaction. mapping: folder -> camera id or NEW, for the folders the
     owner changed. Only storage sid's photos and folders. Raises SyncError when it can't be done."""
     target = targets(con, listing, mapping, sid)
-    if pipeline.main_waits(con, sid) and "main" not in (mapping or {}):
-        target.pop("main", None)        # loose photos at the top wait for their camera: none is made up for them
+    if pipeline.main_waits(con, sid) and TOP not in (mapping or {}):
+        target.pop(TOP, None)        # loose photos at the top wait for their camera: none is made up for them
     # photos moved inside the storage keep their results, on the camera their new folder goes to
     settle_moves(con, s, listing, sid, listed_at, cam_for=lambda p: target.get(camera_of(p)))
     rows = con.execute("SELECT photo_id, path, size, camera, cam_time, queued_at FROM photos WHERE source_id = ?",
@@ -120,10 +120,11 @@ def apply(con, s, listing: dict[str, int], listed_at: str, mapping: dict[str, st
             added.append(c)
     con.execute("DELETE FROM folder_cameras WHERE source_id = ? AND read = 1", (sid,))   # unticked ones stay
     inherited = pipeline.inherited_map(con, sid)       # a folder as on the other storages needs no row of its own
+    dflt = lambda f: inherited.get(f, default_camera(f))
     con.executemany("INSERT INTO folder_cameras (source_id, folder, camera) VALUES (?, ?, ?) ON CONFLICT "
                     "(source_id, folder) DO UPDATE SET camera = excluded.camera",
-                    [(sid, f, c if c != inherited.get(f, f) else None) for f, c in sorted(target.items())
-                     if c != inherited.get(f, f) or f == "main"])   # the top keeps a row: its camera is set
+                    [(sid, f, c if c != dflt(f) else None) for f, c in sorted(target.items())
+                     if c != dflt(f) or f == TOP])   # the top keeps a row: its camera is set
     moves = [(r, target[camera_of(r["path"])]) for r in rows
              if r["path"] in listing and r["camera"] != target[camera_of(r["path"])]]
     move_photos(con, s, moves, after=False)
@@ -247,7 +248,7 @@ def follow_folders(con, s, before: dict[int, dict[str, str]] | None = None) -> d
             continue
         for r in con.execute("SELECT photo_id, path, camera, cam_time FROM photos WHERE source_id = ?", (sid,)):
             f = camera_of(r["path"])
-            new, old = now.get(f, f), was.get(f, f)
+            new, old = now.get(f, default_camera(f)), was.get(f, default_camera(f))
             if f in own or new == old or r["camera"] != old:
                 continue
             moves.append((r, new))
@@ -265,7 +266,7 @@ def follow_folders(con, s, before: dict[int, dict[str, str]] | None = None) -> d
 def _tail(path: str) -> str:
     """A path without its camera folder: where a photo sits inside it ('creek/2026-10-03/IMG.JPG' and the same
     card's '2026-10-03/IMG.JPG' at the top have the same tail)."""
-    return path if camera_of(path) == "main" else path.split("/", 1)[1]
+    return path if camera_of(path) == TOP else path.split("/", 1)[1]
 
 
 def moves_key(sid: int) -> str:
@@ -328,7 +329,7 @@ def settle_moves(con, s, listing: dict[str, int], sid: int = 1, listed_at: str |
     if cam_for is None:
         _keep_renamed(con, listing, sid, pairs, known)
         fmap, waits = pipeline.folder_map(con, sid), pipeline.main_waits(con, sid)
-        cam_for = lambda p: None if waits and camera_of(p) == "main" else pipeline.camera_for(p, fmap)
+        cam_for = lambda p: None if waits and camera_of(p) == TOP else pipeline.camera_for(p, fmap)
     drop, relabel, repath, moves, count = [], [], [], [], 0
     for old, new in pairs:
         twin = known.get(new)
@@ -454,10 +455,10 @@ def _keep_renamed(con, listing: dict[str, int], sid: int, pairs, known) -> list[
         cam_of[a].add(old["camera"])
     out = []
     for a, bs in sorted(went.items()):
-        if len(bs) != 1 or len(cam_of[a]) != 1 or a == "main" or a in there or a in unread:
+        if len(bs) != 1 or len(cam_of[a]) != 1 or a == TOP or a in there or a in unread:
             continue
         b, cam = next(iter(bs)), next(iter(cam_of[a]))
-        if b == "main" or b in known_folders or b in picked or b in fmap or b in cams or b == cam:
+        if b == TOP or b in known_folders or b in picked or b in fmap or b in cams or b == cam:
             continue
         con.execute("INSERT INTO folder_cameras (source_id, folder, camera, read) VALUES (?, ?, ?, 1) ON CONFLICT "
                     "(source_id, folder) DO UPDATE SET camera = excluded.camera", (sid, b, cam))

@@ -114,12 +114,13 @@ function rowHtml(ov, s, f, p, many) {
     : f.photos ? plural(f.photos, "photo") + " here" : f.new ? "not read yet" : "no photos here";
   return '<div class="fcrow' + (off ? " off" : "") + '" data-k="' + esc(k) + '"' + (f.waiting ? ' data-waiting="1"' : "") + ">"
     + '<input type="checkbox" data-read' + (p.read ? " checked" : "") + (dis ? " disabled" : "") + ' aria-label="Read ' + esc(f.place) + '">'
-    + '<div class="fn"><span class="fcplace">' + where + "</span><b>" + esc(f.folder === "main" ? "top folder" : f.folder) + "</b>" + chips
-    + '<span class="note">' + (f.folder === "main" && !f.waiting ? "Photos at the top and in dated folders · " : "") + esc(count) + "</span></div>"
+    + '<div class="fn"><span class="fcplace">' + where + "</span><b>" + esc(f.top ? "top folder" : f.folder) + "</b>" + chips
+    + '<span class="note">' + (f.top && !f.waiting ? "Photos at the top and in dated folders · " : "") + esc(count) + "</span>"
+    + (f.top && tidyable(s) && s.tidy.dismissed ? '<button class="linkbtn" type="button" data-tidyopen="' + s.id + '">Move them into a folder…</button>' : "") + "</div>"
     + '<div class="pick"><select data-cam aria-label="Camera for ' + esc(f.place) + '"' + (dis || (off && !f.waiting) ? " disabled" : "") + ">" + camOptions(ov, f, p, many) + "</select>"
     + '<input type="text" data-name maxlength="64" placeholder="New camera’s name" aria-label="Name of the new camera for ' + esc(f.place) + '" value="' + esc(p.name) + '"' + (p.cam === NEWCAM ? "" : " hidden") + "></div></div>";
 }
-function storeHtml(ov, s, now, many) {
+function storeHtml(ov, s, now, many, ui) {
   const dis = s.state === "down" || s.state === "paused";
   const head = '<div class="fchead"><div class="nm"><b>' + esc(s.where) + "</b>"
     + (ov.show_default && s.default ? ' <span class="fcdef">Default</span>' : "")
@@ -130,6 +131,7 @@ function storeHtml(ov, s, now, many) {
   else if (s.state === "paused" && s.error) h += '<p class="fcmsg err">' + esc(s.error) + "</p>";
   else if (s.list_error) h += '<p class="fcmsg note">Couldn’t look at its folders just now: the folders below are the ones the server has photos from.</p>';
   else if (!s.listed && s.enabled && s.state !== "down") h += '<p class="fcmsg note">Still looking at its folders: the ones below are those the server has photos from. Reload in a minute.</p>';
+  h += tidyHtml(ov, s, ui || {});
   h += s.folders.length ? s.folders.map(f => rowHtml(ov, s, f, now[key(s.id, f.folder)], many)).join("")
     : '<p class="fcmsg note">No folders with photos yet.</p>';
   if (s.folders_more) h += '<p class="fcmsg note">' + plural(s.folders_more, "more folder") + " aren’t listed; they’re read as the camera named like each.</p>";
@@ -140,16 +142,103 @@ function storeHtml(ov, s, now, many) {
     else if (s.enabled) foot.push('<button class="btn" type="button" data-default="' + s.id + '"' + (s.writable ? "" : ' disabled title="This storage can only be read"') + ">Make default</button>");
   }
   foot.unshift('<span class="note fccount">' + plural(s.photos, "photo") + " from here" + (!s.writable && !(ov.show_default && s.default) ? " · read-only for the server" : "") + "</span>");
+  if (s.enabled && s.top_there && !(s.tidy && s.tidy.job && s.tidy.job.state === "running")) foot.push('<button class="btn" type="button" data-tidyscan="' + s.id + '">Look for loose photos</button>');
   if (s.enabled) foot.push('<button class="btn" type="button" data-stop="' + s.id + '"' + (ov.storages.filter(x => x.enabled).length < 2 ? ' disabled title="It’s the only storage"' : "") + ">Stop reading</button>");
   else foot.push('<button class="btn" type="button" data-start="' + s.id + '">Read again</button>');
   if (ov.storages.length > 1) foot.push('<button class="btn danger" type="button" data-remove="' + s.id + '">Remove…</button>');
   return h + '<div class="fcfoot">' + foot.join("") + "</div></div>";
 }
 
+// ------------------------------------------------------------------ tidy the top (server: tidy.py)
+// Loose photos at the top of a storage (and its dated and memory-card folders) aren't a camera. The offer moves
+// them into a new folder the owner names, as a camera the owner picks: only with an explicit yes, after the write
+// warning, one photo at a time (copied, checked, then the original deleted).
+const fmtDay = d => { const x = d ? new Date(d + "T12:00:00") : null; return x && !isNaN(x) ? x.toLocaleDateString([], {month: "short", day: "numeric", year: "numeric"}) : ""; };
+function tidyable(s) {
+  const t = s.tidy;
+  return !!(t && s.enabled && t.scan && t.scan.photos && !(t.job && ["running", "stopped", "failed"].includes(t.job.state)));
+}
+// what was found, in plain words ("12 loose photos, 2 dated folders and a memory card’s DCIM folder · Nov 3 – Nov 12, 2026")
+function foundWords(sc) {
+  const bits = [];
+  if (sc.loose) bits.push(plural(sc.loose, "loose photo"));
+  if (sc.dated && sc.dated.length) bits.push(plural(sc.dated.length, "dated folder") + " (" + sc.dated.slice(0, 3).map(esc).join(", ") + (sc.dated.length > 3 ? "…" : "") + ")");
+  if (sc.card && sc.card.length) bits.push((sc.card.length === 1 ? "a memory card’s " + esc(sc.card[0]) + " folder" : plural(sc.card.length, "memory-card folder")));
+  const when = sc.first ? (sc.first === sc.last ? fmtDay(sc.first) : fmtDay(sc.first) + " – " + fmtDay(sc.last)) : "";
+  return (bits.length > 1 ? bits.slice(0, -1).join(", ") + " and " + bits[bits.length - 1] : bits.join("")) + (when ? " · file dates " + esc(when) : "");
+}
+function tidyCamOptions(ov, u) {
+  return '<option value=""' + (u.cam === "" ? " selected" : "") + ">A new camera (the folder’s name)</option>"
+    + ov.cameras.map(c => '<option value="' + esc(c.camera) + '"' + (u.cam === c.camera ? " selected" : "") + ">" + esc(c.name) + "</option>").join("")
+    + '<option value="' + NEWCAM + '"' + (u.cam === NEWCAM ? " selected" : "") + ">A new camera named…</option>";
+}
+function jobBar(j) {
+  const pct = j.total ? Math.round(100 * (j.done + j.skipped + j.failed) / j.total) : 0;
+  return '<div class="pbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + pct + '%"></i></div>';
+}
+function tidyHtml(ov, s, ui) {
+  const t = s.tidy, u = ui[s.id] || {};
+  if (!t || !s.enabled) return "";
+  const j = t.job, box = (cls, inner) => '<div class="fctidy' + (cls ? " " + cls : "") + '" id="fctidy' + s.id + '" aria-live="polite">' + inner + "</div>";
+  if (j && j.state === "running") {
+    return box("run", "<p><b>Moving photos into “" + esc(j.folder) + "”…</b> " + plural(j.done + j.skipped + j.failed, "photo") + " of " + j.total.toLocaleString() + " done.</p>"
+      + jobBar(j) + '<p class="note">Each photo is copied, the copy checked, then the original deleted. You can leave this page: it goes on, and picks up where it stopped if the server restarts.</p>'
+      + '<div class="row"><button class="btn" type="button" data-tidystop="' + s.id + '">Stop after this photo</button></div>');
+  }
+  if (j && (j.state === "stopped" || j.state === "failed")) {
+    return box("bad", "<p><b>" + (j.state === "stopped" ? "Moving photos into “" + esc(j.folder) + "” is stopped." : "Moving photos into “" + esc(j.folder) + "” stopped.") + "</b> "
+      + plural(j.done, "photo") + " moved, " + j.left.toLocaleString() + " still at the top. Nothing was lost: every photo is in one place or the other.</p>"
+      + (j.error ? '<p class="err">' + esc(j.error) + "</p>" : "") + jobBar(j)
+      + '<div class="row"><button class="btn primary" type="button" data-tidyresume="' + s.id + '">Continue</button></div>');
+  }
+  if (j && j.state === "done" && !u.seen && !(root.localStorage && localStorage.getItem("chf-tidy-seen-" + j.id))) {
+    const left = [];
+    if (j.failed) left.push(plural(j.failed, "photo") + " couldn’t be moved and " + (j.failed === 1 ? "is" : "are") + " still at the top:<ul class=\"paths\">" + j.failures.map(x => "<li>" + esc(x.path) + (x.error ? " · " + esc(x.error) : "") + "</li>").join("") + "</ul>");
+    if (j.skipped) left.push(plural(j.skipped, "photo") + " " + (j.skipped === 1 ? "was" : "were") + " gone before " + (j.skipped === 1 ? "it" : "they") + " could be moved.");
+    return box("ok", "<p><b>Done: " + plural(j.done, "photo") + " moved into “" + esc(j.folder) + "”</b>, read as the camera " + esc(camName(ov, j.camera)) + ". Photos the server had read keep their results; nothing is checked again.</p>"
+      + "<p>Rename that folder or split it into camera folders whenever you like: Folders & cameras keeps up. Videos, other files and hidden files were left where they were.</p>"
+      + left.map(x => '<p class="note">' + x + "</p>").join("")
+      + '<div class="row"><button class="btn" type="button" data-tidyseen="' + s.id + '" data-job="' + j.id + '">OK</button></div>');
+  }
+  const sc = t.scan;
+  if (!u.open && (t.dismissed || !sc || !sc.photos)) return t.scanning && !t.dismissed && !sc ? box("", '<p class="note">Looking for loose photos at the top of this storage…</p>') : "";
+  if (t.scanning && !sc) return box("", '<p class="note">Looking for loose photos at the top of this storage…</p>');
+  if (sc && sc.error) return box("bad", '<p class="err">' + esc(sc.error) + "</p>");
+  if (!sc || !sc.photos) return box("", '<p class="note">No loose photos at the top of this storage: every photo is in a folder.</p><div class="row"><button class="btn" type="button" data-tidyclose="' + s.id + '">OK</button></div>');
+  const n = sc.photos, head = "<p><b>We found " + plural(n, "photo") + " at the top of this storage that " + (n === 1 ? "isn’t" : "aren’t") + " in a camera folder.</b></p>"
+    + '<p class="note">' + foundWords(sc) + (sc.cut ? " · there may be more" : "") + "</p>";
+  if (!t.writable) {
+    return box("bad", head + '<p class="err">' + esc(t.problem) + "</p>"
+      + '<div class="row"><button class="btn primary" type="button" data-tidypick="' + s.id + '">Pick their camera</button><button class="btn" type="button" data-tidyleave="' + s.id + '">Leave them where they are</button></div>');
+  }
+  const folder = u.folder != null ? u.folder : t.default_folder, cam = u.cam != null ? u.cam : "";
+  return box("", head + "<p>Move them into a new folder so you can sort them later?</p>"
+    + '<div class="fctform"><label>New folder’s name<input type="text" data-tidyfolder maxlength="100" value="' + esc(folder) + '"></label>'
+    + '<label>Camera for these photos<select data-tidycam>' + tidyCamOptions(ov, {cam}) + "</select></label>"
+    + '<input type="text" data-tidyname maxlength="64" placeholder="New camera’s name" aria-label="New camera’s name" value="' + esc(u.name || "") + '"' + (cam === NEWCAM ? "" : " hidden") + "></div>"
+    + '<p class="note">Only photos move (JPEG, what the server reads). Videos, other files and hidden files stay where they are. Each photo is copied into the new folder, the copy checked, then the original deleted. This writes to your storage: keep your own backup.</p>'
+    + '<div class="row"><button class="btn primary" type="button" data-tidygo="' + s.id + '">Move ' + plural(n, "photo") + "…</button>"
+    + '<button class="btn" type="button" data-tidyleave="' + s.id + '">Leave them where they are</button></div>');
+}
+// the last yes: what will happen, in plain words (the write warning, when it isn't accepted yet, comes with it)
+function confirmMove(lead) {
+  return new Promise(resolve => {
+    const d = document.createElement("dialog"); d.className = "confirm fctconfirm"; d.setAttribute("aria-labelledby", "fctch");
+    d.innerHTML = '<h3 id="fctch">Move these photos?</h3><p>' + lead + "</p>"
+      + '<p class="note"><b>This changes files in your storage.</b> It’s your storage and your responsibility: keep your own backup of it. If the move stops partway, nothing is lost.</p>'
+      + '<div class="row"><button class="btn" type="button" value="">Cancel</button><button class="btn primary" type="button" value="go">Move photos</button></div>';
+    let ok = false;
+    d.querySelectorAll("button").forEach(b => b.onclick = () => { ok = b.value === "go"; d.close(); });
+    d.addEventListener("close", () => { d.remove(); resolve(ok); });
+    document.body.appendChild(d); d.showModal(); d.querySelector('button[value=""]').focus();
+  });
+}
+
 function render(el, opts) {
   opts = opts || {};
   const TOAST = window.chfToast, api = (path, o) => TOAST.send(path, o);
-  let ov = null, start = {}, now = {}, saving = false;
+  let ov = null, start = {}, now = {}, saving = false, timer = null;
+  const ui = {};                  // per storage: the offer's inputs and whether it was opened by hand
   const draw = () => {
     const many = new Set(ov.cameras.map(c => c.property)).size > 1;
     let h = '<p class="note">The server reads every storage below at the same time. Tick the folders that hold trail-camera photos and pick the camera each one is from. '
@@ -158,12 +247,29 @@ function render(el, opts) {
     if (ov.default_note) h += '<div class="banner" id="fcnote"><p>' + esc(ov.default_note.message) + '</p><div class="row"><button class="btn" type="button" id="fcnoteok">OK</button></div></div>';
     if (ov.imports_waiting) h += '<div class="banner bad" id="fcwait"><p>' + esc(ov.imports_waiting.problem || (ov.imports_waiting.waiting + " imported photos wait on this server.")) + "</p></div>";
     h += fingerprintHtml(ov.fingerprints);
-    h += ov.storages.map(s => storeHtml(ov, s, now, many)).join("");
+    h += ov.storages.map(s => storeHtml(ov, s, now, many, ui)).join("");
     h += '<div class="fcfx" id="fcfx" aria-live="polite"></div>'
       + '<div class="fcacts"><button class="btn" type="button" id="fcadd">Add a storage</button><span class="sp"></span><button class="btn primary" type="button" id="fcsave" aria-describedby="fcfx">Save changes</button></div>';
     el.innerHTML = h;
     bind();
     fx();
+    watch();
+  };
+  // a move running: its progress every 2 seconds, then the whole card again when it's done
+  const watch = () => {
+    clearTimeout(timer);
+    const run = ov.storages.find(s => s.tidy && s.tidy.job && s.tidy.job.state === "running");
+    if (!run || !el.isConnected) return;
+    timer = setTimeout(async () => {
+      let o = null;
+      try { o = await api("web/api/admin/storages/" + run.id + "/tidy"); } catch (e) { watch(); return; }
+      if (!o.job || o.job.state !== "running") { load(true); return; }
+      run.tidy.job = o.job;
+      const box = el.querySelector("#fctidy" + run.id);
+      if (box) box.outerHTML = tidyHtml(ov, run, ui);
+      bindTidy();
+      watch();
+    }, 2000);
   };
   const fx = () => {
     const out = el.querySelector("#fcfx"), save = el.querySelector("#fcsave");
@@ -209,6 +315,7 @@ function render(el, opts) {
       if (r) took(r); else fx();
     };
     el.querySelector("#fcadd").onclick = () => { if (opts.onAdd) opts.onAdd(); };
+    bindTidy();
     const ok = el.querySelector("#fcnoteok");
     if (ok) ok.onclick = async () => { try { await api("web/api/admin/storages/note/seen", {method: "POST", body: {}, ok: null}); } catch (e) { return; } ov.default_note = null; draw(); };
     const label = sid => { const s = ov.storages.find(x => x.id === +sid); return s ? s.where + (s.detail ? " (" + s.detail + ")" : "") : "this storage"; };
@@ -225,6 +332,74 @@ function render(el, opts) {
       if (!how) return;
       try { took(await api("web/api/admin/storages/" + s.id + "/remove", {method: "POST", body: {photos: how}, btn: b,
         ok: r => "Storage removed" + (r.photos_removed ? ": " + plural(r.photos_removed, "photo") + " removed from the server" : ": its photos and results stay")})); } catch (e) { /* said */ } });
+  }
+  function bindTidy() {
+    const st = sid => ov.storages.find(x => x.id === +sid), u = sid => (ui[sid] = ui[sid] || {});
+    el.querySelectorAll(".fctidy").forEach(box => {
+      const sid = +box.id.replace("fctidy", ""), f = box.querySelector("[data-tidyfolder]"), c = box.querySelector("[data-tidycam]"), n = box.querySelector("[data-tidyname]");
+      if (f) f.oninput = () => { u(sid).folder = f.value; };
+      if (c) c.onchange = () => { u(sid).cam = c.value; n.hidden = c.value !== NEWCAM; if (!n.hidden) n.focus(); };
+      if (n) n.oninput = () => { u(sid).name = n.value; };
+    });
+    el.querySelectorAll("[data-tidyopen]").forEach(b => b.onclick = () => { u(b.dataset.tidyopen).open = true; draw(); el.querySelector("#fctidy" + b.dataset.tidyopen).scrollIntoView({block: "nearest"}); });
+    el.querySelectorAll("[data-tidyclose]").forEach(b => b.onclick = () => { u(b.dataset.tidyclose).open = false; draw(); });
+    el.querySelectorAll("[data-tidyscan]").forEach(b => b.onclick = async () => {
+      const sid = b.dataset.tidyscan;
+      let o = null;
+      try { o = await api("web/api/admin/storages/" + sid + "/tidy/scan", {method: "POST", body: {}, btn: b, timeout: 300e3, ok: null}); } catch (e) { return; }
+      Object.assign(st(sid).tidy, {scan: o.scan, scanning: false, writable: o.writable, problem: o.problem, warning: o.warning, job: o.job && o.job.state !== "done" ? o.job : null});
+      u(sid).open = true; draw();
+    });
+    el.querySelectorAll("[data-tidyleave]").forEach(b => b.onclick = async () => {
+      const sid = b.dataset.tidyleave;
+      try { took(await api("web/api/admin/storages/" + sid + "/tidy/dismiss", {method: "POST", body: {}, btn: b, ok: "Left where they are. Pick their camera in the top folder’s row when you like."})); } catch (e) { return; }
+      u(sid).open = false;
+    });
+    el.querySelectorAll("[data-tidypick]").forEach(b => b.onclick = () => {
+      const sel = el.querySelector('.fcstore[data-sid="' + b.dataset.tidypick + '"] .fcrow[data-waiting] select');
+      if (sel) { sel.scrollIntoView({block: "center"}); sel.focus(); }
+    });
+    el.querySelectorAll("[data-tidyseen]").forEach(b => b.onclick = () => {
+      try { localStorage.setItem("chf-tidy-seen-" + b.dataset.job, "1"); } catch (e) { /* private mode */ }
+      u(b.dataset.tidyseen).seen = true; draw();
+    });
+    el.querySelectorAll("[data-tidystop]").forEach(b => b.onclick = async () => {
+      try { took(await api("web/api/admin/storages/" + b.dataset.tidystop + "/tidy/stop", {method: "POST", body: {}, btn: b, timeout: 180e3, ok: "Stopped. Every photo is in one place or the other."})); } catch (e) { /* said */ }
+    });
+    el.querySelectorAll("[data-tidyresume]").forEach(b => b.onclick = async () => {
+      const sid = b.dataset.tidyresume, s = st(sid);
+      let warning = null;
+      if (s.tidy.warning) {
+        if (!await root.chfUpload.confirmWrite(s.tidy.warning, {go: "Continue moving"})) return;
+        warning = {accept: true, version: s.tidy.warning.version};
+      }
+      try { await api("web/api/admin/storages/" + sid + "/tidy/resume", {method: "POST", body: {warning}, btn: b, ok: "Moving the photos again"}); } catch (e) { return; }
+      load(true);
+    });
+    el.querySelectorAll("[data-tidygo]").forEach(b => b.onclick = async () => {
+      const sid = b.dataset.tidygo, s = st(sid), v = u(sid), sc = s.tidy.scan;
+      const folder = (v.folder != null ? v.folder : s.tidy.default_folder).trim(), cam = v.cam || "", name = (v.name || "").trim();
+      if (!folder) { TOAST.err("Give the new folder a name first.", b); return; }
+      if (cam === NEWCAM && !name) { TOAST.err("Type the new camera’s name first.", b); return; }
+      const camWords = cam === NEWCAM ? "a new camera “" + esc(name) + "”" : cam ? "the camera " + esc(camName(ov, cam)) : "a new camera “" + esc(folder) + "”";
+      const lead = "Move <b>" + plural(sc.photos, "photo") + "</b> from the top of <b>" + esc(s.short) + "</b> into a new folder <b>“" + esc(folder) + "”</b>, read as " + camWords
+        + ". Each photo is copied, the copy checked, then the original deleted. Videos, other files and hidden files stay where they are.";
+      let warning = null;
+      if (s.tidy.warning) {
+        if (!await root.chfUpload.confirmWrite(s.tidy.warning, {lead, go: "Move photos"})) return;
+        warning = {accept: true, version: s.tidy.warning.version};
+      } else if (!await confirmMove(lead)) return;
+      const body = {folder, camera: cam && cam !== NEWCAM ? cam : null, new_name: cam === NEWCAM ? name : null, warning};
+      let r = null;
+      try { r = await api("web/api/admin/storages/" + sid + "/tidy/start", {method: "POST", body, btn: b, timeout: 300e3, toast: false, ok: null}); }
+      catch (e) {
+        if (e.body && e.body.needs_ack && e.body.warning) { s.tidy.warning = e.body.warning; b.click(); return; }
+        TOAST.err(e.message, b); return;
+      }
+      TOAST.ok("Moving " + plural(sc.photos, "photo") + " into “" + folder + "”", b);
+      ui[sid] = {};
+      took(r);
+    });
   }
   load(false);
   return {reload: load};
@@ -246,5 +421,5 @@ function askRemove(s) {
   });
 }
 
-root.chfFolders = {render, initial, changes, effects, effectsHtml, saveLabel, fingerprintHtml, NEWCAM, NOCAM};
+root.chfFolders = {render, initial, changes, effects, effectsHtml, saveLabel, fingerprintHtml, tidyHtml, foundWords, NEWCAM, NOCAM};
 })(typeof window !== "undefined" ? window : globalThis);

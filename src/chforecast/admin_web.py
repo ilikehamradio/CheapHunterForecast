@@ -26,7 +26,7 @@ from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field, field_validator
 
 from . import backup, db, firstrun, folders, hostkey, merge, model_download, models, pairing, photocheck, \
-    providers, reroot, settings_store, sharelink, species, storages
+    providers, reroot, settings_store, sharelink, species, storages, tidy
 from .connect import OAUTH, REVOKE, ConnectError, Rclone, browse_local, check_name, choices, clean_path, link_name, \
     source_problem, source_text
 from .sources import camera_of, camera_summary, open_source, root_relation, wrapper_folder
@@ -202,6 +202,17 @@ class StorageAdd(BaseModel):
 
 class StorageRemove(BaseModel):
     photos: str = Field("keep", pattern="^(keep|remove)$")
+
+
+class TidyStart(BaseModel):
+    folder: str = Field(..., min_length=1, max_length=200)
+    camera: str | None = Field(None, max_length=64)       # a camera there now; none: a new one (new_name)
+    new_name: str | None = Field(None, max_length=64)
+    warning: dict | None = None                          # {accept: true, version}: the write warning, accepted
+
+
+class TidyResume(BaseModel):
+    warning: dict | None = None
 
 
 class PhotoSync(BaseModel):
@@ -892,6 +903,52 @@ def router(service, admin) -> APIRouter:
     @r.post("/storages/{sid}/remove")
     def storage_remove(sid: int, body: StorageRemove):
         return storage_call(service.remove_storage, sid, body.photos == "remove")
+
+    # ---------------------------------------------------------------- tidy the top of a storage (tidy.py)
+    def tidy_call(fn, *a, wrap=None):
+        """fn's answer (wrap(answer) when given), or the refusal as {detail: plain words, ...} (like uploads)."""
+        try:
+            out = fn(*a)
+        except tidy.TidyError as e:
+            return JSONResponse({"detail": e.message, **e.extra}, status_code=e.status)
+        return wrap(out) if wrap else out
+
+    @r.get("/storages/{sid}/tidy")
+    def tidy_offer(sid: int):
+        """The offer to move loose photos at the top into a folder: the quick look, whether the server may write
+        there and the write warning when it isn't accepted yet. Counts, names and dates only."""
+        return tidy_call(service.tidy.offer, sid)
+
+    @r.post("/storages/{sid}/tidy/scan")
+    def tidy_scan(sid: int):
+        """Look at the top of the storage again (reads only)."""
+        def go():
+            if sid not in service.storages.srcs:
+                raise tidy.TidyError(404, "That storage isn't read now.")
+            service.tidy.forget(sid)
+            service.tidy.scan(sid, wait=True)
+            return service.tidy.offer(sid)
+        return tidy_call(go)
+
+    @r.post("/storages/{sid}/tidy/start")
+    def tidy_start(sid: int, body: TidyStart):
+        """The owner's explicit yes: move the loose photos into the folder they named. Writes to the storage."""
+        return tidy_call(service.tidy.start, sid, body.folder, body.camera, body.new_name, body.warning,
+                         wrap=lambda j: {"job": j, "overview": service.folders.get()})
+
+    @r.post("/storages/{sid}/tidy/stop")
+    def tidy_stop(sid: int):
+        return tidy_call(service.tidy.stop, sid, wrap=lambda j: {"job": j, "overview": service.folders.get()})
+
+    @r.post("/storages/{sid}/tidy/resume")
+    def tidy_resume(sid: int, body: TidyResume):
+        return tidy_call(service.tidy.resume, sid, body.warning, wrap=lambda j: {"job": j})
+
+    @r.post("/storages/{sid}/tidy/dismiss")
+    def tidy_dismiss(sid: int):
+        """Leave them where they are: the offer isn't shown by itself again (the box keeps a way back to it)."""
+        service.tidy.dismiss(sid, True)
+        return {"ok": True, "overview": service.folders.get()}
 
     @r.post("/storages/note/seen")
     def storage_note_seen():

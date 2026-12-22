@@ -19,6 +19,9 @@ from . import pool
 log = logging.getLogger(__name__)
 
 DATE_DIR = re.compile(r"^\d{1,4}[-_.]\d{1,2}[-_.]\d{1,4}$")
+CARD_DIR = re.compile(r"^(dcim|\d{3}[a-z0-9_]{5})$", re.I)   # a memory card's DCIM/ and its 100MEDIA-style folders
+TOP = "/"                  # the folder key of the top of a storage: no real folder can be named this
+TOP_CAMERA = "main"        # the camera the top was read as before it waited for a pick ("Main camera")
 SAMPLE_FILES = 60_000      # the folder picker's preview reads at most this many files...
 SAMPLE_DEPTH = 5           # ...this many folders deep...
 SAMPLE_SECONDS = 90        # ...for at most this long, so a slow cloud folder still answers
@@ -41,34 +44,54 @@ def wanted(path: str, names_in_dir: set[str]) -> bool:
     return True
 
 
+def top_like(name: str) -> bool:
+    """A folder at the top that is part of the top, not a camera: a dated card dump ('10-03-2026/') or a memory
+    card's own folders (DCIM/100MEDIA, or 100MEDIA copied by itself)."""
+    return bool(DATE_DIR.match(name) or CARD_DIR.match(name))
+
+
 def camera_of(path: str) -> str:
-    """Camera id = the top folder (one folder per camera). Date-named folders (a card dumped as
-    '10-03-2026/') or files at the root belong to camera 'main'."""
+    """The top folder of a photo (one folder per camera). Photos right at the top, in dated folders there or in a
+    card's DCIM-style folders there are the top of the storage: TOP, which no real folder can be called (a folder
+    named 'main' is a camera folder like any other)."""
     parts = PurePosixPath(path).parts
-    if len(parts) < 2 or DATE_DIR.match(parts[0]):
-        return "main"
+    if len(parts) < 2 or top_like(parts[0]):
+        return TOP
     return parts[0]
+
+
+def default_camera(folder: str) -> str:
+    """The camera a top folder is read as when none is picked for it: the camera named like it. The top of a
+    storage has none of its own (it waits for a pick); a server from before that read it as TOP_CAMERA."""
+    return TOP_CAMERA if folder == TOP else folder
+
+
+def nice_name(cam: str) -> str:
+    """A readable name made from a folder or camera id: '_' as spaces, lower-case words capitalized, everything
+    else as it is ('north_ridge' -> 'North Ridge', 'DCIM' stays 'DCIM', 'McCoy' stays 'McCoy')."""
+    words = cam.replace("_", " ").split(" ")
+    return " ".join(w[:1].upper() + w[1:] if w.islower() else w for w in words)
 
 
 def camera_name(cam: str) -> str:
     """The name a new camera gets (pipeline.ensure_camera), for the picker's preview."""
-    return "Main camera" if cam == "main" else cam.replace("_", " ").title()
+    return "Main camera" if cam in (TOP, TOP_CAMERA) else nice_name(cam)
 
 
 def camera_summary(entries) -> list[dict]:
-    """How the photos would be read as cameras (camera_of): per camera its photos and, for 'main', how many
-    date folders and loose photos at the top it's made of. Biggest first."""
+    """How the photos would be read as cameras (camera_of): per camera its photos and, for the top (TOP), how many
+    dated or card folders and loose photos at the top it's made of. Biggest first."""
     photos, dates, loose = Counter(), {}, Counter()
     for e in entries:
         cam = camera_of(e.path)
         photos[cam] += 1
         parts = PurePosixPath(e.path).parts
-        if cam == "main":
+        if cam == TOP:
             if len(parts) < 2:
                 loose[cam] += 1
             else:
                 dates.setdefault(cam, set()).add(parts[0])
-    return [{"id": c, "name": camera_name(c), "photos": n, "date_folders": len(dates.get(c, ())),
+    return [{"id": default_camera(c), "name": camera_name(c), "photos": n, "date_folders": len(dates.get(c, ())),
              "loose": loose[c]} for c, n in sorted(photos.items(), key=lambda x: (-x[1], x[0]))]
 
 
@@ -118,14 +141,15 @@ def root_relation(old: str, new: str) -> tuple[str, str] | None:
 
 def top_keys(items) -> set[str]:
     """The top folders as cameras are read from them (camera_of): (name, is a folder) pairs of a storage's top
-    level -> folder names, and 'main' for dated folders and photos at the top. Hidden and '_' folders left out."""
+    level -> folder names, and TOP for dated and card folders and photos at the top. Hidden and '_' folders left
+    out."""
     out = set()
     for name, is_dir in items:
         if is_dir:
             if not name.startswith((".", "_")):
-                out.add("main" if DATE_DIR.match(name) else name)
+                out.add(TOP if top_like(name) else name)
         elif name.lower().endswith((".jpg", ".jpeg")) and not name.startswith("."):
-            out.add("main")
+            out.add(TOP)
     return out
 
 

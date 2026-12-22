@@ -101,7 +101,7 @@ def server(tmp_path, root):
 def pick_top(svc):
     """The owner picked a camera for the date folders at the top (else they wait for one: pipeline.main_waits)."""
     with svc.writer() as con:
-        con.execute("INSERT OR IGNORE INTO folder_cameras (source_id, folder, camera, read) VALUES (1, 'main', NULL, 1)")
+        con.execute("INSERT OR IGNORE INTO folder_cameras (source_id, folder, camera, read) VALUES (1, '/', NULL, 1)")
 
 
 def state(svc):

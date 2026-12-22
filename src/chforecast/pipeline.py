@@ -17,7 +17,7 @@ from .config import Settings
 from .extract import read_photo
 from . import models
 from .models import square_crop
-from .sources import camera_of
+from .sources import TOP, camera_name, camera_of, default_camera
 
 log = logging.getLogger(__name__)
 MAX_ATTEMPTS = 3
@@ -57,7 +57,7 @@ def waiting_key(sid: int) -> str:
 
 
 def _note_waiting(con, entries, sid: int) -> None:
-    n = sum(1 for e in entries if camera_of(e.path) == "main") if main_waits(con, sid) else 0
+    n = sum(1 for e in entries if camera_of(e.path) == TOP) if main_waits(con, sid) else 0
     if str(n) != db.get_meta(con, waiting_key(sid), "0"):
         db.set_meta(con, waiting_key(sid), n)
 
@@ -83,7 +83,7 @@ def queue_entries(con, entries, s: Settings, retry_failed: bool = False, sid: in
                                         (sid,))} if retry_failed else set()
     fmap, skip = folder_map(con, sid), unread_folders(con, sid)
     if main_waits(con, sid):
-        skip = skip | {"main"}
+        skip = skip | {TOP}
     now = db.now_local(s.zone)
     new, again = [], []
     for e in entries:
@@ -121,15 +121,16 @@ def folder_map(con, sid: int = 1) -> dict[str, str]:
     own = {r[0]: r[1] for r in con.execute("SELECT folder, camera FROM folder_cameras WHERE source_id = ? AND "
                                            "camera IS NOT NULL", (sid,))}
     eff = {**inherited_map(con, sid), **own}
-    return {f: c for f, c in eff.items() if c != f}
+    return {f: c for f, c in eff.items() if c != default_camera(f)}
 
 
 def inherited_map(con, sid: int = 1) -> dict[str, str]:
     """The top folders given to another camera on the other storages (the lowest storage id first, when two
-    differ): what a folder of storage sid with no pick of its own is read as."""
+    differ): what a folder of storage sid with no pick of its own is read as. Never the top of a storage (TOP):
+    loose photos at the top of each storage wait for their own pick, whatever another storage's top is read as."""
     out: dict[str, str] = {}
     for f, c in con.execute("SELECT folder, camera FROM folder_cameras WHERE source_id != ? AND camera IS NOT NULL "
-                            "AND camera != folder ORDER BY source_id", (sid,)):
+                            "AND camera != folder AND folder != ? ORDER BY source_id", (sid, TOP)):
         out.setdefault(f, c)
     return out
 
@@ -141,16 +142,16 @@ def own_folders(con, sid: int = 1) -> set[str]:
 
 
 def main_waits(con, sid: int = 1) -> bool:
-    """Loose photos at the top of storage sid (and its dated folders: the folder 'main') wait for the owner to pick
-    their camera (Folders & cameras): the top of a storage isn't a camera of its own. Not when the owner picked
-    one for it (on this storage or another), nor when photos there were read already (a server from before this
-    rule, where they're the camera "Main camera": that stays as it is)."""
-    if con.execute("SELECT 1 FROM folder_cameras WHERE folder = 'main' AND (source_id = ? OR (camera IS NOT NULL "
-                   "AND camera != 'main'))", (sid,)).fetchone():
+    """Loose photos at the top of storage sid (with its dated and card folders: the folder TOP) wait for the owner
+    to pick their camera (Folders & cameras), or to move them into a folder of their own (tidy.py): the top of a
+    storage isn't a camera of its own. Not when the owner picked one for the top of THIS storage (another storage's
+    pick doesn't count: each top waits for its own), nor when photos there were read already (a server from
+    before this rule, where they're the camera "Main camera": that stays as it is)."""
+    if con.execute("SELECT 1 FROM folder_cameras WHERE folder = ? AND source_id = ?", (TOP, sid)).fetchone():
         return False
-    return not any(camera_of(r[0]) == "main" for r in con.execute(
-        "SELECT path FROM photos WHERE source_id = ? AND instr(path, '/') = 0 OR (source_id = ? AND "
-        "substr(path, 1, 1) BETWEEN '0' AND '9')", (sid, sid)))
+    return not any(camera_of(r[0]) == TOP for r in con.execute(
+        "SELECT path FROM photos WHERE source_id = ? AND (instr(path, '/') = 0 OR substr(path, 1, 1) BETWEEN '0' "
+        "AND '9' OR upper(substr(path, 1, 5)) = 'DCIM/')", (sid,)))
 
 
 def unread_folders(con, sid: int = 1) -> set[str]:
@@ -162,7 +163,7 @@ def camera_for(path: str, fmap: dict[str, str]) -> str:
     """The camera of a photo at this path: its top folder's (sources.camera_of), unless the owner gave that folder
     to another camera."""
     f = camera_of(path)
-    return fmap.get(f, f)
+    return fmap.get(f, default_camera(f))
 
 
 def folder_for(con, camera: str, sid: int = 1) -> str:
@@ -170,7 +171,7 @@ def folder_for(con, camera: str, sid: int = 1) -> str:
     else the folder named like it (when that folder is given to another camera, a new photo there would land on
     that one; logged)."""
     fmap = folder_map(con, sid)
-    mine = sorted(f for f, c in fmap.items() if c == camera and f != "main")
+    mine = sorted(f for f, c in fmap.items() if c == camera and f != TOP)
     if mine:
         return mine[0]
     if fmap.get(camera, camera) != camera:
@@ -180,7 +181,7 @@ def folder_for(con, camera: str, sid: int = 1) -> str:
 
 def ensure_camera(con, cam: str, s: Settings):
     con.execute("INSERT OR IGNORE INTO cameras (camera, name, clock, created_at) VALUES (?, ?, ?, ?)",
-                (cam, cam.replace("_", " ").title() if cam != "main" else "Main camera", s.camera_clock,
+                (cam, camera_name(cam), s.camera_clock,
                  db.now_local(s.zone)))
 
 

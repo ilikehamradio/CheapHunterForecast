@@ -142,6 +142,7 @@ class Checker:
             source = service.source_for(sid)
             spec = service.spec_for(sid)
             listed_at = db.now_local(s.zone)
+            self._list_mono = time.monotonic()     # a move of loose photos after this makes the listing stale (tidy)
             with db.connect(s.db_path) as c0:      # photos added from here on are newer than the listing
                 max_id = c0.execute("SELECT coalesce(max(photo_id), 0) FROM photos").fetchone()[0]
             c0.close()
@@ -242,6 +243,10 @@ class Checker:
                 raise NotReady("check the storage first: a sync uses a check of this photo source from the last "
                                f"{SYNC_MAX_AGE_S // 60} minutes")
             listing, listed_at, max_id, sid = self._listing, self._listed[1], self._listed[2], self._listed[4]
+            tidy = getattr(service, "tidy", None)
+            if tidy is not None and tidy.touched(sid, getattr(self, "_list_mono", 0.0)):
+                raise NotReady("photos were moved inside this storage since it was checked (Folders & cameras): "
+                               "check the storage again first")
             self.s.update(state="syncing", error=None, sync=None)
         self._job = self.jobs.begin("sync", "Syncing photos with storage", None)
         if background:

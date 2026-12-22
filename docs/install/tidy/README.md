@@ -1,0 +1,27 @@
+[Start](../start.md) › **Loose photos at the top**
+
+# Loose photos at the top of a storage
+
+Photos right at the top of a storage, in dated card dumps there (`2026-11-03/`) or in a memory card's own folders
+there (`DCIM/100MEDIA/`), aren't in a camera folder, so the server doesn't know which camera took them. They wait,
+unread, until you decide. When you add a storage (or press **Look for loose photos** in its box in **Settings →
+Photos → Folders & cameras**), the server counts them and offers to move them into a folder of their own.
+
+**Can the server write to this storage?** (Folders & cameras says **read-only for the server** at the bottom of its
+box when it can't)
+
+- [Yes: this server's photo library, or my NAS, own server or bucket with a login that can write (SFTP, SMB, WebDAV, S3, B2) →](01-offer.md)
+- [No: Google Drive, OneDrive, a shared link, or a folder the server can only read →](read-only.md)
+- [I'd rather leave them where they are →](leave.md)
+
+<details>
+<summary>What moves, and what never does</summary>
+
+Only photos (JPEG, what the server reads) at the top level, and the photos inside the dated and card folders there.
+Camera folders, videos, other files and hidden files (a Mac's `._IMG_0001.JPG`) stay exactly where they are.
+Nothing is ever overwritten: a name that's taken gets a new one (`IMG_0001~2.JPG`).
+</details>
+
+---
+
+[← Back: Folders & cameras](../../user-guide.md#folders--cameras)

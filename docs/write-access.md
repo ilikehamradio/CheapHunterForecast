@@ -1,15 +1,19 @@
 # Giving the server write access
 
-Normally the server only **reads** your photo storage. **Upload photos** (the web app and the CheapHunter app) is
-the one feature that **writes** to it: it saves the photos you upload into your storage, in a folder for each
-camera. Read this before you use it. The web app and the app show the same warning, and the server refuses to save
+Normally the server only **reads** your photo storage. Two features **write** to it: **Upload photos** (the web
+app and the CheapHunter app) saves the photos you upload into your storage, in a folder for each camera; and
+**moving loose photos into a folder** ([Loose photos at the top](install/tidy/README.md)), only when you say yes,
+copies each loose photo at the top of a storage into a new folder, checks the copy, then deletes the original. Read this before you use it. The web app and the app show the same warning, and the server refuses to save
 anything into a storage until you've accepted it there (it records when, and asks again if the warning changes).
 
 ## The warning, in full
 
-- Uploading saves photos into your storage, in a folder for each camera. Until now the server only read from it.
+- Uploading photos, and moving loose photos into a folder when you ask for it, write to your storage. Until now the
+  server only read from it.
+- Moving photos copies each one, checks the copy, then deletes the original. Uploads only add files.
 - Giving the server write access means a bug, a wrong setting or a server someone broke into could change or
-  delete files there. The server is built never to overwrite or delete anything, but software can fail.
+  delete files there. The server is built never to overwrite anything, and to delete only a photo it has just
+  copied and checked, but software can fail.
 - Keep your own backup of everything in this storage, and check it now and then.
 - If you're unsure, use a separate folder or share just for uploads (or a login that can only write there), and
   make a backup first.
@@ -30,8 +34,14 @@ anything into a storage until you've accepted it there (it records when, and ask
 
 ## What the server does, and never does
 
-- It writes only **new** files, in `<camera>/<date>/` inside your photo folder. A name that's taken gets a new
-  one (`IMG_0001~2.JPG`): it never overwrites, renames, moves or deletes anything.
+- Uploads write only **new** files, in `<camera>/<date>/` inside your photo folder. A name that's taken gets a new
+  one (`IMG_0001~2.JPG`): an upload never overwrites, renames, moves or deletes anything.
+- Moving loose photos (only after your yes) touches only the photos at the top of the storage and in its dated and
+  memory-card folders there: each is copied into the folder you named (never over a file that's there), the copy is
+  read back and compared (size and SHA-256), and only then is the original deleted. Camera folders, videos, other
+  files and hidden files are left alone; a folder it emptied is removed only if it's empty. If it stops partway
+  (a crash, a restart, the storage saying no), every photo is in one place or the other, and it picks up where it
+  stopped. A login that can write but not delete stops it at the first photo.
 - It writes with its own short-lived connection per photo, never through the read-only connection it reads photos
   with.
 - If your storage says no (a read-only login, a full disk), the upload stops and says so in plain words. Photos

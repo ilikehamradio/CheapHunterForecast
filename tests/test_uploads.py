@@ -92,13 +92,14 @@ def test_nothing_is_written_until_the_warning_is_accepted(lib):
 def test_a_new_warning_version_asks_again(lib, monkeypatch):
     svc, client, _ = lib
     assert begin(client).status_code == 201
-    monkeypatch.setattr(uploads, "WRITE_WARNING_VERSION", 2)
-    monkeypatch.setitem(uploads.WRITE_WARNING, "version", 2)
+    nxt = uploads.WRITE_WARNING_VERSION + 1
+    monkeypatch.setattr(uploads, "WRITE_WARNING_VERSION", nxt)
+    monkeypatch.setitem(uploads.WRITE_WARNING, "version", nxt)
     assert not client.get("/api/v1/admin/uploads", headers=ADMIN).json()["accepted"]
     r = begin(client, warning=None)
     assert r.status_code == 409 and r.json()["needs_ack"]
     assert begin(client, warning=ACK).status_code == 409          # the old version's acceptance isn't enough
-    assert begin(client, warning={"accept": True, "version": 2}).status_code == 201
+    assert begin(client, warning={"accept": True, "version": nxt}).status_code == 201
 
 
 # --------------------------------------------------------------------------- the library on this server

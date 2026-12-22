@@ -7,7 +7,7 @@ place: a photo keeps its id, status, detections and sightings when the new folde
 path with the same size (the same rule as bringing in results, merge.py, whose path mapping this reuses).
 
 The camera of each photo follows the new paths (sources.camera_of): one folder per camera, date folders and
-loose photos at the top are 'main'. So cameras can split (a wrapper folder read as one camera becomes the cameras
+loose photos at the top are the top (sources.TOP, read as "main"). So cameras can split (a wrapper folder read as one camera becomes the cameras
 inside it) or merge. Cameras on different properties never merge: a re-map that would put them into one camera is
 refused before anything changes (a buddy's share key for one property could otherwise see the other's photos).
 A new camera takes its settings (property, location, clock, note) from the camera most of its photos came from; it keeps that camera's name too when it's a plain rename (all of one camera's photos, and
@@ -25,7 +25,7 @@ from datetime import datetime
 
 from . import astro, db, pipeline
 from .merge import _mapper
-from .sources import camera_name, camera_of
+from .sources import camera_name, camera_of, default_camera
 
 ISO = pipeline.ISO
 PROCESSED = ("done", "duplicate")
@@ -52,7 +52,7 @@ def plan(con, kind: str, prefix: str, listing: dict[str, int], sid: int = 1) -> 
             stay.add(r["path"])
         else:
             moves.append({"id": r["photo_id"], "path": q, "status": r["status"], "old": r["camera"],
-                          "new": camera_of(q)})
+                          "new": default_camera(camera_of(q))})
     clash = sum(1 for m in moves if m["path"] in stay)
     mixed = _mixed(con, moves)
     return {"moves": moves, "outside": outside, "unmatched": unmatched, "clash": clash, "mixed": mixed,

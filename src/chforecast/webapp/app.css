@@ -508,8 +508,20 @@ border-radius:10px;border:1px solid rgba(255,255,255,.22);font:14px/1.4 system-u
 .fcfx ul{margin:4px 0 0;padding-left:20px}.fcfx li{margin:3px 0;overflow-wrap:anywhere}
 .fcacts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:var(--s4)}.fcacts .sp{flex:1}
 dialog.fcremove label{display:inline-block;margin:6px 0}
+.fctidy{padding:10px 12px;border-top:1px solid var(--grid);border-left:5px solid var(--q4);background:var(--surface-1);font-size:14px}
+.fctidy.bad{border-left-color:var(--q5)}.fctidy.ok{border-left-color:#2e8b3a}.fctidy.run{border-left-color:var(--series-1)}
+.fctidy p{margin:4px 0}.fctidy .note{font-size:12.5px}.fctidy .row{margin:10px 0 2px}
+.fctform{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 12px;margin:8px 0}
+.fctform label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;min-width:0}
+.fctform input[type=text],.fctform select{width:100%;font-size:14px;padding:6px 8px;font-weight:400}
+.fctform [data-tidyname]{grid-column:2}
+.linkbtn{background:none;border:0;padding:2px 0;color:var(--series-1);text-decoration:underline;cursor:pointer;font:inherit;font-size:12.5px;display:block}
+.wrlead{margin:0 0 10px}
 @media (max-width:560px){
   .fcrow{grid-template-columns:28px minmax(0,1fr)}
+  .fctform{grid-template-columns:minmax(0,1fr)}.fctform [data-tidyname]{grid-column:1}
+  .fctform input[type=text],.fctform select{font-size:16px;padding:9px 10px}
+  .fctidy .row .btn{flex:1 1 auto}
   .fcrow .pick{grid-column:2/-1}
   .fcrow select,.fcrow input[type=text]{font-size:16px;padding:9px 10px}
   .fcfoot .note{flex-basis:100%}

@@ -11,8 +11,8 @@ const CAMERAS = [
   { camera: "water", name: "Water hole", property: "Main property", photos: 6438, sd_card: false },
 ];
 const f = (short, folder, photos, camera, extra = {}) => ({
-  folder, name: folder === "main" ? "Photos at the top and in dated folders" : folder,
-  place: short + " › " + (folder === "main" ? "top folder" : folder), photos, read: true, camera,
+  folder, top: folder === "/", name: folder === "/" ? "Photos at the top and in dated folders" : folder,
+  place: short + " › " + (folder === "/" ? "top folder" : folder), photos, read: true, camera,
   camera_exists: CAMERAS.some((c) => c.camera === camera), new_camera_name: folder.replace(/_/g, " ").replace(/\b\w/g, (x) => x.toUpperCase()),
   in_storage: true, new: false, ...extra,
 });
@@ -24,14 +24,14 @@ function overview() {
       { ...base, id: 1, kind: "library", short: "This server", where: "On this server", name: "Photo library",
         detail: "the USB drive or this server's own disk", default: false, state: "ok", last_ok: "2026-10-03T15:40:00",
         photos: 908, writable: true, spec: "local:/drive/CheapHunter/photos",
-        folders: [f("This server", "ridge", 812, "ridge"), f("This server", "main", 96, "main")] },
+        folders: [f("This server", "ridge", 812, "ridge"), f("This server", "/", 96, "main")] },
       { ...base, id: 2, kind: "smb", short: "NAS", where: "On your NAS (SMB)", name: "Windows / NAS share (SMB)",
         detail: "nas.example.lan · folder trailcam", default: true, state: "ok", last_ok: "2026-10-03T15:38:00",
         photos: 18850, writable: true, spec: "rclone:nas:trailcam",
         folders: [f("NAS", "Food plot", 0, "Food plot", { new: true }), f("NAS", "Old cards", 0, "Old cards", { read: false }),
           f("NAS", "Ridge cam", 12400, "ridge"), f("NAS", "Water hole", 6438, "water"),
           f("NAS", "WaterHole2", 12, "WaterHole2"),
-          f("NAS", "main", 0, null, { waiting: true, read: false, camera_exists: false, name: "Loose photos at the top" })] },
+          f("NAS", "/", 0, null, { waiting: true, read: false, camera_exists: false, name: "Loose photos at the top" })] },
       { ...base, id: 3, kind: "s3", short: "Wasabi", where: "On Wasabi (S3)", name: "Wasabi",
         detail: "bucket trailcam-photos", default: false, state: "down", last_ok: "2026-10-03T15:05:00",
         down_since: "2026-10-03T15:12:00", error: "couldn't list the photos: connection timed out", photos: 1956,

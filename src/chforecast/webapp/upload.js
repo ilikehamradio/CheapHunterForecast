@@ -40,13 +40,16 @@ async function dropped(dt) {
   return out;
 }
 
-// the write warning (uploads.WRITE_WARNING): every point, a tick box, then "Upload". true only for that.
-function confirmWrite(w) {
+// the write warning (uploads.WRITE_WARNING): every point, a tick box, then "Upload" (or opts.go). true only for that.
+// opts.lead: a paragraph above the points (what's about to be written). Folders & cameras reuses it (folders.js).
+function confirmWrite(w, opts) {
+  opts = opts || {};
   return new Promise(resolve => {
     const d = document.createElement("dialog"); d.className = "confirm photowarn"; d.setAttribute("aria-labelledby", "wrdlgh");
-    d.innerHTML = '<h3 id="wrdlgh">' + esc(w.title) + '</h3><div class="banner bad disclaimer"><ul>' + w.points.map(p => "<li>" + esc(p) + "</li>").join("") + "</ul>"
+    d.innerHTML = '<h3 id="wrdlgh">' + esc(w.title) + "</h3>" + (opts.lead ? '<p class="wrlead">' + opts.lead + "</p>" : "")
+      + '<div class="banner bad disclaimer"><ul>' + w.points.map(p => "<li>" + esc(p) + "</li>").join("") + "</ul>"
       + '<label class="accept"><input type="checkbox" name="accept"> ' + esc(w.accept) + "</label></div>"
-      + '<div class="row"><button class="btn" type="button" value="cancel">Cancel</button><button class="btn primary" type="button" value="on" disabled>Upload</button></div>';
+      + '<div class="row"><button class="btn" type="button" value="cancel">Cancel</button><button class="btn primary" type="button" value="on" disabled>' + esc(opts.go || "Upload") + "</button></div>";
     let ok = false;
     const tick = d.querySelector("[name=accept]"), on = d.querySelector('button[value="on"]');
     tick.onchange = () => { on.disabled = !tick.checked; };
@@ -274,5 +277,5 @@ function openDialog(opts) {
   document.body.appendChild(d); d.showModal();
   return d;
 }
-window.chfUpload = {render, openDialog, summary};
+window.chfUpload = {render, openDialog, summary, confirmWrite};
 })();

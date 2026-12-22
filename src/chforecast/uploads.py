@@ -16,7 +16,7 @@ Where the photos go is the photo source itself, so they're read and checked like
 - anything else (a folder mounted read-only, a read-only Google Drive or OneDrive sign-in, a shared link): uploads
   are refused with a plain reason. Photos are never put somewhere else instead.
 
-Before the first write to a storage, the owner must accept WRITE_WARNING (versioned, like the share-photos warning
+Before the first write to a storage (an upload, or tidy.py moving loose photos), the owner must accept WRITE_WARNING (versioned, like the share-photos warning
 in access.py): the server refuses to write until that storage's acceptance of this version is recorded
 (write_acks). Uploads never overwrite or delete anything: a name that's taken gets a new one (IMG_0001~2.JPG), and a
 photo that's already there (the same content, or the same name and size in that camera) is skipped.
@@ -55,17 +55,21 @@ TYPES = ("image/jpeg",)                 # what the server reads (sources.wanted)
 WRITABLE_TYPES = {"sftp", "smb", "webdav", "s3", "b2"}   # connection kinds that can be given write access
 MAX_NAME = 100
 
-# Accepted once per storage, before its first upload (web app and CheapHunter app show it word for word). Bump the
-# version when a point changes in substance: every storage must be accepted again.
-WRITE_WARNING_VERSION = 1
+# Accepted once per storage, before the server first writes to it: an upload, or moving loose photos at the top into
+# a folder (tidy.py). The web app and the CheapHunter app show it word for word. Bump the version when a point changes
+# in substance: every storage must be accepted again. (2: moving loose photos, which deletes each original after
+# its copy is checked.)
+WRITE_WARNING_VERSION = 2
 WRITE_WARNING = {
     "version": WRITE_WARNING_VERSION,
     "title": "Read this first: the server will write to your storage",
     "points": [
-        "Uploading saves photos into your storage ({where}), in a folder for each camera. Until now the server "
-        "only read from it.",
+        "Uploading photos, and moving loose photos into a folder when you ask for it, write to your storage "
+        "({where}). Until now the server only read from it.",
+        "Moving photos copies each one, checks the copy, then deletes the original. Uploads only add files.",
         "Giving the server write access means a bug, a wrong setting or a server someone broke into could change "
-        "or delete files there. The server is built never to overwrite or delete anything, but software can fail.",
+        "or delete files there. The server is built never to overwrite anything, and to delete only a photo it has "
+        "just copied and checked, but software can fail.",
         "Keep your own backup of everything in this storage, and check it now and then.",
         "If you're unsure, use a separate folder or share just for uploads (or a login that can only write "
         "there), and make a backup first.",
@@ -93,7 +97,7 @@ READ_ONLY_WRITE = ("Your photo storage is read-only, so uploads can't be saved t
                    "(Upload photos → Save with). Photos already uploaded are kept.")
 NOT_THERE = ("Your photo storage can't be used right now ({why}), so uploads can't be saved there. Fix it under "
              "Settings → Photos → Photo source first.")
-NEEDS_ACK = ("Before the first upload, read and accept the warning about the server writing to your storage "
+NEEDS_ACK = ("Before the server first writes to this storage, read and accept the warning about it "
              f"(version {WRITE_WARNING_VERSION}).")
 FULL = "The storage is full. Photos uploaded so far are kept; free up space and try again."
 
@@ -295,6 +299,17 @@ def _free(names: dict[str, int], name: str) -> str:
         if c not in names:
             return c
     raise imports.ImportError_("too many files with the same name")
+
+
+def write_problem(text: str) -> str | None:
+    """What a storage's "no" means: 'read_only' (not allowed), 'full', or None (something else)."""
+    text = text.lower()
+    if any(w in text for w in ("permission denied", "access denied", "read-only", "read only", "forbidden",
+                               "403", "not allowed", "accessdenied", "status_access_denied", "unauthorized")):
+        return "read_only"
+    if any(w in text for w in ("no space", "quota", "insufficient storage", "507")):
+        return "full"
+    return None
 
 
 class WriteError(Exception):
@@ -625,13 +640,12 @@ class Uploads:
         raise imports.ImportError_("Couldn't find a free name for this photo in its camera's folder.")
 
     def _remote_error(self, b: Batch, e: Exception) -> Exception:
-        text = str(e).lower()
+        kind = write_problem(str(e))
         log.warning("upload %s: the storage said: %s", b.imp.id, str(e)[:300])
-        if any(w in text for w in ("permission denied", "access denied", "read-only", "read only", "forbidden",
-                                   "403", "not allowed", "accessdenied", "status_access_denied", "unauthorized")):
+        if kind == "read_only":
             self._fail(b, READ_ONLY_WRITE)
             return Refused(409, READ_ONLY_WRITE, read_only=True)
-        if any(w in text for w in ("no space", "quota", "insufficient storage", "507")):
+        if kind == "full":
             self._fail(b, FULL)
             return Refused(507, FULL)
         return imports.ImportError_("Couldn't save this photo to your storage: " + connect.friendly(str(e)))

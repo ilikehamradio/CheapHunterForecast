@@ -13,8 +13,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import (db, folders, forecast, forward, hashfill, imports, model_download, models, photocache, photocheck, photosync,
-               pipeline, progress, recount, reroot, sdcard, settings_store, sftp, sharelink, storage, storages, teach, uploads,
-               warmup)
+               pipeline, progress, recount, reroot, sdcard, settings_store, sftp, sharelink, storage, storages, teach, tidy,
+               uploads, warmup)
 from .config import Settings
 from .connect import link_name, source_problem, source_text
 from .sources import open_source, pool, root_relation
@@ -100,6 +100,7 @@ class Service:
         self.uploads = uploads.Uploads(self)              # photos uploaded from the web app or the app
         self.forward = forward.Forwarder(self)            # imports on their way to the default storage
         self.folders = folders.Overview(self)             # Settings → Photos → Folders & cameras
+        self.tidy = tidy.Tidy(self)                       # loose photos at the top moved into a folder (tidy.py)
 
     # ------------------------------------------------------------------ storage
     def sd_config(self) -> dict:
@@ -593,6 +594,11 @@ class Service:
                 storages.clear_note(con)
         note = self.storages_changed(reopen={sid})
         self.folders.forget(sid)
+        self.tidy.forget(sid)
+        try:
+            self.tidy.scan(sid, wait=False)       # a quick look for loose photos at its top (the offer to tidy them)
+        except Exception as e:
+            log.warning("tidy: couldn't start the quick look at storage %s: %s", sid, e)
         log.info("storage %s added: %s", sid, self.storage_labels().get(sid))
         return {"id": sid, "already": there, "default_note": note}
 
@@ -780,11 +786,13 @@ class Service:
                 try:
                     # the listing (minutes for a big remote storage) is made without the lock, so Save in Folders
                     # & cameras or Sync never waits for it; only queueing what it found holds the lock
-                    listed_at = db.now_local(self.settings.zone)
+                    listed_at, mono = db.now_local(self.settings.zone), time.monotonic()
+                    if self.tidy.touched(sid, mono):
+                        continue                     # photos are being moved there: looked at when it's done
                     entries = src.list()
                     with self._source_lock:
-                        if self.storages.srcs.get(sid) is not src:
-                            continue                 # closed meanwhile (a storage changed)
+                        if self.storages.srcs.get(sid) is not src or self.tidy.touched(sid, mono):
+                            continue                 # closed meanwhile (a storage changed), or photos moved there
                         stats = {}
                         n += pipeline.ingest(self.reader(), src, self.settings, retry_failed=retry or was_down,
                                              sid=sid, entries=entries, listed_at=listed_at, stats=stats)
@@ -976,6 +984,10 @@ class Service:
         self.warmer.start()                           # carries on from what's in the thumbnail cache
         self.hasher.start()                           # carries on with the photos not fingerprinted yet
         self.start_storage()
+        try:
+            self.tidy.resume_all()                    # a move of loose photos that a restart cut short goes on
+        except Exception:
+            log.exception("tidy: couldn't pick up a move that was running")
 
     def start_storage(self):
         """The SFTP inbox (if turned on) and the link to the SD-card add-on (if it runs)."""
@@ -988,8 +1000,13 @@ class Service:
             self.inbox.start()
         self.sd.start()
 
+    def poll_soon(self):
+        """Look for photos now, not in POLL_MINUTES."""
+        self._poll_now.set()
+
     def stop(self, timeout: float = 10):
         self._stop.set()
+        self.tidy.stop_soon()
         self.downloader.cancel()
         self.inbox.stop()
         self.sd.stop()

@@ -51,7 +51,7 @@ class FakeSource(_Fake):
 
 def pick_top(svc, camera=None):
     with svc.writer() as con:
-        con.execute("INSERT INTO folder_cameras (source_id, folder, camera, read) VALUES (1, 'main', ?, 1)", (camera,))
+        con.execute("INSERT INTO folder_cameras (source_id, folder, camera, read) VALUES (1, '/', ?, 1)", (camera,))
 
 
 def files(src, prefix, n, color=(90, 120, 60)):
@@ -152,7 +152,7 @@ def test_moved_photos_keep_their_results_and_count_once(moved_top):
     assert [(p, lab) for p, _, lab in after] == [(p, lab) for p, _, lab in before]
     assert {c for _, c, _ in after if (c != "ridge")} == {"creek"}               # read as their new folder's camera
     st, f = card(client)
-    assert "main" not in f                                                      # no "top folder" row any more
+    assert "/" not in f                                                      # no "top folder" row any more
     assert f["creek"]["photos"] == 6 and st["photos"] == 8
     assert q(svc, "PRAGMA foreign_key_check") == []
 
@@ -168,7 +168,7 @@ def test_a_server_that_read_the_moved_photos_twice_is_merged(moved_top, monkeypa
         svc.work_once()
     assert q(svc, "SELECT count(*) FROM photos") == [(14,)]
     st, f = card(client)
-    assert st["photos"] == 14 and "main" not in f                    # the top has no photos now: no row
+    assert st["photos"] == 14 and "/" not in f                    # the top has no photos now: no row
     old = q(svc, "SELECT photo_id FROM photos WHERE path = '10-03-2026/IMG_0001.JPG'")[0][0]
     new = q(svc, "SELECT photo_id FROM photos WHERE path = 'creek/10-03-2026/IMG_0002.JPG'")[0][0]
     with svc.writer() as con:                                       # taught on an old record and on a new one
@@ -242,22 +242,22 @@ def test_loose_photos_at_the_top_wait_for_a_camera(tmp_path):
     assert q(svc, "SELECT DISTINCT camera FROM photos") == [("creek",)]
     assert q(svc, "SELECT camera FROM cameras") == [("creek",)]       # no camera made up from the top
     _, f = card(client)
-    top = f["main"]
+    top = f["/"]
     assert top["waiting"] and top["name"] == "Loose photos at the top" and top["camera"] is None
     assert not top["read"] and not top["camera_exists"]
-    r = client.post(URL, headers=ADMIN, json={"folders": [{"storage": 1, "folder": "main", "read": True}]})
+    r = client.post(URL, headers=ADMIN, json={"folders": [{"storage": 1, "folder": "/", "read": True}]})
     assert r.status_code == 409 and "pick the camera" in r.json()["detail"]
     assert q(svc, "SELECT count(*) FROM cameras") == [(1,)]
-    r = client.post(URL, headers=ADMIN, json={"folders": [{"storage": 1, "folder": "main", "read": True,
+    r = client.post(URL, headers=ADMIN, json={"folders": [{"storage": 1, "folder": "/", "read": True,
                                                            "camera": "creek"}]})
     assert r.status_code == 200, r.text
     svc.poll_once()
     assert q(svc, "SELECT camera, count(*) FROM photos GROUP BY camera") == [("creek", 5)]
     _, f = card(client)
-    assert not f["main"]["waiting"] and f["main"]["camera"] == "creek" and f["main"]["read"]
+    assert not f["/"]["waiting"] and f["/"]["camera"] == "creek" and f["/"]["read"]
     svc.photo_check.start(svc, prebuild=False, background=False)  # a Sync keeps the owner's pick
     svc.photo_check.sync(svc, background=False)
-    assert q(svc, "SELECT folder, camera FROM folder_cameras WHERE folder = 'main'") == [("main", "creek")]
+    assert q(svc, "SELECT folder, camera FROM folder_cameras WHERE folder = '/'") == [("/", "creek")]
 
 
 def test_loose_photos_at_the_top_can_be_left_unread(tmp_path):
@@ -266,12 +266,12 @@ def test_loose_photos_at_the_top_can_be_left_unread(tmp_path):
     files(src, "creek/", 1, color=(10, 20, 30))
     svc, client = make(tmp_path, src)
     svc.poll_once()
-    r = client.post(URL, headers=ADMIN, json={"folders": [{"storage": 1, "folder": "main", "read": False}]})
+    r = client.post(URL, headers=ADMIN, json={"folders": [{"storage": 1, "folder": "/", "read": False}]})
     assert r.status_code == 200, r.text
     svc.poll_once()
     assert q(svc, "SELECT DISTINCT camera FROM photos") == [("creek",)] and q(svc, "SELECT count(*) FROM cameras") == [(1,)]
     _, f = card(client)
-    assert not f["main"]["read"] and not f["main"]["waiting"]
+    assert not f["/"]["read"] and not f["/"]["waiting"]
 
 
 def test_a_sync_makes_up_no_camera_for_the_top(tmp_path):
@@ -301,7 +301,7 @@ def test_a_top_read_before_keeps_being_read(tmp_path):
     svc.poll_once()
     assert q(svc, "SELECT camera, count(*) FROM photos GROUP BY camera") == [("creek", 1), ("main", 3)]
     _, f = card(client)
-    assert not f["main"]["waiting"] and f["main"]["camera"] == "main" and f["main"]["read"]
+    assert not f["/"]["waiting"] and f["/"]["camera"] == "main" and f["/"]["read"]
 
 
 def test_a_top_given_to_a_camera_stays_given(moved_top):
@@ -317,22 +317,22 @@ def test_card_words_for_the_top_and_the_save_button():
     from chforecast.web import WEB_DIR
     ov = {"cameras": [{"camera": "creek", "name": "Creek"}],
           "storages": [{"id": 1, "folders": [
-              {"folder": "main", "place": "SFTP › top folder", "photos": 0, "read": False, "camera": None,
+              {"folder": "/", "place": "SFTP › top folder", "photos": 0, "read": False, "camera": None,
                "camera_exists": False, "waiting": True, "new_camera_name": "Main camera"},
               {"folder": "creek", "place": "SFTP › creek", "photos": 4, "read": True, "camera": "creek",
                "camera_exists": True, "new_camera_name": "Creek"}]}]}
     js = ("globalThis.window = globalThis; require(%s); const F = window.chfFolders, ov = %s;"
           "const a = F.initial(ov), b = JSON.parse(JSON.stringify(a)), c = JSON.parse(JSON.stringify(a));"
-          "b['1|main'].read = true;"                                 # ticked, no camera yet
-          "c['1|main'].read = true; c['1|main'].cam = 'creek';"
-          "console.log(JSON.stringify({start: a['1|main'], tick: F.changes(ov, a, b), tickSay: F.effects(ov, a, b),"
+          "b['1|/'].read = true;"                                 # ticked, no camera yet
+          "c['1|/'].read = true; c['1|/'].cam = 'creek';"
+          "console.log(JSON.stringify({start: a['1|/'], tick: F.changes(ov, a, b), tickSay: F.effects(ov, a, b),"
           " pick: F.changes(ov, a, c), pickSay: F.effects(ov, a, c), html: F.effectsHtml(F.effects(ov, a, c), 1),"
           " none: F.effectsHtml([], 0), labels: [F.saveLabel(0), F.saveLabel(1), F.saveLabel(3)]}))") % (
         json.dumps(str(WEB_DIR / "folders.js")), json.dumps(ov))
     out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
     assert out["start"]["cam"] == "?" and out["start"]["read"] is False
     assert out["tick"] == [] and "pick the camera" in " ".join(out["tickSay"])
-    assert out["pick"] == [{"storage": 1, "folder": "main", "read": True, "camera": "creek", "new_name": None}]
+    assert out["pick"] == [{"storage": 1, "folder": "/", "read": True, "camera": "creek", "new_name": None}]
     assert "SFTP › top folder → Creek" in " ".join(out["pickSay"])
     assert "Not saved yet" in out["html"] and "Not saved yet" not in out["none"]
     assert out["labels"] == ["Save changes", "Save 1 change", "Save 3 changes"]
