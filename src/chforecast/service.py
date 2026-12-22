@@ -311,6 +311,8 @@ class Service:
             if not self._keep_queue and dsid is not None:
                 with self.writer() as con:
                     dropped = reroot.drop_queue(con, dsid)
+                    # "Process them again from this folder": the photos from before aren't taken for moved ones
+                    db.set_meta(con, photosync.moves_key(dsid), db.now_local(s.zone))
                 if dropped["dropped"]:
                     log.info("photo source changed: %d photos the old one queued are dropped, cameras removed %s",
                              dropped["dropped"], dropped["cameras_removed"])
@@ -634,10 +636,17 @@ class Service:
             self.request_forecast()
         return {**out, "default_note": note}
 
+    SAVE_WAIT = 30          # seconds Save in Folders & cameras waits for a sync or a source change to finish
+
     def save_folders(self, picks: list[dict]) -> dict:
-        with self._source_lock:
+        if not self._source_lock.acquire(timeout=self.SAVE_WAIT):
+            raise folders.Busy("the server is busy changing its photos (a sync or a storage change), so nothing was "
+                               "saved yet. Your picks are still here: press Save changes again in a minute.")
+        try:
             with self.writer() as con:
                 out = folders.save(con, self.settings, picks)
+        finally:
+            self._source_lock.release()
         if out["moved"]:
             self.request_recount()               # repeat flags are per camera; rebuilds the forecast when done
         self.request_forecast()
@@ -766,11 +775,19 @@ class Service:
                 was_down = sid in self.storages.down
                 st = self.storage_state.setdefault(sid, {})
                 try:
+                    # the listing (minutes for a big remote storage) is made without the lock, so Save in Folders
+                    # & cameras or Sync never waits for it; only queueing what it found holds the lock
+                    listed_at = db.now_local(self.settings.zone)
+                    entries = src.list()
                     with self._source_lock:
                         if self.storages.srcs.get(sid) is not src:
                             continue                 # closed meanwhile (a storage changed)
+                        stats = {}
                         n += pipeline.ingest(self.reader(), src, self.settings, retry_failed=retry or was_down,
-                                             sid=sid)
+                                             sid=sid, entries=entries, listed_at=listed_at, stats=stats)
+                    if stats.get("moved"):
+                        self.request_recount()       # repeat flags are per camera; rebuilds the forecast when done
+                        self.request_forecast()
                 except Exception as e:           # storage offline, rclone misconfigured...
                     labels = labels or self.storage_labels()
                     if sid not in self.storages.down:

@@ -406,10 +406,11 @@ Trailcams/            <- choose this one
 
 The folder name becomes the camera's name (you can rename a camera later in [Cameras](#cameras)). Avoid:
 
-- **Loose photos at the top** (right in `Trailcams/`): they all go to one camera called "Main camera".
+- **Loose photos at the top** (right in `Trailcams/`): they aren't a camera's, so they wait, unread, until you
+  pick their camera in [Folders & cameras](#folders--cameras).
 - **An extra wrapper folder above the camera folders** (`Trailcams/Backup/Creek stand/...` with `Trailcams` chosen):
   everything would be read as one camera named after the wrapper. Choose the wrapper itself instead.
-- **Date folders at the top** (`Trailcams/2026-10-03/`): they're not a camera's, so they also go to "Main camera".
+- **Date folders at the top** (`Trailcams/2026-10-03/`): they're not a camera's either, so they wait the same way.
 
 #### Choose the folder
 
@@ -422,7 +423,8 @@ rule above.
 2. When you're in the folder that holds your camera folders, press **Use '…' (this folder)**. The button always names
    the folder it will use: the one you're in, not one in the list.
 3. The page shows how the photos would be read as cameras: "2 cameras found: Creek Stand (10,230 photos) · North
-   Ridge (8,610 photos)". Date folders and loose photos at the top show as **Main camera**. On a big cloud folder it
+   Ridge (8,610 photos)". Date folders and loose photos at the top show as **Main camera**: they wait until you pick
+   their camera in Folders & cameras. On a big cloud folder it
    takes a quick look only, and the numbers end in "+".
 4. If everything is inside one more folder, it asks **Did you mean the '…' folder?** and how the photos inside it
    would be read. **Use '…' instead** opens that folder and shows its cameras.
@@ -511,7 +513,15 @@ its storage in front of its name (**NAS › creek**), so look-alike folders on t
 - **Pick the camera** each folder is from: one that's here, **New camera "…"** named like the folder, or **New
   camera…** with your own name.
 - **Save will do this:** lists what **Save changes** will do, with the storage (**NAS › WaterHole2 → Water hole**).
-  Photos that move keep their results.
+  Photos that move keep their results. Nothing changes until you press **Save changes**: while picks wait, the
+  card says **Not saved yet** and the button counts them (**Save 2 changes**). It says **Saving…** while the server
+  works, then a message says it's saved, or why not.
+- **Loose photos at the top** of a storage (and dated folders there) aren't a camera of their own: their row says
+  **no camera yet** and they aren't read until you pick their camera. If the top holds no photos any more (you moved
+  them into a camera folder), it has no row.
+- **Moved your photos?** Photos you move inside a storage (from the top into a camera folder, or from one folder to
+  another) keep their results and count once: the server finds each by its file name and size. Only its records
+  change; your files are never touched.
 - **The same folder on two storages** (say a cloud copy of your NAS) is one camera: pick a camera for it on one
   storage and the copy follows, and a photo in both is counted once. To keep a copy apart, pick another camera
   for it on its own storage.
@@ -525,7 +535,7 @@ the next storage that can take writes becomes the default and a note at the top 
 can't take the photos (read-only, not answering, or its write warning isn't accepted yet), they wait safely on this
 server and the card says why. Details: [Several storages at once](sources.md#several-storages-at-once).
 
-![Folders & cameras: three storages (on this server, a NAS share that is the default, and an S3 bucket that isn't answering), each folder named with its storage and the camera picked for it, and what Save will do](images/settings-folders.webp)
+![Folders & cameras: three storages (on this server, a NAS share that is the default, and an S3 bucket that isn't answering), each folder named with its storage and the camera picked for it, the NAS's loose photos at the top with no camera yet, what Save will do, "Not saved yet" and the button Save 2 changes](images/settings-folders.webp)
 
 #### Sync photos with storage
 
@@ -543,7 +553,7 @@ stops it. At the end it says, for example, **18,840 photos in storage: 18,838 al
 their file names.
 
 **2. The preview.** Each folder at the top of your storage is one camera (loose photos and dated folders, such as
-`10-03-2026`, are **Main camera**). Next to each folder, pick its camera:
+`10-03-2026`, are **Main camera**, which is only read once you pick it). Next to each folder, pick its camera:
 
 - a camera that's here already, to keep its name, property, location and clock (for example the new `RidgeCam`
   folder holds the photos of your old **Ridge stand** camera), or

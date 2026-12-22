@@ -30,7 +30,8 @@ function overview() {
         photos: 18850, writable: true, spec: "rclone:nas:trailcam",
         folders: [f("NAS", "Food plot", 0, "Food plot", { new: true }), f("NAS", "Old cards", 0, "Old cards", { read: false }),
           f("NAS", "Ridge cam", 12400, "ridge"), f("NAS", "Water hole", 6438, "water"),
-          f("NAS", "WaterHole2", 12, "WaterHole2")] },
+          f("NAS", "WaterHole2", 12, "WaterHole2"),
+          f("NAS", "main", 0, null, { waiting: true, read: false, camera_exists: false, name: "Loose photos at the top" })] },
       { ...base, id: 3, kind: "s3", short: "Wasabi", where: "On Wasabi (S3)", name: "Wasabi",
         detail: "bucket trailcam-photos", default: false, state: "down", last_ok: "2026-10-03T15:05:00",
         down_since: "2026-10-03T15:12:00", error: "couldn't list the photos: connection timed out", photos: 1956,
@@ -52,9 +53,11 @@ async function routeFolders(page, opts = {}) {
   await page.route("**/web/api/admin/storages/**", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ overview: ov, default_note: null }) }));
   // the Photo source card says "3 storages at once" and offers them for Sync
   await page.route("**/web/api/admin/sources", async (r) => {
-    const res = await r.fetch(), j = await res.json();
-    j.storages = ov.storages;
-    return r.fulfill({ response: res, contentType: "application/json", body: JSON.stringify(j) });
+    try {
+      const res = await r.fetch(), j = await res.json();
+      j.storages = ov.storages;
+      return await r.fulfill({ response: res, contentType: "application/json", body: JSON.stringify(j) });
+    } catch (e) { /* the page closed meanwhile (a reload after Save) */ }
   });
 }
 

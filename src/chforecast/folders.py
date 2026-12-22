@@ -33,10 +33,15 @@ TOP_TTL = 60            # seconds a storage's top-level listing is reused
 TOP_WAIT = 15           # seconds the card waits for the listings; slower ones show the folders known so far
 FOLDERS_MAX = 300       # folders shown per storage
 MAIN_NAME = "Photos at the top and in dated folders"
+LOOSE_NAME = "Loose photos at the top"     # not read until the owner picks their camera (pipeline.main_waits)
 
 
 class FolderError(ValueError):
     pass
+
+
+class Busy(RuntimeError):
+    """Save couldn't start: another change to the photos holds the lock (service.save_folders)."""
 
 
 class Overview:
@@ -107,11 +112,15 @@ class Overview:
             names = set(counts[sid]) | {f for (s2, f) in rows if s2 == sid} | (keys or set())
             folders = []
             for f in sorted(names, key=lambda x: (x == "main", x.lower())):
+                if f == "main" and keys is not None and f not in keys:
+                    continue        # the top holds no photos now: no row (photos moved from it keep their results)
                 mapped, read = rows.get((sid, f), (None, 1))
                 cam = mapped or follows[sid].get(f) or (on[sid, f].most_common(1)[0][0] if on[sid, f] else f)
-                folders.append({"folder": f, "name": MAIN_NAME if f == "main" else f,
+                waits = f == "main" and pipeline.main_waits(con, sid)
+                folders.append({"folder": f, "name": (LOOSE_NAME if waits else MAIN_NAME) if f == "main" else f,
                                 "place": storages.place(st["short"], f), "photos": counts[sid][f],
-                                "read": bool(read), "camera": cam, "camera_exists": cam in cams,
+                                "read": bool(read) and not waits, "camera": None if waits else cam,
+                                "camera_exists": not waits and cam in cams, "waiting": waits,
                                 "new_camera_name": camera_name(f),
                                 "in_storage": None if keys is None else f in keys,
                                 "new": keys is not None and f in keys and not counts[sid][f] and (sid, f) not in rows})
@@ -157,6 +166,12 @@ def save(con, s, picks: list[dict]) -> dict:
         if not FOLDER_OK.match(folder) or folder.startswith("."):
             raise FolderError(f"'{folder[:60]}' isn't a folder name")
         new_name = (p.get("new_name") or "").strip()
+        if folder == "main" and not new_name and not p.get("camera") and pipeline.main_waits(con, sid):
+            if p.get("read", True):          # never a camera made up from the top of a storage
+                raise FolderError("pick the camera the loose photos at the top are from")
+            con.execute("INSERT INTO folder_cameras (source_id, folder, camera, read) VALUES (?, 'main', NULL, 0) "
+                        "ON CONFLICT (source_id, folder) DO UPDATE SET read = 0", (sid,))
+            continue
         if new_name:
             cam = new_camera_id(con, new_name)
             pipeline.ensure_camera(con, cam, s)
@@ -178,7 +193,7 @@ def save(con, s, picks: list[dict]) -> dict:
         on += read and not was_read
         off += was_read and not read
         default = pipeline.inherited_map(con, sid).get(folder, folder)    # as the same folder on another storage
-        if cam == default and read:
+        if cam == default and read and folder != "main":     # the top keeps its row: the owner picked its camera
             con.execute("DELETE FROM folder_cameras WHERE source_id = ? AND folder = ?", (sid, folder))
         else:
             con.execute("INSERT INTO folder_cameras (source_id, folder, camera, read) VALUES (?, ?, ?, ?) ON CONFLICT "

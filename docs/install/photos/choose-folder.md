@@ -24,7 +24,8 @@ camera names. A big cloud folder can take a minute. The Photo source card then s
 
   <img src="../../images/settings-folder-picker-wrapper.webp" width="420" alt="Camera found: Trailcams, and a box asking Did you mean the 'Trailcams' folder, with Use 'Trailcams' instead">
 
-- **Photos land in "Main camera":** they're loose at the top, or in date folders at the top. Put them in one
+- **Photos wait in "Main camera" (no camera yet):** they're loose at the top, or in date folders at the top. Pick
+  their camera in Settings → Photos → Folders & cameras, or put them in one
   folder per camera: [Organize your photos](../../user-guide.md#organize-your-photos).
 </details>
 

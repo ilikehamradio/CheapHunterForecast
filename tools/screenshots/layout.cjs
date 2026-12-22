@@ -1286,9 +1286,17 @@ async function foldersChecks(browser, problems, check) {
     const eff = await card.textContent();
     if (!/NAS › WaterHole2\s*→\s*Water hole/.test(eff)) fail("Save will do this doesn't name NAS › WaterHole2 → Water hole");
     if (!/NAS › Food plot\s*→\s*new camera “Back forty”/.test(eff)) fail("Save will do this doesn't name the new camera");
+    // picks only count after Save: the button says how many wait, and Save always answers with a toast
+    const save = card.locator("#fcsave");
+    if ((await save.textContent()) !== "Save 2 changes" || await save.isDisabled()) fail(`Save doesn't offer the 2 waiting changes: "${await save.textContent()}"`);
+    if (!/Not saved yet/.test(eff)) fail("doesn't say the picks aren't saved yet");
+    if (!/no camera yet/.test(eff) || !(await card.locator('select[aria-label="Camera for NAS › top folder"]').isEnabled())) fail("the loose photos at the top don't ask for a camera");
     await check(page, `folders & cameras, ${theme}`, "#setgrid .scard");
     const over = await card.evaluate((c) => [...c.querySelectorAll("*")].filter((e) => e.getBoundingClientRect().right > c.getBoundingClientRect().right + 1).length);
     if (over) fail(`${over} things stick out of the card`);
+    await save.click();
+    await page.locator(".toast.ok").waitFor({ timeout: 5000 }).catch(() => fail("Save shows no toast"));
+    await page.waitForLoadState("networkidle").catch(() => {});      // the cards reload after Save
     if (theme === "light") {
       await page.locator("#upcard #upstore").waitFor({ timeout: 10000 }).catch(() => fail("no Save to picker with two storages"));
       const opts = await page.locator("#upcard #upstore option").allTextContents();

@@ -95,6 +95,10 @@ def apply(con, s, listing: dict[str, int], listed_at: str, mapping: dict[str, st
     (None: no limit), inside the caller's transaction. mapping: folder -> camera id or NEW, for the folders the
     owner changed. Only storage sid's photos and folders. Raises SyncError when it can't be done."""
     target = targets(con, listing, mapping, sid)
+    if pipeline.main_waits(con, sid) and "main" not in (mapping or {}):
+        target.pop("main", None)        # loose photos at the top wait for their camera: none is made up for them
+    # photos moved inside the storage keep their results, on the camera their new folder goes to
+    settle_moves(con, s, listing, sid, listed_at, cam_for=lambda p: target.get(camera_of(p)))
     rows = con.execute("SELECT photo_id, path, size, camera, cam_time, queued_at FROM photos WHERE source_id = ?",
                        (sid,)).fetchall()
     gone = [r["photo_id"] for r in rows if r["path"] not in listing and r["queued_at"] <= listed_at
@@ -118,7 +122,8 @@ def apply(con, s, listing: dict[str, int], listed_at: str, mapping: dict[str, st
     inherited = pipeline.inherited_map(con, sid)       # a folder as on the other storages needs no row of its own
     con.executemany("INSERT INTO folder_cameras (source_id, folder, camera) VALUES (?, ?, ?) ON CONFLICT "
                     "(source_id, folder) DO UPDATE SET camera = excluded.camera",
-                    [(sid, f, c) for f, c in sorted(target.items()) if c != inherited.get(f, f)])
+                    [(sid, f, c if c != inherited.get(f, f) else None) for f, c in sorted(target.items())
+                     if c != inherited.get(f, f) or f == "main"])   # the top keeps a row: its camera is set
     moves = [(r, target[camera_of(r["path"])]) for r in rows
              if r["path"] in listing and r["camera"] != target[camera_of(r["path"])]]
     move_photos(con, s, moves, after=False)
@@ -250,6 +255,119 @@ def follow_folders(con, s, before: dict[int, dict[str, str]] | None = None) -> d
         pipeline.ensure_camera(con, c, s)
     move_photos(con, s, moves)
     return {"moved": len(moves), "cameras_removed": drop_empty_cameras(con, targets, only=left - targets)}
+
+
+# --------------------------------------------------------------------------- photos moved inside a storage
+def _tail(path: str) -> str:
+    """A path without its camera folder: where a photo sits inside it ('creek/2026-10-03/IMG.JPG' and the same
+    card's '2026-10-03/IMG.JPG' at the top have the same tail)."""
+    return path if camera_of(path) == "main" else path.split("/", 1)[1]
+
+
+def moves_key(sid: int) -> str:
+    """meta key: when storage sid's folder was switched without keeping results (service._after_settings). Photos
+    from before then aren't taken for moved ones (settle_moves): the owner asked for them to be processed again."""
+    return f"moves_since:{sid}"
+
+
+def settle_moves(con, s, listing: dict[str, int], sid: int = 1, listed_at: str | None = None,
+                 cam_for=None) -> int:
+    """Photos the owner moved inside storage sid (from the top into a camera folder, or from one folder into
+    another) count once and keep their results. listing: the storage's FULL listing (path -> size), made from
+    listed_at on (photos queued after it can't be in it). A photo the server has that isn't in the listing any
+    more is the same photo as one in it with the same file name and size, when only one of each has that name and
+    size (else the one at the same place inside its folder): its record takes the new path and the new folder's
+    camera, so nothing is processed again. When the server has read the new path too, the two records become one:
+    the one with Teach labels is kept, else the processed one, else the older; the other one's labels go along.
+    cam_for(path): the camera a new path is read as (None: not read, so not moved there); default: as ingest
+    reads it. Only database rows change, never a file. Inside the caller's transaction. Returns how many moved."""
+    if not listing:
+        return 0
+    rows = con.execute("SELECT photo_id, path, size, status, camera, cam_time, queued_at FROM photos WHERE "
+                       "source_id = ?", (sid,)).fetchall()
+    since = db.get_meta(con, moves_key(sid))
+    gone = [r for r in rows if r["path"] not in listing and (listed_at is None or r["queued_at"] <= listed_at)
+            and (since is None or r["queued_at"] > since)]
+    if not gone:
+        return 0
+    known = {r["path"]: r for r in rows}
+    name = lambda p: p.rsplit("/", 1)[-1]
+    want = Counter((name(r["path"]), r["size"]) for r in gone)
+    there: dict[tuple, list[str]] = defaultdict(list)
+    for p, n in listing.items():
+        if (name(p), n) in want:
+            there[name(p), n].append(p)
+    by_key: dict[tuple, list] = defaultdict(list)
+    for r in gone:
+        by_key[name(r["path"]), r["size"]].append(r)
+    pairs = []
+    for k, olds in by_key.items():
+        news = there.get(k, [])
+        if not news:
+            continue
+        if len(olds) == 1 and len(news) == 1:
+            pairs.append((olds[0], news[0]))
+            continue
+        for r in olds:                                   # several: only the one at the same place inside its folder
+            same = [p for p in news if _tail(p) == _tail(r["path"])]
+            if len(same) == 1 and sum(_tail(o["path"]) == _tail(r["path"]) for o in olds) == 1:
+                pairs.append((r, same[0]))
+    if not pairs:
+        return 0
+    taught = {r[0] for r in con.execute("SELECT DISTINCT photo_id FROM user_labels WHERE photo_id IS NOT NULL")}
+    if cam_for is None:
+        fmap, waits = pipeline.folder_map(con, sid), pipeline.main_waits(con, sid)
+        cam_for = lambda p: None if waits and camera_of(p) == "main" else pipeline.camera_for(p, fmap)
+    drop, relabel, repath, moves, count = [], [], [], [], 0
+    for old, new in pairs:
+        twin = known.get(new)
+        if twin is None and cam_for(new) is None:
+            continue                                     # a folder that isn't read: the photo isn't read there
+        if twin is not None:
+            if twin["cam_time"] and old["cam_time"] and twin["cam_time"] != old["cam_time"]:
+                continue                                 # not the same photo after all
+            rank = lambda r: (r["photo_id"] in taught, r["status"] == "done", -r["photo_id"])
+            keep, other = (old, twin) if rank(old) >= rank(twin) else (twin, old)
+            drop.append(other["photo_id"])
+            relabel.append((keep["photo_id"], other["photo_id"]))
+            if keep is twin:
+                count += 1
+                continue
+            cam = twin["camera"]
+        else:
+            cam = cam_for(new)
+        repath.append((new, listing[new], old["photo_id"], old["path"]))
+        count += 1
+        if cam != old["camera"]:
+            pipeline.ensure_camera(con, cam, s)
+            moves.append((old, cam))
+    if not count:
+        return 0
+    if drop:
+        con.executemany("UPDATE user_labels SET photo_id = ? WHERE photo_id = ?", relabel)
+        con.execute("CREATE TEMP TABLE IF NOT EXISTS sync_merged (photo_id INTEGER PRIMARY KEY)")
+        con.execute("DELETE FROM sync_merged")
+        con.executemany("INSERT INTO sync_merged VALUES (?)", [(p,) for p in drop])
+        vids = {r[0] for r in con.execute("SELECT DISTINCT visit_id FROM sightings WHERE visit_id IS NOT NULL AND "
+                                          "photo_id IN (SELECT photo_id FROM sync_merged)")}
+        con.execute("DELETE FROM sightings WHERE photo_id IN (SELECT photo_id FROM sync_merged)")
+        pipeline.regroup(con, vids, s)
+        con.execute("UPDATE visits SET best_photo_id = NULL WHERE best_photo_id IN (SELECT photo_id FROM sync_merged)")
+        con.execute("DELETE FROM photos WHERE photo_id IN (SELECT photo_id FROM sync_merged)")  # detections cascade
+        con.execute("DROP TABLE sync_merged")
+    con.executemany("UPDATE photos SET path = ?, size = ? WHERE photo_id = ?", [(p, n, i) for p, n, i, _ in repath])
+    con.executemany("UPDATE uploaded_files SET path = ? WHERE path = ? AND source_id = ?",
+                    [(p, was, sid) for p, _, _, was in repath])
+    cams_before = {r["camera"]: dict(r) for r in con.execute("SELECT * FROM cameras")}
+    if moves:
+        move_photos(con, s, moves, after=False)
+        _regroup_moved(con, s, moves, cams_before)
+        drop_empty_cameras(con, {c for _, c in moves}, only={r["camera"] for r, _ in moves})
+    con.execute("DELETE FROM forecasts WHERE selection != ''")
+    db.set_meta(con, "counts_changed_at", db.now_local(s.zone))
+    pipeline.log.info("storage %s: %d photos moved inside it keep their results (%d records merged)", sid,
+                      count, len(drop))
+    return count
 
 
 def _regroup_moved(con, s, moves, cams_before) -> None:

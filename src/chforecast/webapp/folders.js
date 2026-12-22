@@ -7,7 +7,7 @@
 "use strict";
 (function (root) {
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
-const NEWCAM = "+new";
+const NEWCAM = "+new", NOCAM = "?";      // NOCAM: loose photos at the top, no camera picked yet
 const plural = (n, one, many) => n.toLocaleString() + " " + (n === 1 ? one : many || one + "s");
 const key = (sid, folder) => sid + "|" + folder;
 
@@ -17,7 +17,7 @@ const key = (sid, folder) => sid + "|" + folder;
 function initial(ov) {
   const st = {};
   ov.storages.forEach(s => s.folders.forEach(f => {
-    st[key(s.id, f.folder)] = {read: f.read, cam: f.camera_exists ? f.camera : "", name: ""};
+    st[key(s.id, f.folder)] = {read: f.read, cam: f.waiting ? NOCAM : f.camera_exists ? f.camera : "", name: ""};
   }));
   return st;
 }
@@ -27,6 +27,7 @@ function camName(ov, id) {
 }
 // the camera a pick means, as the owner reads it
 function target(ov, f, p) {
+  if (p.cam === NOCAM) return null;
   if (p.cam === NEWCAM) return p.name.trim() ? "new camera “" + p.name.trim() + "”" : null;
   if (p.cam === "") return "new camera “" + f.new_camera_name + "”";
   return camName(ov, p.cam);
@@ -38,6 +39,7 @@ function changes(ov, start, now) {
     const k = key(s.id, f.folder), a = start[k], b = now[k];
     if (!b || (a.read === b.read && a.cam === b.cam && !(b.cam === NEWCAM && b.name.trim()))) return;
     if (b.cam === NEWCAM && !b.name.trim()) return;              // a new camera without a name yet: not sent
+    if (b.cam === NOCAM && b.read) return;                       // loose photos at the top: their camera first
     out.push({storage: s.id, folder: f.folder, read: b.read, camera: b.cam === "" || b.cam === NEWCAM ? null : b.cam,
               new_name: b.cam === NEWCAM ? b.name.trim() : null});
   }));
@@ -54,6 +56,12 @@ function effects(ov, start, now) {
       li.push(place + " isn’t read any more." + (f.photos ? " Its " + plural(f.photos, "photo") + " here stay, with their results." : ""));
       return;
     }
+    if (f.waiting) {
+      if (b.read && cam) li.push(place + " → " + esc(cam) + ": the loose photos at the top are read as that camera and checked for animals.");
+      else if (b.read) li.push(place + ": pick the camera the loose photos at the top are from.");
+      else if (cam) li.push(place + " stays unread; its camera will be " + esc(cam) + ".");
+      return;
+    }
     if (!a.read && b.read) li.push(place + " is read again: new photos there are added and checked for animals.");
     if (b.read && cam && (a.cam !== b.cam || (b.cam === NEWCAM && b.name.trim()))) {
       li.push(place + " → " + esc(cam) + (f.photos ? ": " + plural(f.photos, "photo") + " move there. Their results stay; nothing is checked again." : "."));
@@ -62,9 +70,15 @@ function effects(ov, start, now) {
   }));
   return li;
 }
-function effectsHtml(lines) {
+// pending: how many picks Save would send. Picks only take effect when Save is pressed: until then it says so.
+function effectsHtml(lines, pending) {
   return lines.length ? "<p><b>Save will do this:</b></p><ul>" + lines.map(x => "<li>" + x + "</li>").join("") + "</ul>"
+      + (pending ? '<p class="fcpend"><b>Not saved yet.</b> Nothing changes until you press Save changes.</p>' : "")
     : '<p class="note">Nothing changed yet. Tick or untick folders, or pick another camera, then Save changes.</p>';
+}
+// the Save button's words: what it would save, or why there's nothing to save
+function saveLabel(pending) {
+  return pending ? "Save " + plural(pending, "change") : "Save changes";
 }
 
 // ------------------------------------------------------------------ the card
@@ -77,7 +91,8 @@ function stateHtml(s) {
   return '<span class="fcstate">Not checked yet</span>';
 }
 function camOptions(ov, f, p, many) {
-  return (f.camera_exists ? "" : '<option value=""' + (p.cam === "" ? " selected" : "") + ">New camera “" + esc(f.new_camera_name) + "”</option>")
+  return (f.waiting ? '<option value="' + NOCAM + '"' + (p.cam === NOCAM ? " selected" : "") + ">Pick a camera…</option>"
+    : f.camera_exists ? "" : '<option value=""' + (p.cam === "" ? " selected" : "") + ">New camera “" + esc(f.new_camera_name) + "”</option>")
     + ov.cameras.map(c => '<option value="' + esc(c.camera) + '"' + (p.cam === c.camera ? " selected" : "") + ">" + esc(c.name)
       + (many && c.property ? " (" + esc(c.property) + ")" : "") + "</option>").join("")
     + '<option value="' + NEWCAM + '"' + (p.cam === NEWCAM ? " selected" : "") + ">New camera…</option>";
@@ -85,13 +100,15 @@ function camOptions(ov, f, p, many) {
 function rowHtml(ov, s, f, p, many) {
   const k = key(s.id, f.folder), off = !p.read, dis = !s.enabled || s.state === "down" || s.state === "paused";
   const where = esc(s.short) + " › ";
-  const chips = (f.new ? ' <span class="chg new">new folder</span>' : "") + (f.in_storage === false && f.photos ? ' <span class="chg gone">not in the storage now</span>' : "");
-  const count = f.photos ? plural(f.photos, "photo") + " here" : f.new ? "not read yet" : "no photos here";
-  return '<div class="fcrow' + (off ? " off" : "") + '" data-k="' + esc(k) + '">'
+  const chips = (f.new ? ' <span class="chg new">new folder</span>' : "") + (f.in_storage === false && f.photos ? ' <span class="chg gone">not in the storage now</span>' : "")
+    + (f.waiting ? ' <span class="chg new">no camera yet</span>' : "");
+  const count = f.waiting ? "Loose photos at the top · not read until you pick their camera"
+    : f.photos ? plural(f.photos, "photo") + " here" : f.new ? "not read yet" : "no photos here";
+  return '<div class="fcrow' + (off ? " off" : "") + '" data-k="' + esc(k) + '"' + (f.waiting ? ' data-waiting="1"' : "") + ">"
     + '<input type="checkbox" data-read' + (p.read ? " checked" : "") + (dis ? " disabled" : "") + ' aria-label="Read ' + esc(f.place) + '">'
     + '<div class="fn"><span class="fcplace">' + where + "</span><b>" + esc(f.folder === "main" ? "top folder" : f.folder) + "</b>" + chips
-    + '<span class="note">' + (f.folder === "main" ? "Photos at the top and in dated folders · " : "") + esc(count) + "</span></div>"
-    + '<div class="pick"><select data-cam aria-label="Camera for ' + esc(f.place) + '"' + (dis || off ? " disabled" : "") + ">" + camOptions(ov, f, p, many) + "</select>"
+    + '<span class="note">' + (f.folder === "main" && !f.waiting ? "Photos at the top and in dated folders · " : "") + esc(count) + "</span></div>"
+    + '<div class="pick"><select data-cam aria-label="Camera for ' + esc(f.place) + '"' + (dis || (off && !f.waiting) ? " disabled" : "") + ">" + camOptions(ov, f, p, many) + "</select>"
     + '<input type="text" data-name maxlength="64" placeholder="New camera’s name" aria-label="Name of the new camera for ' + esc(f.place) + '" value="' + esc(p.name) + '"' + (p.cam === NEWCAM ? "" : " hidden") + "></div></div>";
 }
 function storeHtml(ov, s, now, many) {
@@ -124,7 +141,7 @@ function storeHtml(ov, s, now, many) {
 function render(el, opts) {
   opts = opts || {};
   const TOAST = window.chfToast, api = (path, o) => TOAST.send(path, o);
-  let ov = null, start = {}, now = {};
+  let ov = null, start = {}, now = {}, saving = false;
   const draw = () => {
     const many = new Set(ov.cameras.map(c => c.property)).size > 1;
     let h = '<p class="note">The server reads every storage below at the same time. Tick the folders that hold trail-camera photos and pick the camera each one is from. '
@@ -134,7 +151,7 @@ function render(el, opts) {
     if (ov.imports_waiting) h += '<div class="banner bad" id="fcwait"><p>' + esc(ov.imports_waiting.problem || (ov.imports_waiting.waiting + " imported photos wait on this server.")) + "</p></div>";
     h += ov.storages.map(s => storeHtml(ov, s, now, many)).join("");
     h += '<div class="fcfx" id="fcfx" aria-live="polite"></div>'
-      + '<div class="fcacts"><button class="btn" type="button" id="fcadd">Add a storage</button><span class="sp"></span><button class="btn primary" type="button" id="fcsave">Save changes</button></div>';
+      + '<div class="fcacts"><button class="btn" type="button" id="fcadd">Add a storage</button><span class="sp"></span><button class="btn primary" type="button" id="fcsave" aria-describedby="fcfx">Save changes</button></div>';
     el.innerHTML = h;
     bind();
     fx();
@@ -142,8 +159,13 @@ function render(el, opts) {
   const fx = () => {
     const out = el.querySelector("#fcfx"), save = el.querySelector("#fcsave");
     if (!out) return;
-    out.innerHTML = effectsHtml(effects(ov, start, now));
-    save.disabled = !changes(ov, start, now).length;
+    const n = changes(ov, start, now).length;
+    out.innerHTML = effectsHtml(effects(ov, start, now), n);
+    if (saving) return;                       // the button says Saving… until the server answers
+    save.disabled = !n;
+    save.textContent = saveLabel(n);
+    save.classList.toggle("pending", !!n);
+    save.title = n ? "" : "Nothing to save yet: change a tick or a camera first";
   };
   const load = async (fresh) => {
     try { ov = await api("web/api/admin/folders" + (fresh ? "?fresh=1" : "")); }
@@ -158,15 +180,24 @@ function render(el, opts) {
   function bind() {
     el.querySelectorAll(".fcrow").forEach(row => {
       const p = now[row.dataset.k], read = row.querySelector("[data-read]"), sel = row.querySelector("[data-cam]"), name = row.querySelector("[data-name]");
-      read.onchange = () => { p.read = read.checked; row.classList.toggle("off", !p.read); sel.disabled = !p.read; fx(); };
-      sel.onchange = () => { p.cam = sel.value; name.hidden = p.cam !== NEWCAM; if (!name.hidden) name.focus(); fx(); };
+      read.onchange = () => { p.read = read.checked; row.classList.toggle("off", !p.read); sel.disabled = !p.read && !row.dataset.waiting; fx(); };
+      sel.onchange = () => {
+        p.cam = sel.value; name.hidden = p.cam !== NEWCAM; if (!name.hidden) name.focus();
+        if (sel.value !== NOCAM && !p.read && row.dataset.waiting) { p.read = read.checked = true; row.classList.remove("off"); }
+        fx();
+      };
       name.oninput = () => { p.name = name.value; fx(); };
     });
     el.querySelector("#fcsave").onclick = async (e) => {
-      const picks = changes(ov, start, now);
-      if (!picks.length) return;
-      try { took(await api("web/api/admin/folders", {method: "POST", body: {folders: picks}, btn: e.currentTarget,
-        ok: r => "Saved" + (r.moved ? ": " + plural(r.moved, "photo") + " moved, nothing checked again" : "")})); } catch (err) { /* the toast said why */ }
+      const picks = changes(ov, start, now), btn = e.currentTarget;
+      if (!picks.length) { TOAST.err("Nothing to save yet: change a tick or a camera first.", btn); return; }
+      saving = true; btn.textContent = "Saving…"; btn.setAttribute("aria-busy", "true");
+      let r = null;
+      try { r = await api("web/api/admin/folders", {method: "POST", body: {folders: picks}, btn, timeout: 300e3,
+        ok: r => "Saved" + (r.moved ? ": " + plural(r.moved, "photo") + " moved, nothing checked again" : "")}); }
+      catch (err) { /* the toast said why; the picks stay, to save again */ }
+      finally { saving = false; btn.removeAttribute("aria-busy"); }
+      if (r) took(r); else fx();
     };
     el.querySelector("#fcadd").onclick = () => { if (opts.onAdd) opts.onAdd(); };
     const ok = el.querySelector("#fcnoteok");
@@ -206,5 +237,5 @@ function askRemove(s) {
   });
 }
 
-root.chfFolders = {render, initial, changes, effects, effectsHtml, NEWCAM};
+root.chfFolders = {render, initial, changes, effects, effectsHtml, saveLabel, NEWCAM, NOCAM};
 })(typeof window !== "undefined" ? window : globalThis);

@@ -26,13 +26,22 @@ DAMAGED = "damaged image: only the readable part was checked"   # kept in photos
 
 
 # --------------------------------------------------------------------------- ingest
-def ingest(con, source, s: Settings, retry_failed: bool = False, sid: int = 1) -> int:
+def ingest(con, source, s: Settings, retry_failed: bool = False, sid: int = 1, entries=None,
+           listed_at: str | None = None, stats: dict | None = None) -> int:
     """Queue photos of storage sid not seen before, or whose size changed. retry_failed: also queue again the
     photos that failed ('error') and are in the listing unchanged, e.g. after they failed while the source couldn't
-    be read. Returns how many were queued."""
-    entries = source.list()
+    be read. entries: the source's full listing when the caller made it already (listed_at: when it started), so
+    the slow listing needn't hold the caller's lock. Photos moved inside the storage keep their results
+    (photosync.settle_moves); stats["moved"] says how many. Returns how many were queued."""
+    from . import photosync
+    if entries is None:
+        listed_at = db.now_local(s.zone)
+        entries = source.list()
     with con:
+        moved = photosync.settle_moves(con, s, {e.path: e.size for e in entries}, sid, listed_at)
         n = queue_entries(con, entries, s, retry_failed, sid)
+    if stats is not None:
+        stats["moved"] = stats.get("moved", 0) + moved
     if n:
         log.info("ingest: %d photos queued or tried again from %s", n, source.describe())
     return n
@@ -46,6 +55,8 @@ def queue_entries(con, entries, s: Settings, retry_failed: bool = False, sid: in
     failed = {r[0] for r in con.execute("SELECT path FROM photos WHERE status = 'error' AND source_id = ?",
                                         (sid,))} if retry_failed else set()
     fmap, skip = folder_map(con, sid), unread_folders(con, sid)
+    if main_waits(con, sid):
+        skip = skip | {"main"}
     now = db.now_local(s.zone)
     new, again = [], []
     for e in entries:
@@ -100,6 +111,19 @@ def own_folders(con, sid: int = 1) -> set[str]:
     """The top folders of storage sid with a camera picked on it (then they don't follow another storage)."""
     return {r[0] for r in con.execute("SELECT folder FROM folder_cameras WHERE source_id = ? AND camera IS NOT NULL",
                                       (sid,))}
+
+
+def main_waits(con, sid: int = 1) -> bool:
+    """Loose photos at the top of storage sid (and its dated folders: the folder 'main') wait for the owner to pick
+    their camera (Folders & cameras): the top of a storage isn't a camera of its own. Not when the owner picked
+    one for it (on this storage or another), nor when photos there were read already (a server from before this
+    rule, where they're the camera "Main camera": that stays as it is)."""
+    if con.execute("SELECT 1 FROM folder_cameras WHERE folder = 'main' AND (source_id = ? OR (camera IS NOT NULL "
+                   "AND camera != 'main'))", (sid,)).fetchone():
+        return False
+    return not any(camera_of(r[0]) == "main" for r in con.execute(
+        "SELECT path FROM photos WHERE source_id = ? AND instr(path, '/') = 0 OR (source_id = ? AND "
+        "substr(path, 1, 1) BETWEEN '0' AND '9')", (sid, sid)))
 
 
 def unread_folders(con, sid: int = 1) -> set[str]:

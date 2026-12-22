@@ -851,6 +851,8 @@ def router(service, admin) -> APIRouter:
             out = service.save_folders([p.model_dump() for p in body.folders])
         except folders.FolderError as e:
             raise HTTPException(409, str(e))
+        except folders.Busy as e:
+            raise HTTPException(503, "Not saved: " + str(e))
         return {**out, "overview": service.folders.get()}
 
     def storage_call(fn, *a):

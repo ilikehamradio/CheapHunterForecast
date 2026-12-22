@@ -1558,7 +1558,7 @@ async function pickFolder(remote, path, preview) {
     if (!t.ok) { out.innerHTML = ""; TOAST.err(t.error || "Couldn’t read that folder", $("pktest")); return; }
     const cams = t.camera_list || [], c = t.change, rm = c && c.remap && c.remap.photos && !c.remap.clash && !c.remap.reason ? c.remap : null;
     let h = '<div class="pkpreview"><p id="pkcams">' + (cams.length ? (cams.length === 1 ? "Camera found: " : cams.length + " cameras found: ") + camsLine(cams, t.cut) : "No photos found in this folder or the folders inside it.") + "</p>"
-      + '<p class="note">' + esc(ORGANIZE_HINT) + (cams.some(x => x.id === "main") ? " Loose photos and date folders at the top go to “Main camera”." : "") + "</p>"
+      + '<p class="note">' + esc(ORGANIZE_HINT) + (cams.some(x => x.id === "main") ? " Loose photos and date folders at the top wait until you pick their camera in Folders & cameras." : "") + "</p>"
       + (t.cut ? '<p class="note">That’s from a quick look: there are more photos than it counted.</p>' : "");
     if (t.wrapper) h += '<div class="banner" id="pkwrap"><p><b>Did you mean the ‘' + esc(t.wrapper.folder) + '’ folder?</b> Everything here is inside it, so it would all be one camera called “' + esc(cams[0] ? cams[0].name : t.wrapper.folder)
       + "”. Photos inside it would be read as " + t.wrapper.cameras.length + " cameras: " + camsLine(t.wrapper.cameras, t.cut) + '.</p><div class="row"><button class="btn primary" type="button" id="pkinside">Use ‘' + esc(short(t.wrapper.folder)) + "’ instead</button></div></div>";

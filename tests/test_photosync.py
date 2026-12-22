@@ -62,14 +62,15 @@ def test_nothing_changed_syncs_to_nothing(processed):
 
 
 def test_lost_storage_replaced_by_another_with_other_folders(processed, source):
-    """The old storage is gone; the photos were put back by hand on a new one, under other folder names."""
+    """The old storage is gone; other photos (other file names: not the same photos moved) are on a new one,
+    under other folder names."""
     service, _ = processed
     with service.writer() as con:
         con.execute("UPDATE cameras SET name = 'Ridge stand', lat = 1.5, lon = 2.5 WHERE camera = 'ridge'")
     source.files.clear()
     for i in range(4):
-        source.add(f"RidgeCam/{i:02d}.jpg", T0 + timedelta(hours=i))
-    source.add("CreekCam/00.jpg", T0 + timedelta(days=1))
+        source.add(f"RidgeCam/r{i:02d}.jpg", T0 + timedelta(hours=i))
+    source.add("CreekCam/c00.jpg", T0 + timedelta(days=1))
     st = check(service)
     assert (st["found"], st["missing"], st["new"]) == (0, 9, 5)
     assert [f["camera"] for f in st["folders"]] == ["CreekCam", "RidgeCam"]       # new cameras unless picked
@@ -84,8 +85,8 @@ def test_lost_storage_replaced_by_another_with_other_folders(processed, source):
                           "cameras_removed": ["creek"]}
     assert counts(service) == {"photos": 5, "detections": 0, "sightings": 0, "visits": 0}
     assert dict(q(service, "SELECT folder, camera FROM folder_cameras")) == {"RidgeCam": "ridge"}
-    assert dict(q(service, "SELECT path, camera FROM photos WHERE path LIKE 'Ridge%' LIMIT 1")) == {
-        "RidgeCam/00.jpg": "ridge"}
+    assert dict(q(service, "SELECT path, camera FROM photos WHERE path LIKE 'Ridge%' ORDER BY path LIMIT 1")) == {
+        "RidgeCam/r00.jpg": "ridge"}
     ridge = q(service, "SELECT name, lat, lon FROM cameras WHERE camera = 'ridge'")[0]
     assert tuple(ridge) == ("Ridge stand", 1.5, 2.5)                    # the camera's settings stay
     service.work_once()

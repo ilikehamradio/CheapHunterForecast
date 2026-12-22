@@ -755,7 +755,8 @@ trailcam/
 ```
 
 - The top folder name becomes the camera's id. You can give each camera a friendly name later.
-- Card dumps named by date (`10-03-2026/`) and photos right in the top folder count as camera `main`.
+- Card dumps named by date (`10-03-2026/`) and photos right in the top folder aren't a camera's: they wait, unread,
+  until you pick their camera in Settings → Photos → Folders & cameras.
 - Only `.jpg`/`.jpeg` files are read. Folders starting with `.` or `_` are skipped. Copying the same card twice is
   fine: duplicates are counted once.
 - The server **only lists and reads** photos. It never moves, changes or deletes anything there.

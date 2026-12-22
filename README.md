@@ -116,8 +116,8 @@ Trailcams/            <- the photo source
 └── North ridge/
 ```
 
-Avoid loose photos at the top (they go to "Main camera"), an extra wrapper folder above the camera folders (it'd be
-read as one camera), and date folders at the top (also "Main camera"). The web app's folder picker shows how a folder
+Avoid loose photos at the top (they wait, unread, until you pick their camera), an extra wrapper folder above the
+camera folders (it'd be read as one camera), and date folders at the top (they wait too). The web app's folder picker shows how a folder
 would be read as cameras before you use it. More in the
 [user guide](docs/user-guide.md#organize-your-photos).
 
@@ -163,7 +163,7 @@ REST API (/api/v1, bearer token) + web app ─► CheapHunter
 ```
 
 - **One folder per camera.** The top folder name is the camera id (`water/`, `creek/`). Card dumps named by date
-  (`10-03-2026/`) or files at the top level belong to camera `main`.
+  (`10-03-2026/`) or files at the top level wait for the owner to pick their camera (Folders & cameras).
 - **Properties** group cameras by where they are. Each has its own location (for weather and sun times; without
   one it uses the default `LAT`/`LON`), its own automatic feeder and its own log of visits to the spot. With a single
   property you can ignore them.

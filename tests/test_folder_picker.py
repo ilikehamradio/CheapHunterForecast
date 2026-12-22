@@ -92,9 +92,16 @@ def server(tmp_path, root):
     s = Settings(data_dir=tmp_path / "data", source=f"local:{root}", tz="America/Denver", weather_enabled=False,
                  api_token="test-token")
     svc = Service(s, detector=FakeDetector(), classifier=FakeClassifier())
+    pick_top(svc)
     svc.poll_once()
     svc.work_once()
     return svc
+
+
+def pick_top(svc):
+    """The owner picked a camera for the date folders at the top (else they wait for one: pipeline.main_waits)."""
+    with svc.writer() as con:
+        con.execute("INSERT OR IGNORE INTO folder_cameras (source_id, folder, camera, read) VALUES (1, 'main', NULL, 1)")
 
 
 def state(svc):
@@ -459,6 +466,7 @@ def test_switch_without_remap_drops_the_old_folders_queue(tmp_path, lib):
     assert con.execute("SELECT count(*) FROM photos").fetchone()[0] == 0
     assert "Archive" not in {r[0] for r in con.execute("SELECT camera FROM cameras")}
     assert con.execute("SELECT cameras FROM share_keys").fetchone()[0] == "[]"      # never widened
+    pick_top(svc)                                  # the owner picked a camera for the date folders at the top
     svc.poll_once()
     rows = con.execute("SELECT path, camera, status FROM photos ORDER BY path").fetchall()
     assert [tuple(r) for r in rows] == [("2026-10-03/a.jpg", "main", "queued"), ("2026-10-03/b.jpg", "main", "queued"),

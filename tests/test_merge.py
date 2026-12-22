@@ -46,7 +46,15 @@ def server(tmp_path, name, src, token="test-token"):
     d.mkdir()
     s = Settings(data_dir=d, source="local:" + str(d / "photos"), tz="America/Denver", weather_enabled=False,
                  api_token=token)
-    return Service(s, detector=FakeDetector(), classifier=FakeClassifier(), source=src)
+    sv = Service(s, detector=FakeDetector(), classifier=FakeClassifier(), source=src)
+    pick_top(sv)
+    return sv
+
+
+def pick_top(sv):
+    """The owner picked a camera for the date folders at the top (else they wait for one: pipeline.main_waits)."""
+    with sv.writer() as con:
+        con.execute("INSERT OR IGNORE INTO folder_cameras (source_id, folder, camera, read) VALUES (1, 'main', NULL, 1)")
 
 
 def processed_backup(tmp_path, src, password=PW, embed=True, extra=None):
@@ -327,7 +335,7 @@ def test_merge_while_the_worker_is_processing(tmp_path):
 
 
 def test_the_worker_keeps_results_that_came_in_while_it_read(service, source):
-    source.add("10-03-2026/a.jpg", T0)
+    source.add("ridge/10-03-2026/a.jpg", T0)
     service.poll_once()
     con = service.reader()
 
