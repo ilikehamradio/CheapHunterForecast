@@ -39,17 +39,15 @@ You need a 64-bit Linux machine (x86 or ARM) that can run Docker: a $5-a-month c
 OS), an old PC or a NAS that runs containers. 2 GB of memory is enough to start. All commands below run on that
 machine, in a terminal (over SSH for a VM).
 
-> **Status:** early development. This guide is written for when releases are published: then the installer
-> downloads everything, and the server image is `ghcr.io/ilikehamradio/cheaphunter-forecast:<version>` (the
-> versions are on the [Releases](https://github.com/ilikehamradio/CheapHunterForecast/releases) page).
+> **Status:** early development. Releases are published: the installer downloads everything, and the server image
+> is `ghcr.io/ilikehamradio/cheaphunter-forecast:<version>` (the versions are on the
+> [Releases](https://github.com/ilikehamradio/CheapHunterForecast/releases) page). The installer, Docker Compose and
+> Portainer steps were run in throwaway virtual machines.
 >
-> **No release published yet?** Then there is nothing to download: the installer one-liner stops at once with
-> `curl: (22) The requested URL returned error: 404`, and `docker compose pull` or Portainer finds no image. Build
-> the image yourself instead: on the server with [Building from source](#building-from-source) (Docker Compose),
-> or for Portainer on your own computer, sent to the server over SSH
+> **Rather build the image yourself?** On the server with [Building from source](#building-from-source) (Docker
+> Compose), or for Portainer on your own computer, sent to the server over SSH
 > ([Portainer: build the image first](#if-no-release-is-published-yet-build-the-image-first)). Everything after
-> that is the same. The installer and the Docker Compose steps have been tested on a development machine, not yet end to
-> end on a real VM. If something here doesn't match what you see, please open an issue.
+> that is the same. If something here doesn't match what you see, please open an issue.
 
 ## 1. Install the server
 
@@ -220,7 +218,7 @@ route itself.)
    `.env.example` as `env.example`, because release files can't start with a dot):
 
    ```sh
-   VERSION=v0.1.0
+   VERSION=v0.1.18
    sudo mkdir -p /opt/cheaphunter-forecast && cd /opt/cheaphunter-forecast
    sudo curl -fsSLO https://github.com/ilikehamradio/CheapHunterForecast/releases/download/$VERSION/docker-compose.yml
    sudo curl -fsSL -o .env.example https://github.com/ilikehamradio/CheapHunterForecast/releases/download/$VERSION/env.example
@@ -299,7 +297,7 @@ section, with ready-made stacks, is next: [Portainer (stacks)](#portainer-stacks
 ```yaml
 services:
   forecast:
-    image: ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.0
+    image: ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.18
     restart: unless-stopped
     ports:
       - "80:80"                      # or "8080:80" if port 80 is taken
@@ -314,7 +312,7 @@ volumes:
 ```
 
 No release published yet? Build the image first ([Building from source](#building-from-source), or
-`docker build -t cheaphunter-forecast:0.1.0 .` in a clone of the repo) and use `image: cheaphunter-forecast:0.1.0`
+`docker build -t cheaphunter-forecast:latest .` in a clone of the repo) and use `image: cheaphunter-forecast:latest`
 with `pull_policy: never`.
 
 Start it, then read the setup link from its log:
@@ -362,7 +360,7 @@ photos are.)
 #### Step 1: the image
 
 **Releases published (the normal case).** The stacks below use the published image,
-`ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.0`. Change `0.1.0` to the newest version on the
+`ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.18`. Change `0.1.18` to the newest version on the
 [Releases](https://github.com/ilikehamradio/CheapHunterForecast/releases) page. Portainer downloads it when you
 deploy.
 
@@ -405,7 +403,7 @@ network, so no port is published on the host.
 ```yaml
 services:
   forecast:
-    image: ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.0   # the newest version on the Releases page
+    image: ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.18   # the newest version on the Releases page
     container_name: cheaphunter-forecast     # what your proxy forwards to (you may change it)
     restart: unless-stopped
     volumes:
@@ -445,7 +443,7 @@ host in the stack: the photos live there.
 ```yaml
 services:
   forecast:
-    image: ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.0   # the newest version on the Releases page
+    image: ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.18   # the newest version on the Releases page
     container_name: cheaphunter-forecast     # what your proxy forwards to (you may change it)
     restart: unless-stopped
     volumes:
@@ -474,7 +472,7 @@ For a server on your home network, reached over plain `http://` at its address (
 ```yaml
 services:
   forecast:
-    image: ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.0   # the newest version on the Releases page
+    image: ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.18   # the newest version on the Releases page
     container_name: cheaphunter-forecast
     restart: unless-stopped
     ports:
@@ -565,7 +563,8 @@ Everything the server keeps is in the volume `cheaphunter-forecast-data`, and an
 backup first anyway ([Backups](#backups)).
 
 1. **Stacks → cheaphunter-forecast → Editor.**
-2. Change the version in the `image:` line to the new one, e.g. `ghcr.io/ilikehamradio/cheaphunter-forecast:0.2.0`.
+2. Change the version in the `image:` line to the newest on the [Releases](https://github.com/ilikehamradio/CheapHunterForecast/releases)
+   page, e.g. `ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.18`.
 3. Click **Update the stack**, with **Re-pull image and redeploy** turned on.
 
 With an image you built yourself: on your computer, `cd CheapHunterForecast && git pull`, build and send it again
@@ -1523,20 +1522,20 @@ By hand, it's the same:
 
 ```sh
 cd /opt/cheaphunter-forecast
-VERSION=v0.2.0      # the newest version on the Releases page
+VERSION=v0.1.18      # the newest version on the Releases page
 sudo curl -fsSLO https://github.com/ilikehamradio/CheapHunterForecast/releases/download/$VERSION/docker-compose.yml
 sudo curl -fsSL -o .env.example https://github.com/ilikehamradio/CheapHunterForecast/releases/download/$VERSION/env.example
 sudo docker compose pull
 sudo docker compose up -d                    # add --profile https with built-in HTTPS
 ```
 
-Each release's `docker-compose.yml` names its exact image version (e.g. `:0.2.0`), so `docker compose pull` on its
+Each release's `docker-compose.yml` names its exact image version (e.g. `:0.1.18`), so `docker compose pull` on its
 own never upgrades you by surprise: it only fetches that same version again. Updating always means a newer
-`docker-compose.yml`, as above. To stay on (or try) another version, set `CHF_IMAGE_TAG=0.2.1` in `.env`; it wins
-over the version in `docker-compose.yml`, and the installer keeps it on updates (remove it to follow the releases
-again). Database changes are applied automatically on start. Make a backup before a big update anyway.
+`docker-compose.yml`, as above. To stay on (or try) another version, set `CHF_IMAGE_TAG` in `.env` to it (e.g.
+`CHF_IMAGE_TAG=0.1.18`); it wins over the version in `docker-compose.yml`, and the installer keeps it on updates
+(remove it to follow the releases again). Database changes are applied automatically on start. Make a backup before a big update anyway.
 
-Image tags, for each release `vX.Y.Z`: `X.Y.Z`, `X.Y`, `X` and `latest` (a pre-release such as `v1.3.0-rc.1` gets
+Image tags, for each release `vX.Y.Z`: `X.Y.Z`, `X.Y`, `X` and `latest` (a pre-release such as `vX.Y.Z-rc.1` gets
 only its own tag). Images are built for `linux/amd64` and `linux/arm64`.
 
 ## Installer reference
@@ -1570,7 +1569,7 @@ containers) is listed and needs a yes first. It never opens firewall ports, chan
 | `INSTALL_DIR` | Install folder (default `/opt/cheaphunter-forecast`). It may already hold a `docker-compose.override.yml`. |
 | `TZ`, `LAT`, `LON`, `PHOTO_SOURCE`, `PHOTO_DIR`, `PUBLIC_URL`, `HTTP_PORT`, `BIND_ADDR` | As in `.env`. `PHOTO_DIR` (default `<install folder>/photos`, created if missing) is asked for and used only with a `local:` source; with `rclone:` no host folder is made or mounted |
 | `DOMAIN` | Your domain, `sslip` for `<ip>.sslip.io`, or `none` for no built-in HTTPS |
-| `CHF_REF` | Release tag whose files to install, e.g. `v0.2.0` (default: the installer's own release). Better: run that release's own installer, `.../releases/download/v0.2.0/install.sh` |
+| `CHF_REF` | Release tag whose files to install, e.g. `v0.1.18` (default: the installer's own release). Better: run that release's own installer, `.../releases/download/v0.1.18/install.sh` |
 | `CHF_NONINTERACTIVE=1` | Never prompt (also the case with no terminal) |
 | `CHF_MODELS` | `download` or `skip`: the detection models (about 425 MB from this project's GitHub release) at the end. Asked, default yes; without a terminal and without `CHF_MODELS` they're skipped (press **Download models** in the web app later) |
 
@@ -1626,21 +1625,24 @@ request.
 
 For maintainers. The version lives in four places: `pyproject.toml`, `src/chforecast/__init__.py`, the image tag
 in `docker-compose.yml` and `CHF_VERSION` in `deploy/install.sh`. `tools/release.sh` sets them together, and
-`tools/check_version.sh` checks they agree (CI runs it on every push).
+`tools/check_version.sh` checks they agree (CI runs it on every push). The copy-paste examples in `README.md` and
+`docs/` pin the current version too: `tools/release.sh` moves them to the new one (screenshot lines and "vX or
+older" notes keep theirs), and `tests/test_doc_versions.py` fails if a doc names any other version. Examples that
+aren't about a real release use `X.Y.Z`.
 
 1. On an up-to-date, clean `master`, with the changes for the release merged:
 
    ```sh
-   tools/release.sh 0.2.0
+   tools/release.sh X.Y.Z
    ```
 
    It refuses a dirty working tree, a version that isn't `X.Y.Z` (or `X.Y.Z-rc.1` style), and an existing tag.
-   It sets the version, runs the tests (undoing the change if they fail), commits `Release v0.2.0` and adds an
-   annotated tag `v0.2.0`. It pushes nothing.
+   It sets the version, runs the tests (undoing the change if they fail), commits `Release vX.Y.Z` and adds an
+   annotated tag `vX.Y.Z`. It pushes nothing.
 2. Look it over (`git show`), then push the commit and the tag together, as the script prints:
 
    ```sh
-   git push --atomic origin master v0.2.0
+   git push --atomic origin master vX.Y.Z
    ```
 
 3. The tag runs `.github/workflows/image.yml`: it checks the tag matches the four files, runs the tests, builds

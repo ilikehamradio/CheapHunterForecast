@@ -14,12 +14,12 @@ of the coming week, and shows the result in your browser and on the Forecast scr
 
 ![The web app's report for three made-up properties under a sunrise banner titled CheapHunter Forecast: today's sunrise, shooting light, moon and newest photo, the three best sits for buck in the coming week, and a week grid of hourly odds from cold to hot](docs/images/web-report-hero.webp)
 
-> **Status: early development.** Expect breaking changes. These instructions are for published releases. Until
-> the first release there is nothing to download (the installer, `docker compose pull` and Portainer find nothing),
-> so build the image yourself: on the server with [Building from source](docs/setup-guide.md#building-from-source),
-> or [for Portainer](docs/setup-guide.md#if-no-release-is-published-yet-build-the-image-first) on your own computer,
-> sent to the server over SSH. The Docker Compose
-> setup and the installer have been tested on a development machine, but not yet end to end on a real VM.
+> **Status: early development.** Expect breaking changes. Releases are published on the
+> [Releases](https://github.com/ilikehamradio/CheapHunterForecast/releases) page, with the server image on GitHub's
+> container registry (`ghcr.io/ilikehamradio/cheaphunter-forecast`), so the installer, `docker compose pull` and
+> Portainer download it. The installer, Docker Compose and Portainer steps were run in throwaway virtual machines (the
+> install guides' screenshots come from those runs). To build the image yourself instead, see
+> [Building from source](docs/setup-guide.md#building-from-source).
 
 ## What it looks like
 

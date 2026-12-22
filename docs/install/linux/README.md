@@ -18,7 +18,7 @@ questions and starts the server. Seven short steps, about 15 minutes.
 <summary>About the screenshots</summary>
 
 They come from a real run of the installer in a throwaway Ubuntu 24.04 virtual machine. The computer's name
-(`forecast-pc`), user (`hunter`) and address (`192.168.1.50`) are made up, and they show version 0.1.5: use the newest.
+(`forecast-pc`), user (`hunter`) and address (`192.168.1.50`) are made up, and they show an older version: use the newest.
 </details>
 
 ---
