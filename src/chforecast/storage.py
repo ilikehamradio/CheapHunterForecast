@@ -54,8 +54,21 @@ def library_source(s) -> str:
     return "local:" + str(library_dir(s))
 
 
+def staging_dir(s) -> Path:
+    """Where SD-card and SFTP-inbox photos wait on their way to the default storage when that's somewhere else
+    (forward.py): each photo is deleted here once it's verified there."""
+    return storage_root(s) / "staging"
+
+
+def import_dir(s) -> Path:
+    """Where SD-card and SFTP-inbox imports are copied: the photo library when it's the default storage, else the
+    staging folder (forward.py sends them on to the default storage)."""
+    from .storages import norm
+    return library_dir(s) if norm(s.source or "") == norm(library_source(s)) else staging_dir(s)
+
+
 def ensure_dirs(s) -> None:
-    for d in (library_dir(s), inbox_dir(s)):
+    for d in (library_dir(s), inbox_dir(s), import_dir(s)):
         d.mkdir(parents=True, exist_ok=True)
 
 

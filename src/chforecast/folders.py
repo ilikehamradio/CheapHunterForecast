@@ -1,0 +1,206 @@
+"""Settings → Photos → Folders & cameras: every storage, its top folders, which are read and the camera of each.
+
+- overview: each storage read now (storages.py) with its top folders: the ones in the storage (one look at its top
+  level, never a full listing) and the ones the server has photos from. Per folder: its place in plain words
+  ("NAS › creek"), its photos here, read or not, and its camera (the one given to it, else the camera most of its
+  photos are on, else the camera named like the folder: the old rule, so nothing changes until the owner picks).
+- save: the owner's ticks and picks. A folder given to another camera takes its photos along, with their results
+  (photosync.move_photos: nothing is processed again); a new camera gets the name the owner typed. An unticked
+  folder isn't read any more; its photos and results stay (Sync photos with storage removes them, after asking).
+- the storages themselves: add one, stop or start reading one, pick the default, remove one (keeping its photos
+  and results, or removing them).
+
+Admin only (the central guard refuses share keys: access.SHARE_ROUTES lists none of these). Nothing is written to
+a storage here: storages are only listed.
+"""
+from __future__ import annotations
+
+import logging
+import re
+import threading
+import time
+from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor, wait
+
+from . import db, imports, photosync, pipeline, storage, storages
+from .sources import DATE_DIR, camera_name, camera_of
+
+log = logging.getLogger(__name__)
+
+TOP_TTL = 60            # seconds a storage's top-level listing is reused
+TOP_WAIT = 15           # seconds the card waits for the listings; slower ones show the folders known so far
+FOLDERS_MAX = 300       # folders shown per storage
+MAIN_NAME = "Photos at the top and in dated folders"
+
+
+class FolderError(ValueError):
+    pass
+
+
+class Overview:
+    """The card's data, with the storages' top-level listings cached for TOP_TTL."""
+
+    def __init__(self, service):
+        self.service = service
+        self._cache: dict[int, tuple[float, set[str] | None, str | None]] = {}
+        self._lock = threading.Lock()
+        self._pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="folders")
+        self._pending: dict[int, object] = {}
+
+    def forget(self, sid: int | None = None):
+        with self._lock:
+            if sid is None:
+                self._cache.clear()
+            else:
+                self._cache.pop(sid, None)
+
+    def _tops(self, sids: list[int], fresh: bool) -> dict[int, tuple[set[str] | None, str | None]]:
+        """sid -> (top folder keys or None when not known yet, error). One listing per storage at a time."""
+        now = time.monotonic()
+        futs = {}
+        with self._lock:
+            for sid in sids:
+                c = self._cache.get(sid)
+                if c and not fresh and now - c[0] < TOP_TTL:
+                    continue
+                f = self._pending.get(sid)
+                if f is None or f.done():
+                    f = self._pending[sid] = self._pool.submit(self._list, sid)
+                futs[sid] = f
+        if futs:
+            wait(list(futs.values()), timeout=TOP_WAIT)
+        with self._lock:
+            return {sid: (self._cache[sid][1], self._cache[sid][2]) if sid in self._cache else (None, None)
+                    for sid in sids}
+
+    def _list(self, sid: int):
+        src = self.service.source_for(sid)
+        try:
+            keys, err = set(src.top()), None
+        except Exception as e:                      # offline, paused: the folders known so far still show
+            keys, err = None, str(e)[:300]
+        with self._lock:
+            self._cache[sid] = (time.monotonic(), keys, err)
+
+    def get(self, fresh: bool = False) -> dict:
+        svc = self.service
+        con = svc.reader()
+        sts = svc.storage_status()
+        readable = [st["id"] for st in sts if st["state"] in ("ok", "waiting")]
+        tops = self._tops(readable, fresh)
+        counts: dict[int, Counter] = defaultdict(Counter)
+        on: dict[tuple[int, str], Counter] = defaultdict(Counter)
+        for sid, path, cam in con.execute("SELECT source_id, path, camera FROM photos"):
+            f = camera_of(path)
+            counts[sid][f] += 1
+            on[sid, f][cam] += 1
+        rows = {(r[0], r[1]): (r[2], r[3]) for r in
+                con.execute("SELECT source_id, folder, camera, read FROM folder_cameras")}
+        cams = {c["camera"] for c in photosync.camera_list(con)}
+        out = []
+        for st in sts:
+            sid = st["id"]
+            keys, err = tops.get(sid, (None, None))
+            names = set(counts[sid]) | {f for (s2, f) in rows if s2 == sid} | (keys or set())
+            folders = []
+            for f in sorted(names, key=lambda x: (x == "main", x.lower())):
+                mapped, read = rows.get((sid, f), (None, 1))
+                cam = mapped or (on[sid, f].most_common(1)[0][0] if on[sid, f] else f)
+                folders.append({"folder": f, "name": MAIN_NAME if f == "main" else f,
+                                "place": storages.place(st["short"], f), "photos": counts[sid][f],
+                                "read": bool(read), "camera": cam, "camera_exists": cam in cams,
+                                "new_camera_name": camera_name(f),
+                                "in_storage": None if keys is None else f in keys,
+                                "new": keys is not None and f in keys and not counts[sid][f] and (sid, f) not in rows})
+            more = max(0, len(folders) - FOLDERS_MAX)
+            out.append({**st, "folders": folders[:FOLDERS_MAX], "folders_more": more,
+                        "listed": keys is not None, "list_error": err if keys is None and st["state"] in
+                        ("ok", "waiting") else None})
+        active = [st for st in sts if st["enabled"]]
+        return {"storages": out, "cameras": photosync.camera_list(con), "show_default": len(active) > 1,
+                "default": svc.storages.default, "default_note": storages.note(con),
+                "imports_waiting": svc.forward.status() if svc.forward.state.get("waiting") else None,
+                "library": {"spec": storage.library_source(svc.settings),
+                            "added": storages.by_spec(con, storage.library_source(svc.settings)) is not None}}
+
+
+# --------------------------------------------------------------------------- the owner's picks
+def new_camera_id(con, name: str) -> str:
+    """A camera id for a camera the owner names: a safe folder name, never a date, unique."""
+    cam = imports.clean_camera(name)
+    if not cam or DATE_DIR.match(cam):
+        raise FolderError("a camera name can't be empty or look like a date (that's how dated folders are read)")
+    base, n = cam, 1
+    while con.execute("SELECT 1 FROM cameras WHERE camera = ?", (cam,)).fetchone():
+        n += 1
+        cam = f"{base}-{n}"
+    return cam
+
+
+FOLDER_OK = re.compile(r"^[^/\\\x00-\x1f]{1,255}$")
+
+
+def save(con, s, picks: list[dict]) -> dict:
+    """Apply the owner's ticks and camera picks, inside the caller's transaction. picks: [{storage, folder, read,
+    camera (an id there now, or None: the camera named like the folder), new_name (a new camera)}]."""
+    known = {r["source_id"] for r in storages.rows(con)}
+    cams = {r[0] for r in con.execute("SELECT camera FROM cameras")}
+    added, moved, on, off, targets, left = [], 0, 0, 0, set(), set()
+    for p in picks:
+        sid, folder = p.get("storage"), str(p.get("folder") or "")
+        if sid not in known:
+            raise FolderError("that storage isn't there any more: reload the page")
+        if not FOLDER_OK.match(folder) or folder.startswith("."):
+            raise FolderError(f"'{folder[:60]}' isn't a folder name")
+        new_name = (p.get("new_name") or "").strip()
+        if new_name:
+            cam = new_camera_id(con, new_name)
+            pipeline.ensure_camera(con, cam, s)
+            con.execute("UPDATE cameras SET name = ? WHERE camera = ?", (new_name[:64], cam))
+            cams.add(cam)
+            added.append(cam)
+        else:
+            cam = p.get("camera") or folder
+            if cam not in cams:
+                if cam != folder:
+                    raise FolderError(f"there's no camera '{cam}' any more: reload the page")
+                pipeline.ensure_camera(con, cam, s)
+                cams.add(cam)
+                added.append(cam)
+        read = bool(p.get("read", True))
+        was = con.execute("SELECT read FROM folder_cameras WHERE source_id = ? AND folder = ?",
+                          (sid, folder)).fetchone()
+        was_read = True if was is None else bool(was[0])
+        on += read and not was_read
+        off += was_read and not read
+        if cam == folder and read:
+            con.execute("DELETE FROM folder_cameras WHERE source_id = ? AND folder = ?", (sid, folder))
+        else:
+            con.execute("INSERT INTO folder_cameras (source_id, folder, camera, read) VALUES (?, ?, ?, ?) ON CONFLICT "
+                        "(source_id, folder) DO UPDATE SET camera = excluded.camera, read = excluded.read",
+                        (sid, folder, None if cam == folder else cam, int(read)))
+        targets.add(cam)
+        rows = [r for r in con.execute("SELECT photo_id, path, camera, cam_time FROM photos WHERE source_id = ?",
+                                       (sid,)) if camera_of(r["path"]) == folder and r["camera"] != cam]
+        photosync.move_photos(con, s, [(r, cam) for r in rows])
+        moved += len(rows)
+        left |= {r["camera"] for r in rows}
+    removed = photosync.drop_empty_cameras(con, targets, only=left) if left else []
+    return {"moved": moved, "cameras_added": added, "cameras_removed": removed, "read_on": on, "read_off": off}
+
+
+def remove_storage(con, s, sid: int, drop_photos: bool) -> dict:
+    """Stop reading a storage for good. Its photos and results stay (shown from the thumbnails already made), or,
+    with drop_photos, go with their results. Nothing is changed in the storage itself."""
+    ids = [r[0] for r in con.execute("SELECT photo_id FROM photos WHERE source_id = ?", (sid,))]
+    gone, cams = 0, []
+    if drop_photos and ids:
+        gone = photosync.remove_photos(con, s, ids, sid)
+        cams = photosync.drop_empty_cameras(con, set(), only={r[0] for r in con.execute(
+            "SELECT camera FROM cameras")})
+        con.execute("DELETE FROM forecasts WHERE selection != ''")
+        db.set_meta(con, "counts_changed_at", db.now_local(s.zone))
+    if drop_photos:
+        con.execute("DELETE FROM folder_cameras WHERE source_id = ?", (sid,))
+    storages.remove(con, sid)
+    return {"photos_removed": gone, "photos_kept": 0 if drop_photos else len(ids), "cameras_removed": cams}

@@ -160,7 +160,7 @@ def router(service, admin) -> APIRouter:
             storage.ensure_dirs(s)
         except OSError as e:
             raise HTTPException(500, f"couldn't make the photo folder: {e.strerror}")
-        service.update_settings({"source": storage.library_source(s)})
+        service.add_storage(storage.library_source(s), make_default=True)   # the others are still read
         return web_storage()
 
     @r.put("/web/api/admin/sftp", tags=["web app admin"])

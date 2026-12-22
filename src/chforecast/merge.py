@@ -105,6 +105,12 @@ def _top(paths, n=PREFIX_CANDIDATES) -> list[str]:
     return [x for x, _ in c.most_common(n)]
 
 
+def _sid(con) -> int:
+    """Results brought in are for the photos on the default storage (its paths are the ones that match)."""
+    from .storages import default_id
+    return default_id(con) or 1
+
+
 def _mapper(kind: str, prefix: str):
     if kind == "add":
         return lambda p: f"{prefix}/{p}"
@@ -134,7 +140,9 @@ def find_mapping(local: dict, incoming: dict) -> tuple[str, str]:
 
 def plan(con, inc, add_unseen: bool = False) -> dict:
     """Which incoming photos get results here, and why the others don't. Reads only."""
-    local = {r["path"]: r for r in con.execute("SELECT photo_id, path, size, status, camera FROM photos")}
+    sid = _sid(con)
+    local = {r["path"]: r for r in con.execute("SELECT photo_id, path, size, status, camera FROM photos "
+                                               "WHERE source_id = ?", (sid,))}
     rows = {r["path"]: r for r in inc.execute("SELECT * FROM photos")}
     have = {p: r["size"] for p, r in rows.items() if r["status"] in RESULTS}
     kind, prefix = find_mapping(local, have)
@@ -165,7 +173,7 @@ def plan(con, inc, add_unseen: bool = False) -> dict:
     local_cams = {r["camera"]: r for r in con.execute("SELECT * FROM cameras")}
     inc_cams = {r["camera"]: r for r in inc.execute("SELECT * FROM cameras")}
     target = {}                                       # local camera id -> incoming camera id
-    fmap = pipeline.folder_map(con)
+    fmap = pipeline.folder_map(con, sid)
     for r, q in use:
         cam = local[q]["camera"] if q in local else pipeline.camera_for(q, fmap)
         target.setdefault(cam, r["camera"])
@@ -249,7 +257,9 @@ def _add_cameras(con, p: dict, s):
 
 def _merge_photo(con, inc, r, q: str, s, stats: Counter) -> tuple | None:
     """One photo, inside the caller's transaction. Returns (camera, ts) of a merged 'done' photo, else None."""
-    loc = con.execute("SELECT photo_id, size, status, camera FROM photos WHERE path = ?", (q,)).fetchone()
+    sid = _sid(con)
+    loc = con.execute("SELECT photo_id, size, status, camera FROM photos WHERE source_id = ? AND path = ?",
+                      (sid, q)).fetchone()
     if loc is not None and (loc["size"] != r["size"] or loc["status"] not in OPEN_LOCAL):
         stats["changed_meanwhile"] += 1                # the worker got to it first, or the file changed
         return None
@@ -258,9 +268,10 @@ def _merge_photo(con, inc, r, q: str, s, stats: Counter) -> tuple | None:
         stats["needs_models"] += 1                     # boxes this server's settings want classified: process here
         return None
     if loc is None:
-        cam = pipeline.camera_for(q, pipeline.folder_map(con))
+        cam = pipeline.camera_for(q, pipeline.folder_map(con, sid))
         pipeline.ensure_camera(con, cam, s)
-        pid = con.execute("INSERT INTO photos (path, size, status, camera, queued_at) VALUES (?, ?, 'queued', ?, ?)",
+        pid = con.execute("INSERT INTO photos (source_id, path, size, status, camera, queued_at) "
+                          f"VALUES ({sid}, ?, ?, 'queued', ?, ?)",
                           (q, r["size"], cam, r["queued_at"] or db.now_local(s.zone))).lastrowid
     else:
         pid, cam = loc["photo_id"], loc["camera"]

@@ -9,7 +9,7 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -37,7 +37,8 @@ CREATE TABLE IF NOT EXISTS cameras (
 );
 CREATE TABLE IF NOT EXISTS photos (
     photo_id     INTEGER PRIMARY KEY,
-    path         TEXT NOT NULL UNIQUE,       -- relative to the source root
+    source_id    INTEGER NOT NULL DEFAULT 1, -- the storage it's in (sources); 1: the one from before schema 11
+    path         TEXT NOT NULL,              -- relative to that storage's folder
     size         INTEGER NOT NULL,
     status       TEXT NOT NULL,              -- queued | done | duplicate | error
     attempts     INTEGER NOT NULL DEFAULT 0,
@@ -50,9 +51,10 @@ CREATE TABLE IF NOT EXISTS photos (
     ir           INTEGER,                    -- 1 = infrared (night) frame
     persons      INTEGER NOT NULL DEFAULT 0,
     queued_at    TEXT NOT NULL,
-    processed_at TEXT
+    processed_at TEXT,
+    UNIQUE (source_id, path)                 -- a photo is its storage, path and size (a changed size: processed again)
 );
-CREATE INDEX IF NOT EXISTS photos_status ON photos(status, path);
+CREATE INDEX IF NOT EXISTS photos_status ON photos(status, source_id, path);
 CREATE INDEX IF NOT EXISTS photos_ts ON photos(ts);
 CREATE TABLE IF NOT EXISTS detections (
     det_id       INTEGER PRIMARY KEY,
@@ -193,20 +195,36 @@ CREATE TABLE IF NOT EXISTS write_acks (      -- the owner accepted uploads.WRITE
 CREATE TABLE IF NOT EXISTS uploaded_files (  -- photos uploaded to a storage, so the same photo isn't saved twice
     target      TEXT NOT NULL,
     sha256      TEXT NOT NULL,
-    path        TEXT NOT NULL,               -- relative to the photo source
+    path        TEXT NOT NULL,               -- relative to the storage
     size        INTEGER NOT NULL,
     uploaded_at TEXT NOT NULL,
+    source_id   INTEGER NOT NULL DEFAULT 1,
     PRIMARY KEY (target, sha256)
 );
-CREATE TABLE IF NOT EXISTS folder_cameras (  -- a top folder of the photo source read as another camera (photosync.py)
-    folder  TEXT PRIMARY KEY,                -- sources.camera_of of its photos' paths ('main': loose and dated photos)
-    camera  TEXT NOT NULL                    -- the camera its photos belong to; no row: the camera named like the folder
+CREATE TABLE IF NOT EXISTS folder_cameras (  -- a top folder of a storage: read or not, and its camera (photosync.py, folders.py)
+    source_id INTEGER NOT NULL DEFAULT 1,
+    folder  TEXT NOT NULL,                   -- sources.camera_of of its photos' paths ('main': loose and dated photos)
+    camera  TEXT,                            -- the camera its photos belong to; NULL: the camera named like the folder
+    read    INTEGER NOT NULL DEFAULT 1,      -- 0: the owner unticked it, its photos aren't read
+    PRIMARY KEY (source_id, folder)
 );
+CREATE TABLE IF NOT EXISTS sources (         -- every storage the server reads photos from, all at once (storages.py)
+    source_id  INTEGER PRIMARY KEY,
+    spec       TEXT NOT NULL,                -- local:/photos, local:<library>, rclone:<connection>:<folder>
+    enabled    INTEGER NOT NULL DEFAULT 1,   -- 0: "Stop reading" (kept, nothing listed or read)
+    is_default INTEGER NOT NULL DEFAULT 0,   -- where imports and uploads go (exactly one, storages.settle)
+    added_at   TEXT NOT NULL,
+    removed_at TEXT                          -- set: removed by the owner; its photos may stay (rows are never deleted)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS sources_spec ON sources(spec) WHERE spec != '';
 CREATE TABLE IF NOT EXISTS settings (        -- server settings changed in the web app; override .env (settings_store.py)
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL                      -- JSON
 );
 """
+
+PHOTOS_11 = SCHEMA[SCHEMA.index("CREATE TABLE IF NOT EXISTS photos ("):SCHEMA.index("CREATE INDEX IF NOT EXISTS photos_status")]
+FOLDERS_11 = SCHEMA[SCHEMA.index("CREATE TABLE IF NOT EXISTS folder_cameras ("):SCHEMA.index("CREATE TABLE IF NOT EXISTS sources (")]
 
 
 def now_local(zone) -> str:
@@ -306,22 +324,50 @@ def _migrate_9_to_10(con):
     SCHEMA)."""
 
 
+def _migrate_10_to_11(con):
+    """Several storages read at once (storages.py): photos and folder_cameras get the storage they're in. Every photo
+    and folder of the old single photo source goes to storage 1, whose spec the server fills in at start from the
+    photo source setting (storages.seed). Paths, sizes and photo ids stay: nothing is read or processed again.
+    SQLite can't change a UNIQUE constraint, so both tables are rebuilt; init() turns foreign keys off around this
+    (dropping photos with them on would delete every detection and sighting) and checks them afterwards."""
+    tables = _tables(con)
+    if "photos" in tables and "source_id" not in _columns(con, "photos"):
+        con.execute(PHOTOS_11.replace("IF NOT EXISTS photos", "photos_new"))
+        cols = [c for c in ("photo_id", "path", "size", "status", "attempts", "error", "camera", "profile", "cam_time",
+                            "ts", "temp_f", "ir", "persons", "queued_at", "processed_at") if c in _columns(con, "photos")]
+        con.execute(f"INSERT INTO photos_new (source_id, {', '.join(cols)}) SELECT 1, {', '.join(cols)} FROM photos")
+        con.execute("DROP TABLE photos")
+        con.execute("ALTER TABLE photos_new RENAME TO photos")
+    if "folder_cameras" in tables and "source_id" not in _columns(con, "folder_cameras"):
+        con.execute("ALTER TABLE folder_cameras RENAME TO folder_cameras_old")
+        con.execute(FOLDERS_11)
+        con.execute("INSERT INTO folder_cameras (source_id, folder, camera, read) SELECT 1, folder, camera, 1 "
+                    "FROM folder_cameras_old")
+        con.execute("DROP TABLE folder_cameras_old")
+    if "uploaded_files" in tables and "source_id" not in _columns(con, "uploaded_files"):
+        con.execute("ALTER TABLE uploaded_files ADD COLUMN source_id INTEGER NOT NULL DEFAULT 1")
+
+
 PRE7 = "pre7"
 MIGRATIONS = {1: _migrate_1_to_2, 2: _migrate_2_to_3, 3: _migrate_3_to_4, 4: _migrate_4_to_5, 5: _migrate_5_to_6,
               6: _migrate_6_to_7, 7: _migrate_7_to_8, 8: _migrate_8_to_9,
-              9: _migrate_9_to_10}
+              9: _migrate_9_to_10, 10: _migrate_10_to_11}
 
 
 def init(path: Path | str) -> sqlite3.Connection:
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     con = connect(path)
+    version = None
+    if "meta" in _tables(con):
+        row = con.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()
+        version = int(row[0]) if row else None
+    if version is not None and version > SCHEMA_VERSION:
+        con.close()
+        raise RuntimeError(f"database schema {version} is newer than this version ({SCHEMA_VERSION})")
+    rebuild = version is not None and version < 11
+    if rebuild:              # tables are rebuilt (_migrate_10_to_11): no ON DELETE CASCADE may run meanwhile
+        con.execute("PRAGMA foreign_keys = OFF")
     with con:
-        version = None
-        if "meta" in _tables(con):
-            row = con.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()
-            version = int(row[0]) if row else None
-        if version is not None and version > SCHEMA_VERSION:
-            raise RuntimeError(f"database schema {version} is newer than this version ({SCHEMA_VERSION})")
         while version is not None and version < SCHEMA_VERSION:
             MIGRATIONS[version](con)
             version += 1
@@ -331,6 +377,14 @@ def init(path: Path | str) -> sqlite3.Connection:
         con.execute("INSERT OR IGNORE INTO properties (property_id, name, created_at) VALUES (1, 'Main property', ?)",
                     (datetime.now().isoformat(timespec="seconds"),))
         con.execute("INSERT OR IGNORE INTO feeders (property_id) SELECT property_id FROM properties")
+        con.execute("INSERT OR IGNORE INTO sources (source_id, spec, enabled, is_default, added_at) "
+                    "VALUES (1, '', 1, 1, ?)", (datetime.now().isoformat(timespec="seconds"),))
+    if rebuild:
+        bad = con.execute("PRAGMA foreign_key_check").fetchall()
+        if bad:              # from before the upgrade (the rebuild keeps every id): noted, never "fixed" by deleting
+            import logging
+            logging.getLogger(__name__).warning("database: %d rows point at rows that aren't there", len(bad))
+        con.execute("PRAGMA foreign_keys = ON")
     return con
 
 

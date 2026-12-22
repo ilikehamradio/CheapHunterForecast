@@ -25,8 +25,8 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field, field_validator
 
-from . import backup, db, firstrun, hostkey, merge, model_download, models, pairing, photocheck, providers, \
-    reroot, settings_store, sharelink, species
+from . import backup, db, firstrun, folders, hostkey, merge, model_download, models, pairing, photocheck, \
+    providers, reroot, settings_store, sharelink, species, storages
 from .connect import OAUTH, REVOKE, ConnectError, Rclone, browse_local, check_name, choices, clean_path, link_name, \
     source_problem, source_text
 from .sources import camera_of, camera_summary, open_source, root_relation, wrapper_folder
@@ -180,6 +180,28 @@ class MergeApply(BaseModel):
 
 class PhotoCheck(BaseModel):
     prebuild: bool = True
+    storage: int | None = None        # which storage to check (Folders & cameras); none: the default storage
+
+
+class FolderPick(BaseModel):
+    storage: int
+    folder: str = Field(..., min_length=1, max_length=255)
+    read: bool = True
+    camera: str | None = Field(None, max_length=64)      # a camera there now; none: the one named like the folder
+    new_name: str | None = Field(None, max_length=64)    # a new camera with this name
+
+
+class FolderPicks(BaseModel):
+    folders: list[FolderPick] = Field(..., max_length=2000)
+
+
+class StorageAdd(BaseModel):
+    source: str = Field(..., max_length=500)
+    default: bool = False
+
+
+class StorageRemove(BaseModel):
+    photos: str = Field("keep", pattern="^(keep|remove)$")
 
 
 class PhotoSync(BaseModel):
@@ -715,6 +737,9 @@ def router(service, admin) -> APIRouter:
         current = s.source.startswith(f"rclone:{name}:")
         if current and not source_problem(s.source, s.data_dir):
             raise HTTPException(409, "this remote is the current photo source: switch source first")
+        used = [sid for sid, spec in service.storages.specs.items() if spec.startswith(f"rclone:{name}:")]
+        if used and not current:
+            raise HTTPException(409, "a storage reads from this connection: remove it in Folders & cameras first")
         try:
             rc.delete(name)
         except ConnectError as e:
@@ -809,6 +834,65 @@ def router(service, admin) -> APIRouter:
             fail(Exception(str(e)[:500]))
         return {"ok": True, "remap": result, "current": s.source}
 
+    # ---------------------------------------------------------------- Folders & cameras (folders.py, storages.py)
+    @r.get("/folders")
+    def folders_get(fresh: bool = False):
+        """Every storage read now, its top folders, which are read and the camera of each. Names and counts only:
+        no password, key or sign-in."""
+        return service.folders.get(fresh=fresh)
+
+    @r.post("/folders")
+    def folders_save(body: FolderPicks):
+        try:
+            out = service.save_folders([p.model_dump() for p in body.folders])
+        except folders.FolderError as e:
+            raise HTTPException(409, str(e))
+        return {**out, "overview": service.folders.get()}
+
+    def storage_call(fn, *a):
+        try:
+            out = fn(*a)
+        except LookupError as e:
+            raise HTTPException(404, str(e))
+        except ValueError as e:
+            raise HTTPException(409, str(e))
+        return {**out, "overview": service.folders.get()}
+
+    @r.post("/storages")
+    def storage_add(body: StorageAdd):
+        """Read one more storage, at the same time as the others (a folder the picker showed)."""
+        spec = body.source
+        try:
+            check_spec(spec)
+            open_source(spec, s.data_dir)
+        except HTTPException:
+            raise
+        except Exception as e:
+            fail(Exception(str(e)[:500]))
+        return storage_call(service.add_storage, spec, body.default)
+
+    @r.post("/storages/{sid}/stop")
+    def storage_stop(sid: int):
+        return storage_call(service.stop_storage, sid, False)
+
+    @r.post("/storages/{sid}/start")
+    def storage_start(sid: int):
+        return storage_call(service.stop_storage, sid, True)
+
+    @r.post("/storages/{sid}/default")
+    def storage_default(sid: int):
+        return storage_call(service.make_default_storage, sid)
+
+    @r.post("/storages/{sid}/remove")
+    def storage_remove(sid: int, body: StorageRemove):
+        return storage_call(service.remove_storage, sid, body.photos == "remove")
+
+    @r.post("/storages/note/seen")
+    def storage_note_seen():
+        with service.writer() as con:
+            storages.clear_note(con)
+        return {"ok": True}
+
     # ---------------------------------------------------------------- sync photos with storage (check, then sync)
     @r.get("/photos/check")
     def photo_check():
@@ -818,7 +902,9 @@ def router(service, admin) -> APIRouter:
     @r.post("/photos/check", status_code=202)
     def photo_check_start(body: PhotoCheck):
         try:
-            return service.photo_check.start(service, prebuild=body.prebuild)
+            if body.storage is not None and body.storage not in service.storages.srcs:
+                raise HTTPException(404, "that storage isn't read now")
+            return service.photo_check.start(service, prebuild=body.prebuild, sid=body.storage)
         except photocheck.Busy:
             raise HTTPException(409, "a check is running already: wait for it, or cancel it")
 

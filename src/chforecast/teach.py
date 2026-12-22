@@ -110,11 +110,12 @@ def crop_jpeg(con, source, det_id: int, size: int = 360) -> bytes:
     import io
 
     from PIL import Image
-    r = con.execute("SELECT p.path, d.x, d.y, d.w, d.h FROM detections d JOIN photos p USING (photo_id) "
+    r = con.execute("SELECT p.path, p.source_id, d.x, d.y, d.w, d.h FROM detections d JOIN photos p USING (photo_id) "
                     "WHERE d.det_id = ? AND d.cat = 'animal' AND p.status = 'done'", (det_id,)).fetchone()
     if r is None:
         raise LookupError("no such box")
-    im = ImageOps.exif_transpose(Image.open(io.BytesIO(source.read(r["path"])))).convert("RGB")
+    im = ImageOps.exif_transpose(Image.open(io.BytesIO(pipeline._reader(source, r["source_id"]).read(r["path"]))))
+    im = im.convert("RGB")
     im = models.inside_crop(im, (r["x"], r["y"], r["w"], r["h"]), pad=0.25)
     im.thumbnail((size, size))
     buf = io.BytesIO()
@@ -383,11 +384,11 @@ def backfill(con, source, classifier, s: Settings, limit: int = BACKFILL_PHOTOS,
     fp = getattr(classifier, "fingerprint", None)
     done = []
     for pid in [p for p in _missing(con, s, limit + len(failed)) if p not in failed][:limit]:
-        row = con.execute("SELECT path FROM photos WHERE photo_id = ?", (pid,)).fetchone()
+        row = con.execute("SELECT path, source_id FROM photos WHERE photo_id = ?", (pid,)).fetchone()
         dets = con.execute("SELECT det_id, x, y, w, h, label, label_source, label_head FROM detections "
                            "WHERE photo_id = ? AND cat = 'animal' AND label IS NOT NULL", (pid,)).fetchall()
         try:
-            im, _ = _decode_half(source.read(row["path"]))
+            im, _ = _decode_half(pipeline._reader(source, row["source_id"]).read(row["path"]))
             out = []
             for d in dets:
                 lab, p1, src, alt, p2, vec = classifier.classify_embedding(

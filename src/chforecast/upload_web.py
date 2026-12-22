@@ -27,6 +27,7 @@ class Begin(BaseModel):
     files: int = Field(..., ge=1)
     bytes: int = Field(0, ge=0)
     warning: dict | None = None          # {"accept": true, "version": WRITE_WARNING_VERSION}, the first time
+    storage: int | None = None           # Save to: a storage id (GET's "choices"); none: the default storage
 
 
 class Connection(BaseModel):
@@ -46,15 +47,17 @@ def router(service, admin) -> APIRouter:
                 service.reader().execute("SELECT camera, name FROM cameras ORDER BY name COLLATE NOCASE")]
 
     @r.get("/api/v1/admin/uploads")
-    def info():
-        t = up.target()
+    def info(storage: int | None = None):
+        """Where uploads go (the default storage, or ?storage=<id>), its warning, and the storages to pick from."""
+        t = up.target(storage)
         con = service.reader()
         a = uploads.ack(con, t.key) if t.key else None
         return {"target": t.out(), "accepted": uploads.ack_ok(con, t.key),
                 "accepted_at": a["accepted_at"] if a and uploads.ack_ok(con, t.key) else None,
                 "warning": uploads.warning_for(t.where), "reminder": uploads.WRITE_REMINDER,
                 "limits": up.limits(), "cameras": cameras(),
-                "connections": up.connections() if t.source_connection else []}
+                "connections": up.connections() if t.source_connection and storage in (None, service.storages.default)
+                else [], "choices": up.choices()}
 
     @r.post("/api/v1/admin/uploads/connection")
     def set_connection(body: Connection):
@@ -67,7 +70,7 @@ def router(service, admin) -> APIRouter:
     @r.post("/api/v1/admin/uploads", status_code=201)
     def begin(body: Begin):
         try:
-            imp = up.begin(body.camera, body.files, body.bytes, body.warning)
+            imp = up.begin(body.camera, body.files, body.bytes, body.warning, sid=body.storage)
         except Refused as e:
             return _refused(e)
         return JSONResponse(service.hub.api(imp), status_code=201)

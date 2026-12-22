@@ -35,12 +35,14 @@ class RerootError(ValueError):
     pass
 
 
-def plan(con, kind: str, prefix: str, listing: dict[str, int]) -> dict:
-    """Which stored photos move to which path and camera. listing: the new folder's files, path -> size."""
+def plan(con, kind: str, prefix: str, listing: dict[str, int], sid: int = 1) -> dict:
+    """Which stored photos of storage sid move to which path and camera. listing: the new folder's files, path ->
+    size."""
     f = _mapper(kind, prefix)
     moves, stay = [], set()
     outside = unmatched = 0
-    for r in con.execute("SELECT photo_id, path, size, status, camera FROM photos ORDER BY photo_id"):
+    for r in con.execute("SELECT photo_id, path, size, status, camera FROM photos WHERE source_id = ? "
+                         "ORDER BY photo_id", (sid,)):
         q = f(r["path"])
         if q is None:
             outside += 1
@@ -82,16 +84,17 @@ def _mixed_reason(m: dict) -> str:
             "Put them in separate camera folders, or switch without keeping results.")
 
 
-def summary(con, kind: str, prefix: str, listing: dict[str, int]) -> dict:
+def summary(con, kind: str, prefix: str, listing: dict[str, int], sid: int = 1) -> dict:
     """The picker's preview of a re-map. Reads only."""
-    p = plan(con, kind, prefix, listing)
+    p = plan(con, kind, prefix, listing, sid)
     return {"photos": len(p["moves"]), "processed": p["processed"], "not_found": p["unmatched"] + p["outside"],
             "clash": p["clash"], "mixed": p["mixed"], "reason": p["reason"]}
 
 
-def apply(con, s, kind: str, prefix: str, listing: dict[str, int]) -> dict:
-    """Re-map the stored paths, inside the caller's transaction. Raises RerootError when it can't be done."""
-    p = plan(con, kind, prefix, listing)
+def apply(con, s, kind: str, prefix: str, listing: dict[str, int], sid: int = 1) -> dict:
+    """Re-map the stored paths of storage sid, inside the caller's transaction. Raises RerootError when it can't
+    be done."""
+    p = plan(con, kind, prefix, listing, sid)
     if p["clash"]:
         raise RerootError(f"{p['clash']} photos would land on paths the server already has for other photos: "
                           "switch without re-mapping instead")
@@ -160,7 +163,7 @@ def apply(con, s, kind: str, prefix: str, listing: dict[str, int]) -> dict:
         con.execute("DELETE FROM cameras WHERE camera = ?", (old,))
         removed.append(old)
     _share_keys(con, feeders, set(added), set(removed))
-    con.execute("DELETE FROM folder_cameras")      # its folders are another level now: cameras follow the folders
+    con.execute("DELETE FROM folder_cameras WHERE source_id = ?", (sid,))   # another level now: cameras follow
 
     new_props = {cams[c]["property_id"] for c in feeders}
     pipeline.relight(con, s, list(feeders))
@@ -171,14 +174,16 @@ def apply(con, s, kind: str, prefix: str, listing: dict[str, int]) -> dict:
     return {"moved": len(moves), "processed": p["processed"], "cameras_added": added, "cameras_removed": removed}
 
 
-def drop_queue(con) -> dict:
+def drop_queue(con, sid: int | None = None) -> dict:
     """A new photo source without re-mapping: the photos the old one queued but never processed are paths in the
     old folder, so the worker could only fail on each of them (and their camera stayed, empty). They go; the next
     poll queues whatever the new folder has. Processed photos keep their results, also the ones queued to be
     processed again (pipeline.requeue). Cameras left with no photos at all go too, unless an SD card is assigned to
-    one. Inside the caller's transaction."""
+    one. Only storage sid's photos, when given. Inside the caller's transaction."""
     where = ("status = 'queued' AND processed_at IS NULL AND photo_id NOT IN "   # queued again: keeps its results
              "(SELECT best_photo_id FROM visits WHERE best_photo_id IS NOT NULL)")
+    if sid is not None:
+        where += f" AND source_id = {int(sid)}"
     cams = {r[0] for r in con.execute(f"SELECT DISTINCT camera FROM photos WHERE {where}")}
     gone = con.execute(f"DELETE FROM photos WHERE {where}").rowcount
     removed = []

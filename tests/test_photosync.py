@@ -98,7 +98,7 @@ def test_lost_storage_replaced_by_another_with_other_folders(processed, source):
 def test_some_photos_gone(processed, source):
     service, _ = processed
     with service.writer() as con:
-        con.execute("INSERT INTO uploaded_files VALUES ('library', 'abc', 'ridge/01.jpg', 1, '2026-01-01')")
+        con.execute("INSERT INTO uploaded_files (target, sha256, path, size, uploaded_at) VALUES ('library', 'abc', 'ridge/01.jpg', 1, '2026-01-01')")
     del source.files["ridge/01.jpg"]
     del source.files["creek/02.jpg"]
     source.files["ridge/03.jpg"] += b"more"
@@ -205,7 +205,7 @@ def test_uploads_go_into_the_folder_given_to_the_camera(processed):
     con = service.reader()
     assert pipeline.folder_for(con, "ridge") == "ridge"
     with service.writer() as c:
-        c.execute("INSERT INTO folder_cameras VALUES ('RidgeCam', 'ridge')")
+        c.execute("INSERT INTO folder_cameras (folder, camera) VALUES ('RidgeCam', 'ridge')")
     assert pipeline.folder_for(con, "ridge") == "RidgeCam"
     assert pipeline.camera_for("RidgeCam/2026/x.jpg", pipeline.folder_map(con)) == "ridge"
     assert pipeline.camera_for("ridge/x.jpg", pipeline.folder_map(con)) == "ridge"

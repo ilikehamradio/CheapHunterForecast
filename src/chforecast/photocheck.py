@@ -22,7 +22,8 @@ import logging
 import threading
 import time
 
-from . import db, photocache, photosync
+from . import db, photocache, photosync, pipeline
+from .sources import camera_of
 
 log = logging.getLogger(__name__)
 
@@ -59,7 +60,7 @@ class Checker:
         self._now = lambda: time.strftime("%Y-%m-%dT%H:%M:%S")
         self._clock = time.monotonic
         self._listing: dict[str, int] | None = None     # the check's listing, for the sync
-        self._listed: tuple | None = None    # (source spec, listed_at local time, highest photo id, monotonic)
+        self._listed: tuple | None = None    # (source spec, listed_at local time, highest photo id, monotonic, storage)
         self.s = self._blank("idle")
 
     @staticmethod
@@ -67,7 +68,7 @@ class Checker:
         return {"state": state, "total": 0, "checked": 0, "found": 0, "missing": 0, "changed": 0,
                 "thumbs_total": 0, "thumbs_done": 0, "error": None, "started_at": None, "finished_at": None,
                 "in_storage": 0, "new": 0, "missing_paths": [], "changed_paths": [], "folders": [], "cameras": [],
-                "folders_more": 0, "sync": None}
+                "folders_more": 0, "sync": None, "storage": None}
 
     def _set(self, **kw):
         with self._lock:
@@ -105,7 +106,9 @@ class Checker:
         self._cancel.set()
         return True
 
-    def start(self, service, prebuild: bool = True, background: bool = True) -> dict:
+    def start(self, service, prebuild: bool = True, background: bool = True, sid: int | None = None) -> dict:
+        """Check one storage (sid; the default storage when None)."""
+        sid = service.storages.default if sid is None else sid
         with self._lock:
             if self.s["state"] in RUNNING:
                 raise Busy("a check is running already")
@@ -113,12 +116,13 @@ class Checker:
             self._listing = self._listed = None
             self.s = self._blank("listing")
             self.s["started_at"] = _now(service)
+            self.s["storage"] = sid
         if background:
-            self._thread = threading.Thread(target=self._run, args=(service, prebuild), name="photocheck",
+            self._thread = threading.Thread(target=self._run, args=(service, prebuild, sid), name="photocheck",
                                             daemon=True)
             self._thread.start()
         else:
-            self._run(service, prebuild)
+            self._run(service, prebuild, sid)
         return self.status()
 
     def join(self, timeout: float | None = None):
@@ -126,7 +130,7 @@ class Checker:
             self._thread.join(timeout)
 
     # ------------------------------------------------------------------ the run
-    def _run(self, service, prebuild: bool):
+    def _run(self, service, prebuild: bool, sid: int | None = None):
         s = service.settings
         self._now = lambda: _now(service)
         con = None
@@ -134,14 +138,16 @@ class Checker:
             photocache.clear(s.data_dir)
             self._job = self.jobs.begin("linkcheck", "Checking storage", None, cancel=CANCEL,
                                         note="listing the photo source (names and sizes only)")
-            source = service.source
-            spec = s.source
+            sid = service.storages.default if sid is None else sid
+            source = service.source_for(sid)
+            spec = service.spec_for(sid)
             listed_at = db.now_local(s.zone)
             with db.connect(s.db_path) as c0:      # photos added from here on are newer than the listing
                 max_id = c0.execute("SELECT coalesce(max(photo_id), 0) FROM photos").fetchone()[0]
             c0.close()
             try:
-                listing = {e.path: e.size for e in source.list()}
+                skip = pipeline.unread_folders(service.reader(), sid)    # unticked: as if not there
+                listing = {e.path: e.size for e in source.list() if not skip or camera_of(e.path) not in skip}
             except Exception as e:
                 kind, reason = photocache.classify(source, e)
                 log.warning("photo link check: couldn't list the photo source (%s): %s", kind, reason)
@@ -149,7 +155,8 @@ class Checker:
             if self._cancel.is_set():
                 return self._finish("cancelled")
             con = db.connect(s.db_path)
-            rows = con.execute("SELECT photo_id, path, size FROM photos ORDER BY photo_id").fetchall()
+            rows = con.execute("SELECT photo_id, path, size FROM photos WHERE source_id = ? ORDER BY photo_id",
+                               (sid,)).fetchall()
             self._set(state="comparing", total=len(rows))
             self._job.update(0, len(rows), note="")
             found: set[int] = set()
@@ -180,7 +187,7 @@ class Checker:
                     checked = st["checked"]
                 self._job.update(checked)
             known = {r["path"] for r in rows}
-            folders = photosync.folder_stats(con, listing)
+            folders = photosync.folder_stats(con, listing, sid)
             self._set(in_storage=len(listing), new=sum(1 for p in listing if p not in known),
                       folders=folders[:FOLDERS_MAX], folders_more=max(0, len(folders) - FOLDERS_MAX),
                       cameras=photosync.camera_list(con))
@@ -193,7 +200,7 @@ class Checker:
                      "thumbnails made ahead", st["checked"], st["found"], st["missing"], st["changed"], st["new"],
                      st["thumbs_done"])
             with self._lock:
-                self._listing, self._listed = listing, (spec, listed_at, max_id, self._clock())
+                self._listing, self._listed = listing, (spec, listed_at, max_id, self._clock(), sid)
             self._finish("done")
         except Exception:
             log.exception("photo link check failed")
@@ -214,11 +221,11 @@ class Checker:
             if self._cancel.is_set():
                 return
             try:
-                path, size, box = web.photo_row(con, pid)
-                data = web.render(service.source, path, box, web.THUMB_PX, crop=True)
+                path, size, box, sid = web.photo_row(con, pid)
+                data = web.render(service.source_for(sid), path, box, web.THUMB_PX, crop=True)
             except Exception:              # one photo that can't be read: the page shows its placeholder
                 continue
-            photocache.store(s.data_dir, photocache.key(s.source, path, size, box, web.THUMB_PX), data)
+            photocache.store(s.data_dir, photocache.key(service.spec_for(sid), path, size, box, web.THUMB_PX), data)
             with self._lock:
                 self.s["thumbs_done"] += 1
             self._sleep(size / THROTTLE_BYTES_PER_S)       # gentle on a slow source
@@ -230,27 +237,28 @@ class Checker:
         with self._lock:
             if self.s["state"] in RUNNING:
                 raise Busy("a check or sync is running already")
-            if self.s["state"] != "done" or not self._fresh(service.settings.source):
+            if self.s["state"] != "done" or self._listed is None or \
+                    not self._fresh(service.spec_for(self._listed[4])):
                 raise NotReady("check the storage first: a sync uses a check of this photo source from the last "
                                f"{SYNC_MAX_AGE_S // 60} minutes")
-            listing, listed_at, max_id = self._listing, self._listed[1], self._listed[2]
+            listing, listed_at, max_id, sid = self._listing, self._listed[1], self._listed[2], self._listed[4]
             self.s.update(state="syncing", error=None, sync=None)
         self._job = self.jobs.begin("sync", "Syncing photos with storage", None)
         if background:
             self._thread = threading.Thread(target=self._sync, args=(service, listing, listed_at, max_id, mapping,
-                                                                       remove_all),
+                                                                       remove_all, sid),
                                             name="photosync", daemon=True)
             self._thread.start()
         else:
-            self._sync(service, listing, listed_at, max_id, mapping, remove_all)
+            self._sync(service, listing, listed_at, max_id, mapping, remove_all, sid)
         return self.status()
 
-    def _sync(self, service, listing, listed_at, max_id, mapping, remove_all):
+    def _sync(self, service, listing, listed_at, max_id, mapping, remove_all, sid=1):
         try:
             with service.sync_lock():
                 with service.writer() as con:
                     result = photosync.apply(con, service.settings, listing, listed_at, mapping, remove_all,
-                                             max_id=max_id)
+                                             max_id=max_id, sid=sid)
         except photosync.SyncError as e:
             self._set(state="done")              # the preview stays: fix the picks or tick the box, and sync again
             self._job_end()

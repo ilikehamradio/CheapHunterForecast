@@ -85,7 +85,7 @@ def test_upload_lands_in_the_inbox_and_is_sorted_into_the_library(inbox, service
                 names = await s.listdir("north")
                 return sorted(names)
     assert "IMAG0001.JPG" in run(go())
-    lib = storage.library_dir(service.settings)
+    lib = storage.import_dir(service.settings)        # staged for the default storage (forward.py)
     wait_for(lambda: (lib / "north" / "IMAG0001.JPG").exists())
     imp = wait_for(lambda: next((i for i in service.hub.listing()["recent"] if i["state"] == "done"), None))
     assert imp["source"] == "sftp" and imp["camera"] == "north"
@@ -202,7 +202,7 @@ def test_upload_only_rules(inbox, service, tmp_path):
                 await s.remove("cam/mine.jpg")                                     # its own upload: fine
     run(go())
     assert (box / "cam" / "old.jpg").read_bytes() == b"someone else's"
-    lib = storage.library_dir(service.settings)
+    lib = storage.import_dir(service.settings)        # staged for the default storage (forward.py)
     wait_for(lambda: (lib / "cam" / "x.jpg").exists())
     imp = wait_for(lambda: next((i for i in service.hub.listing()["recent"] if i["state"] == "done"), None))
     assert imp["files_done"] == 1
@@ -267,7 +267,7 @@ def test_leftover_files_are_swept_in(service, inbox):
     (box / "east" / "a.jpg").write_bytes(b"left behind")
     (box / "east" / "b.jpg.part").write_bytes(b"still coming")
     inbox._sweep(0)
-    lib = storage.library_dir(service.settings)
+    lib = storage.import_dir(service.settings)        # staged for the default storage (forward.py)
     assert (lib / "east" / "a.jpg").exists() and (box / "east" / "b.jpg.part").exists()
 
 

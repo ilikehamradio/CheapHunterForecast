@@ -164,10 +164,11 @@ def _rclone_parts(spec: str) -> tuple[str, str]:
     return name, folder.rstrip("/") if folder.strip("/") else folder.strip("/")
 
 
-def target(s, upload_connection: str | None = None) -> Target:
-    """Where an upload would be saved right now (nothing is written)."""
+def target(s, upload_connection: str | None = None, spec: str | None = None) -> Target:
+    """Where an upload would be saved right now (nothing is written): on the default storage (the photo source
+    setting), or on the storage spec when given (Upload photos → Save to)."""
     lib = storage.library_dir(s)
-    spec = s.source or ""
+    spec = (s.source if spec is None else spec) or ""
     parts = spec_parts(spec)
     if spec == storage.library_source(s) or (parts and parts[0] == "local" and Path(parts[1]) == lib):
         return Target("library", "library", "the photo library on " + _library_where(s), library=lib)
@@ -285,6 +286,7 @@ class Batch:
     listings: dict[str, dict[str, int]] = field(default_factory=dict)   # remote folder -> {name: size}
     lock: threading.Lock = field(default_factory=threading.Lock)
     names: set[str] = field(default_factory=set)
+    sid: int = 1                         # the storage the photos go to (and are queued for)
 
 
 class Uploads:
@@ -306,8 +308,36 @@ class Uploads:
         r = self.service.reader().execute("SELECT value FROM meta WHERE key = 'upload_connection'").fetchone()
         return r[0] if r and r[0] else None
 
-    def target(self) -> Target:
-        return target(self.s, self.connection())
+    def target(self, sid: int | None = None) -> Target:
+        """Where uploads go: the default storage, or storage sid (Upload photos → Save to)."""
+        st = self.service.storages
+        if sid is None or sid == st.default:
+            return target(self.s, self.connection())
+        if sid not in st.srcs:
+            return Target(None, problem=NOT_THERE.format(why="that storage isn't read now"))
+        return target(self.s, None, spec=st.spec(sid))
+
+    def storage_of(self, t: Target, sid: int | None) -> int:
+        """The storage a target is on (its photos are queued there)."""
+        return self.service.storages.default if sid is None else sid
+
+    def choices(self) -> dict:
+        """Upload photos → Save to: the storages uploads could go to, and for each camera the one most of its photos
+        are on (the picker's choice for it, when that one can take uploads; the default storage otherwise)."""
+        svc = self.service
+        out = []
+        for st in svc.storage_status():
+            if st["enabled"]:
+                t = self.target(st["id"])
+                out.append({"id": st["id"], "short": st["short"], "where": st["where"], "name": st["name"],
+                            "default": st["default"], "ok": t.kind is not None, "problem": t.problem})
+        ok = {x["id"] for x in out if x["ok"]}
+        cams: dict[str, int] = {}
+        for cam, sid, n in svc.reader().execute("SELECT camera, source_id, count(*) FROM photos WHERE camera IS NOT "
+                                                "NULL GROUP BY camera, source_id ORDER BY count(*) DESC, source_id"):
+            if sid in ok and cam not in cams:
+                cams[cam] = sid
+        return {"storages": out, "camera_storage": cams, "default": svc.storages.default}
 
     def tmp_dir(self) -> Path:
         d = Path(self.s.data_dir) / "upload-tmp"
@@ -382,7 +412,8 @@ class Uploads:
         return out
 
     # ----------------------------------------------------------- a batch
-    def begin(self, camera: str, files: int, total_bytes: int, warning: dict | None = None) -> Import:
+    def begin(self, camera: str, files: int, total_bytes: int, warning: dict | None = None,
+              sid: int | None = None) -> Import:
         self.sweep()
         try:
             cam = check_camera(camera)
@@ -392,7 +423,7 @@ class Uploads:
             raise Refused(422, f"Upload 1 to {MAX_FILES} photos at a time.")
         if total_bytes < 0 or total_bytes > MAX_BATCH_BYTES:
             raise Refused(422, f"Upload at most {MAX_BATCH_BYTES // 1000 ** 3} GB at a time.")
-        t = self.target()
+        t = self.target(sid)
         if t.kind is None:
             raise Refused(409, t.problem or "Uploads can't be saved anywhere right now.", problem=True)
         with self.service.writer() as con:
@@ -410,10 +441,10 @@ class Uploads:
                 raise Refused(507, FULL)
             if t.becomes_source:
                 self.service.update_settings({"source": storage.library_source(self.s)})
-                t = self.target()
+                t, sid = self.target(), None
         imp = Import(id="upl_" + secrets.token_hex(6), source="upload", camera=cam, files_total=files,
                      bytes_total=total_bytes, card_label=t.where)
-        b = Batch(imp, t, Tracker(imp, self.hub.update))
+        b = Batch(imp, t, Tracker(imp, self.hub.update), sid=self.storage_of(t, sid))
         with self._lock:
             self._batches[imp.id] = b
         b.tracker.state("copying")
@@ -497,13 +528,14 @@ class Uploads:
         if rel is None:
             self._count(b, "already", size)
             return {**out, "result": "already", "message": "Already there."}
-        self._queue(t, rel, size, sha, cam)
+        self._queue(t, rel, size, sha, cam, b.sid)
         self._count(b, "added", size)
         return {**out, "result": "added", "saved_as": PurePosixPath(rel).name, "message": "Added."}
 
-    def _folder(self, cam: str) -> str:
-        """The camera's top folder in the storage: the one given to it in Sync photos with storage, if any."""
-        return pipeline.folder_for(self.service.reader(), cam)
+    def _folder(self, cam: str, sid: int = 1) -> str:
+        """The camera's top folder in the storage: the one given to it (Sync photos with storage, Folders &
+        cameras), if any."""
+        return pipeline.folder_for(self.service.reader(), cam, sid)
 
     def _same_name_and_size(self, con, cam: str, name: str, size: int) -> bool:
         for (path,) in con.execute("SELECT path FROM photos WHERE camera = ? AND size = ?", (cam, size)):
@@ -517,7 +549,7 @@ class Uploads:
         try:
             if index.has(sha):
                 return None
-            top = self._folder(b.imp.camera)
+            top = self._folder(b.imp.camera, b.sid)
             final = imports.copy_verified(tmp, lib / top / day / name, size, index,
                                           f"{top}/{day}/{name}", "upload", threading.Event(), lambda n: None)
         finally:
@@ -527,7 +559,7 @@ class Uploads:
         return Path(final).relative_to(lib).as_posix()
 
     def _save_remote(self, b: Batch, tmp: Path, name: str, size: int, day: str) -> str | None:
-        folder = f"{self._folder(b.imp.camera)}/{day}"
+        folder = f"{self._folder(b.imp.camera, b.sid)}/{day}"
         conn, top = b.target.remote.split(":", 1)
         base = f"{conn}:{top.rstrip('/') + '/' if top.strip('/') else top}{folder}"
         names = b.listings.get(folder)
@@ -576,19 +608,19 @@ class Uploads:
             self._batches.pop(b.imp.id, None)
         b.tracker.state("failed", error=msg)
 
-    def _queue(self, t: Target, rel: str, size: int, sha: str, cam: str):
+    def _queue(self, t: Target, rel: str, size: int, sha: str, cam: str, sid: int = 1):
         """Into the detector's queue at once (ingest would find it at the next look, as the same path and size)."""
         s = self.s
         now = db.now_local(s.zone)
         with self.service.writer() as con:
-            read_as = pipeline.camera_for(rel, pipeline.folder_map(con))
+            read_as = pipeline.camera_for(rel, pipeline.folder_map(con, sid))
             if read_as != cam and cam != "main":
                 log.warning("upload: %s isn't read as camera %s", rel, cam)
             pipeline.ensure_camera(con, read_as, s)
-            con.execute("INSERT OR IGNORE INTO photos (path, size, status, camera, queued_at) VALUES "
-                        "(?, ?, 'queued', ?, ?)", (rel, size, read_as, now))
-            con.execute("INSERT OR IGNORE INTO uploaded_files (target, sha256, path, size, uploaded_at) VALUES "
-                        "(?, ?, ?, ?, ?)", (t.key, sha, rel, size, utcnow()))
+            con.execute("INSERT OR IGNORE INTO photos (source_id, path, size, status, camera, queued_at) VALUES "
+                        "(?, ?, ?, 'queued', ?, ?)", (sid, rel, size, read_as, now))
+            con.execute("INSERT OR IGNORE INTO uploaded_files (target, sha256, path, size, uploaded_at, source_id) "
+                        "VALUES (?, ?, ?, ?, ?, ?)", (t.key, sha, rel, size, utcnow(), sid))
         self.service.wake()
 
     def finish(self, imp_id: str) -> Import:

@@ -321,13 +321,14 @@ class Unavailable(Exception):
 
 
 def photo_row(con, pid: int):
-    """(path, size, best animal box or None) of a processed photo; 404 for an unknown one."""
-    row = con.execute("SELECT path, size FROM photos WHERE photo_id = ? AND status = 'done'", (pid,)).fetchone()
+    """(path, size, best animal box or None, storage id) of a processed photo; 404 for an unknown one."""
+    row = con.execute("SELECT path, size, source_id FROM photos WHERE photo_id = ? AND status = 'done'",
+                      (pid,)).fetchone()
     if row is None:
         raise HTTPException(404, "no such photo")
     det = con.execute("SELECT x, y, w, h FROM detections WHERE photo_id = ? AND cat = 'animal' "
                       "ORDER BY conf DESC LIMIT 1", (pid,)).fetchone()
-    return row["path"], row["size"], tuple(det) if det else None
+    return row["path"], row["size"], tuple(det) if det else None, row["source_id"]
 
 
 # A photo with a person or a vehicle spotted in it is never sent to a share key (people's pictures, number plates).
@@ -528,16 +529,16 @@ def router(service, admin, resolve, photos, anyone, signins=None) -> APIRouter:
         return Response(photocache.placeholder(px), media_type="image/jpeg",
                         headers={"Cache-Control": "no-store", photocache.HEADER: "unavailable"})
 
-    def fetch(path: str, box, px: int, crop: bool) -> bytes | None:
+    def fetch(path: str, box, px: int, crop: bool, sid: int | None = None) -> bytes | None:
         try:
-            data = render(service.source, path, box, px, crop)
+            data = render(service.source_for(sid), path, box, px, crop)   # from the storage it's on
         except Unavailable as e:
             trouble.failed(e.kind, e.reason)
             return None
         trouble.ok()
         return data
 
-    def make_thumb(path, box, name) -> bytes | None:
+    def make_thumb(path, box, name, sid=None) -> bytes | None:
         f = thumbs / f"{name}.jpg"
         with photocache.making(name):            # the same thumbnail asked for twice at once: one source read
             if f.exists():
@@ -545,7 +546,7 @@ def router(service, admin, resolve, photos, anyone, signins=None) -> APIRouter:
                     return f.read_bytes()
                 except OSError:
                     pass
-            data = fetch(path, box, THUMB_PX, crop=True)
+            data = fetch(path, box, THUMB_PX, crop=True, sid=sid)
             if data is not None:
                 photocache.store(s.data_dir, name, data)      # kept even if the browser left meanwhile
         return data
@@ -561,14 +562,14 @@ def router(service, admin, resolve, photos, anyone, signins=None) -> APIRouter:
 
     @r.get("/photos/{pid}/thumb")
     async def thumb(pid: int, request: Request, p: access.Principal = Depends(viewer)):
-        path, size, box = photo_row(service.reader(), pid)
+        path, size, box, sid = photo_row(service.reader(), pid)
         # named after what it shows, never the id alone: ids are reused after a restore or merge (photocache)
-        name = photocache.key(s.source, path, size, box, THUMB_PX)
+        name = photocache.key(service.spec_for(sid), path, size, box, THUMB_PX)
         f = thumbs / f"{name}.jpg"
         if f.exists():
             return FileResponse(f, media_type="image/jpeg", headers=cache_hdr(p))
         try:
-            data = await off_loop(request, make_thumb, path, box, name)
+            data = await off_loop(request, make_thumb, path, box, name, sid)
         except Gone:
             return gone()
         if data is None:
@@ -577,9 +578,9 @@ def router(service, admin, resolve, photos, anyone, signins=None) -> APIRouter:
 
     @r.get("/photos/{pid}")
     async def photo(pid: int, request: Request, p: access.Principal = Depends(viewer)):
-        path, _, box = photo_row(service.reader(), pid)
+        path, _, box, sid = photo_row(service.reader(), pid)
         try:
-            data = await off_loop(request, fetch, path, box, FULL_PX, False)
+            data = await off_loop(request, fetch, path, box, FULL_PX, False, sid)
         except Gone:
             return gone()
         if data is None:

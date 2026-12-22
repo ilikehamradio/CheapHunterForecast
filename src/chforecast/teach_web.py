@@ -41,7 +41,7 @@ def router(service, admin) -> APIRouter:
     @r.get("/crop/{det_id}")
     def crop(det_id: int):
         try:
-            data = teach.crop_jpeg(service.reader(), service.source, det_id)
+            data = teach.crop_jpeg(service.reader(), service.storages, det_id)
         except LookupError:
             raise HTTPException(404, "no such box")
         return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})

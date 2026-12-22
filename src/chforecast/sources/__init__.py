@@ -116,6 +116,19 @@ def root_relation(old: str, new: str) -> tuple[str, str] | None:
     return None
 
 
+def top_keys(items) -> set[str]:
+    """The top folders as cameras are read from them (camera_of): (name, is a folder) pairs of a storage's top
+    level -> folder names, and 'main' for dated folders and photos at the top. Hidden and '_' folders left out."""
+    out = set()
+    for name, is_dir in items:
+        if is_dir:
+            if not name.startswith((".", "_")):
+                out.add("main" if DATE_DIR.match(name) else name)
+        elif name.lower().endswith((".jpg", ".jpeg")):
+            out.add("main")
+    return out
+
+
 def _filter(entries: list[Entry]) -> list[Entry]:
     by_dir: dict[str, set[str]] = {}
     for e in entries:
@@ -163,6 +176,11 @@ class LocalSource:
                 except OSError:
                     continue
         return _filter(out), cut
+
+    def top(self) -> set[str]:
+        """The top folders (top_keys): one look at the top level, nothing deeper."""
+        with os.scandir(self.root) as it:
+            return top_keys((e.name, e.is_dir()) for e in it)
 
     def read(self, path: str) -> bytes:
         full = (self.root / path).resolve()
@@ -218,6 +236,13 @@ class RcloneSource:
             items = json.loads(self._run("lsjson", "-R", "--files-only", "--no-mimetype", "--no-modtime",
                                          *pool.ONE_SESSION, self.remote) or "[]")
         return _filter([Entry(i["Path"], int(i["Size"])) for i in items])
+
+    def top(self) -> set[str]:
+        """The top folders (top_keys): one listing of the top level, inside one of the source's read slots."""
+        with self.gate.slot(pool.INTERACTIVE):
+            items = json.loads(self._run("lsjson", "--max-depth", "1", "--no-mimetype", "--no-modtime",
+                                         *pool.ONE_SESSION, self.remote) or "[]")
+        return top_keys((i.get("Name", ""), bool(i.get("IsDir"))) for i in items)
 
     def sample(self, max_files: int = SAMPLE_FILES, max_depth: int = SAMPLE_DEPTH,
                seconds: float = SAMPLE_SECONDS) -> tuple[list[Entry], bool]:

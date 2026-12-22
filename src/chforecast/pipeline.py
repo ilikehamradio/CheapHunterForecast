@@ -26,52 +26,65 @@ DAMAGED = "damaged image: only the readable part was checked"   # kept in photos
 
 
 # --------------------------------------------------------------------------- ingest
-def ingest(con, source, s: Settings, retry_failed: bool = False) -> int:
-    """Queue photos not seen before, or whose size changed. retry_failed: also queue again the photos that failed
-    ('error') and are in the listing unchanged, e.g. after they failed while the source couldn't be read. Returns
-    how many were queued."""
+def ingest(con, source, s: Settings, retry_failed: bool = False, sid: int = 1) -> int:
+    """Queue photos of storage sid not seen before, or whose size changed. retry_failed: also queue again the
+    photos that failed ('error') and are in the listing unchanged, e.g. after they failed while the source couldn't
+    be read. Returns how many were queued."""
     entries = source.list()
     with con:
-        n = queue_entries(con, entries, s, retry_failed)
+        n = queue_entries(con, entries, s, retry_failed, sid)
     if n:
         log.info("ingest: %d photos queued or tried again from %s", n, source.describe())
     return n
 
 
-def queue_entries(con, entries, s: Settings, retry_failed: bool = False) -> int:
-    """ingest's work on a listing (source entries: path and size), inside the caller's transaction."""
-    known = {r["path"]: r["size"] for r in con.execute("SELECT path, size FROM photos")}
-    failed = {r[0] for r in con.execute("SELECT path FROM photos WHERE status = 'error'")} if retry_failed else set()
-    fmap = folder_map(con)
+def queue_entries(con, entries, s: Settings, retry_failed: bool = False, sid: int = 1) -> int:
+    """ingest's work on a listing of storage sid (entries: path and size), inside the caller's transaction. A photo
+    is its storage, path and size: the same listing twice queues nothing new. Folders the owner unticked
+    (Folders & cameras) are left out."""
+    known = {r["path"]: r["size"] for r in con.execute("SELECT path, size FROM photos WHERE source_id = ?", (sid,))}
+    failed = {r[0] for r in con.execute("SELECT path FROM photos WHERE status = 'error' AND source_id = ?",
+                                        (sid,))} if retry_failed else set()
+    fmap, skip = folder_map(con, sid), unread_folders(con, sid)
     now = db.now_local(s.zone)
     new, again = [], []
     for e in entries:
+        if skip and camera_of(e.path) in skip:
+            continue
         if known.get(e.path) != e.size:
             new.append(e)
         elif e.path in failed:
             again.append(e.path)
     con.executemany("UPDATE photos SET status = 'queued', attempts = 0, error = NULL, queued_at = ? "
-                    "WHERE path = ? AND status = 'error'", [(now, p) for p in again])
+                    "WHERE source_id = ? AND path = ? AND status = 'error'", [(now, sid, p) for p in again])
     for e in new:
         if e.path in known:              # changed file: reprocess from scratch
-            pid = con.execute("SELECT photo_id FROM photos WHERE path = ?", (e.path,)).fetchone()[0]
+            pid = con.execute("SELECT photo_id FROM photos WHERE source_id = ? AND path = ?",
+                              (sid, e.path)).fetchone()[0]
             remove_photo(con, pid, s)
             con.execute("UPDATE photos SET size = ?, status = 'queued', attempts = 0, error = NULL, "
                         "processed_at = NULL, queued_at = ? WHERE photo_id = ?", (e.size, now, pid))
         else:
             cam = camera_for(e.path, fmap)
             ensure_camera(con, cam, s)
-            con.execute("INSERT INTO photos (path, size, status, camera, queued_at) VALUES (?, ?, 'queued', ?, ?)",
-                        (e.path, e.size, cam, now))
+            con.execute("INSERT INTO photos (source_id, path, size, status, camera, queued_at) "
+                        "VALUES (?, ?, ?, 'queued', ?, ?)", (sid, e.path, e.size, cam, now))
     if again:
         log.info("ingest: %d photos that failed before are tried again", len(again))
     return len(new) + len(again)
 
 
 # --------------------------------------------------------------------------- folders and cameras
-def folder_map(con) -> dict[str, str]:
-    """The top folders read as another camera (folder_cameras, set by Sync photos with storage, photosync.py)."""
-    return {r[0]: r[1] for r in con.execute("SELECT folder, camera FROM folder_cameras")}
+def folder_map(con, sid: int = 1) -> dict[str, str]:
+    """The top folders of storage sid read as another camera (folder_cameras: set by Sync photos with storage,
+    photosync.py, or Folders & cameras, folders.py)."""
+    return {r[0]: r[1] for r in con.execute("SELECT folder, camera FROM folder_cameras WHERE source_id = ? AND "
+                                            "camera IS NOT NULL AND camera != folder", (sid,))}
+
+
+def unread_folders(con, sid: int = 1) -> set[str]:
+    """The top folders of storage sid the owner unticked: nothing new is read from them."""
+    return {r[0] for r in con.execute("SELECT folder FROM folder_cameras WHERE source_id = ? AND read = 0", (sid,))}
 
 
 def camera_for(path: str, fmap: dict[str, str]) -> str:
@@ -81,10 +94,11 @@ def camera_for(path: str, fmap: dict[str, str]) -> str:
     return fmap.get(f, f)
 
 
-def folder_for(con, camera: str) -> str:
-    """The top folder new photos of this camera go into (uploads): a folder given to it, else the folder named
-    like it (when that folder isn't given to another camera, a new photo there would land on that one; logged)."""
-    fmap = folder_map(con)
+def folder_for(con, camera: str, sid: int = 1) -> str:
+    """The top folder new photos of this camera go into on storage sid (uploads, imports): a folder given to it,
+    else the folder named like it (when that folder is given to another camera, a new photo there would land on
+    that one; logged)."""
+    fmap = folder_map(con, sid)
     mine = sorted(f for f, c in fmap.items() if c == camera and f != "main")
     if mine:
         return mine[0]
@@ -100,18 +114,39 @@ def ensure_camera(con, cam: str, s: Settings):
 
 
 # --------------------------------------------------------------------------- worker
-def next_queued(con):
-    return con.execute("SELECT * FROM photos WHERE status = 'queued' ORDER BY path LIMIT 1").fetchone()
+def next_queued(con, skip=(), after: int | None = None):
+    """The next queued photo, by path within a storage. With several storages they take turns (after: the storage
+    of the photo before), so a big one never starves the others. Storages in skip (stopped, paused, not
+    answering) are passed over: their photos wait without using up their tries."""
+    sids = [r[0] for r in con.execute("SELECT DISTINCT source_id FROM photos WHERE status = 'queued' "
+                                      "ORDER BY source_id") if r[0] not in skip]
+    if not sids:
+        return None
+    if after is not None:
+        later = [x for x in sids if x > after]
+        sids = later + [x for x in sids if x <= after]
+    return con.execute("SELECT * FROM photos WHERE status = 'queued' AND source_id = ? ORDER BY path LIMIT 1",
+                       (sids[0],)).fetchone()
+
+
+def _reader(source, sid: int):
+    """The photo source to read a photo of storage sid from: a storages.Open picks it; a plain source is it."""
+    pick = getattr(source, "for_id", None)
+    return pick(sid) if pick is not None else source
 
 
 def process_one(con, source, detector, classifier, s: Settings) -> bool:
-    """Process the next queued photo. Returns False when the queue is empty."""
-    row = next_queued(con)
+    """Process the next queued photo. source: one photo source, or every storage (storages.Open). Returns False
+    when the queue is empty (or holds only photos of storages that can't be read now)."""
+    skip = source.skip() if hasattr(source, "skip") else ()
+    row = next_queued(con, skip, getattr(source, "last_sid", None))
     if row is None:
         return False
     pid = row["photo_id"]
+    if hasattr(source, "last_sid"):
+        source.last_sid = row["source_id"]
     try:
-        facts = read_photo(source.read(row["path"]), PurePosixPath(row["path"]).name)
+        facts = read_photo(_reader(source, row["source_id"]).read(row["path"]), PurePosixPath(row["path"]).name)
         if facts.cam_time is None:
             raise ValueError("no time in EXIF or file name")
         cam = con.execute("SELECT clock, offset_hours FROM cameras WHERE camera = ?", (row["camera"],)).fetchone()

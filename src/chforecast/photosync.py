@@ -33,12 +33,13 @@ class SyncError(ValueError):
     pass
 
 
-def folder_stats(con, listing: dict[str, int]) -> list[dict]:
+def folder_stats(con, listing: dict[str, int], sid: int = 1) -> list[dict]:
     """Each top folder in the listing: its photos, how many the server has (same size), changed size or new, the
     cameras those it has are on, and the camera the folder is read as now (a folder given to a camera, else the
     camera most of its known photos are on, else the camera named like the folder)."""
-    known = {r["path"]: (r["size"], r["camera"]) for r in con.execute("SELECT path, size, camera FROM photos")}
-    fmap = pipeline.folder_map(con)
+    known = {r["path"]: (r["size"], r["camera"]) for r in con.execute("SELECT path, size, camera FROM photos "
+                                                                  "WHERE source_id = ?", (sid,))}
+    fmap = pipeline.folder_map(con, sid)
     out: dict[str, dict] = {}
     for path, size in listing.items():
         f = camera_of(path)
@@ -72,10 +73,10 @@ def camera_list(con) -> list[dict]:
                                  "ON p.property_id = c.property_id ORDER BY lower(c.name), c.camera")]
 
 
-def targets(con, listing: dict[str, int], mapping: dict[str, str] | None) -> dict[str, str]:
+def targets(con, listing: dict[str, int], mapping: dict[str, str] | None, sid: int = 1) -> dict[str, str]:
     """Folder -> camera: the owner's picks over the preview's defaults. A pick is a camera there now, or NEW."""
     cams = {r[0] for r in con.execute("SELECT camera FROM cameras")}
-    out = {st["folder"]: st["camera"] for st in folder_stats(con, listing)}
+    out = {st["folder"]: st["camera"] for st in folder_stats(con, listing, sid)}
     for f, c in (mapping or {}).items():
         if f not in out:
             raise SyncError(f"the folder '{f}' isn't in the storage's listing any more: check the storage again")
@@ -88,34 +89,23 @@ def targets(con, listing: dict[str, int], mapping: dict[str, str] | None) -> dic
 
 
 def apply(con, s, listing: dict[str, int], listed_at: str, mapping: dict[str, str] | None = None,
-          remove_all: bool = False, max_id: int | None = None) -> dict:
+          remove_all: bool = False, max_id: int | None = None, sid: int = 1) -> dict:
     """Sync the database with a listing (path -> size) made at listed_at, when max_id was the highest photo id
     (None: no limit), inside the caller's transaction. mapping: folder -> camera id or NEW, for the folders the
-    owner changed. Raises SyncError when it can't be done."""
-    target = targets(con, listing, mapping)
-    rows = con.execute("SELECT photo_id, path, size, camera, cam_time, queued_at FROM photos").fetchall()
+    owner changed. Only storage sid's photos and folders. Raises SyncError when it can't be done."""
+    target = targets(con, listing, mapping, sid)
+    rows = con.execute("SELECT photo_id, path, size, camera, cam_time, queued_at FROM photos WHERE source_id = ?",
+                       (sid,)).fetchall()
     gone = [r["photo_id"] for r in rows if r["path"] not in listing and r["queued_at"] <= listed_at
             and (max_id is None or r["photo_id"] <= max_id)]
     if gone and len(gone) == len(rows) and not remove_all:
         raise SyncError(f"the storage has none of the {len(gone):,} photos the server knows: if that's right, tick "
                         "the box to remove them all; otherwise check that the photo source is the right folder")
     cams = {r["camera"]: dict(r) for r in con.execute("SELECT * FROM cameras")}
+    cams_before = cams
 
     # 1. photos no longer in the storage, with their results
-    vids: set[int] = set()
-    if gone:
-        con.execute("CREATE TEMP TABLE IF NOT EXISTS sync_gone (photo_id INTEGER PRIMARY KEY)")
-        con.execute("DELETE FROM sync_gone")
-        con.executemany("INSERT INTO sync_gone VALUES (?)", [(p,) for p in gone])
-        vids = {r[0] for r in con.execute("SELECT DISTINCT visit_id FROM sightings WHERE visit_id IS NOT NULL AND "
-                                          "photo_id IN (SELECT photo_id FROM sync_gone)")}
-        con.execute("DELETE FROM sightings WHERE photo_id IN (SELECT photo_id FROM sync_gone)")
-        pipeline.regroup(con, vids, s)
-        con.execute("UPDATE visits SET best_photo_id = NULL WHERE best_photo_id IN (SELECT photo_id FROM sync_gone)")
-        con.execute("DELETE FROM uploaded_files WHERE path IN "       # so the photo can be uploaded again
-                    "(SELECT path FROM photos WHERE photo_id IN (SELECT photo_id FROM sync_gone))")
-        con.execute("DELETE FROM photos WHERE photo_id IN (SELECT photo_id FROM sync_gone)")   # detections cascade
-        con.execute("DROP TABLE sync_gone")
+    remove_photos(con, s, gone, sid)
 
     # 2. folders to cameras: new cameras, the owner's picks kept, photos moved
     added = []
@@ -123,12 +113,58 @@ def apply(con, s, listing: dict[str, int], listed_at: str, mapping: dict[str, st
         if c not in cams:
             pipeline.ensure_camera(con, c, s)
             added.append(c)
-    con.execute("DELETE FROM folder_cameras")
-    con.executemany("INSERT INTO folder_cameras (folder, camera) VALUES (?, ?)",
-                    [(f, c) for f, c in sorted(target.items()) if c != f])
-    cams = {r["camera"]: dict(r) for r in con.execute("SELECT * FROM cameras")}
+    con.execute("DELETE FROM folder_cameras WHERE source_id = ? AND read = 1", (sid,))   # unticked ones stay
+    con.executemany("INSERT INTO folder_cameras (source_id, folder, camera) VALUES (?, ?, ?) ON CONFLICT "
+                    "(source_id, folder) DO UPDATE SET camera = excluded.camera",
+                    [(sid, f, c) for f, c in sorted(target.items()) if c != f])
     moves = [(r, target[camera_of(r["path"])]) for r in rows
              if r["path"] in listing and r["camera"] != target[camera_of(r["path"])]]
+    move_photos(con, s, moves, after=False)
+
+    # 3. new photos, and photos whose size changed
+    queued = pipeline.queue_entries(con, [Entry(p, n) for p, n in sorted(listing.items())], s, retry_failed=True,
+                                    sid=sid)
+
+    # 4. cameras left without photos
+    removed = drop_empty_cameras(con, set(target.values()))
+
+    if moves:
+        _regroup_moved(con, s, moves, cams_before)
+    if gone or moves or removed:
+        con.execute("DELETE FROM forecasts WHERE selection != ''")     # keyed by camera ids: built again when asked
+        db.set_meta(con, "counts_changed_at", db.now_local(s.zone))
+    return {"removed": len(gone), "queued": queued, "moved": len(moves), "cameras_added": added,
+            "cameras_removed": removed}
+
+
+# --------------------------------------------------------------------------- shared with Folders & cameras (folders.py)
+def remove_photos(con, s, ids, sid: int | None = None) -> int:
+    """Remove these photos and their results (sightings, boxes, visits rebuilt), inside the caller's transaction.
+    Never anything in a storage."""
+    if not ids:
+        return 0
+    con.execute("CREATE TEMP TABLE IF NOT EXISTS sync_gone (photo_id INTEGER PRIMARY KEY)")
+    con.execute("DELETE FROM sync_gone")
+    con.executemany("INSERT INTO sync_gone VALUES (?)", [(p,) for p in ids])
+    vids = {r[0] for r in con.execute("SELECT DISTINCT visit_id FROM sightings WHERE visit_id IS NOT NULL AND "
+                                      "photo_id IN (SELECT photo_id FROM sync_gone)")}
+    con.execute("DELETE FROM sightings WHERE photo_id IN (SELECT photo_id FROM sync_gone)")
+    pipeline.regroup(con, vids, s)
+    con.execute("UPDATE visits SET best_photo_id = NULL WHERE best_photo_id IN (SELECT photo_id FROM sync_gone)")
+    con.execute("DELETE FROM uploaded_files WHERE path IN (SELECT path FROM photos WHERE photo_id IN "   # uploadable
+                "(SELECT photo_id FROM sync_gone))" + ("" if sid is None else f" AND source_id = {int(sid)}"))
+    con.execute("DELETE FROM photos WHERE photo_id IN (SELECT photo_id FROM sync_gone)")   # detections cascade
+    con.execute("DROP TABLE sync_gone")
+    return len(ids)
+
+
+def move_photos(con, s, moves, after: bool = True) -> None:
+    """Photos to other cameras ((row with photo_id, camera, cam_time; new camera) pairs) with their sightings,
+    inside the caller's transaction. Nothing is processed again: a time is worked out again only when the clock
+    setting differs. after: also regroup visits and drop cached forecasts (apply does that itself)."""
+    if not moves:
+        return
+    cams = {r["camera"]: dict(r) for r in con.execute("SELECT * FROM cameras")}
     con.executemany("UPDATE photos SET camera = ? WHERE photo_id = ?", [(new, r["photo_id"]) for r, new in moves])
     con.executemany("UPDATE sightings SET camera = ? WHERE photo_id = ?", [(new, r["photo_id"]) for r, new in moves])
     for r, new in moves:            # on a camera with another clock setting: its time as the worker would work it out
@@ -139,25 +175,29 @@ def apply(con, s, listing: dict[str, int], listed_at: str, mapping: dict[str, st
                                   s.zone).strftime(pipeline.ISO)
         con.execute("UPDATE photos SET ts = ? WHERE photo_id = ?", (ts, r["photo_id"]))
         con.execute("UPDATE sightings SET ts = ? WHERE photo_id = ?", (ts, r["photo_id"]))
+    if after:
+        _regroup_moved(con, s, moves, cams)
+        con.execute("DELETE FROM forecasts WHERE selection != ''")
+        db.set_meta(con, "counts_changed_at", db.now_local(s.zone))
 
-    # 3. new photos, and photos whose size changed
-    queued = pipeline.queue_entries(con, [Entry(p, n) for p, n in sorted(listing.items())], s, retry_failed=True)
 
-    # 4. cameras left without photos
+def _regroup_moved(con, s, moves, cams_before) -> None:
+    cams = {r["camera"]: dict(r) for r in con.execute("SELECT * FROM cameras")}
+    pipeline.relight(con, s, sorted({new for _, new in moves}))
+    props = {c["property_id"] for r, new in moves for c in (cams_before.get(r["camera"]), cams.get(new)) if c}
+    for prop in sorted(props):
+        pipeline.regroup_property(con, prop, s)
+
+
+def drop_empty_cameras(con, keep: set, only: set | None = None) -> list[str]:
+    """Cameras left with no photo go (unless an SD card is assigned to one, or it's in keep; of only these, when
+    given), and leave share keys' camera lists. Returns them."""
     cards = {r[0] for r in con.execute("SELECT DISTINCT camera FROM card_cameras")}
     used = {r[0] for r in con.execute("SELECT DISTINCT camera FROM photos WHERE camera IS NOT NULL")}
-    removed = sorted(c for c in cams if c not in used and c not in cards and c not in target.values())
+    cams = [r[0] for r in con.execute("SELECT camera FROM cameras")]
+    removed = sorted(c for c in cams if c not in used and c not in cards and c not in keep
+                     and (only is None or c in only))
     con.executemany("DELETE FROM cameras WHERE camera = ?", [(c,) for c in removed])
     if removed:
         _share_keys(con, defaultdict(Counter), set(), set(removed))
-
-    if moves:
-        pipeline.relight(con, s, sorted({new for _, new in moves}))
-        props = {cams[c]["property_id"] for r, new in moves for c in (r["camera"], new) if c in cams}
-        for prop in sorted(props):
-            pipeline.regroup_property(con, prop, s)
-    if gone or moves or removed:
-        con.execute("DELETE FROM forecasts WHERE selection != ''")     # keyed by camera ids: built again when asked
-        db.set_meta(con, "counts_changed_at", db.now_local(s.zone))
-    return {"removed": len(gone), "queued": queued, "moved": len(moves), "cameras_added": added,
-            "cameras_removed": removed}
+    return removed

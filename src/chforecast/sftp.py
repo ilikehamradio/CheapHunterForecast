@@ -658,7 +658,7 @@ class Inbox:
 
     def _sort(self, tr: Tracker, files: list[str]):
         imp = tr.imp
-        inbox, library = storage.inbox_dir(self.settings), storage.library_dir(self.settings)
+        inbox, library = storage.inbox_dir(self.settings), storage.import_dir(self.settings)
         present = [(r, (inbox / r).stat().st_size) for r in files if (inbox / r).is_file()]
         imp.files_total = len(present)
         imp.files_done, imp.files_skipped = 0, 0

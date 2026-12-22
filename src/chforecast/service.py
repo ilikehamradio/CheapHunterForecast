@@ -12,8 +12,8 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import (db, forecast, imports, model_download, models, photocache, photocheck, pipeline, progress, recount,
-               reroot, sdcard, settings_store, sftp, sharelink, storage, teach, uploads, warmup)
+from . import (db, folders, forecast, forward, imports, model_download, models, photocache, photocheck, pipeline, progress,
+               recount, reroot, sdcard, settings_store, sftp, sharelink, storage, storages, teach, uploads, warmup)
 from .config import Settings
 from .connect import link_name, source_problem, source_text
 from .sources import open_source, pool, root_relation
@@ -30,9 +30,18 @@ class Service:
         self.env_settings = settings_store.env_copy(settings)     # before web-app overrides, for "reset"
         con = db.init(settings.db_path)
         settings_store.apply_saved(settings, con)
+        with con:
+            storages.seed(con, settings.source)
+            storages.settle(con, lambda spec: None)
+        dsid = storages.default_id(con)
+        if dsid is not None:                          # the default storage is "the photo source" (storages.py)
+            settings.source = storages.get(con, dsid)["spec"]
         con.close()
         self._local = threading.local()
-        self.source = source or self._open_source()
+        self.storages = storages.Open()
+        self.storage_state: dict[int, dict] = {}      # per storage: last good listing, last error (Folders & cameras)
+        self._all_specs: dict[int, str] = {}
+        self._open_all(given=source)
         self._settings_lock = threading.Lock()
         self._source_lock = threading.Lock()          # a poll, or a source change that re-maps paths (reroot.py)
         self._keep_queue = False                      # change_source with remap: the queue moved, keep it
@@ -83,12 +92,14 @@ class Service:
         self.inbox.mode = settings.sftp_mode
         self.sd = sdcard.SdClient(self.hub, self.sd_config)
         self.uploads = uploads.Uploads(self)              # photos uploaded from the web app or the app
+        self.forward = forward.Forwarder(self)            # imports on their way to the default storage
+        self.folders = folders.Overview(self)             # Settings → Photos → Folders & cameras
 
     # ------------------------------------------------------------------ storage
     def sd_config(self) -> dict:
         """What the SD-card helper needs: on or off, where photos go, and the cameras of known cards."""
         cams = {r[0]: r[1] for r in self.reader().execute("SELECT card_key, camera FROM card_cameras")}
-        return {"enabled": bool(self.settings.sd_import), "library": str(storage.library_dir(self.settings)),
+        return {"enabled": bool(self.settings.sd_import), "library": str(storage.import_dir(self.settings)),
                 "cameras": cams}
 
     def _import_done(self, imp):
@@ -266,7 +277,7 @@ class Service:
                                              "current one")
                 listing = {e.path: e.size for e in open_source(spec, self.settings.data_dir).list()}
                 with self.writer() as con:
-                    result = reroot.apply(con, self.settings, *rel, listing)
+                    result = reroot.apply(con, self.settings, *rel, listing, sid=self.storages.default or 1)
                 log.info("photo source moved %s '%s': %d photos re-mapped, cameras added %s, removed %s",
                          "into" if rel[0] == "strip" else "out of", rel[1], result["moved"],
                          result["cameras_added"], result["cameras_removed"])
@@ -292,9 +303,10 @@ class Service:
         s = self.settings
         changed = {k for k, v in settings_store.snapshot(s).items() if old[k] != v}
         if "source" in changed:
-            if not self._keep_queue:
+            dsid = self._point_default(s.source)
+            if not self._keep_queue and dsid is not None:
                 with self.writer() as con:
-                    dropped = reroot.drop_queue(con)
+                    dropped = reroot.drop_queue(con, dsid)
                 if dropped["dropped"]:
                     log.info("photo source changed: %d photos the old one queued are dropped, cameras removed %s",
                              dropped["dropped"], dropped["cameras_removed"])
@@ -464,32 +476,222 @@ class Service:
                 "current_version": sharelink.DISCLAIMER_VERSION, "ok": sharelink.ack_ok(ack),
                 "paused": bool(getattr(self.source, "paused", False)), "reminder": sharelink.REMINDER}
 
-    def _open_source(self):
+    # ------------------------------------------------------------------ storages (storages.py)
+    def _point_default(self, spec: str) -> int | None:
+        """The photo source setting changed (the folder picker's "use", the library, the first upload): the default
+        storage now reads there. A place that is a storage already becomes the default instead; one removed before
+        comes back with its photos."""
+        with self.writer() as con:
+            dsid = storages.default_id(con)
+            other = storages.by_spec(con, spec)
+            if other is not None and other["source_id"] != dsid:
+                storages.add(con, spec)
+                storages.make_default(con, other["source_id"])
+                return other["source_id"]
+            if dsid is None:
+                dsid, _ = storages.add(con, spec)
+                storages.make_default(con, dsid)
+            else:
+                storages.repoint(con, dsid, spec)
+            return dsid
+
+    def _open_all(self, given=None, only: set[int] | None = None):
+        """Open every storage read now (and close what's no longer read). given: a source object for the default
+        storage (tests). only: open these again, keep the rest as they are."""
+        con = self.reader() if hasattr(self, "_local") else db.connect(self.settings.db_path)
+        act = storages.active(con)
+        dsid = storages.default_id(con)
+        self._all_specs = {r["source_id"]: r["spec"] for r in storages.rows(con, removed=True)}
+        old = self.storages
+        new = {}
+        for r in act:
+            sid = r["source_id"]
+            if given is not None and sid == dsid:
+                new[sid] = given
+            elif only is not None and sid not in only and sid in old.srcs:
+                new[sid] = old.srcs[sid]
+            else:
+                new[sid] = self._open_source(r["spec"])
+        op = storages.Open(new, dsid, {r["source_id"]: r["spec"] for r in act})
+        op.down = {x for x in old.down if x in new and (only is None or x not in only)}
+        op.last_sid = old.last_sid
+        self.storages = op
+        for sid, src in old.srcs.items():
+            if new.get(sid) is not src:
+                close_source(src)
+        if dsid is not None and self.settings.source != self._all_specs.get(dsid):
+            self.settings.source = self._all_specs[dsid]
+
+    @property
+    def source(self):
+        """The default storage's photo source (the photo source of old: "the" source wherever one is meant)."""
+        return self.storages.for_id(self.storages.default)
+
+    @source.setter
+    def source(self, src):
+        self.storages.srcs[self.storages.default] = src
+
+    def source_for(self, sid: int | None):
+        """The photo source to read a photo of storage sid from (a stopped or removed one reads nothing)."""
+        return self.storages.for_id(self.storages.default if sid is None else sid)
+
+    def spec_for(self, sid: int | None) -> str:
+        """A storage's spec, also of one removed (thumbnail cache names, photocache.key)."""
+        sid = self.storages.default if sid is None else sid
+        if sid == self.storages.default:
+            return self.settings.source or ""      # the photo source setting is the default storage's spec
+        return self._all_specs.get(sid) or self.storages.spec(sid)
+
+    def can_write(self, spec: str) -> str | None:
+        """None if imports and uploads could be saved on this storage; else why not, in plain words."""
+        t = uploads.target(self.settings, spec=spec)
+        if t.kind is None:
+            return t.problem or "it can't take writes"
+        return "it's a folder this server can only read" if t.becomes_source else None
+
+    def storage_labels(self) -> dict[int, str]:
+        con = self.reader()
+        return {r["source_id"]: r["short"] for r in storages.labelled(
+            storages.rows(con, removed=True), self.settings.data_dir, storage.library_source(self.settings))}
+
+    def storages_changed(self, why: str = "", reopen: set[int] | None = None) -> dict | None:
+        """After storages were added, stopped, started, removed or the default picked: settle the default (a
+        note when it moved by itself), open what's read now, and look for photos."""
+        with self.writer() as con:
+            note = storages.settle(con, self.can_write, self.storage_labels(), why)
+            dsid = storages.default_id(con)
+            spec = storages.get(con, dsid)["spec"] if dsid is not None else None
+        with self._settings_lock:
+            old_source = self.settings.source
+            self._open_all(only=reopen)
+            if spec and spec != old_source:          # the default moved: its spec is "the photo source" setting
+                with self.writer() as con:
+                    settings_store.save(con, {"source": spec})
+                self.settings.source = spec
+                self._apply_storage({"sd_import"})    # the SD-card helper copies to the new place
+        self._retry_failed.set()
+        self._poll_now.set()
+        self.warmer.kick()
+        return note
+
+    def add_storage(self, spec: str, make_default: bool = False) -> dict:
+        """One more storage read at the same time as the others (or one removed or stopped before, back with its
+        photos). Its folders are read right away, as the camera named like each (Folders & cameras changes that)."""
+        with self.writer() as con:
+            sid, there = storages.add(con, spec)
+            if make_default:
+                storages.make_default(con, sid)
+                storages.clear_note(con)
+        note = self.storages_changed(reopen={sid})
+        self.folders.forget(sid)
+        log.info("storage %s added: %s", sid, self.storage_labels().get(sid))
+        return {"id": sid, "already": there, "default_note": note}
+
+    def stop_storage(self, sid: int, on: bool = False) -> dict:
+        """Stop (or start again) reading a storage. Its photos and results stay either way."""
+        with self.writer() as con:
+            r = storages.get(con, sid)
+            if r is None or r["removed_at"] or not r["spec"]:
+                raise LookupError("no such storage")
+            if not on and r["enabled"] and len(storages.active(con)) == 1:
+                raise ValueError("it's the only storage the server reads: add another one first")
+            storages.set_enabled(con, sid, on)
+        note = self.storages_changed("was stopped" if not on else "", reopen={sid})
+        self.storages.down.discard(sid)
+        return {"default_note": note}
+
+    def make_default_storage(self, sid: int) -> dict:
+        with self.writer() as con:
+            r = storages.get(con, sid)
+            if r is None or r["removed_at"] or not r["enabled"] or not r["spec"]:
+                raise LookupError("only a storage that's read now can be the default")
+            storages.make_default(con, sid)
+            storages.clear_note(con)
+        self.storages_changed()
+        return {"default": sid, "writable": self.can_write(self.spec_for(sid)) is None,
+                "problem": self.can_write(self.spec_for(sid))}
+
+    def remove_storage(self, sid: int, drop_photos: bool = False) -> dict:
+        with self._source_lock:
+            with self.writer() as con:
+                r = storages.get(con, sid)
+                if r is None or r["removed_at"] or not r["spec"]:
+                    raise LookupError("no such storage")
+                if r["enabled"] and len(storages.active(con)) == 1:
+                    raise ValueError("it's the only storage the server reads: add another one first")
+                was_default = bool(r["is_default"])
+                out = folders.remove_storage(con, self.settings, sid, drop_photos)
+        note = self.storages_changed("was removed" if was_default else "")
+        self.storages.down.discard(sid)
+        self.storage_state.pop(sid, None)
+        self.folders.forget(sid)
+        if out["photos_removed"]:
+            self.request_recount()
+            self.request_forecast()
+        return {**out, "default_note": note}
+
+    def save_folders(self, picks: list[dict]) -> dict:
+        with self._source_lock:
+            with self.writer() as con:
+                out = folders.save(con, self.settings, picks)
+        if out["moved"]:
+            self.request_recount()               # repeat flags are per camera; rebuilds the forecast when done
+        self.request_forecast()
+        if out["read_on"]:
+            self._retry_failed.set()
+            self._poll_now.set()                 # newly ticked folders: read now
+        self.warmer.kick(new_photos=True)
+        return out
+
+    def storage_status(self) -> list[dict]:
+        """Each storage with its words, state and counts, for Folders & cameras and Status. Never a secret."""
+        con = self.reader()
+        counts = {r[0]: r[1] for r in con.execute("SELECT source_id, count(*) FROM photos GROUP BY source_id")}
+        out = []
+        for r in storages.labelled(storages.rows(con), self.settings.data_dir, storage.library_source(self.settings)):
+            sid = r["source_id"]
+            st = self.storage_state.get(sid, {})
+            src = self.storages.srcs.get(sid)
+            paused = getattr(src, "MESSAGE", "") if getattr(src, "paused", False) else ""
+            state = "stopped" if not r["enabled"] else "paused" if paused else "down" if sid in self.storages.down \
+                else "ok" if st.get("last_ok") else "waiting"
+            out.append({"id": sid, "kind": r["kind"], "short": r["short"], "where": r["where"], "name": r["name"],
+                        "detail": r["detail"], "default": bool(r["is_default"]), "enabled": bool(r["enabled"]),
+                        "state": state, "last_ok": st.get("last_ok"), "down_since": st.get("down_since"),
+                        "error": st.get("error") if state == "down" else (paused.removeprefix("Paused: ") or None),
+                        "photos": counts.get(sid, 0), "writable": self.can_write(r["spec"]) is None})
+        return out
+
+    def _open_source(self, spec: str | None = None):
         """The photo source; a share link whose disclaimer isn't accepted (or was accepted in an older version)
         stays paused: nothing is listed or read from it until the user accepts it again. A connection this server
         no longer supports (connect.problem: a removed service, or a Google Drive or OneDrive sign-in with more than
         read access) is paused the same way, with its reason, until it's removed or connected again. Photos
         already on the server are kept either way."""
         s = self.settings
-        src = open_source(s.source, s.data_dir, reads=s.photo_reads or None)
-        p = source_problem(s.source, s.data_dir)
+        spec = spec if spec is not None else s.source
+        src = open_source(spec, s.data_dir, reads=s.photo_reads or None)
+        p = source_problem(spec, s.data_dir)
         if p:
             log.warning("photo source isn't used: %s", p["message"])
             return PausedSource(src, "Paused: " + p["message"])
-        name = link_name(s.source)
+        name = link_name(spec)
         if name and not sharelink.ack_ok(self.link_ack(name)):
             log.warning("photo source is a share link without an accepted warning: paused")
             return PausedSource(src)
         return src
 
-    def _swap_source(self):
-        """Open the photo source again and stop the old one's shared connection (sources/pool.py)."""
-        old, self.source = self.source, self._open_source()
-        close_source(old)
+    def _swap_source(self, only: set[int] | None = None):
+        """Open the storages again (all, or only these) and stop the old ones' shared connections
+        (sources/pool.py)."""
+        self._open_all(only=only if only is not None else {self.storages.default})
 
-    def reopen_source(self):
+    def reopen_source(self, name: str | None = None):
+        """Open again the storages on this connection (all of them without a name): its sign-in, password or
+        share-link acceptance changed."""
+        only = {sid for sid, spec in self.storages.specs.items() if name is None or spec.startswith(f"rclone:{name}:")}
         with self._settings_lock:
-            self._swap_source()
+            self._swap_source(only)
             self.last_poll_error = None
             self.photo_trouble.ok()
             self._poll_now.set()
@@ -501,7 +703,9 @@ class Service:
                 "source": self.source.describe(), "detector_installed": self.detector is not None,
                 "source_text": source_text(self.settings.source, self.settings.data_dir),
                 "share_link": self.link_status(),
-                "source_problem": problem,
+                "source_problem": problem, "storages": self.storage_status(),
+                "imports_waiting": self.forward.status() if self.forward.state.get("waiting") else None,
+                "default_note": storages.note(self.reader()),
                 "classifier": type(self.classifier).__name__,
                 "species_head": getattr(self.classifier, "kind", None), "last_poll": self.last_poll,
                 "last_poll_error": self.last_poll_error, "poll_minutes": self.settings.poll_minutes}
@@ -543,31 +747,57 @@ class Service:
         self.request_recount()
 
     def poll_once(self):
+        """Look for new photos on every storage read now, one after another (never all at once), each inside its own
+        read limit. A storage that doesn't answer is noted and skipped: the others are read as usual. Imports
+        waiting on this server are sent to the default storage first (forward.py)."""
         self.activity.check_started()
+        n = 0
+        errors = []
         try:
-            was_down = self.last_poll_error is not None
-            retry = self._retry_failed.is_set() or was_down
+            self.forward.run_once()
+            retry = self._retry_failed.is_set() or self.last_poll_error is not None
             self._retry_failed.clear()
-            try:
-                with self._source_lock:
-                    n = pipeline.ingest(self.reader(), self.source, self.settings, retry_failed=retry)
-            except Exception:
-                if retry:
-                    self._retry_failed.set()
-                raise
-            warm_again = was_down or self.photo_trouble.source_down()
-            self.last_poll_error = None
-            if was_down:                             # processed photos put back while it was down: again
-                self.request_recount()
-            if self.photo_trouble.source_down():     # the source answers again: the web app may try photos again
+            labels = None
+            for sid, src in self.storages.items():
+                was_down = sid in self.storages.down
+                st = self.storage_state.setdefault(sid, {})
+                try:
+                    with self._source_lock:
+                        if self.storages.srcs.get(sid) is not src:
+                            continue                 # closed meanwhile (a storage changed)
+                        n += pipeline.ingest(self.reader(), src, self.settings, retry_failed=retry or was_down,
+                                             sid=sid)
+                except Exception as e:           # storage offline, rclone misconfigured...
+                    labels = labels or self.storage_labels()
+                    if sid not in self.storages.down:
+                        st["down_since"] = db.now_local(self.settings.zone)
+                    self.storages.down.add(sid)
+                    st["error"] = str(e)[:500]
+                    errors.append((sid, str(e)[:500]))
+                    log.warning("poll of %s failed: %s", labels.get(sid, sid), e)
+                    continue
+                st.update(last_ok=db.now_local(self.settings.zone), error=None, down_since=None)
+                if was_down:
+                    self.storages.down.discard(sid)
+                    self.request_recount()               # processed photos put back while it was down: again
+            if errors and retry:
+                self._retry_failed.set()
+            was_any_down = self.last_poll_error is not None
+            if errors:
+                many = len(self.storages.srcs) > 1
+                self.last_poll_error = "; ".join((f"{(labels or {}).get(sid, sid)}: " if many else "") + e
+                                                 for sid, e in errors)[:500]
+            else:
+                self.last_poll_error = None
+            warm_again = (was_any_down and not errors) or self.photo_trouble.source_down()
+            if not errors and self.photo_trouble.source_down():  # the web app may try photos again
                 self.photo_trouble.ok()
             if n:
                 self._wake.set()
             if warm_again:
                 self.warmer.kick(new_photos=True)      # thumbnails it stopped on when the source went away
-        except Exception as e:                       # source offline, rclone misconfigured...
-            self.last_poll_error = str(e)[:500]
-            log.warning("poll failed: %s", e)
+            if self.forward.state.get("waiting") and self.storages.default not in self.storages.down:
+                self.forward.run_once()              # the default storage answers again: send what waits now
         finally:
             self.activity.check_ended()
         self.last_poll = db.now_local(self.settings.zone)
@@ -580,10 +810,10 @@ class Service:
         con = self.reader()
         started = db.now_local(self.settings.zone)
         retimed = self._retime_safely(con)          # before the queue: a time zone or clock change is quick
-        if self.detector is not None and not getattr(self.source, "paused", False):
+        if self.detector is not None and any(not getattr(x, "paused", False) for _, x in self.storages.items()):
             self.activity.pass_begin()
             try:
-                while not self._stop.is_set() and pipeline.process_one(con, self.source, self.detector,
+                while not self._stop.is_set() and pipeline.process_one(con, self.storages, self.detector,
                                                                       self.classifier, self.settings):
                     n += 1
                     self.activity.photo_done()
@@ -660,8 +890,9 @@ class Service:
             changed = True
         job = None
         try:
-            while not self._stop.is_set() and pipeline.next_queued(con) is None and not self._reclassify_wanted.is_set():
-                done = teach.backfill(con, self.source, clf, self.settings, failed=self._backfill_failed,
+            while (not self._stop.is_set() and pipeline.next_queued(con, self.storages.skip()) is None
+                   and not self._reclassify_wanted.is_set()):
+                done = teach.backfill(con, self.storages, clf, self.settings, failed=self._backfill_failed,
                                       known=known, foreign=foreign)
                 if not done:
                     break
@@ -744,7 +975,8 @@ class Service:
             t.join(max(0.0, deadline - time.monotonic()))
         if self._on_clear in photocache.on_clear:
             photocache.on_clear.remove(self._on_clear)
-        close_source(self.source)                     # the shared connection, if one was started
+        for _, src in self.storages.items():          # the shared connections, if any were started
+            close_source(src)
 
 
 

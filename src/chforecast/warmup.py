@@ -93,38 +93,44 @@ class Warmer:
         d = photocache.cache_dir(s.data_dir)
         out = []
         for pid in order:
-            row = con.execute("SELECT path, size FROM photos WHERE photo_id = ?", (pid,)).fetchone()
+            row = con.execute("SELECT path, size, source_id FROM photos WHERE photo_id = ?", (pid,)).fetchone()
             det = con.execute("SELECT x, y, w, h FROM detections WHERE photo_id = ? AND cat = 'animal' "
                               "ORDER BY conf DESC LIMIT 1", (pid,)).fetchone()
             box = tuple(det) if det else None
-            name = photocache.key(s.source, row["path"], row["size"], box, web.THUMB_PX)
+            name = photocache.key(self.service.spec_for(row["source_id"]), row["path"], row["size"], box, web.THUMB_PX)
             if not (d / f"{name}.jpg").exists():
-                out.append((pid, row["path"], row["size"], box, name))
+                out.append((pid, row["path"], row["size"], box, name, row["source_id"]))
         return out
 
     def _why_wait(self, con) -> str | None:
         """Why it should wait now, or None to go on."""
         svc = self.service
-        if getattr(svc.source, "paused", False):
+        if not self._readable():
             return "the photo source is paused"
         if self._rate() <= 0:
             return "off"
         checker = getattr(svc, "photo_check", None)
         if checker is not None and checker.running():
             return "waiting for the photo sync"
-        gate = getattr(svc.source, "gate", None)
-        if gate is not None and gate.pages_busy():
-            return "waiting while a page loads photos"
-        if svc.detector is not None and pipeline.next_queued(con) is not None:
+        for _, src in svc.storages.items():
+            gate = getattr(src, "gate", None)
+            if gate is not None and gate.pages_busy():
+                return "waiting while a page loads photos"
+        if svc.detector is not None and pipeline.next_queued(con, svc.storages.skip()) is not None:
             return "waiting while new photos are processed"
         return None
+
+    def _readable(self) -> bool:
+        """Some storage can be read now (not every one paused, stopped or not answering)."""
+        op = self.service.storages
+        return any(sid not in op.skip() for sid, _ in op.items())
 
     def run_once(self) -> int:
         """Make the missing thumbnails. Returns how many were made."""
         from . import web
         svc = self.service
         con = svc.reader()
-        if self._rate() <= 0 or getattr(svc.source, "paused", False):
+        if self._rate() <= 0 or not self._readable():
             return 0
         todo = self.todo(con)
         if not todo:
@@ -132,10 +138,14 @@ class Warmer:
         self.job = svc.jobs.begin("thumbnails", "Making thumbnails", len(todo), cancel=CANCEL)
         made = done = 0
         stopped = None
-        spec = svc.settings.source
+        op = svc.storages                          # the storages opened now: they change, the run starts over
+        unreadable: set[int] = set()
         try:
             with pool.reading_as(pool.WARM):
-                for pid, path, size, box, name in todo:
+                for pid, path, size, box, name, sid in todo:
+                    if sid in op.skip() or sid in unreadable:
+                        done += 1                       # its storage can't be read now: when it answers, kicked again
+                        continue
                     while not (self._stop.is_set() or self._cancel.is_set()):
                         why = self._why_wait(con)
                         if why is None:
@@ -148,7 +158,7 @@ class Warmer:
                     if self._stop.is_set() or self._cancel.is_set():
                         stopped = "cancelled"
                         break
-                    if svc.settings.source != spec:         # the cache names change with it: start over
+                    if svc.storages is not op:         # a storage changed: start over
                         stopped = "the photo source changed"
                         self._want.set()
                         break
@@ -158,11 +168,13 @@ class Warmer:
                     with photocache.making(name):       # the same lock a page takes for this thumbnail
                         if not f.exists():              # a page may have made it meanwhile
                             try:
-                                data = web.render(svc.source, path, box, web.THUMB_PX, crop=True)
+                                data = web.render(svc.source_for(sid), path, box, web.THUMB_PX, crop=True)
                             except web.Unavailable as e:
                                 if e.kind in (photocache.NOT_CONNECTED, photocache.SOURCE_ERROR):
-                                    stopped = "the photo source can't be read"
-                                    break               # the next poll that reaches it kicks it again
+                                    unreadable.add(sid)     # the next poll that reaches it kicks it again
+                                    if all(x in unreadable or x in op.skip() for x, _ in op.items()):
+                                        stopped = "the photo source can't be read"
+                                        break
                             if data is not None and photocache.store(svc.settings.data_dir, name, data) is not None:
                                 made += 1
                                 self.made += 1
