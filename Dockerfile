@@ -39,7 +39,7 @@ RUN chmod 755 /usr/local/bin/entrypoint.sh \
 # LISTEN_PORT: the port inside the container (80). The server runs as PUID, not root: Docker lets any user listen on
 # low ports in a container (net.ipv4.ip_unprivileged_port_start=0, also set in docker-compose.yml).
 # SFTP_LISTEN_PORT: the SFTP inbox inside the container (off until turned on in Settings).
-ENV DATA_DIR=/data PHOTO_SOURCE=local:/photos PUID=1000 PGID=1000 PYTHONUNBUFFERED=1 LISTEN_PORT=80 \
+ENV DATA_DIR=/data PHOTO_SOURCE=local:/photos PUID=1000 PGID=1000 PYTHONUNBUFFERED=1 LISTEN_PORT=80 ORT_DISABLE_TELEMETRY=1 \
     SFTP_LISTEN_PORT=2222
 VOLUME ["/data"]
 EXPOSE 80 2222
