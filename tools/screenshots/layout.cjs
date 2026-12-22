@@ -7,6 +7,7 @@
 // provider: forms are only opened, and the SFTP host-key answer is made up inside the page.
 const { chromium } = require("playwright");
 const { routePicker, unroutePicker } = require("./picker_demo.cjs");
+const { routeFolders, makePicks } = require("./folders_demo.cjs");
 
 const [base, token, setupBase, code] = process.argv.slice(2);
 const WIDTHS = [360, 768, 970, 1280];
@@ -1247,6 +1248,56 @@ async function gapChecks(browser, problems) {
   }
 }
 
+// Folders & cameras (folders.js) with made-up storages answered in the page (folders_demo.cjs): a library on this
+// server, a NAS share that is the default and an S3 bucket that isn't answering. Every folder names its storage
+// ("NAS › creek"), the picks are listed in "Save will do this:" with the storage, the default is marked, the
+// note about a moved default shows, and Upload's "Save to" names the storages. Light and dark, four widths.
+async function foldersChecks(browser, problems, check) {
+  for (const width of WIDTHS) for (const theme of ["light", "dark"]) {
+    const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme, locale: "en-US", timezoneId: "America/Denver" });
+    await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+    const page = await ctx.newPage(), fail = (m) => problems.push(`${width} px, ${theme}, folders & cameras: ${m}`);
+    await routeFolders(page, { note: true });
+    await page.route("**/api/v1/admin/uploads*", async (r) => {
+      if (r.request().method() !== "GET") return r.continue();
+      const res = await r.fetch(), j = await res.json();
+      j.choices = { storages: [{ id: 1, short: "This server", where: "On this server", name: "Photo library", default: false, ok: true, problem: null },
+        { id: 2, short: "NAS", where: "On your NAS (SMB)", name: "nas.example.lan · folder " + LONG.slice(0, 50), default: true, ok: true, problem: null }],
+        camera_storage: {}, default: 2 };
+      r.fulfill({ response: res, json: j });
+    });
+    await page.goto(base + "/");
+    await page.evaluate((t) => localStorage.setItem("chf-theme", t), theme);
+    await page.reload();
+    await page.fill("#token", token);
+    await page.click("#loginform button[type=submit]");
+    await page.locator("#app:not([hidden])").waitFor();
+    await page.goto(base + "/#settings/photos");
+    await page.locator("#fccard .fcstore").first().waitFor({ timeout: 15000 });
+    const card = page.locator("#fccard");
+    const heads = await card.locator(".fcstore").evaluateAll((bs) => bs.map((b) => b.textContent));
+    for (const [i, must] of [[0, "On this server"], [1, "On your NAS (SMB)"], [1, "Default"], [2, "On Wasabi (S3)"], [2, "Not answering"]])
+      if (!heads[i] || !heads[i].includes(must)) fail(`storage box ${i + 1} doesn't say "${must}"`);
+    for (const place of ["This server › ridge", "NAS › Ridge cam", "Wasabi › cam07"])
+      if (!(await card.textContent()).includes(place)) fail(`no folder row names "${place}"`);
+    if (!/default storage is now/i.test(await card.textContent())) fail("the note about the default moving doesn't show");
+    await makePicks(page);
+    await page.waitForTimeout(150);
+    const eff = await card.textContent();
+    if (!/NAS › WaterHole2\s*→\s*Water hole/.test(eff)) fail("Save will do this doesn't name NAS › WaterHole2 → Water hole");
+    if (!/NAS › Food plot\s*→\s*new camera “Back forty”/.test(eff)) fail("Save will do this doesn't name the new camera");
+    await check(page, `folders & cameras, ${theme}`, "#setgrid .scard");
+    const over = await card.evaluate((c) => [...c.querySelectorAll("*")].filter((e) => e.getBoundingClientRect().right > c.getBoundingClientRect().right + 1).length);
+    if (over) fail(`${over} things stick out of the card`);
+    if (theme === "light") {
+      await page.locator("#upcard #upstore").waitFor({ timeout: 10000 }).catch(() => fail("no Save to picker with two storages"));
+      const opts = await page.locator("#upcard #upstore option").allTextContents();
+      if (!opts.some((o) => o.includes("NAS") && /default/i.test(o))) fail(`Save to doesn't mark the default: ${opts.join(" | ")}`);
+    }
+    await ctx.close();
+  }
+}
+
 async function main() {
   const browser = await chromium.launch({ headless: true });
   const problems = [];
@@ -1470,9 +1521,10 @@ async function main() {
   await navPickerChecks(browser, problems);
   await uploadChecks(browser, problems, check);
   await keepPlaceChecks(browser, problems);
+  await foldersChecks(browser, problems, check);
   await browser.close();
   if (problems.length) { console.error("Layout problems:\n  " + problems.join("\n  ")); process.exit(1); }
-  console.log(`Layout OK at ${WIDTHS.join(", ")} px (Settings sections also at 1600 px); share keys at 360 px, photo loading, the day's animal chips, lat/lon paste, the animal picker and chart axes OK; Include photos OK; the shared view OK (tabs by scope, no owner parts, share routes only, 360 and 1280 px, light and dark), with photos too; toasts OK at 360 and 1280 px, light and dark; the header banner OK at ${HERO_WIDTHS.join(", ")} px, light and dark (its meta line without camera names, inside the banner); blocks keep apart (${MIN_GAP} px, ${MIN_TEXT_GAP} px between lines of words) on every page at 360 and 1280 px, light and dark, and in every Settings and setup state; the camera picker in the sticky tab bar OK at 360, 768 and 1280 px, scrolled too, admin and shared view; Upload photos OK; a save keeps the owner's place at 360 and 1280 px, light and dark`);
+  console.log(`Layout OK at ${WIDTHS.join(", ")} px (Settings sections also at 1600 px); share keys at 360 px, photo loading, the day's animal chips, lat/lon paste, the animal picker and chart axes OK; Include photos OK; the shared view OK (tabs by scope, no owner parts, share routes only, 360 and 1280 px, light and dark), with photos too; toasts OK at 360 and 1280 px, light and dark; the header banner OK at ${HERO_WIDTHS.join(", ")} px, light and dark (its meta line without camera names, inside the banner); blocks keep apart (${MIN_GAP} px, ${MIN_TEXT_GAP} px between lines of words) on every page at 360 and 1280 px, light and dark, and in every Settings and setup state; the camera picker in the sticky tab bar OK at 360, 768 and 1280 px, scrolled too, admin and shared view; Upload photos OK; a save keeps the owner's place at 360 and 1280 px, light and dark; Folders & cameras OK (storages named on every folder, the default marked, a moved default noted, Save to) at ${WIDTHS.join(", ")} px, light and dark`);
 }
 
 if (require.main === module) main().catch((e) => { console.error(e); process.exit(1); });

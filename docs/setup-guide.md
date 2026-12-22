@@ -1250,10 +1250,13 @@ docker compose exec forecast chforecast share delete 3                          
 ## 7. Storage on the server: drive, SFTP inbox, SD cards
 
 These three work on any server, and are made for a [Raspberry Pi at home](#recommended-a-raspberry-pi-at-home).
-Photos from the SFTP inbox and SD cards go into the **photo library** at `/drive/CheapHunter/photos` in the
-container, one folder per camera: on the external drive if there is one, else on the server's own disk (the
-`cheaphunter-internal-storage` volume). For the server to analyse them, it has to read its photos from there:
-**Settings → Photos → Storage → Read photos from the drive** (or "from here") does it.
+Photos from the SFTP inbox and SD cards go to your **default storage** (**Settings → Photos → Folders & cameras**),
+one folder per camera and date, as if you had copied them there yourself, and are checked from there. If that's a
+NAS, an S3 bucket or an SFTP server somewhere else, the server only holds them for a moment, checks each one arrived,
+then deletes its own copy; if the storage can't take them right now they wait on the server and Settings says why.
+If the default storage is the **photo library** at `/drive/CheapHunter/photos` in the container (on the external
+drive if there is one, else on the server's own disk, the `cheaphunter-internal-storage` volume), they go there:
+**Settings → Photos → Storage → Read photos from the drive** (or "from here") makes it a storage and the default.
 
 ### The photo drive
 

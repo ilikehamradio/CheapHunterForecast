@@ -52,6 +52,9 @@ server never restarts. `setup-restore` only opens the wizard's restore page.
 The "Bring in results" shots (`settings-merge-*`) choose a made-up file in the page, and the page's merge calls are
 answered inside the browser with made-up numbers (the demo server has nothing left to process): nothing is
 uploaded or merged.
+The Folders & cameras shot (`settings-folders`) and the layout check's Folders & cameras pass use made-up
+storages from `folders_demo.cjs` (a library on this server, a NAS share at `nas.example.lan`, an S3 bucket that
+isn't answering), answered inside the browser: nothing is listed, saved or connected.
 
 The "is it working?" shots (`settings-photo-source-working`, `settings-photo-source-models`, `web-banner-progress`)
 show made-up progress (13,240 photos waiting, about 100 a minute) that the browser answers itself for the page's

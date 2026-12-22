@@ -246,5 +246,5 @@ def test_card_is_wired_into_the_photo_source_card():
     assert 'api("web/api/admin/photos/sync"' in app and ">Sync now</button>" in app
     assert 'api("web/api/admin/photos/check"' in app and photocheck.CANCEL.startswith("web/api/admin/photos/check")
     assert "data-jobcancel" in app
-    assert "h += checkSection();" in app and "bindCheck();" in app
+    assert "h += checkSection(" in app and "bindCheck();" in app
     assert "<details><summary>" in app and "esc(p)" in app                # the missing paths, escaped

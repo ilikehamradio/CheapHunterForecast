@@ -1,9 +1,12 @@
 # Photo sources
 
-The server reads your trail-camera photos from one place, set by `PHOTO_SOURCE` in `.env` or in the web app
-(**Settings → Photos → Photo source**). It only lists and reads files. The one exception is **Upload photos**, which
-adds new photos there after you accept a warning ([Giving the server write access](write-access.md)); it never
-overwrites, moves or deletes anything.
+The server reads your trail-camera photos from **every storage you connect, at the same time**: a folder on the
+server, a NAS, an S3 bucket, a cloud drive. The first one is set by `PHOTO_SOURCE` in `.env` (only a starting
+value) or in the web app (**Settings → Photos → Photo source**); add more in **Settings → Photos → Folders &
+cameras** ([Several storages at once](#several-storages-at-once)). It only lists and reads files. The exceptions are
+**Upload photos**, SD-card import and the SFTP inbox, which add new photos to your [default
+storage](#the-default-storage) after you accept a warning ([Giving the server write access](write-access.md)); they
+never overwrite, move or delete anything.
 It checks for new photos every `POLL_MINUTES` (default 5).
 
 | `PHOTO_SOURCE` | Where photos come from |
@@ -25,6 +28,81 @@ That's the whole list, on purpose: see [Why only these?](#why-only-these)
 - The web app's folder picker shows how a folder would be read as cameras before you use it, warns when everything
   sits inside one extra wrapper folder, and when you move the source one folder up or down it can keep the results
   of photos already processed instead of reading them again ([user guide](user-guide.md#change-the-folder)).
+
+## Several storages at once
+
+**Settings → Photos → Folders & cameras** lists every storage the server reads, each in its own box headed with
+where it is (**On your NAS (SMB)**, **On Wasabi (S3)**, **On this server**), and each folder at the top of it with
+its storage in front (**NAS › creek**), so folders with look-alike names on two storages aren't mixed up.
+
+<details><summary>How do I add a storage?</summary>
+
+**Add a storage**, at the bottom of the card, opens the folder picker. Pick the folder that holds the camera
+folders and press **Also read ‘…’ (add it as a storage)**. Its folders start ticked, so they're read right away.
+(**Use ‘…’ instead of the default storage** replaces it instead.) Connect the service first, the same as
+for the first storage ([Connecting in the web app](#connecting-in-the-web-app-easiest)).
+
+</details>
+
+<details><summary>Which camera is a folder from?</summary>
+
+Next to each folder, pick its camera: a camera that's here already, **New camera "…"** named like the folder, or
+**New camera…** with a name you type. The list under the storages, **Save will do this:**, says what **Save
+changes** does, storage included (**NAS › WaterHole2 → Water hole: 12 photos move there**). Photos that move keep
+their results and aren't checked again. A folder you don't change is read as the camera named like it.
+
+</details>
+
+<details><summary>How do I stop reading a folder, or a whole storage?</summary>
+
+Untick the folder and press **Save changes**: its photos aren't read any more (the ones already here stay). For a
+whole storage, **Stop reading** in its box (**Read again** undoes it), or **Remove…**, which asks whether to keep
+the photos already here or remove them with their sightings. Your storage itself is never changed.
+
+</details>
+
+<details><summary>What if one storage isn't answering?</summary>
+
+Its box says **Not answering since …** with the reason, its photos and results stay, and the other storages are
+read as usual. New photos there are read when it answers again.
+
+</details>
+
+<details><summary>The same card is on two storages. Is it counted twice?</summary>
+
+No. A photo from the same camera with the same time and size is a duplicate wherever it is, and it's counted once.
+
+</details>
+
+### The default storage
+
+With more than one storage, one is the **default** (marked **Default** in its box): new SD-card imports, photos from
+the SFTP inbox, and uploads with no other choice go there. **Make default** in another box moves it. With one
+storage there's nothing to pick: it's the default.
+
+<details><summary>What happens to an SD card or SFTP upload?</summary>
+
+The photos are copied to this server only for a moment, then sent to the default storage, into
+`<camera>/<date>/`, exactly as if you had copied them there by hand. Each file is checked on the storage (its size)
+before the copy on the server is deleted, and nothing there is overwritten (a name that's taken gets `~2`). Then
+the server reads and checks them from there, like every other photo.
+
+</details>
+
+<details><summary>What if the default storage can't take them?</summary>
+
+If it can only be read (a read-only login, Google Drive, OneDrive, a share link), isn't answering, or its write
+warning isn't accepted yet, the photos wait on this server and the Status and Folders & cameras cards say why in
+plain words. The server tries again on every check for new photos. Nothing is lost.
+
+</details>
+
+<details><summary>What if the default storage is removed or stopped?</summary>
+
+The next storage that can take writes becomes the default, and the card says so in a note at the top (**The
+default storage is now …**) until you press **OK**. It never changes without telling you.
+
+</details>
 
 ## Why only these?
 

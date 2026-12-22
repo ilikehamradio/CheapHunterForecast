@@ -369,11 +369,12 @@ chforecast recount [--no-requeue]
 
 - Photos, detections, visits, settings, and the labels you make on the Teach page (with what it learns from them) stay on your server and in your own storage. There's no analytics, no
   telemetry and no account with this project.
-- The server contacts only what its features need: your photo source (your folder, or your own server or storage:
+- The server contacts only what its features need: your photo storages (one or several, read at the same time: your folder, or your own server or storage:
   a NAS over SFTP/SMB/WebDAV, Nextcloud or ownCloud, an S3 or B2 bucket, or Google Drive or OneDrive with a
   read-only sign-in, through rclone, with a login, key or sign-in you can cancel, to list and read your photos;
-  it writes there only when you, the owner, use Upload photos, after you've accepted its
-  [warning](docs/write-access.md), and then only adds new files, never overwriting or deleting;
+  it writes there only when you, the owner, use Upload photos, or when SD-card or SFTP-inbox photos go to your
+  default storage, after you've accepted its [warning](docs/write-access.md), and then only adds new files, never
+  overwriting or deleting;
   or the Nextcloud or ownCloud host of a share link you paste, only after you accept its warning), and
   Open-Meteo for weather, sending only coordinates rounded to about
   10 km, the time zone and a date range. Only when you press **Download models** (or run
@@ -405,7 +406,8 @@ chforecast recount [--no-requeue]
   keeps the key in that browser's storage apart from the admin sign-in, and sends it in a header, never in a link.
   The server enforces this with one central allowlist checked before every route (anything else is 403 for a share
   key) and a second check in the photo routes, not just by hiding tabs.
-- The photo drive, the SFTP inbox and SD-card import contact nothing outside your server. The inbox listens only
+- The photo drive, the SFTP inbox and SD-card import contact nothing outside your server, except your own default
+  storage when it's somewhere else (a NAS, a bucket): the photos are sent there, as you would copy them yourself. The inbox listens only
   for your own devices: it refuses connections from outside the home network's private addresses, and its import
   status, like everything under `/api/v1/admin/`, needs the admin token (never a share key) and shows file counts
   and sizes, never photos or locations.

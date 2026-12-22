@@ -3,10 +3,12 @@ storages, several storages queued without duplicates, a storage that doesn't ans
 imports sent on to the default storage. All local: temporary folders, and a real rclone writing into one."""
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import sqlite3
 import stat
+import subprocess
 from datetime import datetime
 from pathlib import Path
 
@@ -477,3 +479,40 @@ def test_upload_save_to_another_storage(two):
     rel = q(svc, "SELECT path FROM photos WHERE source_id = ?", lsid)[0][0]
     assert rel.startswith("ridge/") and (lib / rel).read_bytes() == data
     assert client.get("/api/v1/admin/uploads", headers=ADMIN).json()["choices"]["camera_storage"] == {"ridge": lsid}
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_folder_card_words_name_the_storage_and_send_only_changes():
+    # folders.js: "Save will do this" names each folder with its storage, and only changed folders are sent
+    from chforecast.web import WEB_DIR
+    ov = {"cameras": [{"camera": "water", "name": "Water <hole>"}],
+          "storages": [{"id": 2, "folders": [
+              {"folder": "WaterHole2", "place": "NAS › WaterHole2", "photos": 12, "read": True, "camera": "WaterHole2",
+               "camera_exists": False, "new_camera_name": "WaterHole2"},
+              {"folder": "Food plot", "place": "NAS › Food plot", "photos": 0, "read": True, "camera": "Food plot",
+               "camera_exists": False, "new_camera_name": "Food Plot"},
+              {"folder": "Old", "place": "NAS › Old", "photos": 3, "read": True, "camera": "old",
+               "camera_exists": True, "new_camera_name": "Old"},
+              {"folder": "same", "place": "NAS › same", "photos": 5, "read": True, "camera": "water",
+               "camera_exists": True, "new_camera_name": "Same"}]},
+              {"id": 3, "folders": [{"folder": "WaterHole2", "place": "Wasabi › WaterHole2", "photos": 4, "read": False,
+                                     "camera": "WaterHole2", "camera_exists": False, "new_camera_name": "WaterHole2"}]}]}
+    js = ("globalThis.window = globalThis; require(%s); const F = window.chfFolders, ov = %s;"
+          "const a = F.initial(ov), b = JSON.parse(JSON.stringify(a));"
+          "b['2|WaterHole2'].cam = 'water'; b['2|Food plot'].cam = F.NEWCAM; b['2|Food plot'].name = ' Back forty ';"
+          "b['2|Old'].read = false; b['3|WaterHole2'].read = true;"
+          "const c = JSON.parse(JSON.stringify(b)); c['2|Food plot'].name = '';"
+          "console.log(JSON.stringify({send: F.changes(ov, a, b), say: F.effects(ov, a, b), unnamed: F.changes(ov, a, c),"
+          " ask: F.effects(ov, a, c), none: F.changes(ov, a, a)}))") % (json.dumps(str(WEB_DIR / "folders.js")), json.dumps(ov))
+    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    send = {(x["storage"], x["folder"]): x for x in out["send"]}
+    assert set(send) == {(2, "WaterHole2"), (2, "Food plot"), (2, "Old"), (3, "WaterHole2")}     # "same" isn't sent
+    assert send[(2, "WaterHole2")]["camera"] == "water" and send[(2, "Food plot")]["new_name"] == "Back forty"
+    assert send[(2, "Old")]["read"] is False and send[(3, "WaterHole2")]["read"] is True
+    say = " ".join(out["say"])
+    assert "NAS › WaterHole2 → Water &lt;hole&gt;: 12 photos move there" in say          # storage named, escaped
+    assert "NAS › Food plot → new camera “Back forty”" in say
+    assert "NAS › Old isn’t read any more" in say and "Wasabi › WaterHole2 is read again" in say
+    assert (2, "Food plot") not in {(x["storage"], x["folder"]) for x in out["unnamed"]}   # no name yet: not sent
+    assert any("NAS › Food plot: type the new camera’s name" in x for x in out["ask"])
+    assert out["none"] == []

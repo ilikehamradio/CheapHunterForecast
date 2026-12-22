@@ -4,6 +4,7 @@
 // wizard is shown in its local states only: no sign-in is ever started.
 const { chromium } = require("playwright");
 const { routePicker, unroutePicker } = require("./picker_demo.cjs");
+const { routeFolders, makePicks } = require("./folders_demo.cjs");
 
 const [base, token, out, profile, work] = process.argv.slice(2);
 const FAKE_SHARE_KEY = "chs_EXAMPLE-made-up-share-key-for-the-docs-0000";
@@ -182,6 +183,15 @@ async function main() {
   await scrub();
   await shot("settings-photo-check", card("Photo source"));
   await page.unroute("**/web/api/admin/photos/check");
+  // Folders & cameras with made-up storages (folders_demo.cjs, answered inside the browser): a library on this
+  // server, a NAS share that is the default and an S3 bucket that isn't answering, with two picks made
+  await routeFolders(page);
+  await page.reload();
+  await page.locator("#fccard .fcstore").first().waitFor();
+  await makePicks(page);
+  await settle();
+  await shot("settings-folders", page.locator("#fccard").locator("xpath=.."));
+  for (const u of ["**/web/api/admin/folders**", "**/web/api/admin/storages/**", "**/web/api/admin/sources"]) await page.unroute(u);
   await page.reload();
   await page.locator("#srclive .srcnow").waitFor();
   await page.locator("#config form").waitFor();

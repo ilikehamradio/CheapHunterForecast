@@ -15,7 +15,7 @@ linked terms are what count.
 | Service | When | What we send |
 |---|---|---|
 | [Open-Meteo](#open-meteo-weather) | While the server runs, with weather on (`WEATHER_ENABLED=true`, the default) | Coordinates rounded to 0.1° (~10 km), a time zone name, a date range, the weather variables and units, and a User-Agent |
-| [Your own server or storage, through rclone](#cloud-storage-through-rclone) | While the server runs, only with an `rclone:` photo source (and once when you check an SFTP server's key) | Your own sign-in token, key or password (read-only by default), and list/read requests for your photo folder; new files only when the owner uses Upload photos, after accepting its [warning](write-access.md) |
+| [Your own server or storage, through rclone](#cloud-storage-through-rclone) | While the server runs, only with an `rclone:` storage (one or several; and once when you check an SFTP server's key) | Your own sign-in token, key or password (read-only by default), and list/read requests for your photo folder; new files only when the owner uses Upload photos, or SD-card and SFTP-inbox photos go to the default storage, after accepting its [warning](write-access.md) |
 | [The Nextcloud or ownCloud host of a share link you paste](#share-links) | Only after you paste a link, check it and tick the warning; then while it's the photo source | The link's token and its password (if any) to that host only, and list/read requests for that folder |
 | [GitHub (github.com, its release download host)](#github-and-ghcrio) | Installing and updating | Plain anonymous downloads of `install.sh`, `docker-compose.yml`, `env.example` |
 | [ghcr.io](#github-and-ghcrio) | `docker compose pull` | Anonymous image pull |
@@ -36,7 +36,8 @@ admin's own browser and nothing about them, your labels or the trained result is
 
 **The photo drive, the SFTP inbox and SD-card import add no service.** The drive is mounted by Docker on your own
 machine. The SFTP inbox is a server inside the container (AsyncSSH, EPL-2.0 OR GPL-2.0-or-later, used under the
-GPL), reached only by your own devices on your home network; it connects out to nothing. The SD-card helper has no
+GPL), reached only by your own devices on your home network; it connects out to nothing itself. SD-card and SFTP-inbox
+photos are sent on to your own default storage (above) when that's not this server. The SD-card helper has no
 network at all (`network_mode: none`). Detecting a Raspberry Pi reads the model name the computer reports
 (`/proc/device-tree/model` or `/proc/cpuinfo`), never its serial number, and sends it nowhere. The how-to steps name
 free SFTP apps as examples only; the server doesn't contact them.

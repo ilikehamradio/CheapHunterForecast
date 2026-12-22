@@ -67,21 +67,44 @@ async function send(id, file, onProgress, run) {
 
 function render(el, opts) {
   opts = opts || {};
-  let INFO = null, files = [], skipped = {not_photo: 0, too_big: 0}, run = null;
+  // Save to (several storages): the camera's own storage when it can take uploads, else the default storage, until
+  // the owner picks one (STORE: a storage id, null for the default)
+  let INFO = null, files = [], skipped = {not_photo: 0, too_big: 0}, run = null, STORE = null, PICKED = false, CAM = null;
   el.innerHTML = '<p class="spin">Loading…</p>';
   async function load() {
-    try { INFO = await api("api/v1/admin/uploads"); } catch (e) { el.innerHTML = '<p class="err">' + esc(e.message) + "</p>"; return; }
+    try { INFO = await api("api/v1/admin/uploads" + (STORE != null ? "?storage=" + STORE : "")); } catch (e) { el.innerHTML = '<p class="err">' + esc(e.message) + "</p>"; return; }
     draw();
   }
+  function storeHtml() {
+    const ch = INFO.choices;
+    if (!ch || ch.storages.length < 2) return "";
+    const cur = STORE != null ? STORE : ch.default;
+    return '<label class="f" for="upstore">Save to</label><select id="upstore">' + ch.storages.map(x => '<option value="' + x.id + '"' + (x.id === cur ? " selected" : "")
+      + (x.ok ? "" : " disabled") + ">" + esc(x.where + (x.default ? " (default storage)" : "") + (x.ok ? "" : ": can’t take uploads")) + "</option>").join("") + "</select>"
+      + '<p class="note">Each camera’s photos go to the storage that already has them, unless you pick another here.</p>';
+  }
+  function bindStore() {
+    const s = el.querySelector("#upstore");
+    if (s) s.onchange = () => { PICKED = true; STORE = +s.value === INFO.choices.default ? null : +s.value; CAM = camera() || CAM; load(); };
+  }
+  // a camera picked: its photos go where that camera's photos are (unless the owner picked a storage)
+  function followCamera(cam) {
+    const ch = INFO.choices;
+    if (PICKED || !ch || ch.storages.length < 2) return;
+    const want = ch.camera_storage[cam] != null ? ch.camera_storage[cam] : null, cur = STORE;
+    const next = want === ch.default ? null : want;
+    if (next !== cur) { STORE = next; CAM = cam; load(); }
+  }
   function camOptions() {
-    const last = (() => { try { return localStorage.getItem("chf-upload-camera") || ""; } catch (e) { return ""; } })();
+    const last = CAM || (() => { try { return localStorage.getItem("chf-upload-camera") || ""; } catch (e) { return ""; } })();
     return INFO.cameras.map(c => '<option value="' + esc(c.camera) + '"' + (c.camera === last ? " selected" : "") + ">" + esc(c.name) + (c.name !== c.camera ? " (" + esc(c.camera) + ")" : "") + "</option>").join("")
       + '<option value="">New camera…</option>';
   }
   function draw() {
     const t = INFO.target, L = INFO.limits;
     let h = '<p class="note">Add trail-camera photos from this computer: pick photos, or a whole SD card’s folder. They’re checked for animals like every other photo.</p>';
-    if (!t.ok) { el.innerHTML = h + '<p class="banner bad upprob">' + esc(t.problem) + "</p>"; return; }
+    if (!t.ok) { el.innerHTML = h + storeHtml() + '<p class="banner bad upprob">' + esc(t.problem) + "</p>"; bindStore(); return; }
+    h += storeHtml();
     h += '<p class="upwhere">Saved to <b>' + esc(t.where) + "</b>, in a folder for each camera. Nothing there is ever overwritten or deleted.</p>";
     if (t.becomes_source) h += '<p class="note">Nothing is set up to hold photos yet, so they’re kept on this server, and the server reads photos from there from now on.</p>';
     if (INFO.connections && INFO.connections.length > 1) h += '<label class="f" for="upconn">Save with</label><select id="upconn">'
@@ -98,7 +121,10 @@ function render(el, opts) {
     el.innerHTML = h;
     const cam = el.querySelector("#upcam"), nw = el.querySelector("#upnew");
     const showNew = () => { nw.hidden = cam.value !== ""; if (!nw.hidden) nw.focus(); };
-    cam.onchange = showNew; if (!INFO.cameras.length) { nw.hidden = false; }
+    cam.onchange = () => { showNew(); if (cam.value) followCamera(cam.value); }; if (!INFO.cameras.length) { nw.hidden = false; }
+    bindStore();
+    if (!PICKED && STORE == null && cam.value && INFO.choices && INFO.choices.camera_storage[cam.value] != null
+        && INFO.choices.camera_storage[cam.value] !== INFO.choices.default) followCamera(cam.value);
     const conn = el.querySelector("#upconn");
     if (conn) conn.onchange = async () => { try { INFO = await api("api/v1/admin/uploads/connection", {method: "POST", body: {name: conn.value}, btn: conn, ok: "Saved: uploads go through that connection"}); draw(); }
       catch (e) { conn.value = t.connection; } };
@@ -142,6 +168,7 @@ function render(el, opts) {
   }
   async function begin(camName, list, warning) {
     const body = {camera: camName, files: list.length, bytes: list.reduce((a, f) => a + f.size, 0)};
+    if (STORE != null) body.storage = STORE;
     if (warning) body.warning = warning;
     return api("api/v1/admin/uploads", {method: "POST", body, ok: null, toast: false});
   }
@@ -165,12 +192,12 @@ function render(el, opts) {
     run = {id: imp.id, camera: camName, list, next: 0, active: new Map(), done: 0, bytes: 0, total: list.reduce((a, f) => a + f.size, 0),
       counts: {added: 0, already: 0, not_photo: was.not_photo, too_big: was.too_big, failed: 0}, failed: [], stop: false, fatal: null, xhrs: new Set()};
     el.querySelector("#uppick").innerHTML = "";
-    el.querySelectorAll("#upcam, #upnew, #upfiles, #updir, #upconn").forEach(x => { x.disabled = true; });
+    el.querySelectorAll("#upcam, #upnew, #upfiles, #updir, #upconn, #upstore").forEach(x => { x.disabled = true; });
     drawRun();
     await Promise.all([...Array(Math.min(AT_ONCE, list.length)).keys()].map(worker));
     let fin = null;
     if (!run.fatal) { try { fin = await api("api/v1/admin/uploads/" + encodeURIComponent(run.id) + "/finish", {method: "POST", body: {}, ok: null, toast: false}); } catch (e) { /* closed already: the counts here stand */ } }
-    try { INFO = await api("api/v1/admin/uploads"); } catch (e) { /* keep what we had */ }   // the new camera is in the list now
+    try { INFO = await api("api/v1/admin/uploads" + (STORE != null ? "?storage=" + STORE : "")); } catch (e) { /* keep what we had */ }   // the new camera is in the list now
     const r = run; run = null; drawDone(r, fin);
     if (opts.onDone) opts.onDone(r.counts);
   }

@@ -662,6 +662,7 @@ function renderSettings() {
     + setSection("status", "What the server is doing right now.", card("Server", '<div id="server">' + wait + "</div>"))
     + setSection("photos", "Where the server finds your trail-camera photos, how it reads them, and adding photos from this computer.",
       card("Photo source", '<div id="srclive" class="srclive"></div><div id="srccard">' + wait + "</div>")
+      + card("Folders & cameras", '<div id="fccard" class="fccard">' + wait + "</div>")
       + card("Upload photos", '<div id="upcard" class="upcard">' + wait + "</div>") + here)
     + setSection("cameras", "Camera names and clocks, the places they’re at, the feeder and your trips to the spot.",
       card("Properties", '<div id="props">' + wait + "</div>") + card("Cameras", '<div id="camsbox" class="keepbox">' + cams + "</div>")
@@ -677,6 +678,8 @@ function renderSettings() {
   bindSettingsNav(); bindCamCards(); SHARE_SIG = shareSig();
   loadProps(); loadRefills(); loadPair(); loadShare(); loadServer(); loadSources(); loadAdminSettings(); loadSpecies();
   watchLive();
+  FOLDERS = window.chfFolders.render($("fccard"), {onAdd: () => { revealSetting($("srccard").closest(".card"), true); chooser(); },
+    onChange: () => { loadSources(); loadServer(); }});
   window.chfBackup.render($("bkcard"));
   window.chfUpload.render($("upcard"), {onDone: () => { loadServer(); }});
   const hereEl = $("sethere");
@@ -1017,11 +1020,13 @@ function renderLive() {
 // "Sync photos with storage" (photocheck.py, photosync.py): first a check of the storage (names and sizes only),
 // then a preview with a camera for each folder, then Sync. Progress shows in the live block above (activity.js)
 let CHK_SEEN = null;
-function checkSection() {
+function checkSection(stores) {
   return '<h4>Sync photos with storage</h4><p class="note">Makes the server’s photos match your storage. First the server checks your storage: '
     + "it lists names and sizes only, downloads no photo and changes nothing. Then it shows what a sync would change and which camera each folder belongs to, "
     + "and nothing changes until you press <b>Sync now</b>. Your storage itself is never changed. Thumbnails are made again as pages need them.</p>"
     + '<div class="row"><label><input type="checkbox" id="chkpre" checked> Also make thumbnails for the newest photos now (a few dozen, slowly)</label></div>'
+    + (stores ? '<div class="row"><label for="chkstore">Storage</label><select id="chkstore">' + stores.map(x => '<option value="' + x.id + '"' + (x.default ? " selected" : "") + ">"
+      + esc(x.short + " · " + storageWords(x)) + "</option>").join("") + "</select></div>" : "")
     + '<div class="row"><button class="btn" type="button" id="chkstart">Sync photos with storage</button></div><div id="chkout" aria-live="polite"></div>';
 }
 const pathList = (title, paths, count) => !count ? "" : "<details><summary>" + esc(title) + " (" + count.toLocaleString() + ")</summary><ul class=\"paths\">"
@@ -1082,7 +1087,8 @@ function bindCheck() {
   const btn = $("chkstart");
   if (!btn) return;
   btn.onclick = async () => {
-    try { await api("web/api/admin/photos/check", {method: "POST", body: {prebuild: $("chkpre").checked}, btn, ok: "Checking your storage: it shows above as it goes"}); btn.disabled = true; }
+    const store = $("chkstore");
+    try { await api("web/api/admin/photos/check", {method: "POST", body: {prebuild: $("chkpre").checked, storage: store ? +store.value : null}, btn, ok: "Checking your storage: it shows above as it goes"}); btn.disabled = true; }
     catch (err) { return; }
     CHK_SEEN = null; tickLive(); };
   loadCheck();
@@ -1228,10 +1234,15 @@ function linkBanner(L) {
 const WHY_ONLY = "https://github.com/ilikehamradio/CheapHunterForecast/blob/master/docs/sources.md#why-only-these";
 const problemBanner = p => !p ? "" : '<div class="banner bad" id="srcproblem"><b>' + (p.action === "reconnect" ? "Needs reconnecting (read-only)." : "No longer supported.") + "</b> " + esc(p.message)
   + ' <a href="' + WHY_ONLY + '" target="_blank" rel="noopener noreferrer">Why?</a></div>';
+let FOLDERS = null;     // the Folders & cameras card (folders.js)
+const storageWords = st => st.where + (st.detail ? " · " + st.detail : "");
 async function loadSources() {
   try { SRC = await api("web/api/admin/sources"); } catch (err) { $("srccard").innerHTML = '<p class="err">' + esc(err.message) + "</p>"; return; }
-  let h = '<dl class="kv"><dt>Now reading</dt><dd>' + esc(SRC.current_text) + "</dd></dl>" + problemBanner(SRC.source_problem) + linkBanner(SRC.share_link)
-    + '<p class="note">The server only lists and reads photos, unless you use <b>Upload photos</b> (below): then it adds new photos there, after you accept a warning. It never changes or deletes anything in your storage.</p>'
+  const many = (SRC.storages || []).filter(x => x.enabled).length > 1, def = (SRC.storages || []).find(x => x.default);
+  let h = (many ? '<dl class="kv"><dt>Now reading</dt><dd>' + (SRC.storages.filter(x => x.enabled).length) + " storages at once: see <b>Folders &amp; cameras</b> below</dd>"
+      + "<dt>Default storage</dt><dd>" + esc(def ? storageWords(def) : SRC.current_text) + ' <span class="note">(SD-card imports, the SFTP inbox and uploads go here)</span></dd></dl>'
+    : '<dl class="kv"><dt>Now reading</dt><dd>' + esc(SRC.current_text) + "</dd></dl>") + problemBanner(SRC.source_problem) + linkBanner(SRC.share_link)
+    + '<p class="note">The server only lists and reads photos, unless you use <b>Upload photos</b> (below), SD-card import or the SFTP inbox: then it adds new photos to your storage, after you accept a warning. It never changes or deletes anything in your storage.</p>'
     + '<p class="note upremind" id="srcremind" hidden></p>';
   if (SRC.error) h += '<p class="err">' + esc(SRC.error) + "</p>";
   const rem = SRC.remotes;
@@ -1246,7 +1257,7 @@ async function loadSources() {
         + (r.edit ? '<button class="btn" type="button" data-change="' + esc(r.name) + '">Change</button> ' : "") + '<button class="btn danger" type="button" data-delremote="' + esc(r.name) + '" data-label="' + esc(r.label || r.type) + '">Remove</button>') + "</td></tr>").join("") + "</table>";
   h += '<div class="row"><button class="btn primary" type="button" id="srcadd">' + (rem.length ? "Connect other storage" : "Choose your storage") + "</button></div>"
     + '<div id="srcwizard"></div>'
-  h += checkSection();
+  h += checkSection(many ? SRC.storages.filter(x => x.enabled) : null);
   $("srccard").innerHTML = h;
   // the short reminder next to the picker whenever the photo source is one the server could write to (uploads.py)
   api("api/v1/admin/uploads").then(u => { const r = $("srcremind"); if (r && u.target.ok) { r.textContent = u.reminder; r.hidden = false; } }).catch(() => {});
@@ -1561,15 +1572,24 @@ async function pickFolder(remote, path, preview) {
         + '<label><input type="radio" name="pkremap" value="0" checked> Process them again from this folder</label><p class="note" id="pkmixed">' + esc(c.remap.reason) + "</p>";
       h += "</div>";
     }
-    h += spec === SRC.current ? "" : '<div class="row"><button class="btn' + (t.wrapper ? "" : " primary") + '" type="button" id="pkuse">Use ‘' + esc(short(here)) + '’ as photo source</button></div>';
+    const isStorage = (SRC.storages || []).some(x => x.spec === spec);
+    h += spec === SRC.current || isStorage ? "" : '<div class="row"><button class="btn' + (t.wrapper ? "" : " primary") + '" type="button" id="pkadd">Also read ‘' + esc(short(here)) + '’ (add it as a storage)</button>'
+      + '<button class="btn" type="button" id="pkuse">Use ‘' + esc(short(here)) + '’ instead of the default storage</button></div>'
+      + '<p class="note">“Also read” keeps reading your other storages too. “Instead” moves the default storage to this folder.</p>';
     out.innerHTML = h + "</div>";
     if (t.wrapper) $("pkinside").onclick = () => pickFolder(remote, sub(t.wrapper.folder), true);
+    if ($("pkadd")) $("pkadd").onclick = async () => {
+      try { await api("web/api/admin/storages", {method: "POST", body: {source: spec}, btn: $("pkadd"), timeout: 120e3,
+          ok: "Added: ‘" + here + "’ is read too. Pick the camera of each of its folders in Folders & cameras."});
+        await loadSources(); loadServer(); $("srcwizard").innerHTML = ""; if (FOLDERS) FOLDERS.reload(true);
+        revealSetting($("fccard").closest(".card"), true); }
+      catch (err) { oops(err); } };
     if (!$("pkuse")) return;
     $("pkuse").onclick = async () => { const remap = !!rm && out.querySelector('input[name=pkremap]:checked').value === "1";
       const m = document.createElement("p"); m.className = "spin"; m.textContent = remap ? "Moving the photos over…" : "Saving…"; out.appendChild(m);
       try { await api("web/api/admin/sources/use", {method: "POST", body: {source: spec, remap}, btn: $("pkuse"), timeout: 300e3,
           ok: r => "Photo source is now ‘" + here + "’." + (r.remap ? " " + r.remap.moved.toLocaleString() + " photos moved over, nothing processed again." : "")});
-        await loadSources(); loadServer(); $("srcwizard").innerHTML = ""; }
+        await loadSources(); loadServer(); $("srcwizard").innerHTML = ""; if (FOLDERS) FOLDERS.reload(); }
       catch (err) { m.remove(); oops(err); } }; };
   if (preview) $("pktest").click();
 }
@@ -1586,6 +1606,8 @@ function renderBanners() {
     b.push(["", w ? w.text : ST.queue.pending.toLocaleString() + " photos waiting to be processed. The page updates as they finish.", w && w.pct != null ? w.pct : null]); }
   const pu = ST && ST.photos_unavailable;   // one banner when no photo can be shown (the server decides why), not one per image
   if (ST && ST.share_link && (ST.share_link.ok || !pu)) b.push(["bad", ST.share_link.ok ? ST.share_link.reminder : "Photo source paused: it’s a public share link whose warning needs accepting again. Settings → Photos → Photo source."]);
+  if (ST && ST.imports_waiting && ST.imports_waiting.problem) b.push(["bad", ST.imports_waiting.problem]);
+  if (ST && ST.default_note) b.push(["", ST.default_note.message + " Settings → Photos → Folders & cameras."]);
   if (pu) b.push(["bad", pu.message + (pu.detail ? " Why: " + pu.detail : "")]);
   else if (ST && ST.source_problem) b.push(["bad", ST.source_problem.message + " Settings → Photos → Photo source."]);
   else if (ST && ST.last_poll_error && !(ST.share_link && !ST.share_link.ok)) b.push(["bad", "Can’t read the photo source: " + ST.last_poll_error]);

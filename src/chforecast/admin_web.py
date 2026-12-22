@@ -591,7 +591,11 @@ def router(service, admin) -> APIRouter:
             if x.get("share_link"):
                 ack = service.link_ack(x["name"]) or {}
                 x["accepted_at"], x["accepted_ok"] = ack.get("accepted_at"), sharelink.ack_ok(ack)
+        sts = service.storage_status()
+        for st in sts:
+            st["spec"] = service.spec_for(st["id"])         # the picker tells places that are storages already
         return {"current": s.source, "current_text": source_text(s.source, s.data_dir), "remotes": remotes,
+                "storages": sts,
                 "error": err, "pending": rc.pending(), "share_link": service.link_status(),
                 "source_problem": source_problem(s.source, s.data_dir), "disclaimer": sharelink.DISCLAIMER,
                 "local_base": str(LOCAL_BASE) if LOCAL_BASE.is_dir() else None,

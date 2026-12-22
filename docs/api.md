@@ -78,7 +78,7 @@ answers `200` with a small "Photo not available" JPEG, the header `X-CHF-Photo: 
 `Cache-Control: no-store`; an unknown id is `404`. The status's `photos_unavailable` is `{message, detail}` when no
 photo can be shown (the source isn't connected or doesn't answer), else `null`.
 `GET/POST /web/api/admin/photos/check` (admin) shows or starts the storage check of "Sync photos with storage"
-(`{"prebuild": true}` also makes the first thumbnails, throttled). It lists the source (names and sizes) and compares
+(`{"prebuild": true}` also makes the first thumbnails, throttled; `{"storage": id}` checks that storage instead of the default one, 404 for one that isn't read now). It lists the source (names and sizes) and compares
 every photo the server has: `in_storage`, `checked`, `found`, `missing`, `changed` and `new`. The `GET` adds
 `missing_paths` and `changed_paths` (relative to the source, the first 500), `folders` (each top folder:
 `{folder, name, files, found, changed, new, cameras{camera: photos}, camera}`, `camera` being the one it's read as
@@ -189,6 +189,46 @@ app's own WebView origins, `https://localhost` (Android) and `capacitor://localh
 (never `*`), `Access-Control-Allow-Headers: Authorization`, `Vary: Origin`, and no `Access-Control-Allow-Credentials`
 (the API uses the bearer token, not cookies). Any other origin gets no CORS headers. The token is still required.
 
+## Storages, folders and cameras (admin only)
+
+The web app's **Folders & cameras** card. The server reads every storage at the same time; a photo is known by its
+storage and its path there. **Admin token only**: a share key gets 403 from every one of these routes (they aren't
+on the share allowlist), no or a wrong token 401. No answer holds a password, key or sign-in: a storage is named in
+plain words (`where`, `name`, `detail`) and the `spec` (`local:/folder` or `rclone:<connection>:<folder>`).
+
+| Route | |
+|---|---|
+| `GET /web/api/admin/folders?fresh=false` | `{"storages":[Storage], "cameras":[{camera, name, property, photos, sd_card}], "show_default":bool, "default":id, "default_note":Note\|null, "imports_waiting":Waiting\|null, "library":{spec, added}}`. Top folders are listed at most once a minute (`fresh=true` lists again) |
+| `POST /web/api/admin/folders` | `{"folders":[{"storage":id, "folder":"creek", "read":true, "camera":"water"\|null, "new_name":"Back forty"\|null}]}`: tick or untick folders and pick each one's camera (`camera` null: the one named like the folder; `new_name`: a new camera with that name). Photos already here move to the camera picked and keep their results. `{"moved", "cameras_added", "cameras_removed", "read_on", "read_off", "overview"}`; 409 with the reason for an unknown storage, folder or camera |
+| `POST /web/api/admin/storages` | `{"source":"rclone:nas:trailcam", "default":false}`: read one more storage too; its folders start read. Tested first (422 like `sources/test`) |
+| `POST /web/api/admin/storages/{id}/stop` · `/start` | Stop reading a storage (its photos stay), or read it again. 409 for the only one read |
+| `POST /web/api/admin/storages/{id}/default` | Make it the default storage |
+| `POST /web/api/admin/storages/{id}/remove` | `{"photos":"keep"\|"remove"}`: stop reading it for good, keeping its photos and results here or removing them. 409 for the only one read |
+| `POST /web/api/admin/storages/note/seen` | The owner has read the note about the default moving: it goes |
+
+Each answers `{..., "overview"}` (as `GET /folders`); 404 for an unknown storage.
+
+**Storage:** `{"id", "kind", "short", "where", "name", "detail", "default", "enabled", "state", "last_ok",
+"down_since", "error", "photos", "writable", "spec", "folders", "folders_more", "listed", "list_error"}`. `kind` is
+`library`, `local`, `smb`, `sftp`, `webdav`, `nextcloud`, `owncloud`, `s3`, `b2`, `drive`, `onedrive` or `link`;
+`short` is the name in front of each folder (`NAS`, `NAS 2`), `where` the box's heading (`On your NAS (SMB)`);
+`state` is `ok`, `waiting` (not read yet), `down` (not answering since `down_since`, `error` in plain words),
+`paused` or `stopped`; `writable` whether imports and uploads can go there. Each folder:
+`{"folder", "name", "place", "photos", "read", "camera", "camera_exists", "new_camera_name", "in_storage", "new"}`
+(`place` like `NAS › creek`; `in_storage` false for a folder that's only in the database now).
+
+**The default storage.** Exactly one storage is the default; with one storage it's that one (`show_default` false).
+New SD-card imports, SFTP-inbox photos and uploads with no `storage` go there. When it's removed or stopped, the next
+storage that can take writes becomes the default, and **Note** `{"message", ...}` says so until it's seen.
+Imports are held on the server only until they're sent there (`rclone copyto --ignore-existing`, the size checked on
+the storage, then the server's copy deleted). **Waiting** `{"waiting": files, "problem": str|null, "sent": int,
+"where": str|null}`: `problem` in plain words when the default can only be read, isn't answering, its write warning
+isn't accepted yet, or a send failed. Nothing is deleted until it's on the storage.
+
+`GET /api/v1/status` adds `storages` (each Storage without `spec` and its folders), `imports_waiting` (Waiting, or null) and
+`default_note` (Note, or null). `GET /web/api/admin/sources` adds `storages` the same way. Removing a saved
+connection a storage reads from is 409.
+
 ## Upload photos (admin only)
 
 The owner's **Upload photos** button in the web app (Settings → Photos, and the Photos tab) and in the CheapHunter
@@ -199,14 +239,19 @@ upload to a storage the owner must accept a warning: [Giving the server write ac
 
 | Route | |
 |---|---|
-| `GET /api/v1/admin/uploads` | Where uploads go and what's needed: `{"target":Target,"accepted":bool,"accepted_at":str\|null,"warning":Warning,"reminder":str,"limits":{"max_file_bytes":int,"max_files":int,"max_batch_bytes":int,"types":["image/jpeg"]},"cameras":[{"camera":str,"name":str}],"connections":[{"name":str,"label":str,"detail":str}]}` |
-| `POST /api/v1/admin/uploads` | Start a batch: `{"camera": "North feeder", "files": 42, "bytes": 210000000, "warning": {"accept": true, "version": 1}}` (`warning` only needed until it's accepted for this storage). **201** with an Import (`source` `upload`, state `copying`). 409 `{"detail", "needs_ack": true, "warning"}` until the warning is accepted, 409 `{"detail", "problem": true}` when uploads can't be saved (see Target), 422 for a camera name that isn't letters, numbers, spaces, dots, dashes or underscores (or looks like a date), or more than `max_files` / `max_batch_bytes`, 507 when the drive is full |
+| `GET /api/v1/admin/uploads` | Where uploads go and what's needed: `{"target":Target,"accepted":bool,"accepted_at":str\|null,"warning":Warning,"reminder":str,"limits":{"max_file_bytes":int,"max_files":int,"max_batch_bytes":int,"types":["image/jpeg"]},"cameras":[{"camera":str,"name":str}],"connections":[{"name":str,"label":str,"detail":str}],"choices":Choices}`. `?storage=id` answers for that storage |
+| `POST /api/v1/admin/uploads` | Start a batch: `{"camera": "North feeder", "storage": 2, "files": 42, "bytes": 210000000, "warning": {"accept": true, "version": 1}}` (`warning` only needed until it's accepted for this storage). **201** with an Import (`source` `upload`, state `copying`). 409 `{"detail", "needs_ack": true, "warning"}` until the warning is accepted, 409 `{"detail", "problem": true}` when uploads can't be saved (see Target), 422 for a camera name that isn't letters, numbers, spaces, dots, dashes or underscores (or looks like a date), or more than `max_files` / `max_batch_bytes`, 507 when the drive is full |
 | `PUT /api/v1/admin/uploads/{id}/files?name=IMG_0001.JPG` | One photo: the file itself is the request body (`Content-Type: application/octet-stream`; no multipart). Answer: `{"name", "result", "saved_as", "message"}`, `result` one of `added`, `already`, `not_photo`, `too_big`, `failed`. 413 `{"result": "too_big"}` when `Content-Length` is over `max_file_bytes`; 409 `{"finished": true}` when the batch has ended (start a new one and carry on); 409 `{"read_only": true}` when the storage refused to write (the batch ends as `failed`); 507 when full |
 | `POST /api/v1/admin/uploads/{id}/finish` | All sent: the Import, now `done`. The photos are already queued for the detector |
 | `POST /api/v1/admin/uploads/connection` | Save with another connection (`{"name": "nas2"}`), or the photo source's own (`{"name": ""}`): one that can write to the same folder. 409 with the reason for a read-only one or one that doesn't show the same folders. Answers like `GET` |
 
 Cancel a batch, and follow it live, like any import: `POST /api/v1/admin/imports/{id}/cancel` and the event stream
 above. A batch nobody sends a photo to for 30 minutes is closed (`done` if anything arrived, else `cancelled`).
+
+**Choices** (for "Save to"): `{"storages":[{"id", "short", "where", "name", "default", "ok", "problem"}],
+"camera_storage":{"camera": id}, "default": id}`. Without `storage`, photos go to the default storage. The web app
+picks the storage a camera's photos are on already (`camera_storage`, only storages that can take uploads) when
+the owner picks that camera, else the default; the owner can change it.
 
 **Target:** `{"ok", "kind", "key", "where", "problem", "becomes_source", "connection", "source_connection"}`.
 Photos are saved into the photo source itself, in a folder per camera and a dated folder inside it

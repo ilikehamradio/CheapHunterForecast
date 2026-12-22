@@ -501,6 +501,29 @@ The time left is a rough guess from the last few minutes. Right at the start a l
 
 ![The page banner with three lines, each with a thin bar: spotting animals, checking photo links and bringing in results, each with how far it is and about how long is left](images/web-banner-jobs.webp)
 
+#### Folders & cameras
+
+**Settings → Photos → Folders & cameras** shows every storage the server reads (it reads them all at the same
+time), each in a box headed with where it is: **On your NAS (SMB)**, **On S3**, **On this server**. Each folder shows
+its storage in front of its name (**NAS › creek**), so look-alike folders on two storages aren't mixed up.
+
+- **Tick** the folders that hold trail-camera photos; an unticked folder isn't read.
+- **Pick the camera** each folder is from: one that's here, **New camera "…"** named like the folder, or **New
+  camera…** with your own name.
+- **Save will do this:** lists what **Save changes** will do, with the storage (**NAS › WaterHole2 → Water hole**).
+  Photos that move keep their results.
+- **Add a storage** reads one more place too; its folders start ticked.
+- In each box: **Make default**, **Stop reading** (or **Read again**) and **Remove…** (keep or remove the photos
+  already here). A storage that isn't answering says so; the others are read as usual.
+
+With more than one storage, one is the **default** (marked **Default**): new SD-card imports, SFTP-inbox photos and
+uploads go there, into a folder per camera and date, as if you had copied them yourself. If it's removed or stopped,
+the next storage that can take writes becomes the default and a note at the top of the card says so. If the default
+can't take the photos (read-only, not answering, or its write warning isn't accepted yet), they wait safely on this
+server and the card says why. Details: [Several storages at once](sources.md#several-storages-at-once).
+
+![Folders & cameras: three storages (on this server, a NAS share that is the default, and an S3 bucket that isn't answering), each folder named with its storage and the camera picked for it, and what Save will do](images/settings-folders.webp)
+
 #### Sync photos with storage
 
 At the bottom of the **Photo source** card, **Sync photos with storage** makes the server's photos match your
@@ -542,7 +565,7 @@ look new: their old entries are removed, and they're checked for animals again.
 **Sync now** asks you to confirm before it removes anything. It never removes anything when the storage couldn't
 be listed. If your storage has none of the photos the server knows (an empty or wrong folder looks just like that),
 you also have to tick **Yes, remove them all**. A check is good for 30 minutes and for the photo source it was
-made of: after that, or after you change the photo source, check again. Your storage itself is never changed.
+made of: after that, or after you change the photo source, check again. With more than one storage, pick which one to check first (**Storage**). Your storage itself is never changed.
 
 ![The Photo source card after a check of the storage: the counts, the list of photos no longer in storage, and each folder with the camera it belongs to](images/settings-photo-check.webp)
 
@@ -553,6 +576,9 @@ photos or a whole SD card's folder (or drag them in), pick the camera, and press
 your photo storage, in that camera's folder, and checked for animals like every other photo. Each photo shows a
 bar while it's sent, and at the end a summary such as "42 added, 3 already there, 1 not a photo". The CheapHunter
 app has the same button when it's paired as admin. Share keys can never upload.
+
+With more than one storage, **Save to** picks where they go: each camera's photos go to the storage that
+already has them, otherwise to the [default storage](#folders--cameras).
 
 The first time you upload to a storage you're asked to accept a warning: the server will **write** there, so keep a
 backup and, if you're unsure, give uploads a separate folder or share. Nothing is ever overwritten or deleted. If
