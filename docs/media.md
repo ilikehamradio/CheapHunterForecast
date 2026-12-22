@@ -24,8 +24,8 @@ with GPL-3.0, so the photos can travel with the rest of the repo.
 How they were prepared, so nothing in them points to a place, a camera or a person:
 
 - Only clear photos of animals were picked: no people, vehicles, buildings, signs, roads or anything else that
-  could identify the place. Frames with a feed bucket or a bait pile in view were left out or cropped (a few
-  scattered kernels may still show on the ground in some).
+  could identify the place. Frames with a feed bucket or bait in view were left out or cropped
+  so none shows.
 - The info bar the camera burns into each photo (date, time, temperature, moon, camera name, the maker's logo) was
   cropped off.
 - Each photo was re-encoded to a new, smaller WebP file (800 px wide) holding only the picture: no EXIF, GPS, maker

@@ -91,7 +91,7 @@ function upload(path, method, headers, data, progress, onXhr) {
 // opts: method, body (sent as JSON) or raw (a file or blob, sent as it is, with type), headers, btn (disabled
 // while it runs, against double clicks), ok (the success toast: text, or a function of the answer; null: the page
 // shows it otherwise), fail (the start of the error toast when the server gives no message), toast: false (the
-// caller shows the error itself), plain (puts the server's message in plainer words), response (give back the Response, for a download), progress (upload progress; onXhr gets the request, to abort it),
+// caller shows the error itself), plain (puts the server's message in plainer words: plain(message, error)), response (give back the Response, for a download), progress (upload progress; onXhr gets the request, to abort it),
 // timeout (ms; changes give up after 2 minutes unless told otherwise, 0 never), onResponse (sees it first).
 // Toasts only for changes (not GET), so loading a page never toasts.
 async function send(path, opts) {
@@ -119,7 +119,7 @@ async function send(path, opts) {
     if (change && opts.ok) ok(typeof opts.ok === "function" ? opts.ok(j) : opts.ok, btn);
     return j;
   } catch (e) {
-    if (change && opts.toast !== false && !e.toasted) { err(opts.plain && e.status ? opts.plain(e.message) : e.message, btn); e.toasted = true; }
+    if (change && opts.toast !== false && !e.toasted) { err(opts.plain && e.status ? opts.plain(e.message, e) : e.message, btn); e.toasted = true; }
     throw e;
   } finally {
     clearTimeout(timer);

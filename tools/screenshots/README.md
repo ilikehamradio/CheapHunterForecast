@@ -42,7 +42,8 @@ What it does:
 The demo server runs without background thumbnails (`THUMB_WARMUP_MB_S=0`): with the real demo photos they'd take
 minutes and show as progress in the shots. Thumbnails are made as the pages ask for them; the Detection card is
 shown with the default (1 MB/s), not saved. The layout check (below) saves settings on the demo server, so the
-shots are taken after the server is restarted on a clean copy of the demo data.
+shots are taken after the server is restarted on a clean copy of the demo data. Toasts left over from earlier steps are hidden
+in the shots; `settings-restore-wrong-password` shows the restore form with its own red toast, as on the page.
 
 The backup shots (`settings-backup*`, `settings-restore-*`) download a real, password-protected backup of the demo
 data with a made-up password, into the throwaway profile only. The restore is shown up to its confirm box, and with

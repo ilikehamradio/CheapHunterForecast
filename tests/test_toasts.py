@@ -104,3 +104,12 @@ def test_the_helper_toasts_errors_and_network_failures():
     assert ".toast.ok{background:#1a7f37}" in css and ".toast.err{background:#b3261e}" in css
     page = (WEB / "index.html").read_text()
     assert page.index("static/toast.js") < page.index("static/app.js")
+
+
+def test_plain_wording_gets_the_message_and_the_error():
+    # plain(message, error): a wording that looks at the error (a backup's password problem, a 401) takes it as the
+    # second argument and words the message from the first, never error.message from the first ("undefined")
+    assert "opts.plain(e.message, e)" in TOAST
+    backup = FILES["backup.js"]
+    assert backup.count("(m, e) => pwText(e,") == 2
+    assert backup.count("e => pwText(e,") == 0      # no one-argument e => ... left

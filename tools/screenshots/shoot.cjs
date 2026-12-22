@@ -29,8 +29,9 @@ async function main() {
     if (leak) throw new Error(`${name}: the page shows the work folder path`);
     // An element taller than the viewport is captured while scrolled, and the sticky tab bar would be drawn
     // across it: element shots get the tab bar back in the normal flow, just for the capture.
+    // Toasts left from earlier steps are hidden: a shot that is about a toast takes it itself (settings-restore-wrong-password).
     await (el || page).screenshot({ path: `${out}/${name}.png`, animations: "disabled",
-      style: el ? "nav.tabs{position:static !important}" : undefined });
+      style: (el ? "nav.tabs{position:static !important}" : "") + "#toasts{display:none !important}" });
   };
   const card = (title) => page.locator("#setgrid .scard").filter({ has: page.locator(`h3:text-is("${title}")`) });
   const settle = () => page.waitForLoadState("networkidle").then(() => page.waitForTimeout(400));
@@ -369,7 +370,16 @@ async function main() {
   await bk.locator("#rspass").fill("not-the-password");
   await bk.locator("#rsyes").click();
   await page.locator("#toasts .toast.err").waitFor({ timeout: 30000 });
-  await shot("settings-restore-wrong-password", bk);
+  // the restore form with its red toast as it shows on the page (the other toasts closed)
+  await page.locator("#toasts .toast.ok .toastx").evaluateAll((xs) => xs.forEach((x) => x.click()));
+  await bk.locator("#rsform").evaluate((e) => e.scrollIntoView({ block: "end" }));
+  await page.waitForTimeout(300);
+  {
+    const f = await bk.locator("#rsform").boundingBox(), t = await page.locator("#toasts .toast.err").last().boundingBox();
+    const x = Math.min(f.x, t.x) - 8, y = Math.min(f.y, t.y) - 8;
+    await page.screenshot({ path: `${out}/settings-restore-wrong-password.png`, animations: "disabled",
+      clip: { x, y, width: Math.max(f.x + f.width, t.x + t.width) + 8 - x, height: Math.max(f.y + f.height, t.y + t.height) + 8 - y } });
+  }
   await page.route("**/web/api/admin/restore", (r) => r.fulfill({ contentType: "application/json",
     body: JSON.stringify({ ok: true, restarting: true, token_changes: true, env_token: false, files: [] }) }));
   await bk.locator("#rspass").fill(DEMO_PW);

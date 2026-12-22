@@ -85,7 +85,7 @@ function bindMerge(el) {
     msg.textContent = "Uploading… 0%";
     let j;
     try { j = await upload(f, $("mgpass").value, p => { msg.textContent = p < 1 ? "Uploading… " + Math.floor(p * 100) + "%" : "Checking the file and comparing its photos with this server’s…"; },
-      "web/api/admin/merge/check", false, $("mggo"), null, e => pwText(e, "Check the file") || "Couldn’t check the file: " + e.message + " Nothing on this server was changed."); }
+      "web/api/admin/merge/check", false, $("mggo"), null, (m, e) => pwText(e, "Check the file") || "Couldn’t check the file: " + m + " Nothing on this server was changed."); }
     catch (err) { msg.textContent = ""; if (pwText(err)) $("mgpass").focus(); return; }
     $("mgpass").value = ""; msg.textContent = "";
     showPreview(j);
@@ -204,7 +204,7 @@ function bindRestore(el, opts) {
     msg.textContent = "Uploading… 0%";
     let b;
     try { b = await upload(f, $("rspass").value, p => { msg.textContent = p < 1 ? "Uploading… " + Math.floor(p * 100) + "%" : "Checking the backup…"; }, null, true, $("rsgo"),
-      "The backup checks out", e => pwText(e, "Restore") || (e.status === 401 ? "You were signed out. Sign in again, then try once more." : "Couldn’t restore: " + e.message + " Nothing on this server was changed.")); }
+      "The backup checks out", (m, e) => pwText(e, "Restore") || (e.status === 401 ? "You were signed out. Sign in again, then try once more." : "Couldn’t restore: " + m + " Nothing on this server was changed.")); }
     catch (err) { msg.textContent = ""; if (pwText(err)) $("rspass").focus(); return; }
     $("rspass").value = ""; $("rsgo").disabled = true;
     const signin = b.token_changes ? " Afterwards, sign in with the admin token of the server this backup came from." : "";
