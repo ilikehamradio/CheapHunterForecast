@@ -114,7 +114,7 @@ def set_enabled(con, sid: int, on: bool) -> None:
 
 
 def remove(con, sid: int) -> None:
-    con.execute("UPDATE sources SET removed_at = ?, enabled = 0, is_default = 0 WHERE source_id = ?", (now_utc(), sid))
+    con.execute("UPDATE sources SET removed_at = ?, enabled = 0 WHERE source_id = ?", (now_utc(), sid))   # settle moves the default
 
 
 def default_id(con) -> int | None:

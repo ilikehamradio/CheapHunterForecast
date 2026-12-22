@@ -608,3 +608,19 @@ def test_share_keys_get_no_app_signin_code(world, service, who):
         r = client.request(method, "/api/v1/admin/web-signin", headers=world[who])
         assert r.status_code == 403 and SHARE_DENIED in r.text, (who, method, r.status_code)
     assert service.app_signin.counts() == (0, 0)
+
+
+def test_share_keys_never_reach_folders_and_storages(world):
+    """Settings → Folders & cameras is the owner's: storage names, folders and the default storage. The sweep above
+    covers every route; these are named here so a rename can't drop them from it unnoticed."""
+    client = world["client"]
+    new = [("GET", "/web/api/admin/folders"), ("POST", "/web/api/admin/folders"), ("POST", "/web/api/admin/storages"),
+           ("POST", "/web/api/admin/storages/{sid}/stop"), ("POST", "/web/api/admin/storages/{sid}/start"),
+           ("POST", "/web/api/admin/storages/{sid}/default"), ("POST", "/web/api/admin/storages/{sid}/remove"),
+           ("POST", "/web/api/admin/storages/note/seen")]
+    assert set(new) <= set(api_routes(client.app)) and not set(new) & set(access.SHARE_ROUTES)
+    for who in ("full", "photos"):
+        for method, path in new:
+            r = client.request(method, path.replace("{sid}", "1"), headers=world[who], json={"folders": []})
+            assert r.status_code == 403, (who, method, path, r.status_code)
+            assert "Folder" not in r.text and "local:" not in r.text
