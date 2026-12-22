@@ -155,6 +155,15 @@ after 8 s; with reduced motion the spinner doesn't turn; and the day card's **Ca
 picker at the top, with the day's photos and the lit chip following it. `shoot.cjs` takes `web-photo-loading` the
 same way (the photo held back in the browser).
 
+Spacing (`gapsInPage`): no two blocks stacked one above the other may sit closer than 8 px (a legend over chips,
+chips over the photo grid, a heading over a card or chart), or 2 px between two lines of plain words. Blocks are
+measured by what they paint (words, and boxes with a background, a border, a picture or a field), so line spacing
+counts as space; a label right over its own field only needs the 2 px. It runs in every Settings and setup state
+above, and on the sign-in page, the report with a day open, Teach, Settings with every section open and the
+shared view, at 360 and 1280 px, light and dark. Use the steps in `app.css` (`--s1` to `--s6`: 4, 8, 12, 16, 24
+and 40 px) to fix what it finds. The banner's meta line is checked too: the photos' dates and the forecast's age
+only (no camera names), inside the banner at 360 to 1600 px.
+
 ```sh
 SHOTS_LAYOUT_ONLY=1 tools/screenshots/shoot.sh                     # only the check
 LAYOUT_SHOTS=/tmp/layout SHOTS_LAYOUT_ONLY=1 tools/screenshots/shoot.sh   # and keep a picture of each state

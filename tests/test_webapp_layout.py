@@ -136,3 +136,25 @@ def test_a_save_in_settings_keeps_the_owners_place():
     assert "MutationObserver" in keep and "preventScroll: true" in keep and '"password"' in keep
     assert "focus({preventScroll: true})" in (WEB / "toast.js").read_text()
     assert "keepPlaceChecks(browser, problems)" in (ROOT / "tools" / "screenshots" / "layout.cjs").read_text()
+
+
+def test_one_spacing_scale_for_the_whole_app():
+    # the spacing steps live on :root (Settings used to own them, so #settings>h2 got no margin); layout.cjs
+    # (gapsInPage) checks stacked blocks keep apart on every page
+    root = re.search(r":root\{([^}]*)\}", CSS).group(1)
+    for i, px in enumerate((4, 8, 12, 16, 24, 40), 1):
+        assert f"--s{i}:{px}px" in root
+    assert not re.search(r"\.setwrap\{--s1", CSS)
+    # the day view: the hour legend, the "Came by" chips and the photos below keep apart
+    assert "#daycard .daychips{margin:var(--s3) 0 0}" in CSS
+    lay = (ROOT / "tools" / "screenshots" / "layout.cjs").read_text()
+    assert "function gapsInPage(" in lay and "await gapChecks(browser, problems);" in lay
+    assert "page.evaluate(gapsInPage, [sel, MIN_GAP, MIN_TEXT_GAP])" in lay
+
+
+def test_banner_meta_line_names_no_cameras():
+    # the small line under the headline: the photos' dates and the forecast's age only; the headline and the camera
+    # picker say which cameras (a list of four cameras ran off the banner at 1024 px)
+    line = re.search(r'\$\("subtitle"\)\.innerHTML = (.*?)\]\);', APP, re.S).group(1)
+    assert "c.name" not in line and "No cameras yet" not in line
+    assert '"photos "' in line and '"forecast built "' in line

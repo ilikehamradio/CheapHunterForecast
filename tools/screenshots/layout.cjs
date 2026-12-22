@@ -1,5 +1,5 @@
-// Layout check: nothing in a Settings card or the setup wizard may stick out past its card, and no two buttons may
-// touch (side by side or wrapped), at phone, tablet and
+// Layout check: nothing in a Settings card or the setup wizard may stick out past its card, no two buttons may
+// touch (side by side or wrapped) and no two stacked blocks may sit closer than a minimum gap, at phone, tablet and
 // desktop widths, with every photo-source form open in turn. Run through shoot.sh (or SHOTS_LAYOUT_ONLY=1
 // shoot.sh, which only checks), which starts the demo servers first:
 //   node layout.cjs BASE_URL ADMIN_TOKEN SETUP_URL SETUP_CODE
@@ -65,6 +65,70 @@ function inPage(sel) {
   const sw = document.documentElement.scrollWidth;
   if (sw > innerWidth + 1) bad.push(`page scrolls sideways: ${sw} px wide in a ${innerWidth} px window`);
   return [...new Set(bad)].slice(0, 12);
+}
+
+// Runs in the page: no two blocks stacked one above the other may sit closer than a minimum gap (legend vs chips,
+// chips vs the photo grid, a heading vs its content, a chart's axis title vs the next block). Each block is measured
+// by what it paints, not by its layout box, so line spacing counts as space: its words, and any box with a
+// background, a whole border, a picture, a chart or a field (a divider line alone, or a background on words in a
+// line, is not a box). Under every block-flow, column or grid parent in the boxes (not inside a photo tile, table or
+// chart), each visible child is compared with the next one below it: MIN_GAP when either is a box (chips, charts,
+// tables, buttons, fields, pictures) unless the upper one is a label over its own field, MIN_TEXT_GAP between two
+// lines of words. Chips or buttons wrapping in a row are left to the "buttons touch" check.
+const MIN_GAP = 8, MIN_TEXT_GAP = 2;
+function gapsInPage([sel, minGap, minTextGap]) {
+  const bad = [], vis = (el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+  const name = (el) => el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\s+/).join(".") : "");
+  const words = (el) => (el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 32);
+  const SOLID = "img,svg,canvas,video,input,select,textarea,button,progress,hr,.btn";
+  const paints = (el, cs) => el.matches(SOLID) || (cs.backgroundColor !== "rgba(0, 0, 0, 0)" && cs.backgroundColor !== "transparent")
+    || cs.backgroundImage !== "none" || ["Top", "Right", "Bottom", "Left"].every((s) => parseFloat(cs["border" + s + "Width"]) && cs["border" + s + "Style"] !== "none");
+  // the painted extent of el: { top, bottom, left, right, solid } or null
+  const ink = (el) => {
+    let top = Infinity, bottom = -Infinity, left = Infinity, right = -Infinity, solid = false;
+    const add = (r, s) => { if (r.width < 1 || r.height < 1) return; top = Math.min(top, r.top); bottom = Math.max(bottom, r.bottom);
+      left = Math.min(left, r.left); right = Math.max(right, r.right); solid = solid || s; };
+    const walk = (n) => {
+      if (n.nodeType === 3) { if (n.textContent.trim()) { const g = document.createRange(); g.selectNodeContents(n); for (const r of g.getClientRects()) add(r, false); } return; }
+      if (n.nodeType !== 1 || !vis(n)) return;
+      const cs = getComputedStyle(n);
+      if (cs.position === "fixed") return;
+      if (paints(n, cs)) { add(n.getBoundingClientRect(), cs.display !== "inline"); if (n.matches(SOLID) || n.tagName === "TABLE") return; }
+      if (n.tagName === "svg") return;
+      for (const c of n.childNodes) walk(c);
+    };
+    walk(el);
+    return top === Infinity ? null : { top, bottom, left, right, solid };
+  };
+  const stacks = (cs) => cs.display === "block" || cs.display === "flow-root" || cs.display === "list-item" || /grid/.test(cs.display)
+    || (/flex/.test(cs.display) && /column/.test(cs.flexDirection));
+  for (const box of document.querySelectorAll(sel)) {
+    if (!vis(box)) continue;
+    const where = (el) => { const c = el.closest(".scard, .card, .fcard, section, .setup, .login, header") || box, h = c.querySelector("h1,h2,h3,h4");
+      return (h ? h.textContent : name(c)).trim().slice(0, 40); };
+    for (const p of [box, ...box.querySelectorAll("*")]) {
+      if (!vis(p) || p.closest("svg, table, button, select, .shot, .lightbox, dialog:not([open])")) continue;
+      const pcs = getComputedStyle(p);
+      if (!stacks(pcs)) continue;
+      const kids = [...p.children].filter((c) => { if (!vis(c)) return false; const cs = getComputedStyle(c);
+        return !/absolute|fixed/.test(cs.position) && cs.display !== "inline" && cs.display !== "contents"; })
+        .map((c) => [c, ink(c)]).filter(([, r]) => r);
+      for (let i = 0; i + 1 < kids.length; i++) {
+        const [a, ra] = kids[i];
+        for (let j = i + 1; j < kids.length; j++) {     // the next block below a (in a grid, beside ones are skipped)
+          const [b, rb] = kids[j];
+          if (rb.top < ra.bottom - 1 && rb.bottom > ra.top + 1) continue;        // side by side, not stacked
+          if (rb.left >= ra.right || ra.left >= rb.right) continue;              // not over each other
+          const label = a.matches("label, dt, .lbl") && !ra.solid;      // a label right above its own field or value
+          const gap = rb.top - ra.bottom, need = (ra.solid || rb.solid) && !label ? minGap : minTextGap;
+          if (gap < need - 0.5)
+            bad.push(`"${where(a)}": ${name(a)} ("${words(a)}") and ${name(b)} ("${words(b)}") below it are ${Math.round(gap)} px apart (needs ${need})`);
+          break;
+        }
+      }
+    }
+  }
+  return [...new Set(bad)];
 }
 
 // Runs in the page: every file picker under each box (folded parts opened for the look, then folded again) is a
@@ -801,7 +865,7 @@ async function toastChecks(browser, problems) {
 // The scenic header banner (.hero), admin and shared view, light and dark, phone to wide desktop: the title is shown,
 // nothing in the banner touches the Theme button, its words sit on plain sky above the hills with enough contrast,
 // and the page doesn't scroll sideways.
-const HERO_WIDTHS = [360, 768, 1280, 1600];
+const HERO_WIDTHS = [360, 768, 1024, 1280, 1600];
 function heroInPage() {
   const bad = [], hero = document.querySelector("#app:not([hidden]) .hero");
   if (!hero) return ["no header banner"];
@@ -812,6 +876,15 @@ function heroInPage() {
   if (!h1 || h1.textContent.trim() !== "CheapHunter Forecast" || !h1.offsetParent || r(h1).width < 50) bad.push("no visible CheapHunter Forecast title");
   if (!hit(th, hb) || th.right > hb.right || th.top < hb.top) bad.push("the Theme button isn't on the banner");
   if (hero.querySelector("#selbox, #selpick")) bad.push("the camera picker is on the banner, not in the tab bar");
+  // the small meta line: only the photos' dates and the forecast's age, never camera names, and all of it inside the banner
+  const meta = document.getElementById("subtitle"), cams = [...document.querySelectorAll("#selpick option")].filter((o) => o.value.startsWith("c:"))
+    .map((o) => o.textContent.split(" · ")[0].trim()).filter(Boolean);
+  if (!meta || !/^photos |forecast built/.test(meta.textContent)) bad.push("the meta line doesn't show the photos' dates or the forecast's age");
+  else {
+    for (const c of cams) if (meta.textContent.includes(c)) bad.push(`the meta line names the camera ${c}`);
+    if (meta.scrollWidth > meta.clientWidth + 1) bad.push(`the meta line overflows (${meta.scrollWidth} px in ${meta.clientWidth})`);
+    for (const s of meta.children) { const q = r(s); if (q.right > hb.right - 1 || q.right > r(meta).right + 1) bad.push(`the meta line's "${s.textContent.slice(0, 30)}" runs past the banner`); }
+  }
   const art = r(hero.querySelector(".hero-art"));
   if (!hero.querySelector(".hero-art[aria-hidden=true] use")) bad.push("the art isn't a hidden decoration");
   const items = [...hero.querySelectorAll("h1, .hero-view, .sub span, .gbadge, #gout")].filter((e) => e.offsetParent && r(e).width);
@@ -1135,6 +1208,45 @@ async function keepPlaceChecks(browser, problems) {
     await ctx.close();
   }
 }
+// Spacing on the main pages (gapsInPage), at a phone's and a desktop width, light and dark: the sign-in page, the
+// report with a day open (This week, Season log, Patterns, Bucks, Photos, How it works), Teach, Settings with every
+// section open, and the shared view (the key with activity and photos, so it has a day view too). The Settings forms and the setup wizard are checked in their states by check().
+async function gapChecks(browser, problems) {
+  const gaps = async (page, what, sel) => {
+    await page.waitForTimeout(150);
+    for (const p of await page.evaluate(gapsInPage, [sel, MIN_GAP, MIN_TEXT_GAP])) problems.push(`${what}, spacing: ${p}`);
+  };
+  for (const width of [360, 1280]) for (const theme of ["light", "dark"]) for (const who of ["admin", "shared view"]) {
+    const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", locale: "en-US", timezoneId: "America/Denver" });
+    await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+    const page = await ctx.newPage(), w = `${width} px, ${theme}, ${who}`;
+    await page.goto(base + "/");
+    await page.evaluate((t) => localStorage.setItem("chf-theme", t), theme);
+    await page.reload();
+    await page.locator("#token").waitFor();
+    if (who === "admin") await gaps(page, `${width} px, ${theme}, sign-in`, "#login");
+    await page.fill("#token", who === "admin" ? token : process.env.GUEST_PHOTO_KEY);
+    await page.click("#loginform button[type=submit]");
+    await page.locator("#selbox:not([hidden]) #selpick").waitFor({ timeout: 15000 });
+    await page.waitForLoadState("networkidle");
+    await page.locator("#cal td.cd .cn").last().click();      // a day with visits: its hours, legend, chips and photos
+    await page.locator("#daycard .hstrip").waitFor();
+    await gaps(page, w + ", report", "header.hero, nav.tabs, #banners, #view-report");
+    if (who === "admin") {
+      await page.goto(base + "/#teach");
+      await page.locator("#teach .card").first().waitFor();
+      await page.waitForLoadState("networkidle");
+      await gaps(page, w + ", Teach", "#view-teach");
+      await page.goto(base + "/#settings");
+      await page.locator("#config form").waitFor();
+      await page.waitForLoadState("networkidle");
+      await page.evaluate(() => document.querySelectorAll("#setgrid details.setsec").forEach((d) => { d.open = true; }));
+      await gaps(page, w + ", Settings", "#view-settings");
+    }
+    await ctx.close();
+  }
+}
+
 async function main() {
   const browser = await chromium.launch({ headless: true });
   const problems = [];
@@ -1143,6 +1255,8 @@ async function main() {
     await page.waitForTimeout(150);
     for (const p of await page.evaluate(inPage, sel)) problems.push(`${page.viewportSize().width} px, ${what}: ${p}`);
     for (const p of await page.evaluate(filePickersInPage, sel)) problems.push(`${page.viewportSize().width} px, ${what}, file pickers: ${p}`);
+    for (const p of await page.evaluate(gapsInPage, [sel, MIN_GAP, MIN_TEXT_GAP]))
+      problems.push(`${page.viewportSize().width} px, ${what}, spacing: ${p}`);
     if (process.env.LAYOUT_SHOTS) {                // for looking at: the box that was checked, or the Photo source card
       const el = sel.startsWith("#setgrid") ? page.locator("#srccard").locator("xpath=..") : page.locator(sel).first();
       await el.screenshot({ path: `${process.env.LAYOUT_SHOTS}/${page.viewportSize().width}-${what.replace(/[^a-z0-9]+/gi, "_")}.png` });
@@ -1352,12 +1466,14 @@ async function main() {
   await guestChecks(browser, problems, check);
   await toastChecks(browser, problems);
   await heroChecks(browser, problems);
+  await gapChecks(browser, problems);
   await navPickerChecks(browser, problems);
   await uploadChecks(browser, problems, check);
   await keepPlaceChecks(browser, problems);
   await browser.close();
   if (problems.length) { console.error("Layout problems:\n  " + problems.join("\n  ")); process.exit(1); }
-  console.log(`Layout OK at ${WIDTHS.join(", ")} px (Settings sections also at 1600 px); share keys at 360 px, photo loading, the day's animal chips, lat/lon paste, the animal picker and chart axes OK; Include photos OK; the shared view OK (tabs by scope, no owner parts, share routes only, 360 and 1280 px, light and dark), with photos too; toasts OK at 360 and 1280 px, light and dark; the header banner OK at ${HERO_WIDTHS.join(", ")} px, light and dark; the camera picker in the sticky tab bar OK at 360, 768 and 1280 px, scrolled too, admin and shared view; Upload photos OK; a save keeps the owner's place at 360 and 1280 px, light and dark`);
+  console.log(`Layout OK at ${WIDTHS.join(", ")} px (Settings sections also at 1600 px); share keys at 360 px, photo loading, the day's animal chips, lat/lon paste, the animal picker and chart axes OK; Include photos OK; the shared view OK (tabs by scope, no owner parts, share routes only, 360 and 1280 px, light and dark), with photos too; toasts OK at 360 and 1280 px, light and dark; the header banner OK at ${HERO_WIDTHS.join(", ")} px, light and dark (its meta line without camera names, inside the banner); blocks keep apart (${MIN_GAP} px, ${MIN_TEXT_GAP} px between lines of words) on every page at 360 and 1280 px, light and dark, and in every Settings and setup state; the camera picker in the sticky tab bar OK at 360, 768 and 1280 px, scrolled too, admin and shared view; Upload photos OK; a save keeps the owner's place at 360 and 1280 px, light and dark`);
 }
 
-main().catch((e) => { console.error(e); process.exit(1); });
+if (require.main === module) main().catch((e) => { console.error(e); process.exit(1); });
+module.exports = { gapsInPage, MIN_GAP, MIN_TEXT_GAP };
