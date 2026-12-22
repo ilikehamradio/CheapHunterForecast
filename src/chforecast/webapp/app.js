@@ -1234,10 +1234,10 @@ async function loadSources() {
     + (r.connected ? "" : ' <span class="err">sign-in not finished</span>')
     + (r.problem ? '<br><span class="err">' + (r.current && SRC.source_problem ? "Not used: see the notice above." : esc(r.problem.message)) + "</span>" : "")
     + (r.share_link ? '<br><span class="note">' + (r.accepted_ok ? "Public link: you accepted the warning on " + esc(dateOnly(r.accepted_at)) + "." : '<span class="err">Public link: its warning needs accepting again.</span> <button class="btn" type="button" data-reaccept="' + esc(r.name) + '">Read and accept</button>') + "</span>" : "")
-    + (r.can_password ? ' <button class="btn" type="button" data-linkpw="' + esc(r.name) + '" data-haspw="' + (r.has_password ? 1 : "") + '">Link password</button>' : "")
     + '</td><td class="acts' + (r.problem ? ' stack">' : '">') + (r.problem ? (r.problem.action === "reconnect" ? '<button class="btn primary" type="button" data-reconnect="' + esc(r.name) + '" data-provider="' + esc(r.problem.provider) + '" data-label="' + esc(r.label || r.type) + '">Reconnect read-only</button> ' : "")
       + '<button class="btn danger" type="button" data-delremote="' + esc(r.name) + '" data-label="' + esc(r.label || r.type) + '">Remove its saved sign-in</button>'
-      : '<button class="btn" type="button" data-pick="' + esc(r.name) + '">Choose folder</button> <button class="btn danger" type="button" data-delremote="' + esc(r.name) + '" data-label="' + esc(r.label || r.type) + '">Remove</button>') + "</td></tr>").join("") + "</table>";
+      : '<button class="btn" type="button" data-pick="' + esc(r.name) + '">Choose folder</button> '
+        + (r.edit ? '<button class="btn" type="button" data-change="' + esc(r.name) + '">Change</button> ' : "") + '<button class="btn danger" type="button" data-delremote="' + esc(r.name) + '" data-label="' + esc(r.label || r.type) + '">Remove</button>') + "</td></tr>").join("") + "</table>";
   h += '<div class="row"><button class="btn primary" type="button" id="srcadd">' + (rem.length ? "Connect other storage" : "Choose your storage") + "</button></div>"
     + '<div id="srcwizard"></div>'
   h += checkSection();
@@ -1247,7 +1247,7 @@ async function loadSources() {
   const root = $("srccard");
   root.querySelectorAll("[data-pick]").forEach(b => b.onclick = () => pickFolder(b.dataset.pick, ""));
   root.querySelectorAll("[data-reaccept]").forEach(b => b.onclick = () => reacceptWizard(b.dataset.reaccept));
-  root.querySelectorAll("[data-linkpw]").forEach(b => b.onclick = () => linkPasswordWizard(b.dataset.linkpw, !!b.dataset.haspw));
+  root.querySelectorAll("[data-change]").forEach(b => b.onclick = () => changeWizard(b.dataset.change, b));
   const drop = async (name, btn, ok) => { await api("web/api/admin/sources/remotes/" + encodeURIComponent(name), {method: "DELETE", btn, ok}); loadServer(); };
   root.querySelectorAll("[data-delremote]").forEach(b => b.onclick = async () => { if (!confirm("Remove the connection to " + b.dataset.label + " from this server? Its password or sign-in is deleted too. Photos already on this server stay.")) return;
     try { await drop(b.dataset.delremote, b, "Connection removed"); await loadSources(); } catch (err) { oops(err); } });
@@ -1297,9 +1297,10 @@ function clientText(r) {
 }
 // the browser sign-in panel for the read-only Google Drive and OneDrive sign-ins
 const SIGNIN_STEPS = '<ol class="note"><li>Open the sign-in page, sign in and choose Allow.</li><li>Your browser then goes to a <code>localhost:53682</code> address that won’t load. That’s expected.</li><li>Copy that whole address from the address bar and paste it here.</li></ol>';
-function oauthWizard(provider, resume) {
+function oauthWizard(provider, resume, replace) {
   const w = $("srcwizard"), label = SRC.oauth[provider], short = label.replace(/ \(.*/, "");
-  w.innerHTML = '<div class="card"><h4>' + esc(label) + "</h4>"
+  w.innerHTML = '<div class="card"><h4>' + (replace ? "Sign in again: " : "") + esc(label) + "</h4>"
+    + (replace ? '<p class="note">For a new account, a password change or your own app: sign in again. The connection keeps its place as your photo source; the old sign-in is replaced once the new one works.</p>' : "")
     + (resume ? '<p class="note">A sign-in is waiting. Paste the address below, or cancel and start again.</p>' :
       '<form id="oastart"><p class="note">You sign in on ' + esc(short) + "’s own page: your password never reaches this server. The server asks only for read-only access: it can’t change or delete anything.</p>"
       + '<p class="note" id="oarevoke">' + esc((SRC.revoke || {})[provider] || "") + "</p>"
@@ -1309,17 +1310,18 @@ function oauthWizard(provider, resume) {
       + '<div class="row"><button class="btn primary" type="submit">Sign in with ' + esc(short) + "</button></div></form>")
     + '<div id="oastep2"' + (resume ? "" : " hidden") + ">" + SIGNIN_STEPS
     + '<p id="oalink"></p><form id="oafinish" class="row"><input type="text" name="url" placeholder="http://localhost:53682/?state=…&code=…" style="flex:1 1 240px;min-width:0" required><button class="btn primary" type="submit">Finish</button></form></div>'
-    + '<div class="row">' + (resume ? "" : backBtn("oaback")) + '<button class="btn" type="button" id="oacancel">Cancel</button><span class="msg"></span></div></div>';
+    + '<div class="row">' + (resume || replace ? "" : backBtn("oaback")) + '<button class="btn" type="button" id="oacancel">Cancel</button><span class="msg"></span></div></div>';
   wireBack("oaback");
   const msg = w.querySelector(".msg");
   const st = $("oastart");
   if (st) st.onsubmit = async e => { e.preventDefault(); msg.className = "msg"; msg.textContent = "Starting…";
-    try { const r = await api("web/api/admin/sources/oauth/start", {method: "POST", body: {provider, client_id: st.client_id.value, client_secret: st.client_secret.value}, btn: sub(e), ok: null});
+    try { const r = await api("web/api/admin/sources/oauth/start", {method: "POST", body: {provider, client_id: st.client_id.value, client_secret: st.client_secret.value, replace: replace || ""}, btn: sub(e), ok: null});
       st.client_secret.value = ""; st.hidden = true; $("oastep2").hidden = false; msg.textContent = "";
       $("oalink").innerHTML = '<a class="btn primary" href="' + esc(r.auth_url) + '" target="_blank" rel="noopener noreferrer">Open the ' + esc(short) + " sign-in page</a>"; }
     catch (err) { msg.textContent = ""; } };
   $("oafinish").onsubmit = async e => { e.preventDefault(); msg.className = "msg"; msg.textContent = "Finishing…";
-    try { const r = await api("web/api/admin/sources/oauth/finish", {method: "POST", body: {url: e.target.url.value}, btn: sub(e), ok: "Signed in: now choose your photo folder"}); await loadSources(); pickFolder(r.name, ""); }
+    try { const r = await api("web/api/admin/sources/oauth/finish", {method: "POST", body: {url: e.target.url.value}, btn: sub(e), ok: x => x.changed ? "Signed in again: the connection uses the new sign-in" : "Signed in: now choose your photo folder"});
+      await loadSources(); if (r.changed) loadServer(); else pickFolder(r.name, ""); }
     catch (err) { msg.textContent = ""; oops(err); } };
   $("oacancel").onclick = async () => { try { await api("web/api/admin/sources/oauth/cancel", {method: "POST", body: {}, btn: $("oacancel"), ok: "Sign-in cancelled"}); await loadSources(); } catch (err) { oops(err); } };
 }
@@ -1339,17 +1341,27 @@ function fieldRow(f) {
     + (f.secret ? ' autocomplete="new-password"' : ' autocomplete="off" spellcheck="false"') + (f.kind === "number" ? ' class="num" min="1" max="65535"' : "") + ">";
   return "<tr><td>" + (f.kind === "check" ? "" : esc(f.label) + (f.required ? " *" : "")) + "</td><td>" + input + hint(f.help) + "</td></tr>";
 }
-function providerWizard(provider) {
-  const k = SRC.providers[provider], w = $("srcwizard");
-  w.innerHTML = '<div class="card"><h4>' + esc(k.label) + '</h4><p class="note">' + esc(k.note) + ' Step-by-step help: the photo sources guide, “' + esc(k.label.replace(/ \(.*/, "")) + '”.</p>'
+// edit: a saved connection to change (GET web/api/admin/sources/remotes/{name}): its values, and which secrets are saved
+function providerWizard(provider, edit) {
+  const k = SRC.providers[provider], w = $("srcwizard"), go = edit ? "Test and save" : "Test connection";
+  w.innerHTML = '<div class="card"><h4>' + (edit ? "Change: " : "") + esc(k.label) + '</h4><p class="note">' + (edit ? "Change what’s different, such as a new password. Secrets stay saved unless you type a new one. The server tests the connection before it keeps anything; if the test fails, the saved settings stay. The connection keeps its place as your photo source." : esc(k.note) + ' Step-by-step help: the photo sources guide, “' + esc(k.label.replace(/ \(.*/, "")) + '”.') + "</p>"
     + '<form id="kform" autocomplete="off"><table class="form">'
     + k.fields.map(fieldRow).join("") + "</table>"
     + (k.plain ? '<div id="plainbox" hidden><p class="banner bad" id="plaintext"></p><label><input type="checkbox" name="plain_ok"> Send it unencrypted</label></div>' : "")
     + (k.hostkey ? '<div id="hkbox" hidden></div>' : "")
     + readOnlyNote(k)
-    + '<div class="row"><button class="btn primary" type="submit" id="ksubmit">Test connection</button>' + backBtn("kback") + '<button class="btn" type="button" id="kcancel">Cancel</button><span class="msg"></span></div></form></div>';
+    + '<div class="row"><button class="btn primary" type="submit" id="ksubmit">' + go + "</button>" + (edit ? "" : backBtn("kback")) + '<button class="btn" type="button" id="kcancel">Cancel</button><span class="msg"></span></div></form></div>';
   wireBack("kback");
   const f = $("kform"), msg = f.querySelector(".msg");
+  if (edit) k.fields.forEach(x => {                 // the saved values; secrets only say they're saved
+    const el = f.elements[x.name];
+    if (!x.secret) { if (x.kind === "check") el.checked = !!edit.values[x.name]; else el.value = edit.values[x.name] == null ? "" : edit.values[x.name]; return; }
+    if (!edit.saved.includes(x.name)) return;
+    el.placeholder = "saved: leave blank to keep it";
+    el.closest("td").insertAdjacentHTML("beforeend", '<div><label class="note"><input type="checkbox" name="clear-' + esc(x.name) + '"> Remove the saved one</label></div>');
+  });
+  // SFTP: a changed server or port is another server: its key is confirmed again, as the first time
+  const sameServer = () => edit && f.elements.host.value.trim() === String(edit.values.host || "") && (f.elements.port.value || "22") === String(edit.values.port || "22");
   let fp = null;                                    // SFTP: the fingerprint the user confirmed
   $("kcancel").onclick = () => { w.innerHTML = ""; };
   f.querySelectorAll("button[data-for]").forEach(b => b.onclick = () => f.querySelector("#" + b.dataset.for).click());
@@ -1367,11 +1379,12 @@ function providerWizard(provider) {
     const r = await api("web/api/admin/sources/plain-warning?kind=" + k.plain + "&host=" + encodeURIComponent(h));
     $("plaintext").textContent = r.warning; box.hidden = false; };
   if (k.plain) ["url", "endpoint"].forEach(n => { if (f.elements[n]) f.elements[n].addEventListener("change", checkPlain); });
-  if (k.hostkey) ["host", "port"].forEach(n => f.elements[n].addEventListener("input", () => { fp = null; $("hkbox").hidden = true; $("ksubmit").textContent = "Test connection"; }));
+  if (k.hostkey) ["host", "port"].forEach(n => f.elements[n].addEventListener("input", () => { fp = null; $("hkbox").hidden = true; $("ksubmit").textContent = go; }));
+  if (edit) checkPlain();
   const values = () => { const out = {}; k.fields.forEach(x => { const el = f.elements[x.name]; out[x.name] = x.kind === "check" ? el.checked : el.value; });
     if (k.plain) out.plain_ok = f.elements.plain_ok.checked; return out; };
   f.onsubmit = async e => { e.preventDefault(); msg.className = "msg"; msg.textContent = "";
-    if (k.hostkey && !fp) {                         // first step for SFTP: show the server's key and ask
+    if (k.hostkey && !fp && !sameServer()) {        // first step for SFTP: show the server's key and ask
       msg.textContent = "Asking the server for its key…";
       try { const r = await api("web/api/admin/sources/sftp/hostkey", {method: "POST", body: {host: f.elements.host.value, port: f.elements.port.value || "22"}, btn: $("ksubmit"), ok: null});
         const box = $("hkbox"); box.hidden = false; msg.textContent = "";
@@ -1379,13 +1392,20 @@ function providerWizard(provider) {
           + '<p class="note">Check it’s really your server: compare this with the fingerprint your server or NAS shows in its SSH settings. If it matches, this server will trust that key from now on and refuse a different one, so nobody else can pretend to be your server. If it doesn’t match, stop here.</p>'
           + '<details><summary>Other ways to find it</summary><p class="note">On the server itself: <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code>. Your own computer also showed it the first time you used ssh to that server.</p></details>'
           + '<label><input type="checkbox" id="hkok"> It matches: trust this server</label></div>';
-        $("hkok").onchange = () => { fp = $("hkok").checked ? r.fingerprint : null; $("ksubmit").textContent = fp ? "Trust and test connection" : "Test connection"; };
-        $("ksubmit").textContent = "Test connection"; fp = null; msg.textContent = "Tick “It matches” to go on.";
+        $("hkok").onchange = () => { fp = $("hkok").checked ? r.fingerprint : null; $("ksubmit").textContent = fp ? "Trust and " + go.toLowerCase() : go; };
+        $("ksubmit").textContent = go; fp = null; msg.textContent = "Tick “It matches” to go on.";
       } catch (err) { msg.textContent = ""; }
       return;
     }
     const fields = values(); if (fp) fields.host_key_fingerprint = fp;
     msg.textContent = "Connecting…";
+    if (edit) {
+      const clear = k.fields.filter(x => x.secret && f.elements["clear-" + x.name] && f.elements["clear-" + x.name].checked).map(x => x.name);
+      try { await api("web/api/admin/sources/remotes/" + encodeURIComponent(edit.name), {method: "PUT", body: {provider, fields, clear}, btn: $("ksubmit"), ok: "Saved: the connection works with the new settings", timeout: 300e3});
+        k.fields.forEach(x => { if (x.secret) f.elements[x.name].value = ""; }); w.innerHTML = ""; await loadSources(); loadServer(); }
+      catch (err) { msg.textContent = ""; k.fields.forEach(x => { if (x.secret) f.elements[x.name].value = ""; }); await checkPlain(); }
+      return;
+    }
     try { const r = await api("web/api/admin/sources/remotes", {method: "POST", body: {provider, fields}, btn: $("ksubmit"), ok: "Connection works: now choose your photo folder", timeout: 300e3});
       k.fields.forEach(x => { if (x.secret) f.elements[x.name].value = ""; });
       await loadSources(); pickFolder(r.name, r.start); }
@@ -1434,16 +1454,36 @@ function linkWizard() {
       catch (err) { m2.textContent = ""; oops(err); } };
   };
 }
-function linkPasswordWizard(name, has) {
-  const w = $("srcwizard");
-  w.innerHTML = '<div class="card"><h4>Link password</h4><p class="note">For a share link whose password changed, or that got one. The server tests it before keeping it.</p>'
-    + '<form id="lpw" autocomplete="off"><table class="form"><tr><td>Link password</td><td><input type="password" name="password" autocomplete="new-password" placeholder="' + (has ? "saved: leave blank to keep" : "none saved") + '"></td></tr></table>'
-    + '<div class="row"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" id="lpwc">Cancel</button><span class="msg"></span></div></form></div>';
-  $("lpwc").onclick = () => { w.innerHTML = ""; };
-  $("lpw").onsubmit = async e => { e.preventDefault(); const f = e.target, m = f.querySelector(".msg"); m.className = "msg"; m.textContent = "Checking…";
-    try { await api("web/api/admin/sources/sharelink/password", {method: "POST", body: {name, password: f.elements.password.value}, btn: sub(e),
-        ok: r => r.changed ? "Link password saved" : "Nothing changed: the saved password was kept"}); f.elements.password.value = ""; m.textContent = ""; }
+// Change on a connection: the same form it was made with (passwords and keys), the share link's own screen, or a
+// new sign-in that replaces the old one; the connection keeps its name, so the photo source and photos stay
+async function changeWizard(name, btn) {
+  const r = (SRC.remotes || []).find(x => x.name === name);
+  if (!r) return;
+  if (r.edit === "oauth") return oauthWizard(r.provider, false, name);
+  if (r.edit === "link") return linkChangeWizard(name, r.has_password);
+  try { const form = await api("web/api/admin/sources/remotes/" + encodeURIComponent(name), {btn, ok: null}); providerWizard(form.provider, form); }
+  catch (err) { oops(err); }
+}
+function linkChangeWizard(name, has) {
+  const w = $("srcwizard"), d = SRC.disclaimer;
+  w.innerHTML = '<div class="card"><h4>Change the share link</h4><p class="note">Paste a new link if the share was made again, or type its password if that changed. The server tests it before keeping it; if the test fails, the saved link stays. The connection keeps its place as your photo source.</p>'
+    + '<form id="lchg" autocomplete="off"><table class="form"><tr><td>New link</td><td><input type="url" name="url" spellcheck="false" placeholder="saved: leave blank to keep it"></td></tr>'
+    + '<tr><td>Link password (if the link has one)</td><td><input type="password" name="password" autocomplete="new-password" placeholder="' + (has ? "saved: leave blank to keep" : "none saved") + '"></td></tr></table>'
+    + '<div id="lchgnew" hidden><label><input type="checkbox" name="plain_ok"> Send it unencrypted (only if the new link starts with http://)</label>' + disclaimerBox(d) + "</div>"
+    + '<div class="row"><button class="btn primary" type="submit" id="lchgo">Test and save</button><button class="btn" type="button" id="lchgc">Cancel</button><span class="msg"></span></div></form></div>';
+  const f = $("lchg"), m = f.querySelector(".msg"), newLink = () => !!f.elements.url.value.trim();
+  f.elements.accept.required = false;               // asked only for a new link (gate), not for a password alone
+  const gate = () => { $("lchgnew").hidden = !newLink(); $("lchgo").disabled = newLink() && !f.elements.accept.checked; };
+  f.elements.url.oninput = gate; f.elements.accept.onchange = gate;
+  $("lchgc").onclick = () => { w.innerHTML = ""; };
+  f.onsubmit = async e => { e.preventDefault(); m.className = "msg"; m.textContent = "Checking…";
+    try { const r = await api("web/api/admin/sources/sharelink/change", {method: "POST", btn: $("lchgo"), timeout: 300e3,
+        body: {name, url: f.elements.url.value, password: f.elements.password.value, plain_ok: f.elements.plain_ok.checked, accept: f.elements.accept.checked, disclaimer_version: d.version},
+        ok: x => x.link_changed ? "New link saved: check the photo folder below" : x.changed ? "Link password saved" : "Nothing changed: the saved link and password were kept"});
+      f.elements.password.value = ""; f.elements.url.value = ""; m.textContent = "";
+      if (r.link_changed) { await loadSources(); loadServer(); pickFolder(name, r.start || ""); } else w.innerHTML = ""; }
     catch (err) { f.elements.password.value = ""; m.textContent = ""; } };
+  gate();
 }
 function reacceptWizard(name) {
   const w = $("srcwizard"), d = SRC.disclaimer;

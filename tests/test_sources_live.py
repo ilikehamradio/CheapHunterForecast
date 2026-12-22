@@ -59,13 +59,14 @@ def photos(tmp_path):
 def serve(tmp_path):
     procs = []
 
-    def start(proto, root, *args):
-        port = free_port()
+    def start(proto, root, *args, port=None):
+        port = port or free_port()
         p = subprocess.Popen(["rclone", "serve", proto, str(root), "--addr", f"127.0.0.1:{port}", "--read-only",
                               "--config", str(tmp_path / "serve-none.conf"), *args],
                              stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         procs.append(p)
         wait_port(port, p)
+        start.last = p
         return port
     yield start
     for p in procs:
@@ -311,3 +312,34 @@ def test_s3_server_from_a_container(client, service):
     connect_and_process(client, service, "s3", {"provider": "Other", "endpoint": endpoint, "access_key_id": ak,
                                                 "secret_access_key": sk, "bucket": bucket, "plain_ok": True},
                         "s3server", f"{bucket}/trailcam")
+
+
+def test_sftp_password_changed_on_the_server(client, service, photos, serve, ssh_keys):
+    """The SFTP server's password changes: the photo source fails until the connection gets the new one (Change).
+    A wrong one is refused and the saved one kept; the right one reads again, and no photo is processed again."""
+    port = serve("sftp", photos, "--user", "hunter", "--pass", PW, "--key", str(ssh_keys / "host"))
+    fp = hostkey.scan("127.0.0.1", port)["fingerprint"]
+    connect_and_process(client, service, "sftp", {"host": "127.0.0.1", "port": str(port), "user": "hunter",
+                                                  "pass": PW, "host_key_fingerprint": fp}, "nas", "trailcam")
+    old = serve.last
+    old.terminate()
+    old.wait(10)
+    new_pw = "changed-" + PW
+    serve("sftp", photos, "--user", "hunter", "--pass", new_pw, "--key", str(ssh_keys / "host"), port=port)
+    service.poll_once()
+    assert service.last_poll_error                                      # the saved password no longer works
+    url = "/web/api/admin/sources/remotes/nas"
+    form = client.get(url, headers=A).json()
+    assert form["saved"] == ["pass"] and form["values"]["port"] == str(port)
+    conf = service.settings.data_dir / "rclone" / "rclone.conf"
+    before = conf.read_text()
+    r = client.put(url, headers=A, json={"provider": "sftp", "fields": {**form["values"], "pass": "wrong-" + PW}})
+    assert r.status_code == 400 and "saved ones were kept" in r.text and "wrong-" not in r.text, r.text
+    assert conf.read_text() == before
+    r = client.put(url, headers=A, json={"provider": "sftp", "fields": {**form["values"], "pass": new_pw}})
+    assert r.status_code == 200, r.text
+    assert new_pw not in r.text and new_pw not in conf.read_text()      # stored obscured, as rclone keeps it
+    service.poll_once()
+    assert service.last_poll_error is None
+    assert service.work_once() == 0                                     # the same photos: nothing processed again
+    assert service.reader().execute("SELECT count(*) FROM photos WHERE status = 'done'").fetchone()[0] == 3

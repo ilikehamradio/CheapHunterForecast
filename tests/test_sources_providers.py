@@ -54,6 +54,13 @@ elif args[:2] == ["config", "create"]:
         sys.exit(0)
     rem[args[2]] = {{"type": args[3], **opts}}; save()
     print(json.dumps({{"State": "", "Option": None, "Error": "", "Result": ""}}))
+elif args[:2] == ["config", "update"]:
+    flags = [a for a in args if a.startswith("--")]
+    rest = [a for a in args[3:] if not a.startswith("--")]
+    opts = dict(zip(rest[::2], rest[1::2]))
+    if "--obscure" in flags:
+        opts = {{k: ("obs:" + base64.b64encode(v.encode()).decode() if k in PASSWORDS and v else v) for k, v in opts.items()}}
+    rem[args[2]].update(opts); save()
 elif args[0] == "lsjson":
     target = args[-1]
     if (d / "down").exists():
@@ -355,3 +362,139 @@ def test_sources_lists_every_form_without_values(client, fake):
     pw = [f for f in out["providers"]["nextcloud"]["fields"] if f["name"] == "pass"][0]
     assert pw["secret"] is True and pw["kind"] == "password"
     assert "keyed" not in out
+
+
+# ---------------------------------------------------------------- change a saved connection
+NEWPW = "NewPw-never-shown-93"
+
+
+def obs(v):
+    return "obs:" + base64.b64encode(v.encode()).decode()
+
+
+def edit(client, name, provider, fields, clear=()):
+    return client.put(f"/web/api/admin/sources/remotes/{name}", headers=A,
+                      json={"provider": provider, "fields": fields, "clear": list(clear)})
+
+
+@pytest.fixture
+def nas(client, fake):
+    r = add(client, "sftp", {"host": "nas.example.lan", "port": "2222", "user": "cam", "pass": PW,
+                             "host_key_fingerprint": FP}, name="nas")
+    assert r.status_code == 200, r.text
+    fake.scans.clear()
+    return client
+
+
+def test_change_form_shows_no_secret(nas, service):
+    r = nas.get("/web/api/admin/sources/remotes/nas", headers=A)
+    assert r.json() == {"name": "nas", "provider": "sftp", "saved": ["pass"],
+                        "values": {"host": "nas.example.lan", "port": "2222", "user": "cam"}}
+    assert PW not in r.text and "obs:" not in r.text
+    assert nas.get("/web/api/admin/sources", headers=A).json()["remotes"][0]["edit"] == "form"
+    assert nas.get("/web/api/admin/sources/remotes/nope", headers=A).status_code == 400
+
+
+def test_new_password_is_tested_and_kept(nas, service, fake):
+    kh = service.settings.data_dir / "rclone" / "ssh" / "nas.known_hosts"
+    before = kh.read_text()
+    r = edit(nas, "nas", "sftp", {"host": "nas.example.lan", "port": "2222", "user": "cam", "pass": NEWPW})
+    assert r.status_code == 200, r.text
+    assert r.json()["changed"] == ["pass"] and NEWPW not in r.text
+    assert conf(service)["nas"]["pass"] == obs(NEWPW) and conf(service)["nas"]["user"] == "cam"
+    assert fake.scans == [] and kh.read_text() == before              # same server: its key isn't asked again
+    assert fake.calls("lsjson")                                        # tested with a listing
+
+
+def test_blank_password_keeps_the_saved_one(nas, service):
+    r = edit(nas, "nas", "sftp", {"host": "nas.example.lan", "port": "2222", "user": "trailcam", "pass": ""})
+    assert r.status_code == 200, r.text
+    c = conf(service)["nas"]
+    assert c["pass"] == obs(PW) and c["user"] == "trailcam" and r.json()["changed"] == ["user"]
+
+
+def test_a_failed_test_puts_everything_back(nas, service, fake, caplog):
+    caplog.set_level(logging.DEBUG)
+    before = dict(conf(service)["nas"])
+    (fake.dir / "down").touch()
+    r = edit(nas, "nas", "sftp", {"host": "nas.example.lan", "port": "2222", "user": "other", "pass": NEWPW,
+                                   "key_pem": KEY})
+    assert r.status_code == 400 and "the saved ones were kept" in r.json()["detail"]
+    assert NEWPW not in r.text and obs(NEWPW) not in r.text
+    assert not any(NEWPW in rec.getMessage() for rec in caplog.records)
+    assert {k: v for k, v in conf(service)["nas"].items() if v} == before   # added options are left empty
+    assert not (service.settings.data_dir / "rclone" / "ssh" / "nas.key").exists()
+
+
+def test_switch_from_password_to_key(nas, service):
+    r = edit(nas, "nas", "sftp", {"host": "nas.example.lan", "port": "2222", "user": "cam", "key_pem": KEY},
+             clear=["pass"])
+    assert r.status_code == 200, r.text
+    c = conf(service)["nas"]
+    key = service.settings.data_dir / "rclone" / "ssh" / "nas.key"
+    assert c["pass"] == "" and c["key_file"] == "${RCLONE_CONFIG_DIR}/ssh/nas.key" and key.read_text() == KEY + "\n"
+    assert oct(key.stat().st_mode & 0o777) == "0o600"
+    assert nas.get("/web/api/admin/sources/remotes/nas", headers=A).json()["saved"] == ["key_pem"]
+    # and back: a password, the key removed
+    r = edit(nas, "nas", "sftp", {"host": "nas.example.lan", "port": "2222", "user": "cam", "pass": NEWPW},
+             clear=["key_pem"])
+    assert r.status_code == 200, r.text
+    assert conf(service)["nas"]["key_file"] == "" and not key.exists()
+    # nothing at all is refused
+    r = edit(nas, "nas", "sftp", {"host": "nas.example.lan", "user": "cam"}, clear=["pass"])
+    assert r.status_code == 400 and "password or a private key" in r.json()["detail"]
+
+
+def test_another_server_needs_its_key_confirmed(nas, service, fake):
+    base = {"host": "10.0.0.9", "port": "22", "user": "cam", "pass": ""}
+    r = edit(nas, "nas", "sftp", base)
+    assert r.status_code == 400 and "fingerprint" in r.json()["detail"]
+    assert conf(service)["nas"]["host"] == "nas.example.lan"
+    r = edit(nas, "nas", "sftp", {**base, "host_key_fingerprint": FP})
+    assert r.status_code == 200, r.text
+    c = conf(service)["nas"]
+    assert (c["host"], c["port"], c["pass"]) == ("10.0.0.9", "22", obs(PW))
+    kh = service.settings.data_dir / "rclone" / "ssh" / "nas.known_hosts"
+    assert kh.read_text().startswith("10.0.0.9,") or kh.read_text().startswith("10.0.0.9 ")
+
+
+def test_bucket_key_kept_endpoint_changed(client, service, fake):
+    r = add(client, "s3", {"provider": "Wasabi", "endpoint": "s3.wasabisys.com", "access_key_id": "AK",
+                           "secret_access_key": SECRET}, name="bucket")
+    assert r.status_code == 200, r.text
+    form = client.get("/web/api/admin/sources/remotes/bucket", headers=A).json()
+    assert form["saved"] == ["secret_access_key"] and SECRET not in json.dumps(form)
+    r = edit(client, "bucket", "s3", {**form["values"], "endpoint": "s3.eu-central-1.wasabisys.com"})
+    assert r.status_code == 200, r.text
+    c = conf(service)["bucket"]
+    assert c["endpoint"] == "s3.eu-central-1.wasabisys.com" and c["secret_access_key"] == SECRET
+
+
+def test_what_cant_be_changed(nas, client, service):
+    assert edit(nas, "nas", "smb", {"host": "nas.example.lan"}).status_code == 400      # another kind
+    r = edit(nas, "nope", "sftp", {})
+    assert r.status_code == 400 and "no such connection" in r.json()["detail"]
+    assert connect.provider_of("publink2", {"type": "webdav"}) is None            # share links: own password box
+    assert connect.provider_of("gd", {"type": "drive"}) is None
+    assert connect.provider_of("x", {"type": "webdav", "vendor": "nextcloud"}) == "nextcloud"
+    assert connect.provider_of("x", {"type": "webdav", "vendor": "other"}) == "webdav"
+
+
+def test_the_photo_source_reads_with_the_new_settings(nas, service, monkeypatch):
+    reopened = []
+    monkeypatch.setattr(service, "reopen_source", lambda: reopened.append(1))
+    edit(nas, "nas", "sftp", {"host": "nas.example.lan", "port": "2222", "user": "cam", "pass": NEWPW})
+    assert reopened == []                                         # not the photo source
+    service.settings.source = "rclone:nas:photos"
+    assert edit(nas, "nas", "sftp", {"host": "nas.example.lan", "port": "2222", "user": "cam",
+                                     "pass": PW}).status_code == 200
+    assert reopened == [1]
+
+
+def test_change_routes_are_owner_only(nas):
+    key = nas.post("/api/v1/share-keys", headers=A, json={"label": "Buddy", "scopes": ["forecast", "activity"]})
+    share = {"Authorization": "Bearer " + key.json()["token"]}
+    for method in ("GET", "PUT"):
+        url = "/web/api/admin/sources/remotes/nas"
+        assert nas.request(method, url, json={"provider": "sftp"}).status_code == 401
+        assert nas.request(method, url, json={"provider": "sftp"}, headers=share).status_code == 403

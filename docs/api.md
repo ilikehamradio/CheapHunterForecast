@@ -321,6 +321,23 @@ kept, cameras following the new folders, empty cameras removed) and none is proc
 level apart, a re-mapped path would land on another photo's, or cameras on different properties would become one
 camera (so a share key for one property never sees another's photos; `detail` is the preview's `reason`).
 
+**Changing a saved connection** (Settings → Photos → Photo source → Change). The connection keeps its name, so a
+photo source that uses it keeps working with the new settings (it's reopened). Nothing secret is ever returned.
+- Password and key connections (SFTP, SMB, WebDAV, Nextcloud, ownCloud, S3, B2; `edit: "form"` in
+  `GET /web/api/admin/sources`): `GET /web/api/admin/sources/remotes/{name}` gives `{"name", "provider", "values":
+  {...}, "saved": ["pass", ...]}` (the form's values that aren't secret, and which secrets are saved).
+  `PUT /web/api/admin/sources/remotes/{name}` `{"provider", "fields": {...}, "clear": ["pass", ...]}` changes it: a
+  secret left blank keeps the saved one, one in `clear` is removed. SFTP to another host or port needs
+  `host_key_fingerprint`, as when adding. It's tested with one listing first; on failure (400) everything is put back.
+  Answers `{"name", "start", "changed": [option names]}`.
+- Share links (`edit: "link"`): `POST /web/api/admin/sources/sharelink/change` `{"name", "url", "password",
+  "plain_ok", "accept", "disclaimer_version"}`. A new `url` (tested before the saved link is replaced) needs the
+  warning accepted again; a blank `url` changes only the password. Answers `{"name", "ok", "changed", "link_changed",
+  "start"}`.
+- Google Drive and OneDrive (`edit: "oauth"`, with `provider`): `POST /web/api/admin/sources/oauth/start`
+  `{"provider", "replace": "<name>"}` signs in again beside the saved sign-in; when `oauth/finish` succeeds, the new
+  sign-in replaces it (`{"name": "<name>", "changed": true}`). Cancelling leaves the saved one.
+
 ## Database
 
 Schema version 2 (properties) is applied on start. An existing version-1 database is migrated in

@@ -87,6 +87,26 @@ server with no photo folder (including Portainer), is in the setup guide:
   how its photos would be read as cameras, and **Use '…' as photo source**
   ([how the picker works](user-guide.md#choose-the-folder)).
 
+### Change a connection
+
+A password changed, the server moved, or a new key? **Change** next to the connection in **Settings → Photos →
+Photo source** fixes it in place. The connection keeps its place as your photo source, so no photo is processed
+again and the cameras stay as they are.
+
+- **Password and key connections** (SFTP, SMB, WebDAV, Nextcloud, ownCloud, S3-compatible, Backblaze B2): the form
+  you made it with opens, filled in with what's saved. Passwords, keys and secrets aren't shown: their boxes say
+  "saved: leave blank to keep it". Type a new one to replace it, or tick **Remove the saved one** (for example to
+  switch SFTP from a password to a key). For SFTP, a different server or port means confirming that server's key
+  fingerprint again, as the first time.
+- **Share links:** paste a new link if the share was made again (you accept the [public link
+  warning](#public-share-links-read-this-first) again), or type a new link password, or both.
+- **Google Drive and OneDrive:** sign in again (another account, a changed password, or your own app). The old
+  sign-in is replaced only once the new one works.
+
+**Test and save** tests the connection first, with one listing. If that fails, it says why and keeps the saved
+settings as they were. Then press **Sync photos with storage** if the photos are in other places now
+([how it works](user-guide.md#sync-photos-with-storage)).
+
 With a connected source, `PHOTO_DIR` in `.env` can stay empty: nothing from the host is mounted then. Each
 service's terms, and what the server sends, are in
 [data-sources.md](data-sources.md#cloud-storage-through-rclone).
@@ -491,9 +511,9 @@ link. To cancel it, delete the link there: the server can't read it after that.
 
 **Password-protected links.** Type the share's password in **Link password**. A link that needs one says "This link
 needs a password"; a wrong one says "Wrong password". The password is a secret like any other: stored obscured,
-taken out of every message and log, never shown or returned again. To change it later, use **Link password** next to
-the connection: the box says "saved: leave blank to keep", and a new password is tested before it replaces the old
-one.
+taken out of every message and log, never shown or returned again. To change it later, use **Change** next to the
+connection: the box says "saved: leave blank to keep", and a new password is tested before it replaces the old one
+([Change a connection](#change-a-connection)).
 
 ![Paste a share link: the link box, "Nextcloud or ownCloud share on cloud.example.com", the Link password box, the warning with its tick box, and a Connect button that stays off until it's ticked](images/settings-share-link.webp)
 
@@ -528,7 +548,7 @@ can't be dismissed. If a later update changes the warning, a share-link source *
 read) until you read and accept the new one (**Read and accept**). That's on purpose: the acceptance always matches
 the text you saw.
 
-![The Photo source card reading from a share link: the reminder that anyone with the link can see the photos, the date the warning was accepted, and the connection with its Link password, Choose folder and Remove buttons](images/settings-share-link-reminder.webp)
+![The Photo source card reading from a share link: the reminder that anyone with the link can see the photos, the date the warning was accepted, and the connection with its Choose folder, Change and Remove buttons](images/settings-share-link-reminder.webp)
 
 The link only ever goes from your server to the host in the link, to list and read photos. It's stored like a
 password (it is one: whoever has it can read the folder), shown nowhere but as its host name, and taken out of every
@@ -583,11 +603,11 @@ other kind is paused as in [Connections from before](#connections-from-before).
 | "the server's host key isn't the one you trusted" (SFTP) | The SFTP server's key changed. If you reinstalled it or changed its key, remove the connection and add it again, checking the new fingerprint. If not, don't connect: something else may be answering at that address |
 | "the server's TLS certificate isn't trusted" (WebDAV) | A self-signed certificate (common on a NAS), or one made for another name |
 | Nextcloud: "the remote url looks incorrect" | The address must end in `/remote.php/dav/files/<user>/`: copy it from Files → Files settings → WebDAV |
-| "the server refused the user name, password or key" | Check them; for Nextcloud and ownCloud use an app password |
+| "the server refused the user name, password or key" | Check them (**Change** next to the connection); for Nextcloud and ownCloud use an app password |
 | S3: "this key or link isn't allowed to read that folder" | Fill in **Bucket**: a key limited to one bucket usually can't list the others |
-| "Can't read the photo source: couldn't list the photos ..." | The sign-in was cancelled or expired, the password changed or the folder moved: connect again. In a terminal, the `rclone lsf` test above shows the engine's own message (it's also in the server log) |
+| "Can't read the photo source: couldn't list the photos ..." | The sign-in was cancelled or expired, the password changed or the folder moved: fix it with **Change** next to the connection ([Change a connection](#change-a-connection)). In a terminal, the `rclone lsf` test above shows the engine's own message (it's also in the server log) |
 | "the connection this photo source used was removed" | Choose a new photo source in **Settings → Photos → Photo source** |
-| Share link: "This link needs a password" / "Wrong password" | Type the share's password in **Link password** (or fix it with **Link password** next to the connection) |
+| Share link: "This link needs a password" / "Wrong password" | Type the share's password in **Link password** (or fix it with **Change** next to the connection) |
 | Share link: "nothing was found at that address" | The link expired or was removed, or (Nextcloud) the server doesn't allow public WebDAV access: its admin turns on "Allow users on this server to send shares to other servers" |
 | "Paused: this photo source is a public share link ..." | The warning changed in an update: **Settings → Photos → Photo source → Read and accept** |
 | `didn't find section in config file` | The connection name in `PHOTO_SOURCE` doesn't match the name you gave in `rclone config` |

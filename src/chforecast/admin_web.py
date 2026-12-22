@@ -109,6 +109,7 @@ class OAuthStart(BaseModel):
     name: str = Field("", max_length=32)
     client_id: str = Field("", max_length=300)
     client_secret: str = ""         # length checked in the route: a 422 would echo the value back
+    replace: str = Field("", max_length=32)   # a saved sign-in of this service to sign in again (Change)
 
 
 class OAuthFinish(BaseModel):
@@ -119,6 +120,12 @@ class NewRemote(BaseModel):
     provider: str
     name: str = Field("", max_length=32)
     fields: dict = Field(default_factory=dict)      # checked by providers.build, never echoed
+
+
+class EditRemote(BaseModel):
+    provider: str
+    fields: dict = Field(default_factory=dict)      # checked by providers.build, never echoed; blank secret: keep it
+    clear: list[str] = Field(default_factory=list, max_length=10)   # saved secrets to remove
 
 
 class LinkCheck(BaseModel):
@@ -136,6 +143,15 @@ class LinkAdd(BaseModel):
 class LinkPassword(BaseModel):
     name: str = Field(..., max_length=32)
     password: str = ""                               # checked in connect.set_link_password, never echoed
+
+
+class LinkChange(BaseModel):
+    name: str = Field(..., max_length=32)
+    url: str = ""                                    # blank: keep the link, change only its password
+    password: str = ""
+    accept: bool = False                             # a new link: its warning accepted again
+    disclaimer_version: int = 0
+    plain_ok: bool = False
 
 
 class LinkAccept(BaseModel):
@@ -590,6 +606,24 @@ def router(service, admin) -> APIRouter:
         except ConnectError as e:
             fail(e)
 
+    @r.post("/sources/sharelink/change")
+    def link_change(body: LinkChange):
+        """Change a saved share link: a new link (tested before the saved one is replaced; its warning accepted
+        again), or only its password. The connection keeps its name, so the photo source does too."""
+        new_link = bool(body.url.strip())
+        if new_link and (not body.accept or body.disclaimer_version != sharelink.DISCLAIMER_VERSION):
+            raise HTTPException(400, "read the warning about public links and tick the box to accept it first")
+        try:
+            out = rc.update_link(body.name, body.url, body.password, body.plain_ok)
+        except ConnectError as e:
+            fail(e)
+        if new_link:
+            service.record_link_ack(body.name, out.get("kind", ""), out.get("host", ""))
+        if out.get("changed") and link_name(s.source) == body.name:
+            service.reopen_source()
+        return {k: out[k] for k in ("name", "ok", "changed", "link_changed") if k in out} | (
+            {"start": out["start"]} if "start" in out else {})
+
     @r.post("/sources/sharelink/accept")
     def link_accept(body: LinkAccept):
         """Accept the (new) disclaimer for a saved share link; a paused link source starts reading again."""
@@ -607,16 +641,20 @@ def router(service, admin) -> APIRouter:
         if len(body.client_secret) > 300:
             raise HTTPException(400, "the client secret is too long")
         try:
-            return {"auth_url": rc.start_oauth(body.provider, body.name, body.client_id, body.client_secret)}
+            return {"auth_url": rc.start_oauth(body.provider, body.name, body.client_id, body.client_secret,
+                                               replace=body.replace)}
         except ConnectError as e:
             fail(e)
 
     @r.post("/sources/oauth/finish")
     def oauth_finish(body: OAuthFinish):
         try:
-            return rc.finish_oauth(body.url)
+            out = rc.finish_oauth(body.url)
         except ConnectError as e:
             fail(e)
+        if out.get("changed") and s.source.startswith(f"rclone:{out['name']}:"):
+            service.reopen_source()                  # signed in again: the photo source reads with the new sign-in
+        return out
 
     @r.post("/sources/oauth/cancel")
     def oauth_cancel():
@@ -631,6 +669,28 @@ def router(service, admin) -> APIRouter:
             return rc.add(body.provider, body.name, body.fields)
         except ConnectError as e:
             fail(e)
+
+    @r.get("/sources/remotes/{name}")
+    def edit_remote_form(name: str):
+        """A saved connection's values for the Change form: no secret, only which ones are saved."""
+        try:
+            out = rc.edit_form(name)
+        except ConnectError as e:
+            fail(e)
+        out.pop("_opts")
+        return out
+
+    @r.put("/sources/remotes/{name}")
+    def edit_remote(name: str, body: EditRemote):
+        """Change a saved connection (a new password, user or address). Tested before it's kept; on failure the old
+        settings stay and the error never quotes a secret. The photo source using it reads with the new ones."""
+        try:
+            out = rc.update(name, body.provider, body.fields, body.clear)
+        except ConnectError as e:
+            fail(e)
+        if s.source.startswith(f"rclone:{name}:"):
+            service.reopen_source()
+        return out
 
     @r.post("/sources/sftp/hostkey")
     def sftp_hostkey(body: HostKeyCheck):

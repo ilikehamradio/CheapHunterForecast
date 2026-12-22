@@ -175,7 +175,7 @@ async function main() {
         { camera: "Ridge cam", name: "Ridge cam", property: "Main property", photos: 12402, sd_card: false },
         { camera: "Water hole", name: "Water hole", property: "Main property", photos: 6438, sd_card: false }] }) }));
   await page.reload();
-  await page.locator("#chkout b").waitFor();
+  await page.locator("#chkout b").first().waitFor();
   await page.locator("#chkout details summary").click();
   await page.locator("#srcwizard").evaluate((e) => { e.innerHTML = ""; });   // as the chooser's Close button does
   await settle();
@@ -306,7 +306,7 @@ async function main() {
     j.share_link = { name: "publink", ok: true, accepted_at: "2026-12-01T15:00:00+00:00", paused: false,
       reminder: "Your photos come from a public share link: anyone who has the link can see them. You're responsible for who has it and for following your state's laws." };
     j.remotes = [{ name: "publink", type: "webdav", connected: true, label: "Shared link · Nextcloud or ownCloud share",
-      detail: "cloud.example.com", secret_set: true, share_link: true, can_password: true, has_password: true,
+      detail: "cloud.example.com", secret_set: true, share_link: true, can_password: true, has_password: true, edit: "link",
       current: true, folder: "Trailcams", accepted_at: "2026-12-01T15:00:00+00:00", accepted_ok: true }];
     r.fulfill({ response: res, json: j });
   });

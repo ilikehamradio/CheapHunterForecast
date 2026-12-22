@@ -78,6 +78,12 @@ class ConnectError(Exception):
     pass
 
 
+# Change a saved connection (Rclone.update): a secret left blank stands in as these while the form is checked
+KEEP = "kept-saved-secret-0b7d"
+KEEP_KEY = "-----BEGIN OPENSSH PRIVATE KEY-----\nkept-saved-key\n-----END OPENSSH PRIVATE KEY-----"
+KEEP_OPTS = {"type", "known_hosts_file", "host_key_algorithms", "key_file"}   # set by the server, not the form
+
+
 class Rclone:
     def __init__(self, data_dir: Path):
         self.dir = data_dir / "rclone"
@@ -156,13 +162,16 @@ class Rclone:
                 label, host = sharelink.describe(opts)
                 r.update(label=label, detail=host, secret_set=True, share_link=True,
                          can_password=typ == "webdav", has_password=bool(opts.get("pass")))
+                r["edit"] = "link"
             elif typ in OAUTH:
                 # the client id is public (it's in every sign-in URL); the secret is only ever reported as set
                 r.update(connected=bool(opts.get("token")), client_id=opts.get("client_id", ""),
-                         client_secret_set=bool(opts.get("client_secret")), label=type_label(typ, opts))
+                         client_secret_set=bool(opts.get("client_secret")), label=type_label(typ, opts),
+                         edit="oauth", provider=next(k for k, v in OAUTH.items() if v[0] == typ))
             else:
                 r.update(label=type_label(typ, opts), detail=describe(opts),
                          secret_set=any(opts.get(k) for k in SECRET_FIELDS) or bool(opts.get("key_file")))
+                r["edit"] = "form" if provider_of(name, opts) else None
             p = problem(name, opts)
             if p:
                 r["problem"] = p
@@ -215,7 +224,7 @@ class Rclone:
         return {"name": name, "start": listing["path"], "listing": listing}
 
     # ------------------------------------------------------------------ share links
-    def add_link(self, url: str, password: str = "", plain_ok: bool = False) -> dict:
+    def add_link(self, url: str, password: str = "", plain_ok: bool = False, name: str = "") -> dict:
         """A pasted share link (sharelink.py): try its connections, most current first, and keep the first that
         lists. The link, its token and password are secrets: never returned, scrubbed from every message."""
         try:
@@ -225,7 +234,7 @@ class Rclone:
             raise ConnectError(scrub(str(e), [url, password]))
         if info["plain"] and not plain_ok:
             raise ConnectError(providers.plain_warning("http", info["host"])["warning"] + providers.PLAIN_ACK)
-        name = self.free_name(sharelink.PREFIX)
+        name = name or self.free_name(sharelink.PREFIX)
         errors = []
         for c in cands:
             try:
@@ -274,6 +283,152 @@ class Rclone:
                                + scrub(str(e), [password]))
         return {"ok": True, "changed": True}
 
+    # ------------------------------------------------------------------ change a saved connection
+    def adopt(self, name: str, tmp: str):
+        """Make the saved connection `name` what the tested connection `tmp` is (its options as rclone keeps them:
+        tokens, obscured passwords), then remove `tmp`. Used to change a share link or sign in again without
+        changing the connection's name. If it can't be done, `name` is left as it was and `tmp` removed."""
+        dump = json.loads(self.run("config", "dump") or "{}")
+        new, old = dump.get(tmp), dump.get(name)
+        if new is None or old is None:
+            raise ConnectError("there's no such connection")
+        secrets = [v for k, v in {**old, **new}.items() if k in SECRET_FIELDS | LINK_SECRET_FIELDS and v]
+        try:
+            if new.get("type") == old.get("type"):
+                vals = {k: v for k, v in new.items() if k != "type"}
+                vals.update({k: "" for k in old if k not in new})
+                self.run("config", "update", name, "--non-interactive", "--no-obscure", *option_args(vals),
+                         secrets=secrets)
+            else:
+                self.run("config", "delete", name)
+                try:
+                    self._create_raw(name, new, secrets)
+                except ConnectError:
+                    self._create_raw(name, old, secrets)
+                    raise
+        finally:
+            self.run("config", "delete", tmp)
+        log.info("connection %s changed", name)
+
+    def _create_raw(self, name: str, opts: dict, secrets):
+        self.run("config", "create", name, opts["type"], "--non-interactive", "--no-obscure",
+                 *option_args({k: v for k, v in opts.items() if k != "type"}), secrets=secrets)
+
+    def update_link(self, name: str, url: str = "", password: str = "", plain_ok: bool = False) -> dict:
+        """Change a saved share link: a new link (with its password, if any), or only its password (url blank).
+        The new link is tested first; the saved one stays until it works."""
+        if not sharelink.is_link_remote(name):
+            raise ConnectError("not a share link")
+        if not self.exists(name):
+            raise ConnectError("there's no such connection")
+        if not (url or "").strip():
+            return {**self.set_link_password(name, password), "name": name, "link_changed": False}
+        tmp = self.free_name(sharelink.PREFIX)
+        out = self.add_link(url, password, plain_ok, name=tmp)
+        self.adopt(name, tmp)
+        return {**out, "name": name, "ok": True, "changed": True, "link_changed": True}
+
+    def edit_form(self, name: str) -> dict:
+        """What the Change form shows for a saved password or key connection: its kind of storage, the values that
+        aren't secret, and which secrets are saved (never their values)."""
+        check_name(name)
+        opts = (json.loads(self.run("config", "dump") or "{}") if self.conf.exists() else {}).get(name)
+        if opts is None:
+            raise ConnectError("there's no such connection")
+        prov = provider_of(name, opts)
+        if prov is None:
+            raise ConnectError("this connection can't be changed here: remove it and connect it again")
+        if problem(name, opts):
+            raise ConnectError("this connection is no longer supported: remove it, or connect it again")
+        spec = providers.PROVIDERS[prov]
+        values, saved = {}, []
+        for f in spec.fields:
+            if f.secret:
+                if opts.get("key_file" if f.name == "key_pem" else f.name):
+                    saved.append(f.name)
+            elif f.kind != "check":
+                values[f.name] = opts.get(f.name) or f.default
+        return {"name": name, "provider": prov, "values": values, "saved": saved, "_opts": opts}
+
+    def update(self, name: str, provider: str, fields: dict, clear=()) -> dict:
+        """Change a saved connection (a new password, user, address...). A secret left blank keeps the saved one;
+        one named in clear is removed. The connection is tested with one listing; if that fails, everything is put
+        back as it was. The name stays, so the photo source and its photos don't change. Returns {name, start}."""
+        form = self.edit_form(name)
+        opts = form.pop("_opts")
+        if provider != form["provider"]:
+            raise ConnectError("a connection can't change to another kind of storage: connect the new one with "
+                               "“Connect other storage”")
+        if not isinstance(fields, dict) or not isinstance(clear, (list, tuple)):
+            raise ConnectError("fields: expected an object")
+        spec = providers.PROVIDERS[provider]
+        f2, kept = dict(fields), set()
+        for f in spec.fields:
+            typed = f2.get(f.name)
+            if f.secret and f.name in form["saved"] and f.name not in clear and not (isinstance(typed, str) and typed.strip()):
+                f2[f.name] = KEEP_KEY if f.name == "key_pem" else KEEP
+                kept.add(f.name)
+        try:
+            plan = providers.build(provider, f2)
+        except providers.FormError as e:
+            raise ConnectError(str(e))
+        secrets = [x for x in plan.secrets if x not in (KEEP, KEEP_KEY)]
+        new = {k: v for k, v in plan.opts.items() if v != KEEP}
+        files: dict[Path, bytes | None] = {}            # file -> its old content (None: it wasn't there)
+        drop_key = None
+
+        def stash(path: Path):
+            if path not in files:
+                files[path] = path.read_bytes() if path.exists() else None
+        if plan.type == "sftp":
+            kh, keyf = self.ssh_dir / f"{name}.known_hosts", self.ssh_dir / f"{name}.key"
+            new_key = plan.key_pem if "key_pem" not in kept else ""
+            if (plan.host, str(plan.port)) != (opts.get("host"), opts.get("port") or "22"):
+                stash(kh)                                # another server: its key must be confirmed again
+                stash(keyf)
+                plan.key_pem = new_key
+                new.update(self._sftp_files(name, plan, fields))
+            elif new_key:
+                stash(keyf)
+                _write_private(keyf, new_key)
+                new["key_file"] = "${RCLONE_CONFIG_DIR}/ssh/%s.key" % name
+            if "key_pem" not in kept and not new_key and opts.get("key_file"):
+                new["key_file"], drop_key = "", keyf
+            new["port"] = str(plan.port)                 # written out: an empty port isn't "the default" to rclone
+        elif plan.type == "smb":
+            new["port"] = new.get("port") or "445"
+        unset = [k for k in opts if k not in new and k not in KEEP_OPTS and k not in kept]
+        changed = {k: v for k, v in new.items() if opts.get(k) != v}     # a new password never equals the saved one
+        touched = [*changed, *unset]
+        old = {k: opts.get(k, "") for k in touched}
+        try:
+            if unset:
+                self.run("config", "update", name, "--non-interactive", "--no-obscure",
+                         *option_args({k: "" for k in unset}))
+            if changed:
+                self.run("config", "update", name, "--non-interactive", "--obscure", *option_args(changed),
+                         secrets=secrets)
+            listing = self.browse(name, plan.start, secrets=secrets)
+        except (ConnectError, subprocess.TimeoutExpired) as e:
+            try:                                         # put it back: the saved values are stored as rclone keeps them
+                if touched:
+                    self.run("config", "update", name, "--non-interactive", "--no-obscure", *option_args(old),
+                             secrets=secrets)
+            finally:
+                for path, data in files.items():
+                    if data is None:
+                        path.unlink(missing_ok=True)
+                    else:
+                        _write_private(path, data.decode())
+            msg = "it took too long to answer. Check the address, then try again" \
+                if isinstance(e, subprocess.TimeoutExpired) else str(e)
+            raise ConnectError("Couldn't connect with the new settings, so the saved ones were kept: "
+                               + scrub(msg, secrets))
+        if drop_key is not None:
+            drop_key.unlink(missing_ok=True)
+        log.info("connection %s changed: %s", name, ", ".join(sorted(touched)) or "nothing")
+        return {"name": name, "start": listing["path"], "changed": sorted(touched)}
+
     def _sftp_files(self, name: str, plan, fields: dict) -> dict:
         """Trust on first use, confirmed: the host key is read again now and must be the one the user confirmed.
         It goes into a known_hosts file of this remote's own, and the private key (if any) into a key file; both
@@ -299,10 +454,19 @@ class Rclone:
         return out
 
     # ------------------------------------------------------------------ sign-in flow
-    def start_oauth(self, provider: str, name: str, client_id: str = "", client_secret: str = "") -> str:
-        """Start a sign-in. Returns the provider URL the user opens in their own browser."""
+    def start_oauth(self, provider: str, name: str, client_id: str = "", client_secret: str = "",
+                    replace: str = "") -> str:
+        """Start a sign-in. Returns the provider URL the user opens in their own browser. replace: a saved sign-in
+        of the same service to sign in again (Change): the new sign-in is made under another name and, once it
+        works, becomes that connection (adopt), so the photo source keeps its name."""
         if provider not in OAUTH:
             raise ConnectError(providers.NOT_OFFERED)
+        if replace:
+            check_name(replace)
+            old = (json.loads(self.run("config", "dump") or "{}") if self.conf.exists() else {}).get(replace)
+            if old is None or old.get("type") != OAUTH[provider][0]:
+                raise ConnectError("there's no such sign-in to change")
+            name = ""
         client = own_client(provider, client_id, client_secret)
         with self._lock:
             self._cancel_locked()
@@ -339,7 +503,7 @@ class Rclone:
             state = urllib.parse.parse_qs(urllib.parse.urlparse(provider_url).query).get("state", [""])[0]
             self._flow = {"kind": "oauth", "proc": proc, "lines": lines, "name": name, "provider": provider,
                           "state": state, "secrets": secrets, "started": time.monotonic(), "step": "oauth",
-                          "label": OAUTH[provider][2]}
+                          "label": OAUTH[provider][2], "replace": replace}
             return provider_url
 
     def finish_oauth(self, pasted: str) -> dict:
@@ -362,6 +526,10 @@ class Rclone:
                 log.info("sign-in failed: %s", scrub(" ".join(f["lines"][-3:]), f["secrets"])[:300])
                 raise ConnectError("the sign-in didn't work: start again, and approve the access on the "
                                    "service's page")
+            if f.get("replace"):
+                self.adopt(f["replace"], f["name"])
+                return {"step": "done", "name": f["replace"], "provider": f["provider"], "start": "",
+                        "changed": True}
             return {"step": "done", "name": f["name"], "provider": f["provider"], "start": ""}
 
     @staticmethod
@@ -588,6 +756,17 @@ def problem(name: str, opts: dict) -> dict | None:
                            "files, and this server now only accepts read-only access. It isn't used until you "
                            "connect it again. Your photos already on this server stay."}
     return None
+
+
+def provider_of(name: str, opts: dict) -> str | None:
+    """Which form (providers.PROVIDERS) made a saved connection, or None: share links, sign-ins and connections
+    made another way are changed by connecting them again."""
+    if sharelink.is_link_remote(name):
+        return None
+    typ = opts.get("type", "")
+    if typ == "webdav":
+        return opts.get("vendor") if opts.get("vendor") in ("nextcloud", "owncloud") else "webdav"
+    return typ if typ in ("sftp", "smb", "s3", "b2") else None
 
 
 def conf_section(data_dir: Path, name: str) -> dict | None:

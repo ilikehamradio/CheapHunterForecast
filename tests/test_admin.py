@@ -189,7 +189,8 @@ def test_drive_sign_in_with_own_client_passes_it_to_rclone(client, fake_rclone, 
     out = client.get("/web/api/admin/sources", headers=A)
     assert GSECRET not in out.text
     assert out.json()["remotes"] == [{"name": "gd", "type": "drive", "connected": False, "client_id": GCID,
-                                      "client_secret_set": True, "label": "Google Drive"}]
+                                      "client_secret_set": True, "label": "Google Drive",
+                                      "edit": "oauth", "provider": "drive"}]
     client.post("/web/api/admin/sources/oauth/cancel", headers=A)
     assert client.get("/web/api/admin/sources", headers=A).json()["remotes"] == []
     assert not any(GSECRET in rec.getMessage() for rec in caplog.records)
@@ -282,3 +283,56 @@ def test_own_client_goes_into_rclone_conf_only(client, service):
     assert GSECRET not in client.get("/web/api/admin/sources", headers=A).text
     client.post("/web/api/admin/sources/oauth/cancel", headers=A)
     assert client.get("/web/api/admin/sources", headers=A).json()["remotes"] == []
+
+
+def seed_conf(service, sections: dict):
+    import configparser
+    d = service.settings.data_dir / "rclone"
+    d.mkdir(parents=True, exist_ok=True)
+    cp = configparser.ConfigParser(interpolation=None)
+    for n, o in sections.items():
+        cp[n] = o
+    with open(d / "rclone.conf", "w") as f:
+        cp.write(f)
+    (d / "rclone.conf").chmod(0o600)
+
+
+@needs_rclone
+def test_sign_in_again_starts_beside_the_saved_one(client, service):
+    """Change on a Google Drive sign-in: a new sign-in under another name; cancelling it leaves the saved one."""
+    tok = '{"access_token":"made-up-old","expiry":"2026-01-01T00:00:00Z"}'
+    seed_conf(service, {"gd": {"type": "drive", "scope": "drive.readonly", "token": tok}})
+    row = client.get("/web/api/admin/sources", headers=A).json()["remotes"][0]
+    assert (row["edit"], row["provider"]) == ("oauth", "drive") and "made-up-old" not in str(row)
+    r = client.post("/web/api/admin/sources/oauth/start", headers=A, json={"provider": "onedrive", "replace": "gd"})
+    assert r.status_code == 400                                         # another service: no
+    r = client.post("/web/api/admin/sources/oauth/start", headers=A, json={"provider": "drive", "replace": "gd"})
+    assert r.status_code == 200, r.text
+    names = [x["name"] for x in client.get("/web/api/admin/sources", headers=A).json()["remotes"]]
+    assert "gd" in names and len(names) == 2                            # the new sign-in waits beside it
+    client.post("/web/api/admin/sources/oauth/cancel", headers=A)
+    rem = client.get("/web/api/admin/sources", headers=A).json()["remotes"]
+    assert [x["name"] for x in rem] == ["gd"] and rem[0]["connected"]
+
+
+@needs_rclone
+def test_adopt_makes_the_saved_connection_the_tested_one(service):
+    """What a finished sign-in again (or a changed share link) does: the saved name gets the new options as
+    rclone keeps them, old ones it no longer has are emptied, and the tested copy goes."""
+    from chforecast import connect
+    seed_conf(service, {
+        "gd": {"type": "drive", "scope": "drive", "client_id": "made-up.apps.googleusercontent.com",
+               "token": '{"access_token":"made-up-old"}'},
+        "drive2": {"type": "drive", "scope": "drive.readonly", "token": '{"access_token":"made-up-new"}'}})
+    rc = connect.Rclone(service.settings.data_dir)
+    rc.adopt("gd", "drive2")
+    sec = connect.conf_section(service.settings.data_dir, "gd")
+    assert sec["token"] == '{"access_token":"made-up-new"}' and sec["scope"] == "drive.readonly"
+    assert not sec.get("client_id")
+    assert connect.conf_section(service.settings.data_dir, "drive2") is None
+    assert connect.problem("gd", sec) is None                           # read-only now
+    # another type: replaced whole
+    seed_conf(service, {"publink": {"type": "webdav", "url": "https://c.example.com/x", "vendor": "other"},
+                        "publink2": {"type": "http", "url": "https://c.example.com/y"}})
+    rc.adopt("publink", "publink2")
+    assert connect.conf_section(service.settings.data_dir, "publink") == {"type": "http", "url": "https://c.example.com/y"}

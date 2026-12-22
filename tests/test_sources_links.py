@@ -410,3 +410,60 @@ def test_the_how_and_why_links_point_at_real_sections():
                for h in re.findall(r"^#+ (.+)$", doc, re.M)}
     for k, spec in providers.PROVIDERS.items():               # each form's "photo sources guide" section exists
         assert spec.docs in anchors, (k, spec.docs)
+
+
+# ---------------------------------------------------------------- change a saved share link
+NC2 = "https://cloud.example.com/s/ZyXwVu98765"
+
+
+def change_link(client, **kw):
+    body = {"name": "publink", "url": "", "password": "", "accept": True,
+            "disclaimer_version": sharelink.DISCLAIMER_VERSION, **kw}
+    return client.post("/web/api/admin/sources/sharelink/change", headers=A, json=body)
+
+
+def test_change_a_link_keeps_its_name_and_the_photo_source(client, service, fake, monkeypatch):
+    (fake.dir / "newstyle").touch()
+    assert add_link(client).status_code == 200
+    assert client.put("/web/api/admin/settings", headers=A, json={"source": "rclone:publink:"}).status_code == 200
+    reopened = []
+    monkeypatch.setattr(service, "reopen_source", lambda: reopened.append(1))
+    r = change_link(client, url=NC2, accept=False)
+    assert r.status_code == 400 and "accept" in r.text                         # a new link: the warning again
+    r = change_link(client, url=NC2)
+    assert r.status_code == 200, r.text
+    assert r.json()["name"] == "publink" and r.json()["link_changed"] and "ZyXwVu98765" not in r.text
+    assert set(fake.remotes()) == {"publink"}                                  # the tested copy is gone
+    assert fake.remotes()["publink"]["url"] == "https://cloud.example.com/public.php/dav/files/ZyXwVu98765/"
+    assert service.settings.source == "rclone:publink:" and reopened == [1]
+    assert service.link_ack("publink")["accepted_at"]
+    row = client.get("/web/api/admin/sources", headers=A).json()["remotes"][0]
+    assert row["edit"] == "link" and "ZyXwVu98765" not in json.dumps(row)
+
+
+def test_a_new_link_that_fails_keeps_the_saved_one(client, fake):
+    (fake.dir / "newstyle").touch()
+    assert add_link(client).status_code == 200
+    saved = dict(fake.remotes()["publink"])
+    (fake.dir / "linkpw").write_text(LINKPW)                                   # the new link needs a password
+    r = change_link(client, url=NC2, password="wrong-" + LINKPW)
+    assert r.status_code == 400 and "Wrong password" in r.text and LINKPW not in r.text
+    assert fake.remotes() == {"publink": saved}
+
+
+def test_link_change_without_a_link_changes_only_the_password(client, fake):
+    (fake.dir / "newstyle").touch()
+    (fake.dir / "linkpw").write_text(LINKPW)
+    assert add_link(client, password=LINKPW).status_code == 200
+    (fake.dir / "linkpw").write_text("newer-" + LINKPW)
+    r = change_link(client, password="newer-" + LINKPW, accept=False)          # same link: no new warning
+    assert r.status_code == 200 and r.json()["changed"] and not r.json()["link_changed"]
+    assert base64.b64decode(fake.remotes()["publink"]["pass"][4:]).decode() == "newer-" + LINKPW
+    assert change_link(client, name="b2", password="x").status_code == 400
+
+
+def test_link_change_is_owner_only(client):
+    k = client.post("/api/v1/share-keys", headers=A, json={"label": "guest", "scopes": ["forecast", "activity"]}).json()
+    r = client.post("/web/api/admin/sources/sharelink/change", headers={"X-API-Token": k["token"]},
+                    json={"name": "publink", "url": NC2})
+    assert r.status_code == 403
