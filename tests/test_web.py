@@ -72,7 +72,7 @@ def test_season_stats_and_thumbnails(client, service, source):
     assert client.get(f"/web/api/photos/{pid}", headers=h).status_code == 200
     assert client.get("/web/api/photos/99999/thumb", headers=h).status_code == 404
     # the CheapHunter API itself never serves photos
-    paths = client.get("/api/openapi.json").json()["paths"]
+    paths = client.get("/api/openapi.json", headers=h).json()["paths"]
     assert not any("photo" in p for p in paths if p.startswith("/api/v1"))
     assert any(p.startswith("/web/api/photos") for p in paths)
 

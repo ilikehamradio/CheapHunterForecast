@@ -430,3 +430,62 @@ def test_setup_wizard_points_cloud_users_to_the_guide():
     assert "Photos from cloud storage" in js and "docs/setup-guide.md" in js and "Settings → Photos → Photo source" in js
     guide = (Path(__file__).resolve().parents[1] / "docs/setup-guide.md").read_text()
     assert "### Photos from cloud storage" in guide        # the heading the wizard names
+
+
+# --------------------------------------------------------------------------- the access log
+def test_access_log_never_shows_the_setup_code(svc):
+    """The setup link carries the code in its query string. A real uvicorn server (built the way `serve` builds it)
+    logs the requests, with the code blanked; the deliberate log line with the link still shows it to the owner."""
+    import socket
+    import threading
+    import time
+    import urllib.request
+
+    code = firstrun.ensure_code(svc.settings.data_dir)
+    assert code in firstrun.link_text(code, None, qr=False)
+    with socket.socket() as sk:
+        sk.bind(("127.0.0.1", 0))
+        port = sk.getsockname()[1]
+    server = cli.make_server(app_for(svc), "127.0.0.1", port)
+    seen = []
+
+    class Grab(logging.Handler):
+        def emit(self, record):
+            seen.append(record.getMessage())
+    grab = Grab()
+    access = logging.getLogger("uvicorn.access")
+    access.addHandler(grab)
+    t = threading.Thread(target=server.run, daemon=True)
+    t.start()
+    try:
+        for _ in range(100):
+            if server.started:
+                break
+            time.sleep(0.05)
+        assert server.started
+        bare = code.replace("-", "").lower()
+        for path in (f"/setup?code={code}", f"/?code={code}", f"/setup?x=1&code={bare}",
+                     f"/web/api/setup/status?CODE={code}"):
+            try:
+                urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=5).read()
+            except urllib.error.HTTPError:
+                pass
+    finally:
+        server.should_exit = True
+        t.join(10)
+        access.removeHandler(grab)
+    assert not t.is_alive()
+    assert len(seen) >= 4 and all(firstrun.REDACTED in m for m in seen), seen
+    joined = "\n".join(seen)
+    assert code not in joined and code.replace("-", "") not in joined.upper()
+
+
+def test_redact_blanks_secret_query_values_only():
+    r = firstrun.redact
+    assert r('1.2.3.4:5 - "GET /setup?code=7KQ-M3X-9TD HTTP/1.1" 200') == \
+        '1.2.3.4:5 - "GET /setup?code=[hidden] HTTP/1.1" 200'
+    assert r("/cb?state=abc&code=xyz&zone=UTC") == "/cb?state=[hidden]&code=[hidden]&zone=UTC"
+    assert r("/web/api/season?zcode=1&barcode=2") == "/web/api/season?zcode=1&barcode=2"
+    rec = logging.LogRecord("uvicorn.access", logging.INFO, __file__, 1, '%s - "%s %s"', ("peer", "GET", "/?code=A"), None)
+    firstrun.RedactQuery().filter(rec)
+    assert rec.getMessage() == 'peer - "GET /?code=[hidden]"'

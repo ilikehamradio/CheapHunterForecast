@@ -2,7 +2,8 @@
 
 The REST API the CheapHunter app (and anything else you write) uses. Back to the [README](../README.md).
 
-Interactive docs at `/api/docs`. A new server answers almost nothing until it's set up: see
+The OpenAPI schema is at `/api/openapi.json` (admin token only; there is no built-in docs page, since those load
+from an outside CDN). A new server answers almost nothing until it's set up: see
 [First-run setup](#first-run-setup). Every route except `/api/v1/health` needs `Authorization: Bearer <token>` (or
 `X-API-Token: <token>`). The token is one of two kinds:
 

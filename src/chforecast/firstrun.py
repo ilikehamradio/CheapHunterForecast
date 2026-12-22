@@ -20,6 +20,7 @@ import ipaddress
 import json
 import logging
 import os
+import re
 import secrets
 import sqlite3
 import threading
@@ -40,6 +41,42 @@ SETUP_PATH = "/setup"
 CLAIM_META = "setup_claimed"           # meta key: JSON {"how": ..., "at": ...}
 DONE_META = "setup_finished"           # the wizard was finished (or skipped)
 PLACEHOLDER_BASE = "http://YOUR-SERVER-ADDRESS"
+
+
+# --------------------------------------------------------------------------- access log
+# The setup link carries the one-time code in its query string, and uvicorn's access log writes every request's
+# path and query. RedactQuery (on the "uvicorn.access" logger, cli.serve) blanks the values of these parameters, so
+# the code is never in the log except the one deliberate line that shows the owner the link (link_text). A cloud
+# sign-in's code= and state= are blanked the same way.
+SECRET_PARAMS = ("code", "state", "token", "key", "access_token")
+_SECRET_RE = re.compile(r"([?&](?:%s)=)[^&#\s\"]*" % "|".join(SECRET_PARAMS), re.IGNORECASE)
+REDACTED = "[hidden]"
+
+
+def redact(text: str) -> str:
+    return _SECRET_RE.sub(lambda m: m.group(1) + REDACTED, text)
+
+
+class RedactQuery(logging.Filter):
+    """Blanks secret query parameters in a log record's message and its string arguments."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.msg, str):
+            record.msg = redact(record.msg)
+        if isinstance(record.args, tuple):
+            record.args = tuple(redact(a) if isinstance(a, str) else a for a in record.args)
+        elif isinstance(record.args, dict):
+            record.args = {k: redact(v) if isinstance(v, str) else v for k, v in record.args.items()}
+        return True
+
+
+def redact_access_log() -> None:
+    """Put RedactQuery on uvicorn's access logger (and its handlers), once. Call after uvicorn.Config, which sets
+    up logging."""
+    lg = logging.getLogger("uvicorn.access")
+    for target in (lg, *lg.handlers):
+        if not any(isinstance(f, RedactQuery) for f in target.filters):
+            target.addFilter(RedactQuery())
 
 
 def code_path(data_dir: Path) -> Path:

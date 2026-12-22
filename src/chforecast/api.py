@@ -213,8 +213,10 @@ def create_app(service) -> FastAPI:
             # a second check here, before the route's own: the photo must be one of this key's (web.share_photo)
             web.share_photo(service.reader(), p, request.path_params.get("pid"))
 
-    app = FastAPI(title="CheapHunter Forecast", version=__version__, docs_url="/api/docs", redoc_url=None,
-                  openapi_url="/api/openapi.json", dependencies=[Depends(share_gate)])
+    # No built-in docs pages (Swagger UI, ReDoc): they load their scripts and styles from an outside CDN, which
+    # would be a third-party contact the privacy notes don't list. The schema itself is served below, owner only.
+    app = FastAPI(title="CheapHunter Forecast", version=__version__, docs_url=None, redoc_url=None,
+                  openapi_url=None, dependencies=[Depends(share_gate)])
     origins = [o.strip().rstrip("/") for o in s.allowed_origins.split(",") if o.strip()]
     if origins:     # off by default
         app.add_middleware(ApiCORS, origins=origins)
@@ -281,6 +283,11 @@ def create_app(service) -> FastAPI:
         return service.reader()
 
     v1 = "/api/v1"
+
+    @app.get("/api/openapi.json", dependencies=[Depends(admin)], include_in_schema=False)
+    def openapi_schema():
+        """The OpenAPI schema, for anyone writing their own client. Admin token only, and no docs page."""
+        return app.openapi()
 
     @app.get(v1 + "/health")
     def health():

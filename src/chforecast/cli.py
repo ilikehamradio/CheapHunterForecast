@@ -17,7 +17,6 @@ def _service(s: Settings):
 
 
 def cmd_serve(s: Settings, a):
-    import uvicorn
 
     from .api import create_app
     backup.apply_pending(s)                         # a restore from the web app, checked before the restart
@@ -34,7 +33,7 @@ def cmd_serve(s: Settings, a):
         print(firstrun.link_text(firstrun.ensure_code(s.data_dir), s.public_url), file=sys.stderr, flush=True)
     app.router.on_shutdown.append(svc.stop)
     # proxy headers are read inside the app (api.py), after the real peer address is noted for the setup check
-    server = uvicorn.Server(uvicorn.Config(app, host=a.host, port=a.port, proxy_headers=False, log_level="info"))
+    server = make_server(app, a.host, a.port)
     restart = []
 
     def request_restart():
@@ -47,6 +46,14 @@ def cmd_serve(s: Settings, a):
     if restart:
         print("Restarting to finish the restore…", file=sys.stderr, flush=True)
         os.execv(sys.executable, [sys.executable, "-m", "chforecast.cli", *_argv()])
+
+
+def make_server(app, host: str, port: int):
+    """The uvicorn server `serve` runs. Its access log never shows the setup code (firstrun.RedactQuery)."""
+    import uvicorn
+    config = uvicorn.Config(app, host=host, port=port, proxy_headers=False, log_level="info")   # sets up logging
+    firstrun.redact_access_log()
+    return uvicorn.Server(config)
 
 
 def _argv() -> list[str]:

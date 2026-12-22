@@ -624,3 +624,61 @@ def test_share_keys_never_reach_folders_and_storages(world):
             r = client.request(method, path.replace("{sid}", "1"), headers=world[who], json={"folders": []})
             assert r.status_code == 403, (who, method, path, r.status_code)
             assert "Folder" not in r.text and "local:" not in r.text
+
+
+# --------------------------------------------------------------------------- docs pages and outside resources
+def test_no_docs_pages_and_the_schema_is_owner_only(world):
+    # FastAPI's Swagger UI and ReDoc pages load their scripts and styles from a CDN: they're turned off
+    client = world["client"]
+    for path in ("/api/docs", "/api/redoc", "/docs", "/redoc", "/api/docs/oauth2-redirect", "/openapi.json"):
+        for hdr in (ADMIN, {}):
+            assert client.get(path, headers=hdr).status_code == 404, path
+    assert client.get("/api/openapi.json").status_code == 401
+    assert client.get("/api/openapi.json", headers=world["full"]).status_code == 403
+    r = client.get("/api/openapi.json", headers=ADMIN)
+    assert r.status_code == 200 and "/api/v1/forecast" in r.json()["paths"]
+    assert "/api/openapi.json" not in r.json()["paths"]
+
+
+# what a page fetches by itself (not a link the owner clicks): scripts, styles, icons, images, frames, fonts
+_LOADS = [re.compile(p, re.I) for p in (
+    r"<(?:script|img|iframe|source|audio|video|embed)\b[^>]*\bsrc\s*=\s*[\"']?([^\"'\s>]+)",
+    r"<link\b[^>]*\bhref\s*=\s*[\"']?([^\"'\s>]+)",
+    r"<object\b[^>]*\bdata\s*=\s*[\"']?([^\"'\s>]+)",
+    r"url\(\s*[\"']?([^\"')\s]+)",
+    r"@import\s+[\"']([^\"']+)",
+    r"\b(?:fetch|import|importScripts|EventSource|WebSocket|Worker)\s*\(\s*[\"'`]([^\"'`]+)",
+    r"\.src\s*=\s*[\"'`]([^\"'`]+)",
+)]
+_CDNS = re.compile(r"jsdelivr|unpkg|cdnjs|googleapis|gstatic|tiangolo|bootstrapcdn|jquery\.com|fontawesome",
+                   re.I)
+
+
+def _outside(text: str) -> list[str]:
+    found = [m for rx in _LOADS for m in rx.findall(text) if re.match(r"(?i)(https?:|wss?:)?//", m)]
+    return found + _CDNS.findall(text)
+
+
+def test_no_page_loads_anything_from_outside(world):
+    """Every page the server serves, and every file under /static, fetches only from this server. (Links the owner
+    clicks, like the weather attribution, are fine.)"""
+    from chforecast import appsignin, web
+    client = world["client"]
+    pages = {p: client.get(p, headers=ADMIN) for p in ("/", "/setup", "/favicon.ico")}
+    pages["/app-signin"] = client.post("/app-signin", content=b"code=wrong",
+                                       headers={"content-type": "application/x-www-form-urlencoded"})
+    for f in sorted(web.WEB_DIR.iterdir()):
+        if f.is_file():
+            pages["/static/" + f.name] = client.get("/static/" + f.name)
+    assert "/static/app.js" in pages and "/static/app.css" in pages and "/static/index.html" in pages
+    for path, r in pages.items():
+        assert r.status_code < 500, path
+        if path.endswith((".ico",)):
+            continue
+        assert _outside(r.text) == [], (path, _outside(r.text))
+    assert _outside(appsignin.EXPIRED_HTML) == []
+    # the test itself sees outside loads
+    assert _outside('<script src="https://cdn.jsdelivr.net/npm/x.js"></script>')
+    assert _outside('<link rel="icon" href="//example.com/f.png">')
+    assert _outside("fetch('https://example.com/x')")
+    assert not _outside('<script src="static/app.js"></script><a href="https://open-meteo.com/">Open-Meteo</a>')

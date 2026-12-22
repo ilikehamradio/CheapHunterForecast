@@ -388,7 +388,10 @@ chforecast recount [--no-requeue]
   API, shown again in the web app or written to logs. Share keys are stored only as
   a hash. The admin token isn't printed at startup, so it stays out of `docker compose logs`; get it at the end
   of setup, from Settings in the web app or with `docker compose exec forecast chforecast pair`. What a new server
-  logs is its one-time setup code, which stops working once setup is done.
+  logs is its one-time setup code, in the setup link it prints once at startup (the request log blanks it), and it
+  stops working once setup is done.
+- The web app's pages load nothing from outside your server: no CDN, web fonts or outside scripts. There's no
+  built-in API docs page (those load from a CDN); the API's OpenAPI schema is at `/api/openapi.json`, admin only.
 - The Cheap Hunter app's *Server settings* (admin key only) shows this web app's Settings inside the app. It signs in
   with a one-time code (60 seconds, single use, stored only as a hash, sent in a POST body, never in a web address
   or a log), not with the admin token, and the token is never shown there. The session ends when the app leaves

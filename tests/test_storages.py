@@ -622,3 +622,41 @@ def test_folder_card_words_name_the_storage_and_send_only_changes():
     assert (2, "Food plot") not in {(x["storage"], x["folder"]) for x in out["unnamed"]}   # no name yet: not sent
     assert any("NAS › Food plot: type the new camera’s name" in x for x in out["ask"])
     assert out["none"] == []
+
+
+# --------------------------------------------------------------------------- keep photos on this server
+def test_older_photos_still_show_after_keep_photos_on_this_server(tmp_path):
+    """Settings > Photos > Keep photos on this server > Storage: "use the library" makes this server's own photo
+    library the default storage. The photos read before, from the old storage, must still show (on 0.1.16 they were
+    "Photo not available": the old photos were looked for in the library). Also after a restart."""
+    from chforecast import photocache
+    old = photos_dir(tmp_path / "elsewhere", {"ridge/IMG_0001.JPG": jpeg(TS), "creek/IMG_0002.JPG": jpeg(TS, color=(1, 2, 3))})
+    svc, client = make(tmp_path, old)
+    svc.poll_once()
+    drain(svc)
+    before = [r[0] for r in q(svc, "SELECT photo_id FROM photos WHERE status = 'done' ORDER BY photo_id")]
+    assert len(before) == 2
+
+    def shows(client, pid):
+        for url in (f"/web/api/photos/{pid}/thumb", f"/web/api/photos/{pid}"):
+            r = client.get(url, headers=ADMIN)
+            assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg", (url, r.status_code)
+            assert photocache.HEADER not in r.headers, f"{url}: Photo not available"
+
+    d = client.post("/web/api/admin/storage/use-library", headers=ADMIN).json()
+    assert d["drive"]["uses_library"]
+    lib = storage.library_dir(svc.settings)
+    assert svc.settings.source == storage.library_source(svc.settings)
+    # a new photo in the library is read too, and the old storage is still read
+    photos_dir(lib, {"feeder/IMG_0003.JPG": jpeg(TS.replace(hour=8), color=(70, 80, 90))})
+    svc.poll_once()
+    drain(svc)
+    done = q(svc, "SELECT photo_id, source_id, path FROM photos WHERE status = 'done' ORDER BY photo_id")
+    assert len(done) == 3 and done[2][2] == "feeder/IMG_0003.JPG" and done[2][1] != done[0][1]
+    shutil.rmtree(photocache.cache_dir(svc.settings.data_dir), ignore_errors=True)     # nothing kept: read again
+    for pid, *_ in done:
+        shows(client, pid)
+    # after a restart, the same
+    svc2, client2 = make(tmp_path, old)
+    for pid, *_ in done:
+        shows(client2, pid)
