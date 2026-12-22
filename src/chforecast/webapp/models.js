@@ -27,8 +27,13 @@ const ago = s => s < 60 ? "less than a minute" : s < 3600 ? Math.round(s / 60) +
 function speciesModel(L) {
   if (!L) return "";
   const n = (L.other_model || {}).photos || 0;
-  let h = '<div class="mown"><p><b>Species model:</b> ' + esc(L.own_model ? "your own (classifier.json)" : "the built-in species list")
+  // what labels new photos is the head in use (L.head), not whether a classifier.json is in the models folder: a
+  // file that couldn't be loaded leaves the built-in list in use, and the card says so
+  const inUse = (L.head || "").split("+")[0], idle = L.own_model && inUse === "starter";
+  let h = '<div class="mown"><p><b>Species model:</b> ' + esc(inUse === "custom" || (L.own_model && !inUse) ? "your own (classifier.json)" : "the built-in species list")
     + ((L.head || "").endsWith("+trained") ? ", plus what you taught it (Teach)" : "") + "</p>";
+  if (idle) h += '<div class="banner">There’s a classifier.json in the models folder, but this server isn’t using it, so new photos are labelled with the built-in species list'
+    + (L.own_model_error ? " (it couldn’t be loaded: " + esc(L.own_model_error) + ")" : "") + ". Install it again below to check it.</div>";
   if (L.relabel_pending) h += '<p class="note">Updating animal labels… (the progress line at the top of the page shows how far along it is)</p>';
   if (L.classified && n && !L.relabel_chosen) h += '<div class="banner">' + n.toLocaleString() + " photo" + (n === 1 ? " was" : "s were")
     + " labelled by a different species model than this server has. Install that model (classifier.json) to keep them consistent, or relabel them all with this server’s model."

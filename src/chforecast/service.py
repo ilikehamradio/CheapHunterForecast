@@ -42,6 +42,7 @@ class Service:
         self._own_models = detector is None and classifier is None
         self._models_stamp = self._model_files_stamp() if self._own_models else None
         self._reload_lock = threading.Lock()
+        self.model_load_error: str | None = None      # the last time MODELS_DIR changed and couldn't be loaded
         if self._own_models:
             detector, classifier = models.load(settings.models_dir, settings.data_dir)
         self.detector, self.classifier = detector, classifier or models.Unclassified()
@@ -135,7 +136,9 @@ class Service:
                 det, cls = models.load(self.settings.models_dir, self.settings.data_dir, self.settings.species_off)
             except Exception as e:
                 log.warning("models changed in %s but couldn't be loaded yet: %s", self.settings.models_dir, e)
+                self.model_load_error = str(e)[:300]      # shown on the Detection models card (labels_status)
                 return False
+            self.model_load_error = None
             self._remember_heads()                    # the heads the stored labels may come from
             self.detector, self.classifier = det, cls
             self._models_stamp = stamp
@@ -195,7 +198,8 @@ class Service:
         other = teach.foreign_counts(con, teach.known_heads(self.settings)) if teach.has_embedder(clf) \
             else {"boxes": 0, "photos": 0}
         return {"head": getattr(clf, "kind", None), "classified": teach.has_embedder(clf),
-                "own_model": own.exists(), "own_model_backup": own.with_name(own.name + ".bak").exists(),
+                "own_model": own.exists(), "own_model_error": self.model_load_error,
+                "own_model_backup": own.with_name(own.name + ".bak").exists(),
                 "other_model": other, "relabel_pending": self.reclassify_pending,
                 "relabel_chosen": teach.has_embedder(clf) and db.get_meta(con, teach.RELABEL_META) == clf.fingerprint,
                 "max_bytes": models.MAX_HEAD_BYTES, "last_reclassify": self.last_reclassify}

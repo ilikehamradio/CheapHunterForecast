@@ -267,3 +267,80 @@ def test_notice_and_install_button_render():
     assert 'data-m="relabel"' in a and "Install your own species model (classifier.json)" in a
     assert "built-in species list" in a
     assert 'data-m="relabel"' not in b and "your own (classifier.json)" in b and "Updating animal labels" in b
+
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_the_card_names_the_model_in_use_not_the_file():
+    # a classifier.json in the models folder that the server isn't using (it couldn't be loaded): the card says the
+    # built-in list labels new photos, never "your own"
+    from chforecast.web import WEB_DIR
+    js = ("globalThis.window = globalThis; globalThis.document = {}; require(%s); const M = window.chfModels;"
+          "console.log(JSON.stringify([M.speciesModel({classified: true, head: 'starter', own_model: true,"
+          " own_model_error: 'bad <json>', other_model: {}}), M.speciesModel({classified: true, head: 'custom',"
+          " own_model: true, other_model: {}})]))" % json.dumps(str(WEB_DIR / "models.js")))
+    a, b = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert "your own (classifier.json)" not in a and "built-in species list" in a
+    assert "isn’t using it" in a and "bad &lt;json&gt;" in a
+    assert "your own (classifier.json)" in b and "isn’t using it" not in b
+
+
+def test_a_classifier_json_that_cant_be_loaded_is_reported(settings, source, monkeypatch):
+    def fake_load(models_dir, data_dir=None, species_off=()):
+        head, kind = models.head_for(models_dir, data_dir)
+        return OneBox(), Classifier(None, session=ColorSession(), head=head, kind=kind)
+
+    monkeypatch.setattr(models, "STARTER", settings.data_dir / "starter.json")
+    settings.data_dir.mkdir(parents=True, exist_ok=True)
+    (settings.data_dir / "starter.json").write_text(json.dumps(
+        {"classes": SKUNK[0], "coef": SKUNK[1].tolist(), "intercept": SKUNK[2].tolist()}))
+    monkeypatch.setattr(models, "load", fake_load)
+    sv = Service(settings, source=source)
+    settings.models_dir.mkdir(parents=True, exist_ok=True)
+    (settings.models_dir / "classifier.json").write_text('{"classes": ["doe"]}')     # copied in by hand, broken
+    sv.work_once()
+    st = sv.labels_status()
+    assert st["head"] == "starter" and st["own_model"] and "coef" in st["own_model_error"]
+    (settings.models_dir / "classifier.json").write_text(json.dumps(HEAD2))
+    sv.work_once()
+    st = sv.labels_status()
+    assert st["head"] == "custom" and st["own_model_error"] is None
+
+
+def test_a_new_photo_after_an_upload_is_labelled_by_the_uploaded_model(settings, source, monkeypatch):
+    # the server on the starter (no classifier.json), loading and watching its own models, as in production. The
+    # owner uploads a classifier.json; a photo that comes in afterwards, no restart, is labelled by it, and so is
+    # one that comes in while the relabel is still to run.
+    def fake_load(models_dir, data_dir=None, species_off=()):
+        head, kind = models.head_for(models_dir, data_dir)
+        c = Classifier(None, session=ColorSession(), head=head, kind=kind)
+        c.set_species_off(species_off)
+        return OneBox(), c
+
+    monkeypatch.setattr(models, "STARTER", settings.data_dir / "starter.json")
+    settings.data_dir.mkdir(parents=True, exist_ok=True)
+    (settings.data_dir / "starter.json").write_text(json.dumps(
+        {"classes": SKUNK[0], "coef": SKUNK[1].tolist(), "intercept": SKUNK[2].tolist()}))
+    monkeypatch.setattr(models, "load", fake_load)
+    t = datetime(2026, 11, 1, 6, 0)
+    source.add("cam/b00.jpg", t, color=BLUE)
+    sv = Service(settings, source=source)
+    sv.poll_once()
+    sv.work_once()
+    assert sv._own_models and sv.classifier.kind == "starter" and labels(sv) == {"skunk": 1}
+    starter = sv.classifier.fingerprint
+    c = TestClient(create_app(sv))
+    assert c.post("/web/api/admin/models/classifier", headers=A, content=json.dumps(HEAD2)).status_code == 200
+    source.add("cam/b01.jpg", t + timedelta(days=1), color=BLUE)       # before the worker's next pass
+    sv.poll_once()
+    sv.work_once()
+    source.add("cam/b02.jpg", t + timedelta(days=2), color=BLUE)       # after it
+    sv.poll_once()
+    sv.work_once()
+    assert sv.classifier.kind == "custom" and sv.classifier.fingerprint != starter
+    rows = sv.reader().execute("SELECT p.path, d.label, d.label_head FROM detections d JOIN photos p "
+                               "USING (photo_id) ORDER BY p.path").fetchall()
+    assert [(r[0], r[1]) for r in rows] == [("cam/b00.jpg", "raccoon"), ("cam/b01.jpg", "raccoon"),
+                                            ("cam/b02.jpg", "raccoon")]
+    assert {r[2] for r in rows} == {sv.classifier.fingerprint}
+    assert labels(sv) == {"raccoon": 3}

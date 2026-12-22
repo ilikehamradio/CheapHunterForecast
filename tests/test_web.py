@@ -367,3 +367,26 @@ def test_every_chart_names_both_axes_and_the_week_legend_is_split(client):
     i = app.index('$("weeklegend").innerHTML = (DROPS')
     leg = app[i:app.index("\n}\n", i)]
     assert leg.count('class="lrow"') == 3 and '<span class="scale"><b>cold</b>' in leg and "<b>hot</b></span>" in leg
+
+
+def test_a_buck_visit_with_one_sure_photo_is_in_the_gallery():
+    # a visit of two photos: the first scores higher (a 70% buck, detector 0.99) but only the second (80%, detector
+    # 0.80) is sure enough for the Buck visits gallery. The visit's best photo is the sure one, so the gallery
+    # shows the visit; before, it picked the 70% one and the gallery left the visit out.
+    from chforecast import web
+    row = lambda pid, minute, conf, det, src="model": {
+        "photo_id": pid, "ts": f"2026-12-18T07:{minute:02d}:00", "camera": "cam1", "label": "buck", "count": 1,
+        "confidence": conf, "score": conf * det, "id_source": src, "temp_f": 30}
+    gap = timedelta(minutes=10)
+    [v] = web.group_log([row(1, 0, 0.70, 0.99), row(2, 3, 0.80, 0.80)], ("buck",), gap)
+    assert v[4] == 2 and v[5] == 0.8 and v[5] >= web.GALLERY_MIN_PROB
+    # otherwise the highest score still wins, and a photo checked by eye beats any model guess
+    [v] = web.group_log([row(1, 0, 0.90, 0.99), row(2, 3, 0.95, 0.80)], ("buck",), gap)
+    assert v[4] == 1
+    [v] = web.group_log([row(1, 0, 0.60, 0.99), row(2, 3, 0.70, 0.80)], ("buck",), gap)
+    assert v[4] == 1
+    [v] = web.group_log([row(1, 0, 0.95, 0.99), row(2, 3, 0.30, 0.50, "user")], ("buck",), gap)
+    assert v[4] == 2
+    # the galleries filter on the same number
+    js = (Path(web.__file__).parent / "webapp" / "app.js").read_text()
+    assert js.count(f", {web.GALLERY_MIN_PROB}, ") == 2 and 'gallery("buck", "Buck visits", 0.75, 28)' in js

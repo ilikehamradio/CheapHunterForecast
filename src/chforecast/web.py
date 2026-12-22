@@ -62,14 +62,22 @@ def checked(id_source: str) -> bool:
     return id_source not in ("model", "zero-shot")
 
 
+# the web app's galleries (Buck visits, the rarer animals' visits) show a visit only if its best photo was checked by
+# eye or the model is at least this sure of it (gallery() in webapp/app.js uses the same number)
+GALLERY_MIN_PROB = 0.75
+
+
 def rank(r):
-    return checked(r["id_source"]), r["score"]
+    """A visit's best photo: one checked by eye, then one the model is sure enough of for the galleries, then the
+    highest score (label confidence times detector confidence). Without the middle step a visit whose top-scoring
+    photo was a 70% guess was left out of the gallery even though another photo of it was 80%."""
+    return checked(r["id_source"]), round(r["confidence"], 2) >= GALLERY_MIN_PROB, r["score"]   # as sent
 
 
 def group_log(sightings, labs, gap: timedelta) -> list[list]:
     """Visits of one animal group: runs of its sightings no more than gap apart (any camera).
     Each: [start, end, most at once, cameras, best photo id, its confidence, its id source, its camera temp].
-    The best photo is a hand-checked one if there is any, else the most confident."""
+    The best photo is a hand-checked one if there is any, else the best of the gallery-sure ones (rank)."""
     out, cur = [], None
     for r in sightings:
         if r["label"] not in labs:
