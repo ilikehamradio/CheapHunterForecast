@@ -264,7 +264,10 @@ def test_notice_and_install_button_render():
           % json.dumps(str(WEB_DIR / "models.js")))
     a, b = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
     assert "1,234 photos were labelled by a different species model than this server has" in a
-    assert 'data-m="relabel"' in a and "Install your own species model (classifier.json)" in a
+    assert 'data-m="relabel"' in a and "Install your own species model" in a
+    # a real button opens the file picker (hidden input), never a label or text that secretly does
+    assert '<button class="btn" type="button" data-for="headfile"' in a and ">Upload classifier.json…</button>" in a
+    assert 'id="headfile"' in a and ' hidden tabindex="-1"' in a and '<label class="btn"' not in a
     assert "built-in species list" in a
     assert 'data-m="relabel"' not in b and "your own (classifier.json)" in b and "Updating animal labels" in b
 

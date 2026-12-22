@@ -223,8 +223,8 @@ animals that don't live where your cameras are (on the setup page, or **Settings
 never picks them: on that test archive, from a place without bears, turning off bear and elk took out 118 phantom
 bear visits, and turning off armadillo and skunk too lifted the share of labelled crops it got right from 75% to 79%.
 
-**Your own species model, and labels from another one.** **Settings → Advanced → Detection models → Install your own species
-model (classifier.json)** checks the file (`classes`, `coef`, `intercept`; the embedder's 512 values; plain
+**Your own species model, and labels from another one.** **Settings → Advanced → Detection models → Upload
+classifier.json…** checks the file (`classes`, `coef`, `intercept`; the embedder's 512 values; plain
 lowercase class names; at most 8 MB), puts it in `/data/models/` (the old one kept as `classifier.json.bak`) and
 labels every photo again with it; a file copied in by hand is picked up within a minute. Each label records which
 head made it (a fingerprint of the classes and weights, in `detections.label_head`), and the heads this server has

@@ -905,7 +905,7 @@ Out of the box the server tells species apart with its built-in species list (th
 species model with the [export tool](../tools/export/README.md) (a `classifier.json`), you can install it here.
 
 1. Open **Settings → Advanced → Detection models**.
-2. Click **Install your own species model (classifier.json)** and pick the file.
+2. Under **Install your own species model**, click **Upload classifier.json…** and pick the file.
 3. **What you'll see:** "Installed your species model", the card says **Species model: your own
    (classifier.json)**, and a progress line at the top of the page says **Updating animal labels: X of Y** while
    every photo is labelled again with it. Sightings, visits and the forecast follow by themselves.
@@ -1024,7 +1024,7 @@ Restoring **replaces everything on this server** with what's in the backup. Use 
 put things back after a problem. Backups made here and with `chforecast backup` both work.
 
 1. Open **Settings → Backup and restore** and scroll to **Restore from a backup**.
-2. Click **Choose file** (on a phone: **Browse**) and pick your backup file.
+2. Click **Choose the backup file…** and pick your backup file. Its name shows next to the button.
 3. If the backup has a password, type it in **Backup password**.
 4. Click **Restore from a backup…**. A red box asks you to confirm: **This replaces everything on this server**.
    Read it, then click **Replace everything** (or **Cancel**).
@@ -1072,7 +1072,7 @@ storage sign-ins and photo source.
 2. On the other server, download a backup (see [Download a backup](#download-a-backup)). A password-protected one
    is best. Backups from older versions work too.
 3. On this server, open **Settings → Backup and restore** and scroll to **Bring in results from another server**.
-4. Click **Choose file** and pick the other server's backup. Type its password in **Backup password** if it has
+4. Click **Choose that server’s backup file…** and pick the other server's backup. Type its password in **Backup password** if it has
    one. Click **Check the file**.
 
    ![Bring in results from another server: the backup file chosen, its password typed, and the Check the file button](images/settings-merge-file.webp)

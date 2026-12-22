@@ -5,7 +5,9 @@
 // button can't silently skip feedback.
 "use strict";
 (function () {
-const OK_MS = 3000, ERR_MS = 8000, MAX = 4, TIMEOUT = 120e3;
+const OK_MS = 6000, OK_MAX_MS = 12000, OK_CHARS_PER_S = 15, ERR_MS = 8000, MAX = 4, TIMEOUT = 120e3;
+// how long a success toast stays: at least 6 s, about 1 s per 15 characters for a long one, at most 12 s
+const okMs = text => Math.min(OK_MAX_MS, Math.max(OK_MS, Math.ceil(String(text).length / OK_CHARS_PER_S) * 1000));
 const NET = "Couldn’t reach the server. Check your connection, then try again.";
 const SLOW = "Couldn’t reach the server: no answer in time. It may still be working on it, so check again in a minute.";
 let box = null;
@@ -38,7 +40,8 @@ function place(near) {
   b.classList.add("top"); b.style.top = Math.max(8, ...bars.map(q => q.bottom + 8)) + "px";
 }
 
-// kind: "ok" (green, polite, gone after 3 s) or "err" (red, an alert, stays 8 s); near: the button pressed
+// kind: "ok" (green, polite, gone after 6 to 12 s, by its length) or "err" (red, an alert, stays 8 s); near: the
+// button pressed. Either waits while the pointer is on it or it has the keyboard focus, and goes with its ×.
 function show(kind, text, near) {
   if (!text) return null;
   const b = host(), t = document.createElement("div"), m = document.createElement("span"), x = document.createElement("button");
@@ -47,11 +50,14 @@ function show(kind, text, near) {
   m.className = "toastmsg"; m.textContent = text;
   x.type = "button"; x.className = "toastx"; x.setAttribute("aria-label", "Close"); x.textContent = "×";
   t.append(m, x);
-  let timer = null;
+  let timer = null, hover = false, focus = false;
   const close = () => { clearTimeout(timer); t.remove(); };
-  const later = () => { clearTimeout(timer); timer = setTimeout(close, kind === "err" ? ERR_MS : OK_MS); };
+  const later = () => { clearTimeout(timer); if (!hover && !focus) timer = setTimeout(close, kind === "err" ? ERR_MS : okMs(text)); };
   x.onclick = close;
-  t.onmouseenter = () => clearTimeout(timer); t.onmouseleave = later;     // stays while the pointer is on it
+  // the timer waits while the pointer is on it or the keyboard focus is in it, and starts again from the top after
+  t.onmouseenter = () => { hover = true; clearTimeout(timer); }; t.onmouseleave = () => { hover = false; later(); };
+  t.addEventListener("focusin", () => { focus = true; clearTimeout(timer); });
+  t.addEventListener("focusout", e => { if (!t.contains(e.relatedTarget)) { focus = false; later(); } });
   while (b.children.length >= MAX) b.firstElementChild.remove();
   b.appendChild(t);
   later();
@@ -130,5 +136,5 @@ async function send(path, opts) {
 // the submit button of a form's submit event, for btn
 const submitter = e => e.submitter || (e.target && e.target.querySelector && e.target.querySelector("button[type=submit], button:not([type])")) || null;
 
-window.chfToast = {send, show, ok, err, submitter, NET};
+window.chfToast = {send, show, ok, err, submitter, NET, okMs};
 })();

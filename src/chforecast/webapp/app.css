@@ -302,7 +302,9 @@ dialog.photowarn{max-width:min(600px,calc(100vw - 32px));max-height:calc(100vh -
 dialog.confirm h3{margin:0 0 8px}dialog.confirm .row{justify-content:flex-end;gap:8px;margin-top:12px}
 /* backup and restore card (backup.js), in Settings and the setup wizard */
 .bkcard label.f{display:block;font-size:13px;color:var(--text-secondary);margin:10px 0 4px}
-.bkcard input[type=password],.bkcard input[type=file]{width:100%;font-size:15px;padding:8px 10px}
+.bkcard input[type=password]{width:100%;font-size:15px;padding:8px 10px}
+/* a file picker: its button, and the chosen file's name next to it (long names wrap) */
+.fname{font-size:14px;color:var(--text-secondary);overflow-wrap:anywhere;min-width:0}
 .bkcard h4{margin:6px 0 4px}.bkcard hr{margin:16px 0}.bkcard .msg{font-size:14px;margin-top:6px;overflow-wrap:break-word}
 .bkcard .msg.err{color:var(--up)}
 button.btn.bkbig{font-size:16px;padding:12px 20px;min-height:48px;flex:1 1 auto;max-width:420px}

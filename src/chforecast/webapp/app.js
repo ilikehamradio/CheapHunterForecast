@@ -1289,7 +1289,9 @@ function fieldRow(f) {
   let input;
   if (f.kind === "select") input = "<select" + id + ">" + f.choices.map(([v, l]) => '<option value="' + esc(v) + '"' + (v === f.default ? " selected" : "") + ">" + esc(l) + "</option>").join("") + "</select>";
   else if (f.kind === "check") input = '<label><input type="checkbox"' + id + "> " + esc(f.label) + "</label>";
-  else if (f.kind === "textarea") input = "<textarea" + id + ph + ' rows="4" spellcheck="false" autocomplete="off"></textarea><br><input type="file" data-loadinto="' + esc(f.name) + '">';
+  else if (f.kind === "textarea") input = "<textarea" + id + ph + ' rows="4" spellcheck="false" autocomplete="off"></textarea>'
+    + '<div class="row"><button class="btn" type="button" data-for="load-' + esc(f.name) + '">Load from a file…</button>'
+    + '<input type="file" id="load-' + esc(f.name) + '" data-loadinto="' + esc(f.name) + '" hidden tabindex="-1"></div>';
   else input = '<input type="' + (f.secret ? "password" : f.kind === "number" ? "number" : "text") + '"' + id + ph + (f.default ? ' value="' + esc(f.default) + '"' : "")
     + (f.secret ? ' autocomplete="new-password"' : ' autocomplete="off" spellcheck="false"') + (f.kind === "number" ? ' class="num" min="1" max="65535"' : "") + ">";
   return "<tr><td>" + (f.kind === "check" ? "" : esc(f.label) + (f.required ? " *" : "")) + "</td><td>" + input + hint(f.help) + "</td></tr>";
@@ -1307,6 +1309,7 @@ function providerWizard(provider) {
   const f = $("kform"), msg = f.querySelector(".msg");
   let fp = null;                                    // SFTP: the fingerprint the user confirmed
   $("kcancel").onclick = () => { w.innerHTML = ""; };
+  f.querySelectorAll("button[data-for]").forEach(b => b.onclick = () => f.querySelector("#" + b.dataset.for).click());
   f.querySelectorAll("[data-loadinto]").forEach(inp => inp.onchange = () => { const file = inp.files[0]; if (!file) return;
     if (file.size > 16384) { msg.className = "msg err"; msg.textContent = "That file is too big for a key"; return; }
     const rd = new FileReader(); rd.onload = () => { f.elements[inp.dataset.loadinto].value = rd.result; inp.value = ""; }; rd.readAsText(file); });

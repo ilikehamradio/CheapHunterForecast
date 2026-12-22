@@ -60,7 +60,7 @@ async function main() {
   await page.fill("#slon", "-108.45");
   await shot(page, "setup-location");
   await page.click("#srestore");                    // "Restore a backup instead": only looked at, then back
-  await page.locator("#rsfile").waitFor();
+  await page.locator("#rsfilebtn").waitFor();
   await shot(page, "setup-restore");
   await page.click("#sback2");
   await page.locator("#slat").waitFor();

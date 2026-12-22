@@ -232,7 +232,7 @@ to Nextcloud, ownCloud, an `http://` S3 endpoint and an `http://` share link.
 |---|---|
 | Server, Port | Your server's name or IP address, and its SSH port (22 unless you changed it). No `sftp://`. |
 | User name | The account to sign in as. |
-| Password **or** Private key | Either the password, or a private key: paste it, or load the file (OpenSSH format, `-----BEGIN OPENSSH PRIVATE KEY-----`; a PuTTY `.ppk` key must be exported to OpenSSH format with PuTTYgen first). Never the `.pub` file. |
+| Password **or** Private key | Either the password, or a private key: paste it, or load it with **Load from a file…** (OpenSSH format, `-----BEGIN OPENSSH PRIVATE KEY-----`; a PuTTY `.ppk` key must be exported to OpenSSH format with PuTTYgen first). Never the `.pub` file. |
 | Key passphrase | Only if the key has one. |
 
 **Checking the server's fingerprint.** SSH servers prove who they are with a host key. The first time, the server

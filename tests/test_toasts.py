@@ -98,7 +98,11 @@ def test_the_helper_toasts_errors_and_network_failures():
     assert 'setAttribute("aria-live", "polite")' in TOAST
     assert 'kind === "err" ? "alert" : "status"' in TOAST
     assert 'aria-label", "Close"' in TOAST
-    assert re.search(r"OK_MS = 3000, ERR_MS = 8000", TOAST)
+    # success stays 6 s, about 1 s per 15 characters for a long one, at most 12 s; errors 8 s; both wait while
+    # the pointer is on them or they have the keyboard focus
+    assert re.search(r"OK_MS = 6000, OK_MAX_MS = 12000, OK_CHARS_PER_S = 15, ERR_MS = 8000", TOAST)
+    assert "Math.min(OK_MAX_MS, Math.max(OK_MS," in TOAST
+    assert all(e in TOAST for e in ("onmouseenter", "onmouseleave", '"focusin"', '"focusout"'))
     assert 'btn.disabled = true' in TOAST           # no double clicks while it runs
     css = (WEB / "app.css").read_text()
     assert ".toast.ok{background:#1a7f37}" in css and ".toast.err{background:#b3261e}" in css

@@ -38,8 +38,11 @@ function speciesModel(L) {
   if (L.classified && n && !L.relabel_chosen) h += '<div class="banner">' + n.toLocaleString() + " photo" + (n === 1 ? " was" : "s were")
     + " labelled by a different species model than this server has. Install that model (classifier.json) to keep them consistent, or relabel them all with this server’s model."
     + '<div class="row"><button class="btn" type="button" data-m="relabel">Relabel with this server’s model</button></div></div>';
-  h += '<div class="row"><label class="btn">Install your own species model (classifier.json)<input type="file" accept=".json,application/json" data-m="headfile" hidden></label><span class="msg" data-m="headmsg"></span></div>'
-    + '<p class="note">A classifier.json you made with the export tools (classes, coef, intercept) for this server’s embedder. The one it replaces is kept as classifier.json.bak, and your photos are labelled again with the new one. It stays on your server. You’re responsible for the model you install.</p></div>';
+  // a real button opens the file picker (the input stays hidden): text that opens one doesn't look clickable
+  h += '<p><b>Install your own species model</b></p>'
+    + '<div class="row"><button class="btn" type="button" data-for="headfile" aria-describedby="headnote">Upload classifier.json…</button>'
+    + '<input type="file" id="headfile" accept=".json,application/json" data-m="headfile" hidden tabindex="-1"><span class="msg" data-m="headmsg"></span></div>'
+    + '<p class="note" id="headnote">A classifier.json you made with the export tools (classes, coef, intercept) for this server’s embedder. The one it replaces is kept as classifier.json.bak, and your photos are labelled again with the new one. It stays on your server. You’re responsible for the model you install.</p></div>';
   return h;
 }
 
@@ -113,6 +116,7 @@ function render(el, opts) {
     el.querySelectorAll("button[data-m]").forEach(b => b.onclick = () => act(b.dataset.m, b));
     const file = el.querySelector('input[data-m="headfile"]');
     if (file) file.onchange = () => install(file);
+    el.querySelectorAll("button[data-for]").forEach(b => b.onclick = () => { const i = el.querySelector("#" + b.dataset.for); i.value = ""; i.click(); });
     if (opts.onChange) opts.onChange(d);
     stop();
     const relabelling = d.labels && d.labels.relabel_pending;

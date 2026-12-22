@@ -29,10 +29,24 @@ function downloadHtml() {
     + '<div class="msg" id="bkmsg" role="status"></div></form>';
 }
 
+// a file to upload: a real button opens the picker (the input stays hidden), the chosen file's name next to it
+function picker(id, label, text) {
+  return '<label class="f" for="' + id + 'btn">' + label + "</label>"
+    + '<div class="row"><button class="btn" type="button" id="' + id + 'btn" data-for="' + id + '" aria-describedby="' + id + 'name">' + text + "</button>"
+    + '<span class="fname" id="' + id + 'name">No file chosen</span></div><input type="file" id="' + id + '" hidden tabindex="-1">';
+}
+function bindPickers(el) {
+  el.querySelectorAll("button[data-for]").forEach(b => {
+    const i = el.querySelector("#" + b.dataset.for), n = el.querySelector("#" + b.dataset.for + "name");
+    b.onclick = () => i.click();
+    i.onchange = () => { n.textContent = i.files[0] ? i.files[0].name : "No file chosen"; };
+  });
+}
+
 function restoreHtml(setup) {
   return (setup ? "" : '<h4>Restore from a backup</h4>')
     + '<p class="note">' + (setup ? "Moving from another CheapHunter Forecast server? Put its backup here and this server takes over everything it had." : "Moving to a new server, or putting things back after a problem? Choose a backup made here or with <code>chforecast backup</code>.") + ' Your photos aren’t touched.</p>'
-    + '<form id="rsform"><label class="f" for="rsfile">Backup file</label><input type="file" id="rsfile">'
+    + '<form id="rsform">' + picker("rsfile", "Backup file", "Choose the backup file…")
     + '<label class="f" for="rspass">Backup password (if it has one)</label><input type="password" id="rspass" autocomplete="off" maxlength="1024">'
     + '<div class="row"><button class="btn danger bkbig" type="submit" id="rsgo">Restore from a backup…</button></div>'
     + '<div id="rsconfirm" hidden></div><div class="msg" id="rsmsg" role="status"></div></form>';
@@ -41,7 +55,7 @@ function restoreHtml(setup) {
 function mergeHtml() {
   return '<h4>Bring in results from another server</h4>'
     + '<p class="note">Already went through the same photos on another CheapHunter Forecast server (or an earlier install)? Bring in what it found, so this server doesn’t process them all again. Only the results come in: this server keeps its own settings, admin token, pairing, share keys and photo source.</p>'
-    + '<form id="mgform"><label class="f" for="mgfile">That server’s backup file</label><input type="file" id="mgfile">'
+    + '<form id="mgform">' + picker("mgfile", "That server’s backup file", "Choose that server’s backup file…")
     + '<label class="f" for="mgpass">Backup password (if it has one)</label><input type="password" id="mgpass" autocomplete="off" maxlength="1024">'
     + '<div class="row"><button class="btn primary bkbig" type="submit" id="mggo">Check the file</button></div>'
     + '<div id="mgpreview" hidden></div><div class="msg" id="mgmsg" role="status"></div></form>';
@@ -50,6 +64,7 @@ function mergeHtml() {
 function render(el, opts) {
   opts = opts || {};
   el.innerHTML = (opts.setup ? "" : downloadHtml() + "<hr>") + restoreHtml(opts.setup) + (opts.setup ? "" : "<hr>" + mergeHtml());
+  bindPickers(el);
   if (!opts.setup) bindDownload(el);
   bindRestore(el, opts);
   if (!opts.setup) bindMerge(el);

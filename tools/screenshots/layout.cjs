@@ -67,6 +67,40 @@ function inPage(sel) {
   return [...new Set(bad)].slice(0, 12);
 }
 
+// Runs in the page: every file picker under each box (folded parts opened for the look, then folded again) is a
+// hidden <input type=file> opened by a real button (data-for="its id"): a <button type=button> or .btn that looks
+// like one (a background or a border), has a name, and can be reached and pressed from the keyboard. Never text
+// or a <label> that secretly opens a picker, and never a bare browser file input.
+function filePickersInPage(sel) {
+  const bad = [], vis = (el) => el.checkVisibility({ visibilityProperty: true }), opened = [];
+  const unfold = (d) => { if (d.tagName === "DETAILS" && !d.open) { d.open = true; opened.push(d); } };
+  for (const box of document.querySelectorAll(sel)) {
+    for (let a = box; a; a = a.parentElement) unfold(a);
+    box.querySelectorAll("details").forEach(unfold);
+    if (!vis(box)) continue;
+    const title = (box.querySelector("h3,h2") || box).textContent.trim().slice(0, 40);
+    for (const inp of box.querySelectorAll("input[type=file]")) {
+      const what = `"${title}": the file picker ${inp.id ? "#" + inp.id : "(no id)"}`;
+      if (inp.closest("label")) bad.push(`${what} is inside a <label>: make it a button`);
+      if (vis(inp)) { bad.push(`${what} is a bare browser file input: hide it behind a button`); continue; }
+      const t = inp.id && document.querySelector(`[data-for="${CSS.escape(inp.id)}"]`);
+      if (!t) { bad.push(`${what} has no button that opens it (data-for)`); continue; }
+      if (!vis(t)) { if (t.parentElement && vis(t.parentElement)) bad.push(`${what}: its button is hidden`); continue; }
+      const cs = getComputedStyle(t), name = (t.getAttribute("aria-label") || t.textContent).trim();
+      if (t.tagName !== "BUTTON" && !t.classList.contains("btn")) bad.push(`${what} is opened by a <${t.tagName.toLowerCase()}>, not a button`);
+      else if (cs.backgroundColor === "rgba(0, 0, 0, 0)" && !parseFloat(cs.borderTopWidth)) bad.push(`${what}: "${name}" doesn't look like a button`);
+      if (t.tagName === "BUTTON" && t.type !== "button") bad.push(`${what}: "${name}" is type=${t.type}, not type=button`);
+      if (!name) bad.push(`${what}: its button has no name`);
+      const prev = document.activeElement;
+      t.focus({ preventScroll: true });
+      if (t.disabled || t.tabIndex < 0 || document.activeElement !== t) bad.push(`${what}: "${name}" can't be reached with the keyboard`);
+      if (prev && prev !== document.body && prev.focus) prev.focus({ preventScroll: true }); else t.blur();
+    }
+  }
+  opened.forEach((d) => { d.open = false; });
+  return bad;
+}
+
 // Runs in the page: Settings is sections of one column of cards (app.js renderSettings). No card or section may
 // be empty, nothing of zero size (a hidden leftover) may sit in a column and leave a gap, the cards of one column
 // share one width, and the Location & time section shows the time zone.
@@ -697,7 +731,7 @@ async function toastChecks(browser, problems) {
       return bad;
     });
     const shot = async (name) => { if (process.env.TOAST_SHOTS) await page.screenshot({ path: `${process.env.TOAST_SHOTS}/toast-${name}-${width}-${scheme}.png` }); };
-    // 1. it works: a green toast that names it, announced politely, gone after about 3 s
+    // 1. it works: a green toast that names it, announced politely, gone after 6 s or so
     const other = before === "America/Chicago" ? "America/Denver" : "America/Chicago";
     await page.selectOption("#setform select[name=tz]", other);
     await save();
@@ -708,7 +742,24 @@ async function toastChecks(browser, problems) {
     await page.waitForLoadState("networkidle");
     for (const p of await look()) fail("success: " + p);
     await shot("success");
-    await page.waitForFunction(() => !document.querySelector("#toasts .toast.ok"), null, { timeout: 6000 }).catch(() => fail("the success toast doesn't go away by itself"));
+    // long enough to read: still there after 4.5 s, and waits while the pointer is on it or it has the keyboard
+    // focus (timed once, at the first size: real seconds)
+    await page.waitForTimeout(4500);
+    if (!(await ok.isVisible())) fail("the success toast went away within 4.5 s");
+    if (width === 360 && scheme === "light") {
+      await ok.hover();
+      await page.waitForTimeout(3000);               // 7.5 s after it came, past its 6 s
+      if (!(await ok.isVisible())) fail("the success toast went away while the pointer was on it");
+      await page.mouse.move(1, 1);
+      await ok.locator(".toastx").focus();
+      await page.waitForTimeout(6500);
+      if (!(await ok.isVisible())) fail("the success toast went away while it had the keyboard focus");
+      await page.locator("#setform select[name=tz]").focus();
+    }
+    await page.waitForFunction(() => !document.querySelector("#toasts .toast.ok"), null, { timeout: 9000 }).catch(() => fail("the success toast doesn't go away by itself"));
+    // how long one stays, by its length: 6 s at least, about 1 s per 15 characters, 12 s at most
+    const ms = await page.evaluate(() => [10, 150, 400].map((n) => window.chfToast.okMs("x".repeat(n))));
+    if (ms.join() !== "6000,10000,12000") fail(`success toasts stay ${ms.join(", ")} ms for 10, 150 and 400 characters, not 6000, 10000, 12000`);
     // 2. the server turns it down: its own reason, in red, as an alert
     await page.locator("#setform select[name=tz]").evaluate((s) => { const o = document.createElement("option"); o.value = o.textContent = "Not/A_Real_Zone"; s.appendChild(o); s.value = o.value; });
     await save();
@@ -727,7 +778,7 @@ async function toastChecks(browser, problems) {
     await save();
     await page.locator("#toasts .toast.err:has-text('Couldn’t reach the server')").waitFor({ timeout: 10000 }).catch(() => fail("no \"Couldn’t reach the server\" toast when the connection is lost"));
     await page.unroute("**/web/api/admin/settings");
-    // they stack, each with a close button, and stay put past the success toast's 3 s
+    // they stack, each with a close button, and stay put for a while
     const n = await page.locator("#toasts .toast.err").count();
     if (n < 3) fail(`${n} error toasts stacked, not 3`);
     await page.waitForTimeout(3500);
@@ -1004,6 +1055,7 @@ async function main() {
   const check = async (page, what, sel) => {
     await page.waitForTimeout(150);
     for (const p of await page.evaluate(inPage, sel)) problems.push(`${page.viewportSize().width} px, ${what}: ${p}`);
+    for (const p of await page.evaluate(filePickersInPage, sel)) problems.push(`${page.viewportSize().width} px, ${what}, file pickers: ${p}`);
     if (process.env.LAYOUT_SHOTS) {                // for looking at: the box that was checked, or the Photo source card
       const el = sel.startsWith("#setgrid") ? page.locator("#srccard").locator("xpath=..") : page.locator(sel).first();
       await el.screenshot({ path: `${process.env.LAYOUT_SHOTS}/${page.viewportSize().width}-${what.replace(/[^a-z0-9]+/gi, "_")}.png` });
@@ -1180,7 +1232,7 @@ async function main() {
     await sp.fill("#slon", "-108.45");
     await check(sp, "setup: location", "#setup");
     await sp.click("#srestore");                      // "Restore a backup instead", then back: nothing is sent
-    await sp.locator("#rsfile").waitFor();
+    await sp.locator("#rsfilebtn").waitFor();
     await check(sp, "setup: restore", "#setup");
     await sp.click("#sback2");
     await sp.locator("#slat").waitFor();
