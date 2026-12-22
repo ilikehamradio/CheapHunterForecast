@@ -837,7 +837,7 @@ The same key works in both places. They pick whichever suits them.
 
 ![The shared view for the Neighbor key: the banner with Shared view, read-only, the key's name and Sign out; the read-only and state-law notices; the animal buttons and status cards; the regulations note; the best sits; and the 7-day grid](images/web-guest-view.webp)
 
-<img src="images/web-guest-phone.webp" width="320" alt="The shared view on a phone: the banner with Sign out and the camera picker, the This week, Season log, Patterns, Bucks and How it works tabs, the notices and the animal buttons"> <img src="images/web-guest-activity.webp" width="440" alt="The season log in the shared view without photos: the calendar, and the chosen day's hours with its visits listed as text">
+<img src="images/web-guest-phone.webp" width="320" alt="The shared view on a phone: the banner with Sign out; the This week, Season log, Patterns, Bucks and How it works tabs with the camera picker and the cold-to-hot key; the notices and the animal buttons"> <img src="images/web-guest-activity.webp" width="440" alt="The season log in the shared view without photos: the calendar, and the chosen day's hours with its visits listed as text">
 
 <img src="images/web-guest-photos.webp" width="440" alt="The season log in the shared view with Include photos: the calendar, and the chosen day's visits with their photos">
 
