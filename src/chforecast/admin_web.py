@@ -209,6 +209,7 @@ class TidyStart(BaseModel):
     camera: str | None = Field(None, max_length=64)       # a camera there now; none: a new one (new_name)
     new_name: str | None = Field(None, max_length=64)
     warning: dict | None = None                          # {accept: true, version}: the write warning, accepted
+    existing: bool = False                               # folder is a camera folder there now: they join its camera
 
 
 class TidyResume(BaseModel):
@@ -934,7 +935,7 @@ def router(service, admin) -> APIRouter:
     def tidy_start(sid: int, body: TidyStart):
         """The owner's explicit yes: move the loose photos into the folder they named. Writes to the storage."""
         return tidy_call(service.tidy.start, sid, body.folder, body.camera, body.new_name, body.warning,
-                         wrap=lambda j: {"job": j, "overview": service.folders.get()})
+                         body.existing, wrap=lambda j: {"job": j, "overview": service.folders.get()})
 
     @r.post("/storages/{sid}/tidy/stop")
     def tidy_stop(sid: int):

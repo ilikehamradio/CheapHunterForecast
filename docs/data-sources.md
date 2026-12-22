@@ -100,7 +100,7 @@ Only when your photo source is `rclone:<remote>:<folder>`. With a local folder, 
   and your own hardware ([sources.md, "Why only these?"](sources.md#why-only-these)): an SFTP, SMB or WebDAV server
   (usually your own NAS or computer), your own or your host's Nextcloud or ownCloud (an app password, or a share
   link: [Share links](#share-links)), S3-compatible storage (Amazon S3, Cloudflare R2, Wasabi, MinIO, ...) or
-  Backblaze B2 with a key limited to one bucket (read-only, or for Upload photos able to write but not delete), and Google Drive or Microsoft OneDrive with a **read-only**
+  Backblaze B2 with a key limited to one bucket (read-only, or for Upload photos and moving loose photos able to write and delete in that bucket only), and Google Drive or Microsoft OneDrive with a **read-only**
   sign-in. The server refuses every other kind of connection (Dropbox, MEGA, Filen, Box, pCloud, Seafile, FTP,
   Azure, Google Cloud Storage and the rest, and pasted rclone settings), and stops reading from one made before.
 - **Who you talk to:** only the storage **you** connect, at the address you enter, to list your photo folder and
@@ -126,7 +126,7 @@ Only when your photo source is `rclone:<remote>:<folder>`. With a local folder, 
   browser, approve, and paste the `http://localhost:53682/...` address back; the server never sees your password
   and never opens a browser. You can cancel the access at any time in your Google Account (Security → third-party
   access) or Microsoft account (Privacy → Apps and services). S3 and B2 use an access key you create; make it
-  read-only for one bucket (for Upload photos: write without delete, [sources.md](sources.md#write-access-for-upload-photos)). Nextcloud and ownCloud use an app password you create, WebDAV and SMB a user name and
+  read-only for one bucket (for Upload photos and moving loose photos: read, write and delete in that bucket only, [sources.md](sources.md#write-access-for-upload-photos)). Nextcloud and ownCloud use an app password you create, WebDAV and SMB a user name and
   password, SFTP a password or private key: each the provider's own sign-in, typed by you, with no credential
   scraping. A read-only login is best ([sources.md](sources.md#read-only-is-best)).
 - **SFTP host keys:** before you connect an SFTP server, the server opens one connection to the address you typed

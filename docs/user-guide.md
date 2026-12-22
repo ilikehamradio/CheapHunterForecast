@@ -381,8 +381,9 @@ ownCloud (an app password or a share link), S3-compatible or Backblaze B2 storag
 or Google Drive or OneDrive (read-only sign-in). Only services where you can give limited, cancellable access are
 offered ([why only these?](sources.md#why-only-these)). To find and check photos the server only lists and reads
 them; it never changes or deletes anything. A read-only login or key is the default and the safest choice: then
-everything works except [Upload photos](#upload-photos), which says why it can't save there. To upload into your
-own storage, give the login or key write access too, but never delete ([Write access for Upload photos](sources.md#write-access-for-upload-photos)). Google Drive and
+everything works except [Upload photos](#upload-photos) and moving loose photos into a folder, which say why they
+can't write there. To use them, give the login or key read, write and delete in that folder or bucket only, keep a
+backup, and if you're unsure use a separate folder or bucket ([Write access](sources.md#write-access-for-upload-photos)). Google Drive and
 OneDrive stay read-only, so uploads can't be saved there. How to connect each kind is in the [setup guide](setup-guide.md#2-connect-your-photos).
 
 A connection made with an older version to a service that's no longer supported (Dropbox, MEGA, FTP, ...) shows a
@@ -522,9 +523,10 @@ its storage in front of its name (**NAS › creek**), so look-alike folders on t
   for another. A real folder named `main` is a camera folder like any other. If the top holds no photos any more
   (you moved them into a camera folder), it has no row.
 - **Move loose photos into a folder:** when you add a storage (or press **Look for loose photos** in its box), the
-  server counts the loose photos at its top and offers to move them into a new folder you name, as a camera you
-  pick, so you can sort them later. Only with your yes, after the write warning; each photo is copied, checked,
-  then the original deleted, and nothing is lost if it stops partway. Step by step:
+  server counts the loose photos and trail-cam videos at its top and offers to move them into a new folder you
+  name (as a camera you pick) or into a camera folder you already have, so you can sort them later. Videos move
+  along but aren't checked for animals. Only with your yes, after the write warning; each file is copied, checked,
+  then the original deleted (so the login needs delete there), and nothing is lost if it stops partway. Step by step:
   [Loose photos at the top](install/tidy/README.md).
 - **Moved your photos?** Photos you move inside a storage (from the top into a camera folder, or from one folder to
   another) keep their results and count once: the server finds each by its file name and size, or, when your file
@@ -614,9 +616,9 @@ With more than one storage, **Save to** picks where they go: each camera's photo
 already has them, otherwise to the [default storage](#folders--cameras).
 
 The first time you upload to a storage you're asked to accept a warning: the server will **write** there, so keep a
-backup and, if you're unsure, give uploads a separate folder or share. Nothing is ever overwritten or deleted. If
+backup and, if you're unsure, give the server a separate folder or share. An upload never overwrites or deletes anything. If
 your storage is read-only (Google Drive, OneDrive, a shared link, a folder on the server's computer), the card says
-so instead. With a read-only login or key on your own storage it says so too: give it write access without delete
+so instead. With a read-only login or key on your own storage it says so too: give it read, write and delete in that folder only
 ([Write access for Upload photos](sources.md#write-access-for-upload-photos)). Step by step: [Upload photos](install/upload/README.md). The full warning:
 [Giving the server write access](write-access.md).
 

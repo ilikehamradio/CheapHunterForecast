@@ -15,7 +15,7 @@ const f = (short, folder, photos, camera, extra = {}) => ({
   camera_exists: CAMERAS.some((c) => c.camera === camera), new_camera_name: folder, in_storage: true, new: false, ...extra,
 });
 const base = { enabled: true, error: null, down_since: null, folders_more: 0, listed: true, list_error: null, top_there: true };
-const SCAN = { photos: 214, bytes: 512e6, loose: 12, dated: ["2026-11-03", "2026-11-10"], card: ["DCIM"], other_files: 3,
+const SCAN = { photos: 214, videos: 12, bytes: 812e6, loose: 12, dated: ["2026-11-03", "2026-11-10"], card: ["DCIM"], other_files: 3,
   first: "2026-11-03", last: "2026-11-12", cut: false, error: null, scanned_at: "2026-12-22T09:40:00" };
 const waitingTop = (short) => f(short, "/", 0, null, { waiting: true, read: false, camera_exists: false, name: "Loose photos at the top", new_camera_name: "Main camera" });
 
@@ -32,11 +32,11 @@ function overview(state) {
     detail: "nas.example.lan · folder trailcam", default: true, state: "ok", last_ok: "2026-12-22T09:39:00",
     photos: 7642, writable: true, tidy, folders: nasFolders };
   const job = { id: 1, storage: 2, folder: "Unsorted 2026-12-22", camera: "Unsorted 2026-12-22", error: null,
-    created_at: "2026-12-22T09:41:00", total: 214, bytes_total: 512e6, failures: [] };
-  if (state === "progress") nas.tidy = { ...tidy, accepted: true, warning: null, job: { ...job, state: "running", done: 87, skipped: 0, failed: 0, left: 127, finished_at: null, bytes_done: 208e6 } };
+    created_at: "2026-12-22T09:41:00", total: 226, videos: 12, bytes_total: 812e6, failures: [] };
+  if (state === "progress") nas.tidy = { ...tidy, accepted: true, warning: null, job: { ...job, state: "running", done: 87, videos_done: 0, skipped: 0, failed: 0, left: 139, finished_at: null, bytes_done: 208e6 } };
   if (state === "done") {
-    nas.tidy = { ...tidy, scan: { ...SCAN, photos: 0 }, accepted: true, warning: null, job: { ...job, state: "done", done: 211, skipped: 1, failed: 2, left: 0,
-      finished_at: "2026-12-22T09:52:00", bytes_done: 512e6, failures: [
+    nas.tidy = { ...tidy, scan: { ...SCAN, photos: 0, videos: 0 }, accepted: true, warning: null, job: { ...job, state: "done", done: 223, videos_done: 12, skipped: 1, failed: 2, left: 0,
+      finished_at: "2026-12-22T09:52:00", bytes_done: 812e6, failures: [
         { path: "DCIM/100MEDIA/IMG_0412.JPG", error: "Couldn't move it: the storage didn't answer in time. It's still where it was." },
         { path: "2026-11-10/IMG_0090.JPG", error: "The copy didn't match the original, so the original was kept where it was." }] } };
     nas.folders = [f("NAS", "Creek bottom", 1204, "creek"), f("NAS", "Unsorted 2026-12-22", 211, "Unsorted 2026-12-22", { camera_exists: true }),

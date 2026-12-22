@@ -58,9 +58,15 @@ def messy_top(root: Path) -> dict[str, bytes]:
     put(root, "creek/IMG_0100.JPG", 20)
     (root / "._IMG_0001.JPG").write_bytes(b"mac")              # hidden: left alone
     (root / ".hidden.jpg").write_bytes(b"x")
-    (root / "DCIM" / "100MEDIA" / "VID_0001.MP4").write_bytes(b"video")   # not a photo: left alone
+    for rel, data in VIDEOS.items():                         # trail-cam videos: they move too (any case)
+        (root / rel).write_bytes(data)
+    (root / "notes.txt").write_bytes(b"x")                    # not a photo or a video: left alone
     (root / "DCIM" / "100MEDIA" / "._IMG_0005.JPG").write_bytes(b"mac")
+    (root / "._VID_0002.MP4").write_bytes(b"mac")             # hidden: left alone
     return out
+
+
+VIDEOS = {"DCIM/100MEDIA/VID_0001.MP4": b"video", "clip.avi": b"avi", "2026-11-03/PICT0009.Mov": b"mov"}
 
 
 def q(svc, sql, *a):
@@ -184,9 +190,9 @@ def test_scan_counts_the_loose_photos_and_nothing_else(tmp_path):
     root = tmp_path / "s"
     files = messy_top(root)
     sc = tidy.scan(tidy.LocalStore(root))
-    assert sc["photos"] == 6 and set(sc["files"]) == set(files)
+    assert sc["photos"] == 6 and sc["videos"] == 3 and set(sc["files"]) == set(files) | set(VIDEOS)
     assert sc["loose"] == 2 and sc["dated"] == ["2026-11-03"] and sc["card"] == ["DCIM"]
-    assert sc["other_files"] == 1                                     # the video; hidden files aren't counted
+    assert sc["other_files"] == 1                                     # notes.txt; hidden files aren't counted
     assert sc["first"] and sc["last"] and sc["first"] <= sc["last"]
     assert not any(p.startswith("creek/") or "/." in p or p.startswith(".") for p in sc["files"])
 
@@ -243,20 +249,22 @@ def test_move_copies_checks_then_deletes_and_leaves_everything_else(lib):
     assert r.status_code == 200, r.text
     svc.tidy.wait(30)
     new = root / "Unsorted 2026-12-22"
-    for rel, data in files.items():
-        assert not (root / rel).exists() and (new / rel).read_bytes() == data      # byte for byte
+    for rel, data in {**files, **VIDEOS}.items():
+        assert not (root / rel).exists() and (new / rel).read_bytes() == data      # byte for byte, videos too
     assert (root / "creek" / "IMG_0100.JPG").is_file() and not (new / "creek").exists()
     assert (root / "._IMG_0001.JPG").read_bytes() == b"mac" and (root / ".hidden.jpg").is_file()
-    assert (root / "DCIM" / "100MEDIA" / "VID_0001.MP4").is_file()                  # not a photo: left there
+    assert (root / "notes.txt").is_file() and (root / "._VID_0002.MP4").is_file()   # other and hidden: left there
+    assert (root / "DCIM" / "100MEDIA" / "._IMG_0005.JPG").is_file()                # so the card folder stays
     assert not (root / "2026-11-03").exists()                                        # emptied: gone
     assert not list(new.rglob("*.chf-part"))
     j = client.get("/web/api/admin/storages/1/tidy", headers=ADMIN).json()["job"]
-    assert j["state"] == "done" and j["done"] == 6 and j["failed"] == 0 and j["left"] == 0
+    assert j["state"] == "done" and j["done"] == 9 and j["failed"] == 0 and j["left"] == 0
+    assert j["videos"] == 3 and j["videos_done"] == 3
     svc.poll_once()
     cams = dict(q(svc, "SELECT path, camera FROM photos"))
     cam = q(svc, "SELECT camera FROM cameras WHERE name = 'Card dump'")[0][0]
     assert {p: c for p, c in cams.items() if p.startswith("Unsorted")} == {f"Unsorted 2026-12-22/{r}": cam
-                                                                          for r in files}
+                                                                          for r in files}   # no video rows
     ov = client.get("/web/api/admin/folders", headers=ADMIN).json()["storages"][0]
     f = {x["folder"]: x for x in ov["folders"]}
     assert f["Unsorted 2026-12-22"]["camera"] == cam and TOP not in f              # the top is empty now
@@ -264,11 +272,83 @@ def test_move_copies_checks_then_deletes_and_leaves_everything_else(lib):
 
 def test_a_folder_name_thats_there_or_looks_like_the_top_is_refused(lib):
     svc, client, root, files = lib
-    assert start(client, folder="creek").status_code == 409
+    assert start(client, folder="creek").status_code == 409             # a new folder can't be one that's there
     assert start(client, folder="CREEK").status_code == 409
+    assert start(client, folder="notes.txt").status_code == 409         # nor a file's name
     for bad in ("2026-11-03", "DCIM", "100MEDIA", ".hidden", "_x", "a/b", ""):
         assert start(client, folder=bad).status_code in (409, 422), bad
     assert (root / "IMG_0001.JPG").is_file()
+
+
+def test_videos_of_any_case_move_and_get_no_photo_row(tmp_path):
+    root = tmp_path / "s"
+    for rel in ("A.MP4", "b.avi", "c.Mov", "d.m4v", "2026-11-03/E.MTS", "DCIM/100MEDIA/F.AVI"):
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_bytes(rel.encode())
+    (root / "._A.MP4").write_bytes(b"mac")
+    (root / "readme.txt").write_bytes(b"x")
+    sc = tidy.scan(tidy.LocalStore(root))
+    assert sc["photos"] == 0 and sc["videos"] == 6 and sc["other_files"] == 1
+    assert tidy.is_video("X.MP4") and tidy.is_video("x.mov") and not tidy.is_video("._X.MP4")
+    assert not tidy.is_video("x.jpg") and not tidy.is_video("x.txt")
+
+
+def test_only_videos_at_the_top_still_get_the_offer_and_move(tmp_path):
+    s = lib_settings(tmp_path)
+    root = storage.library_dir(s)
+    put(root, "creek/IMG_0001.JPG", 1)
+    (root / "CLIP0001.MP4").write_bytes(b"v1")
+    (root / "clip0002.avi").write_bytes(b"v2")
+    svc, client = make(s)
+    svc.tidy.scan(1, wait=True)
+    assert svc.tidy.scanned(1)["videos"] == 2
+    assert start(client, folder="Clips").status_code == 200
+    svc.tidy.wait(30)
+    assert (root / "Clips" / "CLIP0001.MP4").read_bytes() == b"v1" and not (root / "CLIP0001.MP4").exists()
+    assert (root / "Clips" / "clip0002.avi").read_bytes() == b"v2"
+    svc.poll_once()
+    assert not [p for (p,) in q(svc, "SELECT path FROM photos") if p.startswith("Clips/")]   # never analysed
+    svc.tidy.stop_soon()
+
+
+def test_move_into_a_camera_folder_thats_there(lib):
+    svc, client, root, files = lib
+    clash = put(root, "creek/IMG_0001.JPG", 30)                   # a photo of that name is there already
+    svc.poll_once()
+    with svc.writer() as w:                                       # creek is read as a camera the owner named
+        from chforecast import folders
+        folders.save(w, svc.settings, [{"storage": 1, "folder": "creek", "read": True, "camera": None,
+                                        "new_name": "Creek bottom"}])
+    cam = q(svc, "SELECT camera FROM cameras WHERE name = 'Creek bottom'")[0][0]
+    n_cams = q(svc, "SELECT count(*) FROM cameras")[0][0]
+    r = start(client, folder="CREEK", existing=True)              # any case: the folder that's there
+    assert r.status_code == 200, r.text
+    svc.tidy.wait(30)
+    j = svc.tidy.job(svc.reader(), 1)
+    assert j["state"] == "done" and j["folder"] == "creek" and j["camera"] == cam and j["done"] == 9
+    assert (root / "creek" / "IMG_0001.JPG").read_bytes() == clash          # never overwritten
+    assert (root / "creek" / "IMG_0001~2.JPG").read_bytes() == files["IMG_0001.JPG"]   # gets ~2
+    assert (root / "creek" / "IMG_0100.JPG").is_file()
+    assert (root / "creek" / "2026-11-03" / "IMG_0003.JPG").read_bytes() == files["2026-11-03/IMG_0003.JPG"]
+    assert not (root / "IMG_0001.JPG").exists() and not (root / "IMG_0002.JPG").exists()
+    svc.poll_once()
+    moved = {p: c for p, c in q(svc, "SELECT path, camera FROM photos") if p.startswith("creek/")}
+    assert len(moved) == 8 and set(moved.values()) == {cam}       # 6 moved + the 2 that were there
+    assert q(svc, "SELECT count(*) FROM cameras")[0][0] == n_cams  # no new camera
+    assert q(svc, "SELECT name FROM cameras WHERE camera = ?", cam) == [("Creek bottom",)]
+
+
+def test_an_existing_folder_must_be_there_and_read(lib):
+    svc, client, root, files = lib
+    for bad in ("nope", "2026-11-03", "DCIM", "notes.txt", ".hidden.jpg"):
+        assert start(client, folder=bad, existing=True).status_code == 409, bad
+    with svc.writer() as w:
+        from chforecast import folders
+        folders.save(w, svc.settings, [{"storage": 1, "folder": "creek", "read": False, "camera": None,
+                                        "new_name": None}])
+    r = start(client, folder="creek", existing=True)
+    assert r.status_code == 409 and "unticked" in r.json()["detail"]
+    assert (root / "IMG_0001.JPG").is_file() and q(svc, "SELECT count(*) FROM tidy_jobs") == [(0,)]
 
 
 def test_never_over_a_file_thats_there(tmp_path):
@@ -392,20 +472,20 @@ def test_a_crash_partway_loses_nothing_and_the_move_goes_on_at_restart(tmp_path,
     j = svc.tidy.job(svc.reader(), 1)
     assert j["state"] == "running" and j["done"] == 2                # stopped dead on the third photo
     new = root / "Unsorted 2026-12-22"
-    for rel, data in files.items():                                  # every photo in one place or the other
+    for rel, data in {**files, **VIDEOS}.items():                    # every file in one place or the other
         assert (root / rel).exists() or (new / rel).read_bytes() == data
     monkeypatch.setattr(target, name, real)
     svc2, client2 = make(s)                                          # the restart
     svc2.tidy.resume_all()
     svc2.tidy.wait(30)
     j = svc2.tidy.job(svc2.reader(), 1)
-    assert j["state"] == "done" and j["done"] == 6 and j["failed"] == 0
-    for rel, data in files.items():
+    assert j["state"] == "done" and j["done"] == 9 and j["failed"] == 0
+    for rel, data in {**files, **VIDEOS}.items():
         assert not (root / rel).exists()
         assert (new / rel).read_bytes() == data or (where == "mid_copy" and any(
             p.read_bytes() == data for p in new.rglob(Path(rel).stem + "~*")))
     if where == "mid_copy":                                          # the odd file is left, never overwritten
-        assert any(p.read_bytes() == b"half a photo" for p in new.rglob("*.JPG"))
+        assert any(p.read_bytes() == b"half a photo" for p in new.rglob("*") if p.is_file())
     svc2.tidy.stop_soon()
 
 
@@ -422,7 +502,7 @@ def test_stop_and_continue(lib, monkeypatch):
     assert start(client).status_code == 200
     svc.tidy.wait(30)
     j = client.get("/web/api/admin/storages/1/tidy", headers=ADMIN).json()["job"]
-    assert j["state"] == "stopped" and j["done"] == 2 and j["left"] == 4
+    assert j["state"] == "stopped" and j["done"] == 2 and j["left"] == 7
     assert start(client, folder="Other").status_code == 409          # finish this one first
     svc.poll_once()                                                  # a poll in between changes nothing
     r = client.post("/web/api/admin/storages/1/tidy/resume", headers=ADMIN, json={})
@@ -498,10 +578,10 @@ def test_move_on_connected_storage_with_rclone(tmp_path, monkeypatch):
     assert r.status_code == 200, r.text
     svc.tidy.wait(60)
     j = svc.tidy.job(svc.reader(), 1)
-    assert j["state"] == "done" and j["done"] == 6, j
-    for rel, data in files.items():
+    assert j["state"] == "done" and j["done"] == 9 and j["videos_done"] == 3, j
+    for rel, data in {**files, **VIDEOS}.items():
         assert not (folder / rel).exists() and (folder / "Card dump" / rel).read_bytes() == data
-    assert (folder / "._IMG_0001.JPG").is_file() and (folder / "DCIM" / "100MEDIA" / "VID_0001.MP4").is_file()
+    assert (folder / "._IMG_0001.JPG").is_file() and (folder / "notes.txt").is_file()
     svc.tidy.stop_soon()
 
 
@@ -541,7 +621,34 @@ def test_offer_words_for_each_state():
     assert "We found 214 photos" in out["offer"] and "data-tidygo" in out["offer"] and "Leave them" in out["offer"]
     assert "DCIM" in out["offer"] and "Unsorted 2026-12-22" in out["offer"]
     assert "data-tidygo" not in out["readonly"] and "Pick their camera" in out["readonly"]
-    assert "87 photos of 214" in out["running"] and "data-tidystop" in out["running"]
+    assert "87 of 214 photos" in out["running"] and "data-tidystop" in out["running"]
     assert "data-tidyresume" in out["stopped"] and "Nothing was lost" in out["stopped"]
     assert "Done: 214 photos moved" in out["done"]
     assert out["dismissed"] == ""
+    assert "A new folder" in out["offer"] and "data-tidydest" in out["offer"]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_offer_counts_videos_and_lists_folders_to_join():
+    import json
+    import subprocess
+    from chforecast.web import WEB_DIR
+    sc = {"photos": 214, "videos": 12, "loose": 12, "dated": [], "card": ["DCIM"], "first": "2026-11-03",
+          "last": "2026-11-12", "cut": False}
+    folders = [{"folder": "/", "top": True, "read": False, "waiting": True, "camera": None},
+               {"folder": "creek", "read": True, "camera": "c1"},
+               {"folder": "old", "read": False, "camera": "c2"},
+               {"folder": "gone", "read": True, "camera": "c3", "in_storage": False}]
+    tidy_ = {"scan": sc, "writable": True, "default_folder": "Unsorted 2026-12-22"}
+    js = ("globalThis.window = globalThis; require(%s); const F = window.chfFolders, ov = {cameras: [{camera: 'c1', "
+          "name: 'Creek bottom'}]}, s = {id: 2, enabled: true, tidy: %s, folders: %s};"
+          "console.log(JSON.stringify({a: F.tidyHtml(ov, s, {}), b: F.tidyHtml(ov, s, {2: {dest: 'creek'}}),"
+          "w: [F.itemsWords(3, 0), F.itemsWords(0, 2), F.itemsWords(1, 1)]}))") % (
+        json.dumps(str(WEB_DIR / "folders.js")), json.dumps(tidy_), json.dumps(folders))
+    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert "We found 214 photos and 12 videos" in out["a"] and "Move 214 photos and 12 videos" in out["a"]
+    assert 'value="creek"' in out["a"] and 'value="old"' not in out["a"] and 'value="gone"' not in out["a"]
+    assert 'value="/"' not in out["a"] and "data-tidyfolder" in out["a"]
+    assert "data-tidyfolder" not in out["b"] and "They join the folder <b>creek</b>" in out["b"]
+    assert "Creek bottom" in out["b"]
+    assert out["w"] == ["3 photos", "2 videos", "1 photo and 1 video"]

@@ -78,7 +78,7 @@ trail-cam photos by the project author ([CC BY 4.0](docs/media.md#demo-trail-cam
   pick the camera, and they're saved into your photo storage and checked like the rest. Nothing is ever
   overwritten or deleted, and you accept a warning before the server first writes to a storage
   ([Giving the server write access](docs/write-access.md)). With a read-only login or key it says why it can't save;
-  give it write access without delete to use it. [Step by step](docs/install/upload/README.md).
+  give it read, write and delete in that folder or bucket only to use it. [Step by step](docs/install/upload/README.md).
 - **Camera-aware:** reads photo times and the temperature bar, and fixes cameras whose clocks ignore daylight saving.
 - **Phone app pairing by QR code**, and **read-only share keys** for hunting partners, made in the web app or the
   CheapHunter app and limited to the properties

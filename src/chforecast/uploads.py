@@ -66,13 +66,15 @@ WRITE_WARNING = {
     "points": [
         "Uploading photos, and moving loose photos into a folder when you ask for it, write to your storage "
         "({where}). Until now the server only read from it.",
-        "Moving photos copies each one, checks the copy, then deletes the original. Uploads only add files.",
+        "Moving photos (and trail-cam videos) copies each one, checks the copy, then deletes the original. So the "
+        "login needs to be able to delete there. Uploads only add files.",
         "Giving the server write access means a bug, a wrong setting or a server someone broke into could change "
         "or delete files there. The server is built never to overwrite anything, and to delete only a photo it has "
         "just copied and checked, but software can fail.",
         "Keep your own backup of everything in this storage, and check it now and then.",
-        "If you're unsure, use a separate folder or share just for uploads (or a login that can only write "
-        "there), and make a backup first.",
+        "Use a login that can read, write and delete only in this folder, share or bucket, never your main "
+        "account. If you're unsure, give the server a separate folder or bucket of its own, and make a backup "
+        "first.",
         "You alone are responsible for your storage, your files and your backups.",
         "CheapHunter Forecast is provided as is, with NO WARRANTY, under the GPL-3.0-or-later license (sections 15 "
         "and 16: no warranty, no liability). Its authors aren't responsible for lost, changed or damaged files.",
@@ -81,7 +83,7 @@ WRITE_WARNING = {
 }
 # the short reminder next to the storage picker whenever a storage the server could write to is chosen
 WRITE_REMINDER = ("Uploads write to this storage. Keep your own backup, and use a separate folder or share for "
-                  "uploads if you're unsure. You'll be asked to accept a warning before the first upload.")
+                  "the server if you're unsure. You'll be asked to accept a warning before the first upload.")
 
 # why uploads can't be saved, in plain words (shown as is in the web app and the CheapHunter app)
 USE_STORAGE = ("To upload, keep photos on this server instead: Settings → Photos → Keep photos on this server → "

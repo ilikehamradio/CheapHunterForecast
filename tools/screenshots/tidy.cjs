@@ -39,6 +39,13 @@ async function main() {
       await open(state);
       await box().screenshot({ path: name(state), animations: "disabled", style });
     }
+    // the offer with its destination picker: a new folder (the default), then a camera folder that's there
+    await open("offer");
+    await box().screenshot({ path: `${out}/offer-v2-${size}-${theme}.png`, animations: "disabled", style });
+    await box().locator("[data-tidydest]").selectOption("Creek bottom");
+    await box().locator(".fctinto").waitFor();
+    await page.waitForTimeout(200);
+    await box().screenshot({ path: `${out}/offer-v2-existing-${size}-${theme}.png`, animations: "disabled", style });
     // the write warning: Move… on the offer, the box ticked (the dialog is closed again: nothing is sent)
     await open("offer");
     await box().locator("[data-tidygo]").click();

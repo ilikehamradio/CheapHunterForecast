@@ -4,8 +4,8 @@
 
 # Done
 
-The box says **Done: … photos moved into "…"**, and the new folder appears in Folders & cameras under the camera you
-picked. The server reads its photos now. Photos it had read before keep their results and Teach labels: nothing is
+The box says **Done: … photos and … videos moved into "…"**, and the folder appears in Folders & cameras under the
+camera you picked (or the camera of the folder they joined). The server reads its photos now. Photos it had read before keep their results and Teach labels: nothing is
 checked again.
 
 - **Some couldn't be moved?** They're listed, and they're still at the top. Press **Look for loose photos** to try

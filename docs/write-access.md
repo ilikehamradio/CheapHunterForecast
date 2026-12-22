@@ -3,20 +3,22 @@
 Normally the server only **reads** your photo storage. Two features **write** to it: **Upload photos** (the web
 app and the CheapHunter app) saves the photos you upload into your storage, in a folder for each camera; and
 **moving loose photos into a folder** ([Loose photos at the top](install/tidy/README.md)), only when you say yes,
-copies each loose photo at the top of a storage into a new folder, checks the copy, then deletes the original. Read this before you use it. The web app and the app show the same warning, and the server refuses to save
+copies each loose photo and trail-cam video at the top of a storage into a new or existing camera folder, checks
+the copy, then deletes the original. Read this before you use it. The web app and the app show the same warning, and the server refuses to save
 anything into a storage until you've accepted it there (it records when, and asks again if the warning changes).
 
 ## The warning, in full
 
 - Uploading photos, and moving loose photos into a folder when you ask for it, write to your storage. Until now the
   server only read from it.
-- Moving photos copies each one, checks the copy, then deletes the original. Uploads only add files.
+- Moving photos (and trail-cam videos) copies each one, checks the copy, then deletes the original. So the login
+  needs to be able to delete there. Uploads only add files.
 - Giving the server write access means a bug, a wrong setting or a server someone broke into could change or
   delete files there. The server is built never to overwrite anything, and to delete only a photo it has just
   copied and checked, but software can fail.
 - Keep your own backup of everything in this storage, and check it now and then.
-- If you're unsure, use a separate folder or share just for uploads (or a login that can only write there), and
-  make a backup first.
+- Use a login that can read, write and delete only in this folder, share or bucket, never your main account. If
+  you're unsure, give the server a separate folder or bucket of its own, and make a backup first.
 - You alone are responsible for your storage, your files and your backups.
 - CheapHunter Forecast is provided as is, with **NO WARRANTY**, under the GPL-3.0-or-later license
   ([LICENSE](../LICENSE), sections 15 and 16: no warranty, no liability). Its authors aren't responsible for lost,
@@ -25,10 +27,11 @@ anything into a storage until you've accepted it there (it records when, and ask
 ## What we recommend
 
 1. **Make a backup first** of the folder or share your photos are in.
-2. **Give uploads their own place if you can:** a separate share or folder on your NAS just for the server, or a
-   login (or S3/B2 key) that can write only to the photo folder, and can't delete. Never your main account or admin
-   password. How, for each kind of storage (S3, Wasabi, B2, R2, SFTP, SMB, WebDAV):
-   [Write access for Upload photos](sources.md#write-access-for-upload-photos).
+2. **Give the server a login (or S3/B2/R2 key) that can read, write and delete in the photo folder, share or bucket
+   only**, never your main account or admin password. Moving files needs delete: moving a loose photo means copying
+   it, checking the copy and deleting the original. If you're unsure, give the server a separate folder, share or
+   bucket of its own. How, for each kind of storage (S3, Wasabi, B2, R2, SFTP, SMB, WebDAV):
+   [Write access](sources.md#write-access-for-upload-photos).
 3. Keep the login the server **reads** with read-only if you like, and add a second connection that can write to
    the same folder for uploads: **Upload photos → Save with**.
 
@@ -36,12 +39,14 @@ anything into a storage until you've accepted it there (it records when, and ask
 
 - Uploads write only **new** files, in `<camera>/<date>/` inside your photo folder. A name that's taken gets a new
   one (`IMG_0001~2.JPG`): an upload never overwrites, renames, moves or deletes anything.
-- Moving loose photos (only after your yes) touches only the photos at the top of the storage and in its dated and
-  memory-card folders there: each is copied into the folder you named (never over a file that's there), the copy is
-  read back and compared (size and SHA-256), and only then is the original deleted. Camera folders, videos, other
-  files and hidden files are left alone; a folder it emptied is removed only if it's empty. If it stops partway
+- Moving loose photos (only after your yes) touches only the photos and trail-cam videos (`.MP4`, `.AVI`, `.MOV`
+  and the like) at the top of the storage and in its dated and memory-card folders there: each is copied into the
+  folder you picked, new or an existing camera folder (never over a file that's there: a taken name gets `~2`), the
+  copy is read back and compared (size and SHA-256), and only then is the original deleted. Videos move but aren't
+  checked for animals. Camera folders, other files and hidden files are left alone; a folder it emptied is removed only if it's empty. If it stops partway
   (a crash, a restart, the storage saying no), every photo is in one place or the other, and it picks up where it
-  stopped. A login that can write but not delete stops it at the first photo.
+  stopped. A login that can write but not delete stops it at the first photo and says why: give it delete in that folder
+  (moving files needs it), or leave the photos where they are.
 - It writes with its own short-lived connection per photo, never through the read-only connection it reads photos
   with.
 - If your storage says no (a read-only login, a full disk), the upload stops and says so in plain words. Photos

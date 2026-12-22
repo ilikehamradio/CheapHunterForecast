@@ -43,7 +43,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path, PurePosixPath
 
 from . import db, folders, photosync, pipeline, uploads
-from .sources import CARD_DIR, DATE_DIR, TOP, camera_of, spec_parts, top_like
+from .sources import CARD_DIR, DATE_DIR, TOP, spec_parts, top_like
 
 log = logging.getLogger(__name__)
 
@@ -54,8 +54,16 @@ NAME_MAX = 100
 DEFAULT_PREFIX = "Unsorted"
 
 
+VIDEO_EXT = (".mp4", ".avi", ".mov", ".m4v", ".3gp", ".mts", ".m2ts", ".mkv", ".wmv", ".asf", ".mpg", ".mpeg")
+
+
 def is_photo(name: str) -> bool:
     return not name.startswith(".") and name.lower().endswith((".jpg", ".jpeg"))
+
+
+def is_video(name: str) -> bool:
+    """A trail-cam video: moved along with the photos of the same card dump, never analysed."""
+    return not name.startswith(".") and name.lower().endswith(VIDEO_EXT)
 
 
 def default_folder(today: date | None = None) -> str:
@@ -81,9 +89,10 @@ class NoDelete(Exception):
 READ_ONLY_MOVE = ("The storage said no: the server isn't allowed to write there. Nothing was lost: every photo is "
                   "in one place or the other. Give its login write access, or pick a camera for the loose photos "
                   "instead.")
-NO_DELETE = ("The storage let the server copy photos but not delete them. The photo it stopped on is in the new "
-             "folder and still at the top too. Give the login permission to delete and press Continue, or delete "
-             "the originals yourself once you've checked the copies.")
+NO_DELETE = ("The storage let the server copy photos but not delete them, and moving a photo means deleting the "
+             "original once its copy is checked. The photo it stopped on is in the folder and still at the top too. "
+             "Give the login permission to delete in this folder and press Continue, or delete the originals "
+             "yourself once you've checked the copies.")
 FULL_MOVE = "The storage is full. Nothing was lost: every photo is in one place or the other. Free up space and " \
             "press Continue."
 
@@ -313,7 +322,7 @@ def scan(store, max_files: int = SCAN_MAX, seconds: float = SCAN_SECONDS) -> dic
     card's folders (DCIM/100MEDIA), their photos (path -> size), the other files there, and the photos' dates (by
     file date). Hidden files and folders are left out."""
     t0 = time.monotonic()
-    loose, dated, card, files, others, cut = 0, [], [], {}, 0, False
+    loose, dated, card, files, others, cut, videos = 0, [], [], {}, 0, False, 0
     stamps = []
     for name, is_dir, size, mtime in sorted(store.top()):
         if name.startswith((".", "_")):
@@ -323,6 +332,9 @@ def scan(store, max_files: int = SCAN_MAX, seconds: float = SCAN_SECONDS) -> dic
                 loose += 1
                 files[name] = size
                 stamps.append(mtime)
+            elif is_video(name):
+                videos += 1
+                files[name] = size
             else:
                 others += 1 if not name.startswith(".") else 0
             continue
@@ -341,11 +353,14 @@ def scan(store, max_files: int = SCAN_MAX, seconds: float = SCAN_SECONDS) -> dic
             if is_photo(name):
                 files[rel] = size
                 stamps.append(mtime)
+            elif is_video(name):
+                videos += 1
+                files[rel] = size
             else:
                 others += 1
     stamps = [x for x in stamps if x]
     day = lambda x: datetime.fromtimestamp(x, timezone.utc).date().isoformat()
-    return {"photos": len(files), "bytes": sum(files.values()), "loose": loose, "dated": dated, "card": card,
+    return {"photos": len(files) - videos, "videos": videos, "bytes": sum(files.values()), "loose": loose, "dated": dated, "card": card,
             "other_files": others, "first": day(min(stamps)) if stamps else None,
             "last": day(max(stamps)) if stamps else None, "cut": cut, "files": files}
 
@@ -477,6 +492,10 @@ class Tidy:
         for st, c, size in con.execute("SELECT state, count(*), coalesce(sum(size), 0) FROM tidy_files WHERE "
                                        "job_id = ? GROUP BY state", (r["job_id"],)):
             n[st], b[st] = c, size
+        vids = {k: 0 for k in n}
+        for st, src in con.execute("SELECT state, src FROM tidy_files WHERE job_id = ?", (r["job_id"],)):
+            if is_video(PurePosixPath(src).name):
+                vids[st] += 1
         fails = [{"path": x[0], "error": x[1]} for x in con.execute(
             "SELECT src, error FROM tidy_files WHERE job_id = ? AND state = 'failed' ORDER BY src LIMIT 20",
             (r["job_id"],))]
@@ -485,7 +504,7 @@ class Tidy:
                 "finished_at": r["finished_at"], "total": sum(n.values()), "done": n["done"],
                 "skipped": n["skipped"], "failed": n["failed"], "left": n["todo"] + n["copying"],
                 "bytes_total": sum(b.values()), "bytes_done": b["done"] + b["skipped"] + b["failed"],
-                "failures": fails}
+                "videos": sum(vids.values()), "videos_done": vids["done"], "failures": fails}
 
     def brief(self, con, sid: int, top_there: bool, waits: bool) -> dict:
         """For the storage's box in Folders & cameras: whether to show the offer, and the move's progress."""
@@ -521,8 +540,11 @@ class Tidy:
                 "job": self.job(con, sid), "dismissed": self.dismissed(con, sid)}
 
     # ----------------------------------------------------------- the move
-    def start(self, sid: int, folder: str, camera: str | None, new_name: str | None, warning) -> dict:
-        folder = check_folder(folder)
+    def start(self, sid: int, folder: str, camera: str | None, new_name: str | None, warning,
+              existing: bool = False) -> dict:
+        """The owner's yes: move the loose photos and videos at the top into `folder`: a new folder (with the
+        camera picked, or a new one), or with existing, a camera folder that's there (they join its camera)."""
+        folder = check_folder(folder) if not existing else re.sub(r"\s+", " ", str(folder or "")).strip()
         if sid not in self.service.storages.srcs:
             raise TidyError(404, "That storage isn't read now.")
         with self._lock:
@@ -540,26 +562,38 @@ class Tidy:
                     raise TidyError(409, uploads.NEEDS_ACK, needs_ack=True, warning=uploads.warning_for(t.where))
                 uploads.record_ack(w, t.key, uploads.utcnow())
         try:
-            tops = {n.lower() for n, _, _, _ in store.top()}
+            items = store.top()
+            tops = {n.lower(): n for n, is_dir, _, _ in items if is_dir}
+            names = {n.lower() for n, _, _, _ in items}
             sc = scan(store)
         except Exception as e:
             raise TidyError(409, "Couldn't look at the top of this storage: " + str(e)[:300])
-        if folder.lower() in tops:
-            raise TidyError(409, f"There's already a folder named “{folder}” at the top of this storage. Pick "
-                                 "another name, so nothing gets mixed into it.")
+        if existing:
+            there = tops.get(folder.lower())
+            if there is None or there.startswith((".", "_")) or top_like(there):
+                raise TidyError(409, f"There's no camera folder named “{folder}” at the top of this storage now. "
+                                     "Reload the page.")
+            folder = there
+            if folder in pipeline.unread_folders(con, sid):
+                raise TidyError(409, f"The folder “{folder}” isn't read (it's unticked in Folders & cameras): tick "
+                                     "it and save first, or pick another folder.")
+        elif folder.lower() in names:
+            raise TidyError(409, f"There's already a folder named “{folder}” at the top of this storage. Pick it "
+                                 "from the folders that are there, or give the new folder another name.")
         if not sc["files"]:
-            raise TidyError(409, "There are no loose photos at the top of this storage now.")
+            raise TidyError(409, "There are no loose photos or videos at the top of this storage now.")
         lock = self.service.sync_lock()
         if not lock.acquire(timeout=30):
             raise TidyError(503, "The server is busy changing its photos (a sync or a storage change). Try again "
                                  "in a minute.")
         try:
             with self.service.writer() as w:
-                try:
-                    folders.save(w, self.s, [{"storage": sid, "folder": folder, "read": True,
-                                              "camera": camera or None, "new_name": (new_name or "").strip() or None}])
-                except folders.FolderError as e:
-                    raise TidyError(409, str(e))
+                if not existing:
+                    try:
+                        folders.save(w, self.s, [{"storage": sid, "folder": folder, "read": True, "camera":
+                                                  camera or None, "new_name": (new_name or "").strip() or None}])
+                    except folders.FolderError as e:
+                        raise TidyError(409, str(e))
                 cam = pipeline.camera_for(f"{folder}/x.jpg", pipeline.folder_map(w, sid))
                 pipeline.ensure_camera(w, cam, self.s)
                 jid = w.execute("INSERT INTO tidy_jobs (source_id, folder, camera, target, state, created_at) VALUES "
@@ -570,7 +604,8 @@ class Tidy:
                 w.execute("DELETE FROM meta WHERE key = ?", (f"tidy_dismissed:{sid}",))
         finally:
             lock.release()
-        log.info("tidy: moving %d loose photos at the top of storage %s into a new folder", len(sc["files"]), sid)
+        log.info("tidy: moving %d loose files at the top of storage %s into %s folder", len(sc["files"]), sid,
+                 "an existing" if existing else "a new")
         self._go(jid, sid)
         return self.job(self.service.reader(), job_id=jid)
 
@@ -799,8 +834,10 @@ class Tidy:
         lock = self.service.sync_lock()
         with lock:
             with self.service.writer() as w:
+                dests = {r[0] for r in w.execute("SELECT dest FROM tidy_files WHERE job_id = ? AND state = 'done'",
+                                                 (jid,))}           # only what this move brought in
                 rows = [r for r in w.execute("SELECT photo_id, path, camera, cam_time FROM photos WHERE source_id = ?",
-                                             (sid,)) if camera_of(r["path"]) == folder and r["camera"] != cam]
+                                             (sid,)) if r["path"] in dests and r["camera"] != cam]
                 if rows:
                     pipeline.ensure_camera(w, cam, self.s)
                     photosync.move_photos(w, self.s, [(r, cam) for r in rows])

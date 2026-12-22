@@ -11,12 +11,17 @@ Uploads are saved **into that storage**, in a folder for each camera. That means
    **Upload photos → Save with**.
 
 <details>
-<summary>How to give write access, but never delete</summary>
+<summary>How to give write access, in that one place only</summary>
 
-- **S3, Wasabi, MinIO:** add `s3:PutObject` to the key's policy, without `s3:DeleteObject`.
-- **Backblaze B2:** a key with `writeFiles`, without `deleteFiles`.
-- **Cloudflare R2:** its tokens can't write without delete; keep a backup, or keep it read-only.
-- **SFTP, SMB, WebDAV, Nextcloud, ownCloud:** a user with write permission on the photo folder.
+Read, write and delete, limited to the photo folder, share or bucket (the server also moves loose photos, which
+deletes each original after its copy is checked). Never your main account. Unsure? Give the server a separate folder
+or bucket of its own, and keep a backup.
+
+- **S3, Wasabi, MinIO:** add `s3:PutObject` and `s3:DeleteObject` on that bucket only to the key's policy.
+- **Backblaze B2:** a **Read and Write** key for that bucket only.
+- **Cloudflare R2:** an **Object Read & Write** token for that bucket only.
+- **SFTP, SMB, WebDAV, Nextcloud, ownCloud:** a user with read and write (including delete) permission on the photo
+  folder only.
 
 Step by step, with policy examples: [Write access for Upload photos](../../sources.md#write-access-for-upload-photos).
 </details>

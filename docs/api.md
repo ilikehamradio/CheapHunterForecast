@@ -208,7 +208,7 @@ plain words (`where`, `name`, `detail`) and the `spec` (`local:/folder` or `rclo
 | `POST /web/api/admin/storages/note/seen` | The owner has read the note about the default moving: it goes |
 | `GET /web/api/admin/storages/{id}/tidy` | The offer to move loose photos at the top into a folder (tidy.py): `{"scan":Scan\|null, "scanning", "writable", "problem", "where", "accepted", "warning":Warning\|null, "default_folder", "cameras", "job":Job\|null, "dismissed"}`. `warning` is the write warning (as for uploads) while it isn't accepted for that storage |
 | `POST /web/api/admin/storages/{id}/tidy/scan` | Look at the top again (reads only); answers like `GET …/tidy` |
-| `POST /web/api/admin/storages/{id}/tidy/start` | The owner's yes: `{"folder":"Unsorted 2026-12-22", "camera":id\|null, "new_name":str\|null, "warning":{"accept":true,"version":N}\|null}`. Writes to the storage: each photo copied into the folder, checked (size and SHA-256), then the original deleted; never over a file that's there. `{"job":Job, "overview"}`; 409 `{"detail", "needs_ack":true, "warning"}` until the write warning is accepted, 409 `{"detail", "read_only":true}` where the server can't write, 409 for a folder that's there, a date or card folder name, or another move not finished; 422 for a name that can't be a folder |
+| `POST /web/api/admin/storages/{id}/tidy/start` | The owner's yes: `{"folder":"Unsorted 2026-12-22", "camera":id\|null, "new_name":str\|null, "existing":false, "warning":{"accept":true,"version":N}\|null}`. `existing:true` moves them into a camera folder that's already at the top (they join its camera; `camera`/`new_name` are ignored; 409 for a folder that isn't there or isn't read). Writes to the storage: each photo and trail-cam video (`.mp4`, `.avi`, `.mov`… any case; videos aren't analysed) copied into the folder, checked (size and SHA-256), then the original deleted; never over a file that's there. `{"job":Job, "overview"}`; 409 `{"detail", "needs_ack":true, "warning"}` until the write warning is accepted, 409 `{"detail", "read_only":true}` where the server can't write, 409 for a new folder whose name is taken, a date or card folder name, or another move not finished; 422 for a name that can't be a folder |
 | `POST /web/api/admin/storages/{id}/tidy/stop` · `/resume` | Stop after the photo being moved (`{"job", "overview"}`), or go on (`{"warning":…\|null}` → `{"job"}`). A move cut short by a restart goes on by itself |
 | `POST /web/api/admin/storages/{id}/tidy/dismiss` | Leave them where they are: the offer isn't shown by itself again |
 
@@ -223,10 +223,10 @@ Each answers `{..., "overview"}` (as `GET /folders`); 404 for an unknown storage
 `{"folder", "name", "place", "photos", "read", "camera", "camera_exists", "new_camera_name", "in_storage", "new"}`
 (`place` like `NAS › creek`; `in_storage` false for a folder that's only in the database now). Each storage also has
 `"top_there"` (its top holds photos now) and `"tidy"` (`{"scan", "scanning", "dismissed", "writable", "problem",
-"accepted", "warning", "default_folder", "job"}`, null for a stopped storage). **Scan:** `{"photos", "bytes", "loose",
+"accepted", "warning", "default_folder", "job"}`, null for a stopped storage). **Scan:** `{"photos", "videos", "bytes", "loose",
 "dated":[names], "card":[names], "other_files", "first", "last", "cut", "error", "scanned_at"}` (dates by file date).
 **Job:** `{"id", "storage", "folder", "camera", "state":"running"|"stopped"|"done"|"failed", "error", "total", "done",
-"skipped", "failed", "left", "bytes_total", "bytes_done", "failures":[{"path", "error"}], "created_at",
+"skipped", "failed", "left", "videos", "videos_done", "bytes_total", "bytes_done", "failures":[{"path", "error"}], "created_at",
 "finished_at"}`.
 
 **The default storage.** Exactly one storage is the default; with one storage it's that one (`show_default` false).

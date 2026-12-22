@@ -839,8 +839,9 @@ form and click **Test connection**. The server signs in, lists the top folders, 
 that worked; otherwise it says why in plain words (wrong password, address not found, ...) and keeps nothing.
 Use a login, key or share that can **only read** your photos (the default and the safest choice): a read-only NAS
 user, a Nextcloud **app password**, an S3 or B2 key limited to **one bucket**. Only if you want
-[Upload photos](install/upload/README.md) to save into this storage, give it write access too, but never delete
-([Write access for Upload photos](sources.md#write-access-for-upload-photos)). What each provider's fields mean, where to find them, and how to make
+[Upload photos](install/upload/README.md) to save into this storage, or the server to move loose photos into a
+folder, give it read, write and delete in that folder or bucket only, and keep a backup
+([Write access](sources.md#write-access-for-upload-photos)). What each provider's fields mean, where to find them, and how to make
 the limited login or key (with AWS, Wasabi, Backblaze B2 and Cloudflare R2 step by step), is in
 **[docs/sources.md](sources.md#what-to-enter-for-each-provider)**. Two forms ask one more thing:
 
@@ -876,9 +877,10 @@ folder in use): **Choose folder** picks another folder,
 **Read-only by default.** To find and check photos, the server only lists and reads them: it never moves, changes
 or deletes anything in your storage. Google Drive and OneDrive are connected with read-only permission. With key- or
 password-based storage, a read-only key or login enforces it, and everything works except **Upload photos**, which
-says why it can't save there. The one time the server writes is when you, the owner, upload photos, after accepting
-the [write-access warning](write-access.md): it adds new files only, never overwriting or deleting. For that, the
-key or login needs write access without delete ([Write access for Upload photos](sources.md#write-access-for-upload-photos)). Google Drive and OneDrive stay read-only, so
+says why it can't save there. The server writes only when you, the owner, upload photos (new files only, never
+overwriting or deleting) or say yes to moving loose photos into a folder (each copied, checked, then the original
+deleted), after accepting the [write-access warning](write-access.md). For that, the key or login needs read, write
+and delete in that folder or bucket only ([Write access](sources.md#write-access-for-upload-photos)). Google Drive and OneDrive stay read-only, so
 uploads can't be saved there.
 
 **Connected something before that's no longer in the list** (Dropbox, MEGA, FTP, ...)? The card says it's no longer

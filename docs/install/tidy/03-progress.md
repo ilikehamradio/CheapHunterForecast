@@ -10,7 +10,7 @@ The box shows **Moving photos into "…"** with how many are done. You can leave
 - **The server restarted, or lost power?** It picks up where it stopped by itself.
 - **The storage said no, or is full?** The move stops and says why. Fix it, then press **Continue**.
 
-**Nothing is lost if it stops partway:** every photo is either still at the top or checked in the new folder.
+**Nothing is lost if it stops partway:** every photo and video is either still at the top or checked in the folder.
 
 <!-- nav-bottom -->
 ---
