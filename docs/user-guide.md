@@ -522,6 +522,14 @@ its storage in front of its name (**NAS › creek**), so look-alike folders on t
 - **Moved your photos?** Photos you move inside a storage (from the top into a camera folder, or from one folder to
   another) keep their results and count once: the server finds each by its file name and size. Only its records
   change; your files are never touched.
+- **Renamed a camera folder?** (`Ridge` became `Ridge stand` in the storage) It stays the same camera, with its
+  name, property, location, clock and share keys; new photos in the renamed folder count there too. Photos moved
+  into a folder that's already a camera go to that camera.
+- **A storage that can't be read** (a drive unplugged, a share not mounted, a folder the server may not open) says
+  so, and nothing is taken for deleted meanwhile. Hidden files (a Mac's `._IMG_0001.JPG`) aren't photos and are
+  left out.
+- **Removing a storage, or photos in Sync,** keeps the copies of those photos on another storage counted: each
+  counts there now.
 - **The same folder on two storages** (say a cloud copy of your NAS) is one camera: pick a camera for it on one
   storage and the copy follows, and a photo in both is counted once. To keep a copy apart, pick another camera
   for it on its own storage.

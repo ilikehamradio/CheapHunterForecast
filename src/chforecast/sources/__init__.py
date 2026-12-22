@@ -34,8 +34,8 @@ def wanted(path: str, names_in_dir: set[str]) -> bool:
     p = PurePosixPath(path)
     if any(part.startswith((".", "_")) for part in p.parts[:-1]):
         return False
-    if not p.name.lower().endswith((".jpg", ".jpeg")):
-        return False
+    if p.name.startswith(".") or not p.name.lower().endswith((".jpg", ".jpeg")):
+        return False          # hidden files: a Mac's "._IMG_0001.JPG" beside each photo on a shared drive isn't one
     if UBIA_THUMB_RE.match(p.name) and p.name[:-4] + "H.jpg" in names_in_dir:
         return False          # thumbnail of a full-size photo that's also there
     return True
@@ -124,7 +124,7 @@ def top_keys(items) -> set[str]:
         if is_dir:
             if not name.startswith((".", "_")):
                 out.add("main" if DATE_DIR.match(name) else name)
-        elif name.lower().endswith((".jpg", ".jpeg")):
+        elif name.lower().endswith((".jpg", ".jpeg")) and not name.startswith("."):
             out.add("main")
     return out
 
@@ -146,8 +146,15 @@ class LocalSource:
         return f"local folder {self.root}"
 
     def list(self) -> list[Entry]:
+        """Every photo in the folder. Raises when the folder isn't there (a drive unplugged, a share not mounted)
+        or a folder in it can't be read: a listing missing photos would look like they were deleted (Sync)."""
+        if not self.root.is_dir():
+            raise FileNotFoundError(f"the photo folder isn't there: {self.root}")
+
+        def fail(e: OSError):
+            raise RuntimeError(f"couldn't read the folder {e.filename or self.root}: {e.strerror or e}") from e
         out = []
-        for dirpath, dirnames, filenames in os.walk(self.root):
+        for dirpath, dirnames, filenames in os.walk(self.root, onerror=fail):
             dirnames[:] = [d for d in dirnames if not d.startswith((".", "_"))]
             for fn in filenames:
                 full = Path(dirpath) / fn

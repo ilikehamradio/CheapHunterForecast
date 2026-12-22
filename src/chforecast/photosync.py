@@ -147,12 +147,15 @@ def apply(con, s, listing: dict[str, int], listed_at: str, mapping: dict[str, st
 # --------------------------------------------------------------------------- shared with Folders & cameras (folders.py)
 def remove_photos(con, s, ids, sid: int | None = None) -> int:
     """Remove these photos and their results (sightings, boxes, visits rebuilt), inside the caller's transaction.
-    Never anything in a storage."""
+    Never anything in a storage. A copy of a removed photo (the same card on another storage, or in another folder:
+    'duplicate', counted through the one removed) is queued to count as a photo of its own (settle_copies)."""
     if not ids:
         return 0
     con.execute("CREATE TEMP TABLE IF NOT EXISTS sync_gone (photo_id INTEGER PRIMARY KEY)")
     con.execute("DELETE FROM sync_gone")
     con.executemany("INSERT INTO sync_gone VALUES (?)", [(p,) for p in ids])
+    cams = {r[0] for r in con.execute("SELECT DISTINCT camera FROM photos WHERE status = 'done' AND photo_id IN "
+                                      "(SELECT photo_id FROM sync_gone)")}
     vids = {r[0] for r in con.execute("SELECT DISTINCT visit_id FROM sightings WHERE visit_id IS NOT NULL AND "
                                       "photo_id IN (SELECT photo_id FROM sync_gone)")}
     con.execute("DELETE FROM sightings WHERE photo_id IN (SELECT photo_id FROM sync_gone)")
@@ -162,6 +165,7 @@ def remove_photos(con, s, ids, sid: int | None = None) -> int:
                 "(SELECT photo_id FROM sync_gone))" + ("" if sid is None else f" AND source_id = {int(sid)}"))
     con.execute("DELETE FROM photos WHERE photo_id IN (SELECT photo_id FROM sync_gone)")   # detections cascade
     con.execute("DROP TABLE sync_gone")
+    settle_copies(con, cams)
     return len(ids)
 
 
@@ -316,6 +320,7 @@ def settle_moves(con, s, listing: dict[str, int], sid: int = 1, listed_at: str |
         return 0
     taught = {r[0] for r in con.execute("SELECT DISTINCT photo_id FROM user_labels WHERE photo_id IS NOT NULL")}
     if cam_for is None:
+        _keep_renamed(con, listing, sid, pairs, known)
         fmap, waits = pipeline.folder_map(con, sid), pipeline.main_waits(con, sid)
         cam_for = lambda p: None if waits and camera_of(p) == "main" else pipeline.camera_for(p, fmap)
     drop, relabel, repath, moves, count = [], [], [], [], 0
@@ -368,6 +373,38 @@ def settle_moves(con, s, listing: dict[str, int], sid: int = 1, listed_at: str |
     pipeline.log.info("storage %s: %d photos moved inside it keep their results (%d records merged)", sid,
                       count, len(drop))
     return count
+
+
+def _keep_renamed(con, listing: dict[str, int], sid: int, pairs, known) -> list[tuple[str, str]]:
+    """A camera folder the owner renamed in the storage ('Ridge' became 'Ridge Stand') stays the same camera, with
+    its name, property, place, clock and share keys: the new folder is given to it (folder_cameras), so its photos
+    and the ones added later go on counting there. A rename is: the old folder is gone from the listing, all its
+    photos found moved went into one folder, and that folder is new (no photos read from it, no camera picked for
+    it here or on another storage, no camera named like it). Photos moved into a folder there already go to that
+    folder's camera as before. Returns the (old folder, new folder) pairs."""
+    there = {camera_of(p) for p in listing}
+    known_folders = {camera_of(p) for p in known}
+    fmap, unread = pipeline.folder_map(con, sid), pipeline.unread_folders(con, sid)
+    picked = {r[0] for r in con.execute("SELECT folder FROM folder_cameras WHERE camera IS NOT NULL")}
+    cams = {r[0] for r in con.execute("SELECT camera FROM cameras")}
+    went: dict[str, set[str]] = defaultdict(set)
+    cam_of: dict[str, set[str]] = defaultdict(set)
+    for old, new in pairs:
+        a, b = camera_of(old["path"]), camera_of(new)
+        went[a].add(b)
+        cam_of[a].add(old["camera"])
+    out = []
+    for a, bs in sorted(went.items()):
+        if len(bs) != 1 or len(cam_of[a]) != 1 or a == "main" or a in there or a in unread:
+            continue
+        b, cam = next(iter(bs)), next(iter(cam_of[a]))
+        if b == "main" or b in known_folders or b in picked or b in fmap or b in cams or b == cam:
+            continue
+        con.execute("INSERT INTO folder_cameras (source_id, folder, camera, read) VALUES (?, ?, ?, 1) ON CONFLICT "
+                    "(source_id, folder) DO UPDATE SET camera = excluded.camera", (sid, b, cam))
+        out.append((a, b))
+        pipeline.log.info("storage %s: folder %s was renamed %s: still camera %s", sid, a, b, cam)
+    return out
 
 
 def _regroup_moved(con, s, moves, cams_before) -> None:
