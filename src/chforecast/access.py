@@ -93,7 +93,8 @@ PHOTO_ROUTES = {k for k, v in SHARE_ROUTES.items() if v == "photos"}
 # Routes that read no data and need no token: a share key passes through them like an anonymous request.
 PUBLIC_ROUTES = {("GET", "/api/v1/health"), ("GET", "/"), ("GET", "/static/{name}"), ("GET", "/favicon.ico"),
                  ("GET", "/setup"), ("POST", "/web/api/login"), ("POST", "/web/api/logout"),
-                 ("GET", "/web/api/setup/status")}
+                 ("GET", "/web/api/setup/status"),
+                 ("POST", "/app-signin")}   # the app's one-time code in the body (appsignin.py); no token
 
 
 @dataclass(frozen=True)
@@ -104,6 +105,7 @@ class Principal:
     scopes: frozenset[str] = frozenset()
     properties: tuple[int, ...] | None = None  # every camera on these properties, including ones added later
     cameras: tuple[str, ...] | None = None     # plus these cameras; both None: every camera
+    app: bool = False                          # the admin signed in through the Cheap Hunter app (appsignin.py)
 
     @property
     def limited(self) -> bool:
@@ -133,6 +135,7 @@ class Principal:
 
 
 ADMIN = Principal("admin")
+ADMIN_APP = Principal("admin", app=True)    # never shown the admin token, can't change it (web.py)
 
 
 def _hash(token: str) -> str:

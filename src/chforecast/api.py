@@ -14,15 +14,16 @@ import json
 import secrets
 from collections import defaultdict
 from datetime import datetime, timedelta
+from urllib.parse import parse_qs
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from starlette.middleware.cors import CORSMiddleware
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 from pydantic import BaseModel, Field
 
-from . import (API_VERSION, __version__, access, admin_web, db, firstrun, forecast, pairing, pipeline, places, setup_web,
-               storage_web, teach_web, upload_web, web)
+from . import (API_VERSION, __version__, access, admin_web, appsignin, db, firstrun, forecast, pairing, pipeline, places,
+               setup_web, storage_web, teach_web, upload_web, web)
 from .pipeline import queue_counts
 
 ISO_RE = r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$"
@@ -225,6 +226,8 @@ def create_app(service) -> FastAPI:
     app.add_middleware(StorageCORS, origins=origins)
     app.add_middleware(PeerRecorder)
 
+    signins = service.app_signin = appsignin.AppSignin(lambda: pairing.get_token(s))
+
     def resolve(tok: str) -> access.Principal | None:
         if not tok:
             return None
@@ -243,8 +246,14 @@ def create_app(service) -> FastAPI:
     def caller(request: Request) -> access.Principal | None:
         # X-API-Token works alongside a proxy's username/password (e.g. an NPM Access List), which takes over
         # the Authorization header for HTTP Basic auth. Looked up once per request (share_gate, then the route).
+        # The app's Server settings screen signs in with its own session cookie (appsignin.py), used only when no
+        # token was sent: never as a header, so it can't stand in for the admin token on the API.
         if not hasattr(request.state, "principal"):
-            request.state.principal = resolve(web.request_token(request))
+            tok = web.request_token(request)
+            p = resolve(tok)
+            if p is None and not tok and signins.valid(request.cookies.get(appsignin.COOKIE, "")):
+                p = access.ADMIN_APP
+            request.state.principal = p
         return request.state.principal
 
     def principal(request: Request) -> access.Principal:
@@ -659,7 +668,40 @@ def create_app(service) -> FastAPI:
             raise HTTPException(404, "no such share key")
         return share_out(*got)
 
-    app.include_router(web.router(service, admin, resolve, scope("photos"), principal))
+    # The Cheap Hunter app's Server settings screen (appsignin.py): a one-time code for its web view, never the token
+    @app.post(v1 + "/admin/web-signin", dependencies=[Depends(admin)])
+    def web_signin(request: Request):
+        """A one-time code (60 s, single use) that signs the app's web view in to Settings: POST it as `code` to
+        /app-signin. Admin token only, sent in a header (not the web app's cookie, not an app session)."""
+        if not web.header_token(request):
+            raise HTTPException(403, "send the admin token in the Authorization header")
+        try:
+            code = signins.mint()
+        except appsignin.RateLimited as e:
+            raise HTTPException(429, str(e), headers={"Retry-After": str(int(e.wait) + 1)})
+        return JSONResponse({"code": code, "expires_in": appsignin.CODE_TTL, "path": "/app-signin"},
+                            headers={"Cache-Control": "no-store"})
+
+    @app.delete(v1 + "/admin/web-signin", dependencies=[Depends(admin)])
+    def web_signout():
+        """End every app session and any unused code (the app closing its screen, unpairing, pairing again)."""
+        return {"ended": signins.end_all()}
+
+    @app.post("/app-signin", include_in_schema=False)
+    async def app_signin(request: Request):
+        # the code comes in the body of a form POST (WebView.postUrl), so it is never in a web address or a log
+        raw = (await request.body())[:1024].decode("latin-1")
+        code = (parse_qs(raw).get("code") or [""])[0]
+        sid = signins.exchange(code)
+        no_store = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
+        if sid is None:
+            return HTMLResponse(appsignin.EXPIRED_HTML, 400, headers=no_store)
+        r = RedirectResponse("./#settings", 303, headers=no_store)
+        r.set_cookie(appsignin.COOKIE, sid, max_age=appsignin.SESSION_TTL, httponly=True, samesite="strict",
+                     secure=request.url.scheme == "https", path="/")
+        return r
+
+    app.include_router(web.router(service, admin, resolve, scope("photos"), principal, signins))
     app.include_router(admin_web.router(service, admin))
     app.add_exception_handler(admin_web.RequestValidationError, admin_web.validation_handler)
     app.include_router(teach_web.router(service, admin))

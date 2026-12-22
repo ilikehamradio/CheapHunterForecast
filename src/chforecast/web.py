@@ -26,7 +26,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 
-from . import __version__, access, astro, forecast, model_download, pairing, photocache, places, weather
+from . import __version__, access, appsignin, astro, forecast, model_download, pairing, photocache, places, weather
 from .models import DEER, LABELS, inside_crop
 from .sources import pool
 
@@ -43,10 +43,13 @@ class Login(BaseModel):
     token: str = Field(..., max_length=200)
 
 
-def request_token(request: Request) -> str:
+def header_token(request: Request) -> str:
     h = request.headers.get("authorization", "")
-    return (request.headers.get("x-api-token", "") or (h[7:] if h.lower().startswith("bearer ") else "")
-            or request.cookies.get(COOKIE, ""))
+    return request.headers.get("x-api-token", "") or (h[7:] if h.lower().startswith("bearer ") else "")
+
+
+def request_token(request: Request) -> str:
+    return header_token(request) or request.cookies.get(COOKIE, "")
 
 
 # --------------------------------------------------------------------------- season statistics
@@ -442,8 +445,9 @@ def gone() -> Response:
 
 
 # --------------------------------------------------------------------------- routes
-def router(service, admin, resolve, photos, anyone) -> APIRouter:
+def router(service, admin, resolve, photos, anyone, signins=None) -> APIRouter:
     """admin: the dependency that lets only the admin token through. resolve(token) -> access.Principal | None.
+    signins: the app sign-ins (appsignin.AppSignin), ended by Sign out too.
     photos: the admin token, or a share key with the photos scope (api.scope("photos")). anyone: any valid token.
     Every route here is admin-only but the two photo routes, which also check the photo against the share key
     (share_photo), and /season, which gives a share key only share_season's part of it."""
@@ -485,8 +489,11 @@ def router(service, admin, resolve, photos, anyone) -> APIRouter:
         return {"ok": True}
 
     @r.post("/logout")
-    def logout(response: Response):
+    def logout(request: Request, response: Response):
+        if signins is not None:
+            signins.end(request.cookies.get(appsignin.COOKIE, ""))
         response.delete_cookie(COOKIE, path="/")
+        response.delete_cookie(appsignin.COOKIE, path="/")
         return {"ok": True}
 
     @r.get("/season")
@@ -606,18 +613,23 @@ def router(service, admin, resolve, photos, anyone) -> APIRouter:
                 "models": model_download.visible(models_dir),
                 "models_dir": str(models_dir), "version": __version__}
 
-    @r.get("/pairing", dependencies=[Depends(admin)])
-    def get_pairing():
-        # the token is shown either way (it signs in browsers too); no QR code without a usable PUBLIC_URL
+    @r.get("/pairing")
+    def get_pairing(who: access.Principal = Depends(admin)):
+        # the token is shown either way (it signs in browsers too); no QR code without a usable PUBLIC_URL. Never in
+        # the Cheap Hunter app's Server settings (an app session, appsignin.py): no token, no QR code holding it.
         warning = pairing.url_warning(s.public_url)
+        if who.app:
+            return {"url": s.public_url, "token": None, "svg": None, "error": None, "warning": warning, "in_app": True}
         try:
             p = pairing.payload(s)
         except pairing.PairingError as e:
             return {"url": s.public_url, "token": pairing.get_token(s), "svg": None, "error": str(e), "warning": None}
         return {**p, "svg": qr_svg(json.dumps(p, separators=(",", ":"))), "error": None, "warning": warning}
 
-    @r.post("/pairing/rotate", dependencies=[Depends(admin)])
-    def rotate(request: Request, response: Response):
+    @r.post("/pairing/rotate")
+    def rotate(request: Request, response: Response, who: access.Principal = Depends(admin)):
+        if who.app:
+            raise HTTPException(409, "Make a new token in a browser: the app would lose its connection")
         if s.api_token:
             raise HTTPException(409, "API_TOKEN is set in .env: change it there instead")
         tok = pairing.rotate_token(s)

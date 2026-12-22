@@ -234,6 +234,22 @@ a new one (`IMG_0001~2.JPG`). `already`: the same content was uploaded to this s
 library from an SD card or the SFTP inbox, or a photo of that camera with the same name and size is known. An
 `added` photo is queued for the detector at once.
 
+## Server settings in the Cheap Hunter app (admin only)
+
+The app shows this web app's Settings in a screen of its own, signed in without the admin token ever reaching the
+page (`appsignin.py`):
+
+| Route | What it does |
+|---|---|
+| `POST /api/v1/admin/web-signin` | Admin token **in a header** (`Authorization: Bearer` or `X-API-Token`; not the web app's cookie). Answers `{"code": str, "expires_in": 60, "path": "/app-signin"}` with `Cache-Control: no-store`. The code is random (256 bits), works once, for 60 seconds; only its SHA-256 hash is kept, in memory, and a new code replaces an unused one. At most 10 codes in 10 minutes (then 429 with `Retry-After`). Share keys: 403. |
+| `DELETE /api/v1/admin/web-signin` | Ends every app session and any unused code: `{"ended": n}`. The app calls it when the screen closes, on unpairing and when it pairs another key. |
+| `POST /app-signin` | No token. Form body `code=...` (never a query string). A good code: 303 to `./#settings` (no code in it) and an httpOnly, SameSite=Strict cookie `chf_app` (Secure over https) holding a new session id, kept on the server only as a hash, for at most an hour. Anything else: 400 with a short "sign-in has expired" page. |
+
+An app session is the admin for the web app and the API it calls, with two exceptions: `GET /web/api/pairing` sends
+no token and no QR code (`{"token": null, "svg": null, "in_app": true, ...}`), and `POST /web/api/pairing/rotate` is
+409. The session id works only as that cookie, never as a header token. A new admin token, signing out of the web app
+and restarting the server end app sessions too. Codes and session ids are never logged.
+
 ## First-run setup
 
 A new server is **closed until it's set up**. Until the first setup step is done (or `API_TOKEN` is set, or an

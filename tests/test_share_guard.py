@@ -596,3 +596,15 @@ def jpeg_bytes():
     buf = io.BytesIO()
     Image.new("RGB", (64, 48), (10, 20, 30)).save(buf, "JPEG")
     return buf.getvalue()
+
+
+@pytest.mark.parametrize("who", ["full", "fc_only", "act_only", "one_cam", "photos", "one_cam_photos"])
+def test_share_keys_get_no_app_signin_code(world, service, who):
+    """The app's Server settings sign-in (appsignin.py) is admin only: the central guard refuses every share key,
+    and the route itself wants the admin token in a header."""
+    client = world["client"]
+    assert ("POST", "/api/v1/admin/web-signin") not in access.SHARE_ROUTES
+    for method in ("POST", "DELETE"):
+        r = client.request(method, "/api/v1/admin/web-signin", headers=world[who])
+        assert r.status_code == 403 and SHARE_DENIED in r.text, (who, method, r.status_code)
+    assert service.app_signin.counts() == (0, 0)
