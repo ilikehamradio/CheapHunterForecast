@@ -39,22 +39,28 @@ function headline(a, sourceText) {
 function bar(pct, label) {
   return '<div class="pbar" role="progressbar" aria-label="' + esc(label) + '" aria-valuemin="0" aria-valuemax="100"' + (pct == null ? "" : ' aria-valuenow="' + pct + '"') + '><i style="width:' + (pct == null ? 3 : Math.max(pct, 1)) + '%"></i></div>';
 }
-// "Rebuild thumbnails and check photo links" (photocheck.py): the running line, and the plain summary after
-const CHECK_RUNNING = ["listing", "comparing", "thumbnails"];
+// "Sync photos with storage" (photocheck.py, photosync.py): the running line, and the plain summary after
+const CHECK_RUNNING = ["listing", "comparing", "thumbnails", "syncing"];
 function checkLine(c) {
   switch (c && c.state) {
-    case "listing": return "Checking photo links: listing the photo source (names and sizes only, no photo is downloaded)…";
-    case "comparing": return "Checking photo links: " + n(c.checked) + " of " + n(c.total) + " photos";
+    case "listing": return "Checking storage: listing it (names and sizes only, no photo is downloaded)…";
+    case "comparing": return "Checking storage: " + n(c.checked) + " of " + n(c.total) + " photos";
     case "thumbnails": return "Making thumbnails ahead: " + n(c.thumbs_done) + " of " + n(c.thumbs_total) + " (slowly, to go easy on the photo source)";
+    case "syncing": return "Syncing photos with storage…";
     default: return "";
   }
 }
 function checkSummary(c) {
   if (!c || c.state === "idle" || CHECK_RUNNING.includes(c.state)) return "";
-  const counts = n(c.checked) + " photos checked: " + n(c.found) + " found, " + n(c.missing) + " missing, " + n(c.changed) + " changed size";
-  if (c.state === "done") return counts + (c.thumbs_done ? " · " + n(c.thumbs_done) + " thumbnails made ahead" : "");
-  if (c.state === "cancelled") return "Cancelled. " + (c.checked ? counts + " (of " + n(c.total) + ")" : "No photos were checked.");
-  return "Couldn’t check the photo links: " + (c.error || "the check stopped.");
+  const counts = n(c.in_storage) + " photos in storage: " + n(c.found) + " already here, " + n(c.new) + " new, " + n(c.changed) + " changed size · " + n(c.missing) + " here but no longer in storage";
+  if (c.state === "done") return "Storage checked. " + counts + (c.thumbs_done ? " · " + n(c.thumbs_done) + " thumbnails made ahead" : "");
+  if (c.state === "synced") {
+    const r = c.sync || {}, cams = (r.cameras_removed || []).length;
+    return "Synced: " + n(r.removed || 0) + " removed, " + n(r.queued || 0) + " added to be checked for animals, " + n(r.moved || 0) + " moved to another camera"
+      + (cams ? " · " + n(cams) + (cams === 1 ? " camera" : " cameras") + " with no photos left removed" : "");
+  }
+  if (c.state === "cancelled") return "Cancelled. " + (c.checked ? n(c.checked) + " of " + n(c.total) + " photos checked. Nothing was changed." : "No photos were checked.");
+  return "Couldn’t finish: " + (c.error || "it stopped.");
 }
 // every background job running now (progress.active_jobs), one line each: phase, X of Y, time left, speed
 function jobLine(j) {

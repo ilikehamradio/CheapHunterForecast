@@ -68,7 +68,7 @@ class Service:
         self.activity = progress.Tracker()           # what the loops are doing, for the Photo source card
         self.photo_trouble = photocache.PhotoTrouble()   # the web app's last failed photo read (its banner)
         self.jobs = progress.Jobs()                      # background jobs for the banner (progress.active_jobs)
-        self.photo_check = photocheck.Checker(jobs=self.jobs)   # "Rebuild thumbnails and check photo links"
+        self.photo_check = photocheck.Checker(jobs=self.jobs)   # "Sync photos with storage"
         self.warmer = warmup.Warmer(self)                # background thumbnails (warmup.py)
         self._on_clear = lambda d: self.warmer.kick() if d == Path(self.settings.data_dir) else None
         photocache.on_clear.append(self._on_clear)
@@ -523,6 +523,18 @@ class Service:
         return out
 
     # ------------------------------------------------------------------ loops
+    def sync_lock(self):
+        """Held while Sync photos with storage changes the database (photosync.py): no poll queues photos and the
+        photo source doesn't change meanwhile."""
+        return self._source_lock
+
+    def after_sync(self, result: dict):
+        if result["moved"] or result["removed"]:
+            self.request_recount()               # repeat flags are per camera; rebuilds the forecast when done
+        self.request_forecast()
+        self._wake.set()                         # the photos it queued
+        self.warmer.kick(new_photos=True)
+
     def _source_back(self):
         """The photo source changed or answers again: photos that couldn't be read meanwhile are tried again, the
         ones that failed (next poll) and the processed ones that wait to be processed again (recount: they were

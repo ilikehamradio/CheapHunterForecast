@@ -166,6 +166,11 @@ class PhotoCheck(BaseModel):
     prebuild: bool = True
 
 
+class PhotoSync(BaseModel):
+    cameras: dict[str, str] = Field(default_factory=dict, max_length=5000)   # folder -> camera id, or "+new"
+    remove_all: bool = False
+
+
 class SourceTest(BaseModel):
     source: str = Field(..., max_length=500)
 
@@ -744,7 +749,7 @@ def router(service, admin) -> APIRouter:
             fail(Exception(str(e)[:500]))
         return {"ok": True, "remap": result, "current": s.source}
 
-    # ---------------------------------------------------------------- rebuild thumbnails, check photo links
+    # ---------------------------------------------------------------- sync photos with storage (check, then sync)
     @r.get("/photos/check")
     def photo_check():
         """The last or current check, with the missing and changed photos' paths (relative to the source)."""
@@ -760,5 +765,15 @@ def router(service, admin) -> APIRouter:
     @r.post("/photos/check/cancel")
     def photo_check_cancel():
         return {"cancelled": service.photo_check.cancel()}
+
+    @r.post("/photos/sync", status_code=202)
+    def photo_sync(body: PhotoSync):
+        """Apply the last check to the database (photosync.py): the storage is only listed, never written to."""
+        try:
+            return service.photo_check.sync(service, mapping=body.cameras, remove_all=body.remove_all)
+        except photocheck.Busy:
+            raise HTTPException(409, "a check or sync is running already: wait for it")
+        except photocheck.NotReady as e:
+            raise HTTPException(409, str(e))
 
     return r

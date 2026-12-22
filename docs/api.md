@@ -67,18 +67,30 @@ the last five minutes; `null` until there are a few photos), `counts{done, waiti
 `last_check`, `last_check_ago_s`, `next_check_in_s`, `checking` and `last_pass{photos, seconds, finished_at}`.
 `jobs` lists every background job running now, one entry each, for stacked progress lines:
 `{kind, label, note, done, total, percent, rate_per_min, eta_seconds, cancel}`. `kind` is `spotting`, `copying`
-(one per SD-card or SFTP import), `linkcheck`, `thumbnails` or `merge`; `total` is `null` while unknown; `cancel` is
-the admin route (POST) that stops the job, or `null`. `linkcheck` is the last or current "Rebuild thumbnails and
-check photo links" run, counts only (`state` idle, listing, comparing, thumbnails, done, cancelled or failed).
+(one per SD-card or SFTP import), `linkcheck`, `thumbnails`, `sync` or `merge`; `total` is `null` while unknown; `cancel` is
+the admin route (POST) that stops the job, or `null`. `linkcheck` is the last or current "Sync photos with
+storage" check or sync, counts only (`state` idle, listing, comparing, thumbnails, done, syncing, synced, cancelled
+or failed; `can_sync` is true when a sync can use it; `sync` is the last sync's result, see below).
 
 **Photos in the web app.** `GET /web/api/photos/{id}` and `/web/api/photos/{id}/thumb` (admin) are read from the
 photo source by the server and passed through: the browser never links to the source. A photo the server can't read
 answers `200` with a small "Photo not available" JPEG, the header `X-CHF-Photo: unavailable` and
 `Cache-Control: no-store`; an unknown id is `404`. The status's `photos_unavailable` is `{message, detail}` when no
 photo can be shown (the source isn't connected or doesn't answer), else `null`.
-`GET/POST /web/api/admin/photos/check` (admin) shows or starts the link check (`{"prebuild": true}` also makes the
-first thumbnails, throttled); the `GET` adds `missing_paths` and `changed_paths` (relative to the source, the first
-500). `POST /web/api/admin/photos/check/cancel` stops it. A second start while one runs is `409`.
+`GET/POST /web/api/admin/photos/check` (admin) shows or starts the storage check of "Sync photos with storage"
+(`{"prebuild": true}` also makes the first thumbnails, throttled). It lists the source (names and sizes) and compares
+every photo the server has: `in_storage`, `checked`, `found`, `missing`, `changed` and `new`. The `GET` adds
+`missing_paths` and `changed_paths` (relative to the source, the first 500), `folders` (each top folder:
+`{folder, name, files, found, changed, new, cameras{camera: photos}, camera}`, `camera` being the one it's read as
+now; the first 500, `folders_more` the rest) and `cameras` (`{camera, name, property, photos, sd_card}`).
+`POST /web/api/admin/photos/check/cancel` stops a check. A second start while one runs is `409`.
+`POST /web/api/admin/photos/sync` (admin) applies the last check to the database: `{"cameras": {"folder": "camera
+id" or "+new"}, "remove_all": false}` (folders left out keep their `camera`). It removes the photos the listing
+hasn't (with their results; not those added after the check), queues new and changed photos, moves photos to the
+camera picked for their folder, and removes cameras left without photos (not one an SD card is assigned to). The
+storage is never written to. It answers `202`; the `GET` then has `state` `synced` and `sync{removed, queued, moved,
+cameras_added, cameras_removed}`. Without a check of this source from the last 30 minutes it's `409`. A pick that
+doesn't fit, or removing every photo without `remove_all`, leaves `state` `done` with the reason in `error`.
 
 **Camera selections.** `cameras=a,b` and `properties=1,2` (comma-separated ids) select the union of the cameras
 named and every camera on the properties named. With neither, the selection is everything the key can see. An

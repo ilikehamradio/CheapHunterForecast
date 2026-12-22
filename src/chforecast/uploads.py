@@ -42,7 +42,7 @@ from pathlib import Path, PurePosixPath
 
 from . import connect, db, imports, pipeline, sharelink, storage
 from .imports import Import, Tracker
-from .sources import DATE_DIR, camera_of, spec_parts
+from .sources import DATE_DIR, spec_parts
 
 log = logging.getLogger(__name__)
 
@@ -501,6 +501,10 @@ class Uploads:
         self._count(b, "added", size)
         return {**out, "result": "added", "saved_as": PurePosixPath(rel).name, "message": "Added."}
 
+    def _folder(self, cam: str) -> str:
+        """The camera's top folder in the storage: the one given to it in Sync photos with storage, if any."""
+        return pipeline.folder_for(self.service.reader(), cam)
+
     def _same_name_and_size(self, con, cam: str, name: str, size: int) -> bool:
         for (path,) in con.execute("SELECT path FROM photos WHERE camera = ? AND size = ?", (cam, size)):
             if PurePosixPath(path).name == name:
@@ -513,8 +517,9 @@ class Uploads:
         try:
             if index.has(sha):
                 return None
-            final = imports.copy_verified(tmp, lib / b.imp.camera / day / name, size, index,
-                                          f"{b.imp.camera}/{day}/{name}", "upload", threading.Event(), lambda n: None)
+            top = self._folder(b.imp.camera)
+            final = imports.copy_verified(tmp, lib / top / day / name, size, index,
+                                          f"{top}/{day}/{name}", "upload", threading.Event(), lambda n: None)
         finally:
             index.close()
         if not final:
@@ -522,7 +527,7 @@ class Uploads:
         return Path(final).relative_to(lib).as_posix()
 
     def _save_remote(self, b: Batch, tmp: Path, name: str, size: int, day: str) -> str | None:
-        folder = f"{b.imp.camera}/{day}"
+        folder = f"{self._folder(b.imp.camera)}/{day}"
         conn, top = b.target.remote.split(":", 1)
         base = f"{conn}:{top.rstrip('/') + '/' if top.strip('/') else top}{folder}"
         names = b.listings.get(folder)
@@ -574,13 +579,14 @@ class Uploads:
     def _queue(self, t: Target, rel: str, size: int, sha: str, cam: str):
         """Into the detector's queue at once (ingest would find it at the next look, as the same path and size)."""
         s = self.s
-        if camera_of(rel) != cam and cam != "main":
-            log.warning("upload: %s isn't read as camera %s", rel, cam)
         now = db.now_local(s.zone)
         with self.service.writer() as con:
-            pipeline.ensure_camera(con, camera_of(rel), s)
+            read_as = pipeline.camera_for(rel, pipeline.folder_map(con))
+            if read_as != cam and cam != "main":
+                log.warning("upload: %s isn't read as camera %s", rel, cam)
+            pipeline.ensure_camera(con, read_as, s)
             con.execute("INSERT OR IGNORE INTO photos (path, size, status, camera, queued_at) VALUES "
-                        "(?, ?, 'queued', ?, ?)", (rel, size, camera_of(rel), now))
+                        "(?, ?, 'queued', ?, ?)", (rel, size, read_as, now))
             con.execute("INSERT OR IGNORE INTO uploaded_files (target, sha256, path, size, uploaded_at) VALUES "
                         "(?, ?, ?, ?, ?)", (t.key, sha, rel, size, utcnow()))
         self.service.wake()

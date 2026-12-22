@@ -1005,19 +1005,43 @@ function renderLive() {
   el.querySelectorAll("[data-jump]").forEach(b => b.onclick = () => { const c = $(b.dataset.jump); if (c) revealSetting(c.closest(".card"), true); });
   el.querySelectorAll("[data-jobcancel]").forEach(b => b.onclick = async () => { b.disabled = true;
     try { await api(b.dataset.jobcancel, {method: "POST", body: {}, ok: "Stopping it"}); } catch (err) { b.disabled = false; } tickLive(); });
-  const lc = ST.activity.linkcheck, k = lc ? lc.state + "|" + lc.finished_at : "";
+  const lc = ST.activity.linkcheck, k = lc ? lc.state + "|" + lc.finished_at + "|" + (lc.error || "") : "";
   if (k !== CHK_SEEN) { CHK_SEEN = k; loadCheck(); }   // started or finished: the summary below the button follows
 }
-// "Rebuild thumbnails and check photo links" (photocheck.py): progress shows in the live block above (activity.js)
+// "Sync photos with storage" (photocheck.py, photosync.py): first a check of the storage (names and sizes only),
+// then a preview with a camera for each folder, then Sync. Progress shows in the live block above (activity.js)
 let CHK_SEEN = null;
 function checkSection() {
-  return '<h4>Thumbnails and photo links</h4><p class="note">Empties the thumbnail cache and checks that every processed photo is still in your photo source, with the same size. '
-    + "The server lists the photo source for names and sizes: no photo is downloaded for the check. Thumbnails are made again as pages need them.</p>"
+  return '<h4>Sync photos with storage</h4><p class="note">Makes the server’s photos match your storage. First the server checks your storage: '
+    + "it lists names and sizes only, downloads no photo and changes nothing. Then it shows what a sync would change and which camera each folder belongs to, "
+    + "and nothing changes until you press <b>Sync now</b>. Your storage itself is never changed. Thumbnails are made again as pages need them.</p>"
     + '<div class="row"><label><input type="checkbox" id="chkpre" checked> Also make thumbnails for the newest photos now (a few dozen, slowly)</label></div>'
-    + '<div class="row"><button class="btn" type="button" id="chkstart">Rebuild thumbnails and check photo links</button></div><div id="chkout" aria-live="polite"></div>';
+    + '<div class="row"><button class="btn" type="button" id="chkstart">Sync photos with storage</button></div><div id="chkout" aria-live="polite"></div>';
 }
 const pathList = (title, paths, count) => !count ? "" : "<details><summary>" + esc(title) + " (" + count.toLocaleString() + ")</summary><ul class=\"paths\">"
   + paths.map(p => "<li>" + esc(p) + "</li>").join("") + "</ul>" + (count > paths.length ? '<p class="note">The first ' + paths.length.toLocaleString() + " are listed.</p>" : "") + "</details>";
+const {NEWCAM, folderCamName, syncEffects, effectsHtml} = window.chfSync;
+function syncPicks() {
+  const out = {};
+  document.querySelectorAll("#chkout select[data-folder]").forEach(s => { out[s.dataset.folder] = s.value; });
+  return out;
+}
+function previewHtml(c) {
+  const props = new Set(c.cameras.map(x => x.property)).size > 1;
+  const camOpts = (f) => {
+    const known = c.cameras.some(x => x.camera === f.camera), here = c.cameras.some(x => x.camera === f.folder);
+    return (here ? "" : '<option value="' + NEWCAM + '"' + (known ? "" : " selected") + ">New camera “" + esc(folderCamName(f.folder)) + "”</option>")
+      + c.cameras.map(x => '<option value="' + esc(x.camera) + '"' + (x.camera === f.camera ? " selected" : "") + ">" + esc(x.name) + (props && x.property ? " (" + esc(x.property) + ")" : "") + "</option>").join("");
+  };
+  const rows = c.folders.map(f => "<tr><td><b>" + esc(f.name) + "</b><br><span class=\"note\">" + f.files.toLocaleString() + " photos: " + f.found.toLocaleString() + " already here, "
+    + f.new.toLocaleString() + " new" + (f.changed ? ", " + f.changed.toLocaleString() + " changed size" : "") + '</span></td><td><select data-folder="' + esc(f.folder) + '" aria-label="Camera for ' + esc(f.name) + '">' + camOpts(f) + "</select></td></tr>").join("");
+  const all = c.missing > 0 && c.found === 0 && c.changed === 0;
+  return (c.folders.length ? "<h4>Which camera is each folder?</h4><p class=\"note\">Each folder at the top of your storage is one camera. Pick a camera that’s here already to keep its settings and results, or keep the new one.</p><table class=\"form syncmap\">" + rows + "</table>"
+      + (c.folders_more ? '<p class="note">' + c.folders_more.toLocaleString() + " more folders aren’t listed; they keep the camera named like the folder.</p>" : "") : '<p class="note">Your storage has no photos.</p>')
+    + '<div id="chkfx"></div>'
+    + (all ? '<div class="row"><label><input type="checkbox" id="chkall"> Your storage has none of the ' + c.missing.toLocaleString() + " photos the server knows. Yes, remove them all from the server (check first that the photo source is the right folder)</label></div>" : "")
+    + '<div class="row"><button class="btn primary" type="button" id="chksync"' + (all ? " disabled" : "") + ">Sync now</button></div>";
+}
 async function loadCheck() {
   const out = $("chkout"), btn = $("chkstart");
   if (!out) return;
@@ -1025,15 +1049,34 @@ async function loadCheck() {
   try { c = await api("web/api/admin/photos/check"); } catch (err) { out.innerHTML = '<p class="err">' + esc(err.message) + "</p>"; return; }
   if (btn) btn.disabled = c.running;
   const sum = window.chfActivity.checkSummary(c);
-  out.innerHTML = !sum ? "" : '<p class="' + (c.state === "failed" ? "err" : "") + '"><b>' + esc(sum) + "</b></p>"
-    + pathList("Missing photos", c.missing_paths, c.missing) + pathList("Photos that changed size", c.changed_paths, c.changed)
-    + (c.missing || c.changed ? '<p class="note">Missing photos keep their counts here. Check that the photo source is the right folder, or that the files weren’t moved or renamed.</p>' : "");
+  out.innerHTML = (!sum ? "" : '<p class="' + (c.state === "failed" ? "err" : "") + '"><b>' + esc(sum) + "</b></p>")
+    + (c.state === "done" && c.error ? '<p class="err">Couldn’t sync: ' + esc(c.error) + "</p>" : "")
+    + (c.state === "done" ? pathList("Here but no longer in storage", c.missing_paths, c.missing) + pathList("Photos that changed size", c.changed_paths, c.changed) : "")
+    + (c.state === "done" && c.can_sync ? previewHtml(c) : "")
+    + (c.state === "done" && !c.can_sync ? '<p class="note">This check is too old to sync from, or the photo source changed since. Press Sync photos with storage again.</p>' : "");
+  bindPreview(c);
+}
+function bindPreview(c) {
+  const fx = $("chkfx"), go = $("chksync");
+  if (!go) return;
+  const redraw = () => { fx.innerHTML = effectsHtml(syncEffects(c, syncPicks())); };
+  document.querySelectorAll("#chkout select[data-folder]").forEach(s => s.onchange = redraw);
+  const all = $("chkall");
+  if (all) all.onchange = () => { go.disabled = !all.checked; };
+  redraw();
+  go.onclick = async () => {
+    const e = syncEffects(c, syncPicks());
+    if ((e.removed || e.gone.length) && !confirm("Remove " + e.removed.toLocaleString() + " photos that are no longer in your storage from the server, with their sightings"
+      + (e.gone.length ? ", and the cameras " + e.gone.join(", ") : "") + "? Your storage isn’t changed.")) return;
+    try { await api("web/api/admin/photos/sync", {method: "POST", body: {cameras: syncPicks(), remove_all: !!(all && all.checked)}, btn: go, ok: "Sync started: it shows above as it goes"}); go.disabled = true; }
+    catch (err) { return; }
+    CHK_SEEN = null; tickLive(); };
 }
 function bindCheck() {
   const btn = $("chkstart");
   if (!btn) return;
   btn.onclick = async () => {
-    try { await api("web/api/admin/photos/check", {method: "POST", body: {prebuild: $("chkpre").checked}, btn, ok: "Check started: it shows above as it goes"}); btn.disabled = true; }
+    try { await api("web/api/admin/photos/check", {method: "POST", body: {prebuild: $("chkpre").checked}, btn, ok: "Checking your storage: it shows above as it goes"}); btn.disabled = true; }
     catch (err) { return; }
     CHK_SEEN = null; tickLive(); };
   loadCheck();

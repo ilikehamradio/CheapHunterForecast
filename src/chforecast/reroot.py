@@ -160,6 +160,7 @@ def apply(con, s, kind: str, prefix: str, listing: dict[str, int]) -> dict:
         con.execute("DELETE FROM cameras WHERE camera = ?", (old,))
         removed.append(old)
     _share_keys(con, feeders, set(added), set(removed))
+    con.execute("DELETE FROM folder_cameras")      # its folders are another level now: cameras follow the folders
 
     new_props = {cams[c]["property_id"] for c in feeders}
     pipeline.relight(con, s, list(feeders))

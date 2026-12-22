@@ -1,14 +1,20 @@
-"""Settings → Photos → Photo source → "Rebuild thumbnails and check photo links": one run at a time, in the background.
+"""Settings → Photos → Photo source → "Sync photos with storage": one run at a time, in the background.
 
+The check (start):
 1. The thumbnail cache is emptied (photocache.clear); pages make thumbnails again as they need them.
 2. The photo source is listed once (rclone lsjson or a folder walk: names and sizes only, no photo is downloaded),
-   and every processed photo is looked up in that listing: found, missing, or changed size.
+   and every photo the server has is looked up in that listing: found, missing, or changed size. The preview
+   (photosync.folder_stats) says what each top folder holds and which camera it's read as.
 3. Optionally, thumbnails for the photos the pages show first (the newest sightings and bucks) are made ahead,
    at most PREBUILD_MAX of them and throttled to THROTTLE_BYTES_PER_S, so a slow NAS (an old one manages about
    2.5 MB/s) isn't swamped.
 
-Nothing is changed in the photo source or the database. The status has counts only; the missing and changed
-photos' paths (relative to the source, no address, password or key) come from the admin-only details route.
+The check changes nothing in the photo source or the database. The sync (sync) then applies the preview with the
+owner's camera picks to the database (photosync.apply), from the listing the check made, while it is fresh
+(SYNC_MAX_AGE_S) and the photo source is the same. The photo source is never written to.
+
+The status has counts only; the missing and changed photos' paths (relative to the source, no address, password
+or key), the folders and the cameras come from the admin-only details route.
 """
 from __future__ import annotations
 
@@ -16,22 +22,29 @@ import logging
 import threading
 import time
 
-from . import db, photocache
+from . import db, photocache, photosync
 
 log = logging.getLogger(__name__)
 
+FOLDERS_MAX = photosync.FOLDERS_MAX
 CHUNK = 500                          # photos compared per step (cancel and progress are checked between steps)
 PREBUILD_MAX = 48                    # thumbnails made ahead at most
 THROTTLE_BYTES_PER_S = 1_000_000     # while making them: well under a slow NAS's ~2.5 MB/s
 LIST_MAX = 500                       # missing / changed paths kept for the Details list
+SYNC_MAX_AGE_S = 30 * 60             # a sync uses the check's listing only this long
 
-# states: idle (never run) -> listing -> comparing -> thumbnails -> done | cancelled | failed
-RUNNING = ("listing", "comparing", "thumbnails")
+# states: idle (never run) -> listing -> comparing -> thumbnails -> done (the preview) | cancelled | failed;
+# then done -> syncing -> synced | failed
+RUNNING = ("listing", "comparing", "thumbnails", "syncing")
 CANCEL = "web/api/admin/photos/check/cancel"     # the Cancel button on its lines in the banner and the card
 
 
 class Busy(Exception):
     pass
+
+
+class NotReady(Exception):
+    """No fresh check of this photo source to sync from."""
 
 
 class Checker:
@@ -44,13 +57,17 @@ class Checker:
         self._sleep = sleep
         self._thread: threading.Thread | None = None
         self._now = lambda: time.strftime("%Y-%m-%dT%H:%M:%S")
+        self._clock = time.monotonic
+        self._listing: dict[str, int] | None = None     # the check's listing, for the sync
+        self._listed: tuple | None = None    # (source spec, listed_at local time, highest photo id, monotonic)
         self.s = self._blank("idle")
 
     @staticmethod
     def _blank(state: str) -> dict:
         return {"state": state, "total": 0, "checked": 0, "found": 0, "missing": 0, "changed": 0,
                 "thumbs_total": 0, "thumbs_done": 0, "error": None, "started_at": None, "finished_at": None,
-                "missing_paths": [], "changed_paths": []}
+                "in_storage": 0, "new": 0, "missing_paths": [], "changed_paths": [], "folders": [], "cameras": [],
+                "folders_more": 0, "sync": None}
 
     def _set(self, **kw):
         with self._lock:
@@ -65,16 +82,26 @@ class Checker:
             out = dict(self.s)
         out["running"] = out["state"] in RUNNING
         out["percent"] = _percent(out)
+        out["can_sync"] = out["state"] == "done" and self._fresh(None)
         if not details:
-            out.pop("missing_paths")
-            out.pop("changed_paths")
+            for k in ("missing_paths", "changed_paths", "folders", "cameras"):
+                out.pop(k)
         else:
-            out["missing_paths"], out["changed_paths"] = list(out["missing_paths"]), list(out["changed_paths"])
+            for k in ("missing_paths", "changed_paths", "folders", "cameras"):
+                out[k] = list(out[k])
         return out
 
-    def cancel(self) -> bool:
-        if not self.running():
+    def _fresh(self, spec: str | None) -> bool:
+        """A listing to sync from, made less than SYNC_MAX_AGE_S ago (of this source spec, when given)."""
+        if self._listing is None or self._listed is None:
             return False
+        return (spec is None or self._listed[0] == spec) and self._clock() - self._listed[3] < SYNC_MAX_AGE_S
+
+    def cancel(self) -> bool:
+        """Stops a check; a sync is one transaction and runs to its end."""
+        with self._lock:
+            if self.s["state"] not in ("listing", "comparing", "thumbnails"):
+                return False
         self._cancel.set()
         return True
 
@@ -83,6 +110,7 @@ class Checker:
             if self.s["state"] in RUNNING:
                 raise Busy("a check is running already")
             self._cancel.clear()
+            self._listing = self._listed = None
             self.s = self._blank("listing")
             self.s["started_at"] = _now(service)
         if background:
@@ -104,9 +132,14 @@ class Checker:
         con = None
         try:
             photocache.clear(s.data_dir)
-            self._job = self.jobs.begin("linkcheck", "Checking photo links", None, cancel=CANCEL,
+            self._job = self.jobs.begin("linkcheck", "Checking storage", None, cancel=CANCEL,
                                         note="listing the photo source (names and sizes only)")
             source = service.source
+            spec = s.source
+            listed_at = db.now_local(s.zone)
+            with db.connect(s.db_path) as c0:      # photos added from here on are newer than the listing
+                max_id = c0.execute("SELECT coalesce(max(photo_id), 0) FROM photos").fetchone()[0]
+            c0.close()
             try:
                 listing = {e.path: e.size for e in source.list()}
             except Exception as e:
@@ -116,8 +149,7 @@ class Checker:
             if self._cancel.is_set():
                 return self._finish("cancelled")
             con = db.connect(s.db_path)
-            rows = con.execute("SELECT photo_id, path, size FROM photos WHERE status = 'done' "
-                               "ORDER BY photo_id").fetchall()
+            rows = con.execute("SELECT photo_id, path, size FROM photos ORDER BY photo_id").fetchall()
             self._set(state="comparing", total=len(rows))
             self._job.update(0, len(rows), note="")
             found: set[int] = set()
@@ -147,13 +179,21 @@ class Checker:
                     st["changed_paths"].extend(changed[:max(0, LIST_MAX - len(st["changed_paths"]))])
                     checked = st["checked"]
                 self._job.update(checked)
+            known = {r["path"] for r in rows}
+            folders = photosync.folder_stats(con, listing)
+            self._set(in_storage=len(listing), new=sum(1 for p in listing if p not in known),
+                      folders=folders[:FOLDERS_MAX], folders_more=max(0, len(folders) - FOLDERS_MAX),
+                      cameras=photosync.camera_list(con))
             if prebuild:
                 self._prebuild(service, con, found)
                 if self._cancel.is_set():
                     return self._finish("cancelled")
             st = self.status()
-            log.info("photo link check: %d photos checked: %d found, %d missing, %d changed size; %d thumbnails "
-                     "made ahead", st["checked"], st["found"], st["missing"], st["changed"], st["thumbs_done"])
+            log.info("photo link check: %d photos checked: %d found, %d missing, %d changed size, %d new; %d "
+                     "thumbnails made ahead", st["checked"], st["found"], st["missing"], st["changed"], st["new"],
+                     st["thumbs_done"])
+            with self._lock:
+                self._listing, self._listed = listing, (spec, listed_at, max_id, self._clock())
             self._finish("done")
         except Exception:
             log.exception("photo link check failed")
@@ -182,6 +222,58 @@ class Checker:
             with self._lock:
                 self.s["thumbs_done"] += 1
             self._sleep(size / THROTTLE_BYTES_PER_S)       # gentle on a slow source
+
+    # ------------------------------------------------------------------ the sync
+    def sync(self, service, mapping: dict[str, str] | None = None, remove_all: bool = False,
+             background: bool = True) -> dict:
+        """Apply the last check to the database with the owner's camera picks (photosync.apply)."""
+        with self._lock:
+            if self.s["state"] in RUNNING:
+                raise Busy("a check or sync is running already")
+            if self.s["state"] != "done" or not self._fresh(service.settings.source):
+                raise NotReady("check the storage first: a sync uses a check of this photo source from the last "
+                               f"{SYNC_MAX_AGE_S // 60} minutes")
+            listing, listed_at, max_id = self._listing, self._listed[1], self._listed[2]
+            self.s.update(state="syncing", error=None, sync=None)
+        self._job = self.jobs.begin("sync", "Syncing photos with storage", None)
+        if background:
+            self._thread = threading.Thread(target=self._sync, args=(service, listing, listed_at, max_id, mapping,
+                                                                       remove_all),
+                                            name="photosync", daemon=True)
+            self._thread.start()
+        else:
+            self._sync(service, listing, listed_at, max_id, mapping, remove_all)
+        return self.status()
+
+    def _sync(self, service, listing, listed_at, max_id, mapping, remove_all):
+        try:
+            with service.sync_lock():
+                with service.writer() as con:
+                    result = photosync.apply(con, service.settings, listing, listed_at, mapping, remove_all,
+                                             max_id=max_id)
+        except photosync.SyncError as e:
+            self._set(state="done")              # the preview stays: fix the picks or tick the box, and sync again
+            self._job_end()
+            with self._lock:
+                self.s["error"] = str(e)
+            return
+        except Exception:
+            log.exception("photo sync failed")
+            return self._finish("failed", error="the sync stopped on an unexpected error (see the server log); "
+                                                "nothing was changed")
+        log.info("photo sync: %d photos removed, %d queued, %d moved to another camera; cameras added %s, removed %s",
+                 result["removed"], result["queued"], result["moved"], result["cameras_added"],
+                 result["cameras_removed"])
+        with self._lock:
+            self._listing = self._listed = None
+        service.after_sync(result)
+        self._set(sync=result)
+        self._finish("synced")
+
+    def _job_end(self):
+        if self._job is not None:
+            self._job.end()
+            self._job = None
 
     def _finish(self, state: str, error: str | None = None):
         if self._job is not None:

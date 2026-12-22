@@ -30,33 +30,67 @@ def ingest(con, source, s: Settings, retry_failed: bool = False) -> int:
     """Queue photos not seen before, or whose size changed. retry_failed: also queue again the photos that failed
     ('error') and are in the listing unchanged, e.g. after they failed while the source couldn't be read. Returns
     how many were queued."""
+    entries = source.list()
+    with con:
+        n = queue_entries(con, entries, s, retry_failed)
+    if n:
+        log.info("ingest: %d photos queued or tried again from %s", n, source.describe())
+    return n
+
+
+def queue_entries(con, entries, s: Settings, retry_failed: bool = False) -> int:
+    """ingest's work on a listing (source entries: path and size), inside the caller's transaction."""
     known = {r["path"]: r["size"] for r in con.execute("SELECT path, size FROM photos")}
     failed = {r[0] for r in con.execute("SELECT path FROM photos WHERE status = 'error'")} if retry_failed else set()
+    fmap = folder_map(con)
     now = db.now_local(s.zone)
     new, again = [], []
-    for e in source.list():
+    for e in entries:
         if known.get(e.path) != e.size:
             new.append(e)
         elif e.path in failed:
             again.append(e.path)
-    with con:
-        con.executemany("UPDATE photos SET status = 'queued', attempts = 0, error = NULL, queued_at = ? "
-                        "WHERE path = ? AND status = 'error'", [(now, p) for p in again])
-        for e in new:
-            ensure_camera(con, camera_of(e.path), s)
-            if e.path in known:              # changed file: reprocess from scratch
-                pid = con.execute("SELECT photo_id FROM photos WHERE path = ?", (e.path,)).fetchone()[0]
-                remove_photo(con, pid, s)
-                con.execute("UPDATE photos SET size = ?, status = 'queued', attempts = 0, error = NULL, "
-                            "processed_at = NULL, queued_at = ? WHERE photo_id = ?", (e.size, now, pid))
-            else:
-                con.execute("INSERT INTO photos (path, size, status, camera, queued_at) VALUES (?, ?, 'queued', ?, ?)",
-                            (e.path, e.size, camera_of(e.path), now))
-    if new:
-        log.info("ingest: queued %d photos from %s", len(new), source.describe())
+    con.executemany("UPDATE photos SET status = 'queued', attempts = 0, error = NULL, queued_at = ? "
+                    "WHERE path = ? AND status = 'error'", [(now, p) for p in again])
+    for e in new:
+        if e.path in known:              # changed file: reprocess from scratch
+            pid = con.execute("SELECT photo_id FROM photos WHERE path = ?", (e.path,)).fetchone()[0]
+            remove_photo(con, pid, s)
+            con.execute("UPDATE photos SET size = ?, status = 'queued', attempts = 0, error = NULL, "
+                        "processed_at = NULL, queued_at = ? WHERE photo_id = ?", (e.size, now, pid))
+        else:
+            cam = camera_for(e.path, fmap)
+            ensure_camera(con, cam, s)
+            con.execute("INSERT INTO photos (path, size, status, camera, queued_at) VALUES (?, ?, 'queued', ?, ?)",
+                        (e.path, e.size, cam, now))
     if again:
         log.info("ingest: %d photos that failed before are tried again", len(again))
     return len(new) + len(again)
+
+
+# --------------------------------------------------------------------------- folders and cameras
+def folder_map(con) -> dict[str, str]:
+    """The top folders read as another camera (folder_cameras, set by Sync photos with storage, photosync.py)."""
+    return {r[0]: r[1] for r in con.execute("SELECT folder, camera FROM folder_cameras")}
+
+
+def camera_for(path: str, fmap: dict[str, str]) -> str:
+    """The camera of a photo at this path: its top folder's (sources.camera_of), unless the owner gave that folder
+    to another camera."""
+    f = camera_of(path)
+    return fmap.get(f, f)
+
+
+def folder_for(con, camera: str) -> str:
+    """The top folder new photos of this camera go into (uploads): a folder given to it, else the folder named
+    like it (when that folder isn't given to another camera, a new photo there would land on that one; logged)."""
+    fmap = folder_map(con)
+    mine = sorted(f for f, c in fmap.items() if c == camera and f != "main")
+    if mine:
+        return mine[0]
+    if fmap.get(camera, camera) != camera:
+        log.warning("folder %s is read as camera %s, not as camera %s", camera, fmap[camera], camera)
+    return camera
 
 
 def ensure_camera(con, cam: str, s: Settings):

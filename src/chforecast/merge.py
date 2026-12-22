@@ -40,7 +40,6 @@ from datetime import datetime
 from pathlib import Path
 
 from . import astro, backup, db, photocache, pipeline
-from .sources import camera_of
 
 log = logging.getLogger(__name__)
 BATCH = 200
@@ -166,8 +165,9 @@ def plan(con, inc, add_unseen: bool = False) -> dict:
     local_cams = {r["camera"]: r for r in con.execute("SELECT * FROM cameras")}
     inc_cams = {r["camera"]: r for r in inc.execute("SELECT * FROM cameras")}
     target = {}                                       # local camera id -> incoming camera id
+    fmap = pipeline.folder_map(con)
     for r, q in use:
-        cam = local[q]["camera"] if q in local else camera_of(q)
+        cam = local[q]["camera"] if q in local else pipeline.camera_for(q, fmap)
         target.setdefault(cam, r["camera"])
     add = [c for c in sorted(target) if c not in local_cams]
     fill = [c for c in sorted(target) if c in local_cams and local_cams[c]["lat"] is None
@@ -258,7 +258,7 @@ def _merge_photo(con, inc, r, q: str, s, stats: Counter) -> tuple | None:
         stats["needs_models"] += 1                     # boxes this server's settings want classified: process here
         return None
     if loc is None:
-        cam = camera_of(q)
+        cam = pipeline.camera_for(q, pipeline.folder_map(con))
         pipeline.ensure_camera(con, cam, s)
         pid = con.execute("INSERT INTO photos (path, size, status, camera, queued_at) VALUES (?, ?, 'queued', ?, ?)",
                           (q, r["size"], cam, r["queued_at"] or db.now_local(s.zone))).lastrowid

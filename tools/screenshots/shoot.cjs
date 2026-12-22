@@ -149,7 +149,7 @@ async function main() {
     j.activity = { ...j.activity, phase: "spotting", checking: false, pass: { done: 1240, total: 18840, percent: 6 },
       rate_per_min: 95, eta_seconds: 7200, counts: { ...j.activity.counts, waiting: 17600 }, error: null,
       jobs: [J("spotting", "Spotting animals", 1240, 18840, 7200, 95),
-        J("linkcheck", "Checking photo links", 9000, 18840, 240, null, "web/api/admin/photos/check/cancel"),
+        J("linkcheck", "Checking storage", 9000, 18840, 240, null, "web/api/admin/photos/check/cancel"),
         J("merge", "Bringing in results", 600, 2400, 180, null)] };
     r.fulfill({ response: res, json: j });
   });
@@ -159,13 +159,21 @@ async function main() {
   await scrub();
   await shot("web-banner-jobs", page.locator("#banners"));
   await page.unroute("**/api/v1/status");
-  // "Rebuild thumbnails and check photo links" after a run: a made-up result with two made-up missing files, answered
-  // inside the browser (nothing is checked, no thumbnail is rebuilt)
+  // "Sync photos with storage" after a check: a made-up result with two made-up missing files and the preview of its
+  // folders, answered inside the browser (nothing is checked or synced, no thumbnail is rebuilt)
   await page.route("**/web/api/admin/photos/check", (r) => r.request().method() !== "GET" ? r.abort() : r.fulfill({
     contentType: "application/json", body: JSON.stringify({ state: "done", running: false, percent: null,
       total: 18840, checked: 18840, found: 18838, missing: 2, changed: 0, thumbs_total: 0, thumbs_done: 0,
+      in_storage: 18850, new: 12, can_sync: true, sync: null, folders_more: 0,
       error: null, started_at: "2026-11-02T06:10:00", finished_at: "2026-11-02T06:11:00",
-      missing_paths: ["Ridge cam/IMG_0412.JPG", "Ridge cam/IMG_0413.JPG"], changed_paths: [] }) }));
+      missing_paths: ["Ridge cam/IMG_0412.JPG", "Ridge cam/IMG_0413.JPG"], changed_paths: [],
+      folders: [
+        { folder: "Ridge cam", name: "Ridge cam", files: 12400, found: 12400, changed: 0, new: 0, cameras: { "Ridge cam": 12400 }, camera: "Ridge cam" },
+        { folder: "Water hole", name: "Water hole", files: 6438, found: 6438, changed: 0, new: 0, cameras: { "Water hole": 6438 }, camera: "Water hole" },
+        { folder: "WaterHole2", name: "WaterHole2", files: 12, found: 0, changed: 0, new: 12, cameras: {}, camera: "WaterHole2" }],
+      cameras: [
+        { camera: "Ridge cam", name: "Ridge cam", property: "Main property", photos: 12402, sd_card: false },
+        { camera: "Water hole", name: "Water hole", property: "Main property", photos: 6438, sd_card: false }] }) }));
   await page.reload();
   await page.locator("#chkout b").waitFor();
   await page.locator("#chkout details summary").click();

@@ -9,7 +9,7 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS properties (   -- hunting locations; each camera belo
     created_at   TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS cameras (
-    camera       TEXT PRIMARY KEY,           -- id: the photo's top folder in the source, or 'main'
+    camera       TEXT PRIMARY KEY,           -- id: the photo's top folder in the source, or 'main' (or as folder_cameras says)
     property_id  INTEGER NOT NULL DEFAULT 1 REFERENCES properties(property_id),
     lat          REAL,                       -- where the camera is, if known (photo GPS or set by hand)
     lon          REAL,
@@ -198,6 +198,10 @@ CREATE TABLE IF NOT EXISTS uploaded_files (  -- photos uploaded to a storage, so
     uploaded_at TEXT NOT NULL,
     PRIMARY KEY (target, sha256)
 );
+CREATE TABLE IF NOT EXISTS folder_cameras (  -- a top folder of the photo source read as another camera (photosync.py)
+    folder  TEXT PRIMARY KEY,                -- sources.camera_of of its photos' paths ('main': loose and dated photos)
+    camera  TEXT NOT NULL                    -- the camera its photos belong to; no row: the camera named like the folder
+);
 CREATE TABLE IF NOT EXISTS settings (        -- server settings changed in the web app; override .env (settings_store.py)
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL                      -- JSON
@@ -297,9 +301,15 @@ def _migrate_8_to_9(con):
         con.execute("ALTER TABLE imports ADD COLUMN files_failed INTEGER NOT NULL DEFAULT 0")
 
 
+def _migrate_9_to_10(con):
+    """Folders read as another camera (Sync photos with storage, photosync.py): a new table only (created from
+    SCHEMA)."""
+
+
 PRE7 = "pre7"
 MIGRATIONS = {1: _migrate_1_to_2, 2: _migrate_2_to_3, 3: _migrate_3_to_4, 4: _migrate_4_to_5, 5: _migrate_5_to_6,
-              6: _migrate_6_to_7, 7: _migrate_7_to_8, 8: _migrate_8_to_9}
+              6: _migrate_6_to_7, 7: _migrate_7_to_8, 8: _migrate_8_to_9,
+              9: _migrate_9_to_10}
 
 
 def init(path: Path | str) -> sqlite3.Connection:

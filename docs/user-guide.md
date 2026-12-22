@@ -490,7 +490,8 @@ what it's doing, how far it is and about how long is left. For example:
 - **Spotting animals: 1,240 of 18,840 · about 2 h left (≈95/min)**
 - **Rebuilding thumbnails: 32 of 48 · about 1 min left**
 - **Making thumbnails: 120 of 2,400 · about 40 min left** (made ahead in the background: [Look at your photos](#look-at-your-photos))
-- **Checking photo links: 9,000 of 18,840 · about 4 min left**
+- **Checking storage: 9,000 of 18,840 · about 4 min left** ([Sync photos with storage](#sync-photos-with-storage))
+- **Syncing photos with storage**
 - **Copying from SD card…** (or **Copying from the SFTP inbox**)
 - **Bringing in results: 600 of 2,400 · about 3 min left** ([Bring in results](#bring-in-results-from-another-server))
 
@@ -498,28 +499,50 @@ The time left is a rough guess from the last few minutes. Right at the start a l
 
 ![The page banner with three lines, each with a thin bar: spotting animals, checking photo links and bringing in results, each with how far it is and about how long is left](images/web-banner-jobs.webp)
 
-#### Rebuild thumbnails and check photo links
+#### Sync photos with storage
 
-At the bottom of the **Photo source** card, **Rebuild thumbnails and check photo links** does two things:
+At the bottom of the **Photo source** card, **Sync photos with storage** makes the server's photos match your
+storage. Use it when photos were deleted or lost, after you move to other storage (a drive died, so you put the
+photos on an SFTP server or a NAS by hand), after you restore a backup or bring in results, or when thumbnails look
+wrong. It works in two steps, and nothing changes until you press **Sync now**.
 
-1. It empties the thumbnail cache. The pages make thumbnails again as they need them, and the background
-   thumbnails start over ([Look at your photos](#look-at-your-photos)).
-2. It checks that every photo the server has processed is still in your photo source, with the same size. To do
-   that it lists your storage for file names and sizes only. No photo is downloaded for the check, so it's quick
-   even on a slow NAS.
+**1. The check.** The server empties the thumbnail cache (pages make thumbnails again as they need them) and lists
+your storage for file names and sizes only. No photo is downloaded, so it's quick even on a slow NAS. With **Also
+make thumbnails for the newest photos now** ticked, it then makes thumbnails for the photos the pages show first (a
+few dozen at most, slowly, so an old NAS isn't swamped). Its progress shows at the top of the card, and **Cancel**
+stops it. At the end it says, for example, **18,840 photos in storage: 18,838 already here, 0 new, 0 changed size ·
+2 here but no longer in storage**. **Here but no longer in storage** and **Photos that changed size** open lists of
+their file names.
 
-With **Also make thumbnails for the newest photos now** ticked, it then makes thumbnails for the photos the pages
-show first (the newest bucks and sightings). It makes a few dozen at most, slowly, so an old NAS isn't swamped.
+**2. The preview.** Each folder at the top of your storage is one camera (loose photos and dated folders, such as
+`10-03-2026`, are **Main camera**). Next to each folder, pick its camera:
 
-Its progress shows at the top of the card. **Cancel** stops it, and only one check runs at a time. At the end it
-says, for example, **18,840 photos checked: 18,840 found, 0 missing, 0 changed size**. If any are missing or changed
-size, **Missing photos** and **Photos that changed size** open lists of their file names (as they are in your
-storage). Missing photos keep their counts. Usually the photo source points at the wrong folder, or the files were
-moved or renamed.
+- a camera that's here already, to keep its name, property, location and clock (for example the new `RidgeCam`
+  folder holds the photos of your old **Ridge stand** camera), or
+- **New camera "…"**, named like the folder.
 
-Use it after you move your photos, after you restore a backup or bring in results, or when thumbnails look wrong.
+Below the folders the card says what **Sync now** will do, and it follows your picks:
 
-![The Photo source card after a check: 18,840 photos checked, 18,838 found, 2 missing, 0 changed size, with the Missing photos list open](images/settings-photo-check.webp)
+- Photos that are no longer in your storage are removed from the server, with their sightings. Visits are worked
+  out again from what's left.
+- New photos, and photos whose size changed, are added and checked for animals.
+- Photos already here whose folder you gave to another camera move to that camera. Their results stay, and nothing
+  is checked again (their times are worked out again if that camera's clock setting differs).
+- Cameras left with no photos are removed, unless an SD card is assigned to one. They leave share keys too.
+
+New photos that show up later in a folder you gave to a camera land on that camera, and **Upload photos** saves
+that camera's photos into that folder.
+
+Photos are matched by their place in the folder and their size. When the new storage has the same folders and
+files as the old one, they're found, and nothing is removed or checked again. Photos put under other folder names
+look new: their old entries are removed, and they're checked for animals again.
+
+**Sync now** asks you to confirm before it removes anything. It never removes anything when the storage couldn't
+be listed. If your storage has none of the photos the server knows (an empty or wrong folder looks just like that),
+you also have to tick **Yes, remove them all**. A check is good for 30 minutes and for the photo source it was
+made of: after that, or after you change the photo source, check again. Your storage itself is never changed.
+
+![The Photo source card after a check of the storage: the counts, the list of photos no longer in storage, and each folder with the camera it belongs to](images/settings-photo-check.webp)
 
 ### Upload photos
 

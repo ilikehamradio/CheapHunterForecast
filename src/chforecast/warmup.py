@@ -6,8 +6,8 @@ after the photo source changes, after a restore or merge or a cache clear, and a
 What: the photos the pages show first (photocheck.first_shown: the newest bucks and sightings), then every other
 sighting's photo, newest first. The same cache names as the pages use (photocache.key), so a page finds them.
 How gently: one photo at a time, at the lowest priority (pages, then the detector, go first: sources/pool.py),
-paused while a page is reading photos, while photos wait for the detector, and while "Rebuild thumbnails and check
-photo links" runs, and throttled to Settings → "Background thumbnails (MB/s)" (0 turns it off).
+paused while a page is reading photos, while photos wait for the detector, and while "Sync photos with storage"
+checks or syncs, and throttled to Settings → "Background thumbnails (MB/s)" (0 turns it off).
 It shows as a job, "Making thumbnails: X of Y", with Cancel; cancelled, it waits for the next reason to run.
 """
 from __future__ import annotations
@@ -111,7 +111,7 @@ class Warmer:
             return "off"
         checker = getattr(svc, "photo_check", None)
         if checker is not None and checker.running():
-            return "waiting for the photo link check"
+            return "waiting for the photo sync"
         gate = getattr(svc.source, "gate", None)
         if gate is not None and gate.pages_busy():
             return "waiting while a page loads photos"
