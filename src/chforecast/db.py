@@ -217,6 +217,12 @@ CREATE TABLE IF NOT EXISTS sources (         -- every storage the server reads p
     removed_at TEXT                          -- set: removed by the owner; its photos may stay (rows are never deleted)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS sources_spec ON sources(spec) WHERE spec != '';
+CREATE TABLE IF NOT EXISTS photo_hashes (    -- what a processed photo's file held, to know it after a move and rename (photosync.settle_moves)
+    photo_id INTEGER PRIMARY KEY REFERENCES photos(photo_id) ON DELETE CASCADE,
+    size     INTEGER NOT NULL,               -- the file's size when it was hashed (a changed file: the hash is old)
+    sha256   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS photo_hashes_sha ON photo_hashes(sha256);
 CREATE TABLE IF NOT EXISTS settings (        -- server settings changed in the web app; override .env (settings_store.py)
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL                      -- JSON

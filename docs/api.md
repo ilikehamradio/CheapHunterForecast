@@ -226,8 +226,11 @@ the storage, then the server's copy deleted). **Waiting** `{"waiting": files, "p
 "where": str|null}`: `problem` in plain words when the default can only be read, isn't answering, its write warning
 isn't accepted yet, or a send failed. Nothing is deleted until it's on the storage.
 
-`GET /api/v1/status` adds `storages` (each Storage without `spec` and its folders), `imports_waiting` (Waiting, or null) and
-`default_note` (Note, or null). `GET /web/api/admin/sources` adds `storages` the same way. Removing a saved
+`GET /api/v1/status` adds `storages` (each Storage without `spec` and its folders), `imports_waiting` (Waiting, or null),
+`default_note` (Note, or null) and `waiting_for_camera` `{"total": photos, "storages": [{"storage": id, "photos": n}]}`:
+photos at the top of a storage (loose there, or in dated folders there) that aren't read until the owner picks their
+camera in Folders & cameras, counted from each storage's last listing (only storages with some; `total` 0 when none).
+All additive: an older app ignores them. `GET /web/api/admin/sources` adds `storages` the same way. Removing a saved
 connection a storage reads from is 409.
 
 ## Upload photos (admin only)
@@ -241,7 +244,7 @@ upload to a storage the owner must accept a warning: [Giving the server write ac
 | Route | |
 |---|---|
 | `GET /api/v1/admin/uploads` | Where uploads go and what's needed: `{"target":Target,"accepted":bool,"accepted_at":str\|null,"warning":Warning,"reminder":str,"limits":{"max_file_bytes":int,"max_files":int,"max_batch_bytes":int,"types":["image/jpeg"]},"cameras":[{"camera":str,"name":str}],"connections":[{"name":str,"label":str,"detail":str}],"choices":Choices}`. `?storage=id` answers for that storage |
-| `POST /api/v1/admin/uploads` | Start a batch: `{"camera": "North feeder", "storage": 2, "files": 42, "bytes": 210000000, "warning": {"accept": true, "version": 1}}` (`warning` only needed until it's accepted for this storage). **201** with an Import (`source` `upload`, state `copying`). 409 `{"detail", "needs_ack": true, "warning"}` until the warning is accepted, 409 `{"detail", "problem": true}` when uploads can't be saved (see Target), 422 for a camera name that isn't letters, numbers, spaces, dots, dashes or underscores (or looks like a date), or more than `max_files` / `max_batch_bytes`, 507 when the drive is full |
+| `POST /api/v1/admin/uploads` | Start a batch: `{"camera": "North feeder", "storage": 2, "files": 42, "bytes": 210000000, "warning": {"accept": true, "version": 1}}` (`warning` only needed until it's accepted for this storage). `camera`: any camera the server has, by its id (even a folder name like `Ridge Cam (2)`); else the camera whose id or name is the same apart from case, spaces and underscores (`North Feeder` is `north_feeder`), so no second camera of that name is made; else a new camera of that name. The Import's `camera` says which. **201** with an Import (`source` `upload`, state `copying`). 409 `{"detail", "needs_ack": true, "warning"}` until the warning is accepted, 409 `{"detail", "problem": true}` when uploads can't be saved (see Target), 422 for a new camera name that isn't letters, numbers, spaces, dots, dashes or underscores (or looks like a date, or is the reserved `main`), or more than `max_files` / `max_batch_bytes`, 507 when the drive is full |
 | `PUT /api/v1/admin/uploads/{id}/files?name=IMG_0001.JPG` | One photo: the file itself is the request body (`Content-Type: application/octet-stream`; no multipart). Answer: `{"name", "result", "saved_as", "message"}`, `result` one of `added`, `already`, `not_photo`, `too_big`, `failed`. 413 `{"result": "too_big"}` when `Content-Length` is over `max_file_bytes`; 409 `{"finished": true}` when the batch has ended (start a new one and carry on); 409 `{"read_only": true}` when the storage refused to write (the batch ends as `failed`); 507 when full |
 | `POST /api/v1/admin/uploads/{id}/finish` | All sent: the Import, now `done`. The photos are already queued for the detector |
 | `POST /api/v1/admin/uploads/connection` | Save with another connection (`{"name": "nas2"}`), or the photo source's own (`{"name": ""}`): one that can write to the same folder. 409 with the reason for a read-only one or one that doesn't show the same folders. Answers like `GET` |

@@ -42,7 +42,7 @@ from pathlib import Path, PurePosixPath
 
 from . import connect, db, imports, pipeline, sharelink, storage
 from .imports import Import, Tracker
-from .sources import DATE_DIR, spec_parts
+from .sources import DATE_DIR, camera_of, spec_parts
 
 log = logging.getLogger(__name__)
 
@@ -247,9 +247,42 @@ def is_jpeg(path: Path) -> bool:
 
 
 def check_camera(name: str) -> str:
+    """A NEW camera's name: a safe folder name, never a date, never the top of a storage's key (RESERVED)."""
     cam = imports.clean_camera(name)
     if DATE_DIR.match(cam):
         raise ValueError("a camera name can't look like a date (that's how dated folders are read)")
+    if cam.casefold() in RESERVED:
+        raise ValueError(f"'{cam}' is a reserved name (the server uses it for the top of a storage): pick another")
+    return cam
+
+
+# the top of a storage's internal key (sources.camera_of of a photo at the top), and "main", what it was called
+RESERVED = {"main", camera_of("IMG_0001.JPG").casefold()}
+EXISTING_OK = re.compile(r"^[^/\\\x00-\x1f]{1,255}$")     # one folder name: no folders inside it, no control characters
+
+
+def _same_name(name: str) -> str:
+    """For comparing camera names: case, spaces and underscores aside ('North Feeder' is north_feeder)."""
+    return re.sub(r"[\s_]+", " ", str(name)).strip().casefold()
+
+
+def resolve_camera(con, name: str) -> str:
+    """The camera an upload goes to. A camera the server has, by its id (any folder name read from a storage, like
+    'Ridge Cam (2)': the folder is there already), else one whose id or name is the same as the name asked for
+    (case, spaces and underscores aside), so no second camera with the same name is made; else a new camera, whose
+    name must pass check_camera. Raises ValueError."""
+    name = str(name or "")
+    row = con.execute("SELECT camera FROM cameras WHERE camera = ?", (name,)).fetchone()
+    if row is None and name.strip():
+        want = _same_name(name)
+        hits = sorted((_same_name(c) != want, c) for c, n in con.execute("SELECT camera, name FROM cameras")
+                      if want in (_same_name(c), _same_name(n or "")))
+        row = (hits[0][1],) if hits else None          # its id first, then its name
+    if row is None:
+        return check_camera(name)
+    cam = row[0]
+    if not EXISTING_OK.match(cam) or cam.strip() in (".", ".."):
+        raise ValueError("this camera's folder name can't be used for uploads")
     return cam
 
 
@@ -416,7 +449,7 @@ class Uploads:
               sid: int | None = None) -> Import:
         self.sweep()
         try:
-            cam = check_camera(camera)
+            cam = resolve_camera(self.service.reader(), camera)
         except ValueError as e:
             raise Refused(422, str(e))
         if files < 1 or files > MAX_FILES:

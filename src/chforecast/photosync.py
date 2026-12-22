@@ -275,7 +275,7 @@ def moves_key(sid: int) -> str:
 
 
 def settle_moves(con, s, listing: dict[str, int], sid: int = 1, listed_at: str | None = None,
-                 cam_for=None) -> int:
+                 cam_for=None, hash_of=None) -> int:
     """Photos the owner moved inside storage sid (from the top into a camera folder, or from one folder into
     another) count once and keep their results. listing: the storage's FULL listing (path -> size), made from
     listed_at on (photos queued after it can't be in it). A photo the server has that isn't in the listing any
@@ -284,7 +284,10 @@ def settle_moves(con, s, listing: dict[str, int], sid: int = 1, listed_at: str |
     camera, so nothing is processed again. When the server has read the new path too, the two records become one:
     the one with Teach labels is kept, else the processed one, else the older; the other one's labels go along.
     cam_for(path): the camera a new path is read as (None: not read, so not moved there); default: as ingest
-    reads it. Only database rows change, never a file. Inside the caller's transaction. Returns how many moved."""
+    reads it. A photo moved AND renamed (a file manager's "IMG_0002 (1).JPG" on a name clash) is found by its
+    content instead (_by_content): same size and same SHA-256. hash_of(path): the SHA-256 of a file in the listing
+    (read from the storage), for the few same-size candidates the server hasn't hashed; None: only hashes the
+    server has. Only database rows change, never a file. Inside the caller's transaction. Returns how many moved."""
     if not listing:
         return 0
     rows = con.execute("SELECT photo_id, path, size, status, camera, cam_time, queued_at FROM photos WHERE "
@@ -316,6 +319,9 @@ def settle_moves(con, s, listing: dict[str, int], sid: int = 1, listed_at: str |
             same = [p for p in news if _tail(p) == _tail(r["path"])]
             if len(same) == 1 and sum(_tail(o["path"]) == _tail(r["path"]) for o in olds) == 1:
                 pairs.append((r, same[0]))
+    have = pipeline.hashes(con, sid)
+    pairs = [(r, p) for r, p in pairs if _same(r, known.get(p), have)]
+    pairs += _by_content(con, sid, listing, gone, pairs, known, have, hash_of)
     if not pairs:
         return 0
     taught = {r[0] for r in con.execute("SELECT DISTINCT photo_id FROM user_labels WHERE photo_id IS NOT NULL")}
@@ -329,8 +335,6 @@ def settle_moves(con, s, listing: dict[str, int], sid: int = 1, listed_at: str |
         if twin is None and cam_for(new) is None:
             continue                                     # a folder that isn't read: the photo isn't read there
         if twin is not None:
-            if twin["cam_time"] and old["cam_time"] and twin["cam_time"] != old["cam_time"]:
-                continue                                 # not the same photo after all
             rank = lambda r: (r["photo_id"] in taught, r["status"] == "done", -r["photo_id"])
             keep, other = (old, twin) if rank(old) >= rank(twin) else (twin, old)
             drop.append(other["photo_id"])
@@ -373,6 +377,61 @@ def settle_moves(con, s, listing: dict[str, int], sid: int = 1, listed_at: str |
     pipeline.log.info("storage %s: %d photos moved inside it keep their results (%d records merged)", sid,
                       count, len(drop))
     return count
+
+
+HASH_READS_MAX = 50          # files read from the storage at one look to hash them (the rest: at the next look)
+
+
+def _same(old, twin, have: dict[int, str]) -> bool:
+    """Whether a gone photo and the server's record of the file taken for it (None: none yet) can be one photo:
+    not when their camera times differ, nor when both were hashed and the hashes differ (a look-alike: same name,
+    size and second, another picture)."""
+    if twin is None:
+        return True
+    if twin["cam_time"] and old["cam_time"] and twin["cam_time"] != old["cam_time"]:
+        return False
+    a, b = have.get(old["photo_id"]), have.get(twin["photo_id"])
+    return a is None or b is None or a == b
+
+
+def _by_content(con, sid: int, listing: dict[str, int], gone, pairs, known, have, hash_of=None) -> list[tuple]:
+    """Gone photos the name match didn't pair, paired with a file in the listing of the same size whose content is
+    the same (SHA-256): a photo moved and renamed. Only gone photos the server hashed (pipeline.keep_hash) and
+    files of their sizes not paired yet; a file is hashed from the server's record of it, else read (hash_of, at
+    most HASH_READS_MAX). A different hash is another photo, never merged; a hash two gone photos or two files
+    share (copies) pairs nothing: no telling which is which."""
+    paired = {r["photo_id"] for r, _ in pairs}
+    taken = {p for _, p in pairs}
+    rest = [r for r in gone if r["photo_id"] not in paired and r["photo_id"] in have]
+    if not rest:
+        return []
+    olds = Counter(have[r["photo_id"]] for r in rest)
+    sizes = {r["size"] for r in rest}
+    cands = sorted(p for p, n in listing.items() if n in sizes and p not in taken)
+    reads, of = 0, {}
+    for p in cands:
+        k = known.get(p)
+        h = have.get(k["photo_id"]) if k is not None else None
+        if h is None and hash_of is not None and reads < HASH_READS_MAX:
+            reads += 1
+            try:
+                h = hash_of(p)
+            except Exception as e:                          # unreadable now: tried again at the next look
+                pipeline.log.info("storage %s: couldn't read %s to compare: %s", sid, p, e)
+            if h is not None and k is not None and k["status"] in ("done", "duplicate") and k["size"] == listing[p]:
+                pipeline.keep_hash(con, k["photo_id"], k["size"], h)       # read anyway: kept for next time
+        if h is not None:
+            of[p] = (h, listing[p])
+    news = Counter(of.values())
+    by = {v: p for p, v in of.items()}
+    out = []
+    for r in rest:
+        v = (have[r["photo_id"]], r["size"])
+        if olds[v[0]] == 1 and news[v] == 1:
+            out.append((r, by[v]))
+    if out:
+        pipeline.log.info("storage %s: %d photos moved and renamed found by their content", sid, len(out))
+    return out
 
 
 def _keep_renamed(con, listing: dict[str, int], sid: int, pairs, known) -> list[tuple[str, str]]:

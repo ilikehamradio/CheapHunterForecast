@@ -196,7 +196,7 @@ def test_a_server_that_read_the_moved_photos_twice_is_merged(moved_top, monkeypa
 
 def test_look_alike_photos_are_never_taken_for_each_other(tmp_path):
     # the same file name and size twice (cards often restart at IMG_0001): only the one at the same place in its
-    # folder is taken for the moved one; with no way to tell, nothing is merged
+    # folder is taken for the moved one, else the one with the same content; with no way to tell, nothing is merged
     src = FakeSource()
     files(src, "creek/a/", 1)
     src.add("creek/b/IMG_0000.JPG", T0 + timedelta(days=1))          # the same size, another photo
@@ -210,7 +210,15 @@ def test_look_alike_photos_are_never_taken_for_each_other(tmp_path):
                                                                        (b, "ridge/b/IMG_0000.JPG")]
     src.files["ridge/c/IMG_0000.JPG"] = src.files.pop("ridge/a/IMG_0000.JPG")
     src.files["ridge/d/IMG_0000.JPG"] = src.files.pop("ridge/b/IMG_0000.JPG")
-    svc.poll_once()                                                 # can't tell which is which: read as new
+    svc.poll_once()                                                 # the place can't tell: their content does
+    assert q(svc, "SELECT photo_id, path FROM photos ORDER BY path") == [(a, "ridge/c/IMG_0000.JPG"),
+                                                                       (b, "ridge/d/IMG_0000.JPG")]
+    assert q(svc, "SELECT count(*) FROM photos WHERE status = 'queued'") == [(0,)]
+    with svc.writer() as con:                                       # and with no hashes (read by an older server)
+        con.execute("DELETE FROM photo_hashes")
+    src.files["ridge/e/IMG_0000.JPG"] = src.files.pop("ridge/c/IMG_0000.JPG")
+    src.files["ridge/f/IMG_0000.JPG"] = src.files.pop("ridge/d/IMG_0000.JPG")
+    svc.poll_once()                                                 # no way to tell which is which: read as new
     assert q(svc, "SELECT count(*) FROM photos WHERE status = 'queued'") == [(2,)]
 
 

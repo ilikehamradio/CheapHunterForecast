@@ -318,6 +318,7 @@ def create_app(service) -> FastAPI:
                           "duplicates": q.get("duplicate", 0)},
                 "cameras": cams, "location_set": not missing,
                 "properties_without_location": missing, **service.status_extra(),
+                "waiting_for_camera": pipeline.waiting_for_camera(c),
                 "activity": service.activity_status(q)}
 
     # ---------------------------------------------------------------- camera selections

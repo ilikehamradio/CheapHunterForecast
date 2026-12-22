@@ -23,7 +23,7 @@ from .uploads import Refused
 
 
 class Begin(BaseModel):
-    camera: str = Field(..., min_length=1, max_length=64)
+    camera: str = Field(..., min_length=1, max_length=255)   # a camera there (any folder name), or a new one (64)
     files: int = Field(..., ge=1)
     bytes: int = Field(0, ge=0)
     warning: dict | None = None          # {"accept": true, "version": WRITE_WARNING_VERSION}, the first time

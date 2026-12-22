@@ -5,6 +5,7 @@ Visits are kept up to date incrementally: a new animal photo joins every visit w
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 from collections import Counter
@@ -38,13 +39,39 @@ def ingest(con, source, s: Settings, retry_failed: bool = False, sid: int = 1, e
         listed_at = db.now_local(s.zone)
         entries = source.list()
     with con:
-        moved = photosync.settle_moves(con, s, {e.path: e.size for e in entries}, sid, listed_at)
+        moved = photosync.settle_moves(con, s, {e.path: e.size for e in entries}, sid, listed_at,
+                                       hash_of=lambda p: hashlib.sha256(source.read(p)).hexdigest())
         n = queue_entries(con, entries, s, retry_failed, sid)
+        _note_waiting(con, entries, sid)
     if stats is not None:
         stats["moved"] = stats.get("moved", 0) + moved
     if n:
         log.info("ingest: %d photos queued or tried again from %s", n, source.describe())
     return n
+
+
+def waiting_key(sid: int) -> str:
+    """meta key: how many photos the last full listing of storage sid found at its top while they wait for the
+    owner to pick their camera (main_waits); /api/v1/status `waiting_for_camera`."""
+    return f"top_waiting:{sid}"
+
+
+def _note_waiting(con, entries, sid: int) -> None:
+    n = sum(1 for e in entries if camera_of(e.path) == "main") if main_waits(con, sid) else 0
+    if str(n) != db.get_meta(con, waiting_key(sid), "0"):
+        db.set_meta(con, waiting_key(sid), n)
+
+
+def waiting_for_camera(con) -> dict:
+    """Photos waiting at the top of a storage for the owner to pick their camera (Folders & cameras), from each
+    storage's last full listing: {"total", "storages": [{"storage", "photos"}]} (only storages with some)."""
+    out = []
+    for r in con.execute("SELECT s.source_id, m.value FROM sources s JOIN meta m ON m.key = 'top_waiting:' || "
+                         "s.source_id WHERE s.spec != '' AND s.removed_at IS NULL AND s.enabled = 1 "
+                         "AND m.value != '0' ORDER BY s.source_id"):
+        if main_waits(con, r[0]):                 # a camera picked since the listing: not waiting any more
+            out.append({"storage": r[0], "photos": int(r[1])})
+    return {"total": sum(x["photos"] for x in out), "storages": out}
 
 
 def queue_entries(con, entries, s: Settings, retry_failed: bool = False, sid: int = 1) -> int:
@@ -190,7 +217,10 @@ def process_one(con, source, detector, classifier, s: Settings) -> bool:
     if hasattr(source, "last_sid"):
         source.last_sid = row["source_id"]
     try:
-        facts = read_photo(_reader(source, row["source_id"]).read(row["path"]), PurePosixPath(row["path"]).name)
+        data = _reader(source, row["source_id"]).read(row["path"])
+        sha = hashlib.sha256(data).hexdigest()
+        facts = read_photo(data, PurePosixPath(row["path"]).name)
+        del data
         if facts.cam_time is None:
             raise ValueError("no time in EXIF or file name")
         cam = con.execute("SELECT clock, offset_hours FROM cameras WHERE camera = ?", (row["camera"],)).fetchone()
@@ -204,6 +234,7 @@ def process_one(con, source, detector, classifier, s: Settings) -> bool:
                 remove_photo(con, pid, s)         # a photo processed again: its old results go now
                 con.execute("UPDATE photos SET status = 'duplicate', cam_time = ?, processed_at = ? WHERE photo_id = ?",
                             (facts.cam_time.strftime(ISO), db.now_local(s.zone), pid))
+                keep_hash(con, pid, row["size"], sha)
             return True
         dets = detector.detect(facts.image)
         rows, vecs = [], []
@@ -235,6 +266,7 @@ def process_one(con, source, detector, classifier, s: Settings) -> bool:
                         "persons = ?, error = ?, processed_at = ? WHERE photo_id = ?",
                         (facts.profile, facts.cam_time.strftime(ISO), ts.strftime(ISO), facts.temp_f,
                          int(facts.ir), persons, DAMAGED if facts.damaged else None, db.now_local(s.zone), pid))
+            keep_hash(con, pid, row["size"], sha)
             if facts.gps:                     # fill in where the camera is, unless someone set it already
                 con.execute("UPDATE cameras SET lat = ?, lon = ? WHERE camera = ? AND lat IS NULL",
                             (*facts.gps, row["camera"]))
@@ -253,6 +285,19 @@ def process_one(con, source, detector, classifier, s: Settings) -> bool:
                         "status = CASE WHEN attempts + 1 >= ? THEN 'error' ELSE 'queued' END WHERE photo_id = ?",
                         (repr(e)[:500], MAX_ATTEMPTS, pid))
         return True
+
+
+def keep_hash(con, pid, size: int, sha: str) -> None:
+    """What the photo's file held (SHA-256, with its size): a photo moved and renamed in the storage is known by
+    it (photosync.settle_moves)."""
+    con.execute("INSERT INTO photo_hashes (photo_id, size, sha256) VALUES (?, ?, ?) ON CONFLICT (photo_id) DO UPDATE "
+                "SET size = excluded.size, sha256 = excluded.sha256", (pid, size, sha))
+
+
+def hashes(con, sid: int = 1) -> dict[int, str]:
+    """photo id -> SHA-256 of storage sid's photos hashed at their present size."""
+    return {r[0]: r[1] for r in con.execute("SELECT h.photo_id, h.sha256 FROM photo_hashes h JOIN photos p USING "
+                                            "(photo_id) WHERE p.source_id = ? AND h.size = p.size", (sid,))}
 
 
 def requeue(con, pid):

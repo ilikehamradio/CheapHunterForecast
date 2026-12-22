@@ -520,8 +520,9 @@ its storage in front of its name (**NAS › creek**), so look-alike folders on t
   **no camera yet** and they aren't read until you pick their camera. If the top holds no photos any more (you moved
   them into a camera folder), it has no row.
 - **Moved your photos?** Photos you move inside a storage (from the top into a camera folder, or from one folder to
-  another) keep their results and count once: the server finds each by its file name and size. Only its records
-  change; your files are never touched.
+  another) keep their results and count once: the server finds each by its file name and size, or, when your file
+  manager renamed it on the way (`IMG_0002 (1).JPG`), by its content. Look-alikes (another photo with the same name
+  and size) are never taken for it. Only its records change; your files are never touched.
 - **Renamed a camera folder?** (`Ridge` became `Ridge stand` in the storage) It stays the same camera, with its
   name, property, location, clock and share keys; new photos in the renamed folder count there too. Photos moved
   into a folder that's already a camera go to that camera.
