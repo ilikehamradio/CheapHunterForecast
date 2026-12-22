@@ -48,7 +48,7 @@ set -euo pipefail
 # script before it runs any of it; the closing one is the last line.
 {
 
-CHF_VERSION="0.1.15"    # the release this installer belongs to (tools/release.sh sets it)
+CHF_VERSION="0.1.16"    # the release this installer belongs to (tools/release.sh sets it)
 REPO=ilikehamradio/CheapHunterForecast
 PROJECT=${COMPOSE_PROJECT_NAME:-cheaphunter-forecast}     # `name:` in docker-compose.yml
 MIN_COMPOSE=2.24.0                                         # inline `configs: content:`, optional env_file
