@@ -69,13 +69,16 @@ trail-cam photos by the project author ([CC BY 4.0](docs/media.md#demo-trail-cam
 - **Several properties and cameras:** each property with its own location, weather, feeder and trip log. Look at
   everything at once, one property, one camera, or any mix.
 - **Works with your storage, with limited access only:** a local folder, your NAS or server (SFTP, SMB, WebDAV),
-  Nextcloud or ownCloud (an app password or a share link), S3 or Backblaze B2 (a read-only key for one bucket), or
-  Google Drive and OneDrive (read-only sign-in), connected from the browser.
+  Nextcloud or ownCloud (an app password or a share link), S3 or Backblaze B2 (a key for one bucket), or
+  Google Drive and OneDrive (read-only sign-in), connected from the browser. Read-only is the default and the safest
+  choice; only Upload photos needs write access (never delete), and Google Drive and OneDrive stay read-only
+  ([how](docs/sources.md#write-access-for-upload-photos)).
   [Why only these?](docs/sources.md#why-only-these)
 - **Upload photos** from the web page or the CheapHunter app (owner only): pick photos or a whole SD card's folder,
   pick the camera, and they're saved into your photo storage and checked like the rest. Nothing is ever
   overwritten or deleted, and you accept a warning before the server first writes to a storage
-  ([Giving the server write access](docs/write-access.md)). [Step by step](docs/install/upload/README.md).
+  ([Giving the server write access](docs/write-access.md)). With a read-only login or key it says why it can't save;
+  give it write access without delete to use it. [Step by step](docs/install/upload/README.md).
 - **Camera-aware:** reads photo times and the temperature bar, and fixes cameras whose clocks ignore daylight saving.
 - **Phone app pairing by QR code**, and **read-only share keys** for hunting partners, made in the web app or the
   CheapHunter app and limited to the properties
@@ -129,7 +132,7 @@ would be read as cameras before you use it. More in the
 - **[User guide](docs/user-guide.md):** the report, the forecast and what it means, settings, and share keys.
 - [Photo sources](docs/sources.md): folder layout, [why only these](docs/sources.md#why-only-these), what to enter
   for each (SFTP, SMB, WebDAV, Nextcloud, ownCloud, S3, B2, Google Drive, OneDrive), how to make the limited
-  login, key or read-only sign-in and cancel it, pasting a Nextcloud share link (and
+  login, key or read-only sign-in and cancel it, [write access for Upload photos](docs/sources.md#write-access-for-upload-photos), pasting a Nextcloud share link (and
   [read this first](docs/sources.md#public-share-links-read-this-first)), connections from before, rclone in a
   terminal.
 - [Reverse proxies](docs/reverse-proxy.md): Nginx Proxy Manager, Traefik, Caddy, nginx/SWAG, Cloudflare Tunnel,
@@ -368,8 +371,9 @@ chforecast recount [--no-requeue]
   telemetry and no account with this project.
 - The server contacts only what its features need: your photo source (your folder, or your own server or storage:
   a NAS over SFTP/SMB/WebDAV, Nextcloud or ownCloud, an S3 or B2 bucket, or Google Drive or OneDrive with a
-  read-only sign-in, through rclone, with a login, key or sign-in you can cancel, only to list and read your photos,
-  and to save the photos you upload there with Upload photos, once you've accepted its warning;
+  read-only sign-in, through rclone, with a login, key or sign-in you can cancel, to list and read your photos;
+  it writes there only when you, the owner, use Upload photos, after you've accepted its
+  [warning](docs/write-access.md), and then only adds new files, never overwriting or deleting;
   or the Nextcloud or ownCloud host of a share link you paste, only after you accept its warning), and
   Open-Meteo for weather, sending only coordinates rounded to about
   10 km, the time zone and a date range. Only when you press **Download models** (or run

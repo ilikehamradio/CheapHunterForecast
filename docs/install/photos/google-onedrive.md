@@ -12,6 +12,9 @@
 **What you'll see:** before signing in, what access is asked for; after, your camera folders. You can cancel the
 access any time in your Google or Microsoft account.
 
+Read-only means **Upload photos** can't save photos there: copy them in yourself, or
+[keep photos on the server](../upload/read-only.md).
+
 <details>
 <summary>More</summary>
 

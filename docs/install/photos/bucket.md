@@ -2,7 +2,10 @@
 
 # A storage bucket: S3, Backblaze B2, Cloudflare R2
 
-1. In your storage provider's console, make a **key that can only read** the bucket with the photos.
+1. In your storage provider's console, make a **key that can only read** the bucket with the photos. That's the
+   safest choice. Want to [upload photos](../upload/README.md) into it too? Give the key write access, but never
+   delete: S3 and Wasabi `s3:PutObject` without `s3:DeleteObject`, B2 `writeFiles` without `deleteFiles`
+   ([how](../../sources.md#write-access-for-upload-photos)).
 2. **Settings → Photos → Photo source → Choose your storage → Bucket storage**, pick your provider, and enter the key, its
    secret, the bucket and the folder.
 3. Press **Test connection**, then **Save**.
@@ -13,7 +16,9 @@ fields.)
 <details>
 <summary>What to enter</summary>
 
-[S3-compatible storage](../../sources.md#s3-compatible-storage) · [Backblaze B2](../../sources.md#backblaze-b2)
+[S3-compatible storage](../../sources.md#s3-compatible-storage) · [Amazon S3](../../sources.md#amazon-s3-aws) ·
+[Wasabi](../../sources.md#wasabi) · [Cloudflare R2](../../sources.md#cloudflare-r2) ·
+[Backblaze B2](../../sources.md#backblaze-b2)
 </details>
 
 ---

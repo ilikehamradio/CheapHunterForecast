@@ -837,9 +837,11 @@ Bucket storage (S3), Cloud sign-in, read-only). Click your service.
 **3b. Your own server or NAS, Nextcloud, ownCloud, S3 or B2: fill in the form.** Pick your service, fill in its
 form and click **Test connection**. The server signs in, lists the top folders, and keeps the connection only if
 that worked; otherwise it says why in plain words (wrong password, address not found, ...) and keeps nothing.
-Use a login, key or share that can **only read** your photos: a read-only NAS user, a Nextcloud **app password**,
-an S3 or B2 key limited to **one bucket**. What each provider's fields mean, where to find them, and how to make
-the limited login or key (with AWS, Backblaze B2 and Cloudflare R2 step by step), is in
+Use a login, key or share that can **only read** your photos (the default and the safest choice): a read-only NAS
+user, a Nextcloud **app password**, an S3 or B2 key limited to **one bucket**. Only if you want
+[Upload photos](install/upload/README.md) to save into this storage, give it write access too, but never delete
+([Write access for Upload photos](sources.md#write-access-for-upload-photos)). What each provider's fields mean, where to find them, and how to make
+the limited login or key (with AWS, Wasabi, Backblaze B2 and Cloudflare R2 step by step), is in
 **[docs/sources.md](sources.md#what-to-enter-for-each-provider)**. Two forms ask one more thing:
 
 - **SFTP** shows the server's key fingerprint first. Check it against your server's and tick **It matches** before
@@ -871,9 +873,13 @@ The connection then appears under **Your connections** in the same card (the ser
 folder in use): **Choose folder** picks another folder,
 **Remove** deletes the connection and its sign-in from the server.
 
-**Read-only.** The server only lists and reads your photos: it never uploads, moves, changes or deletes anything in
-your storage. Google Drive and OneDrive are connected with read-only permission. With key- or password-based
-storage, a read-only key or login enforces it.
+**Read-only by default.** To find and check photos, the server only lists and reads them: it never moves, changes
+or deletes anything in your storage. Google Drive and OneDrive are connected with read-only permission. With key- or
+password-based storage, a read-only key or login enforces it, and everything works except **Upload photos**, which
+says why it can't save there. The one time the server writes is when you, the owner, upload photos, after accepting
+the [write-access warning](write-access.md): it adds new files only, never overwriting or deleting. For that, the
+key or login needs write access without delete ([Write access for Upload photos](sources.md#write-access-for-upload-photos)). Google Drive and OneDrive stay read-only, so
+uploads can't be saved there.
 
 **Connected something before that's no longer in the list** (Dropbox, MEGA, FTP, ...)? The card says it's no longer
 supported and why, stops reading from it, and offers **Remove its saved sign-in**. Your photos already on the server

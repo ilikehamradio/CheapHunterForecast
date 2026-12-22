@@ -22,7 +22,9 @@ anything into a storage until you've accepted it there (it records when, and ask
 
 1. **Make a backup first** of the folder or share your photos are in.
 2. **Give uploads their own place if you can:** a separate share or folder on your NAS just for the server, or a
-   login (or S3/B2 key) that can write only to the photo folder. Never your main account or admin password.
+   login (or S3/B2 key) that can write only to the photo folder, and can't delete. Never your main account or admin
+   password. How, for each kind of storage (S3, Wasabi, B2, R2, SFTP, SMB, WebDAV):
+   [Write access for Upload photos](sources.md#write-access-for-upload-photos).
 3. Keep the login the server **reads** with read-only if you like, and add a second connection that can write to
    the same folder for uploads: **Upload photos → Save with**.
 

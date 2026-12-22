@@ -9,7 +9,7 @@ It checks for new photos every `POLL_MINUTES` (default 5).
 | `PHOTO_SOURCE` | Where photos come from |
 |---|---|
 | `local:/photos` | A folder on the machine, mounted read-only (`PHOTO_DIR` in `.env`). The default. |
-| `rclone:<connection>:<folder>` | Your own server or NAS (SFTP, SMB, WebDAV), Nextcloud or ownCloud (an app password or a share link), S3-compatible or Backblaze B2 storage (a read-only key for one bucket), or Google Drive or OneDrive (read-only sign-in), connected in the web app. The server uses [rclone](https://rclone.org/) for this; you never have to. |
+| `rclone:<connection>:<folder>` | Your own server or NAS (SFTP, SMB, WebDAV), Nextcloud or ownCloud (an app password or a share link), S3-compatible or Backblaze B2 storage (a key for one bucket: read-only, or able to write but not delete if you use [Upload photos](write-access.md)), or Google Drive or OneDrive (read-only sign-in), connected in the web app. The server uses [rclone](https://rclone.org/) for this; you never have to. |
 
 That's the whole list, on purpose: see [Why only these?](#why-only-these)
 
@@ -93,7 +93,8 @@ service's terms, and what the server sends, are in
 
 ### Read-only is best
 
-The server only ever lists folders and reads photos: it never uploads, moves, changes or deletes anything, and it
+**Read-only is the default and the safest choice.** To find and check your photos, the server only lists folders
+and reads photos: it never moves, changes or deletes anything, and it
 asks rclone for nothing more (`lsjson` to list; to read, one `rclone serve http --read-only` on 127.0.0.1 inside
 the server, which keeps a single connection to your storage open and refuses every write, with `cat` for a photo
 newer than its folder listing). It reads at most 2 photos at once from SFTP and 4 from the others (Settings → Advanced →
@@ -109,6 +110,34 @@ for read-only permission (Drive `scope = drive.readonly`; OneDrive
 server and checks no hashes (`shell_type = none`, `disable_hashcheck = true`), and S3 never tries to create the
 bucket (`no_check_bucket = true`). WebDAV, SMB and B2 have no such switch in rclone: there the read-only login is
 what enforces it.
+
+With a read-only login or key, everything works except **Upload photos**: it says why it can't save there.
+[Write access for Upload photos](#write-access-for-upload-photos) says what to change if you want it.
+
+### Write access for Upload photos
+
+**Upload photos** (owner only) is the one feature that writes to your storage: it adds the photos you upload as
+new files in `<camera>/<date>/` inside your photo folder, with one `rclone copyto --ignore-existing` per photo. It
+never overwrites, renames, moves or deletes anything, and it saves nothing until you've accepted the
+[write-access warning](write-access.md). Nothing else in the server ever writes there.
+
+**Do you want to upload photos into this storage?**
+
+- **No:** keep the read-only login or key. That's the safest choice.
+- **Yes:** make a backup of the photo folder first, then give the login or key **write access too, but never
+  delete**:
+
+| Service | Write access without delete |
+|---|---|
+| S3, Wasabi, MinIO and other S3-compatible storage | Add `s3:PutObject` to the key's policy, **without** `s3:DeleteObject` ([AWS](#amazon-s3-aws), [Wasabi](#wasabi)). |
+| Backblaze B2 | An application key with `writeFiles`, **without** `deleteFiles` ([B2](#backblaze-b2-key)). |
+| Cloudflare R2 | R2's tokens can't write without delete: see [R2](#cloudflare-r2). |
+| SFTP, SMB, WebDAV (also Nextcloud, ownCloud) | A user with **write** permission on the photo folder (best: only that folder). Where your NAS or server lets you, don't let it delete. |
+| Google Drive, OneDrive | Not possible: their sign-ins stay **read-only**, so uploads can't be saved there. Copy photos there yourself, or keep photos on the server ([Your storage is read-only](install/upload/read-only.md)). |
+| A shared link, a folder mounted into the server | Not possible: both are read-only. |
+
+You can also keep the read-only connection for reading and add a second one that can write to the same folder,
+then pick it under **Upload photos → Save with** ([step by step](install/upload/write-access.md)).
 
 ### Use a limited login (recommended)
 
@@ -126,6 +155,9 @@ files stay safe.
 | SMB (Windows or NAS share) | A **read-only user** on the camera share. |
 | S3, Backblaze B2 and other bucket storage | A **read-only key limited to the one bucket** ([AWS, Backblaze B2 and Cloudflare R2 step by step](#s3-compatible-storage)). |
 | Google Drive, OneDrive | Nothing to make: the sign-in is read-only, and you can cancel it in your account ([Google Drive](#google-drive-read-only), [OneDrive](#onedrive-read-only)). |
+
+For **Upload photos**, the same login can also write (never delete): see
+[Write access for Upload photos](#write-access-for-upload-photos).
 
 Why this matters: the server has to be able to use what you give it, so it can't lock it away from itself. See
 the next section.
@@ -245,10 +277,12 @@ use that; delete the user to cancel. SMB2/3 is used, as rclone's `smb` backend s
 | Provider | Amazon S3, Cloudflare R2, MinIO, Wasabi, DigitalOcean Spaces, Hetzner, IDrive e2, Scaleway, Synology C2, Ceph, Storj, or **Other** for anything else S3-compatible (Backblaze B2's S3 address, Garage, SeaweedFS...). |
 | Endpoint | Not needed for Amazon S3. Otherwise your provider's S3 endpoint, e.g. Cloudflare R2: `https://<account id>.r2.cloudflarestorage.com`; Backblaze: `s3.us-west-004.backblazeb2.com`; Wasabi: `s3.us-east-1.wasabisys.com`; MinIO on your network: `https://minio.example.lan:9000`. |
 | Region | Your bucket's region (`us-east-1`...). R2: `auto`. Often optional. |
-| Access key ID, Secret access key | A key that can **only read this one bucket** (below). |
+| Access key ID, Secret access key | A key limited to **this one bucket**: read-only (the default, safest), or read and write without delete if you use Upload photos (below). |
 | Bucket | Start the folder picker in this bucket (needed when the key can't list buckets, which a limited key usually can't). |
 
-**Amazon S3 (AWS): a read-only key for one bucket**
+#### Amazon S3 (AWS)
+
+A read-only key for one bucket:
 
 1. In the AWS console, open **IAM → Users → Create user**. Name it e.g. `trailcam-forecast`; it needs no console
    access.
@@ -265,13 +299,63 @@ use that; delete the user to cancel. SMB2/3 is used, as rclone's `smb` backend s
    }
    ```
 
+   **For Upload photos** (read and write, never delete), use this policy instead. It adds only `s3:PutObject`;
+   there's no `s3:DeleteObject`:
+
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [
+       {"Effect": "Allow", "Action": "s3:ListBucket", "Resource": "arn:aws:s3:::BUCKET"},
+       {"Effect": "Allow", "Action": ["s3:GetObject", "s3:PutObject"], "Resource": "arn:aws:s3:::BUCKET/*"}
+     ]
+   }
+   ```
+
 3. Open the user → **Security credentials → Create access key** → **Application running outside AWS**. Copy the
    **Access key ID** and **Secret access key** (shown once) into the form, with Provider **Amazon S3**, your region
    and the bucket name.
 
 To cancel: the user's **Security credentials** → the key → **Deactivate**, then **Delete**.
 
-**Backblaze B2: a read-only application key for one bucket**
+#### Wasabi
+
+1. In the Wasabi console, open **Policies → Create Policy**. Name it e.g. `trailcam-read-only`, paste this with
+   your bucket's name in place of `BUCKET`, and save it:
+
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [
+       {"Effect": "Allow", "Action": "s3:ListBucket", "Resource": "arn:aws:s3:::BUCKET"},
+       {"Effect": "Allow", "Action": "s3:GetObject", "Resource": "arn:aws:s3:::BUCKET/*"}
+     ]
+   }
+   ```
+
+   **For Upload photos** (read and write, never delete), use this one instead (e.g. `trailcam-upload`):
+
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [
+       {"Effect": "Allow", "Action": "s3:ListBucket", "Resource": "arn:aws:s3:::BUCKET"},
+       {"Effect": "Allow", "Action": ["s3:GetObject", "s3:PutObject"], "Resource": "arn:aws:s3:::BUCKET/*"}
+     ]
+   }
+   ```
+
+2. Open **Users → Create User**. Name it e.g. `trailcam-forecast`, tick **Programmatic (create API key)** only (no
+   console access), and on the policies step attach only the policy above.
+3. Copy the **Access Key** and **Secret Key** (shown once) into the form, with Provider **Wasabi**, your bucket's
+   **region endpoint** (for a bucket in `us-east-2`: `s3.us-east-2.wasabisys.com`; the bucket's page shows its
+   region), that region, and the bucket name.
+
+To cancel: **Users** → the user → **Access Keys** → delete the key (or delete the user).
+
+#### Backblaze B2 key
+
+A read-only application key for one bucket:
 
 1. In Backblaze, open **Application Keys → Add a New Application Key**.
 2. Name it, set **Allow access to Bucket(s)** to your camera bucket (not "All"), and **Type of Access** to
@@ -280,9 +364,20 @@ To cancel: the user's **Security credentials** → the key → **Deactivate**, t
    this form with Provider **Other**, the endpoint shown on the bucket's page (`s3.<region>.backblazeb2.com`), the
    keyID as access key ID and the applicationKey as secret key.
 
+**For Upload photos** (read and write, never delete): the web page's **Read and Write** type can also delete files,
+so make the key with Backblaze's command-line tool instead, with `writeFiles` and without `deleteFiles`:
+
+```sh
+b2 key create --bucket BUCKET trailcam-forecast listBuckets,listFiles,readFiles,writeFiles
+```
+
+(older versions of the tool: `b2 create-key`). It prints the keyID and applicationKey.
+
 To cancel: **Application Keys** → **Delete** next to that key.
 
-**Cloudflare R2: a read-only API token for one bucket**
+#### Cloudflare R2
+
+A read-only API token for one bucket:
 
 1. In the Cloudflare dashboard, open **R2 → Manage API tokens → Create API token** (an account or user API token).
 2. Set **Permissions** to **Object Read only**, and under **Specify bucket(s)** apply it to your camera bucket only.
@@ -293,18 +388,23 @@ To cancel: **Application Keys** → **Delete** next to that key.
 
 To cancel: **Manage API tokens** → the token → **Delete**.
 
-**Others:** MinIO, a user or access key with the `readonly` policy (or a policy limited to the bucket); Wasabi, a
-sub-user with a read-only policy on the bucket. Whatever the provider: list and read on one bucket, nothing more.
+**For Upload photos:** R2's **Object Read & Write** permission can also delete, and R2 has no write-without-delete
+token. If you want uploads with R2, keep your own backup of the bucket and use one just for the camera photos (R2's
+bucket lock rules, where your account has them, can also keep files from being deleted). Otherwise keep the
+read-only token: everything but Upload photos works.
+
+**Others:** MinIO, a user or access key with the `readonly` policy (or a policy limited to the bucket). Whatever the
+provider: list and read on one bucket, nothing more; for Upload photos add `s3:PutObject`, never `s3:DeleteObject`.
 
 ### Backblaze B2
 
-The **Key ID** and **Application key** of an application key restricted to your bucket, with **Read Only** access
-([steps above](#s3-compatible-storage)). Optionally the bucket name, to start there. rclone's `b2` backend.
+The **Key ID** and **Application key** of an application key restricted to your bucket, with **Read Only** access,
+or `writeFiles` without `deleteFiles` for Upload photos ([steps above](#backblaze-b2-key)). Optionally the bucket name, to start there. rclone's `b2` backend.
 
 ### Google Drive (read-only)
 
 Pick **Google Drive** and sign in. The server asks Google only for **read-only** access to your files
-(`drive.readonly`): it can list and read, never change or delete. Your Google password never reaches the server.
+(`drive.readonly`): it can list and read, never change or delete. So **Upload photos** can't save there. Your Google password never reaches the server.
 
 ![The Google Drive sign-in form: read-only, how to cancel the access in your Google Account, and the recommended own Google sign-in app with client ID and secret boxes](images/settings-cloud-drive-start.webp)
 
@@ -350,7 +450,7 @@ folder and **Use '…' as photo source**, then remove the old one.
 
 Pick **OneDrive** and sign in. The server asks Microsoft only for **read-only** access
 (`Files.Read Files.Read.All Sites.Read.All offline_access`): it can list and read your files, never change or delete
-them. Your Microsoft password never reaches the server.
+them. So **Upload photos** can't save there. Your Microsoft password never reaches the server.
 
 ![The OneDrive sign-in form: read-only, how to cancel the access in your Microsoft account, and an optional own app ID](images/settings-cloud-onedrive-start.webp)
 

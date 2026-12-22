@@ -10,6 +10,17 @@ Uploads are saved **into that storage**, in a folder for each camera. That means
    login that can write (Settings → Photos → Photo source → Connect other storage), then pick it under
    **Upload photos → Save with**.
 
+<details>
+<summary>How to give write access, but never delete</summary>
+
+- **S3, Wasabi, MinIO:** add `s3:PutObject` to the key's policy, without `s3:DeleteObject`.
+- **Backblaze B2:** a key with `writeFiles`, without `deleteFiles`.
+- **Cloudflare R2:** its tokens can't write without delete; keep a backup, or keep it read-only.
+- **SFTP, SMB, WebDAV, Nextcloud, ownCloud:** a user with write permission on the photo folder.
+
+Step by step, with policy examples: [Write access for Upload photos](../../sources.md#write-access-for-upload-photos).
+</details>
+
 **What you'll see:** "Saved to" names your storage. If it says the storage is read-only, the login can't write yet.
 
 <details>

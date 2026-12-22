@@ -375,10 +375,13 @@ needs the admin token.
 ### Photo source
 
 Where the photos come from: a folder on the server, your own server or NAS (SFTP, SMB, WebDAV), Nextcloud or
-ownCloud (an app password or a share link), S3-compatible or Backblaze B2 storage (a read-only key for one bucket),
+ownCloud (an app password or a share link), S3-compatible or Backblaze B2 storage (a key for one bucket),
 or Google Drive or OneDrive (read-only sign-in). Only services where you can give limited, cancellable access are
-offered ([why only these?](sources.md#why-only-these)). The server only lists and reads photos; it never changes or
-deletes anything. How to connect each kind is in the [setup guide](setup-guide.md#2-connect-your-photos).
+offered ([why only these?](sources.md#why-only-these)). To find and check photos the server only lists and reads
+them; it never changes or deletes anything. A read-only login or key is the default and the safest choice: then
+everything works except [Upload photos](#upload-photos), which says why it can't save there. To upload into your
+own storage, give the login or key write access too, but never delete ([Write access for Upload photos](sources.md#write-access-for-upload-photos)). Google Drive and
+OneDrive stay read-only, so uploads can't be saved there. How to connect each kind is in the [setup guide](setup-guide.md#2-connect-your-photos).
 
 A connection made with an older version to a service that's no longer supported (Dropbox, MEGA, FTP, ...) shows a
 notice in this card and on the Server card: it's no longer read from, your photos already on the server stay, and
@@ -529,7 +532,8 @@ app has the same button when it's paired as admin. Share keys can never upload.
 The first time you upload to a storage you're asked to accept a warning: the server will **write** there, so keep a
 backup and, if you're unsure, give uploads a separate folder or share. Nothing is ever overwritten or deleted. If
 your storage is read-only (Google Drive, OneDrive, a shared link, a folder on the server's computer), the card says
-so instead. Step by step: [Upload photos](install/upload/README.md). The full warning:
+so instead. With a read-only login or key on your own storage it says so too: give it write access without delete
+([Write access for Upload photos](sources.md#write-access-for-upload-photos)). Step by step: [Upload photos](install/upload/README.md). The full warning:
 [Giving the server write access](write-access.md).
 
 ### Properties

@@ -15,7 +15,7 @@ linked terms are what count.
 | Service | When | What we send |
 |---|---|---|
 | [Open-Meteo](#open-meteo-weather) | While the server runs, with weather on (`WEATHER_ENABLED=true`, the default) | Coordinates rounded to 0.1° (~10 km), a time zone name, a date range, the weather variables and units, and a User-Agent |
-| [Your own server or storage, through rclone](#cloud-storage-through-rclone) | While the server runs, only with an `rclone:` photo source (and once when you check an SFTP server's key) | Your own read-only sign-in token, key or password, and list/read requests for your photo folder |
+| [Your own server or storage, through rclone](#cloud-storage-through-rclone) | While the server runs, only with an `rclone:` photo source (and once when you check an SFTP server's key) | Your own sign-in token, key or password (read-only by default), and list/read requests for your photo folder; new files only when the owner uses Upload photos, after accepting its [warning](write-access.md) |
 | [The Nextcloud or ownCloud host of a share link you paste](#share-links) | Only after you paste a link, check it and tick the warning; then while it's the photo source | The link's token and its password (if any) to that host only, and list/read requests for that folder |
 | [GitHub (github.com, its release download host)](#github-and-ghcrio) | Installing and updating | Plain anonymous downloads of `install.sh`, `docker-compose.yml`, `env.example` |
 | [ghcr.io](#github-and-ghcrio) | `docker compose pull` | Anonymous image pull |
@@ -97,7 +97,7 @@ Only when your photo source is `rclone:<remote>:<folder>`. With a local folder, 
   and your own hardware ([sources.md, "Why only these?"](sources.md#why-only-these)): an SFTP, SMB or WebDAV server
   (usually your own NAS or computer), your own or your host's Nextcloud or ownCloud (an app password, or a share
   link: [Share links](#share-links)), S3-compatible storage (Amazon S3, Cloudflare R2, Wasabi, MinIO, ...) or
-  Backblaze B2 with a key that can only read one bucket, and Google Drive or Microsoft OneDrive with a **read-only**
+  Backblaze B2 with a key limited to one bucket (read-only, or for Upload photos able to write but not delete), and Google Drive or Microsoft OneDrive with a **read-only**
   sign-in. The server refuses every other kind of connection (Dropbox, MEGA, Filen, Box, pCloud, Seafile, FTP,
   Azure, Google Cloud Storage and the rest, and pasted rclone settings), and stops reading from one made before.
 - **Who you talk to:** only the storage **you** connect, at the address you enter, to list your photo folder and
@@ -123,7 +123,7 @@ Only when your photo source is `rclone:<remote>:<folder>`. With a local folder, 
   browser, approve, and paste the `http://localhost:53682/...` address back; the server never sees your password
   and never opens a browser. You can cancel the access at any time in your Google Account (Security → third-party
   access) or Microsoft account (Privacy → Apps and services). S3 and B2 use an access key you create; make it
-  read-only for one bucket. Nextcloud and ownCloud use an app password you create, WebDAV and SMB a user name and
+  read-only for one bucket (for Upload photos: write without delete, [sources.md](sources.md#write-access-for-upload-photos)). Nextcloud and ownCloud use an app password you create, WebDAV and SMB a user name and
   password, SFTP a password or private key: each the provider's own sign-in, typed by you, with no credential
   scraping. A read-only login is best ([sources.md](sources.md#read-only-is-best)).
 - **SFTP host keys:** before you connect an SFTP server, the server opens one connection to the address you typed
@@ -149,7 +149,8 @@ Only when your photo source is `rclone:<remote>:<folder>`. With a local folder, 
   (Upload photos only adds new files, with its own `rclone copyto` per photo, after you accept a warning), and
   photos are never served through the CheapHunter API or to share keys.
 - **What we send:** your token, key or password (to that storage only), and list and read requests for the folder
-  you chose. rclone identifies itself with its own default User-Agent (`rclone/<version>`) to HTTP-based storage.
+  you chose; and only when the owner uses Upload photos (after accepting the [warning](write-access.md)), the
+  uploaded photos as new files in `<camera>/<date>/`. rclone identifies itself with its own default User-Agent (`rclone/<version>`) to HTTP-based storage.
 - **Proxy:** if the server's environment sets `HTTPS_PROXY`/`HTTP_PROXY`/`NO_PROXY`, rclone uses them. The tests set
   a proxy that doesn't exist, so no test can reach a real provider.
 
