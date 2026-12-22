@@ -2,8 +2,10 @@
 
 - overview: each storage read now (storages.py) with its top folders: the ones in the storage (one look at its top
   level, never a full listing) and the ones the server has photos from. Per folder: its place in plain words
-  ("NAS › creek"), its photos here, read or not, and its camera (the one given to it, else the camera most of its
-  photos are on, else the camera named like the folder: the old rule, so nothing changes until the owner picks).
+  ("NAS › creek"), its photos here, read or not, and its camera (the one given to it, else the camera the same
+  folder on another storage is given to, else the camera most of its photos are on, else the camera named like the
+  folder: the old rule, so nothing changes until the owner picks). The same folder on two storages (a cloud copy of
+  the NAS) is one camera unless the owner picks another for one of them, so its photos count once.
 - save: the owner's ticks and picks. A folder given to another camera takes its photos along, with their results
   (photosync.move_photos: nothing is processed again); a new camera gets the name the owner typed. An unticked
   folder isn't read any more; its photos and results stay (Sync photos with storage removes them, after asking).
@@ -96,6 +98,7 @@ class Overview:
             on[sid, f][cam] += 1
         rows = {(r[0], r[1]): (r[2], r[3]) for r in
                 con.execute("SELECT source_id, folder, camera, read FROM folder_cameras")}
+        follows = {st["id"]: pipeline.inherited_map(con, st["id"]) for st in sts}
         cams = {c["camera"] for c in photosync.camera_list(con)}
         out = []
         for st in sts:
@@ -105,7 +108,7 @@ class Overview:
             folders = []
             for f in sorted(names, key=lambda x: (x == "main", x.lower())):
                 mapped, read = rows.get((sid, f), (None, 1))
-                cam = mapped or (on[sid, f].most_common(1)[0][0] if on[sid, f] else f)
+                cam = mapped or follows[sid].get(f) or (on[sid, f].most_common(1)[0][0] if on[sid, f] else f)
                 folders.append({"folder": f, "name": MAIN_NAME if f == "main" else f,
                                 "place": storages.place(st["short"], f), "photos": counts[sid][f],
                                 "read": bool(read), "camera": cam, "camera_exists": cam in cams,
@@ -144,6 +147,7 @@ def save(con, s, picks: list[dict]) -> dict:
     """Apply the owner's ticks and camera picks, inside the caller's transaction. picks: [{storage, folder, read,
     camera (an id there now, or None: the camera named like the folder), new_name (a new camera)}]."""
     known = {r["source_id"] for r in storages.rows(con)}
+    before = {sid: pipeline.folder_map(con, sid) for (sid,) in con.execute("SELECT DISTINCT source_id FROM photos")}
     cams = {r[0] for r in con.execute("SELECT camera FROM cameras")}
     added, moved, on, off, targets, left = [], 0, 0, 0, set(), set()
     for p in picks:
@@ -173,12 +177,13 @@ def save(con, s, picks: list[dict]) -> dict:
         was_read = True if was is None else bool(was[0])
         on += read and not was_read
         off += was_read and not read
-        if cam == folder and read:
+        default = pipeline.inherited_map(con, sid).get(folder, folder)    # as the same folder on another storage
+        if cam == default and read:
             con.execute("DELETE FROM folder_cameras WHERE source_id = ? AND folder = ?", (sid, folder))
         else:
             con.execute("INSERT INTO folder_cameras (source_id, folder, camera, read) VALUES (?, ?, ?, ?) ON CONFLICT "
                         "(source_id, folder) DO UPDATE SET camera = excluded.camera, read = excluded.read",
-                        (sid, folder, None if cam == folder else cam, int(read)))
+                        (sid, folder, None if cam == default else cam, int(read)))
         targets.add(cam)
         rows = [r for r in con.execute("SELECT photo_id, path, camera, cam_time FROM photos WHERE source_id = ?",
                                        (sid,)) if camera_of(r["path"]) == folder and r["camera"] != cam]
@@ -186,7 +191,9 @@ def save(con, s, picks: list[dict]) -> dict:
         moved += len(rows)
         left |= {r["camera"] for r in rows}
     removed = photosync.drop_empty_cameras(con, targets, only=left) if left else []
-    return {"moved": moved, "cameras_added": added, "cameras_removed": removed, "read_on": on, "read_off": off}
+    follow = photosync.follow_folders(con, s, before)       # the same folder on the other storages goes along
+    return {"moved": moved + follow["moved"], "cameras_added": added,
+            "cameras_removed": sorted(set(removed) | set(follow["cameras_removed"])), "read_on": on, "read_off": off}
 
 
 def remove_storage(con, s, sid: int, drop_photos: bool) -> dict:

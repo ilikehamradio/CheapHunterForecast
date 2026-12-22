@@ -12,8 +12,8 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import (db, folders, forecast, forward, imports, model_download, models, photocache, photocheck, pipeline, progress,
-               recount, reroot, sdcard, settings_store, sftp, sharelink, storage, storages, teach, uploads, warmup)
+from . import (db, folders, forecast, forward, imports, model_download, models, photocache, photocheck, photosync, pipeline,
+               progress, recount, reroot, sdcard, settings_store, sftp, sharelink, storage, storages, teach, uploads, warmup)
 from .config import Settings
 from .connect import link_name, source_problem, source_text
 from .sources import open_source, pool, root_relation
@@ -33,6 +33,10 @@ class Service:
         with con:
             storages.seed(con, settings.source)
             storages.settle(con, lambda spec: None)
+            fixed = photosync.follow_folders(con, settings)     # a copy read as a camera of its own before
+            if fixed["moved"]:
+                log.info("folders: %d photos of a folder copy joined its camera (cameras removed: %s)",
+                         fixed["moved"], ", ".join(fixed["cameras_removed"]) or "none")
         dsid = storages.default_id(con)
         if dsid is not None:                          # the default storage is "the photo source" (storages.py)
             settings.source = storages.get(con, dsid)["spec"]

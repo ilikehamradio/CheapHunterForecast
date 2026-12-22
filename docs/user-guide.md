@@ -512,6 +512,9 @@ its storage in front of its name (**NAS › creek**), so look-alike folders on t
   camera…** with your own name.
 - **Save will do this:** lists what **Save changes** will do, with the storage (**NAS › WaterHole2 → Water hole**).
   Photos that move keep their results.
+- **The same folder on two storages** (say a cloud copy of your NAS) is one camera: pick a camera for it on one
+  storage and the copy follows, and a photo in both is counted once. To keep a copy apart, pick another camera
+  for it on its own storage.
 - **Add a storage** reads one more place too; its folders start ticked.
 - In each box: **Make default**, **Stop reading** (or **Read again**) and **Remove…** (keep or remove the photos
   already here). A storage that isn't answering says so; the others are read as usual.

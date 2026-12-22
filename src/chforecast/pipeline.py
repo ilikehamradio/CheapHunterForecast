@@ -77,9 +77,29 @@ def queue_entries(con, entries, s: Settings, retry_failed: bool = False, sid: in
 # --------------------------------------------------------------------------- folders and cameras
 def folder_map(con, sid: int = 1) -> dict[str, str]:
     """The top folders of storage sid read as another camera (folder_cameras: set by Sync photos with storage,
-    photosync.py, or Folders & cameras, folders.py)."""
-    return {r[0]: r[1] for r in con.execute("SELECT folder, camera FROM folder_cameras WHERE source_id = ? AND "
-                                            "camera IS NOT NULL AND camera != folder", (sid,))}
+    photosync.py, or Folders & cameras, folders.py). A folder with no camera picked on this storage follows the
+    same folder on another storage (inherited_map): a copy of the same photos (a cloud copy of the NAS) is the
+    same camera, so its photos count once (process_one marks the copies 'duplicate')."""
+    own = {r[0]: r[1] for r in con.execute("SELECT folder, camera FROM folder_cameras WHERE source_id = ? AND "
+                                           "camera IS NOT NULL", (sid,))}
+    eff = {**inherited_map(con, sid), **own}
+    return {f: c for f, c in eff.items() if c != f}
+
+
+def inherited_map(con, sid: int = 1) -> dict[str, str]:
+    """The top folders given to another camera on the other storages (the lowest storage id first, when two
+    differ): what a folder of storage sid with no pick of its own is read as."""
+    out: dict[str, str] = {}
+    for f, c in con.execute("SELECT folder, camera FROM folder_cameras WHERE source_id != ? AND camera IS NOT NULL "
+                            "AND camera != folder ORDER BY source_id", (sid,)):
+        out.setdefault(f, c)
+    return out
+
+
+def own_folders(con, sid: int = 1) -> set[str]:
+    """The top folders of storage sid with a camera picked on it (then they don't follow another storage)."""
+    return {r[0] for r in con.execute("SELECT folder FROM folder_cameras WHERE source_id = ? AND camera IS NOT NULL",
+                                      (sid,))}
 
 
 def unread_folders(con, sid: int = 1) -> set[str]:

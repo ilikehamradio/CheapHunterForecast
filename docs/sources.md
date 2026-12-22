@@ -53,6 +53,15 @@ their results and aren't checked again. A folder you don't change is read as the
 
 </details>
 
+<details><summary>What if two storages hold the same photos?</summary>
+
+The same folder on two storages (a cloud copy of your NAS, say) is one camera. Pick its camera on one storage and
+the other storage's copy follows, photos and results included. A photo that's in both (same camera time and size)
+is counted once, in the forecast, the stats and every camera list. To keep a copy as a camera of its own, pick
+another camera for it in its own storage's box.
+
+</details>
+
 <details><summary>How do I stop reading a folder, or a whole storage?</summary>
 
 Untick the folder and press **Save changes**: its photos aren't read any more (the ones already here stay). For a

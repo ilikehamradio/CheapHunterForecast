@@ -66,7 +66,8 @@ def camera_list(con) -> list[dict]:
     """The cameras there now, for the preview's pickers: name, property, photos, and whether an SD card is
     assigned to it (then it stays even without photos)."""
     cards = {r[0] for r in con.execute("SELECT DISTINCT camera FROM card_cameras")}
-    n = Counter({r[0]: r[1] for r in con.execute("SELECT camera, count(*) FROM photos GROUP BY camera")})
+    n = Counter({r[0]: r[1] for r in con.execute("SELECT camera, count(*) FROM photos WHERE status != 'duplicate' "
+                                                 "GROUP BY camera")})     # a copy (another storage) counts once
     return [{"camera": r["camera"], "name": r["name"] or camera_name(r["camera"]), "property": r["pname"] or "",
              "photos": n[r["camera"]], "sd_card": r["camera"] in cards}
             for r in con.execute("SELECT c.camera, c.name, p.name AS pname FROM cameras c LEFT JOIN properties p "
@@ -114,9 +115,10 @@ def apply(con, s, listing: dict[str, int], listed_at: str, mapping: dict[str, st
             pipeline.ensure_camera(con, c, s)
             added.append(c)
     con.execute("DELETE FROM folder_cameras WHERE source_id = ? AND read = 1", (sid,))   # unticked ones stay
+    inherited = pipeline.inherited_map(con, sid)       # a folder as on the other storages needs no row of its own
     con.executemany("INSERT INTO folder_cameras (source_id, folder, camera) VALUES (?, ?, ?) ON CONFLICT "
                     "(source_id, folder) DO UPDATE SET camera = excluded.camera",
-                    [(sid, f, c) for f, c in sorted(target.items()) if c != f])
+                    [(sid, f, c) for f, c in sorted(target.items()) if c != inherited.get(f, f)])
     moves = [(r, target[camera_of(r["path"])]) for r in rows
              if r["path"] in listing and r["camera"] != target[camera_of(r["path"])]]
     move_photos(con, s, moves, after=False)
@@ -175,10 +177,79 @@ def move_photos(con, s, moves, after: bool = True) -> None:
                                   s.zone).strftime(pipeline.ISO)
         con.execute("UPDATE photos SET ts = ? WHERE photo_id = ?", (ts, r["photo_id"]))
         con.execute("UPDATE sightings SET ts = ? WHERE photo_id = ?", (ts, r["photo_id"]))
+    settle_copies(con, {r["camera"] for r, _ in moves} | {new for _, new in moves})
     if after:
         _regroup_moved(con, s, moves, cams)
         con.execute("DELETE FROM forecasts WHERE selection != ''")
         db.set_meta(con, "counts_changed_at", db.now_local(s.zone))
+
+
+def settle_copies(con, cameras) -> tuple[int, int]:
+    """After photos changed camera: the same photo twice on one camera (its camera time and size, as process_one
+    tells copies apart: the same card on two storages, or in two folders) counts once. The copies become
+    'duplicate' and lose their results (the one kept: one with taught labels, else the first one processed). A
+    'duplicate' left without its photo on its camera is queued to be processed as a photo of its own. Inside the
+    caller's transaction; the caller regroups the visits of these cameras' properties (_regroup_moved).
+    Returns (copies marked, photos queued)."""
+    cams = sorted(c for c in cameras if c)
+    if not cams:
+        return 0, 0
+    q = ",".join("?" * len(cams))
+    taught = {r[0] for r in con.execute("SELECT DISTINCT photo_id FROM user_labels WHERE photo_id IS NOT NULL")}
+    first: dict[tuple, int] = {}
+    copies = []
+    for r in sorted(con.execute(f"SELECT photo_id, camera, cam_time, size FROM photos WHERE status = 'done' AND "
+                                f"cam_time IS NOT NULL AND camera IN ({q})", cams),
+                    key=lambda r: (r["photo_id"] not in taught, r["photo_id"])):
+        k = (r["camera"], r["cam_time"], r["size"])
+        if k in first:
+            copies.append(r["photo_id"])
+        else:
+            first[k] = r["photo_id"]
+    if copies:
+        con.execute("CREATE TEMP TABLE IF NOT EXISTS sync_copies (photo_id INTEGER PRIMARY KEY)")
+        con.execute("DELETE FROM sync_copies")
+        con.executemany("INSERT INTO sync_copies VALUES (?)", [(p,) for p in copies])
+        con.execute("DELETE FROM sightings WHERE photo_id IN (SELECT photo_id FROM sync_copies)")
+        con.execute("DELETE FROM detections WHERE photo_id IN (SELECT photo_id FROM sync_copies)")
+        con.execute("UPDATE visits SET best_photo_id = NULL WHERE best_photo_id IN (SELECT photo_id FROM sync_copies)")
+        con.execute("UPDATE photos SET status = 'duplicate' WHERE photo_id IN (SELECT photo_id FROM sync_copies)")
+        con.execute("DROP TABLE sync_copies")
+    alone = [r["photo_id"] for r in con.execute(f"SELECT photo_id, camera, cam_time, size FROM photos WHERE "
+                                                f"status = 'duplicate' AND camera IN ({q})", cams)
+             if (r["camera"], r["cam_time"], r["size"]) not in first]
+    con.executemany("UPDATE photos SET status = 'queued', attempts = 0, error = NULL WHERE photo_id = ?",
+                    [(p,) for p in alone])
+    return len(copies), len(alone)
+
+
+def follow_folders(con, s, before: dict[int, dict[str, str]] | None = None) -> dict:
+    """Photos of folders with no camera picked on their own storage go with the same folder on another storage
+    (pipeline.inherited_map), with their results, after a pick changed (before: each storage's folder_map then).
+    before None: as the server read them before folders followed each other (each its own folder's camera), which
+    repairs a copy of a folder that became a camera of its own. Inside the caller's transaction."""
+    sids = [r[0] for r in con.execute("SELECT DISTINCT source_id FROM photos")]
+    moves, left, targets = [], set(), set()
+    for sid in sids:
+        now = pipeline.folder_map(con, sid)
+        was = (before or {}).get(sid, {})
+        own = pipeline.own_folders(con, sid)
+        if not now and not was:
+            continue
+        for r in con.execute("SELECT photo_id, path, camera, cam_time FROM photos WHERE source_id = ?", (sid,)):
+            f = camera_of(r["path"])
+            new, old = now.get(f, f), was.get(f, f)
+            if f in own or new == old or r["camera"] != old:
+                continue
+            moves.append((r, new))
+            left.add(old)
+            targets.add(new)
+    if not moves:
+        return {"moved": 0, "cameras_removed": []}
+    for c in sorted(targets):
+        pipeline.ensure_camera(con, c, s)
+    move_photos(con, s, moves)
+    return {"moved": len(moves), "cameras_removed": drop_empty_cameras(con, targets, only=left - targets)}
 
 
 def _regroup_moved(con, s, moves, cams_before) -> None:

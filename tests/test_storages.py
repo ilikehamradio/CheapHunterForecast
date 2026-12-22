@@ -266,6 +266,112 @@ def test_a_new_storage_reads_its_folders_ticked(tmp_path):
     assert q(svc, "SELECT source_id, camera FROM photos WHERE path = 'newcam/IMG_0001.JPG'") == [(sid, "newcam")]
 
 
+# --------------------------------------------------------------------------- the same folder on two storages (a copy)
+COPY = {"CreekCam/IMG_0001.JPG": jpeg(TS), "CreekCam/IMG_0002.JPG": jpeg(TS.replace(hour=7), color=(5, 6, 7))}
+
+
+def cams_seen(svc, client):
+    """What the phone app's Server section shows: each camera with its photos and last photo (/api/v1/status)."""
+    st = client.get("/api/v1/status", headers=ADMIN).json()
+    return sorted((c["camera"], c["photos"], c["last_photo"]) for c in st["cameras"])
+
+
+def test_a_copy_of_a_named_folder_on_another_storage_is_the_same_camera(tmp_path):
+    """A folder given to a named camera on one storage, and the same photos on a second storage (a cloud copy of
+    the NAS): one camera, its photos counted once. Before, the copy became a second camera named like the folder,
+    with the same photo count and last photo."""
+    a = photos_dir(tmp_path / "a", COPY)
+    svc, client = make(tmp_path, a)
+    svc.poll_once()
+    drain(svc)
+    r = client.post("/web/api/admin/folders", headers=ADMIN, json={"folders": [
+        {"storage": 1, "folder": "CreekCam", "new_name": "Creek stand"}]})
+    assert r.status_code == 200, r.text
+    one = cams_seen(svc, client)
+    sightings = q(svc, "SELECT count(*) FROM sightings")
+    assert [c[:2] for c in one] == [("Creek stand", 2)]
+    b = photos_dir(tmp_path / "b", COPY)
+    sid = svc.add_storage("local:" + str(b))["id"]
+    svc.poll_once()
+    drain(svc)
+    assert q(svc, "SELECT DISTINCT camera FROM photos") == [("Creek stand",)]
+    assert cams_seen(svc, client) == one
+    assert q(svc, "SELECT camera FROM cameras") == [("Creek stand",)]
+    assert sorted(q(svc, "SELECT source_id, status FROM photos")) == [(1, "done"), (1, "done"),
+                                                                     (sid, "duplicate"), (sid, "duplicate")]
+    assert q(svc, "SELECT count(*) FROM sightings") == sightings             # the forecast counts each once
+    ov = client.get("/web/api/admin/folders", headers=ADMIN).json()
+    assert [(f["folder"], f["camera"]) for st in ov["storages"] for f in st["folders"]] == [
+        ("CreekCam", "Creek stand"), ("CreekCam", "Creek stand")]
+    assert [(c["camera"], c["photos"]) for c in ov["cameras"]] == [("Creek stand", 2)]   # the copies count once
+
+
+def test_a_folder_given_after_the_copy_was_read_takes_the_copy_along(tmp_path):
+    a, b = photos_dir(tmp_path / "a", COPY), photos_dir(tmp_path / "b", COPY)
+    svc, client = make(tmp_path, a)
+    sid = svc.add_storage("local:" + str(b))["id"]
+    svc.poll_once()
+    drain(svc)
+    r = client.post("/web/api/admin/folders", headers=ADMIN, json={"folders": [
+        {"storage": 1, "folder": "CreekCam", "new_name": "Creek stand"}]})
+    assert r.status_code == 200, r.text
+    assert r.json()["cameras_removed"] == ["CreekCam"]
+    assert q(svc, "SELECT DISTINCT camera FROM photos") == [("Creek stand",)]
+    assert [c[:2] for c in cams_seen(svc, client)] == [("Creek stand", 2)]
+    # the owner can still keep the copy apart: then it's processed as a camera of its own
+    r = client.post("/web/api/admin/folders", headers=ADMIN, json={"folders": [
+        {"storage": sid, "folder": "CreekCam", "camera": None}]})
+    assert r.status_code == 200, r.text
+    drain(svc)
+    assert [c[:2] for c in cams_seen(svc, client)] == [("Creek stand", 2), ("CreekCam", 2)]
+    assert q(svc, "SELECT source_id, camera, status FROM photos WHERE source_id = ? ORDER BY path", sid) == [
+        (sid, "CreekCam", "done"), (sid, "CreekCam", "done")]
+    photos_dir(b, {"CreekCam/IMG_0003.JPG": jpeg(TS.replace(hour=9), color=(8, 8, 8))})
+    svc.poll_once()                                               # its own pick holds for new photos too
+    assert q(svc, "SELECT camera FROM photos WHERE path = 'CreekCam/IMG_0003.JPG'") == [("CreekCam",)]
+
+
+def test_two_folders_given_to_one_camera_count_a_photo_in_both_once(tmp_path):
+    a = photos_dir(tmp_path / "a", {"ridge/IMG_0001.JPG": jpeg(TS), "ridge-copy/IMG_0001.JPG": jpeg(TS)})
+    svc, client = make(tmp_path, a)
+    svc.poll_once()
+    drain(svc)
+    assert len(cams_seen(svc, client)) == 2
+    r = client.post("/web/api/admin/folders", headers=ADMIN, json={"folders": [
+        {"storage": 1, "folder": "ridge-copy", "camera": "ridge"}]})
+    assert r.status_code == 200, r.text
+    assert [c[:2] for c in cams_seen(svc, client)] == [("ridge", 1)]
+    assert sorted(q(svc, "SELECT status FROM photos")) == [("done",), ("duplicate",)]
+
+
+def test_a_server_with_the_copy_as_its_own_camera_is_repaired_at_start(tmp_path):
+    """A database from before the fix: the copy on storage 2 was read as the camera named like the folder."""
+    a, b = photos_dir(tmp_path / "a", COPY), photos_dir(tmp_path / "b", COPY)
+    svc, client = make(tmp_path, a)
+    svc.poll_once()
+    drain(svc)
+    client.post("/web/api/admin/folders", headers=ADMIN, json={"folders": [
+        {"storage": 1, "folder": "CreekCam", "new_name": "Creek stand"}]})
+    sid = svc.add_storage("local:" + str(b))["id"]
+    with svc.writer() as c:                                       # what the old code did: no pick of its own
+        c.execute("INSERT INTO folder_cameras (source_id, folder, camera) VALUES (?, 'CreekCam', 'CreekCam')", (sid,))
+    svc.poll_once()
+    drain(svc)
+    with svc.writer() as c:
+        c.execute("DELETE FROM folder_cameras WHERE source_id = ?", (sid,))
+    assert [c[:2] for c in cams_seen(svc, client)] == [("Creek stand", 2), ("CreekCam", 2)]
+    svc, client = make(tmp_path, a)                               # the next start
+    assert [c[:2] for c in cams_seen(svc, client)] == [("Creek stand", 2)]
+    assert q(svc, "SELECT camera FROM cameras") == [("Creek stand",)]
+    assert sorted(q(svc, "SELECT source_id, status FROM photos")) == [(1, "done"), (1, "done"),
+                                                                     (sid, "duplicate"), (sid, "duplicate")]
+    assert q(svc, "SELECT count(*) FROM sightings s JOIN photos p USING (photo_id) WHERE p.source_id = ?", sid) == [(0,)]
+    assert q(svc, "SELECT count(*) FROM detections d JOIN photos p USING (photo_id) WHERE p.source_id = ?", sid) == [(0,)]
+    assert q(svc, "PRAGMA foreign_key_check") == []
+    svc, client = make(tmp_path, a)                               # and again: nothing changes
+    assert [c[:2] for c in cams_seen(svc, client)] == [("Creek stand", 2)]
+
+
 # --------------------------------------------------------------------------- the default storage
 def library(svc) -> Path:
     lib = storage.library_dir(svc.settings)
