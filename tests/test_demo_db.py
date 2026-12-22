@@ -37,6 +37,57 @@ def test_fake_demo_db(tmp_path):
     assert tuple(con.execute("SELECT count(*), sum(count) FROM visits JOIN sightings USING (visit_id)").fetchone()) == before
 
 
+
+def test_fake_demo_db_with_real_photos(tmp_path):
+    """--photos: each made-up sighting shows a demo photo of its own animal, with that photo's boxes and count."""
+    import json
+    folder = ROOT / "tools" / "screenshots" / "demo-photos"
+    meta = json.loads((folder / "photos.json").read_text())["photos"]
+    assert meta and all((folder / m["file"]).exists() for m in meta)
+    assert sorted(f.name for f in folder.glob("*.webp")) == sorted(m["file"] for m in meta)
+    r = subprocess.run([sys.executable, str(ROOT / "tools" / "demo_db.py"), str(tmp_path), "--fake", "--days", "20",
+                        "--photos", str(folder)], capture_output=True, text=True, timeout=180)
+    assert r.returncode == 0, r.stderr
+    from PIL import Image
+    cache = {Path(m["file"]).stem: m for m in meta}
+    src = {(tmp_path / "demo-photo-cache" / (k + ".jpg")).read_bytes(): m for k, m in cache.items()}
+    con = sqlite3.connect(tmp_path / "forecast.db")
+    rows = con.execute("SELECT s.photo_id, s.label, s.count, p.path, p.size, p.ir FROM sightings s "
+                       "JOIN photos p USING (photo_id)").fetchall()
+    assert rows
+    for pid, label, count, path, size, ir in rows:
+        f = tmp_path / "photos" / path
+        assert f.stat().st_size == size
+        m = src[f.read_bytes()]                              # one of the demo photos, of this animal
+        assert m["label"] == label and count == len(m["boxes"])
+        boxes = con.execute("SELECT x, y, w, h FROM detections WHERE photo_id = ? ORDER BY det_id", (pid,)).fetchall()
+        assert [list(b) for b in boxes] == m["boxes"]
+        if any(x["label"] == label and x["ir"] == bool(ir) for x in meta):
+            assert m["ir"] == bool(ir)                       # a night photo for a night hour, where there is one
+    assert Image.open(f).format == "JPEG"
+    # the same photo shown again isn't taken for a static object: a recount changes nothing
+    from chforecast import db, recount
+    from chforecast.config import Settings
+    con.close()
+    con = db.connect(tmp_path / "forecast.db")
+    st = recount.recount(con, Settings(data_dir=tmp_path, tz="America/Denver", weather_enabled=False))
+    assert (st["changed"], st["repeat_marked"], st["requeued"]) == (0, 0, 0)
+
+
+def test_demo_photos_have_no_metadata():
+    """The demo photos are bare WebP pictures: one VP8 chunk, no EXIF, XMP or ICC profile."""
+    import struct
+    for f in sorted((ROOT / "tools" / "screenshots" / "demo-photos").glob("*.webp")):
+        b = f.read_bytes()
+        assert b[:4] == b"RIFF" and b[8:12] == b"WEBP", f.name
+        chunks, i = [], 12
+        while i < len(b):
+            n = struct.unpack("<I", b[i + 4:i + 8])[0]
+            chunks.append(b[i:i + 4])
+            i += 8 + n + (n & 1)
+        assert chunks == [b"VP8 "], (f.name, chunks)
+
+
 PHOTOS = [("10-03-2026/IMG_1.JPG", "2026-10-03T07:00:00"), ("cam_b/261004_180000_PH.jpg", "2026-10-04T18:00:00")]
 
 

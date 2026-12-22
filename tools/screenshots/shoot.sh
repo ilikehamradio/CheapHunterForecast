@@ -51,7 +51,9 @@ port_free "${SHOTS_LAYOUT_PORT:-8768}" SHOTS_LAYOUT_PORT
 [[ -z ${CHEAPHUNTER_APP:-} ]] || port_free "$APP_PORT" SHOTS_APP_PORT
 
 echo "==> Demo data in $WORK"
-"$PY" "$ROOT/tools/demo_db.py" "$WORK/data" --fake --lat 33.30 --lon -108.45 --tz America/Denver 2>&1 | tail -1
+# the made-up sightings show the project author's own trail-camera photos (tools/screenshots/demo-photos)
+"$PY" "$ROOT/tools/demo_db.py" "$WORK/data" --fake --photos "$ROOT/tools/screenshots/demo-photos" \
+    --lat 33.30 --lon -108.45 --tz America/Denver 2>&1 | tail -1
 
 # Placeholder models so the Server card reads "installed". They only load: every demo photo is already processed,
 # so neither ever runs. (onnxruntime's own tiny sample model stands in for both ONNX files.)
@@ -63,8 +65,9 @@ cp "$SAMPLE" "$WORK/models/embedder.onnx"
 "$PY" -c 'import json, sys; c = json.load(open(sys.argv[1]))["classes"]; print(json.dumps({"classes": c, "coef": [[0]] * len(c), "intercept": [0] * len(c)}))' \
     "$ROOT/src/chforecast/starter_classifier.json" > "$WORK/models/classifier.json"
 
-# Made-up settings only: an example host, a fake admin token, round-number coordinates.
-export DATA_DIR="$WORK/data" MODELS_DIR="$WORK/models" PHOTO_SOURCE="local:$WORK/data/photos" \
+# Made-up settings only: an example host, a fake admin token, round-number coordinates. No background thumbnails
+# (THUMB_WARMUP_MB_S=0): with the real demo photos they'd take minutes, and their progress would show in the shots.
+export DATA_DIR="$WORK/data" MODELS_DIR="$WORK/models" PHOTO_SOURCE="local:$WORK/data/photos" THUMB_WARMUP_MB_S=0 \
     WEATHER_ENABLED=false LAT=33.30 LON=-108.45 TZ=America/Denver \
     PUBLIC_URL=https://forecast.example.com API_TOKEN=demo-admin-token-not-a-real-secret \
     HOME="$WORK" RCLONE_CONFIG="$WORK/none.conf" ALLOWED_ORIGINS="http://127.0.0.1:$APP_PORT"
@@ -80,14 +83,21 @@ GUEST_PHOTO_KEY=$($CHF share create "Photo buddy" --scope forecast --scope activ
 [[ $GUEST_KEY == chs_* && $GUEST_ACT_KEY == chs_* && $GUEST_PHOTO_KEY == chs_* ]] || { echo "couldn't make the demo share keys" >&2; exit 1; }
 export GUEST_KEY GUEST_ACT_KEY GUEST_PHOTO_KEY
 
-echo "==> Server on 127.0.0.1:$PORT"
-$CHF serve --host 127.0.0.1 --port "$PORT" >"$WORK/server.log" 2>&1 &
-SERVER=$!
-for _ in $(seq 60); do
-    curl -fs "http://127.0.0.1:$PORT/api/v1/health" >/dev/null 2>&1 && break
-    sleep 0.5
-done
-curl -fs "http://127.0.0.1:$PORT/api/v1/health" >/dev/null || { cat "$WORK/server.log" >&2; exit 1; }
+# The layout check changes the demo (it saves settings, such as the time zone, and puts them back): keep a clean
+# copy, so the shots start from the demo as built
+cp -a "$WORK/data" "$WORK/data-clean"
+start_demo() {
+    echo "==> Server on 127.0.0.1:$PORT"
+    $CHF serve --host 127.0.0.1 --port "$PORT" >"$WORK/server.log" 2>&1 &
+    DEMO=$!
+    SERVER="$SERVER $DEMO"
+    for _ in $(seq 60); do
+        curl -fs "http://127.0.0.1:$PORT/api/v1/health" >/dev/null 2>&1 && break
+        sleep 0.5
+    done
+    curl -fs "http://127.0.0.1:$PORT/api/v1/health" >/dev/null || { cat "$WORK/server.log" >&2; exit 1; }
+}
+start_demo
 
 # Layout check first (layout.cjs): nothing may stick out of a Settings card or the setup wizard at 360 to 1280 px.
 # It claims its own new, unclaimed server (empty data folder, like the setup server below), so the setup shots
@@ -105,6 +115,12 @@ done
 NODE_PATH="$TOOLS/node_modules" node "$ROOT/tools/screenshots/layout.cjs" \
     "http://127.0.0.1:$PORT" "$API_TOKEN" "http://127.0.0.1:$LAYOUT_PORT" "$(cat "$WORK/layout-data/setup_code")"
 [[ -n ${SHOTS_LAYOUT_ONLY:-} ]] && exit 0
+echo "==> Demo data back as built"
+kill "$DEMO" 2>/dev/null || true
+wait "$DEMO" 2>/dev/null || true
+rm -rf "$WORK/data"
+mv "$WORK/data-clean" "$WORK/data"
+start_demo
 
 echo "==> Shooting"
 mkdir -p "$WORK/png" "$OUT"

@@ -3,7 +3,11 @@
 --fake: made-up photos (small solid-color JPEGs) at three properties with five cameras, so the multi-property
 web UI has something to show. Needs nothing but this repo:
 
-    .venv/bin/python tools/demo_db.py /path/to/demo-data --fake
+    .venv/bin/python tools/demo_db.py /path/to/demo-data --fake [--photos tools/screenshots/demo-photos]
+
+With --photos, every made-up sighting shows a real trail-camera photo of that animal from the folder instead (by day
+or by infrared at night, as the made-up photo's hour asks), with the photo's own boxes. The folder holds the photos
+and photos.json (file, label, ir, boxes); see tools/screenshots/demo-photos/README.md.
     DATA_DIR=/path/to/demo-data PHOTO_SOURCE=local:/path/to/demo-data/photos WEATHER_ENABLED=false \
         LAT=33.30 LON=-108.45 TZ=America/Denver chforecast serve
 
@@ -29,6 +33,7 @@ import json
 import math
 import os
 import random
+import shutil
 import sqlite3
 import sys
 from datetime import datetime, timedelta
@@ -62,6 +67,8 @@ def main():
                     "the archive lacks; default $CHF_REFERENCE")
     ap.add_argument("--fake", action="store_true", help="made-up photos at several properties; no archive needed")
     ap.add_argument("--days", type=int, default=60, help="--fake: days of photos")
+    ap.add_argument("--photos", type=Path, help="--fake: a folder of real animal photos with photos.json, shown "
+                    "for the made-up sightings (tools/screenshots/demo-photos)")
     a = ap.parse_args()
     if a.fake:
         return fake(a)
@@ -193,6 +200,42 @@ def fake_weather(h: datetime, seed: int) -> tuple:
             round(6 + 5 * abs(front), 1))
 
 
+class DemoPhotos:
+    """Real animal photos for the made-up sightings (--photos): photos.json lists each file with its label, whether
+    it's an infrared (night) shot, and its animal boxes (x, y, w, h, 0 to 1). Each photo is converted to JPEG once
+    and hard-linked (or copied) wherever it's used, so the demo folder stays small."""
+
+    def __init__(self, folder: Path, cache: Path):
+        from PIL import Image
+        meta = json.loads((folder / "photos.json").read_text())["photos"]
+        cache.mkdir(parents=True, exist_ok=True)
+        self.pools: dict = {}
+        for m in meta:
+            src = cache / (Path(m["file"]).stem + ".jpg")
+            Image.open(folder / m["file"]).convert("RGB").save(src, "JPEG", quality=88)
+            entry = (src, [tuple(b) for b in m["boxes"]])
+            self.pools.setdefault((m["label"], bool(m["ir"])), []).append(entry)
+            self.pools.setdefault((m["label"], None), []).append(entry)
+        self.turn: dict = {}
+
+    def pick(self, label: str, ir: bool):
+        """The next photo of label, by day or night as asked if there is one; None if the folder has no label."""
+        key = (label, ir) if (label, ir) in self.pools else (label, None)
+        pool = self.pools.get(key)
+        if not pool:
+            return None
+        k = self.turn.get(key, 0)
+        self.turn[key] = k + 1
+        return pool[k % len(pool)]
+
+    @staticmethod
+    def place(src: Path, f: Path):
+        try:
+            os.link(src, f)
+        except OSError:
+            shutil.copyfile(src, f)
+
+
 def fake(a):
     """Made-up photos at several properties. Photos are real (tiny) files under data_dir/photos so the web app can
     show them; serving with PHOTO_SOURCE pointed there queues nothing new."""
@@ -205,6 +248,7 @@ def fake(a):
     if s.db_path.exists():
         sys.exit(f"{s.db_path} exists: remove it first")
     con = db.init(s.db_path)
+    real = DemoPhotos(a.photos, a.data_dir / "demo-photo-cache") if a.photos else None
     now = db.now_local(s.zone)
     today = datetime.now(s.zone).replace(tzinfo=None, minute=0, second=0, microsecond=0)
     start = (today - timedelta(days=a.days)).replace(hour=0)
@@ -245,8 +289,12 @@ def fake(a):
                         color = next((c for x, _, c in FAKE_ANIMALS if x == lab), (70, 90, 60))
                         rel = f"{cam}/{t:%Y%m%d_%H%M}_{j}.jpg"
                         f = photos_dir / rel
-                        Image.new("RGB", (320, 180), color).save(f, "JPEG", quality=60)
                         ir = not 6 <= t.hour < 18
+                        shown = real.pick(lab, ir) if real and lab else None
+                        if shown:
+                            real.place(shown[0], f)
+                        else:
+                            Image.new("RGB", (320, 180), color).save(f, "JPEG", quality=60)
                         temp = round(fake_weather(t, i)[0] + rnd.uniform(-3, 3))
                         ph = con.execute(
                             "INSERT INTO photos (path, size, status, camera, profile, cam_time, ts, temp_f, ir, persons, "
@@ -262,12 +310,17 @@ def fake(a):
                         # one box per animal, where a recount finds them again: at or above MIN_ANIMAL_CONF,
                         # scattered (no repeat detections), too alike in size to count as nested boxes
                         bconf = max(conf, s.min_animal_conf)
+                        boxes = [(round(brnd.uniform(0.02, 0.7), 3), round(brnd.uniform(0.05, 0.7), 3),
+                                  round(brnd.uniform(0.2, 0.28), 3), round(brnd.uniform(0.2, 0.28), 3))
+                                 for _ in range(n)]
+                        if shown:
+                            # the photo's own boxes and count; sure boxes, so the repeat filter never takes the
+                            # same photo shown again for a static object
+                            boxes, n, bconf = shown[1], len(shown[1]), max(bconf, 0.95)
                         con.executemany(
                             "INSERT INTO detections (photo_id, cat, conf, x, y, w, h, label, label_prob, label_source) "
                             "VALUES (?, 'animal', ?, ?, ?, ?, ?, ?, ?, ?)",
-                            [(ph, bconf, round(brnd.uniform(0.02, 0.7), 3), round(brnd.uniform(0.05, 0.7), 3),
-                              round(brnd.uniform(0.2, 0.28), 3), round(brnd.uniform(0.2, 0.28), 3), lab, conf, src)
-                             for _ in range(n)])
+                            [(ph, bconf, *b, lab, conf, src) for b in boxes])
                         con.execute("INSERT INTO sightings (photo_id, ts, camera, label, count, confidence, score, "
                                     "id_source, light, moon) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                                     (ph, t.strftime(ISO), cam, lab, n, conf, conf * bconf, src,

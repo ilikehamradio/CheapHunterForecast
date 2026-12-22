@@ -1,9 +1,10 @@
 """A demo server for screenshots of the Teach page, from MADE-UP data only.
 
-Builds `tools/demo_db.py --fake` data in DIR, redraws its animal photos as simple cartoon silhouettes (a brown
-deer shape, with antlers for bucks; grey blobs for raccoons...), stores made-up embeddings for every box (near the
+Builds `tools/demo_db.py --fake` data in DIR with the real trail-camera photos of demo-photos/ (the project
+author's own, with their boxes; without that folder its animal photos are redrawn as simple cartoon silhouettes: a
+brown deer shape, with antlers for bucks, grey blobs for raccoons...), stores made-up embeddings for every box (near the
 starter head's direction for the box's label, plus noise, so the guesses are a believable mix), and serves it on
-127.0.0.1:PORT with the starter head and no models. No archive, no network, no real photos.
+127.0.0.1:PORT with the starter head and no models. No archive, no network.
 
     .venv/bin/python tools/screenshots/teach_demo.py DIR [--port 8767]
 """
@@ -62,7 +63,9 @@ def draw(path: Path, boxes, rng):
 
 
 def build(data: Path):
-    subprocess.run([sys.executable, str(ROOT / "tools" / "demo_db.py"), str(data), "--fake"], check=True)
+    real = Path(__file__).resolve().parent / "demo-photos"
+    subprocess.run([sys.executable, str(ROOT / "tools" / "demo_db.py"), str(data), "--fake"]
+                   + (["--photos", str(real)] if (real / "photos.json").exists() else []), check=True)
     con = db.init(data / "forecast.db")
     classes, W, _ = models.read_head(models.STARTER)
     Wn = W / np.linalg.norm(W, axis=1, keepdims=True)
@@ -75,9 +78,10 @@ def build(data: Path):
         by_photo.setdefault((r["photo_id"], r["path"]), []).append(r)
     with con:
         for (pid, path), rows in by_photo.items():
-            f = data / "photos" / path
-            draw(f, [(r["x"], r["y"], r["w"], r["h"], r["label"]) for r in rows], rng)
-            con.execute("UPDATE photos SET size = ? WHERE photo_id = ?", (f.stat().st_size, pid))
+            if not (real / "photos.json").exists():          # no real photos: cartoons
+                f = data / "photos" / path
+                draw(f, [(r["x"], r["y"], r["w"], r["h"], r["label"]) for r in rows], rng)
+                con.execute("UPDATE photos SET size = ? WHERE photo_id = ?", (f.stat().st_size, pid))
             for r in rows:
                 lab = r["label"] if r["label"] in classes else "raccoon"
                 v = Wn[classes.index(lab)] + rng.normal(scale=0.06, size=W.shape[1])

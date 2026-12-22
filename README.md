@@ -21,6 +21,43 @@ of the coming week, and shows the result in your browser and on the Forecast scr
 > sent to the server over SSH. The Docker Compose
 > setup and the installer have been tested on a development machine, but not yet end to end on a real VM.
 
+## What it looks like
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/web-season-log.webp" alt="The Season log: a calendar of the last nine weeks, each day colored by deer visits, with a busy day opened beside it: the camera's hours, weather and moon, the visits hour by hour, and three trail-camera photos of does, one by infrared at night"><br><b>Season log.</b> What the cameras saw, day by day. Click a day for its hours, weather and photos.</td>
+<td width="50%"><img src="docs/images/web-photos.webp" alt="The Photos tab: a grid of trail-camera photos of coyotes by day and by infrared at night, each cropped to the animal, with the model's guess, the date, time and temperature"><br><b>Photos.</b> The less common visitors, rarest first, cropped to the animal.</td>
+</tr>
+<tr>
+<td><img src="docs/images/web-bucks.webp" alt="The Bucks section: a bar chart of bucks against does by hour of day, with axis titles Days and Hour of day, peaks at dawn and dusk, and a row of buck photos with racks, by day and at night"><br><b>Bucks.</b> When bucks show up compared with does, and every buck visit.</td>
+<td><img src="docs/images/web-lightbox.webp" alt="The photo viewer over the page: a big infrared photo of a buck with a wide rack at night, its time and cameras, and arrows to the next photo"><br><b>Photo viewer.</b> Any photo full size, with the arrow keys to step through a visit.</td>
+</tr>
+<tr>
+<td><img src="docs/images/web-season-log-dark.webp" alt="The Season log in the dark theme, a busy day opened with its photos"><br><b>Dark theme,</b> or follow the device.</td>
+<td align="center"><img src="docs/images/web-report-phone.webp" width="240" alt="The report on a phone: the sunrise banner, the property picker, the section tabs, the animal buttons and today's sunrise, shooting light and moon"><br><b>On a phone.</b> The same page, sized for it.</td>
+</tr>
+</table>
+
+<details>
+<summary><b>More screenshots:</b> the week, patterns, the shared view, Teach</summary>
+
+![This week: the three best sits for all deer, and the week grid of hourly odds from much worse to much better than usual, with the day's weather](docs/images/web-best-sits-and-week.webp)
+
+![Patterns: totals for the season, when to expect each animal (best two hours, light, temperature and moon), the time-of-day chart of each animal's visits, and what moves the odds](docs/images/web-patterns.webp)
+
+![The shared view: what a hunting partner's read-only share key opens on the web page: the same banner and pages as the owner's, without Settings or Teach](docs/images/web-guest-view.webp)
+
+![The shared view's season log with the opt-in Include photos: the day's photos, as on the owner's page](docs/images/web-guest-photos.webp)
+
+![The report in the dark theme](docs/images/web-report-dark.webp)
+
+<img src="docs/images/web-teach-label.webp" width="300" alt="The Teach page on a phone: progress bars for bucks, does and fawns, a crop of a doe at night, the model's guess, and big Buck, Doe, Fawn and other buttons">
+
+</details>
+
+Screenshots come from made-up demo data at a demo location on public land. The animal photos in them are
+trail-cam photos by the project author ([CC BY 4.0](docs/media.md#demo-trail-camera-photos)).
+
 ## Features
 
 - **Best sits for the week:** the best 2-hour windows for buck, doe, turkey or any animal your cameras see, rated
@@ -451,6 +488,8 @@ This project isn't affiliated with or endorsed by any of the projects or service
   from Let's Encrypt, and **sslip.io** the free host names.
 - The report, the forecast model and the camera handling are ported from **DeerCam**, an earlier personal
   trail-camera pipeline.
+- The animal photos in the screenshots and the demo data are **trail-cam photos by the project author**, under
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) ([how they were prepared](docs/media.md)).
 
 The ONNX models aren't in this repo or the image. This project publishes its ONNX conversion of them as the
 GitHub release [`models-v1`](https://github.com/ilikehamradio/CheapHunterForecast/releases/tag/models-v1)

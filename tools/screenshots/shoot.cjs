@@ -195,6 +195,8 @@ async function main() {
   await shot("settings-location-time", card("Location and time zone"));
   await shot("settings-server-address", card("Server address"));
   await page.evaluate(() => { document.getElementById("set-advanced").open = true; });   // Advanced starts folded
+  // background thumbnails are off in the demo (THUMB_WARMUP_MB_S=0, see shoot.sh): shown at the default, not saved
+  await page.locator('[name="thumb_warmup_mb_s"]').evaluate((e) => { e.value = "1"; });
   await shot("settings-detection", card("Detection and counting"));
   await page.locator("#mdcard details summary").click();
   await shot("settings-models", card("Detection models"));
@@ -406,16 +408,39 @@ async function main() {
   await page.unroute("**/web/api/admin/merge");
   await page.goto(base + "/#week");                 // leave the page, and its wait for a restart that won't come
 
-  // dark theme, for the README
+  // dark theme, for the README; the messages left from the backup and restore shots closed first
   await page.goto(base + "/#week");
+  await page.locator("#toasts .toast .toastx").evaluateAll((xs) => xs.forEach((x) => x.click()));
+  await page.waitForFunction(() => !document.querySelector("#toasts .toast"), null, { timeout: 5000 });
   await page.click("#theme");
   await page.locator("#weekgrid table").waitFor();
   await settle();
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot("web-report-dark");
+  // the season log in the dark, a busy day opened with its photos
+  await page.locator("#log").scrollIntoViewIfNeeded();
+  await page.locator("#cal td.cd .cn").last().click();
+  await page.waitForFunction(() => !document.querySelector("#daycard .frame.busy"), null, { timeout: 15000 });
+  await settle();
+  await shot("web-season-log-dark", page.locator("#log"));
   await page.click("#theme");   // leave the (throwaway) profile in light mode
 
   await ctx.close();
+
+  // the owner's page at phone size (390 px, 2x, a fresh throwaway context): the top of the report
+  const browser = await chromium.launch({ headless: true });
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true,
+    hasTouch: true, colorScheme: "light", timezoneId: "America/Denver", locale: "en-US" });
+  await phone.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+  const pp = await phone.newPage();
+  await pp.goto(base + "/");
+  await pp.fill("#token", token);
+  await pp.click("#loginform button[type=submit]");
+  await pp.locator("#weekgrid table").waitFor();
+  await pp.waitForLoadState("networkidle");
+  await pp.waitForTimeout(400);
+  await pp.screenshot({ path: `${out}/web-report-phone.png`, animations: "disabled" });
+  await browser.close();
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

@@ -10,8 +10,11 @@ tools/screenshots/shoot.sh /tmp/shots      # or somewhere else, to compare first
 
 What it does:
 
-1. Builds a throwaway database with `tools/demo_db.py --fake` in a temporary folder: three made-up properties,
-   five cameras, tiny solid-color "photos", made-up weather. No archive, no network, no real data.
+1. Builds a throwaway database with `tools/demo_db.py --fake --photos demo-photos` in a temporary folder: three
+   made-up properties, five cameras, made-up weather and sightings. Each made-up sighting shows one of the real
+   animal photos in [demo-photos/](demo-photos/README.md) (trail-cam photos by the project author, CC BY 4.0,
+   people-free, info bar cropped off, no metadata; see [docs/media.md](../../docs/media.md)); the other photos are
+   tiny solid-color files. No archive, no network, no other real data.
 2. Adds two made-up share keys, and placeholder model files (onnxruntime's tiny sample model) so the Server card
    reads "installed". The placeholders only load: every demo photo is already processed, so they never run.
 3. Starts the server on `127.0.0.1:8765` with fake settings only: `PUBLIC_URL=https://forecast.example.com`, a
@@ -32,7 +35,14 @@ What it does:
    report (`web-new-server`, with its "models aren't installed" notice) and two of its Settings cards: Detection
    models with the Download button (`settings-models-download`, never pressed) and pairing with its plain-http
    notice (`settings-pairing-http`).
-6. Converts the shots to WebP (at most 1280 px wide), then stops the server and deletes the temporary folder.
+6. Also takes the README's `web-season-log-dark` (a busy day in the dark theme) and `web-report-phone` (the top of
+   the report at 390 px, 2x, in a fresh throwaway context).
+7. Converts the shots to WebP (at most 1280 px wide), then stops the server and deletes the temporary folder.
+
+The demo server runs without background thumbnails (`THUMB_WARMUP_MB_S=0`): with the real demo photos they'd take
+minutes and show as progress in the shots. Thumbnails are made as the pages ask for them; the Detection card is
+shown with the default (1 MB/s), not saved. The layout check (below) saves settings on the demo server, so the
+shots are taken after the server is restarted on a clean copy of the demo data.
 
 The backup shots (`settings-backup*`, `settings-restore-*`) download a real, password-protected backup of the demo
 data with a made-up password, into the throwaway profile only. The restore is shown up to its confirm box, and with
@@ -113,8 +123,8 @@ public-land demo location above, never private land. Keep each image small
 
 `tools/screenshots/teach.sh [OUT_DIR]` makes `web-teach-label.webp` and `web-teach-train.webp` at phone size, and
 then, at desktop size, `web-bucks`, `web-photos` and `web-lightbox` (they need animal-looking photos). It
-starts its own demo server (`teach_demo.py`, port 8767) on `demo_db.py --fake` data whose animal photos are redrawn
-as cartoon silhouettes, with made-up embeddings and some made-up earlier taps, and the shipped starter head (no
+starts its own demo server (`teach_demo.py`, port 8767) on `demo_db.py --fake` data with the same demo photos
+(cartoon silhouettes if that folder is missing), with made-up embeddings and some made-up earlier taps, and the shipped starter head (no
 models). `teach.cjs` signs in, taps a few labels and trains, in a throwaway profile that can reach only that server.
 Run `shoot.sh` once first (it installs Playwright). Its port: `SHOTS_TEACH_PORT` (8767).
 
