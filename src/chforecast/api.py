@@ -22,8 +22,8 @@ from starlette.middleware.cors import CORSMiddleware
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 from pydantic import BaseModel, Field
 
-from . import (API_VERSION, __version__, access, admin_web, appsignin, db, firstrun, forecast, pairing, pipeline, places,
-               setup_web, storage_web, teach_web, upload_web, web)
+from . import (API_VERSION, __version__, access, admin_web, appsignin, db, firstrun, forecast, hashfill, pairing, pipeline,
+               places, setup_web, storage_web, teach_web, upload_web, web)
 from .pipeline import queue_counts
 
 ISO_RE = r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$"
@@ -319,6 +319,7 @@ def create_app(service) -> FastAPI:
                 "cameras": cams, "location_set": not missing,
                 "properties_without_location": missing, **service.status_extra(),
                 "waiting_for_camera": pipeline.waiting_for_camera(c),
+                "fingerprints": hashfill.progress(c, service.storages.skip()),
                 "activity": service.activity_status(q)}
 
     # ---------------------------------------------------------------- camera selections

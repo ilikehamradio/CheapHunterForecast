@@ -24,7 +24,7 @@ import time
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor, wait
 
-from . import db, imports, photosync, pipeline, storage, storages
+from . import db, hashfill, imports, photosync, pipeline, storage, storages
 from .sources import DATE_DIR, camera_name, camera_of
 
 log = logging.getLogger(__name__)
@@ -129,8 +129,10 @@ class Overview:
                         "listed": keys is not None, "list_error": err if keys is None and st["state"] in
                         ("ok", "waiting") else None})
         active = [st for st in sts if st["enabled"]]
+        fp = hashfill.progress(con, svc.storages.skip())
         return {"storages": out, "cameras": photosync.camera_list(con), "show_default": len(active) > 1,
                 "default": svc.storages.default, "default_note": storages.note(con),
+                "fingerprints": fp if not fp["finished"] else None,
                 "imports_waiting": svc.forward.status() if svc.forward.state.get("waiting") else None,
                 "library": {"spec": storage.library_source(svc.settings),
                             "added": storages.by_spec(con, storage.library_source(svc.settings)) is not None}}

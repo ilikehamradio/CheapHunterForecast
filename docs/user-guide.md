@@ -522,7 +522,10 @@ its storage in front of its name (**NAS › creek**), so look-alike folders on t
 - **Moved your photos?** Photos you move inside a storage (from the top into a camera folder, or from one folder to
   another) keep their results and count once: the server finds each by its file name and size, or, when your file
   manager renamed it on the way (`IMG_0002 (1).JPG`), by its content. Look-alikes (another photo with the same name
-  and size) are never taken for it. Only its records change; your files are never touched.
+  and size) are never taken for it. Only its records change; your files are never touched. Photos read by an older
+  version have no fingerprint of their content yet: after an upgrade the server reads them once more to make one,
+  slowly and only while it has nothing else to do, and the card says how far it got ("Fingerprinting older photos
+  so moved ones are recognized: 12,300 of 37,000"). The line goes when it's done. It only reads your photos.
 - **Renamed a camera folder?** (`Ridge` became `Ridge stand` in the storage) It stays the same camera, with its
   name, property, location, clock and share keys; new photos in the renamed folder count there too. A camera you
   never renamed in the app takes the new folder's name (`Ridge Stand`); a name you gave it stays. Photos moved

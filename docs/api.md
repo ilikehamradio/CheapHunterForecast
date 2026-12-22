@@ -230,6 +230,11 @@ isn't accepted yet, or a send failed. Nothing is deleted until it's on the stora
 `default_note` (Note, or null) and `waiting_for_camera` `{"total": photos, "storages": [{"storage": id, "photos": n}]}`:
 photos at the top of a storage (loose there, or in dated folders there) that aren't read until the owner picks their
 camera in Folders & cameras, counted from each storage's last listing (only storages with some; `total` 0 when none).
+`fingerprints` `{"total", "done", "left", "waiting", "finished"}`: the one-time job that reads photos processed before
+the server kept a fingerprint (SHA-256) of each, so one moved and renamed in a storage is still known: processed photos
+of the storages there (`total`), those with a fingerprint or left out after a few failed reads (`done`), `left`, and of
+those, `waiting` on a storage that can't be read now. `finished` true once `left` is 0 (new photos get theirs when
+they're processed). It reads only while the server is otherwise idle, slowly, and never writes to a storage.
 All additive: an older app ignores them. `GET /web/api/admin/sources` adds `storages` the same way. Removing a saved
 connection a storage reads from is 409.
 

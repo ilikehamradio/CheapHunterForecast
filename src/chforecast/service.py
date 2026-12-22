@@ -12,8 +12,9 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import (db, folders, forecast, forward, imports, model_download, models, photocache, photocheck, photosync, pipeline,
-               progress, recount, reroot, sdcard, settings_store, sftp, sharelink, storage, storages, teach, uploads, warmup)
+from . import (db, folders, forecast, forward, hashfill, imports, model_download, models, photocache, photocheck, photosync,
+               pipeline, progress, recount, reroot, sdcard, settings_store, sftp, sharelink, storage, storages, teach, uploads,
+               warmup)
 from .config import Settings
 from .connect import link_name, source_problem, source_text
 from .sources import open_source, pool, root_relation
@@ -83,6 +84,7 @@ class Service:
         self.jobs = progress.Jobs()                      # background jobs for the banner (progress.active_jobs)
         self.photo_check = photocheck.Checker(jobs=self.jobs)   # "Sync photos with storage"
         self.warmer = warmup.Warmer(self)                # background thumbnails (warmup.py)
+        self.hasher = hashfill.Hasher(self)              # fingerprints of older photos (hashfill.py)
         self._on_clear = lambda d: self.warmer.kick() if d == Path(self.settings.data_dir) else None
         photocache.on_clear.append(self._on_clear)
         self.last_forecast_at: datetime | None = None
@@ -578,6 +580,7 @@ class Service:
         self._retry_failed.set()
         self._poll_now.set()
         self.warmer.kick()
+        self.hasher.kick()
         return note
 
     def add_storage(self, spec: str, make_default: bool = False) -> dict:
@@ -801,6 +804,7 @@ class Service:
                 if was_down:
                     self.storages.down.discard(sid)
                     self.request_recount()               # processed photos put back while it was down: again
+                    self.hasher.kick()                   # older photos to fingerprint there
             if errors and retry:
                 self._retry_failed.set()
             was_any_down = self.last_poll_error is not None
@@ -970,6 +974,7 @@ class Service:
             t.start()
             self._threads.append(t)
         self.warmer.start()                           # carries on from what's in the thumbnail cache
+        self.hasher.start()                           # carries on with the photos not fingerprinted yet
         self.start_storage()
 
     def start_storage(self):
@@ -992,6 +997,7 @@ class Service:
         self._poll_now.set()
         deadline = time.monotonic() + timeout
         self.warmer.stop(max(0.0, deadline - time.monotonic()))
+        self.hasher.stop(max(0.0, deadline - time.monotonic()))
         for t in self._threads:
             t.join(max(0.0, deadline - time.monotonic()))
         if self._on_clear in photocache.on_clear:

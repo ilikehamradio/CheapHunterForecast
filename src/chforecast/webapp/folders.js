@@ -82,6 +82,14 @@ function saveLabel(pending) {
 }
 
 // ------------------------------------------------------------------ the card
+// The one-time fingerprinting of older photos (server: hashfill.py), while it isn't finished: one small line.
+function fingerprintHtml(fp) {
+  if (!fp || fp.finished || !fp.total) return "";
+  return '<p class="note fcfp" id="fcfp">Fingerprinting older photos so moved ones are recognized: '
+    + fp.done.toLocaleString() + " of " + fp.total.toLocaleString() + "."
+    + (fp.waiting && fp.waiting >= fp.left ? " Waiting for a storage that can’t be read now." : "") + "</p>";
+}
+
 const clock = t => { const d = t ? new Date(t) : null; return d && !isNaN(d) ? d.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) : ""; };
 function stateHtml(s) {
   if (!s.enabled) return '<span class="fcstate off">Not read: stopped</span>';
@@ -149,6 +157,7 @@ function render(el, opts) {
       + "A folder you don’t change is read as the camera named like it. Your storage itself is never changed.</p>";
     if (ov.default_note) h += '<div class="banner" id="fcnote"><p>' + esc(ov.default_note.message) + '</p><div class="row"><button class="btn" type="button" id="fcnoteok">OK</button></div></div>';
     if (ov.imports_waiting) h += '<div class="banner bad" id="fcwait"><p>' + esc(ov.imports_waiting.problem || (ov.imports_waiting.waiting + " imported photos wait on this server.")) + "</p></div>";
+    h += fingerprintHtml(ov.fingerprints);
     h += ov.storages.map(s => storeHtml(ov, s, now, many)).join("");
     h += '<div class="fcfx" id="fcfx" aria-live="polite"></div>'
       + '<div class="fcacts"><button class="btn" type="button" id="fcadd">Add a storage</button><span class="sp"></span><button class="btn primary" type="button" id="fcsave" aria-describedby="fcfx">Save changes</button></div>';
@@ -237,5 +246,5 @@ function askRemove(s) {
   });
 }
 
-root.chfFolders = {render, initial, changes, effects, effectsHtml, saveLabel, NEWCAM, NOCAM};
+root.chfFolders = {render, initial, changes, effects, effectsHtml, saveLabel, fingerprintHtml, NEWCAM, NOCAM};
 })(typeof window !== "undefined" ? window : globalThis);

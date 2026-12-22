@@ -224,6 +224,12 @@ CREATE TABLE IF NOT EXISTS photo_hashes (    -- what a processed photo's file he
     sha256   TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS photo_hashes_sha ON photo_hashes(sha256);
+CREATE TABLE IF NOT EXISTS hash_backfill (   -- older photos the fingerprint job couldn't read yet (hashfill.py)
+    photo_id INTEGER PRIMARY KEY REFERENCES photos(photo_id) ON DELETE CASCADE,
+    size     INTEGER NOT NULL,               -- the photo's size when it was tried (another size: tried afresh)
+    tries    INTEGER NOT NULL,               -- MAX_TRIES of them, its storage answering: left out
+    tried_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS settings (        -- server settings changed in the web app; override .env (settings_store.py)
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL                      -- JSON
