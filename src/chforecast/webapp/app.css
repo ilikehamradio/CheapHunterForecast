@@ -207,8 +207,20 @@ button.folderrow .open{color:var(--series-1);font-weight:600;white-space:nowrap}
 .pkpreview{border-top:1px solid var(--border);margin-top:8px;padding-top:4px}#pkcams{overflow-wrap:anywhere}
 #srccard h4,#config h4{margin-top:14px}
 /* ---- properties: camera selection, week tabs */
-.selbox{display:flex;align-items:center;gap:8px}.selbox[hidden]{display:none}
-.selpick{font-size:14px;color:var(--text-secondary)}.selpick select{margin-left:6px;max-width:320px;font-weight:600}
+.selbox{display:flex;align-items:center;gap:8px;min-width:0}.selbox[hidden]{display:none}
+.selpick{font-size:14px;color:var(--text-secondary);display:flex;align-items:center;min-width:0;white-space:nowrap}
+.selpick select{margin-left:6px;max-width:260px;min-width:0;font-weight:600}
+/* in the sticky tab bar, at its right end before the cold/hot key; only on the report (Settings and Teach aren't
+   per camera). Phones: the last row of the bar, the select as wide as the key leaves, without the word Showing. */
+nav.tabs{align-items:center}
+nav.tabs .selbox{margin-left:auto}nav.tabs .selbox:not([hidden])~.navkey{margin-left:8px}
+#app[data-view="settings"] nav.tabs .selbox,#app[data-view="teach"] nav.tabs .selbox,
+#app[data-view="settings"] .selcustom,#app[data-view="teach"] .selcustom{display:none}
+#app[data-view="settings"] nav.tabs .selbox~.navkey,#app[data-view="teach"] nav.tabs .selbox~.navkey{margin-left:auto}
+@media (max-width:640px){
+  nav.tabs .selbox{flex:1 1 150px;margin-left:0}nav.tabs .selword{display:none}
+  nav.tabs .selpick{flex:1}nav.tabs .selpick select{flex:1;max-width:none;margin-left:0}
+}
 .selcustom{margin-top:10px}.selcustom[hidden]{display:none}.selcustom h4{margin:0 0 6px}
 .seltree{margin:6px 0}.seltree .ind{padding-left:24px;display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:3px}
 .seltree label{font-size:14px}
@@ -434,8 +446,6 @@ display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;g
 .hero .hero-view:empty{display:none}
 .hero .sub{margin:4px 0 0;font-size:13.5px;color:var(--h-sub);display:flex;flex-wrap:wrap;column-gap:.45em}
 .hero .sub span{overflow-wrap:anywhere}.hero .sub span:not(:last-child)::after{content:"·";margin-left:.45em}
-.hero .selpick{color:var(--h-text);background:var(--h-chip);border-radius:10px;padding:6px 10px;display:inline-block}
-.hero .selpick select{max-width:min(320px,100%)}
 .hero .gbadge{color:var(--h-text);background:var(--h-chip)}
 .hero .btn{background:var(--h-chip);color:var(--h-text);border-color:var(--border)}
 .viz-root:has(#app:not([hidden])) #theme,.viz-root:has(#guest:not([hidden])) #theme{z-index:6;top:34px;right:calc(clamp(12px,3vw,40px) + 10px);

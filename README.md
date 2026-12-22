@@ -34,7 +34,7 @@ of the coming week, and shows the result in your browser and on the Forecast scr
 </tr>
 <tr>
 <td><img src="docs/images/web-season-log-dark.webp" alt="The Season log in the dark theme, a busy day opened with its photos"><br><b>Dark theme,</b> or follow the device.</td>
-<td align="center"><img src="docs/images/web-report-phone.webp" width="240" alt="The report on a phone: the sunrise banner, the property picker, the section tabs, the animal buttons and today's sunrise, shooting light and moon"><br><b>On a phone.</b> The same page, sized for it.</td>
+<td align="center"><img src="docs/images/web-report-phone.webp" width="240" alt="The report on a phone: the sunrise banner, the section tabs with the property picker in their last row, the animal buttons and today's sunrise, shooting light and moon"><br><b>On a phone.</b> The same page, sized for it.</td>
 </tr>
 </table>
 

@@ -811,9 +811,10 @@ function heroInPage() {
   const h1 = hero.querySelector("h1");
   if (!h1 || h1.textContent.trim() !== "CheapHunter Forecast" || !h1.offsetParent || r(h1).width < 50) bad.push("no visible CheapHunter Forecast title");
   if (!hit(th, hb) || th.right > hb.right || th.top < hb.top) bad.push("the Theme button isn't on the banner");
+  if (hero.querySelector("#selbox, #selpick")) bad.push("the camera picker is on the banner, not in the tab bar");
   const art = r(hero.querySelector(".hero-art"));
   if (!hero.querySelector(".hero-art[aria-hidden=true] use")) bad.push("the art isn't a hidden decoration");
-  const items = [...hero.querySelectorAll("h1, .hero-view, .sub span, .gbadge, .selpick, #gout")].filter((e) => e.offsetParent && r(e).width);
+  const items = [...hero.querySelectorAll("h1, .hero-view, .sub span, .gbadge, #gout")].filter((e) => e.offsetParent && r(e).width);
   for (const e of items) {
     // block-level lines are as wide as the banner: measure their words (a Range), not the box
     const tb = () => { const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect(); };
@@ -850,6 +851,92 @@ async function heroChecks(browser, problems) {
     await page.waitForTimeout(150);
     for (const p of await page.evaluate(heroInPage)) problems.push(`${width} px, ${theme}, ${who} header: ${p}`);
     if (process.env.LAYOUT_SHOTS) await page.locator(".hero:visible").screenshot({ path: `${process.env.LAYOUT_SHOTS}/${width}-hero-${theme}-${who.replace(" ", "_")}.png` });
+    await ctx.close();
+  }
+}
+// The camera picker (app.js renderSelPicker) sits in the sticky tab bar, admin and shared view, at a phone's, a
+// tablet's and a desktop width: inside nav.tabs, still on screen and on top after scrolling down, clear of every tab
+// and of the cold/hot key, and no sideways scroll. Not on Settings or Teach. The custom chooser opened from far down
+// the page comes into view and still works, the choice is kept over a reload, and the headline follows it.
+function navPickerInPage() {
+  const bad = [], nav = document.querySelector("nav.tabs"), box = document.getElementById("selbox"), sel = document.getElementById("selpick");
+  if (!nav || !box || !sel) return ["no camera picker"];
+  if (!nav.contains(box)) return ["the camera picker isn't in the tab bar"];
+  if (getComputedStyle(nav).position !== "sticky") bad.push("the tab bar isn't sticky");
+  const n = nav.getBoundingClientRect(), b = sel.getBoundingClientRect();
+  if (!b.width || b.width < 120) bad.push(`the picker is ${Math.round(b.width)} px wide`);
+  if (b.top < n.top - 1 || b.bottom > n.bottom + 1 || b.left < n.left - 1 || b.right > n.right + 1) bad.push("the picker sticks out of the tab bar");
+  if (b.top < 0 || b.bottom > innerHeight) bad.push(`the picker is off screen (top ${Math.round(b.top)})`);
+  const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+  if (!top || !box.contains(top)) bad.push(`the picker is covered by ${top ? top.tagName.toLowerCase() + "." + top.className : "nothing"}`);
+  const hit = (a, c) => a.left < c.right - 1 && c.left < a.right - 1 && a.top < c.bottom - 1 && c.top < a.bottom - 1;
+  const bb = box.getBoundingClientRect();
+  for (const el of nav.querySelectorAll("a, .navkey")) {
+    const r = el.getBoundingClientRect();
+    if (r.width && hit(r, bb)) bad.push(`the picker overlaps ${el.textContent.trim().slice(0, 20) || el.className}`);
+  }
+  if (document.documentElement.scrollWidth > innerWidth + 1) bad.push(`the page scrolls sideways (${document.documentElement.scrollWidth} px)`);
+  return bad;
+}
+async function navPickerChecks(browser, problems) {
+  for (const width of [360, 768, 1280]) for (const theme of ["light", "dark"]) for (const who of ["admin", "shared view"]) {
+    const fail = (m) => problems.push(`${width} px, ${theme}, ${who}, camera picker: ${m}`);
+    const ctx = await browser.newContext({ viewport: { width, height: 800 }, colorScheme: "light", locale: "en-US", timezoneId: "America/Denver" });
+    await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+    const page = await ctx.newPage();
+    await page.goto(base + "/");
+    await page.evaluate((t) => localStorage.setItem("chf-theme", t), theme);
+    await page.reload();
+    await page.fill("#token", who === "admin" ? token : process.env.GUEST_KEY);
+    await page.click("#loginform button[type=submit]");
+    await page.locator("#selbox:not([hidden]) #selpick").waitFor({ timeout: 15000 });
+    await page.waitForLoadState("networkidle");
+    for (const p of await page.evaluate(navPickerInPage)) fail("at the top: " + p);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight / 2));
+    await page.waitForTimeout(150);
+    if ((await page.evaluate(() => scrollY)) < 300) fail("the page didn't scroll");
+    for (const p of await page.evaluate(navPickerInPage)) fail("scrolled down: " + p);
+    if (width !== 768 || theme !== "light") { await ctx.close(); continue; }
+    // the keyboard reaches it, and a camera picked is shown, kept over a reload, and named in the headline
+    await page.focus("#selpick");
+    if (!(await page.evaluate(() => document.activeElement && document.activeElement.id === "selpick"))) fail("the picker can't take focus");
+    const opts = await page.locator("#selpick option").evaluateAll((os) => os.map((o) => [o.value, o.textContent.trim()]));
+    const cam = opts.find(([v]) => v.startsWith("c:"));
+    await page.selectOption("#selpick", cam[0]);
+    await page.waitForFunction((v) => { const s = document.getElementById("selpick"); return s && s.value === v; }, cam[0], { timeout: 10000 }).catch(() => fail("picking a camera didn't stick"));
+    await page.waitForLoadState("networkidle");
+    await page.waitForFunction((n) => document.getElementById("title").textContent.includes(n), cam[1].split(" · ")[0], { timeout: 10000 })
+      .catch(async () => fail(`the headline reads "${await page.locator("#title").textContent()}", not ${cam[1]}`));
+    await page.reload();
+    await page.locator("#selbox:not([hidden]) #selpick").waitFor({ timeout: 15000 });
+    if ((await page.inputValue("#selpick")) !== cam[0]) fail("the choice wasn't kept over a reload");
+    // the custom chooser, opened from far down the page: brought into view, and Show applies it
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight / 2));
+    await page.waitForTimeout(150);
+    await page.selectOption("#selpick", "custom");
+    await page.locator("#selcustom:not([hidden]) #selapply").waitFor();
+    await page.waitForTimeout(200);
+    const seen = await page.locator("#selcustom").evaluate((c) => { const r = c.getBoundingClientRect(), n = document.querySelector("nav.tabs").getBoundingClientRect();
+      return r.top >= n.bottom - 2 && r.top < innerHeight; });
+    if (!seen) fail("the custom chooser opened off screen or under the tab bar");
+    const boxes = page.locator("#selcustom [data-c]");
+    for (let i = 0; i < await boxes.count(); i++) await boxes.nth(i).setChecked(i < 2);
+    await page.click("#selapply");
+    await page.waitForFunction(() => { const s = document.getElementById("selpick"); return s && s.value !== "all" && s.value !== "custom" || /Custom: /.test(s.selectedOptions[0].textContent); },
+      null, { timeout: 10000 }).catch(() => fail("the custom choice didn't show"));
+    await page.waitForLoadState("networkidle");
+    const t = (await page.locator("#title").textContent()).trim();
+    if (/All (cameras|properties)$/.test(t) || !t) fail(`the headline after a custom choice reads "${t}"`);
+    await page.selectOption("#selpick", "all");
+    await page.waitForLoadState("networkidle");
+    // Settings and Teach aren't per camera: no picker there
+    if (who === "admin") for (const h of ["#settings", "#teach"]) {
+      await page.goto(base + "/" + h);
+      await page.waitForTimeout(300);
+      if (await page.locator("#selpick").isVisible()) fail(`the picker shows on ${h}`);
+      if (await page.locator(".navkey").evaluate((k) => k.getBoundingClientRect().right < document.querySelector("nav.tabs").getBoundingClientRect().right - 40))
+        fail(`the cold/hot key isn't at the right end of the bar on ${h}`);
+    }
     await ctx.close();
   }
 }
@@ -1265,11 +1352,12 @@ async function main() {
   await guestChecks(browser, problems, check);
   await toastChecks(browser, problems);
   await heroChecks(browser, problems);
+  await navPickerChecks(browser, problems);
   await uploadChecks(browser, problems, check);
   await keepPlaceChecks(browser, problems);
   await browser.close();
   if (problems.length) { console.error("Layout problems:\n  " + problems.join("\n  ")); process.exit(1); }
-  console.log(`Layout OK at ${WIDTHS.join(", ")} px (Settings sections also at 1600 px); share keys at 360 px, photo loading, the day's animal chips, lat/lon paste, the animal picker and chart axes OK; Include photos OK; the shared view OK (tabs by scope, no owner parts, share routes only, 360 and 1280 px, light and dark), with photos too; toasts OK at 360 and 1280 px, light and dark; the header banner OK at ${HERO_WIDTHS.join(", ")} px, light and dark; Upload photos OK; a save keeps the owner's place at 360 and 1280 px, light and dark`);
+  console.log(`Layout OK at ${WIDTHS.join(", ")} px (Settings sections also at 1600 px); share keys at 360 px, photo loading, the day's animal chips, lat/lon paste, the animal picker and chart axes OK; Include photos OK; the shared view OK (tabs by scope, no owner parts, share routes only, 360 and 1280 px, light and dark), with photos too; toasts OK at 360 and 1280 px, light and dark; the header banner OK at ${HERO_WIDTHS.join(", ")} px, light and dark; the camera picker in the sticky tab bar OK at 360, 768 and 1280 px, scrolled too, admin and shared view; Upload photos OK; a save keeps the owner's place at 360 and 1280 px, light and dark`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

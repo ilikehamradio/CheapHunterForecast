@@ -122,7 +122,7 @@ function renderSelPicker() {
   PW.forEach(p => { if (multi) o += opt("p:" + p.property_id, esc(p.name) + " (all cameras)");
     camsOf(p.property_id).forEach(c => { o += opt("c:" + c.camera, (multi ? "\u2003" : "") + esc(c.name)); }); });
   o += opt("custom", cur === "custom" ? "Custom: " + esc(selLabel()) : "Custom…");
-  box.innerHTML = '<label class="selpick">Showing <select id="selpick" aria-label="Which cameras">' + o + "</select></label>";
+  box.innerHTML = '<label class="selpick"><span class="selword">Showing</span><select id="selpick" aria-label="Which cameras">' + o + "</select></label>";
   $("selpick").onchange = e => { const v = e.target.value;
     if (v === "custom") { openCustom(); return; }
     $("selcustom").hidden = true;
@@ -140,6 +140,8 @@ function openCustom() { // a checkbox tree: ticking a property ticks its cameras
     x.checked = n === cs.length; x.indeterminate = n > 0 && n < cs.length; });
   box.querySelectorAll("[data-p]").forEach(x => x.onchange = () => { cams(x.dataset.p).forEach(c => c.checked = x.checked); sync(); });
   box.querySelectorAll("[data-c]").forEach(x => x.onchange = sync); sync();
+  const first = box.querySelector("input"); if (first) first.focus({preventScroll: true});
+  window.chfPlain.showIfHidden(box);   // the picker stays at the top while scrolling; the chooser is under it
   $("selcancel").onclick = () => { box.hidden = true; renderSelPicker(); };
   $("selapply").onclick = () => {
     const props = [], cs = [];
@@ -1621,6 +1623,7 @@ const view = () => GUEST ? "report" : /^#settings(\/|$)/.test(location.hash) ? "
 let VIEW = null;
 function route() {
   const v = view(), was = VIEW; VIEW = v; $("view-report").hidden = v !== "report";
+  $("app").dataset.view = v;   // the camera picker only shows on the report (app.css): Settings and Teach aren't per camera
   if (!GUEST) { $("view-settings").hidden = v !== "settings"; $("view-teach").hidden = v !== "teach"; }
   document.querySelectorAll("nav.tabs a").forEach(a => a.classList.toggle("on", a.dataset.view !== "report" && a.dataset.view === v));
   if (v === "settings" && S) { if (was !== "settings" || !$("setnav")) renderSettings(); goSettingsSection(was === "settings"); }

@@ -46,7 +46,7 @@ are cartoon animals. The app shots come from an Android emulator paired with a d
 
 ## Find your way around
 
-![The top of the web app: a banner of hills, trees and a deer at sunrise with the title CheapHunter Forecast, the view All properties and the camera picker, section tabs, the animal buttons, the today bar with sunrise, shooting light, moon and newest photo, then This week with the three best sits for buck at West Fork and Clear Creek and the week grid for West Fork](images/web-report-hero.webp)
+![The top of the web app: a banner of hills, trees and a deer at sunrise with the title CheapHunter Forecast, the view All properties, the section tabs with the camera picker and the cold-to-hot key at their right end, the animal buttons, the today bar with sunrise, shooting light, moon and newest photo, then This week with the three best sits for buck at West Fork and Clear Creek and the week grid for West Fork](images/web-report-hero.webp)
 
 The page is one long report with a row of tabs along the top. Tap a tab to jump to that part:
 
@@ -121,8 +121,10 @@ photos are done.
 
 ## Choose properties and cameras
 
-With two or more cameras, a **Showing** list appears in the top right. Everything on the page follows it: the
-forecast, the season log, the patterns and the photos.
+With two or more cameras, a **Showing** list appears at the right end of the row of tabs. That row stays at the
+top of the screen as you scroll, so the list is always in reach (on a phone it's the last line of the row, without
+the word Showing). Everything on the page follows it: the forecast, the season log, the patterns and the photos.
+Settings and Teach cover every camera, so the list isn't shown there.
 
 1. Click the **Showing** list.
 2. Pick one of:
