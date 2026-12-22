@@ -5,7 +5,7 @@
 CheapHunter Forecast watches the folder where your trail-camera photos land, finds and labels the animals in them,
 and learns when each animal shows up at each spot. It then combines that with the weather forecast to rate every hour
 of the coming week, and shows the result in your browser and on the Forecast screen of the
-[CheapHunter](https://github.com/ilikehamradio/CheapHunter) app.
+[CheapHunter](https://github.com/ilikehamradio/cheapHunter) app.
 
 - **Self-hosted.** It runs on your machine: a $5 cloud VM, a Raspberry Pi 5, a home PC or a NAS.
 - **Free.** Open source under the GPL. No subscription, no account, no ads.
