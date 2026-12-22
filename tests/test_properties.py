@@ -284,3 +284,22 @@ def test_week_weather_comes_from_the_property_with_photos(client, service, sourc
     assert season["focus_property"] == pid and season["location_set"]
     assert season["days"][t0.date().isoformat()][1] is not None          # the Weather column's high
     assert _loc(client) == (True, [])
+
+
+def test_why_a_property_cant_be_deleted_is_said_up_front(client, service, source):
+    # the web app greys out Delete with the reason, instead of asking first and then being refused
+    pid = two_properties(client, service, source)
+    props = {p["property_id"]: p for p in client.get("/api/v1/properties", headers=H).json()}
+    assert "first property" in props[1]["delete_blocked"]
+    assert props[pid]["delete_blocked"] == "move this property's cameras to another property first"
+    r = client.delete(f"/api/v1/properties/{pid}", headers=H)
+    assert r.status_code == 409 and r.json()["detail"] == props[pid]["delete_blocked"]
+    client.patch("/api/v1/cameras/creek", headers=H, json={"property_id": 1})
+    client.post("/api/v1/share-keys", headers=H, json={"label": "friend", "scopes": ["forecast"], "properties": [pid]})
+    why = {p["property_id"]: p for p in client.get("/api/v1/properties", headers=H).json()}[pid]["delete_blocked"]
+    assert why and "friend" in why
+    assert client.delete(f"/api/v1/properties/{pid}", headers=H).json()["detail"] == why
+    k = client.get("/api/v1/share-keys", headers=H).json()["keys"][0]
+    assert client.delete(f"/api/v1/share-keys/{k['key_id']}", headers=H).status_code == 204
+    assert {p["property_id"]: p for p in client.get("/api/v1/properties", headers=H).json()}[pid]["delete_blocked"] is None
+    assert client.delete(f"/api/v1/properties/{pid}", headers=H).status_code == 204

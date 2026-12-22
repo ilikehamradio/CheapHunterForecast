@@ -140,3 +140,22 @@ def test_serve_startup_never_prints_the_token(settings, capsys):
 @pytest.fixture
 def client(service):
     return TestClient(create_app(service))
+
+
+def test_new_token_says_up_front_when_the_token_is_set_in_env(tmp_path):
+    # API_TOKEN in .env: the web app greys out New token with the reason, instead of asking and then being refused
+    from chforecast.config import Settings
+    from chforecast.service import Service
+    from tests.conftest import FakeClassifier, FakeDetector
+    env = Settings(data_dir=tmp_path / "a", source="local:" + str(tmp_path / "p"), weather_enabled=False, api_token="env-tok",
+             public_url="https://forecast.example.com")
+    c = TestClient(create_app(Service(env, detector=FakeDetector(), classifier=FakeClassifier())))
+    p = c.get("/web/api/pairing", headers={"X-API-Token": "env-tok"}).json()
+    assert p["rotate_blocked"] and ".env" in p["rotate_blocked"]
+    r = c.post("/web/api/pairing/rotate", headers={"X-API-Token": "env-tok"}, json={})
+    assert r.status_code == 409 and r.json()["detail"] == p["rotate_blocked"]
+    own = Settings(data_dir=tmp_path / "b", source="local:" + str(tmp_path / "p"), weather_enabled=False,
+             public_url="https://forecast.example.com")
+    tok = pairing.rotate_token(own)
+    c = TestClient(create_app(Service(own, detector=FakeDetector(), classifier=FakeClassifier())))
+    assert c.get("/web/api/pairing", headers={"X-API-Token": tok}).json()["rotate_blocked"] is None

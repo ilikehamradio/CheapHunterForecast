@@ -103,7 +103,7 @@ def test_upgrade_keeps_every_photo_result_and_folder_on_storage_1(tmp_path):
     con.executescript(V10)
     con.close()
     con = db.init(path)
-    assert db.get_meta(con, "schema_version") == "11"
+    assert db.get_meta(con, "schema_version") == str(db.SCHEMA_VERSION)
     assert q2(con, "SELECT photo_id, source_id, path, status FROM photos ORDER BY photo_id") == [
         (7, 1, "ridge/IMG_0001.JPG", "done"), (9, 1, "RidgeCam/IMG_0002.JPG", "done")]
     assert q2(con, "SELECT count(*) FROM detections") == [(2,)] and q2(con, "SELECT count(*) FROM sightings") == [(2,)]

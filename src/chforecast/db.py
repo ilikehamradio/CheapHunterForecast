@@ -9,7 +9,7 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -33,7 +33,8 @@ CREATE TABLE IF NOT EXISTS cameras (
     note         TEXT NOT NULL DEFAULT '',
     clock        TEXT NOT NULL DEFAULT 'local',  -- local | always_dst | always_std
     offset_hours REAL NOT NULL DEFAULT 0,    -- extra manual correction
-    created_at   TEXT NOT NULL
+    created_at   TEXT NOT NULL,
+    name_set     INTEGER NOT NULL DEFAULT 0  -- 1: the owner named it; 0: named after its folder, and follows a rename
 );
 CREATE TABLE IF NOT EXISTS photos (
     photo_id     INTEGER PRIMARY KEY,
@@ -354,10 +355,28 @@ def _migrate_10_to_11(con):
         con.execute("ALTER TABLE uploaded_files ADD COLUMN source_id INTEGER NOT NULL DEFAULT 1")
 
 
+def _migrate_11_to_12(con):
+    """Cameras remember whether the owner named them (name_set), so a camera named after its folder can follow a
+    rename of that folder (photosync._keep_renamed) while a name the owner gave stays. A camera whose name is the
+    one made from its id or from a folder read as it counts as named after its folder; any other name, as the
+    owner's."""
+    if "cameras" not in _tables(con) or "name_set" in _columns(con, "cameras"):
+        return
+    from .sources import camera_name
+    con.execute("ALTER TABLE cameras ADD COLUMN name_set INTEGER NOT NULL DEFAULT 0")
+    folders: dict[str, set[str]] = {}
+    if "folder_cameras" in _tables(con):
+        for folder, cam in con.execute("SELECT folder, camera FROM folder_cameras WHERE camera IS NOT NULL"):
+            folders.setdefault(cam, set()).add(folder)
+    owned = [(cam,) for cam, name in con.execute("SELECT camera, name FROM cameras")
+             if name not in {camera_name(f) for f in {cam} | folders.get(cam, set())}]
+    con.executemany("UPDATE cameras SET name_set = 1 WHERE camera = ?", owned)
+
+
 PRE7 = "pre7"
 MIGRATIONS = {1: _migrate_1_to_2, 2: _migrate_2_to_3, 3: _migrate_3_to_4, 4: _migrate_4_to_5, 5: _migrate_5_to_6,
               6: _migrate_6_to_7, 7: _migrate_7_to_8, 8: _migrate_8_to_9,
-              9: _migrate_9_to_10, 10: _migrate_10_to_11}
+              9: _migrate_9_to_10, 10: _migrate_10_to_11, 11: _migrate_11_to_12}
 
 
 def init(path: Path | str) -> sqlite3.Connection:

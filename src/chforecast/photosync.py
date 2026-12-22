@@ -439,8 +439,8 @@ def _keep_renamed(con, listing: dict[str, int], sid: int, pairs, known) -> list[
     its name, property, place, clock and share keys: the new folder is given to it (folder_cameras), so its photos
     and the ones added later go on counting there. A rename is: the old folder is gone from the listing, all its
     photos found moved went into one folder, and that folder is new (no photos read from it, no camera picked for
-    it here or on another storage, no camera named like it). Photos moved into a folder there already go to that
-    folder's camera as before. Returns the (old folder, new folder) pairs."""
+    it here or on another storage, no camera named like it). A camera the owner never named takes the new folder's
+    name; one they named keeps it. Photos moved into a folder there already go to that folder's camera as before. Returns the (old folder, new folder) pairs."""
     there = {camera_of(p) for p in listing}
     known_folders = {camera_of(p) for p in known}
     fmap, unread = pipeline.folder_map(con, sid), pipeline.unread_folders(con, sid)
@@ -461,6 +461,8 @@ def _keep_renamed(con, listing: dict[str, int], sid: int, pairs, known) -> list[
             continue
         con.execute("INSERT INTO folder_cameras (source_id, folder, camera, read) VALUES (?, ?, ?, 1) ON CONFLICT "
                     "(source_id, folder) DO UPDATE SET camera = excluded.camera", (sid, b, cam))
+        # a camera named after its folder follows the new name; a name the owner gave stays
+        con.execute("UPDATE cameras SET name = ? WHERE camera = ? AND name_set = 0", (camera_name(b), cam))
         out.append((a, b))
         pipeline.log.info("storage %s: folder %s was renamed %s: still camera %s", sid, a, b, cam)
     return out

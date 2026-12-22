@@ -127,9 +127,10 @@ def apply(con, s, kind: str, prefix: str, listing: dict[str, int], sid: int = 1)
         else:
             rename = len(fed) == 1 and outflow[main["camera"]] == {new} and not left[main["camera"]]
             con.execute("INSERT INTO cameras (camera, property_id, lat, lon, name, note, clock, offset_hours, "
-                        "created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        "created_at, name_set) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (new, main["property_id"], main["lat"], main["lon"], main["name"] if rename else camera_name(new),
-                         main["note"] if rename else "", main["clock"], main["offset_hours"], now))
+                         main["note"] if rename else "", main["clock"], main["offset_hours"], now,
+                         main["name_set"] if rename else 0))
         added.append(new)
     cams = {r["camera"]: dict(r) for r in con.execute("SELECT * FROM cameras")}
     old_props = {cams[o]["property_id"] for o in outflow if o in cams}

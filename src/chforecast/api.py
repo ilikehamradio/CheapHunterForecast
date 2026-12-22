@@ -388,6 +388,7 @@ def create_app(service) -> FastAPI:
             if p.admin:
                 r = c.execute("SELECT note, lat, lon FROM properties WHERE property_id = ?", (pl.property_id,)).fetchone()
                 d.update(note=r["note"], lat=r["lat"], lon=r["lon"], default=pl.property_id == places.DEFAULT_PROPERTY)
+                d["delete_blocked"] = why_not_delete(c, pl.property_id)
             out.append(d)
         return out
 
@@ -420,16 +421,12 @@ def create_app(service) -> FastAPI:
 
     @app.delete(v1 + "/properties/{property_id}", dependencies=[Depends(admin)], status_code=204)
     def del_property(property_id: int):
-        if property_id == places.DEFAULT_PROPERTY:
-            raise HTTPException(409, "the first property can't be deleted: new cameras land there. Rename it instead.")
         with service.writer() as c:
             if not c.execute("SELECT 1 FROM properties WHERE property_id = ?", (property_id,)).fetchone():
                 raise HTTPException(404, "no such property")
-            if c.execute("SELECT 1 FROM cameras WHERE property_id = ?", (property_id,)).fetchone():
-                raise HTTPException(409, "move this property's cameras to another property first")
-            users = [k["label"] for k in access.list_keys(c) if property_id in (k["properties"] or [])]
-            if users:   # removing it could leave a key with no limit, which would mean every camera
-                raise HTTPException(409, f"share key(s) {', '.join(users)} use this property: edit or revoke them first")
+            why = why_not_delete(c, property_id)
+            if why:
+                raise HTTPException(409, why)
             c.execute("DELETE FROM refills WHERE property_id = ?", (property_id,))
             c.execute("DELETE FROM feeders WHERE property_id = ?", (property_id,))
             c.execute("DELETE FROM properties WHERE property_id = ?", (property_id,))
@@ -439,6 +436,17 @@ def create_app(service) -> FastAPI:
         if (lat is None) != (lon is None):
             raise HTTPException(422, "give both latitude and longitude, or neither")
         return lat, lon
+
+    def why_not_delete(c, pid: int) -> str | None:
+        """Why this property can't be deleted now, or None. The web app shows it on the Delete button up front."""
+        if pid == places.DEFAULT_PROPERTY:
+            return "the first property can't be deleted: new cameras land there. Rename it instead."
+        if c.execute("SELECT 1 FROM cameras WHERE property_id = ?", (pid,)).fetchone():
+            return "move this property's cameras to another property first"
+        users = [k["label"] for k in access.list_keys(c) if pid in (k["properties"] or [])]
+        if users:   # removing it could leave a key with no limit, which would mean every camera
+            return f"share key(s) {', '.join(users)} use this property: edit or revoke them first"
+        return None
 
     def property_out(pid: int) -> dict:
         r = con().execute("SELECT property_id, name, note, lat, lon FROM properties WHERE property_id = ?",
@@ -532,13 +540,16 @@ def create_app(service) -> FastAPI:
         changes = body.model_dump(exclude_none=True, exclude={"property_id", "lat", "lon"})
         got = body.model_fields_set
         with service.writer() as c:
-            cur = c.execute("SELECT clock, offset_hours FROM cameras WHERE camera = ?", (camera,)).fetchone()
+            cur = c.execute("SELECT name, clock, offset_hours FROM cameras WHERE camera = ?", (camera,)).fetchone()
             if cur is None:
                 raise HTTPException(404, "no such camera")
-            # the web form always sends the clock and offset: only a real change updates the photo times
+            # the web form always sends the name, clock and offset: only a real change updates the photo times, or
+            # makes the name the owner's
             changes = {k: v for k, v in changes.items() if k not in cur.keys() or v != cur[k]}
             for k, v in changes.items():
                 c.execute(f"UPDATE cameras SET {k} = ? WHERE camera = ?", (v, camera))
+            if "name" in changes:     # the owner's name: it stays when the camera's folder is renamed
+                c.execute("UPDATE cameras SET name_set = 1 WHERE camera = ?", (camera,))
             if {"lat", "lon"} & got:
                 c.execute("UPDATE cameras SET lat = ?, lon = ? WHERE camera = ?", (*latlon(body.lat, body.lon), camera))
             if body.property_id is not None:

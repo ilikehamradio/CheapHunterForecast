@@ -1306,6 +1306,98 @@ async function foldersChecks(browser, problems, check) {
   }
 }
 
+// Settings forms with their own Save (unsaved.js): Cameras, Properties, Feeder, Location and time zone. Each says
+// "Not saved yet" and rings its Save while it has changes; another form's save leaves them; the success toast shows;
+// another tab or closing the page asks first, and staying keeps them. Delete (a property with cameras) and New token
+// (API_TOKEN set in .env, as on the demo server) say why they can't be used before they're pressed. 360 and 1280 px,
+// light and dark. Everything saved is put back.
+async function unsavedChecks(browser, problems, check) {
+  const FORMS = [["Cameras", "form.camform", "note", "Unsaved check"], ["Properties", "form.propform", "note", "Unsaved check"],
+    ["Feeder", "#feederform", "times", "05:45"], ["Location and time zone", "#setform", "lat", "33.31"]];
+  for (const [width, scheme] of [[360, "light"], [360, "dark"], [1280, "light"], [1280, "dark"]]) {
+    const fail = (m) => problems.push(`${width} px ${scheme}, not saved yet: ${m}`);
+    const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: scheme, locale: "en-US", timezoneId: "America/Denver" });
+    await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+    const page = await ctx.newPage();
+    const asked = [];
+    let answer = true;
+    page.on("dialog", (d) => { asked.push([d.type(), d.message()]); return answer ? d.accept() : d.dismiss(); });
+    await page.goto(base + "/");
+    await page.fill("#token", token);
+    await page.click("#loginform button[type=submit]");
+    await page.locator("#app:not([hidden])").waitFor();
+    await page.goto(base + "/#settings/cameras");
+    for (const s of ["form.camform", "form.propform", "#feederform", "#setform", "#pair #rotate"]) await page.locator(s).first().waitFor();
+    await page.waitForLoadState("networkidle");
+    const state = (form) => page.locator(form).first().evaluate((f) => {
+      const line = f.querySelector(".unsaved"), save = f.querySelector("[type=submit]");
+      return { line: !!line && !line.hidden && line.checkVisibility() && line.textContent, ring: save.classList.contains("pending") && getComputedStyle(save).boxShadow !== "none" };
+    });
+    for (const [name, form] of FORMS) {
+      const s = await state(form);
+      if (s.line || s.ring) fail(`${name}: says not saved before anything changed`);
+    }
+    // a change in each form: the line and the ring; putting the value back clears them
+    for (const [name, form, field, value] of FORMS) {
+      const f = page.locator(`${form} [name=${field}]`).first();
+      await f.fill(value);
+      const s = await state(form);
+      if (!s.line || !/Not saved yet\. Nothing changes until you press Save\./.test(s.line)) fail(`${name}: no "Not saved yet" line after a change`);
+      if (!s.ring) fail(`${name}: Save isn't ringed after a change`);
+    }
+    await check(page, `not saved yet, ${scheme}`, "#setgrid .scard");
+    const camBack = await page.locator("form.camform [name=note]").first().evaluate((x) => x.defaultValue);
+    await page.locator("#setform [name=lat]").evaluate((x) => { x.value = x.defaultValue; x.dispatchEvent(new Event("input", { bubbles: true })); });
+    if ((await state("#setform")).line) fail("Location and time zone: still says not saved after the value was put back");
+    // another form's save (the time zone card, a real change) leaves the others' changes and their lines
+    const clock = page.locator("#setform [name=camera_clock]"), oldClock = await clock.inputValue();
+    for (const c of [oldClock === "local" ? "always_std" : "local", oldClock]) {
+      await clock.selectOption(c);
+      await page.click("#setform button[type=submit]");
+      await page.locator("#toasts .toast.ok").last().waitFor({ timeout: 8000 }).catch(() => fail("Location and time zone Save: no toast"));
+      await page.waitForLoadState("networkidle");
+      await page.waitForTimeout(600);
+      if ((await state("#setform")).line) fail("Location and time zone: still says not saved after Save");
+      for (const [name, form, field, value] of FORMS.slice(0, 3)) {
+        if ((await page.locator(`${form} [name=${field}]`).first().inputValue()) !== value) fail(`${name}: the change was lost when another card saved`);
+        if (!(await state(form)).line) fail(`${name}: the "Not saved yet" line went when another card saved`);
+      }
+    }
+    // another tab: asks; staying keeps Settings and the changes
+    answer = false; asked.length = 0;
+    await page.click('nav.tabs a[href="#week"]');
+    await page.waitForTimeout(300);
+    if (!asked.some(([t, m]) => t === "confirm" && /Leave without saving\?/.test(m) && /Cameras/.test(m))) fail(`another tab doesn't ask first: ${JSON.stringify(asked)}`);
+    if (!(await page.evaluate(() => location.hash.startsWith("#settings") && !document.getElementById("view-settings").hidden))) fail("staying didn't keep Settings open");
+    if ((await page.locator("form.camform [name=note]").first().inputValue()) !== "Unsaved check") fail("staying lost the changes");
+    // Save shows its toast and the form is clean again; then put back
+    answer = true;
+    for (const note of ["Unsaved check", camBack]) {
+      await page.locator("form.camform [name=note]").first().fill(note);
+      const toasts = await page.locator("#toasts .toast.ok:has-text('Camera saved')").count();
+      await Promise.all([page.waitForResponse((r) => r.url().includes("/web/api/season"), { timeout: 10000 }),
+        page.locator("form.camform button[type=submit]").first().click()]).catch(() => fail("Cameras Save: Settings wasn't drawn again"));
+      await page.waitForFunction((n) => document.querySelectorAll("#toasts .toast.ok").length > 0
+        && [...document.querySelectorAll("#toasts .toast.ok")].filter((x) => /Camera saved/.test(x.textContent)).length > n, toasts, { timeout: 8000 })
+        .catch(() => fail("Cameras Save: no Camera saved toast"));
+      await page.waitForLoadState("networkidle");
+      await page.waitForTimeout(400);
+      if ((await state("form.camform")).line) fail("Cameras: still says not saved after Save");
+    }
+    // up front: why Delete and New token can't be used here
+    const blocked = page.locator("form.propform [data-delprop][disabled]");
+    if (!(await blocked.count())) fail("no property with cameras shows its Delete greyed out");
+    else if (!/Can’t delete it yet: move this property's cameras/.test(await blocked.first().locator("xpath=..").textContent())) fail("a greyed-out Delete doesn't say why");
+    if (!(await page.locator("#pair #rotate").isDisabled()) || !/API_TOKEN is set in the server's \.env file/.test(await page.locator("#pair").textContent())) fail("New token doesn't say up front that API_TOKEN is set");
+    // leaving the page with changes: the browser asks (beforeunload)
+    asked.length = 0;
+    await page.close({ runBeforeUnload: true });
+    await new Promise((r) => setTimeout(r, 500));
+    if (!asked.some(([t]) => t === "beforeunload")) fail("closing the page with changes not saved doesn't ask");
+    await ctx.close();
+  }
+}
+
 async function main() {
   const browser = await chromium.launch({ headless: true });
   const problems = [];
@@ -1530,10 +1622,11 @@ async function main() {
   await uploadChecks(browser, problems, check);
   await keepPlaceChecks(browser, problems);
   await foldersChecks(browser, problems, check);
+  await unsavedChecks(browser, problems, check);
   await browser.close();
   if (problems.length) { console.error("Layout problems:\n  " + problems.join("\n  ")); process.exit(1); }
-  console.log(`Layout OK at ${WIDTHS.join(", ")} px (Settings sections also at 1600 px); share keys at 360 px, photo loading, the day's animal chips, lat/lon paste, the animal picker and chart axes OK; Include photos OK; the shared view OK (tabs by scope, no owner parts, share routes only, 360 and 1280 px, light and dark), with photos too; toasts OK at 360 and 1280 px, light and dark; the header banner OK at ${HERO_WIDTHS.join(", ")} px, light and dark (its meta line without camera names, inside the banner); blocks keep apart (${MIN_GAP} px, ${MIN_TEXT_GAP} px between lines of words) on every page at 360 and 1280 px, light and dark, and in every Settings and setup state; the camera picker in the sticky tab bar OK at 360, 768 and 1280 px, scrolled too, admin and shared view; Upload photos OK; a save keeps the owner's place at 360 and 1280 px, light and dark; Folders & cameras OK (storages named on every folder, the default marked, a moved default noted, Save to) at ${WIDTHS.join(", ")} px, light and dark`);
+  console.log(`Layout OK at ${WIDTHS.join(", ")} px (Settings sections also at 1600 px); share keys at 360 px, photo loading, the day's animal chips, lat/lon paste, the animal picker and chart axes OK; Include photos OK; the shared view OK (tabs by scope, no owner parts, share routes only, 360 and 1280 px, light and dark), with photos too; toasts OK at 360 and 1280 px, light and dark; the header banner OK at ${HERO_WIDTHS.join(", ")} px, light and dark (its meta line without camera names, inside the banner); blocks keep apart (${MIN_GAP} px, ${MIN_TEXT_GAP} px between lines of words) on every page at 360 and 1280 px, light and dark, and in every Settings and setup state; the camera picker in the sticky tab bar OK at 360, 768 and 1280 px, scrolled too, admin and shared view; Upload photos OK; a save keeps the owner's place at 360 and 1280 px, light and dark; Folders & cameras OK (storages named on every folder, the default marked, a moved default noted, Save to) at ${WIDTHS.join(", ")} px, light and dark; Not saved yet OK on Cameras, Properties, Feeder and Location (another card's save, another tab, closing the page, Delete and New token say why) at 360 and 1280 px, light and dark`);
 }
 
 if (require.main === module) main().catch((e) => { console.error(e); process.exit(1); });
-module.exports = { gapsInPage, MIN_GAP, MIN_TEXT_GAP };
+module.exports = { gapsInPage, MIN_GAP, MIN_TEXT_GAP, inPage, unsavedChecks };

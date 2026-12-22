@@ -158,3 +158,45 @@ def test_banner_meta_line_names_no_cameras():
     line = re.search(r'\$\("subtitle"\)\.innerHTML = (.*?)\]\);', APP, re.S).group(1)
     assert "c.name" not in line and "No cameras yet" not in line
     assert '"photos "' in line and '"forecast built "' in line
+
+
+def test_settings_forms_say_when_changes_arent_saved():
+    # Cameras, Properties, Feeder and Location and time zone: each form is watched by unsaved.js (its Save ringed,
+    # "Not saved yet" above it, leaving Settings asks); the feeder's property picker only picks what's shown
+    page = (WEB / "index.html").read_text()
+    assert page.index("static/unsaved.js") < page.index("static/app.js")
+    for form in ('<form class="camform" data-unsaved', '<form class="propform" data-unsaved', '<form id="feederform" data-unsaved',
+                 '<form id="setform" data-group="loc" data-unsaved'):
+        assert form in APP, form
+    assert 'name="property" data-nodirty' in APP
+    assert "window.chfUnsaved.pending($(\"setgrid\"))" in APP and "history.replaceState(null, \"\", LAST_HASH)" in APP
+    assert "form[data-unsaved] .btn.pending{box-shadow" in CSS
+    un = (WEB / "unsaved.js").read_text()
+    assert "beforeunload" in un and "#fcsave.pending" in un
+    assert "unsavedChecks(browser, problems, check)" in (ROOT / "tools" / "screenshots" / "layout.cjs").read_text()
+
+
+def test_delete_and_new_token_say_why_before_they_are_pressed():
+    assert "p.delete_blocked ?" in APP and "data-delprop disabled" in APP and "if (del && !del.disabled)" in APP
+    assert "p.rotate_blocked ?" in APP and "if (!p.rotate_blocked) $(\"rotate\").onclick" in APP
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_what_counts_as_a_change_not_saved():
+    import json
+    js = r"""
+globalThis.window = globalThis; require(%s); const U = window.chfUnsaved;
+const inp = (value, def, extra) => Object.assign({tagName: "INPUT", type: "text", value, defaultValue: def, dataset: {}}, extra || {});
+const box = (checked, def) => ({tagName: "INPUT", type: "checkbox", checked, defaultChecked: def, dataset: {}});
+const sel = (value, opts, extra) => Object.assign({tagName: "SELECT", type: "select-one", value, dataset: {},
+  options: opts.map(([v, d]) => ({value: v, defaultSelected: d, selected: v === value}))}, extra || {});
+console.log(JSON.stringify([
+  U.fieldDirty(inp("a", "a")), U.fieldDirty(inp("b", "a")), U.fieldDirty(inp("b", "a", {type: "password"})),
+  U.fieldDirty(inp("b", "a", {disabled: true})), U.fieldDirty(box(true, false)), U.fieldDirty(box(true, true)),
+  U.fieldDirty(sel("x", [["x", false], ["y", false]])),          // nothing marked selected: the first is as drawn
+  U.fieldDirty(sel("y", [["x", false], ["y", false]])), U.fieldDirty(sel("y", [["x", false], ["y", true]])),
+  U.fieldDirty(sel("x", [["x", false], ["y", true]], {dataset: {nodirty: ""}})),
+  U.formDirty({elements: [inp("a", "a"), box(false, false)]}), U.formDirty({elements: [inp("a", "a"), box(true, false)]}),
+]));""" % json.dumps(str(WEB / "unsaved.js"))
+    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert out == [False, True, False, False, True, False, False, True, False, False, False, True]

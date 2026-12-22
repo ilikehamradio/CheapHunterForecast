@@ -139,6 +139,64 @@ def test_a_renamed_camera_folder_stays_the_same_camera(tmp_path):
     assert r.status_code == 200 and len(r.json()) == 5
 
 
+def test_a_camera_never_named_follows_its_folders_new_name(tmp_path):
+    # "ridge" was never named by the owner: after the folder became "Ridge Stand" the app said "Ridge" still.
+    # "creek" was named by the owner ("Creek bottom"): that name stays when its folder is renamed.
+    photos = tmp_path / "photos"
+    for i in range(2):
+        put(photos, f"ridge/IMG_{i:04d}.JPG", i)
+        put(photos, f"creek/IMG_{i + 10:04d}.JPG", i + 10)
+    svc, client = make(tmp_path, photos)
+    run(svc)
+    assert client.patch("/api/v1/cameras/creek", headers=ADMIN, json={"name": "Creek bottom"}).status_code == 200
+    assert client.patch("/api/v1/cameras/ridge", headers=ADMIN, json={"name": "Ridge", "note": "by the oak"}).status_code == 200
+    assert q(svc, "SELECT camera, name_set FROM cameras ORDER BY camera") == [("creek", 1), ("ridge", 0)]  # same name: not owner's
+    shutil.move(photos / "ridge", photos / "Ridge Stand")
+    shutil.move(photos / "creek", photos / "lower_creek")
+    run(svc)
+    assert q(svc, "SELECT camera, name, note FROM cameras ORDER BY camera") == [
+        ("creek", "Creek bottom", ""), ("ridge", "Ridge Stand", "by the oak")]
+    shutil.move(photos / "Ridge Stand", photos / "north_ridge")        # and again: it keeps following
+    run(svc)
+    assert q(svc, "SELECT name FROM cameras WHERE camera = 'ridge'") == [("North Ridge",)]
+    assert client.patch("/api/v1/cameras/ridge", headers=ADMIN, json={"name": "Big oak"}).status_code == 200
+    shutil.move(photos / "north_ridge", photos / "oak")                # named now: it stays
+    run(svc)
+    assert q(svc, "SELECT name, name_set FROM cameras WHERE camera = 'ridge'") == [("Big oak", 1)]
+    assert counted(client) == {"creek": 2, "ridge": 2}
+
+
+def test_older_databases_count_a_name_other_than_the_folders_as_the_owners(tmp_path):
+    from chforecast import db
+    path = tmp_path / "chf.db"
+    con = db.init(path)
+    con.execute("INSERT INTO cameras (camera, name, created_at) VALUES ('ridge', 'Ridge', 'x'), ('creek', 'Creek bottom', 'x'),"
+                " ('main', 'Main camera', 'x'), ('old_oak', 'Old Oak', 'x'), ('cam2', 'Ridge Stand', 'x'), ('cam3', 'Mine', 'x')")
+    con.execute("INSERT INTO folder_cameras (source_id, folder, camera) VALUES (1, 'Ridge Stand', 'cam2'), (1, 'x', 'cam3')")
+    con.commit()
+    # back to schema 11: no name_set column
+    con.execute("ALTER TABLE cameras DROP COLUMN name_set")
+    con.execute("UPDATE meta SET value = '11' WHERE key = 'schema_version'")
+    con.commit()
+    con.close()
+    con = db.init(path)
+    assert [tuple(r) for r in con.execute("SELECT camera, name_set FROM cameras ORDER BY camera")] == [
+        ("cam2", 0), ("cam3", 1), ("creek", 1), ("main", 0), ("old_oak", 0), ("ridge", 0)]
+    assert db.get_meta(con, "schema_version") == str(db.SCHEMA_VERSION)
+
+
+def test_a_new_camera_named_in_folders_and_cameras_is_the_owners(tmp_path):
+    photos = tmp_path / "photos"
+    put(photos, "cam07/IMG_0001.JPG", 1)
+    svc, client = make(tmp_path, photos)
+    run(svc)
+    r = client.post("/web/api/admin/folders", headers=ADMIN, json={"folders": [
+        {"storage": 1, "folder": "cam07", "read": True, "camera": None, "new_name": "Back forty"}]})
+    assert r.status_code == 200, r.text
+    run(svc)
+    assert ("Back forty", 1) in q(svc, "SELECT name, name_set FROM cameras")
+
+
 def test_photos_moved_into_a_camera_folder_there_already_go_to_its_camera(tmp_path):
     photos = tmp_path / "photos"
     for i in range(2):

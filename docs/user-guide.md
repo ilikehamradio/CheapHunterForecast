@@ -524,7 +524,8 @@ its storage in front of its name (**NAS › creek**), so look-alike folders on t
   manager renamed it on the way (`IMG_0002 (1).JPG`), by its content. Look-alikes (another photo with the same name
   and size) are never taken for it. Only its records change; your files are never touched.
 - **Renamed a camera folder?** (`Ridge` became `Ridge stand` in the storage) It stays the same camera, with its
-  name, property, location, clock and share keys; new photos in the renamed folder count there too. Photos moved
+  name, property, location, clock and share keys; new photos in the renamed folder count there too. A camera you
+  never renamed in the app takes the new folder's name (`Ridge Stand`); a name you gave it stays. Photos moved
   into a folder that's already a camera go to that camera.
 - **A storage that can't be read** (a drive unplugged, a share not mounted, a folder the server may not open) says
   so, and nothing is taken for deleted meanwhile. Hidden files (a Mac's `._IMG_0001.JPG`) aren't photos and are
@@ -629,7 +630,11 @@ you can ignore properties entirely: everything starts on the first one.
 **Rename it, add a note or change its location:** change the fields on its row and click **Save**.
 
 **Delete it:** click **Delete** on its row and confirm. You can't delete the first property, a property that still
-has cameras (move them first), or one a share key is limited to.
+has cameras (move them first), or one a share key is limited to: then **Delete** is greyed out and the row says why.
+
+**Not saved yet:** the Properties, Cameras, Feeder and Location and time zone cards only change things when you
+press that row's **Save**. Until then the row says **Not saved yet** and its **Save** is ringed. Going to another
+tab, reloading or closing the page with changes not saved asks first.
 
 **Finding the latitude and longitude without any tools:** in your phone's map app, press and hold on the spot (a
 point near the middle of your cameras is enough). The app shows two numbers like `33.30, -108.45`: the first is the
@@ -736,7 +741,8 @@ Logged the wrong one? Click **Delete** on its row.
 ### Pair CheapHunter
 
 The QR code the CheapHunter app scans, with the server address and the admin token (hidden until you click
-**Show**). **New token** signs out every app and browser that uses the admin token. See
+**Show**). **New token** signs out every app and browser that uses the admin token. When the token is set in the
+server's `.env` file (`API_TOKEN`), **New token** is greyed out: change it there and restart the server. See
 [pairing in the setup guide](setup-guide.md#5-pair-the-cheaphunter-app).
 
 ### Share keys

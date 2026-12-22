@@ -175,7 +175,7 @@ def save(con, s, picks: list[dict]) -> dict:
         if new_name:
             cam = new_camera_id(con, new_name)
             pipeline.ensure_camera(con, cam, s)
-            con.execute("UPDATE cameras SET name = ? WHERE camera = ?", (new_name[:64], cam))
+            con.execute("UPDATE cameras SET name = ?, name_set = 1 WHERE camera = ?", (new_name[:64], cam))
             cams.add(cam)
             added.append(cam)
         else:

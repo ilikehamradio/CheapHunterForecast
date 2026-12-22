@@ -40,6 +40,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import astro, backup, db, photocache, pipeline
+from .sources import camera_name
 
 log = logging.getLogger(__name__)
 BATCH = 200
@@ -244,10 +245,12 @@ def _add_cameras(con, p: dict, s):
         if ic is None:
             pipeline.ensure_camera(con, cam, s)
         else:
+            # whether the owner named it there: from the file, or (older files) a name other than its folder's
+            named = ic["name_set"] if "name_set" in ic.keys() else int(bool(ic["name"]) and ic["name"] != camera_name(cam))
             con.execute("INSERT INTO cameras (camera, property_id, lat, lon, name, note, clock, offset_hours, "
-                        "created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        "created_at, name_set) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (cam, prop, ic["lat"], ic["lon"], ic["name"] or cam, ic["note"] or "", ic["clock"],
-                         ic["offset_hours"] or 0, now))
+                         ic["offset_hours"] or 0, now, named))
         added_cams.append(cam)
     for cam in p["fill"]:
         ic = p["inc_cams"][p["target"][cam]]

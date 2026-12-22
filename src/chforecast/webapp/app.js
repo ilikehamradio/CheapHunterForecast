@@ -621,11 +621,13 @@ function storeLoaded(d, h) {
 const propOpts = sel => S.properties.map(p => '<option value="' + p.property_id + '"' + (p.property_id === sel ? " selected" : "") + ">" + esc(p.name) + "</option>").join("");
 const num = v => v === "" ? null : Number(v);
 // the Cameras, Feeder and Visits cards come from the season (S): drawn again in place after every reload
+// the property the Feeder card shows, once the owner picked another one than the season's (kept across redraws)
+let FEEDER_PID = null;
 function camCards() {
   const fd = S.feeder || {}, many = manyProps();
   const cams = '<p class="note">Changing a camera’s clock or offset updates its photo times in seconds; photos aren’t processed again. Names and notes change instantly.'
       + (many ? " Moving a camera to another property regroups its visits there and uses that property’s location for sun times and weather." : "") + "</p>"
-    + S.cameras.map(c => '<form class="camform" data-cam="' + esc(c.camera) + '"><div class="row"><b>' + esc(c.camera) + "</b></div>"
+    + S.cameras.map(c => '<form class="camform" data-unsaved data-cam="' + esc(c.camera) + '"><div class="row"><b>' + esc(c.camera) + "</b></div>"
       + '<table class="form"><tr><td>Name</td><td><input type="text" name="name" maxlength="80" value="' + esc(c.name) + '"></td></tr>'
       + (many ? '<tr><td>Property</td><td><select name="property_id">' + propOpts(c.property_id) + "</select></td></tr>" : "")
       + '<tr><td>Note</td><td><input type="text" name="note" maxlength="500" value="' + esc(c.note || "") + '"></td></tr>'
@@ -633,8 +635,8 @@ function camCards() {
       + '<tr><td>Offset</td><td><input class="num" type="number" name="offset_hours" step="0.25" min="-24" max="24" value="' + (c.offset_hours || 0) + '"> hours</td></tr>'
       + '<tr><td>Location</td><td><input class="num" type="number" name="lat" data-ll="lat" step="any" min="-90" max="90" placeholder="lat" aria-label="Latitude" value="' + (c.lat == null ? "" : c.lat) + '"> <input class="num" type="number" name="lon" data-ll="lon" step="any" min="-180" max="180" placeholder="lon" aria-label="Longitude" value="' + (c.lon == null ? "" : c.lon) + '"> <small class="note">optional; filled from photo GPS</small><br>' + window.chfLatLon.hint() + "</td></tr></table>"
       + '<div class="row"><button class="btn primary" type="submit">Save</button><span class="msg"></span></div></form>').join("<hr>") || '<p class="note">No cameras yet: they appear when photos are found.</p>';
-  const feeder = '<form id="feederform"><p class="note">An automatic feeder’s drop times are shown on the forecast. Record keeping only: check your state’s baiting rules.</p><table class="form">'
-    + (many ? '<tr><td><label for="fdprop">Property</label></td><td><select id="fdprop" name="property">' + propOpts(fd.property_id || 1) + "</select></td></tr>" : "")
+  const feeder = '<form id="feederform" data-unsaved><p class="note">An automatic feeder’s drop times are shown on the forecast. Record keeping only: check your state’s baiting rules.</p><table class="form">'
+    + (many ? '<tr><td><label for="fdprop">Property</label></td><td><select id="fdprop" name="property" data-nodirty>' + propOpts(FEEDER_PID || fd.property_id || 1) + "</select></td></tr>" : "")
     + '<tr><td><label for="fdon">Feeder</label></td><td><label class="ck"><input type="checkbox" id="fdon" name="enabled"' + (fd.enabled ? " checked" : "") + "> Automatic feeder in use</label></td></tr>"
     + '<tr><td><label for="fdsince">Since</label></td><td><input type="date" id="fdsince" name="since" value="' + esc(fd.since || "") + '"></td></tr>'
     + '<tr><td><label for="fdtimes">Drop times</label></td><td><input type="text" id="fdtimes" name="times" placeholder="06:30, 17:00" value="' + esc((fd.times || []).join(", ")) + '"></td></tr>'
@@ -712,17 +714,34 @@ function bindCamCards() {
     if (f.elements.property_id && +f.elements.property_id.value !== c.property_id) body.property_id = +f.elements.property_id.value;
     msg.textContent = "";
     try { await api("api/v1/cameras/" + encodeURIComponent(c.camera), {method: "PATCH", body, btn: sub(e), ok: "Camera saved"}); await reload(); } catch (err) { oops(err); } });
-  const ff = $("feederform"), feederPid = () => ff.elements.property ? +ff.elements.property.value : 1;
-  if (ff.elements.property) ff.elements.property.onchange = async () => { const msg = ff.querySelector(".msg");
+  const ff = $("feederform"), feederPid = () => ff.elements.property ? +ff.elements.property.value : 1, U = window.chfUnsaved;
+  // another property's feeder: its values become the ones the form is drawn with. keep: leave the fields the owner
+  // changed as they are (the card was drawn again while they were editing that property's feeder)
+  const loadFeeder = async keep => { const msg = ff.querySelector(".msg"), el = ff.elements;
     try { const x = await api("api/v1/feeder?property=" + feederPid());
-      ff.elements.enabled.checked = x.enabled; ff.elements.since.value = x.since || ""; ff.elements.times.value = x.times.join(", "); ff.elements.seconds.value = x.seconds == null ? "" : x.seconds; msg.textContent = ""; }
+      const put = (f, v) => { if (keep && U.fieldDirty(f)) { if (f.type === "checkbox") f.defaultChecked = v; else f.defaultValue = v; return; }
+        if (f.type === "checkbox") f.checked = f.defaultChecked = v; else f.value = f.defaultValue = v; };
+      put(el.enabled, x.enabled); put(el.since, x.since || ""); put(el.times, x.times.join(", ")); put(el.seconds, x.seconds == null ? "" : String(x.seconds));
+      U.mark(ff); msg.textContent = ""; }
     catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
+  if (ff.elements.property) {
+    const sel = ff.elements.property;
+    let was = sel.value;
+    sel.onchange = () => {
+      if (U.formDirty(ff) && !confirm("Your feeder changes for " + propName(+was) + " aren’t saved yet. Show the feeder of " + propName(+sel.value) + " and drop them?")) { sel.value = was; return; }
+      was = sel.value; FEEDER_PID = +sel.value;
+      [...sel.options].forEach(o => { o.defaultSelected = o.selected; });
+      loadFeeder(false);
+    };
+    if (FEEDER_PID && FEEDER_PID !== ((S.feeder || {}).property_id || 1)) loadFeeder(true);
+  }
   ff.onsubmit = async e => { e.preventDefault(); const f = e.target, msg = f.querySelector(".msg");
     const times = f.elements.times.value.split(/[ ,;]+/).filter(Boolean);
     if (times.some(x => !/^([01]?\d|2[0-3]):[0-5]\d$/.test(x))) { msg.className = "msg err"; msg.textContent = "Times look like 06:30, 17:00"; return; }
     msg.textContent = "";
     try { await api("api/v1/feeder" + (f.elements.property ? "?property=" + feederPid() : ""), {method: "PUT", body: {enabled: f.elements.enabled.checked, since: f.elements.since.value || null, times: times.map(x => x.padStart(5, "0")), seconds: f.elements.seconds.value === "" ? null : +f.elements.seconds.value}, btn: sub(e), ok: "Feeder saved"});
-      const keep = feederPid(); await reload(); if ($("feederform").elements.property && keep !== ($("feederform").elements.property.value | 0)) { $("feederform").elements.property.value = keep; $("feederform").elements.property.onchange(); } } catch (err) { oops(err); } };
+      if (f.elements.property) FEEDER_PID = feederPid();   // the card is drawn again on this property's feeder
+      await reload(); } catch (err) { oops(err); } };
   $("refillform").onsubmit = async e => { e.preventDefault(); const f = e.target, msg = f.querySelector(".msg");
     const body = {ts: f.elements.ts.value.length === 16 ? f.elements.ts.value + ":00" : f.elements.ts.value, note: f.elements.note.value.trim()};
     if (f.elements.property_id) body.property_id = +f.elements.property_id.value;
@@ -735,11 +754,13 @@ async function loadProps() {
   const loc = p => '<input class="num" type="number" name="lat" data-ll="lat" step="any" min="-90" max="90" placeholder="lat" aria-label="Latitude" value="' + (p && p.lat != null ? p.lat : "") + '"> '
     + '<input class="num" type="number" name="lon" data-ll="lon" step="any" min="-180" max="180" placeholder="lon" aria-label="Longitude" value="' + (p && p.lon != null ? p.lon : "") + '">';
   box.innerHTML = '<p class="note">Group cameras by where they are. Each property has its own location (for weather and sun times), feeder and visit log; visits never span properties. Leave the location empty to use the default location (Location &amp; time). New cameras start on the first property.</p>'
-    + ps.map(p => '<form class="propform" data-id="' + p.property_id + '"><table class="form"><tr><td>Name</td><td><input type="text" name="name" maxlength="80" required value="' + esc(p.name) + '"></td></tr>'
+    + ps.map(p => '<form class="propform" data-unsaved data-id="' + p.property_id + '"><table class="form"><tr><td>Name</td><td><input type="text" name="name" maxlength="80" required value="' + esc(p.name) + '"></td></tr>'
       + '<tr><td>Note</td><td><input type="text" name="note" maxlength="500" value="' + esc(p.note || "") + '"></td></tr>'
       + "<tr><td>Location</td><td>" + loc(p) + (p.lat == null ? ' <small class="note">default location</small>' : "") + "<br>" + window.chfLatLon.hint() + "</td></tr>"
       + '<tr><td>Cameras</td><td class="note">' + (p.cameras.length ? p.cameras.map(c => esc(c.name)).join(", ") : "none: move cameras here in the Cameras card") + "</td></tr></table>"
-      + '<div class="row"><button class="btn primary" type="submit">Save</button>' + (p.default ? '<span class="note">The first property can’t be deleted.</span>' : '<button class="btn danger" type="button" data-delprop>Delete</button>') + '<span class="msg"></span></div></form>').join("<hr>")
+      + '<div class="row"><button class="btn primary" type="submit">Save</button>' + (p.default ? '<span class="note">The first property can’t be deleted.</span>'
+        : p.delete_blocked ? '<button class="btn danger" type="button" data-delprop disabled aria-describedby="delwhy' + p.property_id + '">Delete</button><span class="note" id="delwhy' + p.property_id + '">Can’t delete it yet: ' + esc(p.delete_blocked) + ".</span>"
+        : '<button class="btn danger" type="button" data-delprop>Delete</button>') + '<span class="msg"></span></div></form>').join("<hr>")
     + '<hr><form id="newprop"><h4>New property</h4><div class="row"><input type="text" name="name" maxlength="80" required placeholder="Name, e.g. River farm" aria-label="Name">' + loc(null) + '<button class="btn primary" type="submit">Add</button><span class="msg"></span></div>' + window.chfLatLon.hint() + "</form>";
   const latlon = (f, msg) => { const lat = num(f.elements.lat.value), lon = num(f.elements.lon.value);
     if ((lat === null) !== (lon === null)) { msg.className = "msg err"; msg.textContent = "Give both latitude and longitude, or neither"; return null; } return {lat, lon}; };
@@ -748,7 +769,7 @@ async function loadProps() {
       try { await api("api/v1/properties/" + f.dataset.id, {method: "PATCH", body: {name: f.elements.name.value.trim(), note: f.elements.note.value.trim(), ...ll}, btn: sub(e), ok: "Property saved"}); await reload(); }
       catch (err) { oops(err); } };
     const del = f.querySelector("[data-delprop]");
-    if (del) del.onclick = async () => { if (!confirm("Delete “" + f.elements.name.value + "” with its feeder settings and visit log?")) return;
+    if (del && !del.disabled) del.onclick = async () => { if (!confirm("Delete “" + f.elements.name.value + "” with its feeder settings and visit log?")) return;
       try { await api("api/v1/properties/" + f.dataset.id, {method: "DELETE", btn: del, ok: "Property deleted"}); await reload(); } catch (err) { oops(err); } }; });
   $("newprop").onsubmit = async e => { e.preventDefault(); const f = e.target, msg = f.querySelector(".msg"), ll = latlon(f, msg); if (!ll) return; msg.textContent = "";
     try { await api("api/v1/properties", {method: "POST", body: {name: f.elements.name.value.trim(), ...ll}, btn: sub(e), ok: "Property added"}); await reload(); }
@@ -769,12 +790,13 @@ async function loadPair() {
   $("pair").innerHTML = (p.warning ? '<p class="banner' + (urlMsg(p.warning).bad ? " bad" : "") + '">' + urlMsg(p.warning).html + "</p>" : "") + (p.svg ? '<div class="qr">' + p.svg + '</div><p class="note">In the Cheap Hunter app: Settings → Trail-cam forecast → the gear (Forecast server) → Scan QR code.</p>' : '<p class="banner">No QR code yet. ' + (p.error ? urlMsg(p.error).html + " " : "") + 'Set the address CheapHunter will use under Sharing &amp; access → Server address, and the QR code appears here.</p>')
     + '<dl class="kv"><dt>URL</dt><dd>' + esc(p.url || "not set") + '</dd><dt>Token</dt><dd><code class="tok" id="tok">••••••••••••</code></dd></dl>'
     + '<div class="row tokbtns"><button class="btn" type="button" id="showtok">Show</button><button class="btn" type="button" id="copytok">Copy</button>'
-    + '<button class="btn danger" type="button" id="rotate">New token</button><span class="msg" id="copytokmsg"></span></div>'
-    + '<p class="note">New token signs out every app and browser using the admin token; pair again afterwards. Share keys keep working.</p>';
+    + '<button class="btn danger" type="button" id="rotate"' + (p.rotate_blocked ? ' disabled aria-describedby="rotatewhy"' : "") + '>New token</button><span class="msg" id="copytokmsg"></span></div>'
+    + (p.rotate_blocked ? '<p class="note" id="rotatewhy">New token can’t be used here: ' + esc(p.rotate_blocked) + ".</p>"
+      : '<p class="note">New token signs out every app and browser using the admin token; pair again afterwards. Share keys keep working.</p>');
   const showTok = on => { $("tok").textContent = on ? p.token : "••••••••••••"; $("showtok").textContent = on ? "Hide" : "Show"; return $("tok"); };
   $("showtok").onclick = () => showTok($("tok").textContent !== p.token);
   window.chfPlain.copyButton($("copytok"), () => p.token, () => showTok(true), $("copytokmsg"));
-  $("rotate").onclick = async () => { if (!confirm("Make a new token? CheapHunter and other browsers will need it again.")) return;
+  if (!p.rotate_blocked) $("rotate").onclick = async () => { if (!confirm("Make a new token? CheapHunter and other browsers will need it again.")) return;
     try { await api("web/api/pairing/rotate", {method: "POST", body: {}, btn: $("rotate"), ok: "New token made: pair the app again"}); await loadPair(); } catch (err) { oops(err); } };
 }
 // share keys: read-only keys for other people. The server enforces what they can reach; this only edits them.
@@ -1165,7 +1187,7 @@ async function loadAdminSettings() {
   // the time zone first: it's what people come here for
   const rows = (g, expert) => SET_FIELDS.filter(f => (SET_GROUP[f[0]] || "det") === g && !f[4] === !expert).sort((a, b) => (b[0] === "tz") - (a[0] === "tz")).map(setRow).join("");
   const save = '<div class="row"><button class="btn primary" type="submit">Save</button><span class="msg"></span></div></form>';
-  $("config").innerHTML = '<form id="setform" data-group="loc"><p class="note">Saved on the server and applied right away.</p><table class="form">' + rows("loc") + "</table>" + save;
+  $("config").innerHTML = '<form id="setform" data-group="loc" data-unsaved><p class="note">Saved on the server and applied right away.</p><table class="form">' + rows("loc") + "</table>" + save;
   $("config-addr").innerHTML = '<form id="setform-addr" data-group="addr"><table class="form">' + rows("addr") + "</table>" + save;
   $("config-det").innerHTML = '<form id="setform-det" data-group="det"><table class="form">' + rows("det") + "</table>"
     + '<details class="expert"><summary>Expert settings</summary><table class="form">' + rows("det", true) + "</table></details>" + save
@@ -1646,8 +1668,15 @@ async function reload() {
 }
 const view = () => GUEST ? "report" : /^#settings(\/|$)/.test(location.hash) ? "settings" : location.hash === "#teach" ? "teach" : "report";
 let VIEW = null;
+let LAST_HASH = location.hash;
 function route() {
-  const v = view(), was = VIEW; VIEW = v; $("view-report").hidden = v !== "report";
+  const v = view(), was = VIEW;
+  // leaving Settings with changes not saved (unsaved.js): ask first; staying puts the address back
+  if (was === "settings" && v !== "settings") {
+    const left = window.chfUnsaved.pending($("setgrid"));
+    if (left.length && !confirm(window.chfUnsaved.question(left))) { history.replaceState(null, "", LAST_HASH); return; }
+  }
+  LAST_HASH = location.hash; VIEW = v; $("view-report").hidden = v !== "report";
   $("app").dataset.view = v;   // the camera picker only shows on the report (app.css): Settings and Teach aren't per camera
   if (!GUEST) { $("view-settings").hidden = v !== "settings"; $("view-teach").hidden = v !== "teach"; }
   document.querySelectorAll("nav.tabs a").forEach(a => a.classList.toggle("on", a.dataset.view !== "report" && a.dataset.view === v));
@@ -1656,6 +1685,8 @@ function route() {
   if (v === "report" && location.hash.length > 1) { const el = document.getElementById(location.hash.slice(1)); if (el) el.scrollIntoView(); }
 }
 window.addEventListener("hashchange", route);
+// reloading or closing the page with changes not saved in Settings asks first (the shared view has no Settings)
+window.chfUnsaved.watch(() => $("setgrid"), () => view() === "settings");
 function showLogin() { $("app").hidden = true; $("login").hidden = false; const m = window.chfGuest && window.chfGuest.message(); if (m) $("loginerr").textContent = m; $("token").focus(); }
 $("loginform").onsubmit = async e => { e.preventDefault(); $("loginerr").textContent = "";
   const G = window.chfGuest;   // a share key opens the read-only shared view (guest.js), never the admin pages

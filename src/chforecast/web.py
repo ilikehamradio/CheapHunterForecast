@@ -31,6 +31,8 @@ from .models import DEER, LABELS, inside_crop
 from .sources import pool
 
 COOKIE = "chf_token"
+# New token can't replace a token set in .env (it would come back at the next start)
+ROTATE_ENV = "API_TOKEN is set in the server's .env file: change the token there, then restart the server"
 ISO = "%Y-%m-%dT%H:%M:%S"
 WEB_DIR = Path(__file__).parent / "webapp"
 THUMB_PX = 360
@@ -619,20 +621,24 @@ def router(service, admin, resolve, photos, anyone, signins=None) -> APIRouter:
         # the token is shown either way (it signs in browsers too); no QR code without a usable PUBLIC_URL. Never in
         # the Cheap Hunter app's Server settings (an app session, appsignin.py): no token, no QR code holding it.
         warning = pairing.url_warning(s.public_url)
+        # why New token can't work here, said before it's pressed (rotate below refuses the same)
+        blocked = ROTATE_ENV if s.api_token else None
         if who.app:
             return {"url": s.public_url, "token": None, "svg": None, "error": None, "warning": warning, "in_app": True}
         try:
             p = pairing.payload(s)
         except pairing.PairingError as e:
-            return {"url": s.public_url, "token": pairing.get_token(s), "svg": None, "error": str(e), "warning": None}
-        return {**p, "svg": qr_svg(json.dumps(p, separators=(",", ":"))), "error": None, "warning": warning}
+            return {"url": s.public_url, "token": pairing.get_token(s), "svg": None, "error": str(e), "warning": None,
+                    "rotate_blocked": blocked}
+        return {**p, "svg": qr_svg(json.dumps(p, separators=(",", ":"))), "error": None, "warning": warning,
+                "rotate_blocked": blocked}
 
     @r.post("/pairing/rotate")
     def rotate(request: Request, response: Response, who: access.Principal = Depends(admin)):
         if who.app:
             raise HTTPException(409, "Make a new token in a browser: the app would lose its connection")
         if s.api_token:
-            raise HTTPException(409, "API_TOKEN is set in .env: change it there instead")
+            raise HTTPException(409, ROTATE_ENV)
         tok = pairing.rotate_token(s)
         response.set_cookie(COOKIE, tok, max_age=365 * 86400, httponly=True, samesite="strict",
                             secure=request.url.scheme == "https", path="/")
