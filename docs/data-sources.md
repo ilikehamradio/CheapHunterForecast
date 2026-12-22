@@ -5,8 +5,10 @@ its terms, the attribution it asks for, its limits, whether its data may be cach
 we send. Back to the [README](../README.md).
 
 Nothing in this list goes to the authors of this project. There is no analytics, no telemetry and no account with
-us. All the requests below come from **your** server (or, for sign-ins, your own browser), and each one happens only
-because a feature you use needs it.
+us. ONNX Runtime, the library that runs the animal models, has built-in usage telemetry that would contact
+Microsoft (`mobile.events.data.microsoft.com`); the server always turns it off with `ORT_DISABLE_TELEMETRY=1`, set
+when the server starts and in the Docker image. All the requests below come from **your** server (or, for sign-ins,
+your own browser), and each one happens only because a feature you use needs it.
 
 These notes were checked against the services' own pages in December 2026. Terms change. Where a page didn't say
 something, or couldn't be fetched, this page says so; it guesses nothing. This is a summary, not legal advice: the

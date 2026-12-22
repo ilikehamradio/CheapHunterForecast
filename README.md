@@ -368,7 +368,8 @@ chforecast recount [--no-requeue]
 ## Privacy
 
 - Photos, detections, visits, settings, and the labels you make on the Teach page (with what it learns from them) stay on your server and in your own storage. There's no analytics, no
-  telemetry and no account with this project.
+  telemetry and no account with this project. ONNX Runtime, which runs the animal models, has built-in usage
+  telemetry to Microsoft; the server always turns it off (`ORT_DISABLE_TELEMETRY=1`).
 - The server contacts only what its features need: your photo storages (one or several, read at the same time: your folder, or your own server or storage:
   a NAS over SFTP/SMB/WebDAV, Nextcloud or ownCloud, an S3 or B2 bucket, or Google Drive or OneDrive with a
   read-only sign-in, through rclone, with a login, key or sign-in you can cancel, to list and read your photos;
