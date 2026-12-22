@@ -149,6 +149,9 @@ class Hasher:
             return "syncing photos with storage"
         if svc.jobs.list():
             return "another background job"
+        tidy = getattr(svc, "tidy", None)
+        if tidy is not None and tidy.running() is not None:
+            return "moving loose photos into a folder"
         if svc.hub.active() is not None:
             return "an import"
         if svc.recount_pending or svc.reclassify_pending or svc.retime_pending:

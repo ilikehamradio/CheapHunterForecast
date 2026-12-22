@@ -14,3 +14,4 @@ reference/
 *.db
 DeerCam.db
 bucks.json
+.coverage

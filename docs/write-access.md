@@ -44,7 +44,7 @@ anything into a storage until you've accepted it there (it records when, and ask
   folder you picked, new or an existing camera folder (never over a file that's there: a taken name gets `~2`), the
   copy is read back and compared (size and SHA-256), and only then is the original deleted. Videos move but aren't
   checked for animals. Camera folders, other files and hidden files are left alone; a folder it emptied is removed only if it's empty. If it stops partway
-  (a crash, a restart, the storage saying no), every photo is in one place or the other, and it picks up where it
+  (a crash, a restart, the storage saying no or being full), every photo is in one place or the other, and it picks up where it
   stopped. A login that can write but not delete stops it at the first photo and says why: give it delete in that folder
   (moving files needs it), or leave the photos where they are.
 - It writes with its own short-lived connection per photo, never through the read-only connection it reads photos

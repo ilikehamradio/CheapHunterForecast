@@ -4,7 +4,9 @@ The REST API the CheapHunter app (and anything else you write) uses. Back to the
 
 The OpenAPI schema is at `/api/openapi.json` (admin token only; there is no built-in docs page, since those load
 from an outside CDN). A new server answers almost nothing until it's set up: see
-[First-run setup](#first-run-setup). Every route except `/api/v1/health` needs `Authorization: Bearer <token>` (or
+[First-run setup](#first-run-setup). A request body is at most 16 MB (413 otherwise, before any sign-in check),
+except the routes that stream a file with limits of their own (photo uploads, a backup to restore, a species model,
+a database to merge). Every route except `/api/v1/health` needs `Authorization: Bearer <token>` (or
 `X-API-Token: <token>`). The token is one of two kinds:
 
 - **The admin token** can do everything: every route below, the browser web app, pairing and share keys.

@@ -287,3 +287,19 @@ def test_the_progress_line():
     assert "Fingerprinting older photos so moved ones are recognized: 12,300 of 37,000." in out[0]
     assert "Waiting for a storage" not in out[0] and "Waiting for a storage" in out[1]
     assert out[2] == "" and out[3] == ""
+
+
+def test_it_waits_while_loose_photos_are_moved(old):
+    # a move reads and deletes photos in a storage: the fingerprint job doesn't read meanwhile (a photo moved under
+    # it would count as a failed read)
+    svc, src = old
+    h, con = svc.hasher, svc.reader()
+    assert h.why_wait(con) is None
+    with svc.tidy._lock:
+        svc.tidy._running = 1
+    try:
+        assert h.why_wait(con) == "moving loose photos into a folder"
+    finally:
+        with svc.tidy._lock:
+            svc.tidy._running = None
+    assert h.why_wait(con) is None

@@ -146,6 +146,65 @@ class StorageCORS:
         return await self.app(scope, receive, send_cors)
 
 
+class BodyLimit:
+    """Request bodies of at most BODY_MAX bytes, read before any sign-in check (FastAPI reads a JSON body before
+    its dependencies run): a stranger can't make the server hold a huge body in memory. The few routes that stream
+    a file to disk with limits of their own (photo uploads, a backup to restore, a species model, a database to
+    merge) are left to those."""
+
+    BODY_MAX = 16 * 1024 * 1024
+    STREAMED = ("/api/v1/admin/uploads", "/web/api/admin/restore", "/web/api/admin/models/classifier",
+                "/web/api/admin/merge/check")
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope.get("path", "").startswith(self.STREAMED):
+            return await self.app(scope, receive, send)
+        too_big = {"v": False}
+        started = {"v": False}
+        for k, v in scope.get("headers", ()):
+            if k == b"content-length":
+                try:
+                    too_big["v"] = int(v) > self.BODY_MAX
+                except ValueError:
+                    too_big["v"] = True
+        if not too_big["v"]:
+            seen = 0
+
+            async def receive_capped():
+                nonlocal seen
+                msg = await receive()
+                if msg["type"] == "http.request":
+                    seen += len(msg.get("body", b""))
+                    if seen > self.BODY_MAX:
+                        too_big["v"] = True
+                        return {"type": "http.disconnect"}       # the app stops reading; the 413 is sent below
+                return msg
+
+            async def send_seen(msg):
+                if msg["type"] == "http.response.start":
+                    if too_big["v"]:
+                        return
+                    started["v"] = True
+                elif not started["v"]:
+                    return
+                await send(msg)
+            try:
+                await self.app(scope, receive_capped, send_seen)
+            except Exception:
+                if not too_big["v"]:
+                    raise
+            if not too_big["v"] or started["v"]:
+                return
+        body = json.dumps({"detail": f"that request is too large (at most {self.BODY_MAX // 1024 ** 2} MB)"}).encode()
+        await send({"type": "http.response.start", "status": 413, "headers": [
+            (b"content-type", b"application/json"), (b"content-length", str(len(body)).encode()),
+            (b"connection", b"close")]})
+        await send({"type": "http.response.body", "body": body})
+
+
 class PeerRecorder:
     """Outermost: keeps the address that really connected (scope["chf.peer"]) before ProxyHeadersMiddleware replaces
     the client with the one in X-Forwarded-For. The home-network check needs both (firstrun.lan_verdict)."""
@@ -227,6 +286,7 @@ def create_app(service) -> FastAPI:
     app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=s.trusted_proxies)
     app.add_middleware(StorageCORS, origins=origins)
     app.add_middleware(PeerRecorder)
+    app.add_middleware(BodyLimit)
 
     signins = service.app_signin = appsignin.AppSignin(lambda: pairing.get_token(s))
 

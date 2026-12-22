@@ -261,6 +261,10 @@ class Checker:
     def _sync(self, service, listing, listed_at, max_id, mapping, remove_all, sid=1):
         try:
             with service.sync_lock():
+                tidy = getattr(service, "tidy", None)  # a move that began while the sync waited for the lock
+                if tidy is not None and tidy.touched(sid, getattr(self, "_list_mono", 0.0)):
+                    raise photosync.SyncError("photos were moved inside this storage since it was checked (Folders "
+                                              "& cameras): check the storage again first")
                 with service.writer() as con:
                     result = photosync.apply(con, service.settings, listing, listed_at, mapping, remove_all,
                                              max_id=max_id, sid=sid)

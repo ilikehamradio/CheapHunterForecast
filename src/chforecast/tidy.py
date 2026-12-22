@@ -31,6 +31,7 @@ Admin only (the central guard refuses share keys: access.SHARE_ROUTES lists none
 """
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import logging
@@ -82,6 +83,10 @@ class Gone(Exception):
     """The file isn't there."""
 
 
+FULL = (errno.ENOSPC, errno.EDQUOT)
+STOPPERS = (*FULL, errno.EROFS)      # a local storage that's full or read-only: the move stops (Continue later)
+
+
 class NoDelete(Exception):
     """The storage let the server copy, but not delete."""
 
@@ -101,7 +106,7 @@ def check_folder(name: str) -> str:
     """The new folder's name, as the owner typed it: a plain folder name at the top, never hidden, a date, a card
     folder or something with slashes in it."""
     n = re.sub(r"\s+", " ", str(name or "")).strip()
-    if not n or len(n) > NAME_MAX:
+    if not n or len(n) > NAME_MAX or len(n.encode("utf-8")) > 255:   # storages allow 255 bytes a name
         raise TidyError(422, f"Give the new folder a name (at most {NAME_MAX} letters).")
     if not folders.FOLDER_OK.match(n) or n.startswith((".", "_")) or n in (".", "..") or n.endswith("."):
         raise TidyError(422, "That can't be a folder name: no slashes, and it can't start with a dot or '_'.")
@@ -385,6 +390,7 @@ class Tidy:
         self._shutdown = threading.Event()       # the server stops: the move goes on at the next start
         self._touched: dict[int, float] = {}
         self._running: int | None = None          # the storage a move runs on
+        self._starting = threading.Lock()         # one start or continue at a time (a double-clicked Move)
 
     @property
     def s(self):
@@ -420,6 +426,11 @@ class Tidy:
         from then on mustn't be applied."""
         with self._lock:
             return self._running == sid or self._touched.get(sid, -1.0) >= since
+
+    def running(self) -> int | None:
+        """The storage a move runs on now, or None."""
+        with self._lock:
+            return self._running
 
     def _touch(self, sid: int):
         with self._lock:
@@ -547,6 +558,14 @@ class Tidy:
         folder = check_folder(folder) if not existing else re.sub(r"\s+", " ", str(folder or "")).strip()
         if sid not in self.service.storages.srcs:
             raise TidyError(404, "That storage isn't read now.")
+        if not self._starting.acquire(blocking=False):
+            raise TidyError(409, "Photos are being moved already. Wait until that's done.")
+        try:
+            return self._start(sid, folder, camera, new_name, warning, existing)
+        finally:
+            self._starting.release()
+
+    def _start(self, sid, folder, camera, new_name, warning, existing) -> dict:
         with self._lock:
             if self._running is not None:
                 raise TidyError(409, "Photos are being moved already. Wait until that's done.")
@@ -610,14 +629,30 @@ class Tidy:
         return self.job(self.service.reader(), job_id=jid)
 
     def stop(self, sid: int) -> dict | None:
-        """Stop after the photo being moved now. Every photo is in one place or the other."""
-        self._stop.set()
-        th = self._thread
+        """Stop after the photo being moved now. Every photo is in one place or the other. Only a move on this
+        storage: Stop in another storage's box leaves it running."""
+        with self._lock:
+            if self._running != sid:
+                th = None
+            else:
+                self._stop.set()
+                th = self._thread
         if th is not None:
             th.join(120)
         return self.job(self.service.reader(), sid)
 
     def resume(self, sid: int, warning=None) -> dict:
+        if not self._starting.acquire(blocking=False):
+            raise TidyError(409, "Photos are being moved already. Wait until that's done.")
+        try:
+            with self._lock:
+                if self._running is not None:
+                    raise TidyError(409, "Photos are being moved already. Wait until that's done.")
+            return self._resume(sid, warning)
+        finally:
+            self._starting.release()
+
+    def _resume(self, sid: int, warning=None) -> dict:
         con = self.service.reader()
         r = con.execute("SELECT job_id, target FROM tidy_jobs WHERE source_id = ? AND state IN ('running', "
                         "'stopped', 'failed') ORDER BY job_id DESC LIMIT 1", (sid,)).fetchone()
@@ -719,6 +754,10 @@ class Tidy:
                     self._file(jid, f["src"], state="failed", error="Couldn't move it: " + uploads.connect.friendly(
                         str(e))[:300] + " It's still where it was.")
                 except Exception as e:                    # one photo: noted, the others go on; nothing is lost
+                    if isinstance(e, OSError) and e.errno in STOPPERS:     # full or read-only: stop, Continue later
+                        log.warning("tidy: the storage said: %s", e)
+                        self._set_job(jid, state="failed", error=FULL_MOVE if e.errno in FULL else READ_ONLY_MOVE)
+                        return
                     log.warning("tidy: couldn't move %s: %s", f["src"], str(e)[:300])
                     self._file(jid, f["src"], state="failed", error="Couldn't move it (" + str(e)[:200] +
                                "). It's still where it was.")
