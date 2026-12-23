@@ -27,7 +27,7 @@ That's the whole list, on purpose: see [Why only these?](#why-only-these)
 - You can give a camera a display name later (API: `PATCH /api/v1/cameras/<id>`); the folder name stays the id.
 - The web app's folder picker shows how a folder would be read as cameras before you use it, warns when everything
   sits inside one extra wrapper folder, and when you move the source one folder up or down it can keep the results
-  of photos already processed instead of reading them again ([user guide](user-guide.md#change-the-folder)).
+  of photos already processed instead of reading them again ([user guide](howto/change-the-photo-folder.md)).
 
 ## Several storages at once
 
@@ -172,7 +172,7 @@ server with no photo folder (including Portainer), is in the setup guide:
   what to do next, and keeps nothing.
 - Then **Open ›** your way to the folder whose subfolders are your cameras, click **Use '…' (this folder)** to see
   how its photos would be read as cameras, and **Use '…' as photo source**
-  ([how the picker works](user-guide.md#choose-the-folder)).
+  ([how the picker works](howto/choose-the-photo-folder.md)).
 
 ### Change a connection
 
@@ -192,7 +192,7 @@ again and the cameras stay as they are.
 
 **Test and save** tests the connection first, with one listing. If that fails, it says why and keeps the saved
 settings as they were. Then press **Sync photos with storage** if the photos are in other places now
-([how it works](user-guide.md#sync-photos-with-storage)).
+([how it works](howto/sync-photos-with-storage.md)).
 
 With a connected source, `PHOTO_DIR` in `.env` can stay empty: nothing from the host is mounted then. Each
 service's terms, and what the server sends, are in

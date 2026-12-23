@@ -1,0 +1,20 @@
+---
+title: Go easy on a slow NAS (expert settings)
+summary: Under Detection and counting → Expert settings, lower Photos read at once and Background thumbnails (MB/s).
+keywords: expert settings, slow nas, photos read at once, background thumbnails, bandwidth, throttle
+synonyms: nas is slow, server hammers my nas, too much traffic, slow storage, thumbnails use bandwidth, turn off thumbnails
+section: Models and counting
+order: 50
+image: settings-detection.webp
+disclaimers: none
+---
+1. Open **Settings → Advanced → Detection and counting** and unfold **Expert settings**.
+2. **Photos read at once**: how many photos the server reads from your storage at the same time, over one shared
+   connection. 0 = automatic (2 for SFTP, 4 for the others). Set 1 for a very slow NAS; raise it for fast storage.
+3. **Background thumbnails (MB/s)**: how fast thumbnails made ahead may read (default 1). Lower it for a busy NAS, or
+   0 to turn them off (pages then make thumbnails as they need them).
+4. Click **Save**.
+
+![The Detection and counting card with the folded expert settings](../images/settings-detection.webp)
+
+Everything that reads photos shares the connection: pages first, then new photos, then background thumbnails.

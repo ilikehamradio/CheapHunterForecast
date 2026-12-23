@@ -1,0 +1,40 @@
+---
+title: Bring in results from another server (skip reprocessing)
+summary: Settings → Backup and restore → Bring in results from another server: pick that server's backup, Check the file, then Bring in the results.
+keywords: merge, bring in results, other server, reprocess, results only, skip processing
+synonyms: don't want to process all photos again, copy results, merge servers, reuse old results, import detections
+section: Backup and moving
+order: 40
+image: settings-merge-preview.webp
+disclaimers: none
+---
+Only the results come in (the animals, species and times). This server keeps its own settings, admin token, app
+pairing, share keys, storage sign-ins and photo source.
+
+1. First let this server find your photos: [connect its photo source](connect-your-photos.md) and wait until the
+   queue shows them.
+2. On the other server, [download a backup](download-a-backup.md).
+3. On this server, open **Settings → Backup & restore** and scroll to **Bring in results from another server**.
+4. Click **Choose that server's backup file…**, type its password if it has one, and click **Check the file**.
+5. Read the preview ("1,812 photos match", and anything that won't come in), then click **Bring in the results**.
+6. Wait for "Done: 1,812 photos got their results". Visits and the forecast follow within a minute or two.
+
+![The preview: 1,812 photos match and get their results from the file; 28 photos aren't in this server's list yet and are skipped unless the box is ticked; and the Bring in the results and Cancel buttons](../images/settings-merge-preview.webp)
+
+<details>
+<summary>More detail</summary>
+
+![Bring in results: the backup file chosen, its password typed, and Check the file](../images/settings-merge-file.webp)
+
+A photo is matched by its path inside the photo source and its size, and only if this server hasn't processed it
+yet. Photos this server hasn't found yet are skipped, unless you tick **Also add the … photos this server hasn't
+found yet** (only if your photo source really holds the very same files). Cameras and properties are added only if
+this server doesn't have them; yours are never renamed or moved. Running it twice changes nothing the second time.
+*No photos match*: this server hasn't found the photos yet, they're processed here already, or the file is from
+other photos. From a terminal: `chforecast merge-results FILE`.
+
+![Bringing in the results: 600 of 1,812 photos, with a progress bar](../images/settings-merge-progress.webp)
+
+![Done: 1,812 photos got their results](../images/settings-merge-done.webp)
+
+</details>

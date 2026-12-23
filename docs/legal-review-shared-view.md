@@ -1,6 +1,6 @@
 # Legal review: the shared view shows the owner's page
 
-Back to the [README](../README.md) · [API](api.md) · [User guide](user-guide.md#share-with-someone-they-can-use-the-app-or-the-web-page) ·
+Back to the [README](../README.md) · [API](api.md) · [User guide](howto/open-a-share-key-you-were-given.md) ·
 [Legal review of shared photos](legal-review-shared-photos.md)
 
 The review the project's rules ask for when a share key can read more than before. **It isn't legal advice.** Laws

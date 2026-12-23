@@ -629,7 +629,10 @@ goes to the previous step.
 3. Tap **Save and continue**.
 
 Not sure yet? **Skip for now**: there's no weather or sunrise and sunset until it's set, in **Settings → Location &
-time**. Each property can have its own location later.
+time**. Each property can have its own location later. For the weather, the server sends Open-Meteo only this point
+rounded to about 10 km, the time zone and a date range ([weather data by Open-Meteo.com](https://open-meteo.com/),
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), free for non-commercial use:
+[data sources](data-sources.md#open-meteo-weather)).
 
 ### Step 2 of 7: your time zone
 
@@ -667,7 +670,7 @@ It lists the camera folders in `/photos` and how many photos each holds. If they
 
 Each top folder becomes one camera; you can give
 them friendly names later in **Settings → Cameras & properties → Cameras**, and, if you like, note which way each
-one faces and how wide it sees ([Cameras](user-guide.md#cameras)).
+one faces and how wide it sees ([camera facing](howto/set-camera-facing-and-field-of-view.md)).
 
 ### Step 5 of 7: which animals live where your cameras are?
 
@@ -701,12 +704,15 @@ Photos wait in the queue until the models are in; the server starts using them b
    later from **Settings → Sharing & access → Pair CheapHunter**.
 3. Tap **Open my forecast**. This browser is signed in already.
 
+The page also reminds you: forecasts are a guide, not a promise, and not legal advice. Check your state's regulations
+on seasons, legal shooting hours, baiting and trail cameras.
+
 On a computer it's the same page, centered:
 
 ![Desktop-size setup page, step 7 of 7: the pairing QR code, the admin token with Show and Copy, and Open my forecast](images/setup-desktop-done.webp)
 
 **What you'll see next:** a mostly empty report with a notice about the models or the photos waiting. That's
-normal for a new server: see [your first look at a new server](user-guide.md#your-first-look-at-a-new-server).
+normal for a new server: see [your first look at a new server](howto/first-look-at-a-new-server.md).
 
 Nothing is contacted during setup but your own server (and GitHub, for the model download): the location stays
 between your browser and the server, and no account is made anywhere.
@@ -864,7 +870,7 @@ from anything else (Dropbox, MEGA, public buckets, ...) aren't supported, and th
 
 **4. Choose the folder.** Right after connecting, the page lists your storage's folders. Each folder is a row with
 **Open ›**: click it to look inside. **‹ Up** (or a name in the path) goes back. When you're in the folder whose
-**subfolders are your cameras** (one folder per camera, see [Organize your photos](user-guide.md#organize-your-photos)),
+**subfolders are your cameras** (one folder per camera, see [Organize your photos](howto/organize-your-photo-folders.md)),
 click **Use '…' (this folder)**: the button names the folder it will use. The page then shows how the photos will be
 read as cameras, for example "2 cameras found: Creek Stand (10,230 photos) · North Ridge (8,610 photos)" (a big
 cloud folder can take a minute). If everything is inside one more folder, it asks **Did you mean the '…' folder?**
@@ -906,7 +912,7 @@ The server finds animals with two AI models, its "animal-spotting brains". They 
 about 425 MB), so a new server downloads them once. **Once both are installed, species work out of the box**: the
 server ships a small starter classifier (zero-shot, built from BioCLIP) that names deer, turkey, raccoon, coyote and
 the other common visitors. You can then teach it bucks and does for your own cameras on the web app's **Teach**
-page ([user guide](user-guide.md#teach-it-bucks-and-does)).
+page ([user guide](howto/teach-it-bucks-and-does.md)).
 
 **The easy way: one tap.** You may have done this already in the setup page's **Animal detection** step. If not:
 
@@ -1035,7 +1041,7 @@ pressed **New token**, the old one stopped working.
 
 This token is the **admin** key: it can do everything. Keep it to yourself; give other people a share key instead
 ([step 6](#6-share-with-someone-optional)). Signing out, and what each part of the web app does, is in the
-[user guide](user-guide.md#sign-in-and-sign-out).
+[user guide](howto/sign-out.md).
 
 <details>
 <summary>Advanced: from the terminal (no browser signed in any more)</summary>
@@ -1056,7 +1062,7 @@ address (**Sharing & access**) and how often to look for new photos (**Advanced 
 sure the detector must be before a box counts as an animal; changing it recounts every photo from the boxes already
 stored (photos with boxes that were never classified at the new value go through the models again). **Ignore repeat
 detections** (default on) leaves out static objects the camera keeps mistaking for animals, like a bucket or a
-stump. Every setting is explained in the [user guide](user-guide.md#status-and-server-settings).
+stump. Every setting is explained in the [user guide](user-guide.md) ([detection and counting](howto/change-how-photos-are-counted.md)).
 
 ![The Location and time zone card: time zone, default latitude and longitude, clock for new cameras and fetch weather, and a Save button](images/settings-location-time.webp)
 
@@ -1094,7 +1100,7 @@ You need the CheapHunter app on your phone, and a computer (or a second screen) 
    <img src="images/app-forecast.webp" width="320" alt="The app's Forecast screen: Not encrypted (http), property and camera choices, the animal choices, the best sits with dates, times, property and chance of a visit, and the start of the next 7 days"> <img src="images/app-paired.webp" width="320" alt="The app's Forecast server screen when paired: server http://192.168.1.50, key Admin (full access), connection Not encrypted (http) with the date you agreed, and Share with someone, Re-check connection and key, Stop using http and Unpair">
 
 Using the forecast in the app (cameras, recent activity, share keys, offline) is in the
-[user guide](user-guide.md#in-the-cheaphunter-app).
+[user guide](howto/use-the-forecast-in-the-app.md).
 
 **If it doesn't work:**
 
@@ -1125,8 +1131,9 @@ using the old one is signed out, so pair again afterwards. Share keys keep worki
 Give a hunting partner their own **read-only share key** instead of your admin token. You decide what it can see:
 the **Forecast**, and if you choose, the **Activity** (recent visits and sightings, as text). You can limit it to
 some properties or cameras. They can use it in the CheapHunter app or on your server's web page (a read-only
-shared view). A share key can never reach settings, pairing, photos or the admin pages, and it can't change
-anything. You can change what it sees, or revoke it, at any time.
+shared view). A share key can never reach settings, pairing or the admin pages, and it can't change anything.
+Photos stay private unless you turn on **Include photos** for that one key and accept its warning
+([Include photos](#include-photos-opt-in)). You can change what it sees, or revoke it, at any time.
 
 You can make one from the web control panel or from the CheapHunter app; it's the same key either way. The key is
 shown **once**: the server keeps only a scrambled copy (a hash) of it, so it can't be shown again. If it gets lost,
@@ -1230,9 +1237,22 @@ Sharing recent visits and sightings is your decision. **Some states restrict sha
 trail-camera data during hunting season. You're responsible for following your state's laws.** The web control
 panel and the app both show this note and ask you to confirm (**Turn on**) before Activity is turned on, for a new
 key or an existing one; the panel keeps the note under any key that has it.
-Activity is off unless you choose it. It's text and counts only: a share key never gets photos. Forecasts are a
+Activity is off unless you choose it. It's text and counts only: Activity alone never gets photos. Forecasts are a
 guess from your own camera history, not a promise, and shooting hours are approximate: check your state's
 regulations.
+
+### Include photos (opt-in)
+
+**Include photos** lets one key see the photos of its visits. It's off for every key, needs **Activity**, and turns
+on only after you read a warning, tick *I've read this…* and click **Turn on photos** (the server records when).
+**Some states restrict or ban using or sharing trail-camera photos, or live information about where game is, to
+help hunt, at least during some seasons. You're responsible for following your state's laws. This isn't legal
+advice.** The server removes each photo's GPS and other hidden details before sending it (anything printed on the
+picture stays visible), never sends photos with a person or vehicle in it as far as the detector can tell, and
+pushes nothing: the person sees a banner that the photos are for personal viewing and they must follow their
+state's laws. Untick it, or revoke the key, to stop it. Step by step:
+[share photos with a key](howto/share-photos-with-a-key.md); why it's built this way:
+[legal review of shared photos](legal-review-shared-photos.md).
 
 <details>
 <summary>Advanced: from the terminal</summary>
@@ -1256,7 +1276,9 @@ These three work on any server, and are made for a [Raspberry Pi at home](#recom
 Photos from the SFTP inbox and SD cards go to your **default storage** (**Settings → Photos → Folders & cameras**),
 one folder per camera and date, as if you had copied them there yourself, and are checked from there. If that's a
 NAS, an S3 bucket or an SFTP server somewhere else, the server only holds them for a moment, checks each one arrived,
-then deletes its own copy; if the storage can't take them right now they wait on the server and Settings says why.
+then deletes its own copy; if the storage can't take them right now (or its write warning isn't accepted yet) they
+wait on the server and Settings says why. Writing to a storage is your choice: keep your own backup of it, and see
+[Giving the server write access](write-access.md).
 If the default storage is the **photo library** at `/drive/CheapHunter/photos` in the container (on the external
 drive if there is one, else on the server's own disk, the `cheaphunter-internal-storage` volume), they go there:
 **Settings → Photos → Storage → Read photos from the drive** (or "from here") makes it a storage and the default.
@@ -1415,7 +1437,7 @@ Restoring replaces everything on the server with the backup: on the same machine
 
 ![The confirm box: This replaces everything on this server, with Replace everything and Cancel](images/settings-restore-confirm.webp)
 
-Step by step with every message: [user guide: Back up your server](user-guide.md#back-up-your-server).
+Step by step with every message: [user guide: Back up your server](howto/restore-a-backup.md).
 
 If `API_TOKEN` is set in `.env`, that token is used instead of the restored one. The restored settings made in the
 web app win over `.env`, as always.
@@ -1490,7 +1512,7 @@ If the file can't be read (`Permission denied`), the backup belongs to another u
 the restore, then `chmod 600` again.
 
 **Bring in results from another server** (only the photo results of another server's backup, nothing else; see
-[user guide: Bring in results from another server](user-guide.md#bring-in-results-from-another-server)), with the
+[user guide: Bring in results from another server](howto/bring-in-results-from-another-server.md)), with the
 server running, the file copied into the volume first:
 
 ```sh
@@ -1686,7 +1708,7 @@ Look at the logs first: `docker compose logs -f forecast` (Ctrl+C to stop watchi
 | The app can't connect | Open `<your address>/api/v1/health` on the phone's browser. If that fails, it's the network, firewall or proxy. Route C only works on your home Wi-Fi. |
 | Certificate errors (Route A) | Ports 80 and 443 must be open to the VM, and `DOMAIN` must point at it. `docker compose logs caddy` shows why. |
 | Some photos "failed" | They're tried again at the next start, when the photo folder changes or when your storage answers again. `docker compose exec forecast chforecast retry` queues them again now. |
-| Photos under the wrong camera, or times off by an hour | Check the folder layout above, and each camera's clock setting in **Settings → Cameras & properties → Cameras** ([user guide](user-guide.md#cameras)). |
+| Photos under the wrong camera, or times off by an hour | Check the folder layout above, and each camera's clock setting in **Settings → Cameras & properties → Cameras** ([fix a camera's clock](howto/fix-a-camera-clock.md)). |
 | "database is locked" errors | The data volume is on a network share. Move it to a local disk ([Why SQLite](#why-sqlite)). |
 | The app or a page says "This server isn't set up yet" (503) | Nobody has finished the first setup step. Open the setup link: `docker compose exec forecast chforecast setup-link` shows it. |
 | The setup page asks for a code although you're at home | The server couldn't be sure you're on its home network (Docker's IPv6 or localhost forwarding, a proxy on the host, a tunnel, a Tailscale address: see [how the server knows](#how-the-server-knows-youre-at-home)). Use the setup link. |

@@ -17,7 +17,8 @@ Tap the big **Download models** button: a one-time download of about 425 MB. Wat
 <img src="../images/setup-models-ready.webp" width="320" alt="Step 6 of 7, Animal detection: Ready, your server can spot animals and tell species apart, with the credits and a Continue button">
 
 You can close the page during the download: the server carries on. **Stopped?** Tap **Try again**: it continues
-where it stopped. The models come from this project's GitHub release; their makers and licences are in the
+where it stopped. The models come from this project's GitHub release (an anonymous download: nothing about you, your
+location or your photos is sent); their makers and licences are in the
 [README](../../../README.md#models).
 </details>
 

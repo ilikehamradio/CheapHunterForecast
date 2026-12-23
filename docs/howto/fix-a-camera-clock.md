@@ -1,0 +1,25 @@
+---
+title: Fix a camera's clock (daylight saving or wrong time)
+summary: In the Cameras card, pick the Clock setting that matches the camera, add an Offset if it's simply off, and click Save.
+keywords: clock, time, daylight saving, DST, offset, wrong time, standard time
+synonyms: camera time is wrong, photos an hour off, daylight savings, wrong timestamp, camera clock off, time zone wrong on photos
+section: Cameras and properties
+order: 60
+image: settings-cameras.webp
+disclaimers: forecast-limits
+---
+Trail cameras are often wrong about the time, and that shifts every visit.
+
+1. Open **Settings → Cameras & properties → Cameras**.
+2. Pick the **Clock** setting that matches the camera:
+   - *Follows daylight saving*: it changes with the clocks in spring and fall.
+   - *Stays on daylight time* or *stays on standard time*: it never changes (many trail cameras do this).
+3. If it's simply off, put the hours to add or subtract in **Offset** (`-1`, `0.5`, ...).
+4. Click **Save**.
+
+![The Cameras card with each camera's Clock setting and Offset](../images/settings-cameras.webp)
+
+- To check a camera's clock: take a photo of your phone's clock with it, and compare the time on the photo.
+- Photo times update in seconds; photos aren't processed again. Visits, dawn, day, dusk and night and the forecast
+  follow. The Photo source card shows the progress.
+- New cameras start with **Clock for new cameras** in [Location & time](set-the-location-and-time-zone.md).

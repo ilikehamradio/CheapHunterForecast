@@ -55,3 +55,10 @@ the changes, and the server as a whole wherever the changes touch it:
 - Clean up what you start: stop any servers or processes you launched for a task.
 - If a setting is added to or removed from the forecast server (web app or API), the CheapHunter mobile app must be
   updated to match, and vice versa.
+- Sanity checks include a UX-gap pass with realistic, clustered data:
+  - clutter (many cameras, long names, empty states, overlapping items);
+  - selection and focus (a picked item is clearly shown, and there's an obvious close back to the full view);
+  - no dead ends (every view of an item reaches its popular actions and edit; there's always a way back);
+  - no blocking UI (nothing covers buttons, no tap-away to dismiss, no click-through);
+  - ambiguous clicks on overlapping targets get a chooser.
+  List any gaps found in the report.

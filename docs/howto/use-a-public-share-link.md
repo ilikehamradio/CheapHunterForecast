@@ -1,0 +1,31 @@
+---
+title: Read photos from a Nextcloud or ownCloud share link
+summary: Click Paste a share link, paste it with its password, read the warning, tick it and click Connect.
+keywords: share link, public link, nextcloud link, owncloud link, shared folder, link password
+synonyms: i only have a link, shared folder link, someone sent me a link, paste link, dropbox link, google drive link
+section: Photo source
+order: 70
+image: settings-share-link.webp
+disclaimers: share-link, photos-sharing, not-legal-advice
+---
+1. Open **Settings → Photos → Photo source → Choose your storage** and click **Paste a share link**.
+2. Paste the link, and its **Link password** if it has one.
+3. Read the warning. Tick it only if you accept it.
+4. Click **Connect**, then [choose the folder](choose-the-photo-folder.md).
+
+![Paste a share link: the link box, the share's host, the Link password box, the warning with its tick box, and a Connect button that stays off until it's ticked](../images/settings-share-link.webp)
+
+- A private connection is safer: pick your service from the list instead
+  ([Nextcloud or ownCloud](connect-nextcloud-or-owncloud.md)).
+- The Photo source card keeps a reminder on screen that anyone with the link can see the photos.
+- A Google Drive link says to sign in instead; Dropbox and other links aren't supported.
+
+<details>
+<summary>More detail</summary>
+
+![The Photo source card reading from a share link: the reminder, the date the warning was accepted, and the connection's buttons](../images/settings-share-link-reminder.webp)
+
+If the warning changes in a later version, the link is paused until you click **Read and accept** again. Full
+details: [Public share links: read this first](../sources.md#public-share-links-read-this-first).
+
+</details>

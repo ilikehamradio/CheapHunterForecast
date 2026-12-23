@@ -28,4 +28,4 @@ Nothing is ever overwritten: a name that's taken gets a new one (`IMG_0001~2.JPG
 
 ---
 
-[← Back: Folders & cameras](../../user-guide.md#folders--cameras)
+[← Back: Folders & cameras](../../howto/pick-the-camera-for-each-folder.md)

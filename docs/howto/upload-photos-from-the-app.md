@@ -1,0 +1,22 @@
+---
+title: Upload photos from your phone (CheapHunter app)
+summary: Paired as admin, open Settings → Trail-cam forecast → Upload photos in the app, pick the photos and the camera.
+keywords: upload from phone, app upload, mobile, gallery, card reader, cheaphunter app
+synonyms: send photos from my phone, upload from phone, phone pictures to server, card reader on phone, upload in the field
+section: Adding photos
+order: 20
+image: settings-upload-done.webp
+disclaimers: file-moves
+---
+1. Pair the app as admin ([how](pair-your-phone.md)).
+2. In the CheapHunter app, open **Settings → Trail-cam forecast → Upload photos**.
+3. Pick the photos (from the gallery or a card reader) and the camera they're from.
+4. Send them. The app sends one or two at a time and tries again when the signal drops.
+
+![The Upload photos card when it's done: photos added, and being checked for animals now](../images/settings-upload-done.webp)
+
+- Photos already there are skipped, so you can simply send them again.
+- The same write warning as on the web page applies the first time, and the same limits: it never overwrites or
+  deletes anything.
+
+Step by step: [Upload photos](../install/upload/README.md).

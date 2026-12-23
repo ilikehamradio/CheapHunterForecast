@@ -1,0 +1,40 @@
+---
+title: Use a share key someone gave you
+summary: Paste the key (it starts with chs_) on the server's sign-in page, or scan or paste it in the CheapHunter app.
+keywords: share key, guest, shared view, read-only, chs_, someone shared, pair with key
+synonyms: my buddy sent me a key, how do i use this key, friend shared forecast, open shared forecast, guest login
+section: Sharing
+order: 60
+image: web-guest-view.webp
+disclaimers: photos-sharing, activity-sharing, live-locations, regs, not-legal-advice
+---
+**On the web page:**
+
+1. Open the server's address in a browser.
+2. Paste the share key (the part starting with `chs_`) in the sign-in box and click **Sign in**.
+3. The **shared view** opens: *Shared view · read-only*, the key's name, and only what the owner ticked.
+4. The page doesn't update by itself: reload it to see newer data. **Sign out** at the top forgets the key.
+
+**In the CheapHunter app:** **Settings → Trail-cam forecast**, the gear, then **Scan QR code**, or paste the whole
+message under **Or paste the key someone sent you** and tap **Pair**.
+
+![The shared view: the banner with Shared view, read-only, the key's name and Sign out, the read-only and state-law notices, the animal buttons, the regulations note, the best sits and the 7-day grid](../images/web-guest-view.webp)
+
+- **Forecast** keys see **This week** and **How it works**. **Activity** keys also see **Season log**, **Patterns**
+  and **Bucks**, as text. Keys with **Include photos** also see the photos.
+- Never there: Settings, Teach, notes, locations, when people were at the camera, or any button that changes
+  something.
+- Photos are for personal viewing only. Don't pass the photos or the key on, and follow your state's laws.
+
+<details>
+<summary>More screenshots</summary>
+
+![The shared view on a phone: the banner with Sign out, the tabs, the notices and the animal buttons](../images/web-guest-phone.webp)
+
+![The season log in the shared view without photos: the calendar and the day's visits as text](../images/web-guest-activity.webp)
+
+![The season log in the shared view with Include photos: the calendar and the day's visits with their photos](../images/web-guest-photos.webp)
+
+![The app's pairing screen with the whole message pasted under Or paste the key someone sent you, and the Pair button](../images/app-share-paste.webp)
+
+</details>

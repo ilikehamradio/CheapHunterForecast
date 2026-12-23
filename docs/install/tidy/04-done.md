@@ -16,5 +16,5 @@ checked again.
 <!-- nav-bottom -->
 ---
 
-[← Back](03-progress.md) · [Next →](../../user-guide.md#folders--cameras)
+[← Back](03-progress.md) · [Next →](../../howto/pick-the-camera-for-each-folder.md)
 <!-- /nav-bottom -->

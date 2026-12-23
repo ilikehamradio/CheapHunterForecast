@@ -24,6 +24,10 @@ a database to merge). Every route except `/api/v1/health` needs `Authorization: 
   (it needs `activity` too) and accepts the photo-sharing warning (`photos_disclaimer` in `GET /share-keys`).
   See [Share keys with photos](#share-keys-with-photos) and the
   [legal review](legal-review-shared-photos.md).
+- **Clients show the state-law notes.** Whenever activity is on screen, or a key is given the `activity` scope, a
+  client shows the same notice as the web app and the CheapHunter app: *Some states restrict sharing recent game
+  sightings or trail-camera data during hunting season. You're responsible for following your state's laws.*
+  Forecasts and shooting-light times are estimates, not legal advice ([disclaimers](disclaimers.md)).
 
 | Route | Who | |
 |---|---|---|

@@ -26,7 +26,7 @@ camera names. A big cloud folder can take a minute. The Photo source card then s
 
 - **Photos wait in "Main camera" (no camera yet):** they're loose at the top, or in date folders at the top. Pick
   their camera in Settings → Photos → Folders & cameras, or put them in one
-  folder per camera: [Organize your photos](../../user-guide.md#organize-your-photos).
+  folder per camera: [Organize your photos](../../howto/organize-your-photo-folders.md).
 </details>
 
 ---

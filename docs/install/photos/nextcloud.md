@@ -8,6 +8,8 @@ Two ways, both cancellable:
   **Settings → Photos → Photo source → Choose your storage → Nextcloud**, and enter the server address, your user name and the app
   password.
 - **A share link:** share the camera folder as a link in Nextcloud, then **Paste a share link** in the web app.
+  Anyone who has the link can see those photos: the web app asks you to accept a warning first, and you're
+  responsible for who has it and for following your state's laws.
 
 <img src="../../images/settings-cloud-nextcloud.webp" width="420" alt="The Nextcloud form: server address, user name and app password, with where to make an app password in Nextcloud, and Test connection">
 

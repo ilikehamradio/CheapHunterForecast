@@ -1,0 +1,24 @@
+---
+title: See what the server sends out, and what stays private
+summary: Photos and data stay on your server; it contacts only your storage, Open-Meteo (rounded location) and GitHub for models.
+keywords: privacy, data, what is sent, telemetry, analytics, open-meteo, github, photos stay
+synonyms: is my data private, who sees my photos, does it phone home, tracking, where does my data go, privacy policy
+section: Server and security
+order: 70
+image: web-method.webp
+disclaimers: privacy, weather-credit, owner-data, people
+---
+1. **Your photos and data stay on your server** and in your own storage. No analytics, no telemetry, no account.
+2. **Your photo storages**: listed and read with a login, key or read-only sign-in you can cancel. Written only
+   when you upload, import or move photos, after you accept a warning.
+3. **Open-Meteo** for weather: only coordinates rounded to about 10 km, the time zone and a date range.
+4. **GitHub**, only when you press **Download models**: an anonymous download with nothing about you or your photos.
+5. **A share link's host**, only if you paste one and accept its warning.
+
+![How it works: the model, visits, light and moon, weather from Open-Meteo for a point rounded to about 10 km, no live alerts, and your responsibility](../images/web-method.webp)
+
+- The web app's pages load nothing from outside your server: no CDN, web fonts or outside scripts.
+- Passwords and sign-ins stay on the server and are never shown again or written to logs.
+
+Every outside service, its terms and exactly what is sent: [Outside services and data
+sources](../data-sources.md). The full privacy notes: [Privacy in the README](../../README.md#privacy).

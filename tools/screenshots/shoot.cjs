@@ -97,6 +97,7 @@ async function main() {
   await shot("web-patterns", page.locator("#patterns"));
   await shot("web-cameras", page.locator("#cameras"));
   await shot("web-method", page.locator("#method"));
+  await shot("web-footer", page.locator("#foot"));        // the Open-Meteo credit, the as-is line and the optional tip link
 
   // ---------------------------------------------------------------- settings
   // The demo's model files are placeholders: the Detection models card is shown as an install with the release's
@@ -237,6 +238,13 @@ async function main() {
   await page.locator('dialog.confirm button[value="on"]').click();
   await nf.locator('[name=scope][value="activity"]:checked').waitFor();
   await shot("settings-share-keys", sharecard);
+  // Include photos opens up with Activity, and asks first: the photo-sharing warning, shot and cancelled (photos stay off)
+  await page.waitForFunction(() => !document.querySelector('#newshare [name=scope][value="photos"]').disabled, null, { timeout: 3000 });
+  await nf.locator('[name=scope][value="photos"]').click();
+  await page.locator("dialog.photowarn").waitFor();
+  await shot("settings-share-photos-warning", page.locator("dialog.photowarn"));
+  await page.locator('dialog.photowarn button[value="cancel"]').click();
+  await page.locator("dialog.photowarn").waitFor({ state: "detached" });
   await nf.locator("button[type=submit]").click();
   await page.locator("#share .skmade").waitFor();
   // the demo server made a real (throwaway) key: show an obviously made-up one instead

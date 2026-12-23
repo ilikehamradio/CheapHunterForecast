@@ -1,0 +1,24 @@
+---
+title: Find the best times to sit this week
+summary: Click This week: the Best sits are the best 2-hour windows in the next 7 days, inside shooting light.
+keywords: best sits, this week, best time, forecast, odds, chance, when to hunt, 2-hour window
+synonyms: when should I hunt, best time to go, best day this week, when will deer move, best sit, hunting forecast
+section: The forecast
+order: 40
+image: web-best-sits-and-week.webp
+disclaimers: forecast-limits, regs, not-legal-advice
+---
+1. Choose the [cameras](choose-properties-and-cameras.md) and the [animal](choose-the-animal.md).
+2. Click **This week**.
+3. Read the **Best sits**. Each one shows:
+   - the property (when your selection covers several),
+   - a rating from *much worse* to *much better than usual*, with the multiple (×4.4 means about four times as
+     likely as usual),
+   - the rough chance of at least one visit in those 2 hours,
+   - the forecast weather: temperature, air pressure and whether it's rising or falling, wind, rain or clear.
+
+![This week: the note that the odds are a guide and not legal advice, the three best sits with date, time, rating, chance and weather, and the week grid](../images/web-best-sits-and-week.webp)
+
+- The page leads with "better or worse than usual" because the percentages are rough.
+- No best sits? See [why there's no forecast yet](why-there-is-no-forecast-yet.md).
+- For every hour, see [the week grid](read-the-week-grid.md).

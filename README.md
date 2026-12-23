@@ -12,6 +12,12 @@ of the coming week, and shows the result in your browser and on the Forecast scr
 - **Your photos stay yours.** Photos and history stay on your server and in your own storage. Nothing is sent to
   the authors of this project.
 
+> **How do I…?** The **[user guide](docs/user-guide.md)** has a short, step-by-step How-to with a screenshot for
+> every feature, and the **[searchable How-to site](https://ilikehamradio.github.io/CheapHunterForecast/)** takes
+> you straight to the one you need: type what you're trying to do. Setting up? [Start here](docs/install/start.md).
+> Forecasts are a guide, not a promise, and not legal advice: check your state's regulations
+> ([disclaimers and safety notes](docs/disclaimers.md)).
+
 ![The web app's report for three made-up properties under a sunrise banner titled CheapHunter Forecast: today's sunrise, shooting light, moon and newest photo, the three best sits for buck in the coming week, and a week grid of hourly odds from cold to hot](docs/images/web-report-hero.webp)
 
 > **Status: early development.** Expect breaking changes. Releases are published on the
@@ -61,12 +67,15 @@ trail-cam photos by the project author ([CC BY 4.0](docs/media.md#demo-trail-cam
 ## Features
 
 - **Best sits for the week:** the best 2-hour windows for buck, doe, turkey or any animal your cameras see, rated
-  against a usual stretch of shooting light, with the weather for each.
+  against a usual stretch of shooting light, with the weather for each. A guide, not a promise or legal advice; shooting
+  light is an estimate, so check your state's legal shooting hours.
 - **Week grid:** every hour of the next 7 days, colored from much worse to much better than usual, with shooting
   light, feeder drops and daily weather.
 - **Season log:** a calendar of what your cameras actually recorded, with each day's hours, weather and photos.
 - **Patterns:** when each animal shows up, which light, temperature and moon bring it in, and what moves the odds.
-- **Several properties and cameras:** each property with its own location, weather, feeder and trip log. Look at
+- **Several properties and cameras:** each property with its own location, weather, feeder and trip log. A property is
+  only your own label, note and location: the server holds no landowner data. The feeder is for record keeping only
+  (baiting and feeding are illegal for hunting in some places). Look at
   everything at once, one property, one camera, or any mix.
 - **Works with your storage, with limited access only:** a local folder, your NAS or server (SFTP, SMB, WebDAV),
   Nextcloud or ownCloud (an app password or a share link), S3 or Backblaze B2 (a key for one bucket), or
@@ -85,7 +94,9 @@ trail-cam photos by the project author ([CC BY 4.0](docs/media.md#demo-trail-cam
 - **Phone app pairing by QR code**, and **read-only share keys** for hunting partners, made in the web app or the
   CheapHunter app and limited to the properties
   and cameras you choose. A share key works in the CheapHunter app and on the web page, where it opens your own
-  page, read-only: the forecast, and the season log, patterns and bucks if you allow activity. Never settings,
+  page, read-only: the forecast, and the season log, patterns and bucks if you allow activity. Some states
+  restrict sharing recent game sightings or trail-camera data during hunting season: activity is off unless you
+  turn it on and confirm. Never settings,
   Teach, notes, locations or anything that changes. Photos
   only if you turn on **Include photos** for that one key and accept a warning about your state's laws (off by
   default; photos go out without their GPS and other hidden details, never ones with a person or vehicle in them).
@@ -121,7 +132,7 @@ Trailcams/            <- the photo source
 Avoid loose photos at the top (they wait, unread, until you pick their camera), an extra wrapper folder above the
 camera folders (it'd be read as one camera), and date folders at the top (they wait too). The web app's folder picker shows how a folder
 would be read as cameras before you use it. More in the
-[user guide](docs/user-guide.md#organize-your-photos).
+[user guide](docs/howto/organize-your-photo-folders.md).
 
 ## Guides
 
@@ -131,7 +142,11 @@ would be read as cameras before you use it. More in the
   Raspberry Pi at home, or as a [Portainer stack](docs/setup-guide.md#portainer-stacks); connecting photos (a folder,
   or [cloud storage](docs/setup-guide.md#photos-from-cloud-storage)); models; pairing the app; backups, updates and
   troubleshooting.
-- **[User guide](docs/user-guide.md):** the report, the forecast and what it means, settings, and share keys.
+- **[User guide](docs/user-guide.md):** a short How-to for every feature, with screenshots: the report, the
+  forecast and what it means, photos, settings, share keys and the CheapHunter app. Search them all on the
+  [searchable How-to site](https://ilikehamradio.github.io/CheapHunterForecast/).
+- [Disclaimers and safety notes](docs/disclaimers.md): state regulations, sharing, privacy, write access and the
+  other notes shown with each How-to.
 - [Photo sources](docs/sources.md): folder layout, [why only these](docs/sources.md#why-only-these), what to enter
   for each (SFTP, SMB, WebDAV, Nextcloud, ownCloud, S3, B2, Google Drive, OneDrive), how to make the limited
   login, key or read-only sign-in and cancel it, [write access for Upload photos](docs/sources.md#write-access-for-upload-photos), pasting a Nextcloud share link (and
@@ -234,7 +249,7 @@ used are listed in `/data/label_heads.json`, which isn't in backups. Whenever th
 `classifier.json`, Teach, Animals in your area), the server relabels its own labels and shows **Updating animal
 labels** in the progress line. Labels from a head it doesn't know (a restored backup or results brought in from
 another server) are kept, never replaced by a different guess from its own head; the card counts those photos and
-offers **Relabel with this server's model** ([user guide](docs/user-guide.md#photos-labelled-by-a-different-species-model)).
+offers **Relabel with this server's model** ([user guide](docs/howto/fix-photos-labelled-by-another-model.md)).
 The model you install is your own data on your own server, and you're responsible for it (its source, training
 data and licence).
 
@@ -242,7 +257,7 @@ data and licence).
 (Buck, Doe, Fawn, Not a deer, other species), then tap Train: the server fits a correction to the classifier in
 plain NumPy (logistic regression on the stored embeddings, the export tool's recipe, with the starter as the
 baseline), relabels every photo and recounts visits and the forecast. About 100 taps (at least 30 bucks and 30 does) got roughly 3 of 4 bucks vs does right on our test archive. Your labels and the
-result stay on your server and in your backups ([user guide](docs/user-guide.md#teach-it-bucks-and-does)).
+result stay on your server and in your backups ([user guide](docs/howto/teach-it-bucks-and-does.md)).
 
 MegaDetector v6 sometimes draws a second, small box (a head, the legs, eye-shine) inside the box for the whole
 animal. When sightings are counted, such a box is dropped if it lies almost entirely inside a bigger box of the
@@ -422,6 +437,13 @@ chforecast recount [--no-requeue]
   and sizes, never photos or locations.
 - People in photos are detected only so their trips count as disturbance. No faces are recognized and nothing about
   them leaves your server.
+- **No landowner data.** A property is only your own label, note and optional location. The server never asks for,
+  looks up, stores or shares anything about landowners or other people (names, addresses, land records or sale
+  data), and has no mailing or export features for people (protected-person address laws, such as New Jersey's
+  Daniel's Law, apply to data about other people).
+- **Plain `http://` isn't encrypted.** Fine on your home network; away from home, anyone along the way could read
+  your admin token. The web app, the setup wizard and the CheapHunter app warn about it; use `https://` over the
+  internet ([reverse proxies](docs/reverse-proxy.md)).
 - The optional tip link in the web app's footer is a plain link: the page loads nothing from Ko-fi (no widget,
   script, iframe or tracking parameters) and the server never contacts it. Only if you click it does your browser
   open ko-fi.com in a new tab, under Ko-fi's own privacy policy.

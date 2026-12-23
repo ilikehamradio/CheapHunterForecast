@@ -11,12 +11,13 @@
 
 **What you'll see:** the password, once, and then the connection details. The Import card shows each upload.
 
+**Home network only: never forward port 2222 on your router.**
+
 <details>
 <summary>Apps, safety and details</summary>
 
 Android: a file manager with SFTP (e.g. Material Files or Solid Explorer). iPhone: FE File Explorer or Secure
-ShellFish. Computer: WinSCP, FileZilla or Cyberduck. (Examples, none endorsed.) **Home network only: never
-forward port 2222 on your router.** All details: [SFTP inbox](../../setup-guide.md#sftp-inbox-copy-from-your-phone-or-computer).
+ShellFish. Computer: WinSCP, FileZilla or Cyberduck. (Examples, none endorsed.) All details: [SFTP inbox](../../setup-guide.md#sftp-inbox-copy-from-your-phone-or-computer).
 </details>
 
 ---

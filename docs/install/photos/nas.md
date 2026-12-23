@@ -9,7 +9,8 @@
 
 <img src="../../images/settings-cloud-sftp-fingerprint.webp" width="420" alt="The SFTP form for nas.example.lan, port 22, user trailcam, and the server's made-up fingerprint to compare, with It matches: trust this server">
 
-**What you'll see:** for SFTP, the NAS's fingerprint to confirm the first time; then your camera folders.
+**What you'll see:** for SFTP, the NAS's fingerprint to confirm the first time; then your camera folders. An
+`http://` address sends the password unencrypted: the form warns you, so use it only on your home network.
 
 <details>
 <summary>What to enter for each</summary>

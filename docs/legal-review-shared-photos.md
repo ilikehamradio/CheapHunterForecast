@@ -1,7 +1,7 @@
 # Legal review: share keys that include photos
 
 Back to the [README](../README.md) · [API](api.md#share-keys-with-photos) ·
-[User guide](user-guide.md#include-photos-opt-in)
+[User guide](howto/share-photos-with-a-key.md)
 
 This is the review the project's rules ask for before trail-camera images are shown to anyone other than the server's
 owner. It explains what the feature does, which laws it touches, and why it's built the way it is. **It isn't legal

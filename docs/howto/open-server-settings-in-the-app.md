@@ -1,0 +1,21 @@
+---
+title: Open the server's Settings inside the CheapHunter app
+summary: Paired as admin, the app's Server settings shows the web app's Settings in the app, without showing your token.
+keywords: server settings, app, settings in app, admin, web settings
+synonyms: change server settings from phone, settings on my phone, manage server from the app, web control panel in app
+section: The CheapHunter app
+order: 60
+image: app-paired.webp
+disclaimers: secrets
+---
+1. Pair the app as admin ([how](pair-your-phone.md)).
+2. In the app, open **Server settings**.
+3. The web app's **Settings** opens inside the app. Change what you need, as in the browser.
+4. Leave the screen when you're done: that ends the session.
+
+![The app's Forecast server screen when paired: the server, key Admin (full access), the connection, and Share with someone, Re-check, Stop using http and Unpair](../images/app-paired.webp)
+
+- It signs in with a one-time code (60 seconds, single use), not your admin token, and the token is never shown
+  there.
+- The session ends when you leave the screen, unpair or pair another key, and after an hour at most.
+- Share keys can't open it.

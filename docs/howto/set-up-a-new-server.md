@@ -1,0 +1,43 @@
+---
+title: Set up a new server in your browser
+summary: Open the setup link the server shows, prove it's yours, then answer seven short questions.
+keywords: first run, setup wizard, setup link, setup code, home network, install, welcome
+synonyms: just installed it what now, setup page, setup code, how do I start, first time, new server, wizard
+section: Getting started
+order: 20
+image: setup-code.webp
+disclaimers: privacy, http, secrets, regs
+---
+A new server shows a **setup link** once, when it first starts (in the installer, or the server's log). Not
+installed yet? Start with the [step-by-step setup](../install/start.md).
+
+1. Open the setup link in a browser. The setup code is filled in for you: click **Continue**. On the same home
+   network as the server you don't need the code: click **Set up this server**.
+2. **Where are your cameras?** Click **📍 Use my location**, or type or paste the latitude and longitude. Click
+   **Save and continue** (or **Skip for now**).
+3. **Your time zone:** type a city and pick it.
+4. **Your server's address:** the address the CheapHunter app will use. Use `https://` where you can.
+5. **Your photos:** check the camera folders it found and click **Looks right**, or connect your storage.
+6. **Which animals live where your cameras are?** Untick the ones that don't.
+7. **Animal detection:** click **Download models** (about 425 MB, once), or do it later.
+8. **You're all set:** save your admin token ([how](save-your-admin-token.md)), then click **Open my forecast**.
+
+![The setup page on a phone: Welcome to CheapHunter Forecast, the setup code filled in from the link, and a Continue button](../images/setup-code.webp)
+
+- Moving from another server? On the first question click **Moving from another server? Restore a backup instead**
+  ([how](move-to-a-new-server.md)).
+- A Raspberry Pi with a USB drive gets one more question: whether to keep photos on the drive.
+
+<details>
+<summary>More detail</summary>
+
+Each step has its own page in the [setup steps](../install/setup/README.md). **Use my location** asks your
+browser (which may use its maker's location service), rounds the position to 2 decimals (about 1 km) on your
+device, and sends it only to your own server. First-run setup contacts nothing outside your server, except the
+model download if you choose it.
+
+The setup code stops working once setup is done. Lost the link? Run `docker compose exec forecast chforecast
+setup-link` on the server; it shows the link and a QR code ([how the server knows you're at
+home](../setup-guide.md#how-the-server-knows-youre-at-home)).
+
+</details>

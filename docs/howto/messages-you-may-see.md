@@ -1,0 +1,29 @@
+---
+title: What the messages on the page mean
+summary: Notices under the tabs say when something needs you; each one says what to do.
+keywords: messages, notices, banner, error, warning, couldn't load, LAT and LON, waiting
+synonyms: what does this message mean, red message, error on page, warning at the top, banner won't go away, couldn't load
+section: Messages and problems
+order: 10
+image: web-banner-progress.webp
+disclaimers: none
+---
+1. **The animal-spotting models aren't installed yet: new photos wait in line.** [Download the
+   models](download-the-detection-models.md).
+2. **… photos waiting · about … left (≈…/min).** Nothing to do: the page updates as they finish
+   ([progress](check-that-photos-are-being-read.md)).
+3. **Photos can't be shown: the photo source isn't connected.** Check the [photo source](fix-cant-read-the-photo-source.md).
+4. **Can't read the photo source: …** A sign-in may have expired, or the folder moved
+   ([fix it](fix-cant-read-the-photo-source.md)).
+5. **N photos were labelled by a different species model than this server has.**
+   [Install that model, or relabel](fix-photos-labelled-by-another-model.md).
+6. **LAT and LON aren't set.** [Set the location](set-the-location-and-time-zone.md).
+7. **Your server's address starts with http://, so the connection isn't encrypted …** Fine at home; away from
+   home, [use https](use-https-away-from-home.md).
+8. **Wrong token** (sign-in screen). [Find your admin token](find-a-lost-admin-token.md).
+9. **Couldn't load: …** The page couldn't reach the server: check it's running and the address is right, then
+   reload.
+
+![The page banner: photos waiting, about how long is left and the speed, with a thin progress bar](../images/web-banner-progress.webp)
+
+After a button press, a short message (a toast) says it's saved, or why not, in plain words.
