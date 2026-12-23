@@ -1167,10 +1167,19 @@ async function keepPlaceChecks(browser, problems) {
     // the folds the owner opened: the Advanced section and its Expert settings
     const unfold = () => page.evaluate(() => { document.getElementById("set-advanced").open = true; document.querySelector("#config-det details.expert").open = true; });
     await unfold();
-    // Runs in the page: the card of what's pressed, kept at the middle of the window, then watched every frame
-    const watch = (sel) => page.evaluate((sel) => {
+    // Runs in the page: the card of what's pressed, kept at the middle of the window, then watched every frame.
+    // The watch starts once what's pressed stands still: the same box in two animation frames running, as
+    // Playwright's click wants it. Otherwise a click that finds it still moving (a pixel, as the page settles after
+    // the scroll) retries with Playwright's own scrolls, to the bottom of the window first, and that was counted as
+    // the card moving (the flaky "Cameras Save: the card moved 384 px": a leftover toast at the bottom then covered
+    // the button, and the next retry scrolled it back to the middle).
+    const watch = (sel) => page.evaluate(async (sel) => {
       const el = document.querySelector(sel), card = el.closest(".scard");
       el.scrollIntoView({ block: "center" });
+      const frame = () => new Promise((r) => requestAnimationFrame(r)), box = () => { const r = el.getBoundingClientRect(); return [r.top, r.left, r.width, r.height].join(); };
+      let still = 0;
+      for (let last = box(), k = 0; still < 2 && k < 120; k++) { await frame(); const b = box(); still = b === last ? still + 1 : 0; last = b; }
+      if (still < 2) throw new Error(`keep place: ${sel} never stood still after scrolling to it`);
       const title = card.querySelector("h3").textContent, at = () => { const c = [...document.querySelectorAll("#setgrid .scard")].find((x) => x.querySelector("h3") && x.querySelector("h3").textContent === title); return c ? c.getBoundingClientRect().top : NaN; };
       const t0 = performance.now(), w = window.__keep = { top: at(), worst: 0, on: true, log: [] };
       addEventListener("scroll", () => w.on && w.log.push(["scroll", Math.round(performance.now() - t0), Math.round(scrollY)]), { passive: true });
@@ -1672,4 +1681,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch((e) => { console.error(e); process.exit(1); });
-module.exports = { gapsInPage, MIN_GAP, MIN_TEXT_GAP, inPage, unsavedChecks };
+module.exports = { gapsInPage, MIN_GAP, MIN_TEXT_GAP, inPage, unsavedChecks, keepPlaceChecks };

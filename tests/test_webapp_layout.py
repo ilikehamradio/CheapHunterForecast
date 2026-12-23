@@ -201,3 +201,16 @@ console.log(JSON.stringify([
 ]));""" % json.dumps(str(WEB / "unsaved.js"))
     out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
     assert out == [False, True, False, False, True, False, False, True, False, False, False, True]
+
+
+def test_keep_place_check_starts_watching_once_the_button_stands_still():
+    # The flaky "Cameras Save: the card moved 384 px" was the check, not the page: it began watching the card right
+    # after scrolling to the Save button, and Playwright's click found the button still moving by a pixel, so it
+    # retried with its own scrolls (the bottom of the window, where a leftover toast covered the button, then back to
+    # the middle), counted as the card moving. The watch now starts once the button is still for two frames running.
+    lay = (ROOT / "tools" / "screenshots" / "layout.cjs").read_text()
+    watch = re.search(r"const watch = \(sel\) => page\.evaluate\(async \(sel\) => \{(.*?)\n    \}, sel\);", lay, re.S).group(1)
+    scroll, still, start = (watch.index(s) for s in ('el.scrollIntoView({ block: "center" })', "still < 2 && k < 120", "window.__keep = {"))
+    assert scroll < still < start
+    assert "requestAnimationFrame(r)" in watch and "never stood still" in watch
+    assert "waitForTimeout" not in watch                 # no blind sleep
