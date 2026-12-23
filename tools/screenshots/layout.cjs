@@ -1172,8 +1172,10 @@ async function keepPlaceChecks(browser, problems) {
       const el = document.querySelector(sel), card = el.closest(".scard");
       el.scrollIntoView({ block: "center" });
       const title = card.querySelector("h3").textContent, at = () => { const c = [...document.querySelectorAll("#setgrid .scard")].find((x) => x.querySelector("h3") && x.querySelector("h3").textContent === title); return c ? c.getBoundingClientRect().top : NaN; };
-      const w = window.__keep = { top: at(), worst: 0, on: true };
-      const tick = () => { if (!w.on) return; const d = Math.abs(at() - w.top); if (!(d <= w.worst)) w.worst = d; requestAnimationFrame(tick); };
+      const t0 = performance.now(), w = window.__keep = { top: at(), worst: 0, on: true, log: [] };
+      addEventListener("scroll", () => w.on && w.log.push(["scroll", Math.round(performance.now() - t0), Math.round(scrollY)]), { passive: true });
+      new MutationObserver((ms) => w.on && w.log.push(["mut", Math.round(performance.now() - t0), ms.map((m) => (m.target.id || m.target.className || m.target.tagName) + "+" + m.addedNodes.length + "-" + m.removedNodes.length).slice(0, 5).join(","), Math.round(at()), Math.round(scrollY)])).observe(document.body, { childList: true, subtree: true });
+      const tick = () => { if (!w.on) return; const d = Math.abs(at() - w.top); w.log.push(["f", Math.round(performance.now() - t0), Math.round(at()), Math.round(scrollY), document.activeElement && (document.activeElement.id || document.activeElement.tagName)]); if (!(d <= w.worst)) w.worst = d; requestAnimationFrame(tick); };
       requestAnimationFrame(tick);
     }, sel);
     // moves: false where the page brings what it focuses on screen (a row that shrank above the window)
@@ -1181,6 +1183,7 @@ async function keepPlaceChecks(browser, problems) {
       await page.waitForLoadState("networkidle");
       await page.waitForTimeout(700);
       const w = await page.evaluate(() => { window.__keep.on = false; return window.__keep; });
+      if (!moves && !(w.worst <= 3)) console.error("KEEPLOG", what, JSON.stringify(w.log.filter((x, i, l) => x[0] !== "f" || i === 0 || l[i - 1][2] !== x[2] || l[i - 1][3] !== x[3]).slice(0, 120)));
       if (!moves && !(w.worst <= 3)) fail(`${what}: the card moved ${Number.isNaN(w.worst) ? "away" : Math.round(w.worst) + " px"} on screen`);
     };
     const changed = (r) => r.request().method() !== "GET" && r.url().startsWith(base);

@@ -552,3 +552,5 @@ table.form input.facing-range{flex:1 1 160px;width:auto;min-width:120px;max-widt
 .facing-preview .fp-hub{fill:var(--text-primary)}
 .facing.nofacing .fp-turn{visibility:hidden}
 .facing.nofacing .facing-preview{opacity:.6}
+/* the How to and User guide links in the banner (help pages: /howto on this server, the guide on GitHub) */
+.hero .helplinks{margin:6px 0 0;font-size:13px;color:var(--h-sub)}.hero .helplinks a{color:var(--h-text);font-weight:600}

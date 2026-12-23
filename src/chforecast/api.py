@@ -231,7 +231,8 @@ class PeerRecorder:
         return await self.app(scope, receive, send)
 
 
-SETUP_OPEN = ("/api/v1/health", firstrun.SETUP_PATH, "/web/api/setup/status", "/web/api/setup/claim", "/favicon.ico")
+SETUP_OPEN = ("/api/v1/health", firstrun.SETUP_PATH, "/web/api/setup/status", "/web/api/setup/claim", "/favicon.ico",
+              "/howto")
 SETUP_REQUIRED = ("This server isn't set up yet. Open the setup link from the server's log or installer "
                   "(it looks like https://your-server/setup?code=XXX-XXX-XXX), or open /setup from your home network.")
 
@@ -817,6 +818,18 @@ def create_app(service) -> FastAPI:
     def favicon():
         return FileResponse(web.WEB_DIR / "favicon.ico", media_type="image/x-icon",
                             headers={"Cache-Control": "public, max-age=86400"})
+
+    @app.get("/howto", include_in_schema=False)
+    def howto():
+        # the How-to page: the user guide's how-tos, searchable, from this server (static/howto.json)
+        return FileResponse(web.WEB_DIR / "howto.html", media_type="text/html", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/static/howto/{name}", include_in_schema=False)
+    def howto_picture(name: str):
+        f = web.WEB_DIR / "howto" / name
+        if "/" in name or name.startswith(".") or not name.endswith(".webp") or not f.is_file():
+            raise HTTPException(404)
+        return FileResponse(f, media_type="image/webp", headers={"Cache-Control": "public, max-age=86400"})
 
     @app.get("/static/{name}", include_in_schema=False)
     def static(name: str):

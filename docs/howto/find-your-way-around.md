@@ -22,6 +22,7 @@ Open your server's address in a browser. The tabs along the top take you to each
 ![The top of the web app: the banner, the tabs with the camera picker and the cold-to-hot key, the animal buttons, today's bar and This week](../images/web-report-hero.webp)
 
 - The small color bar at the right of the tabs is the key for every chart: **blue is quiet, red is busy**.
+- **Help:** **How to** and **User guide** sit under the title, on every page. See [Search the help](search-the-help.md).
 - **Light or dark:** tap **◐ Theme** in the top right corner. The browser remembers your choice.
 - On a phone the tabs wrap onto more lines, and the week grid scrolls sideways.
 

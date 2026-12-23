@@ -1,0 +1,59 @@
+# The help website on GitHub Pages: How-to search, every how-to, the user guide, the install guides and the safety
+# and legal notes, built from docs/ by tools/docs/build.mjs (Node.js only, no other tools or packages).
+#   https://ilikehamradio.github.io/CheapHunterForecast/
+# One-time setup: repo Settings → Pages → Source: "GitHub Actions". Until then this builds the site and skips the deploy.
+name: Help website (GitHub Pages)
+
+on:
+  push:
+    branches: [master]
+    paths: ["docs/**", "tools/docs/**", "src/chforecast/webapp/howto-search.js", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      pages: ${{ steps.pages.outputs.on }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Check the How-to sources (and that the guide and the web app's bundle are up to date)
+        run: node tools/docs/build.mjs --check
+      - name: Build the site
+        run: node tools/docs/build.mjs --site _site
+      - name: Is GitHub Pages on?
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/${{ github.repository }}/pages" >/dev/null 2>&1; then echo "on=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::GitHub Pages is off for this repo (Settings → Pages → Source: GitHub Actions): built the site, not deploying"; echo "on=false" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.pages.outputs.on == 'true'
+        uses: actions/configure-pages@v6
+      - if: steps.pages.outputs.on == 'true'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.pages == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

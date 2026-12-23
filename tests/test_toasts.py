@@ -61,6 +61,10 @@ def test_only_the_toast_helper_talks_to_the_server():
             continue
         assert "XMLHttpRequest" not in src, name
         calls = [src[m.start():m.start() + 200] for m in re.finditer(r"\bfetch\(", src)]
+        if name == "howto-page.js":
+            # the How to page only reads its own static file (static/howto.json): nothing to toast, no token
+            assert calls == [c for c in calls if c.startswith('fetch("static/howto.json"')] and len(calls) == 1, calls
+            continue
         if name == "guest.js":
             # the shared view only reads (GET, with the share key in a header), so it has nothing to toast
             assert calls and all("method" not in c.split(");")[0] for c in calls), calls

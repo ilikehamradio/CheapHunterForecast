@@ -126,6 +126,8 @@ echo "==> Shooting"
 mkdir -p "$WORK/png" "$OUT"
 NODE_PATH="$TOOLS/node_modules" node "$ROOT/tools/screenshots/shoot.cjs" \
     "http://127.0.0.1:$PORT" "$API_TOKEN" "$WORK/png" "$WORK/profile" "$WORK"
+# the How to page (/howto): searched, and one how-to opened
+NODE_PATH="$TOOLS/node_modules" node "$ROOT/tools/screenshots/howto.cjs" "http://127.0.0.1:$PORT" "$WORK/png"
 # the shared view: what a share key opens on the web page
 # (SHOTS_COMPARE=DIR also saves the owner's page next to the shared view's, full page, to look at side by side)
 [[ -z ${SHOTS_COMPARE:-} ]] || mkdir -p "$SHOTS_COMPARE"

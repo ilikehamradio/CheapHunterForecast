@@ -56,6 +56,10 @@ The Folders & cameras shot (`settings-folders`) and the layout check's Folders &
 storages from `folders_demo.cjs` (a library on this server, a NAS share at `nas.example.lan`, an S3 bucket that
 isn't answering), answered inside the browser: nothing is listed, saved or connected.
 
+`howto.cjs` takes the How to page's shots (`web-howto`, `web-howto-article`): `/howto` on the demo server, searched
+for a misspelled "camra direction" and one how-to opened. The page needs no token and reads only the server's own
+`static/howto.json`.
+
 `facing_check.cjs` is a check too: tests/test_camera_facing.py runs it whenever Playwright is installed here. It
 builds the Cameras card's facing and field-of-view control from `webapp/facing.js` in a throwaway headless Chromium (no server, no
 network) and drives both sliders with keys, a mouse drag and a touch tap, checking the numbers, hints and preview cone.

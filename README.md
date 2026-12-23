@@ -14,7 +14,8 @@ of the coming week, and shows the result in your browser and on the Forecast scr
 
 > **How do I…?** The **[user guide](docs/user-guide.md)** has a short, step-by-step How-to with a screenshot for
 > every feature, and the **[searchable How-to site](https://ilikehamradio.github.io/CheapHunterForecast/)** takes
-> you straight to the one you need: type what you're trying to do. Setting up? [Start here](docs/install/start.md).
+> you straight to the one you need: type what you're trying to do. Your server has the same search built in: tap
+> **How to** under the title of its web page (it works without internet). Setting up? [Start here](docs/install/start.md).
 > Forecasts are a guide, not a promise, and not legal advice: check your state's regulations
 > ([disclaimers and safety notes](docs/disclaimers.md)).
 

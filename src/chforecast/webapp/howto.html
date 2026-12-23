@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>How to · CheapHunter Forecast</title>
+<link rel="icon" href="static/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="static/howto-page.css">
+</head>
+<body>
+<!-- How to: every how-to of the user guide, served by this server (works without internet). Built from docs/howto/
+     by tools/docs/build.mjs into static/howto.json and static/howto/. Nothing here is sent anywhere. -->
+<header class="top">
+  <a class="brand" href="./">CheapHunter Forecast <span>help</span></a>
+  <nav aria-label="Help">
+    <a href="howto" id="home">How to</a>
+    <a href="https://github.com/ilikehamradio/CheapHunterForecast/blob/master/docs/user-guide.md" target="_blank" rel="noopener noreferrer" id="guide">User guide</a>
+    <a href="./">Back to the forecast</a>
+  </nav>
+</header>
+<main>
+  <div id="list">
+    <h1>How to…</h1>
+    <p class="lead">Type what you want to do, and the matching how-to opens with its steps and a picture of the screen.</p>
+    <form class="bigfind" role="search" id="findform"><input id="q" type="search" placeholder="What are you trying to do? For example: share with a buddy" aria-label="Search the how-tos" autocomplete="off"></form>
+    <p id="count" class="count" aria-live="polite"></p>
+    <ol id="results" class="results"></ol>
+    <div id="all"></div>
+  </div>
+  <div id="one" hidden></div>
+</main>
+<footer>
+  <p>CheapHunter Forecast is free, open-source software (GPL-3.0-or-later), provided as is, without warranty. The forecast
+  is a guide, not a promise, and not legal advice: always check your state’s regulations.</p>
+  <p>The pictures use made-up demo data; the demo trail-camera photos are by the project author, under
+  <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>.</p>
+  <p>The same how-tos are on the <a href="https://ilikehamradio.github.io/CheapHunterForecast/" target="_blank" rel="noopener noreferrer">help website</a>.</p>
+</footer>
+<script type="module" src="static/howto-page.js"></script>
+</body>
+</html>

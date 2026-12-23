@@ -22,7 +22,8 @@ DOCKER = firstrun.NetInfo(hops=[ipaddress.ip_network("172.18.0.0/16")], gateways
 LAN = ("192.168.1.20", 50000)
 OPEN = {("GET", "/api/v1/health"), ("GET", "/setup"), ("GET", "/web/api/setup/status"),
         ("POST", "/web/api/setup/claim"), ("GET", "/static/{name}"),
-        ("GET", "/favicon.ico")}          # a plain icon, no data
+        ("GET", "/favicon.ico"),          # a plain icon, no data
+        ("GET", "/howto"), ("GET", "/static/howto/{name}")}   # the How-to help pages: no data
 
 
 @pytest.fixture
