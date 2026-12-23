@@ -176,7 +176,7 @@ function pageHtml({ out, title, body, description = '' }) {
 <title>${escapeHtml(title)} · ${escapeHtml(config.name)} help</title>
 ${description ? `<meta name="description" content="${escapeHtml(description)}">\n` : ''}<link rel="stylesheet" href="${up('site.css')}">
 </head>
-<body>
+<body${config.site.shots ? ` class="${config.site.shots}"` : ''}>
 <header class="top">
   <a class="brand" href="${up('index.html')}">${escapeHtml(config.name)} <span>help</span></a>
   <form class="find" action="${up('index.html')}" role="search"><input type="search" name="q" placeholder="What are you trying to do?" aria-label="Search the how-tos"></form>

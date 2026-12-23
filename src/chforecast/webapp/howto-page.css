@@ -27,6 +27,8 @@ h2 { font-size: 22px; margin: 28px 0 8px; }
 .crumbs { font-size: 14px; color: var(--muted); margin: 4px 0; }
 article img { max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px; }
 .howto img { display: block; margin: 0 auto; }
+/* phone screenshots (the app's site): about phone size, not the full column */
+.phone article img { max-width: min(100%, 380px); }
 p.shot { text-align: center; }
 ol li, ul li { margin: 4px 0; }
 .notes { margin: 24px 0; padding: 10px 14px; background: var(--note); border: 1px solid var(--noteline); border-radius: 10px; }
