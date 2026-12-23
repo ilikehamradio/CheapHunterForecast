@@ -271,6 +271,8 @@ def fake(a):
             for cam, (cname, busy) in cams.items():
                 con.execute("INSERT INTO cameras (camera, property_id, name, created_at) VALUES (?, ?, ?, ?)",
                             (cam, pid, cname, now))
+                if cam == "creek":      # one camera with a made-up facing and field of view, for the Cameras card shot
+                    con.execute("UPDATE cameras SET facing = 135, fov = 50 WHERE camera = ?", (cam,))
                 (photos_dir / cam).mkdir(parents=True, exist_ok=True)
                 gaps = {start + timedelta(days=rnd.randrange(a.days)) for _ in range(2)} if cam == "ridge" else set()
                 for d in range(a.days + 1):
