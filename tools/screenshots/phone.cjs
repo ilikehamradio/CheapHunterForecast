@@ -2,9 +2,12 @@
 // Run through shoot.sh with CHEAPHUNTER_APP set:
 //   node phone.cjs APP_URL SERVER_URL ADMIN_TOKEN OUT_DIR PROFILE_DIR
 // A fresh, throwaway Chromium profile at a phone-sized viewport; only APP_URL and SERVER_URL (both local) are reachable.
+// The app is paired by hand with the example address http://192.168.1.50 (as in the guides): every request to it is
+// answered by Playwright from SERVER_URL, so the browser never contacts that address.
 const { chromium } = require("playwright");
 
 const [app, server, token, out, profile] = process.argv.slice(2);
+const SHOWN = "http://192.168.1.50";
 
 async function main() {
   const ctx = await chromium.launchPersistentContext(profile, {
@@ -17,10 +20,18 @@ async function main() {
     timezoneId: "America/Denver",
     locale: "en-US",
   });
-  // Local only. The app tries https first: that request fails here (the demo server speaks plain http), which is
-  // what brings up the one-time http question.
-  const local = (u) => u.startsWith(app) || u.startsWith(server) || u.startsWith(server.replace("http:", "https:"));
-  await ctx.route("**/*", (r) => (local(r.request().url()) ? r.continue() : r.abort()));
+  // Local only. The app tries https first: that request fails here (aborted, as the demo server speaks plain http),
+  // which is what brings up the one-time http question. The example address is answered from the demo server, in the
+  // browser: nothing is ever sent to it.
+  const local = (u) => u.startsWith(app) || u.startsWith(server);
+  await ctx.route("**/*", async (r) => {
+    const u = r.request().url();
+    if (u === SHOWN || u.startsWith(SHOWN + "/")) {
+      const resp = await r.fetch({ url: server + u.slice(SHOWN.length), maxRedirects: 0 }).catch(() => null);
+      return resp ? r.fulfill({ response: resp }) : r.abort();
+    }
+    return local(u) ? r.continue() : r.abort();
+  });
   const page = ctx.pages()[0] || (await ctx.newPage());
   const shot = (name) => page.screenshot({ path: `${out}/${name}.png`, animations: "disabled" });
   const settle = (ms = 800) => page.waitForLoadState("networkidle").then(() => page.waitForTimeout(ms));
@@ -49,9 +60,11 @@ async function steps(page, shot, settle) {
   await settle();
   await shot("app-pair");
 
-  const payload = JSON.stringify({ v: 1, kind: "cheaphunter-forecast", url: server, token, role: "admin" });
-  await page.locator("textarea").fill(payload);
-  await page.getByRole("button", { name: "Pair" }).first().click();
+  // by hand, so the key shows only as dots
+  await page.getByText("Enter by hand").click();
+  await page.getByLabel("Server address").fill(SHOWN);
+  await page.getByLabel("Key", { exact: true }).fill(token);
+  await page.locator(".actions").filter({ has: page.getByLabel("Server address") }).getByRole("button", { name: "Pair" }).click();
   const alert = page.locator("ion-alert");
   await alert.waitFor({ state: "visible", timeout: 30000 });
   await settle(600);

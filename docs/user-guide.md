@@ -40,7 +40,7 @@ are cartoon animals. The app shots come from an Android emulator paired with a d
   - [Server status, location and time, the server's address, models and expert settings](#status-and-server-settings)
   - [Back up and restore your server](#back-up-your-server)
 - [Messages you may see](#messages-you-may-see)
-- [In the CheapHunter app](#in-the-cheaphunter-app): cameras, recent activity, share keys, offline
+- [In the CheapHunter app](#in-the-cheaphunter-app): cameras, map spots, recent activity, share keys, offline
 - [What the forecast means, and its limits](#what-the-forecast-means-and-its-limits)
 - [Regulations](#regulations)
 
@@ -102,7 +102,7 @@ forgets the token in that browser. To sign out *everywhere*, make a new token in
 
 Right after setup, the report is mostly empty. That's normal: nothing has been counted yet.
 
-![A brand-new server's report: a notice that the animal-spotting models aren't installed yet and 1,685 photos are waiting, today's sunrise, shooting light and moon, no newest photo yet, and a note that there aren't enough visits to forecast yet](images/web-new-server.webp)
+![A brand-new server's report: a notice that the animal-spotting models aren't installed yet and 1,708 photos are waiting, today's sunrise, shooting light and moon, no newest photo yet, and a note that there aren't enough visits to forecast yet](images/web-new-server.webp)
 
 What you'll see, and what to do:
 
@@ -197,7 +197,7 @@ weather forecast yet" means the default location isn't set or **Fetch weather** 
 
 ## Look back at the season log
 
-![The season log: a calendar with one square per day shaded by buck visits, people marks and a weekly average, and the day card for one day with an hourly strip, weather, moon, an Animals spotted row with All picked, a heading naming the day, and its photos](images/web-season-log.webp)
+![The season log: a calendar with one square per day shaded by deer visits, people marks and a weekly average, and the day card for one day with an hourly strip, weather, moon, an Animals spotted row with All picked, a heading naming the day, and its photos](images/web-season-log.webp)
 
 What the cameras actually recorded, day by day.
 
@@ -564,6 +564,12 @@ server and the card says why. Details: [Several storages at once](sources.md#sev
 
 ![Folders & cameras: three storages (on this server, a NAS share that is the default, and an S3 bucket that isn't answering), each folder named with its storage and the camera picked for it, the NAS's loose photos at the top with no camera yet, what Save will do, "Not saved yet" and the button Save 2 changes](images/settings-folders.webp)
 
+The offer to move loose photos into a folder, and what it says when it's done:
+
+![A storage box headed On your NAS (SMB): "We found 214 photos and 12 videos at the top of this storage that aren't in a camera folder", what they are and their dates, Move them into a new folder named Unsorted with a new camera of the folder's name, the note that each file is copied, checked and then the original deleted, and the buttons Move 214 photos and 12 videos and Leave them where they are](images/settings-folders-tidy-offer.webp)
+
+![The same box after the move: Done, 211 photos and 12 videos moved into the Unsorted folder and read as that camera, results kept, two photos that couldn't be moved and are still at the top with the reason for each, and an OK button; the new folder now listed with its camera](images/settings-folders-tidy-done.webp)
+
 #### Sync photos with storage
 
 At the bottom of the **Photo source** card, **Sync photos with storage** makes the server's photos match your
@@ -616,6 +622,14 @@ photos or a whole SD card's folder (or drag them in), pick the camera, and press
 your photo storage, in that camera's folder, and checked for animals like every other photo. Each photo shows a
 bar while it's sent, and at the end a summary such as "42 added, 3 already there, 1 not a photo". The CheapHunter
 app has the same button when it's paired as admin. Share keys can never upload.
+
+While a big batch goes, the card shows how many are done, how much is sent of the total, the speed and about how
+long is left. Keep the page open until it's done; **Stop** keeps the photos sent so far. Pick the same photos again
+later and only the ones not there yet are sent.
+
+<img src="images/settings-upload-progress.webp" width="600" alt="The Upload photos card while 40 photos go to the camera Creek crossing: Uploading to camera creek, 12 of 40, 12 added, an orange bar, 11 MB of 37 MB at 1.5 MB/s with under 2 min left, the two photos being sent with their own bars, a Stop button and Keep this page open until it's done">
+
+<img src="images/settings-upload-done.webp" width="600" alt="The Upload photos card when it's done: 40 added, and the new photos are being checked for animals now">
 
 With more than one storage, **Save to** picks where they go: each camera's photos go to the storage that
 already has them, otherwise to the [default storage](#folders--cameras).
@@ -713,7 +727,8 @@ say the same. The web app has no map; the compass stands in for one, so nothing 
 Each starts as *not set* (greyed out). Touching its slider, typing a number or ticking **Set facing** / **Set field of
 view** sets it; unticking clears it again. With a facing but no field of view, the cone is drawn dashed at a typical
 width. Like the location, these are records only: changing them doesn't process anything again, and a share key
-never sees them.
+never sees them. In the CheapHunter app, a map spot linked to this camera can copy them, or save its own here
+([In the CheapHunter app](#in-the-cheaphunter-app)).
 
 ### Animals in your area
 
@@ -1258,6 +1273,13 @@ more cameras, a second row picks **All cameras** or one camera, like the web app
 the animal buttons, the best sits and the coming week.
 
 <img src="images/app-forecast-camera.webp" width="320" alt="The app's Forecast screen with West Fork and its Water hole camera chosen: the best sits for any deer at that camera and the next 7 days as colored hour squares"> <img src="images/app-forecast-dark.webp" width="320" alt="The same screen in the dark theme">
+
+**Spots on the app's map.** In the app's map, a Trail Camera spot can be tied to one of your server's cameras with
+**Link to forecast camera** (only when the app is paired, and only cameras its key may see). The spot then shows
+that camera's chances and next best sit, with buttons to open its forecast or season log. A camera spot, stand or
+blind (any spot, really) can also have an optional facing and field of view: the map draws it as a cone with a line
+up the middle pointing the way it faces. Paired as admin, the app can copy the camera's location, facing and field
+of view from the server, or save the spot's to the server, asking first each time. A share key never gets them.
 
 **Recent activity.** Further down, **Recent activity** lists the last 14 days for the current selection: sightings
 per animal and the visits, newest first, each with its time and camera. It's text only, with no photos. It

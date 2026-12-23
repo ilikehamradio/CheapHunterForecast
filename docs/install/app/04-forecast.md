@@ -6,7 +6,7 @@
 
 The app opens its **Forecast** screen: the best sits for the week and each hour's chance of a visit.
 
-<img src="../../images/app-forecast.webp" width="300" alt="The app's Forecast screen: property and camera choices, the animal choices, the five best sits with dates, times, property and chance of a visit, and the start of the next 7 days">
+<img src="../../images/app-forecast.webp" width="300" alt="The app's Forecast screen: property and camera choices, the animal choices, the best sits with dates, times, property and chance of a visit, and the start of the next 7 days">
 
 **What you'll see:** right after setup, little or nothing yet. The forecast fills in as the server works through
 your photos: a few minutes for a few hundred, longer on a Pi.

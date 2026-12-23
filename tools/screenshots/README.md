@@ -70,11 +70,16 @@ tried again and then failed with the reason, the rest done; and a photo stuck on
 time left come back. Freezes are measured as the page's longest task (Long Tasks API), so a busy machine doesn't count.
 `STALL_ONLY=1` runs only that last part; with `SHOTS_OUT=DIR` too it saves it (`slow-*.png`: the hint and the summary;
 desktop and phone, light and dark).
+With `SHOTS_OUT` it first uploads 40 of them on a slowed link the ordinary way and saves the card while they go and
+when done (`upload-progress-desktop-light.png`, `upload-summary-desktop-light.png`): the user guide's
+`settings-upload-progress` and `settings-upload-done` (converted like `shoot.sh` does), for example:
+`CHF_LAYOUT=1 STALL_ONLY=1 SHOTS_OUT=/tmp/up CHF_UPLOAD_PHOTOS=60 pytest tests/test_upload_big.py`.
 
 `tidy.sh OUT_DIR` takes the "loose photos at the top" shots (`tidy-*.png`: the offer, the write warning, the move in
 progress, done, and a read-only storage; desktop and phone, light and dark) from made-up storages in
 `tidy_demo.cjs`, answered inside the browser: nothing is listed, written or moved. Its demo server uses port 8951
-(`SHOTS_TIDY_PORT`).
+(`SHOTS_TIDY_PORT`). The user guide's `settings-folders-tidy-offer` and `settings-folders-tidy-done` are
+`tidy-offer-desktop-light` and `tidy-done-desktop-light`, converted like `shoot.sh` does.
 
 The "is it working?" shots (`settings-photo-source-working`, `settings-photo-source-models`, `web-banner-progress`)
 show made-up progress (13,240 photos waiting, about 100 a minute) that the browser answers itself for the page's
@@ -100,22 +105,24 @@ CHEAPHUNTER_APP=/path/to/cheapHunter tools/screenshots/shoot.sh
 ```
 
 This serves that `dist/` with `vite preview` on `127.0.0.1:4173` (it only reads), and `phone.cjs` pairs it with
-the demo server at a phone-sized viewport by pasting the pairing text. The app tries https first, which fails
-against the plain-http demo server, so its one-time http question appears and is captured too. The demo server
+the demo server at a phone-sized viewport, typing the example address `http://192.168.1.50` and the key under
+**Enter by hand** (the key shows only as dots). Every request to that address is answered by Playwright from the demo
+server, inside the browser, so nothing is ever sent to it. The app tries https first, which fails (the browser
+refuses it), so its one-time http question appears and is captured too. The demo server
 gets `ALLOWED_ORIGINS=http://127.0.0.1:4173` so the browser build may call it. The app's first-start disclaimer is
 accepted in the throwaway profile.
 
-The `app-*.webp` images in `docs/images/` are currently taken from the Android app on an emulator instead (an
+`app-pair`, `app-http-question` and `app-forecast` in `docs/images/` come from `phone.cjs` (the browser build). The
+other `app-*.webp` images are taken from the Android app on an emulator instead (an
 AOSP system image with no accounts, paired with a `--fake` demo server, the status bar in demo mode, the
 navigation bar cropped off, 780 px wide). The demo server runs in a scratch container on port 80 with no settings,
 claimed through its setup link, and the emulator routes the example address `http://192.168.1.50` to it, so the
 shots show a plain home-network address without a port. `app-setup-link` and `app-setup-required` show the app's
 first-run explanations: a pasted, made-up `https://forecast.example.com/setup?code=XXX-XXX-XXX` link (never
-opened), and a pairing attempt against the still-unclaimed server. `phone.cjs` writes browser versions of
-`app-pair`, `app-http-question` and `app-forecast`: give `shoot.sh` another output folder if you want to keep the
-emulator ones.
+opened), and a pairing attempt against the still-unclaimed server. `phone.cjs` overwrites
+`app-pair`, `app-http-question` and `app-forecast`: give `shoot.sh` another output folder to keep other versions.
 
-The `app-share-*` shots (and the current `app-pair`, `app-paired` and `app-guest-key`) come from the same kind of
+The `app-share-*` shots (and the current `app-paired` and `app-guest-key`) come from the same kind of
 emulator: an AOSP image with no accounts, the "tall" display-cutout emulation (so the status bar matches the older
 shots), the status bar in demo mode (12:00, full Wi-Fi and battery), and a `--fake` demo server started with
 `PUBLIC_URL=https://forecast.example.com`, reached through `http://192.168.1.50` (an emulator NAT rule to the host).

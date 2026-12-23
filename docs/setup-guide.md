@@ -666,7 +666,8 @@ It lists the camera folders in `/photos` and how many photos each holds. If they
   [Photos from cloud storage](#photos-from-cloud-storage) and [sources.md](sources.md).
 
 Each top folder becomes one camera; you can give
-them friendly names later in **Settings → Cameras & properties → Cameras**.
+them friendly names later in **Settings → Cameras & properties → Cameras**, and, if you like, note which way each
+one faces and how wide it sees ([Cameras](user-guide.md#cameras)).
 
 ### Step 5 of 7: which animals live where your cameras are?
 
@@ -1090,7 +1091,7 @@ You need the CheapHunter app on your phone, and a computer (or a second screen) 
    pairing screen again: it shows the server, whether the key is the admin key or a share key, and whether the
    connection is encrypted, with **Re-check**, **Stop using http** and **Unpair**.
 
-   <img src="images/app-forecast.webp" width="320" alt="The app's Forecast screen: Not encrypted (http), property and camera choices, the animal choices, the five best sits with dates, times, property and chance of a visit, and the start of the next 7 days"> <img src="images/app-paired.webp" width="320" alt="The app's Forecast server screen when paired: server http://192.168.1.50, key Admin (full access), connection Not encrypted (http) with the date you agreed, and Share with someone, Re-check connection and key, Stop using http and Unpair">
+   <img src="images/app-forecast.webp" width="320" alt="The app's Forecast screen: Not encrypted (http), property and camera choices, the animal choices, the best sits with dates, times, property and chance of a visit, and the start of the next 7 days"> <img src="images/app-paired.webp" width="320" alt="The app's Forecast server screen when paired: server http://192.168.1.50, key Admin (full access), connection Not encrypted (http) with the date you agreed, and Share with someone, Re-check connection and key, Stop using http and Unpair">
 
 Using the forecast in the app (cameras, recent activity, share keys, offline) is in the
 [user guide](user-guide.md#in-the-cheaphunter-app).

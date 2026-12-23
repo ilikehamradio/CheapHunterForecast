@@ -12,6 +12,7 @@
 //   hint and "waiting for a slow photo…" in place of the time left, is tried again, then marked failed with the reason,
 //   while the rest finish and the page never hangs; a photo stuck only once brings the speed and time left back.
 // STALL_ONLY=1 runs only the last; SHOTS_OUT=<dir> also saves it, desktop and phone, light and dark (slow-*.png).
+// With SHOTS_OUT it first saves an ordinary upload too, for the user guide (upload-progress/summary-desktop-light.png).
 const { chromium } = require("playwright");
 const fs = require("fs"), path = require("path");
 
@@ -161,6 +162,39 @@ async function stalledRead(browser, look) {
   }
   await ctx.close();
 }
+// an ordinary upload for the guide (SHOTS_OUT only): 40 photos on a throttled link, shot while they go and when done
+async function guideShots(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+  const page = await ctx.newPage();
+  await login(page);
+  const cdp = await ctx.newCDPSession(page);
+  await cdp.send("Network.enable");
+  await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: 1.5e6 });
+  await page.goto(base + "/#settings/photos");
+  await page.locator("#upfiles").waitFor({ state: "attached", timeout: 30000 });
+  const card = page.locator("#setgrid .scard").filter({ has: page.locator('h3:text-is("Upload photos")') });
+  const shot = async (name) => {
+    await card.scrollIntoViewIfNeeded();
+    await card.screenshot({ path: path.join(process.env.SHOTS_OUT, `upload-${name}-desktop-light.png`), animations: "disabled",
+      style: "nav.tabs,.setnav{position:static !important}#toasts{display:none !important}" });
+  };
+  await page.setInputFiles("#upfiles", fresh(200, 40));
+  await page.click("#upgo");
+  const dlg = page.locator("dialog.photowarn");
+  if (await dlg.waitFor({ timeout: 1500 }).then(() => true).catch(() => false)) {
+    await dlg.locator("[name=accept]").check();
+    await dlg.locator('button[value="on"]').click();
+  }
+  await page.waitForFunction(() => /: (1[2-9]|2\d) of 40/.test((document.querySelector("#upstat") || {}).textContent || "")
+      && /left/.test((document.querySelector("#upspeed") || {}).textContent || ""), null, { timeout: 120000, polling: 100 })
+    .catch(() => fail("no progress with time left for the guide shot"));
+  await shot("progress");
+  await page.locator(".upsum").waitFor({ timeout: 180000 }).catch(() => fail("no summary for the guide shot"));
+  await shot("summary");
+  await ctx.close();
+}
+
 let once = "";
 const out5 = {};
 let runs = 0;
@@ -168,6 +202,7 @@ let runs = 0;
 async function main() {
   const browser = await chromium.launch({ headless: true });
   if (process.env.STALL_ONLY === "1") {
+    if (process.env.SHOTS_OUT) await guideShots(browser);
     for (const look of process.env.SHOTS_OUT ? [{}, { dark: true }, { phone: true }, { phone: true, dark: true }] : [null]) await stalledRead(browser, look);
     await browser.close();
     console.log("Big upload OK (stalled read only) " + JSON.stringify(out5));

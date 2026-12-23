@@ -25,7 +25,7 @@ of the coming week, and shows the result in your browser and on the Forecast scr
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/web-season-log.webp" alt="The Season log: a calendar of the last nine weeks, each day colored by deer visits, with the newest day opened beside it: the camera's hours, weather and moon, the visits hour by hour, the Animals spotted row with All picked, a heading naming the day, and that day's trail-camera photo, by infrared at night"><br><b>Season log.</b> What the cameras saw, day by day. Click a day for its hours, weather and photos.</td>
+<td width="50%"><img src="docs/images/web-season-log.webp" alt="The Season log: a calendar of the last nine weeks, each day colored by deer visits, with the newest day opened beside it: the camera's hours, weather and moon, the visits hour by hour, the Animals spotted row with All picked, a heading naming the day, and that day's trail-camera photos, mostly by infrared at night"><br><b>Season log.</b> What the cameras saw, day by day. Click a day for its hours, weather and photos.</td>
 <td width="50%"><img src="docs/images/web-photos.webp" alt="The Photos tab: a grid of trail-camera photos of coyotes by day and by infrared at night, each cropped to the animal, with the model's guess, the date, time and temperature"><br><b>Photos.</b> The less common visitors, rarest first, cropped to the animal.</td>
 </tr>
 <tr>
@@ -80,6 +80,8 @@ trail-cam photos by the project author ([CC BY 4.0](docs/media.md#demo-trail-cam
   ([Giving the server write access](docs/write-access.md)). With a read-only login or key it says why it can't save;
   give it read, write and delete in that folder or bucket only to use it. [Step by step](docs/install/upload/README.md).
 - **Camera-aware:** reads photo times and the temperature bar, and fixes cameras whose clocks ignore daylight saving.
+  Optionally note which way each camera faces and how wide it sees (shown as a cone on a small compass; the
+  CheapHunter app can link a spot on its map to the camera and draw the same cone there).
 - **Phone app pairing by QR code**, and **read-only share keys** for hunting partners, made in the web app or the
   CheapHunter app and limited to the properties
   and cameras you choose. A share key works in the CheapHunter app and on the web page, where it opens your own
@@ -143,7 +145,7 @@ would be read as cameras before you use it. More in the
   their terms, attribution, limits, and exactly what is sent.
 
 <p>
-<img src="docs/images/app-forecast.webp" width="260" alt="The CheapHunter app's Forecast screen paired with the server: property, camera and animal choices, the five best sits with date, time, property and chance, and the next 7 days as colored hour squares">
+<img src="docs/images/app-forecast.webp" width="260" alt="The CheapHunter app's Forecast screen paired with the server: property, camera and animal choices, the best sits with date, time, property and chance, and the next 7 days as colored hour squares">
 <img src="docs/images/settings-pairing.webp" width="420" alt="The web app's pairing card: a QR code for the CheapHunter app, the server address and the hidden admin token">
 </p>
 
