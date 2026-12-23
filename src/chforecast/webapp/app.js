@@ -636,11 +636,6 @@ function storeLoaded(d, h) {
 }
 const propOpts = sel => S.properties.map(p => '<option value="' + p.property_id + '"' + (p.property_id === sel ? " selected" : "") + ">" + esc(p.name) + "</option>").join("");
 const num = v => v === "" ? null : Number(v);
-// a camera's facing in plain words: degrees clockwise from north (0 = north, 90 = east), shown as a compass point
-const COMPASS = ["north (N)", "northeast (NE)", "east (E)", "southeast (SE)", "south (S)", "southwest (SW)", "west (W)", "northwest (NW)"];
-const facingWord = v => { if (v === "" || v == null) return "not set";
-  const d = Number(v); if (!Number.isInteger(d) || d < 0 || d > 360) return "use a whole number from 0 to 359";
-  return "faces " + COMPASS[Math.round((d % 360) / 45) % 8]; };
 // the Cameras, Feeder and Visits cards come from the season (S): drawn again in place after every reload
 // the property the Feeder card shows, once the owner picked another one than the season's (kept across redraws)
 let FEEDER_PID = null;
@@ -655,7 +650,7 @@ function camCards() {
       + '<tr><td>Clock</td><td><select name="clock">' + ["local", "always_dst", "always_std"].map(k => '<option value="' + k + '"' + (k === c.clock ? " selected" : "") + ">" + clockName(k) + "</option>").join("") + "</select></td></tr>"
       + '<tr><td>Offset</td><td><input class="num" type="number" name="offset_hours" step="0.25" min="-24" max="24" value="' + (c.offset_hours || 0) + '"> hours</td></tr>'
       + '<tr><td>Location</td><td><input class="num" type="number" name="lat" data-ll="lat" step="any" min="-90" max="90" placeholder="lat" aria-label="Latitude" value="' + (c.lat == null ? "" : c.lat) + '"> <input class="num" type="number" name="lon" data-ll="lon" step="any" min="-180" max="180" placeholder="lon" aria-label="Longitude" value="' + (c.lon == null ? "" : c.lon) + '"> <small class="note">optional; filled from photo GPS</small><br>' + window.chfLatLon.hint() + "</td></tr>"
-      + '<tr><td>Facing</td><td><input class="num" type="number" name="facing" step="1" min="0" max="359" placeholder="e.g. 90" aria-label="Facing, in degrees from north" value="' + (c.facing == null ? "" : c.facing) + '"> degrees <small class="note facing-word" aria-live="polite">' + facingWord(c.facing) + '</small><br><small class="note">optional; the way the camera points. 0 = north, 90 = east, 180 = south, 270 = west</small></td></tr></table>'
+      + '<tr><td>Facing</td><td>' + window.chfFacing.html(c.facing) + "</td></tr></table>"
       + '<div class="row"><button class="btn primary" type="submit">Save</button><span class="msg"></span></div></form>').join("<hr>") || '<p class="note">No cameras yet: they appear when photos are found.</p>';
   const feeder = '<form id="feederform" data-unsaved><p class="note">An automatic feeder’s drop times are shown on the forecast. Record keeping only: check your state’s baiting rules.</p><table class="form">'
     + (many ? '<tr><td><label for="fdprop">Property</label></td><td><select id="fdprop" name="property" data-nodirty>' + propOpts(FEEDER_PID || fd.property_id || 1) + "</select></td></tr>" : "")
@@ -728,15 +723,13 @@ function refreshSettings() {
   }
 }
 function bindCamCards() {
-  document.querySelectorAll("form.camform").forEach(f => { const w = f.querySelector(".facing-word"); f.elements.facing.oninput = () => { w.textContent = facingWord(f.elements.facing.value); }; });
   document.querySelectorAll("form.camform").forEach(f => f.onsubmit = async e => { e.preventDefault(); const c = S.cameras.find(x => x.camera === f.dataset.cam), msg = f.querySelector(".msg");
     const body = {name: f.elements.name.value.trim(), note: f.elements.note.value.trim(), clock: f.elements.clock.value, offset_hours: parseFloat(f.elements.offset_hours.value) || 0};
     const lat = num(f.elements.lat.value), lon = num(f.elements.lon.value);
     if ((lat === null) !== (lon === null)) { msg.className = "msg err"; msg.textContent = "Give both latitude and longitude, or neither"; return; }
     if (lat !== c.lat || lon !== c.lon) { body.lat = lat; body.lon = lon; }
-    let facing = num(f.elements.facing.value.trim());
-    if (facing !== null && !(Number.isInteger(facing) && facing >= 0 && facing <= 360)) { msg.className = "msg err"; msg.textContent = "Facing is a whole number of degrees from 0 to 359 (0 = north), or empty"; return; }
-    if (facing === 360) facing = 0;
+    const facing = window.chfFacing.read(f);
+    if (facing === undefined) { msg.className = "msg err"; msg.textContent = "Facing is a whole number of degrees from 0 to 359 (0 = north), or leave it not set"; return; }
     if (facing !== (c.facing == null ? null : c.facing)) body.facing = facing;
     if (f.elements.property_id && +f.elements.property_id.value !== c.property_id) body.property_id = +f.elements.property_id.value;
     msg.textContent = "";

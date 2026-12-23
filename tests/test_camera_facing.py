@@ -1,9 +1,15 @@
 """A camera's facing (whole degrees clockwise from true north, or null): the schema 14 upgrade, the PATCH rules,
 where the admin sees it, and that no share key ever gets it (nor a camera's or property's lat/lon)."""
+import json
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
 import pytest
 
 from chforecast import db, forecast
-from tests.test_share_guard import ADMIN, keys_in, world  # noqa: F401  (world: the fixture)
+from tests.test_share_guard import ADMIN, client, keys_in, world  # noqa: F401  (client, world: fixtures)
 from tests.test_properties import two_properties
 
 CAM_KEYS = {"camera", "name", "note", "clock", "offset_hours", "property_id", "lat", "lon", "facing"}
@@ -156,9 +162,47 @@ def test_no_share_key_gets_facing_or_locations(world, service, who):
     assert client.get("/api/v1/cameras", headers=hdr).status_code in (401, 403)
 
 
-def test_the_cameras_card_has_a_facing_box():
-    from pathlib import Path
-    js = (Path(__file__).parents[1] / "src/chforecast/webapp/app.js").read_text()
-    assert 'name="facing" step="1" min="0" max="359"' in js
-    assert "0 = north, 90 = east, 180 = south, 270 = west" in js
+WEBAPP = Path(__file__).resolve().parents[1] / "src" / "chforecast" / "webapp"
+TOOLS = Path(os.environ.get("SHOTS_TOOLS", Path.home() / ".cache" / "chforecast-screenshots"))
+
+
+def test_the_cameras_card_uses_the_facing_control(client):
+    js = (WEBAPP / "app.js").read_text()
+    assert "window.chfFacing.html(c.facing)" in js and "window.chfFacing.read(f)" in js
     assert 'if (facing !== (c.facing == null ? null : c.facing)) body.facing = facing;' in js   # only a change is sent
+    page = client.get("/").text
+    assert page.index("static/unsaved.js") < page.index("static/app.js")
+    assert page.index("static/facing.js") < page.index("static/app.js")
+    assert client.get("/static/facing.js").status_code == 200
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_the_facing_control_parts():
+    """Slider and number box from one value; the plain-words hint; what the form sends."""
+    js = ("globalThis.window = globalThis; require(%s); const F = window.chfFacing;"
+          "console.log(JSON.stringify({words: [0, 22, 23, 45, 90, 135, 180, 270, 315, 338, 359, 360, '', '400', '4.5', 'NE']"
+          ".map(F.word), unset: F.html(null), set: F.html(135)}));" % json.dumps(str(WEBAPP / "facing.js")))
+    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert out["words"] == ["faces north (N)", "faces north (N)", "faces northeast (NE)", "faces northeast (NE)",
+                            "faces east (E)", "faces southeast (SE)", "faces south (S)", "faces west (W)",
+                            "faces northwest (NW)", "faces north (N)", "faces north (N)", "faces north (N)", "not set",
+                            *["use a whole number from 0 to 359"] * 3]
+    u, s = out["unset"], out["set"]
+    for h in (u, s):
+        assert 'type="range" name="facing_range" min="0" max="359" step="1"' in h and "data-nodirty" in h
+        assert 'type="number" name="facing" min="0" max="359" step="1"' in h and 'name="facing_set"' in h
+        assert "0 = north, 90 = east, 180 = south, 270 = west" in h and "http" not in h.replace('xmlns="http', "")
+    assert 'class="facing unset"' in u and 'value=""' in u and "checked" not in u and ">not set<" in u
+    assert 'class="facing"' in s and 'value="135"' in s and " checked" in s and "rotate(135)" in s
+    assert ">faces southeast (SE)<" in s and 'aria-valuetext="135 degrees, faces southeast (SE)"' in s
+
+
+@pytest.mark.skipif(not (shutil.which("node") and (TOOLS / "node_modules" / "playwright").is_dir()),
+                    reason="browser check: needs node and Playwright (tools/screenshots/shoot.sh installs it)")
+def test_the_facing_control_in_a_browser():
+    """Moving the slider (keys, mouse drag, touch) updates the number, the arrow and the hint; typing moves the slider;
+    the tick sets or clears it; the "Not saved yet" marker follows. A throwaway browser, no server, no network."""
+    env = {**os.environ, "NODE_PATH": str(TOOLS / "node_modules"), "PLAYWRIGHT_BROWSERS_PATH": str(TOOLS / "browsers")}
+    r = subprocess.run(["node", str(Path(__file__).resolve().parents[1] / "tools" / "screenshots" / "facing_check.cjs"),
+                        str(WEBAPP)], env=env, capture_output=True, text=True, timeout=180)
+    assert r.returncode == 0 and "Facing OK" in r.stdout, r.stdout[-2000:] + r.stderr[-2000:]

@@ -56,6 +56,10 @@ The Folders & cameras shot (`settings-folders`) and the layout check's Folders &
 storages from `folders_demo.cjs` (a library on this server, a NAS share at `nas.example.lan`, an S3 bucket that
 isn't answering), answered inside the browser: nothing is listed, saved or connected.
 
+`facing_check.cjs` is a check too: tests/test_camera_facing.py runs it whenever Playwright is installed here. It
+builds the Cameras card's facing control from `webapp/facing.js` in a throwaway headless Chromium (no server, no
+network) and drives it with keys, a mouse drag and a touch tap.
+
 `upload_big.cjs` is a check, not shots: tests/test_upload_big.py (with `CHF_LAYOUT=1`) makes 325 made-up photos
 (noise, about 1 MB each, `CHF_UPLOAD_MB`), starts a throwaway server and uploads them through Settings → Photos →
 Upload photos in headless Chromium: feedback when picked, bytes, speed and time left, the page's memory and stalls, the
