@@ -224,8 +224,10 @@ head count, not a herd size.
 
 ## Look at your photos
 
-Photos are only shown here, in your own web app, to you. The CheapHunter app never gets photos, and a share key
-gets them only if you turned on [Include photos](#include-photos-opt-in) for that one key.
+Photos are shown here, in your own web app, and in the Season log of the CheapHunter **Android** app paired with
+your server. A share key gets them only if you turned on [Include photos](#include-photos-opt-in) for that one key.
+The CheapHunter web app (the one iPhone users add to their home screen) shows no photos, on purpose: on an iPhone,
+open this web page in Safari to see them.
 
 Photos are fetched by your server, so they show anywhere you open the web app, even if your NAS is home-only. The
 browser never links to your photo storage itself: every photo and thumbnail comes through your server, and only
@@ -836,7 +838,8 @@ What they get, and what they don't:
 - Their page shows a banner: the photos are for personal viewing, and they must follow their state's laws.
 
 To stop it, untick **Include photos** and click **Save**, or revoke the key. Turning it on again asks again. The
-CheapHunter app doesn't show shared photos yet; the web page does.
+CheapHunter Android app shows them too, on its Season log. The CheapHunter web app (iPhone, or any browser) doesn't:
+on an iPhone, they open this web page in Safari to see them.
 
 #### Make a key in the CheapHunter app
 
@@ -1230,7 +1233,8 @@ Notices appear under the tabs when something needs you. What they mean and what 
 ## In the CheapHunter app
 
 Pairing is in the [setup guide](setup-guide.md#5-pair-the-cheaphunter-app). After that, the app's **Forecast**
-screen shows the same forecast as the web app. It reads only forecast and activity text: never photos.
+screen shows the same forecast as the web app. The forecast and recent activity are text only. Photos show only on the
+**Season log**, and only in the Android app (below).
 
 **Properties and cameras.** The top row picks **All properties** or one property. Once a selection holds two or
 more cameras, a second row picks **All cameras** or one camera, like the web app's camera picker. Below them are
@@ -1243,6 +1247,12 @@ per animal and the visits, newest first, each with its time and camera. It's tex
 always starts with the state-law notice, and it loads only when you open it or pull down to refresh: the app never
 checks in the background or sends alerts. Admins see it; a share key sees it only if you ticked **Activity** for
 that key.
+
+**Season log.** Admins, and share keys you ticked **Activity** for, can pick a day and see its visits. In the
+Android app, the admin key, and a share key you turned on [Include photos](#include-photos-opt-in) for, also see
+each visit's photo, shown while the screen is open and never saved on the phone. The CheapHunter web app (iPhone, or
+any browser) shows the visits as text only and says where to find the photos: on an iPhone, open this web page in
+Safari. Some states restrict using or sharing trail-camera photos for hunting: check your state's regulations.
 
 <img src="images/app-activity.webp" width="320" alt="The app's Recent activity screen: the notice that some states restrict sharing recent game sightings or trail-camera data during hunting season and that you're responsible for following your state's laws, then the last 14 days at Clear Creek (doe 55, buck 22, raccoon 11, coyote 5, turkey 5 sightings) and a list of visits with date, time and camera">
 

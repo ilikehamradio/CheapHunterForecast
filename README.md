@@ -291,7 +291,7 @@ Settings: Location & time, Sharing & access and Advanced), which overrides the e
 | `WEATHER_ENABLED` | `true` | Fetch weather from Open-Meteo |
 | `SPECIES_OFF` | none | Species that don't live where your cameras are, comma-separated (e.g. `bear,elk,armadillo`): the classifier never picks them. Asked on the setup page and editable in the web app (Settings → Animals). Deer and "not an animal" can't be turned off |
 | `PUBLIC_URL` | none | The address CheapHunter uses to reach this server; goes into the pairing QR code. Use `https://`. Plain `http://` still pairs (the app tries https first and asks before using http) but the web app, `chforecast pair` and the settings warn, more strongly when the host isn't a private/local IP (10.x, 172.16-31.x, 192.168.x, 127.x, 169.254.x, `localhost`, IPv6 `::1`, `fe80::`, `fc00::/7`). No QR code while it's unset |
-| `ALLOWED_ORIGINS` | none | Browser origins (comma-separated) allowed to call `/api/v1` cross-origin (CORS), for a browser build of CheapHunter. Off by default; the phone app doesn't need it. The web app itself stays same-origin |
+| `ALLOWED_ORIGINS` | none | Browser origins (comma-separated) allowed to call `/api/v1` cross-origin (CORS), for a browser build of CheapHunter. Off by default; the phone app doesn't need it. Photos stay out of a browser build: the photo routes never allow other sites. The web app itself stays same-origin |
 | `TRUSTED_PROXIES` | private ranges | Proxy IPs or subnets whose `X-Forwarded-*` headers are trusted. Default `10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8,fc00::/7,::1`, so a proxy in Docker works as it is |
 | `SETUP_ALLOW_LAN` | `true` | First-run setup without the setup code from a device on the home network ([how it decides](docs/setup-guide.md#how-the-server-knows-youre-at-home)) |
 | `API_TOKEN` | made at setup | The admin token. Leave empty: one is made when you finish the first setup step and kept in `/data/api_token`. Set, it also counts as set up |
@@ -400,7 +400,10 @@ chforecast recount [--no-requeue]
   maker's location service), rounds the position to 2 decimals (about 1 km) on your device, and sends it only to
   your own server.
 - The CheapHunter API never serves photos. The browser web app's own routes (`/web/api/...`, admin token or its
-  sign-in cookie only) do, so you can look at your photos on your own server. A share key never reaches photos
+  sign-in cookie only) do, so you can look at your photos on your own server. The CheapHunter Android app's Season log
+  uses the same photo routes, with its key in a header. They allow no other websites (no CORS), on purpose, so the
+  CheapHunter web app (iPhone, or any browser) shows no photos; on an iPhone, open this server's web page in Safari.
+  A share key never reaches photos
   unless you turned on **Include photos** for that key and accepted its warning: then it can open only the photos
   of the cameras it can see, without a person or vehicle in them, re-encoded with no EXIF, GPS or other hidden
   details, and nothing is pushed to anyone (the shared view loads when it's opened). A share key signed in on the
