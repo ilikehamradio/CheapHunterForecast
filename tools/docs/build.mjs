@@ -123,11 +123,20 @@ export function bundle(docs) {
   return { generated: 'tools/docs/build.mjs', sections: sections.map((g) => g.name), howtos, disclaimers, images, site, guide: config.guideUrl };
 }
 
-/** The small copies of the pictures for the bundle (only those whose source changed, or that are missing). */
-function bundleImages(b, force = false) {
+/** The picture hashes recorded in the bundle on disk (what its small copies were made from). */
+function bundledHashes() {
+  const p = join(ROOT, config.bundle.json);
+  return existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')).images ?? {} : {};
+}
+
+/**
+ * The small copies of the pictures for the bundle: only those whose source changed since `old` (the hashes the
+ * bundle had before this build: read them before writing the new bundle, or nothing ever looks changed), or that are
+ * missing.
+ */
+function bundleImages(b, old, force = false) {
   const dir = join(ROOT, config.bundle.images);
   mkdirSync(dir, { recursive: true });
-  const old = existsSync(join(ROOT, config.bundle.json)) ? JSON.parse(readFileSync(join(ROOT, config.bundle.json), 'utf8')).images ?? {} : {};
   for (const [name, hash] of Object.entries(b.images)) {
     const dst = join(dir, name.replace(/\.[a-z]+$/, '.webp'));
     if (!force && existsSync(dst) && old[name] === hash) continue;
@@ -325,8 +334,9 @@ function main() {
   }
   writeFileSync(guidePath, guide);
   mkdirSync(dirname(bundlePath), { recursive: true });
+  const old = bundledHashes();
   writeFileSync(bundlePath, bundleText);
-  bundleImages(b, args.includes('--force'));
+  bundleImages(b, old, args.includes('--force'));
   console.log(`docs/user-guide.md, ${config.bundle.json} and ${Object.keys(b.images).length} pictures in ${config.bundle.images}: ${docs.howtos.length} how-tos`);
 }
 

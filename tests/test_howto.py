@@ -15,7 +15,8 @@ from chforecast.api import create_app
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "src/chforecast/webapp"
-GUIDE = "https://github.com/ilikehamradio/CheapHunterForecast/blob/master/docs/user-guide.md"
+GUIDE = "https://github.com/ilikehamradio/CheapHunterForecast/blob/master/docs/user-guide.md"   # the fallback (Settings → Help)
+SITE_GUIDE = "https://ilikehamradio.github.io/CheapHunterForecast/user-guide.html"          # the help website
 NODE = shutil.which("node")
 
 
@@ -43,10 +44,12 @@ def test_banner_and_sign_in_link_to_howto_and_the_guide(client):
         assert re.search(r'<a href="howto" data-test="' + where + '">How to</a>', page)
     for where in ("guide-link", "login-guide-link"):
         a = re.search(r'<a href="([^"]+)"([^>]*) data-test="' + where + '">User guide</a>', page)
-        assert a and a.group(1) == GUIDE
+        assert a and a.group(1) == SITE_GUIDE
         assert 'target="_blank"' in a.group(2) and 'rel="noopener noreferrer"' in a.group(2)
     howto = client.get("/howto").text
-    assert GUIDE in howto and 'rel="noopener noreferrer"' in howto
+    a = re.search(r'<a href="([^"]+)"([^>]*) id="guide">User guide</a>', howto)
+    assert a and a.group(1) == SITE_GUIDE and 'rel="noopener noreferrer"' in a.group(2)
+    assert GUIDE not in page and GUIDE not in howto      # GitHub's copy only as the fallback in Settings → Help
 
 
 def test_bundle_matches_the_pictures_it_names():

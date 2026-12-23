@@ -18,5 +18,5 @@ disclaimers: none
 
 - Tap a picture to open it full screen. Pinch or scroll to zoom in, drag to look around, and tap **✕** to close it.
 - The How to page comes from your own server, so it works without internet.
-- **User guide**, next to **How to**, opens the whole guide on one page on GitHub, in a new tab. **Settings → Help**
-  opens it on the help website, with the same guide on GitHub if the website won't open.
+- **User guide**, next to **How to**, opens the whole guide on one page on the help website, in a new tab. If the
+  website won't open, **Settings → Help** has the same guide on GitHub.
