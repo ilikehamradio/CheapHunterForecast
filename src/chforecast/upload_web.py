@@ -129,6 +129,12 @@ def router(service, admin) -> APIRouter:
         except BaseException:
             tmp.unlink(missing_ok=True)       # the phone went away mid-photo: nothing is kept
             raise
+        if n is not None and not too_big and size != n:
+            # the body ended before (or after) the Content-Length it announced: a connection that closed cleanly
+            # mid-photo. Nothing is kept, so a partial photo never counts as there (/have) and the app sends it again
+            tmp.unlink(missing_ok=True)
+            return JSONResponse({"detail": f"The photo arrived incomplete ({size:,} of {n:,} bytes). Nothing was "
+                                 "saved: send it again.", "result": "failed", "incomplete": True}, status_code=400)
         try:
             return await run_in_threadpool(up.store, b, tmp, name, size if not too_big else uploads.MAX_FILE_BYTES + 1,
                                            h.hexdigest())

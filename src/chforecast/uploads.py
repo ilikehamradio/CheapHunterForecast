@@ -239,6 +239,23 @@ def safe_name(name: str | None) -> str:
     return stem + ext
 
 
+JPEG_END_WINDOW = 64 * 1024              # a JPEG's end marker is looked for in this much of its end
+
+
+def jpeg_ends(path: Path) -> bool:
+    """The JPEG's end marker (FF D9) is near its end: a photo cut short has none there. FF D9 can't occur inside
+    the image data (an FF there is always followed by 00 or a restart marker), and the window leaves room for
+    the few bytes of padding or a small trailer some cameras write after it."""
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            n = f.tell()
+            f.seek(max(0, n - JPEG_END_WINDOW))
+            return b"\xff\xd9" in f.read()
+    except OSError:
+        return False
+
+
 def is_jpeg(path: Path) -> bool:
     """By content, never by name: a JPEG's start marker, and Pillow agreeing it's a JPEG image."""
     try:
@@ -554,6 +571,11 @@ class Uploads:
             self._count(b, "not_photo", size)
             return {**out, "result": "not_photo",
                     "message": "Not a photo the server can read (it reads JPEG photos, the kind trail cameras save)."}
+        if not jpeg_ends(tmp):
+            self._count(b, "failed", size)
+            return {**out, "result": "failed",
+                    "message": "The photo is cut short (its end is missing), so it wasn't saved. Copy it off the "
+                               "card again and send it again."}
         con = self.service.reader()
         if con.execute("SELECT 1 FROM uploaded_files WHERE target = ? AND sha256 = ?", (t.key, sha)).fetchone() \
                 or self._same_name_and_size(con, cam, clean, size):

@@ -455,3 +455,57 @@ def test_migration_adds_the_failed_count(tmp_path):
     con = db.init(tmp_path / "x.db")
     assert "files_failed" in {r[1] for r in con.execute("PRAGMA table_info(imports)")}
     assert {"write_acks", "uploaded_files"} <= {r[0] for r in con.execute("SELECT name FROM sqlite_master")}
+
+
+def test_a_short_body_is_refused_and_nothing_is_kept(lib):
+    # a connection that ends cleanly mid-photo: fewer bytes than its Content-Length. Nothing is stored, it doesn't
+    # count as there for /have, and the same photo sent whole afterwards is added
+    svc, client, library = lib
+    data = jpeg(TS)
+    imp = begin(client, files=1, size=len(data)).json()["id"]
+    url = f"/api/v1/admin/uploads/{imp}/files"
+    for body in (data[: len(data) // 2], data[:-1], b""):
+        r = client.put(url, headers={**ADMIN, "Content-Length": str(len(data))}, params={"name": "IMG_0001.JPG"},
+                       content=body)
+        assert r.status_code == 400, len(body)
+        assert r.json()["incomplete"] is True and r.json()["result"] == "failed"
+        assert "incomplete" in r.json()["detail"]
+    r = client.put(url, headers={**ADMIN, "Content-Length": str(len(data))}, params={"name": "IMG_0001.JPG"},
+                   content=data + b"extra")                       # more than announced: refused too
+    assert r.status_code == 400
+    assert files_under(library) == []
+    assert not any((svc.settings.data_dir / "upload-tmp").iterdir())     # nothing left behind
+    assert client.post(f"/api/v1/admin/uploads/{imp}/have", headers=ADMIN,
+                       json={"files": [["IMG_0001.JPG", len(data)]]}).json()["have"] == []
+    r = put(client, imp, "IMG_0001.JPG", data).json()
+    assert r["result"] == "added"
+    d = client.post(f"/api/v1/admin/uploads/{imp}/finish", headers=ADMIN).json()
+    assert d["files_done"] == 1 and d["files_failed"] == 0
+
+
+def test_a_photo_cut_short_on_the_phone_is_not_saved(lib):
+    # the whole file arrives, but the file itself is cut short (no JPEG end marker): not saved, said plainly
+    svc, client, library = lib
+    data = jpeg(TS, color=(10, 200, 30))
+    big = Image.open(io.BytesIO(data)).resize((1600, 1200))
+    buf = io.BytesIO()
+    Image.effect_noise((1600, 1200), 60).convert("RGB").save(buf, "JPEG", quality=95, exif=big.getexif())
+    whole = buf.getvalue()
+    assert len(whole) > 3 * uploads.JPEG_END_WINDOW and whole.endswith(b"\xff\xd9")
+    imp = begin(client, files=2).json()["id"]
+    r = put(client, imp, "IMG_0002.JPG", whole[: len(whole) * 2 // 3]).json()
+    assert r["result"] == "failed" and "cut short" in r["message"] and r["saved_as"] is None
+    assert files_under(library) == []
+    # a few bytes of padding after the end marker, as some cameras write, are fine
+    assert put(client, imp, "IMG_0003.JPG", whole + b"\x00" * 300).json()["result"] == "added"
+    d = client.post(f"/api/v1/admin/uploads/{imp}/finish", headers=ADMIN).json()
+    assert d["files_failed"] == 1 and d["files_done"] == 1
+
+
+def test_jpeg_end_marker(tmp_path):
+    f = tmp_path / "a.jpg"
+    f.write_bytes(jpeg(TS))
+    assert uploads.jpeg_ends(f)
+    f.write_bytes(jpeg(TS)[:-2])
+    assert not uploads.jpeg_ends(f)
+    assert not uploads.jpeg_ends(tmp_path / "missing.jpg")
