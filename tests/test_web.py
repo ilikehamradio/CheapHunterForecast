@@ -266,8 +266,73 @@ def test_photos_show_that_they_are_loading():
 def test_day_chips_follow_the_one_animal_picker():
     js = (Path(__file__).resolve().parents[1] / "src" / "chforecast" / "webapp" / "app.js").read_text()
     day = js[js.index("function renderDay"):js.index("// ------------------------------------------------------------------ patterns")]
-    assert "Came by:" in day and 'aria-pressed="\' + lit(g)' in day and "setAnimal(b.dataset.a)" in day
-    assert '" that day.</p>"' in day
+    assert "Animals spotted:" in day and "Came by" not in day
+    assert 'aria-pressed="\' + (!all && lit(g))' in day and "setAnimal(b.dataset.a)" in day
+    # All comes first, is picked each time a day is opened, and filters the day panel only
+    assert day.index('data-all="1"') < day.index('data-a="\' + g')
+    assert 'const all = cameBy.length > 0 && dayMode === "all"' in day and 'dayMode = "all"; renderLog();' in day
+    assert 'selDay = td.dataset.d; dayPicked = true; dayMode = "all"; renderLog();' in js
+    assert 'let dayPicked = false, dayMode = "all";' in js
+    assert 'function setAnimal(a) { animal = a; dayMode = "one"; renderReport(); }' in js
+    # the heading over the photos: the page's own day formatter, and the share key's scope
+    assert "chfPlain.dayCaption({day: fmtDay(t)" in day and 'photos: can("photos")' in day
+    assert "latest: !dayPicked && d === ds[ds.length - 1]" in day
+    assert "shown.forEach(([v]) => per[+v[0].slice(11, 13)]++)" in day   # the hours count what the panel shows
+
+
+@pytest.mark.skipif(__import__("shutil").which("node") is None, reason="needs node")
+def test_day_caption_ties_the_photos_to_the_day():
+    """The Season log's day panel: a heading over the photos naming the day (the page's fmtDay wording, no
+    ordinals), the newest day the page picked itself, no photos of the chosen animal, and a share key without
+    photos."""
+    import json
+    import subprocess
+    from chforecast.web import WEB_DIR
+    base = {"day": "Wed Dec 23", "group": "All deer", "noun": "deer", "all": False, "n": 0, "latest": False,
+            "none": False, "photos": True, "others": 0, "cov": 24}
+    cases = {
+        "default_all": {"all": True, "n": 7, "latest": True},
+        "default_one": {"n": 1, "latest": True},
+        "picked_all": {"all": True, "n": 5},
+        "picked_one_visit": {"n": 1},
+        "picked_buck": {"n": 3, "group": "Buck", "noun": "buck"},
+        "none_others": {"others": 4},
+        "none_alone": {},
+        "none_nocam": {"cov": 0},
+        "never": {"none": True, "others": 2},
+        "guest_nophotos": {"all": True, "n": 2, "photos": False},
+        "guest_nophotos_default": {"n": 2, "latest": True, "photos": False},
+        "guest_nophotos_none": {"photos": False, "others": 1},
+    }
+    js = ("globalThis.window = globalThis; require(%s); const b = %s, c = %s;"
+          "console.log(JSON.stringify(Object.fromEntries(Object.entries(c).map(([k, v]) => [k, window.chfPlain.dayCaption({...b, ...v})]))));"
+          % (json.dumps(str(WEB_DIR / "plain.js")), json.dumps(base), json.dumps(cases)))
+    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert out["default_all"] == {"head": "Latest day with deer visits: Wed Dec 23 · 7 visits, all animals",
+                                  "note": "Pick a day on the calendar to see that day’s photos."}
+    assert out["default_one"]["head"] == "Latest day with deer visits: Wed Dec 23 · All deer · 1 visit"
+    assert out["picked_all"] == {"head": "Photos from Wed Dec 23 · 5 visits, all animals", "note": ""}
+    assert out["picked_one_visit"]["head"] == "Photos from Wed Dec 23 · All deer · 1 visit"
+    assert out["picked_buck"]["head"] == "Photos from Wed Dec 23 · Buck · 3 visits"
+    assert out["none_others"] == {"head": "No deer photos on Wed Dec 23",
+                                  "note": "Other animals were spotted that day: pick All or one of them above to see their photos."}
+    assert out["none_alone"]["note"] == "No other animals were spotted either."
+    assert out["none_nocam"]["note"] == "No camera was running that day."
+    assert out["never"]["head"] == "No deer visits yet · showing the newest camera day, Wed Dec 23"
+    assert out["guest_nophotos"] == {"head": "Visits on Wed Dec 23 · 2 visits, all animals", "note": "Photos aren’t shared with this key."}
+    assert out["guest_nophotos_default"]["note"] == "Pick a day on the calendar to see that day’s visits. Photos aren’t shared with this key."
+    assert out["guest_nophotos_none"]["head"] == "No deer visits on Wed Dec 23"
+    assert out["guest_nophotos_none"]["note"].endswith("to see their visits. Photos aren’t shared with this key.")
+    for v in out.values():   # no ordinals, no photo words for a key without photos
+        assert not re.search(r"\d(st|nd|rd|th)\b", v["head"] + v["note"])
+    for k in ("guest_nophotos", "guest_nophotos_default", "guest_nophotos_none"):
+        assert "photo" not in out[k]["head"].lower()
+
+
+def test_day_formatter_has_no_ordinals_and_reads_the_server_day():
+    js = (Path(__file__).resolve().parents[1] / "src" / "chforecast" / "webapp" / "app.js").read_text()
+    # the server's wall-clock values held as UTC millis, read back with getUTC*: the browser's zone never moves a day
+    assert 'const fmtDay = t => { const d = new Date(t); return MON[dow(t)] + " " + MO[d.getUTCMonth()] + " " + d.getUTCDate(); };' in js
 
 
 def test_share_keys_card_is_one_list_with_copy_and_remake(client):

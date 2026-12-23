@@ -197,7 +197,7 @@ weather forecast yet" means the default location isn't set or **Fetch weather** 
 
 ## Look back at the season log
 
-![The season log: a calendar with one square per day shaded by buck visits, people marks and a weekly average, and the day card for one day with an hourly strip, weather, moon, a Came by chip for Buck 4, lit, and four photos](images/web-season-log.webp)
+![The season log: a calendar with one square per day shaded by buck visits, people marks and a weekly average, and the day card for one day with an hourly strip, weather, moon, an Animals spotted row with All picked, a heading naming the day, and its photos](images/web-season-log.webp)
 
 What the cameras actually recorded, day by day.
 
@@ -207,12 +207,15 @@ What the cameras actually recorded, day by day.
    - **●** marks a day when people were at the spot (the cameras saw a person, or you [logged a trip](#visits-to-the-spot)).
    - Grey means no camera was running.
    - The column on the right is the average per day for that week.
-3. Click a day. The card beside the calendar shows its hours, the weather, the moon, and the photos of each visit
-   of the chosen animal.
-4. **Came by** lists every animal the cameras saw that day, with its number of visits. The one you chose at the top
-   of the page is dark. Click another one to switch the animal picker at the top to it: the whole page follows,
-   the forecast, the calendar colors, the day's hours and its photos. If the animal you chose didn't come that day,
-   the card says so (for example "No buck that day") and **Came by** still shows what did.
+3. Click a day. The card beside the calendar shows its hours, the weather, the moon, and the photos of that day's
+   visits. A small heading over the photos names the day and what's shown, for example "Photos from Tue Dec 22 ·
+   5 visits, all animals". Before you click a day, the card shows the newest day with a visit of the chosen animal
+   and says so ("Latest day with deer visits: …").
+4. **Animals spotted** lists every animal the cameras saw that day, with its number of visits. **All** comes first
+   and is picked each time you open a day: the hours and photos of every visit that day, each named, oldest first.
+   Click an animal to see only its hours and photos: that also switches the animal picker at the top to it, and the
+   whole page follows, the forecast and the calendar colors. If the animal you chose didn't come that day, the card
+   says so (for example "No buck photos on Tue Dec 22") and **Animals spotted** still shows what did.
 5. Click a photo to [enlarge it](#look-at-your-photos).
 
 A **visit** is a run of photos of the same animal no more than 10 minutes apart (the visit gap, changeable in

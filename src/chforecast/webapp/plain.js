@@ -86,5 +86,25 @@ function showIfHidden(el) {
   if (root.chfKeep) root.chfKeep.stop();
   window.scrollBy(0, r.top < bars ? r.top - bars - 8 : Math.min(r.top - bars - 8, r.bottom - innerHeight + 8));
 }
-root.chfPlain = {urlMessage, showIfHidden, GUIDE, copyText, selectText, copyButton, footer, heroArt, heroLine};
+// The Season log's day panel: the small heading over that day's photos, tying them to the day picked on the
+// calendar. day is already worded by the page's own day formatter (app.js fmtDay: "Wed Dec 23", the server's
+// wall-clock day, no ordinals). group is the animal picker's name ("All deer"), noun the same in a sentence ("deer").
+// all: the All pill (every animal's visits that day); n: the visits shown; latest: the page picked this day itself
+// (nothing clicked yet), the newest with a visit of the animal; none: the animal has no visits at all; photos: false
+// for a share key without the photos scope; others: other animals' visits that day; cov: hours the camera ran.
+// {head, note}: plain text, the caller escapes.
+function dayCaption(o) {
+  const what = o.photos ? "photos" : "visits", visits = n => n + " visit" + (n === 1 ? "" : "s");
+  const count = o.all ? visits(o.n) + ", all animals" : o.group + " · " + visits(o.n);
+  const noPhotos = o.photos ? "" : "Photos aren’t shared with this key.";
+  const also = o.others ? "Other animals were spotted that day: pick All or one of them above to see their " + what + "."
+    : o.cov ? "No other animals were spotted either." : "No camera was running that day.";
+  const join = (...a) => a.filter(Boolean).join(" ");
+  if (o.n && o.latest) return {head: "Latest day with " + o.noun + " visits: " + o.day + " · " + count,
+    note: join("Pick a day on the calendar to see that day’s " + what + ".", noPhotos)};
+  if (o.n) return {head: (o.photos ? "Photos from " : "Visits on ") + o.day + " · " + count, note: noPhotos};
+  if (o.none) return {head: "No " + o.noun + " visits yet · showing the newest camera day, " + o.day, note: join(also, noPhotos)};
+  return {head: "No " + o.noun + " " + what + " on " + o.day, note: join(also, noPhotos)};
+}
+root.chfPlain = {urlMessage, dayCaption, showIfHidden, GUIDE, copyText, selectText, copyButton, footer, heroArt, heroLine};
 })(typeof window !== "undefined" ? window : globalThis);

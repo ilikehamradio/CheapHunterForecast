@@ -50,6 +50,10 @@ let GUEST = null;
 const can = s => !GUEST || (GUEST.me.scopes || []).includes(s);   // LOADED: the status the page was last loaded with (stKey)
 const stKey = st => [st.data_as_of, st.forecast_built_at, st.queue.done].join("|");
 let animal = "deer_all", night = store.get("night") === "1", selDay = null;   // every page load starts at All deer; the pick lasts for the visit only
+// the Season log's day panel: dayPicked once a day is clicked on the calendar (until then the page picks the newest
+// day with a visit); dayMode is what its photos show: "all" animals (the All pill), "one" (the animal picker's),
+// "all" again with each day opened (and at first), "one" once the animal picker or a chip is used.
+let dayPicked = false, dayMode = "all";
 const galleryShown = {};
 
 // "now" in the server's time zone, as wall-clock UTC millis
@@ -163,7 +167,7 @@ function bindPicker(root) {
   root.querySelectorAll("[data-a]").forEach(b => b.onclick = () => setAnimal(b.dataset.a));
   const m = root.querySelector("#more"); if (m) m.onchange = () => { if (m.value) setAnimal(m.value); };
 }
-function setAnimal(a) { animal = a; renderReport(); }
+function setAnimal(a) { animal = a; dayMode = "one"; renderReport(); }
 
 // ------------------------------------------------------------------ today
 function renderToday() {
@@ -297,9 +301,9 @@ function renderLog() {
   for (let q = 1; q <= 5; q++) { const a = lo(q), b = q < 5 ? lo(q + 1) - 1 : mx; if (b >= a) keys.push('<i class="hq' + q + '">' + (a === b ? a : a + "–" + b) + "</i>"); }
   h += '<div class="legend2"><span>Visits that day:</span>' + keys.join("") + "<span>· blue = few, red = most</span></div>";
   $("cal").innerHTML = h;
-  $("cal").querySelectorAll("td.cd").forEach(td => { const go = () => { if (td.classList.contains("fut")) return; selDay = td.dataset.d; renderLog(); };
+  $("cal").querySelectorAll("td.cd").forEach(td => { const go = () => { if (td.classList.contains("fut")) return; selDay = td.dataset.d; dayPicked = true; dayMode = "all"; renderLog(); };
     td.onclick = go; td.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } }; });
-  if (!selDay || !S.days[selDay]) { const ds = Object.keys(byDay).sort(); selDay = ds.length ? ds[ds.length - 1] : S.last;
+  if (!selDay || !S.days[selDay]) { dayPicked = false; const ds = Object.keys(byDay).sort(); selDay = ds.length ? ds[ds.length - 1] : S.last;
     $("cal").querySelectorAll("td.cd").forEach(td => td.classList.toggle("sel", td.dataset.d === selDay)); }
   renderDay(selDay, byDay, pdays);
 }
@@ -347,12 +351,17 @@ document.addEventListener("load", frameDone, true); document.addEventListener("e
 function bindShots(root, list) { root.querySelectorAll("a.shot[data-i]").forEach(a => a.onclick = e => { e.preventDefault(); openBox(list, +a.dataset.i); }); guestFrames(root); }
 function renderDay(d, byDay, pdays) {
   const t = pt(d + "T00:00"), vs = (byDay[d] || []).slice().sort((a, b) => a[0] < b[0] ? -1 : 1), w = day(d), cov = w[0], s = sunOf(t);
-  const per = [...Array(24)].map(() => 0); vs.forEach(v => per[+v[0].slice(11, 13)]++); const mx = Math.max(1, ...per);
-  // what came by that day, every animal: a summary, not a second filter. The one matching the animal picker at the
+  // the animals spotted that day, every one, after All. Unless All is picked, the one matching the animal picker at the
   // top is lit (each kind of deer for "All deer"); a click switches that picker, and the whole page follows it.
   const lit = g => g === animal || (animal === "deer_all" && DEER_KINDS.includes(g));
   const cameBy = S.groups.filter(g => g !== "deer_all")
     .map(g => [g, (S.log[g] || []).filter(v => v[0].startsWith(d)).length]).filter(x => x[1]).sort((a, b) => b[1] - a[1]);
+  // All (every animal's visits, in the day panel only: its hours and photos) or one animal: the animal picker's,
+  // which the chips switch. The shown visits, oldest first; with All, every animal's, each card named.
+  const all = cameBy.length > 0 && dayMode === "all", total = cameBy.reduce((a, x) => a + x[1], 0);
+  const shown = all ? cameBy.flatMap(([g]) => (S.log[g] || []).filter(v => v[0].startsWith(d)).map(v => [v, g])).sort((a, b) => a[0][0] < b[0][0] ? -1 : 1)
+    : vs.map(v => [v, null]);
+  const per = [...Array(24)].map(() => 0); shown.forEach(([v]) => per[+v[0].slice(11, 13)]++); const mx = Math.max(1, ...per);
   const auto = AUTO(), fedDay = AF() && (auto === null || t >= auto);
   let h = '<div class="dayhead"><h3>' + fmtDay(t) + '</h3><div class="note">' + (cov ? (cov < 24 ? "Camera ran " + cov + " of 24 hours" : "Camera ran all day") : "No camera running")
     + (w[1] != null ? " · " + w[2] + "–" + w[1] + "°F" + (w[3] != null ? " · wind to " + w[3] + " mph" : "") + (w[4] ? " · rain " + w[4] + "″" : "") + (w[5] != null ? " · " + (w[5] < 30 ? "clear" : w[5] < 70 ? "partly cloudy" : "overcast") : "") : "")
@@ -362,13 +371,20 @@ function renderDay(d, byDay, pdays) {
     + '<tr class="lt">' + per.map((n, i) => "<td" + (shoot(t + i * H) && shoot(t + i * H + H) ? ' class="on"' : "") + "></td>").join("") + "</tr>"
     + '<tr class="hl">' + per.map((n, i) => "<td>" + (i % 3 === 0 ? ampm(i) : "") + (fedDay && dropHour(t + i * H) ? '<i class="dmark" title="Feeder drop">▼</i>' : "") + "</td>").join("") + "</tr></table>"
     + '<div class="legend2"><span>Visits that hour: fewer<span class="ramp">' + [1, 2, 3, 4, 5].map(q => '<i class="hq' + q + '"></i>').join("") + '</span>more ·</span><span class="ltkey"></span><span>shooting light</span>' + (fedDay ? '<span><i class="dmark">▼</i> feeder drop</span>' : "") + "</div>";
-  if (cameBy.length) h += '<div class="chips daychips" role="group" aria-label="Came by that day"><span class="lbl">Came by:</span>' + cameBy.map(([g, n]) => '<button type="button" class="chip" data-a="' + g + '" aria-pressed="' + lit(g) + '" title="Show ' + esc(nameOf(g).toLowerCase()) + ' on the whole page">' + esc(nameOf(g)) + " " + n + "</button>").join("") + "</div>";
+  if (cameBy.length) h += '<div class="chips daychips" role="group" aria-label="Animals spotted that day"><span class="lbl">Animals spotted:</span>'
+    + '<button type="button" class="chip" data-all="1" aria-pressed="' + all + '" title="Show every animal’s visits that day">All ' + total + "</button>"
+    + cameBy.map(([g, n]) => '<button type="button" class="chip" data-a="' + g + '" aria-pressed="' + (!all && lit(g)) + '" title="Show ' + esc(nameOf(g).toLowerCase()) + ' on the whole page">' + esc(nameOf(g)) + " " + n + "</button>").join("") + "</div>";
+  const ds = Object.keys(byDay).sort(), others = cameBy.filter(x => !lit(x[0])).reduce((a, x) => a + x[1], 0);
+  const cap = chfPlain.dayCaption({day: fmtDay(t), group: nameOf(animal), noun: animal === "deer_all" ? "deer" : nameOf(animal).toLowerCase(), all,
+    n: shown.length, latest: !dayPicked && d === ds[ds.length - 1], none: !ds.length, photos: can("photos"), others, cov});
+  h += '<div class="daycap' + (shown.length ? "" : " nonethere") + '"><h4>' + esc(cap.head) + "</h4>" + (cap.note ? '<p class="note">' + esc(cap.note) + "</p>" : "") + "</div>";
   const list = [];
-  h += vs.length ? '<div class="gallery">' + vs.map(v => { const st = pt(v[0]), en = pt(v[1]);
+  if (shown.length) h += '<div class="gallery">' + shown.map(([v, g]) => { const st = pt(v[0]), en = pt(v[1]);
     const cams = v[3].split(",").map(camName).join(" + ");
-    const cap = clock(st) + (en - st >= 60e3 ? "–" + clock(en) : "") + (v[2] > 1 ? " · ×" + v[2] : "") + "<br><small>" + esc(cams) + "</small>";
-    return shotHtml(v, cap, list); }).join("") + "</div>" : '<p class="note nonethere">No ' + esc(nameOf(animal).toLowerCase()) + " that day.</p>";
-  $("daycard").innerHTML = h; $("daycard").querySelectorAll("[data-a]").forEach(b => b.onclick = () => setAnimal(b.dataset.a)); bindShots($("daycard"), list);
+    const cap = (g ? "<b>" + esc(nameOf(g)) + "</b> · " : "") + clock(st) + (en - st >= 60e3 ? "–" + clock(en) : "") + (v[2] > 1 ? " · ×" + v[2] : "") + "<br><small>" + esc(cams) + "</small>";
+    return shotHtml(v, cap, list); }).join("") + "</div>";
+  $("daycard").innerHTML = h; $("daycard").querySelectorAll("[data-a]").forEach(b => b.onclick = () => setAnimal(b.dataset.a));
+  $("daycard").querySelectorAll("[data-all]").forEach(b => b.onclick = () => { dayMode = "all"; renderLog(); }); bindShots($("daycard"), list);
 }
 
 // ------------------------------------------------------------------ patterns

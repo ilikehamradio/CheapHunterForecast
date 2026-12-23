@@ -25,7 +25,7 @@ of the coming week, and shows the result in your browser and on the Forecast scr
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/web-season-log.webp" alt="The Season log: a calendar of the last nine weeks, each day colored by deer visits, with a busy day opened beside it: the camera's hours, weather and moon, the visits hour by hour, and three trail-camera photos of does, one by infrared at night"><br><b>Season log.</b> What the cameras saw, day by day. Click a day for its hours, weather and photos.</td>
+<td width="50%"><img src="docs/images/web-season-log.webp" alt="The Season log: a calendar of the last nine weeks, each day colored by deer visits, with the newest day opened beside it: the camera's hours, weather and moon, the visits hour by hour, the Animals spotted row with All picked, a heading naming the day, and that day's trail-camera photo, by infrared at night"><br><b>Season log.</b> What the cameras saw, day by day. Click a day for its hours, weather and photos.</td>
 <td width="50%"><img src="docs/images/web-photos.webp" alt="The Photos tab: a grid of trail-camera photos of coyotes by day and by infrared at night, each cropped to the animal, with the model's guess, the date, time and temperature"><br><b>Photos.</b> The less common visitors, rarest first, cropped to the animal.</td>
 </tr>
 <tr>

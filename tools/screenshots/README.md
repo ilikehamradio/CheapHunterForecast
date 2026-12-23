@@ -170,7 +170,7 @@ to a provider: forms are only opened, and the SFTP host-key answer is made up in
 It also checks the report's photos at 1280 px, with the photo routes slowed down inside the browser (a made-up slow
 photo source): thumbnails show **Loading…** and then the photo, each asked for once; a double-click opens one viewer
 with one request; a slow photo that arrives after **›** was pressed again isn't shown, and "Still fetching" appears
-after 8 s; with reduced motion the spinner doesn't turn; and the day card's **Came by** chips switch the animal
+after 8 s; with reduced motion the spinner doesn't turn; and the day card's **Animals spotted** chips (All first and picked, then each animal) switch the animal
 picker at the top, with the day's photos and the lit chip following it. `shoot.cjs` takes `web-photo-loading` the
 same way (the photo held back in the browser).
 
