@@ -22,7 +22,7 @@ services:
     # Published for linux/amd64 and linux/arm64. Each release's copy of this file names that release's exact
     # version (tools/release.sh sets it), so `docker compose pull` never upgrades by surprise. CHF_IMAGE_TAG in .env
     # runs another version instead, e.g. an older one. Developers: compose.dev.yml builds it from source.
-    image: &chf-image ghcr.io/ilikehamradio/cheaphunter-forecast:${CHF_IMAGE_TAG:-0.1.23}
+    image: &chf-image ghcr.io/ilikehamradio/cheaphunter-forecast:${CHF_IMAGE_TAG:-0.1.24}
     restart: unless-stopped
     env_file:
       - path: .env
