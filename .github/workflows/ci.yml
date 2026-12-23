@@ -31,4 +31,7 @@ jobs:
           sudo unzip -j /tmp/rclone.zip '*/rclone' -d /usr/local/bin
           rclone version
       - name: Test
-        run: python -m pytest -q
+        # the SQLite the tests run on (the runner's may be older than a desktop's; the Docker image has bookworm's)
+        run: |
+          python -c "import sqlite3; print('SQLite', sqlite3.sqlite_version)"
+          python -m pytest -q

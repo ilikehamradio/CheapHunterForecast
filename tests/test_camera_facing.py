@@ -17,16 +17,62 @@ CAM_KEYS = {"camera", "name", "note", "clock", "offset_hours", "property_id", "l
 
 
 # --------------------------------------------------------------------------- the schema 14 upgrade
+# The cameras table exactly as schema 13 made it (v0.1.20's db.py). An older database is built with it, not by
+# dropping the new columns: ALTER TABLE ... DROP COLUMN on SQLite 3.40 (Debian bookworm, the Docker base image) fails
+# with "incomplete input" when the last column of a table written with -- comments is dropped.
+CAMERAS_13 = """CREATE TABLE cameras (
+    camera       TEXT PRIMARY KEY,           -- id: the photo's top folder in the source, or 'main' (or as folder_cameras says)
+    property_id  INTEGER NOT NULL DEFAULT 1 REFERENCES properties(property_id),
+    lat          REAL,                       -- where the camera is, if known (photo GPS or set by hand)
+    lon          REAL,
+    name         TEXT NOT NULL,
+    note         TEXT NOT NULL DEFAULT '',
+    clock        TEXT NOT NULL DEFAULT 'local',  -- local | always_dst | always_std
+    offset_hours REAL NOT NULL DEFAULT 0,    -- extra manual correction
+    created_at   TEXT NOT NULL,
+    name_set     INTEGER NOT NULL DEFAULT 0  -- 1: the owner named it; 0: named after its folder, and follows a rename
+)"""
+COLS_13 = "camera, property_id, lat, lon, name, note, clock, offset_hours, created_at, name_set"
+
+
+def cameras_table(path, create: str, cols: str = COLS_13):
+    """Rebuild the cameras table of the database at path with another CREATE statement, keeping its rows (SQLite's
+    own table-rebuild steps: works on every SQLite version, unlike DROP COLUMN)."""
+    import sqlite3
+    con = sqlite3.connect(path, isolation_level=None)
+    con.execute("PRAGMA foreign_keys = OFF")
+    con.execute("BEGIN")
+    con.execute(create.replace("CREATE TABLE cameras (", "CREATE TABLE cameras_rebuilt (", 1))
+    con.execute(f"INSERT INTO cameras_rebuilt ({cols}) SELECT {cols} FROM cameras")
+    con.execute("DROP TABLE cameras")
+    con.execute("ALTER TABLE cameras_rebuilt RENAME TO cameras")
+    assert not con.execute("PRAGMA foreign_key_check").fetchall()
+    con.execute("COMMIT")
+    con.close()
+
+
+def test_the_schema_13_fixture_is_schema_13(tmp_path):
+    path = tmp_path / "old.db"
+    db.init(path).close()
+    cameras_table(path, CAMERAS_13)
+    import sqlite3
+    con = sqlite3.connect(path)
+    assert [r[1] for r in con.execute("PRAGMA table_info(cameras)")] == COLS_13.split(", ")
+    # photos still point at the cameras table (the rebuild must not leave them on the old one)
+    photos = con.execute("SELECT sql FROM sqlite_master WHERE name = 'photos'").fetchone()[0]
+    assert "REFERENCES cameras(camera)" in photos
+    con.close()
+
+
 def test_schema_13_gets_facing_and_runs_twice(tmp_path):
     path = tmp_path / "old.db"
     con = db.init(path)
     with con:
         con.execute("INSERT INTO cameras (camera, name, created_at, lat, lon) VALUES ('creek', 'Creek', '2026-01-01', "
                     "33.3, -108.45)")
-        con.execute("ALTER TABLE cameras DROP COLUMN facing")
-        con.execute("ALTER TABLE cameras DROP COLUMN fov")
         con.execute("UPDATE meta SET value = '13' WHERE key = 'schema_version'")
     con.close()
+    cameras_table(path, CAMERAS_13)
     con = db.init(path)
     assert db.get_meta(con, "schema_version") == str(db.SCHEMA_VERSION) == "14"
     assert {"facing", "fov"} <= db._columns(con, "cameras")
@@ -45,9 +91,11 @@ def test_schema_13_gets_facing_and_runs_twice(tmp_path):
 
 def test_a_half_done_upgrade_adds_only_whats_missing(tmp_path):
     path = tmp_path / "half.db"
-    con = db.init(path)
-    with con:
-        con.execute("ALTER TABLE cameras DROP COLUMN fov")                # facing there, fov not
+    db.init(path).close()
+    half = CAMERAS_13.replace("DEFAULT 0  -- 1:", "DEFAULT 0, -- 1:").replace("\n)", "\n    facing INTEGER\n)")
+    cameras_table(path, half)                                             # facing there, fov not
+    con = db.init(path)                                                   # schema 14 already: no upgrade runs
+    assert "fov" not in db._columns(con, "cameras")
     db._migrate_13_to_14(con)
     cols = [r[1] for r in con.execute("PRAGMA table_info(cameras)")]
     assert cols.count("facing") == 1 and cols.count("fov") == 1
