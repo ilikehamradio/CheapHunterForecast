@@ -143,7 +143,7 @@ Open your server's address in a browser. The tabs along the top take you to each
 ![The top of the web app: the banner, the tabs with the camera picker and the cold-to-hot key, the animal buttons, today's bar and This week](images/web-report-hero.webp)
 
 - The small color bar at the right of the tabs is the key for every chart: **blue is quiet, red is busy**.
-- **Help:** **How to** and **User guide** sit under the title, on every page. See [Search the help](#search-the-help-how-to).
+- **Help:** **How to** and **User guide** sit under the title, on every page, and in **Settings → Help**. See [Search the help](#search-the-help-how-to).
 - **Light or dark:** tap **◐ Theme** in the top right corner. The browser remembers your choice.
 - On a phone the tabs wrap onto more lines, and the week grid scrolls sideways.
 
@@ -171,7 +171,7 @@ the models still need downloading.
 
 *Tap How to under the title, type what you want to do, and tap the how-to that comes up.*
 
-1. Tap **How to** under the title at the top of the page. It's also on the sign-in page.
+1. Tap **How to** under the title at the top of the page. It's also on the sign-in page and in **Settings → Help**.
 2. Type what you're trying to do, like "share with my buddy", "camera direction" or "photos not showing". Typos are
    fine.
 3. Tap the how-to you want. It opens with its steps, a picture of the screen and its **Good to know** notes.
@@ -180,7 +180,8 @@ the models still need downloading.
 ![The How to page: a search box with "camra direction" typed and the matching how-tos below it](images/web-howto.webp)
 
 - The How to page comes from your own server, so it works without internet.
-- **User guide**, next to **How to**, opens the whole guide on one page on GitHub, in a new tab.
+- **User guide**, next to **How to**, opens the whole guide on one page on GitHub, in a new tab. **Settings → Help**
+  opens it on the help website, with the same guide on GitHub if the website won't open.
 
 [Back to contents](#contents)
 

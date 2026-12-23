@@ -574,13 +574,21 @@ function card(title, body) { return '<div class="card scard"><h3>' + esc(title) 
 // Settings is one page of sections, one column of cards each, with a section list beside it (a chip bar on phones).
 // #settings/<section> links straight to one. Advanced starts folded, unless the models still need downloading.
 const SET_SECTIONS = [["status", "Status"], ["photos", "Photos"], ["cameras", "Cameras & properties"], ["location", "Location & time"],
-  ["animals", "Animals"], ["sharing", "Sharing & access"], ["backup", "Backup & restore"], ["advanced", "Advanced"]];
+  ["animals", "Animals"], ["sharing", "Sharing & access"], ["backup", "Backup & restore"], ["advanced", "Advanced"], ["help", "Help"]];
 const secTitle = id => SET_SECTIONS.find(s => s[0] === id)[1];
 function setSection(id, blurb, body, folded) {
   const head = '<h2 class="sechd">' + esc(secTitle(id)) + '</h2><p class="note">' + esc(blurb) + "</p>";
   return folded !== undefined ? '<details class="setsec" id="set-' + id + '" data-sec="' + id + '"' + (folded ? "" : " open") + '><summary>' + head + '</summary><div class="setcol">' + body + "</div></details>"
     : '<section class="setsec" id="set-' + id + '" data-sec="' + id + '">' + head + '<div class="setcol">' + body + "</div></section>";
 }
+// Help: the How to page (this server, works without internet) and the user guide (the help website, or the same guide
+// on GitHub if that can't be reached). Settings is the owner's only, so a share key never sees these links here.
+const GUIDE_SITE = "https://ilikehamradio.github.io/CheapHunterForecast/user-guide.html";
+const GUIDE_GITHUB = "https://github.com/ilikehamradio/CheapHunterForecast/blob/master/docs/user-guide.md";
+const HELP_CARD = '<ul class="helplist">'
+  + '<li><a href="howto" data-test="settings-howto-link"><b>How to</b></a><span class="note">Search the how-tos: steps and a picture of the screen for each. On this server, so it works without internet.</span></li>'
+  + '<li><a href="' + GUIDE_SITE + '" target="_blank" rel="noopener noreferrer" data-test="settings-guide-link"><b>User guide</b></a><span class="note">Every how-to on one page, on the help website. '
+  + '<a href="' + GUIDE_GITHUB + '" target="_blank" rel="noopener noreferrer" data-test="settings-guide-github-link">The same guide on GitHub</a>, if the website won’t open.</span></li></ul>';
 const settingsNav = () => '<nav class="setnav" id="setnav" aria-label="Settings sections">'
   + SET_SECTIONS.map(([id, t]) => '<a href="#settings/' + id + '" data-sec="' + id + '">' + esc(t) + "</a>").join("") + "</nav>";
 // open whatever folds it, then bring it into view
@@ -693,6 +701,7 @@ function renderSettings() {
     + setSection("backup", "Save everything to one file, or move it to another server.", card("Backup and restore", '<div id="bkcard" class="bkcard"></div>'))
     + setSection("advanced", "How photos are checked and counted, and the detection models. The defaults suit most people.",
       card("Detection and counting", '<div id="config-det">' + wait + "</div>") + card("Detection models", '<div id="mdcard"></div>'), !(ST && !ST.detector_installed))
+    + setSection("help", "Step-by-step how-tos and the full user guide.", card("Help pages", HELP_CARD))
     + "</div>";
   bindSettingsNav(); bindCamCards(); SHARE_SIG = shareSig();
   loadProps(); loadRefills(); loadPair(); loadShare(); loadServer(); loadSources(); loadAdminSettings(); loadSpecies();

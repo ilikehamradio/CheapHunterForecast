@@ -102,3 +102,34 @@ def test_search_finds_what_a_hunter_types(tmp_path):
         assert slug in got[q], (q, got[q])
     r = subprocess.run([NODE, str(script), json.dumps(["zzqx wwvy"])], capture_output=True, text=True, check=True)
     assert json.loads(r.stdout) == {"zzqx wwvy": []}
+
+
+APP = (WEB / "app.js").read_text()
+CONFIG = (ROOT / "tools/docs/config.mjs").read_text()
+
+
+def test_settings_has_a_help_section_with_the_how_tos_and_the_guide():
+    # Settings → Help: the How to page on this server, and the user guide on the help website with GitHub as the fallback
+    assert '["help", "Help"]' in APP and 'setSection("help"' in APP
+    site = re.search(r"siteUrl: '([^']+)'", CONFIG).group(1)
+    github = re.search(r"guideUrl: '([^']+)'", CONFIG).group(1)
+    assert f'const GUIDE_SITE = "{site}user-guide.html";' in APP
+    assert f'const GUIDE_GITHUB = "{github}";' in APP and github == GUIDE
+    card = re.search(r"const HELP_CARD = (.*?);\n", APP, re.S).group(1)
+    assert '<a href="howto" data-test="settings-howto-link">' in card
+    for where, url in (("settings-guide-link", "GUIDE_SITE"), ("settings-guide-github-link", "GUIDE_GITHUB")):
+        a = re.search(r"""<a href="' \+ (\w+) \+ '"([^>]*) data-test="%s">""" % where, card)
+        assert a and a.group(1) == url, where
+        assert 'target="_blank"' in a.group(2) and 'rel="noopener noreferrer"' in a.group(2)
+    assert "help-website" not in card and "http://" not in card
+
+
+def test_help_section_is_never_shown_to_a_share_key():
+    # the shared view takes Settings (and so its Help section) out of the page altogether
+    guest = re.search(r"async function startGuest\(g\) \{(.*?)\n\}", APP, re.S).group(1)
+    assert '["view-settings", "view-teach", "cameras"].forEach(id => drop($(id)))' in guest
+    assert 'nav.tabs a[data-view="settings"]' in guest
+    assert APP.index("const HELP_CARD") < APP.index("function renderSettings()")
+    assert APP.count("HELP_CARD") == 2          # defined, and used only in renderSettings
+    render = re.search(r"function renderSettings\(\) \{(.*?)\n\}", APP, re.S).group(1)
+    assert "HELP_CARD" in render

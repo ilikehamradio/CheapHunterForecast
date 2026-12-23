@@ -394,6 +394,7 @@ details.setsec[open]>summary .sechd::after{content:"Hide ▾"}
 .setcol{display:flex;flex-direction:column;gap:var(--s4)}
 .setcol>.card{padding:var(--s4) 18px}
 .scard>h3{margin:0 0 var(--s3);font-size:17px}
+.helplist{list-style:none;margin:0;padding:0}.helplist li{margin:0 0 var(--s3)}.helplist li:last-child{margin-bottom:0}.helplist>li>a{font-size:15px}.helplist .note{display:block;margin-top:2px}
 .scard h4{margin:var(--s4) 0 var(--s2)}.scard hr{border:0;border-top:1px solid var(--border);margin:var(--s4) 0}
 .scard p{margin:var(--s2) 0}.scard>div>p:first-child,.scard>div>form>p:first-child{margin-top:0}
 /* the cards drawn again in place (Cameras, Feeder, Visits) keep their first line where it was */

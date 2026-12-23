@@ -8,7 +8,7 @@ order: 15
 image: web-howto.webp
 disclaimers: none
 ---
-1. Tap **How to** under the title at the top of the page. It's also on the sign-in page.
+1. Tap **How to** under the title at the top of the page. It's also on the sign-in page and in **Settings → Help**.
 2. Type what you're trying to do, like "share with my buddy", "camera direction" or "photos not showing". Typos are
    fine.
 3. Tap the how-to you want. It opens with its steps, a picture of the screen and its **Good to know** notes.
@@ -17,4 +17,5 @@ disclaimers: none
 ![The How to page: a search box with "camra direction" typed and the matching how-tos below it](../images/web-howto.webp)
 
 - The How to page comes from your own server, so it works without internet.
-- **User guide**, next to **How to**, opens the whole guide on one page on GitHub, in a new tab.
+- **User guide**, next to **How to**, opens the whole guide on one page on GitHub, in a new tab. **Settings → Help**
+  opens it on the help website, with the same guide on GitHub if the website won't open.
