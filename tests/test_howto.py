@@ -2,6 +2,7 @@
 links to it and to the user guide, and the bundle (static/howto.json, static/howto/) is up to date with docs/howto/.
 The search itself is plain JavaScript (webapp/howto-search.js); it runs here through Node.js when that's installed."""
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -133,3 +134,43 @@ def test_help_section_is_never_shown_to_a_share_key():
     assert APP.count("HELP_CARD") == 2          # defined, and used only in renderSettings
     render = re.search(r"function renderSettings\(\) \{(.*?)\n\}", APP, re.S).group(1)
     assert "HELP_CARD" in render
+
+
+TOOLS = Path.home() / ".cache" / "chforecast-screenshots"     # Playwright from tools/screenshots (shoot.sh)
+
+
+def test_pictures_open_full_screen_to_zoom(client):
+    # the How-to page and the help website share one picture zoom (tools/docs/zoom.js) and its style (site.css)
+    assert (WEB / "howto-zoom.js").read_text() == (ROOT / "tools/docs/zoom.js").read_text()
+    page = client.get("/howto").text
+    assert '<script src="static/howto-zoom.js" defer></script>' in page
+    r = client.get("/static/howto-zoom.js")
+    assert r.status_code == 200 and "chfZoom" in r.text
+    css = (ROOT / "tools/docs/site.css").read_text()
+    assert ".zoombox {" in css and "touch-action: none" in css and ".zoomx" in css
+    js = (ROOT / "tools/docs/zoom.js").read_text()
+    assert "http" not in js and "import " not in js and "fetch(" not in js     # nothing loaded or sent anywhere
+
+
+@pytest.mark.skipif(not NODE, reason="needs Node.js")
+def test_the_docs_website_has_the_picture_zoom(tmp_path):
+    site = tmp_path / "site"
+    r = subprocess.run([NODE, str(ROOT / "tools/docs/build.mjs"), "--site", str(site)], cwd=ROOT, capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (site / "zoom.js").read_text() == (ROOT / "tools/docs/zoom.js").read_text()
+    pages = list(site.rglob("*.html"))
+    assert len(pages) > 50
+    for p in pages:
+        html = p.read_text()
+        want = '<script src="' + ("../" * (len(p.relative_to(site).parts) - 1)) + 'zoom.js" defer></script>'
+        assert want in html, p
+    assert '<img src="' in (site / "howto" / "upload-photos.html").read_text()
+
+
+@pytest.mark.skipif(not (NODE and (TOOLS / "node_modules" / "playwright").is_dir()),
+                    reason="needs Node.js and Playwright (tools/screenshots/shoot.sh installs it)")
+def test_picture_zoom_in_a_browser():
+    env = {**os.environ, "NODE_PATH": str(TOOLS / "node_modules"), "PLAYWRIGHT_BROWSERS_PATH": str(TOOLS / "browsers")}
+    r = subprocess.run([NODE, str(ROOT / "tools/screenshots/zoom_check.cjs"), str(ROOT / "tools/docs")],
+                       capture_output=True, text=True, env=env, timeout=120)
+    assert r.returncode == 0 and "Zoom OK" in r.stdout, r.stdout + r.stderr

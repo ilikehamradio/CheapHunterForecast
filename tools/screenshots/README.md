@@ -64,6 +64,11 @@ for a misspelled "camra direction" and one how-to opened. The page needs no toke
 builds the Cameras card's facing and field-of-view control from `webapp/facing.js` in a throwaway headless Chromium (no server, no
 network) and drives both sliders with keys, a mouse drag and a touch tap, checking the numbers, hints and preview cone.
 
+`zoom_check.cjs` is a check too: tests/test_howto.py runs it whenever Playwright is installed here. It builds a
+how-to page from `tools/docs/zoom.js` and `site.css` in a throwaway headless Chromium (no server, no network) and
+opens a picture with a click, a tap and the keyboard, zooms it with the wheel, a double-click and a pinch, drags it,
+and closes it with ✕, Esc and a tap on the background.
+
 `upload_big.cjs` is a check, not shots: tests/test_upload_big.py (with `CHF_LAYOUT=1`) makes 325 made-up photos
 (noise, about 1 MB each, `CHF_UPLOAD_MB`), starts a throwaway server and uploads them through Settings → Photos →
 Upload photos in headless Chromium: feedback when picked, bytes, speed and time left, the page's memory and stalls, the

@@ -179,6 +179,7 @@ the models still need downloading.
 
 ![The How to page: a search box with "camra direction" typed and the matching how-tos below it](images/web-howto.webp)
 
+- Tap a picture to open it full screen. Pinch or scroll to zoom in, drag to look around, and tap **✕** to close it.
 - The How to page comes from your own server, so it works without internet.
 - **User guide**, next to **How to**, opens the whole guide on one page on GitHub, in a new tab. **Settings → Help**
   opens it on the help website, with the same guide on GitHub if the website won't open.

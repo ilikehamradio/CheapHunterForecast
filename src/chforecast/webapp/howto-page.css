@@ -43,3 +43,13 @@ code { font-size: 0.92em; }
 table { border-collapse: collapse; width: 100%; display: block; overflow-x: auto; }
 td, th { border: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
 footer { max-width: 860px; margin: 0 auto; padding: 16px 18px 32px; font-size: 14px; color: var(--muted); border-top: 1px solid var(--line); }
+/* picture zoom (zoom.js): a screenshot opens full screen, to zoom and move around */
+article img:not(a img) { cursor: zoom-in; }
+.zoombox { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; background: rgba(10, 12, 9, 0.92); touch-action: none; overscroll-behavior: contain; user-select: none; }
+.zoombox[hidden] { display: none; }
+.zoombox img { max-width: 96vw; max-height: 92vh; border-radius: 6px; transform-origin: center; cursor: zoom-in; background: #fff; }
+.zoombox.zoomed img { cursor: grab; }
+.zoombox .zoomx { position: absolute; top: 10px; right: 10px; width: 48px; height: 48px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.92); color: #111; font: 24px/48px system-ui, sans-serif; cursor: pointer; }
+.zoombox .zoomx:focus-visible { outline: 3px solid #8fc27f; outline-offset: 2px; }
+.zoombox .zoomtip { position: absolute; bottom: 10px; left: 0; right: 0; width: fit-content; max-width: calc(100% - 20px); margin: 0 auto; padding: 4px 12px; border-radius: 999px; background: rgba(10, 12, 9, 0.75); text-align: center; font-size: 14px; color: #e4e6df; pointer-events: none; }
+html.zoomopen, html.zoomopen body { overflow: hidden; }
