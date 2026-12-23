@@ -43,8 +43,27 @@ season, species and land type. Check your state wildlife agency's current regula
 | **Revocable, not cached** | Photos to a share key are sent with `Cache-Control: no-store`, so revoking the key cuts off what the browser can show. The key travels in a header, never in a link. |
 | **Not authoritative** | The forecast, shooting hours and this feature never claim to say what's legal. The "check your state's regulations" notes stay. |
 
+## The CheapHunter Android app
+
+The CheapHunter Android app's **Season log** shows photos too, for the admin key and for a share key with
+**Include photos**. It adds no new way in:
+
+- **Same routes, same checks.** It uses the same `/web/api` photo routes as the web page, so the server applies the
+  same rules: the per-key opt-in and accepted warning, the people and vehicle hold-back, re-encoded photos with no
+  hidden details, and only the key's own cameras. A share key with photos sees the same personal-viewing and
+  state-law notice in the app.
+- **Key in a header.** The key goes in the `Authorization` header, never in a web address.
+- **Nothing kept.** Photos to a share key are sent with `Cache-Control: no-store`, and the app asks for no caching
+  too. The app keeps photos in memory only while the screen shows them and saves nothing on the phone. Its photo
+  viewer has no save or share button.
+- **No live push.** Photos load only when someone opens the Season log (or pulls to refresh): no push, no polling,
+  no notifications.
+- **Not in the web app.** The CheapHunter web app (the PWA, used on iPhones) gets no photos. The photo routes allow
+  no other websites (no CORS), on purpose. On an iPhone, the server's own web page in Safari shows them.
+
 ## Outcome
 
-Risk: **low**, with the measures above, for software the owner runs on their own server for their own photos. The
-remaining risk is how an owner chooses to use it, which the warning puts on them. Revisit this review if photos are
-ever pushed live, shared without a per-key opt-in, or sent to the CheapHunter app.
+Risk: **low**, with the measures above, for software the owner runs on their own server for their own photos,
+viewed on the web page or in the CheapHunter Android app. The remaining risk is how an owner chooses to use it,
+which the warning puts on them. Revisit this review if photos are ever pushed live, shared without a per-key
+opt-in, saved or cached on the phone, or opened to other websites (CORS).
