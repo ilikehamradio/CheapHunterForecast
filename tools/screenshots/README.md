@@ -57,8 +57,8 @@ storages from `folders_demo.cjs` (a library on this server, a NAS share at `nas.
 isn't answering), answered inside the browser: nothing is listed, saved or connected.
 
 `facing_check.cjs` is a check too: tests/test_camera_facing.py runs it whenever Playwright is installed here. It
-builds the Cameras card's facing control from `webapp/facing.js` in a throwaway headless Chromium (no server, no
-network) and drives it with keys, a mouse drag and a touch tap.
+builds the Cameras card's facing and field-of-view control from `webapp/facing.js` in a throwaway headless Chromium (no server, no
+network) and drives both sliders with keys, a mouse drag and a touch tap, checking the numbers, hints and preview cone.
 
 `upload_big.cjs` is a check, not shots: tests/test_upload_big.py (with `CHF_LAYOUT=1`) makes 325 made-up photos
 (noise, about 1 MB each, `CHF_UPLOAD_MB`), starts a throwaway server and uploads them through Settings → Photos →

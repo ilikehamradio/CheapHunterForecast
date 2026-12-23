@@ -1,4 +1,4 @@
-// Browser check of the Cameras card's facing control (webapp/facing.js), no server: the page is built in a fresh,
+// Browser check of the Cameras card's facing and field-of-view control (webapp/facing.js), no server: the page is built in a fresh,
 // throwaway headless Chromium from facing.js and unsaved.js only, and may reach nothing. Prints "Facing OK" or
 // throws. Run by tests/test_camera_facing.py when Playwright from tools/screenshots is installed.
 //   node facing_check.cjs WEBAPP_DIR
@@ -23,23 +23,32 @@ const assert = (ok, what) => { if (!ok) throw new Error("facing check: " + what)
         + '<div class="row"><button type="submit">Save</button></div></form>'
         + '<form class="camform" data-unsaved id="b"><table class="form"><tr><td>Facing</td><td id="cb"></td></tr></table>'
         + '<div class="row"><button type="submit">Save</button></div></form>'
-        + "<script>document.getElementById('ca').innerHTML = chfFacing.html(null);"
-        + "document.getElementById('cb').innerHTML = chfFacing.html(135);</script></body>");
+        + "<script>document.getElementById('ca').innerHTML = chfFacing.html(null, null);"
+        + "document.getElementById('cb').innerHTML = chfFacing.html(135, 50);</script></body>");
       const st = (id) => page.evaluate((id) => {
-        const f = document.getElementById(id), box = f.querySelector("[data-facing]");
+        const f = document.getElementById(id), box = f.querySelector("[data-facing]"),
+          row = (k) => box.querySelector('.fc-row[data-kind="' + k + '"]'), sent = chfFacing.read(f);
         return { num: f.elements.facing.value, range: f.elements.facing_range.value, set: f.elements.facing_set.checked,
-          unset: box.classList.contains("unset"), hint: box.querySelector(".facing-word").textContent,
-          turn: box.querySelector(".fa-turn").getAttribute("transform"),
-          arrowShown: getComputedStyle(box.querySelector(".fa-turn")).visibility !== "hidden",
+          unset: row("facing").classList.contains("unset"), hint: row("facing").querySelector(".fc-word").textContent,
+          fov: f.elements.fov.value, fovRange: f.elements.fov_range.value, fovSet: f.elements.fov_set.checked,
+          fovUnset: row("fov").classList.contains("unset"), fovHint: row("fov").querySelector(".fc-word").textContent,
+          turn: box.querySelector(".fp-turn").getAttribute("transform"), cone: box.querySelector(".fp-cone").getAttribute("d"),
+          typical: box.querySelector(".fp-cone").classList.contains("typical"),
+          arrowShown: getComputedStyle(box.querySelector(".fp-turn")).visibility !== "hidden",
           dirty: chfUnsaved.formDirty(f), marker: !!f.querySelector(".unsaved:not([hidden])"),
-          send: chfFacing.read(f), valuetext: f.elements.facing_range.getAttribute("aria-valuetext") };
+          send: sent.facing, sendFov: sent.fov, valuetext: f.elements.facing_range.getAttribute("aria-valuetext"),
+          label: box.querySelector(".facing-preview").getAttribute("aria-label") };
       }, id);
 
-      // drawn: not set (greyed, no arrow, sends null) and set at 135
+      const cone = (d) => page.evaluate((d) => chfFacing.cone(d, 44), d);
+      // drawn: not set (greyed, no cone, sends null) and set at 135 with a 50 degree field of view
       let a = await st("a"), b = await st("b");
-      assert(a.unset && !a.set && a.num === "" && !a.arrowShown && a.hint === "not set" && a.send === null && !a.dirty, "drawn unset " + JSON.stringify(a));
+      assert(a.unset && !a.set && a.num === "" && !a.arrowShown && a.hint === "not set" && a.send === null && !a.dirty
+        && a.fovUnset && a.fov === "" && a.fovHint === "not set" && a.sendFov === null && a.typical, "drawn unset " + JSON.stringify(a));
       assert(!b.unset && b.set && b.num === "135" && b.range === "135" && b.turn === "rotate(135)" && b.arrowShown
-        && b.hint === "faces southeast (SE)" && b.send === 135 && !b.dirty, "drawn at 135 " + JSON.stringify(b));
+        && b.hint === "faces southeast (SE)" && b.send === 135 && !b.dirty && b.fov === "50" && b.sendFov === 50
+        && b.cone === await cone(50) && !b.typical && b.fovHint === "sees 50° wide"
+        && b.label === "Camera faces southeast (SE), sees 50° wide", "drawn at 135 " + JSON.stringify(b));
 
       // the keyboard: focus the slider, arrow keys move it, the number, the arrow and the hint follow
       await page.focus("#b [name=facing_range]");
@@ -88,6 +97,30 @@ const assert = (ok, what) => { if (!ok) throw new Error("facing check: " + what)
       await page.uncheck("#b [name=facing_set]");
       b = await st("b");
       assert(b.unset && b.num === "" && b.send === null && b.dirty && b.marker && !b.arrowShown, "cleared " + JSON.stringify(b));
+      // the field of view: its slider widens the cone live (keys, then a drag), its box moves its slider
+      await page.focus("#b [name=fov_range]");
+      for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowRight");
+      b = await st("b");
+      assert(b.fov === "55" && b.fovRange === "55" && b.cone === await cone(55) && b.fovHint === "sees 55° wide" && b.sendFov === 55, "fov keys " + JSON.stringify(b));
+      await page.fill("#b [name=fov]", "360");
+      b = await st("b");
+      assert(b.fovRange === "360" && b.cone === await cone(360) && b.fovHint === "sees all around", "fov 360 " + JSON.stringify(b));
+      await page.fill("#b [name=fov]", "0");
+      b = await st("b");
+      assert(b.fovHint === "use a whole number from 1 to 360" && b.sendFov === undefined && b.cone === await cone(360), "fov 0 " + JSON.stringify(b));
+      await page.uncheck("#b [name=fov_set]");
+      b = await st("b");
+      assert(b.fovUnset && b.fov === "" && b.sendFov === null && b.typical && b.cone === await cone(50), "fov cleared " + JSON.stringify(b));
+      const fr = await page.locator("#a [name=fov_range]").boundingBox();
+      if (touch) await page.touchscreen.tap(fr.x + 8 + (fr.width - 16) * 0.5, fr.y + fr.height / 2);
+      else {
+        await page.mouse.move(fr.x + 8 + (fr.width - 16) * 0.2, fr.y + fr.height / 2); await page.mouse.down();
+        await page.mouse.move(fr.x + 8 + (fr.width - 16) * 0.5, fr.y + fr.height / 2, { steps: 5 }); await page.mouse.up();
+      }
+      a = await st("a");
+      const w = Number(a.fov);
+      assert(a.fovSet && !a.fovUnset && w >= 170 && w <= 190 && a.fovRange === a.fov && a.sendFov === w && a.cone === await cone(w)
+        && !a.typical, (touch ? "fov tap " : "fov drag ") + JSON.stringify(a));
       await ctx.close();
     }
     console.log("Facing OK");

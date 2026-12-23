@@ -650,7 +650,7 @@ function camCards() {
       + '<tr><td>Clock</td><td><select name="clock">' + ["local", "always_dst", "always_std"].map(k => '<option value="' + k + '"' + (k === c.clock ? " selected" : "") + ">" + clockName(k) + "</option>").join("") + "</select></td></tr>"
       + '<tr><td>Offset</td><td><input class="num" type="number" name="offset_hours" step="0.25" min="-24" max="24" value="' + (c.offset_hours || 0) + '"> hours</td></tr>'
       + '<tr><td>Location</td><td><input class="num" type="number" name="lat" data-ll="lat" step="any" min="-90" max="90" placeholder="lat" aria-label="Latitude" value="' + (c.lat == null ? "" : c.lat) + '"> <input class="num" type="number" name="lon" data-ll="lon" step="any" min="-180" max="180" placeholder="lon" aria-label="Longitude" value="' + (c.lon == null ? "" : c.lon) + '"> <small class="note">optional; filled from photo GPS</small><br>' + window.chfLatLon.hint() + "</td></tr>"
-      + '<tr><td>Facing</td><td>' + window.chfFacing.html(c.facing) + "</td></tr></table>"
+      + '<tr><td>Facing</td><td>' + window.chfFacing.html(c.facing, c.fov) + "</td></tr></table>"
       + '<div class="row"><button class="btn primary" type="submit">Save</button><span class="msg"></span></div></form>').join("<hr>") || '<p class="note">No cameras yet: they appear when photos are found.</p>';
   const feeder = '<form id="feederform" data-unsaved><p class="note">An automatic feeder’s drop times are shown on the forecast. Record keeping only: check your state’s baiting rules.</p><table class="form">'
     + (many ? '<tr><td><label for="fdprop">Property</label></td><td><select id="fdprop" name="property" data-nodirty>' + propOpts(FEEDER_PID || fd.property_id || 1) + "</select></td></tr>" : "")
@@ -728,9 +728,10 @@ function bindCamCards() {
     const lat = num(f.elements.lat.value), lon = num(f.elements.lon.value);
     if ((lat === null) !== (lon === null)) { msg.className = "msg err"; msg.textContent = "Give both latitude and longitude, or neither"; return; }
     if (lat !== c.lat || lon !== c.lon) { body.lat = lat; body.lon = lon; }
-    const facing = window.chfFacing.read(f);
-    if (facing === undefined) { msg.className = "msg err"; msg.textContent = "Facing is a whole number of degrees from 0 to 359 (0 = north), or leave it not set"; return; }
-    if (facing !== (c.facing == null ? null : c.facing)) body.facing = facing;
+    const fv = window.chfFacing.read(f);
+    if (fv.facing === undefined) { msg.className = "msg err"; msg.textContent = "Facing is a whole number of degrees from 0 to 359 (0 = north), or leave it not set"; return; }
+    if (fv.fov === undefined) { msg.className = "msg err"; msg.textContent = "Field of view is a whole number of degrees from 1 to 360, or leave it not set"; return; }
+    for (const k of ["facing", "fov"]) if (fv[k] !== (c[k] == null ? null : c[k])) body[k] = fv[k];   // only a change is sent
     if (f.elements.property_id && +f.elements.property_id.value !== c.property_id) body.property_id = +f.elements.property_id.value;
     msg.textContent = "";
     try { await api("api/v1/cameras/" + encodeURIComponent(c.camera), {method: "PATCH", body, btn: sub(e), ok: "Camera saved"}); await reload(); } catch (err) { oops(err); } });

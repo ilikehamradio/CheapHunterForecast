@@ -35,7 +35,8 @@ CREATE TABLE IF NOT EXISTS cameras (
     offset_hours REAL NOT NULL DEFAULT 0,    -- extra manual correction
     created_at   TEXT NOT NULL,
     name_set     INTEGER NOT NULL DEFAULT 0, -- 1: the owner named it; 0: named after its folder, and follows a rename
-    facing       INTEGER                     -- the way it faces: whole degrees clockwise from true north (0-359); NULL: unknown
+    facing       INTEGER,                    -- the way it faces: whole degrees clockwise from true north (0-359)
+    fov          INTEGER                     -- how wide it sees: field of view in whole degrees (1-360); both NULL: unknown
 );
 CREATE TABLE IF NOT EXISTS photos (
     photo_id     INTEGER PRIMARY KEY,
@@ -448,10 +449,15 @@ def _migrate_12_to_13(con):
 
 
 def _migrate_13_to_14(con):
-    """Cameras get the way they face (facing: whole degrees clockwise from true north, NULL: unknown). Admin only,
-    like a camera's location; nothing is read or processed again."""
-    if "cameras" in _tables(con) and "facing" not in _columns(con, "cameras"):
-        con.execute("ALTER TABLE cameras ADD COLUMN facing INTEGER")
+    """Cameras get the way they face (facing: whole degrees clockwise from true north) and how wide they see (fov:
+    field of view in whole degrees), NULL: unknown. Admin only, like a camera's location; nothing is read or
+    processed again. Each column is added only when it's missing, so this is safe to run again."""
+    if "cameras" not in _tables(con):
+        return
+    cols = _columns(con, "cameras")
+    for col in ("facing", "fov"):
+        if col not in cols:
+            con.execute(f"ALTER TABLE cameras ADD COLUMN {col} INTEGER")
 
 
 PRE7 = "pre7"

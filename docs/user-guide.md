@@ -672,7 +672,7 @@ landowners.
 Every camera folder in your photo source becomes a camera here by itself: there's nothing to add. This card lets
 you fix up each one.
 
-![The Cameras card: each camera with its folder id, name, property, note, clock setting, offset in hours, optional location, optional facing and a Save button](images/settings-cameras.webp)
+![The Cameras card: each camera with its folder id, name, property, note, clock setting, offset in hours, optional location, optional facing and field of view, and a Save button](images/settings-cameras.webp)
 
 **Give a camera a friendly name:**
 
@@ -698,13 +698,22 @@ To check a camera's clock: take a photo of your phone's clock with it, and compa
 the photos when they carry GPS). Weather and sun times always come from the camera's **property**, or the default
 location if the property has none.
 
-**Facing (optional):** the way the camera points, so you remember which way it looks. Drag the **slider**, or type
-the degrees in the box next to it: they move together. The number starts at north and turns right (clockwise) to the
-camera's view: `0` is north, `90` east, `180` south and `270` west. The small arrow and the words under the slider
-(*faces east (E)*, ...) show what you picked. A phone's compass app gives the number: stand behind the camera and
-point the phone the way the camera looks. A camera starts as *not set* (greyed out); touching the slider, typing a
-number or ticking **Set facing** sets it, and unticking **Set facing** clears it again. Like the location, it's a
-record only: changing it doesn't process anything again, and a share key never sees it.
+**Facing and field of view (optional):** which way the camera looks, and how wide, so you remember what it covers.
+
+- **Facing** is the way it points. Drag its slider, or type the degrees in the box next to it: they move together.
+  The number starts at north and turns right (clockwise): `0` is north, `90` east, `180` south and `270` west. A
+  phone's compass app gives the number: stand behind the camera and point the phone the way the camera looks.
+- **Field of view** is how wide it sees, in degrees (`1` to `360`). Most trail cameras see about 40 to 60 degrees;
+  the camera's manual or box usually says.
+
+The small compass next to them shows both as you go: a cone as wide as the field of view, with a line up its middle
+pointing the way the camera faces (north is up). The words under each slider (*faces east (E)*, *sees 50° wide*)
+say the same. The web app has no map; the compass stands in for one, so nothing is fetched from a map service.
+
+Each starts as *not set* (greyed out). Touching its slider, typing a number or ticking **Set facing** / **Set field of
+view** sets it; unticking clears it again. With a facing but no field of view, the cone is drawn dashed at a typical
+width. Like the location, these are records only: changing them doesn't process anything again, and a share key
+never sees them.
 
 ### Animals in your area
 

@@ -248,14 +248,15 @@ def _add_cameras(con, p: dict, s):
             # whether the owner named it there: from the file, or (older files) a name other than its folder's
             named = ic["name_set"] if "name_set" in ic.keys() else int(bool(ic["name"]) and ic["name"] != camera_name(cam))
             con.execute("INSERT INTO cameras (camera, property_id, lat, lon, name, note, clock, offset_hours, "
-                        "created_at, name_set, facing) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        "created_at, name_set, facing, fov) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (cam, prop, ic["lat"], ic["lon"], ic["name"] or cam, ic["note"] or "", ic["clock"],
-                         ic["offset_hours"] or 0, now, named, ic["facing"]))
+                         ic["offset_hours"] or 0, now, named, ic["facing"], ic["fov"]))
         added_cams.append(cam)
     for cam in p["fill"]:
         ic = p["inc_cams"][p["target"][cam]]
         con.execute("UPDATE cameras SET lat = ?, lon = ? WHERE camera = ? AND lat IS NULL", (ic["lat"], ic["lon"], cam))
         con.execute("UPDATE cameras SET facing = ? WHERE camera = ? AND facing IS NULL", (ic["facing"], cam))
+        con.execute("UPDATE cameras SET fov = ? WHERE camera = ? AND fov IS NULL", (ic["fov"], cam))
     return added_cams, added_props
 
 

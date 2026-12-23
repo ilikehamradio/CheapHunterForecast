@@ -39,6 +39,8 @@ class CameraPatch(BaseModel):
     lon: float | None = Field(None, ge=-180, le=180)
     # the way it faces: whole degrees clockwise from true north, 0-359 (360 is north too: saved as 0); null clears it
     facing: StrictInt | None = Field(None, ge=0, le=360)
+    # how wide it sees: field of view in whole degrees, 1-360; null clears it
+    fov: StrictInt | None = Field(None, ge=1, le=360)
 
     @field_validator("facing")
     @classmethod
@@ -447,10 +449,10 @@ def create_app(service) -> FastAPI:
         c = con()
         allowed = p.allowed(c)
         cams = defaultdict(list)
-        for r in c.execute("SELECT camera, property_id, name, lat, lon, facing FROM cameras ORDER BY name"):
+        for r in c.execute("SELECT camera, property_id, name, lat, lon, facing, fov FROM cameras ORDER BY name"):
             if allowed is None or r["camera"] in allowed:
                 cams[r["property_id"]].append({"camera": r["camera"], "name": r["name"],
-                                               **({"lat": r["lat"], "lon": r["lon"], "facing": r["facing"]}
+                                               **({k: r[k] for k in ("lat", "lon", "facing", "fov")}
                                                   if p.admin else {})})
         out = []
         for pl in places.places(c, s).values():
@@ -601,7 +603,7 @@ def create_app(service) -> FastAPI:
         return out
 
     # ---------------------------------------------------------------- cameras, refills, feeders (admin)
-    CAM_COLS = "camera, name, note, clock, offset_hours, property_id, lat, lon, facing"
+    CAM_COLS = "camera, name, note, clock, offset_hours, property_id, lat, lon, facing, fov"
 
     @app.get(v1 + "/cameras", dependencies=[Depends(admin)])
     def get_cameras():
@@ -609,7 +611,7 @@ def create_app(service) -> FastAPI:
 
     @app.patch(v1 + "/cameras/{camera}", dependencies=[Depends(admin)])
     def patch_camera(camera: str, body: CameraPatch):
-        changes = body.model_dump(exclude_none=True, exclude={"property_id", "lat", "lon", "facing"})
+        changes = body.model_dump(exclude_none=True, exclude={"property_id", "lat", "lon", "facing", "fov"})
         got = body.model_fields_set
         with service.writer() as c:
             cur = c.execute("SELECT name, clock, offset_hours FROM cameras WHERE camera = ?", (camera,)).fetchone()
@@ -624,8 +626,9 @@ def create_app(service) -> FastAPI:
                 c.execute("UPDATE cameras SET name_set = 1 WHERE camera = ?", (camera,))
             if {"lat", "lon"} & got:
                 c.execute("UPDATE cameras SET lat = ?, lon = ? WHERE camera = ?", (*latlon(body.lat, body.lon), camera))
-            if "facing" in got:       # a record only: nothing is worked out again
-                c.execute("UPDATE cameras SET facing = ? WHERE camera = ?", (body.facing, camera))
+            for k in ("facing", "fov"):  # records only: nothing is worked out again; null clears
+                if k in got:
+                    c.execute(f"UPDATE cameras SET {k} = ? WHERE camera = ?", (getattr(body, k), camera))
             if body.property_id is not None:
                 need_property(c, body.property_id)
                 pipeline.move_camera(c, camera, body.property_id, s)

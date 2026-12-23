@@ -196,7 +196,7 @@ def test_what_the_web_guest_view_calls(world):
 
 # ---------------------------------------------------------------------------------------------- /web/api/season
 SECRET_NOTE, SECRET_PLACE = "gate code 4321 under the rock", "Uncle's back forty"
-ADMIN_ONLY_KEYS = {"note", "lat", "lon", "facing", "clock", "offset_hours", "version", "own_location", "path"}
+ADMIN_ONLY_KEYS = {"note", "lat", "lon", "facing", "fov", "clock", "offset_hours", "version", "own_location", "path"}
 
 
 def keys_in(v) -> set:
@@ -210,7 +210,8 @@ def keys_in(v) -> set:
 def secrets_out(client, service, world):
     """Notes, locations and names a share key must never see; and a vehicle on one of creek's best photos."""
     pid = world["pid"]
-    assert client.patch("/api/v1/cameras/creek", headers=ADMIN, json={"note": SECRET_NOTE, "lat": 33.123456, "facing": 137,
+    assert client.patch("/api/v1/cameras/creek", headers=ADMIN, json={"note": SECRET_NOTE, "lat": 33.123456,
+                                                                       "facing": 137, "fov": 52,
                                                                        "lon": -108.654321}).status_code == 200
     assert client.patch("/api/v1/cameras/north", headers=ADMIN, json={"note": SECRET_NOTE}).status_code == 200
     assert client.patch(f"/api/v1/properties/{pid}", headers=ADMIN, json={"name": "River farm", "note": SECRET_NOTE,
