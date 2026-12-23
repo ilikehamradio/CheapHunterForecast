@@ -9,7 +9,7 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
-SCHEMA_VERSION = 13
+SCHEMA_VERSION = 14
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -34,7 +34,8 @@ CREATE TABLE IF NOT EXISTS cameras (
     clock        TEXT NOT NULL DEFAULT 'local',  -- local | always_dst | always_std
     offset_hours REAL NOT NULL DEFAULT 0,    -- extra manual correction
     created_at   TEXT NOT NULL,
-    name_set     INTEGER NOT NULL DEFAULT 0  -- 1: the owner named it; 0: named after its folder, and follows a rename
+    name_set     INTEGER NOT NULL DEFAULT 0, -- 1: the owner named it; 0: named after its folder, and follows a rename
+    facing       INTEGER                     -- the way it faces: whole degrees clockwise from true north (0-359); NULL: unknown
 );
 CREATE TABLE IF NOT EXISTS photos (
     photo_id     INTEGER PRIMARY KEY,
@@ -446,11 +447,18 @@ def _migrate_12_to_13(con):
                     con.execute("UPDATE cameras SET name_set = 0 WHERE camera = ?", (cam,))
 
 
+def _migrate_13_to_14(con):
+    """Cameras get the way they face (facing: whole degrees clockwise from true north, NULL: unknown). Admin only,
+    like a camera's location; nothing is read or processed again."""
+    if "cameras" in _tables(con) and "facing" not in _columns(con, "cameras"):
+        con.execute("ALTER TABLE cameras ADD COLUMN facing INTEGER")
+
+
 PRE7 = "pre7"
 MIGRATIONS = {1: _migrate_1_to_2, 2: _migrate_2_to_3, 3: _migrate_3_to_4, 4: _migrate_4_to_5, 5: _migrate_5_to_6,
               6: _migrate_6_to_7, 7: _migrate_7_to_8, 8: _migrate_8_to_9,
               9: _migrate_9_to_10, 10: _migrate_10_to_11, 11: _migrate_11_to_12,
-              12: _migrate_12_to_13}
+              12: _migrate_12_to_13, 13: _migrate_13_to_14}
 
 
 def init(path: Path | str) -> sqlite3.Connection:

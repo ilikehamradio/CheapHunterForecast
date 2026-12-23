@@ -176,7 +176,7 @@ def test_upgrade_gives_the_top_its_own_key_and_keeps_card_cameras(tmp_path):
     con.commit()
     con.close()
     con = db.init(path)
-    assert db.get_meta(con, "schema_version") == str(db.SCHEMA_VERSION) == "13"
+    assert db.get_meta(con, "schema_version") == str(db.SCHEMA_VERSION) == "14"
     rows = {(r[0], r[1]): r[2] for r in con.execute("SELECT source_id, folder, camera FROM folder_cameras")}
     assert rows == {(1, TOP): "creek", (2, TOP): "DCIM"}             # the card folder's camera is the top's now
     names = dict(con.execute("SELECT camera, name FROM cameras").fetchall())

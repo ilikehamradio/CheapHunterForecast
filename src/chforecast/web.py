@@ -116,8 +116,8 @@ def season(con, s, cameras=None) -> dict:
     focus = places.place_of(con, s, (places.photo_properties(con, sel) or pids)[0])
     photos = [r for r in con.execute("SELECT ts, camera, temp_f, ir, persons FROM photos WHERE status = 'done' "
                                      "AND ts IS NOT NULL ORDER BY ts") if r["camera"] in sel]
-    cams = [dict(r) for r in con.execute("SELECT camera, name, note, clock, offset_hours, property_id, lat, lon "
-                                         "FROM cameras ORDER BY name")]
+    cams = [dict(r) for r in con.execute("SELECT camera, name, note, clock, offset_hours, property_id, lat, lon, "
+                                         "facing FROM cameras ORDER BY name")]
     feeders = {r["property_id"]: {"property_id": r["property_id"], "enabled": bool(r["enabled"]), "since": r["since"],
                                   "times": json.loads(r["times"]), "seconds": r["seconds"]}
                for r in con.execute("SELECT property_id, enabled, since, times, seconds FROM feeders")
@@ -468,7 +468,8 @@ def router(service, admin, resolve, photos, anyone, signins=None) -> APIRouter:
         return (tuple(c.execute("SELECT count(*), max(sighting_id) FROM sightings").fetchone()),
                 tuple(c.execute("SELECT count(*), max(processed_at) FROM photos WHERE status = 'done'").fetchone()),
                 tuple(c.execute("SELECT count(*), max(refill_id) FROM refills").fetchone()),
-                c.execute("SELECT group_concat(camera || name || note || clock || offset_hours || property_id) "
+                c.execute("SELECT group_concat(camera || name || note || clock || offset_hours || property_id || '|' "
+                          "|| ifnull(lat, '') || ',' || ifnull(lon, '') || ',' || ifnull(facing, '')) "
                           "FROM cameras").fetchone()[0],
                 c.execute("SELECT group_concat(property_id || name || ifnull(lat, '') || ifnull(lon, '')) "
                           "FROM properties").fetchone()[0],

@@ -196,7 +196,7 @@ def test_what_the_web_guest_view_calls(world):
 
 # ---------------------------------------------------------------------------------------------- /web/api/season
 SECRET_NOTE, SECRET_PLACE = "gate code 4321 under the rock", "Uncle's back forty"
-ADMIN_ONLY_KEYS = {"note", "lat", "lon", "clock", "offset_hours", "version", "own_location", "path"}
+ADMIN_ONLY_KEYS = {"note", "lat", "lon", "facing", "clock", "offset_hours", "version", "own_location", "path"}
 
 
 def keys_in(v) -> set:
@@ -210,7 +210,7 @@ def keys_in(v) -> set:
 def secrets_out(client, service, world):
     """Notes, locations and names a share key must never see; and a vehicle on one of creek's best photos."""
     pid = world["pid"]
-    assert client.patch("/api/v1/cameras/creek", headers=ADMIN, json={"note": SECRET_NOTE, "lat": 33.123456,
+    assert client.patch("/api/v1/cameras/creek", headers=ADMIN, json={"note": SECRET_NOTE, "lat": 33.123456, "facing": 137,
                                                                        "lon": -108.654321}).status_code == 200
     assert client.patch("/api/v1/cameras/north", headers=ADMIN, json={"note": SECRET_NOTE}).status_code == 200
     assert client.patch(f"/api/v1/properties/{pid}", headers=ADMIN, json={"name": "River farm", "note": SECRET_NOTE,
@@ -504,7 +504,7 @@ def test_an_old_key_has_no_photos(tmp_path):
         con.execute("UPDATE meta SET value = '7' WHERE key = 'schema_version'")
     con.close()
     con = db.init(path)
-    assert db.get_meta(con, "schema_version") == str(db.SCHEMA_VERSION) == "13"
+    assert db.get_meta(con, "schema_version") == str(db.SCHEMA_VERSION) == "14"
     assert {"photos_ack_version", "photos_ack_at"} <= {r[1] for r in con.execute("PRAGMA table_info(share_keys)")}
     for k in access.list_keys(con):
         assert "photos" not in k["scopes"] and k["photos_accepted_at"] is None

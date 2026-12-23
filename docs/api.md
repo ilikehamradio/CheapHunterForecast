@@ -28,17 +28,31 @@ a database to merge). Every route except `/api/v1/health` needs `Authorization: 
 | Route | Who | |
 |---|---|---|
 | `GET /api/v1/whoami` | any key | `{"role": "admin"}` or `{"role": "share", "key_id", "label", "scopes", "properties", "cameras"}` (`null` = no limit), so a client can show the right screens |
-| `GET /api/v1/properties` | any key | `[{"property_id", "name", "cameras": [{"camera", "name"}]}]`, only what the key can see (a share key sees a property only if it can see one of its cameras). The admin also gets `note`, `lat`, `lon`, `default` and each camera's `lat`/`lon` |
+| `GET /api/v1/properties` | any key | `[{"property_id", "name", "cameras": [{"camera", "name"}]}]`, only what the key can see (a share key sees a property only if it can see one of its cameras). The admin also gets `note`, `lat`, `lon`, `default` and each camera's `lat`, `lon` and `facing` |
 | `POST /api/v1/properties`, `PATCH/DELETE /api/v1/properties/{id}` | admin | add `{name, note?, lat?, lon?}` (lat and lon together or neither), rename or relocate (both `null`: back to the default location), delete (refused for the first property, one with cameras, or one a share key uses) |
 | `GET /api/v1/forecast?days=7&animal=buck&cameras=&properties=` | admin, `forecast` | hourly chance per animal, hot/cold heat, best sit windows, weather, for a camera selection (see below) |
 | `GET /api/v1/visits`, `/api/v1/sightings` | admin, `activity` | history, filter with `from`, `to`, `cameras`, `properties`, `label` (`camera=` still works); visits carry `property_id`. With `photos` (and for the admin) each also carries `photo_id`: the photo this caller may open, or `null` (a key without `photos` gets no `photo_id` field at all) |
 | `GET /web/api/season?cameras=&properties=` | any key | the season statistics behind the web page (week, season log, patterns, bucks). The admin gets all of it. A share key gets only its own cameras and their properties (naming any other camera or property, even one that doesn't exist, is 403), and never notes, clocks, offsets, camera or property locations, the server version or when people were at the camera (`people` is always `[]`). Without `activity` it gets only what the week needs (`week`, sun times and daily weather from today, feeder times); with `activity` also `log`, `summary`, `tod`, `tiles`, `bucks_does`, `first`, `last` and the past `days`. Each visit's photo id is `null` unless the key has `photos` and may open that photo (its cameras, no person or vehicle); how it was labelled says only `checked` or `model` |
 | `GET /web/api/photos/{id}/thumb`, `GET /web/api/photos/{id}` | admin, `photos` | a thumbnail (360 px, cropped to the animal) or the photo (up to 1600 px) as a JPEG, re-encoded with no EXIF, GPS or other hidden details. A share key gets only photos of cameras it can see with no person or vehicle spotted in them, sent `Cache-Control: no-store`; any other id is 403 with no data. No CORS, on purpose: the CheapHunter Android app and this server's own page load them, other websites (such as the CheapHunter web app) can't |
 | `GET /api/v1/status` | admin | version, `data_as_of`, queue counts, cameras (with `property_id`), source health, and `activity` (below) |
-| `GET /api/v1/cameras`, `PATCH /api/v1/cameras/{id}` | admin | rename, notes, `property_id` (move it), `lat`/`lon`, clock fixes (a clock or offset change works that camera's photo times out again from the stored camera times; no photo is processed again) |
+| `GET /api/v1/cameras`, `PATCH /api/v1/cameras/{id}` | admin | `[{camera, name, note, clock, offset_hours, property_id, lat, lon, facing}]`; rename, notes, `property_id` (move it), `lat`/`lon`, `facing` (below), clock fixes (a clock or offset change works that camera's photo times out again from the stored camera times; no photo is processed again). `PATCH` answers with the camera in the same shape |
 | `GET /api/v1/refills?property=`, `POST/DELETE /api/v1/refills` | admin | feeder refills and other trips to the spot; `POST` takes `property_id` (default 1) |
 | `GET/PUT /api/v1/feeder?property=` | admin | one property's automatic feeder schedule (default property 1) |
 | `GET/POST /api/v1/share-keys`, `PATCH/DELETE /api/v1/share-keys/{id}`, `POST /api/v1/share-keys/{id}/revoke`, `/restore`, `/rotate` | admin | list, make, edit and delete share keys, with optional `properties` and `cameras` limits. Turning on `photos` needs `"photos_ack": {"accept": true, "version": N}` (422 without it; see below). `revoke` cuts a key off at once but keeps it listed (`revoked_at` set) until `restore` (the same key works again) or `DELETE`. `rotate` gives a key a new secret with the same label and access, and the old secret stops working at once (409 for a revoked key). The key itself is only in the `POST /share-keys` and `rotate` responses; only its hash is stored |
+
+### A camera's facing
+
+`facing` is the way a camera points: whole degrees clockwise from true north, `0`–`359` (`0` north, `90` east, `180`
+south, `270` west), or `null` when it isn't known (every camera starts that way). `PATCH /api/v1/cameras/{id}` takes an
+integer `0`–`359`, `360` (saved as `0`), or `null` to clear it; leaving it out keeps it. Anything else (a fraction such
+as `45.5` or `45.0`, a string such as `"45"` or `"NE"`, `true`, below `0`, above `360`) is `422` with nothing changed.
+It's a record only, like a camera's `lat`/`lon`: changing it works nothing out again and processes no photo. Schema 14
+adds it (`cameras.facing`, `NULL` for every camera an older database has).
+
+Admin only, like the camera's location: `GET /api/v1/cameras`, the admin's `GET /api/v1/properties` (each camera's
+`lat`, `lon`, `facing`) and the admin's `GET /web/api/season` (`cameras[]`) have it. **A share key never gets
+`facing`, `lat` or `lon`** of any camera or property, in any response: `/api/v1/properties`, `/web/api/season`,
+`/api/v1/visits`, `/api/v1/sightings` and `/api/v1/forecast` leave the fields out altogether (not `null`).
 
 ### Share keys with photos
 

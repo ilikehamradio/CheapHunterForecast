@@ -20,7 +20,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from starlette.middleware.cors import CORSMiddleware
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictInt, field_validator
 
 from . import (API_VERSION, __version__, access, admin_web, appsignin, db, firstrun, forecast, hashfill, pairing, pipeline,
                places, setup_web, storage_web, teach_web, upload_web, web)
@@ -37,6 +37,13 @@ class CameraPatch(BaseModel):
     property_id: int | None = None                   # move the camera to this property
     lat: float | None = Field(None, ge=-90, le=90)   # where the camera is; send both as null to clear
     lon: float | None = Field(None, ge=-180, le=180)
+    # the way it faces: whole degrees clockwise from true north, 0-359 (360 is north too: saved as 0); null clears it
+    facing: StrictInt | None = Field(None, ge=0, le=360)
+
+    @field_validator("facing")
+    @classmethod
+    def _north(cls, v):
+        return 0 if v == 360 else v
 
 
 class Refill(BaseModel):
@@ -440,10 +447,11 @@ def create_app(service) -> FastAPI:
         c = con()
         allowed = p.allowed(c)
         cams = defaultdict(list)
-        for r in c.execute("SELECT camera, property_id, name, lat, lon FROM cameras ORDER BY name"):
+        for r in c.execute("SELECT camera, property_id, name, lat, lon, facing FROM cameras ORDER BY name"):
             if allowed is None or r["camera"] in allowed:
                 cams[r["property_id"]].append({"camera": r["camera"], "name": r["name"],
-                                               **({"lat": r["lat"], "lon": r["lon"]} if p.admin else {})})
+                                               **({"lat": r["lat"], "lon": r["lon"], "facing": r["facing"]}
+                                                  if p.admin else {})})
         out = []
         for pl in places.places(c, s).values():
             if not p.admin and not cams.get(pl.property_id):
@@ -593,7 +601,7 @@ def create_app(service) -> FastAPI:
         return out
 
     # ---------------------------------------------------------------- cameras, refills, feeders (admin)
-    CAM_COLS = "camera, name, note, clock, offset_hours, property_id, lat, lon"
+    CAM_COLS = "camera, name, note, clock, offset_hours, property_id, lat, lon, facing"
 
     @app.get(v1 + "/cameras", dependencies=[Depends(admin)])
     def get_cameras():
@@ -601,7 +609,7 @@ def create_app(service) -> FastAPI:
 
     @app.patch(v1 + "/cameras/{camera}", dependencies=[Depends(admin)])
     def patch_camera(camera: str, body: CameraPatch):
-        changes = body.model_dump(exclude_none=True, exclude={"property_id", "lat", "lon"})
+        changes = body.model_dump(exclude_none=True, exclude={"property_id", "lat", "lon", "facing"})
         got = body.model_fields_set
         with service.writer() as c:
             cur = c.execute("SELECT name, clock, offset_hours FROM cameras WHERE camera = ?", (camera,)).fetchone()
@@ -616,6 +624,8 @@ def create_app(service) -> FastAPI:
                 c.execute("UPDATE cameras SET name_set = 1 WHERE camera = ?", (camera,))
             if {"lat", "lon"} & got:
                 c.execute("UPDATE cameras SET lat = ?, lon = ? WHERE camera = ?", (*latlon(body.lat, body.lon), camera))
+            if "facing" in got:       # a record only: nothing is worked out again
+                c.execute("UPDATE cameras SET facing = ? WHERE camera = ?", (body.facing, camera))
             if body.property_id is not None:
                 need_property(c, body.property_id)
                 pipeline.move_camera(c, camera, body.property_id, s)

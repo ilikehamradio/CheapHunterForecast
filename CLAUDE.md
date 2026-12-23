@@ -53,3 +53,5 @@ the changes, and the server as a whole wherever the changes touch it:
 - The user's photo archive is read-only. Ask before any write to it.
 - Write unit tests and run sanity checks as you go. Fix any regression immediately, with a test.
 - Clean up what you start: stop any servers or processes you launched for a task.
+- If a setting is added to or removed from the forecast server (web app or API), the CheapHunter mobile app must be
+  updated to match, and vice versa.

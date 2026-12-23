@@ -672,7 +672,7 @@ landowners.
 Every camera folder in your photo source becomes a camera here by itself: there's nothing to add. This card lets
 you fix up each one.
 
-![The Cameras card: each camera with its folder id, name, property, note, clock setting, offset in hours, optional location and a Save button](images/settings-cameras.webp)
+![The Cameras card: each camera with its folder id, name, property, note, clock setting, offset in hours, optional location, optional facing and a Save button](images/settings-cameras.webp)
 
 **Give a camera a friendly name:**
 
@@ -697,6 +697,12 @@ To check a camera's clock: take a photo of your phone's clock with it, and compa
 **Location (optional):** leave it empty, that's fine. A camera's own location is only a record (it's filled in from
 the photos when they carry GPS). Weather and sun times always come from the camera's **property**, or the default
 location if the property has none.
+
+**Facing (optional):** the way the camera points, so you remember which way it looks. Type it in degrees: start at
+north and turn right (clockwise) to the camera's view. `0` is north, `90` east, `180` south and `270` west; anything
+from `0` to `359` works. The word next to the box (*faces east (E)*, ...) shows what you typed. A phone's compass app
+gives the number: stand behind the camera and point the phone the way the camera looks. Leave it empty if you don't
+know. Like the location, it's a record only: changing it doesn't process anything again, and a share key never sees it.
 
 ### Animals in your area
 
