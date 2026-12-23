@@ -56,6 +56,17 @@ The Folders & cameras shot (`settings-folders`) and the layout check's Folders &
 storages from `folders_demo.cjs` (a library on this server, a NAS share at `nas.example.lan`, an S3 bucket that
 isn't answering), answered inside the browser: nothing is listed, saved or connected.
 
+`upload_big.cjs` is a check, not shots: tests/test_upload_big.py (with `CHF_LAYOUT=1`) makes 325 made-up photos
+(noise, about 1 MB each, `CHF_UPLOAD_MB`), starts a throwaway server and uploads them through Settings → Photos →
+Upload photos in headless Chromium: feedback when picked, bytes, speed and time left, the page's memory and stalls, the
+summary and toast, only new photos sent the second time, a dropped connection waited out, a reload mid-upload, and
+a photo whose read never gets going (its upload held by the test, the page's stall time cut to a few seconds through
+`window.chfUploadTimes`): the slow-folder hint, "waiting for a slow photo…" in place of the time left, the photo
+tried again and then failed with the reason, the rest done; and a photo stuck only once, after which the speed and
+time left come back. Freezes are measured as the page's longest task (Long Tasks API), so a busy machine doesn't count.
+`STALL_ONLY=1` runs only that last part; with `SHOTS_OUT=DIR` too it saves it (`slow-*.png`: the hint and the summary;
+desktop and phone, light and dark).
+
 `tidy.sh OUT_DIR` takes the "loose photos at the top" shots (`tidy-*.png`: the offer, the write warning, the move in
 progress, done, and a read-only storage; desktop and phone, light and dark) from made-up storages in
 `tidy_demo.cjs`, answered inside the browser: nothing is listed, written or moved. Its demo server uses port 8951

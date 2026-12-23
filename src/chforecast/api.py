@@ -150,7 +150,8 @@ class BodyLimit:
     """Request bodies of at most BODY_MAX bytes, read before any sign-in check (FastAPI reads a JSON body before
     its dependencies run): a stranger can't make the server hold a huge body in memory. The few routes that stream
     a file to disk with limits of their own (photo uploads, a backup to restore, a species model, a database to
-    merge) are left to those."""
+    merge) are left to those. Of the upload routes only the photo itself (PUT .../files) streams: the batch's JSON
+    routes (start, connection, the have check) are capped like the rest."""
 
     BODY_MAX = 16 * 1024 * 1024
     STREAMED = ("/api/v1/admin/uploads", "/web/api/admin/restore", "/web/api/admin/models/classifier",
@@ -160,7 +161,9 @@ class BodyLimit:
         self.app = app
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or scope.get("path", "").startswith(self.STREAMED):
+        path = scope.get("path", "")
+        if scope["type"] != "http" or (path.startswith(self.STREAMED) and
+                                       (not path.startswith("/api/v1/admin/uploads") or path.endswith("/files"))):
             return await self.app(scope, receive, send)
         too_big = {"v": False}
         started = {"v": False}

@@ -174,6 +174,62 @@ def test_same_name_and_size_already_in_that_camera_is_skipped(lib):
     assert put(client, imp, "IMG_0009.JPG", a).json()["result"] == "already"
 
 
+def test_have_lists_the_photos_already_there_by_name_and_size(lib):
+    # the page asks first and leaves those out, so sending the same 300 photos again after a reload sends only the rest
+    svc, client, library = lib
+    a, b = jpeg(TS), jpeg(TS, color=(200, 10, 10))
+    imp = begin(client, files=2).json()["id"]
+    assert put(client, imp, "IMG_0001.JPG", a).json()["result"] == "added"
+    client.post(f"/api/v1/admin/uploads/{imp}/finish", headers=ADMIN)
+    imp2 = begin(client, files=303).json()["id"]
+    many = [["IMG_0001.JPG", len(a)], ["IMG_0001.JPG", len(a) + 1], ["IMG_0002.JPG", len(b)]] + \
+        [[f"IMG_{n:04d}.JPG", 5_000_000] for n in range(300)]
+    r = client.post(f"/api/v1/admin/uploads/{imp2}/have", headers=ADMIN, json={"files": many})
+    assert r.status_code == 200 and r.json() == {"have": [0]}
+    # counted as skipped, like a photo sent and found there; the rest still go
+    assert put(client, imp2, "IMG_0002.JPG", b).json()["result"] == "added"
+    d = client.post(f"/api/v1/admin/uploads/{imp2}/finish", headers=ADMIN).json()
+    assert d["files_skipped"] == 1 and d["files_done"] == 1
+    # another camera doesn't have it; a finished batch and a share key get no answer
+    imp3 = begin(client, camera="Creek", files=1).json()["id"]
+    assert client.post(f"/api/v1/admin/uploads/{imp3}/have", headers=ADMIN, json={"files": many[:1]}).json() == {"have": []}
+    assert client.post(f"/api/v1/admin/uploads/{imp2}/have", headers=ADMIN, json={"files": many[:1]}).status_code == 409
+    assert client.post(f"/api/v1/admin/uploads/{imp3}/have", json={"files": many[:1]}).status_code in (401, 403)
+    too_many = [["x.jpg", 1]] * (uploads.MAX_FILES + 1)
+    assert client.post(f"/api/v1/admin/uploads/{imp3}/have", headers=ADMIN, json={"files": too_many}).status_code == 422
+
+
+def test_a_photo_arrives_in_pieces_and_is_written_off_the_event_loop(lib, monkeypatch):
+    # several MB come in many small chunks: written and hashed about 1 MB at a time in a worker thread, whole
+    from chforecast import upload_web
+    import threading
+    svc, client, library = lib
+    loop_thread, writers = threading.get_ident(), set()
+    big = Image.frombytes("RGB", (1600, 1200), os.urandom(1600 * 1200 * 3))     # noise: a big JPEG
+    buf = io.BytesIO()
+    big.save(buf, "JPEG", quality=95)
+    data = buf.getvalue()
+    assert len(data) > 2 * upload_web.CHUNK
+    real = upload_web.run_in_threadpool
+
+    async def spy(fn, *a, **k):
+        def wrapped(*a2, **k2):
+            writers.add(threading.get_ident())
+            return fn(*a2, **k2)
+        return await real(wrapped, *a, **k)
+    monkeypatch.setattr(upload_web, "run_in_threadpool", spy)
+    imp = begin(client, files=1, size=len(data)).json()["id"]
+
+    def pieces():
+        for i in range(0, len(data), 64 * 1024):
+            yield data[i:i + 64 * 1024]
+    r = client.put(f"/api/v1/admin/uploads/{imp}/files", headers=ADMIN, params={"name": "BIG.JPG"}, content=pieces())
+    assert r.json()["result"] == "added"
+    day = datetime.now().strftime("%Y-%m-%d")
+    assert (library / "North feeder" / day / "BIG.JPG").read_bytes() == data
+    assert writers and loop_thread not in writers
+
+
 def test_only_jpeg_photos_by_content(lib):
     svc, client, library = lib
     png = io.BytesIO()

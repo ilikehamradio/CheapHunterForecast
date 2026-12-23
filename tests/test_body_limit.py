@@ -38,3 +38,21 @@ def test_ordinary_requests_and_streamed_uploads_are_left_alone(service):
     assert r.status_code in (401, 403)
     r = c.post("/web/api/admin/restore", content=b"a" * BIG)
     assert r.status_code in (401, 403)
+
+
+def test_the_upload_batch_json_routes_are_capped_but_a_real_have_check_fits(service):
+    """Only PUT .../files streams; the have check is JSON read before sign-in, so it's capped, and the biggest
+    batch's list (5000 photos with long names) still fits well under the cap."""
+    c = TestClient(create_app(service))
+    r = c.post("/api/v1/admin/uploads/1/have", content=b'{"files": [' + b'["a", 1],' * (BIG // 9) + b'["a", 1]]}',
+               headers={"content-type": "application/json"})
+    assert r.status_code == 413
+    r = c.post("/api/v1/admin/uploads", content=b'{"camera": "' + b"a" * BIG + b'"}',
+               headers={"content-type": "application/json"})
+    assert r.status_code == 413
+    import json
+    from chforecast import uploads
+    biggest = json.dumps({"files": [["IMG_" + "x" * 240 + f"{i:05d}.JPG", 8_000_000] for i in range(uploads.MAX_FILES)]})
+    assert len(biggest) < BodyLimit.BODY_MAX
+    r = c.post("/api/v1/admin/uploads/1/have", content=biggest.encode(), headers={"content-type": "application/json"})
+    assert r.status_code in (401, 403)                 # reaches the route's sign-in check, not the cap

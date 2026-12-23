@@ -5,7 +5,15 @@
 "use strict";
 (function () {
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
-const AT_ONCE = 2, TRIES = 4, SHOWN = 6;
+// AT_ONCE photos at a time, each streamed from the disk as it's sent (never read into the page). TRIES for a photo the
+// server turned down for a passing reason; a dropped connection is tried again for longer (NET_TRIES, the wait
+// doubling up to WAIT_MAX), so a Wi-Fi hiccup or a server restart doesn't fail the rest. HAVE: names and sizes per
+// "already there?" check. KEY: the run in progress, so a reload can say what got through.
+// STALL_MS: a photo with no progress for this long is given up on and tried again (a file in a network or cloud folder
+// that never arrives would otherwise wait forever); SLOW_MS: a photo this slow to start says that folder is slow.
+// (window.chfUploadTimes: shorter ones for the browser test only, tools/screenshots/upload_big.cjs)
+const TIMES = window.chfUploadTimes || {}, STALL_MS = TIMES.stall || 60e3, SLOW_MS = TIMES.slow || 15e3;
+const AT_ONCE = 2, TRIES = 4, NET_TRIES = 12, WAIT_MAX = 30e3, SHOWN = 6, HAVE = 1000, DRAW_MS = 250, KEY = "chf-upload-run";
 
 // through the toast helper (toast.js); its errors carry the status and the answer (e.status, e.body). The run's own
 // calls (start, each photo, finish, Stop) don't toast one by one: the run ends with one toast that sums it up.
@@ -13,6 +21,14 @@ const TOAST = window.chfToast, api = (path, opts) => window.chfToast.send(path, 
 const size = n => (window.chfStorage ? window.chfStorage.size(n) : n + " bytes");
 const isJpegName = f => /\.jpe?g$/i.test(f.name) || f.type === "image/jpeg";
 const plural = (n, one, many) => n.toLocaleString() + " " + (n === 1 ? one : many || one + "s");
+
+const timeLeft = s => s < 90 ? "under 2 min left" : "about " + (s < 3600 ? Math.round(s / 60) + " min" : (s / 3600).toFixed(1) + " hours") + " left";
+const stash = v => { try { if (v) localStorage.setItem(KEY, JSON.stringify(v)); else localStorage.removeItem(KEY); } catch (e) { /* private mode */ } };
+const stashed = () => { try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { return null; } };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+// after a reload mid-upload: what got through (RESUME, kept until OK, a new pick or a new run, whenever the card is
+// drawn again, by whichever card draws it), worked out once (RESUMING)
+let RESUME = null, RESUMING = null;
 
 // "42 added, 3 already there, 1 not a photo"
 function summary(c) {
@@ -26,12 +42,12 @@ function summary(c) {
 }
 
 // every file under a dropped folder (Chrome, Edge, Firefox, Safari all have webkitGetAsEntry)
-async function dropped(dt) {
+async function dropped(dt, onCount) {
   const items = [...(dt.items || [])].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
   if (!items.length) return [...(dt.files || [])];
   const out = [];
   async function walk(e) {
-    if (e.isFile) { await new Promise(res => e.file(f => { out.push(f); res(); }, res)); return; }
+    if (e.isFile) { await new Promise(res => e.file(f => { out.push(f); if (onCount && out.length % 100 === 0) onCount(out.length); res(); }, res)); return; }
     if (!e.isDirectory || e.name.startsWith(".")) return;
     const rd = e.createReader();
     for (;;) { const batch = await new Promise(res => rd.readEntries(res, () => res([]))); if (!batch.length) break; for (const x of batch) await walk(x); }
@@ -59,13 +75,19 @@ function confirmWrite(w, opts) {
   });
 }
 
-// one photo: PUT with the file as the body, with upload progress (errors: e.status 0 the connection, -1 stopped)
+// one photo: PUT with the file as the body, with upload progress (errors: e.status 0 the connection, -1 stopped,
+// -2 stalled: nothing moved for STALL_MS, e.g. a file in a cloud folder that's never downloaded to this computer)
 async function send(id, file, onProgress, run) {
-  let x = null;
+  let x = null, stalled = false, timer = null;
+  const watch = () => { clearTimeout(timer); timer = setTimeout(() => { stalled = true; if (x) x.abort(); }, STALL_MS); };
   try {
+    watch();
     return await api("api/v1/admin/uploads/" + encodeURIComponent(id) + "/files?name=" + encodeURIComponent(file.name),
-      {method: "PUT", raw: file, progress: onProgress, onXhr: r => { x = r; run.xhrs.add(r); }, ok: null, toast: false});
-  } finally { if (x) run.xhrs.delete(x); }
+      {method: "PUT", raw: file, progress: p => { if (p >= 1) clearTimeout(timer); else watch(); onProgress(p); }, onXhr: r => { x = r; run.xhrs.add(r); }, ok: null, toast: false});
+  } catch (e) {
+    if (stalled && !run.stop) { const s = new Error("Couldn’t read this photo: nothing came from its folder for a minute. If it’s in a network or cloud folder, copy the photos to this computer first."); s.status = -2; throw s; }
+    throw e;
+  } finally { clearTimeout(timer); if (x) run.xhrs.delete(x); }
 }
 
 function render(el, opts) {
@@ -131,18 +153,61 @@ function render(el, opts) {
     const conn = el.querySelector("#upconn");
     if (conn) conn.onchange = async () => { try { INFO = await api("api/v1/admin/uploads/connection", {method: "POST", body: {name: conn.value}, btn: conn, ok: "Saved: uploads go through that connection"}); draw(); }
       catch (e) { conn.value = t.connection; } };
-    el.querySelectorAll("[data-for]").forEach(b => b.onclick = () => { const i = el.querySelector("#" + b.dataset.for); i.value = ""; i.click(); });
-    el.querySelector("#upfiles").onchange = e => pick([...e.target.files]);
-    el.querySelector("#updir").onchange = e => pick([...e.target.files]);
+    // a phone (and some computers) take a while to hand over hundreds of picked photos: say so meanwhile
+    el.querySelectorAll("[data-for]").forEach(b => b.onclick = () => { const i = el.querySelector("#" + b.dataset.for); i.value = ""; waiting(true); i.click(); });
+    el.querySelectorAll("#upfiles, #updir").forEach(i => { i.onchange = e => { waiting(false); pick([...e.target.files]); }; i.addEventListener("cancel", () => waiting(false)); });
     const drop = el.querySelector("#updrop");
     drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
     drop.ondragleave = () => drop.classList.remove("over");
-    drop.ondrop = async e => { e.preventDefault(); drop.classList.remove("over"); pick(await dropped(e.dataTransfer)); };
+    drop.ondrop = async e => { e.preventDefault(); drop.classList.remove("over"); if (run) return;
+      const box = el.querySelector("#uppick"); box.innerHTML = '<p class="spin">Reading what you dropped…</p>';
+      pick(await dropped(e.dataTransfer, n => { box.innerHTML = '<p class="spin">Reading what you dropped: ' + n.toLocaleString() + " files so far…</p>"; })); };
     drawPick();
+    showResume();
+    resumed();
+  }
+  // after Choose: when the page is back in front and the photos haven't come yet, "Getting them ready"
+  let WAIT = null;
+  function waiting(on) {
+    clearTimeout(WAIT); window.removeEventListener("focus", onFocus);
+    const box = el.querySelector("#uppick");
+    if (box && box.querySelector(".upready")) drawPick();
+    if (on) window.addEventListener("focus", onFocus);
+  }
+  function onFocus() {
+    window.removeEventListener("focus", onFocus);
+    WAIT = setTimeout(() => { const box = el.querySelector("#uppick"); if (!box || run) return;
+      box.innerHTML = '<p class="spin upready">Getting the photos you picked ready… With hundreds of photos this can take a minute or two.</p>';
+      WAIT = setTimeout(() => waiting(false), 180e3); }, 600);
+  }
+  // the page was reloaded or closed during an upload: say what got through (the batch is closed here)
+  async function resumed() {
+    if (!RESUMING) RESUMING = closeOld();
+    await RESUMING;
+    showResume();
+  }
+  async function closeOld() {
+    const was = stashed(); if (!was) return;
+    stash(null);
+    try { await api("api/v1/admin/uploads/" + encodeURIComponent(was.id) + "/finish", {method: "POST", body: {}, ok: null, toast: false}); } catch (e) { /* closed already */ }
+    let got = null;
+    try { const L = await api("api/v1/admin/imports"); got = (L.recent || []).concat(L.active ? [L.active] : []).filter(i => (was.ids || [was.id]).includes(i.id)); } catch (e) { /* offline */ }
+    const c = {added: 0, already: 0, failed: 0};
+    (got || []).forEach(i => { c.added += i.files_done || 0; c.already += i.files_skipped || 0; c.failed += i.files_failed || 0; });
+    RESUME = '<div class="banner upsum upresume"><p><b>Your last upload stopped</b> (the page was closed or reloaded) after '
+      + (got ? plural(c.added + c.already + c.failed, "photo") + " of " + was.total.toLocaleString() + ": " + esc(summary(c)) : "an unknown number of photos") + ".</p>"
+      + "<p class=\"note\">To send the rest, pick the same photos again for camera “" + esc(was.camera) + "”: the ones already there are left out.</p>"
+      + '<div class="row"><button class="btn" type="button" id="upok">OK</button></div></div>';
+  }
+  function showResume() {
+    const box = el.querySelector("#uprun"); if (!box || run || !RESUME) return;
+    box.innerHTML = RESUME;
+    box.querySelector("#upok").onclick = () => { RESUME = null; box.innerHTML = ""; };
   }
   const setMsg = (text, bad) => { const m = el.querySelector("#upmsg"); if (m) { m.className = "msg " + (bad ? "err" : "okmsg"); m.textContent = text; } };
   function pick(list) {
     if (run) return;
+    RESUME = null;
     const L = INFO.limits;
     skipped = {not_photo: 0, too_big: 0};
     files = [];
@@ -192,71 +257,131 @@ function render(el, opts) {
     INFO.accepted = true;
     try { localStorage.setItem("chf-upload-camera", camName); } catch (e) { /* private mode */ }
     const list = files.slice(), was = skipped; files = []; skipped = {not_photo: 0, too_big: 0};
-    run = {id: imp.id, camera: camName, list, next: 0, active: new Map(), done: 0, bytes: 0, total: list.reduce((a, f) => a + f.size, 0),
-      counts: {added: 0, already: 0, not_photo: was.not_photo, too_big: was.too_big, failed: 0}, failed: [], stop: false, fatal: null, xhrs: new Set()};
+    run = {id: imp.id, ids: [imp.id], camera: camName, list, todo: list, next: 0, active: new Map(), done: 0, bytes: 0, total: list.reduce((a, f) => a + f.size, 0),
+      counts: {added: 0, already: 0, not_photo: was.not_photo, too_big: was.too_big, failed: 0}, failed: [], stop: false, fatal: null, xhrs: new Set(),
+      t0: Date.now(), sent: 0, samples: [], wait: null, checking: true};
+    stash({id: run.id, ids: run.ids, camera: camName, total: list.length});
+    window.addEventListener("beforeunload", leaving);
     el.querySelector("#uppick").innerHTML = "";
     el.querySelectorAll("#upcam, #upnew, #upfiles, #updir, #upconn, #upstore").forEach(x => { x.disabled = true; });
-    drawRun();
-    await Promise.all([...Array(Math.min(AT_ONCE, list.length)).keys()].map(worker));
+    drawRun(true);
+    await leaveOutWhatsThere();
+    run.checking = false; drawRun(true);
+    // redrawn every second as well: a stuck photo sends no progress, and the "trying again in N s" counts down
+    const tick = setInterval(() => drawRun(), 1000);
+    await Promise.all([...Array(Math.min(AT_ONCE, run.todo.length || 1)).keys()].map(worker));
     let fin = null;
     if (!run.fatal) { try { fin = await api("api/v1/admin/uploads/" + encodeURIComponent(run.id) + "/finish", {method: "POST", body: {}, ok: null, toast: false}); } catch (e) { /* closed already: the counts here stand */ } }
+    clearInterval(tick);
+    window.removeEventListener("beforeunload", leaving);
+    stash(null);
     try { INFO = await api("api/v1/admin/uploads" + (STORE != null ? "?storage=" + STORE : "")); } catch (e) { /* keep what we had */ }   // the new camera is in the list now
     const r = run; run = null; drawDone(r, fin);
     if (opts.onDone) opts.onDone(r.counts);
   }
+  function leaving(e) { if (run) { e.preventDefault(); e.returnValue = ""; return ""; } }
+  // the photos the camera has already (the same name and size) aren't sent again: one short call per HAVE photos
+  async function leaveOutWhatsThere() {
+    const there = new Set();
+    for (let i = 0; i < run.list.length && !run.stop; i += HAVE) {
+      const part = run.list.slice(i, i + HAVE);
+      try { (await api("api/v1/admin/uploads/" + encodeURIComponent(run.id) + "/have", {method: "POST", body: {files: part.map(f => [f.name, f.size])}, ok: null, toast: false})).have.forEach(j => there.add(i + j)); }
+      catch (e) { return; }                                                           // an older server: send them all, it skips them itself
+    }
+    if (!there.size) return;
+    run.todo = run.list.filter((f, i) => !there.has(i));
+    run.list.forEach((f, i) => { if (there.has(i)) { run.done++; run.bytes += f.size; run.counts.already++; } });
+  }
   async function worker() {
-    while (run && !run.stop && run.next < run.list.length) {
-      const f = run.list[run.next++];
-      const row = {file: f, p: 0}; run.active.set(f, row); drawRun();
-      let res = null, err = null;
-      for (let i = 0; i < TRIES && !run.stop; i++) {
-        try { res = await send(run.id, f, p => { row.p = p; drawRun(); }, run); err = null; break; }
+    while (run && !run.stop && run.next < run.todo.length) {
+      const f = run.todo[run.next++];
+      // row.t: when its last byte moved; row.stuck: nothing came for SLOW_MS (or it stalled), until bytes move again
+      const row = {file: f, p: 0, t: Date.now(), stuck: false}; run.active.set(f, row); drawRun();
+      const slowT = setTimeout(() => { if (run && !row.p && !run.wait) { run.slow = row.stuck = true; drawRun(true); } }, SLOW_MS);
+      let res = null, err = null, tries = 0;
+      for (let i = 0; !run.stop; i++) {
+        try { res = await send(run.id, f, p => { if (p > row.p) { row.t = Date.now(); row.stuck = false; } row.p = p; drawRun(); }, run); err = null; break; }
         catch (e) {
-          err = e;
+          err = e; row.p = 0;
           if (e.status === -1) break;                                                 // stopped
+          if (e.status === -2) run.slow = row.stuck = true;
           if (e.status === 409 && e.body && e.body.finished) {                        // closed meanwhile: carry on in a new one
-            try { const imp = await begin(run.camera, run.list.slice(run.next - 1)); run.id = imp.id; continue; } catch (e2) { err = e2; }
+            try { const imp = await begin(run.camera, run.todo.slice(run.next - 1)); run.id = imp.id; run.ids.push(imp.id); stash({id: run.id, ids: run.ids, camera: run.camera, total: run.list.length}); continue; } catch (e2) { err = e2; }
           }
           if (e.status === 413) { res = {result: "too_big"}; err = null; break; }
           if (e.status === 409 || e.status === 507 || e.status === 403 || e.status === 401) { run.fatal = e.message; run.stop = true; break; }
-          await new Promise(r => setTimeout(r, 1000 * 2 ** i));                       // a flaky connection: wait, try again
+          // no answer, or the server restarting (502 to 504): wait and try again, longer each time
+          const net = e.status === 0 || (e.status >= 502 && e.status <= 504);
+          if (++tries >= (net ? NET_TRIES : TRIES)) break;
+          const ms = Math.min(WAIT_MAX, 1000 * 2 ** i);
+          if (net) { run.wait = {until: Date.now() + ms}; drawRun(true); }
+          await sleep(ms);
+          if (run.wait && run.wait.until <= Date.now()) { run.wait = null; drawRun(true); }
         }
       }
+      clearTimeout(slowT);
       run.active.delete(f);
       run.done++; run.bytes += f.size;
+      if (res) { run.sent += f.size; run.wait = null; }
       const kind = res && run.counts[res.result] !== undefined ? res.result : "failed";
       run.counts[kind]++;
       if (kind === "failed") run.failed.push({file: f, why: err ? err.message : (res && res.message) || ""});
       drawRun();
     }
   }
-  // the skeleton is drawn once per run (so the Stop button stays put); the counts and bars are updated in place
-  function drawRun() {
+  // "820 MB of 1.7 GB · 12.4 MB/s · about 2 min left": the speed over the last 20 seconds. While a photo is stuck
+  // there's no honest time left: "waiting for a slow photo…" (with the speed if the others still move)
+  function speedLine(now, inFlight) {
+    const sent = run.sent + inFlight;
+    run.samples.push([now, sent]); while (run.samples.length > 2 && now - run.samples[0][0] > 20e3) run.samples.shift();
+    const [t1, b1] = run.samples[0], bps = now - t1 > 1500 ? (sent - b1) / ((now - t1) / 1000) : 0;
+    const left = run.total - run.bytes - inFlight;
+    const rows = [...run.active.values()], stuck = r => r.stuck || (r.p < 1 && now - r.t > SLOW_MS);
+    if (rows.some(stuck)) return size(run.bytes + inFlight) + " of " + size(run.total)
+      + (bps > 0 && !rows.every(stuck) ? " · " + size(bps) + "/s" : "") + " · waiting for a slow photo…";
+    return size(run.bytes + inFlight) + " of " + size(run.total) + (bps > 0 ? " · " + size(bps) + "/s · " + timeLeft(left / bps) : "");
+  }
+  // the skeleton is drawn once per run (so the Stop button stays put); the counts and bars are updated in place, at
+  // most every DRAW_MS (a fast connection reports progress hundreds of times a second)
+  let drawT = 0, drawQ = null;
+  function drawRun(now) {
+    if (!now) { if (drawQ) return; const wait = DRAW_MS - (Date.now() - drawT); if (wait > 0) { drawQ = setTimeout(() => { drawQ = null; drawRun(true); }, wait); return; } }
+    drawT = Date.now();
     const box = el.querySelector("#uprun"); if (!box || !run) return;
     if (!box.querySelector("#upstat")) {
       box.innerHTML = '<p id="upstat"></p><div class="pbar" id="upbar" role="progressbar" aria-label="All photos" aria-valuemin="0" aria-valuemax="100"><i></i></div>'
-        + '<ul class="upfiles" id="upfl"></ul><div class="row"><button class="btn" type="button" id="upstop">Stop</button></div>';
+        + '<p class="note" id="upspeed"></p><p class="err" id="upwait" role="status" hidden></p>'
+        + '<ul class="upfiles" id="upfl"></ul><div class="row"><button class="btn" type="button" id="upstop">Stop</button></div>'
+        + '<p class="note">Keep this page open until it’s done. Photos sent so far are kept if you stop.</p>'
+        + '<p class="note upslow" id="upslow" hidden>The photos are slow to read. If they’re in a network or cloud folder (a NAS, a synced drive), it’s faster and safer to copy them to this computer first, then upload them from there.</p>';
       box.querySelector("#upstop").onclick = async () => { if (!run) return; run.stop = true; run.xhrs.forEach(x => x.abort());
         try { await api("api/v1/admin/imports/" + encodeURIComponent(run.id) + "/cancel", {method: "POST", body: {}, ok: null, toast: false}); } catch (e) { /* finished already */ } };
     }
-    const pct = run.total ? Math.min(100, Math.round(100 * (run.bytes + [...run.active.values()].reduce((a, r) => a + r.p * r.file.size, 0)) / run.total)) : 0;
-    box.querySelector("#upstat").innerHTML = "<b>Uploading to camera “" + esc(run.camera) + "”</b>: " + run.done.toLocaleString() + " of " + run.list.length.toLocaleString() + " · " + esc(summary(run.counts));
+    const inFlight = [...run.active.values()].reduce((a, r) => a + r.p * r.file.size, 0);
+    const pct = run.total ? Math.min(100, Math.round(100 * (run.bytes + inFlight) / run.total)) : 0;
+    box.querySelector("#upstat").innerHTML = run.checking ? "<b>Checking which of the " + plural(run.list.length, "photo") + " camera “" + esc(run.camera) + "” has already…</b>"
+      : "<b>Uploading to camera “" + esc(run.camera) + "”</b>: " + run.done.toLocaleString() + " of " + run.list.length.toLocaleString() + " · " + esc(summary(run.counts));
     const bar = box.querySelector("#upbar"); bar.setAttribute("aria-valuenow", pct); bar.firstChild.style.width = pct + "%";
+    box.querySelector("#upspeed").textContent = run.checking ? "" : speedLine(Date.now(), inFlight);
+    box.querySelector("#upslow").hidden = !run.slow;
+    const w = box.querySelector("#upwait"); w.hidden = !run.wait;
+    if (run.wait) w.textContent = "Lost the connection to the server. Trying again in " + Math.max(1, Math.round((run.wait.until - Date.now()) / 1000)) + " s…";
     box.querySelector("#upfl").innerHTML = [...run.active.values()].slice(0, SHOWN).map(r => '<li><span class="upname">' + esc(r.file.name) + '</span><div class="pbar thin" role="progressbar" aria-label="' + esc(r.file.name) + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(r.p * 100) + '"><i style="width:' + Math.round(r.p * 100) + '%"></i></div></li>').join("");
   }
   function drawDone(r, fin) {
     draw();
     const box = el.querySelector("#uprun"); if (!box) return;
-    const left = r.list.length - r.done;
+    const left = r.todo.length - r.next;
     if (r.fatal || r.counts.failed) TOAST.err((left ? "Upload stopped: " : "Upload done, with problems: ") + summary(r.counts) + (r.fatal ? ". " + r.fatal : ""));
     else TOAST.ok((left ? "Upload stopped: " : "Upload done: ") + summary(r.counts));
     let h = '<div class="banner' + (r.fatal || r.counts.failed ? " bad" : "") + ' upsum"><p><b>' + esc(summary(r.counts)) + ".</b>"
       + (left ? " " + plural(left, "photo wasn’t", "photos weren’t") + " sent." : "") + "</p>";
     if (r.fatal) h += '<p class="err">' + esc(r.fatal) + "</p>";
     if (r.counts.added && !r.fatal) h += '<p class="note">The new photos are being checked for animals now: they show up here as they’re done.</p>';
+    if (r.slow) h += '<p class="note">The photos were slow to read. If they’re in a network or cloud folder (a NAS, a synced drive), copy them to this computer first, then upload them from there.</p>';
     if (r.failed.length) h += "<details><summary>Which ones didn’t upload</summary><ul>" + r.failed.slice(0, 50).map(x => "<li>" + esc(x.file.name) + (x.why ? ": " + esc(x.why) : "") + "</li>").join("") + "</ul></details>";
-    const again = r.failed.map(x => x.file).concat(r.list.slice(r.done));
-    if (again.length && !r.fatal) h += '<div class="row"><button class="btn primary" type="button" id="upagain">Try those ' + again.length.toLocaleString() + " again</button></div>";
+    const again = r.failed.map(x => x.file).concat(r.todo.slice(r.next));
+    if (again.length && !r.fatal) h += '<div class="row"><button class="btn primary" type="button" id="upagain">' + (again.length === 1 ? "Try it again" : "Try those " + again.length.toLocaleString() + " again") + "</button></div>";
     box.innerHTML = h + "</div>";
     const b = box.querySelector("#upagain");
     if (b) b.onclick = () => { const cam = el.querySelector("#upcam"); if ([...cam.options].some(o => o.value === r.camera)) cam.value = r.camera; else { cam.value = ""; const nw = el.querySelector("#upnew"); nw.hidden = false; nw.value = r.camera; }

@@ -582,6 +582,21 @@ class Uploads:
         self._count(b, "added", size)
         return {**out, "result": "added", "saved_as": PurePosixPath(rel).name, "message": "Added."}
 
+    def have(self, imp_id: str, files: list[tuple[str, int]]) -> list[int]:
+        """The indexes of the photos (name, size) this batch's camera has already: the same safe name and size, as
+        _store would skip them. One query for the whole list, whatever its length."""
+        b = self.get(imp_id)
+        b.last = time.monotonic()
+        rows = self.service.reader().execute("SELECT path, size FROM photos WHERE camera = ?", (b.imp.camera,))
+        there = {(PurePosixPath(p).name, n) for p, n in rows}
+        out = [i for i, (name, size) in enumerate(files) if (safe_name(name), size) in there]
+        if out:                              # counted as skipped, like a photo sent and found there
+            with b.lock:
+                b.imp.files_skipped += len(out)
+                b.imp.bytes_done += sum(files[i][1] for i in out)
+                b.tracker.tick(force=True)
+        return out
+
     def _folder(self, cam: str, sid: int = 1) -> str:
         """The camera's top folder in the storage: the one given to it (Sync photos with storage, Folders &
         cameras), if any."""

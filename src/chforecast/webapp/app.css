@@ -527,3 +527,4 @@ dialog.fcremove label{display:inline-block;margin:6px 0}
   .fcfoot .note{flex-basis:100%}
   .fcacts .btn{flex:1 1 auto}.fcacts .sp{display:none}
 }
+#upspeed{margin:4px 0;font-variant-numeric:tabular-nums}
