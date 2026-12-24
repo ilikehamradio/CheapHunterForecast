@@ -1,0 +1,48 @@
+"""The forecast UX audit's Low items: plain words on photo captions, Settings rows and API errors, natural sort,
+anti-framing headers, fewer needless requests. Made-up data only."""
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "src" / "chforecast" / "webapp"
+APP = (WEB / "app.js").read_text()
+CSS = (WEB / "app.css").read_text()
+HTML = (WEB / "index.html").read_text()
+needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+
+
+def one_liner(name: str, src: str = APP) -> str:
+    m = re.search(r"^const " + re.escape(name) + r" = .*;$", src, re.M)
+    assert m, name
+    return m.group(0)
+
+
+def run_node(defs: str, expr: str):
+    out = subprocess.run(["node", "-e", defs + "\nconsole.log(JSON.stringify(" + expr + "));"],
+                         capture_output=True, text=True, check=True).stdout
+    return json.loads(out)
+
+
+def test_f22_status_card_keeps_words_whole():
+    assert "dl.kv dd{margin:0;word-break:normal;overflow-wrap:anywhere}" in CSS
+
+
+@needs_node
+def test_f23_photo_badges_and_captions_in_plain_words():
+    names = {"raccoon": "Raccoon", "fox": "Fox", "deer": "Deer (sex unknown)", "turkey": "Turkey",
+             "deer_all": "Any deer", "other": "Other animal", "doe": "Doe"}
+    defs = ("const S = {names: %s}, F = null;\n" % json.dumps(names)
+            + "\n".join(one_liner(n) for n in ("nameOf", "nounOf", "nouns", "atOnce", "sureText")))
+    out = run_node(defs, "[atOnce(7, 'raccoon'), atOnce(2, 'fox'), atOnce(3, 'deer'), atOnce(2, 'turkey'),"
+                         " atOnce(4, 'deer_all'), atOnce(2, 'other'), atOnce(1, 'doe'),"
+                         " sureText(0.93, 'raccoon'), sureText(0.75, 'raccoon'), sureText(0.3, 'raccoon')]")
+    assert out == [" · 7 raccoons at once", " · 2 foxes at once", " · 3 deer at once", " · 2 turkeys at once",
+                   " · 4 deer at once", " · 2 other animals at once", "",
+                   "Very likely raccoon", "Probably raccoon", "Maybe raccoon"]
+    assert "Checked by you" in APP and "AI guess" not in APP and "· ×" not in APP
+    assert "model confidence" not in APP and 'Check them in <a href="#teach">Teach</a>.' in APP

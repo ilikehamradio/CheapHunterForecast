@@ -310,7 +310,7 @@ def test_log_a_visit_on_the_season_log():
 
 def test_photo_cards_use_the_apps_words_and_am_pm():
     js = (WEB / "app.js").read_text()
-    assert '<em class="badge ok">Confirmed</em>' in js and "AI guess " in js and "model guess" not in js
+    assert '<em class="badge ok">Checked by you</em>' in js and "AI guess " not in js and "model guess" not in js
     out = run_node("const pad = n => String(n).padStart(2, '0');\n" + one_liner("clock"),
                    "[clock(Date.UTC(2026, 0, 1, 7, 10)), clock(Date.UTC(2026, 0, 1, 19, 5)), clock(Date.UTC(2026, 0, 1, 0, 0))]")
     assert out == ["7:10 AM", "7:05 PM", "12:00 AM"]

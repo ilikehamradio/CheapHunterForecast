@@ -22,11 +22,13 @@ disclaimers: privacy
 
 ![A photo opened large over the dimmed page: a buck at night, with its time and camera, and the Wrong animal?, Show this day and Download buttons underneath](../images/web-lightbox.webp)
 
-- "AI guess 90%" is how sure the species classifier is. "Confirmed" photos were confirmed by eye on the
+- "Very likely buck" (90% sure or more), "Probably buck" (60% or more) or "Maybe buck" is how sure the species
+  classifier is; point at it to see the percent. "Checked by you" photos were checked by eye on the
   [Teach](teach-it-bucks-and-does.md) page.
 - A new label from **Wrong animal?** changes the photo's label the next time you
   [train it](train-it-or-go-back-to-the-starter.md).
 - In a shared view (a share key) these buttons aren't there: shared photos are for viewing only.
+- "· 3 does at once" is the most of that animal in one photo of the visit.
 - While a photo is on its way the viewer says **Loading photo…**, and after about 8 seconds **Still fetching from
   your photo source…**.
 

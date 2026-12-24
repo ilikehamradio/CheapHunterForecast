@@ -509,8 +509,14 @@ function renderNoMonth(m, withData, R, go) {
     + (next != null ? '<button type="button" class="btn" data-go="' + next + '">' + esc(C.monthName(next)) + " ›</button>" : "") + "</div>";
   $("daycard").querySelectorAll("[data-go]").forEach(b => b.onclick = () => { calFocus = "1"; go(+b.dataset.go); });
 }
-function shotHtml(v, cap, list) {
-  const badge = checked(v[6]) ? '<em class="badge ok">Confirmed</em>' : '<em class="badge guess">AI guess ' + Math.round(100 * v[5]) + "%</em>";   // the app's words (serverPhotos.ts badge)
+// plain names for the photo badges and captions: "Very likely raccoon", "7 raccoons at once"
+const nounOf = g => nameOf(g).replace(/\s*\(.*\)$/, "").replace(/^Any /, "").toLowerCase();
+const nouns = w => /(deer|elk|moose|sheep)$/.test(w) ? w : /(s|x|z|ch|sh)$/.test(w) ? w + "es" : /[^aeiou]y$/.test(w) ? w.slice(0, -1) + "ies" : w + "s";
+const atOnce = (n, g) => n > 1 ? " · " + n + " " + nouns(nounOf(g)) + " at once" : "";
+const sureText = (p, w) => (p >= 0.9 ? "Very likely " : p >= 0.6 ? "Probably " : "Maybe ") + w;
+function shotHtml(v, cap, list, g) {
+  const badge = checked(v[6]) ? '<em class="badge ok">Checked by you</em>'
+    : '<em class="badge guess" title="The computer’s guess: ' + Math.round(100 * v[5]) + '% sure">' + esc(sureText(v[5], nounOf(g))) + "</em>";
   if (v[4] == null) return '<div class="shot nophoto">' + badge + "<span>" + cap + "</span></div>";
   list.push({pid: v[4], cap: cap.replace(/<[^>]+>/g, " "), t: v[0]});
   return '<a class="shot" href="' + full(v[4]) + '" data-pid="' + v[4] + '" data-t="' + esc(v[0]) + '" data-i="' + (list.length - 1) + '">' + frameHtml(thumb(v[4])) + badge + "<span>" + cap + "</span></a>";
@@ -585,8 +591,8 @@ function renderDay(d, byDay, pdays, start, month) {
   const list = [];
   if (shown.length) h += '<div class="gallery">' + shown.map(([v, g]) => { const st = pt(v[0]), en = pt(v[1]);
     const cams = v[3].split(",").map(camName).join(" + ");
-    const cap = (g ? "<b>" + esc(nameOf(g)) + "</b> · " : "") + clock(st) + (en - st >= 60e3 ? "–" + clock(en) : "") + (v[2] > 1 ? " · ×" + v[2] : "") + "<br><small>" + esc(cams) + "</small>";
-    return shotHtml(v, cap, list); }).join("") + "</div>";
+    const cap = (g ? "<b>" + esc(nameOf(g)) + "</b> · " : "") + clock(st) + (en - st >= 60e3 ? "–" + clock(en) : "") + atOnce(v[2], g || animal) + "<br><small>" + esc(cams) + "</small>";
+    return shotHtml(v, cap, list, g || animal); }).join("") + "</div>";
   $("daycard").innerHTML = h; $("daycard").querySelectorAll("[data-a]").forEach(b => b.onclick = () => setAnimal(b.dataset.a));
   $("daycard").querySelectorAll("[data-all]").forEach(b => b.onclick = () => { dayMode = "all"; renderLog(); }); bindShots($("daycard"), list);
 }
@@ -686,11 +692,11 @@ function gallery(g, title, minProb, step) {
   if (!ok.length) return "";
   const shown = galleryShown[g] || step, list = [];
   const items = ok.slice(0, shown).map(v => { const st = pt(v[0]);
-    return shotHtml(v, fmtDay(st) + " · " + clock(st) + (v[7] != null ? " · " + v[7] + "°F" : "") + (v[2] > 1 ? " · ×" + v[2] : ""), list); }).join("");
+    return shotHtml(v, fmtDay(st) + " · " + clock(st) + (v[7] != null ? " · " + v[7] + "°F" : "") + atOnce(v[2], g), list, g); }).join("");
   const skipped = all.length - ok.length;
   return '<div data-gal="' + g + '"><h4 class="gal">' + esc(title) + '</h4><div class="gallery">' + items + "</div>"
     + (ok.length > shown ? '<p class="note">Newest ' + shown + " of " + ok.length + ' shown. <button type="button" class="btn more" data-more="' + g + '" data-step="' + step + '">Show more</button></p>' : "")
-    + (skipped ? '<p class="note">' + skipped + " visit" + (skipped > 1 ? "s" : "") + " left out: no photo checked by eye or with model confidence of at least " + Math.round(minProb * 100) + "%.</p>" : "") + "</div>";
+    + (skipped ? '<p class="note">' + skipped + " visit" + (skipped > 1 ? "s" : "") + " left out: the computer wasn’t sure " + (skipped > 1 ? "they were " + nouns(nounOf(g)) : "it was a " + nounOf(g)) + "." + (GUEST ? "" : ' Check them in <a href="#teach">Teach</a>.') + "</p>" : "") + "</div>";
 }
 const galleryLists = {};
 function bindGalleries(root) {
