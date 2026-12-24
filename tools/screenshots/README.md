@@ -145,6 +145,13 @@ cropped above the navigation bar and scaled to 780 px wide. Location permission 
 share sheet hold keys of that throwaway server only, and the sheet and the paste box show only the start of the
 message, never the key.
 
+`app-share-make` and `app-share-created` were re-taken from the app's browser build instead, after its wording
+changed: the CheapHunter app's `scripts/dev/guide-screenshots.mjs` (in a copy of that repo) with a small extra step
+that types "Hunting buddy" and presses Make share key, at a 390 x 821 phone viewport (2x, so 780 x 1642 like the
+emulator shots) with a drawn 12:00 status bar. It pairs with this repo's `--fake` demo server on 127.0.0.1, reached
+as `http://192.168.1.50` (the browser answers that address from the local server; nothing goes to the network). The
+QR code holds the example address `https://forecast.example.com` and a key of that throwaway server only.
+
 ## Requirements
 
 - This repo's Python environment (`.venv`, or set `PYTHON=/path/to/python`).
