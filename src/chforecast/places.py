@@ -80,7 +80,8 @@ def resolve(con, cameras=None, properties=None, allowed: set[str] | None = None)
                 raise PermissionError(f"this key can't see property {p}")
         want |= on
     if allowed is not None and want - allowed:
-        raise PermissionError(f"this key can't see camera(s) {sorted(want - allowed)}")
+        hidden = sorted(want - allowed)
+        raise PermissionError(f"this key can't see the camera{'s' if len(hidden) > 1 else ''} {', '.join(hidden)}")
     return None if allowed is None and want == set(cp) else sorted(want)
 
 

@@ -27,6 +27,32 @@ from . import (API_VERSION, __version__, access, admin_web, appsignin, db, first
 from .pipeline import queue_counts
 
 ISO_RE = r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$"
+NOT_A_DATE = "that isn't a date: use YYYY-MM-DD, or YYYY-MM-DDTHH:MM"
+
+
+def real_date(v):
+    """A date or time in ISO_RE's form that is also on the calendar (not 2026-13-45)."""
+    if v is not None:
+        try:
+            datetime.fromisoformat(v)
+        except ValueError:
+            raise ValueError(NOT_A_DATE) from None
+    return v
+
+
+def check_dates(**given):
+    """The from/to of a query: 422 for one that isn't on the calendar, instead of an empty answer."""
+    for name, v in given.items():
+        try:
+            real_date(v)
+        except ValueError:
+            raise HTTPException(422, f"{name}: {NOT_A_DATE}") from None
+
+
+def words(items) -> str:
+    """["a", "b", "c"] -> "a, b or c"."""
+    items = [str(x) for x in items]
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " or " + items[-1] if items else ""
 
 
 class CameraPatch(BaseModel):
@@ -53,6 +79,8 @@ class Refill(BaseModel):
     note: str = Field("", max_length=200)
     property_id: int = 1
 
+    _date = field_validator("ts")(real_date)
+
 
 class PropertyNew(BaseModel):
     name: str = Field(..., min_length=1, max_length=80)
@@ -73,6 +101,8 @@ class Feeder(BaseModel):
     since: str | None = Field(None, pattern=ISO_RE)
     times: list[str] = Field(default_factory=list, max_length=12)
     seconds: int | None = Field(None, ge=0, le=600)
+
+    _date = field_validator("since")(real_date)
 
 
 class PhotosAck(BaseModel):
@@ -305,6 +335,8 @@ def create_app(service) -> FastAPI:
         key = ("GET" if request.method == "HEAD" else request.method, getattr(route, "path", None))
         if key in access.PUBLIC_ROUTES:
             return
+        if key == ("GET", "/web/api/photos/{pid}/info"):     # a read, but not one a share key gets
+            raise HTTPException(403, "this is a read-only share key: photo details are for the server owner only")
         if key not in access.SHARE_ROUTES:
             raise HTTPException(403, "this is a read-only share key: it can't do that")
         need = access.SHARE_ROUTES[key]
@@ -364,7 +396,9 @@ def create_app(service) -> FastAPI:
     def principal(request: Request) -> access.Principal:
         p = caller(request)
         if p is None:
-            raise HTTPException(401, "missing or wrong API token", headers={"WWW-Authenticate": "Bearer"})
+            # a share-key holder never saw the word "token": plain words for both cases
+            raise HTTPException(401, "That key doesn't work here: check you copied all of it" if web.request_token(request)
+                                else "Sign in first: no access key was sent", headers={"WWW-Authenticate": "Bearer"})
         return p
 
     # Every route but /health depends on exactly one of these. admin: the admin token only. scope(x): the admin
@@ -471,7 +505,7 @@ def create_app(service) -> FastAPI:
                     a["windows"] = [w for w in a["windows"] if w["start"] < cut]
         if animal:
             if animal not in fc["animals"]:
-                raise HTTPException(404, f"no forecast for {animal!r}; have {sorted(fc['animals'])}")
+                raise HTTPException(404, f"no forecast for {animal}: pick {words(sorted(fc['animals']))}")
             fc["animals"] = {animal: fc["animals"][animal]}
             for q in fc.get("properties", []):
                 q["animals"] = {k: v for k, v in q["animals"].items() if k == animal}
@@ -571,6 +605,7 @@ def create_app(service) -> FastAPI:
                camera: str | None = None, cameras: str | None = SEL_DOC["cameras"],
                properties: str | None = SEL_DOC["properties"], limit: int = Query(500, ge=1, le=5000),
                p: access.Principal = Depends(scope("activity"))):
+        check_dates(**{"from": frm, "to": to})
         sel = pick(p, ",".join(filter(None, [camera, cameras])) or None, properties)
         if sel == []:       # a key with no cameras left sees no visits
             return []
@@ -604,6 +639,7 @@ def create_app(service) -> FastAPI:
                   cameras: str | None = SEL_DOC["cameras"], properties: str | None = SEL_DOC["properties"],
                   label: str | None = None, limit: int = Query(1000, ge=1, le=10000),
                   p: access.Principal = Depends(scope("activity"))):
+        check_dates(**{"from": frm, "to": to})
         sel = pick(p, ",".join(filter(None, [camera, cameras])) or None, properties)
         where, args = ["1 = 1"], []
         for cond, val in (("s.ts >= ?", frm), ("s.ts < ?", to), ("s.label = ?", label)):

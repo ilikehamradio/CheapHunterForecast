@@ -124,3 +124,35 @@ def test_f41_cameras_and_properties_in_natural_order():
                          " {camera: 'cam9', name: 'trail camera number 9'}, {camera: 'cam10', name: 'Trail camera number 10'}]).map(c => c.camera)")
     assert out == ["cam9", "cam10", "cam18", "cam27"]
     assert APP.count("S.cameras = byName(S.cameras); S.properties = byName(S.properties);") == 2
+
+
+def test_f40_api_errors_in_plain_words(service):
+    from fastapi.testclient import TestClient
+
+    from chforecast.api import create_app
+    c = TestClient(create_app(service))
+    A = {"X-API-Token": "test-token"}
+    r = c.get("/api/v1/forecast", headers=A, params={"days": "x"})
+    assert r.status_code == 422 and r.json() == {"detail": "days: should be a whole number"}
+    r = c.get("/web/api/photos/abc/thumb", headers=A)
+    assert r.status_code == 422 and r.json()["detail"].count("pid:") == 1
+    for path in ("/api/v1/visits", "/api/v1/sightings"):
+        r = c.get(path, headers=A, params={"from": "2026-13-45"})
+        assert r.status_code == 422 and "from: that isn't a date" in r.json()["detail"], path
+        assert c.get(path, headers=A, params={"from": "2026-10-01"}).status_code == 200
+    r = c.post("/api/v1/refills", headers=A, json={"ts": "2026-02-30T06:00"})
+    assert r.status_code == 422 and "that isn't a date" in r.json()["detail"]
+    r = c.get("/api/v1/status", headers={"X-API-Token": "not-the-key"})
+    assert r.status_code == 401 and r.json()["detail"] == "That key doesn't work here: check you copied all of it"
+    assert "token" not in c.get("/api/v1/status").json()["detail"].lower()
+
+
+def test_f40_share_key_messages_in_words():
+    from chforecast import access
+    from chforecast.api import words
+    assert words(["any", "buck", "doe"]) == "any, buck or doe" and words(["buck"]) == "buck" and words([]) == ""
+    with pytest.raises(ValueError, match=r"^unknown scope settings: pick from "):
+        access.check_scopes(["settings"])
+    src = (ROOT / "src" / "chforecast" / "places.py").read_text() + (ROOT / "src" / "chforecast" / "api.py").read_text()
+    assert "camera(s)" not in src and "; have {sorted" not in src
+    assert "photo details are for the server owner only" in src

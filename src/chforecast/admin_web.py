@@ -18,7 +18,6 @@ from collections import Counter
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -40,13 +39,32 @@ MIN_PASSWORD = 8
 CONFIRM = "replace-everything"              # the restore's X-Restore-Confirm header: the web app's big confirm
 
 
+# pydantic's words for the common mistakes, in plain ones (the rest keep pydantic's message)
+PLAIN_ERRORS = {"int_parsing": "should be a whole number", "int_from_float": "should be a whole number",
+                "float_parsing": "should be a number", "bool_parsing": "should be true or false",
+                "missing": "is missing", "json_invalid": "isn't valid JSON", "string_too_long": "is too long",
+                "string_pattern_mismatch": "isn't in the right form", "list_type": "should be a list",
+                "int_type": "should be a whole number", "float_type": "should be a number", "string_type": "should be text"}
+
+
+def plain_errors(errors) -> str:
+    """One plain line from pydantic's error list: "days: should be a whole number". Never the value that was sent
+    (it could be a password), and each problem once."""
+    out = []
+    for e in errors:
+        where = ".".join(str(x) for x in e.get("loc", ())[1:]) or "body"
+        msg = PLAIN_ERRORS.get(e.get("type"), str(e.get("msg", "invalid")).removeprefix("Value error, "))
+        line = f"{where}: {msg}"
+        if line not in out:
+            out.append(line)
+    return "; ".join(out)[:500]
+
+
 async def validation_handler(request: Request, exc: RequestValidationError):
-    """FastAPI's 422 quotes the input back, which here could be a password: answer 400 with where and what only."""
-    if request.url.path.startswith(QUIET_PREFIXES):
-        return JSONResponse({"detail": "; ".join(
-            f"{'.'.join(str(x) for x in e.get('loc', ())[1:]) or 'body'}: {e.get('msg', 'invalid')}"
-            for e in exc.errors())[:500]}, status_code=400)
-    return await request_validation_exception_handler(request, exc)
+    """FastAPI's 422 quotes the input back, which could be a password, as a list only a programmer can read: answer
+    with one plain line, where and what only. The photo-source and backup routes answer 400, the rest 422."""
+    return JSONResponse({"detail": plain_errors(exc.errors())},
+                        status_code=400 if request.url.path.startswith(QUIET_PREFIXES) else 422)
 
 
 def _check_source(v):

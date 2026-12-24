@@ -173,7 +173,7 @@ class NeedsAcceptance(ValueError):
 def check_scopes(scopes) -> list[str]:
     bad = set(scopes) - SCOPES.keys()
     if bad:
-        raise ValueError(f"unknown scope(s) {sorted(bad)}; have {sorted(SCOPES)}")
+        raise ValueError(f"unknown scope{'s' if len(bad) > 1 else ''} {', '.join(sorted(bad))}: pick from {', '.join(sorted(SCOPES))}")
     if not scopes:
         raise ValueError("give the key at least one scope")
     for s, need in NEEDS.items():

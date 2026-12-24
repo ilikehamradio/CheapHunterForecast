@@ -6,7 +6,9 @@ The OpenAPI schema is at `/api/openapi.json` (admin token only; there is no buil
 from an outside CDN). A new server answers almost nothing until it's set up: see
 [First-run setup](#first-run-setup). A request body is at most 16 MB (413 otherwise, before any sign-in check),
 except the routes that stream a file with limits of their own (photo uploads, a backup to restore, a species model,
-a database to merge). Every route except `/api/v1/health` needs `Authorization: Bearer <token>` (or
+a database to merge). Errors are `{"detail": "<one line in plain words>"}`: a malformed request is 422 with where
+and what (`"days: should be a whole number"`, `"from: that isn't a date: use YYYY-MM-DD, or YYYY-MM-DDTHH:MM"`),
+never the value sent; the photo-source and backup routes answer 400 instead. Every route except `/api/v1/health` needs `Authorization: Bearer <token>` (or
 `X-API-Token: <token>`). The token is one of two kinds:
 
 - **The admin token** can do everything: every route below, the browser web app, pairing and share keys.
