@@ -8,7 +8,7 @@
 2. The QR code is for the CheapHunter app: you'll scan it in a moment.
 3. Tap **Open my forecast**.
 
-<img src="../../images/setup-done.webp" width="320" alt="Step 7 of 7, You're all set: the pairing QR code, the admin token hidden with Show and Copy buttons, a note to check your state's regulations, and Open my forecast">
+<img src="../../images/setup-done.webp" width="320" alt="Step 7 of 7, You're all set: the pairing QR code, the admin access key hidden with Show and Copy buttons, Copy pairing text, a note to check your state's regulations, and Open my forecast">
 
 **What you'll see:** "You're all set", the QR code and your hidden access key. This browser is signed in already.
 

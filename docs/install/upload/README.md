@@ -15,7 +15,7 @@ they're from, and the server saves them with your other photos and checks them f
 <details>
 <summary>Who can upload?</summary>
 
-Only you, the owner: the web app signed in with the admin token, or the CheapHunter app paired as admin. A share
+Only you, the owner: the web app signed in with the admin access key, or the CheapHunter app paired as admin. A share
 key can never upload, and the shared view has no Upload button.
 </details>
 

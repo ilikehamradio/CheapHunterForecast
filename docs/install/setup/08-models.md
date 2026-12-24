@@ -18,7 +18,7 @@ Tap the big **Download models** button: a one-time download of about 425 MB. Wat
 
 You can close the page during the download: the server carries on. **Stopped?** Tap **Try again**: it continues
 where it stopped. The models come from this project's GitHub release (an anonymous download: nothing about you, your
-location or your photos is sent); their makers and licences are in the
+location or your photos is sent); their makers and licenses are in the
 [README](../../../README.md#models).
 </details>
 

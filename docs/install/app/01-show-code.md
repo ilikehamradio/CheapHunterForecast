@@ -7,9 +7,9 @@
 In the web app, open **Settings → Sharing & access → Pair CheapHunter (admin)**. (Right after setup, the last setup page shows the
 same QR code.)
 
-<img src="../../images/settings-pairing-http.webp" width="480" alt="The Pair CheapHunter card for http://192.168.1.50: a notice that the address is plain http on your home network, then the QR code, the URL, the hidden token, and Show, Copy and New token buttons">
+<img src="../../images/settings-pairing-http.webp" width="480" alt="The Pair CheapHunter card: the Public address http://192.168.1.50 with a note that the connection isn't encrypted (fine at home) and Save, then the QR code, Copy pairing text, the hidden access key, and Show, Copy and New access key buttons">
 
-**What you'll see:** a QR code, your server's address and the hidden admin access key. With `http://` at home, a
+**What you'll see:** your server's address (**Public address**) at the top, a QR code and the hidden admin access key. With `http://` at home, a
 notice that the connection isn't encrypted: that's fine on your own network.
 
 <details>

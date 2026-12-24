@@ -24,7 +24,7 @@ button.
 - **It asks for a code you don't have:** the server couldn't tell you're at home. Use the setup link from its
   log (`docker compose logs forecast`, or in Portainer **Containers → cheaphunter-forecast → Logs**).
 - **"Code locked":** too many wrong codes. Wait 5 minutes, then open the link instead of typing.
-- **The code works once.** It isn't your admin token: that comes at the end.
+- **The code works once.** It isn't your admin access key: that comes at the end.
 </details>
 
 <!-- nav-bottom -->

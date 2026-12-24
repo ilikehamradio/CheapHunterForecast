@@ -18,7 +18,7 @@ fine.
 You need an `https://` address: a [rented server with built-in HTTPS](../vps/README.md), your own reverse proxy
 ([Nginx Proxy Manager](../portainer/07-proxy.md) and others in [reverse-proxy.md](../../reverse-proxy.md)), or
 Tailscale. Never forward the server's port on your router. You can change the address later in
-**Settings → Sharing & access → Server address**.
+**Settings → Sharing & access → Pair CheapHunter (admin)**: it's the **Public address** at the top of the card.
 </details>
 
 <!-- nav-bottom -->
