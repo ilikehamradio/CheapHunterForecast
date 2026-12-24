@@ -467,7 +467,8 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
    - a rating from *much worse* to *much better than usual*, with the multiple (×4.4 means about four times as
      likely as usual),
    - the forecast weather: temperature, air pressure and whether it's rising or falling, wind, rain or clear,
-   - on the right, in big numbers, the rough chance of at least one visit in those 2 hours (such as **45%**).
+   - on the right, in big numbers, the rough chance of at least one visit in those 2 hours (such as **45%**). It never shows more
+     than 99%: nothing is certain.
 
 ![This week: the note that the odds are a guide and not legal advice, the three best sits with date, time, rating and weather, the chance of a visit in big numbers on the right, and the week grid](images/web-best-sits-and-week.webp)
 

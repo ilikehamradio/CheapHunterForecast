@@ -244,7 +244,7 @@ function renderWeek() {
     const hx = x.hrs[i], fd = x.c.fd, h = new Date(hx.t).getUTCHours(), r = p / u2, [w, cls] = rate(r);
     return '<div class="sit ' + cls + '"><div class="rank">' + (k + 1) + "</div><div class=\"sbody\">" + (multi ? '<div class="where">' + esc(x.c.name) + "</div>" : "") + '<div class="when">' + fmtDay(hx.t) + " · <span>" + ampm(h) + "–" + ampm((h + 2) % 24) + "</span></div>"
       + '<div class="rt">' + w + " <b>×" + r.toFixed(1) + "</b>" + ((dropHour(hx.t, fd) || dropHour(hx.t + H, fd)) ? ' <span class="dnote">▼ feeder drops ' + ampm(dropHour(hx.t, fd) ? h : (h + 1) % 24) + "</span>" : "")
-      + '</div><div class="wx">' + esc(wxText(hx.t, x.c.W) || "typical weather") + '</div></div><div class="chance"><b>' + Math.round(100 * p) + '%</b> <span><i>chance of</i> <i>a visit</i></span></div></div>';   // the chance stands out on the right; read aloud as "48% chance of a visit"
+      + '</div><div class="wx">' + esc(wxText(hx.t, x.c.W) || "typical weather") + '</div></div><div class="chance"><b>' + Math.min(99, Math.round(100 * p)) + '%</b> <span><i>chance of</i> <i>a visit</i></span></div></div>';   // the chance stands out on the right; read aloud as "48% chance of a visit"; never "100%": it's a rough guess, not a promise
   }).join("") || '<p class="note">No shooting-light hours left this week.</p>') + "</div>";
   // the grid: one property at a time, with tabs when the selection spans several
   if (multi && !ctxs.some(c => c.pid === weekProp)) weekProp = (top.length ? top[0][2].c : ctxs[0]).pid;

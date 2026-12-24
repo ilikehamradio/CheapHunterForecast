@@ -230,14 +230,16 @@ const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(
 const card = (multi, p) => ((p, i, x, k) => {
 BODY
 })(p, 0, {hrs: [{t: Date.UTC(2026, 11, 25, 6)}], c: {name: "Clear <Creek>", fd: null, W: null}}, 0);
-console.log(JSON.stringify([card(false, 0.92), card(true, 0.034)]));""".replace("BODY", body)
-    one, two = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+console.log(JSON.stringify([card(false, 0.92), card(true, 0.034), card(false, 0.996), card(false, 0.994)]));""".replace("BODY", body)
+    one, two, top, near = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
     assert '<div class="chance"><b>92%</b> <span><i>chance of</i> <i>a visit</i></span></div>' in one
     assert '<div class="wx">29°F, 30.23 inHg rising, wind 13 mph, clear</div>' in one
     assert "about" not in one and one.count("%") == 1                     # no "about 92% chance" left in the subtext
     assert '<div class="rank">1</div>' in one and "much better than usual <b>×3.1</b>" in one
     assert '<div class="when">Fri Dec 25 · <span>6am–8am</span></div>' in one   # the times never split at the dash
     assert '<div class="where">Clear &lt;Creek&gt;</div>' in two and "<b>3%</b>" in two and "where" not in one
+    # a near-certain sit still reads as a rough guess: never "100%" (display only; the model value is unchanged)
+    assert "<b>99%</b>" in top and "100%" not in top and "<b>99%</b>" in near
     # beside the text, never under it: the text column shrinks and wraps, the chance keeps its width
     assert ".sit .sbody{flex:1;min-width:0;overflow-wrap:anywhere}" in CSS
     assert re.search(r"\.sit \.chance\{flex:none;[^}]*text-align:right", CSS) and ".sit .when span{white-space:nowrap}" in CSS
