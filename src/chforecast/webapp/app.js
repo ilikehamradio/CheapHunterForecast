@@ -512,8 +512,8 @@ function renderNoMonth(m, withData, R, go) {
 function shotHtml(v, cap, list) {
   const badge = checked(v[6]) ? '<em class="badge ok">Confirmed</em>' : '<em class="badge guess">AI guess ' + Math.round(100 * v[5]) + "%</em>";   // the app's words (serverPhotos.ts badge)
   if (v[4] == null) return '<div class="shot nophoto">' + badge + "<span>" + cap + "</span></div>";
-  list.push({pid: v[4], cap: cap.replace(/<[^>]+>/g, " ")});
-  return '<a class="shot" href="' + full(v[4]) + '" data-pid="' + v[4] + '" data-i="' + (list.length - 1) + '">' + frameHtml(thumb(v[4])) + badge + "<span>" + cap + "</span></a>";
+  list.push({pid: v[4], cap: cap.replace(/<[^>]+>/g, " "), t: v[0]});
+  return '<a class="shot" href="' + full(v[4]) + '" data-pid="' + v[4] + '" data-t="' + esc(v[0]) + '" data-i="' + (list.length - 1) + '">' + frameHtml(thumb(v[4])) + badge + "<span>" + cap + "</span></a>";
 }
 // A thumbnail comes through this server from the photo source, which can take seconds the first time (an old NAS):
 // a box the card's size says "Loading…" until it's there. One listener for every thumbnail (load and error don't
@@ -680,7 +680,7 @@ function gallery(g, title, minProb, step) {
 const galleryLists = {};
 function bindGalleries(root) {
   root.querySelectorAll("[data-gal]").forEach(el => {
-    const list = []; el.querySelectorAll("a.shot").forEach(a => { list.push({pid: +a.dataset.pid, cap: a.querySelector("span").textContent}); });
+    const list = []; el.querySelectorAll("a.shot").forEach(a => { list.push({pid: +a.dataset.pid, cap: a.querySelector("span").textContent, t: a.dataset.t}); });
     el.querySelectorAll("a.shot").forEach((a, i) => a.onclick = e => { e.preventDefault(); openBox(list, i); }); });
   guestFrames(root);
   root.querySelectorAll("[data-more]").forEach(b => b.onclick = () => { const g = b.dataset.more; galleryShown[g] = (galleryShown[g] || +b.dataset.step) + 4 * +b.dataset.step; renderGalleries(); });
@@ -780,11 +780,49 @@ function openBox(list, i) {
   if (BOX && BOX.list[BOX.i].pid === list[i].pid) return;          // a second click on the same photo: it's coming
   boxFrom = document.activeElement; BOX = {list, i, at: Date.now()}; $("lightbox").hidden = false; showBox(); $("lightbox").querySelector(".x").focus();
 }
+// Under the caption: "Wrong animal?" (the Teach labeler, this photo's animals first), "Show this day" (the season
+// log on the photo's day) and Download, for the owner only: a shared view's viewer has none of them (they aren't in
+// its page). Shared photos stay view-only and revocable (docs/legal-review-shared-photos.md: no save button).
+function boxMsg(html) { const m = $("lbmsg"); m.innerHTML = html || ""; m.hidden = !html; }
+function boxActs() {
+  const x = BOX.list[BOX.i], d = $("lbdown"), name = "photo-" + x.pid + (x.t ? "-" + x.t.slice(0, 16).replace(/[^0-9]/g, "") : "") + ".jpg";
+  boxMsg("");
+  if (d && !GUEST) { d.download = name; d.href = full(x.pid); }
+  if ($("lbday")) $("lbday").hidden = !x.t;
+}
+if ($("lbday")) $("lbday").onclick = () => {
+  if (!BOX) return; const t = BOX.list[BOX.i].t; if (!t) return;
+  const d = t.slice(0, 10); closeBox(false);
+  calMonth = window.chfPlain.CAL.monthOf(d); selDay = d; dayPicked = true; dayMode = "all"; calFocus = "day";
+  if (location.hash !== "#log") history.replaceState(null, "", "#log");
+  renderLog(); $("log").scrollIntoView({block: "start"});
+};
+if ($("lbwrong")) $("lbwrong").onclick = async () => {
+  if (!BOX) return; const x = BOX.list[BOX.i], b = $("lbwrong");
+  boxMsg("Finding the animals in this photo…");
+  let r;
+  try { r = await api("web/api/teach/photo/" + x.pid, {btn: b}); }
+  catch (e) {
+    if (BOX && BOX.list[BOX.i].pid === x.pid) boxMsg(e.status === 409
+      ? "To fix an animal’s label, this server needs the animal-spotting models first (a one-time download). "
+        + '<a href="#settings/advanced">Download them in Settings → Advanced</a>.'
+      : esc(e.message || "Couldn’t reach the server.") + " Try again in a moment.");
+    return; }
+  if (!BOX || BOX.list[BOX.i].pid !== x.pid) return;               // stepped to another photo meanwhile
+  if (!r.crops.length) { boxMsg(r.waiting ? "This photo is still being prepared for labeling. Try again in a few minutes."
+    : "No animal was counted in this photo, so there’s nothing to relabel."); return; }
+  const back = location.hash && location.hash !== "#teach" ? location.hash : "#photos";
+  closeBox(false); window.chfTeach.forPhoto(r.crops, x.cap, back);
+  TEACH_SHOWN = true; const tab = document.querySelector('nav.tabs a[data-view="teach"]'); if (tab) tab.hidden = false;
+  location.hash = "#teach";
+};
+// a link in the viewer's message (Settings → Advanced) goes there: the viewer closes first
+$("lbmsg").onclick = e => { if (e.target.closest("a[href]")) closeBox(false); };
 function showBox() {
   const x = BOX.list[BOX.i], lb = $("lightbox"), url = full(x.pid), seq = ++boxSeq;
   lb.querySelector(".cap").textContent = x.cap + "  (" + (BOX.i + 1) + " of " + BOX.list.length + ")";
   lb.querySelector(".prev").hidden = BOX.i === 0; lb.querySelector(".next").hidden = BOX.i === BOX.list.length - 1;
-  lb.classList.remove("bad");
+  lb.classList.remove("bad"); boxActs();
   if (lbImg().dataset.url === url) { boxBusy(false); return; }
   const f = loadFull(url);
   boxBusy(true, seq);
@@ -797,16 +835,30 @@ function showBox() {
     if (ahead) later(() => { if (seq === boxSeq && BOX) loadFull(full(ahead.pid)); });
   });
 }
-function closeBox() {
-  boxSeq++; boxBusy(false); const lb = $("lightbox"); lb.hidden = true; lb.classList.remove("bad"); BOX = null;
-  if (boxFrom && boxFrom.focus) boxFrom.focus(); boxFrom = null;
+// closing puts the keyboard back on the thumbnail it came from (found again by photo if the gallery was redrawn);
+// "Show this day" and "Wrong animal?" go somewhere else, and take the focus there instead
+function closeBox(back) {
+  const pid = BOX && BOX.list[BOX.i].pid;
+  boxSeq++; boxBusy(false); boxMsg(""); const lb = $("lightbox"); lb.hidden = true; lb.classList.remove("bad"); BOX = null;
+  let to = boxFrom; boxFrom = null;
+  if (back === false) return;
+  if (to && !to.isConnected) to = document.querySelector('a.shot[data-pid="' + pid + '"]');
+  if (to && to.focus) to.focus();
 }
 function stepBox(d) { if (!BOX) return; const j = BOX.i + d; if (j >= 0 && j < BOX.list.length) { BOX.i = j; showBox(); } }
-$("lightbox").querySelector(".x").onclick = closeBox; $("lightbox").querySelector(".prev").onclick = () => stepBox(-1);
+$("lightbox").querySelector(".x").onclick = () => closeBox(); $("lightbox").querySelector(".prev").onclick = () => stepBox(-1);
 $("lightbox").querySelector(".next").onclick = () => stepBox(1);
 // a click on the dark background closes it, but not the second click of a double-click that opened it
 $("lightbox").onclick = e => { if (BOX && (e.target.id === "lightbox" || e.target.classList.contains("stage")) && Date.now() - BOX.at > 500) closeBox(); };
-document.addEventListener("keydown", e => { if (!BOX) return; if (e.key === "Escape") closeBox(); else if (e.key === "ArrowLeft") stepBox(-1); else if (e.key === "ArrowRight") stepBox(1); });
+// the viewer is modal: Tab and Shift+Tab go round its own buttons (last to first), never onto the page behind it
+const boxStops = () => [...$("lightbox").querySelectorAll("button, a[href]")].filter(el => !el.hidden && !el.disabled && el.offsetParent !== null);
+document.addEventListener("keydown", e => { if (!BOX) return;
+  if (e.key === "Escape") closeBox();
+  else if (e.key === "Tab") { const f = boxStops(); if (!f.length) return; const i = f.indexOf(document.activeElement);
+    if (i < 0 || (e.shiftKey && i === 0) || (!e.shiftKey && i === f.length - 1)) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); } }
+  else if (e.key === "ArrowLeft") stepBox(-1); else if (e.key === "ArrowRight") stepBox(1); });
+// and if focus gets out anyway (a click on the page's edge, a screen reader's jump), it comes back to Close
+document.addEventListener("focusin", e => { if (BOX && !$("lightbox").contains(e.target)) $("lightbox").querySelector(".x").focus(); });
 
 // ------------------------------------------------------------------ settings
 // Settings' form tables put each field's name in the row's first cell: give the field that name too (screen readers

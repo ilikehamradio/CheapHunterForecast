@@ -20,6 +20,10 @@ The only way to get bucks and does apart: the built-in starter calls every deer 
 
 ![The Teach page on a phone: bars for bucks, does and fawns labeled, a cropped animal, its guess, and big Buck, Doe, Fawn, Deer can't tell, Not a deer, Not an animal and Skip buttons, with Other species and Undo](../images/web-teach-label.webp)
 
+- Spotted a wrong animal while looking at a photo? Click **Wrong animal?** under it: Teach opens with that photo's
+  animals first (*Fixing the photo you picked*), then goes on as usual. **‹ Back to the photos** takes you back.
+
+  ![Teach opened from a photo's Wrong animal? button: a note says Fixing the photo you picked, with the photo's time and camera and Back to the photos, above the cropped animal and the label buttons](../images/web-teach-from-photo.webp)
 - Only one crop per camera per hour is shown, so a burst of near-identical frames doesn't use up your taps.
 - **Other species** lists only the animals checked in [Animals in your area](choose-the-animals-in-your-area.md).
 - *"Nothing to label yet"*: no photos have been processed with the models yet: check **Settings → Status**.

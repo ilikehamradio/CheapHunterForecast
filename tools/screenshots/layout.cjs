@@ -343,7 +343,22 @@ async function photoChecks(browser, problems) {
   if (asked.get(href) !== 1) fail(`a double-click asked for the photo ${asked.get(href)} times`);
   const opened = await lb.locator(".stage img").evaluate((im) => new URL(im.src).pathname);
   if (opened !== href) fail(`the opened photo isn't the one clicked (${opened}, wanted ${href})`);
+  // 2b. the viewer's buttons (F15) and its focus (F37): Wrong animal?, Show this day and Download under the caption;
+  // Tab and Shift+Tab stay in the viewer, Esc closes it and the keyboard is back on the thumbnail
+  const acts = (await lb.locator(".lbacts .btn:visible").allInnerTexts()).map((t) => t.trim());
+  if (JSON.stringify(acts) !== JSON.stringify(["Wrong animal?", "Show this day", "Download"])) fail(`the photo viewer's buttons: ${JSON.stringify(acts)}`);
+  const down = await lb.locator("#lbdown").evaluate((a) => [new URL(a.href).pathname, a.download]);
+  if (down[0] !== href || !/^photo-\d+.*\.jpg$/.test(down[1])) fail(`Download isn't this photo's file (${down})`);
+  const capBox = await lb.locator(".cap").boundingBox(), actBox = await lb.locator(".lbacts").boundingBox();
+  if (!capBox || !actBox || actBox.y < capBox.y + capBox.height - 1) fail("the viewer's buttons aren't under the caption");
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press(i < 8 ? "Tab" : "Shift+Tab");
+    if (!(await page.evaluate(() => document.getElementById("lightbox").contains(document.activeElement)))) { fail(`Tab ${i + 1} walked out of the photo viewer`); break; }
+  }
   await page.keyboard.press("Escape");
+  if (await lb.isVisible()) fail("Esc didn't close the photo viewer");
+  if (!(await page.evaluate((h) => { const a = document.activeElement; return !!a && a.matches("a.shot") && new URL(a.href).pathname === h; }, href)))
+    fail("closing the photo viewer didn't put the keyboard back on its thumbnail");
   // 3. step on while a slow photo loads (with the 8 s hint), then on again: only the newest is shown
   const gal = page.locator("#photos [data-gal]").filter({ has: page.locator("a.shot >> nth=2") }).first();
   const hrefs = await gal.locator("a.shot").evaluateAll((as) => as.slice(0, 3).map((a) => new URL(a.href).pathname));
@@ -364,6 +379,33 @@ async function photoChecks(browser, problems) {
     if (!(await lb.locator(".cap").textContent()).includes("(3 of")) fail("the caption isn't the newest photo's");
     if (await lb.locator(".lbwait").isVisible()) fail("Loading photo still shows after the photo came");
     await page.keyboard.press("Escape");
+  }
+  // 3b. Show this day, from the Photos gallery: the season log on that photo's day, the viewer closed
+  const gshot = page.locator("#photos a.shot").first();
+  if (await gshot.count()) {
+    const t = await gshot.getAttribute("data-t");
+    delay = 0; await gshot.scrollIntoViewIfNeeded(); await gshot.click();
+    await lb.locator("#lbday").click();
+    if (await lb.isVisible()) fail("Show this day left the viewer open");
+    const sel = await page.locator("#cal td.cd.sel").getAttribute("data-d").catch(() => null);
+    if (!t || sel !== t.slice(0, 10)) fail(`Show this day picked ${sel}, not the photo's day ${t}`);
+    if (!(await page.evaluate(() => document.getElementById("cal").contains(document.activeElement)))) fail("Show this day didn't put the keyboard on the calendar");
+    // Wrong animal?: the labeler with this photo's animals first, or, without the models, a plain message with a way on
+    await gshot.scrollIntoViewIfNeeded(); await gshot.click();
+    await lb.locator("#lbwrong").click();
+    await page.waitForFunction(() => location.hash === "#teach" || !document.getElementById("lbmsg").hidden && !/Finding/.test(document.getElementById("lbmsg").textContent), null, { timeout: 10000 }).catch(() => {});
+    if (await page.evaluate(() => location.hash === "#teach")) {
+      await page.locator("#tmine").waitFor({ timeout: 10000 }).catch(() => fail("Wrong animal? opened Teach without naming the photo"));
+      if (!(await page.locator("#tback").count())) fail("Teach from Wrong animal? has no way back to the photos");
+      await page.locator("#tback").click(); await page.locator("#view-report:not([hidden])").waitFor();
+    } else {
+      const msg = (await page.locator("#lbmsg").textContent()) || "";
+      if (!/animal-spotting models|being prepared|nothing to relabel/.test(msg)) fail(`Wrong animal? said: ${msg}`);
+      if (/animal-spotting models/.test(msg) && !(await page.locator("#lbmsg a[href='#settings/advanced']").count())) fail("Wrong animal? names the models with no way to get them");
+      await page.keyboard.press("Escape");
+    }
+    if (await page.locator("#calthis").isVisible()) await page.locator("#calthis").click();   // back to the clicked day for what follows
+    await page.locator("#cal td.cd .cn").last().click();
   }
   // 4. "Animals spotted": All first (the day panel only), then each animal, which switches the one animal picker at
   // the top, and the day's photos follow it
@@ -757,6 +799,11 @@ async function guestChecks(browser, problems, check) {
       if (await page.locator("#lightbox.bad").count()) fail(`${what}: the full photo didn't load`);
       const big = await page.locator("#lightbox .stage img").evaluate((im) => im.naturalWidth);
       if (!big) fail(`${what}: the full photo has no picture`);
+      // a shared view's viewer: none of the owner's buttons (shared photos stay view-only: no Download either)
+      if (await page.locator("#lbwrong, #lbday, #lbdown").count()) fail(`${what}: the owner's photo buttons are in the page`);
+      // and focus stays in the viewer there too
+      for (let i = 0; i < 6; i++) { await page.keyboard.press("Tab");
+        if (!(await page.evaluate(() => document.getElementById("lightbox").contains(document.activeElement)))) { fail(`${what}: Tab walked out of the photo viewer`); break; } }
       await page.keyboard.press("Escape");
       if (await page.locator("#lightbox:visible").count()) fail(`${what}: Esc didn't close the photo`);
       // a photo id this key can't see (another property's camera): 403, no picture

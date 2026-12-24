@@ -21,7 +21,7 @@ message under **Or paste the key someone sent you** and tap **Pair**.
 ![The shared view: the banner with Shared view, read-only, the key's name and Sign out, the read-only and state-law notices, the animal buttons, the regulations note, the best sits and the 7-day grid](../images/web-guest-view.webp)
 
 - **Forecast** keys see **This week** (and **How it works**, linked in the footer). **Activity** keys also see **Season log**, **Patterns**
-  and **Bucks**, as text. Keys with **Include photos** also see the photos.
+  and **Bucks**, as text. Keys with **Include photos** also see the photos, and can open one large (for viewing only: no download).
 - Never there: Settings, Teach, notes, locations, when people were at the camera, or any button that changes
   something.
 - Photos are for personal viewing only. Don't pass the photos or the key on, and follow your state's laws.

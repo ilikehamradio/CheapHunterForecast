@@ -105,6 +105,30 @@ def candidates(con, classifier, s: Settings, limit: int = 12) -> list[dict]:
     return out
 
 
+def photo_crops(con, classifier, s: Settings, photo_id: int) -> dict:
+    """The counted animal boxes of one photo, for the photo viewer's "Wrong animal?": every box with an embedding
+    (labeled ones too, with the label given, so a wrong label can be changed), biggest first, and how many boxes
+    are still waiting for theirs (backfill)."""
+    rows = con.execute(
+        "SELECT d.det_id, d.photo_id, d.w * d.h AS area, e.vec, p.ts, p.camera, u.label AS mine FROM detections d "
+        "JOIN photos p USING (photo_id) LEFT JOIN embeddings e USING (det_id) "
+        "LEFT JOIN user_labels u ON u.det_id = d.det_id "
+        "WHERE d.photo_id = ? AND d.cat = 'animal' AND d.conf >= ? AND d.flag IS NULL AND p.status = 'done' "
+        "ORDER BY area DESC, d.det_id", (photo_id, s.min_animal_conf)).fetchall()
+    ready = [r for r in rows if r["vec"] is not None]
+    out = []
+    if ready:
+        classes, W, b = classifier.head()
+        P = training.predict(np.stack([unpack(r["vec"]) for r in ready]), (classes, W, b))
+        dd = [classes.index(c) for c in DEER if c in classes]
+        for i, r in enumerate(ready):
+            j = int(P[i].argmax())
+            out.append({"det_id": r["det_id"], "photo_id": r["photo_id"], "ts": r["ts"], "camera": r["camera"],
+                        "guess": classes[j], "guess_prob": round(float(P[i, j]), 2),
+                        "deer_prob": round(float(P[i, dd].sum()) if dd else 0.0, 2), "label": r["mine"]})
+    return {"crops": out, "waiting": len(rows) - len(ready)}
+
+
 def crop_jpeg(con, source, det_id: int, size: int = 360) -> bytes:
     """The box's square crop (with some context) from the server's own photo, as JPEG."""
     import io

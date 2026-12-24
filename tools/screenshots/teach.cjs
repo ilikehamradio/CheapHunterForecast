@@ -72,6 +72,16 @@ async function main() {
   await d.waitForFunction(() => document.querySelector("#lightbox img").complete);
   await d.waitForTimeout(300);
   await d.screenshot({ path: `${out}/web-lightbox.png`, animations: "disabled" });
+  // its Wrong animal?: Teach with that photo's animal first, under a note naming the photo, with a way back
+  await d.click("#lbwrong");
+  await d.locator("#tmine").waitFor();
+  await d.locator(".tcrop img").waitFor();
+  await d.waitForFunction(() => document.querySelector(".tcrop img").complete);
+  await dsettle();
+  await d.addStyleTag({ content: "nav.tabs{position:static !important} #toasts{display:none !important}" });
+  { const a = await d.locator("#teach h2").boundingBox(), b = await d.locator("#teach .tbtns").boundingBox();
+    await d.screenshot({ path: `${out}/web-teach-from-photo.png`, animations: "disabled",
+      clip: { x: a.x - 8, y: a.y - 8, width: Math.min(1280 - a.x + 8, Math.max(a.width, b.width) + 16), height: b.y + b.height - a.y + 16 } }); }
   await browser.close();
 }
 main().catch((e) => { console.error(e); process.exit(1); });

@@ -1,8 +1,8 @@
 ---
 title: Look at a photo full size
-summary: Click any photo once; step through the visit with ‹ and › or the arrow keys, close with × or Escape.
-keywords: photo viewer, enlarge, full size, lightbox, next photo, arrow keys, zoom
-synonyms: make photo bigger, open photo, see the whole picture, zoom in, next picture, view photos
+summary: Click any photo once; step through with ‹ and › or the arrow keys; fix a wrong animal, jump to its day or download it; close with × or Escape.
+keywords: photo viewer, enlarge, full size, lightbox, next photo, arrow keys, zoom, wrong animal, show this day, download
+synonyms: make photo bigger, open photo, see the whole picture, zoom in, next picture, view photos, wrong label, fix the animal, save photo, go to that day
 section: Season log and photos
 order: 20
 image: web-lightbox.webp
@@ -12,12 +12,21 @@ disclaimers: privacy
 2. It opens large, with its time and camera underneath.
 3. Step through the visit with **‹** and **›** (or the arrow keys). You don't have to wait for one to load before
    you step on.
-4. Close it with **×**, the Escape key, or a click on the dark background.
+4. Under the caption are three buttons:
+   - **Wrong animal?** opens [Teach](teach-it-bucks-and-does.md) with this photo's animals first, so you can say
+     what it really is. If the animal-spotting models aren't installed yet, it says so, with a link to download them.
+   - **Show this day** closes the photo and opens the **Season log** on the day it was taken.
+   - **Download** saves the photo to your computer or phone.
+5. Close it with **×**, the Escape key, or a click on the dark background. The keyboard goes back to the photo you
+   opened, and Tab only moves between the viewer's own buttons while it's open.
 
-![A photo opened large over the dimmed page: a buck on grass, with its time, camera and a close button](../images/web-lightbox.webp)
+![A photo opened large over the dimmed page: a buck at night, with its time and camera, and the Wrong animal?, Show this day and Download buttons underneath](../images/web-lightbox.webp)
 
 - "AI guess 90%" is how sure the species classifier is. "Confirmed" photos were confirmed by eye on the
   [Teach](teach-it-bucks-and-does.md) page.
+- A new label from **Wrong animal?** changes the photo's label the next time you
+  [train it](train-it-or-go-back-to-the-starter.md).
+- In a shared view (a share key) these buttons aren't there: shared photos are for viewing only.
 - While a photo is on its way the viewer says **Loading photo…**, and after about 8 seconds **Still fetching from
   your photo source…**.
 

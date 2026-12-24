@@ -687,18 +687,27 @@ The month you pick lasts while the page is open. Reloading the page goes back to
 
 ### Look at a photo full size
 
-*Click any photo once; step through the visit with ‹ and › or the arrow keys, close with × or Escape.*
+*Click any photo once; step through with ‹ and › or the arrow keys; fix a wrong animal, jump to its day or download it; close with × or Escape.*
 
 1. Click any photo: in a season-log day, in **Bucks** or in **Photos**. One click is enough.
 2. It opens large, with its time and camera underneath.
 3. Step through the visit with **‹** and **›** (or the arrow keys). You don't have to wait for one to load before
    you step on.
-4. Close it with **×**, the Escape key, or a click on the dark background.
+4. Under the caption are three buttons:
+   - **Wrong animal?** opens [Teach](#teach-it-bucks-and-does) with this photo's animals first, so you can say
+     what it really is. If the animal-spotting models aren't installed yet, it says so, with a link to download them.
+   - **Show this day** closes the photo and opens the **Season log** on the day it was taken.
+   - **Download** saves the photo to your computer or phone.
+5. Close it with **×**, the Escape key, or a click on the dark background. The keyboard goes back to the photo you
+   opened, and Tab only moves between the viewer's own buttons while it's open.
 
-![A photo opened large over the dimmed page: a buck on grass, with its time, camera and a close button](images/web-lightbox.webp)
+![A photo opened large over the dimmed page: a buck at night, with its time and camera, and the Wrong animal?, Show this day and Download buttons underneath](images/web-lightbox.webp)
 
 - "AI guess 90%" is how sure the species classifier is. "Confirmed" photos were confirmed by eye on the
   [Teach](#teach-it-bucks-and-does) page.
+- A new label from **Wrong animal?** changes the photo's label the next time you
+  [train it](#train-it-on-your-labels-or-go-back-to-the-starter).
+- In a shared view (a share key) these buttons aren't there: shared photos are for viewing only.
 - While a photo is on its way the viewer says **Loading photo…**, and after about 8 seconds **Still fetching from
   your photo source…**.
 
@@ -1780,6 +1789,10 @@ The only way to get bucks and does apart: the built-in starter calls every deer 
 
 ![The Teach page on a phone: bars for bucks, does and fawns labeled, a cropped animal, its guess, and big Buck, Doe, Fawn, Deer can't tell, Not a deer, Not an animal and Skip buttons, with Other species and Undo](images/web-teach-label.webp)
 
+- Spotted a wrong animal while looking at a photo? Click **Wrong animal?** under it: Teach opens with that photo's
+  animals first (*Fixing the photo you picked*), then goes on as usual. **‹ Back to the photos** takes you back.
+
+  ![Teach opened from a photo's Wrong animal? button: a note says Fixing the photo you picked, with the photo's time and camera and Back to the photos, above the cropped animal and the label buttons](images/web-teach-from-photo.webp)
 - Only one crop per camera per hour is shown, so a burst of near-identical frames doesn't use up your taps.
 - **Other species** lists only the animals checked in [Animals in your area](#choose-the-animals-that-live-where-your-cameras-are).
 - *"Nothing to label yet"*: no photos have been processed with the models yet: check **Settings → Status**.
@@ -2014,7 +2027,7 @@ message under **Or paste the key someone sent you** and tap **Pair**.
 ![The shared view: the banner with Shared view, read-only, the key's name and Sign out, the read-only and state-law notices, the animal buttons, the regulations note, the best sits and the 7-day grid](images/web-guest-view.webp)
 
 - **Forecast** keys see **This week** (and **How it works**, linked in the footer). **Activity** keys also see **Season log**, **Patterns**
-  and **Bucks**, as text. Keys with **Include photos** also see the photos.
+  and **Bucks**, as text. Keys with **Include photos** also see the photos, and can open one large (for viewing only: no download).
 - Never there: Settings, Teach, notes, locations, when people were at the camera, or any button that changes
   something.
 - Photos are for personal viewing only. Don't pass the photos or the key on, and follow your state's laws.

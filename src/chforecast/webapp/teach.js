@@ -9,6 +9,18 @@ const call = (path, opts) => window.chfToast.send(path, opts);
 const NAMES = {buck: "Buck", doe: "Doe", fawn: "Fawn", deer: "Deer, can’t tell", notdeer: "Not a deer", none: "Not an animal", skip: "Skip"};
 const plural = (n, w) => n + " " + w + (n === 1 ? "" : (w.endsWith("s") ? "es" : "s"));
 let T = null, queue = [], cur = null, last = [], busy = false, root = null;
+// the photo viewer's "Wrong animal?" (app.js): that photo's animals come first, under a note naming the photo with a
+// way back to where it was opened; once they're done the note says so, and the usual queue goes on
+let mine = null;     // {pid, cap, back, n, done}
+function forPhoto(crops, cap, back) { mine = {pid: crops[0].photo_id, cap: String(cap || "").replace(/\s+/g, " ").trim(), back, n: crops.length, crops: crops.slice()}; }
+function mineHtml() {
+  if (!mine) return "";
+  const on = cur && cur.photo_id === mine.pid, k = on ? mine.n - mine.crops.length : 0;
+  return '<div class="banner" role="note" id="tmine">' + (on
+      ? "<b>Fixing the photo you picked</b> (" + esc(mine.cap) + ")" + (mine.n > 1 ? ": animal " + k + " of " + mine.n : "") + ". Tap what it really is."
+      : "<b>Done with that photo.</b> Its label changes the next time you tap <b>Train now</b> (below), once enough animals are labeled.")
+    + ' <a href="' + esc(mine.back) + '" id="tback">‹&nbsp;Back to the photos</a></div>';
+}
 
 function progressHtml() {
   const n = T.counts, need = T.recommend_per_class;
@@ -28,13 +40,13 @@ function headText() {
 function render() {
   if (!root) return;
   const crop = cur ? '<div class="tcrop"><img alt="Animal from your camera" src="web/api/teach/crop/' + cur.det_id + '"></div>'
-      + '<p class="note tguess">Its guess: ' + esc(cur.guess) + " (" + Math.round(100 * cur.guess_prob) + "%) · " + esc(cur.camera) + " · " + esc((cur.ts || "").replace("T", " ")) + "</p>"
+      + '<p class="note tguess">' + (cur.label ? "You labeled it: " + esc(NAMES[cur.label] || cur.label) + " · " : "") + "Its guess: " + esc(cur.guess) + " (" + Math.round(100 * cur.guess_prob) + "%) · " + esc(cur.camera) + " · " + esc((cur.ts || "").replace("T", " ")) + "</p>"
     : '<p class="note">' + (T.embedded ? "Nothing left to label right now. New photos add more." : "Nothing to label yet: crops appear once photos are processed with the detector and embedder installed.")
       + (T.to_embed ? " " + T.to_embed.toLocaleString() + " older photos are still being prepared for labeling." : "") + "</p>";
   const off = new Set(T.species_off || []);
   const species = T.classes.filter(c => !["buck", "doe", "fawn", "deer", "none"].includes(c) && !off.has(c)).sort();
   const btn = (k, cls) => '<button class="btn tbtn ' + (cls || "") + '" type="button" data-label="' + k + '"' + (cur ? "" : " disabled") + ">" + esc(NAMES[k] || k) + "</button>";
-  root.innerHTML = '<h2>Teach it bucks and does</h2>'
+  root.innerHTML = '<h2>Teach it bucks and does</h2>' + mineHtml()
     + '<p class="note">Tap what each animal is. Deer come first, the ones it’s least sure about. The crops come from your own photos and stay on this server. '
     + "Not sure? Tap <b>Deer, can’t tell</b> or <b>Skip</b>: a wrong label hurts more than a missing one. Hunting decisions are yours: this only sorts photos.</p>"
     + '<div class="card">' + progressHtml() + crop
@@ -59,10 +71,12 @@ function render() {
 async function fill() {
   if (queue.length) return;
   const r = await call("web/api/teach/next?limit=12");
-  const seen = new Set(last.map(x => x.det_id));
+  const seen = new Set(last.map(x => x.det_id).concat(mine ? mine.done || [] : []));
   queue = r.crops.filter(c => !seen.has(c.det_id));
 }
-async function advance() { await fill(); cur = queue.shift() || null; render(); }
+async function advance() {
+  if (mine && mine.crops.length) { cur = mine.crops.shift(); (mine.done = mine.done || []).push(cur.det_id); render(); return; }
+  await fill(); cur = queue.shift() || null; render(); }
 async function tap(label) {
   if (!cur || busy) return; busy = true;
   try { T = await call("web/api/teach/label", {method: "POST", body: {det_id: cur.det_id, label}, ok: null}); last.push(cur); if (last.length > 20) last.shift(); await advance(); }
@@ -88,8 +102,9 @@ let pollTimer = null;
 function poll() { clearTimeout(pollTimer); pollTimer = setTimeout(async () => { try { T = await call("web/api/teach"); render(); if (T.reclassify_pending) poll(); } catch (e) { /* later */ } }, 3000); }
 async function show(el) {
   root = el; root.innerHTML = '<p class="spin">Loading…</p>';
-  try { T = await call("web/api/teach"); queue = []; await advance(); }
+  if (mine && !mine.crops.length && mine.shown) mine = null;        // an earlier photo's note: gone on the next visit
+  try { T = await call("web/api/teach"); queue = []; if (mine) mine.shown = true; await advance(); }
   catch (e) { root.innerHTML = "<h2>Teach it bucks and does</h2><div class=\"banner\">" + esc(e.message) + "</div>"; }
 }
-window.chfTeach = {show};
+window.chfTeach = {show, forPhoto};
 })();

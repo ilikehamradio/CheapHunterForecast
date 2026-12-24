@@ -384,6 +384,19 @@ def test_a_photos_key_reaches_only_its_cameras_photos(world, service):
         assert client.get(f"/web/api/photos/{photo}/thumb", headers=world["photos"]).status_code == 200
 
 
+@pytest.mark.parametrize("who", ["full", "fc_only", "act_only", "one_cam"])
+def test_a_key_without_photos_gets_no_image_at_all(world, who):
+    # the photo viewer's Download is the owner's only; the server refuses a key without photos any image anyway:
+    # no image of any camera, in any size, however it's asked for (a download is the same request)
+    client, hdr = world["client"], world[who]
+    for photo in (world["creek_photo"], world["north_photo"]):
+        for p in (f"/web/api/photos/{photo}", f"/web/api/photos/{photo}/thumb", f"/web/api/photos/{photo}?download=1",
+                  f"/web/api/photos/{photo}/info", f"/web/api/teach/photo/{photo}", f"/web/api/teach/crop/1"):
+            r = client.get(p, headers=hdr)
+            assert r.status_code == 403, (who, p, r.status_code)
+            assert r.headers["content-type"] == "application/json" and b"\xff\xd8" not in r.content, (who, p)
+
+
 def test_the_central_guard_checks_the_photo_before_the_route(world, monkeypatch):
     # even if the route's own check were lost, the central guard refuses another camera's photo
     from chforecast import web

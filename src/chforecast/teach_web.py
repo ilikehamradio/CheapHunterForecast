@@ -38,6 +38,11 @@ def router(service, admin) -> APIRouter:
     def next_crops(limit: int = 12):
         return {"crops": teach.candidates(service.reader(), clf(), s, max(1, min(limit, 48)))}
 
+    @r.get("/photo/{photo_id}")
+    def photo_crops(photo_id: int):
+        # the photo viewer's "Wrong animal?": this photo's animals, to label first
+        return teach.photo_crops(service.reader(), clf(), s, photo_id)
+
     @r.get("/crop/{det_id}")
     def crop(det_id: int):
         try:

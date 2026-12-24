@@ -85,7 +85,7 @@ def test_pipeline_stores_an_embedding_per_classified_box(svc):
 def test_share_keys_get_403_on_every_teach_route(client):
     k = client.post("/api/v1/share-keys", headers=A, json={"label": "n", "scopes": ["forecast", "activity"]}).json()
     h = {"Authorization": "Bearer " + k["token"]}
-    for method, path in [("get", "/web/api/teach"), ("get", "/web/api/teach/next"), ("get", "/web/api/teach/crop/1"),
+    for method, path in [("get", "/web/api/teach"), ("get", "/web/api/teach/next"), ("get", "/web/api/teach/crop/1"), ("get", "/web/api/teach/photo/1"),
                          ("post", "/web/api/teach/label"), ("delete", "/web/api/teach/label/1"),
                          ("delete", "/web/api/teach/labels"), ("post", "/web/api/teach/train"),
                          ("post", "/web/api/teach/revert")]:
@@ -143,6 +143,27 @@ def test_teach_flow_train_reclassify_recount_and_revert(client, svc, settings):
 def test_teach_needs_the_embedder(service):
     c = TestClient(create_app(service))                             # FakeClassifier: no embeddings
     assert c.get("/web/api/teach", headers=A).status_code == 409
+    r = c.get("/web/api/teach/photo/1", headers=A)                  # the photo viewer's "Wrong animal?" says why
+    assert r.status_code == 409 and "install the detector and embedder" in r.json()["detail"]
+
+
+def test_wrong_animal_gives_that_photos_boxes_labeled_or_not(client, svc):
+    con = svc.reader()
+    pid, det_id = con.execute("SELECT photo_id, det_id FROM detections d JOIN photos p USING (photo_id) "
+                              "WHERE p.path = 'cam/b00.jpg'").fetchone()
+    r = client.get(f"/web/api/teach/photo/{pid}", headers=A).json()
+    assert r["waiting"] == 0 and [c["det_id"] for c in r["crops"]] == [det_id]
+    c = r["crops"][0]
+    assert c["photo_id"] == pid and c["guess"] == "raccoon" and c["label"] is None
+    # a box already labeled still comes back (with the label), so a wrong label can be changed
+    client.post("/web/api/teach/label", headers=A, json={"det_id": det_id, "label": "doe"})
+    assert client.get(f"/web/api/teach/photo/{pid}", headers=A).json()["crops"][0]["label"] == "doe"
+    assert client.post("/web/api/teach/label", headers=A, json={"det_id": det_id, "label": "buck"}).json()["counts"] == {"buck": 1}
+    # a box without its embedding yet is counted as waiting; a photo with no animals has nothing
+    with con:
+        con.execute("DELETE FROM embeddings WHERE det_id = ?", (det_id,))
+    assert client.get(f"/web/api/teach/photo/{pid}", headers=A).json() == {"crops": [], "waiting": 1}
+    assert client.get("/web/api/teach/photo/999999", headers=A).json() == {"crops": [], "waiting": 0}
 
 
 def test_train_refuses_too_few_labels(client, svc):
