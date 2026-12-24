@@ -1495,7 +1495,7 @@ async function foldersChecks(browser, problems, check) {
 // light and dark. Everything saved is put back.
 async function unsavedChecks(browser, problems, check) {
   const FORMS = [["Cameras", "form.camform", "note", "Unsaved check"], ["Properties", "form.propform", "note", "Unsaved check"],
-    ["Feeder", "#feederform", "times", "05:45"], ["Location and time zone", "#setform", "lat", "33.31"]];
+    ["Feeder", "#feederform", "seconds", "17"], ["Location and time zone", "#setform", "lat", "33.31"]];
   for (const [width, scheme] of [[360, "light"], [360, "dark"], [1280, "light"], [1280, "dark"]]) {
     const fail = (m) => problems.push(`${width} px ${scheme}, not saved yet: ${m}`);
     const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: scheme, locale: "en-US", timezoneId: "America/Denver" });
@@ -1527,6 +1527,12 @@ async function unsavedChecks(browser, problems, check) {
       if (!s.line || !/Not saved yet\. Nothing changes until you press Save\./.test(s.line)) fail(`${name}: no "Not saved yet" line after a change`);
       if (!s.ring) fail(`${name}: Save isn't ringed after a change`);
     }
+    // the feeder's times: + Add a time puts a chip (5:45 AM ✕), and its ✕ takes it off again
+    await page.fill("#fdnew", "05:45");
+    await page.click("#fdadd");
+    if (!/5:45 AM/.test(await page.locator("#fdchips").textContent())) fail("Feeder: + Add a time shows no 5:45 AM chip");
+    await page.locator('#fdchips [data-rm="05:45"]').click();
+    if (/5:45 AM/.test(await page.locator("#fdchips").textContent())) fail("Feeder: the chip's ✕ didn't take the time off");
     await check(page, `not saved yet, ${scheme}`, "#setgrid .scard");
     const camBack = await page.locator("form.camform [name=note]").first().evaluate((x) => x.defaultValue);
     await page.locator("#setform [name=lat]").evaluate((x) => { x.value = x.defaultValue; x.dispatchEvent(new Event("input", { bubbles: true })); });
