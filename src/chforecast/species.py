@@ -1,9 +1,9 @@
 """Which animals live where the cameras are: the checklist in the setup wizard and in Settings (SPECIES_OFF).
 
-A species the owner unticks is masked out of the classifier (models.mask_head), so a raccoon at night it would
+A species the owner unchecks is masked out of the classifier (models.mask_head), so a raccoon at night it would
 have called a bear is counted as its next guess instead. Every species starts on: turning one off that does live
 there would quietly relabel it, while a wrong "bear" shows up in the visit log where the owner can spot it and
-untick it. No range map is bundled or looked up: ranges like the black bear's are patchy within a state, so the
+uncheck it. No range map is bundled or looked up: ranges like the black bear's are patchy within a state, so the
 owner, not a table, knows best. Deer, "not an animal" and the catch-alls stay on (models.ALWAYS_ON).
 """
 from __future__ import annotations

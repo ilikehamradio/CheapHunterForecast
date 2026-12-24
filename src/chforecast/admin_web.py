@@ -628,7 +628,7 @@ def router(service, admin) -> APIRouter:
         """Connect a share link. Only after the disclaimer is accepted (its current version): the acceptance is
         recorded with the connection. The link and its password are never returned."""
         if not body.accept or body.disclaimer_version != sharelink.DISCLAIMER_VERSION:
-            raise HTTPException(400, "read the warning about public links and tick the box to accept it first")
+            raise HTTPException(400, "read the warning about public links and check the box to accept it first")
         try:
             out = rc.add_link(body.url, body.password, body.plain_ok)
         except ConnectError as e:
@@ -650,7 +650,7 @@ def router(service, admin) -> APIRouter:
         again), or only its password. The connection keeps its name, so the photo source does too."""
         new_link = bool(body.url.strip())
         if new_link and (not body.accept or body.disclaimer_version != sharelink.DISCLAIMER_VERSION):
-            raise HTTPException(400, "read the warning about public links and tick the box to accept it first")
+            raise HTTPException(400, "read the warning about public links and check the box to accept it first")
         try:
             out = rc.update_link(body.name, body.url, body.password, body.plain_ok)
         except ConnectError as e:
@@ -668,7 +668,7 @@ def router(service, admin) -> APIRouter:
         if not sharelink.is_link_remote(body.name):
             raise HTTPException(404, "not a share link")
         if not body.accept or body.disclaimer_version != sharelink.DISCLAIMER_VERSION:
-            raise HTTPException(400, "tick the box to accept the warning first")
+            raise HTTPException(400, "check the box to accept the warning first")
         ack = service.record_link_ack(body.name)
         if link_name(s.source) == body.name:
             service.reopen_source()

@@ -1,5 +1,5 @@
 // The "which animals live where your cameras are?" checklist (server side: species.py), shared by the setup wizard
-// (setup.js) and Settings (app.js). An unticked species is never picked by the classifier.
+// (setup.js) and Settings (app.js). An unchecked species is never picked by the classifier.
 "use strict";
 (function () {
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));

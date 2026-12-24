@@ -462,7 +462,7 @@ class Service:
             return None
 
     def record_link_ack(self, name: str, kind: str = "", host: str = ""):
-        """The user ticked the share-link disclaimer: when, which version, and which connection it covers."""
+        """The user checked the share-link disclaimer: when, which version, and which connection it covers."""
         ack = {"accepted_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                "version": sharelink.DISCLAIMER_VERSION, "source": f"rclone:{name}:", "kind": kind, "host": host}
         old = self.link_ack(name) or {}
@@ -661,7 +661,7 @@ class Service:
         self.request_forecast()
         if out["read_on"]:
             self._retry_failed.set()
-            self._poll_now.set()                 # newly ticked folders: read now
+            self._poll_now.set()                 # newly checked folders: read now
         self.warmer.kick(new_photos=True)
         return out
 

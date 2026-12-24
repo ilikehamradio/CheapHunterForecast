@@ -220,7 +220,7 @@ def record_ack(con, key: str, now: str) -> None:
 
 
 # The same warning, short, for the photo library on this server's own disk (the server made it, no login is
-# involved): the full text stays with it, folded under Details, and the same tick box is accepted.
+# involved): the full text stays with it, folded under Details, and the same checkbox is accepted.
 SHORT_LIBRARY = {
     "title": "Photos are saved on this server",
     "points": [

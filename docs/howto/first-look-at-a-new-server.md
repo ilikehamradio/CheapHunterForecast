@@ -8,7 +8,7 @@ order: 40
 image: web-new-server.webp
 disclaimers: forecast-limits
 ---
-That's normal: nothing has been counted yet. A **Getting started** card at the top lists the steps and ticks
+That's normal: nothing has been counted yet. A **Getting started** card at the top lists the steps and checks
 them off: **Add your trail-camera photos** (with **Upload photos** and **Other ways to add photos**), **Download the
 animal-spotting models** (a **Download models** button), then **Wait for the forecast**. Each notice under the tabs
 ends in a button that opens the place that fixes it. What they mean:

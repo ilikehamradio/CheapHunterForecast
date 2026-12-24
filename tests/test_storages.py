@@ -225,7 +225,7 @@ def test_give_a_folder_to_a_camera_and_untick_another(two):
     assert q(svc, "SELECT camera FROM photos WHERE path = 'cam07/IMG_0100.JPG'") == [("creek",)]
     assert q(svc, "SELECT s.camera FROM sightings s JOIN photos p USING (photo_id) WHERE p.path = 'cam07/IMG_0100.JPG'") \
         == [("creek",)]
-    # an unticked folder: new photos there aren't read; the ones here stay
+    # an unchecked folder: new photos there aren't read; the ones here stay
     photos_dir(b, {"ridge/IMG_0009.JPG": jpeg(TS.replace(hour=9)), "cam07/IMG_0101.JPG": jpeg(TS.replace(hour=10))})
     svc.poll_once()
     assert q(svc, "SELECT path, camera FROM photos WHERE source_id = ? ORDER BY path", sid) == [

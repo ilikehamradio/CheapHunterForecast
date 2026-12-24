@@ -13,7 +13,7 @@ candidates() turns a readable link into the connections to try, most current fir
 
 Nothing here scrapes a web page: a link is only ever read through the service's file protocol.
 
-A public link lets anyone who has it see the photos, so a link is saved only after the user ticks the disclaimer
+A public link lets anyone who has it see the photos, so a link is saved only after the user checks the disclaimer
 (DISCLAIMER, versioned): admin_web records when and which version; a link source whose acceptance is missing or
 older than DISCLAIMER_VERSION is paused until it's accepted again (service.Service._open_source).
 """

@@ -80,7 +80,7 @@ function previewList(p) {
   if (p.already) li.push(plural(p.already, "photo is", "photos are") + " processed here already: kept as they are.");
   if (p.different) li.push(plural(p.different, "photo has", "photos have") + " the same name but a different size here (a different file): processed here.");
   if (p.not_processed) li.push(plural(p.not_processed, "photo wasn’t", "photos weren’t") + " processed on the other server either.");
-  if (p.unseen) li.push(plural(p.unseen, "photo isn’t", "photos aren’t") + " in this server’s list yet (it hasn’t found them in your photo source): skipped, unless you tick the box below.");
+  if (p.unseen) li.push(plural(p.unseen, "photo isn’t", "photos aren’t") + " in this server’s list yet (it hasn’t found them in your photo source): skipped, unless you check the box below.");
   if (p.cameras_to_add.length) li.push("Cameras to add: " + p.cameras_to_add.map(c => esc(c.name)).join(", ") + ".");
   if (p.properties_to_add.length) li.push("Properties to add: " + p.properties_to_add.map(esc).join(", ") + ".");
   if (p.camera_locations_to_fill.length) li.push("Camera locations to fill in (none set here yet): " + p.camera_locations_to_fill.map(esc).join(", ") + ".");
@@ -154,7 +154,7 @@ function bindDownload(el) {
     e.preventDefault();
     const msg = $("bkmsg"), btn = $("bkgo"), on = $("bkprotect").checked, pw = on ? $("bkpass").value : "";
     msg.className = "msg";
-    if (on && pw.length < MIN) { msg.className = "msg err"; msg.textContent = "Use a password of at least " + MIN + " characters, or untick “Protect with a password”."; return; }
+    if (on && pw.length < MIN) { msg.className = "msg err"; msg.textContent = "Use a password of at least " + MIN + " characters, or uncheck “Protect with a password”."; return; }
     if (on && pw !== $("bkpass2").value) { msg.className = "msg err"; msg.textContent = "The two passwords don’t match."; return; }
     msg.textContent = "Making the backup…";
     try {

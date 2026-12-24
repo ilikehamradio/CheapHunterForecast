@@ -165,7 +165,7 @@ def test_first_upload_notice_is_short_for_the_servers_own_disk():
     assert lib["short"]["title"] == "Photos are saved on this server"
     assert "the photo library on this server's own disk" in lib["short"]["points"][0]
     assert not any("login" in p for p in lib["short"]["points"])
-    # the full text and the same tick box come with it (folded under Details in the page)
+    # the full text and the same checkbox come with it (folded under Details in the page)
     assert lib["points"] == uploads.warning_for("the photo library on this server's own disk")["points"]
     assert lib["accept"] == uploads.WRITE_WARNING["accept"] and lib["version"] == uploads.WRITE_WARNING_VERSION
     remote = uploads.warning_for("the share nas:trailcams", "remote")

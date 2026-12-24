@@ -18,7 +18,7 @@ linked terms are what count.
 |---|---|---|
 | [Open-Meteo](#open-meteo-weather) | While the server runs, with weather on (`WEATHER_ENABLED=true`, the default) | Coordinates rounded to 0.1° (~10 km), a time zone name, a date range, the weather variables and units, and a User-Agent |
 | [Your own server or storage, through rclone](#cloud-storage-through-rclone) | While the server runs, only with an `rclone:` storage (one or several; and once when you check an SFTP server's key) | Your own sign-in token, key or password (read-only by default), and list/read requests for your photo folder; new files only when the owner uses Upload photos, or SD-card and SFTP-inbox photos go to the default storage, after accepting its [warning](write-access.md) |
-| [The Nextcloud or ownCloud host of a share link you paste](#share-links) | Only after you paste a link, check it and tick the warning; then while it's the photo source | The link's token and its password (if any) to that host only, and list/read requests for that folder |
+| [The Nextcloud or ownCloud host of a share link you paste](#share-links) | Only after you paste a link, check it and check the warning; then while it's the photo source | The link's token and its password (if any) to that host only, and list/read requests for that folder |
 | [GitHub (github.com, its release download host)](#github-and-ghcrio) | Installing and updating | Plain anonymous downloads of `install.sh`, `docker-compose.yml`, `env.example` |
 | [ghcr.io](#github-and-ghcrio) | `docker compose pull` | Anonymous image pull |
 | [GitHub release downloads of the models](#github-model-downloads) | Only when the admin presses **Download models** (setup page or Settings), runs `chforecast models download`, or says yes in the installer | An ordinary anonymous HTTPS download of `megadetector.onnx` and `embedder.onnx`, with a User-Agent naming the server and its version (and a Range header when resuming). No user data |
@@ -133,7 +133,7 @@ Only when your photo source is `rclone:<remote>:<folder>`. With a local folder, 
   and reads its host key (the start of the SSH handshake only: no login, no password sent), so you can confirm its
   fingerprint. The confirmed key is kept in `/data/rclone/ssh/` and checked on every connection.
 - **Unencrypted connections:** `http://` addresses send your password and photos unencrypted; the web
-  app allows them only after a warning (stronger for addresses outside your home network) and your explicit tick.
+  app allows them only after a warning (stronger for addresses outside your home network) and only once you check the box.
 - **Tokens, client secrets, passwords and keys:** stored only on your server, in the data volume at
   `/data/rclone/rclone.conf` (mode 0600), as rclone keeps them; SFTP private keys and trusted host keys in
   `/data/rclone/ssh/` (mode 0600). Passwords are obscured with `rclone obscure`, which rclone requires; **obscuring
@@ -162,7 +162,7 @@ Only when your photo source is `rclone:<remote>:<folder>`. With a local folder, 
 Only when you use **Paste a share link** ([sources.md](sources.md#paste-a-share-link)).
 
 - **Checking a link contacts nothing:** the server only looks at the link's shape to say what it is.
-- **Who you talk to:** after you tick the warning, only the host in the link: your own or someone's Nextcloud or
+- **Who you talk to:** after you check the warning, only the host in the link: your own or someone's Nextcloud or
   ownCloud server (its public WebDAV endpoint, `public.php/dav/files/TOKEN` or `public.php/webdav`, the documented way
   to read a public share), through rclone, only to list and read photos in that folder. Only Nextcloud and ownCloud
   links are supported: their owner can password-protect, expire or cancel them. The server never fetches a share

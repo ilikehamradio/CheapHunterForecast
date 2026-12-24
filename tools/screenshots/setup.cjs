@@ -93,7 +93,7 @@ async function main() {
   await shot(page, "setup-photos");
   await page.click("#snext");
   await page.locator("#setup .spcheck").waitFor();
-  await page.locator('#setup input[value="bear"]').uncheck();        // two unticked, to show how it looks
+  await page.locator('#setup input[value="bear"]').uncheck();        // two unchecked, to show how it looks
   await page.locator('#setup input[value="elk"]').uncheck();
   await shot(page, "setup-species");
   // The models step: as it is (no models, the Download button), then mid-download without any download at all: the

@@ -13,7 +13,7 @@ the forecast, the season log, the patterns and the photos.
 
 1. Click the **Showing** list (on a phone it's the last line of the tabs, without the word Showing).
 2. Pick **All properties** (or **All cameras**), a property "(all cameras)", or one camera.
-3. Or pick **Custom…**, tick any properties and cameras, and click **Show**.
+3. Or pick **Custom…**, check any properties and cameras, and click **Show**.
 
 ![The Custom camera picker: properties with their cameras, each with a checkbox, and Show and Cancel buttons](../images/web-camera-picker.webp)
 

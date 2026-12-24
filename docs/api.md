@@ -12,7 +12,7 @@ a database to merge). Every route except `/api/v1/health` needs `Authorization: 
 - **The admin token** can do everything: every route below, the browser web app, pairing and share keys.
 - **A share key** (starts with `chs_`) is read-only. The admin makes one per person in the web app (Settings >
   Share read-only access), in the CheapHunter app (Share with someone, admin pairing only) or with
-  `chforecast share create`, ticks what it can read, can change that at any time,
+  `chforecast share create`, checks what it can read, can change that at any time,
   and can revoke it. A share key never reaches settings, pairing, share-key management, the web app's admin routes or any
   route that changes something. That limit is built in, not a per-key setting: one central allowlist
   (`access.SHARE_ROUTES`) is checked before every route, so a share key gets 403 on anything not in the table
@@ -264,7 +264,7 @@ plain words (`where`, `name`, `detail`) and the `spec` (`local:/folder` or `rclo
 | Route | |
 |---|---|
 | `GET /web/api/admin/folders?fresh=false` | `{"storages":[Storage], "cameras":[{camera, name, property, photos, sd_card}], "show_default":bool, "default":id, "default_note":Note\|null, "imports_waiting":Waiting\|null, "library":{spec, added}}`. Top folders are listed at most once a minute (`fresh=true` lists again). The top of a storage (folder `"/"`, `"top":true`: loose photos, dated folders and a memory card's DCIM/100MEDIA folders there; a real folder named `main` is a camera folder like any other) has no row when it holds no photos now, and `"waiting":true` (with `camera` null, `read` false) while its photos wait for the owner to pick their camera. Each storage's top waits for its own pick |
-| `POST /web/api/admin/folders` | `{"folders":[{"storage":id, "folder":"creek", "read":true, "camera":"water"\|null, "new_name":"Back forty"\|null}]}`: tick or untick folders and pick each one's camera (`camera` null: the one named like the folder; `new_name`: a new camera with that name). Photos already here move to the camera picked and keep their results. `{"moved", "cameras_added", "cameras_removed", "read_on", "read_off", "overview"}`; 409 with the reason for an unknown storage, folder or camera, or for the top of a storage ticked with no camera; 503 "Not saved: …" when a sync or a storage change keeps it from starting within 30 s (nothing changed) |
+| `POST /web/api/admin/folders` | `{"folders":[{"storage":id, "folder":"creek", "read":true, "camera":"water"\|null, "new_name":"Back forty"\|null}]}`: check or uncheck folders and pick each one's camera (`camera` null: the one named like the folder; `new_name`: a new camera with that name). Photos already here move to the camera picked and keep their results. `{"moved", "cameras_added", "cameras_removed", "read_on", "read_off", "overview"}`; 409 with the reason for an unknown storage, folder or camera, or for the top of a storage checked with no camera; 503 "Not saved: …" when a sync or a storage change keeps it from starting within 30 s (nothing changed) |
 | `POST /web/api/admin/storages` | `{"source":"rclone:nas:trailcam", "default":false}`: read one more storage too; its folders start read. Tested first (422 like `sources/test`) |
 | `POST /web/api/admin/storages/{id}/stop` · `/start` | Stop reading a storage (its photos stay), or read it again. 409 for the only one read |
 | `POST /web/api/admin/storages/{id}/default` | Make it the default storage |
@@ -352,11 +352,11 @@ Photos are saved into the photo source itself, in a folder per camera and a date
   Google Drive or OneDrive sign-in, a shared link, or a connection that isn't usable. Photos are never saved
   somewhere else instead.
 
-**Warning:** `{"version", "title", "points": [str], "accept"}`, shown word for word, with a tick box, before the
+**Warning:** `{"version", "title", "points": [str], "accept"}`, shown word for word, with a checkbox, before the
 first upload to each storage (`key`). The server refuses every upload to that storage until it's accepted, and
 records the version and when. A new version must be accepted again. *(Addition)* For the photo library on the
 server's own disk (`target.kind` `library`) it also has `"short": {"title", "points": [str]}`: a short notice to show
-first, with the full `points` folded under Details; the same `accept` is ticked and recorded.
+first, with the full `points` folded under Details; the same `accept` is checked and recorded.
 
 **Each photo:** checked by its content (a JPEG image, whatever its name; anything else is `not_photo`), at most
 `max_file_bytes` (64 MB), streamed to the server's own disk and never held in memory. Its name is made safe (no

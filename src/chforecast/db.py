@@ -208,7 +208,7 @@ CREATE TABLE IF NOT EXISTS folder_cameras (  -- a top folder of a storage: read 
     source_id INTEGER NOT NULL DEFAULT 1,
     folder  TEXT NOT NULL,                   -- sources.camera_of of its photos' paths ('/': the top, loose/dated/card)
     camera  TEXT,                            -- the camera its photos belong to; NULL: the camera named like the folder
-    read    INTEGER NOT NULL DEFAULT 1,      -- 0: the owner unticked it, its photos aren't read
+    read    INTEGER NOT NULL DEFAULT 1,      -- 0: the owner unchecked it, its photos aren't read
     PRIMARY KEY (source_id, folder)
 );
 CREATE TABLE IF NOT EXISTS sources (         -- every storage the server reads photos from, all at once (storages.py)

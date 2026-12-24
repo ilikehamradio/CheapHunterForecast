@@ -1,5 +1,5 @@
 // Settings → Photos → Folders & cameras (server: folders.py, storages.py): every storage the server reads, at the
-// same time, each in its own box ("On your NAS (SMB)", "On this server"...), with its top folders. Tick the folders
+// same time, each in its own box ("On your NAS (SMB)", "On this server"...), with its top folders. Check the folders
 // to read and pick the camera each one is from. Every folder says where it is ("NAS › creek"), in the box, the
 // camera picker and the "Save will do this" list, so folders with look-alike names on two storages are never mixed
 // up. With more than one storage, one is the Default: where SD-card imports, the SFTP inbox and uploads go.
@@ -74,7 +74,7 @@ function effects(ov, start, now) {
 function effectsHtml(lines, pending) {
   return lines.length ? "<p><b>Save will do this:</b></p><ul>" + lines.map(x => "<li>" + x + "</li>").join("") + "</ul>"
       + (pending ? '<p class="fcpend"><b>Not saved yet.</b> Nothing changes until you press Save changes.</p>' : "")
-    : '<p class="note">Nothing changed yet. Tick or untick folders, or pick another camera, then Save changes.</p>';
+    : '<p class="note">Nothing changed yet. Check or uncheck folders, or pick another camera, then Save changes.</p>';
 }
 // the Save button's words: what it would save, or why there's nothing to save
 function saveLabel(pending) {
@@ -254,7 +254,7 @@ function render(el, opts) {
   const ui = {};                  // per storage: the offer's inputs and whether it was opened by hand
   const draw = () => {
     const many = new Set(ov.cameras.map(c => c.property)).size > 1;
-    let h = '<p class="note">The server reads every storage below at the same time. Tick the folders that hold trail-camera photos and pick the camera each one is from. '
+    let h = '<p class="note">The server reads every storage below at the same time. Check the folders that hold trail-camera photos and pick the camera each one is from. '
       + "Each folder shows where it is (like <b>" + esc(ov.storages[0] ? ov.storages[0].short : "NAS") + " › creek</b>), so look-alike names on two storages aren’t mixed up. "
       + "A folder you don’t change is read as the camera named like it. Your storage itself is never changed.</p>";
     if (ov.default_note) h += '<div class="banner" id="fcnote"><p>' + esc(ov.default_note.message) + '</p><div class="row"><button class="btn" type="button" id="fcnoteok">OK</button></div></div>';
@@ -293,7 +293,7 @@ function render(el, opts) {
     save.disabled = !n;
     save.textContent = saveLabel(n);
     save.classList.toggle("pending", !!n);
-    save.title = n ? "" : "Nothing to save yet: change a tick or a camera first";
+    save.title = n ? "" : "Nothing to save yet: change a checkbox or a camera first";
   };
   const load = async (fresh) => {
     try { ov = await api("web/api/admin/folders" + (fresh ? "?fresh=1" : "")); }
@@ -318,7 +318,7 @@ function render(el, opts) {
     });
     el.querySelector("#fcsave").onclick = async (e) => {
       const picks = changes(ov, start, now), btn = e.currentTarget;
-      if (!picks.length) { TOAST.err("Nothing to save yet: change a tick or a camera first.", btn); return; }
+      if (!picks.length) { TOAST.err("Nothing to save yet: change a checkbox or a camera first.", btn); return; }
       saving = true; btn.textContent = "Saving…"; btn.setAttribute("aria-busy", "true");
       let r = null;
       try { r = await api("web/api/admin/folders", {method: "POST", body: {folders: picks}, btn, timeout: 300e3,

@@ -12,7 +12,7 @@ disclaimers: photos-sharing, activity-sharing, live-locations, regs, not-legal-a
 
 1. Open the server's address in a browser.
 2. Paste the share key (the part starting with `chs_`) in the sign-in box and click **Sign in**.
-3. The **shared view** opens: *Shared view · read-only*, the key's name, and only what the owner ticked.
+3. The **shared view** opens: *Shared view · read-only*, the key's name, and only what the owner checked.
 4. The page doesn't update by itself: reload it to see newer data. **Sign out** at the top forgets the key.
 
 **In the CheapHunter app:** **Forecast** on the map's toolbar, the gear, then **Scan QR code**, or paste the whole

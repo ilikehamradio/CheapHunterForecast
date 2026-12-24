@@ -19,7 +19,7 @@ pairing, share keys, storage sign-ins and photo source.
 5. Read the preview ("1,812 photos match", and anything that won't come in), then click **Bring in the results**.
 6. Wait for "Done: 1,812 photos got their results". Visits and the forecast follow within a minute or two.
 
-![The preview: 1,812 photos match and get their results from the file; 28 photos aren't in this server's list yet and are skipped unless the box is ticked; and the Bring in the results and Cancel buttons](../images/settings-merge-preview.webp)
+![The preview: 1,812 photos match and get their results from the file; 28 photos aren't in this server's list yet and are skipped unless the box is checked; and the Bring in the results and Cancel buttons](../images/settings-merge-preview.webp)
 
 <details>
 <summary>More detail</summary>
@@ -27,7 +27,7 @@ pairing, share keys, storage sign-ins and photo source.
 ![Bring in results: the backup file chosen, its password typed, and Check the file](../images/settings-merge-file.webp)
 
 A photo is matched by its path inside the photo source and its size, and only if this server hasn't processed it
-yet. Photos this server hasn't found yet are skipped, unless you tick **Also add the … photos this server hasn't
+yet. Photos this server hasn't found yet are skipped, unless you check **Also add the … photos this server hasn't
 found yet** (only if your photo source really holds the very same files). Cameras and properties are added only if
 this server doesn't have them; yours are never renamed or moved. Running it twice changes nothing the second time.
 *No photos match*: this server hasn't found the photos yet, they're processed here already, or the file is from

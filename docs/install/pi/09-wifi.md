@@ -8,7 +8,7 @@
 2. **Password:** your Wi-Fi password, twice.
 3. Click **Next**.
 
-![Customisation: Choose Wi-Fi, WPA2/WPA3 selected, SSID HuntingCamp, the password twice as dots, Hidden SSID unticked](../images/pi-imager-09-wifi.webp)
+![Customisation: Choose Wi-Fi, WPA2/WPA3 selected, SSID HuntingCamp, the password twice as dots, Hidden SSID unchecked](../images/pi-imager-09-wifi.webp)
 
 **What you'll see:** your network's name and the password as dots.
 

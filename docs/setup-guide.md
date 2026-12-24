@@ -694,11 +694,11 @@ one faces and how wide it sees ([camera facing](howto/set-camera-facing-and-fiel
 
 ### Step 5 of 7: which animals live where your cameras are?
 
-<img src="images/setup-species.webp" width="300" alt="Step 5 of 7, Which animals live where your cameras are: a checklist with deer and not an animal always on, turkey, coyote, raccoon and the rest ticked, black bear and elk unticked, and a note that you can change it later in Settings">
+<img src="images/setup-species.webp" width="300" alt="Step 5 of 7, Which animals live where your cameras are: a checklist with deer and not an animal always on, turkey, coyote, raccoon and the rest checked, black bear and elk unchecked, and a note that you can change it later in Settings">
 
-A checklist of the species the classifier knows, all ticked. **Untick** the ones that don't live there (no bears,
+A checklist of the species the classifier knows, all checked. **Uncheck** the ones that don't live there (no bears,
 say, or no armadillos): the classifier then never picks them, so a raccoon at night isn't counted as a bear. Deer
-and "not an animal" are always on. Not sure? Leave it ticked. Tap **Save and continue**. You can change it later in
+and "not an animal" are always on. Not sure? Leave it checked. Tap **Save and continue**. You can change it later in
 **Settings → Animals**.
 
 ### Step 6 of 7: animal detection (download the models)
@@ -872,17 +872,17 @@ folder, give it read, write and delete in that folder or bucket only, and keep a
 the limited login or key (with AWS, Wasabi, Backblaze B2 and Cloudflare R2 step by step), is in
 **[docs/sources.md](sources.md#what-to-enter-for-each-provider)**. Two forms ask one more thing:
 
-- **SFTP** shows the server's key fingerprint first. Check it against your server's and tick **It matches** before
+- **SFTP** shows the server's key fingerprint first. Check it against your server's and check **It matches** before
   connecting ([why](sources.md#sftp-ssh)).
 - **An `http://` address** sends your password unencrypted. The form warns you (more strongly for an
-  address on the internet than on your home network) and connects only if you tick **Send it unencrypted**.
+  address on the internet than on your home network) and connects only if you check **Send it unencrypted**.
 
 ![The Nextcloud form: server address, user name and app password fields, the read-only advice, and Test connection, Back and Cancel buttons](images/settings-cloud-nextcloud.webp)
 
-![The SFTP form after asking the server for its key: the fingerprint, how to check it, and the "It matches: trust this server" tick box](images/settings-cloud-sftp-fingerprint.webp)
+![The SFTP form after asking the server for its key: the fingerprint, how to check it, and the "It matches: trust this server" checkbox](images/settings-cloud-sftp-fingerprint.webp)
 
 **3c. A Nextcloud or ownCloud share link.** Got a link to a shared Nextcloud or ownCloud folder? Click **Paste a
-share link**, paste it, **Check link**, add its password if it has one, then **read the warning and tick it**: anyone who
+share link**, paste it, **Check link**, add its password if it has one, then **read the warning and check it**: anyone who
 has a public link can see those photos, and you're responsible for who has it and for following your state's laws.
 **Before you use one, read [Public share links: read this first](sources.md#public-share-links-read-this-first).**
 Links from Google Drive and OneDrive can't be read here: the page offers their read-only sign-in instead. Links
@@ -1164,16 +1164,16 @@ make a new key for the same person ([below](#change-revoke-or-remake-a-key)): th
 1. Sign in to the web control panel ([step 4](#4-sign-in-to-the-web-app)) and open **Settings**.
 2. Find the **Share read-only access** card and click **+ New key**. Under **Who it's for**, type a name, e.g.
    *Neighbor*.
-3. Tick what they can see. **Forecast** is ticked for you. Tick **Activity** only if you want them to see recent
+3. Check what they can see. **Forecast** is checked for you. Check **Activity** only if you want them to see recent
    visits and sightings: a note about state laws opens, and Activity turns on only when you click **Turn on**
    (**Cancel** leaves it off; see [About Activity](#about-activity-and-state-laws) below).
 
    <img src="images/settings-share-activity.webp" width="440" alt="Share recent activity? The note that some states restrict sharing recent game sightings or trail-camera data during hunting season and that you're responsible for following your state's laws, with Cancel and Turn on buttons">
-4. Leave **All cameras** ticked, or untick it and tick the properties or cameras they may see. A property covers
+4. Leave **All cameras** checked, or uncheck it and check the properties or cameras they may see. A property covers
    every camera on it, including cameras you add later.
 5. Click **Create key**.
 
-   ![The Share read-only access card: + New key, the new key form with Cousin typed in, Forecast and Activity ticked with the state-law note, All cameras and Create key; below it the Hunting buddy and Neighbor rows, each with what it can see and never used](images/settings-share-keys.webp)
+   ![The Share read-only access card: + New key, the new key form with Cousin typed in, Forecast and Activity checked with the state-law note, All cameras and Create key; below it the Hunting buddy and Neighbor rows, each with what it can see and never used](images/settings-share-keys.webp)
 
 6. The row now says **Key made for** the name and shows the key in a big box. It's shown only now, so hand it over
    before you leave the page:
@@ -1200,7 +1200,7 @@ key don't see these screens.
 3. Under **Who it's for**, type a name, e.g. *Hunting buddy*.
 4. Under **What they can see**, **Forecast** is on. Leave **Activity** off unless you want to share recent visits
    and sightings; if you turn it on, the app shows the state-law note and asks you to tap **Turn on** first.
-5. Under **Which cameras**, keep **All cameras**, or choose **Only the ones I pick** and tick properties or
+5. Under **Which cameras**, keep **All cameras**, or choose **Only the ones I pick** and check properties or
    single cameras.
 6. Tap **Make share key**.
 
@@ -1212,7 +1212,7 @@ key don't see these screens.
      choose. **Copy** puts the same message on the clipboard.
 8. Tap **Done** when they have it.
 
-   <img src="images/app-share-created.webp" width="320" alt="Send this key: This key is shown only now, anyone who has it can read what you ticked (Forecast, all cameras), so send it only to Hunting buddy; a QR code; Share, Copy and Done buttons"> <img src="images/app-share-sheet.webp" width="320" alt="The phone's share sheet with the message: Here's a read-only key for my CheapHunter Forecast server, how to paste it in the app, and the start of the pairing text; the apps to send it with are below">
+   <img src="images/app-share-created.webp" width="320" alt="Send this key: This key is shown only now, anyone who has it can read what you checked (Forecast, all cameras), so send it only to Hunting buddy; a QR code; Share, Copy and Done buttons"> <img src="images/app-share-sheet.webp" width="320" alt="The phone's share sheet with the message: Here's a read-only key for my CheapHunter Forecast server, how to paste it in the app, and the start of the pairing text; the apps to send it with are below">
 
 ### For the person you're sharing with: pair with the key
 
@@ -1241,7 +1241,7 @@ They need the free CheapHunter app on their phone. Nothing else to install, and 
   - **Revoke** cuts it off at once. The row stays, grayed and marked **Revoked**, with **Restore** (the same key
     works again) and **Delete** (removes it).
 
-  ![The Neighbor row opened: name, Forecast and Activity with the state-law note, Clear Creek ticked, Save off until something changes, Make a new key for Neighbor and Revoke](images/settings-share-key-edit.webp)
+  ![The Neighbor row opened: name, Forecast and Activity with the state-law note, Clear Creek checked, Save off until something changes, Make a new key for Neighbor and Revoke](images/settings-share-key-edit.webp)
 - **App:** on **Share with someone**, tap a key under **Your share keys** to open it. Change it and tap **Save
   changes**, tap **Make a new key** for a lost key, or tap **Revoke key** and confirm. A revoked key shows
   **Restore** and **Delete**.
@@ -1264,13 +1264,13 @@ regulations.
 ### Include photos (opt-in)
 
 **Include photos** lets one key see the photos of its visits. It's off for every key, needs **Activity**, and turns
-on only after you read a warning, tick *I've read this…* and click **Turn on photos** (the server records when).
+on only after you read a warning, check *I've read this…* and click **Turn on photos** (the server records when).
 **Some states restrict or ban using or sharing trail-camera photos, or live information about where game is, to
 help hunt, at least during some seasons. You're responsible for following your state's laws. This isn't legal
 advice.** The server removes each photo's GPS and other hidden details before sending it (anything printed on the
 picture stays visible), never sends photos with a person or vehicle in it as far as the detector can tell, and
 pushes nothing: the person sees a banner that the photos are for personal viewing and they must follow their
-state's laws. Untick it, or revoke the key, to stop it. Step by step:
+state's laws. Uncheck it, or revoke the key, to stop it. Step by step:
 [share photos with a key](howto/share-photos-with-a-key.md); why it's built this way:
 [legal review of shared photos](legal-review-shared-photos.md).
 
@@ -1421,12 +1421,12 @@ It's safe while the server runs: the database is copied with SQLite's online bac
 snapshot even while new photos are being processed.
 
 1. Sign in to the web app and open **Settings → Backup and restore**.
-2. Leave **Protect with a password** ticked and type a password (at least 8 characters) twice. Keep it in a
+2. Leave **Protect with a password** checked and type a password (at least 8 characters) twice. Keep it in a
    password manager: without it the backup can't be opened.
 3. Click **Download a backup**. Your browser saves `forecast-backup-YYYYMMDD-HHMMSS.tar.gz.enc`.
 4. Copy that file off the server's machine: to a NAS, another computer, a USB stick or cloud storage.
 
-![The Backup and restore card in Settings, with Protect with a password ticked, the password typed twice and the Download a backup button](images/settings-backup.webp)
+![The Backup and restore card in Settings, with Protect with a password checked, the password typed twice and the Download a backup button](images/settings-backup.webp)
 
 | In the backup | Not in the backup |
 |---|---|

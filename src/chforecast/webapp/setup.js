@@ -217,9 +217,9 @@ async function stepSpecies() {
   if (STEPS[cur] !== "species") return;
   if (!d) { page("species", title, "<p>You can choose them later, in <b>Settings → Animals</b>.</p>", backBtn() + '<button class="btn primary" type="button" id="snext">Continue</button>'); bindBack(); $("snext").onclick = next; return; }
   page("species", title,
-    "<p>Untick the animals that don’t live there. The species guesser then never picks them, so a raccoon at night can’t turn into a bear.</p>"
+    "<p>Uncheck the animals that don’t live there. The species guesser then never picks them, so a raccoon at night can’t turn into a bear.</p>"
     + window.chfSpecies.html(d)
-    + '<p class="note">Not sure? Leave it ticked: a wrong label is easy to spot in the visit log, an animal turned off is counted as something else. You can change this later in Settings.</p>',
+    + '<p class="note">Not sure? Leave it checked: a wrong label is easy to spot in the visit log, an animal turned off is counted as something else. You can change this later in Settings.</p>',
     backBtn() + '<button class="btn primary" type="button" id="snext">Save and continue</button>');
   bindBack();
   $("snext").onclick = async () => { const off = window.chfSpecies.off($("setup"));

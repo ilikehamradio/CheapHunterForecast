@@ -104,7 +104,7 @@ def apply(con, s, listing: dict[str, int], listed_at: str, mapping: dict[str, st
     gone = [r["photo_id"] for r in rows if r["path"] not in listing and r["queued_at"] <= listed_at
             and (max_id is None or r["photo_id"] <= max_id)]
     if gone and len(gone) == len(rows) and not remove_all:
-        raise SyncError(f"the storage has none of the {len(gone):,} photos the server knows: if that's right, tick "
+        raise SyncError(f"the storage has none of the {len(gone):,} photos the server knows: if that's right, check "
                         "the box to remove them all; otherwise check that the photo source is the right folder")
     cams = {r["camera"]: dict(r) for r in con.execute("SELECT * FROM cameras")}
     cams_before = cams
@@ -118,7 +118,7 @@ def apply(con, s, listing: dict[str, int], listed_at: str, mapping: dict[str, st
         if c not in cams:
             pipeline.ensure_camera(con, c, s)
             added.append(c)
-    con.execute("DELETE FROM folder_cameras WHERE source_id = ? AND read = 1", (sid,))   # unticked ones stay
+    con.execute("DELETE FROM folder_cameras WHERE source_id = ? AND read = 1", (sid,))   # unchecked ones stay
     inherited = pipeline.inherited_map(con, sid)       # a folder as on the other storages needs no row of its own
     dflt = lambda f: inherited.get(f, default_camera(f))
     con.executemany("INSERT INTO folder_cameras (source_id, folder, camera) VALUES (?, ?, ?) ON CONFLICT "

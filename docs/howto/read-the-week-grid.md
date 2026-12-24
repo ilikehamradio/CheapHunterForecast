@@ -11,7 +11,7 @@ disclaimers: forecast-limits, regs
 1. Click **This week** and scroll to the grid below the best sits.
 2. Read the colors: dark blue *much worse*, light blue *worse*, yellow *usual*, orange *better*, red *×2 or more*.
 3. **Point at a square** with the mouse, or **tap it** on a phone, for that hour's rating, chance and weather. A tap shows them under the grid. On a phone the grid starts at 5 am; swipe it sideways for the other hours.
-4. Optional: tick **show night hours** to rate the hours outside shooting light too.
+4. Optional: check **show night hours** to rate the hours outside shooting light too.
 5. Selected several properties? The tabs above the grid switch between them.
 
 ![The week grid with tabs for each property, one square per hour, the best sits outlined](../images/web-best-sits-and-week.webp)

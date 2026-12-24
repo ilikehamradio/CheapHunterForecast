@@ -139,7 +139,7 @@ def test_web_app_shows_address_messages_in_plain_words(client):
 
 
 def test_activity_scope_needs_an_explicit_turn_on(client):
-    """As in the app: ticking Activity opens the state-law notice and turns on only after "Turn on"."""
+    """As in the app: checking Activity opens the state-law notice and turns on only after "Turn on"."""
     app = client.get("/static/app.js").text
     i = app.index("function confirmActivity")
     dlg = app[i:app.index("function bindAllCams")]
@@ -147,7 +147,7 @@ def test_activity_scope_needs_an_explicit_turn_on(client):
     assert 'ok = b.value === "on"' in dlg   # Esc or Cancel resolve false
     bind = app[app.index("function bindAllCams"):]
     bind = bind[:bind.index("if (!f.elements.allcams) return;")]
-    # unticked first, then on only if confirmed
+    # unchecked first, then on only if confirmed
     assert bind.index("act.checked = false") < bind.index("await confirmActivity()") < bind.index("act.checked = ok")
     # both the new-key form and every existing key's form get the handler
     assert app.count("bindAllCams(f)") >= 1 and "bindAllCams(nf)" in app

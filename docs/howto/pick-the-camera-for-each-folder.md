@@ -1,7 +1,7 @@
 ---
 title: Pick the camera for each folder (Folders & cameras)
-summary: Settings → Photos → Folders & cameras: tick the folders to read, pick each one's camera, then press Save changes.
-keywords: folders and cameras, assign camera, tick folders, no camera yet, main camera, save changes, renamed folder
+summary: Settings → Photos → Folders & cameras: check the folders to read, pick each one's camera, then press Save changes.
+keywords: folders and cameras, assign camera, check folders, no camera yet, main camera, save changes, renamed folder
 synonyms: folder shows no camera yet, assign photos to a camera, two folders one camera, camera folder renamed, photos not counted, stop reading a folder
 section: Photo source
 order: 110
@@ -9,7 +9,7 @@ image: settings-folders.webp
 disclaimers: none
 ---
 1. Open **Settings → Photos → Folders & cameras**. Each storage the server reads has its own box.
-2. **Tick** the folders that hold trail-camera photos. An unticked folder isn't read.
+2. **Check** the folders that hold trail-camera photos. An unchecked folder isn't read.
 3. **Pick the camera** for each folder: one that's here, **New camera "…"** named like the folder, or **New
    camera…** with your own name.
 4. Read **Save will do this:** it lists what will change (**NAS › WaterHole2 → Water hole**).

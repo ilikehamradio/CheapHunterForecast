@@ -240,7 +240,7 @@ a linear head built zero-shot from BioCLIP's text encoder and a list of taxonomi
 ([how](tools/export/README.md#the-starter-classifier-zero-shot-in-the-repo)), with no photos or labels in it. It
 tells deer from other animals well (about 96% of crops on a real test archive) and knows the common visitors
 (raccoon, turkey, hog) fairly well, but it can't tell bucks from does, so every deer is "deer" until you teach it,
-and rarer animals are hit and miss (at night it sometimes calls raccoons a skunk, armadillo or bear). Untick the
+and rarer animals are hit and miss (at night it sometimes calls raccoons a skunk, armadillo or bear). Uncheck the
 animals that don't live where your cameras are (on the setup page, or **Settings → Animals**) and it
 never picks them: on that test archive, from a place without bears, turning off bear and elk took out 118 phantom
 bear visits, and turning off armadillo and skunk too lifted the share of labeled crops it got right from 75% to 79%.

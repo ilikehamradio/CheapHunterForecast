@@ -6,8 +6,8 @@
   folder on another storage is given to, else the camera most of its photos are on, else the camera named like the
   folder: the old rule, so nothing changes until the owner picks). The same folder on two storages (a cloud copy of
   the NAS) is one camera unless the owner picks another for one of them, so its photos count once.
-- save: the owner's ticks and picks. A folder given to another camera takes its photos along, with their results
-  (photosync.move_photos: nothing is processed again); a new camera gets the name the owner typed. An unticked
+- save: the owner's checkboxes and picks. A folder given to another camera takes its photos along, with their results
+  (photosync.move_photos: nothing is processed again); a new camera gets the name the owner typed. An unchecked
   folder isn't read any more; its photos and results stay (Sync photos with storage removes them, after asking).
 - the storages themselves: add one, stop or start reading one, pick the default, remove one (keeping its photos
   and results, or removing them).
@@ -168,7 +168,7 @@ FOLDER_OK = re.compile(r"^[^/\\\x00-\x1f]{1,255}$")
 
 
 def save(con, s, picks: list[dict]) -> dict:
-    """Apply the owner's ticks and camera picks, inside the caller's transaction. picks: [{storage, folder, read,
+    """Apply the owner's checkboxes and camera picks, inside the caller's transaction. picks: [{storage, folder, read,
     camera (an id there now, or None: the camera named like the folder), new_name (a new camera)}]."""
     known = {r["source_id"] for r in storages.rows(con)}
     before = {sid: pipeline.folder_map(con, sid) for (sid,) in con.execute("SELECT DISTINCT source_id FROM photos")}

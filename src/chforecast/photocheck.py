@@ -147,7 +147,7 @@ class Checker:
                 max_id = c0.execute("SELECT coalesce(max(photo_id), 0) FROM photos").fetchone()[0]
             c0.close()
             try:
-                skip = pipeline.unread_folders(service.reader(), sid)    # unticked: as if not there
+                skip = pipeline.unread_folders(service.reader(), sid)    # unchecked: as if not there
                 listing = {e.path: e.size for e in source.list() if not skip or camera_of(e.path) not in skip}
             except Exception as e:
                 kind, reason = photocache.classify(source, e)
@@ -269,7 +269,7 @@ class Checker:
                     result = photosync.apply(con, service.settings, listing, listed_at, mapping, remove_all,
                                              max_id=max_id, sid=sid)
         except photosync.SyncError as e:
-            self._set(state="done")              # the preview stays: fix the picks or tick the box, and sync again
+            self._set(state="done")              # the preview stays: fix the picks or check the box, and sync again
             self._job_end()
             with self._lock:
                 self.s["error"] = str(e)

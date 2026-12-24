@@ -587,8 +587,8 @@ async function pasteAndPickerChecks(browser, problems) {
   await ctx.close();
 }
 
-// Include photos on a share key (Settings): off unless ticked, only with Activity, and on only after the
-// photo-sharing warning is accepted in its dialog (Turn on photos stays off until its box is ticked). The server
+// Include photos on a share key (Settings): off unless checked, only with Activity, and on only after the
+// photo-sharing warning is accepted in its dialog (Turn on photos stays off until its box is checked). The server
 // refuses photos without that acceptance. The key made here is deleted again.
 async function sharePhotoChecks(browser, problems, check) {
   const fail = (m) => problems.push("share keys, photos: " + m);
@@ -622,11 +622,11 @@ async function sharePhotoChecks(browser, problems, check) {
     await dlg.waitFor();
     const text = await dlg.textContent();
     for (const t of ["state", "responsible", "not legal advice", "GPS", "personal viewing"]) if (!text.includes(t)) fail(`${width} px: the photo warning doesn't say "${t}"`);
-    if (!(await dlg.locator('button[value="on"]').isDisabled())) fail(`${width} px: Turn on photos works before the box is ticked`);
+    if (!(await dlg.locator('button[value="on"]').isDisabled())) fail(`${width} px: Turn on photos works before the box is checked`);
     await check(page, "share: photo warning", "dialog.photowarn");
     await dlg.locator('button[value="cancel"]').click();
     if (await ph.isChecked()) fail(`${width} px: Cancel left photos on`);
-    // ticked and accepted: on, with its note; the key is made with photos
+    // checked and accepted: on, with its note; the key is made with photos
     await ph.click();
     await dlg.locator("[name=accept]").check();
     await dlg.locator('button[value="on"]').click();
@@ -1114,7 +1114,7 @@ async function uploadChecks(browser, problems, check) {
     const dlg = page.locator("dialog.photowarn[open]");
     await dlg.waitFor();
     for (const must of ["write", "backup", "NO WARRANTY", "responsible"]) if (!(await dlg.textContent()).includes(must)) fail(`the write warning doesn't say "${must}"`);
-    if (!(await dlg.locator('button[value="on"]').isDisabled())) fail("Upload works before the warning is ticked");
+    if (!(await dlg.locator('button[value="on"]').isDisabled())) fail("Upload works before the warning is checked");
     await check(page, "upload: the write warning", "dialog.photowarn");
     await shot("warning", dlg);
     await dlg.locator("[name=accept]").check();

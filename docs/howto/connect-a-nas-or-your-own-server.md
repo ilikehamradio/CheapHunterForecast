@@ -21,13 +21,13 @@ disclaimers: http, secrets, privacy
 
 ![The SFTP form for a NAS, port 22, a user, and the server's fingerprint to compare, with It matches: trust this server](../images/settings-cloud-sftp-fingerprint.webp)
 
-- WebDAV with a plain `http://` address shows a red notice: the password and photos travel unencrypted. Tick
+- WebDAV with a plain `http://` address shows a red notice: the password and photos travel unencrypted. Check
   **Send it unencrypted** only on your own home network.
 
 <details>
 <summary>More detail</summary>
 
-![The WebDAV form with an http:// address: a red notice that the password and photos travel unencrypted, and the Send it unencrypted tick box](../images/settings-cloud-http-plain.webp)
+![The WebDAV form with an http:// address: a red notice that the password and photos travel unencrypted, and the Send it unencrypted checkbox](../images/settings-cloud-http-plain.webp)
 
 What to enter for each: [SFTP](../sources.md#sftp-ssh), [SMB](../sources.md#smb--samba-windows-share-nas),
 [WebDAV](../sources.md#webdav). A NAS share can also be mounted into the container as a plain folder: see

@@ -4,10 +4,10 @@
 
 # Which animals live there?
 
-A checklist of the animals the server knows, all ticked. **Untick** the ones that don't live where your cameras
-are (no bears, say), so it never guesses them. Not sure? Leave it ticked. Tap **Save and continue**.
+A checklist of the animals the server knows, all checked. **Uncheck** the ones that don't live where your cameras
+are (no bears, say), so it never guesses them. Not sure? Leave it checked. Tap **Save and continue**.
 
-<img src="../../images/setup-species.webp" width="320" alt="Step 5 of 7, Which animals live where your cameras are: a checklist with deer always on, black bear and elk unticked">
+<img src="../../images/setup-species.webp" width="320" alt="Step 5 of 7, Which animals live where your cameras are: a checklist with deer always on, black bear and elk unchecked">
 
 **What you'll see:** the list, with deer always on.
 

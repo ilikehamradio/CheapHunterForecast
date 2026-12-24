@@ -76,7 +76,7 @@ def waiting_for_camera(con) -> dict:
 
 def queue_entries(con, entries, s: Settings, retry_failed: bool = False, sid: int = 1) -> int:
     """ingest's work on a listing of storage sid (entries: path and size), inside the caller's transaction. A photo
-    is its storage, path and size: the same listing twice queues nothing new. Folders the owner unticked
+    is its storage, path and size: the same listing twice queues nothing new. Folders the owner unchecked
     (Folders & cameras) are left out."""
     known = {r["path"]: r["size"] for r in con.execute("SELECT path, size FROM photos WHERE source_id = ?", (sid,))}
     failed = {r[0] for r in con.execute("SELECT path FROM photos WHERE status = 'error' AND source_id = ?",
@@ -155,7 +155,7 @@ def main_waits(con, sid: int = 1) -> bool:
 
 
 def unread_folders(con, sid: int = 1) -> set[str]:
-    """The top folders of storage sid the owner unticked: nothing new is read from them."""
+    """The top folders of storage sid the owner unchecked: nothing new is read from them."""
     return {r[0] for r in con.execute("SELECT folder FROM folder_cameras WHERE source_id = ? AND read = 0", (sid,))}
 
 

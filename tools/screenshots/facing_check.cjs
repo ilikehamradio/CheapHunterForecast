@@ -90,10 +90,10 @@ const assert = (ok, what) => { if (!ok) throw new Error("facing check: " + what)
       a = await st("a");
       assert(a.unset && !a.set && a.send === null && !a.arrowShown && !a.dirty && !a.marker, "emptied " + JSON.stringify(a));
 
-      // the tick: on sets it where the slider is, off clears it (null), and the marker follows
+      // the checkbox: on sets it where the slider is, off clears it (null), and the marker follows
       await page.check("#a [name=facing_set]");
       a = await st("a");
-      assert(a.set && a.num === a.range && a.dirty && a.marker && typeof a.send === "number", "ticked " + JSON.stringify(a));
+      assert(a.set && a.num === a.range && a.dirty && a.marker && typeof a.send === "number", "checked " + JSON.stringify(a));
       await page.uncheck("#b [name=facing_set]");
       b = await st("b");
       assert(b.unset && b.num === "" && b.send === null && b.dirty && b.marker && !b.arrowShown, "cleared " + JSON.stringify(b));

@@ -13,7 +13,7 @@ disclaimers: none
    - "All … processed photos are found in this folder; nothing will be processed again."
    - "… processed photos aren't in this folder (their results stay, but their photos won't show). … new photos will
      be processed."
-3. If the new folder is one level above or below the old one, keep **Keep their results** ticked to move the
+3. If the new folder is one level above or below the old one, keep **Keep their results** checked to move the
    results over, or pick **Process them again from this folder**.
 4. Press **Use '…' as photo source**.
 

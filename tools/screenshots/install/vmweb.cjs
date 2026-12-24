@@ -12,7 +12,7 @@
 //   pause MS                    wait a moment
 //   press KEY                   press a key (Playwright key names, e.g. Enter, Control+End)
 //   insertfile SELECTOR FILE    click into an editor and type FILE's text into it
-//   check SELECTOR              tick a checkbox
+//   check SELECTOR              check a checkbox
 //   scroll SELECTOR             scroll an element into view
 //   type TEXT                   type text with the keyboard where the cursor is
 //   eval JS                     run a line of JavaScript in the page (e.g. reset a scroll position)

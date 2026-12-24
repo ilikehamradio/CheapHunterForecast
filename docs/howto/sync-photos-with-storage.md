@@ -27,13 +27,13 @@ wrong. Nothing changes until you press **Sync now**.
 - Photos no longer in your storage are removed from the server, with their sightings. New and changed photos are
   added and checked for animals. Cameras left empty are removed (they leave share keys too).
 - It never removes anything when the storage couldn't be listed. If your storage has none of the photos the server
-  knows (an empty or wrong folder looks just like that), you must also tick **Yes, remove them all**.
+  knows (an empty or wrong folder looks just like that), you must also check **Yes, remove them all**.
 - Your storage itself is never changed.
 
 <details>
 <summary>More detail</summary>
 
-With **Also make thumbnails for the newest photos now** ticked, the check then makes thumbnails for the photos the
+With **Also make thumbnails for the newest photos now** checked, the check then makes thumbnails for the photos the
 pages show first (a few dozen at most, slowly). Photos are matched by their place in the folder and their size:
 photos put under other folder names look new, so their old entries are removed and they're checked again. A check
 is good for 30 minutes, and for the photo source it was made of.

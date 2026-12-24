@@ -324,7 +324,7 @@ def test_the_facing_control_parts():
                     reason="browser check: needs node and Playwright (tools/screenshots/shoot.sh installs it)")
 def test_the_facing_control_in_a_browser():
     """Moving either slider (keys, mouse drag, touch) updates its number, its hint and the preview (the cone turns with
-    the facing and widens with the field of view); typing moves the slider; the ticks set or clear them; the "Not
+    the facing and widens with the field of view); typing moves the slider; the checkboxes set or clear them; the "Not
     saved yet" marker follows. A throwaway browser, no server, no network."""
     env = {**os.environ, "NODE_PATH": str(TOOLS / "node_modules"), "PLAYWRIGHT_BROWSERS_PATH": str(TOOLS / "browsers")}
     r = subprocess.run(["node", str(Path(__file__).resolve().parents[1] / "tools" / "screenshots" / "facing_check.cjs"),

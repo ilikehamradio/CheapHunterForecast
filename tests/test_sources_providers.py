@@ -240,7 +240,7 @@ def test_host_key_endpoint_checks_the_address(client, fake):
     assert r.status_code == 400 and fake.scans == []
 
 
-# ---------------------------------------------------------------- unencrypted: warned, scaled, and only when ticked
+# ---------------------------------------------------------------- unencrypted: warned, scaled, and only when checked
 @pytest.mark.parametrize("provider,fields,level", [
     ("nextcloud", {"url": "http://10.0.0.2/remote.php/dav/files/h/", "user": "h", "pass": PW}, "lan"),
     ("webdav", {"url": "http://dav.example.com/", "user": "h", "pass": PW}, "public"),

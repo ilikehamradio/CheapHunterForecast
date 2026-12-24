@@ -1,6 +1,6 @@
 ---
 title: Read photos from a Nextcloud or ownCloud share link
-summary: Click Paste a share link, paste it with its password, read the warning, tick it and click Connect.
+summary: Click Paste a share link, paste it with its password, read the warning, check it and click Connect.
 keywords: share link, public link, nextcloud link, owncloud link, shared folder, link password
 synonyms: i only have a link, shared folder link, someone sent me a link, paste link, dropbox link, google drive link
 section: Photo source
@@ -10,10 +10,10 @@ disclaimers: share-link, photos-sharing, not-legal-advice
 ---
 1. Open **Settings → Photos → Photo source → Choose your storage** and click **Paste a share link**.
 2. Paste the link, and its **Link password** if it has one.
-3. Read the warning. Tick it only if you accept it.
+3. Read the warning. Check it only if you accept it.
 4. Click **Connect**, then [choose the folder](choose-the-photo-folder.md).
 
-![Paste a share link: the link box, the share's host, the Link password box, the warning with its tick box, and a Connect button that stays off until it's ticked](../images/settings-share-link.webp)
+![Paste a share link: the link box, the share's host, the Link password box, the warning with its checkbox, and a Connect button that stays off until it's checked](../images/settings-share-link.webp)
 
 - A private connection is safer: pick your service from the list instead
   ([Nextcloud or ownCloud](connect-nextcloud-or-owncloud.md)).

@@ -324,7 +324,7 @@ def test_card_words_for_the_top_and_the_save_button():
                "camera_exists": True, "new_camera_name": "Creek"}]}]}
     js = ("globalThis.window = globalThis; require(%s); const F = window.chfFolders, ov = %s;"
           "const a = F.initial(ov), b = JSON.parse(JSON.stringify(a)), c = JSON.parse(JSON.stringify(a));"
-          "b['1|/'].read = true;"                                 # ticked, no camera yet
+          "b['1|/'].read = true;"                                 # checked, no camera yet
           "c['1|/'].read = true; c['1|/'].cam = 'creek';"
           "console.log(JSON.stringify({start: a['1|/'], tick: F.changes(ov, a, b), tickSay: F.effects(ov, a, b),"
           " pick: F.changes(ov, a, c), pickSay: F.effects(ov, a, c), html: F.effectsHtml(F.effects(ov, a, c), 1),"

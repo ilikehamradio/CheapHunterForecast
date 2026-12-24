@@ -16,7 +16,7 @@ disclaimers: secrets
 4. **Revoke:** cuts the key off at once. Its row stays, grayed and marked **Revoked**, with **Restore** (the same key
    works again) and **Delete** (removes it from the list).
 
-![The Neighbor key opened: its name, Forecast and Activity ticked with the state-law note, one property ticked, Save, Make a new key for Neighbor and Revoke](../images/settings-share-key-edit.webp)
+![The Neighbor key opened: its name, Forecast and Activity checked with the state-law note, one property checked, Save, Make a new key for Neighbor and Revoke](../images/settings-share-key-edit.webp)
 
 - Each row shows when the key was last used.
 - After you revoke a key, its page goes back to sign-in with *This share key was revoked or no longer works*, and

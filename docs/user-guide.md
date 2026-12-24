@@ -204,7 +204,7 @@ installed yet? Start with the [step-by-step setup](install/start.md).
 5. **Your photos:** check the camera folders it found and click **Looks right**. No photos yet? Pick how you'll add
    them: **Upload them from this computer or phone**, **Put the cameras' SD cards into the server**, **Copy them over
    your home network**, or **They're on a NAS or in the cloud**. At the end, **Open my forecast** opens that place.
-6. **Which animals live where your cameras are?** Untick the ones that don't.
+6. **Which animals live where your cameras are?** Uncheck the ones that don't.
 7. **Animal detection:** click **Download models** (about 425 MB, once), or do it later.
 8. **You're all set:** save your admin access key ([how](#save-your-admin-access-key)), then click **Open my forecast**.
 
@@ -262,7 +262,7 @@ The admin access key is the owner's key to your server. You need it to sign in o
 
 *Right after setup the report is mostly empty; download the models and let the photos be processed.*
 
-That's normal: nothing has been counted yet. A **Getting started** card at the top lists the steps and ticks
+That's normal: nothing has been counted yet. A **Getting started** card at the top lists the steps and checks
 them off: **Add your trail-camera photos** (with **Upload photos** and **Other ways to add photos**), **Download the
 animal-spotting models** (a **Download models** button), then **Wait for the forecast**. Each notice under the tabs
 ends in a button that opens the place that fixes it. What they mean:
@@ -385,7 +385,7 @@ the forecast, the season log, the patterns and the photos.
 
 1. Click the **Showing** list (on a phone it's the last line of the tabs, without the word Showing).
 2. Pick **All properties** (or **All cameras**), a property "(all cameras)", or one camera.
-3. Or pick **Custom…**, tick any properties and cameras, and click **Show**.
+3. Or pick **Custom…**, check any properties and cameras, and click **Show**.
 
 ![The Custom camera picker: properties with their cameras, each with a checkbox, and Show and Cancel buttons](images/web-camera-picker.webp)
 
@@ -488,7 +488,7 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
 1. Click **This week** and scroll to the grid below the best sits.
 2. Read the colors: dark blue *much worse*, light blue *worse*, yellow *usual*, orange *better*, red *×2 or more*.
 3. **Point at a square** with the mouse, or **tap it** on a phone, for that hour's rating, chance and weather. A tap shows them under the grid. On a phone the grid starts at 5 am; swipe it sideways for the other hours.
-4. Optional: tick **show night hours** to rate the hours outside shooting light too.
+4. Optional: check **show night hours** to rate the hours outside shooting light too.
 5. Selected several properties? The tabs above the grid switch between them.
 
 ![The week grid with tabs for each property, one square per hour, the best sits outlined](images/web-best-sits-and-week.webp)
@@ -870,13 +870,13 @@ A Google Drive or OneDrive sign-in made with more than read access says **needs 
 
 ![The SFTP form for a NAS, port 22, a user, and the server's fingerprint to compare, with It matches: trust this server](images/settings-cloud-sftp-fingerprint.webp)
 
-- WebDAV with a plain `http://` address shows a red notice: the password and photos travel unencrypted. Tick
+- WebDAV with a plain `http://` address shows a red notice: the password and photos travel unencrypted. Check
   **Send it unencrypted** only on your own home network.
 
 <details>
 <summary>More detail</summary>
 
-![The WebDAV form with an http:// address: a red notice that the password and photos travel unencrypted, and the Send it unencrypted tick box](images/settings-cloud-http-plain.webp)
+![The WebDAV form with an http:// address: a red notice that the password and photos travel unencrypted, and the Send it unencrypted checkbox](images/settings-cloud-http-plain.webp)
 
 What to enter for each: [SFTP](sources.md#sftp-ssh), [SMB](sources.md#smb--samba-windows-share-nas),
 [WebDAV](sources.md#webdav). A NAS share can also be mounted into the container as a plain folder: see
@@ -947,14 +947,14 @@ Step by step for each service: [Amazon S3](sources.md#amazon-s3-aws), [Wasabi](s
 
 ### Read photos from a Nextcloud or ownCloud share link
 
-*Click Paste a share link, paste it with its password, read the warning, tick it and click Connect.*
+*Click Paste a share link, paste it with its password, read the warning, check it and click Connect.*
 
 1. Open **Settings → Photos → Photo source → Choose your storage** and click **Paste a share link**.
 2. Paste the link, and its **Link password** if it has one.
-3. Read the warning. Tick it only if you accept it.
+3. Read the warning. Check it only if you accept it.
 4. Click **Connect**, then [choose the folder](#choose-the-photo-folder).
 
-![Paste a share link: the link box, the share's host, the Link password box, the warning with its tick box, and a Connect button that stays off until it's ticked](images/settings-share-link.webp)
+![Paste a share link: the link box, the share's host, the Link password box, the warning with its checkbox, and a Connect button that stays off until it's checked](images/settings-share-link.webp)
 
 - A private connection is safer: pick your service from the list instead
   ([Nextcloud or ownCloud](#connect-nextcloud-or-owncloud)).
@@ -1008,7 +1008,7 @@ details: [Public share links: read this first](sources.md#public-share-links-rea
    - "All … processed photos are found in this folder; nothing will be processed again."
    - "… processed photos aren't in this folder (their results stay, but their photos won't show). … new photos will
      be processed."
-3. If the new folder is one level above or below the old one, keep **Keep their results** ticked to move the
+3. If the new folder is one level above or below the old one, keep **Keep their results** checked to move the
    results over, or pick **Process them again from this folder**.
 4. Press **Use '…' as photo source**.
 
@@ -1072,10 +1072,10 @@ read: it keeps its results.
 
 ### Pick the camera for each folder (Folders & cameras)
 
-*Settings → Photos → Folders & cameras: tick the folders to read, pick each one's camera, then press Save changes.*
+*Settings → Photos → Folders & cameras: check the folders to read, pick each one's camera, then press Save changes.*
 
 1. Open **Settings → Photos → Folders & cameras**. Each storage the server reads has its own box.
-2. **Tick** the folders that hold trail-camera photos. An unticked folder isn't read.
+2. **Check** the folders that hold trail-camera photos. An unchecked folder isn't read.
 3. **Pick the camera** for each folder: one that's here, **New camera "…"** named like the folder, or **New
    camera…** with your own name.
 4. Read **Save will do this:** it lists what will change (**NAS › WaterHole2 → Water hole**).
@@ -1117,7 +1117,7 @@ so they wait unread. The server can move them for you, only with your yes.
 2. Open **Settings → Photos → Folders & cameras**. Adding a storage offers it by itself; otherwise press **Look for
    loose photos** in the storage's box.
 3. Pick where they go: a new folder you name (as a camera you pick), or a camera folder you already have.
-4. The first time, read the write warning, tick **I've read this…**, and press **Move photos**.
+4. The first time, read the write warning, check **I've read this…**, and press **Move photos**.
 5. Wait for **Done**. It lists anything it couldn't move, with the reason. Press **OK**.
 
 ![A storage box: photos and videos found at the top that aren't in a camera folder, Move them into a new folder named Unsorted, the note that each file is copied, checked and then the original deleted, and the Move and Leave them where they are buttons](images/settings-folders-tidy-offer.webp)
@@ -1152,7 +1152,7 @@ The full warning: [Giving the server write access](write-access.md).
 *Add a storage in Folders & cameras; the one marked Default gets new SD-card, SFTP-inbox and uploaded photos.*
 
 1. Open **Settings → Photos → Folders & cameras**.
-2. Press **Add a storage** to read one more place too. Its folders start ticked.
+2. Press **Add a storage** to read one more place too. Its folders start checked.
 3. In a storage's box, press **Make default** to send new photos there.
 4. **Stop reading** pauses a storage (**Read again** resumes it). **Remove…** takes it off, and asks whether to keep
    or remove the photos already here.
@@ -1200,13 +1200,13 @@ wrong. Nothing changes until you press **Sync now**.
 - Photos no longer in your storage are removed from the server, with their sightings. New and changed photos are
   added and checked for animals. Cameras left empty are removed (they leave share keys too).
 - It never removes anything when the storage couldn't be listed. If your storage has none of the photos the server
-  knows (an empty or wrong folder looks just like that), you must also tick **Yes, remove them all**.
+  knows (an empty or wrong folder looks just like that), you must also check **Yes, remove them all**.
 - Your storage itself is never changed.
 
 <details>
 <summary>More detail</summary>
 
-With **Also make thumbnails for the newest photos now** ticked, the check then makes thumbnails for the photos the
+With **Also make thumbnails for the newest photos now** checked, the check then makes thumbnails for the photos the
 pages show first (a few dozen at most, slowly). Photos are matched by their place in the folder and their size:
 photos put under other folder names look new, so their old entries are removed and they're checked again. A check
 is good for 30 minutes, and for the photo source it was made of.
@@ -1258,7 +1258,7 @@ Remember to cancel the login or key in the service itself too.
 2. Click **Choose photos**, or **Choose a folder** for a whole SD card's folder (or drag them in).
 3. Pick the **camera** they're from.
 4. Click **Upload … photos**.
-5. The first time for a storage, read the warning, tick **I've read this…** and press **Upload**. Photos kept on
+5. The first time for a storage, read the warning, check **I've read this…** and press **Upload**. Photos kept on
    this server itself get a short notice (**Photos are saved on this server**), with the full warning under
    **Details**; a NAS, bucket or cloud storage shows the full warning.
 6. Keep the page open until it's done. At the end it says, for example, "42 added, 3 already there, 1 not a photo",
@@ -1567,7 +1567,7 @@ Trail cameras are often wrong about the time, and that shifts every visit.
 ![The Cameras card with Facing and Field of view sliders and the small compass with a cone](images/settings-cameras.webp)
 
 - The small compass shows a cone as wide as the field of view, pointing the way the camera faces (north is up).
-- Each starts as *not set*. Unticking **Set facing** or **Set field of view** clears it again.
+- Each starts as *not set*. Unchecking **Set facing** or **Set field of view** clears it again.
 - These are records only: nothing is processed again, nothing is fetched from a map service, and a share key never
   sees them.
 - The CheapHunter app can copy them to a map spot ([link a map spot](#link-a-spot-on-the-apps-map-to-a-camera)).
@@ -1585,22 +1585,22 @@ come from the camera's property, or the default location.
 
 ### Record a feeder's drop times
 
-*Settings → Cameras & properties → Feeder: tick Automatic feeder in use, set Since and the Drop times, and click Save.*
+*Settings → Cameras & properties → Feeder: check Automatic feeder in use, set Since and the Drop times, and click Save.*
 
 **Record keeping only.** Check your state's baiting and feeding rules before you put a feeder out.
 
 1. Open **Settings → Cameras & properties → Feeder**.
 2. Pick the **Property** it's on (with several properties).
-3. Tick **Automatic feeder in use**.
+3. Check **Automatic feeder in use**.
 4. **Since**: the date you started it.
 5. **Drop times**: the times it throws, separated by commas, like `06:30, 17:00`.
 6. **Burst**: optional, how many seconds it runs.
 7. Click **Save**.
 
-![The Feeder card, not in use: property, an unticked automatic feeder in use box, since date, drop times, burst seconds and Save](images/settings-feeder.webp)
+![The Feeder card, not in use: property, an unchecked automatic feeder in use box, since date, drop times, burst seconds and Save](images/settings-feeder.webp)
 
 - You'll see the next drop on [today's bar](#read-todays-sunrise-shooting-light-and-moon), and ▼ marks in the week grid's hour labels.
-- To stop, untick **Automatic feeder in use** and click **Save**.
+- To stop, uncheck **Automatic feeder in use** and click **Save**.
 
 > **Good to know**
 >
@@ -1673,22 +1673,22 @@ Settings here are saved on the server and apply right away, overriding `.env` (w
 
 ### Choose the animals that live where your cameras are
 
-*Settings → Animals: untick the animals that don't live there and click Save; it never picks them again.*
+*Settings → Animals: uncheck the animals that don't live there and click Save; it never picks them again.*
 
 The starter classifier mixes up animals it sees badly at night, so a raccoon can come out as a bear, a skunk or an
 armadillo. Turn off the animals that don't live there.
 
 1. Open **Settings → Animals**.
-2. **Untick** the animals that don't live where your cameras are. Deer (bucks, does and fawns) and "not an animal"
+2. **Uncheck** the animals that don't live where your cameras are. Deer (bucks, does and fawns) and "not an animal"
    are always on.
 3. Click **Save**. It says **Saved**.
 
-![The Animals in your area card: deer and not an animal always on, a checklist of other animals with short hints, two unticked, and a Save button](images/settings-species.webp)
+![The Animals in your area card: deer and not an animal always on, a checklist of other animals with short hints, two unchecked, and a Save button](images/settings-species.webp)
 
 - Every stored animal box is relabeled in the background (no models needed); boxes those animals had get the
   next-best guess.
-- **Only untick what you're sure of:** an animal turned off that does live there is counted as something else. Not
-  sure? Leave it ticked.
+- **Only uncheck what you're sure of:** an animal turned off that does live there is counted as something else. Not
+  sure? Leave it checked.
 - No range map is looked up anywhere: the list is yours to set.
 - Sorting photos is all it does: whether an animal is legal to hunt is for you and your state's regulations.
 
@@ -1726,7 +1726,7 @@ The only way to get bucks and does apart: the built-in starter calls every deer 
 ![The Teach page on a phone: bars for bucks, does and fawns labeled, a cropped animal, its guess, and big Buck, Doe, Fawn, Deer can't tell, Not a deer, Not an animal and Skip buttons, with Other species and Undo](images/web-teach-label.webp)
 
 - Only one crop per camera per hour is shown, so a burst of near-identical frames doesn't use up your taps.
-- **Other species** lists only the animals ticked in [Animals in your area](#choose-the-animals-that-live-where-your-cameras-are).
+- **Other species** lists only the animals checked in [Animals in your area](#choose-the-animals-that-live-where-your-cameras-are).
 - *"Nothing to label yet"*: no photos have been processed with the models yet: check **Settings → Status**.
 - *"Nothing left to label right now"*: you've seen every crop. New photos bring more.
 
@@ -1785,21 +1785,21 @@ answer. The server stores each crop's embedding (1 KB per animal box), so relabe
 
 ### Share the forecast with a hunting buddy (share key)
 
-*Settings → Sharing & access → Share read-only access → + New key: name it, tick what they can see, pick cameras, Create key.*
+*Settings → Sharing & access → Share read-only access → + New key: name it, check what they can see, pick cameras, Create key.*
 
-A share key lets someone **read** only what you tick. It can never reach settings, pairing or the admin pages, and
+A share key lets someone **read** only what you check. It can never reach settings, pairing or the admin pages, and
 it can't change anything.
 
 1. Open **Settings → Sharing & access**, find **Share read-only access** and click **+ New key**.
 2. Under **Who it's for**, type a name, e.g. *Neighbor*.
-3. Keep **Forecast** ticked (hourly odds and best sits).
-4. Tick **Activity** only if you mean to share recent visits and sightings ([read this first](#let-a-share-key-see-recent-visits-activity)).
+3. Keep **Forecast** checked (hourly odds and best sits).
+4. Check **Activity** only if you mean to share recent visits and sightings ([read this first](#let-a-share-key-see-recent-visits-activity)).
 5. Leave **Include photos** off unless you mean it ([read this first](#let-one-share-key-see-your-photos-include-photos)).
-6. Keep **All cameras**, or untick it and tick properties or cameras. A property covers every camera there,
+6. Keep **All cameras**, or uncheck it and check properties or cameras. A property covers every camera there,
    including ones you add later.
 7. Click **Create key**, then [send it](#send-a-share-key-to-the-person).
 
-![The share keys card: + New key, the new key form open with Who it's for, Forecast and Activity ticked with the state-law note, All cameras and Create key, and two key rows below](images/settings-share-keys.webp)
+![The share keys card: + New key, the new key form open with Who it's for, Forecast and Activity checked with the state-law note, All cameras and Create key, and two key rows below](images/settings-share-keys.webp)
 
 - New keys get Forecast only.
 - The key is shown **once**: the server keeps only a scrambled copy (a hash). Lost it? [Make a new
@@ -1849,10 +1849,10 @@ photo-sharing warning and needs `--accept-photo-warning`. Examples:
 
 ### Let a share key see recent visits (Activity)
 
-*Tick Activity on the key, read the state-law note, and click Turn on; the key then sees the season log, patterns and bucks as text.*
+*Check Activity on the key, read the state-law note, and click Turn on; the key then sees the season log, patterns and bucks as text.*
 
 1. Open the key's row (or start a [new key](#share-the-forecast-with-a-hunting-buddy-share-key)).
-2. Tick **Activity**. The note opens: *Some states restrict sharing recent game sightings or trail-camera data
+2. Check **Activity**. The note opens: *Some states restrict sharing recent game sightings or trail-camera data
    during hunting season. You're responsible for following your state's laws.*
 3. Click **Turn on** (**Cancel** leaves it off).
 4. Click **Save** (or **Create key**).
@@ -1862,7 +1862,7 @@ photo-sharing warning and needs `--accept-photo-warning`. Examples:
 - They then see **Season log**, **Patterns** and **Bucks**, with each day's visits as text, without photos.
 - Never: settings, notes, locations, when people were at the camera, or anything that changes something.
 - Nothing is pushed to them: their page shows what's there when they open or reload it.
-- Untick **Activity** and **Save** to stop it.
+- Uncheck **Activity** and **Save** to stop it.
 
 > **Good to know**
 >
@@ -1874,18 +1874,18 @@ photo-sharing warning and needs `--accept-photo-warning`. Examples:
 
 ### Let one share key see your photos (Include photos)
 
-*With Activity on, tick Include photos, read the warning, tick I've read this…, click Turn on photos, then Save.*
+*With Activity on, check Include photos, read the warning, check I've read this…, click Turn on photos, then Save.*
 
 Photos are off for every key until you turn them on for that key. It's your call and your responsibility. Check your
 state wildlife agency's current regulations first, and again each season.
 
-1. Open the key's row (or start a new key) and make sure **Activity** is ticked: **Include photos** stays grayed
+1. Open the key's row (or start a new key) and make sure **Activity** is checked: **Include photos** stays grayed
    out without it.
-2. Tick **Include photos**. A warning opens. Read it, tick *I've read this…*, then click **Turn on photos**.
+2. Check **Include photos**. A warning opens. Read it, check *I've read this…*, then click **Turn on photos**.
    **Cancel** leaves photos off.
 3. Click **Save** (or **Create key**). The server records when you accepted the warning.
 
-![Read this first: sharing trail-camera photos. The warning, point by point, the tick box I have read this and am responsible for who sees these photos and for following my state's laws, and Cancel and Turn on photos (off until ticked)](images/settings-share-photos-warning.webp)
+![Read this first: sharing trail-camera photos. The warning, point by point, the checkbox I have read this and am responsible for who sees these photos and for following my state's laws, and Cancel and Turn on photos (off until checked)](images/settings-share-photos-warning.webp)
 
 What they get, and what they don't:
 
@@ -1897,7 +1897,7 @@ What they get, and what they don't:
 - **Nothing is pushed to them.** Their page shows a banner: the photos are for personal viewing, and they must
   follow their state's laws.
 
-To stop it, untick **Include photos** and click **Save**, or revoke the key. Turning it on again asks again.
+To stop it, uncheck **Include photos** and click **Save**, or revoke the key. Turning it on again asks again.
 
 <details>
 <summary>Where they see the photos</summary>
@@ -1929,7 +1929,7 @@ Safari. See the [legal review of shared photos](legal-review-shared-photos.md).
 4. **Revoke:** cuts the key off at once. Its row stays, grayed and marked **Revoked**, with **Restore** (the same key
    works again) and **Delete** (removes it from the list).
 
-![The Neighbor key opened: its name, Forecast and Activity ticked with the state-law note, one property ticked, Save, Make a new key for Neighbor and Revoke](images/settings-share-key-edit.webp)
+![The Neighbor key opened: its name, Forecast and Activity checked with the state-law note, one property checked, Save, Make a new key for Neighbor and Revoke](images/settings-share-key-edit.webp)
 
 - Each row shows when the key was last used.
 - After you revoke a key, its page goes back to sign-in with *This share key was revoked or no longer works*, and
@@ -1950,7 +1950,7 @@ Safari. See the [legal review of shared photos](legal-review-shared-photos.md).
 
 1. Open the server's address in a browser.
 2. Paste the share key (the part starting with `chs_`) in the sign-in box and click **Sign in**.
-3. The **shared view** opens: *Shared view · read-only*, the key's name, and only what the owner ticked.
+3. The **shared view** opens: *Shared view · read-only*, the key's name, and only what the owner checked.
 4. The page doesn't update by itself: reload it to see newer data. **Sign out** at the top forgets the key.
 
 **In the CheapHunter app:** **Forecast** on the map's toolbar, the gear, then **Scan QR code**, or paste the whole
@@ -2068,7 +2068,7 @@ an internet address? Open the same address in the phone's browser to check. From
 
 ![The app's Recent activity screen: the state-law notice, the last 14 days at one property with sightings per animal, and a list of visits with date, time and camera](images/app-activity.webp)
 
-- Admins see it; a share key sees it only if the owner ticked **Activity** for that key.
+- Admins see it; a share key sees it only if the owner checked **Activity** for that key.
 - In the **Android** app, the admin key, and a share key with **Include photos**, also see each visit's photo, shown
   while the screen is open and never saved on the phone.
 - The CheapHunter web app (iPhone, or any browser) shows visits as text only: on an iPhone, open your server's web
@@ -2090,7 +2090,7 @@ an internet address? Open the same address in the phone's browser to check. From
 2. Type who it's for.
 3. **Forecast** is on. Turn **Activity** on only if you mean to: the app shows the state-law note and asks you to
    tap **Turn on**.
-4. Keep **All cameras**, or choose **Only the ones I pick** and tick properties or cameras.
+4. Keep **All cameras**, or choose **Only the ones I pick** and check properties or cameras.
 5. Tap **Make share key**.
 6. The key is shown only now: let them scan the QR code, tap **Share…** and pick the app to send it with (nothing is
    sent until you choose), or **Copy**. Then tap **Done**.
@@ -2103,7 +2103,7 @@ To change or revoke it later, tap the key under **Your share keys**
 <details>
 <summary>More screenshots</summary>
 
-![Send this key: shown only now, anyone who has it can read what you ticked; a QR code; Share, Copy and Done](images/app-share-created.webp)
+![Send this key: shown only now, anyone who has it can read what you checked; a QR code; Share, Copy and Done](images/app-share-created.webp)
 
 ![Turning Activity on asks first: Share recent activity? with the state-law notice](images/app-share-activity.webp)
 
@@ -2185,27 +2185,27 @@ To change or revoke it later, tap the key under **Your share keys**
 
 ### Back up your server
 
-*Settings → Backup and restore: leave Protect with a password ticked, type a password twice, and click Download a backup.*
+*Settings → Backup and restore: leave Protect with a password checked, type a password twice, and click Download a backup.*
 
 Everything the server keeps (settings, properties, cameras, visits, share keys, your Teach labels, the admin access key
 and your storage sign-ins) fits in one file. Your photos aren't in it, and neither are the models.
 
 1. Open **Settings → Backup & restore**.
-2. Leave **Protect with a password** ticked, and type a password of at least 8 characters twice. Keep it in a
+2. Leave **Protect with a password** checked, and type a password of at least 8 characters twice. Keep it in a
    password manager: without it the backup can't be opened, and nobody can get it back for you.
 3. Click **Download a backup**. Your browser saves a file like `forecast-backup-20261221-120000.tar.gz.enc`.
 4. Copy it somewhere safe that isn't the server: a USB stick, another computer, or your cloud storage.
 
-![The Backup and restore card: what's in the file, Protect with a password ticked, the password typed twice, the warning This file can unlock your server. Keep it somewhere safe. and Download a backup](images/settings-backup.webp)
+![The Backup and restore card: what's in the file, Protect with a password checked, the password typed twice, the warning This file can unlock your server. Keep it somewhere safe. and Download a backup](images/settings-backup.webp)
 
-- **This file can unlock your server.** With a password it's encrypted (AES-256). Untick the password and the
+- **This file can unlock your server.** With a password it's encrypted (AES-256). Uncheck the password and the
   warning turns red: anyone who gets that file can sign in to your server and your photo storage.
 - Make a new backup after big changes (new cameras, a new storage sign-in, a Teach session) and before an update.
 
 <details>
 <summary>Nightly backups from a terminal (advanced)</summary>
 
-![Protect with a password unticked: the warning, now red, that anyone who gets this file can sign in to your server and your photo storage](images/settings-backup-no-password.webp)
+![Protect with a password unchecked: the warning, now red, that anyone who gets this file can sign in to your server and your photo storage](images/settings-backup-no-password.webp)
 
 `docker compose exec forecast chforecast backup [DEST] [--keep N] [--encrypt | --password-file FILE]` makes the same
 backup, safe while the server runs; `--keep N` deletes all but the newest N. Run it from a nightly timer, and copy
@@ -2374,7 +2374,7 @@ pairing, share keys, storage sign-ins and photo source.
 5. Read the preview ("1,812 photos match", and anything that won't come in), then click **Bring in the results**.
 6. Wait for "Done: 1,812 photos got their results". Visits and the forecast follow within a minute or two.
 
-![The preview: 1,812 photos match and get their results from the file; 28 photos aren't in this server's list yet and are skipped unless the box is ticked; and the Bring in the results and Cancel buttons](images/settings-merge-preview.webp)
+![The preview: 1,812 photos match and get their results from the file; 28 photos aren't in this server's list yet and are skipped unless the box is checked; and the Bring in the results and Cancel buttons](images/settings-merge-preview.webp)
 
 <details>
 <summary>More detail</summary>
@@ -2382,7 +2382,7 @@ pairing, share keys, storage sign-ins and photo source.
 ![Bring in results: the backup file chosen, its password typed, and Check the file](images/settings-merge-file.webp)
 
 A photo is matched by its path inside the photo source and its size, and only if this server hasn't processed it
-yet. Photos this server hasn't found yet are skipped, unless you tick **Also add the … photos this server hasn't
+yet. Photos this server hasn't found yet are skipped, unless you check **Also add the … photos this server hasn't
 found yet** (only if your photo source really holds the very same files). Cameras and properties are added only if
 this server doesn't have them; yours are never renamed or moved. Running it twice changes nothing the second time.
 *No photos match*: this server hasn't found the photos yet, they're processed here already, or the file is from

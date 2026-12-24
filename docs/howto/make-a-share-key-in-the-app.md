@@ -12,7 +12,7 @@ disclaimers: activity-sharing, secrets
 2. Type who it's for.
 3. **Forecast** is on. Turn **Activity** on only if you mean to: the app shows the state-law note and asks you to
    tap **Turn on**.
-4. Keep **All cameras**, or choose **Only the ones I pick** and tick properties or cameras.
+4. Keep **All cameras**, or choose **Only the ones I pick** and check properties or cameras.
 5. Tap **Make share key**.
 6. The key is shown only now: let them scan the QR code, tap **Share…** and pick the app to send it with (nothing is
    sent until you choose), or **Copy**. Then tap **Done**.
@@ -25,7 +25,7 @@ To change or revoke it later, tap the key under **Your share keys**
 <details>
 <summary>More screenshots</summary>
 
-![Send this key: shown only now, anyone who has it can read what you ticked; a QR code; Share, Copy and Done](../images/app-share-created.webp)
+![Send this key: shown only now, anyone who has it can read what you checked; a QR code; Share, Copy and Done](../images/app-share-created.webp)
 
 ![Turning Activity on asks first: Share recent activity? with the state-law notice](../images/app-share-activity.webp)
 

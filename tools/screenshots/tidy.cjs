@@ -47,7 +47,7 @@ async function main() {
     await box().locator(".fctinto").waitFor();
     await page.waitForTimeout(200);
     await box().screenshot({ path: `${out}/offer-v2-existing-${size}-${theme}.png`, animations: "disabled", style });
-    // the write warning: Move… on the offer, the box ticked (the dialog is closed again: nothing is sent)
+    // the write warning: Move… on the offer, the box checked (the dialog is closed again: nothing is sent)
     await open("offer");
     await box().locator("[data-tidygo]").click();
     const dlg = page.locator("dialog.photowarn");

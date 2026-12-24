@@ -655,8 +655,8 @@ FRIENDLY = (
     ("unable to authenticate", "the server said no to the user name, password or key. Check them and try again"),
     ("530 ", "the FTP server said no to the user name or password. Check them and try again"),
     ("failed to verify certificate", "the server's security certificate isn't trusted (self-signed, or made for "
-                                     "another name). For your own NAS, tick “self-signed certificate”"),
-    ("x509", "the server's security certificate isn't trusted. For your own NAS, tick “self-signed certificate”"),
+                                     "another name). For your own NAS, check “self-signed certificate”"),
+    ("x509", "the server's security certificate isn't trusted. For your own NAS, check “self-signed certificate”"),
     ("401 Unauthorized", "the service said no to the user name or password. Check them (an app password, if the "
                          "service gives you one) and try again"),
     ("InvalidAccessKeyId", "the storage doesn't know that access key ID. Copy it again from your provider"),

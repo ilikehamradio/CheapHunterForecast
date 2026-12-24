@@ -56,7 +56,7 @@ async function dropped(dt, onCount) {
   return out;
 }
 
-// the write warning (uploads.WRITE_WARNING): every point, a tick box, then "Upload" (or opts.go). true only for that.
+// the write warning (uploads.WRITE_WARNING): every point, a checkbox, then "Upload" (or opts.go). true only for that.
 // opts.lead: a paragraph above the points (what's about to be written). Folders & cameras reuses it (folders.js).
 function confirmWrite(w, opts) {
   opts = opts || {};

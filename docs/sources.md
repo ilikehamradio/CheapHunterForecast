@@ -38,7 +38,7 @@ its storage in front (**NAS › creek**), so folders with look-alike names on tw
 <details><summary>How do I add a storage?</summary>
 
 **Add a storage**, at the bottom of the card, opens the folder picker. Pick the folder that holds the camera
-folders and press **Also read ‘…’ (add it as a storage)**. Its folders start ticked, so they're read right away.
+folders and press **Also read ‘…’ (add it as a storage)**. Its folders start checked, so they're read right away.
 (**Use ‘…’ instead of the default storage** replaces it instead.) Connect the service first, the same as
 for the first storage ([Connecting in the web app](#connecting-in-the-web-app-easiest)).
 
@@ -64,7 +64,7 @@ another camera for it in its own storage's box.
 
 <details><summary>How do I stop reading a folder, or a whole storage?</summary>
 
-Untick the folder and press **Save changes**: its photos aren't read any more (the ones already here stay). For a
+Uncheck the folder and press **Save changes**: its photos aren't read any more (the ones already here stay). For a
 whole storage, **Stop reading** in its box (**Read again** undoes it), or **Remove…**, which asks whether to keep
 the photos already here or remove them with their sightings. Your storage itself is never changed.
 
@@ -182,7 +182,7 @@ again and the cameras stay as they are.
 
 - **Password and key connections** (SFTP, SMB, WebDAV, Nextcloud, ownCloud, S3-compatible, Backblaze B2): the form
   you made it with opens, filled in with what's saved. Passwords, keys and secrets aren't shown: their boxes say
-  "saved: leave blank to keep it". Type a new one to replace it, or tick **Remove the saved one** (for example to
+  "saved: leave blank to keep it". Type a new one to replace it, or check **Remove the saved one** (for example to
   switch SFTP from a password to a key). For SFTP, a different server or port means confirming that server's key
   fingerprint again, as the first time.
 - **Share links:** paste a new link if the share was made again (you accept the [public link
@@ -289,7 +289,7 @@ Obscuring is **not encryption**: it only keeps a password from being read at a g
 file can turn it back with `rclone reveal`. Access keys, tokens and S3/B2 secrets are stored as rclone keeps them, in
 the clear. So treat `/data` and every backup as secret. A backup includes `rclone.conf` and `rclone/ssh/` (SFTP
 keys) and is written readable only by its owner. Backups from the web app are **encrypted with your password by
-default** (AES-256; "Protect with a password" starts ticked); `chforecast backup` in a terminal encrypts when you add
+default** (AES-256; "Protect with a password" starts checked); `chforecast backup` in a terminal encrypts when you add
 `--encrypt` or `--password-file`. The web app never shows a saved secret again (a saved
 password shows as `••••••••`), the API never returns one, and they're taken out of error messages and logs.
 
@@ -336,10 +336,10 @@ Enter the full address of the folder (`https://dav.example.com/photos/`), and ei
 
 **Unencrypted addresses.** An `http://` address sends your password and every photo unencrypted. The form warns
 before allowing it: milder for a private or local IP address (your home network), strongly for anything else
-(across the internet). It connects only after you tick **Send it unencrypted**. Prefer `https://`. The same applies
+(across the internet). It connects only after you check **Send it unencrypted**. Prefer `https://`. The same applies
 to Nextcloud, ownCloud, an `http://` S3 endpoint and an `http://` share link.
 
-![The WebDAV form with the address http://192.168.1.20/photos/: a red notice that the password and photos travel unencrypted on the home network, and the "Send it unencrypted" tick box](images/settings-cloud-http-plain.webp)
+![The WebDAV form with the address http://192.168.1.20/photos/: a red notice that the password and photos travel unencrypted on the home network, and the "Send it unencrypted" checkbox](images/settings-cloud-http-plain.webp)
 
 ### SFTP (SSH)
 
@@ -359,7 +359,7 @@ ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub      # on the SFTP server (or .
 ```
 
 A NAS often shows it in its SSH or SFTP settings, and your own computer showed it too the first time you connected
-with `ssh` (and keeps it in `~/.ssh/known_hosts`). If they match, tick **It matches: trust this server**. The key is
+with `ssh` (and keeps it in `~/.ssh/known_hosts`). If they match, check **It matches: trust this server**. The key is
 then saved for this connection (a `known_hosts` file in `data/rclone/ssh/`), and from then on rclone refuses any
 other key: someone on the network pretending to be your server gets nothing. This is "trust on first use", but only
 after you've confirmed it, never by switching host-key checking off. If they don't match, stop: you may be talking
@@ -460,7 +460,7 @@ To cancel: the user's **Security credentials** → the key → **Deactivate**, t
    }
    ```
 
-2. Open **Users → Create User**. Name it e.g. `trailcam-forecast`, tick **Programmatic (create API key)** only (no
+2. Open **Users → Create User**. Name it e.g. `trailcam-forecast`, check **Programmatic (create API key)** only (no
    console access), and on the policies step attach only the policy above.
 3. Copy the **Access Key** and **Secret Key** (shown once) into the form, with Provider **Wasabi**, your bucket's
    **region endpoint** (for a bucket in `us-east-2`: `s3.us-east-2.wasabisys.com`; the bucket's page shows its
@@ -577,7 +577,7 @@ Paste a share link**, paste it and click **Check link**. The server looks at the
 and says what it is:
 
 - **A Nextcloud or ownCloud share link:** it shows the host, an optional **Link password (if the link has one)** box,
-  and the warning below, which you must tick before **Connect** works. The server then lists the folder through
+  and the warning below, which you must check before **Connect** works. The server then lists the folder through
   Nextcloud's own file protocol (WebDAV), as a connection like any other.
 - **A Google Drive or OneDrive link:** it offers the read-only sign-in instead.
 - **Anything else:** it says plainly that it isn't supported, why, and what works instead. The server refuses it
@@ -604,7 +604,7 @@ taken out of every message and log, never shown or returned again. To change it 
 connection: the box says "saved: leave blank to keep", and a new password is tested before it replaces the old one
 ([Change a connection](#change-a-connection)).
 
-![Paste a share link: the link box, "Nextcloud or ownCloud share on cloud.example.com", the Link password box, the warning with its tick box, and a Connect button that stays off until it's ticked](images/settings-share-link.webp)
+![Paste a share link: the link box, "Nextcloud or ownCloud share on cloud.example.com", the Link password box, the warning with its checkbox, and a Connect button that stays off until it's checked](images/settings-share-link.webp)
 
 ![A Google Drive link pasted: "Google Drive: sign in instead", why, and a "Sign in to Google Drive instead (read-only)" button](images/settings-share-link-signin.webp)
 
@@ -612,8 +612,8 @@ connection: the box says "saved: leave blank to keep", and a new password is tes
 
 ### Public share links: read this first
 
-The web app shows this before a share link can be saved, and **Connect** stays off until you tick that you've read
-it. The server refuses a share link without that tick too.
+The web app shows this before a share link can be saved, and **Connect** stays off until you check that you've read
+it. The server refuses a share link without that box checked too.
 
 - Anyone who has a public link can see every photo in that folder. Links get forwarded, leaked and found by search
   engines. CheapHunter Forecast doesn't create, control or protect the link: your storage service does.

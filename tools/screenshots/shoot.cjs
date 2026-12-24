@@ -221,7 +221,7 @@ async function main() {
   await shot("settings-cameras", card("Cameras"));
   await page.evaluate(() => document.querySelectorAll("details.camrow").forEach((d) => { d.open = true; }));
   await page.locator("#species .spcheck").waitFor();
-  await page.locator('#species input[value="bear"]').uncheck();     // shown unticked, not saved
+  await page.locator('#species input[value="bear"]').uncheck();     // shown unchecked, not saved
   await page.locator('#species input[value="elk"]').uncheck();
   await shot("settings-species", card("Animals in your area"));
   await shot("settings-feeder", card("Feeder"));
@@ -238,7 +238,7 @@ async function main() {
   await shot("settings-models", card("Detection models"));
   await page.unroute("**/web/api/admin/models");
 
-  // share keys: one list, one row open at a time. An existing key opened to edit it; then + New key, where ticking
+  // share keys: one list, one row open at a time. An existing key opened to edit it; then + New key, where checking
   // Activity asks first (the state-law notice, then "Turn on") and the notice stays on the form
   const sharecard = card("Share read-only access");
   await sharecard.locator(".skhead", { hasText: "Neighbor" }).click();
@@ -308,7 +308,7 @@ async function main() {
   await page.click("#ksubmit");
   await page.locator("#hkok").waitFor();
   await shot("settings-cloud-sftp-fingerprint", page.locator("#srcwizard .card"));
-  // plain http:// to a home-network address: the milder warning and the tick box (asked of the local demo server only)
+  // plain http:// to a home-network address: the milder warning and the checkbox (asked of the local demo server only)
   await chooser();
   await page.click('[data-prov="webdav"]');
   await page.locator("#kform").waitFor();

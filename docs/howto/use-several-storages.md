@@ -9,7 +9,7 @@ image: settings-folders.webp
 disclaimers: file-moves, delete
 ---
 1. Open **Settings → Photos → Folders & cameras**.
-2. Press **Add a storage** to read one more place too. Its folders start ticked.
+2. Press **Add a storage** to read one more place too. Its folders start checked.
 3. In a storage's box, press **Make default** to send new photos there.
 4. **Stop reading** pauses a storage (**Read again** resumes it). **Remove…** takes it off, and asks whether to keep
    or remove the photos already here.

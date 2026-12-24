@@ -15,7 +15,7 @@ so they wait unread. The server can move them for you, only with your yes.
 2. Open **Settings → Photos → Folders & cameras**. Adding a storage offers it by itself; otherwise press **Look for
    loose photos** in the storage's box.
 3. Pick where they go: a new folder you name (as a camera you pick), or a camera folder you already have.
-4. The first time, read the write warning, tick **I've read this…**, and press **Move photos**.
+4. The first time, read the write warning, check **I've read this…**, and press **Move photos**.
 5. Wait for **Done**. It lists anything it couldn't move, with the reason. Press **OK**.
 
 ![A storage box: photos and videos found at the top that aren't in a camera folder, Move them into a new folder named Unsorted, the note that each file is copied, checked and then the original deleted, and the Move and Leave them where they are buttons](../images/settings-folders-tidy-offer.webp)

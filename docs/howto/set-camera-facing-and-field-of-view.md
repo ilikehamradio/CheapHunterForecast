@@ -18,7 +18,7 @@ disclaimers: none
 ![The Cameras card with Facing and Field of view sliders and the small compass with a cone](../images/settings-cameras.webp)
 
 - The small compass shows a cone as wide as the field of view, pointing the way the camera faces (north is up).
-- Each starts as *not set*. Unticking **Set facing** or **Set field of view** clears it again.
+- Each starts as *not set*. Unchecking **Set facing** or **Set field of view** clears it again.
 - These are records only: nothing is processed again, nothing is fetched from a map service, and a share key never
   sees them.
 - The CheapHunter app can copy them to a map spot ([link a map spot](link-a-map-spot-to-a-camera.md)).

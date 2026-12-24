@@ -347,7 +347,7 @@ def test_an_existing_folder_must_be_there_and_read(lib):
         folders.save(w, svc.settings, [{"storage": 1, "folder": "creek", "read": False, "camera": None,
                                         "new_name": None}])
     r = start(client, folder="creek", existing=True)
-    assert r.status_code == 409 and "unticked" in r.json()["detail"]
+    assert r.status_code == 409 and "unchecked" in r.json()["detail"]
     assert (root / "IMG_0001.JPG").is_file() and q(svc, "SELECT count(*) FROM tidy_jobs") == [(0,)]
 
 

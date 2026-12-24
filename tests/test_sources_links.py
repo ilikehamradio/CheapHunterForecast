@@ -336,7 +336,7 @@ def test_removing_a_link_forgets_its_acceptance(client, service, fake):
 
 @pytest.mark.parametrize("url", [u for u, _ in UNSUPPORTED] + ["https://drive.google.com/drive/folders/SECRET"])
 def test_other_links_are_refused_by_the_server_without_touching_anything(client, fake, url):
-    """Refused server-side, not just hidden in the web app: even with the warning ticked."""
+    """Refused server-side, not just hidden in the web app: even with the warning checked."""
     r = add_link(client, url=url)
     assert r.status_code == 400 and url not in r.text and "SECRET" not in r.text
     assert fake.calls() == [] and fake.remotes() == {}

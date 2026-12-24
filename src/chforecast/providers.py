@@ -184,7 +184,7 @@ PLAIN = {
                         "would travel unencrypted across the internet, where anyone along the way could read them "
                         "and log in to your storage. Use https://.",
 }
-PLAIN_ACK = " To use it anyway, tick “Send it unencrypted”."
+PLAIN_ACK = " To use it anyway, check “Send it unencrypted”."
 
 
 def plain_warning(kind: str, host: str) -> dict:

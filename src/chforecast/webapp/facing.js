@@ -1,11 +1,11 @@
 // A camera's facing and field of view in the Cameras card. Each has a slider and an editable number box, synced
-// both ways (the slider moves the number; typing moves the slider), a "Set" tick and a plain-words hint. A small
+// both ways (the slider moves the number; typing moves the slider), a "Set" checkbox and a plain-words hint. A small
 // north-up compass beside them previews both: a cone as wide as the field of view, with a clear line up its middle
 // along the facing, and it turns and widens live as either slider moves. (The web app has no map tiles, and fetches
 // none from an outside tile service, so the compass is its stand-in for a map.)
-// Both are optional: until a row's tick is ticked, or its slider or box is touched, it shows as not set (grayed) and
+// Both are optional: until a row's checkbox is checked, or its slider or box is touched, it shows as not set (grayed) and
 // the form sends null. Without a facing the preview has no cone; with a facing but no field of view the cone is
-// drawn dashed at a typical trail camera's width (TYPICAL_FOV). The number boxes (name="facing", "fov") and the ticks
+// drawn dashed at a typical trail camera's width (TYPICAL_FOV). The number boxes (name="facing", "fov") and the checkboxes
 // ("facing_set", "fov_set") are what the "Not saved yet" marker compares; the sliders only mirror the boxes
 // (data-nodirty). One delegated listener, so cards drawn again later work too. Nothing leaves the page.
 (function (root) {
@@ -98,7 +98,7 @@ function draw(box) {
   svg.setAttribute("aria-label", previewText(facing, fov));
 }
 
-// draw a row's state: from = "range" (its slider moved), "num" (its box typed in), "set" (its tick changed); then
+// draw a row's state: from = "range" (its slider moved), "num" (its box typed in), "set" (its checkbox changed); then
 // the preview from both rows
 function sync(box, kind, from) {
   const r = box.querySelector('.fc-row[data-kind="' + kind + '"]'), k = KINDS[kind],

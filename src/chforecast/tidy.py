@@ -594,7 +594,7 @@ class Tidy:
                                      "Reload the page.")
             folder = there
             if folder in pipeline.unread_folders(con, sid):
-                raise TidyError(409, f"The folder “{folder}” isn't read (it's unticked in Folders & cameras): tick "
+                raise TidyError(409, f"The folder “{folder}” isn't read (it's unchecked in Folders & cameras): check "
                                      "it and save first, or pick another folder.")
         elif folder.lower() in names:
             raise TidyError(409, f"There's already a folder named “{folder}” at the top of this storage. Pick it "

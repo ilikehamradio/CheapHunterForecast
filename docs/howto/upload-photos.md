@@ -12,7 +12,7 @@ disclaimers: file-moves, as-is
 2. Click **Choose photos**, or **Choose a folder** for a whole SD card's folder (or drag them in).
 3. Pick the **camera** they're from.
 4. Click **Upload … photos**.
-5. The first time for a storage, read the warning, tick **I've read this…** and press **Upload**. Photos kept on
+5. The first time for a storage, read the warning, check **I've read this…** and press **Upload**. Photos kept on
    this server itself get a short notice (**Photos are saved on this server**), with the full warning under
    **Details**; a NAS, bucket or cloud storage shows the full warning.
 6. Keep the page open until it's done. At the end it says, for example, "42 added, 3 already there, 1 not a photo",

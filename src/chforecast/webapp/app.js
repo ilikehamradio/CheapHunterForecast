@@ -134,7 +134,7 @@ function renderSelPicker() {
     setSel(v === "all" ? null : v[0] === "p" ? {properties: [+v.slice(2)], cameras: []} : {properties: [], cameras: [v.slice(2)]});
     reload().catch(err => alert(err.message)); };
 }
-function openCustom() { // a checkbox tree: ticking a property ticks its cameras
+function openCustom() { // a checkbox tree: checking a property checks its cameras
   const box = $("selcustom"), PW = propsWithCams(), multi = PW.length > 1, sel = new Set((S.selection || {}).cameras || []);
   box.innerHTML = "<h4>Choose cameras</h4>" + PW.map(p => '<div class="seltree">' + (multi ? '<label class="ck"><input type="checkbox" data-p="' + p.property_id + '"> <b>' + esc(p.name) + "</b></label>" : "")
       + '<div class="' + (multi ? "ind" : "") + '">' + camsOf(p.property_id).map(c => '<label class="ck"><input type="checkbox" data-c="' + esc(c.camera) + '" data-cp="' + p.property_id + '"' + (sel.has(c.camera) ? " checked" : "") + "> " + esc(c.name) + "</label>").join(" ") + "</div></div>").join("")
@@ -152,7 +152,7 @@ function openCustom() { // a checkbox tree: ticking a property ticks its cameras
     const props = [], cs = [];
     PW.forEach(p => { const all = cams(p.property_id), on = all.filter(c => c.checked);
       if (multi && on.length === all.length) props.push(p.property_id); else on.forEach(c => cs.push(c.dataset.c)); });
-    if (!props.length && !cs.length) { const m = box.querySelector(".msg"); m.className = "msg err"; m.textContent = "Tick at least one camera."; return; }
+    if (!props.length && !cs.length) { const m = box.querySelector(".msg"); m.className = "msg err"; m.textContent = "Check at least one camera."; return; }
     const everything = (multi ? props.length === PW.length : cs.length === S.cameras.length);
     setSel(everything ? null : {properties: props, cameras: cs}); box.hidden = true;
     reload().catch(err => alert(err.message)); };
@@ -917,13 +917,13 @@ let PHOTO_WARN = null; // from the server (access.PHOTOS_DISCLAIMER): accepted i
 function shareFields(k, scopes) {
   const all = !k || (k.cameras == null && k.properties == null), many = manyProps(), has = s => !!k && k.scopes.includes(s);
   const hasP = p => !all && (k.properties || []).includes(p), hasC = c => !all && (k.cameras || []).includes(c.camera);
-  // Include photos: off unless ticked, only with Activity (they're the photos of its visits), and on only after
+  // Include photos: off unless checked, only with Activity (they're the photos of its visits), and on only after
   // the warning is accepted (the server refuses it otherwise)
   return '<div class="row">' + Object.entries(scopes).map(([s, d]) => '<label class="ck" title="' + esc(d) + '"><input type="checkbox" name="scope" value="' + esc(s) + '"'
       + (k ? (has(s) ? " checked" : "") : (s === "forecast" ? " checked" : "")) + (s === "photos" && !has("activity") ? " disabled" : "") + "> " + esc(d.split(":")[0]) + "</label>").join(" ") + "</div>"
     + '<p class="note actnote"' + (has("activity") ? "" : " hidden") + ">" + esc(ACT_NOTICE) + "</p>"
     + (scopes.photos ? '<p class="note photonote"' + (has("photos") ? "" : " hidden") + "><b>Photos on.</b> " + (k && k.photos_accepted_at ? "You accepted the photo-sharing warning on " + esc(longTime(k.photos_accepted_at)) + ". " : "")
-      + "This key sees the photos of its visits, without their hidden details (GPS, camera data), and never photos with a person or vehicle in them. You’re responsible for following your state’s laws. Untick to stop.</p>"
+      + "This key sees the photos of its visits, without their hidden details (GPS, camera data), and never photos with a person or vehicle in them. You’re responsible for following your state’s laws. Uncheck to stop.</p>"
       + '<p class="note photooff"' + (has("photos") || has("activity") ? " hidden" : "") + ">Include photos needs Activity: the photos are of its visits.</p>" : "")
     + (S.cameras.length > 1 || many ? '<div class="row"><label class="ck"><input type="checkbox" name="allcams"' + (all ? " checked" : "") + "> All cameras</label></div>"
       + (many ? '<div class="row"><span class="note">Properties:</span> ' + S.properties.map(p => '<label class="ck" title="Every camera there, including ones added later"><input type="checkbox" name="prop" value="' + p.property_id + '"' + (hasP(p.property_id) ? " checked" : "") + (all ? " disabled" : "") + "> " + esc(p.name) + "</label>").join(" ") + "</div>" : "")
@@ -935,7 +935,7 @@ function shareBody(f) {
   if (f.elements.allcams) {
     const props = [...f.querySelectorAll("[name=prop]:checked")].map(x => +x.value);
     body.properties = f.elements.allcams.checked ? null : props;
-    // cameras on a ticked property are covered by it (and are disabled): send only the others
+    // cameras on a checked property are covered by it (and are disabled): send only the others
     body.cameras = f.elements.allcams.checked ? null : [...f.querySelectorAll("[name=cam]:checked")].filter(x => !props.includes(+x.dataset.cp)).map(x => x.value);
   }
   return body;
@@ -952,7 +952,7 @@ function confirmActivity() {
     document.body.appendChild(d); d.showModal(); d.querySelector('button[value="cancel"]').focus();
   });
 }
-// The photo-sharing warning (access.PHOTOS_DISCLAIMER): every point, a tick box that must be ticked, then
+// The photo-sharing warning (access.PHOTOS_DISCLAIMER): every point, a checkbox that must be checked, then
 // "Turn on photos". Resolves true only for that. Esc, Cancel or closing it: photos stay off.
 function confirmPhotos() {
   return new Promise(resolve => {
@@ -971,17 +971,17 @@ function confirmPhotos() {
 function bindAllCams(f) {
   const act = f.querySelector('[name=scope][value="activity"]'), note = f.querySelector(".actnote");
   const ph = f.querySelector('[name=scope][value="photos"]'), phNote = f.querySelector(".photonote"), phOff = f.querySelector(".photooff");
-  // photos ride on activity: unticking Activity unticks photos too (and forgets the acceptance on this form)
+  // photos ride on activity: unchecking Activity unchecks photos too (and forgets the acceptance on this form)
   const photosFollow = () => { if (!ph) return; ph.disabled = !act.checked; if (!act.checked) { ph.checked = false; delete f.dataset.photoAck; }
     if (phNote) phNote.hidden = !ph.checked; if (phOff) phOff.hidden = act.checked; };
-  // as in the app: ticking Activity shows the state-law notice, and it's on only after "Turn on". Unticking needs no confirm.
+  // as in the app: checking Activity shows the state-law notice, and it's on only after "Turn on". Unchecking needs no confirm.
   if (act && note) act.addEventListener("change", async () => {
     if (!act.checked) { note.hidden = true; photosFollow(); return; }
     act.checked = false;
     const ok = await confirmActivity();
     act.checked = ok; note.hidden = !ok; photosFollow(); act.focus(); if (ok) f.dispatchEvent(new Event("input", {bubbles: true})); });
-  // ticking Include photos opens the photo-sharing warning: on only once it's accepted. A key that already has
-  // photos keeps them without asking again; unticking needs no confirm, and turning them on later asks again.
+  // checking Include photos opens the photo-sharing warning: on only once it's accepted. A key that already has
+  // photos keeps them without asking again; unchecking needs no confirm, and turning them on later asks again.
   if (ph && PHOTO_WARN) ph.addEventListener("change", async () => {
     if (!ph.checked) { delete f.dataset.photoAck; photosFollow(); return; }
     ph.checked = false;
@@ -1061,7 +1061,7 @@ async function loadShare(keep) {
 function drawShare(focus) {
   const box = $("share");
   if (SK_OPEN !== null && SK_OPEN !== "new" && !SK.keys.some(k => k.key_id === SK_OPEN)) SK_OPEN = null;
-  box.innerHTML = '<p class="note">Give someone a key that can only <b>read</b> what you tick: never settings, pairing or this web app, and photos only if you tick <b>Include photos</b> for that key. Change what a key can see at any time; revoke it to cut it off.'
+  box.innerHTML = '<p class="note">Give someone a key that can only <b>read</b> what you check: never settings, pairing or this web app, and photos only if you check <b>Include photos</b> for that key. Change what a key can see at any time; revoke it to cut it off.'
       + (S.cameras.length > 1 || manyProps() ? " Limits apply to the forecast, visits and sightings." + (manyProps() ? " A property limit also covers cameras added to that property later." : "") : "") + "</p>"
     + '<div class="row"><button class="btn primary" type="button" id="sknew" aria-expanded="' + (SK_OPEN === "new") + '"' + (SK_OPEN === "new" ? " disabled" : "") + ">+ New key</button></div>"
     + '<div class="sklist">' + (SK_OPEN === "new" ? skNewRow() : "") + (SK.keys.map(skRow).join("") || (SK_OPEN === "new" ? "" : '<p class="note">No share keys yet.</p>')) + "</div>";
@@ -1092,7 +1092,7 @@ function bindNewShare(nf) {
   nf.onsubmit = async e => { e.preventDefault();
     const label = name.value.trim(), body = shareBody(nf);
     if (!label) { bad("Type who the key is for, e.g. Neighbor."); name.focus(); return; }
-    if (!body.scopes.length) { msg.className = "msg err"; msg.textContent = "Tick Forecast or Activity: a key has to show something."; return; }
+    if (!body.scopes.length) { msg.className = "msg err"; msg.textContent = "Check Forecast or Activity: a key has to show something."; return; }
     msg.textContent = "";
     try { const k = await api("api/v1/share-keys", {method: "POST", body: {label, ...body}, btn: sub(e), ok: "Share key made"});
       SK_FRESH = {...k, heading: "Key made for " + k.label}; SK_OPEN = k.key_id; await loadShare(true); drawShare(".skmade"); }
@@ -1341,7 +1341,7 @@ async function loadSpecies() {
   const box = $("species"); if (!box) return;
   let d; try { d = await api("web/api/admin/species"); } catch (err) { box.innerHTML = '<p class="err">' + esc(err.message) + "</p>"; return; }
   if (!box.isConnected) return;     // Settings was drawn again meanwhile (reload): that draw's own loadSpecies fills the new card
-  box.innerHTML = '<p class="note">Untick animals that don’t live where your cameras are: the species guesser never picks them, so a raccoon at night isn’t counted as a bear. Saving relabels your stored photos and recounts their visits; the server keeps running. Not sure? Leave it ticked.</p>'
+  box.innerHTML = '<p class="note">Uncheck animals that don’t live where your cameras are: the species guesser never picks them, so a raccoon at night isn’t counted as a bear. Saving relabels your stored photos and recounts their visits; the server keeps running. Not sure? Leave it checked.</p>'
     + (d.classified ? "" : '<p class="note">The embedder isn’t installed yet, so animals aren’t told apart: this applies once it is.</p>')
     + window.chfSpecies.html(d)
     + '<div class="row"><button class="btn primary" type="button" id="spsave">Save</button>'
@@ -1530,7 +1530,7 @@ function providerWizard(provider, edit) {
   f.querySelectorAll("[data-loadinto]").forEach(inp => inp.onchange = () => { const file = inp.files[0]; if (!file) return;
     if (file.size > 16384) { msg.className = "msg err"; msg.textContent = "That file is too big for a key"; return; }
     const rd = new FileReader(); rd.onload = () => { f.elements[inp.dataset.loadinto].value = rd.result; inp.value = ""; }; rd.readAsText(file); });
-  // plain http://: show the warning, scaled to the address, and ask for the tick
+  // plain http://: show the warning, scaled to the address, and ask for the checkbox
   const plainHost = () => {
     const v = ((f.elements.url || f.elements.endpoint || {}).value || "").trim();
     if (!/^http:\/\//i.test(v)) return null;
@@ -1555,7 +1555,7 @@ function providerWizard(provider, edit) {
           + '<details><summary>Other ways to find it</summary><p class="note">On the server itself: <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code>. Your own computer also showed it the first time you used ssh to that server.</p></details>'
           + '<label><input type="checkbox" id="hkok"> It matches: trust this server</label></div>';
         $("hkok").onchange = () => { fp = $("hkok").checked ? r.fingerprint : null; $("ksubmit").textContent = fp ? "Trust and " + go.toLowerCase() : go; };
-        $("ksubmit").textContent = go; fp = null; msg.textContent = "Tick “It matches” to go on.";
+        $("ksubmit").textContent = go; fp = null; msg.textContent = "Check “It matches” to go on.";
       } catch (err) { msg.textContent = ""; }
       return;
     }
@@ -1573,7 +1573,7 @@ function providerWizard(provider, edit) {
       await loadSources(); pickFolder(r.name, r.start); }
     catch (err) { msg.textContent = ""; oops(err); await checkPlain(); } };
 }
-// "Paste a share link": Nextcloud and ownCloud only. Detect the kind of link, warn, require the tick, connect
+// "Paste a share link": Nextcloud and ownCloud only. Detect the kind of link, warn, require the checkbox, connect
 // read-only without signing in; any other link says plainly why it isn't supported and what to use instead
 function disclaimerBox(d) {
   return '<div class="banner bad disclaimer"><h5>' + esc(d.title) + "</h5><ul>" + d.points.map(p => "<li>" + esc(p) + "</li>").join("") + "</ul>"
@@ -1744,7 +1744,7 @@ async function pickFolder(remote, path, preview) {
 const FORECAST_NEEDS = "Each animal needs about a dozen visits before it gets a forecast: usually 2 to 4 weeks of photos from a camera at a busy spot.";
 // the next steps on a new server: add photos (upload here, or the other ways in Settings → Photos)
 const nextButtons = () => '<div class="row startbtns"><button class="btn primary" type="button" data-upload>Upload photos</button><a class="btn" href="#settings/photos">Other ways to add photos</a></div>';
-// a new server (no photo processed yet): one card with the steps to a first forecast, ticked off as they're done
+// a new server (no photo processed yet): one card with the steps to a first forecast, checked off as they're done
 function startCard() {
   if (GUEST || !S || S.first || !ST) return "";
   const photos = (ST.queue.done + ST.queue.pending) > 0, models = ST.detector_installed;

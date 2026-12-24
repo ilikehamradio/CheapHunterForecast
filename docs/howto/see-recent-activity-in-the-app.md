@@ -15,7 +15,7 @@ disclaimers: activity-sharing, live-locations, photos-sharing
 
 ![The app's Recent activity screen: the state-law notice, the last 14 days at one property with sightings per animal, and a list of visits with date, time and camera](../images/app-activity.webp)
 
-- Admins see it; a share key sees it only if the owner ticked **Activity** for that key.
+- Admins see it; a share key sees it only if the owner checked **Activity** for that key.
 - In the **Android** app, the admin key, and a share key with **Include photos**, also see each visit's photo, shown
   while the screen is open and never saved on the phone.
 - The CheapHunter web app (iPhone, or any browser) shows visits as text only: on an iPhone, open your server's web

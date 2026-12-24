@@ -19,7 +19,7 @@ path and the same size, and it isn't processed here yet (queued, or failed). Pat
 source's folder. If one server's source is the folder and the other's is its parent, every path differs by one
 leading folder: the merge tries that (adding or removing one leading folder) and uses whichever matches the most
 photos, and the preview says so. Photos this server hasn't found yet are skipped by default: it can't tell yet
-whether they'll ever show up under that path. --add-unseen (or the tick box) adds them as processed anyway, so
+whether they'll ever show up under that path. --add-unseen (or the checkbox) adds them as processed anyway, so
 the poller skips them when it finds them; use it only when the source holds the very same files.
 
 The incoming database is migrated to this version's schema on a private copy first (db.init), so a backup from

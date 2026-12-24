@@ -6,7 +6,7 @@
 
 Click your microSD card, then **Next**.
 
-![Select your storage device: one entry, Generic SD Card Reader, 17.2 GB; Exclude system drives is ticked](../images/pi-imager-05-storage.webp)
+![Select your storage device: one entry, Generic SD Card Reader, 17.2 GB; Exclude system drives is checked](../images/pi-imager-05-storage.webp)
 
 **What you'll see:** your card, by its reader's name and its size.
 

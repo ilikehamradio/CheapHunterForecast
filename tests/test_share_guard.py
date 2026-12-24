@@ -485,7 +485,7 @@ def test_photos_need_the_owners_acceptance(world):
     assert client.patch(u, headers=ADMIN, json={"scopes": ["forecast", "activity"]}).json()["photos_accepted_at"] is None
     assert client.get(f"/web/api/photos/{world['creek_photo']}/thumb", headers=hdr).status_code == 403
     assert client.patch(u, headers=ADMIN, json={"scopes": PHOTOS}).status_code == 422
-    # unticking activity can't leave photos behind
+    # unchecking activity can't leave photos behind
     assert client.patch(u, headers=ADMIN, json={"scopes": ["forecast", "photos"], "photos_ack": ACK}).status_code == 422
 
 
