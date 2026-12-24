@@ -8,7 +8,7 @@ Make the install folder and download `docker-compose.yml` and the settings templ
 (see the [Releases](https://github.com/ilikehamradio/CheapHunterForecast/releases) page):
 
 ```sh
-VERSION=v0.1.27
+VERSION=v0.1.28
 sudo mkdir -p /opt/cheaphunter-forecast && cd /opt/cheaphunter-forecast
 sudo curl -fsSLO https://github.com/ilikehamradio/CheapHunterForecast/releases/download/$VERSION/docker-compose.yml
 sudo curl -fsSL -o .env.example https://github.com/ilikehamradio/CheapHunterForecast/releases/download/$VERSION/env.example
