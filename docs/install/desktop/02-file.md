@@ -10,7 +10,7 @@
 ```yaml
 services:
   forecast:
-    image: ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.31   # the newest version on the Releases page
+    image: ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.32   # the newest version on the Releases page
     restart: unless-stopped
     ports:
       - "8080:80"
