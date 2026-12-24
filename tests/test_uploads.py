@@ -163,6 +163,25 @@ def test_duplicates_are_skipped_and_nothing_is_overwritten(lib):
     assert d["files_skipped"] == 3 and d["files_done"] == 0
 
 
+def test_a_photo_the_server_read_already_is_skipped_under_any_name_or_camera(lib):
+    """A re-upload of a photo that came in another way (the SFTP inbox, an SD-card import, a connected storage):
+    the same bytes are "Already there.", whatever its name or camera, so it isn't counted twice."""
+    import hashlib
+    svc, client, library = lib
+    a = jpeg(TS, color=(40, 90, 160))
+    with svc.writer() as con:
+        pipeline.ensure_camera(con, "Creek", svc.settings)
+        pid = con.execute("INSERT INTO photos (path, size, status, camera, queued_at) VALUES (?, ?, 'done', ?, ?)",
+                          ("Creek/2026-10-03/PICT0042.JPG", len(a), "Creek", "2026-10-03T00:00:00")).lastrowid
+        pipeline.keep_hash(con, pid, len(a), hashlib.sha256(a).hexdigest())
+    imp = begin(client).json()["id"]
+    r = put(client, imp, "IMG_0001.JPG", a).json()
+    assert r["result"] == "already" and r["message"] == "Already there."
+    d = client.post(f"/api/v1/admin/uploads/{imp}/finish", headers=ADMIN).json()
+    assert d["files_skipped"] == 1 and d["files_done"] == 0
+    assert svc.reader().execute("SELECT count(*) FROM photos").fetchone()[0] == 1
+
+
 def test_same_name_and_size_already_in_that_camera_is_skipped(lib):
     svc, client, library = lib
     a = jpeg(TS)

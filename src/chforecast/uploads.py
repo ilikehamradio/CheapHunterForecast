@@ -19,7 +19,8 @@ Where the photos go is the photo source itself, so they're read and checked like
 Before the first write to a storage (an upload, or tidy.py moving loose photos), the owner must accept WRITE_WARNING (versioned, like the share-photos warning
 in access.py): the server refuses to write until that storage's acceptance of this version is recorded
 (write_acks). Uploads never overwrite or delete anything: a name that's taken gets a new one (IMG_0001~2.JPG), and a
-photo that's already there (the same content, or the same name and size in that camera) is skipped.
+photo that's already there (the same content, uploaded or read from any storage before, or the same name and size
+in that camera) is skipped: "Already there."
 
 Each photo is checked by its content (a JPEG, the kind the server reads), limited in size, given a safe name, kept
 byte for byte (its EXIF date becomes the photo's time, as for every other photo) and queued for the detector at once.
@@ -578,7 +579,8 @@ class Uploads:
                                "card again and send it again."}
         con = self.service.reader()
         if con.execute("SELECT 1 FROM uploaded_files WHERE target = ? AND sha256 = ?", (t.key, sha)).fetchone() \
-                or self._same_name_and_size(con, cam, clean, size):
+                or self._same_name_and_size(con, cam, clean, size) \
+                or pipeline.same_content(con, sha, 0):     # read from a storage already, under any name or camera
             self._count(b, "already", size)
             return {**out, "result": "already", "message": "Already there."}
         day = datetime.now().strftime("%Y-%m-%d")

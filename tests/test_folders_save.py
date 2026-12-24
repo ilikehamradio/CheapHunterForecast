@@ -164,6 +164,7 @@ def test_a_server_that_read_the_moved_photos_twice_is_merged(moved_top, monkeypa
     move(src, "10-03-2026/", "creek/10-03-2026/")
     with monkeypatch.context() as m:                                # what the server did before the fix
         m.setattr(photosync, "settle_moves", lambda *a, **k: 0)
+        m.setattr(pipeline, "same_content", lambda *a, **k: None)   # nor knew a copy by its content
         svc.poll_once()
         svc.work_once()
     assert q(svc, "SELECT count(*) FROM photos") == [(14,)]

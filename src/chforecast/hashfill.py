@@ -82,14 +82,19 @@ def todo(con, sids, limit: int, now: str) -> list:
         "ORDER BY p.photo_id LIMIT ?", (*sids, MAX_TRIES, cutoff, limit)).fetchall()
 
 
-def keep(con, pid: int, size: int, sha: str) -> bool:
-    """The fingerprint read, kept if the photo is still the same file (not changed, queued or removed meanwhile)."""
+def keep(con, pid: int, size: int, sha: str, s=None) -> bool:
+    """The fingerprint read, kept if the photo is still the same file (not changed, queued or removed meanwhile).
+    With the settings s: a processed photo holding the same bytes as another counts once from now on
+    (pipeline.settle_same_content)."""
     with con:
         if con.execute("SELECT 1 FROM photos WHERE photo_id = ? AND size = ? AND status IN ('done', 'duplicate')",
                        (pid, size)).fetchone() is None:
             return False
         pipeline.keep_hash(con, pid, size, sha)
         con.execute("DELETE FROM hash_backfill WHERE photo_id = ?", (pid,))
+        if s is not None and pipeline.same_content(con, sha, pid):
+            if pipeline.settle_same_content(con, s):
+                db.set_meta(con, "counts_changed_at", db.now_local(s.zone))   # the forecast is built again
     return True
 
 
@@ -229,7 +234,7 @@ class Hasher:
                     sha = hashlib.sha256(data).hexdigest()
                     n = len(data)
                     del data
-                    if n == r["size"] and keep(con, r["photo_id"], r["size"], sha):
+                    if n == r["size"] and keep(con, r["photo_id"], r["size"], sha, svc.settings):
                         made += 1
                         self.hashed += 1
                     elif n != r["size"]:       # the file changed: the next look queues it, the pipeline hashes it

@@ -228,8 +228,9 @@ def process_one(con, source, detector, classifier, s: Settings) -> bool:
         ts = astro.corrected_time(facts.cam_time, cam["clock"], cam["offset_hours"], s.zone)
         dup = con.execute("SELECT photo_id FROM photos WHERE status = 'done' AND camera = ? AND cam_time = ? "
                           "AND size = ? AND photo_id != ?",
-                          (row["camera"], facts.cam_time.strftime(ISO), row["size"], pid)).fetchone()
-        if dup:                               # the same card copied twice
+                          (row["camera"], facts.cam_time.strftime(ISO), row["size"], pid)).fetchone() \
+            or same_content(con, sha, pid)
+        if dup:                               # the same card copied twice, or the same file under another name
             with con:
                 claim(con, pid)
                 remove_photo(con, pid, s)         # a photo processed again: its old results go now
@@ -293,6 +294,48 @@ def keep_hash(con, pid, size: int, sha: str) -> None:
     it (photosync.settle_moves)."""
     con.execute("INSERT INTO photo_hashes (photo_id, size, sha256) VALUES (?, ?, ?) ON CONFLICT (photo_id) DO UPDATE "
                 "SET size = excluded.size, sha256 = excluded.sha256", (pid, size, sha))
+
+
+def same_content(con, sha: str, pid: int):
+    """A processed photo ('done') whose file holds exactly these bytes (SHA-256), other than photo pid: the same
+    photo under another name, in another folder or on another storage (a re-upload, the SFTP inbox and an SD-card
+    import of one card, a cloud copy of the NAS). Counted once, whichever camera its folder is read as."""
+    return con.execute("SELECT p.photo_id FROM photo_hashes h JOIN photos p USING (photo_id) WHERE h.sha256 = ? "
+                       "AND h.size = p.size AND p.status = 'done' AND p.photo_id != ? ORDER BY p.photo_id LIMIT 1",
+                       (sha, pid)).fetchone()
+
+
+def settle_same_content(con, s: Settings) -> int:
+    """Processed photos that hold the same bytes (SHA-256) count once: the copies become 'duplicate' and lose their
+    results (the one kept: one with taught labels, else the first one processed), their visits rebuilt and the
+    bursts around them settled. For photos read before process_one looked for the same content, or fingerprinted
+    later (hashfill.py). Inside the caller's transaction. Returns how many copies were marked."""
+    rows = con.execute(
+        "SELECT h.sha256, p.photo_id, p.photo_id IN (SELECT photo_id FROM user_labels WHERE photo_id IS NOT NULL) "
+        "AS taught FROM photo_hashes h JOIN photos p USING (photo_id) WHERE h.size = p.size AND p.status = 'done' "
+        "AND h.sha256 IN (SELECT h2.sha256 FROM photo_hashes h2 JOIN photos p2 USING (photo_id) WHERE "
+        "h2.size = p2.size AND p2.status = 'done' GROUP BY h2.sha256 HAVING count(*) > 1)").fetchall()
+    if not rows:
+        return 0
+    kept: dict[str, int] = {}
+    copies = []
+    for r in sorted(rows, key=lambda r: (r["sha256"], not r["taught"], r["photo_id"])):
+        if r["sha256"] in kept:
+            copies.append(r["photo_id"])
+        else:
+            kept[r["sha256"]] = r["photo_id"]
+    q = ",".join("?" * len(copies))
+    vids = {r[0] for r in con.execute(f"SELECT DISTINCT visit_id FROM sightings WHERE photo_id IN ({q}) "
+                                      "AND visit_id IS NOT NULL", copies)}
+    spots = sighting_spots(con, f"photo_id IN ({q})", copies)
+    con.execute(f"DELETE FROM sightings WHERE photo_id IN ({q})", copies)
+    con.execute(f"DELETE FROM detections WHERE photo_id IN ({q})", copies)
+    con.execute(f"UPDATE visits SET best_photo_id = NULL WHERE best_photo_id IN ({q})", copies)
+    con.execute(f"UPDATE photos SET status = 'duplicate' WHERE photo_id IN ({q})", copies)
+    regroup(con, vids, s)
+    settle_around(con, s, spots)
+    log.info("%d photos were copies of other photos (the same file twice) and now count once", len(copies))
+    return len(copies)
 
 
 def hashes(con, sid: int = 1) -> dict[int, str]:
@@ -380,12 +423,55 @@ def needs_models(rows, s: Settings) -> bool:
     return False
 
 
+# One animal is counted once. Two boxes of different species that cover the same animal (RT-DETR boxed the whole
+# deer and its back half; the classifier called one deer, the other raccoon) are one animal: the box with the best
+# label x box score keeps its label and the other is only its runner-up. "The same animal": the boxes' IoU is at
+# least SAME_ANIMAL_IOU, or the smaller lies at least SAME_ANIMAL_CONTAIN inside the bigger and is at least
+# SAME_ANIMAL_RATIO of its area. On the hand-labelled validation archive no two real animals of different species
+# overlapped that much (the most: IoU 0.19); a raccoon in front of a deer is a small box inside a big one, kept.
+SAME_ANIMAL_IOU = 0.4
+SAME_ANIMAL_CONTAIN = 0.8
+SAME_ANIMAL_RATIO = 0.4
+
+
+def same_animal(a, b) -> bool:
+    """Two boxes (normalized x, y, w, h) that cover one animal (see SAME_ANIMAL_IOU)."""
+    ax, ay, aw, ah = a
+    bx, by, bw, bh = b
+    iw = min(ax + aw, bx + bw) - max(ax, bx)
+    ih = min(ay + ah, by + bh) - max(ay, by)
+    if iw <= 0 or ih <= 0:
+        return False
+    inter = iw * ih
+    small, big = sorted((max(0.0, aw * ah), max(0.0, bw * bh)))
+    if small <= 0:
+        return False
+    return (inter / (small + big - inter) >= SAME_ANIMAL_IOU
+            or (inter / small >= SAME_ANIMAL_CONTAIN and small >= SAME_ANIMAL_RATIO * big))
+
+
+def one_label_per_animal(animals: list) -> list:
+    """(box, label) pairs with a box of another species on the same animal (same_animal) left out: the best
+    label x box score wins. Keeps the input order."""
+    if len(animals) < 2:
+        return list(animals)
+    kept: list = []
+    for it in sorted(animals, key=lambda p: -(p[1][1] * p[0].conf)):
+        if not any(models.species_group(k[1][0]) != models.species_group(it[1][0])
+                   and same_animal(k[0].bbox, it[0].bbox) for k in kept):
+            kept.append(it)
+    order = {id(it): i for i, it in enumerate(animals)}
+    return sorted(kept, key=lambda it: order[id(it)])
+
+
 def counted(labeled, contain: float | None = models.CONTAIN) -> list:
-    """The (box, label) pairs that count as animals: classified, not 'none', and not a duplicate box nested in a
-    bigger box of the same species group (models.suppress_contained)."""
+    """The (box, label) pairs that count as animals: classified, not 'none', not a duplicate box nested in a
+    bigger box of the same species group (models.suppress_contained), and not a second label on the same animal
+    (one_label_per_animal)."""
     animals = [(d, lab) for d, lab in labeled if lab and lab[0] != "none"]
-    return models.suppress_contained(animals, contain, det=lambda p: p[0],
-                                     kind=lambda p: models.species_group(p[1][0]))
+    animals = models.suppress_contained(animals, contain, det=lambda p: p[0],
+                                        kind=lambda p: models.species_group(p[1][0]))
+    return one_label_per_animal(animals)
 
 
 def sighting_values(labeled, contain: float | None = models.CONTAIN) -> list[tuple]:
@@ -400,8 +486,164 @@ def sighting_values(labeled, contain: float | None = models.CONTAIN) -> list[tup
     return [(lab, n, best[lab][1], best[lab][0], best[lab][2]) for lab, n in sorted(counts.items())]
 
 
+def values_key(vals) -> list:
+    """Sighting values in a form to compare (recount: only photos whose counts change are rewritten)."""
+    return sorted((lab, n, round(conf, 6), round(score, 6), src) for lab, n, conf, score, src in vals)
+
+
+# --------------------------------------------------------------------------- bursts
+# A burst: one camera's photos of animals, each no more than BURST_SECONDS after the one before (multi-shot mode,
+# or an animal that keeps setting the camera off). Its frames show the same animals, so a species the model saw in
+# only some frames, never beside the burst's main species in one frame, is that animal mislabelled: it's counted
+# as the main species (the frames stay; their label changes). The main species: one checked by eye, else the one
+# in the most frames, else the best score. A species stays as it is when it was checked by eye, when it's in a
+# frame together with the main species (two animals), when it's in more frames than the main species, or when the
+# model was sure of it (FOLD_MAX_PROB, the galleries' bar, or more sure than of the main species).
+BURST_SECONDS = 60
+FOLD_MAX_PROB = 0.75
+GUESS = ("model", "zero-shot")      # id sources that are the models' guesses (web.checked)
+
+
+def fold_burst(frames: list) -> dict:
+    """frames: [(photo id, sighting values)] of one burst. Returns {photo id: sighting values as counted}."""
+    out = {pid: list(vals) for pid, vals in frames}
+    if len(frames) < 2:
+        return out
+    groups: dict = {}
+    for pid, vals in frames:
+        for lab, n, conf, score, src in vals:
+            g = groups.setdefault(models.species_group(lab), {"frames": set(), "checked": False, "conf": 0.0,
+                                                              "score": 0.0, "labels": Counter()})
+            g["frames"].add(pid)
+            g["checked"] = g["checked"] or src not in GUESS
+            g["conf"] = max(g["conf"], conf)
+            g["score"] = max(g["score"], score)
+            g["labels"][lab] += score + (1.0 if src not in GUESS else 0.0)
+    if len(groups) < 2:
+        return out
+    main = max(groups, key=lambda k: (groups[k]["checked"], len(groups[k]["frames"]), groups[k]["score"], k))
+    m = groups[main]
+    label = max(m["labels"], key=lambda lab: (m["labels"][lab], lab))
+    fold = {k for k, g in groups.items() if k != main and not g["checked"] and not (g["frames"] & m["frames"])
+            and len(g["frames"]) <= len(m["frames"]) and g["conf"] < FOLD_MAX_PROB and g["conf"] < m["conf"]}
+    if not fold:
+        return out
+    for pid, vals in frames:
+        if not any(models.species_group(v[0]) in fold for v in vals):
+            continue
+        merged: dict = {}
+        for lab, n, conf, score, src in vals:
+            if models.species_group(lab) in fold:   # never the best photo of the main species: score 0
+                lab, score = label, 0.0
+            if lab in merged:
+                o = merged[lab]
+                merged[lab] = (lab, o[1] + n, max(o[2], conf), max(o[3], score), o[4])
+            else:
+                merged[lab] = (lab, n, conf, score, src)
+        out[pid] = [merged[k] for k in sorted(merged)]
+    return out
+
+
+def burst_members(con, camera: str, ts: str) -> list[tuple[int, str]]:
+    """(photo id, ts) of the photos with sightings in the burst on this camera that holds ts (a sighting's time),
+    oldest first."""
+    gap = timedelta(seconds=BURST_SECONDS)
+    t = datetime.strptime(ts, ISO)
+    span = timedelta(minutes=30)
+    while True:
+        rows = con.execute("SELECT DISTINCT photo_id, ts FROM sightings WHERE camera = ? AND ts >= ? AND ts <= ? "
+                           "ORDER BY ts, photo_id", (camera, (t - span).strftime(ISO), (t + span).strftime(ISO))
+                           ).fetchall()
+        times = [datetime.strptime(r[1], ISO) for r in rows]
+        if not rows or t not in times:
+            return []
+        i = times.index(t)
+        lo = i
+        while lo > 0 and times[lo] - times[lo - 1] <= gap:
+            lo -= 1
+        hi = max(k for k, x in enumerate(times) if x == t)
+        while hi < len(times) - 1 and times[hi + 1] - times[hi] <= gap:
+            hi += 1
+        if (times[lo] - (t - span) > gap and (t + span) - times[hi] > gap) or span > timedelta(days=2):
+            return [(r[0], r[1]) for r in rows[lo:hi + 1]]
+        span *= 4                             # the burst reaches the edge of what was read: read more
+
+
+def settle_burst(con, camera: str, ts: str, s: Settings, contain: float | None = models.CONTAIN) -> int:
+    """Count the burst on this camera that holds ts (a sighting's time) the way fold_burst says, from the stored
+    boxes: the sightings of its photos that change are written again and their visits rebuilt. Inside the
+    caller's transaction. Returns how many photos changed."""
+    members = burst_members(con, camera, ts)
+    if not members or (len(members) == 1 and not _folded(con, members[0][0])):
+        return 0
+    pids = [pid for pid, _ in members]
+    q = ",".join("?" * len(pids))
+    dets: dict = {}
+    for r in con.execute(f"SELECT * FROM detections WHERE photo_id IN ({q}) ORDER BY det_id", pids):
+        dets.setdefault(r["photo_id"], []).append(r)
+    want = fold_burst([(pid, sighting_values(labeled_from_rows(dets.get(pid, []), s), contain)) for pid in pids])
+    have: dict = {}
+    for r in con.execute(f"SELECT photo_id, label, count, confidence, score, id_source FROM sightings "
+                         f"WHERE photo_id IN ({q})", pids):
+        have.setdefault(r["photo_id"], []).append(tuple(r))  # (photo id, label, ...)
+    changed = [pid for pid in pids if values_key(want[pid]) != values_key([h[1:] for h in have.get(pid, [])])]
+    if not changed:
+        return 0
+    q = ",".join("?" * len(changed))
+    vids = {r[0] for r in con.execute(f"SELECT DISTINCT visit_id FROM sightings WHERE photo_id IN ({q}) "
+                                      "AND visit_id IS NOT NULL", changed)}
+    con.execute(f"DELETE FROM sightings WHERE photo_id IN ({q})", changed)
+    regroup(con, vids, s)
+    info = {r["photo_id"]: r for r in con.execute(f"SELECT photo_id, ts, ir FROM photos WHERE photo_id IN ({q})",
+                                                  changed)}
+    when = dict(members)
+    for pid in changed:
+        insert_sightings(con, pid, datetime.strptime(when[pid], ISO), camera, bool(info[pid]["ir"]) if pid in info
+                         else False, want[pid], s)
+    return len(changed)
+
+
+def _folded(con, pid) -> bool:
+    """A photo whose sightings carry a label folded into its burst's main species (score 0, fold_burst)."""
+    return con.execute("SELECT 1 FROM sightings WHERE photo_id = ? AND score = 0", (pid,)).fetchone() is not None
+
+
+def settle_around(con, s: Settings, pairs) -> int:
+    """After sightings were removed or moved: settle the bursts next to each (camera, ts), the nearest photo with
+    sightings before and after it on that camera, within BURST_SECONDS (removing a frame may split a burst or
+    change its main species). Inside the caller's transaction. Returns how many photos changed."""
+    n = 0
+    gap = timedelta(seconds=BURST_SECONDS)
+    for cam, ts in sorted({(c, t) for c, t in pairs if c and t}):
+        t = datetime.strptime(ts, ISO)
+        lo, hi = (t - gap).strftime(ISO), (t + gap).strftime(ISO)
+        near = [con.execute("SELECT max(ts) FROM sightings WHERE camera = ? AND ts >= ? AND ts <= ?",
+                            (cam, lo, ts)).fetchone()[0],
+                con.execute("SELECT min(ts) FROM sightings WHERE camera = ? AND ts > ? AND ts <= ?",
+                            (cam, ts, hi)).fetchone()[0]]
+        for x in near:
+            if x:
+                n += settle_burst(con, cam, x, s)
+    return n
+
+
+def sighting_spots(con, where: str, args=()) -> set[tuple[str, str]]:
+    """(camera, ts) of the sightings matching where (before they're removed: settle_around them after)."""
+    return {(r[0], r[1]) for r in con.execute(f"SELECT DISTINCT camera, ts FROM sightings WHERE {where}", args)}
+
+
 def add_sightings(con, pid, ts: datetime, camera, ir, labeled, s: Settings, contain: float | None = models.CONTAIN):
+    """A photo's sightings from its boxes (labeled), then its burst settled (settle_burst): a burst frame the
+    model gave another species is counted as the burst's main one."""
     vals = sighting_values(labeled, contain)
+    if not vals:
+        return
+    insert_sightings(con, pid, ts, camera, ir, vals, s)
+    settle_burst(con, camera, ts.strftime(ISO), s, contain)
+
+
+def insert_sightings(con, pid, ts: datetime, camera, ir, vals, s: Settings):
+    """Write a photo's sighting values and put them into a visit."""
     if not vals:
         return
     pid_ = places.property_of_camera(con, camera)
@@ -458,9 +700,11 @@ def remove_photo(con, pid, s: Settings):
     """Drop a photo's results (when the file changed), splitting or shrinking its visit."""
     vids = {r[0] for r in con.execute("SELECT DISTINCT visit_id FROM sightings WHERE photo_id = ? "
                                       "AND visit_id IS NOT NULL", (pid,))}
+    spots = sighting_spots(con, "photo_id = ?", (pid,))
     con.execute("DELETE FROM sightings WHERE photo_id = ?", (pid,))
     con.execute("DELETE FROM detections WHERE photo_id = ?", (pid,))
     regroup(con, vids, s)
+    settle_around(con, s, spots)              # the frames of its burst, counted without it
 
 
 def reset_camera(con, camera: str, s: Settings):

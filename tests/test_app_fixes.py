@@ -99,6 +99,7 @@ def test_a_moved_and_renamed_photo_read_twice_is_merged(two_cams, monkeypatch):
     src.files["ridge/IMG_0001 (1).JPG"] = src.files.pop("creek/IMG_0001.JPG")
     with monkeypatch.context() as m:
         m.setattr(photosync, "settle_moves", lambda *a, **k: 0)
+        m.setattr(pipeline, "same_content", lambda *a, **k: None)   # nor knew a copy by its content
         work(svc)
     assert q(svc, "SELECT count(*) FROM photos WHERE status = 'done'") == [(7,)]
     new = q(svc, "SELECT photo_id FROM photos WHERE path = 'ridge/IMG_0001 (1).JPG'")[0][0]

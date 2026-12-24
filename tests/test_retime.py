@@ -47,9 +47,9 @@ class CountingDetector:
 
 
 def fill(source: FakeSource):
-    for cam in CAMERAS:
+    for k, cam in enumerate(CAMERAS):       # each camera's photos its own (a file in two cameras would be a copy)
         for i, t in enumerate(STAMPS):
-            source.add(f"{cam}/{i:03d}.jpg", t, color=(30 + (i * 7 + len(cam)) % 200, 120, 60))
+            source.add(f"{cam}/{i:03d}.jpg", t, color=(30 + (i * 7 + len(cam)) % 200, 120 + 8 * k, 60))
 
 
 def make(tmp_path, name, tz="America/Denver", repeat_filter=True):
@@ -132,7 +132,7 @@ def test_recomputed_times_match_a_full_reprocess(tmp_path, repeat_filter):
 def test_time_zone_change_updates_times_without_requeueing(service, source, monkeypatch):
     source.add("feeder/a.jpg", datetime(2026, 1, 10, 7, 0))        # standard time
     source.add("feeder/b.jpg", datetime(2026, 7, 10, 7, 0))        # daylight time
-    source.add("north/c.jpg", datetime(2026, 1, 10, 7, 0))
+    source.add("north/c.jpg", datetime(2026, 1, 10, 7, 0), color=(90, 140, 60))     # not a copy of a.jpg
     service.poll_once()
     service.work_once()
     with service.writer() as c:

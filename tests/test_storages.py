@@ -318,14 +318,15 @@ def test_a_folder_given_after_the_copy_was_read_takes_the_copy_along(tmp_path):
     assert r.json()["cameras_removed"] == ["CreekCam"]
     assert q(svc, "SELECT DISTINCT camera FROM photos") == [("Creek stand",)]
     assert [c[:2] for c in cams_seen(svc, client)] == [("Creek stand", 2)]
-    # the owner can still keep the copy apart: then it's processed as a camera of its own
+    # the owner can still keep the copy apart as a camera of its own, but the same files still count once there
+    # (pipeline.same_content): only its own new photos count on it
     r = client.post("/web/api/admin/folders", headers=ADMIN, json={"folders": [
         {"storage": sid, "folder": "CreekCam", "camera": None}]})
     assert r.status_code == 200, r.text
     drain(svc)
-    assert [c[:2] for c in cams_seen(svc, client)] == [("Creek stand", 2), ("CreekCam", 2)]
+    assert [c[:2] for c in cams_seen(svc, client)] == [("Creek stand", 2), ("CreekCam", 0)]
     assert q(svc, "SELECT source_id, camera, status FROM photos WHERE source_id = ? ORDER BY path", sid) == [
-        (sid, "CreekCam", "done"), (sid, "CreekCam", "done")]
+        (sid, "CreekCam", "duplicate"), (sid, "CreekCam", "duplicate")]
     photos_dir(b, {"CreekCam/IMG_0003.JPG": jpeg(TS.replace(hour=9), color=(8, 8, 8))})
     svc.poll_once()                                               # its own pick holds for new photos too
     assert q(svc, "SELECT camera FROM photos WHERE path = 'CreekCam/IMG_0003.JPG'") == [("CreekCam",)]
@@ -359,7 +360,8 @@ def test_a_server_with_the_copy_as_its_own_camera_is_repaired_at_start(tmp_path)
     drain(svc)
     with svc.writer() as c:
         c.execute("DELETE FROM folder_cameras WHERE source_id = ?", (sid,))
-    assert [c[:2] for c in cams_seen(svc, client)] == [("Creek stand", 2), ("CreekCam", 2)]
+    # the same files on the copy's camera count once already (pipeline.same_content)
+    assert [c[:2] for c in cams_seen(svc, client)] == [("Creek stand", 2), ("CreekCam", 0)]
     svc, client = make(tmp_path, a)                               # the next start
     assert [c[:2] for c in cams_seen(svc, client)] == [("Creek stand", 2)]
     assert q(svc, "SELECT camera FROM cameras") == [("Creek stand",)]

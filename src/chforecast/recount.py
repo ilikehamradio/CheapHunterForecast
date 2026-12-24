@@ -20,7 +20,7 @@ from . import db, models, pipeline, repeats
 from .config import Settings
 
 log = logging.getLogger(__name__)
-RULES_VERSION = 1      # bump when the counting rules change: the service recounts everything once on start
+RULES_VERSION = 2      # bump when the counting rules change: the service recounts everything once on start
 BATCH = 200
 ISO = pipeline.ISO
 
@@ -67,7 +67,7 @@ def recount(con, s: Settings, around=None, requeue: bool = True, contain: float 
     ids = [r["photo_id"] for r in targets]
     marked = repeats.find(con, s, ids if around is not None else None) if s.repeat_filter else set()
     stats = {"photos": len(ids), "changed": 0, "requeued": 0, "needs_models": 0, "repeat_marked": 0,
-             "repeat_set": 0, "repeat_cleared": 0}
+             "repeat_set": 0, "repeat_cleared": 0, "copies": 0}
     # 1. repeat flags (a read above, short writes here)
     for part in _chunks(ids, 500):
         q = ",".join("?" * len(part))
@@ -89,11 +89,25 @@ def recount(con, s: Settings, around=None, requeue: bool = True, contain: float 
                 raise
             stats["repeat_set"] += len(add)
             stats["repeat_cleared"] += len(drop)
-    # 2. sightings and visits, a batch of photos per transaction
+    # 2. the same photo twice (the same bytes under two names, folders or storages) counts once
+    if around is None:
+        _immediate(con)
+        try:
+            stats["copies"] = pipeline.settle_same_content(con, s)
+            con.commit()
+        except Exception:
+            con.rollback()
+            raise
+        if stats["copies"]:
+            targets = _targets(con, around)
+            ids = [r["photo_id"] for r in targets]
+            stats["photos"] = len(ids)
+    # 3. sightings and visits, a batch of photos per transaction; a burst's frames count as one animal
+    want = _wanted(con, s, targets, contain)
     for part in _chunks(ids, batch):
         _immediate(con)
         try:
-            _recount_batch(con, s, part, requeue, contain, stats)
+            _recount_batch(con, s, part, requeue, contain, stats, want)
             con.commit()
         except Exception:
             con.rollback()
@@ -108,7 +122,39 @@ def recount(con, s: Settings, around=None, requeue: bool = True, contain: float 
     return stats
 
 
-def _recount_batch(con, s: Settings, part: list, requeue: bool, contain, stats: dict):
+def _wanted(con, s: Settings, targets, contain) -> dict:
+    """{photo id: sighting values} each target photo should have, from its stored boxes, with its burst's frames
+    counted together (pipeline.fold_burst). Bursts are made of the target photos with animals (a recount around
+    some photos spans hours on each side: a burst lasts seconds to minutes)."""
+    raw: dict = {}
+    for part in _chunks([r["photo_id"] for r in targets], 500):
+        q = ",".join("?" * len(part))
+        dets = defaultdict(list)
+        for r in con.execute(f"SELECT * FROM detections WHERE photo_id IN ({q}) ORDER BY det_id", part):
+            dets[r["photo_id"]].append(r)
+        for pid in part:
+            raw[pid] = pipeline.sighting_values(pipeline.labeled_from_rows(dets.get(pid, []), s), contain)
+    want = dict(raw)
+    gap = timedelta(seconds=pipeline.BURST_SECONDS)
+    by_cam = defaultdict(list)
+    for r in targets:
+        if raw.get(r["photo_id"]):
+            by_cam[r["camera"]].append((datetime.strptime(r["ts"], ISO), r["photo_id"]))
+    for frames in by_cam.values():
+        frames.sort()
+        burst, last = [], None
+        for t, pid in frames + [(None, None)]:
+            if t is None or (last is not None and t - last > gap):
+                if len(burst) > 1:
+                    want.update(pipeline.fold_burst([(p, raw[p]) for p in burst]))
+                burst = []
+            if t is not None:
+                burst.append(pid)
+                last = t
+    return want
+
+
+def _recount_batch(con, s: Settings, part: list, requeue: bool, contain, stats: dict, wanted: dict | None = None):
     q = ",".join("?" * len(part))
     photos = {r["photo_id"]: r for r in con.execute(
         f"SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND photo_id IN ({q})", part)}
@@ -127,7 +173,7 @@ def _recount_batch(con, s: Settings, part: list, requeue: bool, contain, stats: 
                 again.append(pid)
             continue
         labeled = pipeline.labeled_from_rows(rows, s)
-        want = pipeline.sighting_values(labeled, contain)
+        want = pipeline.sighting_values(labeled, contain) if wanted is None or pid not in wanted else wanted[pid]
         if _key(want) != _key(have.get(pid, [])):
             changed[pid] = labeled
     for pid in again:                          # the worker runs the models again (keeping its results until then)
@@ -147,5 +193,4 @@ def _recount_batch(con, s: Settings, part: list, requeue: bool, contain, stats: 
     stats["changed"] += len(changed)
 
 
-def _key(vals) -> list:
-    return sorted((lab, n, round(conf, 6), round(score, 6), src) for lab, n, conf, score, src in vals)
+_key = pipeline.values_key

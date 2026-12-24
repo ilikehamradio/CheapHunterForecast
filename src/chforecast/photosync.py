@@ -159,14 +159,19 @@ def remove_photos(con, s, ids, sid: int | None = None) -> int:
                                       "(SELECT photo_id FROM sync_gone)")}
     vids = {r[0] for r in con.execute("SELECT DISTINCT visit_id FROM sightings WHERE visit_id IS NOT NULL AND "
                                       "photo_id IN (SELECT photo_id FROM sync_gone)")}
+    spots = pipeline.sighting_spots(con, "photo_id IN (SELECT photo_id FROM sync_gone)")
+    shas = {r[0] for r in con.execute("SELECT h.sha256 FROM photo_hashes h JOIN photos p USING (photo_id) WHERE "
+                                      "h.size = p.size AND p.status = 'done' AND p.photo_id IN "
+                                      "(SELECT photo_id FROM sync_gone)")}
     con.execute("DELETE FROM sightings WHERE photo_id IN (SELECT photo_id FROM sync_gone)")
     pipeline.regroup(con, vids, s)
+    pipeline.settle_around(con, s, spots)
     con.execute("UPDATE visits SET best_photo_id = NULL WHERE best_photo_id IN (SELECT photo_id FROM sync_gone)")
     con.execute("DELETE FROM uploaded_files WHERE path IN (SELECT path FROM photos WHERE photo_id IN "   # uploadable
                 "(SELECT photo_id FROM sync_gone))" + ("" if sid is None else f" AND source_id = {int(sid)}"))
     con.execute("DELETE FROM photos WHERE photo_id IN (SELECT photo_id FROM sync_gone)")   # detections cascade
     con.execute("DROP TABLE sync_gone")
-    settle_copies(con, cams)
+    settle_copies(con, cams, shas)
     return len(ids)
 
 
@@ -194,15 +199,16 @@ def move_photos(con, s, moves, after: bool = True) -> None:
         db.set_meta(con, "counts_changed_at", db.now_local(s.zone))
 
 
-def settle_copies(con, cameras) -> tuple[int, int]:
+def settle_copies(con, cameras, shas=()) -> tuple[int, int]:
     """After photos changed camera: the same photo twice on one camera (its camera time and size, as process_one
     tells copies apart: the same card on two storages, or in two folders) counts once. The copies become
     'duplicate' and lose their results (the one kept: one with taught labels, else the first one processed). A
-    'duplicate' left without its photo on its camera is queued to be processed as a photo of its own. Inside the
+    'duplicate' left without its photo (on its camera, nor a photo with the same bytes anywhere: shas, the
+    fingerprints of photos just removed, pipeline.same_content) is queued to be processed as a photo of its own. Inside the
     caller's transaction; the caller regroups the visits of these cameras' properties (_regroup_moved).
     Returns (copies marked, photos queued)."""
     cams = sorted(c for c in cameras if c)
-    if not cams:
+    if not cams and not shas:
         return 0, 0
     q = ",".join("?" * len(cams))
     taught = {r[0] for r in con.execute("SELECT DISTINCT photo_id FROM user_labels WHERE photo_id IS NOT NULL")}
@@ -225,9 +231,13 @@ def settle_copies(con, cameras) -> tuple[int, int]:
         con.execute("UPDATE visits SET best_photo_id = NULL WHERE best_photo_id IN (SELECT photo_id FROM sync_copies)")
         con.execute("UPDATE photos SET status = 'duplicate' WHERE photo_id IN (SELECT photo_id FROM sync_copies)")
         con.execute("DROP TABLE sync_copies")
-    alone = [r["photo_id"] for r in con.execute(f"SELECT photo_id, camera, cam_time, size FROM photos WHERE "
-                                                f"status = 'duplicate' AND camera IN ({q})", cams)
-             if (r["camera"], r["cam_time"], r["size"]) not in first]
+    hq = ",".join("?" * len(shas))
+    alone = [r["photo_id"] for r in con.execute(
+        "SELECT p.photo_id, p.camera, p.cam_time, p.size, h.sha256 FROM photos p LEFT JOIN photo_hashes h ON "
+        f"h.photo_id = p.photo_id AND h.size = p.size WHERE p.status = 'duplicate' AND (p.camera IN ({q}) "
+        f"OR h.sha256 IN ({hq}))", [*cams, *shas])
+        if (r["camera"], r["cam_time"], r["size"]) not in first
+        and not (r["sha256"] and pipeline.same_content(con, r["sha256"], r["photo_id"]))]
     con.executemany("UPDATE photos SET status = 'queued', attempts = 0, error = NULL WHERE photo_id = ?",
                     [(p,) for p in alone])
     return len(copies), len(alone)
@@ -475,6 +485,10 @@ def _regroup_moved(con, s, moves, cams_before) -> None:
     props = {c["property_id"] for r, new in moves for c in (cams_before.get(r["camera"]), cams.get(new)) if c}
     for prop in sorted(props):
         pipeline.regroup_property(con, prop, s)
+    # the bursts the photos left and joined are counted again (pipeline.fold_burst)
+    ts = {r[0]: r[1] for r in con.execute("SELECT photo_id, ts FROM photos WHERE photo_id IN (%s)"
+                                          % ",".join(str(int(r["photo_id"])) for r, _ in moves))}
+    pipeline.settle_around(con, s, {(c, ts.get(r["photo_id"])) for r, new in moves for c in (r["camera"], new)})
 
 
 def drop_empty_cameras(con, keep: set, only: set | None = None) -> list[str]:
