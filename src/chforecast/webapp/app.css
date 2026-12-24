@@ -206,7 +206,7 @@ table.form input.num{width:100px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
 .row label{font-size:14px}
 dl.kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;font-size:13.5px;margin:0}
-dl.kv dt{color:var(--text-secondary)}dl.kv dd{margin:0;word-break:break-all}
+dl.kv dt{color:var(--text-secondary)}dl.kv dd{margin:0;word-break:normal;overflow-wrap:anywhere}
 .qr svg{width:220px;height:220px;background:#fff;border-radius:8px;padding:6px}
 code.tok{font-size:12.5px;background:var(--chip);padding:3px 6px;border-radius:5px;word-break:break-all}
 .more{margin-top:8px}
