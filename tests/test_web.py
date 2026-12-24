@@ -305,6 +305,11 @@ def test_day_caption_ties_the_photos_to_the_day():
         "guest_nophotos_default": {"n": 2, "auto": "latest", "photos": False},
         "guest_nophotos_none": {"photos": False, "others": 1},
         "guest_nophotos_alone": {"photos": False},
+        # F34: with the calendar's number (cal), the All heading starts with it, then the other animals
+        "cal_all": {"all": True, "n": 3, "cal": 2, "others": 1, "auto": "today", "today": True},
+        "cal_all_one": {"all": True, "n": 1, "cal": 1},
+        "cal_all_buck": {"all": True, "n": 5, "cal": 2, "others": 3, "noun": "buck", "group": "Buck"},
+        "cal_all_none": {"all": True, "n": 2, "cal": 0, "others": 2},
     }
     js = ("globalThis.window = globalThis; require(%s); const b = %s, c = %s;"
           "console.log(JSON.stringify(Object.fromEntries(Object.entries(c).map(([k, v]) => [k, window.chfPlain.dayCaption({...b, ...v})]))));"
@@ -329,6 +334,11 @@ def test_day_caption_ties_the_photos_to_the_day():
     assert out["guest_nophotos_none"]["head"] == "No deer visits found for Wed Dec 23"
     assert out["guest_nophotos_none"]["note"].endswith("to see their visits. Photos aren’t shared with this key.")
     assert out["guest_nophotos_alone"]["head"] == "No visits found for Wed Dec 23"
+    assert out["cal_all"]["head"] == "2 deer visits (the number on the calendar) · 1 other animal visit"
+    assert out["cal_all"]["note"].startswith("Today is picked to start.")
+    assert out["cal_all_one"]["head"] == "1 deer visit (the number on the calendar)"
+    assert out["cal_all_buck"]["head"] == "2 buck visits (the number on the calendar) · 3 other animal visits"
+    assert out["cal_all_none"]["head"] == "No deer visits (the calendar shows none) · 2 other animal visits"
     for v in out.values():   # no ordinals; never a claim that no camera ran
         text = v["title"] + v["head"] + v["note"]
         assert not re.search(r"\d(st|nd|rd|th)\b", text)

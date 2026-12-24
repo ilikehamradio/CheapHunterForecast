@@ -5,6 +5,8 @@
 //   node layout.cjs BASE_URL ADMIN_TOKEN SETUP_URL SETUP_CODE
 // Fresh, throwaway Chromium contexts that may only reach the local demo servers. Nothing is submitted to a
 // provider: forms are only opened, and the SFTP host-key answer is made up inside the page.
+// the day card's heading with All picked (plain.js dayCaption): the calendar's number first, then the other animals
+const CAL_HEAD = /^(?:(\d+) [\w ]+? visits? \(the number on the calendar\)|No [\w ]+? visits \(the calendar shows none\))( · (\d+) other animal visits?)?$/;
 const { chromium } = require("playwright");
 require("./allsec.cjs")(chromium);   // every Settings section on one page (one at a time is checked in layout.cjs)
 const { routePicker, unroutePicker } = require("./picker_demo.cjs");
@@ -282,10 +284,11 @@ async function photoChecks(browser, problems) {
   await cap0.waitFor();
   const head0 = (await cap0.textContent()).trim(), day0 = (await page.locator("#daycard .dayhead h3").textContent()).trim();
   const note0 = ((await page.locator("#daycard .daycap .note").textContent()) || "").trim();
-  if (!day0.startsWith("Photos from ") || !/^\d+ visits?, all animals$/.test(head0) || !/^(Today is picked to start|Picked to start: the latest day in )/.test(note0))
+  if (!day0.startsWith("Photos from ") || !CAL_HEAD.test(head0) || !/^(Today is picked to start|Picked to start: the latest day in )/.test(note0))
     fail(`the default day doesn't say it was picked to start (${day0} / ${head0} / ${note0})`);
   if (!/^All \d+$/.test(((await page.locator("#daycard .daychips button.chip").first().textContent()) || "").trim())
     || (await page.locator("#daycard .daychips button.chip").first().getAttribute("aria-pressed")) !== "true") fail("All isn't the first pill, picked, on the default day");
+  const calN = +(await page.locator("#cal td.cd .cn").last().textContent());
   await page.locator("#cal td.cd .cn").last().click();
   const day = page.locator("#daycard");
   const dayTitle = (await day.locator(".dayhead h3").textContent()).trim(), dayName = dayTitle.replace(/^Photos from /, "").replace(/ \(today\)$/, "");
@@ -293,7 +296,10 @@ async function photoChecks(browser, problems) {
   const allPill = day.locator(".daychips button.chip[data-all]");
   const allN = +((await allPill.textContent()).match(/(\d+)\s*$/) || [0, 0])[1];
   const head1 = (await day.locator(".daycap h4").textContent()).trim();
-  if (head1 !== `${allN} visit${allN === 1 ? "" : "s"}, all animals`) fail(`a clicked day's heading: ${head1}`);
+  // F34: the heading starts with the calendar's own number for that day, then the other animals' visits
+  const m1 = head1.match(CAL_HEAD), others1 = m1 && m1[3] ? +m1[3] : 0;
+  if (!m1 || +m1[1] !== calN) fail(`a clicked day's heading doesn't start with the calendar's ${calN}: ${head1}`);
+  else if (calN + others1 < allN || others1 > allN) fail(`a clicked day's heading (${head1}) doesn't fit All ${allN}`);
   if (/\d(st|nd|rd|th)\b/.test(day0 + head0 + dayTitle + head1)) fail("an ordinal in the day heading");
   if ((await allPill.getAttribute("aria-pressed")) !== "true") fail("All isn't picked on a clicked day");
   if ((await day.locator(".daychips button.chip[aria-pressed=true]").count()) !== 1) fail("more than one pill lit with All");
@@ -558,6 +564,7 @@ async function pasteAndPickerChecks(browser, problems) {
   } else problems.push("picker: the demo data has no Doe to pick");
   // every chart names both axes
   await page.locator("#log").scrollIntoViewIfNeeded();
+  const calN = +(await page.locator("#cal td.cd .cn").last().textContent());
   await page.locator("#cal td.cd .cn").last().click();
   for (const [sel, want] of [["#weekgrid table.wk", ["Day", "Hour of day"]], ["#cal table.cal", ["Week", "Day of the week"]],
     ["#daycard table.hstrip", ["Visits in each hour", "Hour of day"]], ["#patterns table.pct", ["Animal", "Hour of day"]],
@@ -1345,7 +1352,8 @@ async function gapChecks(browser, problems) {
     await page.click("#loginform button[type=submit]");
     await page.locator("#selbox:not([hidden]) #selpick").waitFor({ timeout: 15000 });
     await page.waitForLoadState("networkidle");
-    await page.locator("#cal td.cd .cn").last().click();      // a day with visits: its hours, legend, chips and photos
+    const calN = +(await page.locator("#cal td.cd .cn").last().textContent());
+  await page.locator("#cal td.cd .cn").last().click();      // a day with visits: its hours, legend, chips and photos
     await page.locator("#daycard .hstrip").waitFor();
     await gaps(page, w + ", report", "header.hero, nav.tabs, #banners, #view-report");
     if (who === "admin") {
@@ -1632,6 +1640,91 @@ async function weekGridChecks(browser, problems) {
   }
 }
 
+// The medium bugs of the forecast UX audit: a tapped tab's heading clear of the sticky bar (F12), Patterns and Bucks
+// vs does readable on a phone (F10, F11), copies said in the Cameras table (F21), and a clear notice with Try again
+// when the server can't be reached (F31)
+async function login(browser, width, init) {
+  const ctx = await browser.newContext({ viewport: { width, height: 800 }, colorScheme: "light", locale: "en-US", timezoneId: "America/Denver" });
+  await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+  if (init) await init(ctx);
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto(base + "/");
+  await page.fill("#token", token);
+  await page.click("#loginform button[type=submit]");
+  await page.locator("#app:not([hidden])").waitFor();
+  await page.waitForLoadState("networkidle");
+  return { ctx, page, errors };
+}
+async function mediumBugChecks(browser, problems) {
+  for (const width of [360, 1280]) {
+    const { ctx, page } = await login(browser, width, (c) => c.route("**/api/v1/status", async (r) => {
+      const res = await r.fetch(), j = await res.json();     // one camera whose every file is a copy (F21)
+      if (j.cameras && j.cameras.length) { j.cameras[0].copies = j.cameras[0].photos; j.cameras[0].photos = 0; }
+      await r.fulfill({ response: res, json: j });
+    }));
+    // F12: each tab's section starts below the sticky tab bar, however many rows it wraps to
+    for (const id of ["log", "patterns", "bucks", "photos", "cameras"]) {
+      const a = page.locator(`nav.tabs a[href="#${id}"]`);
+      if (!(await a.count()) || !(await a.isVisible())) continue;
+      await a.click();
+      await page.waitForTimeout(300);
+      const r = await page.evaluate((x) => ({ bar: document.querySelector("nav.tabs").getBoundingClientRect().bottom,
+        top: document.getElementById(x).getBoundingClientRect().top }), id);
+      if (r.top < r.bar - 1) problems.push(`${width} px, the ${id} tab: its heading starts at ${Math.round(r.top)} px, under the tab bar (${Math.round(r.bar)} px)`);
+    }
+    // F10, F11: nothing cut off on a phone; the wide tables and the chart there on a computer
+    const pat = await page.evaluate(() => {
+      const vis = (sel) => [...document.querySelectorAll(sel)].some((x) => x.getClientRects().length > 0);   // SVG has no offsetParent
+      const wide = [...document.querySelectorAll("#patterns *, #bucks *")].filter((x) => x.getClientRects().length && !x.closest(".scroll") && x.getBoundingClientRect().right > innerWidth + 1);
+      const small = [...document.querySelectorAll(".bdcards .bdh, .bdcards .bdn")].filter((x) => x.offsetParent && parseFloat(getComputedStyle(x).fontSize) < 13);
+      return { tables: vis("#patterns table.summary") && vis("#patterns table.pct"), cards: vis("#patterns .pcard") && vis("#patterns .todlist li"),
+        chart: vis("#bucks svg.chart"), bd: vis("#bucks .bdcards .bdrow"), wide: wide.map((x) => x.tagName + "." + x.className), small: small.length,
+        cut: [...document.querySelectorAll("#patterns .scroll")].filter((x) => x.offsetParent && x.scrollWidth > x.clientWidth + 1).length };
+    });
+    if (width === 360) {
+      if (pat.tables || !pat.cards) problems.push("360 px, Patterns: the wide tables still show instead of one card per animal");
+      if (pat.cut) problems.push(`360 px, Patterns: ${pat.cut} table(s) cut off on the right`);
+      if (pat.chart || (await page.locator("#bucks h3").count() && !pat.bd)) problems.push("360 px, Bucks vs does: the small chart shows instead of the ranked list");
+      if (pat.small) problems.push("360 px, Bucks vs does: list text under 13 px");
+      const t = page.locator("#bucks .bdtoggle");
+      if (await t.count()) {
+        await t.click();
+        if (!(await page.locator('#bucks .bdrank[data-bd="1"]').isVisible()) || (await t.textContent()) !== "Hide does") problems.push("360 px, Bucks vs does: Compare with does doesn't show the does");
+      }
+    } else if (!pat.tables || pat.cards || (await page.locator("#bucks h3").count() && !pat.chart)) problems.push(`${width} px, Patterns: the tables and the chart should show, not the phone cards`);
+    if (pat.wide.length) problems.push(`${width} px, Patterns/Bucks: sticks out on the right: ${pat.wide.slice(0, 4).join(", ")}`);
+    // F21: a camera at 0 says its files are copies of photos already counted
+    const cell = ((await page.locator("#cameras tbody tr").first().locator("td:has(.copies)").textContent().catch(() => "")) || "").trim();
+    if (!/^0 · all [\d,]+ files? (is a copy|are copies) of photos already counted$/.test(cell)) problems.push(`${width} px, Cameras: a camera at 0 doesn't say why (${cell || "nothing"})`);
+    await ctx.close();
+  }
+  // F31: the server stops answering: a banner with Try now, Settings cards say so with Try again (no "Loading…" for
+  // good, no uncaught errors); once it answers again, Try now clears the banner and the cards load
+  for (const width of [360, 1280]) {
+    const { ctx, page, errors } = await login(browser, width);
+    const down = (r) => r.abort("connectionrefused");
+    await page.route(/\/(api\/v1|web\/api)\//, down);
+    await page.evaluate(() => { location.hash = "#settings"; });
+    await page.locator("#netban").waitFor({ timeout: 10000 }).catch(() => {});
+    const ban = ((await page.locator("#netban").textContent().catch(() => "")) || "").trim();
+    if (!/^Can’t reach your server right now\. What you see was loaded at .+\. Trying again every 30 seconds\.Try now$/.test(ban)) problems.push(`${width} px, server down: no clear banner (${ban || "none"})`);
+    await page.locator("#server .loadfail").waitFor({ timeout: 10000 }).catch(() => {});
+    const card = ((await page.locator("#server").textContent()) || "").trim();
+    if (card !== "Couldn’t load this: the server isn’t answering. Try again") problems.push(`${width} px, server down: the Server card says "${card}"`);
+    for (const p of await page.evaluate(inPage, "#netban")) problems.push(`${width} px, server down banner: ${p}`);
+    if (process.env.LAYOUT_SHOTS) await page.screenshot({ path: `${process.env.LAYOUT_SHOTS}/${width}-server_down.png` });
+    await page.unroute(/\/(api\/v1|web\/api)\//, down);
+    await page.click("#nettry");
+    await page.locator("#netban").waitFor({ state: "detached", timeout: 10000 }).catch(() => {});
+    if (await page.locator("#netban").count()) problems.push(`${width} px, server back: the banner stays after Try now`);
+    await page.locator("#server dl.kv").waitFor({ timeout: 10000 }).catch(() => problems.push(`${width} px, server back: the Server card didn't load again`));
+    if (errors.length) problems.push(`${width} px, server down: uncaught errors: ${errors.slice(0, 3).join(" | ")}`);
+    await ctx.close();
+  }
+}
+
 async function main() {
   const browser = await chromium.launch({ headless: true });
   const problems = [];
@@ -1859,9 +1952,10 @@ async function main() {
   await foldersChecks(browser, problems, check);
   await unsavedChecks(browser, problems, check);
   await oneSectionChecks(browser, problems);
+  await mediumBugChecks(browser, problems);
   await browser.close();
   if (problems.length) { console.error("Layout problems:\n  " + problems.join("\n  ")); process.exit(1); }
-  console.log(`Layout OK at ${WIDTHS.join(", ")} px (Settings sections also at 1600 px; one section at a time at 360 and 1280 px); share keys at 360 px, photo loading, the day's animal chips, lat/lon paste, the animal picker and chart axes OK; Include photos OK; the week grid OK (numbers, bubble, daylight hours on a phone, keyboard; owner and shared view, 360 and 1280 px, light and dark); the shared view OK (tabs by scope, no owner parts, share routes only, 360 and 1280 px, light and dark), with photos too; toasts OK at 360 and 1280 px, light and dark; the header banner OK at ${HERO_WIDTHS.join(", ")} px, light and dark (its meta line without camera names, inside the banner); blocks keep apart (${MIN_GAP} px, ${MIN_TEXT_GAP} px between lines of words) on every page at 360 and 1280 px, light and dark, and in every Settings and setup state; the camera picker in the sticky tab bar OK at 360, 768 and 1280 px, scrolled too, admin and shared view; Upload photos OK; a save keeps the owner's place at 360 and 1280 px, light and dark; Folders & cameras OK (storages named on every folder, the default marked, a moved default noted, Save to) at ${WIDTHS.join(", ")} px, light and dark; Not saved yet OK on Cameras, Properties, Feeder and Location (another card's save, another tab, closing the page, Delete and New token say why) at 360 and 1280 px, light and dark`);
+  console.log(`Layout OK at ${WIDTHS.join(", ")} px (Settings sections also at 1600 px; one section at a time at 360 and 1280 px); share keys at 360 px, photo loading, the day's animal chips, lat/lon paste, the animal picker and chart axes OK; Include photos OK; the week grid OK (numbers, bubble, daylight hours on a phone, keyboard; owner and shared view, 360 and 1280 px, light and dark); the shared view OK (tabs by scope, no owner parts, share routes only, 360 and 1280 px, light and dark), with photos too; toasts OK at 360 and 1280 px, light and dark; the header banner OK at ${HERO_WIDTHS.join(", ")} px, light and dark (its meta line without camera names, inside the banner); blocks keep apart (${MIN_GAP} px, ${MIN_TEXT_GAP} px between lines of words) on every page at 360 and 1280 px, light and dark, and in every Settings and setup state; the camera picker in the sticky tab bar OK at 360, 768 and 1280 px, scrolled too, admin and shared view; Upload photos OK; a save keeps the owner's place at 360 and 1280 px, light and dark; Folders & cameras OK (storages named on every folder, the default marked, a moved default noted, Save to) at ${WIDTHS.join(", ")} px, light and dark; Not saved yet OK on Cameras, Properties, Feeder and Location (another card's save, another tab, closing the page, Delete and New token say why) at 360 and 1280 px, light and dark; tapped tabs clear of the bar, Patterns and Bucks vs does on a phone, copies in the Cameras table and the can't-reach-the-server notice OK at 360 and 1280 px`);
 }
 
 if (require.main === module) main().catch((e) => { console.error(e); process.exit(1); });

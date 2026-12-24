@@ -93,7 +93,7 @@ nav.tabs{position:sticky;top:0;z-index:5;display:flex;gap:4px;flex-wrap:wrap;mar
 background:var(--page);border-bottom:1px solid var(--border)}
 nav.tabs a{color:var(--text-primary);text-decoration:none;font-size:14px;padding:5px 11px;border-radius:999px}
 nav.tabs a:hover{background:var(--chip)}
-section{scroll-margin-top:56px}
+section{scroll-margin-top:calc(var(--tabsh,52px) + 12px)}   /* --tabsh: the sticky tab bar's measured height (app.js watchTabs) */
 .sechead{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
 .sechead h2{margin-bottom:4px}.ctl{font-size:14px}
 .status{margin-top:16px}
@@ -634,3 +634,20 @@ a.btn:hover{outline:1px solid var(--axis)}a.btn.primary{background:var(--btn-pri
 .updx{flex:none;width:44px;height:44px;margin:-10px -12px -10px 0;border:0;border-radius:8px;background:none;color:var(--text-secondary);font-size:18px;line-height:1;cursor:pointer}
 .updx:hover,.updx:focus-visible{background:var(--chip);color:var(--text-primary)}
 .updcard .banner{margin:10px 0;line-height:1.9}.updcard .banner a:not(.btn){margin-left:6px;color:var(--link)}
+/* Patterns and Bucks vs does on a phone (app.js summaryCards, todCards, bdCards): one short card per animal and a
+   ranked list with bars instead of the wide tables and the chart, which would be cut off or too small to read */
+.phonecards{display:none}
+.pcard{border:1px solid var(--border);border-radius:10px;background:var(--surface-1);padding:var(--s3);line-height:1.6}
+.todlist{padding-left:20px;margin:0}.todlist li{margin:0 0 var(--s2);line-height:1.5}
+.bdrank h4{margin:0 0 var(--s2)}.bdrank+.bdrank{margin-top:var(--s4)}
+.bdrow{display:grid;grid-template-columns:7.5em minmax(0,1fr) auto;align-items:center;gap:var(--s2);margin:0 0 var(--s2);font-size:15px}
+.bdbar{height:14px}.bdbar i{display:block;height:100%;border-radius:4px}
+.bdn{font-size:13px;color:var(--text-secondary);font-variant-numeric:tabular-nums}
+.bdcards .bdtoggle{display:inline;font-size:inherit;min-height:32px}
+@media (max-width:600px){.patwide{display:none}div.phonecards{display:grid;gap:var(--s3)}ul.phonecards{display:block}div.bdcards{display:block}}
+/* the Cameras table: photos left out as copies of photos counted already (app.js copiesNote) */
+.copies{color:#8a5a00}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .copies{color:#e9b45c}}:root[data-theme="dark"] .copies{color:#e9b45c}
+/* can't reach the server (app.js netBanner): the words, and Try now at the end */
+.banner.netban{display:flex;align-items:center;gap:var(--s3);flex-wrap:wrap}.netban .nettext{flex:1 1 240px}
+.loadfail .btn{margin-left:6px}

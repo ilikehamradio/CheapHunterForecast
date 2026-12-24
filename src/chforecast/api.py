@@ -384,9 +384,12 @@ def create_app(service) -> FastAPI:
                        "ORDER BY forecast_id DESC LIMIT 1").fetchone()
         last = c.execute("SELECT max(ts) FROM photos WHERE status = 'done'").fetchone()[0]
         cams = [dict(r) for r in c.execute(
-            "SELECT c.camera, c.name, c.property_id, c.clock, c.offset_hours, count(p.photo_id) AS photos, "
-            "max(p.ts) AS last_photo "
-            "FROM cameras c LEFT JOIN photos p ON p.camera = c.camera AND p.status = 'done' GROUP BY c.camera")]
+            "SELECT c.camera, c.name, c.property_id, c.clock, c.offset_hours, "
+            "count(CASE WHEN p.status = 'done' THEN 1 END) AS photos, "
+            "count(CASE WHEN p.status = 'duplicate' THEN 1 END) AS copies, "    # the same file as a photo counted already
+            "max(CASE WHEN p.status = 'done' THEN p.ts END) AS last_photo "
+            "FROM cameras c LEFT JOIN photos p ON p.camera = c.camera AND p.status IN ('done', 'duplicate') "
+            "GROUP BY c.camera")]
         # weather works when every property with cameras has its own location or the server default to fall back on
         # (admin only, so every property is in scope and its name may be listed)
         missing = places.missing_locations(c, s)

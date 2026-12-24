@@ -9,7 +9,9 @@ image: web-bucks.webp
 disclaimers: forecast-limits
 ---
 1. Click **Bucks**.
-2. The chart shows the days with a buck or doe visit starting in each hour.
+2. The chart shows the days with a buck or doe visit starting in each hour. On a phone it's a short list instead,
+   **When bucks show up**: the best hours first, with a bar for each. Tap **Compare with does** to see the does'
+   list too.
 3. Below it, the buck visits, newest first. Click **Show more** for older ones; click a photo to enlarge it.
 
 ![The Bucks section: a bar chart of days with a buck or doe visit in each hour, and the first row of buck photos with their AI guess, date, time and temperature](../images/web-bucks.webp)

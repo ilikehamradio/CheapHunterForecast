@@ -106,7 +106,12 @@ function dayCaption(o) {
   const pick = "Pick any day on the calendar to see its " + what + ".";
   const why = o.auto === "today" ? "Today is picked to start. " + pick
     : o.auto === "latest" ? "Picked to start: the latest day " + (o.month ? "in " + o.month + " " : "") + "with " + what + ". " + pick : "";
-  if (o.n) return {title, head: o.all ? visits(o.n) + ", all animals" : o.group + " · " + visits(o.n), note: join(why, noPhotos)};
+  // with All, the heading starts with the calendar's own number (o.cal: the animal picked at the top), then the rest,
+  // so the two never seem to disagree: "2 deer visits (the number on the calendar) · 1 other animal visit"
+  const allHead = () => o.cal == null ? visits(o.n) + ", all animals"
+    : (o.cal ? o.cal + " " + o.noun + " visit" + (o.cal === 1 ? "" : "s") + " (the number on the calendar)" : "No " + o.noun + " visits (the calendar shows none)")
+      + (o.others ? " · " + o.others + " other animal visit" + (o.others === 1 ? "" : "s") : "");
+  if (o.n) return {title, head: o.all ? allHead() : o.group + " · " + visits(o.n), note: join(why, noPhotos)};
   if (o.others) return {title, head: "No " + o.noun + " " + what + " found for " + o.day,
     note: join("Other animals were spotted that day: pick All or one of them above to see their " + what + ".", noPhotos)};
   return {title, head: "No " + (o.photos ? "animal photos" : "visits") + " found for " + o.day,

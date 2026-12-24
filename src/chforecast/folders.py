@@ -96,10 +96,12 @@ class Overview:
         readable = [st["id"] for st in sts if st["state"] in ("ok", "waiting")]
         tops = self._tops(readable, fresh)
         counts: dict[int, Counter] = defaultdict(Counter)
+        copies: dict[int, Counter] = defaultdict(Counter)     # the same file as a photo counted already
         on: dict[tuple[int, str], Counter] = defaultdict(Counter)
-        for sid, path, cam in con.execute("SELECT source_id, path, camera FROM photos"):
+        for sid, path, cam, status in con.execute("SELECT source_id, path, camera, status FROM photos"):
             f = camera_of(path)
             counts[sid][f] += 1
+            copies[sid][f] += status == "duplicate"
             on[sid, f][cam] += 1
         rows = {(r[0], r[1]): (r[2], r[3]) for r in
                 con.execute("SELECT source_id, folder, camera, read FROM folder_cameras")}
@@ -123,6 +125,7 @@ class Overview:
                 folders.append({"folder": f, "top": f == TOP,
                                 "name": (LOOSE_NAME if waits else MAIN_NAME) if f == TOP else f,
                                 "place": storages.place(st["short"], f), "photos": counts[sid][f],
+                                "copies": copies[sid][f],
                                 "read": bool(read) and not waits, "camera": None if waits else cam,
                                 "camera_exists": not waits and cam in cams, "waiting": waits,
                                 "new_camera_name": camera_name(f),

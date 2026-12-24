@@ -5,11 +5,18 @@
 // button can't silently skip feedback.
 "use strict";
 (function () {
-const OK_MS = 6000, OK_MAX_MS = 12000, OK_CHARS_PER_S = 15, ERR_MS = 8000, MAX = 4, TIMEOUT = 120e3;
+const OK_MS = 6000, OK_MAX_MS = 12000, OK_CHARS_PER_S = 15, ERR_MS = 8000, MAX = 4, TIMEOUT = 120e3, GET_TIMEOUT = 60e3;
 // how long a success toast stays: at least 6 s, about 1 s per 15 characters for a long one, at most 12 s
 const okMs = text => Math.min(OK_MAX_MS, Math.max(OK_MS, Math.ceil(String(text).length / OK_CHARS_PER_S) * 1000));
 const NET = "Couldn’t reach the server. Check your connection, then try again.";
 const SLOW = "Couldn’t reach the server: no answer in time. It may still be working on it, so check again in a minute.";
+const GET_SLOW = "Couldn’t reach the server: no answer in time. Check your connection, then try again.";
+// one shared "can't reach the server" state: a request that gets no answer at all (no network, the server down)
+// says so to every listener (app.js shows a banner and keeps trying); the next answer of any kind says it's back
+let reachable = true;
+const netFns = [];
+function net(up) { if (up === reachable) return; reachable = up; netFns.forEach(f => { try { f(up); } catch (e) { /* a listener's own problem */ } }); }
+const onNet = f => { netFns.push(f); };
 let box = null;
 
 // one live region for every toast, made before the first one so screen readers announce it. Inside an open modal
@@ -106,7 +113,7 @@ async function send(path, opts) {
   const btn = opts.btn || null, was = btn ? btn.disabled : false, raw = opts.raw !== undefined;
   const headers = Object.assign(raw ? {"Content-Type": opts.type || "application/octet-stream"} : opts.body !== undefined ? {"Content-Type": "application/json"} : {}, opts.headers || {});
   const body = raw ? opts.raw : opts.body !== undefined ? JSON.stringify(opts.body) : undefined;
-  const ms = opts.timeout === undefined ? (change ? TIMEOUT : 0) : opts.timeout;
+  const ms = opts.timeout === undefined ? (change ? TIMEOUT : GET_TIMEOUT) : opts.timeout;
   const ctl = ms && !opts.progress && window.AbortController ? new AbortController() : null;
   const timer = ctl ? setTimeout(() => ctl.abort(), ms) : null;
   const had = !!btn && document.activeElement === btn;   // a disabled button loses focus: it gets it back after
@@ -116,7 +123,13 @@ async function send(path, opts) {
     try {
       r = opts.progress ? await upload(path, method, headers, body, opts.progress, opts.onXhr)
         : await fetch(path, {method, credentials: opts.credentials || "same-origin", headers, body, signal: ctl ? ctl.signal : undefined, cache: opts.cache});
-    } catch (e) { throw e.aborted ? failure("Stopped", -1) : failure(ctl && ctl.signal.aborted ? SLOW : NET, 0); }
+    } catch (e) {
+      if (e.aborted) throw failure("Stopped", -1);
+      const late = !!(ctl && ctl.signal.aborted);
+      if (!late || !change) net(false);     // no answer at all (a slow change may still be running: not "down")
+      throw failure(late ? (change ? SLOW : GET_SLOW) : NET, 0);
+    }
+    net(true);
     if (opts.onResponse) opts.onResponse(r);
     if (opts.response && r.ok) { if (change && opts.ok) ok(typeof opts.ok === "function" ? opts.ok(r) : opts.ok, btn); return r; }
     let j = null;
@@ -136,5 +149,17 @@ async function send(path, opts) {
 // the submit button of a form's submit event, for btn
 const submitter = e => e.submitter || (e.target && e.target.querySelector && e.target.querySelector("button[type=submit], button:not([type])")) || null;
 
-window.chfToast = {send, show, ok, err, submitter, NET, okMs};
+// a card that couldn't load: why, in plain words, and a Try again button (retry runs when it's pressed)
+function loadFailed(el, e, retry) {
+  if (!el || !el.isConnected) return;
+  const p = document.createElement("p"), b = document.createElement("button");
+  p.className = "err loadfail"; p.setAttribute("role", "alert");
+  p.textContent = (!e || e.status === 0 || !e.message ? "Couldn’t load this: the server isn’t answering." : e.message) + " ";
+  b.type = "button"; b.className = "btn"; b.textContent = "Try again"; b.setAttribute("data-retry", "");
+  b.onclick = () => { el.innerHTML = '<p class="spin">Loading…</p>'; retry(); };
+  if (retry) p.appendChild(b);
+  el.replaceChildren(p);
+}
+
+window.chfToast = {send, show, ok, err, submitter, NET, okMs, onNet, reachable: () => reachable, loadFailed};
 })();

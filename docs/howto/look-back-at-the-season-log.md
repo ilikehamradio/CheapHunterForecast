@@ -22,7 +22,9 @@ disclaimers: people
 5. Click a day. The card beside the calendar says **Photos from** that day and shows its hours, the weather, the
    moon and the photos of that day's visits. The day you picked has a thick outline.
 6. **Animals spotted** lists every animal seen that day. **All** comes first. Click an animal to see only its
-   hours and photos (the whole page switches to it).
+   hours and photos (the whole page switches to it). With **All**, the line above the photos starts with the
+   calendar's number, then the rest: for example "2 deer visits (the number on the calendar) · 1 other animal
+   visit".
 7. Click a photo to [see it full size](look-at-a-photo-full-size.md).
 
 ![The season log: the month and year pickers, a month calendar with one square per day shaded by deer visits, and the card with the photos from one day](../images/web-season-log.webp)

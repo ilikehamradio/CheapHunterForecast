@@ -67,7 +67,7 @@ function upsert(i) {
   IMPORTS.recent = [i, ...IMPORTS.recent.filter(x => x.id !== i.id)].slice(0, 20);
 }
 async function renderImportCard(el) {
-  try { IMPORTS = await api("api/v1/admin/imports"); } catch (e) { el.innerHTML = '<p class="err">' + esc(e.message) + "</p>"; return; }
+  try { IMPORTS = await api("api/v1/admin/imports"); } catch (e) { window.chfToast.loadFailed(el, e, () => renderImportCard(el)); return; }
   renderImports(el);
   if (ES) ES.close();
   if (!window.EventSource) return;
@@ -174,7 +174,7 @@ function renderAll() {
 }
 async function render(els, opts) {
   EL = els; onAfter = (opts || {}).onImported || null;
-  try { D = await api("web/api/admin/storage"); } catch (e) { Object.values(els).forEach(x => { if (x) x.innerHTML = '<p class="err">' + esc(e.message) + "</p>"; }); return; }
+  try { D = await api("web/api/admin/storage"); } catch (e) { Object.values(els).forEach(x => window.chfToast.loadFailed(x, e, () => render(els, opts))); return; }
   renderAll();
   // the caller may add the Import card only now that it knows what's set up (Settings: only with SD cards or SFTP on)
   const imp = opts && opts.importsFor ? opts.importsFor(D) : els.imports;

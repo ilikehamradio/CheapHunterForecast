@@ -546,7 +546,9 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
    temperature and moon phase with the highest visit rate.
 4. **Time of day:** the share of camera days with a visit starting in each hour. 25% at 7a means that animal showed
    up between 7 and 8 am on 1 of every 4 days. Bold is its best hour.
-5. **What moves the odds:** what the forecast model learned. ×2 means twice as likely as average, ×0.5 half as
+5. On a phone, both are one short card per animal instead ("Best time: 5p–7p · dawn", "Likes: 40s, full moon"),
+   and Time of day is each animal's three best hours in a sentence, so nothing is cut off.
+6. **What moves the odds:** what the forecast model learned. ×2 means twice as likely as average, ×0.5 half as
    likely.
 
 ![Patterns: tiles with photo, visit and camera-day counts, the When to expect what table, a time-of-day table and the What moves the odds cards](images/web-patterns.webp)
@@ -598,6 +600,9 @@ by being common. "Since people were there" counts from the last person the camer
 
 1. Scroll to **Cameras** near the bottom of the report.
 2. Look at each camera's **newest photo**. One that's days old may have a full card or a dead battery.
+3. A camera at **0** that says "all 294 files are copies of photos already counted" isn't broken: the same photos
+   are on the server twice (the same card in two folders, say), and each photo counts once. Folders & cameras in
+   Settings says the same on the folder's row.
 
 ![The Cameras list: each camera with its property, folder, number of photos, newest photo and clock setting](images/web-cameras.webp)
 
@@ -627,7 +632,9 @@ by being common. "Since people were there" counts from the last person the camer
 5. Click a day. The card beside the calendar says **Photos from** that day and shows its hours, the weather, the
    moon and the photos of that day's visits. The day you picked has a thick outline.
 6. **Animals spotted** lists every animal seen that day. **All** comes first. Click an animal to see only its
-   hours and photos (the whole page switches to it).
+   hours and photos (the whole page switches to it). With **All**, the line above the photos starts with the
+   calendar's number, then the rest: for example "2 deer visits (the number on the calendar) · 1 other animal
+   visit".
 7. Click a photo to [see it full size](#look-at-a-photo-full-size).
 
 ![The season log: the month and year pickers, a month calendar with one square per day shaded by deer visits, and the card with the photos from one day](images/web-season-log.webp)
@@ -704,7 +711,9 @@ Every photo comes through your server: the browser never links to your photo sto
 *The Bucks tab shows bucks against does by hour and a gallery of buck visits, once it knows bucks from does.*
 
 1. Click **Bucks**.
-2. The chart shows the days with a buck or doe visit starting in each hour.
+2. The chart shows the days with a buck or doe visit starting in each hour. On a phone it's a short list instead,
+   **When bucks show up**: the best hours first, with a bar for each. Tap **Compare with does** to see the does'
+   list too.
 3. Below it, the buck visits, newest first. Click **Show more** for older ones; click a photo to enlarge it.
 
 ![The Bucks section: a bar chart of days with a buck or doe visit in each hour, and the first row of buck photos with their AI guess, date, time and temperature](images/web-bucks.webp)
@@ -2922,7 +2931,11 @@ sources](data-sources.md). The full privacy notes: [Privacy in the README](../RE
 9. **Wrong access key** (sign-in screen). [Find your admin access key](#find-a-lost-admin-access-key-or-fix-wrong-access-key).
 10. **Couldn't load: …** The page couldn't reach the server: check it's running and the address is right, then
     reload.
-11. **Version X.Y.Z is out (you have …).** Only if you turned on Check for new versions: [update when it suits
+11. **Can't reach your server right now. What you see was loaded at …** Your connection dropped, or the server
+    is restarting or down. What's on the page is from that time. The page tries again every 30 seconds, or press
+    **Try now**; once the server answers, the notice goes and the page loads again. A Settings card that couldn't
+    load says **Couldn't load this: the server isn't answering**, with **Try again**.
+12. **Version X.Y.Z is out (you have …).** Only if you turned on Check for new versions: [update when it suits
     you](#update-the-server-to-a-new-version), or press ✕ to hide it until the next version.
 
 ![The page banner: photos waiting, about how long is left and the speed, with a thin progress bar](images/web-banner-progress.webp)

@@ -111,7 +111,8 @@ function rowHtml(ov, s, f, p, many) {
   const chips = (f.new ? ' <span class="chg new">new folder</span>' : "") + (f.in_storage === false && f.photos ? ' <span class="chg gone">not in the storage now</span>' : "")
     + (f.waiting ? ' <span class="chg new">no camera yet</span>' : "");
   const count = f.waiting ? "Loose photos at the top · not read until you pick their camera"
-    : f.photos ? plural(f.photos, "photo") + " here" : f.new ? "not read yet" : "no photos here";
+    : f.photos ? plural(f.photos, "photo") + " here" + (!f.copies ? "" : f.copies >= f.photos ? " · all are copies of photos already counted, so they aren’t counted again"
+      : " · " + f.copies.toLocaleString() + " of them " + (f.copies === 1 ? "is a copy" : "are copies") + " of photos already counted") : f.new ? "not read yet" : "no photos here";
   return '<div class="fcrow' + (off ? " off" : "") + '" data-k="' + esc(k) + '"' + (f.waiting ? ' data-waiting="1"' : "") + ">"
     + '<input type="checkbox" data-read' + (p.read ? " checked" : "") + (dis ? " disabled" : "") + ' aria-label="Read ' + esc(f.place) + '">'
     + '<div class="fn"><span class="fcplace">' + where + "</span><b>" + esc(f.top ? "top folder" : f.folder) + "</b>" + chips
@@ -297,7 +298,7 @@ function render(el, opts) {
   };
   const load = async (fresh) => {
     try { ov = await api("web/api/admin/folders" + (fresh ? "?fresh=1" : "")); }
-    catch (err) { el.innerHTML = '<p class="err">' + esc(err.message) + "</p>"; return; }
+    catch (err) { TOAST.loadFailed(el, err, () => load(fresh)); return; }
     start = initial(ov); now = JSON.parse(JSON.stringify(start)); draw();
   };
   const took = (r) => {           // an action's answer: the new overview, and a moved default said out loud

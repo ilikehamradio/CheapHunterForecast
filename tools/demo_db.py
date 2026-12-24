@@ -29,11 +29,11 @@ old `feed` camera (date-named card folders) becomes `main`, and the old `trail2`
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import math
 import os
 import random
-import shutil
 import sqlite3
 import sys
 from datetime import datetime, timedelta
@@ -207,7 +207,7 @@ def fake_weather(h: datetime, seed: int) -> tuple:
 class DemoPhotos:
     """Real animal photos for the made-up sightings (--photos): photos.json lists each file with its label, whether
     it's an infrared (night) shot, and its animal boxes (x, y, w, h, 0 to 1). Each photo is converted to JPEG once
-    and hard-linked (or copied) wherever it's used, so the demo folder stays small."""
+    and copied wherever it's used, each copy made unique (unique_jpeg)."""
 
     def __init__(self, folder: Path, cache: Path):
         from PIL import Image
@@ -233,11 +233,18 @@ class DemoPhotos:
         return pool[k % len(pool)]
 
     @staticmethod
-    def place(src: Path, f: Path):
-        try:
-            os.link(src, f)
-        except OSError:
-            shutil.copyfile(src, f)
+    def place(src: Path, f: Path, tag: str):
+        f.write_bytes(unique_jpeg(src.read_bytes(), tag))
+
+
+def unique_jpeg(data: bytes, tag: str) -> bytes:
+    """A JPEG with a comment (COM segment) naming its own file, right after the start marker: the picture is the
+    same, but no two demo files hold the same bytes. The server's duplicate check (same SHA-256 = the same photo
+    twice, counted once) would otherwise take the reused demo photos for copies, and the demo's counts would
+    shrink as its background fingerprinting goes along."""
+    assert data[:2] == b"\xff\xd8", "not a JPEG"
+    note = ("chforecast demo " + tag).encode()
+    return data[:2] + b"\xff\xfe" + (len(note) + 2).to_bytes(2, "big") + note + data[2:]
 
 
 def fake(a):
@@ -298,9 +305,11 @@ def fake(a):
                         ir = not 6 <= t.hour < 18
                         shown = real.pick(lab, ir) if real and lab else None
                         if shown:
-                            real.place(shown[0], f)
+                            real.place(shown[0], f, rel)
                         else:
-                            Image.new("RGB", (320, 180), color).save(f, "JPEG", quality=60)
+                            buf = io.BytesIO()
+                            Image.new("RGB", (320, 180), color).save(buf, "JPEG", quality=60)
+                            f.write_bytes(unique_jpeg(buf.getvalue(), rel))
                         temp = round(fake_weather(t, i)[0] + rnd.uniform(-3, 3))
                         ph = con.execute(
                             "INSERT INTO photos (path, size, status, camera, profile, cam_time, ts, temp_f, ir, persons, "

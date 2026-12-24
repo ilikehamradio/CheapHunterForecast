@@ -10,6 +10,9 @@ disclaimers: none
 ---
 1. Scroll to **Cameras** near the bottom of the report.
 2. Look at each camera's **newest photo**. One that's days old may have a full card or a dead battery.
+3. A camera at **0** that says "all 294 files are copies of photos already counted" isn't broken: the same photos
+   are on the server twice (the same card in two folders, say), and each photo counts once. Folders & cameras in
+   Settings says the same on the folder's row.
 
 ![The Cameras list: each camera with its property, folder, number of photos, newest photo and clock setting](../images/web-cameras.webp)
 

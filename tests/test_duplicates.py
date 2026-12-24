@@ -90,6 +90,24 @@ def test_the_same_file_in_two_camera_folders_counts_once(settings, source):
     assert s["tiles"]["photos"] == 1 and [len(s["log"][g]) for g in s["groups"] if g != "deer_all"] == [1]
 
 
+def test_copies_are_counted_and_said_per_camera_and_folder(settings, source):
+    """A camera whose every file is a copy of a photo counted elsewhere shows 0 photos: /status and the Folders &
+    cameras overview say how many files were left out as copies, so the page can say why (not a broken camera)."""
+    source.add("creek/IMG_0001.JPG", T0, color=(100, 100, 100))
+    source.add("creek/IMG_0002.JPG", T0 + timedelta(hours=1), color=(110, 100, 100))
+    source.files["trail/PICT0001.JPG"] = source.files["creek/IMG_0001.JPG"]
+    svc = service(settings, source, {100: [Det("animal", 0.9, BOX)], 110: []}, {100: ("doe", 0.9, "model")})
+    run(svc)
+    run(svc)
+    c = TestClient(create_app(svc))
+    cams = {x["camera"]: x for x in c.get("/api/v1/status", headers=A).json()["cameras"]}
+    assert (cams["creek"]["photos"], cams["creek"]["copies"]) == (2, 0)
+    assert (cams["trail"]["photos"], cams["trail"]["copies"]) == (0, 1) and cams["trail"]["last_photo"] is None
+    rows = {f["folder"]: f for st in c.get("/web/api/admin/folders", headers=A).json()["storages"] for f in st["folders"]}
+    assert (rows["trail"]["photos"], rows["trail"]["copies"]) == (1, 1)
+    assert (rows["creek"]["photos"], rows["creek"]["copies"]) == (2, 0)
+
+
 def test_another_photo_with_the_same_time_is_not_a_copy(settings, source):
     """Multi-shot frames can share their second: different bytes are different photos, whatever their time."""
     source.add("ridge/IMG_0001.JPG", T0, color=(100, 100, 100))

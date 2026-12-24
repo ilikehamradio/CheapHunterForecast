@@ -315,3 +315,28 @@ def test_week_grid_numbers_bubble_keys_and_phone_hours():
     assert "table.wk:not(.all) .nh,table.wk:not(.all) .dsum{display:none}" in CSS
     assert "sc._ro = new ResizeObserver" in APP and "requestAnimationFrame(fit)" in APP and "Math.abs(sc.scrollLeft - sc._auto) > 2" in APP
     assert "position:sticky;left:0" in CSS   # the day names stay put while the hours scroll
+
+
+def test_a_tapped_tab_lands_below_the_measured_tab_bar():
+    """F12: on a phone the sticky tab bar wraps to two or three rows, so a fixed 56 px offset put the heading under
+    it. Sections stop below the bar's measured height (--tabsh), measured on every page, not only in Settings."""
+    assert "section{scroll-margin-top:56px}" not in CSS
+    assert "section{scroll-margin-top:calc(var(--tabsh,52px) + 12px)}" in CSS
+    app = (WEB / "app.js").read_text()
+    assert "function watchTabs()" in app and 'style.setProperty("--tabsh", tabs.offsetHeight + "px")' in app
+    route = app[app.index("function route() {"):app.index('window.addEventListener("hashchange", route);')]
+    assert "watchTabs();" in route
+
+
+def test_patterns_and_bucks_vs_does_have_a_phone_layout():
+    """F10, F11: under 600 px the wide Patterns tables give way to one card per animal and the time-of-day sentence,
+    and the Bucks vs does chart to a ranked list with bars and Compare with does (tools/screenshots/layout.cjs checks
+    them in a browser)."""
+    m = re.search(r"@media \(max-width:600px\)\{\.patwide\{display:none\}([^@]*)\}", CSS)
+    assert m and "div.phonecards{display:grid" in m.group(1) and "ul.phonecards{display:block}" in m.group(1)
+    assert ".phonecards{display:none}" in CSS
+    app = (WEB / "app.js").read_text()
+    for s in ("function summaryCards()", "function todCards()", "function bdCards(ser)", "Compare with does", "Hide does",
+              "Best time: <b>", "Likes: ", "Last seen ", "most often around "):
+        assert s in app, s
+    assert app.count('class="scroll patwide"') == 1 and app.count('<div class="patwide">') == 1 and 'class="card patwide"' in app

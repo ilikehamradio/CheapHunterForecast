@@ -44,7 +44,7 @@ const oops = err => { if (err && !err.toasted && err.message !== "signed out") T
 const thumb = pid => "web/api/photos/" + pid + "/thumb?v=4";   // v=4: no hidden details from the file (photocache.VERSION)
 const full = pid => "web/api/photos/" + pid;
 
-let S = null, F = null, ST = null, CFG = null, LOADED = "", photoCheck = null;
+let S = null, F = null, ST = null, CFG = null, LOADED = "", LOADED_AT = null, photoCheck = null;
 // GUEST: the shared view (guest.js's context: the key's whoami as GUEST.me, its fetches), or null for the owner.
 // The page is the same; guest mode leaves out of the DOM what the key can't see or the owner alone may do.
 let GUEST = null;
@@ -546,7 +546,7 @@ function renderDay(d, byDay, pdays, start, month) {
   // is the server's guess from photo times (photos at least every 3 days), never a record of the camera being switched on
   const others = cameBy.filter(x => !lit(x[0])).reduce((a, x) => a + x[1], 0);
   const cap = chfPlain.dayCaption({day: fmtDay(t), group: nameOf(animal), noun: animal === "deer_all" ? "deer" : nameOf(animal).toLowerCase(), all,
-    n: shown.length, auto: start, month, today: d === iso(today()), photos: can("photos"), others});
+    n: shown.length, cal: vs.length, auto: start, month, today: d === iso(today()), photos: can("photos"), others});
   let h = '<div class="dayhead"><h3>' + esc(cap.title) + '</h3><div class="note">' + (cov ? (cov < 24 ? "Camera likely on " + cov + " of 24 hours" : "Camera likely on all day") : "No photos for 3 days or more around this day")
     + (w[1] != null ? " · " + w[2] + "–" + w[1] + "°F" + (w[3] != null ? " · wind to " + w[3] + " mph" : "") + (w[4] ? " · rain " + w[4] + "″" : "") + (w[5] != null ? " · " + (w[5] < 30 ? "clear" : w[5] < 70 ? "partly cloudy" : "overcast") : "") : "")
     + " · " + esc(w[8]) + (s ? " · sunrise " + clock(s[0]) + ", sunset " + clock(s[1]) : "") + "</div>"
@@ -594,6 +594,21 @@ function oddsHtml() {
     return '<div class="fcard"><h4>' + esc(a.name) + ' <span class="count">' + a.n_visits + ' visit-hours</span></h4><div class="chips">' + (chips || '<span class="note">nothing stands out yet</span>') + "</div>" + trend + "</div>"; });
   return '<section><h3>What moves the odds</h3><p class="note">From the forecast model, compared with the average for each factor: ×2 = twice as likely, ×0.5 = half as likely. “Since people were there” counts from the last person the cameras saw, or a logged visit.</p><div class="fgrid">' + cards.join("") + "</div></section>";
 }
+// on a phone (app.css, under 600 px) the two wide tables give way to one short card per animal: nothing cut off
+function summaryCards() {
+  return '<div class="phonecards">' + S.summary.map(r => { const likes = [r.best_temp, r.best_moon].filter(Boolean);
+    return '<div class="pcard"><div><b>' + esc(r.name) + "</b> · " + r.visits.toLocaleString() + " visit" + (r.visits === 1 ? "" : "s") + "</div>"
+      + "<div>Best time: <b>" + hlab(r.best_2h[0]) + "–" + hlab(r.best_2h[1]) + "</b>" + (r.best_light ? " · " + esc(r.best_light) : "") + "</div>"
+      + (likes.length ? "<div>Likes: " + likes.map(esc).join(", ") + "</div>" : "")
+      + "<div>Seen on " + r.days_seen + " days (" + r.days_pct + "%) · most at once: " + r.most + "</div>"
+      + '<div class="note">Last seen ' + esc(longTime(r.last)) + "</div></div>"; }).join("") + "</div>";
+}
+function todCards() {   // each animal's three best hours, as a sentence
+  return '<ul class="phonecards todlist">' + S.groups.map(g => { const row = S.tod[g] || [];
+    const top = row.map((v, h) => [v, h]).filter(x => x[0] > 0).sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, 3);
+    const words = top.map(([v, h], i) => ampm(h) + " (" + Math.round(v) + "%" + (i ? "" : " of days") + ")");
+    return "<li><b>" + esc(nameOf(g)) + ":</b> " + (words.length ? "most often around " + (words.length > 1 ? words.slice(0, -1).join(", ") + " and " + words[words.length - 1] : words[0]) : "no hour stands out yet") + "</li>"; }).join("") + "</ul>";
+}
 function renderPatterns() {
   if (!$("patterns")) return;   // a shared view without activity
   const T = S.tiles, tile = (v, k) => '<div class="tile"><div class="v">' + Number(v || 0).toLocaleString() + '</div><div class="k">' + k + "</div></div>";
@@ -602,11 +617,11 @@ function renderPatterns() {
     + (T.deer_all ? tile(T.deer_all, "deer visits") : "") + (T.buck ? tile(T.buck, "buck visits") : "") + (T.doe ? tile(T.doe, "doe visits") : "") + "</div>";
   if (S.summary.length) {
     h += '<section><h3>When to expect what</h3><p class="note">“Best” = highest visit rate per hour (or per day) the camera actually spent in that condition, so it isn’t fooled by how common the condition is. Buckets with less than a day of camera time are ignored.</p>'
-      + '<div class="scroll"><table class="summary"><thead><tr><th>Animal</th><th>Visits</th><th>Days seen</th><th>Most at once</th><th>Best 2 h</th><th>Best light</th><th>Best temp</th><th>Best moon</th><th>Last seen</th></tr></thead><tbody>'
+      + '<div class="scroll patwide"><table class="summary"><thead><tr><th>Animal</th><th>Visits</th><th>Days seen</th><th>Most at once</th><th>Best 2 h</th><th>Best light</th><th>Best temp</th><th>Best moon</th><th>Last seen</th></tr></thead><tbody>'
       + S.summary.map(r => "<tr><td>" + esc(r.name) + "</td><td>" + r.visits + "</td><td>" + r.days_seen + " (" + r.days_pct + "%)</td><td>" + r.most + "</td><td>" + hlab(r.best_2h[0]) + "–" + hlab(r.best_2h[1]) + "</td><td>" + esc(r.best_light || "–") + "</td><td>" + esc(r.best_temp || "–") + "</td><td>" + esc(r.best_moon || "–") + "</td><td>" + esc(longTime(r.last)) + "</td></tr>").join("")
-      + "</tbody></table></div></section>";
+      + "</tbody></table></div>" + summaryCards() + "</section>";
     h += '<section><h3>Time of day</h3><p class="note">Percent of camera days with a visit starting in that hour. Example: 25% at 7a = on 1 of every 4 days, that animal showed up between 7 and 8 am. Bold = that animal’s best hour.</p>'
-      + pctTable(S.groups.map(nameOf), [...Array(24).keys()].map(hlab), S.groups.map(g => S.tod[g]), "%", "share of days", ["Animal", "Hour of day", "of camera days"]) + "</section>";
+      + '<div class="patwide">' + pctTable(S.groups.map(nameOf), [...Array(24).keys()].map(hlab), S.groups.map(g => S.tod[g]), "%", "share of days", ["Animal", "Hour of day", "of camera days"]) + "</div>" + todCards() + "</section>";
   }
   h += oddsHtml();
   $("patterns").innerHTML = h;
@@ -647,17 +662,33 @@ function bindGalleries(root) {
   guestFrames(root);
   root.querySelectorAll("[data-more]").forEach(b => b.onclick = () => { const g = b.dataset.more; galleryShown[g] = (galleryShown[g] || +b.dataset.step) + 4 * +b.dataset.step; renderGalleries(); });
 }
+// on a phone (app.css, under 600 px) the chart's labels would be tiny: each one's best hours as a short ranked list
+// with bars instead, bucks first, does behind "Compare with does"
+function bdCards(ser) {
+  const mx = Math.max(1, ...ser.flatMap(x => x[2]));
+  const rank = ([nm, v, vs], i) => { const top = vs.map((n, h) => [n, h]).filter(x => x[0] > 0).sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, 4);
+    return '<div class="bdrank"' + (i ? " hidden" : "") + ' data-bd="' + i + '"><h4>When ' + esc(nm.toLowerCase()) + "s show up</h4>"
+      + (top.length ? top.map(([n, h]) => '<div class="bdrow"><span class="bdh">' + window.chfPlain.hourSpan(h) + '</span><span class="bdbar"><i style="width:' + Math.max(4, Math.round(100 * n / mx)) + "%;background:var(" + v + ')"></i></span><span class="bdn">' + n + " day" + (n === 1 ? "" : "s") + "</span></div>").join("")
+        : '<p class="note">None seen yet.</p>') + "</div>"; };
+  return '<div class="card phonecards bdcards">' + ser.map(rank).join("") + '<p class="note">Longer bar = more days with a visit starting in that hour. '
+    + '<button type="button" class="linkbtn bdtoggle" aria-expanded="false">Compare with does</button></p></div>';
+}
+function bindBd(root) {
+  root.querySelectorAll(".bdtoggle").forEach(b => b.onclick = () => { const on = b.getAttribute("aria-expanded") !== "true";
+    b.setAttribute("aria-expanded", on); b.textContent = on ? "Hide does" : "Compare with does";
+    b.closest(".bdcards").querySelectorAll('[data-bd="1"]').forEach(x => x.hidden = !on); });
+}
 function renderGalleries() {
   if (!$("bucks")) return;  // a shared view without activity
   let h = "";
   if (S.log.buck) {
     h += "<h2>Bucks</h2>";
     if (S.bucks_does) { const N = S.tiles.camera_days || 0, ser = [["Buck", "--series-1", S.bucks_does.buck], ["Doe", "--series-2", S.bucks_does.doe]];
-      h += '<h3>Bucks vs does</h3><p class="note">Number of days (out of ' + N + " camera days) with at least one visit starting in that hour.</p>" + '<div class="card">' + grouped([...Array(24).keys()].map(hlab),
-        ser, (i, j) => ampm(i) + " · " + ser[j][0] + ": " + ser[j][2][i] + " of " + N + " days", "Days", "Hour of day (visit start)") + "</div>"; }
+      h += '<h3>Bucks vs does</h3><p class="note">Number of days (out of ' + N + " camera days) with at least one visit starting in that hour.</p>" + '<div class="card patwide">' + grouped([...Array(24).keys()].map(hlab),
+        ser, (i, j) => ampm(i) + " · " + ser[j][0] + ": " + ser[j][2][i] + " of " + N + " days", "Days", "Hour of day (visit start)") + "</div>" + bdCards(ser); }
     if (can("photos")) h += gallery("buck", "Buck visits", 0.75, 28);
   }
-  $("bucks").innerHTML = h; if ($("navbucks")) $("navbucks").hidden = !S.log.buck; bindGalleries($("bucks"));
+  $("bucks").innerHTML = h; if ($("navbucks")) $("navbucks").hidden = !S.log.buck; bindGalleries($("bucks")); bindBd($("bucks"));
   if (!$("photos")) return; // a shared view without photos
   const common = ["deer_all", "buck", "doe", "deer", "other"], rare = S.groups.filter(g => !common.includes(g)).sort((a, b) => S.log[a].length - S.log[b].length);
   let p = '<div class="sechead"><h2>Photos</h2>' + (GUEST ? "" : '<div class="ctl"><button class="btn primary" type="button" id="upopen">Upload photos</button></div>') + "</div>"
@@ -666,12 +697,16 @@ function renderGalleries() {
   $("photos").innerHTML = p; bindGalleries($("photos"));
   if ($("upopen")) $("upopen").onclick = () => window.chfUpload.openDialog({onDone: afterUpload});   // the owner's only
 }
+// photos left out because they're the same file as a photo counted already (an SD card imported twice, a cloud copy
+// of the same folder): said next to the count, so a camera at 0 doesn't look broken
+const copiesNote = c => !c.copies ? "" : ' <span class="copies">· ' + (c.photos ? "plus " + c.copies.toLocaleString() + " file" + (c.copies === 1 ? " that is a copy" : "s that are copies")
+  : "all " + c.copies.toLocaleString() + " file" + (c.copies === 1 ? " is a copy" : "s are copies")) + " of photos already counted</span>";
 function renderCameras() {
   if (!$("cameras")) return;   // the owner's only: folders, clocks, notes
   const cams = (ST && ST.cameras) || S.cameras;
   $("cameras").innerHTML = '<h2>Cameras</h2><p class="note">One folder per camera in the photo source. Rename them, ' + (manyProps() ? "move them to another property, " : "") + 'add notes or fix their clocks in <a href="#settings">Settings</a>.</p>'
     + '<div class="scroll"><table class="summary"><thead><tr><th>Camera</th>' + (manyProps() ? "<th>Property</th>" : "") + '<th>Folder</th><th>Photos</th><th>Newest photo</th><th>Clock</th><th>Note</th></tr></thead><tbody>'
-    + cams.map(c => { const k = S.cameras.find(x => x.camera === c.camera) || c; return "<tr><td>" + esc(k.name) + "</td>" + (manyProps() ? "<td>" + esc(propName(k.property_id)) + "</td>" : "") + "<td><code>" + esc(c.camera) + "</code></td><td>" + (c.photos != null ? c.photos.toLocaleString() : "") + "</td><td>" + (c.last_photo ? esc(longTime(c.last_photo)) : "") + "</td><td>" + esc(clockName(k.clock)) + (k.offset_hours ? " " + (k.offset_hours > 0 ? "+" : "") + k.offset_hours + " h" : "") + "</td><td>" + esc(k.note || "") + "</td></tr>"; }).join("")
+    + cams.map(c => { const k = S.cameras.find(x => x.camera === c.camera) || c; return "<tr><td>" + esc(k.name) + "</td>" + (manyProps() ? "<td>" + esc(propName(k.property_id)) + "</td>" : "") + "<td><code>" + esc(c.camera) + "</code></td><td>" + (c.photos != null ? c.photos.toLocaleString() : "") + copiesNote(c) + "</td><td>" + (c.last_photo ? esc(longTime(c.last_photo)) : "") + "</td><td>" + esc(clockName(k.clock)) + (k.offset_hours ? " " + (k.offset_hours > 0 ? "+" : "") + k.offset_hours + " h" : "") + "</td><td>" + esc(k.note || "") + "</td></tr>"; }).join("")
     + "</tbody></table></div>";
 }
 const clockName = c => ({local: "follows daylight saving", always_dst: "stays on daylight time", always_std: "stays on standard time"}[c] || c);
@@ -833,10 +868,15 @@ function markSection(id) {
   if (on && nav && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = on.offsetLeft - (nav.clientWidth - on.offsetWidth) / 2;   // the chip bar keeps it in view
 }
 let SEC_OBS = null, TABS_OBS = null;
+// the sticky tab bar's height (--tabsh), so a tapped tab's heading and Settings' section list stop just under it:
+// on a phone the bar wraps to two or three rows. Measured again whenever it changes (it wraps as the page settles).
+function watchTabs() {
+  const tabs = document.querySelector("nav.tabs"); if (!tabs) return;
+  const setH = () => { if (tabs.offsetHeight) document.documentElement.style.setProperty("--tabsh", tabs.offsetHeight + "px"); };
+  setH(); if (window.ResizeObserver && !TABS_OBS) { TABS_OBS = new ResizeObserver(setH); TABS_OBS.observe(tabs); }
+}
 function bindSettingsNav() {
-  // the sticky tab bar's height, so the section list and section headings stop just under it
-  const tabs = document.querySelector("nav.tabs"), setH = () => document.documentElement.style.setProperty("--tabsh", tabs.offsetHeight + "px");
-  if (tabs) { setH(); if (window.ResizeObserver && !TABS_OBS) { TABS_OBS = new ResizeObserver(setH); TABS_OBS.observe(tabs); } }   // it wraps differently as the page settles
+  watchTabs();
   document.querySelectorAll("#setnav a").forEach(a => a.onclick = e => { e.preventDefault();
     history.replaceState(null, "", "#settings/" + a.dataset.sec); goSettingsSection(true); });
   if (SEC_OBS) SEC_OBS.disconnect();
@@ -951,7 +991,8 @@ function renderSettings() {
     + setSection("help", "Step-by-step how-tos and the full user guide.", card("Help pages", HELP_CARD))
     + "</div>";
   bindSettingsNav(); bindCamCards(); SHARE_SIG = shareSig();
-  loadProps(); loadRefills(); loadPair(); loadShare(); loadServer(); loadSources(); loadAdminSettings(); loadSpecies();
+  guard(loadProps, "props"); guard(loadRefills, "refills"); guard(loadPair, "pair"); guard(() => loadShare(), "share"); guard(loadServer, "server", "updcard");
+  loadSources(); loadAdminSettings(); loadSpecies();
   watchLive();
   FOLDERS = window.chfFolders.render($("fccard"), {onAdd: () => { revealSetting($("srccard").closest(".card"), true); chooser(); },
     onChange: () => { loadSources(); loadServer(); }});
@@ -1462,7 +1503,7 @@ const urlMsg = s => window.chfPlain.urlMessage(s);
 let ZONES = [];
 async function loadAdminSettings() {
   let r;
-  try { r = await api("web/api/admin/settings"); if (!ZONES.length) ZONES = await api("web/api/admin/timezones"); } catch (err) { ["config", "config-addr", "config-det"].forEach(id => { $(id).innerHTML = '<p class="err">' + esc(err.message) + "</p>"; }); return; }
+  try { r = await api("web/api/admin/settings"); if (!ZONES.length) ZONES = await api("web/api/admin/timezones"); } catch (err) { ["config", "config-addr", "config-det"].forEach(id => TOAST.loadFailed($(id), err, loadAdminSettings)); return; }
   const v = r.values, warn = r.warnings || {};
   const setRow = f => "<tr><td>" + esc(f[1]) + (f[3] ? '<br><small class="note">' + esc(f[3]) + "</small>" : "") + "</td><td>" + input(f) + (warn[f[0]] ? '<br><small class="' + (urlMsg(warn[f[0]]).bad ? "err" : "note") + '">' + urlMsg(warn[f[0]]).html + "</small>" : "")
     + "</td></tr>";
@@ -1509,7 +1550,7 @@ function relabelText(d) {
 }
 async function loadSpecies() {
   const box = $("species"); if (!box) return;
-  let d; try { d = await api("web/api/admin/species"); } catch (err) { box.innerHTML = '<p class="err">' + esc(err.message) + "</p>"; return; }
+  let d; try { d = await api("web/api/admin/species"); } catch (err) { TOAST.loadFailed(box, err, loadSpecies); return; }
   if (!box.isConnected) return;     // Settings was drawn again meanwhile (reload): that draw's own loadSpecies fills the new card
   box.innerHTML = '<p class="note">Uncheck animals that don’t live where your cameras are: the species guesser never picks them, so a raccoon at night isn’t counted as a bear. Saving relabels your stored photos and recounts their visits; the server keeps running. Not sure? Leave it checked.</p>'
     + (d.classified ? "" : '<p class="note">The embedder isn’t installed yet, so animals aren’t told apart: this applies once it is.</p>')
@@ -1549,7 +1590,7 @@ let FOLDERS = null;     // the Folders & cameras card (folders.js)
 const afterUpload = () => { reload().catch(() => {}); if (FOLDERS && FOLDERS.refresh && $("fccard") && $("fccard").isConnected) FOLDERS.refresh(); };
 const storageWords = st => st.where + (st.detail ? " · " + st.detail : "");
 async function loadSources() {
-  try { SRC = await api("web/api/admin/sources"); } catch (err) { $("srccard").innerHTML = '<p class="err">' + esc(err.message) + "</p>"; return; }
+  try { SRC = await api("web/api/admin/sources"); } catch (err) { TOAST.loadFailed($("srccard"), err, loadSources); return; }
   const many = (SRC.storages || []).filter(x => x.enabled).length > 1, def = (SRC.storages || []).find(x => x.default);
   let h = (many ? '<dl class="kv"><dt>Now reading</dt><dd>' + (SRC.storages.filter(x => x.enabled).length) + " storages at once: see <b>Folders &amp; cameras</b> below</dd>"
       + "<dt>Default storage</dt><dd>" + esc(def ? storageWords(def) : SRC.current_text) + ' <span class="note">(SD-card imports, the SFTP inbox and uploads go here)</span></dd></dl>'
@@ -1984,13 +2025,46 @@ async function reload() {
   try { [s, f, st] = await Promise.all([api("web/api/season" + (q ? "?" + q : "")), api("api/v1/forecast?days=8" + (q ? "&" + q : "")), api("api/v1/status")]); }
   catch (err) { // a remembered selection whose camera or property is gone: back to everything
     if (SEL && /^no (camera|property)/.test(err.message)) { setSel(null); return reload(); } throw err; }
-  S = s; F = prepForecast(f); ST = st; LOADED = stKey(st);
+  S = s; F = prepForecast(f); ST = st; LOADED = stKey(st); LOADED_AT = new Date();
   if (!CFG) CFG = await api("web/api/config");
   renderReport(); if (view() === "settings") { if ($("setnav")) refreshSettings(); else renderSettings(); }
   checkTeach();
   // the thumbnails load after the status: look once more so a source that just failed shows its banner now
   clearTimeout(photoCheck); if (!ST.photos_unavailable) photoCheck = setTimeout(async () => {
     try { ST = await api("api/v1/status"); renderBanners(); } catch (e) { /* offline for a moment */ } }, 5e3);
+}
+// ------------------------------------------------------------------ can't reach the server
+// toast.js says when a request gets no answer at all, and when one gets through again. Meanwhile a banner under the
+// tabs says so (what's on screen is from the last load), tries again every 30 seconds and has Try now; once the
+// server answers, it goes and the page loads again, with any Settings card that couldn't load.
+const RETRY_MS = 30e3;
+let NET_T = null;
+const hhmm = d => d.toLocaleTimeString(undefined, {hour: "numeric", minute: "2-digit"});
+function netBanner() {
+  let b = $("netban");
+  if (!b) { $("banners").insertAdjacentHTML("beforebegin", '<div class="banner bad netban" id="netban" role="alert"><span class="nettext"></span>'
+    + '<button class="btn primary" type="button" id="nettry">Try now</button></div>'); b = $("netban"); $("nettry").onclick = () => netTry($("nettry")); }
+  b.querySelector(".nettext").innerHTML = "<b>Can’t reach your server right now.</b> " + (LOADED_AT ? "What you see was loaded at " + esc(hhmm(LOADED_AT)) + ". " : "")
+    + "Trying again every 30 seconds.";
+}
+async function netTry(btn) {
+  try { await api("api/v1/health", {btn, timeout: 10e3}); } catch (e) { /* still down: the banner stays */ }
+}
+function netChange(up) {
+  if (GUEST || $("app").hidden) return;
+  clearInterval(NET_T); NET_T = null;
+  if (!up) { netBanner(); NET_T = setInterval(() => netTry(null), RETRY_MS); return; }
+  if ($("netban")) $("netban").remove();
+  if (!S) { start(); return; }     // the first load never got through: start over
+  reload().then(() => document.querySelectorAll("#setgrid .loadfail [data-retry]").forEach(b => b.click())).catch(() => {});
+}
+TOAST.onNet(netChange);
+// a Settings card's loader: if it fails, the card says why with Try again instead of "Loading…" for good
+function guard(load, ...ids) {
+  const p = load();
+  if (p && p.catch) p.catch(err => { if (err && err.message === "signed out") return;
+    ids.forEach(id => TOAST.loadFailed($(id), err, () => { ids.forEach(x => { const el = $(x); if (el && !el.querySelector(".spin")) el.innerHTML = '<p class="spin">Loading…</p>'; }); guard(load, ...ids); })); });
+  return p;
 }
 const view = () => GUEST ? "report" : /^#settings(\/|$)/.test(location.hash) ? "settings" : location.hash === "#teach" ? "teach" : "report";
 let VIEW = null;
@@ -2002,7 +2076,7 @@ function route() {
     const left = window.chfUnsaved.pending($("setgrid"));
     if (left.length && !confirm(window.chfUnsaved.question(left))) { history.replaceState(null, "", LAST_HASH); return; }
   }
-  LAST_HASH = location.hash; VIEW = v; $("view-report").hidden = v !== "report";
+  LAST_HASH = location.hash; VIEW = v; $("view-report").hidden = v !== "report"; watchTabs();
   $("app").dataset.view = v;   // the camera picker only shows on the report (app.css): Settings and Teach aren't per camera
   if (!GUEST) { $("view-settings").hidden = v !== "settings"; $("view-teach").hidden = v !== "teach"; }
   document.querySelectorAll("nav.tabs a").forEach(a => a.classList.toggle("on", a.dataset.view !== "report" && a.dataset.view === v));
@@ -2028,7 +2102,9 @@ $("theme").onclick = () => { const d = document.documentElement, cur = d.dataset
 $("night").checked = night; $("night").onchange = e => { night = e.target.checked; store.set("night", night ? "1" : "0"); renderWeek(); };
 let timer = null;
 async function start() {
-  try { await reload(); } catch (err) { if (err.message !== "signed out") { $("login").hidden = true; $("app").hidden = false; $("banners").innerHTML = '<div class="banner bad">Couldn’t load: ' + esc(err.message) + "</div>"; } return; }
+  try { await reload(); } catch (err) { if (err.message !== "signed out") { $("login").hidden = true; $("app").hidden = false;
+    if (err.status === 0) netChange(false);   // no answer: the can't-reach banner, trying again until it answers
+    else $("banners").innerHTML = '<div class="banner bad">Couldn’t load: ' + esc(err.message) + "</div>"; } return; }
   $("login").hidden = true; $("app").hidden = false; bindLogVisit(); route();
   clearInterval(timer);
   timer = setInterval(async () => { // pick up new photos and forecasts without a reload

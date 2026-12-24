@@ -34,6 +34,19 @@ def test_fake_demo_db(tmp_path):
     con = db.connect(tmp_path / "forecast.db")
     st = recount.recount(con, Settings(data_dir=tmp_path, tz="America/Denver", weather_enabled=False))
     assert (st["changed"], st["repeat_marked"], st["requeued"]) == (0, 0, 0)
+    # no two demo files hold the same bytes: the duplicate check (same SHA-256 = one photo) finds no copies, so the
+    # demo's counts don't shrink while its background fingerprinting runs (and screenshots stay the same)
+    import hashlib
+    from chforecast import pipeline
+    files = sorted((tmp_path / "photos").rglob("*.jpg"))
+    sums = [hashlib.sha256(x.read_bytes()).hexdigest() for x in files]
+    assert len(set(sums)) == len(sums)
+    paths = dict(con.execute("SELECT path, photo_id FROM photos"))
+    with con:
+        for x, sha in zip(files, sums):
+            pipeline.keep_hash(con, paths[x.relative_to(tmp_path / "photos").as_posix()], x.stat().st_size, sha)
+        assert pipeline.settle_same_content(con, Settings(data_dir=tmp_path, tz="America/Denver", weather_enabled=False)) == 0
+    assert con.execute("SELECT count(*) FROM photos WHERE status = 'duplicate'").fetchone()[0] == 0
     assert tuple(con.execute("SELECT count(*), sum(count) FROM visits JOIN sightings USING (visit_id)").fetchone()) == before
 
 
@@ -58,7 +71,9 @@ def test_fake_demo_db_with_real_photos(tmp_path):
     for pid, label, count, path, size, ir in rows:
         f = tmp_path / "photos" / path
         assert f.stat().st_size == size
-        m = src[f.read_bytes()]                              # one of the demo photos, of this animal
+        data = f.read_bytes()
+        assert data[2:4] == b"\xff\xfe"                     # the comment that makes each file unique
+        m = src[data[:2] + data[4 + int.from_bytes(data[4:6], "big"):]]   # one of the demo photos, of this animal
         assert m["label"] == label and count == len(m["boxes"])
         boxes = con.execute("SELECT x, y, w, h FROM detections WHERE photo_id = ? ORDER BY det_id", (pid,)).fetchall()
         assert [list(b) for b in boxes] == m["boxes"]
@@ -72,6 +87,19 @@ def test_fake_demo_db_with_real_photos(tmp_path):
     con = db.connect(tmp_path / "forecast.db")
     st = recount.recount(con, Settings(data_dir=tmp_path, tz="America/Denver", weather_enabled=False))
     assert (st["changed"], st["repeat_marked"], st["requeued"]) == (0, 0, 0)
+    # no two demo files hold the same bytes: the duplicate check (same SHA-256 = one photo) finds no copies, so the
+    # demo's counts don't shrink while its background fingerprinting runs (and screenshots stay the same)
+    import hashlib
+    from chforecast import pipeline
+    files = sorted((tmp_path / "photos").rglob("*.jpg"))
+    sums = [hashlib.sha256(x.read_bytes()).hexdigest() for x in files]
+    assert len(set(sums)) == len(sums)
+    paths = dict(con.execute("SELECT path, photo_id FROM photos"))
+    with con:
+        for x, sha in zip(files, sums):
+            pipeline.keep_hash(con, paths[x.relative_to(tmp_path / "photos").as_posix()], x.stat().st_size, sha)
+        assert pipeline.settle_same_content(con, Settings(data_dir=tmp_path, tz="America/Denver", weather_enabled=False)) == 0
+    assert con.execute("SELECT count(*) FROM photos WHERE status = 'duplicate'").fetchone()[0] == 0
 
 
 def test_demo_photos_have_no_metadata():

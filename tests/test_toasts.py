@@ -124,3 +124,59 @@ def test_plain_wording_gets_the_message_and_the_error():
     backup = FILES["backup.js"]
     assert backup.count("(m, e) => pwText(e,") == 2
     assert backup.count("e => pwText(e,") == 0      # no one-argument e => ... left
+
+
+def test_no_answer_tells_every_listener_and_the_next_answer_says_its_back():
+    """F31: one shared "can't reach the server" state. A request with no answer at all (no network, the server down)
+    calls the onNet listeners with false, once; the next answer of any kind (even an error) calls them with true.
+    A slow change that times out may still be running, so it isn't "down"; a GET gives up after a minute."""
+    import json
+    import shutil
+    import subprocess
+    import pytest
+    if not shutil.which("node"):
+        pytest.skip("needs node")
+    js = r"""
+globalThis.window = globalThis;
+globalThis.document = {body: null, addEventListener() {}};
+let answer = "down";
+globalThis.fetch = async () => { if (answer === "down") throw new TypeError("Failed to fetch");
+  return {status: answer, ok: answer === 200, statusText: "", json: async () => ({detail: "nope"})}; };
+require(process.argv[1]);
+const T = window.chfToast, seen = [];
+T.onNet(up => seen.push(up));
+(async () => {
+  const out = {};
+  try { await T.send("api/v1/status"); } catch (e) { out.msg = e.message; out.status = e.status; }
+  try { await T.send("api/v1/status"); } catch (e) { /* still down: told once */ }
+  out.down = T.reachable();
+  answer = 500; try { await T.send("api/v1/status"); } catch (e) { out.err = e.message; }
+  out.back = T.reachable();
+  answer = 200; await T.send("api/v1/health");
+  out.seen = seen;
+  console.log(JSON.stringify(out));
+})();
+"""
+    r = subprocess.run(["node", "-e", js, str(WEB / "toast.js")], capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout)
+    assert out["msg"] == "Couldn’t reach the server. Check your connection, then try again." and out["status"] == 0
+    assert out["down"] is False and out["back"] is True and out["seen"] == [False, True]
+    assert out["err"] == "nope"
+    assert "GET_TIMEOUT = 60e3" in TOAST and "(change ? TIMEOUT : GET_TIMEOUT)" in TOAST
+    assert "if (!late || !change) net(false)" in TOAST
+
+
+def test_cards_that_cant_load_say_so_with_try_again():
+    """F31: no card stays "Loading…" for good when the server doesn't answer: Settings' loaders are guarded and the
+    cards that caught errors before now offer Try again; the page shows the banner and keeps trying."""
+    app = FILES["app.js"]
+    assert "function loadFailed(el, e, retry)" in TOAST and "Try again" in TOAST
+    assert 'guard(loadProps, "props")' in app and 'guard(loadServer, "server", "updcard")' in app
+    assert "Can’t reach your server right now." in app and "Trying again every 30 seconds." in app and "Try now" in app
+    assert "TOAST.onNet(netChange)" in app
+    for name, n in (("app.js", 4), ("upload.js", 1), ("folders.js", 1), ("storage.js", 2)):
+        assert FILES[name].count("loadFailed(") >= n, name
+    # no card load leaves a bare error without a way to try again
+    for name in ("upload.js", "folders.js", "storage.js"):
+        assert not re.search(r"catch \((e|err)\) \{ (el|x)\.innerHTML = '<p class=\"err\">' \+ esc\((e|err)\.message\)", FILES[name]), name

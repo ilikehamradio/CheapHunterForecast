@@ -100,7 +100,7 @@ function render(el, opts) {
   let INFO = null, files = [], skipped = {not_photo: 0, too_big: 0}, run = null, STORE = null, PICKED = false, CAM = null;
   el.innerHTML = '<p class="spin">Loading…</p>';
   async function load() {
-    try { INFO = await api("api/v1/admin/uploads" + (STORE != null ? "?storage=" + STORE : "")); } catch (e) { el.innerHTML = '<p class="err">' + esc(e.message) + "</p>"; return; }
+    try { INFO = await api("api/v1/admin/uploads" + (STORE != null ? "?storage=" + STORE : "")); } catch (e) { TOAST.loadFailed(el, e, load); return; }
     draw();
   }
   function storeHtml() {

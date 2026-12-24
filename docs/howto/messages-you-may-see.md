@@ -1,7 +1,7 @@
 ---
 title: What the messages on the page mean
 summary: Notices under the tabs say when something needs you; each one says what to do.
-keywords: messages, notices, banner, error, warning, couldn't load, LAT and LON, waiting
+keywords: messages, notices, banner, error, warning, couldn't load, can't reach your server, try now, LAT and LON, waiting
 synonyms: what does this message mean, red message, error on page, warning at the top, banner won't go away, couldn't load
 section: Messages and problems
 order: 10
@@ -26,7 +26,11 @@ disclaimers: none
 9. **Wrong access key** (sign-in screen). [Find your admin access key](find-a-lost-admin-token.md).
 10. **Couldn't load: …** The page couldn't reach the server: check it's running and the address is right, then
     reload.
-11. **Version X.Y.Z is out (you have …).** Only if you turned on Check for new versions: [update when it suits
+11. **Can't reach your server right now. What you see was loaded at …** Your connection dropped, or the server
+    is restarting or down. What's on the page is from that time. The page tries again every 30 seconds, or press
+    **Try now**; once the server answers, the notice goes and the page loads again. A Settings card that couldn't
+    load says **Couldn't load this: the server isn't answering**, with **Try again**.
+12. **Version X.Y.Z is out (you have …).** Only if you turned on Check for new versions: [update when it suits
     you](update-the-server.md), or press ✕ to hide it until the next version.
 
 ![The page banner: photos waiting, about how long is left and the speed, with a thin progress bar](../images/web-banner-progress.webp)
