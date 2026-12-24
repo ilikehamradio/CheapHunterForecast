@@ -741,7 +741,7 @@ function renderSettings() {
     + setSection("location", "The default location and time zone, for sun times and weather.", card("Location and time zone", '<div id="config">' + wait + "</div>"))
     + setSection("animals", "Which animals live where your cameras are.", card("Animals in your area", '<div id="species">' + wait + "</div>"))
     + setSection("sharing", "The server’s address, pairing your CheapHunter app, and read-only keys for other people.",
-      card("Server address", '<div id="config-addr">' + wait + "</div>") + card("Pair CheapHunter (admin)", '<div id="pair">' + wait + "</div>") + card("Share read-only access", '<div id="share">' + wait + "</div>"))
+      card("Pair CheapHunter (admin)", '<div id="config-addr" class="pairaddr">' + wait + '</div><div id="pair">' + wait + "</div>") + card("Share read-only access", '<div id="share">' + wait + "</div>"))
     + setSection("backup", "Save everything to one file, or move it to another server.", card("Backup and restore", '<div id="bkcard" class="bkcard"></div>'))
     + setSection("advanced", "How photos are checked and counted, the detection models, and syncing with your storage. The defaults suit most people.",
       card("Detection and counting", '<div id="config-det">' + wait + "</div>") + card("Detection models", '<div id="mdcard"></div>')
@@ -866,8 +866,8 @@ async function loadPair() {
     + '<p class="note">You’re in the CheapHunter app, already paired as admin. The access key and its QR code aren’t shown here. To see them or make a new access key, open Settings in a browser.</p>'; return; }
   $("pair").innerHTML = (p.warning ? '<p class="banner' + (urlMsg(p.warning).bad ? " bad" : "") + '">' + urlMsg(p.warning).html + "</p>" : "") + (p.svg ? '<div class="qr">' + p.svg + '</div><p class="note">In the CheapHunter app: tap Forecast on the map’s toolbar, then the gear (or Pair a server), then Scan QR code.</p>'
       + '<p class="note">On the phone with the app? It can’t scan its own screen: copy the pairing text instead, then paste it in the app under “Or paste the key someone sent you”.</p>'
-      + '<div class="row"><button class="btn" type="button" id="copypair">Copy pairing text</button><span class="msg" id="copypairmsg"></span></div><textarea id="pairtext" class="sharemsg" rows="3" readonly hidden aria-label="Pairing text"></textarea>' : '<p class="banner">No QR code yet. ' + (p.error ? urlMsg(p.error).html + " " : "") + 'Set the address CheapHunter will use under Sharing &amp; access → Server address, and the QR code appears here.</p>')
-    + '<dl class="kv"><dt>URL</dt><dd>' + esc(p.url || "not set") + '</dd><dt>Access key</dt><dd><code class="tok" id="tok">••••••••••••</code></dd></dl>'
+      + '<div class="row"><button class="btn" type="button" id="copypair">Copy pairing text</button><span class="msg" id="copypairmsg"></span></div><textarea id="pairtext" class="sharemsg" rows="3" readonly hidden aria-label="Pairing text"></textarea>' : '<p class="banner">No QR code yet. ' + (p.error ? urlMsg(p.error).html + " " : "") + 'Set the address CheapHunter will use (Public address, above) and press Save: the QR code appears here.</p>')
+    + '<dl class="kv"><dt>Access key</dt><dd><code class="tok" id="tok">••••••••••••</code></dd></dl>'
     + '<div class="row tokbtns"><button class="btn" type="button" id="showtok">Show</button><button class="btn" type="button" id="copytok">Copy</button>'
     + '<button class="btn danger" type="button" id="rotate"' + (p.rotate_blocked ? ' disabled aria-describedby="rotatewhy"' : "") + '>New access key</button><span class="msg" id="copytokmsg"></span></div>'
     + (p.rotate_blocked ? '<p class="note" id="rotatewhy">New access key can’t be used here: ' + esc(p.rotate_blocked) + ".</p>"
@@ -989,7 +989,7 @@ function skFresh(k) {
     + '<div class="row"><button class="btn primary" type="button" id="copykey">Copy key</button><span class="msg" id="copykeymsg" role="status"></span></div>'
     + (f.qr_svg ? '<div class="qr">' + f.qr_svg + '</div><p class="note">In the CheapHunter app: tap Forecast on the map’s toolbar, then the gear (or Pair a server), then Scan QR code.</p>'
       : '<p class="note">No QR code yet. ' + (f.pairing_error ? urlMsg(f.pairing_error).html + " " : "") + "The key still works typed into the app by hand.</p>")
-    + '<dl class="kv"><dt>URL</dt><dd>' + esc((f.pairing && f.pairing.url) || "not set (Settings → Sharing & access → Server address)") + "</dd></dl>"
+    + '<dl class="kv"><dt>URL</dt><dd>' + esc((f.pairing && f.pairing.url) || "not set (Settings → Sharing & access → Pair CheapHunter → Public address)") + "</dd></dl>"
     + (f.pairing ? '<p class="note">Not standing together? Copy the message, paste it into a text or email to ' + esc(k.label) + " (you pick how), and they paste the whole message into the app under “Or paste the key someone sent you”.</p>"
       + '<div class="row"><button class="btn" type="button" id="copyshare">Copy message to send</button><span class="msg" role="status"></span></div>'
       + '<textarea id="sharemsg" class="sharemsg" rows="5" readonly hidden aria-label="Message to send"></textarea>' : "")

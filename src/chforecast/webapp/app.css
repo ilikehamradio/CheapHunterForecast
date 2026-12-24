@@ -566,3 +566,5 @@ a.btn{font:600 14px system-ui,sans-serif;color:var(--text-primary);background:va
 a.btn:hover{outline:1px solid var(--axis)}a.btn.primary{background:var(--btn-primary);color:#fff;border-color:transparent}
 /* one section at a time: the section list picks it, so a folded section (Advanced) has no Show/Hide of its own */
 #setgrid:not(.allsec) details.setsec>summary{pointer-events:none}#setgrid:not(.allsec) details.setsec>summary .sechd::after{content:none}
+/* the Pair CheapHunter card: the Public address form first, then the QR code and access key */
+.pairaddr{border-bottom:1px solid var(--border);padding-bottom:10px;margin-bottom:12px}

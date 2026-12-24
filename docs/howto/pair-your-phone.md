@@ -18,10 +18,11 @@ disclaimers: http, secrets
    network tap **Use http**.
 4. The Forecast screen opens with your best sits and the coming week.
 
-![The Pair CheapHunter card: a QR code, the address, the hidden access key, and Show, Copy and New access key buttons](../images/settings-pairing.webp)
+![The Pair CheapHunter card: the public address with Save, a QR code, the hidden access key, and Show, Copy and New access key buttons](../images/settings-pairing.webp)
 
 - The QR code holds the admin access key: don't show it to anyone else. Give other people a [share key](make-a-share-key.md).
-- No QR code? The server's address isn't set: [set it](change-the-server-address.md).
+- No QR code? The server's address isn't set: type it in **Public address** at the top of the card and press
+  **Save** ([more](change-the-server-address.md)).
 - The key isn't accepted? Someone pressed **New access key** since: reload the card and scan again.
 
 <details>

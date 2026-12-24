@@ -1997,10 +1997,11 @@ message under **Or paste the key someone sent you** and tap **Pair**.
    network tap **Use http**.
 4. The Forecast screen opens with your best sits and the coming week.
 
-![The Pair CheapHunter card: a QR code, the address, the hidden access key, and Show, Copy and New access key buttons](images/settings-pairing.webp)
+![The Pair CheapHunter card: the public address with Save, a QR code, the hidden access key, and Show, Copy and New access key buttons](images/settings-pairing.webp)
 
 - The QR code holds the admin access key: don't show it to anyone else. Give other people a [share key](#share-the-forecast-with-a-hunting-buddy-share-key).
-- No QR code? The server's address isn't set: [set it](#change-the-servers-address-for-the-app).
+- No QR code? The server's address isn't set: type it in **Public address** at the top of the card and press
+  **Save** ([more](#change-the-servers-address-for-the-app)).
 - The key isn't accepted? Someone pressed **New access key** since: reload the card and scan again.
 
 <details>
@@ -2561,9 +2562,9 @@ From a terminal: `docker compose exec forecast chforecast status`.
 
 ### Change the server's address (for the app)
 
-*Settings → Sharing & access → Server address: change Public address, click Save, then pair the app again.*
+*Settings → Sharing & access → Pair CheapHunter (admin): change Public address, click Save, then pair the app again.*
 
-1. Open **Settings → Sharing & access → Server address**.
+1. Open **Settings → Sharing & access → Pair CheapHunter (admin)**. The address is at the top of the card.
 2. Change **Public address**: the address the CheapHunter app uses; it goes into the pairing QR code. Change it only
    if your server's address changes.
 3. Use `https://` where you can. Never `localhost` or `127.0.0.1`: those only work on the server itself, so the
@@ -2571,7 +2572,7 @@ From a terminal: `docker compose exec forecast chforecast status`.
    computer's address, like `http://192.168.1.50:8080`).
 4. Click **Save**, then [pair the app again](#pair-the-cheaphunter-app-with-your-server).
 
-![The Server address card: the public address and a Save button](images/settings-server-address.webp)
+![The top of the Pair CheapHunter card: the public address and a Save button](images/settings-server-address.webp)
 
 A plain `http://` address works, with a warning: fine at home; for use away from home, set up https
 ([how](#use-the-server-safely-away-from-home-https)).

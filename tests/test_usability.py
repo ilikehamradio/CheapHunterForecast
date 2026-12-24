@@ -270,3 +270,11 @@ def test_sync_is_its_own_card_in_advanced():
     assert 'h += checkSection(' not in js
     assert '$("synccard").innerHTML = checkSection(' in js
     assert 'const liveEls = () => ["srclive", "synclive"]' in js
+
+
+def test_server_address_is_inside_the_pairing_card():
+    js = (WEB / "app.js").read_text()
+    assert 'card("Server address"' not in js
+    assert 'card("Pair CheapHunter (admin)", \'<div id="config-addr" class="pairaddr">' in js
+    assert "Sharing &amp; access → Server address" not in js
+    assert "Server address</b>" not in (WEB / "setup.js").read_text()

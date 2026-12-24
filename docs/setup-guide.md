@@ -675,7 +675,7 @@ on, which is usually right: tap **Save and continue** (or **Set it later**).
 
 **A warning about plain `http://`?** On your home network that's fine: the app asks once before using it.
 Over the internet, set up `https://` first ([Route A](#route-a-a-fresh-cloud-vm-with-built-in-https) or
-[a reverse proxy](reverse-proxy.md)); you can change the address later in **Settings → Sharing & access → Server address**.
+[a reverse proxy](reverse-proxy.md)); you can change the address later in **Settings → Sharing & access → Pair CheapHunter (admin) → Public address**.
 
 ### Step 4 of 7: your photos
 
@@ -1139,7 +1139,7 @@ Using the forecast in the app (cameras, recent activity, share keys, offline) is
 
 </details>
 
-No QR code? `PUBLIC_URL` isn't set. Set it under **Settings → Sharing & access → Server address** (or in `.env`),
+No QR code? `PUBLIC_URL` isn't set. Set it under **Settings → Sharing & access → Pair CheapHunter (admin) → Public address** (or in `.env`),
 and the QR code appears.
 
 **New token** (on the pairing card, or `chforecast pair --rotate`) makes a new admin token: every app and browser
@@ -1472,8 +1472,8 @@ network):
 3. Choose the backup file, type its password, click **Restore from a backup…** and then **Replace everything**.
 4. The server restarts with the old server's settings, and setup counts as done. Sign in with the **old** server's
    admin token. The CheapHunter app keeps working once the new server is at the same address; if the address
-   changed, set it in **Settings → Sharing & access → Server address** and pair again from **Settings → Sharing & access → Pair
-   CheapHunter**.
+   changed, set it as **Public address** in **Settings → Sharing & access → Pair CheapHunter (admin)** and pair again
+   from the same card.
 
 <img src="images/setup-restore.webp" width="300" alt="The setup wizard's Restore from a backup page on a phone: choose the backup file, its password, and the Restore from a backup button, with Back to setup">
 
@@ -1728,7 +1728,7 @@ Look at the logs first: `docker compose logs -f forecast` (Ctrl+C to stop watchi
 | Banner "Can't read the photo source" | Local: check `PHOTO_DIR` exists and is readable by `PUID`/`PGID`. Cloud: the sign-in expired or the folder moved; see [sources.md](sources.md#troubleshooting). |
 | Banner "LAT and LON aren't set" | Set your location in **Settings → Location & time** (or `.env`). |
 | "Not enough visits to forecast yet" | An animal needs about a dozen visits before it gets a forecast. The season log still shows every visit. |
-| No QR code / `PUBLIC_URL is not set` | Set the public address in **Settings → Sharing & access → Server address** or `PUBLIC_URL` in `.env`. |
+| No QR code / `PUBLIC_URL is not set` | Set the public address in **Settings → Sharing & access → Pair CheapHunter (admin) → Public address** or `PUBLIC_URL` in `.env`. |
 | Warning that `PUBLIC_URL` is plain http | Expected on a home network (Route C). Across the internet, set up https ([reverse-proxy.md](reverse-proxy.md)). |
 | The app can't connect | Open `<your address>/api/v1/health` on the phone's browser. If that fails, it's the network, firewall or proxy. Route C only works on your home Wi-Fi. |
 | Certificate errors (Route A) | Ports 80 and 443 must be open to the VM, and `DOMAIN` must point at it. `docker compose logs caddy` shows why. |
