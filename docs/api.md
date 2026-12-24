@@ -365,7 +365,7 @@ library from an SD card or the SFTP inbox, or the server has read a photo with t
 (under any name or camera), or a photo of that camera with the same name and size is known. An
 `added` photo is queued for the detector at once.
 
-## Server settings in the Cheap Hunter app (admin only)
+## Server settings in the CheapHunter app (admin only)
 
 The app shows this web app's Settings in a screen of its own, signed in without the admin token ever reaching the
 page (`appsignin.py`):

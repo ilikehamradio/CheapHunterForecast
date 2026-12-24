@@ -765,7 +765,7 @@ def create_app(service) -> FastAPI:
             raise HTTPException(404, "no such share key")
         return share_out(*got)
 
-    # The Cheap Hunter app's Server settings screen (appsignin.py): a one-time code for its web view, never the token
+    # The CheapHunter app's Server settings screen (appsignin.py): a one-time code for its web view, never the token
     @app.post(v1 + "/admin/web-signin", dependencies=[Depends(admin)])
     def web_signin(request: Request):
         """A one-time code (60 s, single use) that signs the app's web view in to Settings: POST it as `code` to

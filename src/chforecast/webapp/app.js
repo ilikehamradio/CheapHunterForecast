@@ -839,11 +839,11 @@ async function loadRefills() {
 }
 async function loadPair() {
   const p = await api("web/api/pairing");
-  // in the Cheap Hunter app's Server settings the server never sends the token (it'd be on the phone's screen)
+  // in the CheapHunter app's Server settings the server never sends the token (it'd be on the phone's screen)
   if (p.in_app) { $("pair").innerHTML = (p.warning ? '<p class="banner' + (urlMsg(p.warning).bad ? " bad" : "") + '">' + urlMsg(p.warning).html + "</p>" : "")
     + '<dl class="kv"><dt>URL</dt><dd>' + esc(p.url || "not set") + "</dd></dl>"
-    + '<p class="note">You’re in the Cheap Hunter app, already paired as admin. The token and its QR code aren’t shown here. To see them or make a new token, open Settings in a browser.</p>'; return; }
-  $("pair").innerHTML = (p.warning ? '<p class="banner' + (urlMsg(p.warning).bad ? " bad" : "") + '">' + urlMsg(p.warning).html + "</p>" : "") + (p.svg ? '<div class="qr">' + p.svg + '</div><p class="note">In the Cheap Hunter app: Settings → Trail-cam forecast → the gear (Forecast server) → Scan QR code.</p>' : '<p class="banner">No QR code yet. ' + (p.error ? urlMsg(p.error).html + " " : "") + 'Set the address CheapHunter will use under Sharing &amp; access → Server address, and the QR code appears here.</p>')
+    + '<p class="note">You’re in the CheapHunter app, already paired as admin. The token and its QR code aren’t shown here. To see them or make a new token, open Settings in a browser.</p>'; return; }
+  $("pair").innerHTML = (p.warning ? '<p class="banner' + (urlMsg(p.warning).bad ? " bad" : "") + '">' + urlMsg(p.warning).html + "</p>" : "") + (p.svg ? '<div class="qr">' + p.svg + '</div><p class="note">In the CheapHunter app: Settings → Trail-cam forecast → the gear (Forecast server) → Scan QR code.</p>' : '<p class="banner">No QR code yet. ' + (p.error ? urlMsg(p.error).html + " " : "") + 'Set the address CheapHunter will use under Sharing &amp; access → Server address, and the QR code appears here.</p>')
     + '<dl class="kv"><dt>URL</dt><dd>' + esc(p.url || "not set") + '</dd><dt>Token</dt><dd><code class="tok" id="tok">••••••••••••</code></dd></dl>'
     + '<div class="row tokbtns"><button class="btn" type="button" id="showtok">Show</button><button class="btn" type="button" id="copytok">Copy</button>'
     + '<button class="btn danger" type="button" id="rotate"' + (p.rotate_blocked ? ' disabled aria-describedby="rotatewhy"' : "") + '>New token</button><span class="msg" id="copytokmsg"></span></div>'
@@ -939,9 +939,9 @@ function bindAllCams(f) {
       x.disabled = f.elements.allcams.checked || covered; }); };
   f.elements.allcams.onchange = sync; f.querySelectorAll("[name=prop]").forEach(x => x.onchange = sync);
 }
-// The same message the Cheap Hunter app's Share button sends: plain steps, then the pairing data the app reads from it.
+// The same message the CheapHunter app's Share button sends: plain steps, then the pairing data the app reads from it.
 function shareMessage(p) {
-  return "Here's a read-only key for my CheapHunter Forecast server. In the Cheap Hunter app, open Settings, then Trail-cam forecast, tap the gear, then paste this whole message "
+  return "Here's a read-only key for my CheapHunter Forecast server. In the CheapHunter app, open Settings, then Trail-cam forecast, tap the gear, then paste this whole message "
     + "under \"Or paste the key someone sent you\" and tap Pair. Or open " + (p.url || "the server's address") + " in a web browser and sign in with the key (the part starting with chs_). "
     + "Keep it to yourself: anyone who has it can read what I shared.\n\n" + JSON.stringify(p);
 }
@@ -962,7 +962,7 @@ function skFresh(k) {
     + (f.pairing_warning ? '<p class="err">' + urlMsg(f.pairing_warning).html + "</p>" : "")
     + '<code class="tok bigtok" id="freshkey">' + esc(f.token) + "</code>"
     + '<div class="row"><button class="btn primary" type="button" id="copykey">Copy key</button><span class="msg" id="copykeymsg" role="status"></span></div>'
-    + (f.qr_svg ? '<div class="qr">' + f.qr_svg + '</div><p class="note">In the Cheap Hunter app: Settings → Trail-cam forecast → the gear (Forecast server) → Scan QR code.</p>'
+    + (f.qr_svg ? '<div class="qr">' + f.qr_svg + '</div><p class="note">In the CheapHunter app: Settings → Trail-cam forecast → the gear (Forecast server) → Scan QR code.</p>'
       : '<p class="note">No QR code yet. ' + (f.pairing_error ? urlMsg(f.pairing_error).html + " " : "") + "The key still works typed into the app by hand.</p>")
     + '<dl class="kv"><dt>URL</dt><dd>' + esc((f.pairing && f.pairing.url) || "not set (Settings → Sharing & access → Server address)") + "</dd></dl>"
     + (f.pairing ? '<p class="note">Not standing together? Copy the message, paste it into a text or email to ' + esc(k.label) + " (you pick how), and they paste the whole message into the app under “Or paste the key someone sent you”.</p>"
@@ -1705,7 +1705,7 @@ function renderReport() {
   if (!groupsAll().includes(animal)) animal = groupsAll().includes("buck") ? "buck" : (groupsAll()[0] || "any");
   PEOPLE = S.people.map(pt).sort((a, b) => a - b);
   const main = S.cameras.find(c => c.camera === "main") || S.cameras[0], sl = (propsWithCams().length > 1 || SEL || S.cameras.length > 1) ? selLabel() : null;   // several cameras: name what the picker shows, never just the first camera
-  $("title").textContent = (GUEST && GUEST.me.label ? GUEST.me.label + " · " : "") + (sl || (main ? main.name : "Trail-cam forecast")); document.title = "Cheap Hunter Forecast";
+  $("title").textContent = (GUEST && GUEST.me.label ? GUEST.me.label + " · " : "") + (sl || (main ? main.name : "Trail-cam forecast")); document.title = "CheapHunter Forecast";
   $("subtitle").innerHTML = window.chfPlain.heroLine([   // the banner's small line: only the photos' dates and the forecast's age, in pieces that wrap whole (no camera names: the headline and the picker say which)
     S.first ? "photos " + fmtDay(pt(S.first + "T00:00")) + " – " + fmtDay(pt(S.last + "T00:00")) + ", " + S.last.slice(0, 4) : "",
     F && F.built_at ? "forecast built " + longTime(F.built_at) : ""]);

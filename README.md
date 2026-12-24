@@ -427,7 +427,7 @@ chforecast recount [--no-requeue]
   stops working once setup is done.
 - The web app's pages load nothing from outside your server: no CDN, web fonts or outside scripts. There's no
   built-in API docs page (those load from a CDN); the API's OpenAPI schema is at `/api/openapi.json`, admin only.
-- The Cheap Hunter app's *Server settings* (admin key only) shows this web app's Settings inside the app. It signs in
+- The CheapHunter app's *Server settings* (admin key only) shows this web app's Settings inside the app. It signs in
   with a one-time code (60 seconds, single use, stored only as a hash, sent in a POST body, never in a web address
   or a log), not with the admin token, and the token is never shown there. The session ends when the app leaves
   that screen, unpairs or pairs another key, and after an hour at most. Share keys can't get a code.

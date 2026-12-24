@@ -1,4 +1,4 @@
-"""Signing the Cheap Hunter app in to this web app's Settings, without the admin token ever leaving the app.
+"""Signing the CheapHunter app in to this web app's Settings, without the admin token ever leaving the app.
 
 The app's "Server settings" screen shows this server's own web Settings in a web view on the phone. To sign it in:
 
@@ -118,5 +118,5 @@ EXPIRED_HTML = """<!DOCTYPE html>
 <title>Sign-in expired</title>
 <style>body{font:16px/1.5 system-ui,sans-serif;margin:0;padding:24px;max-width:36em}h1{font-size:20px}</style>
 </head><body><h1>This sign-in has expired</h1>
-<p>Close this screen and open Server settings again in the Cheap Hunter app.</p></body></html>
+<p>Close this screen and open Server settings again in the CheapHunter app.</p></body></html>
 """

@@ -116,14 +116,15 @@ def test_header_banner_art_is_inline_small_and_decorative():
 
 
 def test_browser_tab_title_is_the_product_name():
+    # one spelling everywhere: CheapHunter (no space), like the app
     """The browser tab says the product name, never a camera or property name."""
     import re
     from pathlib import Path
     web = Path(__file__).resolve().parents[1] / "src" / "chforecast" / "webapp"
-    assert "<title>Cheap Hunter Forecast</title>" in (web / "index.html").read_text()
+    assert "<title>CheapHunter Forecast</title>" in (web / "index.html").read_text()
     for name in ("app.js", "guest.js", "setup.js"):
         for m in re.findall(r'document\.title\s*=\s*([^;]+);', (web / name).read_text()):
-            assert m.strip().startswith('"Cheap Hunter Forecast'), (name, m)
+            assert m.strip().startswith('"CheapHunter Forecast'), (name, m)
 
 
 def test_a_save_in_settings_keeps_the_owners_place():

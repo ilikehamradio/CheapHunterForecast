@@ -621,7 +621,7 @@ def router(service, admin, resolve, photos, anyone, signins=None) -> APIRouter:
     @r.get("/pairing")
     def get_pairing(who: access.Principal = Depends(admin)):
         # the token is shown either way (it signs in browsers too); no QR code without a usable PUBLIC_URL. Never in
-        # the Cheap Hunter app's Server settings (an app session, appsignin.py): no token, no QR code holding it.
+        # the CheapHunter app's Server settings (an app session, appsignin.py): no token, no QR code holding it.
         warning = pairing.url_warning(s.public_url)
         # why New token can't work here, said before it's pressed (rotate below refuses the same)
         blocked = ROTATE_ENV if s.api_token else None

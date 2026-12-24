@@ -1,4 +1,4 @@
-"""The Cheap Hunter app's Server settings screen: one-time sign-in codes (appsignin.py), never the admin token."""
+"""The CheapHunter app's Server settings screen: one-time sign-in codes (appsignin.py), never the admin token."""
 import hashlib
 import logging
 

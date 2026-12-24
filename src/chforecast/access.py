@@ -106,7 +106,7 @@ class Principal:
     scopes: frozenset[str] = frozenset()
     properties: tuple[int, ...] | None = None  # every camera on these properties, including ones added later
     cameras: tuple[str, ...] | None = None     # plus these cameras; both None: every camera
-    app: bool = False                          # the admin signed in through the Cheap Hunter app (appsignin.py)
+    app: bool = False                          # the admin signed in through the CheapHunter app (appsignin.py)
 
     @property
     def limited(self) -> bool:
