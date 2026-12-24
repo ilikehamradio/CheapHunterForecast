@@ -63,7 +63,7 @@ async function steps(page, shot, settle) {
   // by hand, so the key shows only as dots
   await page.getByText("Enter by hand").click();
   await page.getByLabel("Server address").fill(SHOWN);
-  await page.getByLabel("Key", { exact: true }).fill(token);
+  await page.getByLabel("Access key", { exact: true }).fill(token);
   await page.locator(".actions").filter({ has: page.getByLabel("Server address") }).getByRole("button", { name: "Pair" }).click();
   const alert = page.locator("ion-alert");
   await alert.waitFor({ state: "visible", timeout: 30000 });
