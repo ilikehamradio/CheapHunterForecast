@@ -278,7 +278,7 @@ def router(service, admin) -> APIRouter:
         if changes.get("source"):
             need_link_ack(changes["source"])
         if ("lat" in changes) != ("lon" in changes):
-            raise HTTPException(422, "set LAT and LON together")
+            raise HTTPException(422, "Give both the latitude and the longitude, or leave both empty.")
         if "tz" in changes and not changes["tz"]:
             raise HTTPException(422, "choose a time zone")
         if changes.get("source"):

@@ -79,3 +79,11 @@ def test_f26_feeding_times_read_as_am_pm():
 def test_f27_one_download_models_while_getting_started_shows():
     assert "const start = startCard();\n  if (ST && !ST.detector_installed && !start) b.push(" in APP
     assert '$("banners").innerHTML = start + b.map(' in APP
+
+
+def test_f42_today_card_links_to_location_in_plain_words():
+    assert "set LAT/LON" not in APP and "set LAT and LON" not in APP
+    assert '<a href="#settings/location">Set your location for sun times</a>' in APP
+    docs = ROOT / "docs" / "howto"
+    for n in ("first-look-at-a-new-server.md", "messages-you-may-see.md", "set-the-location-and-time-zone.md"):
+        assert "LAT and LON aren't set" not in (docs / n).read_text(), n

@@ -183,7 +183,7 @@ function renderToday() {
   const last = S.last ? pt(S.last + "T12:00") : null, stale = last === null ? null : Math.floor((td - last) / DAY);
   const at = (S.selection && S.selection.properties.length > 1) ? " · " + esc(propName(S.focus_property)) : "";
   let h = '<div class="sbar"><div class="pick">' + picker() + "</div>"
-    + '<div class="stat"><div class="k">Today' + at + '</div><div class="v">' + fmtDay(td) + '</div><div class="s">' + (s ? "Sunrise " + clock(s[0]) + " · sunset " + clock(s[1]) : GUEST ? "no sun times here" : "set LAT/LON for sun times") + "</div></div>"
+    + '<div class="stat"><div class="k">Today' + at + '</div><div class="v">' + fmtDay(td) + '</div><div class="s">' + (s ? "Sunrise " + clock(s[0]) + " · sunset " + clock(s[1]) : GUEST ? "no sun times here" : '<a href="#settings/location">Set your location for sun times</a>') + "</div></div>"
     + (s ? '<div class="stat"><div class="k">Shooting light (approx.)</div><div class="v">' + clock(s[0] - 30 * 60e3) + " – " + clock(s[1] + 30 * 60e3) + '</div><div class="s">verify with your state</div></div>' : "")
     + '<div class="stat"><div class="k">Moon</div><div class="v">' + esc(d[8] || "") + '</div><div class="s">tonight</div></div>';
   if (DROPS().length) {
@@ -764,7 +764,7 @@ function renderMethod() {
     + "<li>Each photo’s time comes from EXIF or the file name, corrected for each camera’s clock setting" + (GUEST ? "" : " (Settings → Cameras &amp; properties)") + ".</li>"
     + "<li>Animals are found with MegaDetector, and each animal box is labeled by the species classifier; “checked” photos were confirmed by eye.</li>"
     + "<li>A visit is a run of photos of the same animal no more than " + gap + " minutes apart. “Most in one photo” is the most of that animal in one frame, a minimum head count.</li>"
-    + "<li>Light: " + (S.location_set ? (manyProps() ? "sunrise/sunset ±1 h at each property’s location (the default location for properties without one)." : "sunrise/sunset ±1 h for the configured location.") : "day/night from the camera’s IR mode; set LAT and LON to split out dawn and dusk.") + " Moon phase is computed from the date.</li>"
+    + "<li>Light: " + (S.location_set ? (manyProps() ? "sunrise/sunset ±1 h at each property’s location (the default location for properties without one)." : "sunrise/sunset ±1 h for the configured location.") : "day/night from the camera’s IR mode; set your location" + (GUEST ? "" : " (Settings → Location &amp; time)") + " to split out dawn and dusk.") + " Moon phase is computed from the date.</li>"
     + '<li>Weather is hourly model data from <a href="https://open-meteo.com/" rel="noopener">Open-Meteo</a> (CC BY 4.0), fetched by this server for a point rounded to ~10 km.</li>'
     + "<li>Rates divide visits by the camera time spent in each condition. With a few months of data, differences of a few tenths are noise.</li>"
     + "<li>Forecast only: this server never sends live alerts. Check your state’s rules on trail cameras, baiting and shooting hours.</li>"

@@ -2,7 +2,7 @@
 title: Set the location, time zone and weather
 summary: Settings → Location & time: set the time zone, where your cameras are (latitude and longitude), the clock for new cameras and weather, then Save.
 keywords: location, use my location, time zone, latitude, longitude, weather, open-meteo, clock for new cameras, sun times
-synonyms: no sunrise, weather not showing, wrong time zone, set my location, turn off weather, LAT and LON aren't set, no weather forecast yet
+synonyms: no sunrise, weather not showing, wrong time zone, set my location, turn off weather, no location set, no sun times, no weather forecast yet
 section: Location, weather and animals
 order: 10
 image: settings-location-time.webp

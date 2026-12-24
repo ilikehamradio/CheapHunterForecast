@@ -1,7 +1,7 @@
 ---
 title: What the messages on the page mean
 summary: Notices under the tabs say when something needs you; each one says what to do.
-keywords: messages, notices, banner, error, warning, couldn't load, can't reach your server, try now, LAT and LON, waiting
+keywords: messages, notices, banner, error, warning, couldn't load, can't reach your server, try now, no location set, waiting
 synonyms: what does this message mean, red message, error on page, warning at the top, banner won't go away, couldn't load
 section: Messages and problems
 order: 10
@@ -17,7 +17,8 @@ disclaimers: none
    ([fix it](fix-cant-read-the-photo-source.md)).
 5. **N photos were labeled by a different species model than this server has.**
    [Install that model, or relabel](fix-photos-labelled-by-another-model.md).
-6. **LAT and LON aren't set.** [Set the location](set-the-location-and-time-zone.md).
+6. **No location set (or No location for** *a property***), so there are no sun times, dawn/dusk or weather
+   there.** [Set the location](set-the-location-and-time-zone.md).
 7. **Your server's address starts with http://, so the connection isn't encrypted …** Fine at home; away from
    home, [use https](use-https-away-from-home.md).
 8. **Your phone can't reach this address: localhost only works on the computer running the server.** The address
