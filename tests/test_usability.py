@@ -313,3 +313,13 @@ def test_photo_cards_use_the_apps_words_and_am_pm():
     out = run_node("const pad = n => String(n).padStart(2, '0');\n" + one_liner("clock"),
                    "[clock(Date.UTC(2026, 0, 1, 7, 10)), clock(Date.UTC(2026, 0, 1, 19, 5)), clock(Date.UTC(2026, 0, 1, 0, 0))]")
     assert out == ["7:10 AM", "7:05 PM", "12:00 AM"]
+
+
+def test_recount_line_says_how_many_copies_were_counted_once():
+    js = (WEB / "app.js").read_text()
+    src = js.split("function recountText(rc) {", 1)[1].split("\n}\n", 1)[0]
+    defs = "const longTime = t => t;\nfunction recountText(rc) {" + src + "\n}"
+    base = {"at": "T", "photos": 10, "changed": 2, "full": True}
+    out = run_node(defs, "[recountText({last: %s}), recountText({last: %s}), recountText({last: %s})]" % (
+        json.dumps({**base, "copies": 3}), json.dumps({**base, "copies": 1}), json.dumps(base)))
+    assert ", 3 copies counted once" in out[0] and ", 1 copy counted once" in out[1] and "counted once" not in out[2]

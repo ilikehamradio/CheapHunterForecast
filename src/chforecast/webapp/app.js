@@ -1274,7 +1274,8 @@ function recountText(rc) {
   const l = rc.last;
   if (!l) return "Not run yet.";
   return "Last run " + longTime(l.at) + ": " + l.photos.toLocaleString() + " photos checked, " + l.changed.toLocaleString() + " changed"
-    + (l.requeued ? ", " + l.requeued + " sent back for processing" : "") + (l.repeat_marked ? ", " + l.repeat_marked + " repeat boxes ignored" : "") + (l.full ? "" : " (new photos only)") + ".";
+    + (l.requeued ? ", " + l.requeued + " sent back for processing" : "") + (l.repeat_marked ? ", " + l.repeat_marked + " repeat boxes ignored" : "")
+    + (l.copies ? ", " + l.copies.toLocaleString() + (l.copies === 1 ? " copy" : " copies") + " counted once" : "") + (l.full ? "" : " (new photos only)") + ".";
 }
 // the success toast of a settings form: "Time zone saved", "Location saved", or "Settings saved" for several
 function savedText(keys) {

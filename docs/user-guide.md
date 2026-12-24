@@ -2503,7 +2503,8 @@ The labels from the old model are replaced when you relabel; a backup made befor
 
 - Changing the confidence or the repeat filter recounts every photo from the boxes already stored, in the
   background.
-- **Recount now** does the same by hand, and shows when it last ran and what changed.
+- **Recount now** does the same by hand, and shows when it last ran and what changed, including how many copies of the same photo were counted
+  once.
 - After an update that changes how photos are counted, the server recounts every photo once by itself, in the
   background. Nothing goes through the models again.
 
