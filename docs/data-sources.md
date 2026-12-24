@@ -237,8 +237,8 @@ Only when you use **Paste a share link** ([sources.md](sources.md#paste-a-share-
   `GET https://api.github.com/repos/ilikehamradio/CheapHunterForecast/releases/latest` (see
   `src/chforecast/updates.py`). GitHub documents "latest" as "the most recent non-prerelease, non-draft release";
   the server also ignores any answer that is a draft, a pre-release or not a plain version tag.
-- **When:** only with **Check for new versions** on (Settings → Status → Updates, the CheapHunter app's Server
-  section for the admin, or `UPDATE_CHECK=true`). **Off by default.** Then: once about a minute and a half after
+- **When:** only with **Check for new versions** on (Settings → Status → Updates, **Server tools** on the CheapHunter app's
+  Server screen for the admin, or `UPDATE_CHECK=true`). **Off by default.** Then: once about a minute and a half after
   the server starts or the setting is turned on (not again within an hour of the last check, so restarts don't add
   requests), and then once a day. Off, the server never contacts it (tests/test_updates.py checks this).
 - **Terms:** the [GitHub Terms of Service](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service),

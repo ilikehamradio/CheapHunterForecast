@@ -36,15 +36,14 @@ disclaimers: http, secrets
 
 ![The card for an http address: Change the server's address open, with a note under the address that the connection isn't encrypted, fine at home](../images/settings-pairing-http.webp)
 
-**Server** at the top right of the app's Forecast screen opens the connection screen again (and, under it, the
-choices to connect another server): it shows the server, whether the key is the
-admin key or a share key, and whether the connection is encrypted. It can't reach the server? Is the phone on the
+**Server** at the top right of the app's Forecast screen opens the **Forecast server** screen: under **Connected**,
+the server, whether the key is the admin key or a share key, and the connection (**Home network only**, **Secure** or
+**Not secure**). Under **Test or disconnect**: **Test the connection** and **Disconnect from this server**; below
+that, **Connect to another server**. It can't reach the server? Is the phone on the
 same network (for a home address), or on mobile data for an internet address? Open the same address in the phone's
 browser to check. From a terminal: `docker compose exec forecast chforecast pair`. All details:
 [pair the app](../setup-guide.md#5-pair-the-cheaphunter-app).
 
-The pictures of the app are from an earlier version of it, with the old button names.
-
-![The app's pairing screen before pairing (an earlier version): Scan QR code, Read QR code from a photo, a box to paste a key, and Enter by hand](../images/app-pair.webp)
+![The app's Forecast screen before connecting: How do you want to connect? with Scan the code, Someone sent me a key and Type the address](../images/app-pair.webp)
 
 </details>

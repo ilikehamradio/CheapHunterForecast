@@ -27,6 +27,8 @@ async function main() {
   await ctx.route("**/*", async (r) => {
     const u = r.request().url();
     if (u === SHOWN || u.startsWith(SHOWN + "/")) {
+      // the server's event streams never end (fetching one would wait forever): a quiet, empty one stands in
+      if (new URL(u).pathname.endsWith("/events")) return r.fulfill({ status: 200, contentType: "text/event-stream", body: ": quiet\n\n", headers: { "access-control-allow-origin": app } });
       const resp = await r.fetch({ url: server + u.slice(SHOWN.length), maxRedirects: 0 }).catch(() => null);
       return resp ? r.fulfill({ response: resp }) : r.abort();
     }
@@ -46,31 +48,32 @@ async function main() {
 }
 
 async function steps(page, shot, settle) {
-  await page.goto(app + "/forecast/pair");
+  await page.goto(app + "/forecast");
   // first start: the app's disclaimer, accepted in this throwaway profile (scroll to the end, then accept)
   const gate = page.locator('[data-testid="disclaimer-scroll"]');
-  const pairText = page.getByText("Pair with your server");
-  await Promise.race([gate.waitFor(), pairText.waitFor()]);
+  const choices = page.locator('[data-test="connect-choices"]').filter({ visible: true });
+  await Promise.race([gate.waitFor(), choices.waitFor()]);
   if (await gate.isVisible()) {
     await gate.evaluate((el) => el.scrollTo(0, el.scrollHeight));
     await page.waitForTimeout(500);
     await page.locator(".accept").click();
   }
-  await pairText.waitFor();
+  // not connected: "How do you want to connect?" with Scan the code, Someone sent me a key and Type the address
+  await choices.waitFor();
   await settle();
   await shot("app-pair");
 
-  // by hand, so the key shows only as dots
-  await page.getByText("Enter by hand").click();
-  await page.getByLabel("Server address").fill(SHOWN);
+  // Type the address, so the key shows only as dots (no prefix: the app tries https first, then asks about http)
+  await choices.locator('[data-test="connect-type"]').click();
+  await page.getByLabel("Server address").fill(SHOWN.replace("http://", ""));
   await page.getByLabel("Access key", { exact: true }).fill(token);
-  await page.locator(".actions").filter({ has: page.getByLabel("Server address") }).getByRole("button", { name: "Pair" }).click();
+  await page.locator('[data-test="step-type"]').filter({ visible: true }).getByRole("button", { name: "Connect", exact: true }).click();
   const alert = page.locator("ion-alert");
   await alert.waitFor({ state: "visible", timeout: 30000 });
   await settle(600);
   await shot("app-http-question");
   await alert.getByRole("button", { name: "Use http" }).click();
-  // after pairing the app opens its Forecast screen; wait for the "Paired" toast to go away
+  // after connecting the app opens its Forecast screen; wait for the toast to go away
   await page.getByText(/^Best sits/i).first().waitFor({ timeout: 30000 });
   await page.locator("ion-toast").waitFor({ state: "hidden", timeout: 15000 }).catch(() => {});
   await settle(1500);

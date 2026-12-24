@@ -1376,10 +1376,11 @@ Step by step: [Upload photos](install/upload/README.md). The full warning:
 
 ### Upload photos from your phone (CheapHunter app)
 
-*Paired as admin, tap Forecast on the app's toolbar, then Upload photos, pick the photos and the camera.*
+*Connected with the admin key, tap Forecast on the app's toolbar, Server at the top right, then Upload photos, pick the photos and the camera.*
 
-1. Pair the app as admin ([how](#connect-your-phone-the-cheaphunter-app)).
-2. In the CheapHunter app, tap **Forecast** on the map's toolbar, scroll to **Server** and tap **Upload photos**.
+1. Connect the app with the admin key ([how](#connect-your-phone-the-cheaphunter-app)).
+2. In the CheapHunter app, tap **Forecast** on the map's toolbar, **Server** at the top right, then **Upload photos**
+   under **Server tools**.
 3. Pick the photos (from the gallery or a card reader) and the camera they're from.
 4. Send them. The app sends one or two at a time and tries again when the signal drops.
 
@@ -1925,8 +1926,8 @@ photo-sharing warning and needs `--accept-photo-warning`. Examples:
 1. After **Create key**, the row says **Key made for** the name and shows the key in a big box.
 2. Hand it over now, one of three ways:
    - click **Copy key** (it says **Copied ✓**) and paste it to them,
-   - let them scan the QR code in their CheapHunter app (**Forecast** on the map's toolbar, **Server** at the top right, **Scan QR
-     code**), or
+   - let them scan the QR code in their CheapHunter app (**Forecast** on the map's toolbar, **Scan the code**; already
+     connected to another server? **Server** at the top right first), or
    - click **Copy message to send** and paste it into a text or email to them.
 3. Click **Done: hide the key** when they have it.
 
@@ -2050,8 +2051,8 @@ Safari. See the [legal review of shared photos](legal-review-shared-photos.md).
    trail-camera laws; **More** in it opens the full notices.
 4. The page doesn't update by itself: reload it to see newer data. **Sign out** at the top forgets the key.
 
-**In the CheapHunter app:** tap **Forecast**, then **Scan the code**, or tap **Someone sent me a key** and paste the
-whole message.
+**In the CheapHunter app:** tap **Forecast**, then **Scan the code**, or tap **Someone sent me a key**, paste the
+whole message and tap **Connect**.
 
 ![The shared view: the banner with Shared view, read-only, the key's name and Sign out, one short notice (Shared with you, read-only, follow your state's hunting and trail-camera laws) with More, the animal buttons, the regulations note, the best sits and the 7-day grid](images/web-guest-view.webp)
 
@@ -2070,7 +2071,7 @@ whole message.
 
 ![The season log in the shared view with Include photos: the calendar and the day's visits with their photos](images/web-guest-photos.webp)
 
-![The app's pairing screen (an earlier version) with the whole message pasted under Or paste the key someone sent you, and the Pair button](images/app-share-paste.webp)
+![The app's Someone sent me a key step with the whole message pasted into the box, and the Paste and Connect buttons](images/app-share-paste.webp)
 
 </details>
 
@@ -2118,16 +2119,15 @@ whole message.
 
 ![The card for an http address: Change the server's address open, with a note under the address that the connection isn't encrypted, fine at home](images/settings-pairing-http.webp)
 
-**Server** at the top right of the app's Forecast screen opens the connection screen again (and, under it, the
-choices to connect another server): it shows the server, whether the key is the
-admin key or a share key, and whether the connection is encrypted. It can't reach the server? Is the phone on the
+**Server** at the top right of the app's Forecast screen opens the **Forecast server** screen: under **Connected**,
+the server, whether the key is the admin key or a share key, and the connection (**Home network only**, **Secure** or
+**Not secure**). Under **Test or disconnect**: **Test the connection** and **Disconnect from this server**; below
+that, **Connect to another server**. It can't reach the server? Is the phone on the
 same network (for a home address), or on mobile data for an internet address? Open the same address in the phone's
 browser to check. From a terminal: `docker compose exec forecast chforecast pair`. All details:
 [pair the app](setup-guide.md#5-pair-the-cheaphunter-app).
 
-The pictures of the app are from an earlier version of it, with the old button names.
-
-![The app's pairing screen before pairing (an earlier version): Scan QR code, Read QR code from a photo, a box to paste a key, and Enter by hand](images/app-pair.webp)
+![The app's Forecast screen before connecting: How do you want to connect? with Scan the code, Someone sent me a key and Type the address](images/app-pair.webp)
 
 </details>
 
@@ -2140,20 +2140,22 @@ The pictures of the app are from an earlier version of it, with the old button n
 
 ### Use the forecast in the CheapHunter app
 
-*The app's Forecast screen shows the same forecast as the web app: pick the property, the camera and the animal.*
+*The app's Forecast screen shows the same forecast as the web app: pick the cameras and the animal.*
 
-1. Open the CheapHunter app's **Forecast** screen (after [pairing](#connect-your-phone-the-cheaphunter-app)).
-2. At the top, the drop-downs pick what the forecast is for: **Property** (or **All properties**), **Camera** (or
-   **All cameras**) and **Animal**, e.g. **Any deer**. Each shows only when there's more than one to choose from.
-3. Read the best sits: each card shows the day, the 2-hour window and, in big numbers on the right, the rough chance
-   of a visit. Below them is the coming week.
+1. Open the CheapHunter app's **Forecast** screen (after [connecting](#connect-your-phone-the-cheaphunter-app)).
+2. At the top, **Cameras:** picks what the forecast is for: **All properties**, one property or one camera; the whole
+   screen follows it. **Animal** picks the animal, e.g. **Any deer**. Each shows only when there's more than one to
+   choose from.
+3. Read the best sits: each card shows the day, the 2-hour window, how much better than usual it is, the weather and,
+   in big numbers on the right, the rough chance of a visit. **See this morning** (or evening) jumps to those hours in
+   the coming week below.
 
-![The app's Forecast screen with one camera chosen in the Camera drop-down: the best sits, each with its chance of a visit in big numbers on the right, for any deer at that camera and the next 7 days as colored hour squares](images/app-forecast-camera.webp)
+![The app's Forecast screen with the Water hole camera chosen under Cameras: the best sits for any deer at that camera, each with how much better than usual, the weather, its chance of a visit in big numbers on the right and a See this morning or See this evening button](images/app-forecast-camera.webp)
 
 - The forecast and recent activity are text only. Photos show only on the Season log of the Android app
   ([recent activity](#see-recent-activity-and-the-season-log-in-the-app)).
-- With a share key, it shows only what that key allows. A key limited to one property gets no Property drop-down, only
-  that property's cameras, and no Server card, visit logging or web control panel link.
+- With a share key, it shows only what that key allows. A key limited to one property sees only that
+  property's cameras under **Cameras:**, and no server tools, visit logging or web control panel link.
 
 ![The same screen in the dark theme](images/app-forecast-dark.webp)
 
@@ -2244,18 +2246,19 @@ To change or revoke it later, tap the key under **Your share keys**
 
 ### Open the server's Settings inside the CheapHunter app
 
-*Paired as admin, the app's Server settings shows the web app's Settings in the app, without showing your access key.*
+*Connected with the admin key, the app's Server settings shows the web app's Settings in the app, without showing your access key.*
 
-1. Pair the app as admin ([how](#connect-your-phone-the-cheaphunter-app)).
-2. In the app, open **Server settings**.
+1. Connect the app with the admin key ([how](#connect-your-phone-the-cheaphunter-app)).
+2. In the app, tap **Forecast** on the map's toolbar, **Server** at the top right, then **Server settings** under
+   **Server tools**.
 3. The web app's **Settings** opens inside the app. Change what you need, as in the browser.
 4. Leave the screen when you're done: that ends the session.
 
-![The app's Forecast server screen when paired: the server, key Admin (full access), the connection, and Share with someone, Upload photos, Photos & storage, Server settings, Re-check, Stop using http and Unpair](images/app-paired.webp)
+![The app's Forecast server screen when connected: under Connected the server, key Admin (full access) and Connection: Home network only; under Server tools Share with someone, Upload photos, Photos & storage, Server settings, Open web control panel and Check for new versions](images/app-paired.webp)
 
 - It signs in with a one-time code (60 seconds, single use), not your admin access key, and the access key is never shown
   there.
-- The session ends when you leave the screen, unpair or pair another key, and after an hour at most.
+- The session ends when you leave the screen, disconnect or connect another key, and after an hour at most.
 - Share keys can't open it.
 
 > **Good to know**
@@ -2266,18 +2269,18 @@ To change or revoke it later, tap the key under **Your share keys**
 
 ### Turn the update check on or off from the CheapHunter app
 
-*Paired as admin, the app's Server section has the same Check for new versions switch, and shows "Version X is out" when there's one.*
+*Connected with the admin key, the app's Server screen has the same Check for new versions switch, and shows "Version X is out" when there's one.*
 
 Admin access key only.
 
-1. In the app, open the forecast and scroll to **Server**.
-2. Turn **Check for new versions** on or off. It's the server's own setting: the same as **Settings → Status →
+1. In the app, tap **Forecast** on the map's toolbar, then **Server** at the top right.
+2. Under **Server tools**, turn **Check for new versions** on or off. It's the server's own setting: the same as **Settings → Status →
    Updates** in the web app. Off by default.
-3. When the server has found a newer version, **"Version X.Y.Z is out (you have ...)"** shows at the top of the
-   Server section. Tap it for the steps: the server's own [Update the server](#update-the-server-to-a-new-version) page opens in
+3. When the server has found a newer version, **"Version X.Y.Z is out (you have ...)"** shows at the top of
+   **Status**, just below. Tap it for the steps: the server's own [Update the server](#update-the-server-to-a-new-version) page opens in
    your browser. Tap its **✕** to hide it until the next version is out (the web banner's ✕ is separate).
 
-![The app's Server section: Version 0.1.30 is out (you have 0.1.29) with its X to hide it, tap for the steps, and the Check for new versions switch turned on](images/app-update-check.webp)
+![The app's Forecast server screen: under Server tools the Check for new versions switch turned on; under Status, Version 0.1.33 is out (you have 0.1.32), tap for the steps, with its X to hide it](images/app-update-check.webp)
 
 - The app never contacts GitHub. Your server does the checking, once a day, and sends nothing about you
   ([more](#get-told-when-a-new-version-is-out)).
@@ -2301,7 +2304,7 @@ Admin access key only.
 3. **This server isn't set up yet**: finish [setup in the browser](#set-up-a-new-server-in-your-browser) first, then scan the
    pairing code it shows.
 
-![The app with the server stopped: Offline: showing the forecast saved earlier, it won't update until you have signal or your server is back, Couldn't reach the server, then the saved best sits](images/app-offline.webp)
+![The app with the server stopped: Offline: showing the forecast saved earlier, it won't update until you have signal or your server is back, Cheap Hunter keeps trying; then the Cameras: picker and the saved best sits](images/app-offline.webp)
 
 <details>
 <summary>More screenshots</summary>

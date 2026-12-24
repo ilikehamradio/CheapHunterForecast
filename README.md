@@ -169,7 +169,7 @@ would be read as cameras before you use it. More in the
   their terms, attribution, limits, and exactly what is sent.
 
 <p>
-<img src="docs/images/app-forecast.webp" width="260" alt="The CheapHunter app's Forecast screen paired with the server: property, camera and animal choices, the best sits with date, time, property and chance, and the next 7 days as colored hour squares">
+<img src="docs/images/app-forecast.webp" width="260" alt="The CheapHunter app's Forecast screen connected to the server: the Server button, the Cameras: and animal choices, and the best sits with date, time, property, how much better than usual, the weather and the chance of a visit">
 <img src="docs/images/settings-pairing.webp" width="420" alt="The web app's Connect your phone card: a big QR code for the CheapHunter app with one line of steps, and the other ways folded under it">
 </p>
 
@@ -439,7 +439,7 @@ chforecast recount [--no-requeue]
 - The CheapHunter app's *Server settings* (admin key only) shows this web app's Settings inside the app. It signs in
   with a one-time code (60 seconds, single use, stored only as a hash, sent in a POST body, never in a web address
   or a log), not with the admin access key, and the key is never shown there. The session ends when the app leaves
-  that screen, unpairs or pairs another key, and after an hour at most. Share keys can't get a code.
+  that screen, disconnects or connects with another key, and after an hour at most. Share keys can't get a code.
 - First-run setup contacts nothing outside your server. "Use my location" asks your browser (which may use its
   maker's location service), rounds the position to 2 decimals (about 1 km) on your device, and sends it only to
   your own server.

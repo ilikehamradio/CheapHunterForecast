@@ -124,8 +124,8 @@ CHEAPHUNTER_APP=/path/to/cheapHunter tools/screenshots/shoot.sh
 ```
 
 This serves that `dist/` with `vite preview` on `127.0.0.1:4173` (it only reads), and `phone.cjs` pairs it with
-the demo server at a phone-sized viewport, typing the example address `http://192.168.1.50` and the key under
-**Enter by hand** (the key shows only as dots). Every request to that address is answered by Playwright from the demo
+the demo server at a phone-sized viewport, typing the example address (`192.168.1.50`) and the key
+under **Type the address** (the key shows only as dots). Every request to that address is answered by Playwright from the demo
 server, inside the browser, so nothing is ever sent to it. The app tries https first, which fails (the browser
 refuses it), so its one-time http question appears and is captured too. The demo server
 gets `ALLOWED_ORIGINS=http://127.0.0.1:4173` so the browser build may call it. The app's first-start disclaimer is
@@ -182,6 +182,21 @@ token), paired by hand with a made-up key.
 words under the big % (just the number now): the same script and steps (390 x 821, 2x, drawn 12:00 status bar, only
 127.0.0.1 reachable, the example address answered in the browser from the local `--fake` demo server); `app-offline`
 is that run's saved-copy shot.
+
+`app-pair`, `app-http-question`, `app-forecast`, `app-forecast-camera`, `app-forecast-dark`, `app-activity`,
+`app-paired`, `app-offline`, `app-update-check`, `app-setup-link`, `app-setup-required`, `app-share-paste`,
+`app-guest`, `app-guest-key` and `app-revoked` were all re-taken together when the app's connect flow changed ("How
+do you want to connect?" with Scan the code, Someone sent me a key and Type the address; the Server button; the
+Server screen's Connected, Server tools, Status and Test or disconnect sections; the Cameras: picker). Same kind of
+run: the app's browser build from a copy of its repo, 390 x 821, 2x, a drawn 12:00 status bar, a throwaway browser
+profile that could reach only 127.0.0.1, and `http://192.168.1.50` answered in the browser from a local `--fake`
+demo server (its event streams answered with an empty one); https to that address is refused, so the app asks its
+one-time http question. `app-setup-required` came from a second, new and unclaimed local demo server, with a made-up
+key; `app-setup-link` from the pasted, made-up `https://forecast.example.com/setup?code=XXX-XXX-XXX` (never opened).
+`app-update-check` shows a made-up next version number, added by the browser to the demo server's status answer
+(nothing asks GitHub). The "Hunting buddy" key (forecast, all cameras) was made on the throwaway demo server through
+its admin API, its message (the web app's own wording, with the example address) pasted in a second fresh profile;
+the box shows only the start of the message, never the key. It was then revoked for `app-revoked`.
 
 ## Requirements
 

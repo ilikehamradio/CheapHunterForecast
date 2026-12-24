@@ -629,12 +629,12 @@ log. **"Code locked":** after 5 wrong codes from one address (or 10 from anywher
 minutes; wait, then use the link instead of typing. The code works once, stops working when setup is done, and isn't
 your admin token.
 
-**With the CheapHunter app in hand?** Scan or paste the setup link on the app's pairing screen (**Settings → Trail-cam
-forecast**, then **Server** at the top right). The app recognizes it, explains, and offers to open it in your browser. It opens only `https://` setup
+**With the CheapHunter app in hand?** In the app, tap **Forecast** on the map's toolbar, then **Scan the code** to scan
+the setup link, or **Someone sent me a key** to paste it. The app recognizes it, explains, and offers to open it in your browser. It opens only `https://` setup
 links: on plain `http://`, type the link into your browser yourself. Nothing is sent to the link by the app, and if
-you try to pair before setup is finished, the app says the server isn't set up yet.
+you try to connect before setup is finished, the app says the server isn't set up yet.
 
-<img src="images/app-setup-link.webp" width="300" alt="The app after a setup link was pasted: This server isn't set up yet. Finish setup in your browser, then scan the pairing code it shows. Open the setup page on forecast.example.com in your browser? Buttons Cancel and Open setup"> <img src="images/app-setup-required.webp" width="300" alt="The app after trying to pair with http://192.168.1.50 before setup: This server isn't set up yet. Finish setup in your browser, then scan the pairing code it shows. Open the setup link from the server's log or the installer. An OK button">
+<img src="images/app-setup-link.webp" width="300" alt="The app after a setup link was pasted: This server isn't set up yet. Finish setup in your browser, then scan the pairing code it shows. Open the setup page on forecast.example.com in your browser? Buttons Cancel and Open setup"> <img src="images/app-setup-required.webp" width="300" alt="The app after trying to connect to http://192.168.1.50 before setup: This server isn't set up yet. Finish setup in your browser, then scan the pairing code it shows. Open the setup link from the server's log or the installer. An OK button">
 
 Then seven short steps, made for a phone as much as a computer. A bar at the top shows how far you are; **Back**
 goes to the previous step.
@@ -1121,9 +1121,9 @@ You need the CheapHunter app on your phone, and a computer (or a second screen) 
 2. Open CheapHunter on your phone, tap **Forecast**, then **Scan the code**, and scan it. Can't scan (say, you're
    on the phone itself)? Open **Can't scan? Copy a message to send to your phone** in the card, send it to yourself, and
    in the app tap **Someone sent me a key** and paste it. Or open **Type the address instead** and in the app tap
-   **Type the address**. (The app picture below is from an earlier version, with the old button names.)
+   **Type the address**.
 
-   <img src="images/app-pair.webp" width="320" alt="The app's Forecast server screen before pairing: someone sent you a share key, or your own server; Scan QR code, Read QR code from a photo, a box to paste the key someone sent you with Paste and Pair buttons, and Enter by hand">
+   <img src="images/app-pair.webp" width="320" alt="The app's Forecast screen before connecting: How do you want to connect? with three big buttons, Scan the code, Someone sent me a key and Type the address, and What is a forecast server?">
 
 3. **The app always tries `https://` first.** If your server answers only over plain `http://` (Route C), the app
    asks you once before using it. On a private home address it's one question, *"Use an unencrypted connection?"*:
@@ -1133,10 +1133,12 @@ You need the CheapHunter app on your phone, and a computer (or a second screen) 
    <img src="images/app-http-question.webp" width="320" alt="The app asking: Use an unencrypted connection? 192.168.1.50 didn't answer over https, but it does over plain http; usually fine on your home network. Buttons Cancel and Use http">
 
 4. The app opens its Forecast screen with your best sits and the coming week. **Server** at the top right opens the
-   pairing screen again: it shows the server, whether the key is the admin key or a share key, and whether the
-   connection is encrypted, with **Re-check**, **Stop using http** and **Unpair**.
+   **Forecast server** screen: under **Connected**, the server, whether the key is the admin key or a share key, and
+   the connection (**Connection: Home network only**, **Secure** or **Not secure**); then **Server tools** and
+   **Status** for the admin key; and under **Test or disconnect**, **Test the connection** and **Disconnect from
+   this server**.
 
-   <img src="images/app-forecast.webp" width="320" alt="The app's Forecast screen: Not encrypted (http), property and camera choices, the animal choices, the best sits with dates, times, property and chance of a visit, and the start of the next 7 days"> <img src="images/app-paired.webp" width="320" alt="The app's Forecast server screen when paired: server http://192.168.1.50, key Admin (full access), connection Not encrypted (http) with the date you agreed, and Share with someone, Re-check connection and key, Stop using http and Unpair">
+   <img src="images/app-forecast.webp" width="320" alt="The app's Forecast screen: the Server button at the top right, the Cameras: picker, the animal choice, and the best sits with dates, times, how much better than usual, the weather, the chance of a visit and a See this morning button"> <img src="images/app-paired.webp" width="320" alt="The app's Forecast server screen when connected: under Connected, server http://192.168.1.50, key Admin (full access to this server) and Connection: Home network only with the date you allowed it; under Server tools, Share with someone, Upload photos, Photos & storage, Server settings, Open web control panel and Check for new versions">
 
 Using the forecast in the app (cameras, recent activity, share keys, offline) is in the
 [user guide](howto/use-the-forecast-in-the-app.md).
@@ -1197,7 +1199,7 @@ make a new key for the same person ([below](#change-revoke-or-remake-a-key)): th
 6. The row now says **Key made for** the name and shows the key in a big box. It's shown only now, so hand it over
    before you leave the page:
    - **Copy key** puts just the key on the clipboard (the button says **Copied ✓**).
-   - **Standing together?** They open the CheapHunter app, tap **Forecast** on the map's toolbar, **Server** at the top right, then **Scan QR code**, and
+   - **Standing together?** They open the CheapHunter app, tap **Forecast** on the map's toolbar, **Server** at the top right, then **Scan the code**, and
      point it at your screen.
    - **Far away?** Click **Copy message to send** and paste it into a text or an email to them. Nothing is sent
      for you: you choose how it goes.
@@ -1214,7 +1216,7 @@ key don't see these screens.
 1. In the app, tap **Forecast** on the map's toolbar, then **Server** at the top right (**Forecast server**).
 2. Tap **Share with someone**.
 
-   <img src="images/app-paired.webp" width="320" alt="The app's Forecast server screen paired as admin: server, key Admin, connection, and the Share with someone row, Make a read-only key for a hunting buddy">
+   <img src="images/app-paired.webp" width="320" alt="The app's Forecast server screen connected with the admin key: server, key Admin, connection, and under Server tools the Share with someone row, Make a read-only key for a hunting buddy">
 
 3. Under **Who it's for**, type a name, e.g. *Hunting buddy*.
 4. Under **What they can see**, **Forecast** is on. Leave **Activity** off unless you want to share recent visits
@@ -1241,15 +1243,13 @@ They need the free CheapHunter app on their phone. Nothing else to install, and 
 2. Either:
    - **Scan:** tap **Scan the code** and point it at the QR code on your screen, or
    - **Paste:** copy the whole message you sent them (long-press it in the text or email, then **Copy**), tap
-     **Someone sent me a key** and paste it.
-
-   (The app pictures below are from an earlier version, with the old button names.)
+     **Someone sent me a key**, paste it and tap **Connect**.
 3. If the server uses plain http on your home network, the app asks once before using it: tap **Use http** only
    on your own home network.
 4. Done: the app shows the forecast. The **Forecast server** screen says **Read-only share** and what the key may
    read.
 
-<img src="images/app-share-paste.webp" width="320" alt="The app's pairing screen with the whole message pasted into the box under Or paste the key someone sent you, and the Pair button"> <img src="images/app-guest-key.webp" width="320" alt="Paired with a share key: server http://192.168.1.50, key Hunting buddy, forecast, all cameras, Read-only share, connection Not encrypted (http), no Share with someone row">
+<img src="images/app-share-paste.webp" width="320" alt="The app's Someone sent me a key step with the whole message pasted into the box, and the Paste and Connect buttons"> <img src="images/app-guest-key.webp" width="320" alt="Connected with a share key: server http://192.168.1.50, key Hunting buddy, forecast, all cameras, Read-only share, Connection: Home network only, no Server tools">
 
 ### Change, revoke or remake a key
 
@@ -1584,7 +1584,7 @@ Step by step, for the way you installed it (installer, Raspberry Pi, Docker Comp
 Mac): [Update the server](install/update.md).
 
 **Knowing when there's a new version:** the server can check for you. Turn on **Check for new versions** in
-Settings → Status → Updates (or in the CheapHunter app's Server section, or `UPDATE_CHECK=true` in `.env`). It's off by
+Settings → Status → Updates (or under **Server tools** on the CheapHunter app's Server screen, or `UPDATE_CHECK=true` in `.env`). It's off by
 default. When it's on, the server asks GitHub's public releases API for the newest version number once shortly
 after it starts and then once a day, with no token and nothing about you (only the request, with a User-Agent
 naming the server and its version), and the admin sees "Version X.Y.Z is out" at the top of the web app, with a

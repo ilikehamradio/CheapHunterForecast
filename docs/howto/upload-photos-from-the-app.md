@@ -1,6 +1,6 @@
 ---
 title: Upload photos from your phone (CheapHunter app)
-summary: Paired as admin, tap Forecast on the app's toolbar, then Upload photos, pick the photos and the camera.
+summary: Connected with the admin key, tap Forecast on the app's toolbar, Server at the top right, then Upload photos, pick the photos and the camera.
 keywords: upload from phone, app upload, mobile, gallery, card reader, cheaphunter app
 synonyms: send photos from my phone, upload from phone, phone pictures to server, card reader on phone, upload in the field
 section: Adding photos
@@ -8,8 +8,9 @@ order: 20
 image: settings-upload-done.webp
 disclaimers: file-moves
 ---
-1. Pair the app as admin ([how](pair-your-phone.md)).
-2. In the CheapHunter app, tap **Forecast** on the map's toolbar, scroll to **Server** and tap **Upload photos**.
+1. Connect the app with the admin key ([how](pair-your-phone.md)).
+2. In the CheapHunter app, tap **Forecast** on the map's toolbar, **Server** at the top right, then **Upload photos**
+   under **Server tools**.
 3. Pick the photos (from the gallery or a card reader) and the camera they're from.
 4. Send them. The app sends one or two at a time and tries again when the signal drops.
 

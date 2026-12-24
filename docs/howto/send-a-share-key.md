@@ -11,8 +11,8 @@ disclaimers: secrets
 1. After **Create key**, the row says **Key made for** the name and shows the key in a big box.
 2. Hand it over now, one of three ways:
    - click **Copy key** (it says **Copied ✓**) and paste it to them,
-   - let them scan the QR code in their CheapHunter app (**Forecast** on the map's toolbar, **Server** at the top right, **Scan QR
-     code**), or
+   - let them scan the QR code in their CheapHunter app (**Forecast** on the map's toolbar, **Scan the code**; already
+     connected to another server? **Server** at the top right first), or
    - click **Copy message to send** and paste it into a text or email to them.
 3. Click **Done: hide the key** when they have it.
 

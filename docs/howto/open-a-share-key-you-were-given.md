@@ -18,8 +18,8 @@ disclaimers: photos-sharing, activity-sharing, live-locations, regs, not-legal-a
    trail-camera laws; **More** in it opens the full notices.
 4. The page doesn't update by itself: reload it to see newer data. **Sign out** at the top forgets the key.
 
-**In the CheapHunter app:** tap **Forecast**, then **Scan the code**, or tap **Someone sent me a key** and paste the
-whole message.
+**In the CheapHunter app:** tap **Forecast**, then **Scan the code**, or tap **Someone sent me a key**, paste the
+whole message and tap **Connect**.
 
 ![The shared view: the banner with Shared view, read-only, the key's name and Sign out, one short notice (Shared with you, read-only, follow your state's hunting and trail-camera laws) with More, the animal buttons, the regulations note, the best sits and the 7-day grid](../images/web-guest-view.webp)
 
@@ -38,6 +38,6 @@ whole message.
 
 ![The season log in the shared view with Include photos: the calendar and the day's visits with their photos](../images/web-guest-photos.webp)
 
-![The app's pairing screen (an earlier version) with the whole message pasted under Or paste the key someone sent you, and the Pair button](../images/app-share-paste.webp)
+![The app's Someone sent me a key step with the whole message pasted into the box, and the Paste and Connect buttons](../images/app-share-paste.webp)
 
 </details>

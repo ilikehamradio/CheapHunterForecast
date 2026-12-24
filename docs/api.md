@@ -386,7 +386,7 @@ page (`appsignin.py`):
 | Route | What it does |
 |---|---|
 | `POST /api/v1/admin/web-signin` | Admin token **in a header** (`Authorization: Bearer` or `X-API-Token`; not the web app's cookie). Answers `{"code": str, "expires_in": 60, "path": "/app-signin"}` with `Cache-Control: no-store`. The code is random (256 bits), works once, for 60 seconds; only its SHA-256 hash is kept, in memory, and a new code replaces an unused one. At most 10 codes in 10 minutes (then 429 with `Retry-After`). Share keys: 403. |
-| `DELETE /api/v1/admin/web-signin` | Ends every app session and any unused code: `{"ended": n}`. The app calls it when the screen closes, on unpairing and when it pairs another key. |
+| `DELETE /api/v1/admin/web-signin` | Ends every app session and any unused code: `{"ended": n}`. The app calls it when the screen closes, when it disconnects and when it connects with another key. |
 | `POST /app-signin` | No token. Form body `code=...` (never a query string). A good code: 303 to `./#settings` (no code in it) and an httpOnly, SameSite=Strict cookie `chf_app` (Secure over https) holding a new session id, kept on the server only as a hash, for at most an hour. Anything else: 400 with a short "sign-in has expired" page. |
 
 An app session is the admin for the web app and the API it calls, with two exceptions: `GET /web/api/pairing` sends
