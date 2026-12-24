@@ -59,7 +59,7 @@ function parse(text) {
   let a = comp(m[1]), b = comp(m[2]);
   if (!a || !b) return null;
   const NS = h => h === "N" || h === "S", EW = h => h === "E" || h === "W";
-  if (EW(a.h) && (NS(b.h) || !b.h) && !NS(a.h)) [a, b] = [b, a];   // labelled "W 108, N 33": the letters say which is which
+  if (EW(a.h) && (NS(b.h) || !b.h) && !NS(a.h)) [a, b] = [b, a];   // labeled "W 108, N 33": the letters say which is which
   if ((a.h && !NS(a.h)) || (b.h && !EW(b.h))) return {error: "Those letters don’t fit: latitude is N or S, longitude E or W."};
   const lat = a.v, lon = b.v;
   if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) return {lat, lon};

@@ -315,7 +315,7 @@ def test_the_facing_control_parts():
     assert 'aria-label="Camera faces southeast (SE), sees 50° wide"' in s
     assert 'aria-valuetext="135 degrees, faces southeast (SE)"' in s
     assert 'aria-valuetext="50 degrees, sees 50° wide"' in s
-    # the cone: from the hub, as wide as the field of view, centred on north before it's turned
+    # the cone: from the hub, as wide as the field of view, centered on north before it's turned
     assert out["cone50"] == "M0,0 L-18.60,-39.88 A44,44 0 0 1 18.60,-39.88 Z"
     assert " 0 1 1 " in out["cone270"] and out["cone360"].startswith("M0,-44 A44,44")
 

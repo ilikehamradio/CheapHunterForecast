@@ -1,5 +1,5 @@
 """Species that don't live where the cameras are (SPECIES_OFF): masked out of every kind of species head, deer and
-"not an animal" always on, the stored boxes relabelled and recounted when the choice changes, saved like any other
+"not an animal" always on, the stored boxes relabeled and recounted when the choice changes, saved like any other
 web-app setting (over .env), and offered in the setup wizard, Settings and the Teach page."""
 import json
 from pathlib import Path

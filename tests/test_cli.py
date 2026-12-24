@@ -58,7 +58,7 @@ def test_share_list_and_revoke(env, capsys):
     assert [(k["label"], k["properties"], k["cameras"]) for k in listed] == [("Neighbor", [pid], ["north"])]
     cli.main(["share"])                                               # list is the default
     assert json.loads(capsys.readouterr().out) == listed
-    cli.main(["share", "revoke", str(listed[0]["key_id"])])       # revoked: kept, greyed, until deleted
+    cli.main(["share", "revoke", str(listed[0]["key_id"])])       # revoked: kept, grayed, until deleted
     assert [k["revoked_at"] is not None for k in keys(s)] == [True]
     cli.main(["share", "delete", str(listed[0]["key_id"])])
     assert keys(s) == []

@@ -494,7 +494,7 @@ def values_key(vals) -> list:
 # --------------------------------------------------------------------------- bursts
 # A burst: one camera's photos of animals, each no more than BURST_SECONDS after the one before (multi-shot mode,
 # or an animal that keeps setting the camera off). Its frames show the same animals, so a species the model saw in
-# only some frames, never beside the burst's main species in one frame, is that animal mislabelled: it's counted
+# only some frames, never beside the burst's main species in one frame, is that animal mislabeled: it's counted
 # as the main species (the frames stay; their label changes). The main species: one checked by eye, else the one
 # in the most frames, else the best score. A species stays as it is when it was checked by eye, when it's in a
 # frame together with the main species (two animals), when it's in more frames than the main species, or when the

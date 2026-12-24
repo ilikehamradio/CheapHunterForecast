@@ -185,7 +185,7 @@ class Service:
         self.wake()
 
     def _remember_heads(self) -> list[str]:
-        """Every head the classifier has labelled with, added to DATA_DIR/label_heads.json (teach.KNOWN_FILE).
+        """Every head the classifier has labeled with, added to DATA_DIR/label_heads.json (teach.KNOWN_FILE).
         The first start of a version that stores label_head takes the labels its own database had (db.PRE7) as
         its own; after that, labels from a restored or merged database are another model's."""
         seen = sorted(getattr(self.classifier, "seen", ()))

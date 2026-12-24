@@ -23,7 +23,7 @@ function friendly(e) {
 }
 const ago = s => s < 60 ? "less than a minute" : s < 3600 ? Math.round(s / 60) + " minute" + (Math.round(s / 60) === 1 ? "" : "s") : (s / 3600).toFixed(1) + " hours";
 
-// your own species model (classifier.json) and photos labelled by another model (server: teach.py)
+// your own species model (classifier.json) and photos labeled by another model (server: teach.py)
 function speciesModel(L) {
   if (!L) return "";
   const n = (L.other_model || {}).photos || 0;
@@ -32,17 +32,17 @@ function speciesModel(L) {
   const inUse = (L.head || "").split("+")[0], idle = L.own_model && inUse === "starter";
   let h = '<div class="mown"><p><b>Species model:</b> ' + esc(inUse === "custom" || (L.own_model && !inUse) ? "your own (classifier.json)" : "the built-in species list")
     + ((L.head || "").endsWith("+trained") ? ", plus what you taught it (Teach)" : "") + "</p>";
-  if (idle) h += '<div class="banner">There’s a classifier.json in the models folder, but this server isn’t using it, so new photos are labelled with the built-in species list'
+  if (idle) h += '<div class="banner">There’s a classifier.json in the models folder, but this server isn’t using it, so new photos are labeled with the built-in species list'
     + (L.own_model_error ? " (it couldn’t be loaded: " + esc(L.own_model_error) + ")" : "") + ". Install it again below to check it.</div>";
   if (L.relabel_pending) h += '<p class="note">Updating animal labels… (the progress line at the top of the page shows how far along it is)</p>';
   if (L.classified && n && !L.relabel_chosen) h += '<div class="banner">' + n.toLocaleString() + " photo" + (n === 1 ? " was" : "s were")
-    + " labelled by a different species model than this server has. Install that model (classifier.json) to keep them consistent, or relabel them all with this server’s model."
+    + " labeled by a different species model than this server has. Install that model (classifier.json) to keep them consistent, or relabel them all with this server’s model."
     + '<div class="row"><button class="btn" type="button" data-m="relabel">Relabel with this server’s model</button></div></div>';
   // a real button opens the file picker (the input stays hidden): text that opens one doesn't look clickable
   h += '<p><b>Install your own species model</b></p>'
     + '<div class="row"><button class="btn" type="button" data-for="headfile" aria-describedby="headnote">Upload classifier.json…</button>'
     + '<input type="file" id="headfile" accept=".json,application/json" data-m="headfile" hidden tabindex="-1"><span class="msg" data-m="headmsg"></span></div>'
-    + '<p class="note" id="headnote">A classifier.json you made with the export tools (classes, coef, intercept) for this server’s embedder. The one it replaces is kept as classifier.json.bak, and your photos are labelled again with the new one. It stays on your server. You’re responsible for the model you install.</p></div>';
+    + '<p class="note" id="headnote">A classifier.json you made with the export tools (classes, coef, intercept) for this server’s embedder. The one it replaces is kept as classifier.json.bak, and your photos are labeled again with the new one. It stays on your server. You’re responsible for the model you install.</p></div>';
   return h;
 }
 
@@ -95,7 +95,7 @@ function render(el, opts) {
     if (running) acts.push('<button class="btn" type="button" data-m="cancel">Stop</button>');
     else if (need) acts.push('<button class="btn primary mbtn" type="button" data-m="download">' + (job.state === "error" || job.state === "cancelled" ? "Try again" : "Download models") + "</button>");
     html += '<div class="row macts">' + acts.join("") + '<span class="msg" data-m="msg"></span></div>'
-      + '<p class="note">Made by Microsoft AI for Good Lab (MegaDetector) and the Imageomics Institute (BioCLIP), under free, open licences.</p>';
+      + '<p class="note">Made by Microsoft AI for Good Lab (MegaDetector) and the Imageomics Institute (BioCLIP), under free, open licenses.</p>';
 
     // the details: what exactly, from where, how it's checked, the offline way, and the check/replace actions
     const st = {ok: "installed, matches", unchecked: "installed (not checked yet)", other: "installed, your own copy (doesn’t match)", missing: "not installed"};
@@ -105,7 +105,7 @@ function render(el, opts) {
       + '<p class="note">From this project’s GitHub release <code>' + esc(d.release) + "</code>: <code>" + esc(d.source) + "/</code> (hosts: " + d.hosts.map(h => "<code>" + esc(h) + "</code>").join(", ") + "). "
       + "The server checks each file against the SHA-256 above, which is built into the server, and throws away anything that doesn’t match. "
       + "Only the files are requested: nothing about you, your location or your photos is sent.</p>"
-      + '<p class="note">Credits: MegaDetector v6 (MDV6-apa-rtdetr-c), Microsoft AI for Good Lab, Apache-2.0; BioCLIP, Imageomics Institute, MIT. Converted to ONNX by this project, which isn’t made or endorsed by them. Licence texts are attached to the release.</p>'
+      + '<p class="note">Credits: MegaDetector v6 (MDV6-apa-rtdetr-c), Microsoft AI for Good Lab, Apache-2.0; BioCLIP, Imageomics Institute, MIT. Converted to ONNX by this project, which isn’t made or endorsed by them. License texts are attached to the release.</p>'
       + '<p class="note">No internet on the server, or want to build them yourself? Copy <code>megadetector.onnx</code> and <code>embedder.onnx</code> into <code>' + esc(d.models_dir) + "</code> (setup guide, step 3). The server finds them within a minute, no restart needed.</p>"
       + (job.error ? '<p class="note">Last error: <code>' + esc(job.error) + "</code></p>" : "")
       + (opts.settings && !running ? '<div class="row"><button class="btn" type="button" data-m="check">Check the files</button>'
@@ -132,7 +132,7 @@ function render(el, opts) {
     if (m) { m.className = "msg"; m.textContent = "Installing…"; }
     try {
       const j = await api("web/api/admin/models/classifier", {method: "POST", raw: f, type: "application/json", fail: "Not installed",
-        plain: x => "Not installed: " + x, ok: "Installed your species model: your photos are being labelled again with it"});
+        plain: x => "Not installed: " + x, ok: "Installed your species model: your photos are being labeled again with it"});
       draw(j);
     } catch (e) { if (m) m.textContent = ""; input.value = ""; }
   }
@@ -140,7 +140,7 @@ function render(el, opts) {
     if (what === "relabel" && !confirm("Relabel every photo with this server’s species model? Labels that came from the other model are replaced.")) return;
     const m = el.querySelector('[data-m="msg"]');
     if (what === "check" && m) m.textContent = "Checking the files (a few seconds)…";
-    const done = {download: "Download started", replace: "Download started", cancel: "Download stopped", relabel: "Relabelling with this server’s species model",
+    const done = {download: "Download started", replace: "Download started", cancel: "Download stopped", relabel: "Relabeling with this server’s species model",
       check: d => d.files.every(f => f.state === "ok") ? "Checked: both files match the release" : d.files.some(f => f.state === "other") ? "Checked: a file isn’t the release’s (your own export, or damaged)" : "Checked the files"};
     try {
       samples = [];

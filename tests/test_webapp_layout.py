@@ -110,7 +110,7 @@ def test_header_banner_art_is_inline_small_and_decorative():
     assert "chfPlain.heroArt" in setup
     # the shared view is the owner's page (app.js guest mode): the same banner, with its read-only badge
     assert "guest.js" in page and 'class="gbadge">Shared view · read-only' in APP and "chfPlain.heroArt" not in guest
-    # the theme-dependent colours come from the page, in light and dark
+    # the theme-dependent colors come from the page, in light and dark
     for v in ("--sky1", "--h-text", "--hn"):
         assert CSS.count(v + ":") >= 3, v
 

@@ -367,7 +367,7 @@ ul.paths{max-height:16em;overflow:auto;margin:6px 0;padding-left:20px;font-size:
 .skmade{margin:8px 0 4px;font-size:16px}.skmade:focus{outline:none}
 code.tok.bigtok{display:block;font:16px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;padding:10px 12px;margin:8px 0;user-select:all}
 
-/* chart axis titles; the week legend's lines and its colour scale */
+/* chart axis titles; the week legend's lines and its color scale */
 th.axt{font-size:11px;font-weight:600;color:var(--text-secondary);text-align:left;white-space:nowrap;padding:0 2px}tr.axr th.axt:first-child{text-align:right}
 table.hstrip tr.axr th.axt{text-align:left}svg text.axt{fill:var(--text-secondary);font-size:12px;font-weight:600}
 #weeklegend{flex-direction:column;align-items:flex-start;gap:8px}#weeklegend .lrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
@@ -532,7 +532,7 @@ dialog.fcremove label{display:inline-block;margin:6px 0}
   .fcacts .btn{flex:1 1 auto}.fcacts .sp{display:none}
 }
 #upspeed{margin:4px 0;font-variant-numeric:tabular-nums}
-/* a camera's facing and field of view (facing.js): sliders and number boxes synced, a compass preview, greyed while not set */
+/* a camera's facing and field of view (facing.js): sliders and number boxes synced, a compass preview, grayed while not set */
 .facing{display:flex;flex-direction:column;gap:var(--s2)}
 .facing-wrap{display:flex;align-items:flex-start;gap:var(--s4);flex-wrap:wrap}
 .facing-rows{flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:var(--s3)}

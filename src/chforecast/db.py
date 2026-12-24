@@ -319,14 +319,14 @@ def _migrate_4_to_5(con):
 
 
 def _migrate_5_to_6(con):
-    """Share keys can be revoked (kept, greyed, restorable) before they're deleted."""
+    """Share keys can be revoked (kept, grayed, restorable) before they're deleted."""
     if "share_keys" in _tables(con) and "revoked_at" not in _columns(con, "share_keys"):
         con.execute("ALTER TABLE share_keys ADD COLUMN revoked_at TEXT")
 
 
 def _migrate_6_to_7(con):
     """Which species head made each label (detections.label_head, teach.py). Boxes with a stored embedding were
-    labelled by this server's code with its head of the time: they get the PRE7 mark, which a server upgraded in
+    labeled by this server's code with its head of the time: they get the PRE7 mark, which a server upgraded in
     place takes as its own (teach.KNOWN_FILE). Boxes without one (results from before embeddings were stored, a
     restored old backup) keep NULL: labels from another model, never overwritten by a guess."""
     if "detections" not in _tables(con):
@@ -365,7 +365,7 @@ def _migrate_10_to_11(con):
     and folder of the old single photo source goes to storage 1, whose spec the server fills in at start from the
     photo source setting (storages.seed). Paths, sizes and photo ids stay: nothing is read or processed again.
     SQLite can't change a UNIQUE constraint, so both tables are rebuilt; init() turns foreign keys off around this
-    (dropping photos with them on would delete every detection and sighting) and checks them afterwards."""
+    (dropping photos with them on would delete every detection and sighting) and checks them afterward."""
     tables = _tables(con)
     if "photos" in tables and "source_id" not in _columns(con, "photos"):
         con.execute(PHOTOS_11.replace("IF NOT EXISTS photos", "photos_new"))

@@ -322,7 +322,7 @@ class Classifier:
         self.input = self.sess.get_inputs()[0].name
         self._lock = threading.Lock()
         self._off: frozenset[str] = frozenset()
-        self.seen: set[str] = set()      # every head fingerprint this classifier has labelled with (teach.KNOWN_FILE)
+        self.seen: set[str] = set()      # every head fingerprint this classifier has labeled with (teach.KNOWN_FILE)
         self.set_head(*(head if head is not None else read_head(probe)), kind=kind)
 
     def set_head(self, classes, W, b, kind: str = "custom"):

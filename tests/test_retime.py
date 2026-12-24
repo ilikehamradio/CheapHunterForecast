@@ -33,7 +33,7 @@ CAMERAS = {"plain": ("local", 0), "dst": ("always_dst", 0), "std": ("always_std"
 
 
 class CountingDetector:
-    """An animal in every photo, at a spot and score that depend on the photo's colour (so some boxes repeat and
+    """An animal in every photo, at a spot and score that depend on the photo's color (so some boxes repeat and
     some don't); counts how many photos it saw."""
     def __init__(self):
         self.calls = 0

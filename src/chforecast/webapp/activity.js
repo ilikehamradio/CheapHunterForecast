@@ -59,7 +59,7 @@ function checkSummary(c) {
     return "Synced: " + n(r.removed || 0) + " removed, " + n(r.queued || 0) + " added to be checked for animals, " + n(r.moved || 0) + " moved to another camera"
       + (cams ? " · " + n(cams) + (cams === 1 ? " camera" : " cameras") + " with no photos left removed" : "");
   }
-  if (c.state === "cancelled") return "Cancelled. " + (c.checked ? n(c.checked) + " of " + n(c.total) + " photos checked. Nothing was changed." : "No photos were checked.");
+  if (c.state === "cancelled") return "Canceled. " + (c.checked ? n(c.checked) + " of " + n(c.total) + " photos checked. Nothing was changed." : "No photos were checked.");
   return "Couldn’t finish: " + (c.error || "it stopped.");
 }
 // every background job running now (progress.active_jobs), one line each: phase, X of Y, time left, speed

@@ -228,8 +228,8 @@ def test_card_words():
     assert out["pre"]["sum"].endswith(" · 48 thumbnails made ahead")
     assert out["some"]["sum"] == ("Storage checked. 18,840 photos in storage: 18,838 already here, 0 new, 1 changed size"
                                   " · 1 here but no longer in storage")
-    assert out["cancelled"]["sum"] == "Cancelled. 500 of 18,840 photos checked. Nothing was changed."
-    assert out["cancelled0"]["sum"] == "Cancelled. No photos were checked."
+    assert out["cancelled"]["sum"] == "Canceled. 500 of 18,840 photos checked. Nothing was changed."
+    assert out["cancelled0"]["sum"] == "Canceled. No photos were checked."
     assert out["failed"]["sum"] == "Couldn’t finish: the server didn't answer"
     assert out["listing"]["sum"] == "" and "no photo is downloaded" in out["listing"]["line"]
     assert out["comparing"]["line"] == "Checking storage: 1,000 of 18,840 photos"

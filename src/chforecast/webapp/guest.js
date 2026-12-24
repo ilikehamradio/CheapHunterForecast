@@ -11,7 +11,7 @@
 // The key is kept in this browser's localStorage under its own slot (chf-guest), apart from the admin sign-in
 // (an httpOnly cookie), and sent in the Authorization header with credentials: "omit", so the two never mix.
 // Photos are fetched the same way, as blobs shown from object URLs: the key never goes in a URL. Everything loads
-// when the page is opened (or the cameras are changed): nothing is polled or pushed afterwards.
+// when the page is opened (or the cameras are changed): nothing is polled or pushed afterward.
 (function () {
 "use strict";
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));

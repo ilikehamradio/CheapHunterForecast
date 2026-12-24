@@ -287,7 +287,7 @@ def test_week_weather_comes_from_the_property_with_photos(client, service, sourc
 
 
 def test_why_a_property_cant_be_deleted_is_said_up_front(client, service, source):
-    # the web app greys out Delete with the reason, instead of asking first and then being refused
+    # the web app grays out Delete with the reason, instead of asking first and then being refused
     pid = two_properties(client, service, source)
     props = {p["property_id"]: p for p in client.get("/api/v1/properties", headers=H).json()}
     assert "first property" in props[1]["delete_blocked"]

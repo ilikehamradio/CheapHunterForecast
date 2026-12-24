@@ -1,7 +1,7 @@
 """Which species head made each label: labels from another model (a restored or merged database) are never
 overwritten by this server's guess, the Detection models notice and its "Relabel with this server's model" button,
 a head change (a classifier.json dropped in, uploaded, or found at start) relabels, and the upload's checks.
-Made-up 3-value heads and colour "embeddings" only (tests/test_teach.py)."""
+Made-up 3-value heads and color "embeddings" only (tests/test_teach.py)."""
 import json
 import shutil
 import subprocess
@@ -47,7 +47,7 @@ def other(sv):
     return teach.foreign_counts(sv.reader(), teach.known_heads(sv.settings))
 
 
-def test_new_photos_record_the_head_that_labelled_them(svc):
+def test_new_photos_record_the_head_that_labeled_them(svc):
     heads = {r[0] for r in svc.reader().execute("SELECT label_head FROM detections")}
     assert heads == {svc.classifier.fingerprint}
     assert svc.classifier.fingerprint in teach.known_heads(svc.settings)
@@ -263,7 +263,7 @@ def test_notice_and_install_button_render():
           " own_model: true, other_model: {photos: 3}, relabel_chosen: true, relabel_pending: true})]))"
           % json.dumps(str(WEB_DIR / "models.js")))
     a, b = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
-    assert "1,234 photos were labelled by a different species model than this server has" in a
+    assert "1,234 photos were labeled by a different species model than this server has" in a
     assert 'data-m="relabel"' in a and "Install your own species model" in a
     # a real button opens the file picker (hidden input), never a label or text that secretly does
     assert '<button class="btn" type="button" data-for="headfile"' in a and ">Upload classifier.json…</button>" in a
@@ -310,9 +310,9 @@ def test_a_classifier_json_that_cant_be_loaded_is_reported(settings, source, mon
     assert st["head"] == "custom" and st["own_model_error"] is None
 
 
-def test_a_new_photo_after_an_upload_is_labelled_by_the_uploaded_model(settings, source, monkeypatch):
+def test_a_new_photo_after_an_upload_is_labeled_by_the_uploaded_model(settings, source, monkeypatch):
     # the server on the starter (no classifier.json), loading and watching its own models, as in production. The
-    # owner uploads a classifier.json; a photo that comes in afterwards, no restart, is labelled by it, and so is
+    # owner uploads a classifier.json; a photo that comes in afterward, no restart, is labeled by it, and so is
     # one that comes in while the relabel is still to run.
     def fake_load(models_dir, data_dir=None, species_off=()):
         head, kind = models.head_for(models_dir, data_dir)

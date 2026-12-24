@@ -152,7 +152,7 @@ def burst(settings, source, labels, gap=2, red=(100, 110, 120), boxes=None, **kw
     return svc
 
 
-def test_a_burst_with_one_frame_mislabelled_is_one_deer_visit(settings, source):
+def test_a_burst_with_one_frame_mislabeled_is_one_deer_visit(settings, source):
     svc = burst(settings, source, [("deer", 0.59, "model"), ("raccoon", 0.51, "model"), ("deer", 0.62, "model")])
     assert [x[1:] for x in sightings(svc)] == [("deer", 1)] * 3      # the frames stay, all counted as deer
     s = season(svc)
@@ -170,7 +170,7 @@ def test_a_burst_with_one_frame_mislabelled_is_one_deer_visit(settings, source):
 
 
 def test_the_night_ir_case(settings, source):
-    """A night frame (grey, infrared): "Other animal" at 40% next to the deer at 63% in the same minute."""
+    """A night frame (gray, infrared): "Other animal" at 40% next to the deer at 63% in the same minute."""
     svc = burst(settings, source, [("deer", 0.63, "model"), ("other", 0.40, "model")], gap=3, red=(60, 70))
     ir = [r[0] for r in svc.reader().execute("SELECT ir FROM photos")]
     assert ir == [1, 1]

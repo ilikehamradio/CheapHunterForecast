@@ -94,7 +94,7 @@ OTHER = (
      "", None),
 )
 WORKS = "Nextcloud and ownCloud share links (they look like https://cloud.example.com/s/…)"
-WHY = ("This server only connects where you can give limited, cancellable access: a Nextcloud or ownCloud share "
+WHY = ("This server only connects where you can give limited, cancelable access: a Nextcloud or ownCloud share "
        "(which its owner can password-protect, give an expiry date or cancel), or a connection from the list.")
 
 

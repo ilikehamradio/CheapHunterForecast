@@ -50,7 +50,7 @@ def test_not_a_deer_is_a_set_label():
     assert training.correct("turkey", training.NOT_DEER) and not training.correct("doe", training.NOT_DEER)
 
 
-def test_correction_fixes_a_bad_base_and_keeps_unlabelled_classes():
+def test_correction_fixes_a_bad_base_and_keeps_unlabeled_classes():
     classes = ["buck", "doe", "raccoon"]
     X, y, centers = blobs(classes, n=30)
     # a base head that knows raccoons but swaps bucks and does
@@ -105,14 +105,14 @@ def test_save_and_load_correction(tmp_path):
     assert training.load_correction(tmp_path / "missing.json", base) is None
 
 
-def test_anchors_keep_unlabelled_species_when_only_deer_are_taught():
-    """Labelling only bucks and does must not make every other animal a deer: the unlabelled anchors keep the
+def test_anchors_keep_unlabeled_species_when_only_deer_are_taught():
+    """Labeling only bucks and does must not make every other animal a deer: the unlabeled anchors keep the
     base head's species-level answer (deer vs raccoon vs fox), while buck vs doe is free to move."""
     classes = ["buck", "deer", "doe", "fox", "raccoon"]
     rng = np.random.default_rng(5)
     d = 24
     C = rng.normal(size=(5, d))
-    C[0] = C[1] + rng.normal(scale=0.6, size=d)                # buck and doe near the deer centre
+    C[0] = C[1] + rng.normal(scale=0.6, size=d)                # buck and doe near the deer center
     C[2] = C[1] - (C[0] - C[1])
     y = np.repeat(np.arange(5), 40)
     X = C[y] + rng.normal(scale=0.3, size=(len(y), d))

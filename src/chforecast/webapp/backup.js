@@ -209,7 +209,7 @@ function bindRestore(el, opts) {
     box.hidden = false;
     box.innerHTML = '<div class="banner bad bkconfirm"><p class="bkbigtext">This replaces everything on this server</p>'
       + "<p>Settings, properties, cameras, visits, share keys, the admin access key and storage sign-ins all become what’s in <b>" + esc(f.name) + "</b>. What’s on this server now is gone. Your photos aren’t touched.</p>"
-      + "<p>The server restarts by itself when it’s done. If the backup came from another server, sign in afterwards with <b>that</b> server’s admin access key.</p>"
+      + "<p>The server restarts by itself when it’s done. If the backup came from another server, sign in afterward with <b>that</b> server’s admin access key.</p>"
       + '<div class="row"><button class="btn danger bkbig" type="button" id="rsyes">Replace everything</button><button class="btn" type="button" id="rsno">Cancel</button></div></div>';
     $("rsno").onclick = () => { box.hidden = true; box.innerHTML = ""; };
     $("rsyes").onclick = () => go(f);
@@ -222,7 +222,7 @@ function bindRestore(el, opts) {
       "The backup checks out", (m, e) => pwText(e, "Restore") || (e.status === 401 ? "You were signed out. Sign in again, then try once more." : "Couldn’t restore: " + m + " Nothing on this server was changed.")); }
     catch (err) { msg.textContent = ""; if (pwText(err)) $("rspass").focus(); return; }
     $("rspass").value = ""; $("rsgo").disabled = true;
-    const signin = b.token_changes ? " Afterwards, sign in with the admin access key of the server this backup came from." : "";
+    const signin = b.token_changes ? " Afterward, sign in with the admin access key of the server this backup came from." : "";
     if (!b.restarting) { msg.className = "msg okmsg"; msg.textContent = "The backup checks out. Restart the server to finish (in Portainer: Containers → cheaphunter-forecast → Restart)." + signin; return; }
     msg.className = "msg okmsg"; msg.textContent = "The backup checks out. Restoring: the server is restarting, and this page reloads by itself in a moment." + signin;
     if (opts.onRestored) opts.onRestored(b);

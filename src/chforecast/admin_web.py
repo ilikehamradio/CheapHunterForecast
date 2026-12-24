@@ -381,7 +381,7 @@ def router(service, admin) -> APIRouter:
 
     @r.post("/models/relabel")
     def models_relabel():
-        """Relabel the photos labelled by another species model with this server's (on the worker thread)."""
+        """Relabel the photos labeled by another species model with this server's (on the worker thread)."""
         if not service.request_relabel_other_model():
             raise HTTPException(409, "install the species model (embedder) first")
         return models_out()

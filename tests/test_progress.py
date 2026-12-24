@@ -318,7 +318,7 @@ def test_job_lines_words():
         "Bringing in results: 10 of 100 · working out time left…"]
     assert [x["pct"] for x in out["lines"]] == [6, 20, 47, None, None, 10]
     h = out["html"]
-    # the headline shows spotting; the other five follow, each with its own bar, Cancel where it can be cancelled
+    # the headline shows spotting; the other five follow, each with its own bar, Cancel where it can be canceled
     assert h.count('class="job"') == 5 and "Spotting animals: 1,240" not in h.split('class="job"', 1)[1]
     assert h.count('data-jobcancel="web/api/admin/photos/check/cancel"') == 1 and h.count("data-jobcancel=") == 2
     assert h.count('role="progressbar"') == 6

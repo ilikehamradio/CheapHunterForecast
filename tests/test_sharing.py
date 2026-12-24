@@ -235,7 +235,7 @@ def test_revoke_keeps_the_row_restore_brings_it_back_delete_removes_it(client):
     assert r.status_code == 200 and r.json()["revoked_at"] and '"token"' not in r.text
     assert client.get("/api/v1/forecast", headers=hdr(key)).status_code == 401      # cut off at once
     listed = client.get("/api/v1/share-keys", headers=ADMIN).json()["keys"]
-    assert [(k["key_id"], bool(k["revoked_at"])) for k in listed] == [(kid, True)]   # still listed, greyed
+    assert [(k["key_id"], bool(k["revoked_at"])) for k in listed] == [(kid, True)]   # still listed, grayed
     assert client.post(url + "/rotate", headers=ADMIN).status_code == 409             # restore it first
     r = client.post(url + "/restore", headers=ADMIN)
     assert r.status_code == 200 and r.json()["revoked_at"] is None

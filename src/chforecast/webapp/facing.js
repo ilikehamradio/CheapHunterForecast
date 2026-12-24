@@ -3,7 +3,7 @@
 // north-up compass beside them previews both: a cone as wide as the field of view, with a clear line up its middle
 // along the facing, and it turns and widens live as either slider moves. (The web app has no map tiles, and fetches
 // none from an outside tile service, so the compass is its stand-in for a map.)
-// Both are optional: until a row's tick is ticked, or its slider or box is touched, it shows as not set (greyed) and
+// Both are optional: until a row's tick is ticked, or its slider or box is touched, it shows as not set (grayed) and
 // the form sends null. Without a facing the preview has no cone; with a facing but no field of view the cone is
 // drawn dashed at a typical trail camera's width (TYPICAL_FOV). The number boxes (name="facing", "fov") and the ticks
 // ("facing_set", "fov_set") are what the "Not saved yet" marker compares; the sliders only mirror the boxes
@@ -43,7 +43,7 @@ function previewText(facing, fov) {
   if (facing == null) return "Facing not set";
   return "Camera " + word(facing, "facing") + (fov == null ? ", field of view not set" : ", " + word(fov, "fov"));
 }
-// the preview: N/E/S/W around a ring, the cone and its centre line turned to the facing
+// the preview: N/E/S/W around a ring, the cone and its center line turned to the facing
 function preview(facing, fov) {
   const ticks = [0, 45, 90, 135, 180, 225, 270, 315].map(a => '<line class="fp-tick" x1="0" y1="-46" x2="0" y2="'
     + (a % 90 ? -43 : -40) + '" transform="rotate(' + a + ')"/>').join("");

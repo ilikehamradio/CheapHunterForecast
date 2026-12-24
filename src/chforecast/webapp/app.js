@@ -902,7 +902,7 @@ async function loadPair() {
     + '<div class="row tokbtns"><button class="btn" type="button" id="showtok">Show</button><button class="btn" type="button" id="copytok">Copy</button>'
     + '<button class="btn danger" type="button" id="rotate"' + (p.rotate_blocked ? ' disabled aria-describedby="rotatewhy"' : "") + '>New access key</button><span class="msg" id="copytokmsg"></span></div>'
     + (p.rotate_blocked ? '<p class="note" id="rotatewhy">New access key can’t be used here: ' + esc(p.rotate_blocked) + ".</p>"
-      : '<p class="note">New access key signs out every app and browser using the admin access key; pair again afterwards. Share keys keep working.</p>');
+      : '<p class="note">New access key signs out every app and browser using the admin access key; pair again afterward. Share keys keep working.</p>');
   const showTok = on => { $("tok").textContent = on ? p.token : "••••••••••••"; $("showtok").textContent = on ? "Hide" : "Show"; return $("tok"); };
   $("showtok").onclick = () => showTok($("tok").textContent !== p.token);
   window.chfPlain.copyButton($("copytok"), () => p.token, () => showTok(true), $("copytokmsg"));
@@ -1120,7 +1120,7 @@ function bindShareRow(row, k) {
     try { await api(url, {method: "PATCH", body: {label: f.elements.label.value.trim(), ...shareBody(f)}, btn: save, ok: "Share key saved"});
       await loadShare(true); drawShare(); }
     catch (er) { oops(er); } };
-  f.querySelector("[data-revoke]").onclick = () => act("Revoke the key for “" + k.label + "”? It stops working right away. You can restore or delete it afterwards.", "/revoke",
+  f.querySelector("[data-revoke]").onclick = () => act("Revoke the key for “" + k.label + "”? It stops working right away. You can restore or delete it afterward.", "/revoke",
     async () => { if (SK_FRESH && SK_FRESH.key_id === k.key_id) SK_FRESH = null; await loadShare(true); drawShare("#skh" + k.key_id); }, f.querySelector("[data-revoke]"));
   f.querySelector("[data-rotate]").onclick = () => act("Make a new key for “" + k.label + "”? The key they have now stops working at once; then send them the new one. Same name and access.", "/rotate",
     async r => { SK_FRESH = {...r, heading: "New key made for " + r.label + ": the old one no longer works"}; await loadShare(true); drawShare(".skmade"); }, f.querySelector("[data-rotate]"));
@@ -1334,7 +1334,7 @@ async function loadAdminSettings() {
 // ------------------------------------------------------------------ admin: animals in the area (species.js)
 let spTimer = null;
 function relabelText(d) {
-  if (d.reclassify_pending) return "Relabelling your photos from the stored crops…";
+  if (d.reclassify_pending) return "Relabeling your photos from the stored crops…";
   const l = d.last_reclassify; return l ? "Last relabel: " + l.changed.toLocaleString() + " boxes changed, " + l.photos_recounted.toLocaleString() + " photos recounted." : "";
 }
 async function loadSpecies() {
@@ -1350,7 +1350,7 @@ async function loadSpecies() {
   $("spsave").onclick = async () => { const msg = $("spmsg"), off = window.chfSpecies.off(box);
     if (JSON.stringify(off) === JSON.stringify(window.chfSpecies.offNow(d))) { msg.className = "msg"; msg.textContent = "Nothing changed"; return; }
     msg.textContent = "";
-    try { await api("web/api/admin/settings", {method: "PUT", body: {species_off: off}, btn: $("spsave"), ok: "Animals saved: relabelling your photos"}); await loadSpecies(); }
+    try { await api("web/api/admin/settings", {method: "PUT", body: {species_off: off}, btn: $("spsave"), ok: "Animals saved: relabeling your photos"}); await loadSpecies(); }
     catch (err) { oops(err); } };
 }
 
@@ -1358,7 +1358,7 @@ async function loadSpecies() {
 // Service first: "Choose your storage" lists every way in (your own server or NAS, Nextcloud or ownCloud, bucket
 // storage with a read-only key, the read-only Google Drive and OneDrive sign-ins, a Nextcloud or ownCloud share
 // link), the server sets the connection up, and nothing here names the storage engine or its internal connection
-// names. Only services where the user can give limited, cancellable access are offered; a connection of any other
+// names. Only services where the user can give limited, cancelable access are offered; a connection of any other
 // kind (made before, or by hand) shows why it's no longer used (r.problem) and a button to remove or reconnect it.
 let SRC = null, PICK = null;
 const linkify = s => esc(s).replace(/https:\/\/[^\s<>"')]+[^\s<>"').,]/g, u => '<a href="' + u + '" target="_blank" rel="noopener noreferrer">' + u + "</a>");
@@ -1429,7 +1429,7 @@ function chooser() {
     + (SRC.local_base ? '<button type="button" class="tile" data-pick="local"><b>Folder on this server</b><span>Photos copied onto this computer (' + esc(SRC.local_base) + ").</span></button>" : "") + "</div>"
     + groups.map(g => { const items = all.filter(c => c.group === g); if (!items.length) return "";
       return '<div class="grp"><h5>' + esc(g) + '</h5><div class="tiles">' + items.map(tile).join("") + "</div></div>"; }).join("")
-    + '<p class="note">Not in the list? This server only connects where you can give limited, cancellable access (a read-only login, key or sign-in you can cancel), or to your own hardware. <a href="' + WHY_ONLY + '" target="_blank" rel="noopener noreferrer">Why only these?</a></p>'
+    + '<p class="note">Not in the list? This server only connects where you can give limited, cancelable access (a read-only login, key or sign-in you can cancel), or to your own hardware. <a href="' + WHY_ONLY + '" target="_blank" rel="noopener noreferrer">Why only these?</a></p>'
     + '<div class="row"><button class="btn" type="button" id="chclose">Close</button></div></div>';
   w.querySelectorAll("[data-oauth]").forEach(b => b.onclick = () => oauthWizard(b.dataset.oauth));
   w.querySelectorAll("[data-prov]").forEach(b => b.onclick = () => providerWizard(b.dataset.prov));
@@ -1485,7 +1485,7 @@ function oauthWizard(provider, resume, replace) {
     try { const r = await api("web/api/admin/sources/oauth/finish", {method: "POST", body: {url: e.target.url.value}, btn: sub(e), ok: x => x.changed ? "Signed in again: the connection uses the new sign-in" : "Signed in: now choose your photo folder"});
       await loadSources(); if (r.changed) loadServer(); else pickFolder(r.name, ""); }
     catch (err) { msg.textContent = ""; oops(err); } };
-  $("oacancel").onclick = async () => { try { await api("web/api/admin/sources/oauth/cancel", {method: "POST", body: {}, btn: $("oacancel"), ok: "Sign-in cancelled"}); await loadSources(); } catch (err) { oops(err); } };
+  $("oacancel").onclick = async () => { try { await api("web/api/admin/sources/oauth/cancel", {method: "POST", body: {}, btn: $("oacancel"), ok: "Sign-in canceled"}); await loadSources(); } catch (err) { oops(err); } };
 }
 // the one-line least-privilege tip under a form, with a "How?" link to the guide
 const LIMITED_GUIDE = "https://github.com/ilikehamradio/CheapHunterForecast/blob/master/docs/sources.md#use-a-limited-login-recommended";

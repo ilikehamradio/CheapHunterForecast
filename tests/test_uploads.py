@@ -478,7 +478,7 @@ def test_migration_adds_the_failed_count(tmp_path):
 
 def test_a_short_body_is_refused_and_nothing_is_kept(lib):
     # a connection that ends cleanly mid-photo: fewer bytes than its Content-Length. Nothing is stored, it doesn't
-    # count as there for /have, and the same photo sent whole afterwards is added
+    # count as there for /have, and the same photo sent whole afterward is added
     svc, client, library = lib
     data = jpeg(TS)
     imp = begin(client, files=1, size=len(data)).json()["id"]

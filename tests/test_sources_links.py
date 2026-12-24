@@ -162,7 +162,7 @@ def test_unsupported_links_say_why_and_what_works(url, service):
     c = sharelink.classify(url)
     assert not c["ok"] and c["offer"] is None and c["service"] == service
     assert c["kind"] == ("unknown" if "seafile" in url else "unsupported")
-    assert "limited, cancellable access" in c["message"] and "Nextcloud or ownCloud" in c["message"]
+    assert "limited, cancelable access" in c["message"] and "Nextcloud or ownCloud" in c["message"]
     assert url not in json.dumps(c) and "rclone" not in c["message"]
     with pytest.raises(sharelink.LinkError):
         sharelink.candidates(url)

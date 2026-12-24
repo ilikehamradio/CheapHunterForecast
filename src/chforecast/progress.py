@@ -157,7 +157,7 @@ class Jobs:
         self._jobs: list[Job] = []
 
     def begin(self, kind: str, label: str, total: int | None = None, note: str = "", cancel: str | None = None) -> Job:
-        """cancel: the admin route (POST) that stops it, shown as a Cancel button; None: it can't be cancelled."""
+        """cancel: the admin route (POST) that stops it, shown as a Cancel button; None: it can't be canceled."""
         j = Job(self, kind, label, total, note, cancel)
         with self._lock:
             self._jobs.append(j)

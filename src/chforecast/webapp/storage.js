@@ -100,7 +100,7 @@ function driveHtml(wizard) {
     + 'Add a photos volume: <a href="howto#' + esc(d.keeping_howto) + '">Keep your photos when you update</a></p>';
   if (wizard && !d.present) return h;
   h += d.uses_library ? '<p class="ok">✓ The server reads photos from here.</p>' + (D.upload_reminder ? '<p class="note upremind">' + esc(D.upload_reminder) + "</p>" : "")
-    : '<p class="note">The server reads photos from somewhere else right now (Photo source). Photos copied here are only analysed once it reads from here.</p><div class="row"><button class="btn primary" type="button" id="uselib">Read photos from ' + (d.present ? "the drive" : "here") + '</button></div>';
+    : '<p class="note">The server reads photos from somewhere else right now (Photo source). Photos copied here are only analyzed once it reads from here.</p><div class="row"><button class="btn primary" type="button" id="uselib">Read photos from ' + (d.present ? "the drive" : "here") + '</button></div>';
   return h;
 }
 function bindDrive(el) {

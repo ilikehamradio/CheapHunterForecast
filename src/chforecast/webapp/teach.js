@@ -17,8 +17,8 @@ function progressHtml() {
   const others = Object.keys(n).filter(k => !["buck", "doe", "fawn", "skip"].includes(k) && n[k]).map(k => (NAMES[k] || k) + " " + n[k]).join(", ");
   return '<div class="tprog">' + bar("buck", "buck") + bar("doe", "doe") + bar("fawn", "fawn") + "</div>"
     + '<p class="note">' + (T.ready ? "Enough bucks and does to train. More labels still help."
-      : "Train when you have at least " + need + " bucks and " + need + " does labelled (it can train from " + T.min_per_class + " of each, but expect mistakes).")
-    + (others ? " Also labelled: " + esc(others) + "." : "") + "</p>";
+      : "Train when you have at least " + need + " bucks and " + need + " does labeled (it can train from " + T.min_per_class + " of each, but expect mistakes).")
+    + (others ? " Also labeled: " + esc(others) + "." : "") + "</p>";
 }
 function headText() {
   const h = T.head || "", t = T.trained;
@@ -30,7 +30,7 @@ function render() {
   const crop = cur ? '<div class="tcrop"><img alt="Animal from your camera" src="web/api/teach/crop/' + cur.det_id + '"></div>'
       + '<p class="note tguess">Its guess: ' + esc(cur.guess) + " (" + Math.round(100 * cur.guess_prob) + "%) · " + esc(cur.camera) + " · " + esc((cur.ts || "").replace("T", " ")) + "</p>"
     : '<p class="note">' + (T.embedded ? "Nothing left to label right now. New photos add more." : "Nothing to label yet: crops appear once photos are processed with the detector and embedder installed.")
-      + (T.to_embed ? " " + T.to_embed.toLocaleString() + " older photos are still being prepared for labelling." : "") + "</p>";
+      + (T.to_embed ? " " + T.to_embed.toLocaleString() + " older photos are still being prepared for labeling." : "") + "</p>";
   const off = new Set(T.species_off || []);
   const species = T.classes.filter(c => !["buck", "doe", "fawn", "deer", "none"].includes(c) && !off.has(c)).sort();
   const btn = (k, cls) => '<button class="btn tbtn ' + (cls || "") + '" type="button" data-label="' + k + '"' + (cur ? "" : " disabled") + ">" + esc(NAMES[k] || k) + "</button>";
@@ -48,8 +48,8 @@ function render() {
     + (T.trained ? '<button class="btn" type="button" id="trevert">Revert to the starter</button>' : "")
     + '<span class="msg" id="tmsg"></span></div>'
     + (T.trained && T.trained.summary ? '<p class="note">Last training: ' + esc(T.trained.summary) + "</p>" : "")
-    + (T.reclassify_pending ? '<p class="note spin">Relabelling your photos…</p>' : (T.last_reclassify ? '<p class="note">Relabelled ' + T.last_reclassify.changed.toLocaleString() + " boxes; " + T.last_reclassify.photos_recounted.toLocaleString() + " photos changed their counts.</p>" : ""))
-    + "<p class=\"note\">Training runs on this server in a few seconds, then every stored photo is relabelled and the visits and forecast are recounted. Your labels and what it learned stay in this server’s data folder (and its backups); they’re never sent anywhere. Revert goes back to the starter and keeps your labels.</p></div>";
+    + (T.reclassify_pending ? '<p class="note spin">Relabeling your photos…</p>' : (T.last_reclassify ? '<p class="note">Relabeled ' + T.last_reclassify.changed.toLocaleString() + " boxes; " + T.last_reclassify.photos_recounted.toLocaleString() + " photos changed their counts.</p>" : ""))
+    + "<p class=\"note\">Training runs on this server in a few seconds, then every stored photo is relabeled and the visits and forecast are recounted. Your labels and what it learned stay in this server’s data folder (and its backups); they’re never sent anywhere. Revert goes back to the starter and keeps your labels.</p></div>";
   root.querySelectorAll("button[data-label]").forEach(b => b.onclick = () => tap(b.dataset.label));
   const sp = $("tspecies"); if (sp) sp.onchange = () => { if (sp.value) tap(sp.value); };
   const u = $("tundo"); if (u) u.onclick = undo;

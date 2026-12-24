@@ -9,8 +9,8 @@ class weights), but with the base head's logits as a fixed offset, so
     logits = (W_base + dW) x + (b_base + db)
 
 and only dW, db are learned, with an L2 penalty that keeps them small. With few labels the result stays close to
-the base; classes the user never labels keep the base's behaviour (their rows only move to make room for the
-labelled ones). The combined head has the same format as any classifier.json, so nothing else changes at runtime.
+the base; classes the user never labels keep the base's behavior (their rows only move to make room for the
+labeled ones). The combined head has the same format as any classifier.json, so nothing else changes at runtime.
 
 A label may name one class ("buck") or a set of classes ("not a deer" = any class except buck, doe, fawn, deer):
 the loss is -log of the probability of the set.
@@ -35,8 +35,8 @@ TRAINED_FILE = "trained_classifier.json"
 NOT_DEER = "notdeer"           # label meaning "an animal, not a deer" (any class except DEER and none)
 MIN_PER_CLASS = 3              # a class needs this many labels before it is trained on
 VALID_SHARE = 0.2              # held out for the accuracy estimate
-ANCHOR_SHARE = 0.5             # weight of the unlabelled anchors vs the labels (train())
-ANCHORS = 2000                 # unlabelled boxes sampled as anchors
+ANCHOR_SHARE = 0.5             # weight of the unlabeled anchors vs the labels (train())
+ANCHORS = 2000                 # unlabeled boxes sampled as anchors
 RECOMMEND_PER_CLASS = 30       # buck and doe labels each before training is recommended (see docs/user-guide.md)
 
 
@@ -96,7 +96,7 @@ def fit(X: np.ndarray, allowed: np.ndarray, weights: np.ndarray | None = None, o
     C * sum_i w_i * -log(sum_{c allowed} p_ic) + |W|^2 / 2, as scikit-learn's LogisticRegression(C) does (the
     intercept is not penalized).
 
-    anchors (optional): unlabelled samples that keep the base head's view of them, {"X" [m, d], "offset" [m, k],
+    anchors (optional): unlabeled samples that keep the base head's view of them, {"X" [m, d], "offset" [m, k],
     "groups" [k, g] bool (class -> group), "target" [m, g] (the base's group probabilities), "weights" [m]}; adds
     C * sum_j w_j * -sum_g target_jg log(sum_{c in g} p_jc). Returns (W [k, d], b [k])."""
     n, d = X.shape

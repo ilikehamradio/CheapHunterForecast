@@ -251,7 +251,7 @@ def share_season(con, p: access.Principal, full: dict, today: date, gap_minutes:
     newest photo) only with the activity scope; without it, just what the week's forecast needs (sun times, daily
     weather, the feeder's drop times). A visit's best photo id only with the photos scope, and only for a photo this
     key may open (shown_photos: its cameras, nothing with a person or a vehicle in it); otherwise None. How a
-    sighting was labelled says only "checked" (by eye) or "model", never the label head behind it."""
+    sighting was labeled says only "checked" (by eye) or "model", never the label head behind it."""
     allowed = p.allowed(con)
     cams = [{"camera": c["camera"], "name": c["name"], "property_id": c["property_id"]} for c in full["cameras"]
             if allowed is None or c["camera"] in allowed]

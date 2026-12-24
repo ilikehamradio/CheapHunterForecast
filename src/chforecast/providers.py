@@ -1,7 +1,7 @@
 """The guided photo-source forms that sign in with a password or key (the read-only Google Drive and OneDrive
 sign-ins are in connect.py).
 
-Only services where the user can give this server limited, cancellable access are offered, plus their own hardware
+Only services where the user can give this server limited, cancelable access are offered, plus their own hardware
 (docs/sources.md, "Why only these?"): a NAS or server over SFTP, SMB or WebDAV, Nextcloud and ownCloud with an app
 password, and S3-compatible or B2 buckets with a read-only key limited to one bucket.
 
@@ -172,7 +172,7 @@ SWITCH_TO = ("a drive plugged into this server, its SFTP inbox or SD-card import
              "your own server or NAS (SFTP, SMB or WebDAV), Nextcloud or ownCloud (an app password or a share "
              "link), S3-compatible or Backblaze B2 storage (a read-only key for one bucket), Google Drive "
              "(read-only) or OneDrive (read-only)")
-WHY_ONLY = "this server only connects where you can give limited, cancellable access, or to your own hardware"
+WHY_ONLY = "this server only connects where you can give limited, cancelable access, or to your own hardware"
 NOT_OFFERED = "That service isn't supported: " + WHY_ONLY + ". Supported: " + SWITCH_TO + "."
 
 

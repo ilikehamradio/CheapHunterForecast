@@ -422,7 +422,7 @@ def test_animal_picker_starts_at_all_deer_on_every_load(client):
 
 def test_every_chart_names_both_axes_and_the_week_legend_is_split(client):
     """Week grid, season calendar, day strip, Patterns time of day and Bucks vs does: an axis title for rows and
-    columns (or Y and X), with tooltips; the week legend keeps the feeder note and the colour scale apart."""
+    columns (or Y and X), with tooltips; the week legend keeps the feeder note and the color scale apart."""
     app = client.get("/static/app.js").text
     for call in ('axisRow("Day", "Hour of day", 24, 2)', 'axisRow("Week", "Day of the week", 7, 1)',
                  "Visits in each hour of the day ↓ · Hour of day →", '["Animal", "Hour of day", "of camera days"]',

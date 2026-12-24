@@ -120,7 +120,7 @@ _placeholder: dict[int, bytes] = {}
 
 
 def placeholder(px: int = 360) -> bytes:
-    """A small grey JPEG that says "Photo not available", served instead of a broken image. Never cached."""
+    """A small gray JPEG that says "Photo not available", served instead of a broken image. Never cached."""
     if px not in _placeholder:
         from PIL import Image, ImageDraw, ImageFont
         w, h = px, px * 3 // 4

@@ -307,7 +307,7 @@ def test_only_videos_at_the_top_still_get_the_offer_and_move(tmp_path):
     assert (root / "Clips" / "CLIP0001.MP4").read_bytes() == b"v1" and not (root / "CLIP0001.MP4").exists()
     assert (root / "Clips" / "clip0002.avi").read_bytes() == b"v2"
     svc.poll_once()
-    assert not [p for (p,) in q(svc, "SELECT path FROM photos") if p.startswith("Clips/")]   # never analysed
+    assert not [p for (p,) in q(svc, "SELECT path FROM photos") if p.startswith("Clips/")]   # never analyzed
     svc.tidy.stop_soon()
 
 

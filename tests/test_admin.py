@@ -299,7 +299,7 @@ def seed_conf(service, sections: dict):
 
 @needs_rclone
 def test_sign_in_again_starts_beside_the_saved_one(client, service):
-    """Change on a Google Drive sign-in: a new sign-in under another name; cancelling it leaves the saved one."""
+    """Change on a Google Drive sign-in: a new sign-in under another name; canceling it leaves the saved one."""
     tok = '{"access_token":"made-up-old","expiry":"2026-01-01T00:00:00Z"}'
     seed_conf(service, {"gd": {"type": "drive", "scope": "drive.readonly", "token": tok}})
     row = client.get("/web/api/admin/sources", headers=A).json()["remotes"][0]

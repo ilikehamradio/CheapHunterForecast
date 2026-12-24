@@ -272,7 +272,7 @@ def update(con, key_id: int, label: str | None = None, scopes=None, properties=_
 
 
 def revoke(con, key_id: int, now: str) -> dict | None:
-    """Cut a key off at once, keeping its row (greyed in the web app) so it can be restored or deleted."""
+    """Cut a key off at once, keeping its row (grayed in the web app) so it can be restored or deleted."""
     con.execute("UPDATE share_keys SET revoked_at = ? WHERE key_id = ? AND revoked_at IS NULL", (now, key_id))
     return get(con, key_id)
 

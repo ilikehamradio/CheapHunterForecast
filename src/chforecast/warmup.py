@@ -8,7 +8,7 @@ sighting's photo, newest first. The same cache names as the pages use (photocach
 How gently: one photo at a time, at the lowest priority (pages, then the detector, go first: sources/pool.py),
 paused while a page is reading photos, while photos wait for the detector, and while "Sync photos with storage"
 checks or syncs, and throttled to Settings → "Background thumbnails (MB/s)" (0 turns it off).
-It shows as a job, "Making thumbnails: X of Y", with Cancel; cancelled, it waits for the next reason to run.
+It shows as a job, "Making thumbnails: X of Y", with Cancel; canceled, it waits for the next reason to run.
 """
 from __future__ import annotations
 

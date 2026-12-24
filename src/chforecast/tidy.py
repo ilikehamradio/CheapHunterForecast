@@ -63,7 +63,7 @@ def is_photo(name: str) -> bool:
 
 
 def is_video(name: str) -> bool:
-    """A trail-cam video: moved along with the photos of the same card dump, never analysed."""
+    """A trail-cam video: moved along with the photos of the same card dump, never analyzed."""
     return not name.startswith(".") and name.lower().endswith(VIDEO_EXT)
 
 
@@ -794,7 +794,7 @@ class Tidy:
 
     def move_one(self, job, store, f: dict) -> str:
         """One photo: copy, check, then delete the original. Resumes a photo whose copy was started (copying).
-        Returns its state afterwards."""
+        Returns its state afterward."""
         jid, sid, src = job["job_id"], job["source_id"], f["src"]
         if f["state"] == "copying" and f["dest"]:
             d = store.digest(f["dest"])

@@ -282,12 +282,12 @@ def test_warm_up_makes_every_thumbnail_once_and_resumes(service, source, process
     assert again.warmer.run_once() == 0 and src.reads == 8
 
 
-def test_warm_up_shows_progress_and_can_be_cancelled(service, source, processed):
+def test_warm_up_shows_progress_and_can_be_canceled(service, source, processed):
     service.source = CountingSource(source)
     w = service.warmer
     notes = []
 
-    def sleep(s):                                         # cancelled while it throttles after the 2nd thumbnail
+    def sleep(s):                                         # canceled while it throttles after the 2nd thumbnail
         notes.append(service.jobs.list()[0])
         if len(notes) == 2:
             TestClient(create_app(service)).post("/web/api/thumbs/warmup/cancel", headers=A)

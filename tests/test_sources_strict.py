@@ -1,4 +1,4 @@
-"""Only services where the user can give limited, cancellable access, and their own hardware (docs/sources.md, "Why
+"""Only services where the user can give limited, cancelable access, and their own hardware (docs/sources.md, "Why
 only these?"). Everything else is refused by the server itself, not just left out of the web app; and a connection
 of a kind no longer supported, made before (or by hand), is paused with a plain reason until it's removed, or for a
 Google Drive or OneDrive sign-in with more than read access, connected again read-only. Photos already on the server
@@ -102,7 +102,7 @@ REMOVED = ["dropbox", "filen", "mega", "box", "pcloud", "koofr", "jottacloud", "
 def test_removed_services_are_refused_by_the_server(client, fake, provider):
     r = client.post("/web/api/admin/sources/remotes", headers=A,
                     json={"provider": provider, "fields": {"user": "x", "pass": PW, "token": TOKEN}})
-    assert r.status_code == 400 and "isn't supported" in r.text and "limited, cancellable access" in r.text
+    assert r.status_code == 400 and "isn't supported" in r.text and "limited, cancelable access" in r.text
     assert PW not in r.text and TOKEN not in r.text
     r = client.post("/web/api/admin/sources/oauth/start", headers=A, json={"provider": provider})
     assert r.status_code == 400 and "isn't supported" in r.text

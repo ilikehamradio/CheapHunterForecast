@@ -12,7 +12,7 @@ Nothing is sent anywhere. The routes (teach_web.py) are admin-only.
   from their photo, a few photos at a time on the worker thread, and classified with the current head.
 
 Which head made each label: detections.label_head holds the fingerprint of the species head (models.head_fingerprint:
-classes and weights, species mask included). Every head this server has labelled with is remembered in
+classes and weights, species mask included). Every head this server has labeled with is remembered in
 DATA_DIR/KNOWN_FILE, which isn't in backups, so a restored or merged database's heads aren't taken for this
 server's. A box whose label came from a head this server doesn't know (label_head NULL from before it was stored, or
 another server's) has "labels from another model": reclassify and backfill never overwrite such a label with a
@@ -40,7 +40,7 @@ LABEL_CHOICES = ("buck", "doe", "fawn", "deer", training.NOT_DEER, "none", SKIP)
 MAX_POOL = 20000               # newest boxes considered for the next page
 BATCH = 1000                   # embeddings per reclassify transaction
 BACKFILL_PHOTOS = 20           # photos per backfill step
-KNOWN_FILE = "label_heads.json"  # in DATA_DIR: every species head this server has labelled with
+KNOWN_FILE = "label_heads.json"  # in DATA_DIR: every species head this server has labeled with
 KNOWN_MAX = 200
 LABELS_META = "labels_head"      # the head the stored labels were last brought up to date with
 RELABEL_META = "relabel_foreign"  # the head the admin chose to relabel labels from another model with
@@ -60,7 +60,7 @@ def valid_label(label: str, classes: list[str]) -> bool:
 
 # --------------------------------------------------------------------------- what to label next
 def candidates(con, classifier, s: Settings, limit: int = 12) -> list[dict]:
-    """Unlabelled counted animal boxes with an embedding, deer first, least certain first."""
+    """Unlabeled counted animal boxes with an embedding, deer first, least certain first."""
     rows = con.execute(
         "SELECT d.det_id, d.photo_id, d.label, d.conf, e.vec, p.ts, p.camera FROM detections d "
         "JOIN embeddings e USING (det_id) JOIN photos p USING (photo_id) "
@@ -181,7 +181,7 @@ def plain_words(ev: dict) -> str:
     if not ev.get("tested"):
         return "Not enough labels yet to test it on photos it hasn't seen."
     t, b = ev["trained"], ev["before"]
-    txt = (f"Tested on {ev['tested']} of your labelled crops it didn't train on: it got {t['right']} right "
+    txt = (f"Tested on {ev['tested']} of your labeled crops it didn't train on: it got {t['right']} right "
            f"({round(100 * t['accuracy'])}%), up from {b['right']} ({round(100 * b['accuracy'])}%) before.")
     if t["buck_doe_tested"]:
         txt += (f" Bucks vs does: {t['buck_doe_right']} of {t['buck_doe_tested']} right "
@@ -237,7 +237,7 @@ def revert(classifier, s: Settings) -> bool:
 
 # --------------------------------------------------------------------------- which head made the labels
 def known_heads(s: Settings) -> list[str] | None:
-    """The fingerprints of every head this server has labelled with, or None before the file exists."""
+    """The fingerprints of every head this server has labeled with, or None before the file exists."""
     p = Path(s.data_dir) / KNOWN_FILE
     try:
         d = json.loads(p.read_text())
@@ -275,7 +275,7 @@ def _foreign_where(known) -> tuple[str, list]:
 
 
 def foreign_counts(con, known) -> dict:
-    """Boxes (and their photos) labelled by another species model than any this server has used."""
+    """Boxes (and their photos) labeled by another species model than any this server has used."""
     w, params = _foreign_where(known)
     r = con.execute(f"SELECT count(*), count(DISTINCT d.photo_id) FROM detections d JOIN photos p USING (photo_id) "
                     f"WHERE p.status = 'done' AND {w}", params).fetchone()
@@ -287,8 +287,8 @@ def _own(row, known) -> bool:
 
 
 def needs_reclassify(con, known, head: str, head_changed: bool) -> bool:
-    """True if stored labels should be brought up to date with the current head: a box with an embedding labelled
-    by an earlier head of this server's, or (after the head changed) one labelled by another model, which may now
+    """True if stored labels should be brought up to date with the current head: a box with an embedding labeled
+    by an earlier head of this server's, or (after the head changed) one labeled by another model, which may now
     agree."""
     known = list(known or [])
     if known:

@@ -174,7 +174,7 @@ def client(service):
 
 
 def test_new_token_says_up_front_when_the_token_is_set_in_env(tmp_path):
-    # API_TOKEN in .env: the web app greys out New token with the reason, instead of asking and then being refused
+    # API_TOKEN in .env: the web app grays out New token with the reason, instead of asking and then being refused
     from chforecast.config import Settings
     from chforecast.service import Service
     from tests.conftest import FakeClassifier, FakeDetector

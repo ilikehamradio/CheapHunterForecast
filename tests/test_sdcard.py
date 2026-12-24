@@ -324,7 +324,7 @@ def test_cancel_while_waiting_and_while_copying(helper, tmp_path):
     d = helper.events.wait("detected")
     helper.cancel(d["id"])
     assert helper.events.wait("cancelled")["id"] == d["id"]
-    # a slow copy, cancelled halfway
+    # a slow copy, canceled halfway
     slow = Helper(DirMounter(helper.cards, slow=0.2), mount_root=tmp_path / "mnt2")
     ev = Events()
     slow.send = ev

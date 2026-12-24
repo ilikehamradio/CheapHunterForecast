@@ -1,4 +1,4 @@
-"""The Teach page: embeddings stored per box, labelling API (admin only), training, reclassify + recount,
+"""The Teach page: embeddings stored per box, labeling API (admin only), training, reclassify + recount,
 revert, backfill of boxes stored without an embedding, and backups that keep it all."""
 import json
 import tarfile
@@ -20,7 +20,7 @@ CLASSES = ["buck", "doe", "none", "raccoon"]
 
 
 class ColorSession:
-    """A fake embedder: the embedding is the crop's mean (normalized) colour, 3 values."""
+    """A fake embedder: the embedding is the crop's mean (normalized) color, 3 values."""
     def get_inputs(self):
         return [SimpleNamespace(name="pixels")]
 
@@ -111,7 +111,7 @@ def test_teach_flow_train_reclassify_recount_and_revert(client, svc, settings):
         lab = {"r": "buck", "g": "doe", "b": "raccoon"}[path.split("/")[1][0]]
         st = client.post("/web/api/teach/label", headers=A, json={"det_id": det_id, "label": lab}).json()
     assert st["counts"] == {"buck": 12, "doe": 12, "raccoon": 1} and st["can_train"]
-    assert client.get("/web/api/teach/next", headers=A).json()["crops"] == []      # all labelled
+    assert client.get("/web/api/teach/next", headers=A).json()["crops"] == []      # all labeled
 
     r = client.post("/web/api/teach/train", headers=A)
     assert r.status_code == 200, r.text
