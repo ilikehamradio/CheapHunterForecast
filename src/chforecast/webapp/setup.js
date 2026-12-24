@@ -232,6 +232,8 @@ async function stepDone() {
     + "<h3>Pair the CheapHunter app</h3>"
     + (p.warning ? '<p class="banner' + (window.chfPlain.urlMessage(p.warning).bad ? " bad" : "") + '">' + window.chfPlain.urlMessage(p.warning).html + "</p>" : "")
     + (p.svg ? '<div class="qr">' + p.svg + '</div><p class="note">In the CheapHunter app: Settings → Trail-cam forecast → the gear (Forecast server) → Scan QR code.</p>'
+      + '<p class="note">Setting up on the phone with the app? It can’t scan its own screen: copy the pairing text, then paste it in the app under “Or paste the key someone sent you” and tap Pair.</p>'
+      + '<div class="tokrow"><button class="btn" type="button" id="scopypair">Copy pairing text</button></div><p class="msg" id="scopypairmsg"></p><textarea id="spairtext" class="sharemsg" rows="3" readonly hidden aria-label="Pairing text"></textarea>'
       : '<p class="note">No QR code yet: the server’s address isn’t set. Add it in <b>Settings → Sharing &amp; access → Server address</b>, and the QR code appears there under Pair CheapHunter.</p>')
     + "<h3>Save your admin token</h3>"
     + "<p>It’s the key to your server: it signs in other browsers and the app. Keep it somewhere safe, like a password manager, and don’t share it. (To let someone else see your forecast, make them a read-only share key in Settings instead.)</p>"
@@ -242,6 +244,8 @@ async function stepDone() {
   const showTok = on => { $("stok").textContent = on ? tok : "••••••••••••••••"; $("sshow").textContent = on ? "Hide" : "Show"; return $("stok"); };
   $("sshow").onclick = () => showTok($("stok").textContent !== tok);
   window.chfPlain.copyButton($("scopy"), () => tok, () => showTok(true), $("scopymsg"));
+  const pt = window.chfPlain.pairingText(p);
+  if (pt && $("scopypair")) { $("spairtext").value = pt; window.chfPlain.copyButton($("scopypair"), () => pt, () => { $("spairtext").hidden = false; return $("spairtext"); }, $("scopypairmsg")); }
   $("snext").onclick = async () => { try { await api("web/api/setup/finish", {method: "POST", body: {}, btn: $("snext"), ok: null}); } catch (e) { /* the forecast opens anyway */ } location.href = "./"; };
 }
 

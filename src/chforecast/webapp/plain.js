@@ -118,5 +118,15 @@ function zoneOptions(zones, selected, esc) {
   return (us.length ? '<optgroup label="United States">' + us.map(([z, t]) => opt(z, t, z === selected)).join("") + "</optgroup>" : "")
     + '<optgroup label="All time zones">' + zones.map(z => opt(z, z.replace(/_/g, " "), !inUs && z === selected)).join("") + "</optgroup>";
 }
-root.chfPlain = {US_ZONES, zoneOptions, urlMessage, dayCaption, showIfHidden, GUIDE, copyText, selectText, copyButton, footer, heroArt, heroLine};
+// The admin pairing as text, for setting up on the same phone that has the app (a phone can't scan its own screen):
+// steps, then the same data the QR code holds, which the app reads from a pasted message. null without a QR code.
+function pairingText(p) {
+  if (!p || !p.kind || !p.token || !p.url) return null;
+  const d = {v: p.v, kind: p.kind, url: p.url, token: p.token, role: p.role || "admin"};
+  if (p.fp) d.fp = p.fp;
+  return "Pairing for my CheapHunter Forecast server. In the CheapHunter app, open Settings, then Trail-cam forecast, tap the gear, "
+    + "then paste this whole text under \"Or paste the key someone sent you\" and tap Pair. It holds the admin access key: "
+    + "never send it to anyone.\n\n" + JSON.stringify(d);
+}
+root.chfPlain = {pairingText, US_ZONES, zoneOptions, urlMessage, dayCaption, showIfHidden, GUIDE, copyText, selectText, copyButton, footer, heroArt, heroLine};
 })(typeof window !== "undefined" ? window : globalThis);

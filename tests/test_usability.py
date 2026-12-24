@@ -97,3 +97,20 @@ def test_deleting_a_logged_visit_asks_first():
     i = APP.index('$("refills").querySelectorAll("[data-del]")')
     block = APP[i:i + 800]
     assert block.index("confirm(\"Delete this visit") < block.index('api("api/v1/refills/"')
+
+
+# ------------------------------------------------------------------ pairing on the same phone
+@needs_node
+def test_admin_pairing_text_holds_what_the_qr_code_holds():
+    defs = "globalThis.window = globalThis; require(%s);" % json.dumps(str(WEB / "plain.js"))
+    p = {"v": 1, "kind": "cheaphunter-forecast", "url": "https://forecast.example.com", "token": "made-up-token",
+         "role": "admin", "svg": "<svg/>", "warning": None, "rotate_blocked": None}
+    text = run_node(defs, "window.chfPlain.pairingText(%s)" % json.dumps(p))
+    assert "Or paste the key someone sent you" in text and "never send it to anyone" in text
+    data = json.loads(text[text.index("{"):])
+    assert data == {"v": 1, "kind": "cheaphunter-forecast", "url": "https://forecast.example.com",
+                    "token": "made-up-token", "role": "admin"}
+    # the app reads a pasted message from its first "{" when it names the kind (CheapHunter's parsePairing)
+    assert text.index("{") > 0 and '"cheaphunter-forecast"' in text
+    assert run_node(defs, "window.chfPlain.pairingText({url: 'x', token: 't'})") is None   # no QR code, no text
+    assert 'id="copypair"' in APP and 'id="scopypair"' in SETUP

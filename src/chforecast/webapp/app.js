@@ -843,7 +843,9 @@ async function loadPair() {
   if (p.in_app) { $("pair").innerHTML = (p.warning ? '<p class="banner' + (urlMsg(p.warning).bad ? " bad" : "") + '">' + urlMsg(p.warning).html + "</p>" : "")
     + '<dl class="kv"><dt>URL</dt><dd>' + esc(p.url || "not set") + "</dd></dl>"
     + '<p class="note">You’re in the CheapHunter app, already paired as admin. The token and its QR code aren’t shown here. To see them or make a new token, open Settings in a browser.</p>'; return; }
-  $("pair").innerHTML = (p.warning ? '<p class="banner' + (urlMsg(p.warning).bad ? " bad" : "") + '">' + urlMsg(p.warning).html + "</p>" : "") + (p.svg ? '<div class="qr">' + p.svg + '</div><p class="note">In the CheapHunter app: Settings → Trail-cam forecast → the gear (Forecast server) → Scan QR code.</p>' : '<p class="banner">No QR code yet. ' + (p.error ? urlMsg(p.error).html + " " : "") + 'Set the address CheapHunter will use under Sharing &amp; access → Server address, and the QR code appears here.</p>')
+  $("pair").innerHTML = (p.warning ? '<p class="banner' + (urlMsg(p.warning).bad ? " bad" : "") + '">' + urlMsg(p.warning).html + "</p>" : "") + (p.svg ? '<div class="qr">' + p.svg + '</div><p class="note">In the CheapHunter app: Settings → Trail-cam forecast → the gear (Forecast server) → Scan QR code.</p>'
+      + '<p class="note">On the phone with the app? It can’t scan its own screen: copy the pairing text instead, then paste it in the app under “Or paste the key someone sent you”.</p>'
+      + '<div class="row"><button class="btn" type="button" id="copypair">Copy pairing text</button><span class="msg" id="copypairmsg"></span></div><textarea id="pairtext" class="sharemsg" rows="3" readonly hidden aria-label="Pairing text"></textarea>' : '<p class="banner">No QR code yet. ' + (p.error ? urlMsg(p.error).html + " " : "") + 'Set the address CheapHunter will use under Sharing &amp; access → Server address, and the QR code appears here.</p>')
     + '<dl class="kv"><dt>URL</dt><dd>' + esc(p.url || "not set") + '</dd><dt>Token</dt><dd><code class="tok" id="tok">••••••••••••</code></dd></dl>'
     + '<div class="row tokbtns"><button class="btn" type="button" id="showtok">Show</button><button class="btn" type="button" id="copytok">Copy</button>'
     + '<button class="btn danger" type="button" id="rotate"' + (p.rotate_blocked ? ' disabled aria-describedby="rotatewhy"' : "") + '>New token</button><span class="msg" id="copytokmsg"></span></div>'
@@ -852,6 +854,8 @@ async function loadPair() {
   const showTok = on => { $("tok").textContent = on ? p.token : "••••••••••••"; $("showtok").textContent = on ? "Hide" : "Show"; return $("tok"); };
   $("showtok").onclick = () => showTok($("tok").textContent !== p.token);
   window.chfPlain.copyButton($("copytok"), () => p.token, () => showTok(true), $("copytokmsg"));
+  const pt = window.chfPlain.pairingText(p);
+  if (pt && $("copypair")) { $("pairtext").value = pt; window.chfPlain.copyButton($("copypair"), () => pt, () => { $("pairtext").hidden = false; return $("pairtext"); }, $("copypairmsg")); }
   if (!p.rotate_blocked) $("rotate").onclick = async () => { if (!confirm("Make a new token? CheapHunter and other browsers will need it again.")) return;
     try { await api("web/api/pairing/rotate", {method: "POST", body: {}, btn: $("rotate"), ok: "New token made: pair the app again"}); await loadPair(); } catch (err) { oops(err); } };
 }

@@ -1976,6 +1976,9 @@ message under **Or paste the key someone sent you** and tap **Pair**.
 1. In the web app, open **Settings → Sharing & access → Pair CheapHunter (admin)**. It shows a QR code.
 2. In the CheapHunter app: **Settings → Trail-cam forecast**, then the gear at the top right, then **Scan QR code**.
    No camera handy? Use **Read QR code from a photo**, paste the pairing text, or **Enter by hand**.
+   **On the same phone as the app?** A phone can't scan its own screen: press **Copy pairing text** under the QR
+   code, then in the app paste it under **Or paste the key someone sent you** and tap **Pair**. The end of setup has
+   the same button.
 3. The app always tries `https://` first. If your server only answers over `http://`, it asks once: on your home
    network tap **Use http**.
 4. The Forecast screen opens with your best sits and the coming week.
