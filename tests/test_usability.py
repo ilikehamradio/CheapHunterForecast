@@ -228,3 +228,12 @@ def test_google_own_sign_in_app_is_folded_advanced():
     js = (WEB / "app.js").read_text()
     assert "<details open><summary>Recommended: your own Google" not in js
     assert '<summary>Advanced: your own Google sign-in app</summary>' in js
+
+
+def test_folder_list_refreshes_after_an_upload_unless_unsaved():
+    js = (WEB / "app.js").read_text()
+    fj = (WEB / "folders.js").read_text()
+    assert "openDialog({onDone: afterUpload})" in js
+    assert "FOLDERS.refresh()" in js
+    assert "const refresh = () => { if (JSON.stringify(now) === JSON.stringify(start)) load(true); };" in fj
+    assert "return {reload: load, refresh};" in fj

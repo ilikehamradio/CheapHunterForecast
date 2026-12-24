@@ -15,7 +15,8 @@ disclaimers: file-moves, as-is
 5. The first time for a storage, read the warning, tick **I've read this…** and press **Upload**. Photos kept on
    this server itself get a short notice (**Photos are saved on this server**), with the full warning under
    **Details**; a NAS, bucket or cloud storage shows the full warning.
-6. Keep the page open until it's done. At the end it says, for example, "42 added, 3 already there, 1 not a photo".
+6. Keep the page open until it's done. At the end it says, for example, "42 added, 3 already there, 1 not a photo",
+   and a new camera's folder shows up in **Folders & cameras** right away.
 
 ![The Upload photos card while 40 photos go to one camera: 12 of 40, an orange bar, the size sent, the speed and the time left, a Stop button and Keep this page open until it's done](../images/settings-upload-progress.webp)
 

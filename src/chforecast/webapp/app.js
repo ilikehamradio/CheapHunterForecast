@@ -494,7 +494,7 @@ function renderGalleries() {
     + '<p class="note">The less common visitors, rarest first. Every visit of every animal is in the season log above. Click a photo to enlarge it.</p>';
   p += rare.map(g => gallery(g, nameOf(g) + " visits", 0.75, 14)).join("") || '<p class="note">No photos yet.' + (GUEST ? "" : " Press Upload photos above, or connect where your photos are in Settings → Photos.") + "</p>";
   $("photos").innerHTML = p; bindGalleries($("photos"));
-  if ($("upopen")) $("upopen").onclick = () => window.chfUpload.openDialog({onDone: () => { reload(); }});   // the owner's only
+  if ($("upopen")) $("upopen").onclick = () => window.chfUpload.openDialog({onDone: afterUpload});   // the owner's only
 }
 function renderCameras() {
   if (!$("cameras")) return;   // the owner's only: folders, clocks, notes
@@ -752,7 +752,7 @@ function renderSettings() {
   FOLDERS = window.chfFolders.render($("fccard"), {onAdd: () => { revealSetting($("srccard").closest(".card"), true); chooser(); },
     onChange: () => { loadSources(); loadServer(); }});
   window.chfBackup.render($("bkcard"));
-  window.chfUpload.render($("upcard"), {onDone: () => { loadServer(); }});
+  window.chfUpload.render($("upcard"), {onDone: () => { loadServer(); if (FOLDERS && FOLDERS.refresh) FOLDERS.refresh(); }});
   const hereEl = $("sethere");
   window.chfStorage.render({drive: $("stcard"), sftp: $("sfcard"), sd: $("sdcard")}, {onImported: () => { loadServer(); }, importsFor: d => storeLoaded(d, hereEl)});
   window.chfModels.render($("mdcard"), {settings: true, onChange: d => { if (ST && d.detector_installed !== ST.detector_installed) { ST.detector_installed = d.detector_installed; renderBanners(); loadServer(); } }});
@@ -771,7 +771,7 @@ function refreshSettings() {
   if (sig !== SHARE_SIG) {   // cameras or properties renamed, added or removed: the cards that list them
     SHARE_SIG = sig;
     if (SK) drawShare();
-    window.chfUpload.render($("upcard"), {onDone: () => { loadServer(); }});
+    window.chfUpload.render($("upcard"), {onDone: () => { loadServer(); if (FOLDERS && FOLDERS.refresh) FOLDERS.refresh(); }});
   }
 }
 function bindCamCards() {
@@ -1336,6 +1336,8 @@ const WHY_ONLY = "https://github.com/ilikehamradio/CheapHunterForecast/blob/mast
 const problemBanner = p => !p ? "" : '<div class="banner bad" id="srcproblem"><b>' + (p.action === "reconnect" ? "Needs reconnecting (read-only)." : "No longer supported.") + "</b> " + esc(p.message)
   + ' <a href="' + WHY_ONLY + '" target="_blank" rel="noopener noreferrer">Why?</a></div>';
 let FOLDERS = null;     // the Folders & cameras card (folders.js)
+// after an upload: the report and the Folders & cameras list show the new photos and folder
+const afterUpload = () => { reload().catch(() => {}); if (FOLDERS && FOLDERS.refresh && $("fccard") && $("fccard").isConnected) FOLDERS.refresh(); };
 const storageWords = st => st.where + (st.detail ? " · " + st.detail : "");
 async function loadSources() {
   try { SRC = await api("web/api/admin/sources"); } catch (err) { $("srccard").innerHTML = '<p class="err">' + esc(err.message) + "</p>"; return; }
@@ -1788,7 +1790,7 @@ function route() {
 }
 window.addEventListener("hashchange", route);
 // every "Upload photos" next-step button (the Getting started card, the empty season log) opens the upload dialog
-document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-upload]"); if (b && !GUEST && window.chfUpload) window.chfUpload.openDialog({onDone: () => { reload(); }}); });
+document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-upload]"); if (b && !GUEST && window.chfUpload) window.chfUpload.openDialog({onDone: afterUpload}); });
 // reloading or closing the page with changes not saved in Settings asks first (the shared view has no Settings)
 window.chfUnsaved.watch(() => $("setgrid"), () => view() === "settings");
 function showLogin() { $("app").hidden = true; $("login").hidden = false; const m = window.chfGuest && window.chfGuest.message(); if (m) $("loginerr").textContent = m; $("token").focus(); }

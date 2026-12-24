@@ -418,7 +418,9 @@ function render(el, opts) {
     });
   }
   load(false);
-  return {reload: load};
+  // after an upload: show the new camera folder, unless a change here isn't saved yet (that would be lost)
+  const refresh = () => { if (JSON.stringify(now) === JSON.stringify(start)) load(true); };
+  return {reload: load, refresh};
 }
 
 // Remove…: keep its photos and results (the default), or remove them too. Nothing in the storage itself changes.
