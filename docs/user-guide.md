@@ -24,11 +24,11 @@ your state's regulations.
   - [Find your way around the web app](#find-your-way-around-the-web-app)
   - [Search the help (How to)](#search-the-help-how-to)
   - [Set up a new server in your browser](#set-up-a-new-server-in-your-browser)
-  - [Save your admin token](#save-your-admin-token)
+  - [Save your admin access key](#save-your-admin-access-key)
   - [Understand what a brand-new server shows](#understand-what-a-brand-new-server-shows)
   - [Sign in to the web app](#sign-in-to-the-web-app)
   - [Sign out of a browser](#sign-out-of-a-browser)
-  - [Find a lost admin token, or fix "Wrong token"](#find-a-lost-admin-token-or-fix-wrong-token)
+  - [Find a lost admin access key, or fix "Wrong access key"](#find-a-lost-admin-access-key-or-fix-wrong-access-key)
 - **[The forecast](#the-forecast)**
   - [Choose which properties and cameras to look at](#choose-which-properties-and-cameras-to-look-at)
   - [Choose the animal the page is about](#choose-the-animal-the-page-is-about)
@@ -113,7 +113,7 @@ your state's regulations.
 - **[Server and security](#server-and-security)**
   - [Check what the server is doing (Status)](#check-what-the-server-is-doing-status)
   - [Change the server's address (for the app)](#change-the-servers-address-for-the-app)
-  - [Sign out every device (make a new admin token)](#sign-out-every-device-make-a-new-admin-token)
+  - [Sign out every device (make a new admin access key)](#sign-out-every-device-make-a-new-admin-access-key)
   - [Use the server safely away from home (https)](#use-the-server-safely-away-from-home-https)
   - [Update the server to a new version](#update-the-server-to-a-new-version)
   - [Use the server's commands (advanced)](#use-the-servers-commands-advanced)
@@ -156,7 +156,7 @@ Open your server's address in a browser. The tabs along the top take you to each
 Settings is one page in sections: **Status**, **Photos**, **Cameras & properties**, **Location & time**,
 **Animals**, **Sharing & access**, **Backup & restore** and **Advanced**. The list on the left (on a phone, the row
 of buttons at the top) jumps to each section, and the address follows it (`#settings/location`, say), so you can
-bookmark one. Everything in Settings needs the admin token. **Advanced** is folded until you open it, except while
+bookmark one. Everything in Settings needs the admin access key. **Advanced** is folded until you open it, except while
 the models still need downloading.
 
 </details>
@@ -203,7 +203,7 @@ installed yet? Start with the [step-by-step setup](install/start.md).
 5. **Your photos:** check the camera folders it found and click **Looks right**, or connect your storage.
 6. **Which animals live where your cameras are?** Untick the ones that don't.
 7. **Animal detection:** click **Download models** (about 425 MB, once), or do it later.
-8. **You're all set:** save your admin token ([how](#save-your-admin-token)), then click **Open my forecast**.
+8. **You're all set:** save your admin access key ([how](#save-your-admin-access-key)), then click **Open my forecast**.
 
 ![The setup page on a phone: Welcome to CheapHunter Forecast, the setup code filled in from the link, and a Continue button](images/setup-code.webp)
 
@@ -234,20 +234,20 @@ home](setup-guide.md#how-the-server-knows-youre-at-home)).
 
 [Back to contents](#contents)
 
-### Save your admin token
+### Save your admin access key
 
-*At the end of setup, press Copy under the admin token and keep it in a password manager.*
+*At the end of setup, press Copy under the admin access key and keep it in a password manager.*
 
-The admin token is the owner's key to your server. You need it to sign in on another browser or device.
+The admin access key is the owner's key to your server. You need it to sign in on another browser or device.
 
-1. On the last setup page, **You're all set**, click **Show** to see the token, or **Copy** to copy it.
+1. On the last setup page, **You're all set**, click **Show** to see the access key, or **Copy** to copy it.
 2. Paste it into a password manager, or write it down and keep it safe.
 3. Click **Open my forecast**. This browser stays signed in.
 
-![The last setup page: the pairing QR code, the admin token hidden with Show and Copy buttons, a note to check your state's regulations, and Open my forecast](images/setup-done.webp)
+![The last setup page: the pairing QR code, the admin access key hidden with Show and Copy buttons, a note to check your state's regulations, and Open my forecast](images/setup-done.webp)
 
-- Never give the admin token to other people. Make them a [share key](#share-the-forecast-with-a-hunting-buddy-share-key) instead.
-- Lost it later? See [find a lost admin token](#find-a-lost-admin-token-or-fix-wrong-token).
+- Never give the admin access key to other people. Make them a [share key](#share-the-forecast-with-a-hunting-buddy-share-key) instead.
+- Lost it later? See [find a lost admin access key](#find-a-lost-admin-access-key-or-fix-wrong-access-key).
 
 > **Good to know**
 >
@@ -291,20 +291,21 @@ compare against, so there's no forecast for that animal.
 
 ### Sign in to the web app
 
-*Open your server's address, paste your admin token (or a share key) and click Sign in.*
+*Open your server's address, paste your admin access key (or a share key) and click Sign in.*
 
 The browser you set the server up with is signed in already. On another browser or device:
 
 1. Open your server's address in the browser.
-2. You'll see one box for the **admin token or share key**.
-3. Paste your **admin token** (the one you saved at the end of setup) and click **Sign in**.
+2. You'll see one box for the **admin access key or share key**.
+3. Paste your **admin access key** (the one you saved at the end of setup) and click **Sign in**.
 4. The report opens. The browser remembers it, so you sign in once per browser.
 
 ![The sign-in screen: the banner, a note for the server owner, a note for someone given a share key, one box for either, and a Sign in button](images/web-sign-in.webp)
 
 - Someone gave you a **share key** (it starts with `chs_`)? Paste it in the same box: it opens the read-only
   shared view ([how](#use-a-share-key-someone-gave-you)).
-- It says **Wrong token**? See [find a lost admin token](#find-a-lost-admin-token-or-fix-wrong-token).
+- It says **Wrong access key**, or you lost it? Open **Lost your admin access key?** under the note for the server
+  owner, or see [find a lost admin access key](#find-a-lost-admin-access-key-or-fix-wrong-access-key).
 
 > **Good to know**
 >
@@ -315,15 +316,15 @@ The browser you set the server up with is signed in already. On another browser 
 
 ### Sign out of a browser
 
-*Settings → Status → Sign out of this browser forgets the token in that browser only.*
+*Settings → Status → Sign out of this browser forgets the access key in that browser only.*
 
 1. Open **Settings → Status**.
 2. Click **Sign out of this browser**.
 
 ![The Server card in Settings, Status, with a Sign out of this browser button](images/settings-server-status.webp)
 
-- It only forgets the token in that one browser. To sign out **everywhere** (a lost phone, say), make a new admin
-  token instead ([how](#sign-out-every-device-make-a-new-admin-token)).
+- It only forgets the access key in that one browser. To sign out **everywhere** (a lost phone, say), make a new admin
+  token instead ([how](#sign-out-every-device-make-a-new-admin-access-key)).
 - In the shared view (a share key), **Sign out** is at the top of the page.
 
 > **Good to know**
@@ -332,31 +333,31 @@ The browser you set the server up with is signed in already. On another browser 
 
 [Back to contents](#contents)
 
-### Find a lost admin token, or fix "Wrong token"
+### Find a lost admin access key, or fix "Wrong access key"
 
 *On a signed-in device, open Settings → Sharing & access → Pair CheapHunter (admin) and click Copy.*
 
 1. On a device that's still signed in, open **Settings → Sharing & access → Pair CheapHunter (admin)**.
-2. Click **Copy** under **Token** (or **Show** to see it first).
+2. Click **Copy** under **Access key** (or **Show** to see it first).
 3. Paste it on the sign-in screen. Check you didn't copy a space at either end.
 
-![The sign-in screen after a wrong token: the token box, the Sign in button and the message Wrong token in red](images/web-sign-in-error.webp)
+![The sign-in screen after a wrong access key: the access key box, the Sign in button and the message Wrong access key in red](images/web-sign-in-error.webp)
 
-- **"Wrong token"** means it was mistyped, or someone pressed **New token** since you saved it (that replaces the
+- **"Wrong access key"** means it was mistyped, or someone pressed **New access key** since you saved it (that replaces the
   old one).
 
 <details>
 <summary>No device signed in any more</summary>
 
-Run this on the server and copy the `Token:` line:
+The sign-in page shows these too, under **Lost your admin access key?**
 
-```sh
-sudo docker compose exec forecast chforecast pair
-```
+- **Portainer:** **Containers →** the forecast container **→ Console → Connect**, type `chforecast pair` and press
+  Enter. Copy the `Token:` line: that's the access key.
+- **A terminal on the server:** `sudo docker compose exec forecast chforecast pair`, and copy the `Token:` line.
 
-It shows the token once the server's public address is set. Before that,
-`sudo docker compose exec forecast cat /data/api_token` prints it. In Portainer: the container's **Console**, then
-`chforecast pair`. More in [sign in to the web app](setup-guide.md#4-sign-in-to-the-web-app).
+It shows the access key once the server's public address is set. Before that,
+`sudo docker compose exec forecast cat /data/api_token` prints it. More in
+[sign in to the web app](setup-guide.md#4-sign-in-to-the-web-app).
 
 </details>
 
@@ -649,7 +650,7 @@ its own visit only when it's beside the first in the same photo, the model is su
 <details>
 <summary>Where photos show, and where they don't</summary>
 
-Photos show in your own web app (signed in with the admin token), and in the Season log of the CheapHunter
+Photos show in your own web app (signed in with the admin access key), and in the Season log of the CheapHunter
 **Android** app paired with your server. A share key gets them only if you turned on
 [Include photos](#let-one-share-key-see-your-photos-include-photos) for that one key. The CheapHunter web app (the one iPhone users add to
 their home screen) shows no photos, on purpose: on an iPhone, open this web page in Safari to see them.
@@ -1983,16 +1984,16 @@ message under **Or paste the key someone sent you** and tap **Pair**.
    network tap **Use http**.
 4. The Forecast screen opens with your best sits and the coming week.
 
-![The Pair CheapHunter card: a QR code, the address, the hidden token, and Show, Copy and New token buttons](images/settings-pairing.webp)
+![The Pair CheapHunter card: a QR code, the address, the hidden access key, and Show, Copy and New access key buttons](images/settings-pairing.webp)
 
-- The QR code holds the admin token: don't show it to anyone else. Give other people a [share key](#share-the-forecast-with-a-hunting-buddy-share-key).
+- The QR code holds the admin access key: don't show it to anyone else. Give other people a [share key](#share-the-forecast-with-a-hunting-buddy-share-key).
 - No QR code? The server's address isn't set: [set it](#change-the-servers-address-for-the-app).
-- The key isn't accepted? Someone pressed **New token** since: reload the card and scan again.
+- The key isn't accepted? Someone pressed **New access key** since: reload the card and scan again.
 
 <details>
 <summary>More detail</summary>
 
-![The pairing card for an http address: a notice that the token travels unencrypted on the home network and the app will ask before using it](images/settings-pairing-http.webp)
+![The pairing card for an http address: a notice that the access key travels unencrypted on the home network and the app will ask before using it](images/settings-pairing-http.webp)
 
 The gear on the app's Forecast screen opens the pairing screen again: it shows the server, whether the key is the
 admin key or a share key, and whether the connection is encrypted, with **Re-check**, **Stop using http** and
@@ -2116,7 +2117,7 @@ To change or revoke it later, tap the key under **Your share keys**
 
 ### Open the server's Settings inside the CheapHunter app
 
-*Paired as admin, the app's Server settings shows the web app's Settings in the app, without showing your token.*
+*Paired as admin, the app's Server settings shows the web app's Settings in the app, without showing your access key.*
 
 1. Pair the app as admin ([how](#pair-the-cheaphunter-app-with-your-server)).
 2. In the app, open **Server settings**.
@@ -2125,7 +2126,7 @@ To change or revoke it later, tap the key under **Your share keys**
 
 ![The app's Forecast server screen when paired: the server, key Admin (full access), the connection, and Share with someone, Re-check, Stop using http and Unpair](images/app-paired.webp)
 
-- It signs in with a one-time code (60 seconds, single use), not your admin token, and the token is never shown
+- It signs in with a one-time code (60 seconds, single use), not your admin access key, and the access key is never shown
   there.
 - The session ends when you leave the screen, unpair or pair another key, and after an hour at most.
 - Share keys can't open it.
@@ -2166,7 +2167,7 @@ To change or revoke it later, tap the key under **Your share keys**
 
 *Settings → Backup and restore: leave Protect with a password ticked, type a password twice, and click Download a backup.*
 
-Everything the server keeps (settings, properties, cameras, visits, share keys, your Teach labels, the admin token
+Everything the server keeps (settings, properties, cameras, visits, share keys, your Teach labels, the admin access key
 and your storage sign-ins) fits in one file. Your photos aren't in it, and neither are the models.
 
 1. Open **Settings → Backup & restore**.
@@ -2277,7 +2278,7 @@ Restoring **replaces everything on this server** with what's in the backup. Your
 3. If it has a password, type it in **Backup password**.
 4. Click **Restore from a backup…**. Read the red box, then click **Replace everything** (or **Cancel**).
 5. The server checks the whole file first, then restarts by itself and the page reloads.
-6. If the backup came from another server, sign in with **that** server's admin token.
+6. If the backup came from another server, sign in with **that** server's admin access key.
 7. [Download the models](#download-the-animal-spotting-models) if they aren't there yet.
 
 ![The confirm box: This replaces everything on this server, what is replaced, that photos aren't touched, that the server restarts by itself, and Replace everything and Cancel](images/settings-restore-confirm.webp)
@@ -2322,7 +2323,7 @@ From a terminal: `chforecast restore FILE` (stop the server first). Details: [Re
 3. Open the new server's setup link and continue past the first page.
 4. On **Where are your cameras?**, click **Moving from another server? Restore a backup instead**.
 5. Choose the backup file, type its password, click **Restore from a backup…**, then **Replace everything**.
-6. Sign in with the old server's admin token, then [download the models](#download-the-animal-spotting-models).
+6. Sign in with the old server's admin access key, then [download the models](#download-the-animal-spotting-models).
 
 ![The setup wizard's Restore from a backup page on a phone: choose the backup file, its password, the Restore from a backup button, and Back to setup](images/setup-restore.webp)
 
@@ -2342,7 +2343,7 @@ More: [Move to a new server](setup-guide.md#move-to-a-new-server).
 
 *Settings → Backup and restore → Bring in results from another server: pick that server's backup, Check the file, then Bring in the results.*
 
-Only the results come in (the animals, species and times). This server keeps its own settings, admin token, app
+Only the results come in (the animals, species and times). This server keeps its own settings, admin access key, app
 pairing, share keys, storage sign-ins and photo source.
 
 1. First let this server find your photos: [connect its photo source](#choose-where-the-server-reads-your-photos) and wait until the
@@ -2567,19 +2568,19 @@ A plain `http://` address works, with a warning: fine at home; for use away from
 
 [Back to contents](#contents)
 
-### Sign out every device (make a new admin token)
+### Sign out every device (make a new admin access key)
 
-*Settings → Sharing & access → Pair CheapHunter (admin) → New token; then pair the app and sign in again.*
+*Settings → Sharing & access → Pair CheapHunter (admin) → New access key; then pair the app and sign in again.*
 
 1. Open **Settings → Sharing & access → Pair CheapHunter (admin)**.
-2. Click **New token** and confirm.
-3. Every app and browser that used the old token is signed out. Sign in again here, and
+2. Click **New access key** and confirm.
+3. Every app and browser that used the old access key is signed out. Sign in again here, and
    [pair the app again](#pair-the-cheaphunter-app-with-your-server).
 
-![The Pair CheapHunter card with Show, Copy and New token buttons](images/settings-pairing.webp)
+![The Pair CheapHunter card with Show, Copy and New access key buttons](images/settings-pairing.webp)
 
 - Share keys keep working. To stop one, [revoke it](#change-revoke-or-remake-a-share-key).
-- **New token** greyed out? The token is set in the server's `.env` file (`API_TOKEN`): change it there and restart
+- **New access key** greyed out? The access key is set in the server's `.env` file (`API_TOKEN`): change it there and restart
   the server.
 - From a terminal: `docker compose exec forecast chforecast pair --rotate`.
 
@@ -2599,10 +2600,10 @@ A plain `http://` address works, with a warning: fine at home; for use away from
    proxy you already run ([reverse proxy guide](reverse-proxy.md)), or a private network such as Tailscale.
 4. Then [change the server's address](#change-the-servers-address-for-the-app) to the `https://` one and pair the app again.
 
-![The pairing card for an http address: a notice that the token travels unencrypted on the home network and the app will ask before using it](images/settings-pairing-http.webp)
+![The pairing card for an http address: a notice that the access key travels unencrypted on the home network and the app will ask before using it](images/settings-pairing-http.webp)
 
 - An `http://` address that isn't on your home network gets a stronger warning: anyone along the way could read
-  your token and take control of the server.
+  your access key and take control of the server.
 - The SFTP inbox is never for use away from home ([SFTP inbox](#copy-photos-from-your-phone-or-computer-sftp-inbox)).
 
 > **Good to know**
@@ -2648,7 +2649,7 @@ Your `.env` and the data volumes are kept, and database changes are applied by t
 Everything is in the web app; these are for people who like a terminal. Run them in the server's folder:
 
 1. `docker compose exec forecast chforecast status`: the queue, properties, cameras and forecast.
-2. `chforecast pair`: the pairing QR code and the admin token (`--rotate` makes a new one).
+2. `chforecast pair`: the pairing QR code and the admin access key (`--rotate` makes a new one).
 3. `chforecast setup-link`: the first-run setup link, on a server not set up yet.
 4. `chforecast share list`, `share create`, `share revoke`, `share delete`: share keys.
 5. `chforecast backup`, `restore FILE`, `merge-results FILE`: backups.
@@ -2657,7 +2658,7 @@ Everything is in the web app; these are for people who like a terminal. Run them
 
 ![The Server card in Settings, Status](images/settings-server-status.webp)
 
-- `chforecast pair` prints your admin token: run it where nobody can see your screen.
+- `chforecast pair` prints your admin access key: run it where nobody can see your screen.
 - Portainer: the container's **Console**, then the command without `docker compose exec forecast`.
 
 Every command and option: [Commands in the README](../README.md#commands).
@@ -2737,7 +2738,7 @@ sources](data-sources.md). The full privacy notes: [Privacy in the README](../RE
 8. **Your phone can't reach this address: localhost only works on the computer running the server.** The address
    is the server's own name. Use the one other devices on your home network reach it on (the message suggests
    one when it can): [change the address](#change-the-servers-address-for-the-app).
-9. **Wrong token** (sign-in screen). [Find your admin token](#find-a-lost-admin-token-or-fix-wrong-token).
+9. **Wrong access key** (sign-in screen). [Find your admin access key](#find-a-lost-admin-access-key-or-fix-wrong-access-key).
 10. **Couldn't load: …** The page couldn't reach the server: check it's running and the address is right, then
     reload.
 

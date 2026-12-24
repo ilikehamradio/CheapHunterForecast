@@ -11,7 +11,7 @@ disclaimers: secrets
 Everything is in the web app; these are for people who like a terminal. Run them in the server's folder:
 
 1. `docker compose exec forecast chforecast status`: the queue, properties, cameras and forecast.
-2. `chforecast pair`: the pairing QR code and the admin token (`--rotate` makes a new one).
+2. `chforecast pair`: the pairing QR code and the admin access key (`--rotate` makes a new one).
 3. `chforecast setup-link`: the first-run setup link, on a server not set up yet.
 4. `chforecast share list`, `share create`, `share revoke`, `share delete`: share keys.
 5. `chforecast backup`, `restore FILE`, `merge-results FILE`: backups.
@@ -20,7 +20,7 @@ Everything is in the web app; these are for people who like a terminal. Run them
 
 ![The Server card in Settings, Status](../images/settings-server-status.webp)
 
-- `chforecast pair` prints your admin token: run it where nobody can see your screen.
+- `chforecast pair` prints your admin access key: run it where nobody can see your screen.
 - Portainer: the container's **Console**, then the command without `docker compose exec forecast`.
 
 Every command and option: [Commands in the README](../../README.md#commands).

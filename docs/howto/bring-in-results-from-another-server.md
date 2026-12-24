@@ -8,7 +8,7 @@ order: 40
 image: settings-merge-preview.webp
 disclaimers: none
 ---
-Only the results come in (the animals, species and times). This server keeps its own settings, admin token, app
+Only the results come in (the animals, species and times). This server keeps its own settings, admin access key, app
 pairing, share keys, storage sign-ins and photo source.
 
 1. First let this server find your photos: [connect its photo source](connect-your-photos.md) and wait until the

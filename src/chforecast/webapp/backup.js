@@ -18,7 +18,7 @@ const pwText = (e, again) => e.body && e.body.password === "needed" ? "This back
 
 function downloadHtml() {
   return '<h4>Download a backup</h4>'
-    + '<p class="note">One file with everything this server knows: settings, properties, cameras, visits and forecasts, share keys, the admin token your app is paired with, your storage sign-ins, and what you taught it. <b>Not included:</b> your photos (they stay where they are) and the detection models (download them again in one click under Detection models).</p>'
+    + '<p class="note">One file with everything this server knows: settings, properties, cameras, visits and forecasts, share keys, the admin access key your app is paired with, your storage sign-ins, and what you taught it. <b>Not included:</b> your photos (they stay where they are) and the detection models (download them again in one click under Detection models).</p>'
     + '<form id="bkform">'
     + '<div class="row"><label class="ck"><input type="checkbox" id="bkprotect" checked> Protect with a password</label></div>'
     + '<div id="bkpw"><label class="f" for="bkpass">Password (at least ' + MIN + ' characters)</label><input type="password" id="bkpass" autocomplete="new-password" minlength="' + MIN + '" maxlength="1024">'
@@ -54,7 +54,7 @@ function restoreHtml(setup) {
 
 function mergeHtml() {
   return '<h4>Bring in results from another server</h4>'
-    + '<p class="note">Already went through the same photos on another CheapHunter Forecast server (or an earlier install)? Bring in what it found, so this server doesn’t process them all again. Only the results come in: this server keeps its own settings, admin token, pairing, share keys and photo source.</p>'
+    + '<p class="note">Already went through the same photos on another CheapHunter Forecast server (or an earlier install)? Bring in what it found, so this server doesn’t process them all again. Only the results come in: this server keeps its own settings, admin access key, pairing, share keys and photo source.</p>'
     + '<form id="mgform">' + picker("mgfile", "That server’s backup file", "Choose that server’s backup file…")
     + '<label class="f" for="mgpass">Backup password (if it has one)</label><input type="password" id="mgpass" autocomplete="off" maxlength="1024">'
     + '<div class="row"><button class="btn primary bkbig" type="submit" id="mggo">Check the file</button></div>'
@@ -112,7 +112,7 @@ function bindMerge(el) {
       + "<p>" + (p.match ? "They get their results from the file (animals, species and times) and aren’t processed here again." : "Nothing in this file is waiting to be processed here.") + " The file has " + plural(p.photos_in_file, "photo", "photos") + ".</p>"
       + previewList(p)
       + (p.unseen ? '<div class="row"><label class="ck"><input type="checkbox" id="mgunseen"> Also add the ' + plural(p.unseen, "photo", "photos") + " this server hasn’t found yet, as processed. Only if your photo source holds the very same files.</label></div>" : "")
-      + "<p class=\"note\">Your settings, admin token, pairing, share keys and photo source stay as they are. Running this twice changes nothing the second time.</p>"
+      + "<p class=\"note\">Your settings, admin access key, pairing, share keys and photo source stay as they are. Running this twice changes nothing the second time.</p>"
       + '<div class="row"><button class="btn primary bkbig" type="button" id="mgyes">Bring in the results</button><button class="btn" type="button" id="mgno">Cancel</button></div></div>';
     const sync = () => { const on = $("mgunseen") && $("mgunseen").checked; $("mgyes").disabled = !p.match && !on; };
     if ($("mgunseen")) $("mgunseen").onchange = sync;
@@ -148,7 +148,7 @@ function bindMerge(el) {
 function bindDownload(el) {
   const $ = id => el.querySelector("#" + id);
   const sync = () => { const on = $("bkprotect").checked; $("bkpw").hidden = !on; $("bkwarn").classList.toggle("bad", !on);
-    $("bkwarn2").textContent = on ? "It holds your admin token and storage sign-ins, locked with your password." : "Without a password, anyone who gets this file can sign in to your server and your photo storage."; };
+    $("bkwarn2").textContent = on ? "It holds your admin access key and storage sign-ins, locked with your password." : "Without a password, anyone who gets this file can sign in to your server and your photo storage."; };
   $("bkprotect").onchange = sync; sync();
   $("bkform").onsubmit = async e => {
     e.preventDefault();
@@ -188,7 +188,7 @@ async function waitForRestart(msg, signIn) {
     if (ok && (down || Date.now() - t0 > 30000)) {
       if (!signIn) { location.href = "./"; return; }
       msg.className = "msg okmsg";
-      msg.innerHTML = "Done: the server is running with the backup. Sign in with the admin token of the server this backup came from (the one you saved when you set it up). Your CheapHunter app keeps working if it was paired with that server."
+      msg.innerHTML = "Done: the server is running with the backup. Sign in with the admin access key of the server this backup came from (the one you saved when you set it up). Your CheapHunter app keeps working if it was paired with that server."
         + '<div class="row"><button class="btn primary bkbig" type="button" id="rssignin">Sign in</button></div>';
       msg.querySelector("#rssignin").onclick = () => { location.href = "./"; };
       return;
@@ -208,8 +208,8 @@ function bindRestore(el, opts) {
     if (f.size > MAX_UPLOAD) { fail("That file is too large to be a backup of this server (over 2 GB)."); return; }
     box.hidden = false;
     box.innerHTML = '<div class="banner bad bkconfirm"><p class="bkbigtext">This replaces everything on this server</p>'
-      + "<p>Settings, properties, cameras, visits, share keys, the admin token and storage sign-ins all become what’s in <b>" + esc(f.name) + "</b>. What’s on this server now is gone. Your photos aren’t touched.</p>"
-      + "<p>The server restarts by itself when it’s done. If the backup came from another server, sign in afterwards with <b>that</b> server’s admin token.</p>"
+      + "<p>Settings, properties, cameras, visits, share keys, the admin access key and storage sign-ins all become what’s in <b>" + esc(f.name) + "</b>. What’s on this server now is gone. Your photos aren’t touched.</p>"
+      + "<p>The server restarts by itself when it’s done. If the backup came from another server, sign in afterwards with <b>that</b> server’s admin access key.</p>"
       + '<div class="row"><button class="btn danger bkbig" type="button" id="rsyes">Replace everything</button><button class="btn" type="button" id="rsno">Cancel</button></div></div>';
     $("rsno").onclick = () => { box.hidden = true; box.innerHTML = ""; };
     $("rsyes").onclick = () => go(f);
@@ -222,7 +222,7 @@ function bindRestore(el, opts) {
       "The backup checks out", (m, e) => pwText(e, "Restore") || (e.status === 401 ? "You were signed out. Sign in again, then try once more." : "Couldn’t restore: " + m + " Nothing on this server was changed.")); }
     catch (err) { msg.textContent = ""; if (pwText(err)) $("rspass").focus(); return; }
     $("rspass").value = ""; $("rsgo").disabled = true;
-    const signin = b.token_changes ? " Afterwards, sign in with the admin token of the server this backup came from." : "";
+    const signin = b.token_changes ? " Afterwards, sign in with the admin access key of the server this backup came from." : "";
     if (!b.restarting) { msg.className = "msg okmsg"; msg.textContent = "The backup checks out. Restart the server to finish (in Portainer: Containers → cheaphunter-forecast → Restart)." + signin; return; }
     msg.className = "msg okmsg"; msg.textContent = "The backup checks out. Restoring: the server is restarting, and this page reloads by itself in a moment." + signin;
     if (opts.onRestored) opts.onRestored(b);

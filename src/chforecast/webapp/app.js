@@ -842,22 +842,22 @@ async function loadPair() {
   // in the CheapHunter app's Server settings the server never sends the token (it'd be on the phone's screen)
   if (p.in_app) { $("pair").innerHTML = (p.warning ? '<p class="banner' + (urlMsg(p.warning).bad ? " bad" : "") + '">' + urlMsg(p.warning).html + "</p>" : "")
     + '<dl class="kv"><dt>URL</dt><dd>' + esc(p.url || "not set") + "</dd></dl>"
-    + '<p class="note">You’re in the CheapHunter app, already paired as admin. The token and its QR code aren’t shown here. To see them or make a new token, open Settings in a browser.</p>'; return; }
+    + '<p class="note">You’re in the CheapHunter app, already paired as admin. The access key and its QR code aren’t shown here. To see them or make a new access key, open Settings in a browser.</p>'; return; }
   $("pair").innerHTML = (p.warning ? '<p class="banner' + (urlMsg(p.warning).bad ? " bad" : "") + '">' + urlMsg(p.warning).html + "</p>" : "") + (p.svg ? '<div class="qr">' + p.svg + '</div><p class="note">In the CheapHunter app: Settings → Trail-cam forecast → the gear (Forecast server) → Scan QR code.</p>'
       + '<p class="note">On the phone with the app? It can’t scan its own screen: copy the pairing text instead, then paste it in the app under “Or paste the key someone sent you”.</p>'
       + '<div class="row"><button class="btn" type="button" id="copypair">Copy pairing text</button><span class="msg" id="copypairmsg"></span></div><textarea id="pairtext" class="sharemsg" rows="3" readonly hidden aria-label="Pairing text"></textarea>' : '<p class="banner">No QR code yet. ' + (p.error ? urlMsg(p.error).html + " " : "") + 'Set the address CheapHunter will use under Sharing &amp; access → Server address, and the QR code appears here.</p>')
-    + '<dl class="kv"><dt>URL</dt><dd>' + esc(p.url || "not set") + '</dd><dt>Token</dt><dd><code class="tok" id="tok">••••••••••••</code></dd></dl>'
+    + '<dl class="kv"><dt>URL</dt><dd>' + esc(p.url || "not set") + '</dd><dt>Access key</dt><dd><code class="tok" id="tok">••••••••••••</code></dd></dl>'
     + '<div class="row tokbtns"><button class="btn" type="button" id="showtok">Show</button><button class="btn" type="button" id="copytok">Copy</button>'
-    + '<button class="btn danger" type="button" id="rotate"' + (p.rotate_blocked ? ' disabled aria-describedby="rotatewhy"' : "") + '>New token</button><span class="msg" id="copytokmsg"></span></div>'
-    + (p.rotate_blocked ? '<p class="note" id="rotatewhy">New token can’t be used here: ' + esc(p.rotate_blocked) + ".</p>"
-      : '<p class="note">New token signs out every app and browser using the admin token; pair again afterwards. Share keys keep working.</p>');
+    + '<button class="btn danger" type="button" id="rotate"' + (p.rotate_blocked ? ' disabled aria-describedby="rotatewhy"' : "") + '>New access key</button><span class="msg" id="copytokmsg"></span></div>'
+    + (p.rotate_blocked ? '<p class="note" id="rotatewhy">New access key can’t be used here: ' + esc(p.rotate_blocked) + ".</p>"
+      : '<p class="note">New access key signs out every app and browser using the admin access key; pair again afterwards. Share keys keep working.</p>');
   const showTok = on => { $("tok").textContent = on ? p.token : "••••••••••••"; $("showtok").textContent = on ? "Hide" : "Show"; return $("tok"); };
   $("showtok").onclick = () => showTok($("tok").textContent !== p.token);
   window.chfPlain.copyButton($("copytok"), () => p.token, () => showTok(true), $("copytokmsg"));
   const pt = window.chfPlain.pairingText(p);
   if (pt && $("copypair")) { $("pairtext").value = pt; window.chfPlain.copyButton($("copypair"), () => pt, () => { $("pairtext").hidden = false; return $("pairtext"); }, $("copypairmsg")); }
-  if (!p.rotate_blocked) $("rotate").onclick = async () => { if (!confirm("Make a new token? CheapHunter and other browsers will need it again.")) return;
-    try { await api("web/api/pairing/rotate", {method: "POST", body: {}, btn: $("rotate"), ok: "New token made: pair the app again"}); await loadPair(); } catch (err) { oops(err); } };
+  if (!p.rotate_blocked) $("rotate").onclick = async () => { if (!confirm("Make a new access key? CheapHunter and other browsers will need it again.")) return;
+    try { await api("web/api/pairing/rotate", {method: "POST", body: {}, btn: $("rotate"), ok: "New access key made: pair the app again"}); await loadPair(); } catch (err) { oops(err); } };
 }
 // share keys: read-only keys for other people. The server enforces what they can reach; this only edits them.
 let ACT_NOTICE = "";   // from the server: shown, never enforced, whenever a key gets the activity scope
@@ -1757,7 +1757,7 @@ $("loginform").onsubmit = async e => { e.preventDefault(); $("loginerr").textCon
   const G = window.chfGuest;   // a share key opens the read-only shared view (guest.js), never the admin pages
   if (G && G.isShareKey($("token").value)) { const m = await G.signIn($("token").value); if (!m) $("token").value = ""; $("loginerr").textContent = m; return; }
   try { await api("web/api/login", {method: "POST", body: {token: $("token").value}, btn: sub(e), ok: null, toast: false}); $("token").value = ""; if (G) G.forget(); start(); }
-  catch (err) { $("loginerr").textContent = err.message === "signed out" ? "Wrong token." : err.message; } };
+  catch (err) { $("loginerr").textContent = err.message === "signed out" ? "Wrong access key." : err.message; } };
 $("theme").onclick = () => { const d = document.documentElement, cur = d.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"),
   n = cur === "dark" ? "light" : "dark"; d.dataset.theme = n; store.set("theme", n); };
 $("night").checked = night; $("night").onchange = e => { night = e.target.checked; store.set("night", night ? "1" : "0"); renderWeek(); };

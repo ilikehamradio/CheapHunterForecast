@@ -18,16 +18,16 @@ disclaimers: http, secrets
    network tap **Use http**.
 4. The Forecast screen opens with your best sits and the coming week.
 
-![The Pair CheapHunter card: a QR code, the address, the hidden token, and Show, Copy and New token buttons](../images/settings-pairing.webp)
+![The Pair CheapHunter card: a QR code, the address, the hidden access key, and Show, Copy and New access key buttons](../images/settings-pairing.webp)
 
-- The QR code holds the admin token: don't show it to anyone else. Give other people a [share key](make-a-share-key.md).
+- The QR code holds the admin access key: don't show it to anyone else. Give other people a [share key](make-a-share-key.md).
 - No QR code? The server's address isn't set: [set it](change-the-server-address.md).
-- The key isn't accepted? Someone pressed **New token** since: reload the card and scan again.
+- The key isn't accepted? Someone pressed **New access key** since: reload the card and scan again.
 
 <details>
 <summary>More detail</summary>
 
-![The pairing card for an http address: a notice that the token travels unencrypted on the home network and the app will ask before using it](../images/settings-pairing-http.webp)
+![The pairing card for an http address: a notice that the access key travels unencrypted on the home network and the app will ask before using it](../images/settings-pairing-http.webp)
 
 The gear on the app's Forecast screen opens the pairing screen again: it shows the server, whether the key is the
 admin key or a share key, and whether the connection is encrypted, with **Re-check**, **Stop using http** and

@@ -34,7 +34,7 @@ Open your server's address in a browser. The tabs along the top take you to each
 Settings is one page in sections: **Status**, **Photos**, **Cameras & properties**, **Location & time**,
 **Animals**, **Sharing & access**, **Backup & restore** and **Advanced**. The list on the left (on a phone, the row
 of buttons at the top) jumps to each section, and the address follows it (`#settings/location`, say), so you can
-bookmark one. Everything in Settings needs the admin token. **Advanced** is folded until you open it, except while
+bookmark one. Everything in Settings needs the admin access key. **Advanced** is folded until you open it, except while
 the models still need downloading.
 
 </details>

@@ -166,7 +166,7 @@ would be read as cameras before you use it. More in the
 
 <p>
 <img src="docs/images/app-forecast.webp" width="260" alt="The CheapHunter app's Forecast screen paired with the server: property, camera and animal choices, the best sits with date, time, property and chance, and the next 7 days as colored hour squares">
-<img src="docs/images/settings-pairing.webp" width="420" alt="The web app's pairing card: a QR code for the CheapHunter app, the server address and the hidden admin token">
+<img src="docs/images/settings-pairing.webp" width="420" alt="The web app's pairing card: a QR code for the CheapHunter app, the server address and the hidden admin access key">
 </p>
 
 ## How it works
@@ -208,11 +208,11 @@ only `docker compose down -v` deletes them.
 mode aren't reliable on network filesystems and the database can be corrupted. Photos on a NAS are fine.
 
 **Back up** from the web app: **Settings → Backup and restore → Download a backup** saves one file (optionally
-password-protected, AES-256) with the database (a consistent snapshot, SQLite's online backup API), the admin token
+password-protected, AES-256) with the database (a consistent snapshot, SQLite's online backup API), the admin access key
 and cloud sign-ins; **Restore from a backup** puts one back and restarts the server by itself. Photos, models,
 thumbnails and `.env` aren't included. The same backups work from the terminal (`chforecast backup` and
 `chforecast restore`). **Bring in results from another server** takes only the photo results out of another
-server's backup, so photos processed there aren't processed again; this server keeps its own settings, token and
+server's backup, so photos processed there aren't processed again; this server keeps its own settings, access key and
 sign-ins. Step by step: [Backups](docs/setup-guide.md#backups).
 
 ## Models
@@ -429,7 +429,7 @@ chforecast recount [--no-requeue]
   built-in API docs page (those load from a CDN); the API's OpenAPI schema is at `/api/openapi.json`, admin only.
 - The CheapHunter app's *Server settings* (admin key only) shows this web app's Settings inside the app. It signs in
   with a one-time code (60 seconds, single use, stored only as a hash, sent in a POST body, never in a web address
-  or a log), not with the admin token, and the token is never shown there. The session ends when the app leaves
+  or a log), not with the admin access key, and the key is never shown there. The session ends when the app leaves
   that screen, unpairs or pairs another key, and after an hour at most. Share keys can't get a code.
 - First-run setup contacts nothing outside your server. "Use my location" asks your browser (which may use its
   maker's location service), rounds the position to 2 decimals (about 1 km) on your device, and sends it only to

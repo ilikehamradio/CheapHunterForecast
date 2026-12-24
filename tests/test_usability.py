@@ -124,3 +124,26 @@ def test_localhost_address_message_is_plain_and_keeps_the_suggestion():
     m = run_node(defs, "window.chfPlain.urlMessage(%s)" % json.dumps(raw))
     assert m["bad"] and m["text"].startswith("Your phone can’t reach this address: localhost only works")
     assert m["text"].endswith("Try http://10.0.0.7:8080.") and "PUBLIC_URL" not in m["text"]
+
+
+# ------------------------------------------------------------------ sign-in help and "access key"
+def test_sign_in_help_is_plain_and_puts_the_gui_ways_first():
+    login = HTML[HTML.index('<div id="login"'):HTML.index('<form id="loginform">')]
+    assert "token" not in re.sub(r'href="[^"]*"', "", login).lower()
+    assert "saved at the end of setup" in login and "Lost your admin access key?" in login
+    # a signed-in device, then Portainer's console, then a terminal: in that order
+    assert login.index("still signed in") < login.index("Portainer") < login.index("docker compose exec")
+    assert 'href="howto#find-a-lost-admin-token"' in login
+    assert 'placeholder="Admin access key or share key"' in HTML
+
+
+def test_the_owner_never_reads_token_on_screen():
+    """User-facing words say "access key"; code names (p.token, API_TOKEN) stay."""
+    for name in ("app.js", "setup.js", "backup.js", "guest.js", "plain.js"):
+        src = (WEB / name).read_text()
+        lines = [ln for ln in src.splitlines() if not ln.lstrip().startswith("//")]
+        for ln in lines:
+            for s in re.findall(r'"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\'', ln):
+                if " " in s and "<" not in s[:1]:
+                    assert not re.search(r"\b(admin token|new token|the token|wrong token)\b", s, re.I), (name, s)
+    assert "Wrong access key." in APP and ">New access key</button>" in APP

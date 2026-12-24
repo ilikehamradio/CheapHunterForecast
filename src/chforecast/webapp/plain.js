@@ -17,8 +17,8 @@ function urlMessage(raw) {
     return {bad: false, text: "Your server’s address starts with http://, so the connection isn’t encrypted. Fine at home; for use away from home, set up https (see the setup guide).",
       html: "Your server’s address starts with http://, so the connection isn’t encrypted. Fine at home; for use away from home, set up https (" + link("see the setup guide") + ")."};
   if (/^PUBLIC_URL is plain http:\/\//.test(s))
-    return {bad: true, text: "Your server’s address starts with http:// and isn’t on your home network, so the connection isn’t encrypted: anyone along the way could read your token and take control of this server. Set up https before you use it (see the setup guide).",
-      html: "Your server’s address starts with http:// and isn’t on your home network, so the connection isn’t encrypted: anyone along the way could read your token and take control of this server. Set up https before you use it (" + link("see the setup guide") + ")."};
+    return {bad: true, text: "Your server’s address starts with http:// and isn’t on your home network, so the connection isn’t encrypted: anyone along the way could read your access key and take control of this server. Set up https before you use it (see the setup guide).",
+      html: "Your server’s address starts with http:// and isn’t on your home network, so the connection isn’t encrypted: anyone along the way could read your access key and take control of this server. Set up https before you use it (" + link("see the setup guide") + ")."};
   if (/^PUBLIC_URL is not set/.test(s))
     return {bad: true, text: "Your server’s address isn’t set yet. Use its https:// address (see the setup guide).",
       html: "Your server’s address isn’t set yet. Use its https:// address (" + link("see the setup guide") + ")."};

@@ -14,8 +14,8 @@ disclaimers: http
    proxy you already run ([reverse proxy guide](../reverse-proxy.md)), or a private network such as Tailscale.
 4. Then [change the server's address](change-the-server-address.md) to the `https://` one and pair the app again.
 
-![The pairing card for an http address: a notice that the token travels unencrypted on the home network and the app will ask before using it](../images/settings-pairing-http.webp)
+![The pairing card for an http address: a notice that the access key travels unencrypted on the home network and the app will ask before using it](../images/settings-pairing-http.webp)
 
 - An `http://` address that isn't on your home network gets a stronger warning: anyone along the way could read
-  your token and take control of the server.
+  your access key and take control of the server.
 - The SFTP inbox is never for use away from home ([SFTP inbox](use-the-sftp-inbox.md)).

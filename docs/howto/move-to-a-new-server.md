@@ -13,7 +13,7 @@ disclaimers: secrets, delete
 3. Open the new server's setup link and continue past the first page.
 4. On **Where are your cameras?**, click **Moving from another server? Restore a backup instead**.
 5. Choose the backup file, type its password, click **Restore from a backup…**, then **Replace everything**.
-6. Sign in with the old server's admin token, then [download the models](download-the-detection-models.md).
+6. Sign in with the old server's admin access key, then [download the models](download-the-detection-models.md).
 
 ![The setup wizard's Restore from a backup page on a phone: choose the backup file, its password, the Restore from a backup button, and Back to setup](../images/setup-restore.webp)
 

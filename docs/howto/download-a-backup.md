@@ -8,7 +8,7 @@ order: 10
 image: settings-backup.webp
 disclaimers: secrets
 ---
-Everything the server keeps (settings, properties, cameras, visits, share keys, your Teach labels, the admin token
+Everything the server keeps (settings, properties, cameras, visits, share keys, your Teach labels, the admin access key
 and your storage sign-ins) fits in one file. Your photos aren't in it, and neither are the models.
 
 1. Open **Settings → Backup & restore**.

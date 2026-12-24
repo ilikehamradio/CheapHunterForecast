@@ -32,7 +32,7 @@ from .sources import pool
 
 COOKIE = "chf_token"
 # New token can't replace a token set in .env (it would come back at the next start)
-ROTATE_ENV = "API_TOKEN is set in the server's .env file: change the token there, then restart the server"
+ROTATE_ENV = "the access key is set in the server's settings (API_TOKEN in .env or the stack's environment variables): change it there, then restart the server"
 ISO = "%Y-%m-%dT%H:%M:%S"
 WEB_DIR = Path(__file__).parent / "webapp"
 THUMB_PX = 360
@@ -638,7 +638,7 @@ def router(service, admin, resolve, photos, anyone, signins=None) -> APIRouter:
     @r.post("/pairing/rotate")
     def rotate(request: Request, response: Response, who: access.Principal = Depends(admin)):
         if who.app:
-            raise HTTPException(409, "Make a new token in a browser: the app would lose its connection")
+            raise HTTPException(409, "Make a new access key in a browser: the app would lose its connection")
         if s.api_token:
             raise HTTPException(409, ROTATE_ENV)
         tok = pairing.rotate_token(s)

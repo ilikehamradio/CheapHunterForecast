@@ -20,7 +20,7 @@ installed yet? Start with the [step-by-step setup](../install/start.md).
 5. **Your photos:** check the camera folders it found and click **Looks right**, or connect your storage.
 6. **Which animals live where your cameras are?** Untick the ones that don't.
 7. **Animal detection:** click **Download models** (about 425 MB, once), or do it later.
-8. **You're all set:** save your admin token ([how](save-your-admin-token.md)), then click **Open my forecast**.
+8. **You're all set:** save your admin access key ([how](save-your-admin-token.md)), then click **Open my forecast**.
 
 ![The setup page on a phone: Welcome to CheapHunter Forecast, the setup code filled in from the link, and a Continue button](../images/setup-code.webp)
 

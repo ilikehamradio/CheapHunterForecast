@@ -23,7 +23,7 @@ disclaimers: none
 8. **Your phone can't reach this address: localhost only works on the computer running the server.** The address
    is the server's own name. Use the one other devices on your home network reach it on (the message suggests
    one when it can): [change the address](change-the-server-address.md).
-9. **Wrong token** (sign-in screen). [Find your admin token](find-a-lost-admin-token.md).
+9. **Wrong access key** (sign-in screen). [Find your admin access key](find-a-lost-admin-token.md).
 10. **Couldn't load: …** The page couldn't reach the server: check it's running and the address is right, then
     reload.
 

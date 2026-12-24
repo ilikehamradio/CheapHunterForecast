@@ -20,14 +20,21 @@
 
 <div id="login" class="login" hidden>
   <div class="hero hero-sm"><svg class="hero-art" aria-hidden="true" focusable="false"><use href="#chf-art"/></svg><h1>CheapHunter Forecast</h1></div>
-  <p class="note"><b>Server owner:</b> enter the admin token. Run <code>docker compose exec forecast chforecast pair</code>
-  on the server to see it.</p>
+  <p class="note"><b>Server owner:</b> enter the admin access key you saved at the end of setup (Copy, under “Save
+  your admin access key”).</p>
+  <details class="note loginhelp" data-test="login-lost-key"><summary>Lost your admin access key?</summary>
+  <ol><li>On a phone or computer that’s still signed in: <b>Settings → Sharing &amp; access</b>, then <b>Copy</b> next to
+  the access key.</li>
+  <li>In Portainer: <b>Containers →</b> the forecast container <b>→ Console → Connect</b>, type <code>chforecast pair</code>
+  and press Enter: it shows the access key.</li>
+  <li>In a terminal on the server: <code>docker compose exec forecast chforecast pair</code>.</li></ol>
+  <p>Step by step: <a href="howto#find-a-lost-admin-token">find a lost admin access key</a>.</p></details>
   <p class="note"><b>Someone shared this with you?</b> Enter the share key you were given. It opens a read-only view:
   the forecast, and the season’s activity if they allowed it. Photos only if they chose to share them.</p>
   <p class="note">This browser remembers it.</p>
   <p class="note">Need help? <a href="howto" data-test="login-howto-link">How to</a> · <a href="https://ilikehamradio.github.io/CheapHunterForecast/user-guide.html" target="_blank" rel="noopener noreferrer" data-test="login-guide-link">User guide</a></p>
-  <form id="loginform"><input id="token" type="password" autocomplete="current-password" placeholder="Admin token or share key"
-   aria-label="Admin token or share key" required><button class="btn primary" type="submit">Sign in</button></form>
+  <form id="loginform"><input id="token" type="password" autocomplete="current-password" placeholder="Admin access key or share key"
+   aria-label="Admin access key or share key" required><button class="btn primary" type="submit">Sign in</button></form>
   <div class="err" id="loginerr"></div>
 </div>
 

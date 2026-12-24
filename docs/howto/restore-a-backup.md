@@ -15,7 +15,7 @@ Restoring **replaces everything on this server** with what's in the backup. Your
 3. If it has a password, type it in **Backup password**.
 4. Click **Restore from a backup…**. Read the red box, then click **Replace everything** (or **Cancel**).
 5. The server checks the whole file first, then restarts by itself and the page reloads.
-6. If the backup came from another server, sign in with **that** server's admin token.
+6. If the backup came from another server, sign in with **that** server's admin access key.
 7. [Download the models](download-the-detection-models.md) if they aren't there yet.
 
 ![The confirm box: This replaces everything on this server, what is replaced, that photos aren't touched, that the server restarts by itself, and Replace everything and Cancel](../images/settings-restore-confirm.webp)

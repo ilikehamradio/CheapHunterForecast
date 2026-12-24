@@ -19,7 +19,7 @@ const SLOT = "chf-guest";
 const store = {get(k) { try { return localStorage.getItem(SLOT + k); } catch (e) { return null; } },
   set(k, v) { try { localStorage.setItem(SLOT + k, v); } catch (e) { /* private mode */ } },
   drop(k) { try { localStorage.removeItem(SLOT + k); } catch (e) { /* private mode */ } }};
-const PREFIX = "chs_";       // access.PREFIX: every share key starts with it, the admin token never does
+const PREFIX = "chs_";       // access.PREFIX: every share key starts with it, the admin access key never does
 const GONE = "This share key was revoked or no longer works. Ask the person who shared it for a new one.";
 // access.ACTIVITY_NOTICE, word for word (the app shows the same), every time activity is on screen
 const ACTIVITY_NOTICE = "Some states restrict sharing recent game sightings or trail-camera data during hunting season. You're responsible for following your state's laws.";
@@ -86,7 +86,7 @@ window.chfGuest = {
   resume(open, failed) {
     if (!store.get("")) return false;
     get("api/v1/whoami").then(me => {
-      if (me.role !== "share") { signOut(""); return; }   // the admin token belongs on the normal sign-in
+      if (me.role !== "share") { signOut(""); return; }   // the admin access key belongs on the normal sign-in
       return open({me, get, blob, dropPhotos, signOut, Gone, GONE, banners: () => banners(me)});
     }).catch(e => { if (e instanceof Gone || e.status === 403) signOut(GONE); else failed(e); });
     return true;

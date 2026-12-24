@@ -192,7 +192,7 @@ def test_admin_token_has_a_copy_button_and_spaced_buttons(client):
     pair = app[i:app.index("\n}\n", i)]
     assert re.search(r'<div class="row tokbtns"><button[^>]*id="showtok">Show</button><button[^>]*id="copytok">Copy</button>'
                      r'\s*\'\s*\+\s*\'<button class="btn danger"[^>]*id="rotate"', pair)
-    assert ">New token</button>" in pair and "p.rotate_blocked" in pair
+    assert ">New access key</button>" in pair and "p.rotate_blocked" in pair
     assert 'chfPlain.copyButton($("copytok"), () => p.token' in pair
     assert 'chfPlain.copyButton($("scopy"), () => tok' in setup
     assert 'chfPlain.copyButton($("copyshare")' in app

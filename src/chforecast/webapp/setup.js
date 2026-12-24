@@ -235,7 +235,7 @@ async function stepDone() {
       + '<p class="note">Setting up on the phone with the app? It can’t scan its own screen: copy the pairing text, then paste it in the app under “Or paste the key someone sent you” and tap Pair.</p>'
       + '<div class="tokrow"><button class="btn" type="button" id="scopypair">Copy pairing text</button></div><p class="msg" id="scopypairmsg"></p><textarea id="spairtext" class="sharemsg" rows="3" readonly hidden aria-label="Pairing text"></textarea>'
       : '<p class="note">No QR code yet: the server’s address isn’t set. Add it in <b>Settings → Sharing &amp; access → Server address</b>, and the QR code appears there under Pair CheapHunter.</p>')
-    + "<h3>Save your admin token</h3>"
+    + "<h3>Save your admin access key</h3>"
     + "<p>It’s the key to your server: it signs in other browsers and the app. Keep it somewhere safe, like a password manager, and don’t share it. (To let someone else see your forecast, make them a read-only share key in Settings instead.)</p>"
     + '<div class="tokrow"><code id="stok">••••••••••••••••</code><button class="btn" type="button" id="sshow">Show</button><button class="btn" type="button" id="scopy">Copy</button></div><p class="msg" id="scopymsg"></p>'
     + '<p class="note">Forecasts are a guide, not a promise, and not legal advice: check your state’s regulations on seasons, legal shooting hours, baiting and trail cameras.</p>',
@@ -251,7 +251,7 @@ async function stepDone() {
 
 // ------------------------------------------------------------------ entry
 function alreadySetUp() {
-  page("claim", "This server is already set up", "<p>Sign in with its admin token to open the forecast. If you set it up, you saved the token at the end of setup; on the server, <code>docker compose exec forecast chforecast pair</code> shows it too.</p>",
+  page("claim", "This server is already set up", "<p>Sign in with its admin access key: you saved it at the end of setup. Lost it? A phone or computer that’s still signed in shows it in <b>Settings → Sharing &amp; access</b>; or see <a href=\"howto#find-a-lost-admin-token\">find a lost admin access key</a>.</p>",
     '<button class="btn primary" type="button" id="snext">Sign in</button>');
   $("snext").onclick = () => { location.href = "./"; };
 }

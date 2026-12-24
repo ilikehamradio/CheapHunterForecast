@@ -69,7 +69,7 @@ def router(service, admin, fr: firstrun.FirstRun) -> APIRouter:
     @r.post("/claim")
     def claim(body: Claim, request: Request, response: Response):
         if fr.claimed():
-            raise HTTPException(409, "This server is already set up. Sign in with its admin token.")
+            raise HTTPException(409, "This server is already set up. Sign in with its admin access key.")
         who = client_ip(request)
         if body.code and body.code.strip():
             wait = fr.lockout.wait(who)
