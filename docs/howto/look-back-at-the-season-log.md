@@ -12,8 +12,8 @@ disclaimers: people
 2. Pick the month. It opens on **this month**, marked **This month** next to the month and year. Use **‹** and **›**
    for the month before or after, or pick a month and a year from the two lists. **Back to this month** brings you
    back. A month marked **(none)** has no photos. Months after this one can't be picked.
-3. To see one camera only, pick it in **Cameras** (the default is **All cameras**). It's the same choice as
-   **Showing** at the top of the page, so the whole page follows it.
+3. To see one camera only, pick it in **Cameras:** at the top of the page (the default is **All cameras** or **All
+   properties**). The whole page follows it, the season log too.
 4. Read the calendar: each square is a day, colored by the visits of the chosen animal (the number at the bottom
    right is the count). A small camera marks a day with photos. **●** marks a day when people were at the spot.
    Today's date is in a dark circle. Striped gray means no photos came in for 3 days or more around that day (the

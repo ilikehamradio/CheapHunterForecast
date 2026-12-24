@@ -387,14 +387,17 @@ It shows the access key once the server's public address is set. Before that,
 
 ### Choose which properties and cameras to look at
 
-*Use the Showing list at the right end of the tabs: all properties, one property, one camera, or a mix.*
+*Use the Cameras list at the right end of the tabs: all properties, one property, one camera, or a mix.*
 
-With two or more cameras, a **Showing** list sits at the right end of the tabs. Everything on the page follows it:
-the forecast, the season log, the patterns and the photos.
+With two or more cameras, a **Cameras:** list sits at the right end of the tabs. It's the only camera picker: everything
+on the page follows it:
+the best sits, the week grid, the season log, the patterns and the photos.
 
-1. Click the **Showing** list (on a phone it's the last line of the tabs, without the word Showing).
+1. Click the **Cameras:** list (on a phone it's the last line of the tabs).
 2. Pick **All properties** (or **All cameras**), a property "(all cameras)", or one camera.
 3. Or pick **Custom…**, check any properties and cameras, and click **Show**.
+4. On one property or camera, the week grid has a heading naming it. On **All properties**, the grid has a tab for
+   each property instead.
 
 ![The Custom camera picker: properties with their cameras, each with a checkbox, and Show and Cancel buttons](images/web-camera-picker.webp)
 
@@ -482,6 +485,8 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
 
 - The percentages are rough: trust "better or worse than usual" more than the exact number.
 - No best sits? See [why there's no forecast yet](#find-out-why-theres-no-forecast-or-no-best-sits).
+- Click a card (or its **See this morning ›**, **See this evening ›**) to see that sit in the grid: it switches to
+  that property, outlines the two hours and opens the first hour's details. Tap **✕** to close them.
 - For every hour, see [the week grid](#read-the-hour-by-hour-week-grid).
 
 > **Good to know**
@@ -504,7 +509,9 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
 4. On a phone the grid shows the daylight hours only, so a whole day fits. Tap **Show all 24 hours** under it for
    the night hours too (then swipe the grid sideways), and **Daylight hours only** to go back.
 5. Optional: check **show night hours** to rate the hours outside shooting light too.
-6. Selected several properties? The tabs above the grid switch between them.
+6. On **All properties** (in **Cameras:** at the top), the tabs above the grid switch between the properties. On one
+   property or camera, the grid has a heading naming it instead: change **Cameras:** to see another place.
+7. Clicked a best sit's **See this morning ›**? Its two hours have a blue outline and the first one's details are open.
 
 ![The week grid with tabs for each property, one square per hour, numbers in the best hours, the best sits outlined](images/web-best-sits-and-week.webp)
 
@@ -629,8 +636,8 @@ by being common. "Since people were there" counts from the last person the camer
 2. Pick the month. It opens on **this month**, marked **This month** next to the month and year. Use **‹** and **›**
    for the month before or after, or pick a month and a year from the two lists. **Back to this month** brings you
    back. A month marked **(none)** has no photos. Months after this one can't be picked.
-3. To see one camera only, pick it in **Cameras** (the default is **All cameras**). It's the same choice as
-   **Showing** at the top of the page, so the whole page follows it.
+3. To see one camera only, pick it in **Cameras:** at the top of the page (the default is **All cameras** or **All
+   properties**). The whole page follows it, the season log too.
 4. Read the calendar: each square is a day, colored by the visits of the chosen animal (the number at the bottom
    right is the count). A small camera marks a day with photos. **●** marks a day when people were at the spot.
    Today's date is in a dark circle. Striped gray means no photos came in for 3 days or more around that day (the

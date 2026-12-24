@@ -384,15 +384,15 @@ def test_month_calendar_helpers():
 
 
 def test_month_calendar_controls_and_rules():
-    """The calendar's month and year pickers, ‹ ›, the way back to this month, the camera picker (the page's own
-    "Showing" choice, not a second filter), keyboard access, and no claim that a camera wasn't running."""
+    """The calendar's month and year pickers, ‹ ›, the way back to this month (no camera picker of its own: the page's
+    one "Cameras:" picker at the top rules it, F6), keyboard access, and no claim that a camera wasn't running."""
     web = Path(__file__).resolve().parents[1] / "src" / "chforecast" / "webapp"
     js, html = (web / "app.js").read_text(), (web / "index.html").read_text()
     log = js[js.index("function renderLog"):js.index("function renderNoMonth")]
     for piece in ('id="calmonth" aria-label="Month"', 'id="calyear" aria-label="Year"', 'aria-label="Previous month"',
                   'aria-label="Next month"', "Back to this month", '<span class="calnow">This month</span>',
                   'role="grid"', 'role="gridcell"', "aria-selected", "ArrowLeft", "PageUp",
-                  'selOptions("All cameras")', "selChange(e.target.value)", "\"Season log: \" + what + \" by day\"", "has photos"):
+                  "\"Season log: \" + what + \" by day\"", "has photos"):
         assert piece in log, piece
     assert "C.calRange(S.first, S.last, tIso)" in log and "out, k === m)" in log   # months outside the range are disabled
     assert '$("selpick").onchange = e => selChange(e.target.value);' in js        # one camera choice for the whole page

@@ -23,4 +23,6 @@ disclaimers: forecast-limits, regs, not-legal-advice
 
 - The percentages are rough: trust "better or worse than usual" more than the exact number.
 - No best sits? See [why there's no forecast yet](why-there-is-no-forecast-yet.md).
+- Click a card (or its **See this morning ›**, **See this evening ›**) to see that sit in the grid: it switches to
+  that property, outlines the two hours and opens the first hour's details. Tap **✕** to close them.
 - For every hour, see [the week grid](read-the-week-grid.md).

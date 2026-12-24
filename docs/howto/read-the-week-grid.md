@@ -16,7 +16,9 @@ disclaimers: forecast-limits, regs
 4. On a phone the grid shows the daylight hours only, so a whole day fits. Tap **Show all 24 hours** under it for
    the night hours too (then swipe the grid sideways), and **Daylight hours only** to go back.
 5. Optional: check **show night hours** to rate the hours outside shooting light too.
-6. Selected several properties? The tabs above the grid switch between them.
+6. On **All properties** (in **Cameras:** at the top), the tabs above the grid switch between the properties. On one
+   property or camera, the grid has a heading naming it instead: change **Cameras:** to see another place.
+7. Clicked a best sit's **See this morning ›**? Its two hours have a blue outline and the first one's details are open.
 
 ![The week grid with tabs for each property, one square per hour, numbers in the best hours, the best sits outlined](../images/web-best-sits-and-week.webp)
 

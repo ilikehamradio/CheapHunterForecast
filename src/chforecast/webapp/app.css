@@ -113,6 +113,12 @@ button{font:inherit;cursor:pointer;color:var(--text-primary);background:var(--ch
 .best h3{margin:14px 0 8px}
 .sits{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-bottom:12px}
 .sit{display:flex;gap:12px;background:var(--surface-1);border:1px solid var(--border);border-left:5px solid var(--axis);border-radius:10px;padding:12px 14px}
+/* each card is a button (F7): the whole card shows that sit in the grid; "See this morning ›" says so */
+button.sit{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer;margin:0}
+button.sit:hover{box-shadow:0 0 0 1px var(--link)}button.sit:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+.sit .sbody>span{display:block}
+.sit .sbody>.see{display:inline-block;margin-top:var(--s2);padding:5px 12px;border-radius:6px;background:var(--btn-primary);color:#fff;font-size:14px;font-weight:700}
+button.sit:hover .see{text-decoration:underline}
 .sit .rank{font-size:26px;font-weight:800;color:var(--text-secondary);line-height:1}
 .sit .when{font-size:17px;font-weight:700}.sit .rt{margin:2px 0}.sit .wx{font-size:13px;color:var(--text-secondary)}
 .sit .sbody{flex:1;min-width:0;overflow-wrap:anywhere}
@@ -130,6 +136,8 @@ table.wk td{border:0;width:26px;min-width:22px;height:26px;padding:0;border-radi
 table.wk td.dsum{width:auto;background:transparent;padding:0 6px;font-size:12.5px;white-space:nowrap}
 table.wk th.dsum{text-align:left;padding-left:6px}.wxs{color:var(--text-secondary)}
 td.off{opacity:.28}td.past{opacity:.12}td.pk{outline:2px solid var(--text-primary);outline-offset:-2px}
+/* the best sit picked from its card (F7): its two hours, outlined thicker in the link color */
+td.go{outline:3px solid var(--link);outline-offset:-3px}
 .hq0{background:var(--q0)}.hq1{background:var(--q1)}.hq2{background:var(--q2)}.hq3{background:var(--q3)}
 .hq4{background:var(--q4)}.hq5{background:var(--q5)}
 .viz-root .hq2,.viz-root .hq3,.viz-root .hq4{color:#111}.viz-root .hq1,.viz-root .hq5{color:#fff}
@@ -146,8 +154,6 @@ td.off{opacity:.28}td.past{opacity:.12}td.pk{outline:2px solid var(--text-primar
 .calnav select{min-width:0;max-width:100%;font-size:15px;padding:6px 8px;min-height:38px;font-weight:600}
 .calnav .calstep{min-width:38px;min-height:38px;font-size:20px;line-height:1;padding:0 8px}
 .calnow{font-size:12.5px;padding:3px 10px;border-radius:999px;background:var(--chip);color:var(--text-secondary);font-weight:600}
-.calcam{display:flex;align-items:center;gap:6px;margin-bottom:var(--s2);font-size:13px;color:var(--text-secondary);min-width:0}
-.calcam select{flex:1;width:0;min-width:0;max-width:100%;font-size:15px;padding:6px 8px;min-height:38px;font-weight:600;color:var(--text-primary);text-overflow:ellipsis}
 table.cal{width:100%;table-layout:fixed}
 table.cal th{border:0;font-weight:400;font-size:11px;padding:0 2px;color:var(--text-secondary)}
 table.cal td.cd{position:relative;height:50px;border:0;border-radius:6px;padding:3px 5px;vertical-align:top;cursor:pointer;color:var(--text-primary)}
@@ -234,21 +240,24 @@ button.folderrow .open{color:var(--link);font-weight:600;white-space:nowrap}
 /* ---- properties: camera selection, week tabs */
 .selbox{display:flex;align-items:center;gap:8px;min-width:0}.selbox[hidden]{display:none}
 .selpick{font-size:14px;color:var(--text-secondary);display:flex;align-items:center;min-width:0;white-space:nowrap}
-.selpick select{margin-left:6px;max-width:260px;min-width:0;font-weight:600}
+.selpick .selword{font-size:17px;font-weight:700;color:var(--text-primary)}
+.selpick select{margin-left:8px;max-width:280px;min-width:0;font-weight:600;font-size:16px;min-height:40px}
 /* in the sticky tab bar, at its right end (each chart has its own color key, so the bar has none); only on the report
-   (Settings and Teach aren't per camera). Phones: the last row of the bar, the select full width, without the word Showing. */
+   (Settings and Teach aren't per camera). Phones: the last row of the bar, "Cameras:" and the select full width. */
 nav.tabs{align-items:center}
 nav.tabs .selbox{margin-left:auto}
 #app[data-view="settings"] nav.tabs .selbox,#app[data-view="teach"] nav.tabs .selbox,
 #app[data-view="settings"] .selcustom,#app[data-view="teach"] .selcustom{display:none}
 @media (max-width:640px){
-  nav.tabs .selbox{flex:1 1 150px;margin-left:0}nav.tabs .selword{display:none}
-  nav.tabs .selpick{flex:1}nav.tabs .selpick select{flex:1;max-width:none;margin-left:0}
+  nav.tabs .selbox{flex:1 1 100%;margin-left:0}
+  nav.tabs .selpick{flex:1}nav.tabs .selpick select{flex:1;width:0;max-width:none}
 }
 .selcustom{margin-top:10px}.selcustom[hidden]{display:none}.selcustom h4{margin:0 0 6px}
 .seltree{margin:6px 0}.seltree .ind{padding-left:24px;display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:3px}
 .seltree label{font-size:14px}
 .wtabs{margin-bottom:8px}
+/* the grid's heading when the Cameras picker is on one place (F6): the place, and how to see another */
+.wkhead{margin:0 0 8px;font-size:18px}.wkhead .wkhow{font-size:14px;font-weight:400;color:var(--text-secondary)}
 .sit .where{margin-bottom:var(--s1);font-size:12px;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.04em}
 @media (max-width:640px){header.top{flex-wrap:wrap}}
 /* first-run setup wizard (setup.js): one column, phone first */

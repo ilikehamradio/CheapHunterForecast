@@ -229,6 +229,12 @@ function printKey(tok, where) {
   window.addEventListener("afterprint", done);
   window.print();
 }
+// the link on a best-sit card, by the hour the sit starts (h, 0-23): "See this morning ›" for a 7am sit, "See this
+// evening ›" for one at 4pm; night sits (with night hours shown) get "See these hours ›"
+function sitLink(h) {
+  const part = h >= 4 && h < 11 ? "this morning" : h >= 11 && h < 15 ? "this afternoon" : h >= 15 && h < 20 ? "this evening" : "these hours";
+  return "See " + part + " \u203a";
+}
 root.chfPlain = {pairingText, US_ZONES, zoneOptions, urlMessage, dayCaption, CAL, showIfHidden, GUIDE, copyText, selectText, copyButton, footer, heroArt, heroLine,
-  oddsWords, oddsLead, weatherWords, hourSpan, saveKeyFile, printKey, keyText};
+  oddsWords, oddsLead, weatherWords, hourSpan, saveKeyFile, printKey, keyText, sitLink};
 })(typeof window !== "undefined" ? window : globalThis);

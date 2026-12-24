@@ -1016,6 +1016,11 @@ function navPickerInPage() {
     if (r.width && hit(r, bb)) bad.push(`the picker overlaps ${el.textContent.trim().slice(0, 20) || el.className}`);
   }
   if (document.documentElement.scrollWidth > innerWidth + 1) bad.push(`the page scrolls sideways (${document.documentElement.scrollWidth} px)`);
+  // F6: labeled "Cameras:" (bigger than the tab links), at every width; the only camera picker on the page
+  const word = box.querySelector(".selword");
+  if (!word || word.textContent.trim() !== "Cameras:" || !word.getClientRects().length) bad.push("no visible \"Cameras:\" label");
+  else if (parseFloat(getComputedStyle(word).fontSize) <= parseFloat(getComputedStyle(nav.querySelector("a")).fontSize)) bad.push("\"Cameras:\" isn't bigger than the tabs");
+  if ([...document.querySelectorAll("#view-report select")].some((s) => /^(All cameras|All properties)$/.test((s.options[0] || {}).text || ""))) bad.push("a second camera picker in the page");
   return bad;
 }
 async function navPickerChecks(browser, problems) {
@@ -1047,6 +1052,12 @@ async function navPickerChecks(browser, problems) {
     await page.waitForLoadState("networkidle");
     await page.waitForFunction((n) => document.getElementById("title").textContent.includes(n), cam[1].split(" · ")[0], { timeout: 10000 })
       .catch(async () => fail(`the headline reads "${await page.locator("#title").textContent()}", not ${cam[1]}`));
+    // F6: the week grid follows the picker: one camera picked, a plain heading naming it, no property tabs
+    if (opts.some(([v]) => v.startsWith("p:")) && await page.locator("#weekgrid table.wk").count()) {
+      const wt = await page.evaluate(() => { const t = document.getElementById("weektabs"); return { tabs: t.querySelectorAll("button").length, head: (t.querySelector(".wkhead") || {}).textContent || "" }; });
+      if (wt.tabs) fail(`one camera picked, the week grid still has ${wt.tabs} property tabs`);
+      if (!wt.head.includes(cam[1].split(" · ")[0].trim())) fail(`one camera picked, the week grid's heading reads "${wt.head}"`);
+    }
     await page.reload();
     await page.locator("#selbox:not([hidden]) #selpick").waitFor({ timeout: 15000 });
     if ((await page.inputValue("#selpick")) !== cam[0]) fail("the choice wasn't kept over a reload");
@@ -1637,6 +1648,33 @@ async function weekGridChecks(browser, problems) {
     await page.keyboard.press("Escape");
     if (await page.locator("#weekbub").isVisible()) fail("Esc doesn't close the bubble");
     if ((await page.evaluate(() => document.activeElement.getAttribute("aria-label"))) !== lab1) fail("Esc doesn't give the keyboard back to the square");
+    // F7: each best-sit card is a button with a visible "See this … ›"; clicking it (or Enter on it) shows that
+    // property's grid, outlines its two hours, opens the first one's bubble on screen and gives it the keyboard
+    const sits = page.locator("#best button.sit");
+    if (!(await sits.count())) fail("the best sits aren't buttons");
+    for (let k = 0; k < await sits.count(); k++) {
+      const s = sits.nth(k), see = s.locator(".see");
+      if (!(await see.isVisible()) || !/^See (this morning|this afternoon|this evening|these hours) ›$/.test((await see.innerText()).trim())) { fail(`best sit ${k + 1}: no "See this … ›"`); continue; }
+      const where = ((await s.locator(".where").count()) ? (await s.locator(".where").innerText()).trim() : "").toLowerCase();
+      await page.evaluate(() => window.scrollTo(0, 0));
+      if (k === 1) { await s.focus(); await page.keyboard.press("Enter"); } else await s.click();
+      await page.waitForTimeout(900);
+      const got = await page.evaluate(() => {
+        const go = [...document.querySelectorAll("#weekgrid td.go")], a = document.activeElement, bub = document.getElementById("weekbub");
+        const tab = document.querySelector('#weektabs [aria-pressed="true"]'), nav = document.querySelector("nav.tabs").getBoundingClientRect();
+        const r = go[0] && go[0].getBoundingClientRect(), b = bub.getBoundingClientRect();
+        return { n: go.length, focus: !!(a && a === go[0]), bub: !bub.hidden, tab: tab ? tab.textContent.trim().toLowerCase() : "",
+          seen: !!r && r.top >= nav.bottom - 1 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth,
+          bubSeen: b.top >= nav.bottom - 1 && b.bottom <= innerHeight };
+      });
+      const w = `best sit ${k + 1}${k === 1 ? " (Enter)" : ""}`;
+      if (got.n !== 2) fail(`${w}: ${got.n} hours outlined, want 2`);
+      if (!got.bub) fail(`${w}: no bubble`); else if (!got.bubSeen) fail(`${w}: the bubble is off screen or under the tab bar`);
+      if (!got.focus) fail(`${w}: the first hour doesn't get the keyboard`);
+      if (!got.seen) fail(`${w}: its hours aren't on screen`);
+      if (where && got.tab && got.tab !== where) fail(`${w}: the grid shows ${got.tab}, not ${where}`);
+      await page.locator("#weekbub .x").click();
+    }
     await ctx.close();
   }
 }

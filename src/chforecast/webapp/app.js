@@ -115,12 +115,12 @@ function selLabel() { // what the page shows, for the title when there are sever
   const n = (sel.cameras || []).length, np = (sel.properties || []).length;
   return n + " camera" + (n === 1 ? "" : "s") + (np > 1 ? " at " + np + " properties" : "");
 }
-// the "Showing" picker's choices: everything, each property, each camera, a custom set. The Season log's Cameras
-// picker is the same control in a second place (selOptions, selChange): one choice, the whole page follows it.
-function selOptions(allLabel) {
+// the page's one "Cameras:" picker (in the tab bar): everything, each property, each camera, a custom set. The whole
+// page follows it: the best sits, the week grid (its heading names the place), the Season log, Patterns, Photos.
+function selOptions() {
   const PW = propsWithCams(), multi = PW.length > 1, cur = selValue();
   const opt = (v, l, full) => '<option value="' + esc(v) + '"' + (v === cur ? " selected" : "") + (full ? ' title="' + esc(full) + '"' : "") + ">" + l + "</option>";
-  let o = opt("all", allLabel || (multi ? "All properties" : "All cameras"));
+  let o = opt("all", multi ? "All properties" : "All cameras");
   PW.forEach(p => { if (multi) o += opt("p:" + p.property_id, esc(p.name) + " (all cameras)", p.name);
     camsOf(p.property_id).forEach(c => { o += opt("c:" + c.camera, (multi ? "\u2003" : "") + esc(c.name), c.name); }); });
   return o + opt("custom", cur === "custom" ? "Custom: " + esc(selLabel()) : "Custom…");
@@ -138,7 +138,7 @@ function renderSelPicker() {
     if (SEL) { setSel(null); reload().catch(() => {}); }   // e.g. down to one camera
     return; }
   if (!multi && SEL && SEL.properties.length) { setSel(null); reload().catch(() => {}); return; }   // no property level here
-  box.innerHTML = '<label class="selpick"><span class="selword">Showing</span><select id="selpick" aria-label="Which cameras">' + selOptions() + "</select></label>";
+  box.innerHTML = '<label class="selpick"><span class="selword">Cameras:</span><select id="selpick" aria-label="Cameras (the whole page follows this)">' + selOptions() + "</select></label>";
   $("selpick").onchange = e => selChange(e.target.value);
 }
 function openCustom() { // a checkbox tree: checking a property checks its cameras
@@ -154,7 +154,7 @@ function openCustom() { // a checkbox tree: checking a property checks its camer
   box.querySelectorAll("[data-c]").forEach(x => x.onchange = sync); sync();
   const first = box.querySelector("input"); if (first) first.focus({preventScroll: true});
   window.chfPlain.showIfHidden(box);   // the picker stays at the top while scrolling; the chooser is under it
-  $("selcancel").onclick = () => { box.hidden = true; renderSelPicker(); renderLog(); };
+  $("selcancel").onclick = () => { box.hidden = true; renderSelPicker(); };
   $("selapply").onclick = () => {
     const props = [], cs = [];
     PW.forEach(p => { const all = cams(p.property_id), on = all.filter(c => c.checked);
@@ -207,7 +207,7 @@ function wxText(t, W, sep) {
 function weekCtxs(m) {
   const blocks = (F && F.properties) || [];
   const one = blocks[0] && S.week && S.week[blocks[0].property_id];   // the forecast's own property, not the season's focus
-  if (blocks.length < 2) return [{pid: null, name: "", P: m.hours || [], W: F._hours, D: one || S.days, fd: S.feeder}];
+  if (blocks.length < 2) return [{pid: null, name: blocks[0] ? blocks[0].name || "" : "", P: m.hours || [], W: F._hours, D: one || S.days, fd: S.feeder}];
   return blocks.map(b => ({pid: b.property_id, name: b.name, P: (b.animals[animal] || {}).hours || [], W: hourMap(b.hours),
     D: (S.week && S.week[b.property_id]) || S.days, fd: S.feeders && S.feeders[b.property_id] !== undefined ? S.feeders[b.property_id] : null}));
 }
@@ -231,6 +231,7 @@ let weekProp = null;   // the property the week grid shows when the selection sp
 function renderWeek() {
   if (!$("best")) return;   // a shared view without the forecast
   weekOpen = null; $("weekbub").hidden = true; $("weekhint").innerHTML = "";   // a new drawing starts with no bubble
+  const go = weekGo; weekGo = null;
   const m = F && F.animals ? F.animals[animal] : null;
   const ctxs = m ? weekCtxs(m) : [], multi = ctxs.length > 1;
   if (!m || !ctxs.some(c => c.P.length)) {
@@ -246,16 +247,22 @@ function renderWeek() {
   const top = weeks.flatMap(x => bestSits(x.hrs).map(([p, i]) => [p, i, x])).sort((a, b) => b[0] - a[0]).slice(0, 3);
   $("best").innerHTML = "<h3>Best sits for " + esc(nameOf(animal).toLowerCase()) + '</h3><div class="sits">' + (top.map(([p, i, x], k) => {
     const hx = x.hrs[i], fd = x.c.fd, h = new Date(hx.t).getUTCHours(), r = p / u2, cls = rate(r)[1];
-    return '<div class="sit ' + cls + '"><div class="rank">' + (k + 1) + "</div><div class=\"sbody\">" + (multi ? '<div class="where">' + esc(x.c.name) + "</div>" : "") + '<div class="when">' + fmtDay(hx.t) + " · <span>" + ampm(h) + "–" + ampm((h + 2) % 24) + "</span></div>"
-      + '<div class="rt">' + esc(cap(window.chfPlain.oddsWords(r))) + ((dropHour(hx.t, fd) || dropHour(hx.t + H, fd)) ? ' <span class="dnote">▼ feeder drops ' + ampm(dropHour(hx.t, fd) ? h : (h + 1) % 24) + "</span>" : "")
-      + '</div><div class="wx">' + esc(wxText(hx.t, x.c.W) || "typical weather") + '</div></div><div class="chance"><b>' + Math.min(99, Math.round(100 * p)) + '%</b><span class="vh"> chance of a visit</span></div></div>';   // just the big % on the right (the label is implied; screen readers still hear "48% chance of a visit"); never "100%": it's a rough guess, not a promise
+    // each card is a button (F7): it shows that sit in the grid below (goSit). A <button> holds only inline content,
+    // so the card's parts are <span>s (app.css shows them as blocks)
+    return '<button type="button" class="sit ' + cls + '" data-sit="' + k + '"><span class="rank">' + (k + 1) + '</span><span class="sbody">' + (multi ? '<span class="where">' + esc(x.c.name) + "</span>" : "") + '<span class="when">' + fmtDay(hx.t) + " · <span>" + ampm(h) + "–" + ampm((h + 2) % 24) + "</span></span>"
+      + '<span class="rt">' + esc(cap(window.chfPlain.oddsWords(r))) + ((dropHour(hx.t, fd) || dropHour(hx.t + H, fd)) ? ' <span class="dnote">▼ feeder drops ' + ampm(dropHour(hx.t, fd) ? h : (h + 1) % 24) + "</span>" : "")
+      + '</span><span class="wx">' + esc(wxText(hx.t, x.c.W) || "typical weather") + '</span><span class="see">' + esc(window.chfPlain.sitLink(h)) + '</span></span><span class="chance"><b>' + Math.min(99, Math.round(100 * p)) + '%</b><span class="vh"> chance of a visit</span></span></button>';   // just the big % on the right (the label is implied; screen readers still hear "48% chance of a visit"); never "100%": it's a rough guess, not a promise
   }).join("") || '<p class="note">No shooting-light hours left this week.</p>') + "</div>"
     // what the big % means, once under the cards (like the app's note): a rough chance, not a promise
     + (top.length ? '<p class="note sitnote">Rough chance of at least one visit in the 2 hours. A usual hour in shooting light: ' + (u < 0.01 ? "under 1" : Math.round(100 * u)) + "%.</p>" : "");
-  // the grid: one property at a time, with tabs when the selection spans several
+  $("best").querySelectorAll("[data-sit]").forEach(b => b.onclick = () => { const [, i, x] = top[+b.dataset.sit]; goSit(x.c.pid, i); });
+  // the grid: one property at a time. The page's one "Cameras:" picker rules it (F6): on "All" (a selection that spans
+  // several properties) the grid has a tab for each; on one property or camera it has a plain heading naming it.
   if (multi && !ctxs.some(c => c.pid === weekProp)) weekProp = (top.length ? top[0][2].c : ctxs[0]).pid;
   const cur = multi ? weeks.find(x => x.c.pid === weekProp) : weeks[0], c = cur.c, hrs = cur.hrs, fd = c.fd, td = today();
-  $("weektabs").innerHTML = multi ? '<div class="seg wtabs" role="group" aria-label="Property">' + ctxs.map(k => '<button type="button" data-wp="' + k.pid + '" aria-pressed="' + (k.pid === weekProp) + '">' + esc(k.name) + "</button>").join("") + "</div>" : "";
+  const sv = selValue(), camPick = sv.startsWith("c:") ? S.cameras.find(x => x.camera === sv.slice(2)) : null;
+  $("weektabs").innerHTML = multi ? '<div class="seg wtabs" role="group" aria-label="Property">' + ctxs.map(k => '<button type="button" data-wp="' + k.pid + '" aria-pressed="' + (k.pid === weekProp) + '">' + esc(k.name) + "</button>").join("") + "</div>"
+    : propsWithCams().length > 1 && c.name ? '<h3 class="wkhead">' + esc(c.name) + (camPick ? " · " + esc(camPick.name) : "") + '<span class="wkhow"> · to see another place, change Cameras at the top</span></h3>' : "";
   $("weektabs").querySelectorAll("[data-wp]").forEach(b => b.onclick = () => { weekProp = +b.dataset.wp; renderWeek(); });
   if (!c.P.length) { $("weekgrid").innerHTML = '<p class="note">No odds for ' + esc(c.name) + " this week: no weather forecast there, or no " + esc(nameOf(animal).toLowerCase()) + " hours.</p>"; $("weeklegend").innerHTML = ""; return; }
   const best = new Set(top.filter(x => x[2] === cur).flatMap(([, i]) => [i, i + 1]));
@@ -290,6 +297,7 @@ function renderWeek() {
   if ($("weekmore")) $("weekmore").onclick = () => { weekAll = true; weekScroll = true; renderWeek(); };
   if ($("weekfew")) $("weekfew").onclick = () => { weekAll = false; renderWeek(); };
   weekBind(words, lo);
+  if (go !== null && weekShow) weekShow(go);   // a best-sit card was clicked: its hours, outlined, with the bubble open
   $("weeklegend").innerHTML = (DROPS(fd).length ? '<div class="lrow"><i class="dmark">▼</i> feeder drop (' + dropTxt(fd) + ")</div>" : "")
     + '<div class="lrow"><span><i class="sw hq5"></i><b>Red</b> = best time to sit. <i class="sw hq1"></i><b>Blue</b> = slow. Numbers = chance of a visit that hour. Boxed = best sits. Faded = outside shooting light. '
     + (TOUCH() ? "Tap" : "Click") + " a square for details.</span></div>";
@@ -308,7 +316,12 @@ function hourWords(x, d, h, q, u, isBest, c, fd) {
 }
 // the week grid's bubble and keys: a tap, a click or Enter opens one square's words in a small bubble beside it (one
 // at a time, ✕ or Esc closes it, nothing else does); arrow keys move between the squares (one Tab stop for the grid)
-let weekOpen = null;
+let weekOpen = null, weekGo = null, weekShow = null;
+// a best-sit card clicked (F7): show that property's grid (its tab, on "All"), then that sit's hours (weekShow)
+function goSit(pid, i) {
+  if (pid !== null) weekProp = pid;
+  weekGo = i; renderWeek();
+}
 function weekBind(words, lo) {
   const grid = $("weekgrid"), sc = grid.parentElement, bub = $("weekbub"), card = grid.closest(".card");
   const cells = [...grid.querySelectorAll("td[data-i]")], at = i => cells[i];
@@ -337,6 +350,18 @@ function weekBind(words, lo) {
     cells.forEach(x => x.classList.remove("open")); if (refocus && td) td.focus({preventScroll: true});
   };
   const focusCell = (td, show) => { cells.forEach(x => x.tabIndex = -1); td.tabIndex = 0; td.focus(); if (show) open(+td.dataset.i); };
+  // a best sit picked (goSit): outline its two hours, give the first one the keyboard and its bubble, and bring it on
+  // screen (after fit() below has set the grid's own sideways scroll)
+  weekShow = i => {
+    const td = at(i); if (!td) return;
+    cells.forEach(x => x.classList.toggle("go", +x.dataset.i === i || +x.dataset.i === i + 1));
+    cells.forEach(x => x.tabIndex = -1); td.tabIndex = 0; td.focus({preventScroll: true});
+    requestAnimationFrame(() => {
+      const calm = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+      td.scrollIntoView({block: "center", inline: "nearest", behavior: calm ? "auto" : "smooth"});
+      open(i);
+    });
+  };
   close(false);   // a new drawing starts with no bubble
   bub.querySelector(".x").onclick = () => close(true);
   bub.onkeydown = e => { if (e.key === "Escape") { e.preventDefault(); close(true); } };
@@ -415,7 +440,7 @@ function renderLog() {
     : "<b>" + visits + "</b> " + noun + " visit" + (visits === 1 ? "" : "s") + " on <b>" + seen + "</b> of " + covDays + " camera days in <b>" + mName + "</b>"
       + (best ? " · busiest day: <b>" + fmtDay(pt(best[0] + "T00:00")) + "</b> (" + best[1] + ")" : "")
       + (bw && bw[1] ? " · busiest week: <b>" + fmtDay(pt(bw[0].find(Boolean) + "T00:00")) + "</b> (" + (bw[1] / bw[2]).toFixed(1) + " a day)" : "");
-  // the month and year pickers, ‹ ›, and the way back to this month; then the cameras (the page's "Showing" picker)
+  // the month and year pickers, ‹ ›, and the way back to this month (the cameras: the page's one "Cameras:" picker at the top)
   const opt = (v, l, dis, sel) => '<option value="' + v + '"' + (sel ? " selected" : "") + (dis ? " disabled" : "") + ">" + l + "</option>";
   const y = Math.floor(m / 12), years = []; for (let k = Math.floor(R.min / 12); k <= Math.floor(R.max / 12); k++) years.push(k);
   const yHas = k => [...withData].some(x => Math.floor(x / 12) === k), what = photos ? "photos" : "visits";
@@ -427,7 +452,6 @@ function renderLog() {
     + '<select id="calyear" aria-label="Year">' + years.map(k => opt(k, k + (yHas(k) ? "" : " (none)"), false, k === y)).join("") + "</select>"
     + '<button type="button" class="btn calstep" data-step="1" aria-label="Next month" title="Next month"' + (m >= R.max ? " disabled" : "") + ">›</button></div>"
     + (m === thisM ? '<span class="calnow">This month</span>' : '<button type="button" class="btn" id="calthis">Back to this month</button>') + "</div>";
-  if (S.cameras.length >= 2) h += '<label class="calcam"><span>Cameras</span><select id="calcam" aria-label="Which cameras">' + selOptions("All cameras") + "</select></label>";
   h += '<table class="cal" role="grid" aria-label="' + esc(mName) + ", " + (photos ? "photos" : "visits") + ' by day"><thead><tr class="axr"><th class="axt" colspan="7">Day of the week →</th><th class="axt wavg">Week ↓</th></tr><tr>'
     + MON.map(x => '<th scope="col">' + x + "</th>").join("") + '<th class="wavg" scope="col" title="Visits a day that week">a day</th></tr></thead><tbody>';
   const focusDay = selDay && C.monthOf(selDay) === m ? selDay : weeks.flat().find(d => d && d <= tIso);
@@ -457,7 +481,6 @@ function renderLog() {
   $("calmonth").onchange = e => { calFocus = "calmonth"; go(+e.target.value); };
   $("calyear").onchange = e => { calFocus = "calyear"; go(+e.target.value * 12 + m % 12); };
   if ($("calthis")) $("calthis").onclick = () => { calFocus = "1"; go(thisM); };
-  if ($("calcam")) { const s = $("calcam"); s.title = s.options[s.selectedIndex] ? s.options[s.selectedIndex].text.trim() : ""; s.onchange = e => selChange(e.target.value); }
   const cells = [...$("cal").querySelectorAll("td.cd")], at = d => cells.find(x => x.dataset.d === d);
   cells.forEach(td => { const pick = () => { if (td.classList.contains("fut")) return; calFocus = "day"; selDay = td.dataset.d; dayPicked = true; dayMode = "all"; renderLog(); };
     td.onclick = pick;

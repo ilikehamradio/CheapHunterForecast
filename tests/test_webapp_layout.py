@@ -234,14 +234,14 @@ BODY
 })(p, 0, {hrs: [{t: Date.UTC(2026, 11, 25, 6)}], c: {name: "Clear <Creek>", fd: null, W: null}}, 0);
 console.log(JSON.stringify([card(false, 0.92), card(true, 0.034), card(false, 0.996), card(false, 0.994)]));""".replace("BODY", body).replace("PLAIN", json.dumps(str(WEB / "plain.js")))
     one, two, top, near = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
-    assert '<div class="chance"><b>92%</b><span class="vh"> chance of a visit</span></div>' in one
+    assert '<span class="chance"><b>92%</b><span class="vh"> chance of a visit</span></span>' in one
     assert "<i>chance of</i>" not in one and "<i>a visit</i>" not in one        # no visible label under the %
-    assert '<div class="wx">29°F · clear · breezy</div>' in one
+    assert '<span class="wx">29°F · clear · breezy</span>' in one
     assert "about" not in one and one.count("%") == 1                     # no "about 92% chance" left in the subtext
-    assert '<div class="rank">1</div>' in one and "3 times better than usual" in one and "×" not in one   # plain words, no "×3.1" (F4)
+    assert '<span class="rank">1</span>' in one and "3 times better than usual" in one and "×" not in one   # plain words, no "×3.1" (F4)
     assert "Much worse than usual" in two
-    assert '<div class="when">Fri Dec 25 · <span>6am–8am</span></div>' in one   # the times never split at the dash
-    assert '<div class="where">Clear &lt;Creek&gt;</div>' in two and "<b>3%</b>" in two and "where" not in one
+    assert '<span class="when">Fri Dec 25 · <span>6am–8am</span></span>' in one   # the times never split at the dash
+    assert '<span class="where">Clear &lt;Creek&gt;</span>' in two and "<b>3%</b>" in two and "where" not in one
     # a near-certain sit still reads as a rough guess: never "100%" (display only; the model value is unchanged)
     assert "<b>99%</b>" in top and "100%" not in top and "<b>99%</b>" in near
     # beside the text, never under it: the text column shrinks and wraps, the chance keeps its width
@@ -340,3 +340,47 @@ def test_patterns_and_bucks_vs_does_have_a_phone_layout():
               "Best time: <b>", "Likes: ", "Last seen ", "most often around "):
         assert s in app, s
     assert app.count('class="scroll patwide"') == 1 and app.count('<div class="patwide">') == 1 and 'class="card patwide"' in app
+
+
+def test_one_cameras_picker_rules_the_whole_page():
+    # F6: one picker for the whole page, in the tab bar, labeled "Cameras:" in a bigger font (it said "Showing"). The
+    # Season log has no copy of its own, and the week grid's property tabs show only when the picker spans several
+    # properties ("All"); on one property or camera the grid has a plain heading naming it, which follows the picker.
+    html = (WEB / "index.html").read_text()
+    assert '<span class="selword">Cameras:</span><select id="selpick"' in APP and ">Showing<" not in APP
+    assert ".selpick .selword{font-size:17px;font-weight:700;color:var(--text-primary)}" in CSS
+    assert "nav.tabs .selword{display:none}" not in CSS          # a phone shows the word too
+    assert "calcam" not in APP and "calcam" not in CSS and "calcam" not in html
+    log = APP[APP.index("function renderLog"):APP.index("function renderNoMonth")]
+    assert "selOptions(" not in log and "selChange(" not in log
+    assert APP.count("selOptions(") == 2                         # its definition and the one picker
+    week = APP[APP.index("function renderWeek"):APP.index("const cap = s =>")]
+    assert '$("weektabs").innerHTML = multi ? \'<div class="seg wtabs" role="group" aria-label="Property">\'' in week
+    assert ": propsWithCams().length > 1 && c.name ? '<h3 class=\"wkhead\">' + esc(c.name)" in week
+    assert "to see another place, change Cameras at the top" in week
+    assert 'name: blocks[0] ? blocks[0].name || "" : ""' in APP  # one property's forecast still knows its name
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_best_sit_cards_are_buttons_that_show_the_sit_in_the_grid():
+    # F7: each best-sit card is a real button (keyboard and screen readers get it for free) with a visible link
+    # ("See this morning ›"); clicking picks that property's grid, outlines its two hours, gives the first one the
+    # keyboard and opens its bubble, and brings it on screen (no smooth scroll for people who asked for less motion).
+    import json
+    js = r"""globalThis.window = globalThis; require(%s);
+console.log(JSON.stringify([0, 4, 6, 10, 11, 14, 15, 19, 20, 23].map(window.chfPlain.sitLink)));""" % json.dumps(str(WEB / "plain.js"))
+    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert out == ["See these hours ›", "See this morning ›", "See this morning ›", "See this morning ›", "See this afternoon ›",
+                   "See this afternoon ›", "See this evening ›", "See this evening ›", "See these hours ›", "See these hours ›"]
+    assert '\'<button type="button" class="sit \' + cls + \'" data-sit="\' + k + \'">' in APP and "</span></button>';" in APP
+    assert '<span class="see">\' + esc(window.chfPlain.sitLink(h))' in APP
+    assert '$("best").querySelectorAll("[data-sit]").forEach(b => b.onclick = () => { const [, i, x] = top[+b.dataset.sit]; goSit(x.c.pid, i); });' in APP
+    go = APP[APP.index("function goSit"):APP.index("function weekBind")]
+    assert "if (pid !== null) weekProp = pid;" in go and "weekGo = i; renderWeek();" in go
+    assert "const go = weekGo; weekGo = null;" in APP and "if (go !== null && weekShow) weekShow(go);" in APP   # once, even on an early return
+    show = APP[APP.index("weekShow = i => {"):APP.index("close(false);   // a new drawing")]
+    assert 'x.classList.toggle("go", +x.dataset.i === i || +x.dataset.i === i + 1)' in show
+    assert "td.focus({preventScroll: true})" in show and "open(i);" in show and "prefers-reduced-motion: reduce" in show
+    assert "button.sit{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer;margin:0}" in CSS
+    assert "button.sit:focus-visible{outline:3px solid var(--link)" in CSS and ".sit .sbody>span{display:block}" in CSS
+    assert "td.go{outline:3px solid var(--link);outline-offset:-3px}" in CSS
