@@ -466,12 +466,12 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
    - the property (when your selection covers several),
    - a rating from *much worse* to *much better than usual*, with the multiple (×4.4 means about four times as
      likely as usual),
-   - the rough chance of at least one visit in those 2 hours,
-   - the forecast weather: temperature, air pressure and whether it's rising or falling, wind, rain or clear.
+   - the forecast weather: temperature, air pressure and whether it's rising or falling, wind, rain or clear,
+   - on the right, in big numbers, the rough chance of at least one visit in those 2 hours (such as **45%**).
 
-![This week: the note that the odds are a guide and not legal advice, the three best sits with date, time, rating, chance and weather, and the week grid](images/web-best-sits-and-week.webp)
+![This week: the note that the odds are a guide and not legal advice, the three best sits with date, time, rating and weather, the chance of a visit in big numbers on the right, and the week grid](images/web-best-sits-and-week.webp)
 
-- The page leads with "better or worse than usual" because the percentages are rough.
+- The percentages are rough: trust "better or worse than usual" more than the exact number.
 - No best sits? See [why there's no forecast yet](#find-out-why-theres-no-forecast-or-no-best-sits).
 - For every hour, see [the week grid](#read-the-hour-by-hour-week-grid).
 

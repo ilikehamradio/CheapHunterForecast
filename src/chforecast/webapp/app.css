@@ -115,6 +115,11 @@ button{font:inherit;cursor:pointer;color:var(--text-primary);background:var(--ch
 .sit{display:flex;gap:12px;background:var(--surface-1);border:1px solid var(--border);border-left:5px solid var(--axis);border-radius:10px;padding:12px 14px}
 .sit .rank{font-size:26px;font-weight:800;color:var(--text-secondary);line-height:1}
 .sit .when{font-size:17px;font-weight:700}.sit .rt{margin:2px 0}.sit .wx{font-size:13px;color:var(--text-secondary)}
+.sit .sbody{flex:1;min-width:0;overflow-wrap:anywhere}
+.sit .when span{white-space:nowrap}
+.sit .chance{flex:none;align-self:center;display:flex;flex-direction:column;align-items:flex-end;text-align:right;max-width:80px}
+.sit .chance b{font-size:28px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}.sit .chance span{margin-top:3px;font-size:12px;line-height:1.2;color:var(--text-secondary)}.sit .chance i{font-style:normal;white-space:nowrap}
+@media (max-width:400px){.sit{gap:10px;padding:12px}.sit .chance b{font-size:24px}}
 .sit.r5,.sit.r4{border-left-color:var(--up)}.sit.r2,.sit.r1{border-left-color:var(--down)}
 .tag{font-size:12px;padding:2px 8px;border-radius:999px;background:var(--chip);white-space:nowrap}
 .tag.r5,.tag.r4{color:var(--up);font-weight:700}.tag.r1,.tag.r2{color:var(--down)}

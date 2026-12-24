@@ -700,6 +700,17 @@ async function guestChecks(browser, problems, check) {
     if (!/Shared view · read-only/i.test(head) || !head.includes(label)) fail(`${what}: the header doesn't say "Shared view · read-only" and the key's label (${head})`);
     if (!(await page.locator("#gout").isVisible())) fail(`${what}: no Sign out button`);
     if ((await page.locator("#best .sit").count()) < 1) fail(`${what}: no best sits`);
+    // each best sit shows its chance as a big "N%" on the right: inside the card, clear of the text beside it
+    const sitBad = await page.evaluate(() => [...document.querySelectorAll("#best .sit")].map((c) => {
+      const r = c.getBoundingClientRect(), ch = c.querySelector(".chance"), body = c.querySelector(".sbody");
+      if (!ch || !body || !/^\d{1,3}% chance of a visit$/.test(ch.textContent.trim())) return `no "N% chance of a visit" (${ch && ch.textContent})`;
+      const a = ch.getBoundingClientRect(), b = body.getBoundingClientRect();
+      if (a.right > r.right || a.bottom > r.bottom || a.top < r.top) return "the chance sticks out of the card";
+      if (b.right > a.left) return "the text runs under the chance";
+      if (c.scrollWidth > c.clientWidth) return "the card scrolls sideways";
+      return "";
+    }).filter(Boolean));
+    if (sitBad.length) fail(`${what}: best sits: ${sitBad.join("; ")}`);
     if ((await page.locator("#weekgrid table.wk td[class^=hq]").count()) < 24) fail(`${what}: no week grid`);
     const tabs = (await page.locator("nav.tabs a:visible").allInnerTexts()).map((t) => t.trim());
     const want = ["This week", ...(act ? ["Season log", "Patterns", "Bucks"] : []), ...(photos ? ["Photos"] : [])];

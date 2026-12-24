@@ -215,3 +215,29 @@ def test_keep_place_check_starts_watching_once_the_button_stands_still():
     assert scroll < still < start
     assert "requestAnimationFrame(r)" in watch and "never stood still" in watch
     assert "waitForTimeout" not in watch                 # no blind sleep
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_best_sit_shows_its_chance_big_on_the_right():
+    # The best-sit cards show the chance of a visit as a big "N%" on the right (read aloud "N% chance of a visit"),
+    # and the line under the rating is just the weather. The card's own code is run with made-up stand-ins.
+    import json
+    body = re.search(r"top\.map\(\(\[p, i, x\], k\) => \{\n(.*?)\n  \}\)\.join", APP, re.S).group(1)
+    js = r"""
+const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"), fmtDay = () => "Fri Dec 25",
+  ampm = h => (h % 12 || 12) + (h < 12 ? "am" : "pm"), rate = () => ["much better than usual", "r5"], H = 3600000,
+  wxText = () => "29°F, 30.23 inHg rising, wind 13 mph, clear", dropHour = () => false, u2 = 0.3;
+const card = (multi, p) => ((p, i, x, k) => {
+BODY
+})(p, 0, {hrs: [{t: Date.UTC(2026, 11, 25, 6)}], c: {name: "Clear <Creek>", fd: null, W: null}}, 0);
+console.log(JSON.stringify([card(false, 0.92), card(true, 0.034)]));""".replace("BODY", body)
+    one, two = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert '<div class="chance"><b>92%</b> <span><i>chance of</i> <i>a visit</i></span></div>' in one
+    assert '<div class="wx">29°F, 30.23 inHg rising, wind 13 mph, clear</div>' in one
+    assert "about" not in one and one.count("%") == 1                     # no "about 92% chance" left in the subtext
+    assert '<div class="rank">1</div>' in one and "much better than usual <b>×3.1</b>" in one
+    assert '<div class="when">Fri Dec 25 · <span>6am–8am</span></div>' in one   # the times never split at the dash
+    assert '<div class="where">Clear &lt;Creek&gt;</div>' in two and "<b>3%</b>" in two and "where" not in one
+    # beside the text, never under it: the text column shrinks and wraps, the chance keeps its width
+    assert ".sit .sbody{flex:1;min-width:0;overflow-wrap:anywhere}" in CSS
+    assert re.search(r"\.sit \.chance\{flex:none;[^}]*text-align:right", CSS) and ".sit .when span{white-space:nowrap}" in CSS

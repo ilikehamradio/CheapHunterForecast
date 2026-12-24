@@ -68,8 +68,8 @@ trail-cam photos by the project author ([CC BY 4.0](docs/media.md#demo-trail-cam
 ## Features
 
 - **Best sits for the week:** the best 2-hour windows for buck, doe, turkey or any animal your cameras see, rated
-  against a usual stretch of shooting light, with the weather for each. A guide, not a promise or legal advice; shooting
-  light is an estimate, so check your state's legal shooting hours.
+  against a usual stretch of shooting light, with the rough chance of a visit and the weather for each. A guide, not
+  a promise or legal advice; shooting light is an estimate, so check your state's legal shooting hours.
 - **Week grid:** every hour of the next 7 days, colored from much worse to much better than usual, with shooting
   light, feeder drops and daily weather.
 - **Season log:** a calendar of what your cameras actually recorded, with each day's hours, weather and photos.
