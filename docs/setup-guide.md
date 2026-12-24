@@ -1249,7 +1249,7 @@ They need the free CheapHunter app on their phone. Nothing else to install, and 
 Changes apply right away, and the key itself stays the same, so they don't need to pair again. A revoked key stops
 working on its very next request; their app then says the key was changed or revoked and shows no old forecast.
 
-<img src="images/app-share-edit.webp" width="320" alt="Your share keys: Hunting buddy (Forecast, all cameras, made today, not used yet) and Neighbor (Forecast and Activity, Clear Creek) opened for editing, with the state-law note and Only the ones I pick chosen"> <img src="images/app-share-revoke.webp" width="320" alt="Revoke the key for Neighbor? It stops working right away: their app can't read anything from your server any more. You can make them a new key later. Cancel or Revoke">
+<img src="images/app-share-edit.webp" width="320" alt="Your share keys: Hunting buddy (Forecast, all cameras, made today, not used yet) and Neighbor (Forecast and Activity, Clear Creek) opened for editing, with the state-law note and Only the ones I pick chosen"> <img src="images/app-share-revoke.webp" width="320" alt="Revoke the key for Neighbor? It stops working right away: their app can't read anything from your server anymore. You can restore or delete it afterward. Cancel or Revoke">
 
 ### About Activity and state laws
 

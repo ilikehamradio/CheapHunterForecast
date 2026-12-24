@@ -6,6 +6,7 @@ const { chromium } = require("playwright");
 require("./allsec.cjs")(chromium);   // every Settings section on one page (one at a time is checked in layout.cjs)
 const { routePicker, unroutePicker } = require("./picker_demo.cjs");
 const { routeFolders, makePicks } = require("./folders_demo.cjs");
+const { shotWithoutPath } = require("./workpath.cjs");
 
 const [base, token, out, profile, work] = process.argv.slice(2);
 const FAKE_SHARE_KEY = "chs_EXAMPLE-made-up-share-key-for-the-docs-0000";
@@ -24,16 +25,13 @@ async function main() {
   await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
   const page = ctx.pages()[0] || (await ctx.newPage());
   const shot = async (name, el) => {
-    await scrub();               // re-rendered parts (the storage picker) show the temporary folder again
-    // refuse to save a shot that shows the temporary folder (it holds the local user's home path)
-    const leak = await page.evaluate((w) => document.body.innerText.includes(w)
-      || [...document.querySelectorAll("input")].some((i) => i.value.includes(w)), work);
-    if (leak) throw new Error(`${name}: the page shows the work folder path`);
+    // re-rendered parts (the storage picker, cards that load late) show the temporary folder again: scrubbed, and
+    // the shot refused or taken again if the page shows it (workpath.cjs)
     // An element taller than the viewport is captured while scrolled, and the sticky tab bar would be drawn
     // across it: element shots get the tab bar back in the normal flow, just for the capture.
     // Toasts left from earlier steps are hidden: a shot that is about a toast takes it itself (settings-restore-wrong-password).
-    await (el || page).screenshot({ path: `${out}/${name}.png`, animations: "disabled",
-      style: (el ? "nav.tabs{position:static !important}" : "") + "#toasts{display:none !important}" });
+    await shotWithoutPath(page, work, name, scrub, () => (el || page).screenshot({ path: `${out}/${name}.png`,
+      animations: "disabled", style: (el ? "nav.tabs{position:static !important}" : "") + "#toasts{display:none !important}" }));
   };
   const card = (title) => page.locator("#setgrid .scard").filter({ has: page.locator(`h3:text-is("${title}")`) });
   const settle = () => page.waitForLoadState("networkidle").then(() => page.waitForTimeout(400));
@@ -43,7 +41,7 @@ async function main() {
       .split(w + "/data").join("/data").split(w).join("/data");
     const it = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n; (n = it.nextNode());) if (n.nodeValue.includes(w)) n.nodeValue = swap(n.nodeValue);
-    document.querySelectorAll("input").forEach((i) => { if (i.value.includes(w)) i.value = swap(i.value); });
+    document.querySelectorAll("input, textarea").forEach((i) => { if (i.value.includes(w)) i.value = swap(i.value); });
   }, work);
 
   // ---------------------------------------------------------------- sign-in screen
@@ -406,6 +404,7 @@ async function main() {
   await unroutePicker(page);
   await page.reload();
   await page.locator("#srccard dl").waitFor();
+  await settle();              // the other cards load on their own, after the Photo source card
 
   // backup and restore. The download is a real backup of the demo data, made by the demo server and saved only in
   // the throwaway profile's download folder; the password is a made-up example. The restore shows its big confirm

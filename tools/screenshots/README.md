@@ -23,7 +23,10 @@ What it does:
    (the default and the one property with its own) lie inside it, so no shot ever points at private land.
 4. Drives a headless Chromium with a **fresh, throwaway profile** that may only reach the local server
    (`shoot.cjs`). Paths of the temporary folder are shown as the Docker paths (`/photos`, `/data`), and the script
-   refuses to save a shot that still shows them. The new share key's text is replaced with an obviously made-up one.
+   refuses to save a shot that still shows them (`workpath.cjs`). Settings cards load on their own, so a card can
+   draw its folder line a moment late: the page is scrubbed, checked, shot and checked again, and the shot is taken
+   again if a late card showed the folder; only a folder that stays after scrubbing stops the run. The new share
+   key's text is replaced with an obviously made-up one.
 5. For the first-run setup shots (`setup-*.webp`, `setup.cjs`), starts a second server on `127.0.0.1:8766`
    (`SHOTS_SETUP_PORT`) that is new and unclaimed: an empty data folder, no admin token, no models, no location or
    address, reading the same made-up photos. It walks the wizard with that server's own setup code at phone size
@@ -112,7 +115,9 @@ host-key request inside the browser with an obviously made-up fingerprint, so no
 
 ## Phone app shots (optional)
 
-With a checkout of the CheapHunter app that has a built web app in `dist/` (`npm run build:web` there), also run:
+With a checkout of the CheapHunter app that has a built web app in `dist/` (`npm install` and `npm run build:web`
+there; `npm install` also copies the browser database's `public/assets/sql-wasm.wasm`, without which the app never
+gets past loading and `phone.cjs` times out at the disclaimer), also run:
 
 ```sh
 CHEAPHUNTER_APP=/path/to/cheapHunter tools/screenshots/shoot.sh
@@ -144,6 +149,16 @@ The debug build's WebView is driven through its DevTools socket, and `adb exec-o
 cropped above the navigation bar and scaled to 780 px wide. Location permission is refused. The QR codes and the
 share sheet hold keys of that throwaway server only, and the sheet and the paste box show only the start of the
 message, never the key.
+
+`app-share-activity`, `app-share-sheet`, `app-share-edit` and `app-share-revoke` were re-taken the same way after
+the app's wording changed (American "checked", the new pairing steps in the message, "anymore" and "restore or
+delete it"), with a debug build of the app's current master from a copy of that repo, on a read-only AOSP emulator
+with no accounts and no network at all: its Wi-Fi was down and DNS pointed nowhere, and the local `--fake` demo
+server was reached only through `adb reverse` as `http://127.0.0.1:8865` (the address isn't in these shots). The
+status bar was in demo mode with three-button navigation, cropped off as before. "Neighbor" was made with
+`chforecast share create` and "Hunting buddy" in the app (both throwaway keys; the list is in the order they were
+made, so they were remade to keep Hunting buddy first). Dialogs were opened with real taps (`adb shell input tap`),
+so they show no keyboard focus ring.
 
 `app-share-make` and `app-share-created` were re-taken from the app's browser build instead, after its wording
 changed: the CheapHunter app's `scripts/dev/guide-screenshots.mjs` (in a copy of that repo) with a small extra step
