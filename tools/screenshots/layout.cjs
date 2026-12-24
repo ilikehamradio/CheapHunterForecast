@@ -1652,6 +1652,88 @@ async function oneSectionChecks(browser, problems) {
   }
 }
 
+// "I was at a camera" (A11/F16) under the Season log's heading: which camera (nothing picked while the page shows
+// every camera; the picked camera when it shows one), what you did, when (Just now picked and the box filled in;
+// This morning / Yesterday fill it), Save without a camera says why and sends nothing, Cancel folds it away; with 30
+// cameras with long names the list stays inside the card. A real save shows in Settings → Visits to the spot with the
+// camera and what was done, and is deleted again. 360 and 1280 px, light and dark.
+async function visitFormChecks(browser, problems, check) {
+  for (const [width, scheme] of [[360, "light"], [360, "dark"], [1280, "light"], [1280, "dark"]]) {
+    const fail = (m) => problems.push(`${width} px ${scheme}, I was at a camera: ${m}`);
+    const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: scheme, locale: "en-US", timezoneId: "America/Denver" });
+    await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+    const page = await ctx.newPage();
+    await page.goto(base + "/");
+    await page.fill("#token", token);
+    await page.click("#loginform button[type=submit]");
+    await page.locator("#app:not([hidden]) #cal").waitFor({ timeout: 15000 });
+    await page.waitForLoadState("networkidle");
+    if ((await page.locator("#logvisit").innerText()).trim() !== "I was at a camera") fail(`the button says "${await page.locator("#logvisit").innerText()}"`);
+    let posts = 0;
+    page.on("request", (q) => { if (q.method() === "POST" && q.url().includes("/api/v1/refills")) posts++; });
+    await page.click("#logvisit");
+    const f = page.locator("#logvisitform");
+    await f.waitFor();
+    await check(page, `${scheme}, I was at a camera`, "#logvisitbox");
+    const sel = await page.evaluate(() => typeof selValue === "function" ? selValue() : "all");
+    const where = await f.locator('[name="where"]').inputValue();
+    if (sel === "all" && where) fail(`a camera (${where}) is picked for you while the page shows every camera`);
+    if ((await f.locator('[name="where"] option:not([disabled])').count()) < 5) fail("not every camera is in the list");
+    if (!(await f.locator('input[name="when"][value="now"]').isChecked())) fail("Just now isn't picked");
+    const ts0 = await f.locator('[name="ts"]').inputValue();
+    if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(ts0)) fail(`the time box isn't filled in (${ts0})`);
+    await f.locator('label.vchip:has(input[value="yesterday"])').click();
+    const ts1 = await f.locator('[name="ts"]').inputValue();
+    if (!(ts1 < ts0 && ts1.slice(11) === ts0.slice(11))) fail(`Yesterday didn't set the same time yesterday (${ts0} → ${ts1})`);
+    await f.locator('label.vchip:has(input[value="now"])').click();
+    await f.locator('button[type="submit"]').click();
+    await page.waitForTimeout(250);
+    if (sel === "all") {
+      if (posts) fail("Save without a camera sent the visit");
+      if (!/Pick the camera/.test(await f.locator(".msg").innerText())) fail("Save without a camera doesn't say why");
+    }
+    await f.locator("[data-cancel]").click();
+    if (await page.locator("#logvisitbox").isVisible()) fail("Cancel doesn't fold the form away");
+    if (scheme === "light") {                        // 30 more cameras with long names (in this browser only)
+      const c2 = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: scheme, locale: "en-US", timezoneId: "America/Denver" });
+      await c2.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+      await c2.route("**/web/api/season*", async (r) => {
+        const res = await r.fetch(), body = await res.json();
+        for (let i = 1; i <= 30; i++) body.cameras.push({ camera: "longcam" + i, name: "Camera by the old logging road past the second creek crossing " + i, property_id: body.cameras[0].property_id });
+        await r.fulfill({ response: res, json: body });
+      });
+      const p2 = await c2.newPage();
+      await p2.goto(base + "/");
+      await p2.fill("#token", token);
+      await p2.click("#loginform button[type=submit]");
+      await p2.locator("#app:not([hidden]) #cal").waitFor({ timeout: 15000 });
+      await p2.waitForLoadState("networkidle");
+      await p2.click("#logvisit");
+      await p2.locator("#logvisitform").waitFor();
+      if ((await p2.locator('#logvisitform [name="where"] option').count()) < 35) fail("the 30 extra cameras aren't in the list");
+      await check(p2, `${scheme}, I was at a camera, 35 cameras`, "#logvisitbox");
+      await c2.close();
+    }
+    if (width === 1280 && scheme === "light") {     // one real save: the camera and what was done are kept
+      await page.click("#logvisit");
+      await f.waitFor();
+      await f.locator('[name="where"]').selectOption({ index: 1 });
+      const cam = (await f.locator('[name="where"]').inputValue()).slice(2);
+      await f.locator('label.vchip:has(input[value="card"])').click();
+      await f.locator('[name="note"]').fill("layout check");
+      const answer = page.waitForResponse((r) => r.url().includes("/api/v1/refills") && r.request().method() === "POST");
+      await f.locator('button[type="submit"]').click();
+      const got = await (await answer).json();
+      if (got.camera !== cam || got.kind !== "card") fail(`the save didn't keep the camera and what was done: ${JSON.stringify(got)}`);
+      await page.waitForTimeout(500);
+      if (await page.locator("#logvisitbox").isVisible()) fail("the form stays open after Save");
+      const del = await page.evaluate(async ([tok, id]) => (await fetch("api/v1/refills/" + id, { method: "DELETE", headers: { "X-API-Token": tok } })).status, [token, got.refill_id]);
+      if (del !== 204) fail(`couldn't delete the check's visit (${del})`);
+    }
+    await ctx.close();
+  }
+}
+
 // The week grid (F1, F2, F32): numbers in the good squares, a bubble beside a tapped square that stays on screen and
 // off the buttons, closes with ✕ and Esc; a phone shows the daylight hours without scrolling and offers all 24 (then
 // it starts at the first daylight hour, with an edge fade and a note); the keyboard reaches every square; plain words
@@ -2088,6 +2170,7 @@ async function main() {
   await pasteAndPickerChecks(browser, problems);
   await guestChecks(browser, problems, check);
   await weekGridChecks(browser, problems);
+  await visitFormChecks(browser, problems, check);
   await toastChecks(browser, problems);
   await heroChecks(browser, problems);
   await gapChecks(browser, problems);
@@ -2100,7 +2183,7 @@ async function main() {
   await mediumBugChecks(browser, problems);
   await browser.close();
   if (problems.length) { console.error("Layout problems:\n  " + problems.join("\n  ")); process.exit(1); }
-  console.log(`Layout OK at ${WIDTHS.join(", ")} px (Settings sections also at 1600 px; one section at a time at 360 and 1280 px); share keys at 360 px, photo loading, the day's animal chips, lat/lon paste, the animal picker and chart axes OK; Include photos OK; the week grid OK (numbers, bubble, daylight hours on a phone, keyboard; owner and shared view, 360 and 1280 px, light and dark); the shared view OK (tabs by scope, no owner parts, share routes only, 360 and 1280 px, light and dark), with photos too; toasts OK at 360 and 1280 px, light and dark; the header banner OK at ${HERO_WIDTHS.join(", ")} px, light and dark (its meta line without camera names, inside the banner); blocks keep apart (${MIN_GAP} px, ${MIN_TEXT_GAP} px between lines of words) on every page at 360 and 1280 px, light and dark, and in every Settings and setup state; the camera picker in the sticky tab bar OK at 360, 768 and 1280 px, scrolled too, admin and shared view; Upload photos OK; a save keeps the owner's place at 360 and 1280 px, light and dark; Folders & cameras OK (storages named on every folder, the default marked, a moved default noted, Save to) at ${WIDTHS.join(", ")} px, light and dark; Not saved yet OK on Cameras, Properties, Feeder and Location (another card's save, another tab, closing the page, Delete and New token say why) at 360 and 1280 px, light and dark; tapped tabs clear of the bar, Patterns in plain words, Patterns and Bucks vs does on a phone, copies in the Cameras table and the can't-reach-the-server notice OK at 360 and 1280 px`);
+  console.log(`Layout OK at ${WIDTHS.join(", ")} px (Settings sections also at 1600 px; one section at a time at 360 and 1280 px); share keys at 360 px, photo loading, the day's animal chips, lat/lon paste, the animal picker and chart axes OK; Include photos OK; "I was at a camera" OK (camera, what, when, Cancel, 35 cameras; 360 and 1280 px, light and dark); the week grid OK (numbers, bubble, daylight hours on a phone, keyboard; owner and shared view, 360 and 1280 px, light and dark); the shared view OK (tabs by scope, no owner parts, share routes only, 360 and 1280 px, light and dark), with photos too; toasts OK at 360 and 1280 px, light and dark; the header banner OK at ${HERO_WIDTHS.join(", ")} px, light and dark (its meta line without camera names, inside the banner); blocks keep apart (${MIN_GAP} px, ${MIN_TEXT_GAP} px between lines of words) on every page at 360 and 1280 px, light and dark, and in every Settings and setup state; the camera picker in the sticky tab bar OK at 360, 768 and 1280 px, scrolled too, admin and shared view; Upload photos OK; a save keeps the owner's place at 360 and 1280 px, light and dark; Folders & cameras OK (storages named on every folder, the default marked, a moved default noted, Save to) at ${WIDTHS.join(", ")} px, light and dark; Not saved yet OK on Cameras, Properties, Feeder and Location (another card's save, another tab, closing the page, Delete and New token say why) at 360 and 1280 px, light and dark; tapped tabs clear of the bar, Patterns in plain words, Patterns and Bucks vs does on a phone, copies in the Cameras table and the can't-reach-the-server notice OK at 360 and 1280 px`);
 }
 
 if (require.main === module) main().catch((e) => { console.error(e); process.exit(1); });

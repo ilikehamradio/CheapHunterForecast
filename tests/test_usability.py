@@ -70,7 +70,7 @@ def test_primary_buttons_meet_aa_contrast():
 
 def test_settings_fields_get_their_rows_name():
     assert "function labelFields(root)" in APP and 'watchLabels($("setgrid"))' in APP
-    assert 'name="ts" required aria-label="When"' in APP
+    assert 'name="ts" required aria-label="Date and time"' in APP
 
 
 # ------------------------------------------------------------------ time zones
@@ -331,15 +331,25 @@ def test_cameras_are_folded_rows_with_photo_times_tucked_away():
 
 
 def test_log_a_visit_on_the_season_log():
+    """A11/F16: "I was at a camera": which camera, what you did, when (Just now picked, the box filled in), a note,
+    Save and Cancel."""
     html = (WEB / "index.html").read_text()
     js = (WEB / "app.js").read_text()
     head = html.split('<section id="log">', 1)[1].split("</div>", 1)[0]
-    assert 'id="logvisit"' in head and "Log a visit" in head and "ownonly" in head
+    assert 'id="logvisit"' in head and "I was at a camera" in head and "ownonly" in head and "Log a visit" not in head
     assert '<div id="logvisitbox" class="ownonly logvisit" hidden></div>' in html
-    assert 'visitForm("logvisitform", "Log it")' in js and 'visitForm("refillform", "Add")' in js
+    assert 'visitForm("logvisitform", "Save", true)' in js and 'visitForm("refillform", "Save")' in js
     assert 'bindVisitForm($("refillform"), loadRefills);' in js
     assert js.count('api("api/v1/refills", {method: "POST"') == 1
     assert "bindLogVisit(); route();" in js
+    form = js[js.index("function visitForm("):js.index("function bindLogVisit()")]
+    for words in ("Which camera?", "What did you do?", "When?", "Pick a camera…", "data-cancel"):
+        assert words in form
+    assert 'radios("when", w.map(x => [x[0], x[1]]), "now")' in form and 'value="\' + isoMin(w[0][2])' in form
+    for k, words in (("card", "Pulled the card"), ("refill", "Filled the feeder"), ("check", "Checked the camera"), ("other", "Something else")):
+        assert f'["{k}", "{words}"]' in js
+    assert '["now", "Just now"' in js and '"This morning"' in js and '"Yesterday"' in js
+    assert "body.camera = where.slice(2); else body.property_id" in form
 
 
 def test_photo_cards_use_the_apps_words_and_am_pm():

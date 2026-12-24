@@ -83,10 +83,12 @@ async function main() {
   await busy.click();
   await settle();
   await shot("web-season-log", page.locator("#log"));
-  // Log a visit, open under the Season log's heading (nothing is sent)
+  // I was at a camera, open under the Season log's heading: a camera and what was done picked (nothing is sent)
   await page.click("#logvisit");
   await page.locator("#logvisitform").waitFor();
-  await page.locator('#logvisitform [name="note"]').fill("SD card swap");
+  await page.locator('#logvisitform [name="where"]').selectOption("c:creek");
+  await page.locator('#logvisitform label.vchip:has(input[value="card"])').click();
+  await page.locator('#logvisitform [name="note"]').fill("new batteries");
   await page.locator("#log .sechead").scrollIntoViewIfNeeded();
   {
     const a = await page.locator("#log .sechead").boundingBox(), b = await page.locator("#logvisitbox").boundingBox();

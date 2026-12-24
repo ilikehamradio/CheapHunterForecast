@@ -74,7 +74,7 @@ def test_schema_13_gets_facing_and_runs_twice(tmp_path):
     con.close()
     cameras_table(path, CAMERAS_13)
     con = db.init(path)
-    assert db.get_meta(con, "schema_version") == str(db.SCHEMA_VERSION) == "14"
+    assert db.get_meta(con, "schema_version") == str(db.SCHEMA_VERSION)
     assert {"facing", "fov"} <= db._columns(con, "cameras")
     r = con.execute("SELECT name, lat, lon, facing, fov FROM cameras WHERE camera = 'creek'").fetchone()
     assert tuple(r) == ("Creek", 33.3, -108.45, None, None)               # kept; facing and fov unknown
@@ -83,7 +83,7 @@ def test_schema_13_gets_facing_and_runs_twice(tmp_path):
         con.execute("UPDATE meta SET value = '13' WHERE key = 'schema_version'")
     con.close()
     con = db.init(path)                                                   # the whole upgrade again
-    assert db.get_meta(con, "schema_version") == "14"
+    assert db.get_meta(con, "schema_version") == str(db.SCHEMA_VERSION)
     cols = [r[1] for r in con.execute("PRAGMA table_info(cameras)")]
     assert cols.count("facing") == 1 and cols.count("fov") == 1
     con.close()

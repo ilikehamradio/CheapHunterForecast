@@ -25,6 +25,9 @@ def test_fake_demo_db(tmp_path):
     assert not any("feed" in (c + n).lower() for c, n in con.execute("SELECT camera, name FROM cameras"))
     assert con.execute("SELECT count(*) FROM feeders WHERE enabled").fetchone()[0] == 0
     assert not any("feed" in n.lower() for (n,) in con.execute("SELECT note FROM refills"))
+    assert con.execute("SELECT count(*) FROM refills WHERE kind = 'refill'").fetchone()[0] == 0
+    assert con.execute("SELECT count(*) FROM refills r JOIN cameras c USING (camera) "
+                       "WHERE c.property_id != r.property_id").fetchone()[0] == 0
     # the boxes match the sightings, so the server doesn't recount on start and a recount by hand changes nothing
     from chforecast import db, recount
     from chforecast.config import Settings

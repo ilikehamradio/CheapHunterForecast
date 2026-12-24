@@ -1054,34 +1054,83 @@ function camCards() {
     + '<div class="row"><input type="time" id="fdnew" data-nodirty aria-label="New feeding time"><button class="btn" type="button" id="fdadd">+ Add a time</button></div></td></tr>'
     + '<tr><td><label for="fdsec">How long it spins (seconds)</label></td><td><input class="num" type="number" id="fdsec" name="seconds" min="0" max="600" value="' + (fd.seconds == null ? "" : fd.seconds) + '"></td></tr></table>'
     + '<div class="row"><button class="btn primary" type="submit">Save</button><span class="msg"></span></div></form>';
-  const refills = '<p class="note">Log trips to the spot (a card pull, a refill, a check) the camera may have missed. They count toward “since people were there” in the forecast.</p>'
-    + visitForm("refillform", "Add");
+  const refills = '<p class="note">Each time you were at a camera (a card pull, a refill, a check). Deer often stay away for a while after people visit, so these count toward “since people were there” in the forecast, with the people the cameras saw.</p>'
+    + visitForm("refillform", "Save");
   return {cams, feeder, refills};
 }
-// a trip to the spot (a card pull, a refill, a check): the form in Settings → Visits to the spot and the Season log's
-// "Log a visit" both send it to api/v1/refills
-function visitForm(id, go) {
-  return '<form id="' + id + '" class="row visitform">' + (manyProps() ? '<select name="property_id" aria-label="Property">' + propOpts(S.focus_property || 1) + "</select>" : "")
-    + '<input type="datetime-local" name="ts" required aria-label="When"><input type="text" name="note" maxlength="200" placeholder="note (optional)" aria-label="Note"><button class="btn primary" type="submit">' + go + '</button><span class="msg"></span></form>';
+// "I was at a camera" (A11/F16): a trip to the cameras (a card pull, a refill, a check). The Season log's button and
+// Settings → Visits to the spot both use this form and send it to api/v1/refills: which camera (or a whole property),
+// what you did, when (Just now is picked, with This morning and Yesterday; the box is filled in and stays for other
+// times) and a note. The CheapHunter app's "I was at a camera" asks the same.
+const VISIT_KINDS = [["card", "Pulled the card"], ["refill", "Filled the feeder"], ["check", "Checked the camera"], ["other", "Something else"]];
+const visitKind = k => (VISIT_KINDS.find(x => x[0] === k) || [k, ""])[1];
+const isoMin = t => new Date(t).toISOString().slice(0, 16);
+// the quick times, in the server's time zone: This morning (8 AM today) only once it's past 8 AM
+function visitWhen() {
+  const n = nowT(), d = n - n % DAY, out = [["now", "Just now", n]];
+  if (n - d >= 8.5 * 3600e3) out.push(["morning", "This morning", d + 8 * 3600e3]);
+  out.push(["yesterday", "Yesterday", n - DAY]);
+  return out;
 }
-function bindVisitForm(f, after) {
-  f.onsubmit = async e => { e.preventDefault(); const msg = f.querySelector(".msg");
-    const body = {ts: f.elements.ts.value.length === 16 ? f.elements.ts.value + ":00" : f.elements.ts.value, note: f.elements.note.value.trim()};
-    if (f.elements.property_id) body.property_id = +f.elements.property_id.value;
+// the camera to start on: the one the page's Cameras: picker shows, or its property, or the only camera
+function visitStart() {
+  const v = selValue();
+  if (v.startsWith("c:") && S.cameras.some(c => c.camera === v.slice(2))) return v;
+  if (v.startsWith("p:")) return v;
+  return S.cameras.length === 1 ? "c:" + S.cameras[0].camera : "";
+}
+function visitForm(id, go, cancel) {
+  const PW = propsWithCams(), multi = PW.length > 1 || manyProps(), start = visitStart(), n = id;
+  const opt = (v, l) => '<option value="' + esc(v) + '"' + (v === start ? " selected" : "") + ">" + esc(l) + "</option>";
+  const props = multi ? (S.properties || []) : (S.properties || []).slice(0, 1);
+  let cams = start ? "" : '<option value="" selected disabled>Pick a camera…</option>';
+  props.forEach(p => { const cs = camsOf(p.property_id);
+    const o = cs.map(c => opt("c:" + c.camera, c.name)).join("") + opt("p:" + p.property_id, cs.length ? "Several cameras" + (multi ? " at " + p.name : "") : "Somewhere at " + p.name);
+    cams += multi ? '<optgroup label="' + esc(p.name) + '">' + o + "</optgroup>" : o; });
+  const radios = (name, list, pick) => list.map(([v, l]) => '<label class="vchip"><input type="radio" name="' + name + '" value="' + v + '"' + (v === pick ? " checked" : "") + "><span>" + l + "</span></label>").join("");
+  const w = visitWhen();
+  return '<form id="' + id + '" class="visitform" novalidate>'
+    + '<div class="vrow"><label class="vlab" for="' + n + '-cam">Which camera?</label><select id="' + n + '-cam" name="where" required>' + cams + "</select></div>"
+    + '<fieldset class="vrow"><legend class="vlab">What did you do?</legend><div class="vchips">' + radios("kind", VISIT_KINDS, "") + "</div></fieldset>"
+    + '<fieldset class="vrow"><legend class="vlab">When?</legend><div class="vchips">' + radios("when", w.map(x => [x[0], x[1]]), "now")
+    + '<input type="datetime-local" name="ts" required aria-label="Date and time" value="' + isoMin(w[0][2]) + '" max="' + isoMin(w[0][2] + 3600e3) + '"></div></fieldset>'
+    + '<div class="vrow"><label class="vlab" for="' + n + '-note">Note</label><input id="' + n + '-note" type="text" name="note" maxlength="200" placeholder="optional, e.g. new batteries"></div>'
+    + '<div class="row"><button class="btn primary" type="submit">' + go + "</button>" + (cancel ? '<button class="btn" type="button" data-cancel>Cancel</button>' : "") + '<span class="msg" role="status"></span></div></form>';
+}
+function bindVisitForm(f, after, cancel) {
+  const ts = f.elements.ts;
+  f.querySelectorAll('input[name="when"]').forEach(r => r.onchange = () => { const x = visitWhen().find(y => y[0] === r.value); if (x) ts.value = isoMin(x[2]); });
+  ts.oninput = () => f.querySelectorAll('input[name="when"]').forEach(r => { r.checked = false; });
+  const c = f.querySelector("[data-cancel]");
+  if (c && cancel) c.onclick = cancel;
+  f.onsubmit = async e => { e.preventDefault(); const msg = f.querySelector(".msg"), where = f.elements.where.value;
+    if (!where) { msg.textContent = "Pick the camera you were at."; f.elements.where.focus(); return; }
+    if (!ts.value) { msg.textContent = "Pick when you were there."; ts.focus(); return; }
+    const picked = f.querySelector('input[name="when"]:checked');
+    if (picked && picked.value === "now") ts.value = isoMin(nowT());    // the form may have been open a while
+    if (ts.value > isoMin(nowT() + 3600e3)) { msg.textContent = "That’s in the future: pick when you were there."; ts.focus(); return; }
+    const kind = f.querySelector('input[name="kind"]:checked');
+    const body = {ts: ts.value.length === 16 ? ts.value + ":00" : ts.value, note: f.elements.note.value.trim(), kind: kind ? kind.value : ""};
+    if (where.startsWith("c:")) body.camera = where.slice(2); else body.property_id = +where.slice(2);
     msg.textContent = "";
-    try { await api("api/v1/refills", {method: "POST", body, btn: sub(e), ok: "Visit added"}); f.elements.ts.value = ""; f.elements.note.value = ""; await after(); } catch (err) { oops(err); } };
+    try { await api("api/v1/refills", {method: "POST", body, btn: sub(e), ok: "Saved: you were at " + (body.camera ? camName(body.camera) : propName(body.property_id)) + " " + longTime(body.ts)});
+      f.elements.note.value = ""; f.querySelectorAll('input[name="kind"]').forEach(r => { r.checked = false; });
+      const now = f.querySelector('input[name="when"][value="now"]'); if (now) now.checked = true; ts.value = isoMin(nowT());
+      await after(); } catch (err) { oops(err); } };
 }
-// the Season log's "Log a visit" (the owner's only): opens the form under the heading; the calendar shows the new ● at once
+// the Season log's "I was at a camera" (the owner's only): opens the form under the heading; the calendar shows the
+// new people tag at once. Cancel (or the button again) folds it away
 function bindLogVisit() {
   const b = $("logvisit"), box = $("logvisitbox");
   if (!b || !box) return;
+  const close = () => { box.hidden = true; b.setAttribute("aria-expanded", "false"); b.focus(); };
   b.onclick = () => {
-    if (!box.hidden) { box.hidden = true; b.setAttribute("aria-expanded", "false"); return; }
-    box.innerHTML = '<p class="note">A card pull, a refill or a check the camera may have missed. It counts toward “since people were there” in the forecast. '
-      + 'Every visit you logged is in <a href="#settings/cameras">Settings → Cameras &amp; properties → Visits to the spot</a>.</p>' + visitForm("logvisitform", "Log it");
+    if (!box.hidden) { close(); return; }
+    box.innerHTML = '<p class="note">Checked a card or filled a feeder? Tell the forecast: deer often stay away for a while after people visit. '
+      + 'Every trip you logged is in <a href="#settings/cameras">Settings → Cameras &amp; properties → Visits to the spot</a>.</p>' + visitForm("logvisitform", "Save", true);
     box.hidden = false; b.setAttribute("aria-expanded", "true");
-    bindVisitForm($("logvisitform"), async () => { box.hidden = true; b.setAttribute("aria-expanded", "false"); await reload(); });
-    $("logvisitform").elements.ts.focus();
+    bindVisitForm($("logvisitform"), async () => { box.hidden = true; b.setAttribute("aria-expanded", "false"); await reload(); }, close);
+    $("logvisitform").elements.where.focus();
   };
 }
 function drawCamCards() {
@@ -1230,10 +1279,13 @@ async function loadProps() {
 }
 async function loadRefills() {
   const r = await api("api/v1/refills"), many = manyProps();
-  $("refills").innerHTML = r.length ? '<table class="form">' + r.slice(0, 50).map(x => "<tr><td>" + esc(longTime(x.ts)) + "</td>" + (many ? "<td>" + esc(propName(x.property_id)) + "</td>" : "") + "<td>" + esc(x.note) + '</td><td><button class="btn danger" type="button" data-del="' + x.refill_id + '">Delete</button></td></tr>').join("") + "</table>" : '<p class="note">None logged.</p>';
+  // when, where (the camera, or the property for older entries and "Several cameras"), what you did and the note
+  const where = x => x.camera ? camName(x.camera) + (many ? " · " + propName(x.property_id) : "") : (many ? propName(x.property_id) : "");
+  const what = x => [visitKind(x.kind), x.note].filter(Boolean).join(" · ");
+  $("refills").innerHTML = r.length ? '<table class="form visitlog">' + r.slice(0, 50).map(x => "<tr><td>" + esc(longTime(x.ts)) + "</td><td>" + esc(where(x)) + "</td><td>" + esc(what(x)) + '</td><td><button class="btn danger" type="button" data-del="' + x.refill_id + '">Delete</button></td></tr>').join("") + "</table>" : '<p class="note">None logged yet.</p>';
   $("refills").querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
     const x = r.find(y => String(y.refill_id) === b.dataset.del);
-    if (!confirm("Delete this visit" + (x ? " (" + longTime(x.ts) + (x.note ? ", " + x.note : "") + ")" : "") + "? It no longer counts toward “since people were there” in the forecast.")) return;
+    if (!confirm("Delete this visit" + (x ? " (" + [longTime(x.ts), where(x), what(x)].filter(Boolean).join(", ") + ")" : "") + "? It no longer counts toward “since people were there” in the forecast.")) return;
     try { await api("api/v1/refills/" + b.dataset.del, {method: "DELETE", btn: b, ok: "Visit deleted"}); await loadRefills(); } catch (err) { oops(err); } });
 }
 // Settings → Connect your phone: the QR code big and first with one line of steps; the other ways (a message to send

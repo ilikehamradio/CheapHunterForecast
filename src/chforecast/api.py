@@ -75,9 +75,14 @@ class CameraPatch(BaseModel):
 
 
 class Refill(BaseModel):
+    """A trip to the cameras ("I was at a camera"). camera and kind are optional, so older apps that send only ts,
+    note and property_id still work. With a camera, the property is that camera's."""
     ts: str = Field(..., pattern=ISO_RE)
     note: str = Field("", max_length=200)
     property_id: int = 1
+    camera: str | None = Field(None, min_length=1, max_length=200)
+    # what was done: pulled the card, filled the feeder, checked the camera, something else; "": not said
+    kind: str = Field("", pattern="^(|card|refill|check|other)$")
 
     _date = field_validator("ts")(real_date)
 
@@ -715,19 +720,28 @@ def create_app(service) -> FastAPI:
 
     @app.get(v1 + "/refills", dependencies=[Depends(admin)])
     def refills(property: int | None = Query(None, description="one property; default all")):
-        q, args = "SELECT refill_id, property_id, ts, note FROM refills", ()
+        q, args = "SELECT refill_id, property_id, ts, note, camera, kind FROM refills", ()
         if property is not None:
             q, args = q + " WHERE property_id = ?", (property,)
         return [dict(r) for r in con().execute(q + " ORDER BY ts DESC", args)]
 
     @app.post(v1 + "/refills", dependencies=[Depends(admin)], status_code=201)
     def add_refill(body: Refill):
+        pid = body.property_id
         with service.writer() as c:
-            need_property(c, body.property_id)
-            rid = c.execute("INSERT INTO refills (property_id, ts, note) VALUES (?, ?, ?)",
-                            (body.property_id, body.ts, body.note)).lastrowid
+            if body.camera is not None:
+                row = c.execute("SELECT property_id FROM cameras WHERE camera = ?", (body.camera,)).fetchone()
+                if not row:
+                    raise HTTPException(404, "no such camera")
+                if "property_id" in body.model_fields_set and body.property_id != row[0]:
+                    raise HTTPException(422, "that camera is on another property")
+                pid = row[0]
+            need_property(c, pid)
+            rid = c.execute("INSERT INTO refills (property_id, ts, note, camera, kind) VALUES (?, ?, ?, ?, ?)",
+                            (pid, body.ts, body.note, body.camera, body.kind)).lastrowid
         service.request_forecast()
-        return {"refill_id": rid, "property_id": body.property_id, "ts": body.ts, "note": body.note}
+        return {"refill_id": rid, "property_id": pid, "ts": body.ts, "note": body.note, "camera": body.camera,
+                "kind": body.kind}
 
     @app.delete(v1 + "/refills/{refill_id}", dependencies=[Depends(admin)], status_code=204)
     def del_refill(refill_id: int):

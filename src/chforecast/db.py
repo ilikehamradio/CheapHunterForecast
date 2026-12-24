@@ -9,7 +9,7 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
-SCHEMA_VERSION = 14
+SCHEMA_VERSION = 15
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -119,11 +119,13 @@ CREATE TABLE IF NOT EXISTS weather_forecast (
     fetched_at TEXT NOT NULL,
     PRIMARY KEY (point, ts)
 );
-CREATE TABLE IF NOT EXISTS refills (
+CREATE TABLE IF NOT EXISTS refills (       -- the owner's own trips to the cameras ("I was at a camera")
     refill_id   INTEGER PRIMARY KEY,
     property_id INTEGER NOT NULL DEFAULT 1,
     ts          TEXT NOT NULL,
-    note        TEXT NOT NULL DEFAULT ''
+    note        TEXT NOT NULL DEFAULT '',
+    camera      TEXT,                        -- which camera; NULL: not said (older entries: the whole property)
+    kind        TEXT NOT NULL DEFAULT ''     -- what was done: card, refill, check, other; '': not said
 );
 CREATE TABLE IF NOT EXISTS feeders (         -- automatic feeder schedule, one per property
     property_id INTEGER PRIMARY KEY,
@@ -460,11 +462,24 @@ def _migrate_13_to_14(con):
             con.execute(f"ALTER TABLE cameras ADD COLUMN {col} INTEGER")
 
 
+def _migrate_14_to_15(con):
+    """Logged trips to the cameras say which camera (camera, NULL: not said) and what was done (kind: card, refill,
+    check, other; '': not said). Old rows keep their property, time and note, with neither filled in. Each column is
+    added only when it's missing, so this is safe to run again."""
+    if "refills" not in _tables(con):
+        return
+    cols = _columns(con, "refills")
+    if "camera" not in cols:
+        con.execute("ALTER TABLE refills ADD COLUMN camera TEXT")
+    if "kind" not in cols:
+        con.execute("ALTER TABLE refills ADD COLUMN kind TEXT NOT NULL DEFAULT ''")
+
+
 PRE7 = "pre7"
 MIGRATIONS = {1: _migrate_1_to_2, 2: _migrate_2_to_3, 3: _migrate_3_to_4, 4: _migrate_4_to_5, 5: _migrate_5_to_6,
               6: _migrate_6_to_7, 7: _migrate_7_to_8, 8: _migrate_8_to_9,
               9: _migrate_9_to_10, 10: _migrate_10_to_11, 11: _migrate_11_to_12,
-              12: _migrate_12_to_13, 13: _migrate_13_to_14}
+              12: _migrate_12_to_13, 13: _migrate_13_to_14, 14: _migrate_14_to_15}
 
 
 def init(path: Path | str) -> sqlite3.Connection:

@@ -1502,7 +1502,7 @@
   {
    "slug": "log-your-trips-to-the-spot",
    "title": "Log your trips to the spot (card pulls, refills, checks)",
-   "summary": "Log a visit on the Season log (or Settings → Cameras & properties → Visits to the spot): pick the date and time, add a note, and click Log it.",
+   "summary": "Click I was at a camera on the Season log (or use Settings → Cameras & properties → Visits to the spot), pick the camera and what you did, keep Just now or pick another time, and click Save.",
    "keywords": [
     "visits to the spot",
     "trips",
@@ -1510,7 +1510,8 @@
     "refill",
     "disturbance",
     "people",
-    "log a visit"
+    "log a visit",
+    "i was at a camera"
    ],
    "synonyms": [
     "i was at the stand",
@@ -1518,13 +1519,14 @@
     "pulled the card",
     "human pressure",
     "record a trip",
-    "when was i there"
+    "when was i there",
+    "checked the camera"
    ],
    "section": "Cameras and properties",
-   "image": "settings-visits.webp",
+   "image": "web-log-visit.webp",
    "disclaimers": [],
-   "text": "Deer notice when people have been around. People the cameras see count by themselves; log the trips they missed. 1. On the report, go to Season log and click Log a visit next to its heading. 2. Pick the property (with several properties). 3. Set the date and time you were there. 4. Optional: a note, like \"SD card swap\". 5. Click Log it . The day gets its people tag on the calendar at once. Every trip you logged is listed in Settings → Cameras & properties → Visits to the spot , which has the same form (its button says Add ). - The day gets a people tag in the season log, and the forecast learns how visits change in the hours and days after people were there. - Logged the wrong one? In Visits to the spot , click Delete on its row, then OK to confirm.",
-   "html": "<p>Deer notice when people have been around. People the cameras see count by themselves; log the trips they missed.</p>\n<ol><li>On the report, go to <strong>Season log</strong> and click <strong>Log a visit</strong> next to its heading.</li><li>Pick the property (with several properties).</li><li>Set the date and time you were there.</li><li>Optional: a note, like &quot;SD card swap&quot;.</li><li>Click <strong>Log it</strong>. The day gets its <strong>people</strong> tag on the calendar at once.</li></ol>\n<p class=\"shot\"><img src=\"{{IMG}}web-log-visit.webp\" alt=\"The Season log heading with Log a visit open: date and time, a note and a Log it button\" loading=\"lazy\"></p>\n<p>Every trip you logged is listed in <strong>Settings → Cameras &amp; properties → Visits to the spot</strong>, which has the same form\n(its button says <strong>Add</strong>).</p>\n<p class=\"shot\"><img src=\"{{IMG}}settings-visits.webp\" alt=\"Visits to the spot: a form with property, date and time and note, and a list of logged trips with Delete buttons\" loading=\"lazy\"></p>\n<ul><li>The day gets a <strong>people</strong> tag in the <a href=\"#howto/look-back-at-the-season-log\" data-howto=\"look-back-at-the-season-log\">season log</a>, and the forecast learns how visits\nchange in the hours and days after people were there.</li><li>Logged the wrong one? In <strong>Visits to the spot</strong>, click <strong>Delete</strong> on its row, then <strong>OK</strong> to confirm.</li></ul>"
+   "text": "Deer often stay away for a while after people visit. People the cameras see count by themselves; log the trips they missed. 1. On the report, go to Season log and click I was at a camera next to its heading. 2. Which camera? Pick the camera you were at. When the page shows one camera (the Cameras: picker at the top), it's picked for you. Went round several cameras? Pick Several cameras (with several properties: at which property). 3. What did you do? Optional: Pulled the card , Filled the feeder , Checked the camera or Something else . 4. When? Just now is picked. Pick This morning (8 AM today) or Yesterday (this time yesterday), or change the date and time in the box. 5. Optional: a note, like \"new batteries\". 6. Click Save . The day gets its people tag on the calendar at once. Changed your mind? Cancel folds it away. Every trip you logged is listed in Settings → Cameras & properties → Visits to the spot , with the camera and what you did. It has the same form. - The day gets a people tag in the season log, and the forecast learns how visits change in the hours and days after people were there. A trip counts for the camera's whole property. - Logged the wrong one? In Visits to the spot , click Delete on its row, then OK to confirm. - The CheapHunter app asks the same on its Forecast page: Activity → I was at a camera .",
+   "html": "<p>Deer often stay away for a while after people visit. People the cameras see count by themselves; log the trips they\nmissed.</p>\n<ol><li>On the report, go to <strong>Season log</strong> and click <strong>I was at a camera</strong> next to its heading.</li><li><strong>Which camera?</strong> Pick the camera you were at. When the page shows one camera (the <strong>Cameras:</strong> picker at the\ntop), it's picked for you. Went round several cameras? Pick <strong>Several cameras</strong> (with several properties: at\nwhich property).</li><li><strong>What did you do?</strong> Optional: <strong>Pulled the card</strong>, <strong>Filled the feeder</strong>, <strong>Checked the camera</strong> or\n<strong>Something else</strong>.</li><li><strong>When?</strong> <strong>Just now</strong> is picked. Pick <strong>This morning</strong> (8 AM today) or <strong>Yesterday</strong> (this time yesterday), or\nchange the date and time in the box.</li><li>Optional: a note, like &quot;new batteries&quot;.</li><li>Click <strong>Save</strong>. The day gets its <strong>people</strong> tag on the calendar at once. Changed your mind? <strong>Cancel</strong> folds it away.</li></ol>\n<p class=\"shot\"><img src=\"{{IMG}}web-log-visit.webp\" alt=\"The Season log heading with I was at a camera open: which camera, what you did, when with Just now picked, a note, Save and Cancel\" loading=\"lazy\"></p>\n<p>Every trip you logged is listed in <strong>Settings → Cameras &amp; properties → Visits to the spot</strong>, with the camera and what\nyou did. It has the same form.</p>\n<p class=\"shot\"><img src=\"{{IMG}}settings-visits.webp\" alt=\"Visits to the spot: the same form, and a list of logged trips with the time, the camera, what was done and Delete buttons\" loading=\"lazy\"></p>\n<ul><li>The day gets a <strong>people</strong> tag in the <a href=\"#howto/look-back-at-the-season-log\" data-howto=\"look-back-at-the-season-log\">season log</a>, and the forecast learns how visits\nchange in the hours and days after people were there. A trip counts for the camera's whole property.</li><li>Logged the wrong one? In <strong>Visits to the spot</strong>, click <strong>Delete</strong> on its row, then <strong>OK</strong> to confirm.</li><li>The CheapHunter app asks the same on its Forecast page: <strong>Activity → I was at a camera</strong>.</li></ul>"
   },
   {
    "slug": "set-the-location-and-time-zone",
@@ -2844,7 +2846,7 @@
   "settings-updates.webp": "30298bd82771",
   "settings-upload-done.webp": "a47e3422f805",
   "settings-upload-progress.webp": "47af2116ed97",
-  "settings-visits.webp": "996316ef6518",
+  "settings-visits.webp": "fbef72196d42",
   "setup-code.webp": "8cd8aa91225a",
   "setup-done.webp": "18181c6ca143",
   "setup-restore.webp": "674ceb158343",
@@ -2862,7 +2864,7 @@
   "web-guest-view.webp": "ef4baa976fa6",
   "web-howto.webp": "d37c5f2c85b6",
   "web-lightbox.webp": "e1758d5735de",
-  "web-log-visit.webp": "e67db2a43af8",
+  "web-log-visit.webp": "6bc621bae3aa",
   "web-method.webp": "e23d33874d69",
   "web-new-server.webp": "3cbcdb166c6e",
   "web-patterns.webp": "1ccd9aaca3cd",

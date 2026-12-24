@@ -361,10 +361,12 @@ def fake(a):
                             (pt, h.strftime("%Y-%m-%dT%H:00"), w[0], w[2], w[3], w[4], w[5], now))
         # No feeder anywhere: the demo is on public land, where baiting is banned or restricted in most places.
         # Trips to the cameras only.
-        for k, note in ((5, "Swapped SD card"), (19, "Changed batteries"), (33, "Swapped SD card"),
-                        (47, "Checked cameras")):
-            con.execute("INSERT INTO refills (property_id, ts, note) VALUES (?, ?, ?)",
-                        (2 if k % 2 else 1, (start + timedelta(days=k, hours=15)).strftime(ISO), note))
+        # Which camera and what was done ("I was at a camera"); one older-style entry with neither.
+        for k, cam, kind, note in ((5, "creek", "card", ""), (19, "meadow", "other", "Changed batteries"),
+                                   (33, "water", "card", ""), (47, None, "", "Checked cameras")):
+            pid = con.execute("SELECT property_id FROM cameras WHERE camera = ?", (cam,)).fetchone()[0] if cam else 2
+            con.execute("INSERT INTO refills (property_id, ts, note, camera, kind) VALUES (?, ?, ?, ?, ?)",
+                        (pid, (start + timedelta(days=k, hours=15)).strftime(ISO), note, cam, kind))
     print(f"{n_photos} photos, {n_sight} sightings at {len(FAKE_PROPS)} properties; grouping visits...", file=sys.stderr)
     with con:
         pipeline.regroup_all(con, s)
