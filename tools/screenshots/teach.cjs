@@ -14,7 +14,7 @@ async function main() {
   const page = ctx.pages()[0] || (await ctx.newPage());
   const settle = () => page.waitForLoadState("networkidle").then(() => page.waitForTimeout(500));
   const shot = (name, el) => (el || page).screenshot({ path: `${out}/${name}.png`, animations: "disabled",
-    style: "nav.tabs{position:static !important}" });
+    style: "nav.tabs{position:static !important} #toasts{display:none !important}" });
 
   await page.goto(base + "/");
   await page.fill("#token", token);
