@@ -374,22 +374,25 @@
     "regs",
     "not-legal-advice"
    ],
-   "text": "1. Choose the cameras and the animal. 2. Click This week . 3. Read the Best sits . Each one shows: - the property (when your selection covers several), - a rating from much worse to much better than usual , with the multiple (×4.4 means about four times as likely as usual), - the forecast weather: temperature, air pressure and whether it's rising or falling, wind, rain or clear, - on the right, just a big number: the rough chance of at least one visit in those 2 hours (such as 45% ). It never shows more than 99%: nothing is certain. The note under the cards says what the number means and gives a usual hour's chance, to compare. - The percentages are rough: trust \"better or worse than usual\" more than the exact number. - No best sits? See why there's no forecast yet. - For every hour, see the week grid.",
-   "html": "<ol><li>Choose the <a href=\"#howto/choose-properties-and-cameras\" data-howto=\"choose-properties-and-cameras\">cameras</a> and the <a href=\"#howto/choose-the-animal\" data-howto=\"choose-the-animal\">animal</a>.</li><li>Click <strong>This week</strong>.</li><li>Read the <strong>Best sits</strong>. Each one shows:\n<ul><li>the property (when your selection covers several),</li><li>a rating from <em>much worse</em> to <em>much better than usual</em>, with the multiple (×4.4 means about four times as\nlikely as usual),</li><li>the forecast weather: temperature, air pressure and whether it's rising or falling, wind, rain or clear,</li><li>on the right, just a big number: the rough chance of at least one visit in those 2 hours (such as <strong>45%</strong>). It never shows more\nthan 99%: nothing is certain. The note under the cards says what the number means and gives a usual hour's\nchance, to compare.</li></ul></li></ol>\n<p class=\"shot\"><img src=\"{{IMG}}web-best-sits-and-week.webp\" alt=\"This week: the note that the odds are a guide and not legal advice, the three best sits with date, time, rating and weather, each one's chance of a visit as a big percent on the right, and the week grid\" loading=\"lazy\"></p>\n<ul><li>The percentages are rough: trust &quot;better or worse than usual&quot; more than the exact number.</li><li>No best sits? See <a href=\"#howto/why-there-is-no-forecast-yet\" data-howto=\"why-there-is-no-forecast-yet\">why there's no forecast yet</a>.</li><li>For every hour, see <a href=\"#howto/read-the-week-grid\" data-howto=\"read-the-week-grid\">the week grid</a>.</li></ul>"
+   "text": "1. Choose the cameras and the animal. 2. Click This week . 3. Read the Best sits . Each one shows: - the property (when your selection covers several), - how it compares with a usual stretch of shooting light, in words: 3 times better than usual , better than usual , about usual , down to much worse than usual , - the forecast weather in a few words, such as 27°F · cloudy · light wind , - on the right, just a big number: the rough chance of at least one visit in those 2 hours (such as 45% ). It never shows more than 99%: nothing is certain. The note under the cards says what the number means and gives a usual hour's chance, to compare. - The percentages are rough: trust \"better or worse than usual\" more than the exact number. - No best sits? See why there's no forecast yet. - For every hour, see the week grid.",
+   "html": "<ol><li>Choose the <a href=\"#howto/choose-properties-and-cameras\" data-howto=\"choose-properties-and-cameras\">cameras</a> and the <a href=\"#howto/choose-the-animal\" data-howto=\"choose-the-animal\">animal</a>.</li><li>Click <strong>This week</strong>.</li><li>Read the <strong>Best sits</strong>. Each one shows:\n<ul><li>the property (when your selection covers several),</li><li>how it compares with a usual stretch of shooting light, in words: <em>3 times better than usual</em>, <em>better than\nusual</em>, <em>about usual</em>, down to <em>much worse than usual</em>,</li><li>the forecast weather in a few words, such as <em>27°F · cloudy · light wind</em>,</li><li>on the right, just a big number: the rough chance of at least one visit in those 2 hours (such as <strong>45%</strong>). It never shows more\nthan 99%: nothing is certain. The note under the cards says what the number means and gives a usual hour's\nchance, to compare.</li></ul></li></ol>\n<p class=\"shot\"><img src=\"{{IMG}}web-best-sits-and-week.webp\" alt=\"This week: the note that the odds are a guide and not legal advice, the three best sits with date, time, rating and weather, each one's chance of a visit as a big percent on the right, and the week grid\" loading=\"lazy\"></p>\n<ul><li>The percentages are rough: trust &quot;better or worse than usual&quot; more than the exact number.</li><li>No best sits? See <a href=\"#howto/why-there-is-no-forecast-yet\" data-howto=\"why-there-is-no-forecast-yet\">why there's no forecast yet</a>.</li><li>For every hour, see <a href=\"#howto/read-the-week-grid\" data-howto=\"read-the-week-grid\">the week grid</a>.</li></ul>"
   },
   {
    "slug": "read-the-week-grid",
    "title": "Read the hour-by-hour week grid",
-   "summary": "Under This week, every hour of the next 7 days is a colored square, from dark blue (much worse) to red (×2 or more).",
+   "summary": "Under This week, every hour of the next 7 days is a colored square: red is the best time to sit, blue is slow, and the good hours show their chance.",
    "keywords": [
     "week grid",
     "hourly",
     "colors",
     "heat map",
     "squares",
+    "numbers",
     "night hours",
-    "hover",
+    "all 24 hours",
     "tap",
+    "bubble",
+    "keyboard",
     "feeder drop"
    ],
    "synonyms": [
@@ -406,8 +409,8 @@
     "forecast-limits",
     "regs"
    ],
-   "text": "1. Click This week and scroll to the grid below the best sits. 2. Read the colors: dark blue much worse , light blue worse , yellow usual , orange better , red ×2 or more . 3. Point at a square with the mouse, or tap it on a phone, for that hour's rating, chance and weather. A tap shows them under the grid. On a phone the grid starts at 5 am; swipe it sideways for the other hours. 4. Optional: check show night hours to rate the hours outside shooting light too. 5. Selected several properties? The tabs above the grid switch between them. - Outlined squares are the best sits. Faded squares are outside shooting light. - A ▼ in the hour labels marks a feeder drop. - On the right, each day gets an overall rating and its weather. - On a phone the grid scrolls sideways.",
-   "html": "<ol><li>Click <strong>This week</strong> and scroll to the grid below the best sits.</li><li>Read the colors: dark blue <em>much worse</em>, light blue <em>worse</em>, yellow <em>usual</em>, orange <em>better</em>, red <em>×2 or more</em>.</li><li><strong>Point at a square</strong> with the mouse, or <strong>tap it</strong> on a phone, for that hour's rating, chance and weather. A tap shows them under the grid. On a phone the grid starts at 5 am; swipe it sideways for the other hours.</li><li>Optional: check <strong>show night hours</strong> to rate the hours outside shooting light too.</li><li>Selected several properties? The tabs above the grid switch between them.</li></ol>\n<p class=\"shot\"><img src=\"{{IMG}}web-best-sits-and-week.webp\" alt=\"The week grid with tabs for each property, one square per hour, the best sits outlined\" loading=\"lazy\"></p>\n<ul><li>Outlined squares are the best sits. Faded squares are outside shooting light.</li><li>A ▼ in the hour labels marks a feeder drop.</li><li>On the right, each day gets an overall rating and its weather.</li><li>On a phone the grid scrolls sideways.</li></ul>"
+   "text": "1. Click This week and scroll to the grid below the best sits. 2. Read the colors: red is the best time to sit, orange is good, yellow is about usual, blue is slow. The numbers in the orange and red squares are the chance of a visit that hour (such as 25 for about 25%). 3. Tap a square (or click it) for that hour in words, in a small bubble next to it: for example Fri Dec 25, 7–8 AM. Best time: 3 times better than usual, about 25%. 27°F, cloudy, light wind. Tap ✕ to close it. 4. On a phone the grid shows the daylight hours only, so a whole day fits. Tap Show all 24 hours under it for the night hours too (then swipe the grid sideways), and Daylight hours only to go back. 5. Optional: check show night hours to rate the hours outside shooting light too. 6. Selected several properties? The tabs above the grid switch between them. - Boxed squares are the best sits. Faded squares are outside shooting light. - A ▼ in the hour labels marks a feeder drop. - On a wide screen, each day also gets an overall rating and its weather on the right. - With a keyboard: Tab to the grid, move with the arrow keys, press Enter for the bubble and Esc to close it. A screen reader reads each square's words.",
+   "html": "<ol><li>Click <strong>This week</strong> and scroll to the grid below the best sits.</li><li>Read the colors: <strong>red</strong> is the best time to sit, orange is good, yellow is about usual, <strong>blue</strong> is slow. The\nnumbers in the orange and red squares are the chance of a visit that hour (such as <strong>25</strong> for about 25%).</li><li><strong>Tap a square</strong> (or click it) for that hour in words, in a small bubble next to it: for example <em>Fri Dec 25,\n7–8 AM. Best time: 3 times better than usual, about 25%. 27°F, cloudy, light wind.</em> Tap <strong>✕</strong> to close it.</li><li>On a phone the grid shows the daylight hours only, so a whole day fits. Tap <strong>Show all 24 hours</strong> under it for\nthe night hours too (then swipe the grid sideways), and <strong>Daylight hours only</strong> to go back.</li><li>Optional: check <strong>show night hours</strong> to rate the hours outside shooting light too.</li><li>Selected several properties? The tabs above the grid switch between them.</li></ol>\n<p class=\"shot\"><img src=\"{{IMG}}web-best-sits-and-week.webp\" alt=\"The week grid with tabs for each property, one square per hour, numbers in the best hours, the best sits outlined\" loading=\"lazy\"></p>\n<ul><li>Boxed squares are the best sits. Faded squares are outside shooting light.</li><li>A ▼ in the hour labels marks a feeder drop.</li><li>On a wide screen, each day also gets an overall rating and its weather on the right.</li><li>With a keyboard: Tab to the grid, move with the arrow keys, press Enter for the bubble and Esc to close it. A\nscreen reader reads each square's words.</li></ul>"
   },
   {
    "slug": "why-there-is-no-forecast-yet",
@@ -2826,15 +2829,15 @@
   "web-banner-jobs.webp": "25b1ccc618fd",
   "web-banner-progress.webp": "c3f2c47ed4c3",
   "web-banner-update.webp": "7869c4c8f4d9",
-  "web-best-sits-and-week.webp": "13a7d63c242e",
+  "web-best-sits-and-week.webp": "6dc61a0729ed",
   "web-bucks.webp": "c7bb683694c6",
   "web-camera-picker.webp": "a0e166ffd779",
   "web-cameras.webp": "6f790500c503",
   "web-footer.webp": "4eccee74b9eb",
   "web-guest-activity.webp": "9d34829de187",
-  "web-guest-phone.webp": "6ad810aa33a5",
+  "web-guest-phone.webp": "9be62aa1e7f0",
   "web-guest-photos.webp": "fafbace5c033",
-  "web-guest-view.webp": "2ac31c842db2",
+  "web-guest-view.webp": "ed4fef86e4df",
   "web-howto.webp": "fb8375bb3283",
   "web-lightbox.webp": "2d3eb84bb44a",
   "web-log-visit.webp": "ad8c8d2cc3bc",
@@ -2844,7 +2847,7 @@
   "web-photo-loading.webp": "2ad989b7c71b",
   "web-photos-at-risk.webp": "78333b164ebe",
   "web-photos.webp": "9792fa7aceca",
-  "web-report-dark.webp": "11a3fabacb81",
+  "web-report-dark.webp": "dde14d77f452",
   "web-report-hero.webp": "f1ffbf9bd001",
   "web-season-log.webp": "85aa1725d7f0",
   "web-sign-in-error.webp": "ea13344f3618",

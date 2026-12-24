@@ -1,7 +1,7 @@
 ---
 title: Read the hour-by-hour week grid
-summary: Under This week, every hour of the next 7 days is a colored square, from dark blue (much worse) to red (×2 or more).
-keywords: week grid, hourly, colors, heat map, squares, night hours, hover, tap, feeder drop
+summary: Under This week, every hour of the next 7 days is a colored square: red is the best time to sit, blue is slow, and the good hours show their chance.
+keywords: week grid, hourly, colors, heat map, squares, numbers, night hours, all 24 hours, tap, bubble, keyboard, feeder drop
 synonyms: what do the colors mean, hour by hour, see night hours, grid colors, hourly odds, red squares
 section: The forecast
 order: 50
@@ -9,14 +9,19 @@ image: web-best-sits-and-week.webp
 disclaimers: forecast-limits, regs
 ---
 1. Click **This week** and scroll to the grid below the best sits.
-2. Read the colors: dark blue *much worse*, light blue *worse*, yellow *usual*, orange *better*, red *×2 or more*.
-3. **Point at a square** with the mouse, or **tap it** on a phone, for that hour's rating, chance and weather. A tap shows them under the grid. On a phone the grid starts at 5 am; swipe it sideways for the other hours.
-4. Optional: check **show night hours** to rate the hours outside shooting light too.
-5. Selected several properties? The tabs above the grid switch between them.
+2. Read the colors: **red** is the best time to sit, orange is good, yellow is about usual, **blue** is slow. The
+   numbers in the orange and red squares are the chance of a visit that hour (such as **25** for about 25%).
+3. **Tap a square** (or click it) for that hour in words, in a small bubble next to it: for example *Fri Dec 25,
+   7–8 AM. Best time: 3 times better than usual, about 25%. 27°F, cloudy, light wind.* Tap **✕** to close it.
+4. On a phone the grid shows the daylight hours only, so a whole day fits. Tap **Show all 24 hours** under it for
+   the night hours too (then swipe the grid sideways), and **Daylight hours only** to go back.
+5. Optional: check **show night hours** to rate the hours outside shooting light too.
+6. Selected several properties? The tabs above the grid switch between them.
 
-![The week grid with tabs for each property, one square per hour, the best sits outlined](../images/web-best-sits-and-week.webp)
+![The week grid with tabs for each property, one square per hour, numbers in the best hours, the best sits outlined](../images/web-best-sits-and-week.webp)
 
-- Outlined squares are the best sits. Faded squares are outside shooting light.
+- Boxed squares are the best sits. Faded squares are outside shooting light.
 - A ▼ in the hour labels marks a feeder drop.
-- On the right, each day gets an overall rating and its weather.
-- On a phone the grid scrolls sideways.
+- On a wide screen, each day also gets an overall rating and its weather on the right.
+- With a keyboard: Tab to the grid, move with the arrow keys, press Enter for the bubble and Esc to close it. A
+  screen reader reads each square's words.

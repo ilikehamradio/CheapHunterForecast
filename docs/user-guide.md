@@ -464,9 +464,9 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
 2. Click **This week**.
 3. Read the **Best sits**. Each one shows:
    - the property (when your selection covers several),
-   - a rating from *much worse* to *much better than usual*, with the multiple (×4.4 means about four times as
-     likely as usual),
-   - the forecast weather: temperature, air pressure and whether it's rising or falling, wind, rain or clear,
+   - how it compares with a usual stretch of shooting light, in words: *3 times better than usual*, *better than
+     usual*, *about usual*, down to *much worse than usual*,
+   - the forecast weather in a few words, such as *27°F · cloudy · light wind*,
    - on the right, just a big number: the rough chance of at least one visit in those 2 hours (such as **45%**). It never shows more
      than 99%: nothing is certain. The note under the cards says what the number means and gives a usual hour's
      chance, to compare.
@@ -487,20 +487,25 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
 
 ### Read the hour-by-hour week grid
 
-*Under This week, every hour of the next 7 days is a colored square, from dark blue (much worse) to red (×2 or more).*
+*Under This week, every hour of the next 7 days is a colored square: red is the best time to sit, blue is slow, and the good hours show their chance.*
 
 1. Click **This week** and scroll to the grid below the best sits.
-2. Read the colors: dark blue *much worse*, light blue *worse*, yellow *usual*, orange *better*, red *×2 or more*.
-3. **Point at a square** with the mouse, or **tap it** on a phone, for that hour's rating, chance and weather. A tap shows them under the grid. On a phone the grid starts at 5 am; swipe it sideways for the other hours.
-4. Optional: check **show night hours** to rate the hours outside shooting light too.
-5. Selected several properties? The tabs above the grid switch between them.
+2. Read the colors: **red** is the best time to sit, orange is good, yellow is about usual, **blue** is slow. The
+   numbers in the orange and red squares are the chance of a visit that hour (such as **25** for about 25%).
+3. **Tap a square** (or click it) for that hour in words, in a small bubble next to it: for example *Fri Dec 25,
+   7–8 AM. Best time: 3 times better than usual, about 25%. 27°F, cloudy, light wind.* Tap **✕** to close it.
+4. On a phone the grid shows the daylight hours only, so a whole day fits. Tap **Show all 24 hours** under it for
+   the night hours too (then swipe the grid sideways), and **Daylight hours only** to go back.
+5. Optional: check **show night hours** to rate the hours outside shooting light too.
+6. Selected several properties? The tabs above the grid switch between them.
 
-![The week grid with tabs for each property, one square per hour, the best sits outlined](images/web-best-sits-and-week.webp)
+![The week grid with tabs for each property, one square per hour, numbers in the best hours, the best sits outlined](images/web-best-sits-and-week.webp)
 
-- Outlined squares are the best sits. Faded squares are outside shooting light.
+- Boxed squares are the best sits. Faded squares are outside shooting light.
 - A ▼ in the hour labels marks a feeder drop.
-- On the right, each day gets an overall rating and its weather.
-- On a phone the grid scrolls sideways.
+- On a wide screen, each day also gets an overall rating and its weather on the right.
+- With a keyboard: Tab to the grid, move with the arrow keys, press Enter for the bubble and Esc to close it. A
+  screen reader reads each square's words.
 
 > **Good to know**
 >
@@ -2954,7 +2959,7 @@ moon, how long since people were at the spot, and the feeder. Then it applies th
 forecast from Open-Meteo for each property. The forecast is rebuilt every hour and after new photos.
 
 **How to read it.** The ratings compare an hour or a 2-hour sit with a usual stretch of shooting light this season.
-"Much better than usual ×2" means the model expects about twice the usual chance of a visit. The percentages
+"2 times better than usual" means the model expects about twice the usual chance of a visit. The percentages
 themselves are rough; trust the comparisons more than the exact numbers.
 
 **Its limits:**
@@ -2962,7 +2967,7 @@ themselves are rough; trust the comparisons more than the exact numbers.
 - **It only knows what your cameras saw, where they are.** A deer that passes 50 yards from the camera doesn't
   count. More cameras and more months of photos make it better.
 - **It needs history.** An animal needs about a dozen visits before it gets a forecast at all. With a few months of
-  data, differences of a few tenths (×1.2 against ×1.4) are noise.
+  data, small differences between two hours are noise.
 - **It doesn't know** about the rut, crops being cut, hunting pressure next door, predators, or anything else your
   cameras and the weather can't show.
 - **Weather forecasts get less reliable** the further out they go, and the forecast inherits that.

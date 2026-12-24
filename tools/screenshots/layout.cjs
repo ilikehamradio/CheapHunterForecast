@@ -1553,6 +1553,85 @@ async function oneSectionChecks(browser, problems) {
   }
 }
 
+// The week grid (F1, F2, F32): numbers in the good squares, a bubble beside a tapped square that stays on screen and
+// off the buttons, closes with ✕ and Esc; a phone shows the daylight hours without scrolling and offers all 24 (then
+// it starts at the first daylight hour, with an edge fade and a note); the keyboard reaches every square; plain words
+// in the best sits (F4). Owner and shared view, 360 and 1280 px, light and dark.
+async function weekGridChecks(browser, problems) {
+  const who = [["owner", token], ...(process.env.GUEST_KEY ? [["shared view", process.env.GUEST_KEY]] : [])];
+  for (const [width, scheme] of [[360, "light"], [360, "dark"], [1280, "light"], [1280, "dark"]]) for (const [label, key] of who) {
+    const fail = (m) => problems.push(`${width} px ${scheme}, ${label}, week grid: ${m}`);
+    const phone = width < 641;
+    const ctx = await browser.newContext({ viewport: { width, height: 800 }, colorScheme: scheme, locale: "en-US", timezoneId: "America/Denver", hasTouch: phone });
+    await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+    const page = await ctx.newPage();
+    await page.goto(base + "/");
+    await page.fill("#token", key);
+    await page.click("#loginform button[type=submit]");
+    await page.locator("#app:not([hidden]) #weekgrid table.wk").waitFor({ timeout: 15000 });
+    await page.waitForLoadState("networkidle");
+    await page.waitForTimeout(400);
+    const best = await page.locator("#best").innerText();
+    if (/×\s?\d|inHg/.test(best)) fail(`the best sits still say "×" or inHg: ${best.slice(0, 120)}`);
+    const nums = await page.evaluate(() => [...document.querySelectorAll("#weekgrid td .pc")].map((x) => [x.textContent, x.parentElement.className]));
+    if (!nums.length) fail("no numbers in the good squares");
+    for (const [n, cls] of nums) if (!(+n >= 1 && +n <= 99) || !/\bhq[45]\b/.test(cls) || /\b(off|past)\b/.test(cls)) { fail(`a number "${n}" on a square that isn't a good one (${cls})`); break; }
+    const scroll = () => page.evaluate(() => { const sc = document.querySelector("#weekgrid").parentElement; return { sl: sc.scrollLeft, sw: sc.scrollWidth, cw: sc.clientWidth, fr: sc.classList.contains("fr") }; });
+    if (phone) {
+      let sc = await scroll();
+      if (sc.sw > sc.cw + 2) fail(`the daylight hours don't fit (${sc.sw} px in ${sc.cw} px)`);
+      if (!(await page.locator("#weekhint").innerText()).includes("Showing daylight hours")) fail("no \"Showing daylight hours\" note");
+      await page.locator("#weekmore").click();
+      await page.waitForTimeout(300);
+      sc = await scroll();
+      if (!(sc.sw > sc.cw && sc.sl > 0 && sc.fr)) fail(`all 24 hours: doesn't start at daylight or has no edge fade (${JSON.stringify(sc)})`);
+      if (!(await page.locator("#weekhint .swx").isVisible())) fail("all 24 hours: no \"Scroll sideways\" note");
+      const lab = await page.evaluate(() => { const th = document.querySelector("#weekgrid tbody th.rh"), sc = th.closest(".scroll"); return th.getBoundingClientRect().left - sc.getBoundingClientRect().left; });
+      if (Math.abs(lab) > 2) fail("all 24 hours: the day names scroll away");
+      await page.locator("#weekfew").click();
+      await page.waitForTimeout(200);
+    } else if (await page.locator("#weekhint").isVisible() && (await scroll()).sw <= (await scroll()).cw + 2) fail("a scroll note with nothing to scroll");
+    // the bubble beside squares at the corners of the grid
+    const rects = (sel) => page.evaluate((sel) => [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length).map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }), sel);
+    const hit = (a, b) => a[0] < b[2] - 1 && b[0] < a[2] - 1 && a[1] < b[3] - 1 && b[1] < a[3] - 1;
+    for (const [row, pick] of [[1, "first"], [1, "last"], [7, "first"], [7, "last"], [4, "middle"]]) {
+      const cells = page.locator(`#weekgrid tbody tr:nth-child(${row}) td[data-i]:visible`);
+      const n = await cells.count();
+      const td = cells.nth(pick === "first" ? 0 : pick === "last" ? n - 1 : Math.floor(n / 2));
+      await td.click();
+      await page.waitForTimeout(150);
+      const where = `row ${row} ${pick}`;
+      if (!(await page.locator("#weekbub").isVisible())) { fail(`${where}: no bubble`); continue; }
+      const txt = await page.locator("#weekbub").innerText();
+      if (/×\s?\d|inHg/.test(txt) || txt.length < 15) fail(`${where}: the bubble's words: ${txt}`);
+      const [b] = await rects("#weekbub"), c = (await td.boundingBox()), card = (await rects("#week .wkcard"))[0];
+      const cell = [c.x, c.y, c.x + c.width, c.y + c.height];
+      if (b[0] < 0 || b[2] > width) fail(`${where}: the bubble goes off the screen (${b[0]}–${b[2]})`);
+      if (b[0] < card[0] || b[2] > card[2]) fail(`${where}: the bubble sticks out of the card`);
+      if (hit(b, cell)) fail(`${where}: the bubble covers its own square`);
+      for (const r of await rects("#weektabs button, #weekhint button, #night")) if (hit(b, r)) { fail(`${where}: the bubble covers a button`); break; }
+      await page.locator("#weekbub .x").click();
+      if (await page.locator("#weekbub").isVisible()) fail(`${where}: ✕ doesn't close the bubble`);
+    }
+    // the keyboard: one Tab stop, arrows move, Enter opens, Esc closes and gives the square back
+    const f0 = page.locator('#weekgrid td[tabindex="0"]');
+    if ((await f0.count()) !== 1) fail(`${await f0.count()} squares in the Tab order, want 1`);
+    await f0.focus();
+    const lab0 = await page.evaluate(() => document.activeElement.getAttribute("aria-label") || "");
+    if (lab0.length < 15 || /×\s?\d|inHg/.test(lab0)) fail(`a square's label: "${lab0}"`);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowRight");
+    const lab1 = await page.evaluate(() => document.activeElement.getAttribute("aria-label") || "");
+    if (lab1 === lab0) fail("the arrow keys don't move between the squares");
+    await page.keyboard.press("Enter");
+    if (!(await page.locator("#weekbub").isVisible())) fail("Enter doesn't open the bubble");
+    await page.keyboard.press("Escape");
+    if (await page.locator("#weekbub").isVisible()) fail("Esc doesn't close the bubble");
+    if ((await page.evaluate(() => document.activeElement.getAttribute("aria-label"))) !== lab1) fail("Esc doesn't give the keyboard back to the square");
+    await ctx.close();
+  }
+}
+
 async function main() {
   const browser = await chromium.launch({ headless: true });
   const problems = [];
@@ -1770,6 +1849,7 @@ async function main() {
   await photoChecks(browser, problems);
   await pasteAndPickerChecks(browser, problems);
   await guestChecks(browser, problems, check);
+  await weekGridChecks(browser, problems);
   await toastChecks(browser, problems);
   await heroChecks(browser, problems);
   await gapChecks(browser, problems);
@@ -1781,7 +1861,7 @@ async function main() {
   await oneSectionChecks(browser, problems);
   await browser.close();
   if (problems.length) { console.error("Layout problems:\n  " + problems.join("\n  ")); process.exit(1); }
-  console.log(`Layout OK at ${WIDTHS.join(", ")} px (Settings sections also at 1600 px; one section at a time at 360 and 1280 px); share keys at 360 px, photo loading, the day's animal chips, lat/lon paste, the animal picker and chart axes OK; Include photos OK; the shared view OK (tabs by scope, no owner parts, share routes only, 360 and 1280 px, light and dark), with photos too; toasts OK at 360 and 1280 px, light and dark; the header banner OK at ${HERO_WIDTHS.join(", ")} px, light and dark (its meta line without camera names, inside the banner); blocks keep apart (${MIN_GAP} px, ${MIN_TEXT_GAP} px between lines of words) on every page at 360 and 1280 px, light and dark, and in every Settings and setup state; the camera picker in the sticky tab bar OK at 360, 768 and 1280 px, scrolled too, admin and shared view; Upload photos OK; a save keeps the owner's place at 360 and 1280 px, light and dark; Folders & cameras OK (storages named on every folder, the default marked, a moved default noted, Save to) at ${WIDTHS.join(", ")} px, light and dark; Not saved yet OK on Cameras, Properties, Feeder and Location (another card's save, another tab, closing the page, Delete and New token say why) at 360 and 1280 px, light and dark`);
+  console.log(`Layout OK at ${WIDTHS.join(", ")} px (Settings sections also at 1600 px; one section at a time at 360 and 1280 px); share keys at 360 px, photo loading, the day's animal chips, lat/lon paste, the animal picker and chart axes OK; Include photos OK; the week grid OK (numbers, bubble, daylight hours on a phone, keyboard; owner and shared view, 360 and 1280 px, light and dark); the shared view OK (tabs by scope, no owner parts, share routes only, 360 and 1280 px, light and dark), with photos too; toasts OK at 360 and 1280 px, light and dark; the header banner OK at ${HERO_WIDTHS.join(", ")} px, light and dark (its meta line without camera names, inside the banner); blocks keep apart (${MIN_GAP} px, ${MIN_TEXT_GAP} px between lines of words) on every page at 360 and 1280 px, light and dark, and in every Settings and setup state; the camera picker in the sticky tab bar OK at 360, 768 and 1280 px, scrolled too, admin and shared view; Upload photos OK; a save keeps the owner's place at 360 and 1280 px, light and dark; Folders & cameras OK (storages named on every folder, the default marked, a moved default noted, Save to) at ${WIDTHS.join(", ")} px, light and dark; Not saved yet OK on Cameras, Properties, Feeder and Location (another card's save, another tab, closing the page, Delete and New token say why) at 360 and 1280 px, light and dark`);
 }
 
 if (require.main === module) main().catch((e) => { console.error(e); process.exit(1); });

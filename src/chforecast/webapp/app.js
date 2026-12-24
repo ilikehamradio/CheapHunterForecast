@@ -199,13 +199,9 @@ function renderToday() {
 
 // ------------------------------------------------------------------ this week
 const hourMap = hs => { const W = {}; (hs || []).forEach(h => W[h.ts.slice(0, 13)] = h); return W; };
-function wxText(t, W) {
-  W = W || (F && F._hours); const fh = W && W[hkey(t)]; if (!fh || fh.temp_f == null) return "";
-  const prev = W[hkey(t - 3 * H)]; let pr = "";
-  if (fh.pressure_inhg != null) { pr = ", " + fh.pressure_inhg.toFixed(2) + " inHg";
-    if (prev && prev.pressure_inhg != null) { const dd = fh.pressure_inhg - prev.pressure_inhg; pr += dd <= -0.03 ? " falling" : dd >= 0.03 ? " rising" : " steady"; } }
-  return Math.round(fh.temp_f) + "°F" + pr + (fh.wind_mph != null ? ", wind " + Math.round(fh.wind_mph) + " mph" : "")
-    + (fh.precip_in != null ? (fh.precip_in >= 0.01 ? ", rain" : fh.cloud_pct != null && fh.cloud_pct >= 70 ? ", overcast" : fh.cloud_pct != null && fh.cloud_pct < 30 ? ", clear" : ", dry") : "");
+// one hour's weather in plain words ("27°F · cloudy · light wind"; plain.js weatherWords, shared with the grid's bubble)
+function wxText(t, W, sep) {
+  W = W || (F && F._hours); return window.chfPlain.weatherWords(W && W[hkey(t)]).join(sep || " · ");
 }
 // One property's week: c = {pid, name, P: the animal's hourly odds, W: weather by hour, D: days (sun), fd: feeder}.
 function weekCtxs(m) {
@@ -234,6 +230,7 @@ function bestSits(hrs) { // the best non-overlapping 2-hour sits at one property
 let weekProp = null;   // the property the week grid shows when the selection spans several
 function renderWeek() {
   if (!$("best")) return;   // a shared view without the forecast
+  weekOpen = null; $("weekbub").hidden = true; $("weekhint").innerHTML = "";   // a new drawing starts with no bubble
   const m = F && F.animals ? F.animals[animal] : null;
   const ctxs = m ? weekCtxs(m) : [], multi = ctxs.length > 1;
   if (!m || !ctxs.some(c => c.P.length)) {
@@ -248,9 +245,9 @@ function renderWeek() {
   // best sits across every property in the selection, each naming its property
   const top = weeks.flatMap(x => bestSits(x.hrs).map(([p, i]) => [p, i, x])).sort((a, b) => b[0] - a[0]).slice(0, 3);
   $("best").innerHTML = "<h3>Best sits for " + esc(nameOf(animal).toLowerCase()) + '</h3><div class="sits">' + (top.map(([p, i, x], k) => {
-    const hx = x.hrs[i], fd = x.c.fd, h = new Date(hx.t).getUTCHours(), r = p / u2, [w, cls] = rate(r);
+    const hx = x.hrs[i], fd = x.c.fd, h = new Date(hx.t).getUTCHours(), r = p / u2, cls = rate(r)[1];
     return '<div class="sit ' + cls + '"><div class="rank">' + (k + 1) + "</div><div class=\"sbody\">" + (multi ? '<div class="where">' + esc(x.c.name) + "</div>" : "") + '<div class="when">' + fmtDay(hx.t) + " · <span>" + ampm(h) + "–" + ampm((h + 2) % 24) + "</span></div>"
-      + '<div class="rt">' + w + " <b>×" + r.toFixed(1) + "</b>" + ((dropHour(hx.t, fd) || dropHour(hx.t + H, fd)) ? ' <span class="dnote">▼ feeder drops ' + ampm(dropHour(hx.t, fd) ? h : (h + 1) % 24) + "</span>" : "")
+      + '<div class="rt">' + esc(cap(window.chfPlain.oddsWords(r))) + ((dropHour(hx.t, fd) || dropHour(hx.t + H, fd)) ? ' <span class="dnote">▼ feeder drops ' + ampm(dropHour(hx.t, fd) ? h : (h + 1) % 24) + "</span>" : "")
       + '</div><div class="wx">' + esc(wxText(hx.t, x.c.W) || "typical weather") + '</div></div><div class="chance"><b>' + Math.min(99, Math.round(100 * p)) + '%</b><span class="vh"> chance of a visit</span></div></div>';   // just the big % on the right (the label is implied; screen readers still hear "48% chance of a visit"); never "100%": it's a rough guess, not a promise
   }).join("") || '<p class="note">No shooting-light hours left this week.</p>') + "</div>"
     // what the big % means, once under the cards (like the app's note): a rough chance, not a promise
@@ -262,30 +259,120 @@ function renderWeek() {
   $("weektabs").querySelectorAll("[data-wp]").forEach(b => b.onclick = () => { weekProp = +b.dataset.wp; renderWeek(); });
   if (!c.P.length) { $("weekgrid").innerHTML = '<p class="note">No odds for ' + esc(c.name) + " this week: no weather forecast there, or no " + esc(nameOf(animal).toLowerCase()) + " hours.</p>"; $("weeklegend").innerHTML = ""; return; }
   const best = new Set(top.filter(x => x[2] === cur).flatMap(([, i]) => [i, i + 1]));
-  let g = '<table class="wk"><thead>' + axisRow("Day", "Hour of day", 24, 2) + '<tr><th></th>' + [...Array(24).keys()].map(h => "<th" + (dropHour(td + h * H, fd) ? ' class="drop" title="Feeder drops at ' + ampm(h) + '"' : "") + ">" + (h % 3 === 0 ? ampm(h) : "") + (dropHour(td + h * H, fd) ? '<i class="dmark">▼</i>' : "") + "</th>").join("")
+  // a phone shows the daylight hours only (an hour either side of shooting light), so a day fits without scrolling;
+  // "Show all 24 hours" (or "show night hours") brings the night columns back (.nh, hidden by app.css on a phone)
+  let lo = 24, hi = -1; hrs.forEach(x => { if (x.ok) { const h = new Date(x.t).getUTCHours(); lo = Math.min(lo, h); hi = Math.max(hi, h); } });
+  if (hi < 0) { lo = 6; hi = 17; } lo = Math.max(0, lo - 1); hi = Math.min(23, hi + 1);
+  const nh = h => (h < lo || h > hi ? " nh" : ""), allH = night || weekAll;
+  let g = '<table class="wk' + (allH ? " all" : "") + '" role="grid" aria-label="Hour by hour, next 7 days' + (multi ? ", " + esc(c.name) : "") + '"><thead>' + axisRow("Day", "Hour of day", 24, 2) + '<tr><th></th>'
+    + [...Array(24).keys()].map(h => '<th class="hl' + nh(h) + (dropHour(td + h * H, fd) ? ' drop" title="Feeder drops at ' + ampm(h) : "") + '">' + (h % 3 === 0 ? '<span class="lg">' + ampm(h) + '</span><span class="sm">' + hlab(h) + "</span>" : "") + (dropHour(td + h * H, fd) ? '<i class="dmark">▼</i>' : "") + "</th>").join("")
     + '<th class="dsum">Day</th><th class="dsum">Weather</th></tr></thead><tbody>';
+  // where Tab lands in the grid: the first best sit, else the next hour in daylight
+  const first = best.size ? Math.min(...best) : Math.max(0, hrs.findIndex(x => !x.past && x.ok)), words = {};
   for (let d = 0; d < 7; d++) {
     const row = hrs.slice(d * 24, d * 24 + 24), okH = row.filter(x => (night || x.ok) && x.p !== null);
     const e = okH.reduce((s, x) => s + x.p, 0), ue = u * Math.max(1, okH.length), [dw, dc] = rate(e / ue), w = day(iso(row[0].t), c.D);
-    g += '<tr><th class="rh">' + (d === 0 ? "Today" : fmtDay(row[0].t)) + "</th>";
-    row.forEach((x, j) => { const idx = d * 24 + j, h = new Date(x.t).getUTCHours();
-      if (x.p === null) { g += '<td class="hq0' + (x.past ? " past" : "") + '" title="' + esc(fmtDay(x.t) + " " + ampm(h) + (x.past ? ": past" : ": no forecast")) + '"></td>'; return; }
-      const r = x.p / u, q = qOfRatio(r);
-      g += '<td class="hq' + q + (x.ok || night ? "" : " off") + (x.past ? " past" : "") + (best.has(idx) ? " pk" : "") + '" title="' + esc(fmtDay(x.t) + " " + ampm(h) + ": " + rate(r)[0] + " (×" + r.toFixed(1) + "), about " + Math.round(100 * x.p) + "% · " + (x.ok ? "" : "outside shooting light · ") + (wxText(x.t, c.W) || "typical weather")) + '"></td>'; });
+    g += '<tr><th class="rh" scope="row">' + (d === 0 ? "Today" : fmtDay(row[0].t)) + "</th>";
+    row.forEach((x, j) => { const idx = d * 24 + j, h = new Date(x.t).getUTCHours(), live = x.ok || night;
+      const q = x.p === null ? 0 : qOfRatio(x.p / u), say = hourWords(x, d, h, q, u, best.has(idx), c, fd); words[idx] = say;
+      // the good hours (orange and red, in shooting light) show their chance: capped at 99%, it's a guess, not a promise
+      const num = q >= 4 && live && !x.past ? Math.max(1, Math.min(99, Math.round(100 * x.p))) : null;
+      g += '<td role="gridcell" class="hq' + q + nh(h) + (x.p !== null && !live ? " off" : "") + (x.past ? " past" : "") + (best.has(idx) ? " pk" : "") + '" data-i="' + idx + '" tabindex="' + (idx === first ? 0 : -1) + '" aria-label="' + esc(say.join(" ")) + '">'
+        + (num ? '<span class="pc" aria-hidden="true">' + num + "</span>" : "") + "</td>"; });
     g += '<td class="dsum">' + (okH.length ? '<span class="tag ' + dc + '">' + dw.replace(" than usual", "") + "</span>" : "") + '</td><td class="dsum wxs">' + (w[1] != null ? w[2] + "–" + w[1] + "°F" + (w[3] >= 6 ? " · wind " + w[3] : "") + (w[4] >= 0.05 ? " · rain " + w[4] + "″" : "") : "") + "</td></tr>";
   }
   $("weekgrid").innerHTML = g + "</tbody></table>";
-  // a phone shows part of the day: start at 5 am (shooting light), not midnight, unless the person scrolled already
-  const sc = $("weekgrid").parentElement, c5 = $("weekgrid").querySelector("tbody tr td:nth-of-type(6)"), th = $("weekgrid").querySelector("tbody tr th");
-  if (sc && c5 && th && sc.scrollWidth > sc.clientWidth && !sc.dataset.moved) sc.scrollLeft = Math.max(0, c5.offsetLeft - th.offsetWidth);
-  if (sc && !sc.onscroll) sc.onscroll = () => { sc.dataset.moved = "1"; };
-  // a square's details: its tooltip on a mouse, or a tap (touch screens have no hover) shows them under the grid
-  $("weekgrid").onclick = e => { const td = e.target.closest("td[title]"), tip = $("weektip"); if (td && tip) tip.textContent = td.title; };
+  // under the grid: on a phone, which hours show and the way to the rest; anywhere, a note when it scrolls sideways
+  const hh = h => ((h % 12) || 12) + " " + (h < 12 ? "AM" : "PM");
+  $("weekhint").innerHTML = '<span class="ph">' + (night ? "" : weekAll ? '<button type="button" class="linkbtn" id="weekfew">Daylight hours only</button>'
+    : "Showing daylight hours (" + hh(lo) + "–" + hh((hi + 1) % 24) + '). <button type="button" class="linkbtn" id="weekmore">Show all 24 hours</button>')
+    + '</span><span class="swx">Scroll sideways for more hours →</span>';
+  if ($("weekmore")) $("weekmore").onclick = () => { weekAll = true; weekScroll = true; renderWeek(); };
+  if ($("weekfew")) $("weekfew").onclick = () => { weekAll = false; renderWeek(); };
+  weekBind(words, lo);
   $("weeklegend").innerHTML = (DROPS(fd).length ? '<div class="lrow"><i class="dmark">▼</i> feeder drop (' + dropTxt(fd) + ")</div>" : "")
-    + '<div class="lrow"><span>Compared with a usual hour of shooting light:</span><span class="scale"><b>cold</b>'
-    + [[1, "much worse"], [2, "worse"], [3, "usual"], [4, "better"], [5, "×2 or more"]].map(([q, l]) => '<i class="hq' + q + '">' + l + "</i>").join("") + "<b>hot</b></span></div>"
-    + '<div class="lrow">Outlined = best sits. Faded = outside shooting light. ' + (TOUCH() ? "Tap" : "Point at or click") + ' a square for details.</div>'
-    + '<div class="lrow weektip" id="weektip" role="status" aria-live="polite"></div>';
+    + '<div class="lrow"><span><i class="sw hq5"></i><b>Red</b> = best time to sit. <i class="sw hq1"></i><b>Blue</b> = slow. Numbers = chance of a visit that hour. Boxed = best sits. Faded = outside shooting light. '
+    + (TOUCH() ? "Tap" : "Click") + " a square for details.</span></div>";
+}
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+let weekAll = false, weekScroll = false;   // a phone: all 24 hours (for the visit only); scroll to the first daylight hour once drawn
+// one hour of the grid in plain words: [when, rating, weather and notes], for its bubble and its screen-reader label
+function hourWords(x, d, h, q, u, isBest, c, fd) {
+  const P = window.chfPlain, when = (d === 0 ? "Today" : fmtDay(x.t)) + ", " + P.hourSpan(h) + ".";
+  if (x.past) return [when, "Already past."];
+  if (x.p === null) return [when, "No forecast for this hour."];
+  const live = x.ok || night, wx = wxText(x.t, c.W, ", ");
+  return [when, (live ? P.oddsLead(q, x.p / u) : cap(P.oddsWords(x.p / u))) + ", about " + Math.max(1, Math.min(99, Math.round(100 * x.p))) + "%.",
+    (wx ? cap(wx) + "." : "") + (live ? "" : " Outside shooting light.") + (isBest ? " One of this week’s best sits." : "")
+    + (dropHour(x.t, fd) ? " The feeder drops this hour." : "")].map(s => s.trim()).filter(Boolean);
+}
+// the week grid's bubble and keys: a tap, a click or Enter opens one square's words in a small bubble beside it (one
+// at a time, ✕ or Esc closes it, nothing else does); arrow keys move between the squares (one Tab stop for the grid)
+let weekOpen = null;
+function weekBind(words, lo) {
+  const grid = $("weekgrid"), sc = grid.parentElement, bub = $("weekbub"), card = grid.closest(".card");
+  const cells = [...grid.querySelectorAll("td[data-i]")], at = i => cells[i];
+  const shown = td => td && td.getClientRects().length > 0;
+  const place = () => {
+    const td = weekOpen === null ? null : at(weekOpen); if (!td || bub.hidden) return;
+    const cr = card.getBoundingClientRect(), r = td.getBoundingClientRect(), tb = grid.querySelector("tbody").getBoundingClientRect();
+    const bw = Math.min(300, cr.width - 16); bub.style.width = bw + "px";
+    const bh = bub.offsetHeight, row = Math.floor(+td.dataset.i / 24);
+    // the top three rows: under the square; lower rows: above it (so it never sits on the buttons under the grid)
+    const below = row <= 2 && r.bottom + 6 + bh <= tb.bottom + 40;
+    const top = below ? r.bottom - cr.top + 6 : r.top - cr.top - bh - 6;
+    const mid = (r.left + r.right) / 2 - cr.left, left = Math.max(8, Math.min(cr.width - bw - 8, mid - bw / 2));
+    bub.style.top = top + "px"; bub.style.left = left + "px";
+    bub.style.setProperty("--ax", Math.max(14, Math.min(bw - 14, mid - left)) + "px"); bub.classList.toggle("up", !below);
+  };
+  const open = i => {
+    const say = words[i]; if (!say) return; weekOpen = i;
+    cells.forEach(x => x.classList.toggle("open", +x.dataset.i === i));
+    bub.querySelector(".bt").textContent = say[0].replace(/\.$/, "");
+    bub.querySelector(".bb").innerHTML = say.slice(1).map(s => "<p>" + esc(s) + "</p>").join("");
+    bub.hidden = false; place();
+  };
+  const close = refocus => {
+    const td = weekOpen === null ? null : at(weekOpen); weekOpen = null; bub.hidden = true;
+    cells.forEach(x => x.classList.remove("open")); if (refocus && td) td.focus({preventScroll: true});
+  };
+  const focusCell = (td, show) => { cells.forEach(x => x.tabIndex = -1); td.tabIndex = 0; td.focus(); if (show) open(+td.dataset.i); };
+  close(false);   // a new drawing starts with no bubble
+  bub.querySelector(".x").onclick = () => close(true);
+  bub.onkeydown = e => { if (e.key === "Escape") { e.preventDefault(); close(true); } };
+  cells.forEach(td => {
+    td.onclick = () => { const i = +td.dataset.i; if (weekOpen === i) { close(false); return; } cells.forEach(x => x.tabIndex = -1); td.tabIndex = 0; open(i); };
+    td.onkeydown = e => {
+      const i = +td.dataset.i;
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (weekOpen === i) close(false); else open(i); return; }
+      if (e.key === "Escape" && weekOpen !== null) { e.preventDefault(); close(true); return; }
+      const d = Math.floor(i / 24), h = i % 24;
+      let cand = [];
+      if (e.key === "ArrowLeft") for (let k = h - 1; k >= 0; k--) cand.push(d * 24 + k);
+      else if (e.key === "ArrowRight") for (let k = h + 1; k < 24; k++) cand.push(d * 24 + k);
+      else if (e.key === "ArrowUp" && d > 0) cand = [i - 24];
+      else if (e.key === "ArrowDown" && d < 6) cand = [i + 24];
+      else if (e.key === "Home") for (let k = 0; k < 24; k++) cand.push(d * 24 + k);
+      else if (e.key === "End") for (let k = 23; k >= 0; k--) cand.push(d * 24 + k);
+      else return;
+      e.preventDefault(); const nx = cand.map(at).find(shown); if (nx) focusCell(nx, weekOpen !== null);
+    };
+  });
+  // the edge fades say there's more to either side; the grid starts at the first daylight hour, unless the person
+  // scrolled it already (a scroll the page makes itself doesn't count)
+  const fit = () => {
+    const more = sc.scrollWidth > sc.clientWidth + 2;
+    if (more && (!sc.dataset.moved || weekScroll)) { const c0 = grid.querySelector("tbody tr td:nth-of-type(" + (lo + 1) + ")"), th = grid.querySelector("tbody tr th");
+      if (c0 && th && shown(c0)) { sc._auto = Math.max(0, c0.offsetLeft - th.offsetWidth - 4); sc.scrollLeft = sc._auto; weekScroll = false; } }
+    sc.classList.toggle("fl", more && sc.scrollLeft > 2); sc.classList.toggle("fr", more && sc.scrollLeft < sc.scrollWidth - sc.clientWidth - 2);
+    $("weekhint").classList.toggle("more", more); place();
+  };
+  sc.classList.add("wkscroll");
+  sc.onscroll = () => { if (sc._auto === undefined || Math.abs(sc.scrollLeft - sc._auto) > 2) { sc.dataset.moved = "1"; sc._auto = undefined; }
+    sc.classList.toggle("fl", sc.scrollLeft > 2); sc.classList.toggle("fr", sc.scrollLeft < sc.scrollWidth - sc.clientWidth - 2); place(); };
+  if (window.ResizeObserver) { if (!sc._ro) { sc._ro = new ResizeObserver(() => sc._fit && sc._fit()); sc._ro.observe(sc); } }
+  else if (!sc._rs) { sc._rs = true; window.addEventListener("resize", () => sc._fit && sc._fit()); }
+  sc._fit = fit; requestAnimationFrame(fit);
 }
 
 // a touch screen with no mouse: "tap" instead of "hover" in the page's words

@@ -12,9 +12,9 @@ disclaimers: forecast-limits, regs, not-legal-advice
 2. Click **This week**.
 3. Read the **Best sits**. Each one shows:
    - the property (when your selection covers several),
-   - a rating from *much worse* to *much better than usual*, with the multiple (×4.4 means about four times as
-     likely as usual),
-   - the forecast weather: temperature, air pressure and whether it's rising or falling, wind, rain or clear,
+   - how it compares with a usual stretch of shooting light, in words: *3 times better than usual*, *better than
+     usual*, *about usual*, down to *much worse than usual*,
+   - the forecast weather in a few words, such as *27°F · cloudy · light wind*,
    - on the right, just a big number: the rough chance of at least one visit in those 2 hours (such as **45%**). It never shows more
      than 99%: nothing is certain. The note under the cards says what the number means and gives a usual hour's
      chance, to compare.

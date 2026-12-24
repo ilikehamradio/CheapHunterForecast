@@ -6,7 +6,7 @@ moon, how long since people were at the spot, and the feeder. Then it applies th
 forecast from Open-Meteo for each property. The forecast is rebuilt every hour and after new photos.
 
 **How to read it.** The ratings compare an hour or a 2-hour sit with a usual stretch of shooting light this season.
-"Much better than usual ×2" means the model expects about twice the usual chance of a visit. The percentages
+"2 times better than usual" means the model expects about twice the usual chance of a visit. The percentages
 themselves are rough; trust the comparisons more than the exact numbers.
 
 **Its limits:**
@@ -14,7 +14,7 @@ themselves are rough; trust the comparisons more than the exact numbers.
 - **It only knows what your cameras saw, where they are.** A deer that passes 50 yards from the camera doesn't
   count. More cameras and more months of photos make it better.
 - **It needs history.** An animal needs about a dozen visits before it gets a forecast at all. With a few months of
-  data, differences of a few tenths (×1.2 against ×1.4) are noise.
+  data, small differences between two hours are noise.
 - **It doesn't know** about the rut, crops being cut, hunting pressure next door, predators, or anything else your
   cameras and the weather can't show.
 - **Weather forecasts get less reliable** the further out they go, and the forecast inherits that.

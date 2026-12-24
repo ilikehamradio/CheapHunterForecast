@@ -88,9 +88,10 @@ def test_time_zone_lists_start_with_the_us_zones_by_their_usual_names():
 
 def test_week_grid_says_tap_on_touch_screens_and_shows_the_tapped_square():
     assert "Hover a square" not in APP
-    assert '(TOUCH() ? "Tap" : "Point at or click")' in APP and 'matchMedia("(hover: none)")' in APP
-    assert 'id="weektip" role="status"' in APP and 'tip.textContent = td.title' in APP
-    assert "c5.offsetLeft - th.offsetWidth" in APP   # starts at 5 am on a narrow screen
+    assert '(TOUCH() ? "Tap" : "Click") + " a square for details.' in APP and 'matchMedia("(hover: none)")' in APP
+    # the tapped square's words open in a bubble beside it (F1), not in a gray line under the grid
+    assert 'td.onclick = () => {' in APP and "open(i);" in APP and "weektip" not in APP
+    assert "c0.offsetLeft - th.offsetWidth" in APP   # starts at the first daylight hour when it scrolls (F2)
 
 
 def test_deleting_a_logged_visit_asks_first():

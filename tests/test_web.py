@@ -496,7 +496,7 @@ def test_every_chart_names_both_axes_and_the_week_legend_is_split(client):
     assert "with at least one visit starting in that hour." in app
     i = app.index('$("weeklegend").innerHTML = (DROPS')
     leg = app[i:app.index("\n}\n", i)]
-    assert leg.count('class="lrow"') == 3 and '<span class="scale"><b>cold</b>' in leg and "<b>hot</b></span>" in leg
+    assert leg.count('class="lrow"') == 2 and "Red</b> = best time to sit." in leg and "cold" not in leg
 
 
 def test_a_buck_visit_with_one_sure_photo_is_in_the_gallery():

@@ -16,6 +16,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "src" / "chforecast" / "webapp"
 CSS = (WEB / "app.css").read_text()
+INDEX = (WEB / "index.html").read_text()
 JS = "".join((WEB / n).read_text() for n in ("app.js", "setup.js", "species.js", "teach.js"))
 
 
@@ -224,19 +225,21 @@ def test_best_sit_shows_its_chance_big_on_the_right():
     import json
     body = re.search(r"top\.map\(\(\[p, i, x\], k\) => \{\n(.*?)\n  \}\)\.join", APP, re.S).group(1)
     js = r"""
+globalThis.window = globalThis; require(PLAIN); const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"), fmtDay = () => "Fri Dec 25",
   ampm = h => (h % 12 || 12) + (h < 12 ? "am" : "pm"), rate = () => ["much better than usual", "r5"], H = 3600000,
-  wxText = () => "29°F, 30.23 inHg rising, wind 13 mph, clear", dropHour = () => false, u2 = 0.3;
+  wxText = () => "29°F · clear · breezy", dropHour = () => false, u2 = 0.3;
 const card = (multi, p) => ((p, i, x, k) => {
 BODY
 })(p, 0, {hrs: [{t: Date.UTC(2026, 11, 25, 6)}], c: {name: "Clear <Creek>", fd: null, W: null}}, 0);
-console.log(JSON.stringify([card(false, 0.92), card(true, 0.034), card(false, 0.996), card(false, 0.994)]));""".replace("BODY", body)
+console.log(JSON.stringify([card(false, 0.92), card(true, 0.034), card(false, 0.996), card(false, 0.994)]));""".replace("BODY", body).replace("PLAIN", json.dumps(str(WEB / "plain.js")))
     one, two, top, near = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
     assert '<div class="chance"><b>92%</b><span class="vh"> chance of a visit</span></div>' in one
     assert "<i>chance of</i>" not in one and "<i>a visit</i>" not in one        # no visible label under the %
-    assert '<div class="wx">29°F, 30.23 inHg rising, wind 13 mph, clear</div>' in one
+    assert '<div class="wx">29°F · clear · breezy</div>' in one
     assert "about" not in one and one.count("%") == 1                     # no "about 92% chance" left in the subtext
-    assert '<div class="rank">1</div>' in one and "much better than usual <b>×3.1</b>" in one
+    assert '<div class="rank">1</div>' in one and "3 times better than usual" in one and "×" not in one   # plain words, no "×3.1" (F4)
+    assert "Much worse than usual" in two
     assert '<div class="when">Fri Dec 25 · <span>6am–8am</span></div>' in one   # the times never split at the dash
     assert '<div class="where">Clear &lt;Creek&gt;</div>' in two and "<b>3%</b>" in two and "where" not in one
     # a near-certain sit still reads as a rough guess: never "100%" (display only; the model value is unchanged)
@@ -256,3 +259,59 @@ def test_tab_bar_has_no_cold_hot_key():
     assert "navkey" not in html and "navkey" not in CSS and "navkey" not in APP
     assert "nav.tabs .selbox{margin-left:auto}" in CSS
     assert 'class="selbox" id="selbox"' in re.search(r'<nav class="tabs".*?</nav>', html, re.S).group(0)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_forecast_plain_words_are_shared_by_the_cards_and_the_grid_bubble():
+    # F1/F4: "3 times better than usual", "27°F · cloudy · light wind": no "×2.6", no inHg (the model doesn't use
+    # pressure). One helper (plain.js) for the best-sit cards and the week grid's bubble; the app matches its wording.
+    import json
+    js = r"""
+globalThis.window = globalThis; require(%s); const P = window.chfPlain;
+console.log(JSON.stringify({
+  w: [3.1, 2.6, 2.4, 1.75, 1.6, 1.15, 1.0, 0.8, 0.5, 0.2, 0].map(P.oddsWords),
+  l: [P.oddsLead(5, 2.6), P.oddsLead(4, 1.3), P.oddsLead(3, 1), P.oddsLead(1, 0.5)],
+  x: [P.weatherWords({temp_f: 27.4, cloud_pct: 90, precip_in: 0, wind_mph: 8, pressure_inhg: 29.8}),
+      P.weatherWords({temp_f: 25, cloud_pct: 90, precip_in: 0.02, wind_mph: 22}), P.weatherWords({temp_f: 50, cloud_pct: 10, wind_mph: 2}),
+      P.weatherWords({temp_f: 50, cloud_pct: 50, wind_mph: 15}), P.weatherWords({temp_f: null}), P.weatherWords(undefined)],
+  h: [7, 11, 12, 23, 0].map(P.hourSpan)}));""" % json.dumps(str(WEB / "plain.js"))
+    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert out["w"] == ["3 times better than usual", "3 times better than usual", "2 times better than usual", "2 times better than usual",
+                        "better than usual", "better than usual", "about usual", "a bit worse than usual", "about half as good as usual",
+                        "much worse than usual", "much worse than usual"]
+    assert out["l"] == ["Best time: 3 times better than usual", "Good time: better than usual", "About usual", "Slow: about half as good as usual"]
+    assert out["x"] == [["27°F", "cloudy", "light wind"], ["25°F", "snow", "windy"], ["50°F", "clear", "calm"], ["50°F", "partly cloudy", "breezy"], [], []]
+    assert out["h"] == ["7–8 AM", "11 AM–12 PM", "12–1 PM", "11 PM–12 AM", "12–1 AM"]
+    assert "inHg" not in APP and "pressure_inhg" not in APP and '" <b>×" + r.toFixed(1)' not in APP
+    assert "esc(cap(window.chfPlain.oddsWords(r)))" in APP and 'window.chfPlain.weatherWords(W && W[hkey(t)])' in APP
+
+
+def test_week_grid_numbers_bubble_keys_and_phone_hours():
+    # F1: the good squares (orange/red, in shooting light, not past) show their chance, capped at 99%; a tap, click or
+    # Enter opens one bubble beside the square (✕ or Esc closes it, no tap-away); one plain legend line, no far-away
+    # gray detail line and no jargon tooltips.
+    assert "const num = q >= 4 && live && !x.past ? Math.max(1, Math.min(99, Math.round(100 * x.p))) : null;" in APP
+    assert '<span class="pc" aria-hidden="true">' in APP
+    assert 'id="weekbub" class="wkbub" role="group" aria-label="Hour details" hidden><button type="button" class="x" aria-label="Close"' in INDEX
+    assert "weektip" not in APP and "weektip" not in INDEX and "td.title" not in APP and '"×" + r.toFixed(1)' not in APP
+    assert "Red</b> = best time to sit." in APP and "<b>Blue</b> = slow. Numbers = chance of a visit that hour." in APP
+    assert "×2 or more" not in APP and "<b>cold</b>" not in APP
+    leg = APP[APP.index('$("weeklegend").innerHTML = (DROPS'):]
+    assert leg[:leg.index("\n}\n")].count('class="lrow"') == 2   # the feeder drop (when there is one) and the plain line
+    # the bubble: under the square for the top rows, above it lower down (never over the buttons under the grid),
+    # kept inside the card; one at a time; Esc and ✕ close it and give the keyboard back to the square
+    assert "const below = row <= 2 &&" in APP and "Math.max(8, Math.min(cr.width - bw - 8, mid - bw / 2))" in APP
+    assert 'if (e.key === "Escape") { e.preventDefault(); close(true); }' in APP and 'bub.querySelector(".x").onclick = () => close(true);' in APP
+    assert "document.addEventListener(\"click\"" not in APP[APP.index("function weekBind"):APP.index("function weekBind") + 6000]
+    # F32: one Tab stop (roving tabindex), arrow keys, Home/End, a label per square; hidden (phone) columns skipped
+    assert '<table class="wk\'' in APP and 'role="grid" aria-label="Hour by hour, next 7 days' in APP
+    assert "'<td role=\"gridcell\" class=\"hq' + q" in APP and "tabindex=\"' + (idx === first ? 0 : -1)" in APP and "aria-label=\"' + esc(say.join(\" \"))" in APP
+    for k in ("ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"):
+        assert 'e.key === "%s"' % k in APP
+    assert "cand.map(at).find(shown)" in APP
+    # F2: a phone shows the daylight hours only, says so, and offers all 24; when it scrolls, the start is the first
+    # daylight hour after layout (a ResizeObserver, not at drawing time) and the page's own scroll isn't "moved"
+    assert "Showing daylight hours (" in APP and 'id="weekmore">Show all 24 hours</button>' in APP and "Scroll sideways for more hours" in APP
+    assert "table.wk:not(.all) .nh,table.wk:not(.all) .dsum{display:none}" in CSS
+    assert "sc._ro = new ResizeObserver" in APP and "requestAnimationFrame(fit)" in APP and "Math.abs(sc.scrollLeft - sc._auto) > 2" in APP
+    assert "position:sticky;left:0" in CSS   # the day names stay put while the hours scroll

@@ -168,5 +168,41 @@ function pairingText(p) {
     + "then paste this whole text under \"Or paste the key someone sent you\" and tap Pair. It holds the admin access key: "
     + "never send it to anyone.\n\n" + JSON.stringify(d);
 }
-root.chfPlain = {pairingText, US_ZONES, zoneOptions, urlMessage, dayCaption, CAL, showIfHidden, GUIDE, copyText, selectText, copyButton, footer, heroArt, heroLine};
+// The forecast in plain words: the best-sit cards and the week grid's bubble both use these, so they say the same thing
+// (the CheapHunter app matches them). r: the odds compared with a usual stretch of shooting light (2.6 = 2.6 times as
+// likely). No "×2.6": a whole number of times from 1.75 up, plain words below that.
+function oddsWords(r) {
+  if (!(r > 0)) return "much worse than usual";
+  if (r >= 1.75) return Math.round(r) + " times better than usual";
+  if (r >= 1.15) return "better than usual";
+  if (r > 0.87) return "about usual";
+  if (r >= 0.6) return "a bit worse than usual";
+  if (r >= 0.35) return "about half as good as usual";
+  return "much worse than usual";
+}
+// the week grid's color band (1 dark blue .. 5 red, app.js's qOfRatio) as a lead-in: "Best time: 3 times better than usual"
+function oddsLead(q, r) {
+  const w = oddsWords(r);
+  if (q >= 5) return "Best time: " + w;
+  if (q === 4) return "Good time: " + w;
+  if (q <= 2) return "Slow: " + w;
+  return w.charAt(0).toUpperCase() + w.slice(1);
+}
+// one hour's weather (the forecast's hour: temp_f, cloud_pct, precip_in, wind_mph) as short pieces:
+// ["27°F", "cloudy", "light wind"]. No air pressure: the forecast model doesn't use it.
+function weatherWords(fh) {
+  if (!fh || fh.temp_f == null) return [];
+  const out = [Math.round(fh.temp_f) + "°F"];
+  if (fh.precip_in != null && fh.precip_in >= 0.01) out.push(fh.temp_f <= 32 ? "snow" : "rain");
+  else if (fh.cloud_pct != null) out.push(fh.cloud_pct >= 70 ? "cloudy" : fh.cloud_pct >= 30 ? "partly cloudy" : "clear");
+  if (fh.wind_mph != null) out.push(fh.wind_mph < 4 ? "calm" : fh.wind_mph < 12 ? "light wind" : fh.wind_mph < 20 ? "breezy" : "windy");
+  return out;
+}
+// "7–8 AM", "11 AM–12 PM": the clock hour h (0-23) to the next one
+function hourSpan(h) {
+  const n = (h + 1) % 24, ap = x => (x < 12 ? "AM" : "PM"), c = x => (x % 12) || 12;
+  return ap(h) === ap(n) ? c(h) + "–" + c(n) + " " + ap(n) : c(h) + " " + ap(h) + "–" + c(n) + " " + ap(n);
+}
+root.chfPlain = {pairingText, US_ZONES, zoneOptions, urlMessage, dayCaption, CAL, showIfHidden, GUIDE, copyText, selectText, copyButton, footer, heroArt, heroLine,
+  oddsWords, oddsLead, weatherWords, hourSpan};
 })(typeof window !== "undefined" ? window : globalThis);
