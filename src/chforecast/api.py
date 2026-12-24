@@ -160,6 +160,30 @@ class StorageCORS:
         return await self.app(scope, receive, send_cors)
 
 
+class SecurityHeaders:
+    """Every response: no other site may show this server inside its own page (X-Frame-Options and CSP
+    frame-ancestors, against clickjacking), and browsers take each file as the type it's sent as (nosniff). Nothing
+    here frames the server: the CheapHunter app opens /app-signin as a page of its own (a WebView screen or a new
+    tab), never in a frame. A header a route set itself is kept."""
+
+    HEADERS = ((b"x-frame-options", b"DENY"), (b"content-security-policy", b"frame-ancestors 'none'"),
+               (b"x-content-type-options", b"nosniff"))
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+
+        async def send_with(msg):
+            if msg["type"] == "http.response.start":
+                have = {k.lower() for k, _ in msg.get("headers", ())}
+                msg["headers"] = [*msg.get("headers", ()), *((k, v) for k, v in self.HEADERS if k not in have)]
+            await send(msg)
+        return await self.app(scope, receive, send_with)
+
+
 class BodyLimit:
     """Request bodies of at most BODY_MAX bytes, read before any sign-in check (FastAPI reads a JSON body before
     its dependencies run): a stranger can't make the server hold a huge body in memory. The few routes that stream
@@ -305,6 +329,7 @@ def create_app(service) -> FastAPI:
     app.add_middleware(StorageCORS, origins=origins)
     app.add_middleware(PeerRecorder)
     app.add_middleware(BodyLimit)
+    app.add_middleware(SecurityHeaders)     # outermost: on every answer, errors and the setup gate's included
 
     signins = service.app_signin = appsignin.AppSignin(lambda: pairing.get_token(s))
 

@@ -87,3 +87,17 @@ def test_f42_today_card_links_to_location_in_plain_words():
     docs = ROOT / "docs" / "howto"
     for n in ("first-look-at-a-new-server.md", "messages-you-may-see.md", "set-the-location-and-time-zone.md"):
         assert "LAT and LON aren't set" not in (docs / n).read_text(), n
+
+
+def test_f35_every_answer_refuses_framing_and_sniffing(service):
+    from fastapi.testclient import TestClient
+
+    from chforecast.api import create_app
+    c = TestClient(create_app(service))
+    for path, hdr in (("/", {}), ("/api/v1/health", {}), ("/api/v1/status", {}), ("/api/v1/status", {"X-API-Token": "test-token"}),
+                      ("/static/app.js", {}), ("/nope", {})):
+        r = c.get(path, headers=hdr)
+        assert r.headers["x-frame-options"] == "DENY", path
+        assert r.headers["content-security-policy"] == "frame-ancestors 'none'", path
+        assert r.headers["x-content-type-options"] == "nosniff", path
+        assert r.headers.get_list("x-content-type-options") == ["nosniff"], path

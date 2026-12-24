@@ -19,6 +19,9 @@ If you don't, skip it: `docker compose --profile https up -d` (or the installer,
   `http://` still pairs, with a warning (the token travels unencrypted; the app asks before using http). The warning
   is stronger for anything but a private or local IP such as `http://192.168.1.5`. The pairing QR
   code is built from it, not from what the container sees.
+- **Keep the server's security headers.** Every answer carries `X-Frame-Options: DENY`,
+  `Content-Security-Policy: frame-ancestors 'none'` and `X-Content-Type-Options: nosniff`, so no other site can show
+  the server inside its own page. Pass them through; don't strip or override them at the proxy.
 - **A subdomain**, such as `forecast.example.com`. Serving under a subpath (`example.com/forecast`) isn't supported.
 - **Leave `/api/` open to the app.** CheapHunter signs in with its own 256-bit token. It can't fill in a single
   sign-on page (Authelia, Authentik) or, by default, a username/password prompt. Protect the dashboard if you like,
