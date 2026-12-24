@@ -743,8 +743,9 @@ function renderSettings() {
     + setSection("sharing", "The server’s address, pairing your CheapHunter app, and read-only keys for other people.",
       card("Server address", '<div id="config-addr">' + wait + "</div>") + card("Pair CheapHunter (admin)", '<div id="pair">' + wait + "</div>") + card("Share read-only access", '<div id="share">' + wait + "</div>"))
     + setSection("backup", "Save everything to one file, or move it to another server.", card("Backup and restore", '<div id="bkcard" class="bkcard"></div>'))
-    + setSection("advanced", "How photos are checked and counted, and the detection models. The defaults suit most people.",
-      card("Detection and counting", '<div id="config-det">' + wait + "</div>") + card("Detection models", '<div id="mdcard"></div>'), !(ST && !ST.detector_installed))
+    + setSection("advanced", "How photos are checked and counted, the detection models, and syncing with your storage. The defaults suit most people.",
+      card("Detection and counting", '<div id="config-det">' + wait + "</div>") + card("Detection models", '<div id="mdcard"></div>')
+      + card("Sync photos with storage", '<div id="synclive" class="srclive"></div><div id="synccard">' + wait + "</div>"), !(ST && !ST.detector_installed))
     + setSection("help", "Step-by-step how-tos and the full user guide.", card("Help pages", HELP_CARD))
     + "</div>";
   bindSettingsNav(); bindCamCards(); SHARE_SIG = shareSig();
@@ -1109,13 +1110,17 @@ async function loadServer() {
 }
 // the Photo source card's live status (activity.js): refreshed every few seconds while the card is on screen
 let LIVE_T = null, LIVE_VIS = false, LIVE_OBS = null, LIVE_BUSY = false;
+// the live blocks: the Photo source card's and the Sync photos with storage card's (Advanced), the same status
+const liveEls = () => ["srclive", "synclive"].map(id => $(id)).filter(Boolean);
 function renderLive() {
-  const el = $("srclive");
-  if (!el || !ST || !ST.activity) return;
-  el.innerHTML = window.chfActivity.html(ST.activity, ST.source_text || ST.source);
-  el.querySelectorAll("[data-jump]").forEach(b => b.onclick = () => { const c = $(b.dataset.jump); if (c) revealSetting(c.closest(".card"), true); });
-  el.querySelectorAll("[data-jobcancel]").forEach(b => b.onclick = async () => { b.disabled = true;
-    try { await api(b.dataset.jobcancel, {method: "POST", body: {}, ok: "Stopping it"}); } catch (err) { b.disabled = false; } tickLive(); });
+  const els = liveEls();
+  if (!els.length || !ST || !ST.activity) return;
+  for (const el of els) {
+    el.innerHTML = window.chfActivity.html(ST.activity, ST.source_text || ST.source);
+    el.querySelectorAll("[data-jump]").forEach(b => b.onclick = () => { const c = $(b.dataset.jump); if (c) revealSetting(c.closest(".card"), true); });
+    el.querySelectorAll("[data-jobcancel]").forEach(b => b.onclick = async () => { b.disabled = true;
+      try { await api(b.dataset.jobcancel, {method: "POST", body: {}, ok: "Stopping it"}); } catch (err) { b.disabled = false; } tickLive(); });
+  }
   const lc = ST.activity.linkcheck, k = lc ? lc.state + "|" + lc.finished_at + "|" + (lc.error || "") : "";
   if (k !== CHK_SEEN) { CHK_SEEN = k; loadCheck(); }   // started or finished: the summary below the button follows
 }
@@ -1123,7 +1128,7 @@ function renderLive() {
 // then a preview with a camera for each folder, then Sync. Progress shows in the live block above (activity.js)
 let CHK_SEEN = null;
 function checkSection(stores) {
-  return '<h4>Sync photos with storage</h4><p class="note">Makes the server’s photos match your storage. First the server checks your storage: '
+  return '<p class="note">Makes the server’s photos match your storage. First the server checks your storage: '
     + "it lists names and sizes only, downloads no photo and changes nothing. Then it shows what a sync would change and which camera each folder belongs to, "
     + "and nothing changes until you press <b>Sync now</b>. Your storage itself is never changed. Thumbnails are made again as pages need them.</p>"
     + '<div class="row"><label><input type="checkbox" id="chkpre" checked> Also make thumbnails for the newest photos now (a few dozen, slowly)</label></div>'
@@ -1196,16 +1201,17 @@ function bindCheck() {
   loadCheck();
 }
 function watchLive() {
-  const el = $("srclive");
+  const els = liveEls(), seen = new Set();
   if (LIVE_OBS) LIVE_OBS.disconnect();
-  if (!el) return;
-  if (window.IntersectionObserver) { LIVE_OBS = new IntersectionObserver(es => { LIVE_VIS = es.some(e => e.isIntersecting); if (LIVE_VIS) tickLive(); }); LIVE_OBS.observe(el); }
+  if (!els.length) return;
+  if (window.IntersectionObserver) {
+    LIVE_OBS = new IntersectionObserver(es => { es.forEach(e => e.isIntersecting ? seen.add(e.target) : seen.delete(e.target)); LIVE_VIS = seen.size > 0; if (LIVE_VIS) tickLive(); });
+    els.forEach(el => LIVE_OBS.observe(el)); }
   else LIVE_VIS = true;
 }
 async function tickLive() {
   clearTimeout(LIVE_T);
-  const el = $("srclive");
-  if (!el || !el.isConnected || !LIVE_VIS || document.hidden || LIVE_BUSY) return;   // the observer or a tab switch starts it again
+  if (!liveEls().some(el => el.isConnected) || !LIVE_VIS || document.hidden || LIVE_BUSY) return;   // the observer or a tab switch starts it again
   LIVE_BUSY = true;
   try { ST = await api("api/v1/status"); renderLive(); renderBanners(); } catch (e) { /* offline for a moment */ }
   LIVE_BUSY = false;
@@ -1360,9 +1366,10 @@ async function loadSources() {
       : '<button class="btn" type="button" data-pick="' + esc(r.name) + '">Choose folder</button> '
         + (r.edit ? '<button class="btn" type="button" data-change="' + esc(r.name) + '">Change</button> ' : "") + '<button class="btn danger" type="button" data-delremote="' + esc(r.name) + '" data-label="' + esc(r.label || r.type) + '">Remove</button>') + "</td></tr>").join("") + "</table>";
   h += '<div class="row"><button class="btn primary" type="button" id="srcadd">' + (rem.length ? "Connect other storage" : "Choose your storage") + "</button></div>"
-    + '<div id="srcwizard"></div>'
-  h += checkSection(many ? SRC.storages.filter(x => x.enabled) : null);
+    + '<div id="srcwizard"></div>';
   $("srccard").innerHTML = h;
+  // Sync photos with storage: its own card in Advanced (most people never need it)
+  if ($("synccard")) $("synccard").innerHTML = checkSection(many ? SRC.storages.filter(x => x.enabled) : null);
   // the short reminder next to the picker whenever the photo source is one the server could write to (uploads.py)
   api("api/v1/admin/uploads").then(u => { const r = $("srcremind"); if (r && u.target.ok) { r.textContent = u.reminder; r.hidden = false; } }).catch(() => {});
   const root = $("srccard");

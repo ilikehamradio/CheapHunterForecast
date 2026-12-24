@@ -222,6 +222,7 @@ def test_card_is_wired_into_the_page(client):
     assert page.index("static/activity.js") < page.index("static/app.js")
     app = client.get("/static/app.js").text
     assert '<div id="srclive" class="srclive"></div><div id="srccard">' in app
+    assert '<div id="synclive" class="srclive"></div><div id="synccard">' in app
     assert "IntersectionObserver" in app and "document.hidden" in app and "setTimeout(tickLive, 5000)" in app
     assert "window.chfActivity.banner(ST.activity)" in app
 

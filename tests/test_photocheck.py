@@ -1,4 +1,4 @@
-"""Settings → Photos → Photo source → "Sync photos with storage": the check (photocheck.py). The sync itself:
+"""Settings → Advanced → "Sync photos with storage": the check (photocheck.py). The sync itself:
 test_photosync.py."""
 import json
 import shutil
@@ -239,12 +239,12 @@ def test_card_words():
                                     " · 1 camera with no photos left removed")
 
 
-def test_card_is_wired_into_the_photo_source_card():
+def test_card_is_wired_into_its_advanced_card():
     from chforecast.web import WEB_DIR
     app = (WEB_DIR / "app.js").read_text()
     assert "Sync photos with storage</button>" in app and "Rebuild thumbnails" not in app
     assert 'api("web/api/admin/photos/sync"' in app and ">Sync now</button>" in app
     assert 'api("web/api/admin/photos/check"' in app and photocheck.CANCEL.startswith("web/api/admin/photos/check")
     assert "data-jobcancel" in app
-    assert "h += checkSection(" in app and "bindCheck();" in app
+    assert '$("synccard").innerHTML = checkSection(' in app and "bindCheck();" in app
     assert "<details><summary>" in app and "esc(p)" in app                # the missing paths, escaped

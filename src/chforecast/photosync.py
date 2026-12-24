@@ -1,4 +1,4 @@
-"""Settings → Photos → Photo source → "Sync photos with storage": make the server's photos match the storage.
+"""Settings → Advanced → "Sync photos with storage": make the server's photos match the storage.
 
 The check (photocheck.py) lists the storage once (names and sizes only) and keeps that listing. This module turns
 it into a preview (folder_stats: each top folder, its photos and the camera it's read as) and, when the owner

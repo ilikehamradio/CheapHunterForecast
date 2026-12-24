@@ -191,7 +191,7 @@ again and the cameras stay as they are.
   sign-in is replaced only once the new one works.
 
 **Test and save** tests the connection first, with one listing. If that fails, it says why and keeps the saved
-settings as they were. Then press **Sync photos with storage** if the photos are in other places now
+settings as they were. Then press **Sync photos with storage** (Settings → Advanced) if the photos are in other places now
 ([how it works](howto/sync-photos-with-storage.md)).
 
 With a connected source, `PHOTO_DIR` in `.env` can stay empty: nothing from the host is mounted then. Each

@@ -1,4 +1,4 @@
-"""Settings → Photos → Photo source → "Sync photos with storage": one run at a time, in the background.
+"""Settings → Advanced → "Sync photos with storage": one run at a time, in the background.
 
 The check (start):
 1. The thumbnail cache is emptied (photocache.clear); pages make thumbnails again as they need them.

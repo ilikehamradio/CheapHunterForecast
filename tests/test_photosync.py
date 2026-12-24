@@ -1,4 +1,4 @@
-"""Settings → Photos → Photo source → "Sync photos with storage": the check's preview, then the sync
+"""Settings → Advanced → "Sync photos with storage": the check's preview, then the sync
 (photocheck.Checker.sync, photosync.apply)."""
 import json
 import shutil

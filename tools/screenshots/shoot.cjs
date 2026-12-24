@@ -183,7 +183,7 @@ async function main() {
   await page.locator("#srcwizard").evaluate((e) => { e.innerHTML = ""; });   // as the chooser's Close button does
   await settle();
   await scrub();
-  await shot("settings-photo-check", card("Photo source"));
+  await shot("settings-photo-check", card("Sync photos with storage"));
   await page.unroute("**/web/api/admin/photos/check");
   // Folders & cameras with made-up storages (folders_demo.cjs, answered inside the browser): a library on this
   // server, a NAS share that is the default and an S3 bucket that isn't answering, with two picks made

@@ -261,3 +261,12 @@ def test_how_it_works_is_in_the_footer_and_help_not_the_tabs():
     fn = "function footer" + plain.split("function footer", 1)[1].split("\n}\n", 1)[0] + "\n}"
     out = run_node(fn, '[footer("x", "#method").includes(\'href="#method"\'), footer("x").includes("How it works")]')
     assert out == [True, False]
+
+
+def test_sync_is_its_own_card_in_advanced():
+    js = (WEB / "app.js").read_text()
+    adv = js.split('setSection("advanced"', 1)[1].split('setSection("help"', 1)[0]
+    assert 'card("Sync photos with storage", \'<div id="synclive" class="srclive"></div><div id="synccard">' in adv
+    assert 'h += checkSection(' not in js
+    assert '$("synccard").innerHTML = checkSection(' in js
+    assert 'const liveEls = () => ["srclive", "synclive"]' in js
