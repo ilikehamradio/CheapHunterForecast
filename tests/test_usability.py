@@ -114,3 +114,13 @@ def test_admin_pairing_text_holds_what_the_qr_code_holds():
     assert text.index("{") > 0 and '"cheaphunter-forecast"' in text
     assert run_node(defs, "window.chfPlain.pairingText({url: 'x', token: 't'})") is None   # no QR code, no text
     assert 'id="copypair"' in APP and 'id="scopypair"' in SETUP
+
+
+@needs_node
+def test_localhost_address_message_is_plain_and_keeps_the_suggestion():
+    from chforecast import pairing
+    defs = "globalThis.window = globalThis; require(%s);" % json.dumps(str(WEB / "plain.js"))
+    raw = pairing.WARN_LOOPBACK.format(host="localhost") + ", like http://10.0.0.7:8080."
+    m = run_node(defs, "window.chfPlain.urlMessage(%s)" % json.dumps(raw))
+    assert m["bad"] and m["text"].startswith("Your phone can’t reach this address: localhost only works")
+    assert m["text"].endswith("Try http://10.0.0.7:8080.") and "PUBLIC_URL" not in m["text"]

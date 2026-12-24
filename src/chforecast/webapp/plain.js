@@ -9,6 +9,10 @@ const link = text => '<a href="' + GUIDE + '" target="_blank" rel="noopener nore
 // {text, html, bad}: text is plain (for alerts), html has the guide link, bad says it's the strong warning
 function urlMessage(raw) {
   const s = String(raw == null ? "" : raw);
+  const lo = s.match(/^PUBLIC_URL is this server's own name \((.*?)\):.*?reach it on(?:, like (.*?))?\.$/);
+  if (lo) { const like = lo[2] ? " Try " + lo[2] + "." : "";
+    const t = "Your phone can’t reach this address: " + lo[1] + " only works on the computer running the server. Use the address other devices on your home network reach it on." + like;
+    return {bad: true, text: t, html: esc(t)}; }
   if (/^PUBLIC_URL is plain http:\/\/ on your home network/.test(s))
     return {bad: false, text: "Your server’s address starts with http://, so the connection isn’t encrypted. Fine at home; for use away from home, set up https (see the setup guide).",
       html: "Your server’s address starts with http://, so the connection isn’t encrypted. Fine at home; for use away from home, set up https (" + link("see the setup guide") + ")."};

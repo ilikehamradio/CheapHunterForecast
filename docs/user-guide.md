@@ -2551,7 +2551,9 @@ From a terminal: `docker compose exec forecast chforecast status`.
 1. Open **Settings → Sharing & access → Server address**.
 2. Change **Public address**: the address the CheapHunter app uses; it goes into the pairing QR code. Change it only
    if your server's address changes.
-3. Use `https://` where you can.
+3. Use `https://` where you can. Never `localhost` or `127.0.0.1`: those only work on the server itself, so the
+   page warns and suggests your server's home-network address when it can see one (on Docker Desktop, use the
+   computer's address, like `http://192.168.1.50:8080`).
 4. Click **Save**, then [pair the app again](#pair-the-cheaphunter-app-with-your-server).
 
 ![The Server address card: the public address and a Save button](images/settings-server-address.webp)
@@ -2732,9 +2734,12 @@ sources](data-sources.md). The full privacy notes: [Privacy in the README](../RE
 6. **LAT and LON aren't set.** [Set the location](#set-the-location-time-zone-and-weather).
 7. **Your server's address starts with http://, so the connection isn't encrypted …** Fine at home; away from
    home, [use https](#use-the-server-safely-away-from-home-https).
-8. **Wrong token** (sign-in screen). [Find your admin token](#find-a-lost-admin-token-or-fix-wrong-token).
-9. **Couldn't load: …** The page couldn't reach the server: check it's running and the address is right, then
-   reload.
+8. **Your phone can't reach this address: localhost only works on the computer running the server.** The address
+   is the server's own name. Use the one other devices on your home network reach it on (the message suggests
+   one when it can): [change the address](#change-the-servers-address-for-the-app).
+9. **Wrong token** (sign-in screen). [Find your admin token](#find-a-lost-admin-token-or-fix-wrong-token).
+10. **Couldn't load: …** The page couldn't reach the server: check it's running and the address is right, then
+    reload.
 
 ![The page banner: photos waiting, about how long is left and the speed, with a thin progress bar](images/web-banner-progress.webp)
 

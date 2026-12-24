@@ -6,6 +6,7 @@ import ipaddress
 import json
 import os
 import secrets
+import socket
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -88,10 +89,78 @@ def url_problem(url: str | None) -> str | None:
     return None if _split(url) else INVALID
 
 
+# localhost and 127.0.0.1 only reach the server from the server itself: a phone can't use them (Docker Desktop's
+# guide opens the setup page on http://localhost:8080, and the wizard fills in the address the page is open on)
+WARN_LOOPBACK = ("PUBLIC_URL is this server's own name ({host}): it only works on the computer running the server, so "
+                 "CheapHunter on your phone can't reach it. Use the address other devices on your network reach it on")
+
+
+def loopback_host(host: str | None) -> bool:
+    if not host:
+        return False
+    if host.lower() in ("localhost", "localhost.localdomain") or host.lower().endswith(".localhost"):
+        return True
+    try:
+        return ipaddress.ip_address(host.split("%", 1)[0]).is_loopback
+    except ValueError:
+        return False
+
+
+HOME_NETS = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
+
+
+def lan_addresses() -> list[str]:
+    """This computer's home-network (private) IPv4 addresses, best first, found without sending anything: the
+    host name's addresses, and the one a UDP socket would use toward a documentation-only address (connecting a
+    UDP socket sends no packet). In a Docker container these are the container's own, which a phone can't reach,
+    so they're left out there."""
+    found: list[str] = []
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as u:
+            u.connect(("192.0.2.1", 9))                     # TEST-NET-1 (RFC 5737): never routed, nothing is sent
+            found.append(u.getsockname()[0])
+    except OSError:
+        pass
+    try:
+        found += [a[4][0] for a in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)]
+    except OSError:
+        pass
+    docker = Path("/.dockerenv").exists()
+    out = []
+    for a in found:
+        try:
+            ip = ipaddress.ip_address(a)
+        except ValueError:
+            continue
+        if not any(ip in n for n in HOME_NETS) or a in out:
+            continue
+        if docker:                                          # the container's bridge address: no use to a phone
+            continue
+        out.append(a)
+    return out
+
+
+def loopback_warning(url: str, host: str) -> str:
+    try:
+        port = urlsplit(url).port
+    except ValueError:
+        port = None
+    scheme = urlsplit(url).scheme.lower() or "http"
+    tail = "" if port in (None, 80 if scheme == "http" else 443) else f":{port}"
+    lan = [f"http://{a}{tail}" for a in lan_addresses()]
+    return (WARN_LOOPBACK.format(host=host) + (", like " + " or ".join(lan[:2]) if lan else
+            f", like http://192.168.1.50{tail} (your router's list of devices shows this computer's address)") + ".")
+
+
 def url_warning(url: str | None) -> str | None:
-    """A warning for a usable PUBLIC_URL that isn't https (stronger off the home network), or None."""
+    """A warning for a usable PUBLIC_URL that a phone can't reach (localhost), or that isn't https (stronger off the
+    home network), or None."""
     parts = _split(url) if url else None
-    if parts is None or parts[0] == "https":
+    if parts is None:
+        return None
+    if loopback_host(parts[1]):
+        return loopback_warning(url, parts[1])
+    if parts[0] == "https":
         return None
     return WARN_LAN if local_host(parts[1]) else WARN_PUBLIC
 

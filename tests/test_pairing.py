@@ -13,8 +13,7 @@ PUBLIC_HTTP = "http://forecast.example.com"
 QUIET = [HTTPS, "HTTPS://Forecast.example.com", "https://forecast.example.com:8443/", "https://203.0.113.7",
          "https://192.168.1.5", "https://deercam.local"]
 LAN = ["http://10.1.2.3:8080", "http://172.16.0.9", "http://172.31.255.1:8080", "http://192.168.1.5:8080",
-       "http://127.0.0.1:8080", "http://localhost:8080", "http://LOCALHOST", "http://169.254.10.1",
-       "http://[::1]:8080", "http://[fe80::1%25eth0]:8080", "http://[fd12:3456::1]", "http://[fc00::5]",
+       "http://169.254.10.1", "http://[fe80::1%25eth0]:8080", "http://[fd12:3456::1]", "http://[fc00::5]",
        "http://[::ffff:192.168.1.5]", "HTTP://192.168.1.5"]
 PUBLIC = [PUBLIC_HTTP, "http://203.0.113.7:8080", "http://8.8.8.8", "http://172.32.0.1", "http://172.15.0.1",
           "http://100.64.0.1", "http://100.100.1.2:8080", "http://deercam.local:8080", "http://myserver",
@@ -32,6 +31,38 @@ def test_https_is_quiet(url):
 @pytest.mark.parametrize("url", LAN)
 def test_http_to_a_private_or_local_ip_gets_the_mild_warning(url):
     assert pairing.url_problem(url) is None and pairing.url_warning(url) == pairing.WARN_LAN
+
+
+LOOPBACK = ["http://127.0.0.1:8080", "http://localhost:8080", "http://LOCALHOST", "http://[::1]:8080",
+            "https://localhost", "http://127.0.0.2", "http://forecast.localhost"]
+
+
+@pytest.mark.parametrize("url", LOOPBACK)
+def test_localhost_warns_that_a_phone_cant_reach_it(url, monkeypatch):
+    # a phone can't use the server's own name, https or not; the warning suggests a home-network address with the
+    # same port. Made-up addresses: nothing is contacted.
+    monkeypatch.setattr(pairing, "lan_addresses", lambda: ["10.0.0.7"])
+    w = pairing.url_warning(url)
+    assert pairing.url_problem(url) is None and w.startswith("PUBLIC_URL is this server's own name (")
+    assert ("http://10.0.0.7:8080" if ":8080" in url else "http://10.0.0.7.") in w + "."
+    monkeypatch.setattr(pairing, "lan_addresses", lambda: [])
+    assert "your router's list of devices" in pairing.url_warning(url)
+
+
+def test_lan_addresses_are_private_and_left_out_in_docker(monkeypatch):
+    import socket as so
+    class U:
+        def __init__(self, *a): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def connect(self, addr): assert addr[0] == "192.0.2.1"    # documentation-only: never routed
+        def getsockname(self): return ("192.168.7.20", 5000)
+    monkeypatch.setattr(pairing.socket, "socket", U)
+    monkeypatch.setattr(pairing.socket, "getaddrinfo", lambda *a: [(0, 0, 0, "", ("127.0.1.1", 0)), (0, 0, 0, "", ("203.0.113.9", 0)), (0, 0, 0, "", ("10.1.1.1", 0))])
+    monkeypatch.setattr(pairing.Path, "exists", lambda self: False)
+    assert pairing.lan_addresses() == ["192.168.7.20", "10.1.1.1"]
+    monkeypatch.setattr(pairing.Path, "exists", lambda self: str(self) == "/.dockerenv")
+    assert pairing.lan_addresses() == []
 
 
 @pytest.mark.parametrize("url", PUBLIC)

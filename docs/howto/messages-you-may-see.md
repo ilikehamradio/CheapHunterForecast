@@ -20,9 +20,12 @@ disclaimers: none
 6. **LAT and LON aren't set.** [Set the location](set-the-location-and-time-zone.md).
 7. **Your server's address starts with http://, so the connection isn't encrypted …** Fine at home; away from
    home, [use https](use-https-away-from-home.md).
-8. **Wrong token** (sign-in screen). [Find your admin token](find-a-lost-admin-token.md).
-9. **Couldn't load: …** The page couldn't reach the server: check it's running and the address is right, then
-   reload.
+8. **Your phone can't reach this address: localhost only works on the computer running the server.** The address
+   is the server's own name. Use the one other devices on your home network reach it on (the message suggests
+   one when it can): [change the address](change-the-server-address.md).
+9. **Wrong token** (sign-in screen). [Find your admin token](find-a-lost-admin-token.md).
+10. **Couldn't load: …** The page couldn't reach the server: check it's running and the address is right, then
+    reload.
 
 ![The page banner: photos waiting, about how long is left and the speed, with a thin progress bar](../images/web-banner-progress.webp)
 
