@@ -187,3 +187,21 @@ def test_setup_photos_step_offers_the_easy_ways_before_docker():
     # the choice decides where Open my forecast lands; #upload opens the upload dialog
     assert 'AFTER_HASH = {upload: "#upload", sd: "#settings/here", sftp: "#settings/here", source: "#settings/photos"}' in SETUP
     assert 'location.hash === "#upload" && $("upopen")' in APP and 'id === "here" && $("sethere")' in APP
+
+
+# ------------------------------------------------------------------ next steps: banners and empty states
+def test_banners_end_in_a_button_to_the_fix_instead_of_directions():
+    i = APP.index("function renderBanners()")
+    rb = APP[i:APP.index("\nfunction renderReport", i)]
+    assert "Press Download models in Settings" not in rb and '["Download models", "#settings/advanced"]' in rb
+    assert rb.count('["Open Photo source", "#settings/photos"]') >= 3 and '["Set the location", "#settings/location"]' in rb
+    assert 'class="btn bannerbtn" href="' in rb
+    assert "a.btn.primary{background:var(--btn-primary);color:#fff" in CSS
+
+
+def test_a_new_server_says_what_to_do_next_and_how_long_a_forecast_takes():
+    assert "usually 2 to 4 weeks of photos" in one_liner("FORECAST_NEEDS")
+    assert "function startCard()" in APP and "Getting started" in APP and "startCard() + b.map(" in APP
+    assert "No forecast for animal" not in APP and '"No forecast for " + esc(nameOf(animal).toLowerCase().replace' not in APP
+    assert "No forecast yet: it needs photos first. " in APP
+    assert "data-upload" in one_liner("nextButtons") and 'e.target.closest("[data-upload]")' in APP

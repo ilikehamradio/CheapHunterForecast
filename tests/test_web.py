@@ -88,7 +88,8 @@ def test_season_names_any_animal_before_anything_is_counted(client, service, sou
     # and the week and day cards are hidden while empty, rather than shown as blank boxes
     js = client.get("/static/app.js").text
     assert '$("weekgrid").closest(".card").hidden = true' in js and '$("daycard").hidden = true' in js
-    assert 'nameOf(animal).toLowerCase().replace(/^any /, "")' in js   # "Not enough animal visits"
+    # "Any animal" reads "No forecast yet", never "No forecast for animal yet" or the raw id
+    assert '(animal === "any" ? "No forecast yet." : "No forecast for " + esc(nameOf(animal).toLowerCase())' in js
 
 
 @pytest.mark.skipif(__import__("shutil").which("node") is None, reason="needs node")

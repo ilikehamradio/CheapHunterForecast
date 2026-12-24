@@ -11,7 +11,8 @@ disclaimers: privacy
 The server needs two AI models to find animals in photos. If you did this in the setup wizard, there's nothing to
 do here.
 
-1. Open **Settings → Advanced → Detection models**.
+1. Press **Download models** on the notice at the top of the page (or in the **Getting started** card), or open
+   **Settings → Advanced → Detection models**.
 2. Click **Download models**.
 3. Wait. A bar shows how far along it is and about how long is left. You can close the page: the server keeps going.
 4. When it's done: "Ready: your server can spot animals and tell species apart", and **Settings → Status** says

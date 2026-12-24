@@ -261,14 +261,18 @@ The admin access key is the owner's key to your server. You need it to sign in o
 
 *Right after setup the report is mostly empty; download the models and let the photos be processed.*
 
-That's normal: nothing has been counted yet. What the notices mean, and what to do:
+That's normal: nothing has been counted yet. A **Getting started** card at the top lists the steps and ticks
+them off: **Add your trail-camera photos** (with **Upload photos** and **Other ways to add photos**), **Download the
+animal-spotting models** (a **Download models** button), then **Wait for the forecast**. Each notice under the tabs
+ends in a button that opens the place that fixes it. What they mean:
 
-1. **"The animal-spotting models aren't installed yet: new photos wait in line."** Press **Download models**
-   ([how](#download-the-animal-spotting-models)). Until then, photos wait safely.
+1. **"The animal-spotting models aren't installed yet: new photos wait in line."** Press its **Download models**
+   button, then **Download models** in the card it opens ([how](#download-the-animal-spotting-models)). Until then, photos wait safely.
 2. **"… photos waiting to be processed."** The models are working through your photos. The page updates by itself.
    A few thousand photos can take an hour or more on a small server.
 3. **"Not enough … visits to forecast yet (… so far; it takes about 12)."** Keep the cameras running: the
-   forecast needs about a dozen visits of an animal first.
+   forecast needs about a dozen visits of an animal first: usually 2 to 4 weeks of photos from a camera at a busy
+   spot.
 4. **"LAT and LON aren't set."** No sunrise, sunset or weather until you
    [set the location](#set-the-location-time-zone-and-weather).
 
@@ -502,10 +506,12 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
 
 ### Find out why there's no forecast or no best sits
 
-*An animal needs about a dozen visits first, and the week needs the location set and weather turned on.*
+*An animal needs about a dozen visits first (usually 2 to 4 weeks of photos), and the week needs the location set and weather turned on.*
 
-1. **"Not enough … visits"**: that animal needs about a dozen visits before it gets a forecast. Keep the cameras
-   running.
+1. **"Not enough … visits"**: that animal needs about a dozen visits before it gets a forecast, usually 2 to 4 weeks
+   of photos from a camera at a busy spot. Keep the cameras running.
+   **"No forecast yet: it needs photos first"** means no photo has been checked yet: add photos and
+   [download the models](#download-the-animal-spotting-models).
 2. **"No weather forecast yet"**: the default location isn't set, or **Fetch weather** is off. Fix both in
    **Settings → Location & time** ([how](#set-the-location-time-zone-and-weather)).
 3. **No Buck or Doe forecast** at all: every deer is just "deer" until you
@@ -2389,7 +2395,8 @@ other photos. From a terminal: `chforecast merge-results FILE`.
 The server needs two AI models to find animals in photos. If you did this in the setup wizard, there's nothing to
 do here.
 
-1. Open **Settings → Advanced → Detection models**.
+1. Press **Download models** on the notice at the top of the page (or in the **Getting started** card), or open
+   **Settings → Advanced → Detection models**.
 2. Click **Download models**.
 3. Wait. A bar shows how far along it is and about how long is left. You can close the page: the server keeps going.
 4. When it's done: "Ready: your server can spot animals and tell species apart", and **Settings → Status** says

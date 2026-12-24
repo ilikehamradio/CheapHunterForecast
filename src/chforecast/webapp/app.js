@@ -229,7 +229,9 @@ function renderWeek() {
   const m = F && F.animals ? F.animals[animal] : null;
   const ctxs = m ? weekCtxs(m) : [], multi = ctxs.length > 1;
   if (!m || !ctxs.some(c => c.P.length)) {
-    $("best").innerHTML = '<p class="note">' + (!m ? (F && F.skipped && F.skipped[animal] ? esc(F.skipped[animal].note) : "No forecast for " + esc(nameOf(animal).toLowerCase().replace(/^any /, "")) + " yet. The season log below still shows every one.")
+    $("best").innerHTML = '<p class="note">' + (!m ? (F && F.skipped && F.skipped[animal] ? esc(F.skipped[animal].note) + " " + esc(FORECAST_NEEDS)
+        : !S.first ? "No forecast yet: it needs photos first. " + esc(FORECAST_NEEDS)
+        : (animal === "any" ? "No forecast yet." : "No forecast for " + esc(nameOf(animal).toLowerCase()) + " yet.") + " The season log below still shows every visit. " + esc(FORECAST_NEEDS))
       : "No weather forecast yet, so no odds for the coming week" + (GUEST ? "." : " (set the default location under Settings → Location &amp; time and keep “Fetch weather” on).")) + "</p>";
     $("weektabs").innerHTML = ""; $("weekgrid").innerHTML = ""; $("weeklegend").innerHTML = ""; $("weekgrid").closest(".card").hidden = true; return;
   }
@@ -283,7 +285,7 @@ function logIndex() { const byDay = {}; for (const v of (S.log[animal] || [])) {
 function renderLog() {
   if (!$("cal")) return;    // a shared view without activity
   const V = S.log[animal] || [];
-  if (!S.first) { $("logsum").innerHTML = ""; $("cal").innerHTML = '<p class="note">No photos processed yet.</p>'; $("daycard").innerHTML = ""; $("daycard").hidden = true; return; }
+  if (!S.first) { $("logsum").innerHTML = ""; $("cal").innerHTML = '<p class="note">No photos processed yet.' + (GUEST ? "" : (ST && !ST.detector_installed ? " They’re checked once the animal-spotting models are downloaded." : " Add photos and they show up here, a square for each day.")) + "</p>" + (GUEST ? "" : nextButtons()); $("daycard").innerHTML = ""; $("daycard").hidden = true; return; }
   $("daycard").hidden = false;
   const byDay = logIndex();
   const t0 = pt(S.first + "T00:00"), t1 = Math.max(pt(S.last + "T00:00"), ...Object.keys(byDay).map(d => pt(d + "T00:00")));
@@ -490,7 +492,7 @@ function renderGalleries() {
   const common = ["deer_all", "buck", "doe", "deer", "other"], rare = S.groups.filter(g => !common.includes(g)).sort((a, b) => S.log[a].length - S.log[b].length);
   let p = '<div class="sechead"><h2>Photos</h2>' + (GUEST ? "" : '<div class="ctl"><button class="btn primary" type="button" id="upopen">Upload photos</button></div>') + "</div>"
     + '<p class="note">The less common visitors, rarest first. Every visit of every animal is in the season log above. Click a photo to enlarge it.</p>';
-  p += rare.map(g => gallery(g, nameOf(g) + " visits", 0.75, 14)).join("") || '<p class="note">No photos yet.</p>';
+  p += rare.map(g => gallery(g, nameOf(g) + " visits", 0.75, 14)).join("") || '<p class="note">No photos yet.' + (GUEST ? "" : " Press Upload photos above, or connect where your photos are in Settings → Photos.") + "</p>";
   $("photos").innerHTML = p; bindGalleries($("photos"));
   if ($("upopen")) $("upopen").onclick = () => window.chfUpload.openDialog({onDone: () => { reload(); }});   // the owner's only
 }
@@ -1680,30 +1682,46 @@ async function pickFolder(remote, path, preview) {
 }
 
 // ------------------------------------------------------------------ top level
+// how long until a forecast: said wherever there isn't one yet
+const FORECAST_NEEDS = "Each animal needs about a dozen visits before it gets a forecast: usually 2 to 4 weeks of photos from a camera at a busy spot.";
+// the next steps on a new server: add photos (upload here, or the other ways in Settings → Photos)
+const nextButtons = () => '<div class="row startbtns"><button class="btn primary" type="button" data-upload>Upload photos</button><a class="btn" href="#settings/photos">Other ways to add photos</a></div>';
+// a new server (no photo processed yet): one card with the steps to a first forecast, ticked off as they're done
+function startCard() {
+  if (GUEST || !S || S.first || !ST) return "";
+  const photos = (ST.queue.done + ST.queue.pending) > 0, models = ST.detector_installed;
+  const step = (done, title, body) => '<li class="' + (done ? "done" : "") + '"><b>' + (done ? "✓ " : "") + esc(title) + "</b> " + body + "</li>";
+  return '<div class="card startcard" data-test="start-card"><h2>Getting started</h2><ol>'
+    + step(photos, "Add your trail-camera photos.", photos ? '<span class="note">' + (ST.queue.done + ST.queue.pending).toLocaleString() + " so far.</span>" : nextButtons())
+    + step(models, "Download the animal-spotting models.", models ? "" : '<span class="note">A one-time download of about 425 MB.</span><div class="row startbtns"><a class="btn primary" href="#settings/advanced">Download models</a></div>')
+    + step(false, "Wait for the forecast.", '<span class="note">' + esc(FORECAST_NEEDS) + " The season log fills in as photos are checked.</span>")
+    + "</ol></div>";
+}
 function renderBanners() {
   if (GUEST) { $("banners").innerHTML = GUEST.banners(); return; }   // the shared view: its notices, never the server's state
   const b = [];
   const jobs = ST && ST.activity ? window.chfActivity.jobLines(ST.activity) : [];   // every job running now, stacked
-  if (ST && !ST.detector_installed) b.push(["", "The animal-spotting models aren’t installed yet: new photos wait in line" + (ST.queue.pending ? " (" + ST.queue.pending.toLocaleString() + " waiting)" : "") + ". Press Download models in Settings → Advanced → Detection models."]);
+  if (ST && !ST.detector_installed) b.push(["", "The animal-spotting models aren’t installed yet: new photos wait in line" + (ST.queue.pending ? " (" + ST.queue.pending.toLocaleString() + " waiting)" : "") + ". It’s a one-time download.", null, null, ["Download models", "#settings/advanced"]]);
   if (jobs.length && ST.detector_installed && ST.queue.pending && !jobs.some(j => j.kind === "spotting")) { const w = window.chfActivity.banner(ST.activity); if (w) jobs.unshift({text: w.text, pct: null}); }
   if (jobs.length) b.push(["jobs", null, null, jobs]);
   else if (ST && ST.detector_installed && ST.queue.pending) { const w = ST.activity && window.chfActivity.banner(ST.activity);   // same numbers as the Photo source card
     b.push(["", w ? w.text : ST.queue.pending.toLocaleString() + " photos waiting to be processed. The page updates as they finish.", w && w.pct != null ? w.pct : null]); }
   const pu = ST && ST.photos_unavailable;   // one banner when no photo can be shown (the server decides why), not one per image
-  if (ST && ST.share_link && (ST.share_link.ok || !pu)) b.push(["bad", ST.share_link.ok ? ST.share_link.reminder : "Photo source paused: it’s a public share link whose warning needs accepting again. Settings → Photos → Photo source."]);
+  if (ST && ST.share_link && (ST.share_link.ok || !pu)) b.push(["bad", ST.share_link.ok ? ST.share_link.reminder : "Photo source paused: it’s a public share link whose warning needs accepting again.", null, null, ST.share_link.ok ? null : ["Open Photo source", "#settings/photos"]]);
   if (ST && ST.imports_waiting && ST.imports_waiting.problem) b.push(["bad", ST.imports_waiting.problem]);
   const risk = ST && ST.photos_at_risk;   // photos kept inside the container itself: lost on the next update (storage.py)
-  if (risk && store.get("photos-at-risk-ok") !== "1") b.push(["bad", null, null, null, '<span id="riskban"><b>' + esc(risk.message) + "</b> " + esc(risk.fix) + ': <a href="howto#' + esc(risk.howto) + '">' + esc(risk.howto_title) + '</a></span> <button class="btn" type="button" id="riskok">I understand</button>']);
-  if (ST && ST.default_note) b.push(["", ST.default_note.message + " Settings → Photos → Folders & cameras."]);
-  if (pu) b.push(["bad", pu.message + (pu.detail ? " Why: " + pu.detail : "")]);
-  else if (ST && ST.source_problem) b.push(["bad", ST.source_problem.message + " Settings → Photos → Photo source."]);
-  else if (ST && ST.last_poll_error && !(ST.share_link && !ST.share_link.ok)) b.push(["bad", "Can’t read the photo source: " + ST.last_poll_error]);
+  if (risk && store.get("photos-at-risk-ok") !== "1") b.push(["bad", null, null, null, null, '<span id="riskban"><b>' + esc(risk.message) + "</b> " + esc(risk.fix) + ': <a href="howto#' + esc(risk.howto) + '">' + esc(risk.howto_title) + '</a></span> <button class="btn" type="button" id="riskok">I understand</button>']);
+  if (ST && ST.default_note) b.push(["", ST.default_note.message, null, null, ["Open Folders & cameras", "#settings/photos"]]);
+  if (pu) b.push(["bad", pu.message.replace(/ Set it in Settings → Photos → Photo source\.?$/, "") + (pu.detail ? " Why: " + pu.detail : ""), null, null, ["Open Photo source", "#settings/photos"]]);
+  else if (ST && ST.source_problem) b.push(["bad", ST.source_problem.message, null, null, ["Open Photo source", "#settings/photos"]]);
+  else if (ST && ST.last_poll_error && !(ST.share_link && !ST.share_link.ok)) b.push(["bad", "Can’t read the photo source: " + ST.last_poll_error, null, null, ["Open Photo source", "#settings/photos"]]);
   if (S && !S.location_set) { const nl = S.properties_without_location || [];   // the selected properties with no location of their own and no default
     b.push(["", (nl.length ? "No location for " + nl.join(", ") : "No location set") + ", so there are no sun times, dawn/dusk or weather there. Set "
-      + (nl.length === 1 ? "its" : "one") + " in Settings → Cameras & properties → Properties, or a default for every property in Settings → Location & time."]); }
+      + (nl.length === 1 ? "its" : "one") + " in Settings → Cameras & properties → Properties, or a default for every property in Settings → Location & time.", null, null, ["Set the location", "#settings/location"]]); }
   const thin = (pct, label) => pct == null ? "" : '<div class="pbar thin" role="progressbar" aria-label="' + esc(label) + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + Math.max(pct, 1) + '%"></i></div>';
-  $("banners").innerHTML = b.map(([c, t, pct, lines, html]) => '<div class="banner ' + c + '">'
-    + (html || (lines ? lines.map(l => '<div class="jobline">' + esc(l.text) + thin(l.pct, l.text) + "</div>").join("") : esc(t) + thin(pct, "Photos done this run"))) + "</div>").join("");
+  const act = a => a ? ' <a class="btn bannerbtn" href="' + a[1] + '">' + esc(a[0]) + "</a>" : "";   // the place that fixes it, one click away
+  $("banners").innerHTML = startCard() + b.map(([c, t, pct, lines, a, html]) => '<div class="banner ' + c + '">'
+    + (html || (lines ? lines.map(l => '<div class="jobline">' + esc(l.text) + thin(l.pct, l.text) + "</div>").join("") : esc(t) + act(a) + thin(pct, "Photos done this run"))) + "</div>").join("");
   if ($("riskok")) $("riskok").onclick = () => { store.set("photos-at-risk-ok", "1"); renderBanners(); };   // this browser only: Settings → Storage still says it
 }
 function renderReport() {
@@ -1753,6 +1771,8 @@ function route() {
   if (v === "report" && location.hash.length > 1) { const el = document.getElementById(location.hash.slice(1)); if (el) el.scrollIntoView(); }
 }
 window.addEventListener("hashchange", route);
+// every "Upload photos" next-step button (the Getting started card, the empty season log) opens the upload dialog
+document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-upload]"); if (b && !GUEST && window.chfUpload) window.chfUpload.openDialog({onDone: () => { reload(); }}); });
 // reloading or closing the page with changes not saved in Settings asks first (the shared view has no Settings)
 window.chfUnsaved.watch(() => $("setgrid"), () => view() === "settings");
 function showLogin() { $("app").hidden = true; $("login").hidden = false; const m = window.chfGuest && window.chfGuest.message(); if (m) $("loginerr").textContent = m; $("token").focus(); }

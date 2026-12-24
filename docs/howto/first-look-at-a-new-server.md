@@ -8,14 +8,18 @@ order: 40
 image: web-new-server.webp
 disclaimers: forecast-limits
 ---
-That's normal: nothing has been counted yet. What the notices mean, and what to do:
+That's normal: nothing has been counted yet. A **Getting started** card at the top lists the steps and ticks
+them off: **Add your trail-camera photos** (with **Upload photos** and **Other ways to add photos**), **Download the
+animal-spotting models** (a **Download models** button), then **Wait for the forecast**. Each notice under the tabs
+ends in a button that opens the place that fixes it. What they mean:
 
-1. **"The animal-spotting models aren't installed yet: new photos wait in line."** Press **Download models**
-   ([how](download-the-detection-models.md)). Until then, photos wait safely.
+1. **"The animal-spotting models aren't installed yet: new photos wait in line."** Press its **Download models**
+   button, then **Download models** in the card it opens ([how](download-the-detection-models.md)). Until then, photos wait safely.
 2. **"… photos waiting to be processed."** The models are working through your photos. The page updates by itself.
    A few thousand photos can take an hour or more on a small server.
 3. **"Not enough … visits to forecast yet (… so far; it takes about 12)."** Keep the cameras running: the
-   forecast needs about a dozen visits of an animal first.
+   forecast needs about a dozen visits of an animal first: usually 2 to 4 weeks of photos from a camera at a busy
+   spot.
 4. **"LAT and LON aren't set."** No sunrise, sunset or weather until you
    [set the location](set-the-location-and-time-zone.md).
 
