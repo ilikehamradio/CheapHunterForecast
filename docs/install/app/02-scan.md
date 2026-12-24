@@ -4,7 +4,7 @@
 
 # Scan it with the app
 
-In the CheapHunter app: **Forecast** on the map's toolbar, then the gear, then **Scan QR code**,
+In the CheapHunter app: **Forecast** on the map's toolbar, then **Server** at the top right, then **Scan QR code**,
 and point the phone at the code.
 
 <img src="../../images/app-pair.webp" width="300" alt="The app's Forecast server screen before pairing: Scan QR code, Read QR code from a photo, a box to paste a key with Paste and Pair buttons, and Enter by hand">

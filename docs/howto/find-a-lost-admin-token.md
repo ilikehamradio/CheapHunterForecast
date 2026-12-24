@@ -1,6 +1,6 @@
 ---
 title: Find a lost admin access key, or fix "Wrong access key"
-summary: On a signed-in device, open Settings → Sharing & access → Pair CheapHunter (admin) and click Copy.
+summary: On a signed-in device, click Connect your phone, open Type the address instead and click Copy.
 keywords: lost token, forgot token, wrong token, admin token, recover, reset, access key
 synonyms: forgot my password, wrong token, can't log in, lost the key, token doesn't work, locked out
 section: Getting started
@@ -8,8 +8,9 @@ order: 70
 image: web-sign-in-error.webp
 disclaimers: secrets
 ---
-1. On a device that's still signed in, open **Settings → Sharing & access → Pair CheapHunter (admin)**.
-2. Click **Copy** under **Access key** (or **Show** to see it first).
+1. On a device that's still signed in, click **Connect your phone** at the top of the page (or **Settings → Connect
+   your phone**), then open **Type the address instead**.
+2. Click **Copy** next to **Access key** (or **Show** to see it first).
 3. Paste it on the sign-in screen. Check you didn't copy a space at either end.
 
 ![The sign-in screen after a wrong access key: the access key box, the Sign in button and the message Wrong access key in red](../images/web-sign-in-error.webp)
@@ -20,7 +21,7 @@ disclaimers: secrets
 <details>
 <summary>No device signed in any more</summary>
 
-The sign-in page shows these too, under **Lost your admin access key?**
+The sign-in page's **Lost your key?** link opens this page.
 
 - **Portainer:** **Containers →** the forecast container **→ Console → Connect**, type `chforecast pair` and press
   Enter. Copy the `Token:` line: that's the access key.

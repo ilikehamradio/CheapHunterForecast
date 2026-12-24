@@ -107,7 +107,8 @@ def test_admin_pairing_text_holds_what_the_qr_code_holds():
     p = {"v": 1, "kind": "cheaphunter-forecast", "url": "https://forecast.example.com", "token": "made-up-token",
          "role": "admin", "svg": "<svg/>", "warning": None, "rotate_blocked": None}
     text = run_node(defs, "window.chfPlain.pairingText(%s)" % json.dumps(p))
-    assert "Or paste the key someone sent you" in text and "never send it to anyone" in text
+    assert "tap Forecast (if it's connected to a server already, tap Server at the top right), then Someone sent me a key" in text
+    assert "never send it to anyone" in text
     data = json.loads(text[text.index("{"):])
     assert data == {"v": 1, "kind": "cheaphunter-forecast", "url": "https://forecast.example.com",
                     "token": "made-up-token", "role": "admin"}
@@ -128,14 +129,40 @@ def test_localhost_address_message_is_plain_and_keeps_the_suggestion():
 
 
 # ------------------------------------------------------------------ sign-in help and "access key"
-def test_sign_in_help_is_plain_and_puts_the_gui_ways_first():
-    login = HTML[HTML.index('<div id="login"'):HTML.index('<form id="loginform">')]
-    assert "token" not in re.sub(r'href="[^"]*"', "", login).lower()
-    assert "saved at the end of setup" in login and "Lost your admin access key?" in login
-    # a signed-in device, then Portainer's console, then a terminal: in that order
-    assert login.index("still signed in") < login.index("Portainer") < login.index("docker compose exec")
-    assert 'href="howto#find-a-lost-admin-token"' in login
-    assert 'placeholder="Admin access key or share key"' in HTML
+def test_sign_in_asks_who_you_are_in_plain_words():
+    # F19: two big choices, one box, Lost your key? and Help as links; the Portainer steps live in the how-to
+    login = HTML[HTML.index('<div id="login"'):HTML.index('<div id="app"')]
+    assert "token" not in re.sub(r'(href|id|name|autocomplete)="[^"]*"', "", login).lower()
+    assert login.index("<b>This is my server</b><small>Paste the key you saved at setup.</small>") \
+        < login.index("<b>A friend shared this with me</b><small>Paste the key your friend sent you.</small>") \
+        < login.index('placeholder="Paste your key here"') < login.index(">Sign in</button>") < login.index(">Lost your key?</a>")
+    assert 'value="owner" checked' in login and 'href="howto#find-a-lost-admin-token"' in login
+    assert "Portainer" not in login and "docker compose" not in login
+    assert "Portainer" in (ROOT / "docs/howto/find-a-lost-admin-token.md").read_text()
+    assert 'aria-label="Paste your key here"' in HTML and "Admin access key or share key" not in HTML
+    assert '$("loginowner").hidden = friend; $("loginfriend").hidden = !friend;' in APP
+
+
+def test_owner_sign_out_is_in_the_header():
+    # F43: the same Sign out as the shared view's, asking first; Settings → Status keeps its own
+    assert '<div class="hout"><button class="btn" type="button" id="hout">Sign out</button></div>' in APP
+    assert 'if (confirm("Sign out of this browser?")) signOutOwner($("hout"));' in APP
+    assert '$("logout").onclick = () => signOutOwner($("logout"));' in APP
+
+
+def test_shared_view_has_one_short_notice_with_the_full_text_behind_more():
+    # F20: the state-law reminder in the short box, always shown; the notices word for word behind More
+    src = (WEB / "guest.js").read_text()
+    body = src[src.index("function banners(me) {"):src.index("\n}\n", src.index("function banners(me) {")) + 3]
+    out = run_node("const esc = s => String(s); const ACTIVITY_NOTICE = 'ACT'; const PHOTOS_NOTICE = 'PHOTOS';\n" + body,
+                   "[banners({scopes: ['forecast']}), banners({scopes: ['forecast', 'activity', 'photos']})]")
+    for h in out:
+        short = h[:h.index('<div class="gfull"')]
+        assert "<b>Shared with you · read-only.</b> Follow your state’s hunting and trail-camera laws" in short
+        assert '<div class="gfull" id="gfull" hidden>' in h and "not legal advice" in h and h.count('class="banner') == 1
+    assert "don’t pass these photos on." in out[1][:out[1].index("gfull")] and "photos on" not in out[0]
+    assert '<p id="gactnote">ACT</p>' in out[1] and 'id="gphotonote"><b>Shared photos.</b> PHOTOS' in out[1]
+    assert "gphotonote" not in out[0] and "never photos" in out[0]
 
 
 def test_the_owner_never_reads_token_on_screen():
@@ -156,7 +183,11 @@ def test_steps_in_the_app_use_the_apps_names():
     docs = "".join(p.read_text() for p in (ROOT / "docs" / "howto").glob("*.md"))
     for src in (APP, SETUP, (WEB / "plain.js").read_text(), docs, (ROOT / "src/chforecast/cli.py").read_text()):
         assert "Trail-cam forecast →" not in src and "then Trail-cam forecast" not in src and "Hunt Wx" not in src
-    assert "tap Forecast on the map's toolbar, tap the gear" in APP + (WEB / "plain.js").read_text()
+    for src in (APP, (WEB / "plain.js").read_text()):
+        assert "tap Server at the top right), then Someone sent me a key" in src
+    # the app's own words (its "How do you want to connect?"): no gear, no "Or paste the key someone sent you"
+    for src in (APP, SETUP, (WEB / "plain.js").read_text()):
+        assert "Or paste the key someone sent you" not in src and "then the gear" not in src and "tap the gear" not in src
 
 
 # ------------------------------------------------------------------ the first-upload notice
@@ -275,8 +306,11 @@ def test_sync_is_its_own_card_in_advanced():
 
 def test_server_address_is_inside_the_pairing_card():
     js = (WEB / "app.js").read_text()
-    assert 'card("Server address"' not in js
-    assert 'card("Pair CheapHunter (admin)", \'<div id="config-addr" class="pairaddr">' in js
+    assert 'card("Server address"' not in js and "Pair CheapHunter" not in js
+    assert 'card("Connect your phone (CheapHunter app)", pairCard(wait))' in js
+    card = js[js.index("const pairCard = "):js.index("async function loadPair")]
+    # the QR code first; the server's address and the background folded under it
+    assert card.index('<div id="pair">') < card.index('<details class="pairmore" id="pairaddr"><summary>Change the server’s address</summary><div id="config-addr"') < card.index("<summary>What is this?</summary>")
     assert "Sharing &amp; access → Server address" not in js
     assert "Server address</b>" not in (WEB / "setup.js").read_text()
 
@@ -349,3 +383,28 @@ def test_upload_dialog_read_only_storage_is_no_dead_end():
     # a share key's page never offers Upload
     assert '(GUEST ? "" : \'<div class="ctl"><button class="btn primary" type="button" id="upopen">' in APP
     assert 'b && !GUEST && window.chfUpload' in APP
+
+
+# ------------------------------------------------------------------ F5: connect your phone, easy to find
+def test_connect_your_phone_is_in_the_header_and_first_in_settings():
+    hero = HTML[HTML.index('<header class="top hero">'):HTML.index("</header>")]
+    btn = re.search(r'<a class="([^"]*)" href="#settings/phone" id="hdrphone"[^>]*>Connect your phone</a>', hero)
+    assert btn and "ownonly" in btn.group(1)                  # share keys never get it (startGuest drops .ownonly)
+    assert hero.index("User guide") < hero.index("Connect your phone")
+    assert 'if (CFG && CFG.in_app && $("hdrphone")) $("hdrphone").remove();' in APP
+    assert 'const SET_SECTIONS = [["phone", "Connect your phone"], ["status", "Status"]' in APP
+
+
+def test_pairing_card_puts_the_code_first_in_plain_words():
+    body = APP.split("async function loadPair() {", 1)[1].split("\n}\n", 1)[0]
+    main = body.split("if (p.in_app)", 1)[1].split("\n", 2)[2]
+    assert main.index('<div class="qr pairqr">') < main.index("Open CheapHunter on your phone, tap <b>Forecast</b>, then <b>Scan the code</b>.")
+    assert main.index("Scan the code") < main.index("<summary>Can’t scan? Copy a message to send to your phone</summary>") \
+        < main.index("<summary>Type the address instead</summary>") < main.index('id="tok"')
+    assert "<b>Someone sent me a key</b>" in main and "<b>Type the address</b>" in main
+    # the admin key safety notes stay
+    assert "Never send it to anyone else." in main and "it holds your admin access key" in main and "Only for your own phone" in main
+    # no jargon outside the folds
+    top = main[:main.index('<details class="pairmore"')]
+    for w in ("pairing text", "setup link", "admin token", "Pair CheapHunter"):
+        assert w.lower() not in top.lower() and w not in body

@@ -182,13 +182,14 @@ async function main() {
   const card = (title) => page.locator("#setgrid .scard").filter({ has: page.locator(`h3:text-is("${title}")`) });
   await page.goto(base + "/#settings");
   await page.locator('#mdcard button[data-m="download"]').waitFor();
-  await page.locator("#pair dl").waitFor();
+  await page.locator("#pair dl").waitFor({ state: "attached" });
+  await page.evaluate(() => { document.getElementById("pairaddr").open = true; });   // the address and its http note
   await settle(page);
   await scrub(page);
   if (await work_(page)) throw new Error("settings: the page shows the work folder path");
   const elshot = (name, el) => el.screenshot({ path: `${out}/${name}.png`, animations: "disabled", style: "nav.tabs{position:static !important}" });
   await elshot("settings-models-download", card("Detection models"));
-  await elshot("settings-pairing-http", card("Pair CheapHunter (admin)"));
+  await elshot("settings-pairing-http", card("Connect your phone (CheapHunter app)"));
   await ctx.close();
   await browser.close();
 }

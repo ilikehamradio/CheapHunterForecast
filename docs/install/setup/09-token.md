@@ -18,7 +18,7 @@
 <details>
 <summary>Lost the access key later?</summary>
 
-Any browser still signed in shows it in **Settings → Sharing & access → Pair CheapHunter (admin)**. Or on the server:
+Any browser still signed in shows it under **Connect your phone** (top of the page) → **Type the address instead**. Or on the server:
 `docker compose exec forecast chforecast pair` (Portainer: the container's **Console**, then `chforecast pair`).
 </details>
 

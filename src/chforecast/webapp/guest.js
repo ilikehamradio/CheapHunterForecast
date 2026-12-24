@@ -58,17 +58,28 @@ function signOut(msg) {
   location.reload();
 }
 
-// The notices above the page: read-only, what the key includes, the state-law notices
+// The notice above the page (F20): one short box, always shown, with the state-law reminder; the full notices
+// (read-only, what the key includes, the activity and photo notices word for word) behind More
 function banners(me) {
   const can = s => (me.scopes || []).includes(s);
   const what = [can("forecast") ? "the forecast" : "", can("activity") ? "the season’s activity" : ""].filter(Boolean).join(" and ");
-  return '<div class="banner" role="note" id="gnote">Someone shared this view with you. It’s read-only: ' + what
+  return '<div class="banner gnote" role="note" id="gnote"><b>Shared with you · read-only.</b> Follow your state’s hunting and trail-camera laws'
+      + (can("photos") ? "; don’t pass these photos on." : ".")
+      + ' <button class="gmorebtn" type="button" id="gmore" aria-expanded="false" aria-controls="gfull">More</button>'
+      + '<div class="gfull" id="gfull" hidden><p>Someone shared this view with you. It’s read-only: ' + what
       + (can("photos") ? ", with photos" : ", never photos") + ". Follow your state’s laws on hunting, trail cameras and sharing game sightings."
-      + " Forecasts and shooting times are estimates, not legal advice.</div>"
-    + (can("activity") ? '<div class="banner" role="note" id="gactnote">' + esc(ACTIVITY_NOTICE) + "</div>" : "")
-    + (can("photos") ? '<div class="banner bad" role="note" id="gphotonote"><b>Shared photos.</b> ' + esc(PHOTOS_NOTICE)
-      + " The server removes each photo’s hidden details (GPS position, camera data) and never shares photos with a person or vehicle in them.</div>" : "");
+      + " Forecasts and shooting times are estimates, not legal advice.</p>"
+      + (can("activity") ? '<p id="gactnote">' + esc(ACTIVITY_NOTICE) + "</p>" : "")
+      + (can("photos") ? '<p class="gbad" id="gphotonote"><b>Shared photos.</b> ' + esc(PHOTOS_NOTICE)
+        + " The server removes each photo’s hidden details (GPS position, camera data) and never shares photos with a person or vehicle in them.</p>" : "")
+      + "</div></div>";
 }
+// More / Less on the notice (the page draws the notice again on each reload: one listener for all of them)
+document.addEventListener("click", e => {
+  const b = e.target.closest && e.target.closest("#gmore"), f = b && document.getElementById("gfull");
+  if (!f) return;
+  f.hidden = !f.hidden; b.setAttribute("aria-expanded", String(!f.hidden)); b.textContent = f.hidden ? "More" : "Less";
+});
 
 // ------------------------------------------------------------------ the hooks app.js uses
 window.chfGuest = {

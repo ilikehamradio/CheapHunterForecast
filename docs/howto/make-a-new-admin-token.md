@@ -1,19 +1,19 @@
 ---
 title: Sign out every device (make a new admin access key)
-summary: Settings → Sharing & access → Pair CheapHunter (admin) → New access key; then pair the app and sign in again.
+summary: Connect your phone → Type the address instead → New access key; then connect the app and sign in again.
 keywords: new token, rotate token, sign out everywhere, lost phone, stolen, leaked token, security, access key
 synonyms: lost my phone, someone has my token, kick everyone out, reset admin password, change token, sign out all devices
 section: Server and security
 order: 30
-image: settings-pairing.webp
+image: settings-pairing-type.webp
 disclaimers: secrets
 ---
-1. Open **Settings → Sharing & access → Pair CheapHunter (admin)**.
-2. Click **New access key** and confirm.
+1. Click **Connect your phone** at the top of the page (or **Settings → Connect your phone**).
+2. Open **Type the address instead**, click **New access key** and confirm.
 3. Every app and browser that used the old access key is signed out. Sign in again here, and
-   [pair the app again](pair-your-phone.md).
+   [connect the app again](pair-your-phone.md).
 
-![The Pair CheapHunter card with Show, Copy and New access key buttons](../images/settings-pairing.webp)
+![The Connect your phone card with Type the address instead open: the address, the hidden access key with Show and Copy, the note never to send it to anyone else, and the Want a new key? line of a server whose key is set where it was installed](../images/settings-pairing-type.webp)
 
 - Share keys keep working. To stop one, [revoke it](change-revoke-or-remake-a-share-key.md).
 - No **New access key** button, and the card says **"Want a new key? It's set where the server was installed."**?

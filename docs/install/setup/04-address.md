@@ -24,7 +24,7 @@ You need an `https://` address: a [rented server with built-in HTTPS](../vps/REA
 ([Nginx Proxy Manager](../portainer/07-proxy.md) and others in [reverse-proxy.md](../../reverse-proxy.md)), or
 Tailscale. Never forward the server's port on your router. Then pick **Anywhere (I have a web address)**: the page
 warns you if the address won't work from your phone. You can change the address later in
-**Settings → Sharing & access → Pair CheapHunter (admin)**: it's the **Public address** at the top of the card.
+**Connect your phone** (top of the page) → **Change the server's address**: it's the **Public address** there.
 
 <img src="../../images/setup-address-anywhere.webp" width="320" alt="Anywhere (I have a web address) picked: the Your web address box, a warning about plain http:// off the home network, and the link to use the app away from home">
 </details>

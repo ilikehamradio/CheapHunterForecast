@@ -40,9 +40,11 @@ def test_howto_page_and_pictures_need_no_token(client):
 
 def test_banner_and_sign_in_link_to_howto_and_the_guide(client):
     page = client.get("/").text
-    for where in ("howto-link", "login-howto-link"):
-        assert re.search(r'<a href="howto" data-test="' + where + '">How to</a>', page)
-    for where in ("guide-link", "login-guide-link"):
+    assert re.search(r'<a href="howto" data-test="howto-link">How to</a>', page)
+    # the sign-in (F19): Lost your key? and Help, both How-to pages on this server (they work without internet)
+    assert re.search(r'<a href="howto" data-test="login-howto-link">Help</a>', page)
+    assert re.search(r'<a href="howto#find-a-lost-admin-token" data-test="login-lost-key">Lost your key\?</a>', page)
+    for where in ("guide-link",):
         a = re.search(r'<a href="([^"]+)"([^>]*) data-test="' + where + '">User guide</a>', page)
         assert a and a.group(1) == SITE_GUIDE
         assert 'target="_blank"' in a.group(2) and 'rel="noopener noreferrer"' in a.group(2)

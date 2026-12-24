@@ -82,7 +82,7 @@ def print_pairing(s: Settings) -> bool:
     warning = pairing.url_warning(s.public_url)
     if warning:
         print(f"Warning: {warning}", file=sys.stderr)
-    print("\nScan this in the CheapHunter app (Forecast on the map's toolbar > the gear > Scan QR code):\n")
+    print("\nScan this in the CheapHunter app (Forecast on the map's toolbar > Server at the top right > Scan QR code):\n")
     print(pairing.qr_text(s))
     p = pairing.payload(s)
     print(f"  URL:   {p['url']}\n  Token: {p['token']}\n")
@@ -115,7 +115,7 @@ def cmd_pair(s: Settings, a):
         unclaimed_stop(s)
     if a.rotate:
         pairing.rotate_token(s)
-        print("New token generated: the old one no longer works. Pair CheapHunter again.", file=sys.stderr)
+        print("New token generated: the old one no longer works. Connect the CheapHunter app again.", file=sys.stderr)
     if not print_pairing(s):
         sys.exit(1)
 

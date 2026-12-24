@@ -923,7 +923,7 @@ function watchLabels(root) {
 function card(title, body) { return '<div class="card scard"><h3>' + esc(title) + "</h3>" + body + "</div>"; }
 // Settings: sections of one column of cards each, with a section list beside it (wrapped buttons above it on phones).
 // #settings/<section> links straight to one. Advanced starts folded, unless the models still need downloading.
-const SET_SECTIONS = [["status", "Status"], ["photos", "Photos"], ["cameras", "Cameras & properties"], ["location", "Location & time"],
+const SET_SECTIONS = [["phone", "Connect your phone"], ["status", "Status"], ["photos", "Photos"], ["cameras", "Cameras & properties"], ["location", "Location & time"],
   ["animals", "Animals"], ["sharing", "Sharing & access"], ["backup", "Backup & restore"], ["advanced", "Advanced"], ["help", "Help"]];
 const secTitle = id => SET_SECTIONS.find(s => s[0] === id)[1];
 function setSection(id, blurb, body, folded) {
@@ -1095,6 +1095,7 @@ function renderSettings() {
     + card("SD-card import", '<div id="sdcard" class="stcard">' + wait + "</div>") + "</div></details>";
   $("setgrid").classList.toggle("allsec", store.get("allsec") === "1");
   $("setgrid").innerHTML = settingsNav() + '<div class="setmain">'
+    + setSection("phone", "See the forecast and your photos in the CheapHunter app on your phone.", card("Connect your phone (CheapHunter app)", pairCard(wait)))
     + setSection("status", "What the server is doing right now, and new versions.", card("Server", '<div id="server">' + wait + "</div>") + card("Updates", '<div id="updcard" class="updcard">' + wait + "</div>"))
     + setSection("photos", "Where the server finds your trail-camera photos, how it reads them, and adding photos from this computer.",
       card("Photo source", '<div id="srclive" class="srclive"></div><div id="srccard">' + wait + "</div>")
@@ -1105,8 +1106,7 @@ function renderSettings() {
       + card("Feeder", '<div id="feederbox" class="keepbox">' + feeder + "</div>") + card("Visits to the spot", '<div id="refillbox" class="keepbox">' + refills + '</div><div id="refills"></div>'))
     + setSection("location", "The default location and time zone, for sun times and weather.", card("Location and time zone", '<div id="config">' + wait + "</div>"))
     + setSection("animals", "Which animals live where your cameras are.", card("Animals in your area", '<div id="species">' + wait + "</div>"))
-    + setSection("sharing", "The server’s address, pairing your CheapHunter app, and read-only keys for other people.",
-      card("Pair CheapHunter (admin)", '<div id="config-addr" class="pairaddr">' + wait + '</div><div id="pair">' + wait + "</div>") + card("Share read-only access", '<div id="share">' + wait + "</div>"))
+    + setSection("sharing", "Read-only keys for other people.", card("Share read-only access", '<div id="share">' + wait + "</div>"))
     + setSection("backup", "Save everything to one file, or move it to another server.", card("Backup and restore", '<div id="bkcard" class="bkcard"></div>'))
     + setSection("advanced", "How photos are checked and counted, the detection models, and syncing with your storage. The defaults suit most people.",
       card("Detection and counting", '<div id="config-det">' + wait + "</div>") + card("Detection models", '<div id="mdcard"></div>')
@@ -1232,29 +1232,52 @@ async function loadRefills() {
     if (!confirm("Delete this visit" + (x ? " (" + longTime(x.ts) + (x.note ? ", " + x.note : "") + ")" : "") + "? It no longer counts toward “since people were there” in the forecast.")) return;
     try { await api("api/v1/refills/" + b.dataset.del, {method: "DELETE", btn: b, ok: "Visit deleted"}); await loadRefills(); } catch (err) { oops(err); } });
 }
+// Settings → Connect your phone: the QR code big and first with one line of steps; the other ways (a message to send
+// to your own phone, typing the address and key), the server's address and the background are folded under it.
+// The words match the CheapHunter app's own "How do you want to connect?" (Scan the code, Someone sent me a key,
+// Type the address).
+const pairCard = wait => '<div id="pair">' + wait + "</div>"
+  + '<details class="pairmore" id="pairaddr"><summary>Change the server’s address</summary><div id="config-addr" class="pairaddr">' + wait + "</div></details>"
+  + '<details class="pairmore pairwhat"><summary>What is this?</summary><p class="note">The CheapHunter app on your phone can show this server’s '
+  + "forecast, best sits, season log and photos, and change its settings. Connecting gives the phone this server’s address and your admin "
+  + "access key, so connect only your own phone. For a hunting buddy, make a read-only key under "
+  + '<a href="#settings/sharing">Sharing &amp; access</a> instead. Your photos and data stay on this server: the phone talks only to it. '
+  + '<a href="howto#pair-your-phone">Step by step, with pictures</a>.</p></details>';
 async function loadPair() {
   const p = await api("web/api/pairing");
   // in the CheapHunter app's Server settings the server never sends the token (it'd be on the phone's screen)
   if (p.in_app) { $("pair").innerHTML = (p.warning ? '<p class="banner' + (urlMsg(p.warning).bad ? " bad" : "") + '">' + urlMsg(p.warning).html + "</p>" : "")
-    + '<dl class="kv"><dt>URL</dt><dd>' + esc(p.url || "not set") + "</dd></dl>"
-    + '<p class="note">You’re in the CheapHunter app, already paired as admin. The access key and its QR code aren’t shown here. To see them or make a new access key, open Settings in a browser.</p>'; return; }
-  // the address warning shows once, under Public address at the top of this card (the same url_warning)
-  $("pair").innerHTML = (p.warning && !$("config-addr") ? '<p class="banner' + (urlMsg(p.warning).bad ? " bad" : "") + '">' + urlMsg(p.warning).html + "</p>" : "") + (p.svg ? '<div class="qr">' + p.svg + '</div><p class="note">In the CheapHunter app: tap Forecast on the map’s toolbar, then the gear (or Pair a server), then Scan QR code.</p>'
-      + '<p class="note">On the phone with the app? It can’t scan its own screen: copy the pairing text instead, then paste it in the app under “Or paste the key someone sent you”.</p>'
-      + '<div class="row"><button class="btn" type="button" id="copypair">Copy pairing text</button><span class="msg" id="copypairmsg"></span></div><textarea id="pairtext" class="sharemsg" rows="3" readonly hidden aria-label="Pairing text"></textarea>' : '<p class="banner">No QR code yet. ' + (p.error ? urlMsg(p.error).html + " " : "") + 'Set the address CheapHunter will use (Public address, above) and press Save: the QR code appears here.</p>')
-    + '<dl class="kv"><dt>Access key</dt><dd><code class="tok" id="tok">••••••••••••</code></dd></dl>'
+    + '<dl class="kv"><dt>Address</dt><dd>' + esc(p.url || "not set") + "</dd></dl>"
+    + '<p class="note">You’re in the CheapHunter app, so this phone is connected already. The QR code and the admin access key aren’t shown here. To connect another phone or make a new access key, open Settings in a browser.</p>'; return; }
+  // the address warning shows once, under Public address in "Change the server's address" (the same url_warning)
+  const bad = !p.svg || (p.warning && urlMsg(p.warning).bad), wasOpen = ["pairsend", "pairtype"].filter(id => $(id) && $(id).open);
+  $("pair").innerHTML = (p.warning && !$("config-addr") ? '<p class="banner' + (urlMsg(p.warning).bad ? " bad" : "") + '">' + urlMsg(p.warning).html + "</p>" : "")
+    + (p.svg ? '<div class="qr pairqr">' + p.svg + '</div><p class="pairstep">Open CheapHunter on your phone, tap <b>Forecast</b>, then <b>Scan the code</b>.</p>'
+      + '<p class="note">Only for your own phone: the code lets it change this server’s settings. For a buddy, make a read-only key under <a href="#settings/sharing">Sharing &amp; access</a>.</p>'
+      + '<details class="pairmore" id="pairsend"><summary>Can’t scan? Copy a message to send to your phone</summary>'
+      + '<p class="note">For when you’re reading this on the phone itself, or its camera won’t scan. Send it only to yourself (a note or your own email): it holds your admin access key.</p>'
+      + '<div class="row"><button class="btn" type="button" id="copypair">Copy the message</button><span class="msg" id="copypairmsg"></span></div><textarea id="pairtext" class="sharemsg" rows="3" readonly hidden aria-label="Message for your phone"></textarea>'
+      + '<p class="note">On the phone: open CheapHunter, tap <b>Forecast</b>, then <b>Someone sent me a key</b>, and paste the whole message.</p></details>'
+      : '<p class="banner">No code yet. ' + (p.error ? urlMsg(p.error).html + " " : "") + 'Type the address your phone will use under <b>Change the server’s address</b> below and press Save: the code appears here.</p>')
+    + '<details class="pairmore" id="pairtype"><summary>Type the address instead</summary>'
+    + '<p class="note">On the phone: open CheapHunter, tap <b>Forecast</b>, then <b>Type the address</b>, and enter these two.</p>'
+    + '<dl class="kv"><dt>Address</dt><dd>' + esc(p.url || "not set yet") + '</dd><dt>Access key</dt><dd><code class="tok" id="tok">••••••••••••</code></dd></dl>'
     + '<div class="row tokbtns"><button class="btn" type="button" id="showtok">Show</button><button class="btn" type="button" id="copytok">Copy</button>'
     // the key set where the server was installed (API_TOKEN): no button that can't work, one line saying where instead
     + (p.rotate_blocked ? "" : '<button class="btn danger" type="button" id="rotate">New access key</button>') + '<span class="msg" id="copytokmsg"></span></div>'
+    + '<p class="note">This is your admin access key: it can change everything on this server. Never send it to anyone else.</p>'
     + (p.rotate_blocked ? '<p class="note" id="rotatewhy">Want a new key? It’s set where the server was installed. <a href="howto#make-a-new-admin-token">How to change it</a></p>'
-      : '<p class="note">New access key signs out every app and browser using the admin access key; pair again afterward. Share keys keep working.</p>');
+      : '<p class="note">New access key signs out every phone and browser using the admin access key; connect them again afterward. Share keys keep working.</p>')
+    + "</details>";
+  wasOpen.forEach(id => { if ($(id)) $(id).open = true; });   // drawn again (a new access key): what was open stays open
+  if (bad && $("pairaddr")) $("pairaddr").open = true;   // no code yet, or an address the phone can't reach: the fix is in there
   const showTok = on => { $("tok").textContent = on ? p.token : "••••••••••••"; $("showtok").textContent = on ? "Hide" : "Show"; return $("tok"); };
   $("showtok").onclick = () => showTok($("tok").textContent !== p.token);
   window.chfPlain.copyButton($("copytok"), () => p.token, () => showTok(true), $("copytokmsg"));
   const pt = window.chfPlain.pairingText(p);
   if (pt && $("copypair")) { $("pairtext").value = pt; window.chfPlain.copyButton($("copypair"), () => pt, () => { $("pairtext").hidden = false; return $("pairtext"); }, $("copypairmsg")); }
-  if (!p.rotate_blocked) $("rotate").onclick = async () => { if (!confirm("Make a new access key? CheapHunter and other browsers will need it again.")) return;
-    try { await api("web/api/pairing/rotate", {method: "POST", body: {}, btn: $("rotate"), ok: "New access key made: pair the app again"}); await loadPair(); } catch (err) { oops(err); } };
+  if (!p.rotate_blocked) $("rotate").onclick = async () => { if (!confirm("Make a new access key? Your phone and other browsers will need it again.")) return;
+    try { await api("web/api/pairing/rotate", {method: "POST", body: {}, btn: $("rotate"), ok: "New access key made: connect your phone again"}); await loadPair(); } catch (err) { oops(err); } };
 }
 // share keys: read-only keys for other people. The server enforces what they can reach; this only edits them.
 let ACT_NOTICE = "";   // from the server: shown, never enforced, whenever a key gets the activity scope
@@ -1342,8 +1365,9 @@ function bindAllCams(f) {
 }
 // The same message the CheapHunter app's Share button sends: plain steps, then the pairing data the app reads from it.
 function shareMessage(p) {
-  return "Here's a read-only key for my CheapHunter Forecast server. In the CheapHunter app, tap Forecast on the map's toolbar, tap the gear, then paste this whole message "
-    + "under \"Or paste the key someone sent you\" and tap Pair. Or open " + (p.url || "the server's address") + " in a web browser and sign in with the key (the part starting with chs_). "
+  return "Here's a read-only key for my CheapHunter Forecast server. In the CheapHunter app, tap Forecast "
+    + "(if it's connected to a server already, tap Server at the top right), then Someone sent me a key, "
+    + "and paste this whole message. Or open " + (p.url || "the server's address") + " in a web browser and sign in with the key (the part starting with chs_). "
     + "Keep it to yourself: anyone who has it can read what I shared.\n\n" + JSON.stringify(p);
 }
 // The share key list: one row per key (name · what it can see · last used), one row open at a time. A key that
@@ -1363,10 +1387,10 @@ function skFresh(k) {
     + (f.pairing_warning ? '<p class="err">' + urlMsg(f.pairing_warning).html + "</p>" : "")
     + '<code class="tok bigtok" id="freshkey">' + esc(f.token) + "</code>"
     + '<div class="row"><button class="btn primary" type="button" id="copykey">Copy key</button><span class="msg" id="copykeymsg" role="status"></span></div>'
-    + (f.qr_svg ? '<div class="qr">' + f.qr_svg + '</div><p class="note">In the CheapHunter app: tap Forecast on the map’s toolbar, then the gear (or Pair a server), then Scan QR code.</p>'
+    + (f.qr_svg ? '<div class="qr">' + f.qr_svg + '</div><p class="note">In the CheapHunter app: tap <b>Forecast</b>, then <b>Scan the code</b>.</p>'
       : '<p class="note">No QR code yet. ' + (f.pairing_error ? urlMsg(f.pairing_error).html + " " : "") + "The key still works typed into the app by hand.</p>")
-    + '<dl class="kv"><dt>URL</dt><dd>' + esc((f.pairing && f.pairing.url) || "not set (Settings → Sharing & access → Pair CheapHunter → Public address)") + "</dd></dl>"
-    + (f.pairing ? '<p class="note">Not standing together? Copy the message, paste it into a text or email to ' + esc(k.label) + " (you pick how), and they paste the whole message into the app under “Or paste the key someone sent you”.</p>"
+    + '<dl class="kv"><dt>URL</dt><dd>' + esc((f.pairing && f.pairing.url) || "not set (Settings → Connect your phone → Change the server’s address)") + "</dd></dl>"
+    + (f.pairing ? '<p class="note">Not standing together? Copy the message, paste it into a text or email to ' + esc(k.label) + " (you pick how), and in the app they tap <b>Forecast</b>, then <b>Someone sent me a key</b>, and paste the whole message.</p>"
       + '<div class="row"><button class="btn" type="button" id="copyshare">Copy message to send</button><span class="msg" role="status"></span></div>'
       + '<textarea id="sharemsg" class="sharemsg" rows="5" readonly hidden aria-label="Message to send"></textarea>' : "")
     + '<div class="row"><button class="btn" type="button" id="freshdone">Done: hide the key</button></div></div>';
@@ -1481,7 +1505,7 @@ async function loadServer() {
     + "<dt>Species</dt><dd>" + esc(ST.classifier === "Unclassified" ? "not installed yet: animals are counted, not told apart (Settings → Advanced → Detection models)" : ({starter: "built-in species list", custom: "your own species model"}[(ST.species_head || "").split("+")[0]] || "ready") + ((ST.species_head || "").endsWith("+trained") ? ", plus what you taught it (Teach)" : "")) + "</dd>"
     + "<dt>Forecast built</dt><dd>" + esc(ST.forecast_built_at ? longTime(ST.forecast_built_at) : "not yet") + "</dd></dl>"
     + '<div class="row"><button class="btn" type="button" id="logout">Sign out of this browser</button></div>';
-  $("logout").onclick = async () => { try { await api("web/api/logout", {method: "POST", body: {}, btn: $("logout"), ok: "Signed out of this browser"}); showLogin(); } catch (err) { oops(err); } };
+  $("logout").onclick = () => signOutOwner($("logout"));
   window.chfUpdates.card($("updcard"), ST, {longTime, onChange: async () => { await loadServer(); renderBanners(); }});
   renderLive();
 }
@@ -1601,7 +1625,7 @@ const SET_FIELDS = [
   ["lat", "Where your cameras are", "ll", "For sunrise, sunset and weather. Used by properties without their own location."],
   ["lon", "Longitude", "number", ""],     // drawn in the lat row (one "where your cameras are" row)
   ["tz", "Time zone", "tz", "Where the cameras are. Changing it fetches the weather again and updates photo times in seconds; photos aren’t processed again."],
-  ["public_url", "Public address", "text", "The address CheapHunter uses to reach this server; goes into the pairing QR code. Use https:// (plain http:// works, with a warning)."],
+  ["public_url", "Public address", "text", "The address your phone uses to reach this server; it goes into the QR code. Use https:// (plain http:// works, with a warning)."],
   ["poll_minutes", "Check for new photos every (min)", "number", ""],
   ["visit_gap_minutes", "Visit gap (min)", "number", "Photos closer than this form one visit. Changing it regroups every visit."],
   ["min_animal_conf", "Minimum animal confidence", "number", "Detections below this are ignored. Changing it recounts every photo from the stored detections; lowering it below the old value also reprocesses photos with boxes that were never classified."],
@@ -2270,7 +2294,14 @@ window.addEventListener("hashchange", route);
 document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-upload]"); if (b && !GUEST && window.chfUpload) window.chfUpload.openDialog({onDone: afterUpload}); });
 // reloading or closing the page with changes not saved in Settings asks first (the shared view has no Settings)
 window.chfUnsaved.watch(() => $("setgrid"), () => view() === "settings");
+async function signOutOwner(btn) {
+  try { await api("web/api/logout", {method: "POST", body: {}, btn, ok: "Signed out of this browser"}); clearInterval(timer); showLogin(); } catch (err) { oops(err); }
+}
 function showLogin() { $("app").hidden = true; $("login").hidden = false; const m = window.chfGuest && window.chfGuest.message(); if (m) $("loginerr").textContent = m; $("token").focus(); }
+// the sign-in's two choices only change the help under the box; the key itself decides what opens
+document.querySelectorAll('#loginform [name="who"]').forEach(r => r.onchange = () => {
+  const friend = document.querySelector('#loginform [name="who"]:checked').value === "friend";
+  $("loginowner").hidden = friend; $("loginfriend").hidden = !friend; $("token").focus(); });
 $("loginform").onsubmit = async e => { e.preventDefault(); $("loginerr").textContent = "";
   const G = window.chfGuest;   // a share key opens the read-only shared view (guest.js), never the admin pages
   if (G && G.isShareKey($("token").value)) { const m = await G.signIn($("token").value); if (!m) $("token").value = ""; $("loginerr").textContent = m; return; }
@@ -2285,6 +2316,10 @@ async function start() {
     if (err.status === 0) netChange(false);   // no answer: the can't-reach banner, trying again until it answers
     else $("banners").innerHTML = '<div class="banner bad">Couldn’t load: ' + esc(err.message) + "</div>"; } return; }
   $("login").hidden = true; $("app").hidden = false; bindLogVisit(); route();
+  if (CFG && CFG.in_app && $("hdrphone")) $("hdrphone").remove();   // in the CheapHunter app itself: that phone is connected
+  // F43: the owner's Sign out, in the header too (Settings → Status keeps its own)
+  if (!$("hout")) { document.querySelector("header.hero").insertAdjacentHTML("beforeend", '<div class="hout"><button class="btn" type="button" id="hout">Sign out</button></div>');
+    $("hout").onclick = () => { if (confirm("Sign out of this browser?")) signOutOwner($("hout")); }; }
   clearInterval(timer);
   timer = setInterval(async () => { // pick up new photos and forecasts without a reload
     try { const st = await api("api/v1/status"); const changed = stKey(st) !== LOADED;

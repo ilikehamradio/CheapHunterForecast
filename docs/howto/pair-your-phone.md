@@ -1,41 +1,50 @@
 ---
-title: Pair the CheapHunter app with your server
-summary: Open Settings → Sharing & access → Pair CheapHunter (admin) and scan the QR code in the app (Forecast on the toolbar, the gear).
-keywords: pair, qr code, cheaphunter app, phone, connect app, admin, scan
-synonyms: connect my phone, link the app, scan qr code, app won't connect, set up the phone app, pair phone, same phone, copy pairing text, can't scan my own screen
+title: Connect your phone (the CheapHunter app)
+summary: Click Connect your phone at the top of the web app, then in the app tap Forecast and Scan the code.
+keywords: pair, qr code, cheaphunter app, phone, connect app, admin, scan, connect your phone
+synonyms: connect my phone, link the app, scan qr code, app won't connect, set up the phone app, pair phone, same phone, copy pairing text, can't scan my own screen, type the address
 section: The CheapHunter app
 order: 10
 image: settings-pairing.webp
 disclaimers: http, secrets
 ---
-1. In the web app, open **Settings → Sharing & access → Pair CheapHunter (admin)**. It shows a QR code.
-2. In the CheapHunter app: **Forecast** on the map's toolbar, then the gear at the top right (or **Pair a server**), then **Scan QR code**.
-   No camera handy? Use **Read QR code from a photo**, paste the pairing text, or **Enter by hand**.
-   **On the same phone as the app?** A phone can't scan its own screen: press **Copy pairing text** under the QR
-   code, then in the app paste it under **Or paste the key someone sent you** and tap **Pair**. The end of setup has
-   the same button.
+1. In the web app, click **Connect your phone** at the top of the page (it's also the first item in **Settings**).
+   It shows a big QR code.
+2. Open CheapHunter on your phone, tap **Forecast**, then **Scan the code**, and point the phone at the screen.
 3. The app always tries `https://` first. If your server only answers over `http://`, it asks once: on your home
    network tap **Use http**.
 4. The Forecast screen opens with your best sits and the coming week.
 
-![The Pair CheapHunter card: the public address with Save, a QR code, the hidden access key, and Show, Copy and New access key buttons](../images/settings-pairing.webp)
+![The Connect your phone card: a big QR code, the line Open CheapHunter on your phone, tap Forecast, then Scan the code, and the folded choices Can't scan? Copy a message to send to your phone, Type the address instead, Change the server's address and What is this?](../images/settings-pairing.webp)
 
-- The QR code holds the admin access key: don't show it to anyone else. Give other people a [share key](make-a-share-key.md).
-- No QR code? The server's address isn't set: type it in **Public address** at the top of the card and press
-  **Save** ([more](change-the-server-address.md)).
+- **Can't scan?** (For example, you're reading this on the phone itself: a phone can't scan its own screen.) Open
+  **Can't scan? Copy a message to send to your phone**, click **Copy the message** and send it to yourself. In the
+  app tap **Forecast**, then **Someone sent me a key**, and paste the whole message. The end of setup has the same
+  button.
+- **Rather type it?** Open **Type the address instead**: it shows the address and the access key (**Show**,
+  **Copy**). In the app tap **Forecast**, then **Type the address**.
+- The code and the message hold the admin access key: connect only your own phone, and send the message to no one
+  else. Give other people a [share key](make-a-share-key.md).
+- No QR code? The server's address isn't set: type it under **Change the server's address** in the same card and
+  press **Save** ([more](change-the-server-address.md)).
 - The key isn't accepted? Someone pressed **New access key** since: reload the card and scan again.
 
 <details>
 <summary>More detail</summary>
 
-![The pairing card for an http address: the Public address with a note under it that the connection isn't encrypted, fine at home, then the QR code](../images/settings-pairing-http.webp)
+![The Connect your phone card with Type the address instead open: the address, the hidden access key with Show and Copy, and the note never to send it to anyone else](../images/settings-pairing-type.webp)
 
-The gear on the app's Forecast screen opens the pairing screen again: it shows the server, whether the key is the
-admin key or a share key, and whether the connection is encrypted, with **Re-check**, **Stop using http** and
-**Unpair**. It can't reach the server? Is the phone on the same network (for a home address), or on mobile data for
-an internet address? Open the same address in the phone's browser to check. From a terminal:
-`docker compose exec forecast chforecast pair`. All details: [pair the app](../setup-guide.md#5-pair-the-cheaphunter-app).
+![The card for an http address: Change the server's address open, with a note under the address that the connection isn't encrypted, fine at home](../images/settings-pairing-http.webp)
 
-![The app's pairing screen before pairing: Scan QR code, Read QR code from a photo, a box to paste a key, and Enter by hand](../images/app-pair.webp)
+**Server** at the top right of the app's Forecast screen opens the connection screen again (and, under it, the
+choices to connect another server): it shows the server, whether the key is the
+admin key or a share key, and whether the connection is encrypted. It can't reach the server? Is the phone on the
+same network (for a home address), or on mobile data for an internet address? Open the same address in the phone's
+browser to check. From a terminal: `docker compose exec forecast chforecast pair`. All details:
+[pair the app](../setup-guide.md#5-pair-the-cheaphunter-app).
+
+The pictures of the app are from an earlier version of it, with the old button names.
+
+![The app's pairing screen before pairing (an earlier version): Scan QR code, Read QR code from a photo, a box to paste a key, and Enter by hand](../images/app-pair.webp)
 
 </details>

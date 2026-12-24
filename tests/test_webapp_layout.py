@@ -72,7 +72,7 @@ def test_settings_is_sections_with_a_section_list():
     # Settings: a few sections, one column of cards each, a section list that links to each (#settings/<id>), and
     # nothing hidden in place of being left out (layout.cjs checks the page itself)
     ids = re.findall(r'\["(\w+)", "[^"]+"\]', re.search(r"const SET_SECTIONS = \[(.*?)\];", APP, re.S).group(1))
-    assert ids == ["status", "photos", "cameras", "location", "animals", "sharing", "backup", "advanced", "help"]
+    assert ids == ["phone", "status", "photos", "cameras", "location", "animals", "sharing", "backup", "advanced", "help"]
     for i in ids:
         assert f'setSection("{i}"' in APP
     assert "#settings/" in APP and r"/^#settings(\/|$)/" in APP

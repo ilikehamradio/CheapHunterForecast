@@ -252,7 +252,10 @@ async function main() {
   await shot("settings-species", card("Animals in your area"));
   await shot("settings-feeder", card("Feeder"));
   await shot("settings-visits", card("Visits to the spot"));
-  await shot("settings-pairing", card("Pair CheapHunter (admin)"));
+  await shot("settings-pairing", card("Connect your phone (CheapHunter app)"));   // the QR code first, the rest folded
+  await page.evaluate(() => { document.getElementById("pairtype").open = true; });
+  await shot("settings-pairing-type", card("Connect your phone (CheapHunter app)"));   // Type the address instead, opened
+  await page.evaluate(() => { document.getElementById("pairtype").open = false; document.getElementById("pairaddr").open = true; });
   await shot("settings-server-status", card("Server"));
   await shot("settings-location-time", card("Location and time zone"));
   await shot("settings-server-address", page.locator("#config-addr"));

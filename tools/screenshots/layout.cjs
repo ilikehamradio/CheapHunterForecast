@@ -791,7 +791,12 @@ async function guestChecks(browser, problems, check) {
       if (await page.locator("#app img[src^='web/api'], #app img[src*='/web/api/']").count()) fail(`${what}: a photo address in an <img> (it'd go without the key)`);
       const w = await page.locator("#daycard a.shot img, #bucks a.shot img").first().evaluate((im) => im.naturalWidth).catch(() => 0);
       if (!w) fail(`${what}: the first thumbnail has no picture`);
-      if (!(await page.locator("#gphotonote").isVisible()) || !(await page.locator("#gphotonote").textContent()).includes(PHOTOS_NOTICE)) fail(`${what}: no photos banner`);
+      // F20: the short notice says it up front; More opens the full photo notice, word for word
+      if (!/don’t pass these photos on/.test(await page.locator("#gnote").innerText())) fail(`${what}: the short notice doesn't say not to pass the photos on`);
+      await page.click("#gmore");
+      if (!(await page.locator("#gphotonote").isVisible()) || !(await page.locator("#gphotonote").textContent()).includes(PHOTOS_NOTICE)) fail(`${what}: More doesn't show the photos notice`);
+      await page.click("#gmore");
+      if (await page.locator("#gphotonote").isVisible()) fail(`${what}: Less doesn't fold the notice again`);
       // the full photo: the owner's viewer, spinner, then the picture; Esc closes it
       await shots.first().click();
       await page.locator("#lightbox:not([hidden])").waitFor();
@@ -817,6 +822,10 @@ async function guestChecks(browser, problems, check) {
         if (r.status() !== 403 || (r.headers()["content-type"] || "").startsWith("image/")) fail(`${what}: another camera's photo answered ${r.status()}`);
       }
     }
+    // F20: one short notice with the state-law reminder, always in view; nothing else stacked above the page
+    const gn = await page.locator("#gnote").innerText().catch(() => "");
+    if (!/Shared with you · read-only\./.test(gn) || !/Follow your state’s hunting and trail-camera laws/.test(gn)) fail(`${what}: the short notice says "${gn}"`);
+    if ((await page.locator("#banners > .banner:visible").count()) !== 1) fail(`${what}: ${await page.locator("#banners > .banner:visible").count()} notices stacked above the page`);
     const text = await page.locator("#app").textContent();
     for (const t of ["check your state’s regulations", "not legal advice", "read-only", "Follow your state’s laws",
       "Weather data by Open-Meteo.com", "CC BY 4.0", "tip whatever it was worth to you", ...(act ? ["Some states restrict sharing recent game sightings or trail-camera data"] : []),
@@ -1293,7 +1302,7 @@ async function keepPlaceChecks(browser, problems) {
     await page.waitForLoadState("networkidle");
     await page.waitForTimeout(500);
     // the folds the owner opened: the Advanced section and its Expert settings
-    const unfold = () => page.evaluate(() => { document.getElementById("set-advanced").open = true; document.querySelector("#config-det details.expert").open = true; });
+    const unfold = () => page.evaluate(() => { document.getElementById("set-advanced").open = true; document.querySelector("#config-det details.expert").open = true; document.getElementById("pairaddr").open = true; });
     await unfold();
     // Runs in the page: the card of what's pressed, kept at the middle of the window, then watched every frame.
     // The watch starts once what's pressed stands still: the same box in two animation frames running, as
@@ -1344,7 +1353,7 @@ async function keepPlaceChecks(browser, problems) {
       }
     };
     await save("Location & time", "#setform", "camera_clock", "always_std");
-    await save("Sharing & access", "#setform-addr", "public_url", `https://forecast-${width}-${scheme}.example.com`);
+    await save("Connect your phone", "#setform-addr", "public_url", `https://forecast-${width}-${scheme}.example.com`);
     await save("Advanced", "#setform-det", "poll_minutes", "17");
     await save("Cameras", "form.camform", "name", "Keep place check");
     // a property added, then deleted
@@ -1509,7 +1518,7 @@ async function unsavedChecks(browser, problems, check) {
     await page.click("#loginform button[type=submit]");
     await page.locator("#app:not([hidden])").waitFor();
     await page.goto(base + "/#settings/cameras");
-    for (const s of ["form.camform", "form.propform", "#feederform", "#setform", "#pair #rotatewhy"]) await page.locator(s).first().waitFor();
+    for (const s of ["form.camform", "form.propform", "#feederform", "#setform", "#pair #rotatewhy"]) await page.locator(s).first().waitFor({ state: "attached" });
     await page.waitForLoadState("networkidle");
     const state = (form) => page.locator(form).first().evaluate((f) => {
       const line = f.querySelector(".unsaved"), save = f.querySelector("[type=submit]");
@@ -1860,6 +1869,8 @@ async function main() {
     await page.locator("#srccard dl").waitFor();
     await page.locator("#config form").waitFor();
     await page.waitForLoadState("networkidle");
+    // Connect your phone: every fold open (the message, the address and key, the server's address, What is this?)
+    await page.evaluate(() => document.querySelectorAll("#set-phone details.pairmore").forEach((d) => { d.open = true; }));
     await page.click("#showtok");                    // the admin token shown: long, so it wraps
     await check(page, "Settings, token shown", cards);
     await page.click("#showtok");

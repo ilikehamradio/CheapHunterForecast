@@ -76,12 +76,14 @@ def test_app_session_never_sees_or_changes_the_token(client):
     sign_in(client, mint(client))
     p = client.get("/web/api/pairing").json()
     assert p["token"] is None and p["svg"] is None and p["in_app"] is True
+    assert client.get("/web/api/config").json()["in_app"] is True        # no "Connect your phone" button in the app
     assert "test-token" not in client.get("/web/api/pairing").text
     r = client.post("/web/api/pairing/rotate", json={})
     assert r.status_code == 409
     # a browser signed in with the token still sees it
     client.cookies.clear()
     assert client.get("/web/api/pairing", headers=ADMIN).json()["token"] == "test-token"
+    assert client.get("/web/api/config", headers=ADMIN).json()["in_app"] is False
 
 
 def test_app_session_cant_mint_and_isnt_a_header_token(client):

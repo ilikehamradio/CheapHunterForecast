@@ -11,14 +11,16 @@ disclaimers: photos-sharing, activity-sharing, live-locations, regs, not-legal-a
 **On the web page:**
 
 1. Open the server's address in a browser.
-2. Paste the share key (the part starting with `chs_`) in the sign-in box and click **Sign in**.
-3. The **shared view** opens: *Shared view · read-only*, the key's name, and only what the owner checked.
+2. Pick **A friend shared this with me**, paste the share key (the part starting with `chs_`) in **Paste your key
+   here** and click **Sign in**.
+3. The **shared view** opens: *Shared view · read-only*, the key's name, and only what the owner checked. One short
+   box on top says to follow your state's hunting and trail-camera laws; **More** in it opens the full notices.
 4. The page doesn't update by itself: reload it to see newer data. **Sign out** at the top forgets the key.
 
-**In the CheapHunter app:** **Forecast** on the map's toolbar, the gear, then **Scan QR code**, or paste the whole
-message under **Or paste the key someone sent you** and tap **Pair**.
+**In the CheapHunter app:** tap **Forecast**, then **Scan the code**, or tap **Someone sent me a key** and paste the
+whole message.
 
-![The shared view: the banner with Shared view, read-only, the key's name and Sign out, the read-only and state-law notices, the animal buttons, the regulations note, the best sits and the 7-day grid](../images/web-guest-view.webp)
+![The shared view: the banner with Shared view, read-only, the key's name and Sign out, one short notice (Shared with you, read-only, follow your state's hunting and trail-camera laws) with More, the animal buttons, the regulations note, the best sits and the 7-day grid](../images/web-guest-view.webp)
 
 - **Forecast** keys see **This week** (and **How it works**, linked in the footer). **Activity** keys also see **Season log**, **Patterns**
   and **Bucks**, as text. Keys with **Include photos** also see the photos, and can open one large (for viewing only: no download).
@@ -29,12 +31,12 @@ message under **Or paste the key someone sent you** and tap **Pair**.
 <details>
 <summary>More screenshots</summary>
 
-![The shared view on a phone: the banner with Sign out, the tabs, the notices and the animal buttons](../images/web-guest-phone.webp)
+![The shared view on a phone: the banner with Sign out, the tabs, the one short notice with More and the animal buttons](../images/web-guest-phone.webp)
 
 ![The season log in the shared view without photos: the calendar and the day's visits as text](../images/web-guest-activity.webp)
 
 ![The season log in the shared view with Include photos: the calendar and the day's visits with their photos](../images/web-guest-photos.webp)
 
-![The app's pairing screen with the whole message pasted under Or paste the key someone sent you, and the Pair button](../images/app-share-paste.webp)
+![The app's pairing screen (an earlier version) with the whole message pasted under Or paste the key someone sent you, and the Pair button](../images/app-share-paste.webp)
 
 </details>

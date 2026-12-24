@@ -91,7 +91,7 @@ your state's regulations.
   - [Change, revoke or remake a share key](#change-revoke-or-remake-a-share-key)
   - [Use a share key someone gave you](#use-a-share-key-someone-gave-you)
 - **[The CheapHunter app](#the-cheaphunter-app)**
-  - [Pair the CheapHunter app with your server](#pair-the-cheaphunter-app-with-your-server)
+  - [Connect your phone (the CheapHunter app)](#connect-your-phone-the-cheaphunter-app)
   - [Use the forecast in the CheapHunter app](#use-the-forecast-in-the-cheaphunter-app)
   - [See recent activity and the season log in the app](#see-recent-activity-and-the-season-log-in-the-app)
   - [Make a share key in the CheapHunter app](#make-a-share-key-in-the-cheaphunter-app)
@@ -310,21 +310,22 @@ compare against, so there's no forecast for that animal.
 
 ### Sign in to the web app
 
-*Open your server's address, paste your admin access key (or a share key) and click Sign in.*
+*Open your server's address, pick This is my server, paste your key and click Sign in.*
 
 The browser you set the server up with is signed in already. On another browser or device:
 
 1. Open your server's address in the browser.
-2. You'll see one box for the **admin access key or share key**.
-3. Paste your **admin access key** (the one you saved at the end of setup) and click **Sign in**.
+2. Pick **This is my server** (it's picked already).
+3. Paste the admin access key you saved at the end of setup in **Paste your key here** and click **Sign in**.
 4. The report opens. The browser remembers it, so you sign in once per browser.
 
-![The sign-in screen: the banner, a note for the server owner, a note for someone given a share key, one box for either, and a Sign in button](images/web-sign-in.webp)
+![The sign-in screen: two big choices, This is my server and A friend shared this with me, one box Paste your key here with Sign in, and the links Lost your key? and Help](images/web-sign-in.webp)
 
-- Someone gave you a **share key** (it starts with `chs_`)? Paste it in the same box: it opens the read-only
-  shared view ([how](#use-a-share-key-someone-gave-you)).
-- It says **Wrong access key**, or you lost it? Open **Lost your admin access key?** under the note for the server
-  owner, or see [find a lost admin access key](#find-a-lost-admin-access-key-or-fix-wrong-access-key).
+- A friend gave you a **share key** (it starts with `chs_`)? Pick **A friend shared this with me** and paste it in
+  the same box: it opens the read-only shared view ([how](#use-a-share-key-someone-gave-you)).
+- It says **Wrong access key**, or you lost it? Click **Lost your key?** under the box, or see
+  [find a lost admin access key](#find-a-lost-admin-access-key-or-fix-wrong-access-key).
+- To sign out of a browser (a camp or family computer), click **Sign out** at the top of the page.
 
 > **Good to know**
 >
@@ -335,16 +336,17 @@ The browser you set the server up with is signed in already. On another browser 
 
 ### Sign out of a browser
 
-*Settings → Status → Sign out of this browser forgets the access key in that browser only.*
+*Click Sign out at the top of the page (or Settings → Status → Sign out of this browser): it forgets the access key in that browser only.*
 
-1. Open **Settings → Status**.
-2. Click **Sign out of this browser**.
+1. Click **Sign out** at the top of the page, in the banner.
+2. Click **OK** when it asks "Sign out of this browser?".
 
-![The Server card in Settings, Status, with a Sign out of this browser button](images/settings-server-status.webp)
+![The banner at the top of the report: the title, How to, User guide, Connect your phone and Sign out](images/web-report-hero.webp)
 
+- **Settings → Status → Sign out of this browser** does the same.
 - It only forgets the access key in that one browser. To sign out **everywhere** (a lost phone, say), make a new admin
   token instead ([how](#sign-out-every-device-make-a-new-admin-access-key)).
-- In the shared view (a share key), **Sign out** is at the top of the page.
+- In the shared view (a share key), **Sign out** is at the top of the page too.
 
 > **Good to know**
 >
@@ -354,10 +356,11 @@ The browser you set the server up with is signed in already. On another browser 
 
 ### Find a lost admin access key, or fix "Wrong access key"
 
-*On a signed-in device, open Settings → Sharing & access → Pair CheapHunter (admin) and click Copy.*
+*On a signed-in device, click Connect your phone, open Type the address instead and click Copy.*
 
-1. On a device that's still signed in, open **Settings → Sharing & access → Pair CheapHunter (admin)**.
-2. Click **Copy** under **Access key** (or **Show** to see it first).
+1. On a device that's still signed in, click **Connect your phone** at the top of the page (or **Settings → Connect
+   your phone**), then open **Type the address instead**.
+2. Click **Copy** next to **Access key** (or **Show** to see it first).
 3. Paste it on the sign-in screen. Check you didn't copy a space at either end.
 
 ![The sign-in screen after a wrong access key: the access key box, the Sign in button and the message Wrong access key in red](images/web-sign-in-error.webp)
@@ -368,7 +371,7 @@ The browser you set the server up with is signed in already. On another browser 
 <details>
 <summary>No device signed in any more</summary>
 
-The sign-in page shows these too, under **Lost your admin access key?**
+The sign-in page's **Lost your key?** link opens this page.
 
 - **Portainer:** **Containers →** the forecast container **→ Console → Connect**, type `chforecast pair` and press
   Enter. Copy the `Token:` line: that's the access key.
@@ -1373,7 +1376,7 @@ Step by step: [Upload photos](install/upload/README.md). The full warning:
 
 *Paired as admin, tap Forecast on the app's toolbar, then Upload photos, pick the photos and the camera.*
 
-1. Pair the app as admin ([how](#pair-the-cheaphunter-app-with-your-server)).
+1. Pair the app as admin ([how](#connect-your-phone-the-cheaphunter-app)).
 2. In the CheapHunter app, tap **Forecast** on the map's toolbar, scroll to **Server** and tap **Upload photos**.
 3. Pick the photos (from the gallery or a card reader) and the camera they're from.
 4. Send them. The app sends one or two at a time and tries again when the signal drops.
@@ -1913,7 +1916,7 @@ photo-sharing warning and needs `--accept-photo-warning`. Examples:
 1. After **Create key**, the row says **Key made for** the name and shows the key in a big box.
 2. Hand it over now, one of three ways:
    - click **Copy key** (it says **Copied ✓**) and paste it to them,
-   - let them scan the QR code in their CheapHunter app (**Forecast** on the map's toolbar, the gear, **Scan QR
+   - let them scan the QR code in their CheapHunter app (**Forecast** on the map's toolbar, **Server** at the top right, **Scan QR
      code**), or
    - click **Copy message to send** and paste it into a text or email to them.
 3. Click **Done: hide the key** when they have it.
@@ -2031,14 +2034,16 @@ Safari. See the [legal review of shared photos](legal-review-shared-photos.md).
 **On the web page:**
 
 1. Open the server's address in a browser.
-2. Paste the share key (the part starting with `chs_`) in the sign-in box and click **Sign in**.
-3. The **shared view** opens: *Shared view · read-only*, the key's name, and only what the owner checked.
+2. Pick **A friend shared this with me**, paste the share key (the part starting with `chs_`) in **Paste your key
+   here** and click **Sign in**.
+3. The **shared view** opens: *Shared view · read-only*, the key's name, and only what the owner checked. One short
+   box on top says to follow your state's hunting and trail-camera laws; **More** in it opens the full notices.
 4. The page doesn't update by itself: reload it to see newer data. **Sign out** at the top forgets the key.
 
-**In the CheapHunter app:** **Forecast** on the map's toolbar, the gear, then **Scan QR code**, or paste the whole
-message under **Or paste the key someone sent you** and tap **Pair**.
+**In the CheapHunter app:** tap **Forecast**, then **Scan the code**, or tap **Someone sent me a key** and paste the
+whole message.
 
-![The shared view: the banner with Shared view, read-only, the key's name and Sign out, the read-only and state-law notices, the animal buttons, the regulations note, the best sits and the 7-day grid](images/web-guest-view.webp)
+![The shared view: the banner with Shared view, read-only, the key's name and Sign out, one short notice (Shared with you, read-only, follow your state's hunting and trail-camera laws) with More, the animal buttons, the regulations note, the best sits and the 7-day grid](images/web-guest-view.webp)
 
 - **Forecast** keys see **This week** (and **How it works**, linked in the footer). **Activity** keys also see **Season log**, **Patterns**
   and **Bucks**, as text. Keys with **Include photos** also see the photos, and can open one large (for viewing only: no download).
@@ -2049,13 +2054,13 @@ message under **Or paste the key someone sent you** and tap **Pair**.
 <details>
 <summary>More screenshots</summary>
 
-![The shared view on a phone: the banner with Sign out, the tabs, the notices and the animal buttons](images/web-guest-phone.webp)
+![The shared view on a phone: the banner with Sign out, the tabs, the one short notice with More and the animal buttons](images/web-guest-phone.webp)
 
 ![The season log in the shared view without photos: the calendar and the day's visits as text](images/web-guest-activity.webp)
 
 ![The season log in the shared view with Include photos: the calendar and the day's visits with their photos](images/web-guest-photos.webp)
 
-![The app's pairing screen with the whole message pasted under Or paste the key someone sent you, and the Pair button](images/app-share-paste.webp)
+![The app's pairing screen (an earlier version) with the whole message pasted under Or paste the key someone sent you, and the Pair button](images/app-share-paste.webp)
 
 </details>
 
@@ -2071,39 +2076,48 @@ message under **Or paste the key someone sent you** and tap **Pair**.
 
 ## The CheapHunter app
 
-### Pair the CheapHunter app with your server
+### Connect your phone (the CheapHunter app)
 
-*Open Settings → Sharing & access → Pair CheapHunter (admin) and scan the QR code in the app (Forecast on the toolbar, the gear).*
+*Click Connect your phone at the top of the web app, then in the app tap Forecast and Scan the code.*
 
-1. In the web app, open **Settings → Sharing & access → Pair CheapHunter (admin)**. It shows a QR code.
-2. In the CheapHunter app: **Forecast** on the map's toolbar, then the gear at the top right (or **Pair a server**), then **Scan QR code**.
-   No camera handy? Use **Read QR code from a photo**, paste the pairing text, or **Enter by hand**.
-   **On the same phone as the app?** A phone can't scan its own screen: press **Copy pairing text** under the QR
-   code, then in the app paste it under **Or paste the key someone sent you** and tap **Pair**. The end of setup has
-   the same button.
+1. In the web app, click **Connect your phone** at the top of the page (it's also the first item in **Settings**).
+   It shows a big QR code.
+2. Open CheapHunter on your phone, tap **Forecast**, then **Scan the code**, and point the phone at the screen.
 3. The app always tries `https://` first. If your server only answers over `http://`, it asks once: on your home
    network tap **Use http**.
 4. The Forecast screen opens with your best sits and the coming week.
 
-![The Pair CheapHunter card: the public address with Save, a QR code, the hidden access key, and Show, Copy and New access key buttons](images/settings-pairing.webp)
+![The Connect your phone card: a big QR code, the line Open CheapHunter on your phone, tap Forecast, then Scan the code, and the folded choices Can't scan? Copy a message to send to your phone, Type the address instead, Change the server's address and What is this?](images/settings-pairing.webp)
 
-- The QR code holds the admin access key: don't show it to anyone else. Give other people a [share key](#share-the-forecast-with-a-hunting-buddy-share-key).
-- No QR code? The server's address isn't set: type it in **Public address** at the top of the card and press
-  **Save** ([more](#change-the-servers-address-for-the-app)).
+- **Can't scan?** (For example, you're reading this on the phone itself: a phone can't scan its own screen.) Open
+  **Can't scan? Copy a message to send to your phone**, click **Copy the message** and send it to yourself. In the
+  app tap **Forecast**, then **Someone sent me a key**, and paste the whole message. The end of setup has the same
+  button.
+- **Rather type it?** Open **Type the address instead**: it shows the address and the access key (**Show**,
+  **Copy**). In the app tap **Forecast**, then **Type the address**.
+- The code and the message hold the admin access key: connect only your own phone, and send the message to no one
+  else. Give other people a [share key](#share-the-forecast-with-a-hunting-buddy-share-key).
+- No QR code? The server's address isn't set: type it under **Change the server's address** in the same card and
+  press **Save** ([more](#change-the-servers-address-for-the-app)).
 - The key isn't accepted? Someone pressed **New access key** since: reload the card and scan again.
 
 <details>
 <summary>More detail</summary>
 
-![The pairing card for an http address: the Public address with a note under it that the connection isn't encrypted, fine at home, then the QR code](images/settings-pairing-http.webp)
+![The Connect your phone card with Type the address instead open: the address, the hidden access key with Show and Copy, and the note never to send it to anyone else](images/settings-pairing-type.webp)
 
-The gear on the app's Forecast screen opens the pairing screen again: it shows the server, whether the key is the
-admin key or a share key, and whether the connection is encrypted, with **Re-check**, **Stop using http** and
-**Unpair**. It can't reach the server? Is the phone on the same network (for a home address), or on mobile data for
-an internet address? Open the same address in the phone's browser to check. From a terminal:
-`docker compose exec forecast chforecast pair`. All details: [pair the app](setup-guide.md#5-pair-the-cheaphunter-app).
+![The card for an http address: Change the server's address open, with a note under the address that the connection isn't encrypted, fine at home](images/settings-pairing-http.webp)
 
-![The app's pairing screen before pairing: Scan QR code, Read QR code from a photo, a box to paste a key, and Enter by hand](images/app-pair.webp)
+**Server** at the top right of the app's Forecast screen opens the connection screen again (and, under it, the
+choices to connect another server): it shows the server, whether the key is the
+admin key or a share key, and whether the connection is encrypted. It can't reach the server? Is the phone on the
+same network (for a home address), or on mobile data for an internet address? Open the same address in the phone's
+browser to check. From a terminal: `docker compose exec forecast chforecast pair`. All details:
+[pair the app](setup-guide.md#5-pair-the-cheaphunter-app).
+
+The pictures of the app are from an earlier version of it, with the old button names.
+
+![The app's pairing screen before pairing (an earlier version): Scan QR code, Read QR code from a photo, a box to paste a key, and Enter by hand](images/app-pair.webp)
 
 </details>
 
@@ -2118,7 +2132,7 @@ an internet address? Open the same address in the phone's browser to check. From
 
 *The app's Forecast screen shows the same forecast as the web app: pick the property, the camera and the animal.*
 
-1. Open the CheapHunter app's **Forecast** screen (after [pairing](#pair-the-cheaphunter-app-with-your-server)).
+1. Open the CheapHunter app's **Forecast** screen (after [pairing](#connect-your-phone-the-cheaphunter-app)).
 2. At the top, the drop-downs pick what the forecast is for: **Property** (or **All properties**), **Camera** (or
    **All cameras**) and **Animal**, e.g. **Any deer**. Each shows only when there's more than one to choose from.
 3. Read the best sits: each card shows the day, the 2-hour window and, in big numbers on the right, the rough chance
@@ -2167,9 +2181,9 @@ an internet address? Open the same address in the phone's browser to check. From
 
 ### Make a share key in the CheapHunter app
 
-*Paired as admin, tap Forecast on the app's toolbar, the gear, Share with someone, and tap Make share key.*
+*Paired as admin, tap Forecast on the app's toolbar, Server at the top right, Share with someone, and tap Make share key.*
 
-1. In the app (paired as admin): **Forecast** on the map's toolbar, the gear, **Share with someone**.
+1. In the app (paired as admin): **Forecast** on the map's toolbar, **Server** at the top right, **Share with someone**.
 2. Type who it's for.
 3. **Forecast** is on. Turn **Activity** on only if you mean to: the app shows the state-law note and asks you to
    tap **Turn on**.
@@ -2203,7 +2217,7 @@ To change or revoke it later, tap the key under **Your share keys**
 
 *In the app's map, open a Trail Camera spot and tap Link to forecast camera; it then shows that camera's chances.*
 
-1. Pair the app with your server ([how](#pair-the-cheaphunter-app-with-your-server)).
+1. Pair the app with your server ([how](#connect-your-phone-the-cheaphunter-app)).
 2. In the app's map, open a **Trail Camera** spot.
 3. Tap **Link to forecast camera** and pick the camera.
 4. The spot now shows that camera's chances and next best sit, with buttons to open its forecast or season log.
@@ -2222,7 +2236,7 @@ To change or revoke it later, tap the key under **Your share keys**
 
 *Paired as admin, the app's Server settings shows the web app's Settings in the app, without showing your access key.*
 
-1. Pair the app as admin ([how](#pair-the-cheaphunter-app-with-your-server)).
+1. Pair the app as admin ([how](#connect-your-phone-the-cheaphunter-app)).
 2. In the app, open **Server settings**.
 3. The web app's **Settings** opens inside the app. Change what you need, as in the browser.
 4. Leave the screen when you're done: that ends the session.
@@ -2273,7 +2287,7 @@ Admin access key only.
 1. **Offline**: the app couldn't reach the server, so it shows the forecast it saved last time, with the time it
    was saved. Check your signal and the address; it picks up again once the server answers.
 2. **The server didn't accept this key** with **Pair again**: the key was changed or revoked. Ask the owner for a
-   new one, or (as the owner) [pair again](#pair-the-cheaphunter-app-with-your-server).
+   new one, or (as the owner) [pair again](#connect-your-phone-the-cheaphunter-app).
 3. **This server isn't set up yet**: finish [setup in the browser](#set-up-a-new-server-in-your-browser) first, then scan the
    pairing code it shows.
 
@@ -2679,17 +2693,18 @@ From a terminal: `docker compose exec forecast chforecast status`.
 
 ### Change the server's address (for the app)
 
-*Settings → Sharing & access → Pair CheapHunter (admin): change Public address, click Save, then pair the app again.*
+*Connect your phone → Change the server's address: change Public address, click Save, then connect the app again.*
 
-1. Open **Settings → Sharing & access → Pair CheapHunter (admin)**. The address is at the top of the card.
-2. Change **Public address**: the address the CheapHunter app uses; it goes into the pairing QR code. Change it only
+1. Click **Connect your phone** at the top of the page (or **Settings → Connect your phone**), then open
+   **Change the server's address** under the QR code.
+2. Change **Public address**: the address your phone uses; it goes into the QR code. Change it only
    if your server's address changes.
 3. Use `https://` where you can. Never `localhost` or `127.0.0.1`: those only work on the server itself, so the
    page warns and suggests your server's home-network address when it can see one (on Docker Desktop, use the
    computer's address, like `http://192.168.1.50:8080`).
-4. Click **Save**, then [pair the app again](#pair-the-cheaphunter-app-with-your-server).
+4. Click **Save**, then [connect the app again](#connect-your-phone-the-cheaphunter-app).
 
-![The top of the Pair CheapHunter card: the public address and a Save button](images/settings-server-address.webp)
+![Change the server's address, opened: the public address and a Save button](images/settings-server-address.webp)
 
 A plain `http://` address works, with a warning: fine at home; for use away from home, set up https
 ([how](#use-the-server-safely-away-from-home-https)).
@@ -2702,14 +2717,14 @@ A plain `http://` address works, with a warning: fine at home; for use away from
 
 ### Sign out every device (make a new admin access key)
 
-*Settings → Sharing & access → Pair CheapHunter (admin) → New access key; then pair the app and sign in again.*
+*Connect your phone → Type the address instead → New access key; then connect the app and sign in again.*
 
-1. Open **Settings → Sharing & access → Pair CheapHunter (admin)**.
-2. Click **New access key** and confirm.
+1. Click **Connect your phone** at the top of the page (or **Settings → Connect your phone**).
+2. Open **Type the address instead**, click **New access key** and confirm.
 3. Every app and browser that used the old access key is signed out. Sign in again here, and
-   [pair the app again](#pair-the-cheaphunter-app-with-your-server).
+   [connect the app again](#connect-your-phone-the-cheaphunter-app).
 
-![The Pair CheapHunter card with Show, Copy and New access key buttons](images/settings-pairing.webp)
+![The Connect your phone card with Type the address instead open: the address, the hidden access key with Show and Copy, the note never to send it to anyone else, and the Want a new key? line of a server whose key is set where it was installed](images/settings-pairing-type.webp)
 
 - Share keys keep working. To stop one, [revoke it](#change-revoke-or-remake-a-share-key).
 - No **New access key** button, and the card says **"Want a new key? It's set where the server was installed."**?

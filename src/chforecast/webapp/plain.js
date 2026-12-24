@@ -169,9 +169,9 @@ function pairingText(p) {
   if (!p || !p.kind || !p.token || !p.url) return null;
   const d = {v: p.v, kind: p.kind, url: p.url, token: p.token, role: p.role || "admin"};
   if (p.fp) d.fp = p.fp;
-  return "Pairing for my CheapHunter Forecast server. In the CheapHunter app, tap Forecast on the map's toolbar, tap the gear, "
-    + "then paste this whole text under \"Or paste the key someone sent you\" and tap Pair. It holds the admin access key: "
-    + "never send it to anyone.\n\n" + JSON.stringify(d);
+  return "To connect my phone to my CheapHunter Forecast server: open CheapHunter, tap Forecast "
+    + "(if it's connected to a server already, tap Server at the top right), then Someone sent me a key, "
+    + "and paste this whole message. It holds the admin access key: never send it to anyone else.\n\n" + JSON.stringify(d);
 }
 // The forecast in plain words: the best-sit cards and the week grid's bubble both use these, so they say the same thing
 // (the CheapHunter app matches them). r: the odds compared with a usual stretch of shooting light (2.6 = 2.6 times as

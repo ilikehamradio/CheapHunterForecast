@@ -188,7 +188,13 @@ nav.tabs a.on{background:var(--chip);font-weight:600}
 nav.tabs .gap{flex:1}
 .view[hidden]{display:none}
 .login{max-width:440px;margin:12vh auto;background:var(--surface-1);border:1px solid var(--border);border-radius:12px;padding:24px}
-.login h1{margin-bottom:6px}.login form{display:flex;gap:8px;margin-top:14px}.login input{flex:1}
+.login h1{margin-bottom:6px}.login form{margin-top:14px}.login .loginrow{display:flex;gap:8px;margin-top:12px}.login .loginrow input{flex:1;min-width:0}
+/* the sign-in's two choices: big rows, the picked one outlined */
+.loginwho{border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:10px}
+.loginpick{display:flex;gap:12px;align-items:flex-start;border:2px solid var(--border);border-radius:10px;padding:12px 14px;cursor:pointer}
+.loginpick:has(input:checked){border-color:var(--link)}.loginpick input{margin-top:4px;flex:none}
+.loginpick b{display:block;font-size:16px}.loginpick small{display:block;color:var(--text-secondary);font-size:14px;margin-top:2px}
+.loginlinks{margin-top:12px}
 input,select,textarea,button.btn{font:14px system-ui,sans-serif;color:var(--text-primary);background:var(--surface-1);
 border:1px solid var(--axis);border-radius:7px;padding:6px 9px}
 input[type=checkbox]{padding:0}
@@ -639,7 +645,7 @@ table.form input.facing-range{flex:1 1 160px;width:auto;min-width:120px;max-widt
 .facing.nofacing .fp-turn{visibility:hidden}
 .facing.nofacing .facing-preview{opacity:.6}
 /* the How to and User guide links in the banner (help pages: /howto on this server, the guide on GitHub) */
-.hero .helplinks{margin:6px 0 0;font-size:13px;color:var(--h-sub)}.hero .helplinks a{color:var(--h-text);font-weight:600}
+.hero .helplinks{margin:8px 0 0;font-size:13px;color:var(--h-sub)}.hero .helplinks a{color:var(--h-text);font-weight:600}
 /* the banners' one-click fix, and a new server's Getting started card */
 .banner .bannerbtn{margin-left:8px;padding:3px 10px;font-size:13px;text-decoration:none;display:inline-block;vertical-align:baseline}
 .startcard{margin:0 0 var(--s4)}.startcard h2{margin:0 0 var(--s2)}.startcard ol{margin:0;padding-left:22px}
@@ -648,8 +654,13 @@ a.btn{font:600 14px system-ui,sans-serif;color:var(--text-primary);background:va
 a.btn:hover{outline:1px solid var(--axis)}a.btn.primary{background:var(--btn-primary);color:#fff;border-color:transparent}
 /* one section at a time: the section list picks it, so a folded section (Advanced) has no Show/Hide of its own */
 #setgrid:not(.allsec) details.setsec>summary{pointer-events:none}#setgrid:not(.allsec) details.setsec>summary .sechd::after{content:none}
-/* the Pair CheapHunter card: the Public address form first, then the QR code and access key */
-.pairaddr{border-bottom:1px solid var(--border);padding-bottom:10px;margin-bottom:12px}
+/* Connect your phone: the header button, and the card (the QR code big and first, the other ways folded under it) */
+.hero .helplinks a.hdrphone{margin-left:10px;padding:4px 10px;font-size:13px;color:#fff;vertical-align:middle}
+.pairqr{margin:2px 0 var(--s2)}.pairqr svg{width:min(260px,100%);height:auto;aspect-ratio:1}
+.pairstep{font-size:16px;font-weight:600;margin:0 0 var(--s2)}
+.scard details.pairmore{border-top:1px solid var(--border);padding:8px 0 0;margin-top:8px;font-size:14px}
+.scard details.pairmore>summary{font-weight:600;color:var(--text-primary);min-height:28px}
+.scard details.pairwhat{border-top:0;margin-top:4px}.scard details.pairwhat>summary{font-weight:400;color:var(--link,var(--text-secondary));text-decoration:underline}
 /* Settings → Cameras: one folded row per camera; the clock and offset under "Photo times wrong?" */
 .camrow{border-top:1px solid var(--border);padding:8px 0}.camrow:last-child{border-bottom:1px solid var(--border)}
 .camrow>summary{cursor:pointer;padding:4px 0;min-height:32px;display:list-item}.camrow[open]>summary{margin-bottom:6px}
@@ -689,3 +700,8 @@ a.btn:hover{outline:1px solid var(--axis)}a.btn.primary{background:var(--btn-pri
 .fdchips{margin:0 0 6px;align-items:center}.chip.fdt{display:inline-flex;align-items:center;gap:4px;font-size:14px;padding:4px 6px 4px 11px}
 .fdrm{border:0;background:none;padding:2px 6px;min-width:28px;min-height:28px;border-radius:999px}.fdrm:hover{background:var(--border)}
 #fdnew{width:auto}
+/* the shared view's one notice: the short words always shown, the full text behind More */
+.gnote .gmorebtn{background:none;border:0;padding:0;color:var(--link);font:inherit;text-decoration:underline;cursor:pointer}
+.gnote .gfull p{margin:8px 0 0}.gnote .gfull .gbad{border-left:3px solid var(--q5);padding-left:8px}
+/* the owner's Sign out, in the header (the shared view has its own) */
+.hero .hout{align-self:flex-end}

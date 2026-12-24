@@ -20,29 +20,26 @@
 
 <div id="login" class="login" hidden>
   <div class="hero hero-sm"><svg class="hero-art" aria-hidden="true" focusable="false"><use href="#chf-art"/></svg><h1>CheapHunter Forecast</h1></div>
-  <p class="note"><b>Server owner:</b> enter the admin access key you saved at the end of setup (Copy, under “Save
-  your admin access key”).</p>
-  <details class="note loginhelp" data-test="login-lost-key"><summary>Lost your admin access key?</summary>
-  <ol><li>On a phone or computer that’s still signed in: <b>Settings → Sharing &amp; access</b>, then <b>Copy</b> next to
-  the access key.</li>
-  <li>In Portainer: <b>Containers →</b> the forecast container <b>→ Console → Connect</b>, type <code>chforecast pair</code>
-  and press Enter: it shows the access key.</li>
-  <li>In a terminal on the server: <code>docker compose exec forecast chforecast pair</code>.</li></ol>
-  <p>Step by step: <a href="howto#find-a-lost-admin-token">find a lost admin access key</a>.</p></details>
-  <p class="note"><b>Someone shared this with you?</b> Enter the share key you were given. It opens a read-only view:
-  the forecast, and the season’s activity if they allowed it. Photos only if they chose to share them.</p>
-  <p class="note">This browser remembers it.</p>
-  <p class="note">Need help? <a href="howto" data-test="login-howto-link">How to</a> · <a href="https://ilikehamradio.github.io/CheapHunterForecast/user-guide.html" target="_blank" rel="noopener noreferrer" data-test="login-guide-link">User guide</a></p>
-  <form id="loginform"><input id="token" type="password" autocomplete="current-password" placeholder="Admin access key or share key"
-   aria-label="Admin access key or share key" required><button class="btn primary" type="submit">Sign in</button></form>
+  <!-- F19: who's signing in, in plain words; the key decides what opens (a share key always opens the read-only view) -->
+  <form id="loginform">
+  <fieldset class="loginwho"><legend class="vh">Who are you?</legend>
+  <label class="loginpick"><input type="radio" name="who" value="owner" checked><span><b>This is my server</b><small>Paste the key you saved at setup.</small></span></label>
+  <label class="loginpick"><input type="radio" name="who" value="friend"><span><b>A friend shared this with me</b><small>Paste the key your friend sent you.</small></span></label>
+  </fieldset>
+  <div class="loginrow"><input id="token" type="password" autocomplete="current-password" placeholder="Paste your key here"
+   aria-label="Paste your key here" required><button class="btn primary" type="submit">Sign in</button></div></form>
   <div class="err" id="loginerr"></div>
+  <p class="note loginlinks" id="loginowner"><a href="howto#find-a-lost-admin-token" data-test="login-lost-key">Lost your key?</a> · <a href="howto" data-test="login-howto-link">Help</a></p>
+  <p class="note loginlinks" id="loginfriend" hidden>It opens a read-only view of what your friend chose to share. Lost the key? Ask your friend to send it again. · <a href="howto#open-a-share-key-you-were-given" data-test="login-friend-help">Help</a></p>
+  <p class="note">This browser remembers your key.</p>
 </div>
 
 <div id="app" hidden>
 <header class="top hero">
   <svg class="hero-art" aria-hidden="true" focusable="false"><use href="#chf-art"/></svg>
   <div class="hero-text"><h1>CheapHunter Forecast</h1><p class="hero-view" id="title"></p><p class="sub" id="subtitle"></p>
-  <p class="helplinks"><a href="howto" data-test="howto-link">How to</a> · <a href="https://ilikehamradio.github.io/CheapHunterForecast/user-guide.html" target="_blank" rel="noopener noreferrer" data-test="guide-link">User guide</a></p></div>
+  <p class="helplinks"><a href="howto" data-test="howto-link">How to</a> · <a href="https://ilikehamradio.github.io/CheapHunterForecast/user-guide.html" target="_blank" rel="noopener noreferrer" data-test="guide-link">User guide</a>
+  <a class="btn primary hdrphone ownonly" href="#settings/phone" id="hdrphone" data-test="connect-phone-link">Connect your phone</a></p></div>
 </header>
 <nav class="tabs" aria-label="Sections">
   <a href="#week" data-view="report">This week</a><a href="#log" data-view="report">Season log</a>

@@ -295,12 +295,12 @@ async function stepDone() {
   let p; try { p = await api("web/api/pairing"); } catch (e) { p = {error: e.message}; }
   page("done", "You’re all set",
     "<p>Your server is set up, and this browser is signed in.</p>"
-    + "<h3>Pair the CheapHunter app</h3>"
+    + "<h3>Connect your phone</h3>"
     + (p.warning ? '<p class="banner' + (window.chfPlain.urlMessage(p.warning).bad ? " bad" : "") + '">' + window.chfPlain.urlMessage(p.warning).html + "</p>" : "")
-    + (p.svg ? '<div class="qr">' + p.svg + '</div><p class="note">In the CheapHunter app: tap Forecast on the map’s toolbar, then the gear (or Pair a server), then Scan QR code.</p>'
-      + '<p class="note">Setting up on the phone with the app? It can’t scan its own screen: copy the pairing text, then paste it in the app under “Or paste the key someone sent you” and tap Pair.</p>'
-      + '<div class="tokrow"><button class="btn" type="button" id="scopypair">Copy pairing text</button></div><p class="msg" id="scopypairmsg"></p><textarea id="spairtext" class="sharemsg" rows="3" readonly hidden aria-label="Pairing text"></textarea>'
-      : '<p class="note">No QR code yet: the server’s address isn’t set. Add it as <b>Public address</b> in <b>Settings → Sharing &amp; access → Pair CheapHunter (admin)</b>, and the QR code appears there.</p>')
+    + (p.svg ? '<div class="qr">' + p.svg + '</div><p class="note">Open CheapHunter on your phone, tap <b>Forecast</b>, then <b>Scan the code</b>.</p>'
+      + '<p class="note">Setting up on the phone itself? It can’t scan its own screen: copy a message to send to yourself, then in the app tap <b>Forecast</b>, then <b>Someone sent me a key</b>, and paste it. It holds your admin access key: send it to no one else.</p>'
+      + '<div class="tokrow"><button class="btn" type="button" id="scopypair">Copy the message</button></div><p class="msg" id="scopypairmsg"></p><textarea id="spairtext" class="sharemsg" rows="3" readonly hidden aria-label="Message for your phone"></textarea>'
+      : '<p class="note">No QR code yet: the server’s address isn’t set. Add it as <b>Public address</b> in <b>Settings → Connect your phone → Change the server’s address</b>, and the QR code appears there.</p>')
     + "<h3>Save your admin access key</h3>"
     + "<p>It’s the key to your server: it signs in other browsers and the app. Keep it somewhere safe, like a password manager, and don’t share it. (To let someone else see your forecast, make them a read-only share key in Settings instead.)</p>"
     + '<div class="tokrow"><code id="stok">••••••••••••••••</code><button class="btn" type="button" id="sshow">Show</button><button class="btn" type="button" id="scopy">Copy</button></div><p class="msg" id="scopymsg"></p>'
@@ -329,7 +329,7 @@ async function stepDone() {
 
 // ------------------------------------------------------------------ entry
 function alreadySetUp() {
-  page("claim", "This server is already set up", "<p>Sign in with its admin access key: you saved it at the end of setup. Lost it? A phone or computer that’s still signed in shows it in <b>Settings → Sharing &amp; access</b>; or see <a href=\"howto#find-a-lost-admin-token\">find a lost admin access key</a>.</p>",
+  page("claim", "This server is already set up", "<p>Sign in with its admin access key: you saved it at the end of setup. Lost it? A phone or computer that’s still signed in shows it under <b>Connect your phone → Type the address instead</b>; or see <a href=\"howto#find-a-lost-admin-token\">find a lost admin access key</a>.</p>",
     '<button class="btn primary" type="button" id="snext">Sign in</button>');
   $("snext").onclick = () => { location.href = "./"; };
 }

@@ -391,7 +391,8 @@ page (`appsignin.py`):
 
 An app session is the admin for the web app and the API it calls, with two exceptions: `GET /web/api/pairing` sends
 no token and no QR code (`{"token": null, "svg": null, "in_app": true, ...}`), and `POST /web/api/pairing/rotate` is
-409. The session id works only as that cookie, never as a header token. A new admin token, signing out of the web app
+409. `GET /web/api/config` says `"in_app": true` for an app session (false otherwise), so the web app leaves out its
+**Connect your phone** button there. The session id works only as that cookie, never as a header token. A new admin token, signing out of the web app
 and restarting the server end app sessions too. Codes and session ids are never logged.
 
 ## Check for new versions (admin only)

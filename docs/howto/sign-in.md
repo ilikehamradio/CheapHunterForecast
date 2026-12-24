@@ -1,6 +1,6 @@
 ---
 title: Sign in to the web app
-summary: Open your server's address, paste your admin access key (or a share key) and click Sign in.
+summary: Open your server's address, pick This is my server, paste your key and click Sign in.
 keywords: sign in, log in, login, token, share key, browser, another device, access key
 synonyms: how do I log in, login page, it asks for a token, sign in on my phone, use another computer, password
 section: Getting started
@@ -11,13 +11,14 @@ disclaimers: secrets, http
 The browser you set the server up with is signed in already. On another browser or device:
 
 1. Open your server's address in the browser.
-2. You'll see one box for the **admin access key or share key**.
-3. Paste your **admin access key** (the one you saved at the end of setup) and click **Sign in**.
+2. Pick **This is my server** (it's picked already).
+3. Paste the admin access key you saved at the end of setup in **Paste your key here** and click **Sign in**.
 4. The report opens. The browser remembers it, so you sign in once per browser.
 
-![The sign-in screen: the banner, a note for the server owner, a note for someone given a share key, one box for either, and a Sign in button](../images/web-sign-in.webp)
+![The sign-in screen: two big choices, This is my server and A friend shared this with me, one box Paste your key here with Sign in, and the links Lost your key? and Help](../images/web-sign-in.webp)
 
-- Someone gave you a **share key** (it starts with `chs_`)? Paste it in the same box: it opens the read-only
-  shared view ([how](open-a-share-key-you-were-given.md)).
-- It says **Wrong access key**, or you lost it? Open **Lost your admin access key?** under the note for the server
-  owner, or see [find a lost admin access key](find-a-lost-admin-token.md).
+- A friend gave you a **share key** (it starts with `chs_`)? Pick **A friend shared this with me** and paste it in
+  the same box: it opens the read-only shared view ([how](open-a-share-key-you-were-given.md)).
+- It says **Wrong access key**, or you lost it? Click **Lost your key?** under the box, or see
+  [find a lost admin access key](find-a-lost-admin-token.md).
+- To sign out of a browser (a camp or family computer), click **Sign out** at the top of the page.

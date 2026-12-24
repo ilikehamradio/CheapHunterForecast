@@ -607,8 +607,8 @@ def router(service, admin, resolve, photos, anyone, signins=None) -> APIRouter:
                                              "WHERE photo_id = ?", (pid,))]
         return {**dict(p), "sightings": sights}
 
-    @r.get("/config", dependencies=[Depends(admin)])
-    def config():
+    @r.get("/config")
+    def config(who: access.Principal = Depends(admin)):
         models_dir = s.models_dir
         return {"tz": s.tz, "lat": None if s.lat is None else round(s.lat, 1),
                 "lon": None if s.lon is None else round(s.lon, 1), "source": service.source.describe(),
@@ -616,7 +616,9 @@ def router(service, admin, resolve, photos, anyone, signins=None) -> APIRouter:
                 "min_animal_conf": s.min_animal_conf, "camera_clock": s.camera_clock,
                 "weather_enabled": s.weather_enabled, "public_url": s.public_url,
                 "models": model_download.visible(models_dir),
-                "models_dir": str(models_dir), "version": __version__}
+                "models_dir": str(models_dir), "version": __version__,
+                # the CheapHunter app's own Server settings (an app session): no "Connect your phone" button there
+                "in_app": bool(who.app)}
 
     @r.get("/pairing")
     def get_pairing(who: access.Principal = Depends(admin)):

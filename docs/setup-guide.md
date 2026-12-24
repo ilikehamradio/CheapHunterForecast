@@ -630,7 +630,7 @@ minutes; wait, then use the link instead of typing. The code works once, stops w
 your admin token.
 
 **With the CheapHunter app in hand?** Scan or paste the setup link on the app's pairing screen (**Settings → Trail-cam
-forecast**, then the gear). The app recognizes it, explains, and offers to open it in your browser. It opens only `https://` setup
+forecast**, then **Server** at the top right). The app recognizes it, explains, and offers to open it in your browser. It opens only `https://` setup
 links: on plain `http://`, type the link into your browser yourself. Nothing is sent to the link by the app, and if
 you try to pair before setup is finished, the app says the server isn't set up yet.
 
@@ -685,8 +685,8 @@ goes into the pairing QR code.
   itself). No web address yet? Set up `https://` first ([Route A](#route-a-a-fresh-cloud-vm-with-built-in-https),
   [a reverse proxy](reverse-proxy.md) or Tailscale), or pick **Only at home** for now.
 
-Not sure? Pick **Only at home**. You can change it later in **Settings → Sharing & access → Pair CheapHunter (admin) →
-Public address**, or tap **Set it later**.
+Not sure? Pick **Only at home**. You can change it later in **Connect your phone → Change the server's
+address → Public address**, or tap **Set it later**.
 
 ### Step 4 of 7: your photos
 
@@ -736,7 +736,7 @@ Photos wait in the queue until the models are in; the server starts using them b
 2. **Open my forecast** stays faded until you've saved the key: a save or print button does it, or check
    **I saved my key somewhere safe**.
 3. The QR code is for the CheapHunter app: [pair it now](#5-pair-the-cheaphunter-app) if your phone is handy, or
-   later from **Settings → Sharing & access → Pair CheapHunter**.
+   later from **Connect your phone** at the top of the web app.
 4. Tap **Open my forecast**. This browser is signed in already.
 
 The page also reminds you: forecasts are a guide, not a promise, and not legal advice. Check your state's regulations
@@ -1067,14 +1067,14 @@ The browser you set the server up with is signed in already. To sign in from ano
    - Route A: `https://203-0-113-5.sslip.io/` (or your domain)
    - Route B: `https://forecast.example.com/`
    - Route C: `http://192.168.1.50/`
-2. It asks for the **API token**. That's the **admin token** you saved at the end of setup.
+2. Pick **This is my server** (it's picked already). The key it asks for is the **admin access key** you saved at the end of setup.
 
-   ![The sign-in screen: a small banner of hills at sunrise with the title CheapHunter Forecast, a note on how to find the API token, a token box and a Sign in button](images/web-sign-in.webp)
+   ![The sign-in screen: a small banner of hills at sunrise with the title CheapHunter Forecast, two big choices, This is my server and A friend shared this with me, one box Paste your key here with Sign in, and the links Lost your key? and Help](images/web-sign-in.webp)
 
-3. Paste it and click **Sign in**. The browser remembers it, so you sign in once per browser.
+3. Paste it in **Paste your key here** and click **Sign in**. The browser remembers it, so you sign in once per browser.
 
-**Lost the token?** On any device that's still signed in, open **Settings → Sharing & access → Pair CheapHunter (admin)** and click
-**Copy** under **Token** (or **Show** to see it first). **"Wrong token"?** Copy it again, without spaces at either end; if someone
+**Lost the token?** On any device that's still signed in, click **Connect your phone** at the top, open **Type the address instead** and click
+**Copy** next to **Access key** (or **Show** to see it first). **"Wrong token"?** Copy it again, without spaces at either end; if someone
 pressed **New token**, the old one stopped working.
 
 This token is the **admin** key: it can do everything. Keep it to yourself; give other people a share key instead
@@ -1095,7 +1095,7 @@ Copy the `Token:` line. That command shows the token only once `PUBLIC_URL` is s
 </details>
 
 **Then check the server settings.** Open **Settings** and look over your location and time zone (**Location & time**), the public
-address (**Sharing & access**) and how often to look for new photos (**Advanced → Detection and counting**). Changes are saved on the server and apply right away. They override
+address (**Connect your phone**) and how often to look for new photos (**Advanced → Detection and counting**). Changes are saved on the server and apply right away. They override
 `.env`, which only gives the starting values on the first start. **Minimum animal confidence** (default 0.6) is how
 sure the detector must be before a box counts as an animal; changing it recounts every photo from the boxes already
 stored (photos with boxes that were never classified at the new value go through the models again). **Ignore repeat
@@ -1108,19 +1108,20 @@ stump. Every setting is explained in the [user guide](user-guide.md) ([detection
 
 You need the CheapHunter app on your phone, and a computer (or a second screen) showing the web app.
 
-1. In the web app, open **Settings → Sharing & access → Pair CheapHunter (admin)**. It shows a QR code made from your server's public
-   address and the admin token.
+1. In the web app, click **Connect your phone** at the top of the page (it's also the first item in **Settings**). It shows a big QR code made from your server's public
+   address and the admin token, with one line of steps.
 
-   ![The Pair CheapHunter card: a QR code, the URL https://forecast.example.com, the hidden token, and Show, Copy and New token buttons](images/settings-pairing.webp)
+   ![The Connect your phone card: a big QR code, the line Open CheapHunter on your phone, tap Forecast, then Scan the code, and the folded choices Can't scan? Copy a message to send to your phone, Type the address instead, Change the server's address and What is this?](images/settings-pairing.webp)
 
-   With a plain `http://` address, the card shows a notice above the QR code. On your home network that's fine (the
+   With a plain `http://` address, **Change the server's address** notes it under the address. On your home network that's fine (the
    app asks once before using it); over the internet, set up `https://` first.
 
-   <img src="images/settings-pairing-http.webp" width="480" alt="The Pair CheapHunter card for http://192.168.1.50: a notice that the public address is plain http on your home network, so the token travels unencrypted on the LAN and CheapHunter will ask before using it, then the QR code, the URL, the hidden token, and Show, Copy and New token buttons">
+   <img src="images/settings-pairing-http.webp" width="480" alt="The Connect your phone card for http://192.168.1.50, with Change the server's address open: a note under the address that the connection isn't encrypted, fine at home">
 
-2. In the CheapHunter app: **Forecast** on the map's toolbar, then the gear at the top right (**Forecast
-   server**), then **Scan QR code**, and scan it. No camera handy? Use **Read QR code from a photo**, paste the
-   pairing text, or tap **Enter by hand** and type the address and key.
+2. Open CheapHunter on your phone, tap **Forecast**, then **Scan the code**, and scan it. Can't scan (say, you're
+   on the phone itself)? Open **Can't scan? Copy a message to send to your phone** in the card, send it to yourself, and
+   in the app tap **Someone sent me a key** and paste it. Or open **Type the address instead** and in the app tap
+   **Type the address**. (The app picture below is from an earlier version, with the old button names.)
 
    <img src="images/app-pair.webp" width="320" alt="The app's Forecast server screen before pairing: someone sent you a share key, or your own server; Scan QR code, Read QR code from a photo, a box to paste the key someone sent you with Paste and Pair buttons, and Enter by hand">
 
@@ -1131,7 +1132,7 @@ You need the CheapHunter app on your phone, and a computer (or a second screen) 
 
    <img src="images/app-http-question.webp" width="320" alt="The app asking: Use an unencrypted connection? 192.168.1.50 didn't answer over https, but it does over plain http; usually fine on your home network. Buttons Cancel and Use http">
 
-4. The app opens its Forecast screen with your best sits and the coming week. The gear at the top opens the
+4. The app opens its Forecast screen with your best sits and the coming week. **Server** at the top right opens the
    pairing screen again: it shows the server, whether the key is the admin key or a share key, and whether the
    connection is encrypted, with **Re-check**, **Stop using http** and **Unpair**.
 
@@ -1157,7 +1158,7 @@ Using the forecast in the app (cameras, recent activity, share keys, offline) is
 
 </details>
 
-No QR code? `PUBLIC_URL` isn't set. Set it under **Settings → Sharing & access → Pair CheapHunter (admin) → Public address** (or in `.env`),
+No QR code? `PUBLIC_URL` isn't set. Set it under **Connect your phone → Change the server's address → Public address** (or in `.env`),
 and the QR code appears.
 
 **New token** (on the pairing card, or `chforecast pair --rotate`) makes a new admin token: every app and browser
@@ -1196,7 +1197,7 @@ make a new key for the same person ([below](#change-revoke-or-remake-a-key)): th
 6. The row now says **Key made for** the name and shows the key in a big box. It's shown only now, so hand it over
    before you leave the page:
    - **Copy key** puts just the key on the clipboard (the button says **Copied ✓**).
-   - **Standing together?** They open the CheapHunter app, tap **Forecast** on the map's toolbar, the gear, then **Scan QR code**, and
+   - **Standing together?** They open the CheapHunter app, tap **Forecast** on the map's toolbar, **Server** at the top right, then **Scan QR code**, and
      point it at your screen.
    - **Far away?** Click **Copy message to send** and paste it into a text or an email to them. Nothing is sent
      for you: you choose how it goes.
@@ -1210,7 +1211,7 @@ make a new key for the same person ([below](#change-revoke-or-remake-a-key)): th
 Your phone must be paired with the admin key ([step 5](#5-pair-the-cheaphunter-app)). Phones paired with a share
 key don't see these screens.
 
-1. In the app, tap **Forecast** on the map's toolbar, then the gear at the top right (**Forecast server**).
+1. In the app, tap **Forecast** on the map's toolbar, then **Server** at the top right (**Forecast server**).
 2. Tap **Share with someone**.
 
    <img src="images/app-paired.webp" width="320" alt="The app's Forecast server screen paired as admin: server, key Admin, connection, and the Share with someone row, Make a read-only key for a hunting buddy">
@@ -1236,11 +1237,13 @@ key don't see these screens.
 
 They need the free CheapHunter app on their phone. Nothing else to install, and no account.
 
-1. Open the app, tap **Forecast** on the map's toolbar, then the gear at the top right (**Forecast server**).
+1. Open the app and tap **Forecast**.
 2. Either:
-   - **Scan:** tap **Scan QR code** and point it at the QR code on your screen, or
+   - **Scan:** tap **Scan the code** and point it at the QR code on your screen, or
    - **Paste:** copy the whole message you sent them (long-press it in the text or email, then **Copy**), tap
-     **Paste** under **Or paste the key someone sent you**, then tap **Pair**.
+     **Someone sent me a key** and paste it.
+
+   (The app pictures below are from an earlier version, with the old button names.)
 3. If the server uses plain http on your home network, the app asks once before using it: tap **Use http** only
    on your own home network.
 4. Done: the app shows the forecast. The **Forecast server** screen says **Read-only share** and what the key may
@@ -1490,7 +1493,7 @@ network):
 3. Choose the backup file, type its password, click **Restore from a backup…** and then **Replace everything**.
 4. The server restarts with the old server's settings, and setup counts as done. Sign in with the **old** server's
    admin token. The CheapHunter app keeps working once the new server is at the same address; if the address
-   changed, set it as **Public address** in **Settings → Sharing & access → Pair CheapHunter (admin)** and pair again
+   changed, set it as **Public address** in **Connect your phone → Change the server's address** and pair again
    from the same card.
 
 <img src="images/setup-restore.webp" width="300" alt="The setup wizard's Restore from a backup page on a phone: choose the backup file, its password, and the Restore from a backup button, with Back to setup">
@@ -1766,7 +1769,7 @@ Look at the logs first: `docker compose logs -f forecast` (Ctrl+C to stop watchi
 | Banner "Can't read the photo source" | Local: check `PHOTO_DIR` exists and is readable by `PUID`/`PGID`. Cloud: the sign-in expired or the folder moved; see [sources.md](sources.md#troubleshooting). |
 | Banner "LAT and LON aren't set" | Set your location in **Settings → Location & time** (or `.env`). |
 | "Not enough visits to forecast yet" | An animal needs about a dozen visits before it gets a forecast. The season log still shows every visit. |
-| No QR code / `PUBLIC_URL is not set` | Set the public address in **Settings → Sharing & access → Pair CheapHunter (admin) → Public address** or `PUBLIC_URL` in `.env`. |
+| No QR code / `PUBLIC_URL is not set` | Set the public address in **Connect your phone → Change the server's address → Public address** or `PUBLIC_URL` in `.env`. |
 | Warning that `PUBLIC_URL` is plain http | Expected on a home network (Route C). Across the internet, set up https ([reverse-proxy.md](reverse-proxy.md)). |
 | The app can't connect | Open `<your address>/api/v1/health` on the phone's browser. If that fails, it's the network, firewall or proxy. Route C only works on your home Wi-Fi. |
 | Certificate errors (Route A) | Ports 80 and 443 must be open to the VM, and `DOMAIN` must point at it. `docker compose logs caddy` shows why. |
