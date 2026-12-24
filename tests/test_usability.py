@@ -237,3 +237,15 @@ def test_folder_list_refreshes_after_an_upload_unless_unsaved():
     assert "FOLDERS.refresh()" in js
     assert "const refresh = () => { if (JSON.stringify(now) === JSON.stringify(start)) load(true); };" in fj
     assert "return {reload: load, refresh};" in fj
+
+
+def test_teach_tab_hidden_until_there_is_something_to_label():
+    html = (WEB / "index.html").read_text()
+    js = (WEB / "app.js").read_text()
+    assert '<a href="#teach" data-view="teach" hidden>Teach</a>' in html
+    worth = one_liner("teachWorth")
+    out = run_node(worth, "[teachWorth(null), teachWorth({embedded: 0, labelled: 0, trained: null}),"
+                   " teachWorth({embedded: 3, labelled: 0}), teachWorth({embedded: 0, labelled: 2}),"
+                   " teachWorth({embedded: 0, labelled: 0, trained: {n: 60}})]")
+    assert out == [False, False, True, True, True]
+    assert "checkTeach();" in js and 'location.hash === "#teach"' in js

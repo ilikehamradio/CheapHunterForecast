@@ -11,7 +11,7 @@ disclaimers: privacy, regs
 The only way to get bucks and does apart: the built-in starter calls every deer just "deer". Before you start, the
 [detection models](download-the-detection-models.md) must be installed and your photos processed.
 
-1. Open **Teach**. It shows one animal at a time, cropped from your own photos, the ones it's least sure about first.
+1. Open **Teach** (the tab shows up once the server has found animals in your photos). It shows one animal at a time, cropped from your own photos, the ones it's least sure about first.
 2. Tap what it is: **Buck** (any antlers, spikes too), **Doe** (head visible, no antlers), **Fawn** (spots),
    **Deer, can't tell**, **Not a deer**, **Not an animal** (leaves, a shadow, the feeder), or pick the right animal
    under **Other species**.

@@ -1754,6 +1754,17 @@ function renderReport() {
   $("foot").innerHTML = window.chfPlain.footer(GUEST ? "CheapHunter Forecast · a read-only shared view" : "CheapHunter Forecast " + esc(S.version) + " · runs on your own server");   // plain.js: attribution and tip jar
 }
 function prepForecast(f) { f._hours = {}; (f.hours || []).forEach(h => f._hours[h.ts.slice(0, 13)] = h); return f; }
+// the Teach tab stays hidden until there's something in it: an animal found (with its fingerprint), a label or a
+// trained correction. #teach typed or bookmarked shows it anyway. Once shown it stays for the session.
+let TEACH_SHOWN = false;
+const teachWorth = t => !!t && (t.embedded > 0 || t.labelled > 0 || !!t.trained);
+async function checkTeach() {
+  const a = document.querySelector('nav.tabs a[data-view="teach"]');
+  if (!a || TEACH_SHOWN || GUEST) return;
+  if (location.hash === "#teach") TEACH_SHOWN = true;
+  else { try { TEACH_SHOWN = teachWorth(await api("web/api/teach")); } catch (e) { return; } }
+  a.hidden = !TEACH_SHOWN;
+}
 async function reload() {
   const q = selQuery();
   let s, f, st;
@@ -1764,6 +1775,7 @@ async function reload() {
   S = s; F = prepForecast(f); ST = st; LOADED = stKey(st);
   if (!CFG) CFG = await api("web/api/config");
   renderReport(); if (view() === "settings") { if ($("setnav")) refreshSettings(); else renderSettings(); }
+  checkTeach();
   // the thumbnails load after the status: look once more so a source that just failed shows its banner now
   clearTimeout(photoCheck); if (!ST.photos_unavailable) photoCheck = setTimeout(async () => {
     try { ST = await api("api/v1/status"); renderBanners(); } catch (e) { /* offline for a moment */ } }, 5e3);

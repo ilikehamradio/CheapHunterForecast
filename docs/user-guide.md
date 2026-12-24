@@ -138,7 +138,7 @@ Open your server's address in a browser. The tabs along the top take you to each
 4. **Bucks**: bucks against does by hour, and a buck gallery (only once you have buck photos).
 5. **Photos**: the less common visitors, rarest first.
 6. **How it works**: how the numbers are made.
-7. **Teach**: teach it bucks and does.
+7. **Teach**: teach it bucks and does. The tab shows up once the server has found animals in your photos.
 8. **Settings**: cameras, properties, photos, sharing and the server.
 
 ![The top of the web app: the banner, the tabs with the camera picker and the cold-to-hot key, the animal buttons, today's bar and This week](images/web-report-hero.webp)
@@ -1708,7 +1708,7 @@ value.
 The only way to get bucks and does apart: the built-in starter calls every deer just "deer". Before you start, the
 [detection models](#download-the-animal-spotting-models) must be installed and your photos processed.
 
-1. Open **Teach**. It shows one animal at a time, cropped from your own photos, the ones it's least sure about first.
+1. Open **Teach** (the tab shows up once the server has found animals in your photos). It shows one animal at a time, cropped from your own photos, the ones it's least sure about first.
 2. Tap what it is: **Buck** (any antlers, spikes too), **Doe** (head visible, no antlers), **Fawn** (spots),
    **Deer, can't tell**, **Not a deer**, **Not an animal** (leaves, a shadow, the feeder), or pick the right animal
    under **Other species**.
