@@ -101,3 +101,17 @@ def test_f35_every_answer_refuses_framing_and_sniffing(service):
         assert r.headers["content-security-policy"] == "frame-ancestors 'none'", path
         assert r.headers["x-content-type-options"] == "nosniff", path
         assert r.headers.get_list("x-content-type-options") == ["nosniff"], path
+
+
+@needs_node
+def test_f36_a_picked_property_with_no_photos_says_so_and_offers_the_way_back():
+    i, j = APP.index("const picked = () =>"), APP.index("let CAMS_ALL = false;")
+    defs = ("let S, SELV; const selValue = () => SELV, selLabel = () => 'Unit 4', propsWithCams = () => [1, 2];\n" + APP[i:j])
+    out = run_node(defs, "(() => { const r = [];"
+                         " S = {selection: {all: false, cameras: ['a', 'b', 'c'], properties: [4]}}; SELV = 'p:4'; r.push(nothingFrom(), allWord());"
+                         " SELV = 'c:a'; S.selection.cameras = ['a']; r.push(nothingFrom());"
+                         " S = {selection: {all: true, cameras: ['a']}}; r.push(nothingFrom(), picked()); return r; })()")
+    assert out == ["No photos from Unit 4 yet. Its 3 cameras have sent nothing so far.", "Show all properties",
+                   "No photos from Unit 4 yet. It has sent nothing so far.", "No photos yet.", False]
+    assert 'id="camsall">Show all \' + every.length + " cameras</button>' in APP
+    assert "(!T.photos ? '<p class=\"note\">' + esc(nothingFrom())" in APP

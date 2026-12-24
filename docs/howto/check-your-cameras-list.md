@@ -16,6 +16,9 @@ disclaimers: none
 
 ![The Cameras list: each camera with its property, folder, number of photos, newest photo and clock setting](../images/web-cameras.webp)
 
+- With a property or camera picked at the top, the list shows only those cameras. Press **Show all … cameras** to
+  see every one. A picked property whose cameras haven't sent anything yet says so, with a button back to all of
+  them.
 - To rename a camera or fix its clock, see [rename a camera](rename-a-camera.md) and
   [fix a camera's clock](fix-a-camera-clock.md).
 - No new photos from any camera? [Check that photos are being read](check-that-photos-are-being-read.md).

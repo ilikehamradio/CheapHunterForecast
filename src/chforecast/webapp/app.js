@@ -656,9 +656,10 @@ function todCards() {   // each animal's three best hours, as a sentence
 function renderPatterns() {
   if (!$("patterns")) return;   // a shared view without activity
   const T = S.tiles, tile = (v, k) => '<div class="tile"><div class="v">' + Number(v || 0).toLocaleString() + '</div><div class="k">' + k + "</div></div>";
-  let h = '<h2>Patterns</h2><p class="note">The whole season at a glance: when each animal shows up and what conditions bring it in.</p><div class="tiles">'
+  let h = '<h2>Patterns</h2><p class="note">The whole season at a glance: when each animal shows up and what conditions bring it in.</p>'
+    + (!T.photos ? '<p class="note">' + esc(nothingFrom()) + " Patterns show up here once photos come in.</p>" : '<div class="tiles">'
     + tile(T.photos, "photos") + tile(T.visits, "animal visits (one per stop-by)") + tile(T.camera_days, "days the cameras were on")
-    + (T.deer_all ? tile(T.deer_all, "deer visits") : "") + (T.buck ? tile(T.buck, "buck visits") : "") + (T.doe ? tile(T.doe, "doe visits") : "") + "</div>";
+    + (T.deer_all ? tile(T.deer_all, "deer visits") : "") + (T.buck ? tile(T.buck, "buck visits") : "") + (T.doe ? tile(T.doe, "doe visits") : "") + "</div>");
   if (S.summary.length) {
     h += '<section><h3>When to expect what</h3><p class="note">“Best” is the time, light, temperature and moon with the most visits for the hours the cameras actually ran in it, so a condition doesn’t win just by being common. Conditions the cameras saw for less than a day are left out. Patterns from your own photos, not a promise.</p>'
       + '<div class="scroll patwide"><table class="summary"><thead><tr><th>Animal</th><th>Visits</th><th>Days seen</th><th>Most in one photo</th><th>Best time</th><th>Light</th><th>Temperature</th><th>Moon</th><th>Last seen</th></tr></thead><tbody>'
@@ -737,21 +738,38 @@ function renderGalleries() {
   const common = ["deer_all", "buck", "doe", "deer", "other"], rare = S.groups.filter(g => !common.includes(g)).sort((a, b) => S.log[a].length - S.log[b].length);
   let p = '<div class="sechead"><h2>Photos</h2>' + (GUEST ? "" : '<div class="ctl"><button class="btn primary" type="button" id="upopen">Upload photos</button></div>') + "</div>"
     + '<p class="note">The less common visitors, rarest first. Every visit of every animal is in the season log above. Click a photo to enlarge it.</p>';
-  p += rare.map(g => gallery(g, nameOf(g) + " visits", 0.75, 14)).join("") || '<p class="note">No photos yet.' + (GUEST ? "" : " Press Upload photos above, or connect where your photos are in Settings → Photos.") + "</p>";
+  p += rare.map(g => gallery(g, nameOf(g) + " visits", 0.75, 14)).join("")
+    || (S.tiles && S.tiles.photos ? '<p class="note">No less common visitors yet: every visit is in the season log above.</p>'
+      : picked() ? '<p class="note">' + esc(nothingFrom()) + ' <button type="button" class="btn" data-selall>' + esc(allWord()) + "</button></p>"
+      : '<p class="note">No photos yet.' + (GUEST ? "" : " Press Upload photos above, or connect where your photos are in Settings → Photos.") + "</p>");
   $("photos").innerHTML = p; bindGalleries($("photos"));
+  $("photos").querySelectorAll("[data-selall]").forEach(b => b.onclick = () => selChange("all"));
   if ($("upopen")) $("upopen").onclick = () => window.chfUpload.openDialog({onDone: afterUpload});   // the owner's only
 }
 // photos left out because they're the same file as a photo counted already (an SD card imported twice, a cloud copy
 // of the same folder): said next to the count, so a camera at 0 doesn't look broken
 const copiesNote = c => !c.copies ? "" : ' <span class="copies">· ' + (c.photos ? "plus " + c.copies.toLocaleString() + " file" + (c.copies === 1 ? " that is a copy" : "s that are copies")
   : "all " + c.copies.toLocaleString() + " file" + (c.copies === 1 ? " is a copy" : "s are copies")) + " of photos already counted</span>";
+// a property or cameras picked (not everything): what the page says when they have sent nothing yet, and the way back
+const picked = () => !!(S.selection && !S.selection.all);
+const allWord = () => "Show " + (propsWithCams().length > 1 ? "all properties" : "all cameras");
+function nothingFrom() {
+  const n = ((S.selection || {}).cameras || []).length, what = selLabel() || "these cameras";
+  return picked() ? "No photos from " + what + " yet. " + (selValue().startsWith("c:") ? "It has" : n === 1 ? "Its camera has" : (selValue().startsWith("p:") ? "Its " : "The ") + n + " cameras have") + " sent nothing so far." : "No photos yet.";
+}
+let CAMS_ALL = false;   // the Cameras table: only the picked cameras, unless "Show all N cameras" was pressed
 function renderCameras() {
   if (!$("cameras")) return;   // the owner's only: folders, clocks, notes
-  const cams = (ST && ST.cameras) || S.cameras;
+  const every = (ST && ST.cameras) || S.cameras, inSel = new Set((S.selection || {}).cameras || []);
+  const cams = picked() && !CAMS_ALL ? every.filter(c => inSel.has(c.camera)) : every;
   $("cameras").innerHTML = '<h2>Cameras</h2><p class="note">One folder per camera in the photo source. Rename them, ' + (manyProps() ? "move them to another property, " : "") + 'add notes or fix their clocks in <a href="#settings">Settings</a>.</p>'
     + '<div class="scroll"><table class="summary"><thead><tr><th>Camera</th>' + (manyProps() ? "<th>Property</th>" : "") + '<th>Folder</th><th>Photos</th><th>Newest photo</th><th>Clock</th><th>Note</th></tr></thead><tbody>'
     + cams.map(c => { const k = S.cameras.find(x => x.camera === c.camera) || c; return "<tr><td>" + esc(k.name) + "</td>" + (manyProps() ? "<td>" + esc(propName(k.property_id)) + "</td>" : "") + "<td><code>" + esc(c.camera) + "</code></td><td>" + (c.photos != null ? c.photos.toLocaleString() : "") + copiesNote(c) + "</td><td>" + (c.last_photo ? esc(longTime(c.last_photo)) : "") + "</td><td>" + esc(clockName(k.clock)) + (k.offset_hours ? " " + (k.offset_hours > 0 ? "+" : "") + k.offset_hours + " h" : "") + "</td><td>" + esc(k.note || "") + "</td></tr>"; }).join("")
-    + "</tbody></table></div>";
+    + "</tbody></table></div>"
+    + (picked() && every.length > cams.length ? '<p class="note">Showing the ' + cams.length + " camera" + (cams.length === 1 ? "" : "s") + " picked above. "
+      + '<button type="button" class="btn" id="camsall">Show all ' + every.length + " cameras</button></p>"
+      : picked() && CAMS_ALL ? '<p class="note"><button type="button" class="btn" id="camsall">Show only the cameras picked above</button></p>' : "");
+  if ($("camsall")) $("camsall").onclick = () => { CAMS_ALL = !CAMS_ALL; renderCameras(); };
 }
 // "17:00" -> "5:00 PM"
 const hhmmText = t => { const [h, m] = t.split(":").map(Number); return ((h % 12) || 12) + ":" + pad(m) + (h < 12 ? " AM" : " PM"); };
