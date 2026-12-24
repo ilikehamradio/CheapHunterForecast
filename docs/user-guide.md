@@ -200,7 +200,9 @@ installed yet? Start with the [step-by-step setup](install/start.md).
    **Save and continue** (or **Skip for now**).
 3. **Your time zone:** type a city and pick it.
 4. **Your server's address:** the address the CheapHunter app will use. Use `https://` where you can.
-5. **Your photos:** check the camera folders it found and click **Looks right**, or connect your storage.
+5. **Your photos:** check the camera folders it found and click **Looks right**. No photos yet? Pick how you'll add
+   them: **Upload them from this computer or phone**, **Put the cameras' SD cards into the server**, **Copy them over
+   your home network**, or **They're on a NAS or in the cloud**. At the end, **Open my forecast** opens that place.
 6. **Which animals live where your cameras are?** Untick the ones that don't.
 7. **Animal detection:** click **Download models** (about 425 MB, once), or do it later.
 8. **You're all set:** save your admin access key ([how](#save-your-admin-access-key)), then click **Open my forecast**.

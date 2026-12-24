@@ -172,3 +172,18 @@ def test_first_upload_notice_is_short_for_the_servers_own_disk():
     assert "short" not in remote and any("never your main account" in p for p in remote["points"])
     js = (WEB / "upload.js").read_text()
     assert '<details class="wrfull"><summary>Details</summary>' in js and "w.short ? w.short.title : w.title" in js
+
+
+# ------------------------------------------------------------------ setup: the photos step
+def test_setup_photos_step_offers_the_easy_ways_before_docker():
+    i = SETUP.index("async function stepPhotos")
+    step = SETUP[i:SETUP.index("\n}\n", i)]
+    for words in ("Upload them from this computer or phone", "Put the cameras’ SD cards into the server",
+                  "Copy them over your home network", "They’re on a NAS or in the cloud"):
+        assert words in step
+    # the Docker folder is the last, folded way, with no compose file named in the open
+    assert step.index("They’re on a NAS") < step.index("<details") < step.index("volumes:")
+    assert "docker-compose.yml" not in step
+    # the choice decides where Open my forecast lands; #upload opens the upload dialog
+    assert 'AFTER_HASH = {upload: "#upload", sd: "#settings/here", sftp: "#settings/here", source: "#settings/photos"}' in SETUP
+    assert 'location.hash === "#upload" && $("upopen")' in APP and 'id === "here" && $("sethere")' in APP

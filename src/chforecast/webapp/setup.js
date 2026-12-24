@@ -6,6 +6,9 @@
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const ALL_STEPS = ["claim", "location", "tz", "url", "storage", "photos", "species", "models", "done"];
+// what the photos step chose ("upload", "sd", "sftp", "source"): where Open my forecast lands
+let AFTER = "";
+const AFTER_HASH = {upload: "#upload", sd: "#settings/here", sftp: "#settings/here", source: "#settings/photos"};
 let STEPS = ALL_STEPS.filter(s => s !== "storage");   // "storage" only on a Raspberry Pi or with a drive (loadInfo)
 let INFO = null, cur = 0;
 
@@ -176,9 +179,17 @@ async function stepPhotos() {
   let t; try { t = await api("web/api/admin/sources/test", {method: "POST", body: {source: INFO.source}, ok: null, timeout: 300e3}); } catch (e) { t = {ok: false, error: e.message}; }
   if (STEPS[cur] !== "photos") return;
   const cams = t.ok ? Object.entries(t.cameras) : [];
-  const how = '<p>To use a folder on this computer or NAS, add it to the container in <code>docker-compose.yml</code> or your Portainer stack (one folder per camera inside it), then run <code>docker compose up -d</code> again (Portainer: update the stack):</p>'
-    + "<pre>volumes:\n  - /path/to/your/photos:/photos:ro</pre>"
-    + "<p>Photos on a NAS, in Nextcloud, Google Drive or other storage? Then finding nothing here is expected: click <b>Continue</b>, finish setup, and connect them in <b>Settings → Photos → Photo source</b>. Step by step: “Photos from cloud storage” in the setup guide (docs/setup-guide.md).</p>";
+  // no photos yet: the ways in, in plain words, easiest first; the Docker folder last, folded (it needs the stack edited)
+  const ways = [["upload", "Upload them from this computer or phone", "Pick photos, or a whole SD card’s folder. They’re kept on this server. Right after setup: Upload photos."],
+    ["sd", "Put the cameras’ SD cards into the server", "It copies new photos by itself (Settings → Photos → Keep photos on this server → SD-card import)."],
+    ["sftp", "Copy them over your home network", "With any file-copy app on a phone or computer (Settings → Photos → Keep photos on this server → SFTP inbox)."],
+    ["source", "They’re on a NAS or in the cloud", "Nextcloud, Google Drive, OneDrive, a storage bucket or your own NAS: connect it read-only (Settings → Photos → Photo source)."]];
+  const how = "<p>How will you add your trail-camera photos? Pick one and finish setup: the page then opens where you do it. You can use more than one later.</p>"
+    + '<div class="tiles setupways">' + ways.map(([k, t, b]) => '<button type="button" class="tile" data-way="' + k + '"><b>' + esc(t) + "</b><span>" + esc(b) + "</span></button>").join("") + "</div>"
+    + '<p class="note">Cloud storage step by step: “Photos from cloud storage” in the <a href="https://github.com/ilikehamradio/CheapHunterForecast/blob/master/docs/setup-guide.md#photos-from-cloud-storage" target="_blank" rel="noopener noreferrer">setup guide</a>.</p>'
+    + '<details class="note"><summary>Advanced: a photo folder on this computer or NAS, added to Docker</summary>'
+    + "<p>Add the folder to the container in your stack (one folder per camera inside it), then redeploy it (Portainer: Update the stack; a terminal: <code>docker compose up -d</code>):</p>"
+    + "<pre>volumes:\n  - /path/to/your/photos:/photos:ro</pre></details>";
   let body;
   if (t.ok && t.photos) {
     body = "<p>Found <b>" + t.photos.toLocaleString() + " photos</b> in " + cams.length + " camera folder" + (cams.length === 1 ? "" : "s") + ":</p>"
@@ -187,11 +198,12 @@ async function stepPhotos() {
       + '<p class="note">The server only reads your photos. It never changes or deletes them.</p>';
     page("photos", "Your photos", body, backBtn() + '<button class="btn primary" type="button" id="snext">Looks right</button>');
   } else {
-    body = (local ? "<p>No photos found" + (INFO.photos_mounted ? " in the photo folder yet." : ": no photo folder is connected to the server.") + "</p>" + how
+    body = (local ? "<p>No photos here yet. That’s fine: this is where you choose how they’ll come in.</p>" + how
       : "<p>The server reads photos from <code>" + esc(INFO.source_text) + "</code>, but couldn’t list any" + (t.error ? ": " + esc(t.error) : ".") + "</p><p>You can fix it after this, in <b>Settings → Photos → Photo source</b>.</p>")
       + '<p class="note">That’s fine for now: the server checks for new photos every few minutes once it’s set up.</p>';
     page("photos", "Your photos", body, backBtn() + '<button class="btn primary" type="button" id="snext">Continue</button><button class="skip" type="button" id="sagain">Check again</button>');
     $("sagain").onclick = stepPhotos;
+    document.querySelectorAll("#setup [data-way]").forEach(b => b.onclick = () => { AFTER = b.dataset.way; next(); });
   }
   bindBack(); $("snext").onclick = next;
 }
@@ -246,7 +258,7 @@ async function stepDone() {
   window.chfPlain.copyButton($("scopy"), () => tok, () => showTok(true), $("scopymsg"));
   const pt = window.chfPlain.pairingText(p);
   if (pt && $("scopypair")) { $("spairtext").value = pt; window.chfPlain.copyButton($("scopypair"), () => pt, () => { $("spairtext").hidden = false; return $("spairtext"); }, $("scopypairmsg")); }
-  $("snext").onclick = async () => { try { await api("web/api/setup/finish", {method: "POST", body: {}, btn: $("snext"), ok: null}); } catch (e) { /* the forecast opens anyway */ } location.href = "./"; };
+  $("snext").onclick = async () => { try { await api("web/api/setup/finish", {method: "POST", body: {}, btn: $("snext"), ok: null}); } catch (e) { /* the forecast opens anyway */ } location.href = "./" + (AFTER_HASH[AFTER] || ""); };
 }
 
 // ------------------------------------------------------------------ entry

@@ -624,6 +624,7 @@ function revealSetting(el, smooth) {
 }
 function goSettingsSection(smooth) {
   const id = location.hash.split("/")[1];
+  if (id === "here" && $("sethere")) { revealSetting($("sethere"), smooth); markSection("photos"); return; }   // setup's SD card / SFTP choice
   if (id && $("set-" + id)) { revealSetting($("set-" + id), smooth); markSection(id); if (!smooth) holdSection(id); }
 }
 // a link straight to a section: keep it in place while the cards above it are still loading (they grow), until
@@ -1747,6 +1748,8 @@ function route() {
   document.querySelectorAll("nav.tabs a").forEach(a => a.classList.toggle("on", a.dataset.view !== "report" && a.dataset.view === v));
   if (v === "settings" && S) { if (was !== "settings" || !$("setnav")) renderSettings(); goSettingsSection(was === "settings"); }
   if (v === "teach" && window.chfTeach) window.chfTeach.show($("teach"));
+  if (v === "report" && location.hash === "#upload" && $("upopen")) {   // from setup's "Upload them…": the upload dialog
+    history.replaceState(null, "", "#photos"); $("photos").scrollIntoView(); $("upopen").click(); return; }
   if (v === "report" && location.hash.length > 1) { const el = document.getElementById(location.hash.slice(1)); if (el) el.scrollIntoView(); }
 }
 window.addEventListener("hashchange", route);
