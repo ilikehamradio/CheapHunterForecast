@@ -2602,7 +2602,7 @@ A plain `http://` address works, with a warning: fine at home; for use away from
 ![The Pair CheapHunter card with Show, Copy and New access key buttons](images/settings-pairing.webp)
 
 - Share keys keep working. To stop one, [revoke it](#change-revoke-or-remake-a-share-key).
-- **New access key** greyed out? The access key is set in the server's `.env` file (`API_TOKEN`): change it there and restart
+- **New access key** grayed out? The access key is set in the server's `.env` file (`API_TOKEN`): change it there and restart
   the server.
 - From a terminal: `docker compose exec forecast chforecast pair --rotate`.
 

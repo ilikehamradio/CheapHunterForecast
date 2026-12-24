@@ -61,8 +61,8 @@ def _lum(h: str) -> float:
 
 def test_primary_buttons_meet_aa_contrast():
     """White text on the primary button: at least 4.5:1 (WCAG AA for normal-size text)."""
-    colour = re.search(r"--btn-primary:(#[0-9a-f]{6})", CSS).group(1)
-    assert 1.05 / (_lum(colour) + .05) >= 4.5
+    color = re.search(r"--btn-primary:(#[0-9a-f]{6})", CSS).group(1)
+    assert 1.05 / (_lum(color) + .05) >= 4.5
     assert "button.btn.primary{background:var(--btn-primary);color:#fff" in CSS
     assert ".chg{" in CSS and "background:var(--btn-primary);color:#fff;margin-left" in CSS
     assert ".linkbtn{background:none;border:0;padding:2px 0;color:var(--link)" in CSS
