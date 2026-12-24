@@ -1325,8 +1325,10 @@ async function loadSources() {
   $("srcadd").onclick = chooser;
   bindCheck();
   if (SRC.pending && SRC.pending.kind === "oauth") oauthWizard(SRC.pending.provider, true);
-  else if (!rem.length && !SRC.share_link) chooser();
+  else if (!rem.length && !SRC.share_link && !sourceWorks(SRC)) chooser();
 }
+// a photo source that's read without trouble and has photos: the chooser stays closed ("Choose your storage" opens it)
+const sourceWorks = src => !src.source_problem && (src.storages || []).some(x => x.enabled && x.state !== "down" && x.photos > 0);
 // one short list of every way to connect, grouped
 function chooser() {
   const w = $("srcwizard"), all = SRC.choices || [], groups = SRC.groups || [];
