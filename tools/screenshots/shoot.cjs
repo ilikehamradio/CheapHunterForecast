@@ -296,13 +296,20 @@ async function main() {
 
   // cloud storage wizard, local states only. Clicking a provider just shows its form; "Start sign-in" is never
   // pressed. Step 2 is revealed in the page without contacting anyone, with a dummy button in place of the link.
-  const chooser = async () => {
+  const chooser = async (more = true) => {     // the picker, with "More choices for tech folks" opened
     await page.waitForLoadState("networkidle");
     if (!(await page.locator("#chooser").count())) await page.click("#srcadd");
     await page.locator("#chooser").waitFor();
+    if (more) await page.evaluate(() => { const d = document.getElementById("chmore"); if (d) d.open = true; });
   };
-  await chooser();
+  await chooser(false);
   await shot("settings-storage-picker", page.locator("#chooser"));
+  await chooser();
+  await shot("settings-storage-picker-more", page.locator("#chooser"));
+  await page.click("[data-here-step]");
+  await page.locator("#chhere").waitFor();
+  await shot("settings-storage-here", page.locator("#chhere"));
+  await page.click("#hrback");
   await page.click('[data-oauth="drive"]');
   await page.locator("#oastart").waitFor();
   await shot("settings-cloud-drive-start", page.locator("#srcwizard .card"));
@@ -400,6 +407,7 @@ async function main() {
   await routePicker(page);
   await page.reload();
   await chooser();
+  await page.click("[data-here-step]");
   await page.click('[data-pick="local"]');
   await page.locator("#picker .folderrow").waitFor();
   await shot("settings-folder-picker", page.locator("#srcwizard .card"));

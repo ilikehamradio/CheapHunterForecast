@@ -112,7 +112,7 @@ async function main() {
   await sp.click("#snext");
   await sp.locator("#stz").waitFor();
   await sp.click("#snext");
-  await sp.locator("#surl").waitFor();
+  await sp.locator("#swhere").waitFor();
   await sp.click("#sskip");
   await sp.locator("#sdrive").waitFor();
   await sp.locator("#sdrive details summary").click();

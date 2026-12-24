@@ -1383,11 +1383,12 @@ async function foldersChecks(browser, problems, check) {
     await routeFolders(page, { note: true });
     await page.route("**/api/v1/admin/uploads*", async (r) => {
       if (r.request().method() !== "GET") return r.continue();
-      const res = await r.fetch(), j = await res.json();
+      // the page may be closed while this answer is on its way (the next width starts): nothing to answer then
+      let res, j; try { res = await r.fetch(); j = await res.json(); } catch (e) { return; }
       j.choices = { storages: [{ id: 1, short: "This server", where: "On this server", name: "Photo library", default: false, ok: true, problem: null },
         { id: 2, short: "NAS", where: "On your NAS (SMB)", name: "nas.example.lan · folder " + LONG.slice(0, 50), default: true, ok: true, problem: null }],
         camera_storage: {}, default: 2 };
-      r.fulfill({ response: res, json: j });
+      r.fulfill({ response: res, json: j }).catch(() => {});
     });
     await page.goto(base + "/");
     await page.evaluate((t) => localStorage.setItem("chf-theme", t), theme);
@@ -1764,13 +1765,20 @@ async function main() {
     await page.click("#showtok");                    // the admin token shown: long, so it wraps
     await check(page, "Settings, token shown", cards);
     await page.click("#showtok");
-    const chooser = async () => {
+    const chooser = async (more = true) => {     // the picker, with "More choices for tech folks" opened
       await page.waitForLoadState("networkidle");
       if (!(await page.locator("#chooser").count())) await page.click("#srcadd");
       await page.locator("#chooser").waitFor();
+      if (more) await page.evaluate(() => { const d = document.getElementById("chmore"); if (d) d.open = true; });
     };
-    await chooser();
+    await chooser(false);
     await check(page, "storage picker", cards);
+    await chooser();
+    await check(page, "storage picker, more choices", cards);
+    await page.click("[data-here-step]");
+    await page.locator("#chhere").waitFor();
+    await check(page, "storage picker, on this computer", cards);
+    await page.click("#hrback");
 
     for (const k of await page.locator("[data-oauth]").evaluateAll((bs) => bs.map((b) => b.dataset.oauth))) {
       await chooser();
@@ -1824,6 +1832,7 @@ async function main() {
     await routePicker(page, LONG);
     await page.reload();
     await chooser();
+    await page.click("[data-here-step]");
     await page.click('[data-pick="local"]');
     await page.locator("#picker .folderrow").waitFor();
     await check(page, "folder picker", cards);
@@ -1838,6 +1847,7 @@ async function main() {
     await routePicker(page, LONG, true);             // the same move, with cameras on two properties
     await page.reload();
     await chooser();
+    await page.click("[data-here-step]");
     await page.click('[data-pick="local"]');
     await page.locator("#picker .folderrow").waitFor();
     await page.click("#pktest");
@@ -1898,6 +1908,8 @@ async function main() {
     const sctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", locale: "en-US", timezoneId: "America/Denver",
       ...(setupState ? { storageState: setupState } : {}) });
     await sctx.route("**/*", (r) => (r.request().url().startsWith(setupBase) ? r.continue() : r.abort()));
+    await sctx.route("**/web/api/setup/info", async (r) => {      // an example home address, not this computer's
+      const res = await r.fetch(), j = await res.json(); j.home_addresses = ["192.168.1.50"]; await r.fulfill({ response: res, json: j }); });
     const sp = await sctx.newPage();
     if (!setupState) {
       await sp.goto(`${setupBase}/setup?code=${code}`);
@@ -1917,12 +1929,20 @@ async function main() {
     await sp.locator("#slat").waitFor();
     await sp.fill("#slat", "33.30");
     await sp.fill("#slon", "-108.45");
-    for (const [step, label] of [["#stz", "time zone"], ["#surl", "address"], ["#setup .cams, #setup #sagain", "photos"],
+    for (const [step, label] of [["#stz", "time zone"], ["#swhere", "address"], ["#setup .cams, #setup #sagain", "photos"],
       ["#setup .spcheck", "animals"], ["#setup h2:text-is('Animal detection')", "models"], ["#stok", "done"]]) {
       await sp.click("#snext");
       await sp.locator(step).first().waitFor();
       await sp.waitForLoadState("networkidle");
       await check(sp, "setup: " + label, "#setup");
+      if (label === "address") {                      // the other choice: the address box and its warning
+        await sp.click('[data-where="anywhere"]');
+        await sp.fill("#surl", "http://" + "a-very-long-host-name-for-the-layout-check.".repeat(3) + "example.com");
+        await sp.waitForTimeout(700);
+        await check(sp, "setup: address, anywhere", "#setup");
+        await sp.click('[data-where="home"]');
+      }
+      if (label === "done" && !(await sp.locator("#snext").isDisabled())) problems.push("setup: Open my forecast works before the key is saved");
     }
     await sctx.close();
   }

@@ -8,7 +8,7 @@ order: 40
 image: settings-cloud-sftp-fingerprint.webp
 disclaimers: http, secrets, privacy
 ---
-1. Open **Settings → Photos → Photo source → Choose your storage**.
+1. Open **Settings → Photos → Photo source → Choose your storage**, then **More choices for tech folks**.
 2. Under **Your own server or NAS**, pick **SFTP (secure file transfer)**, **Windows share / NAS share (SMB)** or
    **Web folder (WebDAV)**.
 3. Fill in the address, user name and password (or key). Use a separate login that can only read the camera

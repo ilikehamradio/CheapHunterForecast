@@ -16,18 +16,22 @@ installed yet? Start with the [step-by-step setup](../install/start.md).
 2. **Where are your cameras?** Click **📍 Use my location**, or type or paste the latitude and longitude. Click
    **Save and continue** (or **Skip for now**).
 3. **Your time zone:** type a city and pick it.
-4. **Your server's address:** the address the CheapHunter app will use. Use `https://` where you can.
+4. **Where will your phone use it?** Pick **Only at home, on my Wi-Fi** (picked for you, with your server's home
+   address filled in) or **Anywhere (I have a web address)** and type your `https://` address. Not sure? Pick
+   **Only at home**: you can change it later.
 5. **Your photos:** check the camera folders it found and click **Looks right**. No photos yet? Pick how you'll add
    them: **Upload them from this computer or phone**, **Put the cameras' SD cards into the server**, **Copy them over
    your home network**, or **They're on a NAS or in the cloud**. At the end, **Open my forecast** opens that place.
 6. **Which animals live where your cameras are?** Uncheck the ones that don't.
 7. **Animal detection:** click **Download models** (about 425 MB, once), or do it later.
-8. **You're all set:** save your admin access key ([how](save-your-admin-token.md)), then click **Open my forecast**.
+8. **You're all set:** click **Save key as a file** or **Print it** ([how](save-your-admin-token.md)), then click
+   **Open my forecast**.
 
 ![The setup page on a phone: Welcome to CheapHunter Forecast, the setup code filled in from the link, and a Continue button](../images/setup-code.webp)
 
 - Moving from another server? On the first question click **Moving from another server? Restore a backup instead**
   ([how](move-to-a-new-server.md)).
+- On a keyboard, **Enter** in a box moves on to the next step.
 - A Raspberry Pi with a USB drive gets one more question: whether to keep photos on the drive.
 
 <details>

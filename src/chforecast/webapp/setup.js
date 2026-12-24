@@ -16,15 +16,30 @@ let INFO = null, cur = 0;
 // and moves on to the next step when saved. The shared cards on some steps (models, restore, drive) toast as usual.
 const api = (path, opts) => window.chfToast.send(path, {...(opts || {}), toast: false});
 
-function page(step, title, body, acts) {
+// enter: Enter in a text box presses the step's main button (only on steps whose boxes are all the step's own:
+// not where a shared card with its own boxes and buttons is shown). Focus goes to the new step's heading, so a
+// keyboard or screen-reader user starts at the top of the step, not at the top of the page.
+function page(step, title, body, acts, enter) {
   const n = STEPS.indexOf(step);
   $("setup").innerHTML = '<div class="hero hero-sm">' + window.chfPlain.heroArt + '<p class="hero-brand">CheapHunter Forecast</p></div>'
     + (n > 0 ? '<div class="steps" aria-hidden="true">' + STEPS.slice(1).map((s, i) => "<i" + (i < n ? ' class="on"' : "") + "></i>").join("") + "</div>"
       + '<p class="stepno">Step ' + n + " of " + (STEPS.length - 1) + "</p>" : "")
-    + (n === 0 ? "<h1>" : "<h2>") + esc(title) + (n === 0 ? "</h1>" : "</h2>") + body
+    + (n === 0 ? '<h1 tabindex="-1">' : '<h2 tabindex="-1">') + esc(title) + (n === 0 ? "</h1>" : "</h2>") + body
     + '<div class="err" id="serr" role="alert"></div><div class="acts">' + (acts || "") + "</div>";
+  $("setup").dataset.enter = enter ? "1" : "";
   window.scrollTo(0, 0);
-  const first = $("setup").querySelector("input:not([type=hidden]),button.primary"); if (first && window.innerWidth > 640) first.focus();
+  const code = $("scode");
+  if (code && window.innerWidth > 640) code.focus();    // the setup code: ready to type
+  else { const h = $("setup").querySelector("h1,h2"); if (h) h.focus({preventScroll: true}); }
+}
+// Enter in a text box: the step's main button, as if pressed (steps that opt in, see page)
+function onEnter(e) {
+  if (e.key !== "Enter" || e.isComposing || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || $("setup").dataset.enter !== "1") return;
+  const el = e.target;
+  if (!(el instanceof HTMLInputElement) || !["text", "url", "number", "search"].includes(el.type)) return;
+  const b = $("setup").querySelector(".acts .btn.primary");
+  e.preventDefault();
+  if (b && !b.disabled) b.click();
 }
 const err = m => { $("serr").textContent = m || ""; };
 const busy = (b, on) => { if (b) { b.disabled = on; } };
@@ -48,11 +63,10 @@ function stepClaim(st) {
     + '<label class="f" for="scode">Setup code</label><input id="scode" class="codein" type="text" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="15" placeholder="XXX-XXX-XXX" value="' + esc(code) + '">'
     + '<p class="note">Where to find it: the setup link at the end of the installer’s output, or in the server’s log (<code>docker compose logs forecast</code>). It looks like <code>…/setup?code=XXX-XXX-XXX</code>. The code works once.</p>'
     + (st.home_network ? "" : '<p class="note">Setup without a code only works from a device on the server’s home network. ' + esc(st.why || "") + "</p>");
-  page("claim", "Welcome to CheapHunter Forecast", body, '<button class="btn primary" type="button" id="sclaim"' + (locked ? " disabled" : "") + ">Continue</button>");
+  page("claim", "Welcome to CheapHunter Forecast", body, '<button class="btn primary" type="button" id="sclaim"' + (locked ? " disabled" : "") + ">Continue</button>", true);
   if (locked) err("Too many wrong codes. Try again in " + Math.ceil(st.locked_seconds / 60) + " minutes.");
   const go2 = () => { const v = $("scode").value.trim(); if (!v) { err("Enter the setup code."); return; } claim({code: v}); };
   $("sclaim").onclick = go2;
-  $("scode").onkeydown = e => { if (e.key === "Enter") go2(); };
 }
 async function claim(body) {
   const b = $("sclaim"); busy(b, true); err("");
@@ -76,7 +90,7 @@ function stepLocation() {
     + '<div><label class="f" for="slon">Longitude</label><input id="slon" data-ll="lon" type="text" inputmode="text" placeholder="e.g. -108.45" value="' + (INFO.lon == null ? "" : INFO.lon) + '"></div></div>' + window.chfLatLon.hint()
     + '<p class="note">Different properties can get their own locations later, in Settings.</p>',
     backBtn() + '<button class="btn primary" type="button" id="snext">Save and continue</button><button class="skip" type="button" id="sskip">Skip for now</button>'
-    + '<button class="skip" type="button" id="srestore">Moving from another server? Restore a backup instead</button>');
+    + '<button class="skip" type="button" id="srestore">Moving from another server? Restore a backup instead</button>', true);
   bindBack();
   $("srestore").onclick = stepRestore;
   if (geo) $("sgeo").onclick = () => { err(""); $("sgeo").disabled = true; $("sgeo").textContent = "Finding you…";
@@ -117,7 +131,7 @@ function stepTz() {
     + '<label class="f" for="stzq">Search</label><input id="stzq" type="text" placeholder="Type a city, e.g. Chicago" autocomplete="off">'
     + '<label class="f" for="stz">Time zone</label><select id="stz" size="6"></select>'
     + '<p class="note">Pick the zone where the cameras are. Changing it later in Settings works too: the weather is fetched again and the photos are sorted out by themselves.</p>',
-    backBtn() + '<button class="btn primary" type="button" id="snext">Save and continue</button>');
+    backBtn() + '<button class="btn primary" type="button" id="snext">Save and continue</button>', true);
   bindBack();
   const sel = $("stz"), fill = q => { q = q.toLowerCase().replace(/\s+/g, "_");
     const list = zones.filter(z => !q || z.toLowerCase().includes(q)), keep = sel.value || pick;
@@ -132,24 +146,64 @@ function stepTz() {
 }
 
 // ------------------------------------------------------------------ 3: public address
+// Asked as "Where will your phone use it?": at home (the default; the home address this page is open on, or the
+// one the server found for itself) or anywhere (a web address the owner set up, with the https warnings).
+const HOME_RE = /^(10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|[^.]+\.local|[^.]+\.lan|[^.]+\.home\.arpa|[a-z0-9-]+)$/i;
+const LOOP_RE = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|.*\.localhost)$/i;
+const hostOf = u => { try { return new URL(u).hostname; } catch (e) { return ""; } };
+const isHome = h => !!h && !LOOP_RE.test(h) && HOME_RE.test(h);
+function homeGuess() {
+  if (INFO.public_url && isHome(hostOf(INFO.public_url))) return INFO.public_url;
+  if (isHome(location.hostname)) return location.origin;
+  const a = (INFO.home_addresses || [])[0];
+  return a ? location.protocol + "//" + a + (location.port ? ":" + location.port : "") : "";
+}
 function stepUrl() {
-  const val = INFO.public_url || location.origin;
-  page("url", "Your server’s address",
-    "<p>The CheapHunter app uses this address to reach your server, and it goes into the pairing QR code. We filled in the address this page is open on.</p>"
-    + '<label class="f" for="surl">Address</label><input id="surl" type="url" inputmode="url" autocapitalize="off" spellcheck="false" value="' + esc(val) + '">'
-    + '<div id="surlwarn"></div>'
-    + '<p class="note">Best is an https:// address, from your own reverse proxy or the built-in HTTPS (see the setup guide). An address on your home network works too, with a warning.</p>',
-    backBtn() + '<button class="btn primary" type="button" id="snext">Save and continue</button><button class="skip" type="button" id="sskip">Set it later</button>');
-  bindBack();
-  let t = null;
-  const check = async () => { const u = $("surl").value.trim(); if (!u) { $("surlwarn").innerHTML = ""; return; }
-    try { const c = await api("web/api/setup/check-url?url=" + encodeURIComponent(u)); const m = c.problem || c.warning, w = m && window.chfPlain.urlMessage(m);
-      $("surlwarn").innerHTML = m ? '<p class="banner' + (c.problem || w.bad ? " bad" : "") + '">' + w.html + "</p>" : ""; } catch (e) { /* ignore */ } };
-  $("surl").oninput = () => { clearTimeout(t); t = setTimeout(check, 350); }; check();
-  $("snext").onclick = async () => { const u = $("surl").value.trim().replace(/\/+$/, "");
-    if (!u) { next(); return; }
-    try { await api("web/api/admin/settings", {method: "PUT", body: {public_url: u}, btn: $("snext"), ok: null}); INFO.public_url = u; next(); } catch (e) { err(e.message); } };
-  $("sskip").onclick = next;
+  const saved = INFO.public_url || "", savedHost = hostOf(saved);
+  const away = h => !!h && !LOOP_RE.test(h) && !isHome(h);
+  const vals = {home: homeGuess(), anywhere: away(savedHost) ? saved : location.protocol === "https:" && away(location.hostname) ? location.origin : ""};
+  let mode = away(savedHost) || (!saved && vals.anywhere) ? "anywhere" : "home", editing = !vals.home, t = null;
+  const choice = (k, b, s) => '<button type="button" class="tile big choice" role="radio" data-where="' + k + '"><b>' + esc(b) + "</b><span>" + esc(s) + "</span></button>";
+  page("url", "Where will your phone use it?",
+    "<p>The CheapHunter app uses your server’s address to reach it, and it goes into the pairing QR code.</p>"
+    + '<div class="choices" role="radiogroup" aria-label="Where will your phone use it?">'
+    + choice("home", "Only at home, on my Wi-Fi", "Easiest. Your phone reaches the server when it’s on your home Wi-Fi.")
+    + choice("anywhere", "Anywhere (I have a web address)", "For example https://forecast.example.com. The guide shows how.") + "</div>"
+    + '<div id="swhere"></div>'
+    + '<p class="note">Not sure? Pick “Only at home”. You can change it later.</p>',
+    backBtn() + '<button class="btn primary" type="button" id="snext">Save and continue</button><button class="skip" type="button" id="sskip">Set it later</button>', true);
+  const box = $("swhere");
+  // the check runs a moment after typing; it's dropped if the step is gone by then (Save pressed right away)
+  const check = async () => { const inp = $("surl"), warn = $("surlwarn"); if (!inp || !warn) return;
+    const u = inp.value.trim(); if (!u) { warn.innerHTML = ""; return; }
+    let c; try { c = await api("web/api/setup/check-url?url=" + encodeURIComponent(u)); } catch (e) { return; }
+    if (!$("surlwarn") || !$("surl") || $("surl").value.trim() !== u) return;
+    const m = c.problem || c.warning, w = m && window.chfPlain.urlMessage(m);
+    // at home the mild "http:// isn't encrypted" note is said in plain words below; only real problems show here
+    $("surlwarn").innerHTML = m && (mode === "anywhere" || c.problem || w.bad) ? '<p class="banner' + (c.problem || w.bad ? " bad" : "") + '">' + w.html + "</p>" : ""; };
+  const draw = () => {
+    document.querySelectorAll("#setup [data-where]").forEach(b => { const on = b.dataset.where === mode; b.classList.toggle("on", on); b.setAttribute("aria-checked", on ? "true" : "false"); });
+    const v = vals[mode];
+    const input = (label, ph) => '<label class="f" for="surl">' + label + '</label><input id="surl" type="url" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="' + ph + '" value="' + esc(v) + '">';
+    if (mode === "home") box.innerHTML = (editing
+      ? input("Address on your Wi-Fi", "http://192.168.1.50:8911") + (vals.home ? "" : '<p class="note">We couldn’t find it from here. Your router’s list of devices shows this computer’s address.</p>')
+      : '<p class="where">Your phone will use <b id="shomeaddr">' + esc(v) + '</b> <button class="linkbtn" type="button" id="sedit">Change</button></p>')
+      + '<div id="surlwarn"></div><p class="note">Only on your home Wi-Fi. The connection there isn’t encrypted, so the app asks you to OK it once.</p>';
+    else box.innerHTML = input("Your web address", "https://forecast.example.com") + '<div id="surlwarn"></div>'
+      + '<p class="note">It should start with https://. To get one: <a href="howto#use-https-away-from-home" target="_blank" rel="noopener">use the app away from home</a> (your own reverse proxy, the built-in HTTPS or Tailscale). Never open the server’s port on your router.</p>';
+    const inp = $("surl");
+    if (inp) inp.oninput = () => { vals[mode] = inp.value; clearTimeout(t); t = setTimeout(check, 350); };
+    if ($("sedit")) $("sedit").onclick = () => { editing = true; draw(); $("surl").focus(); };
+    check();
+  };
+  document.querySelectorAll("#setup [data-where]").forEach(b => b.onclick = () => { if (mode === b.dataset.where) return; mode = b.dataset.where; err(""); draw(); });
+  draw();
+  const leave = () => { clearTimeout(t); t = null; };
+  $("snext").onclick = async () => { const u = String(vals[mode] || "").trim().replace(/\/+$/, "");
+    if (!u) { leave(); next(); return; }
+    try { await api("web/api/admin/settings", {method: "PUT", body: {public_url: u}, btn: $("snext"), ok: null}); INFO.public_url = u; leave(); next(); } catch (e) { err(e.message); } };
+  $("sskip").onclick = () => { leave(); next(); };
+  $("sback").onclick = () => { leave(); go(STEPS[cur - 1]); };
 }
 
 // ------------------------------------------------------------------ on a Raspberry Pi: an external drive for photos
@@ -250,6 +304,8 @@ async function stepDone() {
     + "<h3>Save your admin access key</h3>"
     + "<p>It’s the key to your server: it signs in other browsers and the app. Keep it somewhere safe, like a password manager, and don’t share it. (To let someone else see your forecast, make them a read-only share key in Settings instead.)</p>"
     + '<div class="tokrow"><code id="stok">••••••••••••••••</code><button class="btn" type="button" id="sshow">Show</button><button class="btn" type="button" id="scopy">Copy</button></div><p class="msg" id="scopymsg"></p>'
+    + (p.token ? '<div class="keysave"><button class="btn primary" type="button" id="skeyfile">Save key as a file</button><button class="btn" type="button" id="skeyprint">Print it</button></div>'
+      + '<label class="saved"><input type="checkbox" id="ssaved"> I saved my key somewhere safe</label>' : "")
     + '<p class="note">Forecasts are a guide, not a promise, and not legal advice: check your state’s regulations on seasons, legal shooting hours, baiting and trail cameras.</p>',
     '<button class="btn primary" type="button" id="snext">Open my forecast</button>');
   const tok = p.token || "";
@@ -258,6 +314,16 @@ async function stepDone() {
   window.chfPlain.copyButton($("scopy"), () => tok, () => showTok(true), $("scopymsg"));
   const pt = window.chfPlain.pairingText(p);
   if (pt && $("scopypair")) { $("spairtext").value = pt; window.chfPlain.copyButton($("scopypair"), () => pt, () => { $("spairtext").hidden = false; return $("spairtext"); }, $("scopypairmsg")); }
+  // Open my forecast waits until the key is saved: the box checked, or the file or print used (all on this device)
+  const gate = () => { const b = $("snext"); if (!b || !tok) return; const ok = $("ssaved").checked; b.disabled = !ok; b.title = ok ? "" : "Save your key first: Save key as a file, Print it, or check the box"; };
+  if (tok) {
+    const where = p.url || location.origin;
+    const saved = () => { $("ssaved").checked = true; gate(); };
+    $("ssaved").onchange = gate;
+    $("skeyfile").onclick = () => { window.chfPlain.saveKeyFile(tok, where); saved(); };
+    $("skeyprint").onclick = () => { window.chfPlain.printKey(tok, where); saved(); };
+    gate();
+  }
   $("snext").onclick = async () => { try { await api("web/api/setup/finish", {method: "POST", body: {}, btn: $("snext"), ok: null}); } catch (e) { /* the forecast opens anyway */ } location.href = "./" + (AFTER_HASH[AFTER] || ""); };
 }
 
@@ -278,6 +344,6 @@ async function check() {
   go(INFO.finished ? "done" : "location");
   return true;
 }
-function show() { $("setup").hidden = false; $("login").hidden = true; $("app").hidden = true; document.title = "CheapHunter Forecast · Set up"; }
+function show() { $("setup").onkeydown = onEnter; $("setup").hidden = false; $("login").hidden = true; $("app").hidden = true; document.title = "CheapHunter Forecast · Set up"; }
 window.chfSetup = {check};
 })();

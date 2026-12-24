@@ -107,6 +107,9 @@ def router(service, admin, fr: firstrun.FirstRun) -> APIRouter:
         return {"tz": s.tz, "tz_env": env.tz if _env_set("TZ") else None, "tz_saved": "tz" in saved,
                 "zones": firstrun.zones(),
                 "lat": s.lat, "lon": s.lon, "public_url": s.public_url,
+                # this computer's home-network addresses (none in Docker): the "Only at home" address when the
+                # page is open on the server itself (localhost)
+                "home_addresses": pairing.lan_addresses(),
                 "source": s.source, "source_text": source_text(s.source, s.data_dir),
                 "photos_mounted": Path("/photos").is_dir(),
                 "detector_installed": service.detector is not None,

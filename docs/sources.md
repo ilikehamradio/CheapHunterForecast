@@ -151,16 +151,20 @@ host.
 
 ## Connecting in the web app (easiest)
 
-Open the web app → **Settings → Photos → Photo source → Choose your storage**. The list is short and grouped:
-**[Paste a share link](#paste-a-share-link)** (Nextcloud or ownCloud), **On this server** (a drive plugged into it,
-its SFTP inbox or SD-card import: see [Storage on the server](setup-guide.md#7-storage-on-the-server-drive-sftp-inbox-sd-cards)), **Your own server or NAS** (a web folder
-(WebDAV), SFTP, a Windows or NAS share (SMB)), **Nextcloud or ownCloud**, **Bucket storage (S3)** (S3-compatible,
-Backblaze B2) and **Cloud sign-in, read-only** (Google Drive, OneDrive). You pick one and fill in plain boxes; the
+Open the web app → **Settings → Photos → Photo source → Choose your storage**. It asks **Where are your
+trail-camera photos?** with three big tiles: **Google Drive** and **OneDrive** (read-only sign-ins) and **On this
+computer** (a drive plugged into it, a folder on it, or SD-card import: see [Storage on the server](setup-guide.md#7-storage-on-the-server-drive-sftp-inbox-sd-cards)).
+Everything else is folded under **More choices for tech folks (NAS, Nextcloud, SFTP, S3…)**:
+**[Paste a share link](#paste-a-share-link)** (Nextcloud or ownCloud), the SFTP inbox, **Your own server or NAS** (a
+web folder (WebDAV), SFTP, a Windows or NAS share (SMB)), **Nextcloud or ownCloud** and **Bucket storage (S3)**
+(S3-compatible, Backblaze B2). You pick one and fill in plain boxes; the
 server sets up the connection itself. No terminal, no config file. The full walkthrough, with screenshots and from a
 server with no photo folder (including Portainer), is in the setup guide:
 [Photos from cloud storage](setup-guide.md#photos-from-cloud-storage). In short:
 
-![Choose your storage: "Paste a share link", then the groups On this server (a drive, the SFTP inbox, SD-card import), Your own server or NAS (WebDAV, SFTP, SMB), Nextcloud or ownCloud, Bucket storage (S3-compatible, Backblaze B2) and Cloud sign-in, read-only (Google Drive, OneDrive), each with a one-line description, and "Why only these?"](images/settings-storage-picker.webp)
+![Where are your trail-camera photos? Three big tiles: Google Drive, OneDrive and On this computer, and More choices for tech folks (NAS, Nextcloud, SFTP, S3…) folded below](images/settings-storage-picker.webp)
+
+![More choices for tech folks, opened: Paste a share link, then the groups On this server (the SFTP inbox), Your own server or NAS (WebDAV, SFTP, SMB), Nextcloud or ownCloud and Bucket storage (S3-compatible, Backblaze B2), each with a one-line description, and "Why only these?"](images/settings-storage-picker-more.webp)
 
 - **Google Drive and OneDrive:** click **Sign in with ...**, then **Open the ... sign-in page**, sign in and choose
   Allow. Your browser then lands on a `http://localhost:53682/...` address that doesn't load. That's expected: copy
@@ -572,8 +576,8 @@ permissions**, or ask your IT admin. Then remove the connection in **Settings �
 
 ## Paste a share link
 
-Someone (or you) shared a Nextcloud or ownCloud folder of trail-camera photos as a link? **Choose your storage →
-Paste a share link**, paste it and click **Check link**. The server looks at the link only (it contacts nothing yet)
+Someone (or you) shared a Nextcloud or ownCloud folder of trail-camera photos as a link? **Choose your storage → More
+choices for tech folks → Paste a share link**, paste it and click **Check link**. The server looks at the link only (it contacts nothing yet)
 and says what it is:
 
 - **A Nextcloud or ownCloud share link:** it shows the host, an optional **Link password (if the link has one)** box,

@@ -1566,9 +1566,9 @@ async function loadSpecies() {
 }
 
 // ------------------------------------------------------------------ admin: photo source
-// Service first: "Choose your storage" lists every way in (your own server or NAS, Nextcloud or ownCloud, bucket
-// storage with a read-only key, the read-only Google Drive and OneDrive sign-ins, a Nextcloud or ownCloud share
-// link), the server sets the connection up, and nothing here names the storage engine or its internal connection
+// Service first: "Choose your storage" asks where the photos are: Google Drive, OneDrive (read-only sign-ins) and
+// this computer as big tiles, every other way in (your own server or NAS, Nextcloud or ownCloud, bucket storage
+// with a read-only key, a Nextcloud or ownCloud share link) folded under "More choices for tech folks"; the server sets the connection up, and nothing here names the storage engine or its internal connection
 // names. Only services where the user can give limited, cancelable access are offered; a connection of any other
 // kind (made before, or by hand) shows why it's no longer used (r.problem) and a button to remove or reconnect it.
 let SRC = null, PICK = null;
@@ -1631,25 +1631,53 @@ async function loadSources() {
 }
 // a photo source that's read without trouble and has photos: the chooser stays closed ("Choose your storage" opens it)
 const sourceWorks = src => !src.source_problem && (src.storages || []).some(x => x.enabled && x.state !== "down" && x.photos > 0);
-// one short list of every way to connect, grouped
+// the storage picker: the three places most hunters keep photos as big tiles, everything else folded under
+// "More choices for tech folks" (it stays open once opened, so Back from a form lands where you were)
+let MORE_OPEN = false;
+const SIGNIN_BLURB = {drive: "Sign in with Google. Read-only.", onedrive: "Sign in with Microsoft. Read-only."};
 function chooser() {
   const w = $("srcwizard"), all = SRC.choices || [], groups = SRC.groups || [];
   const tile = c => '<button type="button" class="tile" ' + (c.kind === "oauth" ? "data-oauth" : c.kind === "here" ? "data-here" : "data-prov") + '="' + esc(c.key) + '"><b>' + esc(c.label) + "</b>" + (c.blurb ? "<span>" + esc(c.blurb) + "</span>" : "") + "</button>";
-  w.innerHTML = '<div class="card" id="chooser"><h4>Choose your storage</h4><p class="note">Where are your trail-camera photos? Pick the service or device. The server sets up the connection and only reads, unless you upload photos to it (you’re asked first).</p>'
-    + '<div class="tiles"><button type="button" class="tile" data-link="1"><b>Paste a share link</b><span>A Nextcloud or ownCloud link to a shared folder.</span></button>'
-    + (SRC.local_base ? '<button type="button" class="tile" data-pick="local"><b>Folder on this server</b><span>Photos copied onto this computer (' + esc(SRC.local_base) + ").</span></button>" : "") + "</div>"
-    + groups.map(g => { const items = all.filter(c => c.group === g); if (!items.length) return "";
+  const oauth = all.filter(c => c.kind === "oauth"), big = c => '<button type="button" class="tile big" data-oauth="' + esc(c.key) + '"><b>' + esc(c.label) + "</b><span>" + esc(SIGNIN_BLURB[c.key] || c.blurb || "") + "</span></button>";
+  // the sign-ins and "this computer" (a plugged-in drive, the SD-card import) are the big tiles; the rest is "more"
+  const more = all.filter(c => c.kind !== "oauth" && !(c.kind === "here" && (c.key === "drive" || c.key === "sdcard")));
+  w.innerHTML = '<div class="card" id="chooser"><h4>Where are your trail-camera photos?</h4>'
+    + '<div class="tiles bigtiles">' + oauth.map(big).join("")
+    + '<button type="button" class="tile big" data-here-step="1"><b>On this computer</b><span>A USB drive or a folder here.</span></button></div>'
+    + '<details class="chmore" id="chmore"' + (MORE_OPEN ? " open" : "") + "><summary>More choices for tech folks (NAS, Nextcloud, SFTP, S3…)</summary>"
+    + '<div class="tiles"><button type="button" class="tile" data-link="1"><b>Paste a share link</b><span>A Nextcloud or ownCloud link to a shared folder.</span></button></div>'
+    + groups.map(g => { const items = more.filter(c => c.group === g); if (!items.length) return "";
       return '<div class="grp"><h5>' + esc(g) + '</h5><div class="tiles">' + items.map(tile).join("") + "</div></div>"; }).join("")
-    + '<p class="note">Not in the list? This server only connects where you can give limited, cancelable access (a read-only login, key or sign-in you can cancel), or to your own hardware. <a href="' + WHY_ONLY + '" target="_blank" rel="noopener noreferrer">Why only these?</a></p>'
+    + '<p class="note">Not in the list? This server only connects where you can give limited, cancelable access (a read-only login, key or sign-in you can cancel), or to your own hardware. <a href="' + WHY_ONLY + '" target="_blank" rel="noopener noreferrer">Why only these?</a></p></details>'
+    + '<p class="note">The server sets up the connection and only reads, unless you upload photos to it (you’re asked first).</p>'
     + '<div class="row"><button class="btn" type="button" id="chclose">Close</button></div></div>';
+  $("chmore").ontoggle = e => { MORE_OPEN = e.target.open; };
+  bindTiles(w);
+  w.querySelector("[data-here-step]").onclick = hereStep;
+  w.querySelector("[data-link]").onclick = linkWizard;
+  $("chclose").onclick = () => { w.innerHTML = ""; };
+}
+// "On this computer": a drive plugged into this server, the photo folder already on it, or the SD-card import
+function hereStep() {
+  const w = $("srcwizard"), all = SRC.choices || [];
+  const pick = k => all.find(c => c.kind === "here" && c.key === k);
+  const items = [pick("drive") && {attr: 'data-here="drive"', b: "A USB drive or hard disk", s: "Plugged into this computer. It keeps the photos."},
+    SRC.local_base && {attr: 'data-pick="local"', b: "A folder on this computer", s: "Photos already copied here (" + SRC.local_base + ")."},
+    pick("sdcard") && {attr: 'data-here="sdcard"', b: "SD cards from the cameras", s: "Put a card into this computer and it copies the photos."}].filter(Boolean);
+  w.innerHTML = '<div class="card" id="chhere"><h4>On this computer</h4><p class="note">Which one?</p>'
+    + '<div class="tiles bigtiles">' + items.map(x => '<button type="button" class="tile big" ' + x.attr + "><b>" + esc(x.b) + "</b><span>" + esc(x.s) + "</span></button>").join("") + "</div>"
+    + '<div class="row">' + backBtn("hrback") + '<button class="btn" type="button" id="hrclose">Close</button></div></div>';
+  wireBack("hrback");
+  bindTiles(w);
+  $("hrclose").onclick = () => { w.innerHTML = ""; };
+}
+function bindTiles(w) {
   w.querySelectorAll("[data-oauth]").forEach(b => b.onclick = () => oauthWizard(b.dataset.oauth));
   w.querySelectorAll("[data-prov]").forEach(b => b.onclick = () => providerWizard(b.dataset.prov));
   w.querySelectorAll("[data-pick]").forEach(b => b.onclick = () => pickFolder(b.dataset.pick, ""));
   // on this server: open its own Settings card (Storage, SFTP inbox, SD-card import)
   w.querySelectorAll("[data-here]").forEach(b => b.onclick = () => { w.innerHTML = "";
     revealSetting($({drive: "stcard", sftp: "sfcard", sdcard: "sdcard"}[b.dataset.here]), true); });
-  w.querySelector("[data-link]").onclick = linkWizard;
-  $("chclose").onclick = () => { w.innerHTML = ""; };
 }
 const backBtn = id => '<button class="btn" type="button" id="' + id + '">Back</button>';
 function wireBack(id) { const b = $(id); if (b) b.onclick = chooser; }

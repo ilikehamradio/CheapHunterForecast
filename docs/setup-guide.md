@@ -606,6 +606,9 @@ admin. The whole setup happens in your browser, on a phone or a computer, in abo
 **What you need:** the setup link (from the installer, or from the server's log: in Portainer, **Containers →
 cheaphunter-forecast → Logs**), or a phone or computer on the same home network as the server.
 
+On a keyboard, **Enter** in a box saves the step and moves on (like **Save and continue**), and each new step starts
+at its heading, so a screen reader reads the question first.
+
 ### Open the setup page
 
 Pick **one** way in:
@@ -668,14 +671,22 @@ only gives the starting value.)
 
 ### Step 3 of 7: your server's address
 
-<img src="images/setup-address.webp" width="300" alt="Step 3 of 7, Your server's address: http://192.168.1.50, with the warning: the address starts with http://, so the connection isn't encrypted; fine at home, set up https for use away from home">
+<img src="images/setup-address.webp" width="300" alt="Step 3 of 7, Where will your phone use it? Only at home, on my Wi-Fi is picked, with Your phone will use http://192.168.1.50:8911 and a Change link; below it Anywhere (I have a web address) and Not sure? Pick Only at home. You can change it later."> <img src="images/setup-address-anywhere.webp" width="300" alt="The same step with Anywhere (I have a web address) picked: the Your web address box, a warning about plain http:// off the home network, and the link to use the app away from home">
 
-This is the address the CheapHunter app will use (`PUBLIC_URL`). It's filled in from the address the page is open
-on, which is usually right: tap **Save and continue** (or **Set it later**).
+It asks **Where will your phone use it?** This is the address the CheapHunter app will use (`PUBLIC_URL`), and it
+goes into the pairing QR code.
 
-**A warning about plain `http://`?** On your home network that's fine: the app asks once before using it.
-Over the internet, set up `https://` first ([Route A](#route-a-a-fresh-cloud-vm-with-built-in-https) or
-[a reverse proxy](reverse-proxy.md)); you can change the address later in **Settings → Sharing & access → Pair CheapHunter (admin) → Public address**.
+- **Only at home, on my Wi-Fi** (picked for you): it fills in your server's home address, like
+  `http://192.168.1.50:8911`. Tap **Save and continue**. Wrong address? Tap **Change** and type the one your phone
+  uses on your Wi-Fi (your router's list of devices shows it). The connection at home isn't encrypted, so the app
+  asks you to OK it once.
+- **Anywhere (I have a web address):** type your `https://` address, like `https://forecast.example.com`. The page
+  warns about `http://` off your home network, and about `localhost` or `127.0.0.1` (they only work on the server
+  itself). No web address yet? Set up `https://` first ([Route A](#route-a-a-fresh-cloud-vm-with-built-in-https),
+  [a reverse proxy](reverse-proxy.md) or Tailscale), or pick **Only at home** for now.
+
+Not sure? Pick **Only at home**. You can change it later in **Settings → Sharing & access → Pair CheapHunter (admin) →
+Public address**, or tap **Set it later**.
 
 ### Step 4 of 7: your photos
 
@@ -716,20 +727,24 @@ Photos wait in the queue until the models are in; the server starts using them b
 
 ### Step 7 of 7: save your admin token
 
-<img src="images/setup-done.webp" width="300" alt="Step 7 of 7, You're all set: the same http:// warning, the pairing QR code, the admin token hidden with Show and Copy buttons, a note to check your state's regulations, and Open my forecast">
+<img src="images/setup-done.webp" width="300" alt="Step 7 of 7, You're all set: the pairing QR code, the admin token hidden with Show and Copy, Save key as a file, Print it, the I saved my key somewhere safe box, a note to check your state's regulations, and a faded Open my forecast">
 
-1. **Save your admin token now.** Tap **Copy** and paste it somewhere safe, like a password manager. It's the key
-   to everything on your server: you need it to sign in from another browser.
-2. The QR code is for the CheapHunter app: [pair it now](#5-pair-the-cheaphunter-app) if your phone is handy, or
+1. **Save your admin token now.** Tap **Save key as a file** (a small text file with the key, your server's address
+   and a reminder to keep it safe), **Print it**, or **Copy** it into a password manager. It's the key to everything
+   on your server: you need it to sign in from another browser. The file and the printout are made on your device:
+   nothing is sent anywhere.
+2. **Open my forecast** stays faded until you've saved the key: a save or print button does it, or check
+   **I saved my key somewhere safe**.
+3. The QR code is for the CheapHunter app: [pair it now](#5-pair-the-cheaphunter-app) if your phone is handy, or
    later from **Settings → Sharing & access → Pair CheapHunter**.
-3. Tap **Open my forecast**. This browser is signed in already.
+4. Tap **Open my forecast**. This browser is signed in already.
 
 The page also reminds you: forecasts are a guide, not a promise, and not legal advice. Check your state's regulations
 on seasons, legal shooting hours, baiting and trail cameras.
 
 On a computer it's the same page, centered:
 
-![Desktop-size setup page, step 7 of 7: the pairing QR code, the admin token with Show and Copy, and Open my forecast](images/setup-desktop-done.webp)
+![Desktop-size setup page, step 7 of 7: the pairing QR code, the admin token with Show and Copy, Save key as a file, Print it, the I saved my key box, and Open my forecast](images/setup-desktop-done.webp)
 
 **What you'll see next:** a mostly empty report with a notice about the models or the photos waiting. That's
 normal for a new server: see [your first look at a new server](howto/first-look-at-a-new-server.md).
@@ -828,11 +843,14 @@ page's **Your photos** step that shows as "No photos found in the photo folder y
 **Continue** and finish setup.
 
 **2. Open Settings → Photos → Photo source.** After setup, click **Open my forecast**, then **Settings** at the top. The
-first card, **Photo source**, shows what the server reads now (the empty placeholder folder) and **Choose your
-storage**: **Paste a share link**, and the services in groups (On this server, Your own server or NAS, Nextcloud or ownCloud,
-Bucket storage (S3), Cloud sign-in, read-only). Click your service.
+first card, **Photo source**, shows what the server reads now (the empty placeholder folder) and asks **Where are
+your trail-camera photos?**: big tiles for **Google Drive**, **OneDrive** and **On this computer**, and every other
+service (Paste a share link, Your own server or NAS, Nextcloud or ownCloud, Bucket storage (S3)) under **More choices
+for tech folks**. Click your service.
 
-![The Photo source card in Settings: what the server reads now, and "Choose your storage" with "Paste a share link" and the services in groups](images/settings-photo-source.webp)
+![The Photo source card in Settings: what the server reads now, and the Choose your storage button](images/settings-photo-source.webp)
+
+![Where are your trail-camera photos? Big tiles for Google Drive, OneDrive and On this computer, and More choices for tech folks folded below](images/settings-storage-picker.webp)
 
 **3a. Google Drive and OneDrive (read-only sign-in).**
 

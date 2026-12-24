@@ -208,6 +208,27 @@ function hourSpan(h) {
   const n = (h + 1) % 24, ap = x => (x < 12 ? "AM" : "PM"), c = x => (x % 12) || 12;
   return ap(h) === ap(n) ? c(h) + "–" + c(n) + " " + ap(n) : c(h) + " " + ap(h) + "–" + c(n) + " " + ap(n);
 }
+// the admin access key, kept by the owner: a small text file made in the browser, or a printed page. Nothing is
+// sent anywhere and nothing is logged; the printed view is removed again once printing is done.
+const KEY_TIP = "Keep this somewhere safe, like a password manager, and don't share it: anyone with it can sign in to your server as the owner.";
+function keyText(tok, where) {
+  return "CheapHunter Forecast: admin access key\n\nKey: " + tok + "\nServer: " + where + "\n\n" + KEY_TIP + "\n";
+}
+function saveKeyFile(tok, where) {
+  const url = URL.createObjectURL(new Blob([keyText(tok, where)], {type: "text/plain"}));
+  const a = document.createElement("a"); a.href = url; a.download = "cheaphunter-forecast-admin-key.txt";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function printKey(tok, where) {
+  const old = document.getElementById("keyprint"); if (old) old.remove();
+  const d = document.createElement("div"); d.id = "keyprint";
+  d.innerHTML = "<h1>CheapHunter Forecast</h1><h2>Admin access key</h2><p class=\"k\">" + esc(tok) + "</p><p>Server: " + esc(where) + "</p><p>" + esc(KEY_TIP) + "</p>";
+  document.body.appendChild(d); document.body.classList.add("printkey");
+  const done = () => { document.body.classList.remove("printkey"); d.remove(); window.removeEventListener("afterprint", done); };
+  window.addEventListener("afterprint", done);
+  window.print();
+}
 root.chfPlain = {pairingText, US_ZONES, zoneOptions, urlMessage, dayCaption, CAL, showIfHidden, GUIDE, copyText, selectText, copyButton, footer, heroArt, heroLine,
-  oddsWords, oddsLead, weatherWords, hourSpan};
+  oddsWords, oddsLead, weatherWords, hourSpan, saveKeyFile, printKey, keyText};
 })(typeof window !== "undefined" ? window : globalThis);

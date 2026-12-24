@@ -202,18 +202,22 @@ installed yet? Start with the [step-by-step setup](install/start.md).
 2. **Where are your cameras?** Click **📍 Use my location**, or type or paste the latitude and longitude. Click
    **Save and continue** (or **Skip for now**).
 3. **Your time zone:** type a city and pick it.
-4. **Your server's address:** the address the CheapHunter app will use. Use `https://` where you can.
+4. **Where will your phone use it?** Pick **Only at home, on my Wi-Fi** (picked for you, with your server's home
+   address filled in) or **Anywhere (I have a web address)** and type your `https://` address. Not sure? Pick
+   **Only at home**: you can change it later.
 5. **Your photos:** check the camera folders it found and click **Looks right**. No photos yet? Pick how you'll add
    them: **Upload them from this computer or phone**, **Put the cameras' SD cards into the server**, **Copy them over
    your home network**, or **They're on a NAS or in the cloud**. At the end, **Open my forecast** opens that place.
 6. **Which animals live where your cameras are?** Uncheck the ones that don't.
 7. **Animal detection:** click **Download models** (about 425 MB, once), or do it later.
-8. **You're all set:** save your admin access key ([how](#save-your-admin-access-key)), then click **Open my forecast**.
+8. **You're all set:** click **Save key as a file** or **Print it** ([how](#save-your-admin-access-key)), then click
+   **Open my forecast**.
 
 ![The setup page on a phone: Welcome to CheapHunter Forecast, the setup code filled in from the link, and a Continue button](images/setup-code.webp)
 
 - Moving from another server? On the first question click **Moving from another server? Restore a backup instead**
   ([how](#move-to-a-new-server)).
+- On a keyboard, **Enter** in a box moves on to the next step.
 - A Raspberry Pi with a USB drive gets one more question: whether to keep photos on the drive.
 
 <details>
@@ -241,16 +245,19 @@ home](setup-guide.md#how-the-server-knows-youre-at-home)).
 
 ### Save your admin access key
 
-*At the end of setup, press Copy under the admin access key and keep it in a password manager.*
+*At the end of setup, press Save key as a file, Print it or Copy, and keep the admin access key somewhere safe.*
 
 The admin access key is the owner's key to your server. You need it to sign in on another browser or device.
 
-1. On the last setup page, **You're all set**, click **Show** to see the access key, or **Copy** to copy it.
-2. Paste it into a password manager, or write it down and keep it safe.
-3. Click **Open my forecast**. This browser stays signed in.
+1. On the last setup page, **You're all set**, click **Save key as a file** (a small text file with the key, your
+   server's address and a reminder to keep it safe), **Print it**, or **Copy**. **Show** shows the key.
+2. Keep the file or the printout somewhere safe, or paste the key into a password manager.
+3. **Open my forecast** stays faded until the key is saved: a save or print button does it, or check
+   **I saved my key somewhere safe**. Then click **Open my forecast**. This browser stays signed in.
 
-![The last setup page: the pairing QR code, the admin access key hidden with Show and Copy buttons, a note to check your state's regulations, and Open my forecast](images/setup-done.webp)
+![The last setup page: the pairing QR code, the admin access key hidden with Show and Copy, Save key as a file, Print it, the I saved my key somewhere safe box, a note to check your state's regulations, and a faded Open my forecast](images/setup-done.webp)
 
+- The file and the printout are made on your device: nothing is sent anywhere.
 - Never give the admin access key to other people. Make them a [share key](#share-the-forecast-with-a-hunting-buddy-share-key) instead.
 - Lost it later? See [find a lost admin access key](#find-a-lost-admin-access-key-or-fix-wrong-access-key).
 
@@ -814,16 +821,17 @@ The folder name becomes the camera's name; you can [rename the camera](#give-a-c
 
 1. Open **Settings → Photos → Photo source**.
 2. Click **Choose your storage** (or **Connect other storage**).
-3. Pick where your trail-camera photos are:
-   - **Paste a share link**: a Nextcloud or ownCloud link ([how](#read-photos-from-a-nextcloud-or-owncloud-share-link)).
-   - **Folder on this server**, or **On this server**: a USB drive, the SFTP inbox, SD-card import.
-   - **Your own server or NAS**: WebDAV, SFTP or SMB ([how](#connect-a-nas-or-your-own-server-sftp-smb-webdav)).
-   - **Nextcloud or ownCloud** ([how](#connect-nextcloud-or-owncloud)).
-   - **Bucket storage (S3)**: S3-compatible or Backblaze B2 ([how](#connect-s3-backblaze-b2-or-another-storage-bucket)).
-   - **Cloud sign-in, read-only**: Google Drive or OneDrive ([how](#connect-google-drive-or-onedrive-read-only)).
+3. It asks **Where are your trail-camera photos?** Pick one of the big tiles:
+   - **Google Drive** or **OneDrive**: a read-only sign-in ([how](#connect-google-drive-or-onedrive-read-only)).
+   - **On this computer**: then **A USB drive or hard disk**, **A folder on this computer** or **SD cards from the
+     cameras**.
+   - Anything else? Open **More choices for tech folks (NAS, Nextcloud, SFTP, S3…)**: **Paste a share link**
+     ([how](#read-photos-from-a-nextcloud-or-owncloud-share-link)), the SFTP inbox, **Your own server or NAS** (WebDAV, SFTP or SMB,
+     [how](#connect-a-nas-or-your-own-server-sftp-smb-webdav)), **Nextcloud or ownCloud** ([how](#connect-nextcloud-or-owncloud))
+     and **Bucket storage (S3)** ([how](#connect-s3-backblaze-b2-or-another-storage-bucket)).
 4. Fill in the form and click **Test connection**, then [choose the folder](#choose-the-photo-folder).
 
-![Choose your storage: Paste a share link, then the groups On this server, Your own server or NAS, Nextcloud or ownCloud, Bucket storage and Cloud sign-in, read-only, and Why only these?](images/settings-storage-picker.webp)
+![Where are your trail-camera photos? Three big tiles: Google Drive, OneDrive and On this computer, and More choices for tech folks (NAS, Nextcloud, SFTP, S3…) folded below](images/settings-storage-picker.webp)
 
 - The server only lists and reads photos. A **read-only** login or key is the default and the safest choice.
 - Only [Upload photos](#upload-photos-from-your-computer) and [moving loose photos](#move-loose-photos-into-a-camera-folder) need write
@@ -891,7 +899,7 @@ A Google Drive or OneDrive sign-in made with more than read access says **needs 
 
 *Pick your kind of connection, fill in the address, user and password, and click Test connection.*
 
-1. Open **Settings → Photos → Photo source → Choose your storage**.
+1. Open **Settings → Photos → Photo source → Choose your storage**, then **More choices for tech folks**.
 2. Under **Your own server or NAS**, pick **SFTP (secure file transfer)**, **Windows share / NAS share (SMB)** or
    **Web folder (WebDAV)**.
 3. Fill in the address, user name and password (or key). Use a separate login that can only read the camera
@@ -934,7 +942,7 @@ kept](sources.md#where-passwords-are-kept)).
 
 1. In Nextcloud, make an **app password**: **Personal settings → Security → Devices & sessions → Create new app
    password**. Don't use your main password.
-2. In the web app, open **Settings → Photos → Photo source → Choose your storage** and pick **Nextcloud** (or
+2. In the web app, open **Settings → Photos → Photo source → Choose your storage**, open **More choices for tech folks** and pick **Nextcloud** (or
    **ownCloud**).
 3. Type the server address (Nextcloud shows it in **Files settings → WebDAV**), your user name and the app password.
 4. Click **Test connection**.
@@ -959,13 +967,13 @@ More: [Nextcloud](sources.md#nextcloud), [ownCloud](sources.md#owncloud).
 *Pick S3-compatible or Backblaze B2, paste a key that can only read that one bucket, and click Test connection.*
 
 1. In your storage service, make a key that can **only read** the bucket with your photos.
-2. In the web app, open **Settings → Photos → Photo source → Choose your storage**.
+2. In the web app, open **Settings → Photos → Photo source → Choose your storage**, then **More choices for tech folks**.
 3. Under **Bucket storage (S3)**, pick **S3-compatible (AWS, R2, Wasabi, MinIO, ...)** or **Backblaze B2**.
 4. Fill in the key (**Access key ID** and **Secret access key**, or for B2 **Key ID** and **Application key**) and,
    optionally, the **Bucket**. For S3-compatible, also pick the **Provider** and paste its **Storage address**.
 5. Click **Test connection**, then [choose the folder](#choose-the-photo-folder).
 
-![Settings, Photo source: up to date, photos done, the storage in use, and the Choose your storage list below](images/settings-photo-source.webp)
+![Settings, Photo source: up to date, photos done, the storage in use, and the Choose your storage button below](images/settings-photo-source.webp)
 
 The server never tries to create the bucket, and with a read-only key it can't change anything.
 
@@ -983,7 +991,7 @@ Step by step for each service: [Amazon S3](sources.md#amazon-s3-aws), [Wasabi](s
 
 *Click Paste a share link, paste it with its password, read the warning, check it and click Connect.*
 
-1. Open **Settings → Photos → Photo source → Choose your storage** and click **Paste a share link**.
+1. Open **Settings → Photos → Photo source → Choose your storage**, open **More choices for tech folks** and click **Paste a share link**.
 2. Paste the link, and its **Link password** if it has one.
 3. Read the warning. Check it only if you accept it.
 4. Click **Connect**, then [choose the folder](#choose-the-photo-folder).

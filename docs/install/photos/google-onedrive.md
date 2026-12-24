@@ -2,7 +2,7 @@
 
 # Google Drive or OneDrive
 
-1. **Settings → Photos → Photo source → Choose your storage → Cloud sign-in, read-only**, and pick Google Drive or OneDrive.
+1. **Settings → Photos → Photo source → Choose your storage**, and pick the big **Google Drive** or **OneDrive** tile.
 2. Follow the steps on the page: you sign in on Google's or Microsoft's own page, which asks for **read-only**
    access. Your password never reaches the server.
 3. Choose the camera folder: [next page](choose-folder.md).

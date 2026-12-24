@@ -10,7 +10,7 @@ The photos are in a folder on the same computer, one subfolder per camera (`wate
 - **Portainer:** use Stack 2, which mounts the folder:
   [Stack 2](../../setup-guide.md#stack-2-a-photo-folder-behind-a-reverse-proxy).
 
-<img src="../../images/settings-photo-source.webp" width="420" alt="Settings, Photo source: up to date, 1,708 photos done, now reading Folder on this server: /photos, and the Choose your storage list below">
+<img src="../../images/settings-photo-source.webp" width="420" alt="Settings, Photo source: up to date, 1,708 photos done, now reading Folder on this server: /photos, and the Choose your storage button below">
 
 **What you'll see:** in **Settings → Photos → Photo source**, "Now reading Folder on this server: /photos" and how many photos are done.
 

@@ -13,6 +13,14 @@ const DESKTOP = { viewport: { width: 1280, height: 860 }, deviceScaleFactor: 1 }
 async function context(browser, size, extra) {
   const ctx = await browser.newContext({ ...size, colorScheme: "light", timezoneId: "America/Denver", locale: "en-US", ...extra });
   await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+  // the address step's "Only at home" address: an example home-network address on the Docker install's port, never
+  // this computer's own (the demo server runs on 127.0.0.1, so the wizard would show what it finds for itself)
+  await ctx.route("**/web/api/setup/info", async (r) => {
+    const res = await r.fetch(), j = await res.json();
+    j.home_addresses = ["192.168.1.50"];
+    if (!j.public_url) j.public_url = "http://192.168.1.50:8911";
+    await r.fulfill({ response: res, json: j });
+  });
   return ctx;
 }
 
@@ -73,10 +81,15 @@ async function main() {
   await page.waitForTimeout(200);
   await shot(page, "setup-timezone");
   await page.click("#snext");
-  await page.locator("#surl").waitFor();
-  await page.fill("#surl", "http://192.168.1.50");
-  await page.waitForTimeout(700);
+  await page.locator("#shomeaddr").waitFor();       // "Only at home", picked, with the address it found
+  await settle(page);
   await shot(page, "setup-address");
+  await page.click('[data-where="anywhere"]');      // the other choice: the address box, the guide link, the warnings
+  await page.fill("#surl", "http://forecast.example.com");
+  await page.waitForTimeout(700);
+  await settle(page);
+  await shot(page, "setup-address-anywhere");
+  await page.click('[data-where="home"]');
   // the photos step on a new server with no photos yet: the photo check is answered inside the browser with an
   // empty folder (nothing is changed), then Check again shows the demo photos
   await page.route("**/web/api/admin/sources/test", (r) => r.fulfill({ contentType: "application/json",
@@ -129,6 +142,7 @@ async function main() {
   await page.click("#snext");
   await page.locator("#stok").waitFor();
   await settle(page);
+  if (!(await page.locator("#snext").isDisabled())) throw new Error("setup-done: Open my forecast works before the key is saved");
   await shot(page, "setup-done");
 
   // desktop size, signed in already: the first and last steps
@@ -143,7 +157,7 @@ async function main() {
   await settle(page);
   await shot(page, "setup-desktop-location");
   await page.click("#snext");
-  for (const step of ["#stz", "#surl"]) { await page.locator(step).waitFor(); await page.click("#snext"); }
+  for (const step of ["#stz", "#swhere"]) { await page.locator(step).waitFor(); await page.click("#snext"); }
   await page.locator("#setup .cams, #setup #sagain").first().waitFor();
   await page.click("#snext");
   await page.locator("#setup .spcheck").waitFor();
@@ -153,6 +167,7 @@ async function main() {
   await page.locator("#stok").waitFor();
   await settle(page);
   await shot(page, "setup-desktop-done");
+  await page.check("#ssaved");                      // "I saved my key somewhere safe": Open my forecast works now
 
   // What a brand-new server looks like right after setup (no models yet, photos waiting), and the two Settings cards
   // a new owner needs next: Detection models (Download never pressed) and pairing, with its plain-http warning.

@@ -425,6 +425,15 @@ def test_models_dir_from_env_is_what_the_wizard_and_loader_use(tmp_path, monkeyp
     assert info["detector_installed"] is False
 
 
+def test_setup_info_lists_this_computers_home_addresses(svc, monkeypatch):
+    """The address step's "Only at home" address when the wizard is open on the server itself (localhost)."""
+    from chforecast import pairing
+    monkeypatch.setattr(pairing, "lan_addresses", lambda: ["192.168.1.50"])
+    c = client(app_for(svc))
+    assert c.post("/web/api/setup/claim", json={}).status_code == 200        # home network
+    assert c.get("/web/api/setup/info").json()["home_addresses"] == ["192.168.1.50"]
+
+
 def test_setup_wizard_points_cloud_users_to_the_guide():
     from pathlib import Path
     js = (Path(__file__).resolve().parents[1] / "src/chforecast/webapp/setup.js").read_text()

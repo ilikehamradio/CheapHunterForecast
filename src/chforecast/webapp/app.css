@@ -272,6 +272,14 @@ nav.tabs .selbox{margin-left:auto}
 .setup .qr{text-align:center}.setup .qr svg{width:min(240px,70vw);height:auto}
 .setup .tokrow{display:flex;gap:8px;align-items:center}.setup .tokrow code{flex:1;word-break:break-all;background:var(--page);border:1px solid var(--border);border-radius:8px;padding:9px;font-size:13px}
 .setup .banner{margin:10px 0}
+.setup h1:focus,.setup h2:focus{outline:none}.setup h1:focus-visible,.setup h2:focus-visible{outline:2px solid var(--link);outline-offset:3px}
+.setup .choices{display:grid;gap:12px;margin:12px 0}
+.setup button.tile.choice{border:2px solid var(--border);border-radius:12px;padding:14px 16px;min-height:72px}
+.setup button.tile.choice.on{border-color:var(--btn-primary);box-shadow:0 0 0 1px var(--btn-primary)}
+.setup button.tile.choice b{font-size:17px}.setup button.tile.choice span{font-size:14.5px}
+.setup .where{font-size:15px;overflow-wrap:anywhere}.setup .where .linkbtn{display:inline;font-size:14px;margin-left:6px}
+.setup .keysave{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 4px}.setup .keysave .btn{padding:10px 14px;font-size:15px;min-height:44px}
+.setup label.saved{display:flex;gap:10px;align-items:center;font-weight:600;margin:10px 0;cursor:pointer}.setup label.saved input{width:22px;height:22px}
 @media (max-width:640px){.viz-root:has(#setup:not([hidden])){padding:10px}.setup{margin:46px auto 0;border-radius:12px;padding:18px 15px}}
 /* "Teach it" page (teach.js): big tap targets, phone first */
 #teach{max-width:640px}#teach .card>h3:first-child{margin-top:0}
@@ -322,6 +330,10 @@ button.tile{display:flex;flex-direction:column;align-items:flex-start;gap:2px;te
   font:14px system-ui,sans-serif;color:var(--text-primary);background:var(--surface-1);border:1px solid var(--border);border-radius:8px;padding:9px 11px;min-height:44px}
 button.tile:hover{outline:1px solid var(--axis)}button.tile span{font-size:12.5px;color:var(--text-secondary);overflow-wrap:anywhere}
 .grp h5{margin:10px 0 2px;font-size:13.5px}
+.tiles.bigtiles{grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:10px}
+button.tile.big{border:2px solid var(--btn-primary);border-radius:10px;padding:14px 16px;min-height:84px;gap:4px}
+button.tile.big b{font-size:16.5px}button.tile.big span{font-size:14px}
+details.chmore{margin:4px 0 8px}details.chmore>summary{cursor:pointer;font-weight:600;font-size:13.5px;color:var(--text-secondary);padding:6px 0}
 details.hint{margin:2px 0 0}details.hint summary{font-size:12.5px}
 .disclaimer h5{margin:0 0 6px;font-size:15px}.disclaimer ul{margin:4px 0 10px;padding-left:20px}.disclaimer li{margin:4px 0}
 .disclaimer label.accept{display:block;font-weight:600;margin-top:8px}
@@ -651,3 +663,7 @@ a.btn:hover{outline:1px solid var(--axis)}a.btn.primary{background:var(--btn-pri
 /* can't reach the server (app.js netBanner): the words, and Try now at the end */
 .banner.netban{display:flex;align-items:center;gap:var(--s3);flex-wrap:wrap}.netban .nettext{flex:1 1 240px}
 .loadfail .btn{margin-left:6px}
+/* the admin access key, printed from the last setup step (plain.js printKey): only that page is printed */
+#keyprint{display:none}
+@media print{body.printkey>*:not(#keyprint){display:none!important}body.printkey #keyprint{display:block;color:#000;background:#fff;font:14pt system-ui,sans-serif}
+  #keyprint .k{font:600 15pt ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all;border:1px solid #000;padding:10px}}
