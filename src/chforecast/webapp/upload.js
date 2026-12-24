@@ -62,9 +62,12 @@ function confirmWrite(w, opts) {
   opts = opts || {};
   return new Promise(resolve => {
     const d = document.createElement("dialog"); d.className = "confirm photowarn"; d.setAttribute("aria-labelledby", "wrdlgh");
-    d.innerHTML = '<h3 id="wrdlgh">' + esc(w.title) + "</h3>" + (opts.lead ? '<p class="wrlead">' + opts.lead + "</p>" : "")
-      + '<div class="banner bad disclaimer"><ul>' + w.points.map(p => "<li>" + esc(p) + "</li>").join("") + "</ul>"
-      + '<label class="accept"><input type="checkbox" name="accept"> ' + esc(w.accept) + "</label></div>"
+    // the photo library on this server's own disk: a short notice, with the full warning folded under Details
+    const list = ps => "<ul>" + ps.map(p => "<li>" + esc(p) + "</li>").join("") + "</ul>";
+    const body = w.short ? '<div class="banner disclaimer">' + list(w.short.points) + '<details class="wrfull"><summary>Details</summary>' + list(w.points) + "</details>"
+      : '<div class="banner bad disclaimer">' + list(w.points);
+    d.innerHTML = '<h3 id="wrdlgh">' + esc(w.short ? w.short.title : w.title) + "</h3>" + (opts.lead ? '<p class="wrlead">' + opts.lead + "</p>" : "")
+      + body + '<label class="accept"><input type="checkbox" name="accept"> ' + esc(w.accept) + "</label></div>"
       + '<div class="row"><button class="btn" type="button" value="cancel">Cancel</button><button class="btn primary" type="button" value="on" disabled>' + esc(opts.go || "Upload") + "</button></div>";
     let ok = false;
     const tick = d.querySelector("[name=accept]"), on = d.querySelector('button[value="on"]');

@@ -354,7 +354,9 @@ Photos are saved into the photo source itself, in a folder per camera and a date
 
 **Warning:** `{"version", "title", "points": [str], "accept"}`, shown word for word, with a tick box, before the
 first upload to each storage (`key`). The server refuses every upload to that storage until it's accepted, and
-records the version and when. A new version must be accepted again.
+records the version and when. A new version must be accepted again. *(Addition)* For the photo library on the
+server's own disk (`target.kind` `library`) it also has `"short": {"title", "points": [str]}`: a short notice to show
+first, with the full `points` folded under Details; the same `accept` is ticked and recorded.
 
 **Each photo:** checked by its content (a JPEG image, whatever its name; anything else is `not_photo`), at most
 `max_file_bytes` (64 MB), streamed to the server's own disk and never held in memory. Its name is made safe (no

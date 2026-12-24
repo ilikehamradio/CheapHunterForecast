@@ -156,3 +156,19 @@ def test_steps_in_the_app_use_the_apps_names():
     for src in (APP, SETUP, (WEB / "plain.js").read_text(), docs, (ROOT / "src/chforecast/cli.py").read_text()):
         assert "Trail-cam forecast →" not in src and "then Trail-cam forecast" not in src and "Hunt Wx" not in src
     assert "tap Forecast on the map's toolbar, tap the gear" in APP + (WEB / "plain.js").read_text()
+
+
+# ------------------------------------------------------------------ the first-upload notice
+def test_first_upload_notice_is_short_for_the_servers_own_disk():
+    from chforecast import uploads
+    lib = uploads.warning_for("the photo library on this server's own disk", "library")
+    assert lib["short"]["title"] == "Photos are saved on this server"
+    assert "the photo library on this server's own disk" in lib["short"]["points"][0]
+    assert not any("login" in p for p in lib["short"]["points"])
+    # the full text and the same tick box come with it (folded under Details in the page)
+    assert lib["points"] == uploads.warning_for("the photo library on this server's own disk")["points"]
+    assert lib["accept"] == uploads.WRITE_WARNING["accept"] and lib["version"] == uploads.WRITE_WARNING_VERSION
+    remote = uploads.warning_for("the share nas:trailcams", "remote")
+    assert "short" not in remote and any("never your main account" in p for p in remote["points"])
+    js = (WEB / "upload.js").read_text()
+    assert '<details class="wrfull"><summary>Details</summary>' in js and "w.short ? w.short.title : w.title" in js

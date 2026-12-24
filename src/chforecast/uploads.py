@@ -219,9 +219,24 @@ def record_ack(con, key: str, now: str) -> None:
                 (key, WRITE_WARNING_VERSION, now))
 
 
-def warning_for(where: str) -> dict:
+# The same warning, short, for the photo library on this server's own disk (the server made it, no login is
+# involved): the full text stays with it, folded under Details, and the same tick box is accepted.
+SHORT_LIBRARY = {
+    "title": "Photos are saved on this server",
+    "points": [
+        "Uploaded photos are saved in {where}, in a folder for each camera. Nothing there is ever overwritten.",
+        "Moving loose photos into a folder copies each one, checks the copy, then deletes the original.",
+        "Keep the SD card, or your own copy, until you've seen the photos here: software can fail.",
+    ],
+}
+
+
+def warning_for(where: str, kind: str | None = None) -> dict:
     w = json.loads(json.dumps(WRITE_WARNING))
     w["points"] = [p.format(where=where or "your storage") for p in w["points"]]
+    if kind == "library":
+        w["short"] = {"title": SHORT_LIBRARY["title"],
+                      "points": [p.format(where=where or "this server") for p in SHORT_LIBRARY["points"]]}
     return w
 
 
@@ -497,7 +512,7 @@ class Uploads:
         with self.service.writer() as con:
             if not ack_ok(con, t.key):
                 if not accepted(warning):
-                    raise Refused(409, NEEDS_ACK, needs_ack=True, warning=warning_for(t.where), key=t.key)
+                    raise Refused(409, NEEDS_ACK, needs_ack=True, warning=warning_for(t.where, t.kind), key=t.key)
                 record_ack(con, t.key, utcnow())
         if t.kind == "library":
             try:

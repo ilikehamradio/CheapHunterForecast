@@ -530,7 +530,7 @@ class Tidy:
         return {"scan": public_scan(sc), "scanning": self.scanning(sid), "dismissed": self.dismissed(con, sid),
                 "writable": store is not None, "problem": None if store is not None else _read_only_words(tg),
                 "accepted": bool(tg and tg.key and uploads.ack_ok(con, tg.key)),
-                "warning": None if store is None or uploads.ack_ok(con, tg.key) else uploads.warning_for(tg.where),
+                "warning": None if store is None or uploads.ack_ok(con, tg.key) else uploads.warning_for(tg.where, tg.kind),
                 "default_folder": default_folder(),
                 "job": j if j and (j["state"] in ("running", "stopped", "failed") or not j["finished_at"]
                                    or j["finished_at"] >= _recent()) else None}
@@ -546,7 +546,7 @@ class Tidy:
         return {"storage": sid, "scan": public_scan(self.scanned(sid)), "scanning": self.scanning(sid),
                 "writable": store is not None, "problem": None if store is not None else _read_only_words(t),
                 "where": t.where, "accepted": acked,
-                "warning": None if acked or store is None else uploads.warning_for(t.where),
+                "warning": None if acked or store is None else uploads.warning_for(t.where, t.kind),
                 "default_folder": default_folder(), "cameras": photosync.camera_list(con),
                 "job": self.job(con, sid), "dismissed": self.dismissed(con, sid)}
 
@@ -578,7 +578,7 @@ class Tidy:
         with self.service.writer() as w:
             if not uploads.ack_ok(w, t.key):
                 if not uploads.accepted(warning):
-                    raise TidyError(409, uploads.NEEDS_ACK, needs_ack=True, warning=uploads.warning_for(t.where))
+                    raise TidyError(409, uploads.NEEDS_ACK, needs_ack=True, warning=uploads.warning_for(t.where, t.kind))
                 uploads.record_ack(w, t.key, uploads.utcnow())
         try:
             items = store.top()
@@ -663,7 +663,7 @@ class Tidy:
             raise TidyError(409, _read_only_words(t), read_only=True)
         if not uploads.ack_ok(con, t.key):
             if not uploads.accepted(warning):
-                raise TidyError(409, uploads.NEEDS_ACK, needs_ack=True, warning=uploads.warning_for(t.where))
+                raise TidyError(409, uploads.NEEDS_ACK, needs_ack=True, warning=uploads.warning_for(t.where, t.kind))
             with self.service.writer() as w:
                 uploads.record_ack(w, t.key, uploads.utcnow())
         with self.service.writer() as w:

@@ -61,7 +61,7 @@ def router(service, admin) -> APIRouter:
         a = uploads.ack(con, t.key) if t.key else None
         return {"target": t.out(), "accepted": uploads.ack_ok(con, t.key),
                 "accepted_at": a["accepted_at"] if a and uploads.ack_ok(con, t.key) else None,
-                "warning": uploads.warning_for(t.where), "reminder": uploads.WRITE_REMINDER,
+                "warning": uploads.warning_for(t.where, t.kind), "reminder": uploads.WRITE_REMINDER,
                 "limits": up.limits(), "cameras": cameras(),
                 "connections": up.connections() if t.source_connection and storage in (None, service.storages.default)
                 else [], "choices": up.choices()}
