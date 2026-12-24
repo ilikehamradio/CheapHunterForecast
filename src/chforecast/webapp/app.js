@@ -83,6 +83,9 @@ function rate(r) { return r >= 1.5 ? ["much better than usual", "r5"] : r >= 1.1
   r > 0.67 ? ["worse than usual", "r2"] : ["much worse than usual", "r1"]; }
 const qOfRatio = r => r < 0.6 ? 1 : r < 0.87 ? 2 : r < 1.15 ? 3 : r < 2 ? 4 : 5;
 const camName = c => { const x = S.cameras.find(k => k.camera === c); return x ? x.name : c; };
+// cameras and properties by the names people see, numbers in order: 9, 18, 27 (not 18, 27, 9)
+const natCmp = (a, b) => String(a).localeCompare(String(b), undefined, {numeric: true, sensitivity: "base"});
+const byName = list => (list || []).slice().sort((a, b) => natCmp(a.name, b.name) || natCmp(a.camera || a.property_id, b.camera || b.property_id));
 const propName = id => { const x = (S.properties || []).find(p => p.property_id === +id); return x ? x.name : "Property " + id; };
 const manyProps = () => (S.properties || []).length > 1;
 const checked = src => src !== "model" && src !== "zero-shot";
@@ -761,7 +764,7 @@ let CAMS_ALL = false;   // the Cameras table: only the picked cameras, unless "S
 function renderCameras() {
   if (!$("cameras")) return;   // the owner's only: folders, clocks, notes
   const every = (ST && ST.cameras) || S.cameras, inSel = new Set((S.selection || {}).cameras || []);
-  const cams = picked() && !CAMS_ALL ? every.filter(c => inSel.has(c.camera)) : every;
+  const cams = byName((picked() && !CAMS_ALL ? every.filter(c => inSel.has(c.camera)) : every).map(c => ({...c, name: (S.cameras.find(x => x.camera === c.camera) || c).name})));
   $("cameras").innerHTML = '<h2>Cameras</h2><p class="note">One folder per camera in the photo source. Rename them, ' + (manyProps() ? "move them to another property, " : "") + 'add notes or fix their clocks in <a href="#settings">Settings</a>.</p>'
     + '<div class="scroll"><table class="summary"><thead><tr><th>Camera</th>' + (manyProps() ? "<th>Property</th>" : "") + '<th>Folder</th><th>Photos</th><th>Newest photo</th><th>Clock</th><th>Note</th></tr></thead><tbody>'
     + cams.map(c => { const k = S.cameras.find(x => x.camera === c.camera) || c; return "<tr><td>" + esc(k.name) + "</td>" + (manyProps() ? "<td>" + esc(propName(k.property_id)) + "</td>" : "") + "<td><code>" + esc(c.camera) + "</code></td><td>" + (c.photos != null ? c.photos.toLocaleString() : "") + copiesNote(c) + "</td><td>" + (c.last_photo ? esc(longTime(c.last_photo)) : "") + "</td><td>" + esc(clockName(k.clock)) + (k.offset_hours ? " " + (k.offset_hours > 0 ? "+" : "") + k.offset_hours + " h" : "") + "</td><td>" + esc(k.note || "") + "</td></tr>"; }).join("")
@@ -1200,10 +1203,10 @@ async function loadProps() {
   const loc = p => '<input class="num" type="number" name="lat" data-ll="lat" step="any" min="-90" max="90" placeholder="lat" aria-label="Latitude" value="' + (p && p.lat != null ? p.lat : "") + '"> '
     + '<input class="num" type="number" name="lon" data-ll="lon" step="any" min="-180" max="180" placeholder="lon" aria-label="Longitude" value="' + (p && p.lon != null ? p.lon : "") + '">';
   box.innerHTML = '<p class="note">Group cameras by where they are. Each property has its own location (for weather and sun times), feeder and visit log; visits never span properties. Leave the location empty to use the default location (Location &amp; time). New cameras start on the first property. A property is only your own label, note and location: don’t enter landowners’ names, addresses or other details about people.</p>'
-    + ps.map(p => '<form class="propform" data-unsaved data-id="' + p.property_id + '"><table class="form"><tr><td>Name</td><td><input type="text" name="name" maxlength="80" required value="' + esc(p.name) + '"></td></tr>'
+    + byName(ps).map(p => '<form class="propform" data-unsaved data-id="' + p.property_id + '"><table class="form"><tr><td>Name</td><td><input type="text" name="name" maxlength="80" required value="' + esc(p.name) + '"></td></tr>'
       + '<tr><td>Note</td><td><input type="text" name="note" maxlength="500" value="' + esc(p.note || "") + '"></td></tr>'
       + "<tr><td>Location</td><td>" + loc(p) + (p.lat == null ? ' <small class="note">default location</small>' : "") + "<br>" + window.chfLatLon.hint() + "</td></tr>"
-      + '<tr><td>Cameras</td><td class="note">' + (p.cameras.length ? p.cameras.map(c => esc(c.name)).join(", ") : "none: move cameras here in the Cameras card") + "</td></tr></table>"
+      + '<tr><td>Cameras</td><td class="note">' + (p.cameras.length ? byName(p.cameras).map(c => esc(c.name)).join(", ") : "none: move cameras here in the Cameras card") + "</td></tr></table>"
       + '<div class="row"><button class="btn primary" type="submit">Save</button>' + (p.default ? '<span class="note">The first property can’t be deleted.</span>'
         : p.delete_blocked ? '<button class="btn danger" type="button" data-delprop disabled aria-describedby="delwhy' + p.property_id + '">Delete</button><span class="note" id="delwhy' + p.property_id + '">Can’t delete it yet: ' + esc(p.delete_blocked) + ".</span>"
         : '<button class="btn danger" type="button" data-delprop>Delete</button>') + '<span class="msg"></span></div></form>').join("<hr>")
@@ -1523,7 +1526,7 @@ function previewHtml(c) {
   const camOpts = (f) => {
     const known = c.cameras.some(x => x.camera === f.camera), here = c.cameras.some(x => x.camera === f.folder);
     return (here ? "" : '<option value="' + NEWCAM + '"' + (known ? "" : " selected") + ">New camera “" + esc(folderCamName(f.folder)) + "”</option>")
-      + c.cameras.map(x => '<option value="' + esc(x.camera) + '"' + (x.camera === f.camera ? " selected" : "") + ">" + esc(x.name) + (props && x.property ? " (" + esc(x.property) + ")" : "") + "</option>").join("");
+      + byName(c.cameras).map(x => '<option value="' + esc(x.camera) + '"' + (x.camera === f.camera ? " selected" : "") + ">" + esc(x.name) + (props && x.property ? " (" + esc(x.property) + ")" : "") + "</option>").join("");
   };
   const rows = c.folders.map(f => "<tr><td><b>" + esc(f.name) + "</b><br><span class=\"note\">" + f.files.toLocaleString() + " photos: " + f.found.toLocaleString() + " already here, "
     + f.new.toLocaleString() + " new" + (f.changed ? ", " + f.changed.toLocaleString() + " changed size" : "") + '</span></td><td><select data-folder="' + esc(f.folder) + '" aria-label="Camera for ' + esc(f.name) + '">' + camOpts(f) + "</select></td></tr>").join("");
@@ -2201,7 +2204,7 @@ async function reload() {
   try { [s, f, st] = await Promise.all([api("web/api/season" + (q ? "?" + q : "")), api("api/v1/forecast?days=8" + (q ? "&" + q : "")), api("api/v1/status")]); }
   catch (err) { // a remembered selection whose camera or property is gone: back to everything
     if (SEL && /^no (camera|property)/.test(err.message)) { setSel(null); return reload(); } throw err; }
-  S = s; F = prepForecast(f); ST = st; LOADED = stKey(st); LOADED_AT = new Date();
+  S = s; S.cameras = byName(S.cameras); S.properties = byName(S.properties); F = prepForecast(f); ST = st; LOADED = stKey(st); LOADED_AT = new Date();
   if (!CFG) CFG = await api("web/api/config");
   renderReport(); if (view() === "settings") { if ($("setnav")) refreshSettings(); else renderSettings(); }
   checkTeach();
@@ -2297,7 +2300,7 @@ async function guestReload(q) {
   let s, f;
   try { [s, f] = await Promise.all([api("web/api/season" + (q ? "?" + q : "")), can("forecast") ? api("api/v1/forecast?days=8" + (q ? "&" + q : "")) : Promise.resolve(null)]); }
   catch (err) { if (SEL && (err.status === 403 || err.status === 404)) { setSel(null); return guestReload(""); } throw err; }   // a camera the key no longer has
-  S = s; F = f ? prepForecast(f) : null;
+  S = s; S.cameras = byName(S.cameras); S.properties = byName(S.properties); F = f ? prepForecast(f) : null;
   renderReport();
 }
 async function startGuest(g) {

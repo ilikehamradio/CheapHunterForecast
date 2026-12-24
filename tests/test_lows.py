@@ -115,3 +115,12 @@ def test_f36_a_picked_property_with_no_photos_says_so_and_offers_the_way_back():
                    "No photos from Unit 4 yet. It has sent nothing so far.", "No photos yet.", False]
     assert 'id="camsall">Show all \' + every.length + " cameras</button>' in APP
     assert "(!T.photos ? '<p class=\"note\">' + esc(nothingFrom())" in APP
+
+
+@needs_node
+def test_f41_cameras_and_properties_in_natural_order():
+    defs = one_liner("natCmp") + "\n" + one_liner("byName")
+    out = run_node(defs, "byName([{camera: 'cam18', name: 'Trail camera number 18'}, {camera: 'cam27', name: 'Trail camera number 27'},"
+                         " {camera: 'cam9', name: 'trail camera number 9'}, {camera: 'cam10', name: 'Trail camera number 10'}]).map(c => c.camera)")
+    assert out == ["cam9", "cam10", "cam18", "cam27"]
+    assert APP.count("S.cameras = byName(S.cameras); S.properties = byName(S.properties);") == 2
