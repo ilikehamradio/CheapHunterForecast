@@ -70,6 +70,7 @@ class SettingsPatch(BaseModel):
     weather_enabled: bool | None = None
     photo_reads: int | None = Field(None, ge=0, le=16)        # 0: automatic
     thumb_warmup_mb_s: float | None = Field(None, ge=0, le=100)
+    update_check: bool | None = None
 
     @field_validator("source")
     @classmethod

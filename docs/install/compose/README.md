@@ -12,6 +12,8 @@ steps.
 
 ### [Start with step 1 →](01-docker.md)
 
+Already set up? [Update it to a new version](update.md).
+
 <details>
 <summary>About the screenshots</summary>
 

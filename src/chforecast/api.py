@@ -81,6 +81,11 @@ class PhotosAck(BaseModel):
     version: int = 0
 
 
+class UpdateCheck(BaseModel):
+    """Check for new versions (updates.py): the same setting as Settings → Status → Updates in the web app."""
+    enabled: bool
+
+
 class ShareKeyNew(BaseModel):
     label: str = Field(..., min_length=1, max_length=80)
     scopes: list[str] = Field(..., min_length=1, max_length=len(access.SCOPES))
@@ -783,6 +788,17 @@ def create_app(service) -> FastAPI:
     def web_signout():
         """End every app session and any unused code (the app closing its screen, unpairing, pairing again)."""
         return {"ended": signins.end_all()}
+
+    # Check for new versions (updates.py), for the CheapHunter app's switch: the setting update_check, as in the web
+    # app's Settings → Status → Updates. Admin only. Nothing is contacted while it's off.
+    @app.get(v1 + "/admin/update-check", dependencies=[Depends(admin)])
+    def get_update_check():
+        return {"version": __version__, **service.updates.status()}
+
+    @app.put(v1 + "/admin/update-check", dependencies=[Depends(admin)])
+    def put_update_check(body: UpdateCheck):
+        service.update_settings({"update_check": body.enabled})
+        return {"version": __version__, **service.updates.status()}
 
     @app.post("/app-signin", include_in_schema=False)
     async def app_signin(request: Request):

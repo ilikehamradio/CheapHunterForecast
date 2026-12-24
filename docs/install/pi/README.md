@@ -25,6 +25,8 @@ hour, most of it waiting for downloads.
 
 ### [Start with step 1 →](01-get-imager.md)
 
+Already set up? [Update it to a new version](update.md).
+
 <details>
 <summary>About the screenshots</summary>
 

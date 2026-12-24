@@ -14,6 +14,8 @@ questions and starts the server. Seven short steps, about 15 minutes.
 
 ### [Start with step 1 →](01-run.md)
 
+Already set up? [Update it to a new version](update.md).
+
 <details>
 <summary>About the screenshots</summary>
 

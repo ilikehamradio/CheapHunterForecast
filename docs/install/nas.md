@@ -16,7 +16,8 @@
 4. **Port 80 taken?** NAS web pages often use it. Change `"80:80"` to `"8080:80"`; the address becomes
    `http://192.168.1.50:8080` (your NAS's address).
 
-Then [set it up in the browser](setup/README.md).
+Then [set it up in the browser](setup/README.md). To update it later: [Update the Portainer stack](portainer/update.md)
+(the same steps work in your NAS's own project page).
 
 <details>
 <summary>Photos already on the NAS?</summary>

@@ -383,6 +383,20 @@ no token and no QR code (`{"token": null, "svg": null, "in_app": true, ...}`), a
 409. The session id works only as that cookie, never as a header token. A new admin token, signing out of the web app
 and restarting the server end app sessions too. Codes and session ids are never logged.
 
+## Check for new versions (admin only)
+
+The setting `update_check` (`UPDATE_CHECK`, off by default; `updates.py`). While it's on, the server asks GitHub's
+releases API for the newest version once shortly after it starts and then once a day ([data-sources.md](data-sources.md#github-releases-api-update-check));
+off, it contacts nothing. It never installs anything.
+
+| Route | What it does |
+|---|---|
+| `GET /api/v1/status` | Also: `update_check` (bool, the setting), `update_available` (bool: a release newer than `version`), `latest_version` (`"X.Y.Z"` or null), `checked_at` (local time of the last good answer, or null) and `release_url` (that release's page on GitHub, or null). With the setting off, all but `update_check` are false or null. |
+| `GET /api/v1/admin/update-check` | The same five fields and `version`: for the CheapHunter app's switch. |
+| `PUT /api/v1/admin/update-check` | `{"enabled": bool}`: turns the setting on or off (saved like any web-app setting, also `PUT /web/api/admin/settings {"update_check": bool}`). Answers the same fields. |
+
+Share keys get 403 on all three. The ETag and backoff the server keeps are never returned.
+
 ## First-run setup
 
 A new server is **closed until it's set up**. Until the first setup step is done (or `API_TOKEN` is set, or an

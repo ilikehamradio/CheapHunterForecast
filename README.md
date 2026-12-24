@@ -122,6 +122,7 @@ uploaded and SD-card photos inside the container, and an update deletes them.
 
 All the details in one page, for people who know Docker: the **[setup guide](docs/setup-guide.md)** (the
 installer and its reference, Docker Compose, Portainer stacks, reverse proxies, updates and troubleshooting).
+A new version out? [Update the server](docs/install/update.md).
 
 ## Organize your photos
 
@@ -143,6 +144,8 @@ would be read as cameras before you use it. More in the
 
 - **[Step-by-step setup](docs/install/start.md):** one question or one step per page, with screenshots: a
   Raspberry Pi, the Linux installer, Docker Compose, Portainer, a cloud server, Windows or Mac.
+- **[Update the server](docs/install/update.md):** the steps for the way you installed it. Optional: **Check for
+  new versions** (Settings → Status → Updates, off by default) tells you when there's a new one.
 - **[Setup guide](docs/setup-guide.md):** all the details in one page: a cloud VM, behind your own reverse proxy, on a
   Raspberry Pi at home, or as a [Portainer stack](docs/setup-guide.md#portainer-stacks); connecting photos (a folder,
   or [cloud storage](docs/setup-guide.md#photos-from-cloud-storage)); models; pairing the app; backups, updates and
@@ -324,6 +327,7 @@ Settings: Location & time, Sharing & access and Advanced), which overrides the e
 | `MIN_ANIMAL_CONF` | `0.6` | Animal boxes below this detector confidence are ignored. 0.6 suits MegaDetector v6; lower finds a few more faint animals and more false triggers. Changing it recounts every photo from the stored boxes; photos with boxes between the new and the old value that were never classified are processed again |
 | `REPEAT_FILTER` | `true` | Ignore repeat detections: static objects the camera keeps mistaking for animals (see [Models](#models)). Changing it recounts every photo |
 | `WEATHER_ENABLED` | `true` | Fetch weather from Open-Meteo |
+| `UPDATE_CHECK` | `false` | Check for new versions: once a day, ask GitHub's public releases API for the newest version number and show the admin a notice when there's a newer one. Sends nothing about you. Also in Settings → Status → Updates ([data-sources.md](docs/data-sources.md#github-releases-api-update-check)) |
 | `SPECIES_OFF` | none | Species that don't live where your cameras are, comma-separated (e.g. `bear,elk,armadillo`): the classifier never picks them. Asked on the setup page and editable in the web app (Settings → Animals). Deer and "not an animal" can't be turned off |
 | `PUBLIC_URL` | none | The address CheapHunter uses to reach this server; goes into the pairing QR code. Use `https://`. Plain `http://` still pairs (the app tries https first and asks before using http) but the web app, `chforecast pair` and the settings warn, more strongly when the host isn't a private/local IP (10.x, 172.16-31.x, 192.168.x, 127.x, 169.254.x, `localhost`, IPv6 `::1`, `fe80::`, `fc00::/7`). No QR code while it's unset |
 | `ALLOWED_ORIGINS` | none | Browser origins (comma-separated) allowed to call `/api/v1` cross-origin (CORS), for a browser build of CheapHunter. Off by default; the phone app doesn't need it. Photos stay out of a browser build: the photo routes never allow other sites. The web app itself stays same-origin |
@@ -416,7 +420,11 @@ chforecast recount [--no-requeue]
   10 km, the time zone and a date range. Only when you press **Download models** (or run
   `chforecast models download`, or say yes in the installer) does it fetch the two model files from this project's
   GitHub release (github.com and GitHub's download storage): an ordinary anonymous HTTPS download with a User-Agent
-  naming the server and its version, with nothing about you, your location or your photos. Every outside service, its terms and exactly what is sent are listed in
+  naming the server and its version, with nothing about you, your location or your photos. If you turn on
+  **Check for new versions** (Settings → Status → Updates; off by default), the server contacts GitHub's releases API
+  (`api.github.com`) once a day to learn the newest version number, with no token and nothing about you (only the
+  request, with a User-Agent naming the server and its version); only the admin sees the result, and the server
+  never updates by itself. Turned off, it contacts nothing. Every outside service, its terms and exactly what is sent are listed in
   [docs/data-sources.md](docs/data-sources.md).
 - Cloud sign-in tokens, storage passwords and keys stay on the server (in `/data/rclone`; passwords obscured as
   rclone stores them, which is not encryption, so keep `/data` and backups private, and protect backups with a password) and are never returned by the

@@ -763,7 +763,7 @@ function renderSettings() {
     + card("SD-card import", '<div id="sdcard" class="stcard">' + wait + "</div>") + "</div></details>";
   $("setgrid").classList.toggle("allsec", store.get("allsec") === "1");
   $("setgrid").innerHTML = settingsNav() + '<div class="setmain">'
-    + setSection("status", "What the server is doing right now.", card("Server", '<div id="server">' + wait + "</div>"))
+    + setSection("status", "What the server is doing right now, and new versions.", card("Server", '<div id="server">' + wait + "</div>") + card("Updates", '<div id="updcard" class="updcard">' + wait + "</div>"))
     + setSection("photos", "Where the server finds your trail-camera photos, how it reads them, and adding photos from this computer.",
       card("Photo source", '<div id="srclive" class="srclive"></div><div id="srccard">' + wait + "</div>")
       + card("Folders & cameras", '<div id="fccard" class="fccard">' + wait + "</div>")
@@ -1137,6 +1137,7 @@ async function loadServer() {
     + "<dt>Forecast built</dt><dd>" + esc(ST.forecast_built_at ? longTime(ST.forecast_built_at) : "not yet") + "</dd></dl>"
     + '<div class="row"><button class="btn" type="button" id="logout">Sign out of this browser</button></div>';
   $("logout").onclick = async () => { try { await api("web/api/logout", {method: "POST", body: {}, btn: $("logout"), ok: "Signed out of this browser"}); showLogin(); } catch (err) { oops(err); } };
+  window.chfUpdates.card($("updcard"), ST, {longTime, onChange: async () => { await loadServer(); renderBanners(); }});
   renderLive();
 }
 // the Photo source card's live status (activity.js): refreshed every few seconds while the card is on screen
@@ -1780,6 +1781,8 @@ function renderBanners() {
   const act = a => a ? ' <a class="btn bannerbtn" href="' + a[1] + '">' + esc(a[0]) + "</a>" : "";   // the place that fixes it, one click away
   $("banners").innerHTML = startCard() + b.map(([c, t, pct, lines, a, html]) => '<div class="banner ' + c + '">'
     + (html || (lines ? lines.map(l => '<div class="jobline">' + esc(l.text) + thin(l.pct, l.text) + "</div>").join("") : esc(t) + act(a) + thin(pct, "Photos done this run"))) + "</div>").join("");
+  $("banners").insertAdjacentHTML("beforeend", window.chfUpdates.banner(ST));   // a newer version (opt-in, the owner only: never the shared view, above)
+  window.chfUpdates.bindBanner($("banners"), ST, renderBanners);
   if ($("riskok")) $("riskok").onclick = () => { store.set("photos-at-risk-ok", "1"); renderBanners(); };   // this browser only: Settings → Storage still says it
 }
 function renderReport() {

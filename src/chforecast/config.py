@@ -58,6 +58,8 @@ class Settings:
     # Expert: how hard photos are read from a connected photo source (sources/pool.py, warmup.py)
     photo_reads: int = 0                   # photos read from it at once (0: 2 for SFTP, 4 for others); the rest wait
     thumb_warmup_mb_s: float = 1.0         # background thumbnails read at most this fast (MB/s); 0: off
+    # opt-in: ask GitHub once a day whether a newer release is out (updates.py). Off: nothing is contacted
+    update_check: bool = False
     models_dir: Path = field(default=None)  # type: ignore[assignment]
     backup_dir: Path = field(default=None)  # type: ignore[assignment]
 
@@ -107,6 +109,7 @@ class Settings:
             sd_import=_b("SD_IMPORT", False),
             photo_reads=max(0, min(16, _i("PHOTO_READS", 0))),
             thumb_warmup_mb_s=max(0.0, _f("THUMB_WARMUP_MB_S", 1.0)),
+            update_check=_b("UPDATE_CHECK", False),
             models_dir=Path(models) if models else data / "models",
             backup_dir=Path(os.environ["BACKUP_DIR"].strip()) if os.environ.get("BACKUP_DIR", "").strip() else None,
         )

@@ -21,6 +21,7 @@ linked terms are what count.
 | [The Nextcloud or ownCloud host of a share link you paste](#share-links) | Only after you paste a link, check it and check the warning; then while it's the photo source | The link's token and its password (if any) to that host only, and list/read requests for that folder |
 | [GitHub (github.com, its release download host)](#github-and-ghcrio) | Installing and updating | Plain anonymous downloads of `install.sh`, `docker-compose.yml`, `env.example` |
 | [ghcr.io](#github-and-ghcrio) | `docker compose pull` | Anonymous image pull |
+| [GitHub releases API (api.github.com)](#github-releases-api-update-check) | Only with **Check for new versions** on (off by default): once shortly after the server starts, then once a day | One anonymous GET of this project's latest release, with a User-Agent naming the server and its version, and the last answer's ETag. No user data, no install id, no counts |
 | [GitHub release downloads of the models](#github-model-downloads) | Only when the admin presses **Download models** (setup page or Settings), runs `chforecast models download`, or says yes in the installer | An ordinary anonymous HTTPS download of `megadetector.onnx` and `embedder.onnx`, with a User-Agent naming the server and its version (and a Range header when resuming). No user data |
 | [Docker Hub](#docker-hub-caddy-image) | `docker compose pull` with built-in HTTPS | Anonymous pull of `caddy:2` |
 | [get.docker.com](#getdockercom-installer-only) | Installer, only if Docker is missing and you say yes | Download of Docker's install script, which then uses Docker's package repository |
@@ -227,6 +228,45 @@ Only when you use **Paste a share link** ([sources.md](sources.md#paste-a-share-
   `SHA256SUMS`. Attribution in the web app (the models card, and its Details) and the README's Credits. Caching:
   the files stay in your data volume (and in a `chforecast backup --models`); passing them on is fine under the same
   licenses, with the `NOTICE.txt`.
+
+<a id="github-releases-api-update-check"></a>
+
+### GitHub releases API (update check)
+
+- **Who:** GitHub, Inc., as above. The endpoint is GitHub's public REST API for this project's releases:
+  `GET https://api.github.com/repos/ilikehamradio/CheapHunterForecast/releases/latest` (see
+  `src/chforecast/updates.py`). GitHub documents "latest" as "the most recent non-prerelease, non-draft release";
+  the server also ignores any answer that is a draft, a pre-release or not a plain version tag.
+- **When:** only with **Check for new versions** on (Settings → Status → Updates, the CheapHunter app's Server
+  section for the admin, or `UPDATE_CHECK=true`). **Off by default.** Then: once about a minute and a half after
+  the server starts or the setting is turned on (not again within an hour of the last check, so restarts don't add
+  requests), and then once a day. Off, the server never contacts it (tests/test_updates.py checks this).
+- **Terms:** the [GitHub Terms of Service](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service),
+  section H "API Terms": "Abuse or excessively frequent requests to GitHub via the API may result in the temporary
+  or permanent suspension" of access; all API use is under those terms and the GitHub Privacy Statement. No
+  account or token is used.
+- **User-Agent:** GitHub says "All API requests must include a valid `User-Agent` header". The server sends
+  `CheapHunterForecast/<version> (update check; +https://github.com/ilikehamradio/CheapHunterForecast)`.
+- **Rate limits:** "The primary rate limit for unauthenticated requests is 60 requests per hour", per IP address
+  ([rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api)). The server
+  makes about one a day. On a `403` or `429` it waits as GitHub's docs ask: the `retry-after` seconds, or until
+  `x-ratelimit-reset` when `x-ratelimit-remaining` is `0`, and at least an hour, doubling each time it happens
+  again (at most a week). Timeouts (10 seconds) and other failures wait an hour, then longer, up to a day. Nothing is
+  shown to the user for a failure; it's logged at debug level only.
+- **Conditional requests:** after the first answer it sends `If-None-Match` with that answer's `ETag`, and GitHub
+  answers a short `304` when nothing changed. (GitHub says a `304` doesn't count against the limit only for requests
+  with a token; without one it counts like any request, which at one a day doesn't matter.)
+- **What we send:** that one GET, with the User-Agent above, `Accept: application/vnd.github+json` and
+  `X-GitHub-Api-Version`, and from the second check on the ETag GitHub itself sent. GitHub sees your server's IP
+  address, as with any web request. No token, no cookies, no install id, no counts or statistics, nothing about you,
+  your location, cameras or photos.
+- **What we keep (caching):** in the server's database (meta `update_check`): the newest version seen, its release
+  page address (only ever `https://github.com/ilikehamradio/CheapHunterForecast/releases/...`), when it was checked,
+  the ETag and the backoff. Only the version, the release link and the time are shown, to the admin only
+  (`/api/v1/status` and `/api/v1/admin/update-check`; share keys get 403). Nothing from GitHub is passed on to anyone
+  else. The release notes are this project's own; the link opens them in the admin's browser.
+- **It changes nothing:** the server never downloads or installs an update by itself. The notice links to the steps
+  ([Update the server](howto/update-the-server.md)).
 
 ## Docker Hub (Caddy image)
 

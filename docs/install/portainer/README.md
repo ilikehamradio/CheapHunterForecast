@@ -15,6 +15,8 @@ models) and `cheaphunter-internal-storage` (photos kept on this server). Nothing
 
 ### [Start with step 1 →](01-open.md)
 
+Already set up? [Update it to a new version](update.md).
+
 <details>
 <summary>About the screenshots</summary>
 

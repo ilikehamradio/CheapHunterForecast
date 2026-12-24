@@ -1,6 +1,6 @@
 ---
 title: See what the server sends out, and what stays private
-summary: Photos and data stay on your server; it contacts only your storage, Open-Meteo (rounded location) and GitHub for models.
+summary: Photos and data stay on your server; it contacts only your storage, Open-Meteo (rounded location), and GitHub for models and the optional update check.
 keywords: privacy, data, what is sent, telemetry, analytics, open-meteo, github, photos stay
 synonyms: is my data private, who sees my photos, does it phone home, tracking, where does my data go, privacy policy
 section: Server and security
@@ -14,6 +14,8 @@ disclaimers: privacy, weather-credit, owner-data, people
 3. **Open-Meteo** for weather: only coordinates rounded to about 10 km, the time zone and a date range.
 4. **GitHub**, only when you press **Download models**: an anonymous download with nothing about you or your photos.
 5. **A share link's host**, only if you paste one and accept its warning.
+6. **GitHub**, once a day, only if you turn on **Check for new versions** (off by default): it asks for the newest
+   version number and sends nothing about you ([how](get-told-when-a-new-version-is-out.md)).
 
 ![How it works: the model, visits, light and moon, weather from Open-Meteo for a point rounded to about 10 km, no live alerts, and your responsibility](../images/web-method.webp)
 

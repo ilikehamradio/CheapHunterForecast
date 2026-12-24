@@ -10,7 +10,8 @@ disclaimers: none
 ---
 1. Open **Settings → Status**.
 2. Read the **Server** card:
-   - **Version**: compare it with the [Releases](https://github.com/ilikehamradio/CheapHunterForecast/releases) page.
+   - **Version**: compare it with the [Releases](https://github.com/ilikehamradio/CheapHunterForecast/releases) page,
+     or let the **Updates** card below it tell you ([how](get-told-when-a-new-version-is-out.md)).
    - **Photo source** and **Last check**: where photos come from, and when it last looked (every 5 minutes by default).
    - **Source error**: only when the server can't read the photo source ([fix it](fix-cant-read-the-photo-source.md)).
    - **Photos**: how many are done, waiting and failed.

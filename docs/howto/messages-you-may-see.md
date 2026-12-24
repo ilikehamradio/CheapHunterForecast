@@ -26,6 +26,8 @@ disclaimers: none
 9. **Wrong access key** (sign-in screen). [Find your admin access key](find-a-lost-admin-token.md).
 10. **Couldn't load: …** The page couldn't reach the server: check it's running and the address is right, then
     reload.
+11. **Version X.Y.Z is out (you have …).** Only if you turned on Check for new versions: [update when it suits
+    you](update-the-server.md), or press ✕ to hide it until the next version.
 
 ![The page banner: photos waiting, about how long is left and the speed, with a thin progress bar](../images/web-banner-progress.webp)
 

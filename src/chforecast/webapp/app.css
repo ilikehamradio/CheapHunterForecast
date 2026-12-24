@@ -574,3 +574,9 @@ a.btn:hover{outline:1px solid var(--axis)}a.btn.primary{background:var(--btn-pri
 .camtime{margin:6px 0}.camtime>summary{cursor:pointer;color:var(--link);padding:4px 0}
 /* the Season log's Log a visit: the form opens under the heading */
 .logvisit{margin:4px 0 10px}.logvisit .visitform{flex-wrap:wrap}
+/* "Version X is out" (updates.js): the text wraps beside its own ✕, which never sits on top of a link or button */
+.banner.updban{display:flex;align-items:flex-start;gap:var(--s2)}.updban .updtext{flex:1;min-width:0;line-height:1.9}
+.updban .updtext .bannerbtn{margin-left:4px}.updban .updtext a:not(.btn){margin-left:6px;color:var(--link)}
+.updx{flex:none;width:44px;height:44px;margin:-10px -12px -10px 0;border:0;border-radius:8px;background:none;color:var(--text-secondary);font-size:18px;line-height:1;cursor:pointer}
+.updx:hover,.updx:focus-visible{background:var(--chip);color:var(--text-primary)}
+.updcard .banner{margin:10px 0;line-height:1.9}.updcard .banner a:not(.btn){margin-left:6px;color:var(--link)}

@@ -14,7 +14,7 @@ from pathlib import Path
 
 from . import (db, folders, forecast, forward, hashfill, imports, model_download, models, photocache, photocheck, photosync,
                pipeline, progress, recount, reroot, sdcard, settings_store, sftp, sharelink, storage, storages, teach, tidy,
-               uploads, warmup)
+               updates, uploads, warmup)
 from .config import Settings
 from .connect import link_name, source_problem, source_text
 from .sources import open_source, pool, root_relation
@@ -101,6 +101,9 @@ class Service:
         self.forward = forward.Forwarder(self)            # imports on their way to the default storage
         self.folders = folders.Overview(self)             # Settings → Photos → Folders & cameras
         self.tidy = tidy.Tidy(self)                       # loose photos at the top moved into a folder (tidy.py)
+        # Check for new versions (opt-in, updates.py): nothing is contacted while the setting is off
+        self.updates = updates.UpdateChecker(lambda: self.settings.update_check, self.reader, self.writer,
+                                              lambda: self.settings.zone)
 
     # ------------------------------------------------------------------ storage
     def sd_config(self) -> dict:
@@ -355,6 +358,8 @@ class Service:
             self.request_recount()           # rebuilds the forecast when done
         if {"lat", "lon", "weather_enabled", "visit_gap_minutes", "tz"} & changed:
             self.request_forecast()
+        if "update_check" in changed:
+            self.updates.kick()
         if {"sftp_enabled", "sftp_mode", "sd_import", "source"} & changed:
             self._apply_storage(changed | ({"sd_import"} if "source" in changed else set()))
 
@@ -731,7 +736,8 @@ class Service:
                 "photos_at_risk": self.drive.at_risk(self.storages.specs.values()),
                 "classifier": type(self.classifier).__name__,
                 "species_head": getattr(self.classifier, "kind", None), "last_poll": self.last_poll,
-                "last_poll_error": self.last_poll_error, "poll_minutes": self.settings.poll_minutes}
+                "last_poll_error": self.last_poll_error, "poll_minutes": self.settings.poll_minutes,
+                **self.updates.status()}       # update_check, update_available, latest_version, checked_at, release_url
 
     def activity_status(self, queue: dict) -> dict:
         """What's happening with photos right now (progress.snapshot), for /api/v1/status. Admin only."""
@@ -984,6 +990,7 @@ class Service:
             self._threads.append(t)
         self.warmer.start()                           # carries on from what's in the thumbnail cache
         self.hasher.start()                           # carries on with the photos not fingerprinted yet
+        self.updates.start()                          # waits, and asks nothing, while Check for new versions is off
         self.start_storage()
         try:
             self.tidy.resume_all()                    # a move of loose photos that a restart cut short goes on
@@ -1019,6 +1026,7 @@ class Service:
         self._stop.set()
         self.tidy.stop_soon()
         self.downloader.cancel()
+        self.updates.stop(0)
         self.inbox.stop()
         self.sd.stop()
         self._wake.set()

@@ -97,6 +97,7 @@ your state's regulations.
   - [Make a share key in the CheapHunter app](#make-a-share-key-in-the-cheaphunter-app)
   - [Link a spot on the app's map to a camera](#link-a-spot-on-the-apps-map-to-a-camera)
   - [Open the server's Settings inside the CheapHunter app](#open-the-servers-settings-inside-the-cheaphunter-app)
+  - [Turn the update check on or off from the CheapHunter app](#turn-the-update-check-on-or-off-from-the-cheaphunter-app)
   - [When the app says Offline, Pair again or not set up yet](#when-the-app-says-offline-pair-again-or-not-set-up-yet)
 - **[Backup and moving](#backup-and-moving)**
   - [Back up your server](#back-up-your-server)
@@ -115,6 +116,7 @@ your state's regulations.
   - [Change the server's address (for the app)](#change-the-servers-address-for-the-app)
   - [Sign out every device (make a new admin access key)](#sign-out-every-device-make-a-new-admin-access-key)
   - [Use the server safely away from home (https)](#use-the-server-safely-away-from-home-https)
+  - [Get told when a new version is out](#get-told-when-a-new-version-is-out)
   - [Update the server to a new version](#update-the-server-to-a-new-version)
   - [Use the server's commands (advanced)](#use-the-servers-commands-advanced)
   - [See what the server sends out, and what stays private](#see-what-the-server-sends-out-and-what-stays-private)
@@ -2157,6 +2159,32 @@ To change or revoke it later, tap the key under **Your share keys**
 
 [Back to contents](#contents)
 
+### Turn the update check on or off from the CheapHunter app
+
+*Paired as admin, the app's Server section has the same Check for new versions switch, and shows "Version X is out" when there's one.*
+
+Admin access key only.
+
+1. In the app, open the forecast and scroll to **Server**.
+2. Turn **Check for new versions** on or off. It's the server's own setting: the same as **Settings → Status →
+   Updates** in the web app. Off by default.
+3. When the server has found a newer version, **"Version X.Y.Z is out (you have ...)"** shows at the top of the
+   Server section. Tap it for the steps: the server's own [Update the server](#update-the-server-to-a-new-version) page opens in
+   your browser.
+
+![The app's Server section: Version 0.1.30 is out (you have 0.1.29), tap for the steps, and the Check for new versions switch turned on](images/app-update-check.webp)
+
+- The app never contacts GitHub. Your server does the checking, once a day, and sends nothing about you
+  ([more](#get-told-when-a-new-version-is-out)).
+- Share keys never see the switch or the notice. Offline, neither shows.
+- An older server without the setting shows no switch: [update it](#update-the-server-to-a-new-version) first.
+
+> **Good to know**
+>
+> - **Your photos and data stay on your server:** Your photos and data stay on your server; it only contacts your storage, Open-Meteo (rounded coordinates) and GitHub for models. [More](#your-photos-and-data-stay-on-your-server)
+
+[Back to contents](#contents)
+
 ### When the app says Offline, Pair again or not set up yet
 
 *Offline shows the forecast saved last time; Pair again means the key was changed or revoked; not set up means finish setup first.*
@@ -2553,7 +2581,8 @@ Everything that reads photos shares the connection: pages first, then new photos
 
 1. Open **Settings → Status**.
 2. Read the **Server** card:
-   - **Version**: compare it with the [Releases](https://github.com/ilikehamradio/CheapHunterForecast/releases) page.
+   - **Version**: compare it with the [Releases](https://github.com/ilikehamradio/CheapHunterForecast/releases) page,
+     or let the **Updates** card below it tell you ([how](#get-told-when-a-new-version-is-out)).
    - **Photo source** and **Last check**: where photos come from, and when it last looked (every 5 minutes by default).
    - **Source error**: only when the server can't read the photo source ([fix it](#fix-cant-read-the-photo-source)).
    - **Photos**: how many are done, waiting and failed.
@@ -2634,28 +2663,126 @@ A plain `http://` address works, with a warning: fine at home; for use away from
 
 [Back to contents](#contents)
 
+### Get told when a new version is out
+
+*Settings → Status → Updates → check "Check for new versions". Once a day the server asks GitHub for the newest version number; off by default.*
+
+1. Open **Settings → Status**.
+2. In the **Updates** card, check **Check for new versions**. It's saved right away.
+3. Within a few minutes, and then once a day, the server looks up the newest version. When there's a newer one,
+   you see **"Version X.Y.Z is out (you have ...)"** at the top of the web app, with **How to update** and
+   **Release notes**.
+4. Press **✕** on that notice to hide it until the next version. The Updates card still shows it.
+
+![The Updates card in Settings → Status: Check for new versions checked, what it sends, and Version 0.1.30 is out (you have 0.1.29) with How to update and Release notes](images/settings-updates.webp)
+
+- **What it sends:** one request a day to GitHub (`api.github.com`), asking for this project's newest release.
+  GitHub sees your server's IP address and a line naming the server and its version, as with any download.
+  Nothing about you, your cameras, your location or your photos.
+- **It never updates by itself.** You pick when: [Update the server](#update-the-server-to-a-new-version).
+- **Only you see it.** The notice is for the admin. Share keys and the shared view never see it.
+- **Off by default.** Uncheck it to stop: then the server doesn't contact GitHub at all.
+- Paired as admin, the CheapHunter app has the same switch: [in the app](#turn-the-update-check-on-or-off-from-the-cheaphunter-app).
+
+<details>
+<summary>More detail</summary>
+
+Without internet, or if GitHub is busy, it keeps trying quietly later; nothing breaks. In `.env`, the same setting
+is `UPDATE_CHECK=true`. What's sent, GitHub's terms and limits: [GitHub releases
+API](data-sources.md#github-releases-api-update-check).
+
+</details>
+
+> **Good to know**
+>
+> - **Your photos and data stay on your server:** Your photos and data stay on your server; it only contacts your storage, Open-Meteo (rounded coordinates) and GitHub for models. [More](#your-photos-and-data-stay-on-your-server)
+
+[Back to contents](#contents)
+
 ### Update the server to a new version
 
-*Make a backup, then run the installer one-liner again (or update the Portainer stack); your settings and data are kept.*
+*Make a backup, then pick how you installed it and follow its steps; your settings and data are kept.*
 
-1. Check your version in **Settings → Status** against the
-   [Releases](https://github.com/ilikehamradio/CheapHunterForecast/releases) page.
+1. See which version you have in **Settings → Status**, and the newest on the
+   [Releases](https://github.com/ilikehamradio/CheapHunterForecast/releases) page. Or let the server tell you:
+   [Get told when a new version is out](#get-told-when-a-new-version-is-out).
 2. [Download a backup](#back-up-your-server) first.
-3. On the server, run the installer again. It asks **Update it?**, pulls the new version and restarts:
+3. **How did you install it?** Open yours below and follow its steps.
+4. Reload the web app. **Settings → Status** shows the new version, and the notice goes away.
 
-   ```sh
-   curl -fsSL https://github.com/ilikehamradio/CheapHunterForecast/releases/latest/download/install.sh | sudo bash
-   ```
+![The notice at the top of the web app: Version 0.1.30 is out (you have 0.1.29), with a How to update button, a Release notes link and a ✕ to hide it](images/web-banner-update.webp)
 
-4. With Portainer, or a stack you pasted on a NAS or into Docker Desktop, follow
-   [Updating the stack](setup-guide.md#portainer-updating-the-stack). **No `/drive` line in your stack?** Then
-   the update deletes photos kept on the server: [Keep your photos when you update](#keep-your-photos-when-you-update)
-   first.
-5. Reload the web app and check the version.
+<details>
+<summary>The one-line installer (a Linux computer or a cloud server)</summary>
 
-![The Server card with the version line](images/settings-server-status.webp)
+On the server, run the installer again. It asks **Update it?**: type `y`. It downloads the new version and
+restarts:
 
-Your `.env` and the data volumes are kept, and database changes are applied by themselves. All the details:
+```sh
+curl -fsSL https://github.com/ilikehamradio/CheapHunterForecast/releases/latest/download/install.sh | sudo bash
+```
+
+Step by step: [Linux](install/linux/update.md) or [cloud server](install/vps/update.md).
+</details>
+
+<details>
+<summary>A Raspberry Pi (the Raspberry Pi guide)</summary>
+
+Sign in to the Pi (`ssh`, as in the guide) and run:
+
+```sh
+cd ~/cheaphunter
+curl -fsSLO https://github.com/ilikehamradio/CheapHunterForecast/releases/latest/download/docker-compose.yml
+docker compose --profile sdcard pull
+docker compose --profile sdcard up -d
+```
+
+Step by step: [Update a Raspberry Pi](install/pi/update.md).
+</details>
+
+<details>
+<summary>Docker Compose, in /opt/cheaphunter-forecast</summary>
+
+Download the newest release's `docker-compose.yml` (put its version in `VERSION`), then pull and restart:
+
+```sh
+cd /opt/cheaphunter-forecast
+VERSION=v0.1.29      # the newest version on the Releases page
+sudo curl -fsSLO https://github.com/ilikehamradio/CheapHunterForecast/releases/download/$VERSION/docker-compose.yml
+sudo docker compose pull && sudo docker compose up -d
+```
+
+Step by step: [Update with Docker Compose](install/compose/update.md).
+</details>
+
+<details>
+<summary>Portainer, or a NAS's container app</summary>
+
+**Stacks → cheaphunter-forecast → Editor**, change the version at the end of the `image:` line to the newest, and
+click **Update the stack** with **Re-pull image and redeploy** on. On a NAS without Portainer, change the same
+line in its project or compose page and redeploy. **No `/drive` line in your stack?** Then the update deletes
+photos kept on the server: [Keep your photos when you update](#keep-your-photos-when-you-update) first.
+
+Step by step: [Update a Portainer stack](install/portainer/update.md).
+</details>
+
+<details>
+<summary>Windows or Mac (Docker Desktop)</summary>
+
+In `docker-compose.yml`, change the version at the end of the `image:` line to the newest. Then, in a terminal in
+that folder:
+
+```sh
+docker compose pull
+docker compose up -d
+```
+
+Step by step: [Update on Windows or Mac](install/desktop/update.md).
+</details>
+
+Your settings, `.env` and the data volumes are kept, and database changes are applied by themselves. Not sure
+which one you used? Look at the server's folders: `~/cheaphunter` is the Raspberry Pi guide,
+`/opt/cheaphunter-forecast` the installer or Docker Compose (both ways of updating work there). All the details:
 [Updates](setup-guide.md#updates).
 
 > **Good to know**
@@ -2693,7 +2820,7 @@ Every command and option: [Commands in the README](../README.md#commands).
 
 ### See what the server sends out, and what stays private
 
-*Photos and data stay on your server; it contacts only your storage, Open-Meteo (rounded location) and GitHub for models.*
+*Photos and data stay on your server; it contacts only your storage, Open-Meteo (rounded location), and GitHub for models and the optional update check.*
 
 1. **Your photos and data stay on your server** and in your own storage. No analytics, no telemetry, no account.
 2. **Your photo storages**: listed and read with a login, key or read-only sign-in you can cancel. Written only
@@ -2701,6 +2828,8 @@ Every command and option: [Commands in the README](../README.md#commands).
 3. **Open-Meteo** for weather: only coordinates rounded to about 10 km, the time zone and a date range.
 4. **GitHub**, only when you press **Download models**: an anonymous download with nothing about you or your photos.
 5. **A share link's host**, only if you paste one and accept its warning.
+6. **GitHub**, once a day, only if you turn on **Check for new versions** (off by default): it asks for the newest
+   version number and sends nothing about you ([how](#get-told-when-a-new-version-is-out)).
 
 ![How it works: the model, visits, light and moon, weather from Open-Meteo for a point rounded to about 10 km, no live alerts, and your responsibility](images/web-method.webp)
 
@@ -2763,6 +2892,8 @@ sources](data-sources.md). The full privacy notes: [Privacy in the README](../RE
 9. **Wrong access key** (sign-in screen). [Find your admin access key](#find-a-lost-admin-access-key-or-fix-wrong-access-key).
 10. **Couldn't load: …** The page couldn't reach the server: check it's running and the address is right, then
     reload.
+11. **Version X.Y.Z is out (you have …).** Only if you turned on Check for new versions: [update when it suits
+    you](#update-the-server-to-a-new-version), or press ✕ to hide it until the next version.
 
 ![The page banner: photos waiting, about how long is left and the speed, with a thin progress bar](images/web-banner-progress.webp)
 

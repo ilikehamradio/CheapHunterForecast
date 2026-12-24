@@ -33,6 +33,7 @@ EDITABLE = {
     "sd_import": "SD_IMPORT",
     "photo_reads": "PHOTO_READS",
     "thumb_warmup_mb_s": "THUMB_WARMUP_MB_S",
+    "update_check": "UPDATE_CHECK",
 }
 
 

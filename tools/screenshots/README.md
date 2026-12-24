@@ -49,6 +49,11 @@ The backup shots (`settings-backup*`, `settings-restore-*`) download a real, pas
 data with a made-up password, into the throwaway profile only. The restore is shown up to its confirm box, and with
 a real wrong-password answer (nothing is replaced); its success message is answered inside the browser, so the demo
 server never restarts. `setup-restore` only opens the wizard's restore page.
+The update-check shots (`web-banner-update`, `settings-updates`) show a made-up newer version (0.1.30) that the
+browser adds to the page's `/api/v1/status` answers itself. The demo server's own Check for new versions stays off,
+so nothing asks GitHub. `app-update-check` is the CheapHunter app's `forecast-update-check` shot (its
+`scripts/dev/guide-screenshots.mjs`, the web build at phone size against this demo server, with the same made-up
+version answered in the browser).
 The "Bring in results" shots (`settings-merge-*`) choose a made-up file in the page, and the page's merge calls are
 answered inside the browser with made-up numbers (the demo server has nothing left to process): nothing is
 uploaded or merged.

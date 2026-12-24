@@ -172,6 +172,26 @@ async function main() {
   await scrub();
   await shot("web-banner-jobs", page.locator("#banners"));
   await page.unroute("**/api/v1/status");
+  // Check for new versions: a made-up newer version (0.1.30) that the browser answers itself in the status; the
+  // demo server's check stays off and GitHub is never asked (every other host is blocked above)
+  await page.route("**/api/v1/status", async (r) => {
+    const res = await r.fetch(), j = await res.json();
+    r.fulfill({ response: res, json: { ...j, update_check: true, update_available: true, latest_version: "0.1.30",
+      checked_at: "2026-11-02T06:00:00", release_url: "https://github.com/ilikehamradio/CheapHunterForecast/releases/tag/v0.1.30" } });
+  });
+  await page.reload();
+  await page.locator("#updban").waitFor();
+  await page.locator("#updcard [data-test=update-found]").waitFor();
+  await settle();
+  await scrub();
+  await shot("settings-updates", card("Updates"));
+  // the banner alone, at a tablet's width, so it stays readable as a how-to picture on a phone
+  await page.setViewportSize({ width: 720, height: 900 });
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.waitForTimeout(400);
+  await shot("web-banner-update", page.locator("#updban"));
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.unroute("**/api/v1/status");
   // "Sync photos with storage" after a check: a made-up result with two made-up missing files and the preview of its
   // folders, answered inside the browser (nothing is checked or synced, no thumbnail is rebuilt)
   await page.route("**/web/api/admin/photos/check", (r) => r.request().method() !== "GET" ? r.abort() : r.fulfill({

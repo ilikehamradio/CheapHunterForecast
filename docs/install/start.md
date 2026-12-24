@@ -26,5 +26,7 @@ are copied by themselves. You can connect a cloud service later too.
 
 ---
 
+Already running? [Update it to a new version](update.md).
+
 Prefer everything on one long page? [The full setup guide](../setup-guide.md) has every detail, and
 [Photo sources](../sources.md) lists everything the server can read photos from.

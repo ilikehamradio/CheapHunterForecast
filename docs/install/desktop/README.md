@@ -14,6 +14,8 @@ more.
 
 ### [Start with step 1 →](01-install.md)
 
+Already set up? [Update it to a new version](update.md).
+
 ---
 
 [← Back to the start](../start.md)

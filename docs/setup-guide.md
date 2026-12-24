@@ -1559,6 +1559,26 @@ SFTP keys are never used.
 > them. Copy them first and add the photos volume: [Keep your photos when you update](howto/keep-your-photos-when-you-update.md).
 > The installer and the project's `docker-compose.yml` always had it: nothing to do there.
 
+Step by step, for the way you installed it (installer, Raspberry Pi, Docker Compose, Portainer or a NAS, Windows or
+Mac): [Update the server](install/update.md).
+
+**Knowing when there's a new version:** the server can check for you. Turn on **Check for new versions** in
+Settings → Status → Updates (or in the CheapHunter app's Server section, or `UPDATE_CHECK=true` in `.env`). It's off by
+default. When it's on, the server asks GitHub's public releases API for the newest version number once shortly
+after it starts and then once a day, with no token and nothing about you (only the request, with a User-Agent
+naming the server and its version), and the admin sees "Version X.Y.Z is out" at the top of the web app, with a
+link to these steps. It never updates by itself. Turned off, it contacts nothing. What's sent and GitHub's limits:
+[data-sources.md](data-sources.md#github-releases-api-update-check).
+
+On a Raspberry Pi set up with the [Raspberry Pi steps](install/pi/README.md), the files are in `~/cheaphunter`:
+
+```sh
+cd ~/cheaphunter
+curl -fsSLO https://github.com/ilikehamradio/CheapHunterForecast/releases/latest/download/docker-compose.yml
+docker compose --profile sdcard pull
+docker compose --profile sdcard up -d
+```
+
 With Portainer, see [Updating the stack](#portainer-updating-the-stack). Otherwise, run the installer one-liner again. It always fetches the newest release's installer, which installs that release:
 on an existing install it asks "Update it?", then downloads that release's `docker-compose.yml` (the previous one
 is kept as `docker-compose.yml.old` if it changed), pulls the new image and restarts the containers. Your `.env`

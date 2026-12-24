@@ -19,6 +19,8 @@ there: it needs a server the internet can reach, so steps 1, 2 and 5 are text on
 
 ### [Start with step 1 →](01-create.md)
 
+Already set up? [Update it to a new version](update.md).
+
 ---
 
 [← Back](../cloud.md) · All on one page:
