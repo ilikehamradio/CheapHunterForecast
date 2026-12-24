@@ -203,9 +203,10 @@ function weatherWords(fh) {
   if (fh.wind_mph != null) out.push(fh.wind_mph < 4 ? "calm" : fh.wind_mph < 12 ? "light wind" : fh.wind_mph < 20 ? "breezy" : "windy");
   return out;
 }
-// "7–8 AM", "11 AM–12 PM": the clock hour h (0-23) to the next one
-function hourSpan(h) {
-  const n = (h + 1) % 24, ap = x => (x < 12 ? "AM" : "PM"), c = x => (x % 12) || 12;
+// "7–8 AM", "11 AM–12 PM": the clock hour h (0-23) to the next one; or len hours on ("5–7 PM" for 17, 2). len counts
+// only when it's the one other argument, so list.map(hourSpan) still gives one-hour spans (map passes 3 arguments)
+function hourSpan(h, len) {
+  const n = (h + (arguments.length === 2 && len > 0 ? len : 1)) % 24, ap = x => (x < 12 ? "AM" : "PM"), c = x => (x % 12) || 12;
   return ap(h) === ap(n) ? c(h) + "–" + c(n) + " " + ap(n) : c(h) + " " + ap(h) + "–" + c(n) + " " + ap(n);
 }
 // the admin access key, kept by the owner: a small text file made in the browser, or a printed page. Nothing is

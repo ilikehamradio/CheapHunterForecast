@@ -337,7 +337,7 @@ def test_patterns_and_bucks_vs_does_have_a_phone_layout():
     assert ".phonecards{display:none}" in CSS
     app = (WEB / "app.js").read_text()
     for s in ("function summaryCards()", "function todCards()", "function bdCards(ser)", "Compare with does", "Hide does",
-              "Best time: <b>", "Likes: ", "Last seen ", "most often around "):
+              "Best time: <b>", "Likes: ", "Last seen ", "most often "):
         assert s in app, s
     assert app.count('class="scroll patwide"') == 1 and app.count('<div class="patwide">') == 1 and 'class="card patwide"' in app
 
@@ -384,3 +384,36 @@ console.log(JSON.stringify([0, 4, 6, 10, 11, 14, 15, 19, 20, 23].map(window.chfP
     assert "button.sit{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer;margin:0}" in CSS
     assert "button.sit:focus-visible{outline:3px solid var(--link)" in CSS and ".sit .sbody>span{display:block}" in CSS
     assert "td.go{outline:3px solid var(--link);outline-offset:-3px}" in CSS
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_patterns_say_it_in_plain_words():
+    # F9: no "camera days", "visit-hours", "Best 2 h" or "▲ Air temp: 40s ×1.3" on Patterns. The chips are sentences
+    # whose size is plain.js's oddsWords, word for word (the best-sit cards' words); hours come from hourSpan.
+    import json
+    i, j = APP.index("const SINCE_WORDS"), APP.index("const hoursWithVisit")
+    part = APP[i:APP.index("\n", j)]
+    js = r"""
+globalThis.window = globalThis; require(%s); const esc = s => String(s);
+%s
+console.log(JSON.stringify({
+  c: [["temp", "Below 30°F", 1.3], ["temp", "40s", 2.1], ["temp", "80°F+", 0.5], ["moon", "Waning", 0.7], ["moon", "New", 1.0],
+      ["since", "5+ days", 1.4], ["since", "under 12 h", 0.2], ["since", "12–48 h", 1.3], ["since", "2–5 days", 1.7]].map(a => oddsChip(...a)),
+  n: [1, 1234].map(hoursWithVisit), h: [window.chfPlain.hourSpan(17, 2), window.chfPlain.hourSpan(23, 2), window.chfPlain.hourSpan(7), ...[17, 2].map(window.chfPlain.hourSpan)]}));
+""" % (json.dumps(str(WEB / "plain.js")), part)
+    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert out["c"] == ["When it’s below 30°F: better than usual", "When it’s in the 40s: 2 times better than usual",
+                        "When it’s 80°F or warmer: about half as good as usual", "On a waning moon: a bit worse than usual",
+                        "On a new moon: about usual", "When nobody’s been there for 5+ days: better than usual",
+                        "Within 12 hours of people being there: much worse than usual",
+                        "When people were there 12–48 hours before: better than usual",
+                        "When nobody’s been there for 2–5 days: better than usual"]
+    assert out["n"] == ["1 hour with a visit", "1,234 hours with a visit"]
+    assert out["h"] == ["5–7 PM", "11 PM–1 AM", "7–8 AM", "5–6 PM", "2–3 AM"]   # map passes the index: still one hour
+    pat = APP[APP.index("// ------------------------------------------------------------------ patterns"):APP.index("// ------------------------------------------------------------------ bucks")]
+    for gone in ("visit-hours", "camera days", "Best 2 h", "Most at once", "most at once", "×", "▲", "▼", "Best temp", "Best moon", "Best light"):
+        assert gone not in pat, gone
+    for said in ('"days the cameras were on"', "<th>Best time</th><th>Light</th><th>Temperature</th><th>Moon</th>",
+                 "<th>Most in one photo</th>", "Estimates, not a promise.", "not a promise.</p>",
+                 "window.chfPlain.hourSpan(r.best_2h[0], 2)", "window.chfPlain.oddsWords(x)"):
+        assert said in pat, said

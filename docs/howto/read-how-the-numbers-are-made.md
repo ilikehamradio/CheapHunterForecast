@@ -16,7 +16,7 @@ disclaimers: forecast-limits, weather-credit, live-locations
 
 - A **visit** is a run of photos of the same animal no more than 10 minutes apart (you can
   [change the gap](change-how-photos-are-counted.md)).
-- "Most at once" is the most of that animal in one photo: a minimum head count, not a herd size.
+- "Most in one photo" is the most of that animal in one photo: a minimum head count, not a herd size.
 - **Nothing counts twice.** The same photo saved twice (under another name, in another folder, or sent again)
   counts once. Two boxes on one animal count as one animal, with the label the model was surest of. Photos a camera
   takes in a quick burst (under a minute apart) show the same animal, so a frame the model wasn't sure of and

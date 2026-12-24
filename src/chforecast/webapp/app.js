@@ -592,7 +592,19 @@ function renderDay(d, byDay, pdays, start, month) {
 }
 
 // ------------------------------------------------------------------ patterns
-const NICE = {block: "Time", light: "Light", temp: "Air temp", moon: "Moon", since: "Since people were there"};
+// "What moves the odds": a factor's level as the start of a sentence ("When it's below 30°F"); the size of the change
+// is plain.js's oddsWords, the same words as the best-sit cards (no multipliers)
+const SINCE_WORDS = {"under 12 h": "Within 12 hours of people being there", "12–48 h": "When people were there 12–48 hours before",
+  "2–5 days": "When nobody’s been there for 2–5 days", "5+ days": "When nobody’s been there for 5+ days"};
+function oddsWhen(f, v) {
+  const s = String(v);
+  if (f === "temp") return "When it’s " + (/^\d+s$/.test(s) ? "in the " + s : s.replace(/^Below/, "below").replace(/^(\d+°F)\+$/, "$1 or warmer"));
+  if (f === "moon") return "On a " + s.toLowerCase() + " moon";
+  if (f === "since") return SINCE_WORDS[s] || "Since people were there: " + s;
+  return s;
+}
+const oddsChip = (f, v, x) => esc(oddsWhen(f, v)) + ": " + esc(window.chfPlain.oddsWords(x));
+const hoursWithVisit = n => Number(n).toLocaleString() + " hour" + (n === 1 ? "" : "s") + " with a visit";
 function pctTable(rows, cols, M, unit, legend, axes) {
   const vmax = Math.max(0, ...M.flat()) || 1;
   let h = '<div class="scroll"><table class="pct"><thead>' + axisRow(axes[0], axes[1], cols.length) + '<tr><th></th>' + cols.map(c => "<th>" + esc(c) + "</th>").join("") + "</tr></thead><tbody>";
@@ -609,42 +621,42 @@ function oddsHtml() {
     Object.entries(a.effects || {}).forEach(([f, lv]) => { if (f === "block" || f === "light") return;
       lv.forEach(e => { if (e.x >= 1.25) ups.push([e.x, f, e.value]); else if (e.x <= 0.8) downs.push([e.x, f, e.value]); }); });
     ups.sort((x, y) => y[0] - x[0]); downs.sort((x, y) => x[0] - y[0]);
-    const chips = ups.slice(0, 5).map(([m, f, v]) => '<span class="chip up">▲ ' + esc(NICE[f] || f) + ": " + esc(v) + " ×" + m.toFixed(1) + "</span>").join("")
-      + downs.slice(0, 4).map(([m, f, v]) => '<span class="chip down">▼ ' + esc(NICE[f] || f) + ": " + esc(v) + " ×" + m.toFixed(1) + "</span>").join("");
+    const chips = ups.slice(0, 5).map(([m, f, v]) => '<span class="chip up">' + oddsChip(f, v, m) + "</span>").join("")
+      + downs.slice(0, 4).map(([m, f, v]) => '<span class="chip down">' + oddsChip(f, v, m) + "</span>").join("");
     let trend = "";
     if (a.season_per_day > 0) { const r = a.recent_per_day / a.season_per_day, word = r > 1.25 ? "busier than" : r < 0.8 ? "quieter than" : "about the same as";
-      trend = '<p class="note">Last 2 weeks: ' + a.recent_per_day.toFixed(1) + " visit-hours a day, " + word + " the season average (" + a.season_per_day.toFixed(1) + ").</p>"; }
-    return '<div class="fcard"><h4>' + esc(a.name) + ' <span class="count">' + a.n_visits + ' visit-hours</span></h4><div class="chips">' + (chips || '<span class="note">nothing stands out yet</span>') + "</div>" + trend + "</div>"; });
-  return '<section><h3>What moves the odds</h3><p class="note">From the forecast model, compared with the average for each factor: ×2 = twice as likely, ×0.5 = half as likely. “Since people were there” counts from the last person the cameras saw, or a logged visit.</p><div class="fgrid">' + cards.join("") + "</div></section>";
+      trend = '<p class="note">Last 2 weeks: ' + a.recent_per_day.toFixed(1) + " hours with a visit a day, " + word + " the season average (" + a.season_per_day.toFixed(1) + ").</p>"; }
+    return '<div class="fcard"><h4>' + esc(a.name) + ' <span class="count">' + hoursWithVisit(a.n_visits) + '</span></h4><div class="chips">' + (chips || '<span class="note">Nothing stands out yet.</span>') + "</div>" + trend + "</div>"; });
+  return '<section><h3>What moves the odds</h3><p class="note">What the forecast model learned from your cameras: the conditions that made a visit more or less likely than usual. Estimates, not a promise. “Nobody’s been there” counts from the last person the cameras saw, or a visit you logged.</p><div class="fgrid">' + cards.join("") + "</div></section>";
 }
 // on a phone (app.css, under 600 px) the two wide tables give way to one short card per animal: nothing cut off
 function summaryCards() {
-  return '<div class="phonecards">' + S.summary.map(r => { const likes = [r.best_temp, r.best_moon].filter(Boolean);
+  return '<div class="phonecards">' + S.summary.map(r => { const likes = [r.best_temp && r.best_temp.replace(/^Below/, "below"), r.best_moon && r.best_moon.toLowerCase() + " moon"].filter(Boolean);
     return '<div class="pcard"><div><b>' + esc(r.name) + "</b> · " + r.visits.toLocaleString() + " visit" + (r.visits === 1 ? "" : "s") + "</div>"
-      + "<div>Best time: <b>" + hlab(r.best_2h[0]) + "–" + hlab(r.best_2h[1]) + "</b>" + (r.best_light ? " · " + esc(r.best_light) : "") + "</div>"
+      + "<div>Best time: <b>" + window.chfPlain.hourSpan(r.best_2h[0], 2) + "</b>" + (r.best_light ? " · " + esc(r.best_light.toLowerCase()) : "") + "</div>"
       + (likes.length ? "<div>Likes: " + likes.map(esc).join(", ") + "</div>" : "")
-      + "<div>Seen on " + r.days_seen + " days (" + r.days_pct + "%) · most at once: " + r.most + "</div>"
+      + "<div>Seen on " + r.days_seen + " day" + (r.days_seen === 1 ? "" : "s") + " (" + r.days_pct + "% of the days the cameras were on) · most in one photo: " + r.most + "</div>"
       + '<div class="note">Last seen ' + esc(longTime(r.last)) + "</div></div>"; }).join("") + "</div>";
 }
 function todCards() {   // each animal's three best hours, as a sentence
   return '<ul class="phonecards todlist">' + S.groups.map(g => { const row = S.tod[g] || [];
     const top = row.map((v, h) => [v, h]).filter(x => x[0] > 0).sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, 3);
-    const words = top.map(([v, h], i) => ampm(h) + " (" + Math.round(v) + "%" + (i ? "" : " of days") + ")");
-    return "<li><b>" + esc(nameOf(g)) + ":</b> " + (words.length ? "most often around " + (words.length > 1 ? words.slice(0, -1).join(", ") + " and " + words[words.length - 1] : words[0]) : "no hour stands out yet") + "</li>"; }).join("") + "</ul>";
+    const words = top.map(([v, h], i) => window.chfPlain.hourSpan(h) + " (" + Math.round(v) + "%" + (i ? "" : " of days") + ")");
+    return "<li><b>" + esc(nameOf(g)) + ":</b> " + (words.length ? "most often " + (words.length > 1 ? words.slice(0, -1).join(", ") + " and " + words[words.length - 1] : words[0]) : "no hour stands out yet") + "</li>"; }).join("") + "</ul>";
 }
 function renderPatterns() {
   if (!$("patterns")) return;   // a shared view without activity
   const T = S.tiles, tile = (v, k) => '<div class="tile"><div class="v">' + Number(v || 0).toLocaleString() + '</div><div class="k">' + k + "</div></div>";
   let h = '<h2>Patterns</h2><p class="note">The whole season at a glance: when each animal shows up and what conditions bring it in.</p><div class="tiles">'
-    + tile(T.photos, "photos") + tile(T.visits, "animal visits") + tile(T.camera_days, "camera days")
+    + tile(T.photos, "photos") + tile(T.visits, "animal visits (one per stop-by)") + tile(T.camera_days, "days the cameras were on")
     + (T.deer_all ? tile(T.deer_all, "deer visits") : "") + (T.buck ? tile(T.buck, "buck visits") : "") + (T.doe ? tile(T.doe, "doe visits") : "") + "</div>";
   if (S.summary.length) {
-    h += '<section><h3>When to expect what</h3><p class="note">“Best” = highest visit rate per hour (or per day) the camera actually spent in that condition, so it isn’t fooled by how common the condition is. Buckets with less than a day of camera time are ignored.</p>'
-      + '<div class="scroll patwide"><table class="summary"><thead><tr><th>Animal</th><th>Visits</th><th>Days seen</th><th>Most at once</th><th>Best 2 h</th><th>Best light</th><th>Best temp</th><th>Best moon</th><th>Last seen</th></tr></thead><tbody>'
-      + S.summary.map(r => "<tr><td>" + esc(r.name) + "</td><td>" + r.visits + "</td><td>" + r.days_seen + " (" + r.days_pct + "%)</td><td>" + r.most + "</td><td>" + hlab(r.best_2h[0]) + "–" + hlab(r.best_2h[1]) + "</td><td>" + esc(r.best_light || "–") + "</td><td>" + esc(r.best_temp || "–") + "</td><td>" + esc(r.best_moon || "–") + "</td><td>" + esc(longTime(r.last)) + "</td></tr>").join("")
+    h += '<section><h3>When to expect what</h3><p class="note">“Best” is the time, light, temperature and moon with the most visits for the hours the cameras actually ran in it, so a condition doesn’t win just by being common. Conditions the cameras saw for less than a day are left out. Patterns from your own photos, not a promise.</p>'
+      + '<div class="scroll patwide"><table class="summary"><thead><tr><th>Animal</th><th>Visits</th><th>Days seen</th><th>Most in one photo</th><th>Best time</th><th>Light</th><th>Temperature</th><th>Moon</th><th>Last seen</th></tr></thead><tbody>'
+      + S.summary.map(r => "<tr><td>" + esc(r.name) + "</td><td>" + r.visits + "</td><td>" + r.days_seen + " (" + r.days_pct + "%)</td><td>" + r.most + "</td><td>" + window.chfPlain.hourSpan(r.best_2h[0], 2) + "</td><td>" + esc(r.best_light || "–") + "</td><td>" + esc(r.best_temp || "–") + "</td><td>" + esc(r.best_moon || "–") + "</td><td>" + esc(longTime(r.last)) + "</td></tr>").join("")
       + "</tbody></table></div>" + summaryCards() + "</section>";
-    h += '<section><h3>Time of day</h3><p class="note">Percent of camera days with a visit starting in that hour. Example: 25% at 7a = on 1 of every 4 days, that animal showed up between 7 and 8 am. Bold = that animal’s best hour.</p>'
-      + '<div class="patwide">' + pctTable(S.groups.map(nameOf), [...Array(24).keys()].map(hlab), S.groups.map(g => S.tod[g]), "%", "share of days", ["Animal", "Hour of day", "of camera days"]) + "</div>" + todCards() + "</section>";
+    h += '<section><h3>Time of day</h3><p class="note">Out of the days the cameras were on, how often a visit started in each hour. Example: 25% at 7a = on 1 of every 4 days, that animal showed up between 7 and 8 AM. Bold = that animal’s best hour.</p>'
+      + '<div class="patwide">' + pctTable(S.groups.map(nameOf), [...Array(24).keys()].map(hlab), S.groups.map(g => S.tod[g]), "%", "share of days", ["Animal", "Hour of day", "of the days the cameras were on"]) + "</div>" + todCards() + "</section>";
   }
   h += oddsHtml();
   $("patterns").innerHTML = h;
@@ -740,7 +752,7 @@ function renderMethod() {
     + "<li>The season log shows only what the cameras recorded.</li>"
     + "<li>Each photo’s time comes from EXIF or the file name, corrected for each camera’s clock setting" + (GUEST ? "" : " (Settings → Cameras &amp; properties)") + ".</li>"
     + "<li>Animals are found with MegaDetector, and each animal box is labeled by the species classifier; “checked” photos were confirmed by eye.</li>"
-    + "<li>A visit is a run of photos of the same animal no more than " + gap + " minutes apart. “Most at once” is the most of that animal in one frame, a minimum head count.</li>"
+    + "<li>A visit is a run of photos of the same animal no more than " + gap + " minutes apart. “Most in one photo” is the most of that animal in one frame, a minimum head count.</li>"
     + "<li>Light: " + (S.location_set ? (manyProps() ? "sunrise/sunset ±1 h at each property’s location (the default location for properties without one)." : "sunrise/sunset ±1 h for the configured location.") : "day/night from the camera’s IR mode; set LAT and LON to split out dawn and dusk.") + " Moon phase is computed from the date.</li>"
     + '<li>Weather is hourly model data from <a href="https://open-meteo.com/" rel="noopener">Open-Meteo</a> (CC BY 4.0), fetched by this server for a point rounded to ~10 km.</li>'
     + "<li>Rates divide visits by the camera time spent in each condition. With a few months of data, differences of a few tenths are noise.</li>"

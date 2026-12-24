@@ -1727,7 +1727,7 @@ async function weekGridChecks(browser, problems) {
 }
 
 // The medium bugs of the forecast UX audit: a tapped tab's heading clear of the sticky bar (F12), Patterns and Bucks
-// vs does readable on a phone (F10, F11), copies said in the Cameras table (F21), and a clear notice with Try again
+// vs does readable on a phone (F10, F11), Patterns in plain words (F9), copies said in the Cameras table (F21), and a clear notice with Try again
 // when the server can't be reached (F31)
 async function login(browser, width, init) {
   const ctx = await browser.newContext({ viewport: { width, height: 800 }, colorScheme: "light", locale: "en-US", timezoneId: "America/Denver" });
@@ -1781,6 +1781,12 @@ async function mediumBugChecks(browser, problems) {
       }
     } else if (!pat.tables || pat.cards || (await page.locator("#bucks h3").count() && !pat.chart)) problems.push(`${width} px, Patterns: the tables and the chart should show, not the phone cards`);
     if (pat.wide.length) problems.push(`${width} px, Patterns/Bucks: sticks out on the right: ${pat.wide.slice(0, 4).join(", ")}`);
+    // F9: Patterns in plain words, on the tables and the phone cards alike: no "camera days", "visit-hours", "×1.3" or ▲▼
+    const jargon = await page.evaluate(() => { const t = document.getElementById("patterns").innerText;
+      return [/camera days?/i, /visit-hours/i, /×\s*\d/, /[▲▼]/, /Best 2 h/, /Most at once/i].filter((re) => re.test(t)).map(String); });
+    if (jargon.length) problems.push(`${width} px, Patterns: jargon still shows: ${jargon.join(", ")}`);
+    if (!(await page.locator("#patterns .fcard .chip").first().textContent().catch(() => "")).match(/: (\d+ times better than usual|better than usual|about usual|a bit worse than usual|about half as good as usual|much worse than usual)$/))
+      problems.push(`${width} px, Patterns: a What moves the odds chip doesn't end in the forecast's own words (oddsWords)`);
     // F21: a camera at 0 says its files are copies of photos already counted
     const cell = ((await page.locator("#cameras tbody tr").first().locator("td:has(.copies)").textContent().catch(() => "")) || "").trim();
     if (!/^0 · all [\d,]+ files? (is a copy|are copies) of photos already counted$/.test(cell)) problems.push(`${width} px, Cameras: a camera at 0 doesn't say why (${cell || "nothing"})`);
@@ -2060,7 +2066,7 @@ async function main() {
   await mediumBugChecks(browser, problems);
   await browser.close();
   if (problems.length) { console.error("Layout problems:\n  " + problems.join("\n  ")); process.exit(1); }
-  console.log(`Layout OK at ${WIDTHS.join(", ")} px (Settings sections also at 1600 px; one section at a time at 360 and 1280 px); share keys at 360 px, photo loading, the day's animal chips, lat/lon paste, the animal picker and chart axes OK; Include photos OK; the week grid OK (numbers, bubble, daylight hours on a phone, keyboard; owner and shared view, 360 and 1280 px, light and dark); the shared view OK (tabs by scope, no owner parts, share routes only, 360 and 1280 px, light and dark), with photos too; toasts OK at 360 and 1280 px, light and dark; the header banner OK at ${HERO_WIDTHS.join(", ")} px, light and dark (its meta line without camera names, inside the banner); blocks keep apart (${MIN_GAP} px, ${MIN_TEXT_GAP} px between lines of words) on every page at 360 and 1280 px, light and dark, and in every Settings and setup state; the camera picker in the sticky tab bar OK at 360, 768 and 1280 px, scrolled too, admin and shared view; Upload photos OK; a save keeps the owner's place at 360 and 1280 px, light and dark; Folders & cameras OK (storages named on every folder, the default marked, a moved default noted, Save to) at ${WIDTHS.join(", ")} px, light and dark; Not saved yet OK on Cameras, Properties, Feeder and Location (another card's save, another tab, closing the page, Delete and New token say why) at 360 and 1280 px, light and dark; tapped tabs clear of the bar, Patterns and Bucks vs does on a phone, copies in the Cameras table and the can't-reach-the-server notice OK at 360 and 1280 px`);
+  console.log(`Layout OK at ${WIDTHS.join(", ")} px (Settings sections also at 1600 px; one section at a time at 360 and 1280 px); share keys at 360 px, photo loading, the day's animal chips, lat/lon paste, the animal picker and chart axes OK; Include photos OK; the week grid OK (numbers, bubble, daylight hours on a phone, keyboard; owner and shared view, 360 and 1280 px, light and dark); the shared view OK (tabs by scope, no owner parts, share routes only, 360 and 1280 px, light and dark), with photos too; toasts OK at 360 and 1280 px, light and dark; the header banner OK at ${HERO_WIDTHS.join(", ")} px, light and dark (its meta line without camera names, inside the banner); blocks keep apart (${MIN_GAP} px, ${MIN_TEXT_GAP} px between lines of words) on every page at 360 and 1280 px, light and dark, and in every Settings and setup state; the camera picker in the sticky tab bar OK at 360, 768 and 1280 px, scrolled too, admin and shared view; Upload photos OK; a save keeps the owner's place at 360 and 1280 px, light and dark; Folders & cameras OK (storages named on every folder, the default marked, a moved default noted, Save to) at ${WIDTHS.join(", ")} px, light and dark; Not saved yet OK on Cameras, Properties, Feeder and Location (another card's save, another tab, closing the page, Delete and New token say why) at 360 and 1280 px, light and dark; tapped tabs clear of the bar, Patterns in plain words, Patterns and Bucks vs does on a phone, copies in the Cameras table and the can't-reach-the-server notice OK at 360 and 1280 px`);
 }
 
 if (require.main === module) main().catch((e) => { console.error(e); process.exit(1); });

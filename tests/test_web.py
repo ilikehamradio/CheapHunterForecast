@@ -498,7 +498,7 @@ def test_every_chart_names_both_axes_and_the_week_legend_is_split(client):
     columns (or Y and X), with tooltips; the week legend keeps the feeder note and the color scale apart."""
     app = client.get("/static/app.js").text
     for call in ('axisRow("Day", "Hour of day", 24, 2)', '<th class="axt" colspan="7">Day of the week →</th><th class="axt wavg">Week ↓</th>',
-                 "Visits in each hour of the day ↓ · Hour of day →", '["Animal", "Hour of day", "of camera days"]',
+                 "Visits in each hour of the day ↓ · Hour of day →", '["Animal", "Hour of day", "of the days the cameras were on"]',
                  '"Days", "Hour of day (visit start)"'):
         assert call in app, call
     assert 'rotate(-90)">' in app and "<title>' + esc(tip(i, j))" in app
