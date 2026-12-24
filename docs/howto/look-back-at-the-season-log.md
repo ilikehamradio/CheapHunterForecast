@@ -30,4 +30,9 @@ People marks come from people the cameras saw, and from [trips you logged](log-y
 is a run of photos of the same animal no more than 10 minutes apart (the visit gap, in
 [Detection and counting](change-how-photos-are-counted.md)).
 
+One photo is never two visits. A copy of a photo counts once, and a quick burst of photos counts as one animal
+even when the model guessed differently on one frame (a deer frame it called a raccoon). A second animal shows as
+its own visit only when it's beside the first in the same photo, the model is sure of it, or you
+[taught it](teach-it-bucks-and-does.md).
+
 </details>

@@ -559,6 +559,10 @@ by being common. "Since people were there" counts from the last person the camer
 - A **visit** is a run of photos of the same animal no more than 10 minutes apart (you can
   [change the gap](#change-how-photos-are-checked-and-counted)).
 - "Most at once" is the most of that animal in one photo: a minimum head count, not a herd size.
+- **Nothing counts twice.** The same photo saved twice (under another name, in another folder, or sent again)
+  counts once. Two boxes on one animal count as one animal, with the label the model was surest of. Photos a camera
+  takes in a quick burst (under a minute apart) show the same animal, so a frame the model wasn't sure of and
+  called something else counts as the burst's main animal.
 - The [end of the user guide](user-guide.md) explains what the forecast means, and its limits.
 
 > **Good to know**
@@ -611,6 +615,11 @@ by being common. "Since people were there" counts from the last person the camer
 People marks come from people the cameras saw, and from [trips you logged](#log-your-trips-to-the-spot-card-pulls-refills-checks). A visit
 is a run of photos of the same animal no more than 10 minutes apart (the visit gap, in
 [Detection and counting](#change-how-photos-are-checked-and-counted)).
+
+One photo is never two visits. A copy of a photo counts once, and a quick burst of photos counts as one animal
+even when the model guessed differently on one frame (a deer frame it called a raccoon). A second animal shows as
+its own visit only when it's beside the first in the same photo, the model is sure of it, or you
+[taught it](#teach-it-bucks-and-does).
 
 </details>
 
@@ -1079,6 +1088,8 @@ read: it keeps its results.
 - **A storage that can't be read** (a drive unplugged, a share not mounted) says so, and nothing is taken for
   deleted meanwhile.
 - **The same folder on two storages** (a cloud copy of your NAS) is one camera, and a photo in both counts once.
+- **The same photo in two folders** (an SD card imported into one, and the camera's uploads in another) counts once
+  too, whichever cameras the folders are: the server knows it by its content.
 - A real folder named `main` is a camera folder like any other. Hidden files (a Mac's `._IMG_0001.JPG`) are left out.
 
 </details>
@@ -1243,6 +1254,8 @@ Remember to cancel the login or key in the service itself too.
 ![The Upload photos card while 40 photos go to one camera: 12 of 40, an orange bar, the size sent, the speed and the time left, a Stop button and Keep this page open until it's done](images/settings-upload-progress.webp)
 
 - An upload never overwrites or deletes anything. Pick the same photos again later and only the new ones are sent.
+- A photo the server has already (sent before, or from an SD card or another storage, under any name) is
+  "already there" and isn't saved or counted again.
 - **Stop** keeps the photos sent so far.
 - With several storages, **Save to** picks where they go.
 - Only you, the owner, can upload. A share key never can.
@@ -2466,12 +2479,20 @@ The labels from the old model are replaced when you relabel; a backup made befor
 - Changing the confidence or the repeat filter recounts every photo from the boxes already stored, in the
   background.
 - **Recount now** does the same by hand, and shows when it last ran and what changed.
+- After an update that changes how photos are counted, the server recounts every photo once by itself, in the
+  background. Nothing goes through the models again.
 
 <details>
 <summary>More detail</summary>
 
 Photos with boxes that were never classified at the new value go through the models again. From a terminal:
 `chforecast recount`. Slow NAS? See [the expert settings](#go-easy-on-a-slow-nas-expert-settings).
+
+A recount also counts each photo once: a photo saved twice with the same content (another name, folder or storage)
+becomes a duplicate. It leaves the original alone, and it never touches your files. Two boxes of different
+animals that cover one animal count as one animal. Frames of one camera less than a minute apart count as one
+animal too, unless the second animal is beside the first in a photo, is in more of the frames, the model is
+sure of it (75% or more, or surer than of the first animal), or you taught it.
 
 </details>
 

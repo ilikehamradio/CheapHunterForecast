@@ -269,6 +269,19 @@ animal. When sightings are counted, such a box is dropped if it lies almost enti
 same species (buck, doe, fawn and deer count as one), and covers at most a quarter of its area, so overlapping
 animals in a flock or a group still count separately.
 
+Nothing counts twice:
+
+- **The same photo twice counts once.** A file with the same bytes (SHA-256) as a photo already processed, under
+  another name, in another folder or on another storage (a re-upload, the SFTP inbox and an SD-card import of the
+  same card, a cloud copy of the NAS), is marked a duplicate and has no sightings. Uploads skip it ("Already
+  there."). Frames that merely share their time (multi-shot mode) are different photos.
+- **One animal, one label.** Two boxes of different species on one animal (IoU at least 0.4, or the smaller at least
+  80% inside the bigger and at least 40% of its area) count as one animal, with the better box's label. On the
+  hand-labelled test archive, real animals of different species never overlapped that much.
+- **A burst is one animal.** A camera's photos at most 60 s apart show the same animals. A species the model saw in
+  only some of them, never beside the burst's main animal in one photo, in no more photos than it, and under 75%
+  sure and less sure than of the main one, is counted as the main animal. One checked by eye never is.
+
 Two more rules decide what counts:
 
 - **"Not an animal" needs some certainty.** The classifier can call a box "none" (a false trigger). When the detector
@@ -285,7 +298,7 @@ Two more rules decide what counts:
 
 Sightings and visits are always worked out from the stored boxes, so changing `MIN_ANIMAL_CONF` or `REPEAT_FILTER`
 (in the web app or `.env`) recounts every photo without running the models again (`chforecast recount` does the
-same by hand). Only lowering `MIN_ANIMAL_CONF` below a box that was never classified sends that photo back through
+same by hand). After an update that changes these rules the server recounts every photo once by itself. Only lowering `MIN_ANIMAL_CONF` below a box that was never classified sends that photo back through
 the models.
 
 To check the pipeline against photos you have already sorted with another tool, see

@@ -23,11 +23,19 @@ disclaimers: forecast-limits
 - Changing the confidence or the repeat filter recounts every photo from the boxes already stored, in the
   background.
 - **Recount now** does the same by hand, and shows when it last ran and what changed.
+- After an update that changes how photos are counted, the server recounts every photo once by itself, in the
+  background. Nothing goes through the models again.
 
 <details>
 <summary>More detail</summary>
 
 Photos with boxes that were never classified at the new value go through the models again. From a terminal:
 `chforecast recount`. Slow NAS? See [the expert settings](tune-reading-from-a-slow-nas.md).
+
+A recount also counts each photo once: a photo saved twice with the same content (another name, folder or storage)
+becomes a duplicate. It leaves the original alone, and it never touches your files. Two boxes of different
+animals that cover one animal count as one animal. Frames of one camera less than a minute apart count as one
+animal too, unless the second animal is beside the first in a photo, is in more of the frames, the model is
+sure of it (75% or more, or surer than of the first animal), or you taught it.
 
 </details>

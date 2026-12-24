@@ -32,6 +32,8 @@ disclaimers: none
 - **A storage that can't be read** (a drive unplugged, a share not mounted) says so, and nothing is taken for
   deleted meanwhile.
 - **The same folder on two storages** (a cloud copy of your NAS) is one camera, and a photo in both counts once.
+- **The same photo in two folders** (an SD card imported into one, and the camera's uploads in another) counts once
+  too, whichever cameras the folders are: the server knows it by its content.
 - A real folder named `main` is a camera folder like any other. Hidden files (a Mac's `._IMG_0001.JPG`) are left out.
 
 </details>

@@ -18,6 +18,8 @@ disclaimers: file-moves, as-is
 ![The Upload photos card while 40 photos go to one camera: 12 of 40, an orange bar, the size sent, the speed and the time left, a Stop button and Keep this page open until it's done](../images/settings-upload-progress.webp)
 
 - An upload never overwrites or deletes anything. Pick the same photos again later and only the new ones are sent.
+- A photo the server has already (sent before, or from an SD card or another storage, under any name) is
+  "already there" and isn't saved or counted again.
 - **Stop** keeps the photos sent so far.
 - With several storages, **Save to** picks where they go.
 - Only you, the owner, can upload. A share key never can.

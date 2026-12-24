@@ -107,6 +107,8 @@ Also `paused_reason`, `error`, `pass{done, total, percent}` (the current run thr
 `copy{done, total, percent, eta_seconds, source, state}` (or `null`), `rate_per_min` and `eta_seconds` (rough, over
 the last five minutes; `null` until there are a few photos), `counts{done, waiting, failed, duplicates}`,
 `last_check`, `last_check_ago_s`, `next_check_in_s`, `checking` and `last_pass{photos, seconds, finished_at}`.
+`duplicates` are photos counted through another one: the same camera time and size on one camera, or the same
+content (SHA-256) anywhere (see **How photos are counted**).
 `jobs` lists every background job running now, one entry each, for stacked progress lines:
 `{kind, label, note, done, total, percent, rate_per_min, eta_seconds, cancel}`. `kind` is `spotting`, `copying`
 (one per SD-card or SFTP import), `linkcheck`, `thumbnails`, `sync` or `merge`; `total` is `null` while unknown; `cancel` is
@@ -145,6 +147,20 @@ doesn't fit, or removing every photo without `remove_all`, leaves `state` `done`
 named and every camera on the properties named. With neither, the selection is everything the key can see. An
 unknown id gives 404; an id outside a share key's limits gives 403 (not an empty result). A share key limited to
 some cameras sees only those, even when it names their property.
+
+**How photos are counted** (visits, sightings, the season log and the forecast all follow these, so a photo
+never counts twice). A photo whose file holds the same bytes as one already processed (another name, folder,
+camera folder or storage) is `duplicate` and has no sightings. In one photo, two animal boxes of different species
+that cover one animal (IoU at least 0.4, or the smaller at least 80% inside the bigger and at least 40% of its
+area) are one animal with the label of the better box (label probability x box confidence); both boxes stay
+stored. A burst, one camera's photos with animals each at most 60 s after the one before, is counted together: a
+species group (buck, doe, fawn and deer are one) only some frames show, never in one frame with the burst's main
+group (checked by eye, else in the most frames, else the best score), in no more frames than it, and that the
+model gave under 0.75 and less than the main group, is counted as the main group's label in those frames (the
+sighting keeps its `confidence` and `id_source`; such a frame is never a visit's best photo). A species checked by
+eye is never changed. A recount (`POST /web/api/admin/recount`, the CLI's `chforecast recount`, and once by
+itself after an update that changes these rules) applies them to photos processed before, from the stored boxes;
+its `last_recount` adds `copies`, the photos it found to be duplicates.
 
 **Forecast response.** The top level keeps its original shape (`status`, `built_at`, `data_as_of`, `hours`,
 `animals{g: {name, n_visits, usual, season_per_day, recent_per_day, effects, hours, windows}}`, `notes`,
@@ -345,7 +361,8 @@ records the version and when. A new version must be accepted again.
 folders or `..`, no hidden or odd characters, ending `.jpg`/`.jpeg`). It's kept byte for byte, so its EXIF date
 becomes the photo's time as for any other photo. Nothing is ever overwritten or deleted: a name that's taken gets
 a new one (`IMG_0001~2.JPG`). `already`: the same content was uploaded to this storage before, or is in the
-library from an SD card or the SFTP inbox, or a photo of that camera with the same name and size is known. An
+library from an SD card or the SFTP inbox, or the server has read a photo with the same content from any storage
+(under any name or camera), or a photo of that camera with the same name and size is known. An
 `added` photo is queued for the detector at once.
 
 ## Server settings in the Cheap Hunter app (admin only)
