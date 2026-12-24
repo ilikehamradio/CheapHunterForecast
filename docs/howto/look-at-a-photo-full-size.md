@@ -16,7 +16,7 @@ disclaimers: privacy
 
 ![A photo opened large over the dimmed page: a buck on grass, with its time, camera and a close button](../images/web-lightbox.webp)
 
-- "Model guess 90%" is how sure the species classifier is. "Checked" photos were confirmed by eye on the
+- "AI guess 90%" is how sure the species classifier is. "Confirmed" photos were confirmed by eye on the
   [Teach](teach-it-bucks-and-does.md) page.
 - While a photo is on its way the viewer says **Loading photo…**, and after about 8 seconds **Still fetching from
   your photo source…**.

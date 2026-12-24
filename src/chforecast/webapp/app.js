@@ -19,7 +19,8 @@ const ampm = h => ((h % 12) || 12) + (h < 12 ? "am" : "pm");
 const hlab = h => ((h % 12) || 12) + (h < 12 ? "a" : "p");
 // a heat grid's axis titles: the row axis in the corner, the column axis over its columns (n of them)
 const axisRow = (rowT, colT, n, rest) => '<tr class="axr"><th class="axt">' + rowT + ' ↓</th><th class="axt" colspan="' + n + '">' + colT + " →</th>" + (rest ? '<th colspan="' + rest + '"></th>' : "") + "</tr>";
-const clock = t => { const d = new Date(t); const h = d.getUTCHours(), m = d.getUTCMinutes(); return ((h % 12) || 12) + ":" + pad(m) + (h < 12 ? " am" : " pm"); };
+// "7:10 AM", as in the CheapHunter app
+const clock = t => { const d = new Date(t); const h = d.getUTCHours(), m = d.getUTCMinutes(); return ((h % 12) || 12) + ":" + pad(m) + (h < 12 ? " AM" : " PM"); };
 const longTime = s => { const t = pt(s); return fmtDay(t) + " · " + clock(t); };
 
 // ------------------------------------------------------------------ server
@@ -319,7 +320,7 @@ function renderLog() {
   renderDay(selDay, byDay, pdays);
 }
 function shotHtml(v, cap, list) {
-  const badge = checked(v[6]) ? '<em class="badge ok">checked</em>' : '<em class="badge guess">model guess ' + Math.round(100 * v[5]) + "%</em>";
+  const badge = checked(v[6]) ? '<em class="badge ok">Confirmed</em>' : '<em class="badge guess">AI guess ' + Math.round(100 * v[5]) + "%</em>";   // the app's words (serverPhotos.ts badge)
   if (v[4] == null) return '<div class="shot nophoto">' + badge + "<span>" + cap + "</span></div>";
   list.push({pid: v[4], cap: cap.replace(/<[^>]+>/g, " ")});
   return '<a class="shot" href="' + full(v[4]) + '" data-pid="' + v[4] + '" data-i="' + (list.length - 1) + '">' + frameHtml(thumb(v[4])) + badge + "<span>" + cap + "</span></a>";

@@ -651,7 +651,7 @@ its own visit only when it's beside the first in the same photo, the model is su
 
 ![A photo opened large over the dimmed page: a buck on grass, with its time, camera and a close button](images/web-lightbox.webp)
 
-- "Model guess 90%" is how sure the species classifier is. "Checked" photos were confirmed by eye on the
+- "AI guess 90%" is how sure the species classifier is. "Confirmed" photos were confirmed by eye on the
   [Teach](#teach-it-bucks-and-does) page.
 - While a photo is on its way the viewer says **Loading photo…**, and after about 8 seconds **Still fetching from
   your photo source…**.
@@ -682,7 +682,7 @@ Every photo comes through your server: the browser never links to your photo sto
 2. The chart shows the days with a buck or doe visit starting in each hour.
 3. Below it, the buck visits, newest first. Click **Show more** for older ones; click a photo to enlarge it.
 
-![The Bucks section: a bar chart of days with a buck or doe visit in each hour, and the first row of buck photos with their model guess, date, time and temperature](images/web-bucks.webp)
+![The Bucks section: a bar chart of days with a buck or doe visit in each hour, and the first row of buck photos with their AI guess, date, time and temperature](images/web-bucks.webp)
 
 - No **Bucks** tab? It appears once there are buck photos, after you
   [teach it bucks and does](#teach-it-bucks-and-does).
@@ -701,7 +701,7 @@ Every photo comes through your server: the browser never links to your photo sto
 2. Scroll through the galleries, one per animal, rarest first.
 3. Click **Show more** under a gallery for older ones, or a photo to enlarge it.
 
-![The Photos section: coyote visits, a grid of coyote photos with their model guess, date, time and temperature, and a Show more button](images/web-photos.webp)
+![The Photos section: coyote visits, a grid of coyote photos with their AI guess, date, time and temperature, and a Show more button](images/web-photos.webp)
 
 Every visit of every animal is in the [season log](#look-back-at-what-your-cameras-saw-season-log) too.
 

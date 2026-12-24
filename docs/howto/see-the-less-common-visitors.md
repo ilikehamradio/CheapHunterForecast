@@ -12,6 +12,6 @@ disclaimers: none
 2. Scroll through the galleries, one per animal, rarest first.
 3. Click **Show more** under a gallery for older ones, or a photo to enlarge it.
 
-![The Photos section: coyote visits, a grid of coyote photos with their model guess, date, time and temperature, and a Show more button](../images/web-photos.webp)
+![The Photos section: coyote visits, a grid of coyote photos with their AI guess, date, time and temperature, and a Show more button](../images/web-photos.webp)
 
 Every visit of every animal is in the [season log](look-back-at-the-season-log.md) too.
