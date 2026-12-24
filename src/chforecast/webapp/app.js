@@ -1555,7 +1555,7 @@ function providerWizard(provider, edit) {
           + '<details><summary>Other ways to find it</summary><p class="note">On the server itself: <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code>. Your own computer also showed it the first time you used ssh to that server.</p></details>'
           + '<label><input type="checkbox" id="hkok"> It matches: trust this server</label></div>';
         $("hkok").onchange = () => { fp = $("hkok").checked ? r.fingerprint : null; $("ksubmit").textContent = fp ? "Trust and " + go.toLowerCase() : go; };
-        $("ksubmit").textContent = go; fp = null; msg.textContent = "Check “It matches” to go on.";
+        $("ksubmit").textContent = go; fp = null; msg.textContent = "Check the “It matches” box to go on.";
       } catch (err) { msg.textContent = ""; }
       return;
     }
