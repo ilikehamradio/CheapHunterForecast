@@ -349,6 +349,9 @@ def test_the_guest_page_never_polls():
     guest = app[app.index("async function guestReload"):app.index("// a new server shows the setup wizard")]
     assert "setInterval" not in guest and "setTimeout" not in guest and "clearInterval(timer)" in guest
     assert app.count("setInterval(") == 1 and "EventSource" not in app and "WebSocket" not in app
+    # the can't-reach-the-server retries (every 30 s while it's down) are the owner's only
+    net = app[app.index("function netChange(up) {"):]
+    assert net.index('if (GUEST || $("app").hidden) return;') < net.index("setTimeout(")
     # the owner's start() (with the timer) runs only when no share key is remembered
     assert "if (window.chfGuest && window.chfGuest.resume(startGuest" in app
 

@@ -2052,8 +2052,8 @@ async function netTry(btn) {
 }
 function netChange(up) {
   if (GUEST || $("app").hidden) return;
-  clearInterval(NET_T); NET_T = null;
-  if (!up) { netBanner(); NET_T = setInterval(() => netTry(null), RETRY_MS); return; }
+  clearTimeout(NET_T); NET_T = null;
+  if (!up) { netBanner(); const again = () => { NET_T = setTimeout(async () => { await netTry(null); if (NET_T) again(); }, RETRY_MS); }; again(); return; }
   if ($("netban")) $("netban").remove();
   if (!S) { start(); return; }     // the first load never got through: start over
   reload().then(() => document.querySelectorAll("#setgrid .loadfail [data-retry]").forEach(b => b.click())).catch(() => {});
