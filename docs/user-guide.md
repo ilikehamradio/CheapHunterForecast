@@ -479,7 +479,7 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
 
 1. Click **This week** and scroll to the grid below the best sits.
 2. Read the colors: dark blue *much worse*, light blue *worse*, yellow *usual*, orange *better*, red *×2 or more*.
-3. **Hover over a square** with the mouse (or tap it) for that hour's rating, chance and weather.
+3. **Point at a square** with the mouse, or **tap it** on a phone, for that hour's rating, chance and weather. A tap shows them under the grid. On a phone the grid starts at 5 am; swipe it sideways for the other hours.
 4. Optional: tick **show night hours** to rate the hours outside shooting light too.
 5. Selected several properties? The tabs above the grid switch between them.
 

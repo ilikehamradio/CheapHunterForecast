@@ -84,3 +84,10 @@ def test_time_zone_lists_start_with_the_us_zones_by_their_usual_names():
     other = run_node(defs, "window.chfPlain.zoneOptions(%s, 'Europe/Berlin', esc)" % json.dumps(zones))
     assert other.count(" selected") == 1 and '"Europe/Berlin" selected>Europe/Berlin' in other
     assert "window.chfPlain.zoneOptions(" in APP and "window.chfPlain.zoneOptions(zones, keep, esc)" in SETUP
+
+
+def test_week_grid_says_tap_on_touch_screens_and_shows_the_tapped_square():
+    assert "Hover a square" not in APP
+    assert '(TOUCH() ? "Tap" : "Point at or click")' in APP and 'matchMedia("(hover: none)")' in APP
+    assert 'id="weektip" role="status"' in APP and 'tip.textContent = td.title' in APP
+    assert "c5.offsetLeft - th.offsetWidth" in APP   # starts at 5 am on a narrow screen

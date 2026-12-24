@@ -263,12 +263,21 @@ function renderWeek() {
     g += '<td class="dsum">' + (okH.length ? '<span class="tag ' + dc + '">' + dw.replace(" than usual", "") + "</span>" : "") + '</td><td class="dsum wxs">' + (w[1] != null ? w[2] + "–" + w[1] + "°F" + (w[3] >= 6 ? " · wind " + w[3] : "") + (w[4] >= 0.05 ? " · rain " + w[4] + "″" : "") : "") + "</td></tr>";
   }
   $("weekgrid").innerHTML = g + "</tbody></table>";
+  // a phone shows part of the day: start at 5 am (shooting light), not midnight, unless the person scrolled already
+  const sc = $("weekgrid").parentElement, c5 = $("weekgrid").querySelector("tbody tr td:nth-of-type(6)"), th = $("weekgrid").querySelector("tbody tr th");
+  if (sc && c5 && th && sc.scrollWidth > sc.clientWidth && !sc.dataset.moved) sc.scrollLeft = Math.max(0, c5.offsetLeft - th.offsetWidth);
+  if (sc && !sc.onscroll) sc.onscroll = () => { sc.dataset.moved = "1"; };
+  // a square's details: its tooltip on a mouse, or a tap (touch screens have no hover) shows them under the grid
+  $("weekgrid").onclick = e => { const td = e.target.closest("td[title]"), tip = $("weektip"); if (td && tip) tip.textContent = td.title; };
   $("weeklegend").innerHTML = (DROPS(fd).length ? '<div class="lrow"><i class="dmark">▼</i> feeder drop (' + dropTxt(fd) + ")</div>" : "")
     + '<div class="lrow"><span>Compared with a usual hour of shooting light:</span><span class="scale"><b>cold</b>'
     + [[1, "much worse"], [2, "worse"], [3, "usual"], [4, "better"], [5, "×2 or more"]].map(([q, l]) => '<i class="hq' + q + '">' + l + "</i>").join("") + "<b>hot</b></span></div>"
-    + '<div class="lrow">Outlined = best sits. Faded = outside shooting light. Hover a square for details.</div>';
+    + '<div class="lrow">Outlined = best sits. Faded = outside shooting light. ' + (TOUCH() ? "Tap" : "Point at or click") + ' a square for details.</div>'
+    + '<div class="lrow weektip" id="weektip" role="status" aria-live="polite"></div>';
 }
 
+// a touch screen with no mouse: "tap" instead of "hover" in the page's words
+const TOUCH = () => !!(window.matchMedia && matchMedia("(hover: none)").matches);
 // ------------------------------------------------------------------ season log
 function logIndex() { const byDay = {}; for (const v of (S.log[animal] || [])) { const d = v[0].slice(0, 10); (byDay[d] = byDay[d] || []).push(v); } return byDay; }
 function renderLog() {
