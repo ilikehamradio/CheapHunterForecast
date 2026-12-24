@@ -1,11 +1,16 @@
 # DeerCam → CheapHunter forecast: loose game plan
 
+> **Historical: don't follow this page.** It's the first plan, written before the server was built, and much of it
+> changed (the service name, ports, settings and setup). For installing, settings and the API, see the
+> [README](../README.md), the [setup guide](setup-guide.md) and the [API](api.md). Kept only as a record of the
+> early decisions.
+
 *Speculative plan, written 2026-12-20. Not legal advice.*
 
 ## Goal
 
-Make the DeerCamArchive pipeline something any hunter can use: they put trail cam photos in a folder, set a ZIP
-code and an optional feeding schedule, and get a hunting forecast as a screen in CheapHunter.
+Make a private trail-camera pipeline something any hunter can use: they put trail cam photos in a folder, set their
+location and an optional feeding schedule, and get a hunting forecast as a screen in CheapHunter.
 
 ## Decisions so far
 
@@ -135,7 +140,7 @@ OneDrive and S3 next, and Google Drive once its scope behavior is tested.
   roughly an hour per 500-photo card); or a $5–7 VPS (Hetzner or DigitalOcean, 2 vCPU).
 - **Install options:** `docker compose up`, a cloud-init script to paste when creating a VPS, Unraid and TrueNAS app
   templates, and maybe a DigitalOcean Marketplace listing. Avoid Railway and Render (CPU and storage get expensive).
-- **First-run setup page:** connect the cloud folder through rclone's sign-in, enter a ZIP or drop a pin, set one
+- **First-run setup page:** connect the cloud folder through rclone's sign-in, drop a pin, set one
   folder per camera (the folder name is the camera name), and add feeder times. It ends with a **QR code**
   (server URL + token) that CheapHunter scans to pair.
 - **Updates:** the dashboard says when a new version is out. No auto-update by default.
@@ -169,13 +174,13 @@ services:
     volumes: ["./Caddyfile:/etc/caddy/Caddyfile", "caddy-data:/data"]
 ```
 
-**`.env` settings (documented in `.env.example`):**
+**`.env` settings as first planned** (the real list is in the README's settings table):
 - `PUBLIC_URL`: the address CheapHunter will use, e.g. `https://deercam.example.com`. **Required behind a proxy**:
   the pairing QR code and links are built from it, not from what the container sees.
 - `TRUSTED_PROXIES`: proxy IPs or subnets, e.g. `172.16.0.0/12`. The app trusts `X-Forwarded-For` and
   `X-Forwarded-Proto` only from these, so it logs real client IPs and knows the request came in over HTTPS.
 - `PUID` / `PGID`: file ownership for the mounted folders (the NAS convention).
-- `TZ`, `ZIP` or `LAT`/`LON`, `POLL_MINUTES=5`, `MAX_UPLOAD_MB`, optional `ANTHROPIC_API_KEY`.
+- `TZ`, `LAT`/`LON`, `POLL_MINUTES=5`.
 - The API token is generated on first start and saved in `/data`. Regenerate it from the dashboard.
 
 **Three ways to run it:**
