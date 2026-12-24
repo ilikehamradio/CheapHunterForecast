@@ -702,7 +702,7 @@ async function guestChecks(browser, problems, check) {
     if ((await page.locator("#best .sit").count()) < 1) fail(`${what}: no best sits`);
     if ((await page.locator("#weekgrid table.wk td[class^=hq]").count()) < 24) fail(`${what}: no week grid`);
     const tabs = (await page.locator("nav.tabs a:visible").allInnerTexts()).map((t) => t.trim());
-    const want = ["This week", ...(act ? ["Season log", "Patterns", "Bucks"] : []), ...(photos ? ["Photos"] : []), "How it works"];
+    const want = ["This week", ...(act ? ["Season log", "Patterns", "Bucks"] : []), ...(photos ? ["Photos"] : [])];
     if (JSON.stringify(tabs) !== JSON.stringify(want)) fail(`${what}: tabs ${JSON.stringify(tabs)}, want ${JSON.stringify(want)}`);
     for (const sel of OWNER_ONLY) if (await page.locator(sel).count()) fail(`${what}: ${sel} is in the page`);
     for (const [sel, on] of [["#log", act], ["#patterns", act], ["#bucks", act], ["#photos", photos]])
@@ -1263,7 +1263,7 @@ async function keepPlaceChecks(browser, problems) {
   }
 }
 // Spacing on the main pages (gapsInPage), at a phone's and a desktop width, light and dark: the sign-in page, the
-// report with a day open (This week, Season log, Patterns, Bucks, Photos, How it works), Teach, Settings with every
+// report with a day open (This week, Season log, Patterns, Bucks, Photos; How it works from the footer), Teach, Settings with every
 // section open, and the shared view (the key with activity and photos, so it has a day view too). The Settings forms and the setup wizard are checked in their states by check().
 async function gapChecks(browser, problems) {
   const gaps = async (page, what, sel) => {

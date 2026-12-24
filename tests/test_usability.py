@@ -249,3 +249,15 @@ def test_teach_tab_hidden_until_there_is_something_to_label():
                    " teachWorth({embedded: 0, labelled: 0, trained: {n: 60}})]")
     assert out == [False, False, True, True, True]
     assert "checkTeach();" in js and 'location.hash === "#teach"' in js
+
+
+def test_how_it_works_is_in_the_footer_and_help_not_the_tabs():
+    html = (WEB / "index.html").read_text()
+    js = (WEB / "app.js").read_text()
+    plain = (WEB / "plain.js").read_text()
+    nav = html.split('<nav class="tabs"', 1)[1].split("</nav>", 1)[0]
+    assert "How it works" not in nav and '<section id="method"></section>' in html
+    assert 'data-test="settings-method-link"' in js and '"#method");' in js
+    fn = "function footer" + plain.split("function footer", 1)[1].split("\n}\n", 1)[0] + "\n}"
+    out = run_node(fn, '[footer("x", "#method").includes(\'href="#method"\'), footer("x").includes("How it works")]')
+    assert out == [True, False]

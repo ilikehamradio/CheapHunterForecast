@@ -137,9 +137,11 @@ Open your server's address in a browser. The tabs along the top take you to each
 3. **Patterns**: when each animal shows up and what brings it in.
 4. **Bucks**: bucks against does by hour, and a buck gallery (only once you have buck photos).
 5. **Photos**: the less common visitors, rarest first.
-6. **How it works**: how the numbers are made.
-7. **Teach**: teach it bucks and does. The tab shows up once the server has found animals in your photos.
-8. **Settings**: cameras, properties, photos, sharing and the server.
+6. **Teach**: teach it bucks and does. The tab shows up once the server has found animals in your photos.
+7. **Settings**: cameras, properties, photos, sharing and the server.
+
+**How it works** (how the numbers are made) is at the bottom of the page: the link in the footer, or
+**Settings → Help**, takes you there.
 
 ![The top of the web app: the banner, the tabs with the camera picker and the cold-to-hot key, the animal buttons, today's bar and This week](images/web-report-hero.webp)
 
@@ -556,9 +558,9 @@ by being common. "Since people were there" counts from the last person the camer
 
 ### Read how the numbers are made
 
-*The How it works tab explains, in a few lines, how the model, visits, light, moon and weather are worked out.*
+*How it works, at the bottom of the report, explains, in a few lines, how the model, visits, light, moon and weather are worked out.*
 
-1. Click **How it works** (at the bottom of the report).
+1. Click **How it works** in the footer, or in **Settings → Help**. It's at the bottom of the report.
 2. Read how many camera hours the model was fitted on, how visits are counted, where photo times come from, how
    light and moon are worked out, and where the weather comes from.
 
@@ -1950,7 +1952,7 @@ message under **Or paste the key someone sent you** and tap **Pair**.
 
 ![The shared view: the banner with Shared view, read-only, the key's name and Sign out, the read-only and state-law notices, the animal buttons, the regulations note, the best sits and the 7-day grid](images/web-guest-view.webp)
 
-- **Forecast** keys see **This week** and **How it works**. **Activity** keys also see **Season log**, **Patterns**
+- **Forecast** keys see **This week** (and **How it works**, linked in the footer). **Activity** keys also see **Season log**, **Patterns**
   and **Bucks**, as text. Keys with **Include photos** also see the photos.
 - Never there: Settings, Teach, notes, locations, when people were at the camera, or any button that changes
   something.

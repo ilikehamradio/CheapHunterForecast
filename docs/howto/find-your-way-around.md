@@ -15,9 +15,11 @@ Open your server's address in a browser. The tabs along the top take you to each
 3. **Patterns**: when each animal shows up and what brings it in.
 4. **Bucks**: bucks against does by hour, and a buck gallery (only once you have buck photos).
 5. **Photos**: the less common visitors, rarest first.
-6. **How it works**: how the numbers are made.
-7. **Teach**: teach it bucks and does. The tab shows up once the server has found animals in your photos.
-8. **Settings**: cameras, properties, photos, sharing and the server.
+6. **Teach**: teach it bucks and does. The tab shows up once the server has found animals in your photos.
+7. **Settings**: cameras, properties, photos, sharing and the server.
+
+**How it works** (how the numbers are made) is at the bottom of the page: the link in the footer, or
+**Settings → Help**, takes you there.
 
 ![The top of the web app: the banner, the tabs with the camera picker and the cold-to-hot key, the animal buttons, today's bar and This week](../images/web-report-hero.webp)
 

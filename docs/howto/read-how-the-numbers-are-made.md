@@ -1,6 +1,6 @@
 ---
 title: Read how the numbers are made
-summary: The How it works tab explains, in a few lines, how the model, visits, light, moon and weather are worked out.
+summary: How it works, at the bottom of the report, explains, in a few lines, how the model, visits, light, moon and weather are worked out.
 keywords: how it works, method, model, visits, weather source, explanation
 synonyms: how does this work, where does the forecast come from, is it accurate, how are visits counted, where is the weather from
 section: The forecast
@@ -8,7 +8,7 @@ order: 80
 image: web-method.webp
 disclaimers: forecast-limits, weather-credit, live-locations
 ---
-1. Click **How it works** (at the bottom of the report).
+1. Click **How it works** in the footer, or in **Settings → Help**. It's at the bottom of the report.
 2. Read how many camera hours the model was fitted on, how visits are counted, where photo times come from, how
    light and moon are worked out, and where the weather comes from.
 

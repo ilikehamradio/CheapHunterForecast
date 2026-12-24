@@ -612,6 +612,7 @@ function setSection(id, blurb, body, folded) {
 const GUIDE_SITE = "https://ilikehamradio.github.io/CheapHunterForecast/user-guide.html";
 const GUIDE_GITHUB = "https://github.com/ilikehamradio/CheapHunterForecast/blob/master/docs/user-guide.md";
 const HELP_CARD = '<ul class="helplist">'
+  + '<li><a href="#method" data-test="settings-method-link"><b>How it works</b></a><span class="note">How the forecast numbers are made, at the bottom of the report.</span></li>'
   + '<li><a href="howto" data-test="settings-howto-link"><b>How to</b></a><span class="note">Search the how-tos: steps and a picture of the screen for each. On this server, so it works without internet.</span></li>'
   + '<li><a href="' + GUIDE_SITE + '" target="_blank" rel="noopener noreferrer" data-test="settings-guide-link"><b>User guide</b></a><span class="note">Every how-to on one page, on the help website. '
   + '<a href="' + GUIDE_GITHUB + '" target="_blank" rel="noopener noreferrer" data-test="settings-guide-github-link">The same guide on GitHub</a>, if the website won’t open.</span></li></ul>';
@@ -1751,7 +1752,7 @@ function renderReport() {
     S.first ? "photos " + fmtDay(pt(S.first + "T00:00")) + " – " + fmtDay(pt(S.last + "T00:00")) + ", " + S.last.slice(0, 4) : "",
     F && F.built_at ? "forecast built " + longTime(F.built_at) : ""]);
   renderSelPicker(); renderToday(); renderWeek(); renderLog(); renderPatterns(); renderGalleries(); renderCameras(); renderMethod(); renderBanners();
-  $("foot").innerHTML = window.chfPlain.footer(GUEST ? "CheapHunter Forecast · a read-only shared view" : "CheapHunter Forecast " + esc(S.version) + " · runs on your own server");   // plain.js: attribution and tip jar
+  $("foot").innerHTML = window.chfPlain.footer(GUEST ? "CheapHunter Forecast · a read-only shared view" : "CheapHunter Forecast " + esc(S.version) + " · runs on your own server", "#method");   // plain.js: attribution and tip jar
 }
 function prepForecast(f) { f._hours = {}; (f.hours || []).forEach(h => f._hours[h.ts.slice(0, 13)] = h); return f; }
 // the Teach tab stays hidden until there's something in it: an animal found (with its fingerprint), a label or a

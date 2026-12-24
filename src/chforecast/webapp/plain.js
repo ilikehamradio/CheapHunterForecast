@@ -70,8 +70,8 @@ function copyButton(btn, getText, reveal, msg) {
 }
 // The page footer, the same for the admin report (app.js) and the shared view (guest.js): the Open-Meteo
 // attribution (CC BY 4.0), the "your responsibility" line and the optional tip jar. lead is HTML, already escaped.
-function footer(lead) {
-  return lead + " · <a href=\"https://open-meteo.com/\" rel=\"noopener\">Weather data by Open-Meteo.com</a>"
+function footer(lead, method) {
+  return lead + (method ? ' · <a href="' + method + '" data-test="foot-method">How it works</a>' : "") + " · <a href=\"https://open-meteo.com/\" rel=\"noopener\">Weather data by Open-Meteo.com</a>"
     + " (<a href=\"https://creativecommons.org/licenses/by/4.0/\" rel=\"noopener\">CC BY 4.0</a>)"
     + " · provided as is, without warranty: follow your state’s hunting, trail-camera and privacy laws (README: “Your responsibility”)"
     // optional tip jar: a plain link only (no Ko-fi widget, script, iframe or tracking parameters), opened in a new tab
