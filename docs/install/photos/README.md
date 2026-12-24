@@ -32,7 +32,7 @@ after asking: [Loose photos at the top](../tidy/README.md).
 <details>
 <summary>Photos in Dropbox, MEGA, iCloud or something else?</summary>
 
-The server only connects where you can give it limited, cancellable access, so those aren't offered
+The server only connects where you can give it limited, cancelable access, so those aren't offered
 ([why only these](../../sources.md#why-only-these)). Sync the camera folder to one of the places above (a NAS, say)
 with that service's own app, and connect that.
 </details>

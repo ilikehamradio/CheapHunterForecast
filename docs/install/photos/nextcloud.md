@@ -2,7 +2,7 @@
 
 # Nextcloud or ownCloud
 
-Two ways, both cancellable:
+Two ways, both cancelable:
 
 - **An app password:** in Nextcloud, **Personal settings → Security → Devices & sessions → Create new app password**. Then in the web app,
   **Settings → Photos → Photo source → Choose your storage → Nextcloud**, and enter the server address, your user name and the app

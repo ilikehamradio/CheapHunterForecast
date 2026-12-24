@@ -87,7 +87,7 @@ installed or set up on the Pi.
 **1. Put Raspberry Pi OS on the system card.** On your computer, install
 [Raspberry Pi Imager](https://www.raspberrypi.com/software/). Choose your Pi, then **Raspberry Pi OS Lite
 (64-bit)** (under "Raspberry Pi OS (other)"; Lite has no desktop, which also means nothing opens your SD cards
-behind the server's back), and the card. When it asks to apply OS customisation, set a host name (say `trailcam`),
+behind the server's back), and the card. When it asks to apply OS customization, set a host name (say `trailcam`),
 a user name and password, your Wi-Fi (or use a network cable), your time zone, and under **Services** turn on
 **SSH**. Write it, put the card in the Pi, and power it on. A 32-bit OS doesn't work.
 
@@ -338,7 +338,7 @@ setups, add `sysctls: {net.ipv4.ip_unprivileged_port_start: 0}` to the service (
 ### Portainer (stacks)
 
 [Portainer](https://www.portainer.io/) runs the server as a **stack**: a compose file you paste into its web page.
-No terminal is needed for the stack itself, and **no settings**: you set the server up in the browser afterwards.
+No terminal is needed for the stack itself, and **no settings**: you set the server up in the browser afterward.
 **Nothing is kept on the server's own file system:** everything the server keeps, the models included, goes in
 the Docker volume `cheaphunter-forecast-data`, and photos kept on the server (uploads, the SFTP inbox, SD cards) in
 `cheaphunter-internal-storage`. No folder needs to be created on the host. (The one exception is
@@ -813,7 +813,7 @@ Your photos can stay on a NAS or server over **SFTP, SMB (Windows/Samba share) o
 share link**, all in one short list in **Settings → Photos → Photo source** ([docs/sources.md](sources.md) has a section for
 each: [what to enter for each provider](sources.md#what-to-enter-for-each-provider),
 [paste a share link](sources.md#paste-a-share-link)). The list only has services where you can give limited,
-cancellable access ([why only these?](sources.md#why-only-these)): Dropbox, MEGA, pCloud and the like aren't in
+cancelable access ([why only these?](sources.md#why-only-these)): Dropbox, MEGA, pCloud and the like aren't in
 it. You pick the service and fill in plain boxes; the server sets up the connection. No terminal needed. You connect it in the web app, after the first setup; nothing about it goes in `.env` or the
 stack. The server lists the folder every few minutes and reads new photos from it; it doesn't keep copies of them
 (only small thumbnails of the photos you look at).
@@ -1143,7 +1143,7 @@ No QR code? `PUBLIC_URL` isn't set. Set it under **Settings → Sharing & access
 and the QR code appears.
 
 **New token** (on the pairing card, or `chforecast pair --rotate`) makes a new admin token: every app and browser
-using the old one is signed out, so pair again afterwards. Share keys keep working. If you set `API_TOKEN` in
+using the old one is signed out, so pair again afterward. Share keys keep working. If you set `API_TOKEN` in
 `.env` yourself, change it there instead.
 
 ## 6. Share with someone (optional)
@@ -1238,7 +1238,7 @@ They need the free CheapHunter app on their phone. Nothing else to install, and 
     says **Saved ✓**).
   - **Make a new key for** the name: for a lost key. Confirm, and the new key is shown once with **Copy key**, same
     name and access; the old one stops working at once.
-  - **Revoke** cuts it off at once. The row stays, greyed and marked **Revoked**, with **Restore** (the same key
+  - **Revoke** cuts it off at once. The row stays, grayed and marked **Revoked**, with **Restore** (the same key
     works again) and **Delete** (removes it).
 
   ![The Neighbor row opened: name, Forecast and Activity with the state-law note, Clear Creek ticked, Save off until something changes, Make a new key for Neighbor and Revoke](images/settings-share-key-edit.webp)
@@ -1369,7 +1369,7 @@ profile (`docker compose --profile sdcard up -d`; Portainer: `COMPOSE_PROFILES=s
 ![Settings, SD-card import](images/settings-sdcard.webp)
 
 The first time a card goes in, the **Import** card asks which camera it's from (asked once: next time that card is
-copied by itself, recognised by its serial number). Then it copies, shows progress, and says **Safe to take the card
+copied by itself, recognized by its serial number). Then it copies, shows progress, and says **Safe to take the card
 out** when done.
 
 ![A card seen the first time: which camera is it from?](images/import-card-found.webp)

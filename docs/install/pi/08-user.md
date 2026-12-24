@@ -17,7 +17,7 @@
 <summary>Tips</summary>
 
 - Don't use `pi` or `admin` with a simple password: anyone on your network could try those.
-- The two passwords must match, or **Next** stays grey.
+- The two passwords must match, or **Next** stays gray.
 </details>
 
 <!-- nav-bottom -->

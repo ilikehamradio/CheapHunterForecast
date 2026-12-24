@@ -31,7 +31,7 @@ cameras left empty are removed. A new camera keeps the settings of the camera it
 
 Results can't be kept when the move would put cameras from **different properties** into one camera: a camera
 belongs to one property, and anyone you shared only one property with could otherwise see the other's photos. The
-page greys out **Keep their results** and says which cameras clash.
+page grays out **Keep their results** and says which cameras clash.
 
 Moved photos to other storage by hand? Use [Sync photos with storage](sync-photos-with-storage.md).
 

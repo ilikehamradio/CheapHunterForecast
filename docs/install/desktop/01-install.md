@@ -12,7 +12,7 @@ install it, and start it. Signing in to a Docker account isn't needed.
 *(Text only, not tested.)*
 
 <details>
-<summary>Licence</summary>
+<summary>License</summary>
 
 Docker Desktop is free for personal use and small businesses; see Docker's own terms on its site.
 </details>

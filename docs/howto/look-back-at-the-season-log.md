@@ -10,7 +10,7 @@ disclaimers: people
 ---
 1. Click **Season log**.
 2. Read the calendar: each square is a day, colored by the visits of the chosen animal (the small number is the
-   count). **●** marks a day when people were at the spot. Grey means no camera was running. The column on the right
+   count). **●** marks a day when people were at the spot. Gray means no camera was running. The column on the right
    is the average per day for that week.
 3. Click a day. The card beside the calendar shows its hours, the weather, the moon and the photos of that day's
    visits.

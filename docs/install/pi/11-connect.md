@@ -8,7 +8,7 @@ Leave **Enable Raspberry Pi Connect** switched **off**, and click **Next**.
 
 ![Customisation: Raspberry Pi Connect, the switch Enable Raspberry Pi Connect off](../images/pi-imager-11-connect.webp)
 
-**What you'll see:** the switch off, grey.
+**What you'll see:** the switch off, gray.
 
 <details>
 <summary>Why off?</summary>

@@ -11,7 +11,7 @@ disclaimers: photos-sharing, activity-sharing, not-legal-advice, as-is
 Photos are off for every key until you turn them on for that key. It's your call and your responsibility. Check your
 state wildlife agency's current regulations first, and again each season.
 
-1. Open the key's row (or start a new key) and make sure **Activity** is ticked: **Include photos** stays greyed
+1. Open the key's row (or start a new key) and make sure **Activity** is ticked: **Include photos** stays grayed
    out without it.
 2. Tick **Include photos**. A warning opens. Read it, tick *I've read this…*, then click **Turn on photos**.
    **Cancel** leaves photos off.

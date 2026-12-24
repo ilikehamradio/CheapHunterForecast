@@ -35,7 +35,7 @@ volumes:
 
 ![The web editor with the stack pasted: services, forecast, the image ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.24, the volumes (photos:/drive among them) and the network](../images/portainer-04-stack-pasted.webp)
 
-**What you'll see:** the stack in the editor, with coloured comments. Keep the `photos` lines: they keep photos
+**What you'll see:** the stack in the editor, with colored comments. Keep the `photos` lines: they keep photos
 you add to the server (uploads, SD cards) when you update. (In the test setup the network really
 was called `your-proxy-network`; yours will have another name.)
 

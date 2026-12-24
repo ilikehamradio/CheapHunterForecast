@@ -254,7 +254,7 @@ async function main() {
   await page.locator('dialog.confirm button[value="on"]').click();
   await nf.locator('[name=scope][value="activity"]:checked').waitFor();
   await shot("settings-share-keys", sharecard);
-  // Include photos opens up with Activity, and asks first: the photo-sharing warning, shot and cancelled (photos stay off)
+  // Include photos opens up with Activity, and asks first: the photo-sharing warning, shot and canceled (photos stay off)
   await page.waitForFunction(() => !document.querySelector('#newshare [name=scope][value="photos"]').disabled, null, { timeout: 3000 });
   await nf.locator('[name=scope][value="photos"]').click();
   await page.locator("dialog.photowarn").waitFor();
@@ -351,7 +351,7 @@ async function main() {
   await page.unroute("**/web/api/admin/sources");
   // a connection from before photo sources were limited: its notice and the one-click removal (made up in the page,
   // nothing is removed), and a Google Drive sign-in that needs reconnecting read-only
-  const OLD = "Dropbox is no longer supported because this server only connects where you can give limited, cancellable access, or to your own hardware. Your photos already on this server stay. Switch to one of: your own server or NAS (SFTP, SMB or WebDAV), Nextcloud or ownCloud (an app password or a share link), S3-compatible or Backblaze B2 storage (a read-only key for one bucket), Google Drive (read-only) or OneDrive (read-only).";
+  const OLD = "Dropbox is no longer supported because this server only connects where you can give limited, cancelable access, or to your own hardware. Your photos already on this server stay. Switch to one of: your own server or NAS (SFTP, SMB or WebDAV), Nextcloud or ownCloud (an app password or a share link), S3-compatible or Backblaze B2 storage (a read-only key for one bucket), Google Drive (read-only) or OneDrive (read-only).";
   await page.route("**/web/api/admin/sources", async (r) => {
     const res = await r.fetch(), j = await res.json();
     j.current_text = "Dropbox · folder Trailcams";

@@ -10,7 +10,7 @@ disclaimers: forecast-limits
 ---
 1. On the **Teach** page, once the bars show enough labels, tap **Train now**.
 2. It takes a few seconds and tells you, in plain words, how it did on some of your labels it didn't train on.
-3. Every stored photo is relabelled, and the visits, the season log and the forecast are recounted in the background.
+3. Every stored photo is relabeled, and the visits, the season log and the forecast are recounted in the background.
 4. **Buck** and **Doe** get their own forecasts, and the [Bucks](see-when-bucks-come-by.md) tab appears.
 
 ![The Train card after training: species now come from the starter plus what you taught it, the test result in plain words, and the Revert to the starter button](../images/web-teach-train.webp)
@@ -25,6 +25,6 @@ disclaimers: forecast-limits
 
 The classifier is a small linear layer on BioCLIP image embeddings. Training fits a correction to that layer on your
 labels (logistic regression), with the starter kept as the baseline, so animals you never label keep the starter's
-answer. The server stores each crop's embedding (1 KB per animal box), so relabelling needs no models.
+answer. The server stores each crop's embedding (1 KB per animal box), so relabeling needs no models.
 
 </details>

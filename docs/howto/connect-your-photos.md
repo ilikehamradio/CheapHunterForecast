@@ -28,7 +28,7 @@ disclaimers: privacy, file-moves
 <details>
 <summary>More detail</summary>
 
-Only services where you can give limited, cancellable access are offered
+Only services where you can give limited, cancelable access are offered
 ([why only these?](../sources.md#why-only-these)). What to enter for each is in
 [Photo sources](../sources.md#what-to-enter-for-each-provider), and the step-by-step pages are in
 [Connect your photos](../install/photos/README.md). A connection made with an older version to a service that's no

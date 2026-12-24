@@ -107,7 +107,7 @@ your state's regulations.
 - **[Models and counting](#models-and-counting)**
   - [Download the animal-spotting models](#download-the-animal-spotting-models)
   - [Install your own species model (classifier.json)](#install-your-own-species-model-classifierjson)
-  - [Fix "photos were labelled by a different species model"](#fix-photos-were-labelled-by-a-different-species-model)
+  - [Fix "photos were labeled by a different species model"](#fix-photos-were-labeled-by-a-different-species-model)
   - [Change how photos are checked and counted](#change-how-photos-are-checked-and-counted)
   - [Go easy on a slow NAS (expert settings)](#go-easy-on-a-slow-nas-expert-settings)
 - **[Server and security](#server-and-security)**
@@ -606,7 +606,7 @@ by being common. "Since people were there" counts from the last person the camer
 
 1. Click **Season log**.
 2. Read the calendar: each square is a day, colored by the visits of the chosen animal (the small number is the
-   count). **●** marks a day when people were at the spot. Grey means no camera was running. The column on the right
+   count). **●** marks a day when people were at the spot. Gray means no camera was running. The column on the right
    is the average per day for that week.
 3. Click a day. The card beside the calendar shows its hours, the weather, the moon and the photos of that day's
    visits.
@@ -713,7 +713,7 @@ Every visit of every animal is in the [season log](#look-back-at-what-your-camer
 
 1. **Loading…** or **Loading photo…**: the first time, your server fetches the photo from your photo source, which
    can take a few seconds (an older NAS, say). Once seen, a thumbnail shows at once.
-2. **Photo not available** (a grey picture): the file was moved or deleted, or the photo source isn't reachable.
+2. **Photo not available** (a gray picture): the file was moved or deleted, or the photo source isn't reachable.
 3. **Photos can't be shown: the photo source isn't connected.** Open **Settings → Photos → Photo source** and check
    it ([how](#check-that-the-server-is-reading-your-photos)). Photos show again as soon as the server can read them.
 4. Thumbnails look wrong? [Sync photos with storage](#make-the-servers-photos-match-your-storage-sync) empties the thumbnail cache.
@@ -798,7 +798,7 @@ The folder name becomes the camera's name; you can [rename the camera](#give-a-c
 <details>
 <summary>More detail</summary>
 
-Only services where you can give limited, cancellable access are offered
+Only services where you can give limited, cancelable access are offered
 ([why only these?](sources.md#why-only-these)). What to enter for each is in
 [Photo sources](sources.md#what-to-enter-for-each-provider), and the step-by-step pages are in
 [Connect your photos](install/photos/README.md). A connection made with an older version to a service that's no
@@ -1026,7 +1026,7 @@ cameras left empty are removed. A new camera keeps the settings of the camera it
 
 Results can't be kept when the move would put cameras from **different properties** into one camera: a camera
 belongs to one property, and anyone you shared only one property with could otherwise see the other's photos. The
-page greys out **Keep their results** and says which cameras clash.
+page grays out **Keep their results** and says which cameras clash.
 
 Moved photos to other storage by hand? Use [Sync photos with storage](#make-the-servers-photos-match-your-storage-sync).
 
@@ -1330,7 +1330,7 @@ Step by step: [Upload photos](install/upload/README.md).
 ![A card seen the first time: which camera is it from?](images/import-card-found.webp)
 
 - Nothing on the card is ever changed or deleted. Format it in the camera as usual.
-- Next time the same card is copied by itself (recognised by its serial number), and only new photos are copied.
+- Next time the same card is copied by itself (recognized by its serial number), and only new photos are copied.
 - **Stop** ends a copy cleanly and keeps every file already checked. **Forget** makes it ask about a card again.
 
 <details>
@@ -1461,7 +1461,7 @@ need them and never looks anything up about land or landowners.
 ![The Properties card with each property's name, note, location and Save and Delete buttons](images/settings-properties.webp)
 
 - You can't delete the first property, one that still has cameras (move them first), or one a share key is
-  limited to. Then **Delete** is greyed out and the row says why.
+  limited to. Then **Delete** is grayed out and the row says why.
 - **Not saved yet:** a row only changes when you press its **Save**. Until then it says **Not saved yet** and its
   **Save** is ringed. Leaving the page with changes not saved asks first.
 
@@ -1685,7 +1685,7 @@ armadillo. Turn off the animals that don't live there.
 
 ![The Animals in your area card: deer and not an animal always on, a checklist of other animals with short hints, two unticked, and a Save button](images/settings-species.webp)
 
-- Every stored animal box is relabelled in the background (no models needed); boxes those animals had get the
+- Every stored animal box is relabeled in the background (no models needed); boxes those animals had get the
   next-best guess.
 - **Only untick what you're sure of:** an animal turned off that does live there is counted as something else. Not
   sure? Leave it ticked.
@@ -1723,7 +1723,7 @@ The only way to get bucks and does apart: the built-in starter calls every deer 
 3. **Skip** if you're not sure: a wrong label hurts more than a missing one. **Undo** takes back the last few taps.
 4. Watch the bars. **Label at least 30 bucks and 30 does**, then [train it](#train-it-on-your-labels-or-go-back-to-the-starter).
 
-![The Teach page on a phone: bars for bucks, does and fawns labelled, a cropped animal, its guess, and big Buck, Doe, Fawn, Deer can't tell, Not a deer, Not an animal and Skip buttons, with Other species and Undo](images/web-teach-label.webp)
+![The Teach page on a phone: bars for bucks, does and fawns labeled, a cropped animal, its guess, and big Buck, Doe, Fawn, Deer can't tell, Not a deer, Not an animal and Skip buttons, with Other species and Undo](images/web-teach-label.webp)
 
 - Only one crop per camera per hour is shown, so a burst of near-identical frames doesn't use up your taps.
 - **Other species** lists only the animals ticked in [Animals in your area](#choose-the-animals-that-live-where-your-cameras-are).
@@ -1756,7 +1756,7 @@ backups and never sent anywhere.
 
 1. On the **Teach** page, once the bars show enough labels, tap **Train now**.
 2. It takes a few seconds and tells you, in plain words, how it did on some of your labels it didn't train on.
-3. Every stored photo is relabelled, and the visits, the season log and the forecast are recounted in the background.
+3. Every stored photo is relabeled, and the visits, the season log and the forecast are recounted in the background.
 4. **Buck** and **Doe** get their own forecasts, and the [Bucks](#see-when-bucks-come-by-and-every-buck-photo) tab appears.
 
 ![The Train card after training: species now come from the starter plus what you taught it, the test result in plain words, and the Revert to the starter button](images/web-teach-train.webp)
@@ -1771,7 +1771,7 @@ backups and never sent anywhere.
 
 The classifier is a small linear layer on BioCLIP image embeddings. Training fits a correction to that layer on your
 labels (logistic regression), with the starter kept as the baseline, so animals you never label keep the starter's
-answer. The server stores each crop's embedding (1 KB per animal box), so relabelling needs no models.
+answer. The server stores each crop's embedding (1 KB per animal box), so relabeling needs no models.
 
 </details>
 
@@ -1879,7 +1879,7 @@ photo-sharing warning and needs `--accept-photo-warning`. Examples:
 Photos are off for every key until you turn them on for that key. It's your call and your responsibility. Check your
 state wildlife agency's current regulations first, and again each season.
 
-1. Open the key's row (or start a new key) and make sure **Activity** is ticked: **Include photos** stays greyed
+1. Open the key's row (or start a new key) and make sure **Activity** is ticked: **Include photos** stays grayed
    out without it.
 2. Tick **Include photos**. A warning opens. Read it, tick *I've read this…*, then click **Turn on photos**.
    **Cancel** leaves photos off.
@@ -1926,7 +1926,7 @@ Safari. See the [legal review of shared photos](legal-review-shared-photos.md).
    key stays the same, so they don't pair again.
 3. **Lost the key?** Click **Make a new key for** the name and confirm. The new key is shown once; the old one stops
    working at once.
-4. **Revoke:** cuts the key off at once. Its row stays, greyed and marked **Revoked**, with **Restore** (the same key
+4. **Revoke:** cuts the key off at once. Its row stays, grayed and marked **Revoked**, with **Restore** (the same key
    works again) and **Delete** (removes it from the list).
 
 ![The Neighbor key opened: its name, Forecast and Activity ticked with the state-law note, one property ticked, Save, Make a new key for Neighbor and Revoke](images/settings-share-key-edit.webp)
@@ -2304,7 +2304,7 @@ Restoring **replaces everything on this server** with what's in the backup. Your
 ![The confirm box: This replaces everything on this server, what is replaced, that photos aren't touched, that the server restarts by itself, and Replace everything and Cancel](images/settings-restore-confirm.webp)
 
 - Share keys and the app's pairing come back as they were in the backup.
-- Had your own species model? Install its `classifier.json` too ([why](#fix-photos-were-labelled-by-a-different-species-model)).
+- Had your own species model? Install its `classifier.json` too ([why](#fix-photos-were-labeled-by-a-different-species-model)).
 
 <details>
 <summary>If it doesn't work</summary>
@@ -2440,7 +2440,7 @@ terminal: `chforecast models download`.
 
 ### Install your own species model (classifier.json)
 
-*Settings → Advanced → Detection models → Upload classifier.json… and pick the file; every photo is relabelled with it.*
+*Settings → Advanced → Detection models → Upload classifier.json… and pick the file; every photo is relabeled with it.*
 
 Out of the box the server tells species apart with its built-in starter. If you made your own species model with
 the [export tool](../tools/export/README.md), install it here.
@@ -2448,7 +2448,7 @@ the [export tool](../tools/export/README.md), install it here.
 1. Open **Settings → Advanced → Detection models**.
 2. Under **Install your own species model**, click **Upload classifier.json…** and pick the file.
 3. You'll see "Installed your species model", and **Species model: your own (classifier.json)**. A line at the top
-   says **Updating animal labels: X of Y** while every photo is labelled again.
+   says **Updating animal labels: X of Y** while every photo is labeled again.
 
 ![The Detection models card with its Details: the files, their status and Check the files](images/settings-models.webp)
 
@@ -2465,12 +2465,12 @@ the [export tool](../tools/export/README.md), install it here.
 
 [Back to contents](#contents)
 
-### Fix "photos were labelled by a different species model"
+### Fix "photos were labeled by a different species model"
 
 *After a restore or bringing in results, install that model's classifier.json, or press Relabel with this server's model.*
 
 Every label remembers which species model made it. Labels from a model this server doesn't have are kept as they
-were, and the Detection models card says **N photos were labelled by a different species model than this server
+were, and the Detection models card says **N photos were labeled by a different species model than this server
 has.**
 
 1. Open **Settings → Advanced → Detection models**.
@@ -2752,8 +2752,8 @@ sources](data-sources.md). The full privacy notes: [Privacy in the README](../RE
 3. **Photos can't be shown: the photo source isn't connected.** Check the [photo source](#fix-cant-read-the-photo-source).
 4. **Can't read the photo source: …** A sign-in may have expired, or the folder moved
    ([fix it](#fix-cant-read-the-photo-source)).
-5. **N photos were labelled by a different species model than this server has.**
-   [Install that model, or relabel](#fix-photos-were-labelled-by-a-different-species-model).
+5. **N photos were labeled by a different species model than this server has.**
+   [Install that model, or relabel](#fix-photos-were-labeled-by-a-different-species-model).
 6. **LAT and LON aren't set.** [Set the location](#set-the-location-time-zone-and-weather).
 7. **Your server's address starts with http://, so the connection isn't encrypted …** Fine at home; away from
    home, [use https](#use-the-server-safely-away-from-home-https).

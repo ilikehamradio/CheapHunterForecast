@@ -1,6 +1,6 @@
 // Renders a captured terminal screen as a clean terminal-window picture for the install guides.
 //   node term.cjs IN.ans OUT.png "window title" [COLUMNS]
-// IN.ans is the output of `tmux capture-pane -p -e` from a real session in a throwaway VM: text with ANSI colour
+// IN.ans is the output of `tmux capture-pane -p -e` from a real session in a throwaway VM: text with ANSI color
 // codes. Nothing is typed or invented here; trailing blank lines are dropped. Lines made of the half-block
 // characters a terminal QR code uses are drawn without line gaps, so the code stays scannable.
 const fs = require("fs");
@@ -9,7 +9,7 @@ const { chromium } = require("playwright");
 const [inFile, outFile, title, colsArg] = process.argv.slice(2);
 const COLS = Number(colsArg || 100);
 
-// One Dark-like palette: 16 ANSI colours
+// One Dark-like palette: 16 ANSI colors
 const PAL = ["#3f4451", "#e06c75", "#98c379", "#e5c07b", "#61afef", "#c678dd", "#56b6c2", "#d7dae0",
   "#5c6370", "#f07c85", "#a8d389", "#f5d08b", "#71bfff", "#d688ed", "#66c6d2", "#ffffff"];
 const FG = "#d7dae0", BG = "#1e2127";

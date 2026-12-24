@@ -28,7 +28,7 @@ and point the tools at it (`tools/demo_db.py --reference DIR` or `CHF_REFERENCE`
 | `sources/` | `LocalSource`, `RcloneSource` (read-only), camera = top folder, Ubia thumbnail skip. Done. |
 | `profiles.py`, `extract.py` | Camera profiles (Browning BTC, Ubia), EXIF/file-name time, tesseract temperature OCR, IR flag. Done. |
 | `models.py` | MegaDetector ONNX detector (YOLOv5 and v8 output layouts), BioCLIP embed + linear probe classifier, `Unclassified` fallback (only without `embedder.onnx`). The head is `MODELS_DIR/classifier.json` if present, else the shipped zero-shot `starter_classifier.json`, plus the Teach page's correction (`DATA_DIR/trained_classifier.json`); `head_for`, `base_head`, `Classifier.set_head` (live swap). |
-| `training.py`, `teach.py`, `teach_web.py`, `webapp/teach.js` | The Teach page: numpy trainer, labelling, train/apply, backfill. See "Starter classifier and Teach page" below. |
+| `training.py`, `teach.py`, `teach_web.py`, `webapp/teach.js` | The Teach page: numpy trainer, labeling, train/apply, backfill. See "Starter classifier and Teach page" below. |
 | `recount.py`, `repeats.py` | Recount from stored detections (live-safe batches) and the repeat-detection filter (static false triggers marked `detections.flag = 'repeat'`, kept, not counted). See step 6b. |
 | `pipeline.py` | Ingest (queue new/changed files), worker (one photo per commit), incremental visits (merge/split, any order, never across properties: `assign_visit(…, property_id)`), duplicates, retries, `reset_camera`, `move_camera` (regroups both properties, recomputes light), `regroup_property`/`regroup_all`, `relight`. Done. |
 | `astro.py`, `weather.py`, `forecast.py` | Sun/moon/clock fixes, Open-Meteo into SQLite per point, the forecast (port of DeerCam `forecast.py`, numpy Newton logistic). `forecast.build(con, s, cameras)` fits one model per animal on the stacked hours of every selected property, then gives each property its own odds from its own weather, sun times, feeder and refills. `rebuild()` is the only network step (`update_weather`); it caches `''` plus one forecast per property; `get()` builds any other selection on first request from cached weather. |
@@ -120,7 +120,7 @@ and backed up. Plain FTP/http needs `plain_ok` after a LAN/public-scaled warning
 lines), `test_sources_live.py` (`rclone serve` WebDAV/SFTP/FTP/S3 on 127.0.0.1; CI installs the Dockerfile's rclone),
 `tools/test_sources_docker.sh` (Samba, SeaweedFS S3, pure-ftpd FTPS containers). Seafile is covered by mocks only.
 
-Strict photo sources (2026-12-21): only services where the user can give limited, cancellable access, plus own
+Strict photo sources (2026-12-21): only services where the user can give limited, cancelable access, plus own
 hardware: SFTP, SMB, WebDAV, Nextcloud/ownCloud (app password, or share link: `sharelink.py` now reads only
 Nextcloud/ownCloud links), S3/B2 (read-only bucket key), Google Drive (`drive.readonly`) and OneDrive (read-only
 `access_scopes`). Removed: Dropbox, Seafile, FTP/FTPS, the generated forms (`catalog.py`), the question-and-answer
@@ -192,7 +192,7 @@ Weak spots: night raccoons become skunk/armadillo/hog/bear (bear 118 "visits" he
 reject-to-"other" intercept didn't help. Generalization: one location, one camera model, mostly IR nights; the
 prompts are generic, but expect different errors elsewhere.
 
-**Teach page.** Admin-only `/web/api/teach/*` (share keys 403, tested). `teach.candidates`: unlabelled counted boxes
+**Teach page.** Admin-only `/web/api/teach/*` (share keys 403, tested). `teach.candidates`: unlabeled counted boxes
 with an embedding, deer first (P(deer group) >= 0.5), least sure buck/doe margin first in 0.1 steps with a fixed
 shuffle by box id (so before training it's a spread-out sample, not the newest burst), one per camera-hour per
 page. Labels: buck, doe, fawn, deer (can't tell), notdeer (set label: any non-deer animal), none, skip, or any
@@ -205,7 +205,7 @@ weight 0.5 x the labels'. Without anchors, deer-only labels turned half of all n
 (`set_head`), "Revert to the starter" deletes it.
 
 **Storage.** Schema 4: `embeddings(det_id, vec float16 BLOB)` written by the worker for every classified animal
-box (1 KB per box: about 50 MB for the 54k-box archive), so relabelling after training needs no models
+box (1 KB per box: about 50 MB for the 54k-box archive), so relabeling after training needs no models
 (`teach.reclassify`, 1,000 boxes per BEGIN IMMEDIATE, only changed rows; then `teach.recount_photos` on the photos
 that changed). `user_labels` keeps a copy of the embedding, so labels survive a reprocessed photo. Boxes stored
 before v4 (or labeled "animal" before the embedder was installed) are backfilled by the worker when the queue is

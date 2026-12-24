@@ -13,7 +13,7 @@ disclaimers: secrets
    key stays the same, so they don't pair again.
 3. **Lost the key?** Click **Make a new key for** the name and confirm. The new key is shown once; the old one stops
    working at once.
-4. **Revoke:** cuts the key off at once. Its row stays, greyed and marked **Revoked**, with **Restore** (the same key
+4. **Revoke:** cuts the key off at once. Its row stays, grayed and marked **Revoked**, with **Restore** (the same key
    works again) and **Delete** (removes it from the list).
 
 ![The Neighbor key opened: its name, Forecast and Activity ticked with the state-law note, one property ticked, Save, Make a new key for Neighbor and Revoke](../images/settings-share-key-edit.webp)

@@ -18,7 +18,7 @@ The only way to get bucks and does apart: the built-in starter calls every deer 
 3. **Skip** if you're not sure: a wrong label hurts more than a missing one. **Undo** takes back the last few taps.
 4. Watch the bars. **Label at least 30 bucks and 30 does**, then [train it](train-it-or-go-back-to-the-starter.md).
 
-![The Teach page on a phone: bars for bucks, does and fawns labelled, a cropped animal, its guess, and big Buck, Doe, Fawn, Deer can't tell, Not a deer, Not an animal and Skip buttons, with Other species and Undo](../images/web-teach-label.webp)
+![The Teach page on a phone: bars for bucks, does and fawns labeled, a cropped animal, its guess, and big Buck, Doe, Fawn, Deer can't tell, Not a deer, Not an animal and Skip buttons, with Other species and Undo](../images/web-teach-label.webp)
 
 - Only one crop per camera per hour is shown, so a burst of near-identical frames doesn't use up your taps.
 - **Other species** lists only the animals ticked in [Animals in your area](choose-the-animals-in-your-area.md).

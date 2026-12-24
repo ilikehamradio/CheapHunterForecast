@@ -8,7 +8,7 @@ Read the summary: your Pi, **Raspberry Pi OS Lite (64-bit)** and your card. Then
 
 ![Write image: the summary shows Device Raspberry Pi 5, Operating system Raspberry Pi OS Lite (64-bit), Storage Generic SD Card Reader, and the customisations: hostname, localisation, user account, Wi-Fi, SSH enabled](../images/pi-imager-12-write.webp)
 
-**What you'll see:** the summary and the list of customisations to apply.
+**What you'll see:** the summary and the list of customizations to apply.
 
 <details>
 <summary>Something wrong in the list?</summary>

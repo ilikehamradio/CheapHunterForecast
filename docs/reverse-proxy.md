@@ -29,7 +29,7 @@ After any change: restart the container (`docker compose up -d`), then check tha
 `docker compose logs forecast` (`https://forecast.example.com/setup?code=...`; with `PUBLIC_URL` set it's the whole
 link): see [First run](setup-guide.md#first-run-set-it-up-in-the-browser). A visitor on your home network coming
 through a proxy in Docker can set it up without the code; one coming through a proxy installed on the host itself
-can't (Docker's gateway address is never proof of home), so use the link. Afterwards, pair CheapHunter from the end
+can't (Docker's gateway address is never proof of home), so use the link. Afterward, pair CheapHunter from the end
 of setup or Settings.
 
 ## Nginx Proxy Manager

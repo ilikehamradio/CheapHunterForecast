@@ -15,7 +15,7 @@ disclaimers: none
 3. **Photos can't be shown: the photo source isn't connected.** Check the [photo source](fix-cant-read-the-photo-source.md).
 4. **Can't read the photo source: …** A sign-in may have expired, or the folder moved
    ([fix it](fix-cant-read-the-photo-source.md)).
-5. **N photos were labelled by a different species model than this server has.**
+5. **N photos were labeled by a different species model than this server has.**
    [Install that model, or relabel](fix-photos-labelled-by-another-model.md).
 6. **LAT and LON aren't set.** [Set the location](set-the-location-and-time-zone.md).
 7. **Your server's address starts with http://, so the connection isn't encrypted …** Fine at home; away from

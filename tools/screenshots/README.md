@@ -219,7 +219,7 @@ virtual machines so the computer taking them is never changed. Their pictures ar
 tools are in [install/](install/):
 
 - **Terminal pictures** (`term.cjs`, `tmux.sh`): the commands are typed into a `tmux` session inside the VM over
-  SSH, and `tmux capture-pane -e` saves what the screen shows, colours included. `term.cjs` draws that text in a
+  SSH, and `tmux capture-pane -e` saves what the screen shows, colors included. `term.cjs` draws that text in a
   terminal window (QR codes as crisp squares). Nothing is retyped or invented.
 - **Browser pictures** (`vmweb.cjs`): a headless Chromium with a fresh profile opens the server, Portainer or Nginx
   Proxy Manager in the VM through its forwarded port on `127.0.0.1`. The address bar shows the example address

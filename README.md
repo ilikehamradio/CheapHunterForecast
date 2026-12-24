@@ -243,7 +243,7 @@ tells deer from other animals well (about 96% of crops on a real test archive) a
 and rarer animals are hit and miss (at night it sometimes calls raccoons a skunk, armadillo or bear). Untick the
 animals that don't live where your cameras are (on the setup page, or **Settings → Animals**) and it
 never picks them: on that test archive, from a place without bears, turning off bear and elk took out 118 phantom
-bear visits, and turning off armadillo and skunk too lifted the share of labelled crops it got right from 75% to 79%.
+bear visits, and turning off armadillo and skunk too lifted the share of labeled crops it got right from 75% to 79%.
 
 **Your own species model, and labels from another one.** **Settings → Advanced → Detection models → Upload
 classifier.json…** checks the file (`classes`, `coef`, `intercept`; the embedder's 512 values; plain
@@ -256,7 +256,7 @@ labels** in the progress line. Labels from a head it doesn't know (a restored ba
 another server) are kept, never replaced by a different guess from its own head; the card counts those photos and
 offers **Relabel with this server's model** ([user guide](docs/howto/fix-photos-labelled-by-another-model.md)).
 The model you install is your own data on your own server, and you're responsible for it (its source, training
-data and licence).
+data and license).
 
 **Teach it bucks and does.** On the web app's **Teach** page you label crops from your own photos with big buttons
 (Buck, Doe, Fawn, Not a deer, other species), then tap Train: the server fits a correction to the classifier in

@@ -32,8 +32,8 @@ The model export tool (run once, on your own computer, not on the server) has it
 download.pytorch.org, Zenodo and Hugging Face. See [tools/export/README.md](../tools/export/README.md).
 
 **Species classification and the Teach page add no service.** The starter classifier ships inside the server
-(built once from BioCLIP's text encoder by the export tool; see its README for the license and credit). Labelling
-crops, training and relabelling run entirely on your server, on your own photos; the crops are shown only to the
+(built once from BioCLIP's text encoder by the export tool; see its README for the license and credit). Labeling
+crops, training and relabeling run entirely on your server, on your own photos; the crops are shown only to the
 admin's own browser and nothing about them, your labels or the trained result is sent anywhere.
 
 **The photo drive, the SFTP inbox and SD-card import add no service.** The drive is mounted by Docker on your own
@@ -96,7 +96,7 @@ Only when your photo source is `rclone:<remote>:<folder>`. With a local folder, 
 - **rclone** (<https://rclone.org/>, MIT license) is a program inside the image that talks to the providers. It
   sends no telemetry. The image's rclone is downloaded at build time from `downloads.rclone.org` (see
   [Build and release](#build-and-release-ci-only)).
-- **Which services, and why only these:** only those where you can give the server **limited, cancellable access**,
+- **Which services, and why only these:** only those where you can give the server **limited, cancelable access**,
   and your own hardware ([sources.md, "Why only these?"](sources.md#why-only-these)): an SFTP, SMB or WebDAV server
   (usually your own NAS or computer), your own or your host's Nextcloud or ownCloud (an app password, or a share
   link: [Share links](#share-links)), S3-compatible storage (Amazon S3, Cloudflare R2, Wasabi, MinIO, ...) or

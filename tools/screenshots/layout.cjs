@@ -197,7 +197,7 @@ function settingsInPage() {
   if (dup.length) bad.push(`drawn twice: ${[...new Set(dup)].join(", ")}`);
   const tz = document.querySelector("#set-location select[name=tz]");
   if (!tz || !vis(tz)) bad.push("no time zone in Location & time");
-  else if (!tz.closest("tr").textContent.includes("Time zone")) bad.push("the time zone field isn't labelled Time zone");
+  else if (!tz.closest("tr").textContent.includes("Time zone")) bad.push("the time zone field isn't labeled Time zone");
   if (document.documentElement.scrollWidth > innerWidth + 1) bad.push(`page scrolls sideways: ${document.documentElement.scrollWidth} px wide in a ${innerWidth} px window`);
   return bad;
 }
@@ -362,7 +362,7 @@ async function photoChecks(browser, problems) {
   const chips = day.locator(".daychips button.chip[data-a]");
   const n = await chips.count();
   if (!n) fail("no Animals spotted chips on a busy day");
-  if (!(await day.locator(".daychips .lbl").textContent()).includes("Animals spotted:")) fail("the chip row isn't labelled Animals spotted");
+  if (!(await day.locator(".daychips .lbl").textContent()).includes("Animals spotted:")) fail("the chip row isn't labeled Animals spotted");
   for (let i = 0; i < Math.min(n, 3); i++) {
     const c = day.locator(".daychips button.chip[data-a]").nth(i);
     if ((await c.getAttribute("aria-pressed")) === "true") continue;
@@ -491,7 +491,7 @@ async function shareChecks(browser, problems, check) {
   if ((await works(key2)) !== 200) fail("the remade key doesn't work");
   await page.click("#copykey");
   await page.waitForFunction((k) => window.__copied === k, key2).catch(() => fail("Copy didn't copy the remade key"));
-  // 6. Revoke: kept, greyed, cut off; Restore; Revoke again and Delete
+  // 6. Revoke: kept, grayed, cut off; Restore; Revoke again and Delete
   await mine.locator("[data-revoke]").click();
   await share.locator(`.skrow.revoked[data-id="${kid}"]`).waitFor();
   if (await share.locator(".skmade").count()) fail("a revoked key's secret is still shown");
@@ -611,7 +611,7 @@ async function sharePhotoChecks(browser, problems, check) {
     await page.fill("#skname", "Photo check " + width);
     const f = page.locator("#newshare"), act = f.locator('[name=scope][value="activity"]'), ph = f.locator('[name=scope][value="photos"]');
     if (!(await ph.count())) { fail(`${width} px: no Include photos box`); await ctx.close(); continue; }
-    if (!(await ph.isDisabled()) || (await ph.isChecked())) fail(`${width} px: Include photos isn't off and greyed out without Activity`);
+    if (!(await ph.isDisabled()) || (await ph.isChecked())) fail(`${width} px: Include photos isn't off and grayed out without Activity`);
     await act.click();                             // its own state-law dialog first
     await page.locator('dialog.confirm button[value="on"]').click();
     await page.waitForFunction(() => !document.querySelector('#newshare [name=scope][value="photos"]').disabled, null, { timeout: 3000 }).catch(() => {});
@@ -1202,7 +1202,7 @@ async function keepPlaceChecks(browser, problems) {
       const btn = `${form} button[type=submit]`;
       const old = await page.locator(`${form} [name=${field}]`).first().inputValue();
       for (const v of [value, old]) {
-        // typed in another card and not saved: still there afterwards
+        // typed in another card and not saved: still there afterward
         const other = form === "form.camform" ? "#setform-det [name=visit_gap_minutes]" : "form.camform [name=note]";
         await page.locator(other).first().fill("7" + width);
         const f = page.locator(`${form} [name=${field}]`).first();
@@ -1439,8 +1439,8 @@ async function unsavedChecks(browser, problems, check) {
     }
     // up front: why Delete and New token can't be used here
     const blocked = page.locator("form.propform [data-delprop][disabled]");
-    if (!(await blocked.count())) fail("no property with cameras shows its Delete greyed out");
-    else if (!/Can’t delete it yet: move this property's cameras/.test(await blocked.first().locator("xpath=..").textContent())) fail("a greyed-out Delete doesn't say why");
+    if (!(await blocked.count())) fail("no property with cameras shows its Delete grayed out");
+    else if (!/Can’t delete it yet: move this property's cameras/.test(await blocked.first().locator("xpath=..").textContent())) fail("a grayed-out Delete doesn't say why");
     if (!(await page.locator("#pair #rotate").isDisabled()) || !/API_TOKEN in \.env or the stack's environment variables/.test(await page.locator("#pair").textContent())) fail("New access key doesn't say up front that API_TOKEN is set");
     // leaving the page with changes: the browser asks (beforeunload)
     asked.length = 0;
@@ -1610,14 +1610,14 @@ async function main() {
     await page.locator("#pkwrap").waitFor();
     await page.click("#pkinside");
     await page.locator("#pkmixed").waitFor();
-    if (!(await page.locator('input[name=pkremap][value="1"]').isDisabled())) problems.push("keep results not greyed out");
+    if (!(await page.locator('input[name=pkremap][value="1"]').isDisabled())) problems.push("keep results not grayed out");
     await check(page, "folder picker: can't keep results", cards);
     await unroutePicker(page);
     await page.reload();
     await page.waitForLoadState("networkidle");
     // a connection this server no longer supports, and a sign-in to reconnect read-only (made up in the page)
     await page.route("**/web/api/admin/sources", async (r) => {
-      const res = await r.fetch(), j = await res.json(), msg = (svc) => svc + " is no longer supported because this server only connects where you can give limited, cancellable access, or to your own hardware. Your photos already on this server stay. Switch to one of: " + LONG;
+      const res = await r.fetch(), j = await res.json(), msg = (svc) => svc + " is no longer supported because this server only connects where you can give limited, cancelable access, or to your own hardware. Your photos already on this server stay. Switch to one of: " + LONG;
       j.source_problem = { service: "Dropbox", action: "remove", provider: "", message: msg("Dropbox") };
       j.remotes = [{ name: "dropbox" + LONG.slice(0, 20), type: "dropbox", connected: true, label: "Dropbox", detail: "", secret_set: true, current: true, folder: LONG.slice(0, 50),
         problem: j.source_problem },

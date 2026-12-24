@@ -117,7 +117,7 @@ default storage is now …**) until you press **OK**. It never changes without t
 
 The server has to keep whatever you give it (a password, a key, a sign-in) so it can check for new photos on its
 own. If the server is ever lost, stolen or broken into, that access goes with it. So it only connects where **you
-can give limited, cancellable access**:
+can give limited, cancelable access**:
 
 - **Your own hardware** (a NAS, a Raspberry Pi, a PC on your network): you make a user that can only read the
   camera folder, and delete it whenever you like.
@@ -608,7 +608,7 @@ connection: the box says "saved: leave blank to keep", and a new password is tes
 
 ![A Google Drive link pasted: "Google Drive: sign in instead", why, and a "Sign in to Google Drive instead (read-only)" button](images/settings-share-link-signin.webp)
 
-![A Dropbox link pasted: "Dropbox: not supported", that the server only connects where you can give limited, cancellable access, and a "See what's supported" button](images/settings-share-link-unsupported.webp)
+![A Dropbox link pasted: "Dropbox: not supported", that the server only connects where you can give limited, cancelable access, and a "See what's supported" button](images/settings-share-link-unsupported.webp)
 
 ### Public share links: read this first
 
@@ -694,7 +694,7 @@ other kind is paused as in [Connections from before](#connections-from-before).
 | Nextcloud: "the remote url looks incorrect" | The address must end in `/remote.php/dav/files/<user>/`: copy it from Files → Files settings → WebDAV |
 | "the server refused the user name, password or key" | Check them (**Change** next to the connection); for Nextcloud and ownCloud use an app password |
 | S3: "this key or link isn't allowed to read that folder" | Fill in **Bucket**: a key limited to one bucket usually can't list the others |
-| "Can't read the photo source: couldn't list the photos ..." | The sign-in was cancelled or expired, the password changed or the folder moved: fix it with **Change** next to the connection ([Change a connection](#change-a-connection)). In a terminal, the `rclone lsf` test above shows the engine's own message (it's also in the server log) |
+| "Can't read the photo source: couldn't list the photos ..." | The sign-in was canceled or expired, the password changed or the folder moved: fix it with **Change** next to the connection ([Change a connection](#change-a-connection)). In a terminal, the `rclone lsf` test above shows the engine's own message (it's also in the server log) |
 | "the connection this photo source used was removed" | Choose a new photo source in **Settings → Photos → Photo source** |
 | Share link: "This link needs a password" / "Wrong password" | Type the share's password in **Link password** (or fix it with **Change** next to the connection) |
 | Share link: "nothing was found at that address" | The link expired or was removed, or (Nextcloud) the server doesn't allow public WebDAV access: its admin turns on "Allow users on this server to send shares to other servers" |

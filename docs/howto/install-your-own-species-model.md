@@ -1,6 +1,6 @@
 ---
 title: Install your own species model (classifier.json)
-summary: Settings → Advanced → Detection models → Upload classifier.json… and pick the file; every photo is relabelled with it.
+summary: Settings → Advanced → Detection models → Upload classifier.json… and pick the file; every photo is relabeled with it.
 keywords: classifier.json, own species model, custom model, upload classifier, export tool
 synonyms: use my own model, custom classifier, upload model file, replace species model, my trained model
 section: Models and counting
@@ -14,7 +14,7 @@ the [export tool](../../tools/export/README.md), install it here.
 1. Open **Settings → Advanced → Detection models**.
 2. Under **Install your own species model**, click **Upload classifier.json…** and pick the file.
 3. You'll see "Installed your species model", and **Species model: your own (classifier.json)**. A line at the top
-   says **Updating animal labels: X of Y** while every photo is labelled again.
+   says **Updating animal labels: X of Y** while every photo is labeled again.
 
 ![The Detection models card with its Details: the files, their status and Check the files](../images/settings-models.webp)
 

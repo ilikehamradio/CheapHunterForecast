@@ -37,7 +37,7 @@ Changes made (Apache-2.0 section 4(b), CC BY 4.0 section 3(a)(1)(B))
 
 Both models were converted from PyTorch to ONNX (opset 17) by tools/export/export_models.py in the CheapHunter
 Forecast repository. The weights are not retrained or otherwise changed.
-- megadetector.onnx: wrapped so that it outputs [1, 7, 300] (box centre x, y, width, height in input pixels, then
+- megadetector.onnx: wrapped so that it outputs [1, 7, 300] (box center x, y, width, height in input pixels, then
   sigmoid scores for animal, person, vehicle) for a 640x640 input, and given ONNX metadata (chf.layout,
   chf.resize, chf.classes, chf.source).
 - embedder.onnx: only the image encoder, input [N, 3, 224, 224], output the 512-d embedding before

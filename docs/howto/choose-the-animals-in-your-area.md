@@ -18,7 +18,7 @@ armadillo. Turn off the animals that don't live there.
 
 ![The Animals in your area card: deer and not an animal always on, a checklist of other animals with short hints, two unticked, and a Save button](../images/settings-species.webp)
 
-- Every stored animal box is relabelled in the background (no models needed); boxes those animals had get the
+- Every stored animal box is relabeled in the background (no models needed); boxes those animals had get the
   next-best guess.
 - **Only untick what you're sure of:** an animal turned off that does live there is counted as something else. Not
   sure? Leave it ticked.

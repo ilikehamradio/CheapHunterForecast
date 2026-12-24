@@ -25,7 +25,7 @@ change, and they differ by state, season, species and land type.
 | **No people** | When people were at the camera (person detections, logged trips) is never sent: `people` is always empty. Photos with a person or vehicle in them are never sent; those visits show as text. |
 | **History only with Activity** | Without the Activity scope, the key gets only what the week needs (today on). The season log, patterns and bucks charts need Activity, whose state-law notice the owner confirms when turning it on and the guest sees on the page. These are historical aggregates of the same visits Activity already shared. |
 | **Photos only with Include photos** | A visit's photo id is sent only to a key with the opt-in photos permission, and only for a photo it may open. |
-| **Labels kept simple** | How a sighting was labelled says only *checked* or *model*, nothing about the models behind it. |
+| **Labels kept simple** | How a sighting was labeled says only *checked* or *model*, nothing about the models behind it. |
 | **Feeder times** | The feeder's drop times show on the week grid, as on the owner's page; the forecast already told share keys a feeder was in. The page keeps "check your state's rules on baiting". |
 | **Read-only, load on open** | Settings, Teach, the Cameras table and every button that changes something are left out of the page, not just hidden, and the server refuses their routes. The page loads once when opened (or when the cameras are changed): no timer, no live updates. |
 

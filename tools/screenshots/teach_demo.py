@@ -2,7 +2,7 @@
 
 Builds `tools/demo_db.py --fake` data in DIR with the real trail-camera photos of demo-photos/ (the project
 author's own, with their boxes; without that folder its animal photos are redrawn as simple cartoon silhouettes: a
-brown deer shape, with antlers for bucks, grey blobs for raccoons...), stores made-up embeddings for every box (near the
+brown deer shape, with antlers for bucks, gray blobs for raccoons...), stores made-up embeddings for every box (near the
 starter head's direction for the box's label, plus noise, so the guesses are a believable mix), and serves it on
 127.0.0.1:PORT with the starter head and no models. No archive, no network.
 

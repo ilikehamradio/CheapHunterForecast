@@ -18,7 +18,7 @@ disclaimers: file-moves
 ![A card seen the first time: which camera is it from?](../images/import-card-found.webp)
 
 - Nothing on the card is ever changed or deleted. Format it in the camera as usual.
-- Next time the same card is copied by itself (recognised by its serial number), and only new photos are copied.
+- Next time the same card is copied by itself (recognized by its serial number), and only new photos are copied.
 - **Stop** ends a copy cleanly and keeps every file already checked. **Forget** makes it ask about a card again.
 
 <details>

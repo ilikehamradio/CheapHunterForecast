@@ -41,7 +41,7 @@ const assert = (ok, what) => { if (!ok) throw new Error("facing check: " + what)
       }, id);
 
       const cone = (d) => page.evaluate((d) => chfFacing.cone(d, 44), d);
-      // drawn: not set (greyed, no cone, sends null) and set at 135 with a 50 degree field of view
+      // drawn: not set (grayed, no cone, sends null) and set at 135 with a 50 degree field of view
       let a = await st("a"), b = await st("b");
       assert(a.unset && !a.set && a.num === "" && !a.arrowShown && a.hint === "not set" && a.send === null && !a.dirty
         && a.fovUnset && a.fov === "" && a.fovHint === "not set" && a.sendFov === null && a.typical, "drawn unset " + JSON.stringify(a));
