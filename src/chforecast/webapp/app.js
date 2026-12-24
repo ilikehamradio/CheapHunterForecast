@@ -603,7 +603,10 @@ function oddsWhen(f, v) {
   if (f === "since") return SINCE_WORDS[s] || "Since people were there: " + s;
   return s;
 }
-const oddsChip = (f, v, x) => esc(oddsWhen(f, v)) + ": " + esc(window.chfPlain.oddsWords(x));
+// and the size in brackets, to the nearest 10% with a real minus sign: "better than usual (+40%)"; none on "about usual"
+function oddsPct(x) { const p = Math.round((x - 1) * 10) * 10; return p > 0 ? " (+" + p + "%)" : p < 0 ? " (−" + -p + "%)" : ""; }
+const oddsChip = (f, v, x) => { const w = window.chfPlain.oddsWords(x);
+  return esc(oddsWhen(f, v)) + ": " + esc(w) + (w === "about usual" ? "" : oddsPct(x)); };
 const hoursWithVisit = n => Number(n).toLocaleString() + " hour" + (n === 1 ? "" : "s") + " with a visit";
 function pctTable(rows, cols, M, unit, legend, axes) {
   const vmax = Math.max(0, ...M.flat()) || 1;

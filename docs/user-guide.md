@@ -564,9 +564,9 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
    and Time of day is each animal's three best hours in a sentence ("most often 6–7 PM, 7–8 AM and 5–6 PM"), so
    nothing is cut off.
 6. **What moves the odds:** what the forecast model learned, one card per animal, in the same words as the best
-   times to sit: "When nobody's been there for 5+ days: better than usual", "On a waning moon: a bit worse than
-   usual". Each card says how many hours had a visit, and whether the last 2 weeks were busier or quieter than the
-   season.
+   times to sit, with the size of the change to the nearest 10%: "When nobody's been there for 5+ days: better
+   than usual (+40%)", "On a waning moon: a bit worse than usual (−30%)". Each card says how many hours had a
+   visit, and whether the last 2 weeks were busier or quieter than the season.
 
 ![Patterns: tiles with the photo and visit counts and the days the cameras were on, the When to expect what table, a time-of-day table and the What moves the odds cards](images/web-patterns.webp)
 

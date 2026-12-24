@@ -1785,8 +1785,8 @@ async function mediumBugChecks(browser, problems) {
     const jargon = await page.evaluate(() => { const t = document.getElementById("patterns").innerText;
       return [/camera days?/i, /visit-hours/i, /×\s*\d/, /[▲▼]/, /Best 2 h/, /Most at once/i].filter((re) => re.test(t)).map(String); });
     if (jargon.length) problems.push(`${width} px, Patterns: jargon still shows: ${jargon.join(", ")}`);
-    if (!(await page.locator("#patterns .fcard .chip").first().textContent().catch(() => "")).match(/: (\d+ times better than usual|better than usual|about usual|a bit worse than usual|about half as good as usual|much worse than usual)$/))
-      problems.push(`${width} px, Patterns: a What moves the odds chip doesn't end in the forecast's own words (oddsWords)`);
+    if (!(await page.locator("#patterns .fcard .chip").first().textContent().catch(() => "")).match(/: (\d+ times better than usual|better than usual|about usual|a bit worse than usual|about half as good as usual|much worse than usual) \((\+|−)\d+0%\)$/))
+      problems.push(`${width} px, Patterns: a What moves the odds chip doesn't end in the forecast's own words (oddsWords) and its size, like (+40%)`);
     // F21: a camera at 0 says its files are copies of photos already counted
     const cell = ((await page.locator("#cameras tbody tr").first().locator("td:has(.copies)").textContent().catch(() => "")) || "").trim();
     if (!/^0 · all [\d,]+ files? (is a copy|are copies) of photos already counted$/.test(cell)) problems.push(`${width} px, Cameras: a camera at 0 doesn't say why (${cell || "nothing"})`);
