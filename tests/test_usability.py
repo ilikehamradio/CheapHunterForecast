@@ -147,3 +147,12 @@ def test_the_owner_never_reads_token_on_screen():
                 if " " in s and "<" not in s[:1]:
                     assert not re.search(r"\b(admin token|new token|the token|wrong token)\b", s, re.I), (name, s)
     assert "Wrong access key." in APP and ">New access key</button>" in APP
+
+
+def test_steps_in_the_app_use_the_apps_names():
+    """The app calls it Forecast (on the map's toolbar), not Settings → Trail-cam forecast; the share and pairing
+    messages say the same as the app's own share message."""
+    docs = "".join(p.read_text() for p in (ROOT / "docs" / "howto").glob("*.md"))
+    for src in (APP, SETUP, (WEB / "plain.js").read_text(), docs, (ROOT / "src/chforecast/cli.py").read_text()):
+        assert "Trail-cam forecast →" not in src and "then Trail-cam forecast" not in src and "Hunt Wx" not in src
+    assert "tap Forecast on the map's toolbar, tap the gear" in APP + (WEB / "plain.js").read_text()

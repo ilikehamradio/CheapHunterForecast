@@ -231,7 +231,7 @@ async function stepDone() {
     "<p>Your server is set up, and this browser is signed in.</p>"
     + "<h3>Pair the CheapHunter app</h3>"
     + (p.warning ? '<p class="banner' + (window.chfPlain.urlMessage(p.warning).bad ? " bad" : "") + '">' + window.chfPlain.urlMessage(p.warning).html + "</p>" : "")
-    + (p.svg ? '<div class="qr">' + p.svg + '</div><p class="note">In the CheapHunter app: Settings → Trail-cam forecast → the gear (Forecast server) → Scan QR code.</p>'
+    + (p.svg ? '<div class="qr">' + p.svg + '</div><p class="note">In the CheapHunter app: tap Forecast on the map’s toolbar, then the gear (or Pair a server), then Scan QR code.</p>'
       + '<p class="note">Setting up on the phone with the app? It can’t scan its own screen: copy the pairing text, then paste it in the app under “Or paste the key someone sent you” and tap Pair.</p>'
       + '<div class="tokrow"><button class="btn" type="button" id="scopypair">Copy pairing text</button></div><p class="msg" id="scopypairmsg"></p><textarea id="spairtext" class="sharemsg" rows="3" readonly hidden aria-label="Pairing text"></textarea>'
       : '<p class="note">No QR code yet: the server’s address isn’t set. Add it in <b>Settings → Sharing &amp; access → Server address</b>, and the QR code appears there under Pair CheapHunter.</p>')

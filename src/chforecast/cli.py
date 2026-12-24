@@ -82,7 +82,7 @@ def print_pairing(s: Settings) -> bool:
     warning = pairing.url_warning(s.public_url)
     if warning:
         print(f"Warning: {warning}", file=sys.stderr)
-    print("\nScan this in the CheapHunter app (Settings > Trail-cam forecast > the gear > Scan QR code):\n")
+    print("\nScan this in the CheapHunter app (Forecast on the map's toolbar > the gear > Scan QR code):\n")
     print(pairing.qr_text(s))
     p = pairing.payload(s)
     print(f"  URL:   {p['url']}\n  Token: {p['token']}\n")

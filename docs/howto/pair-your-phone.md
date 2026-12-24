@@ -1,6 +1,6 @@
 ---
 title: Pair the CheapHunter app with your server
-summary: Open Settings → Sharing & access → Pair CheapHunter (admin) and scan the QR code in the app (Settings → Trail-cam forecast, the gear).
+summary: Open Settings → Sharing & access → Pair CheapHunter (admin) and scan the QR code in the app (Forecast on the toolbar, the gear).
 keywords: pair, qr code, cheaphunter app, phone, connect app, admin, scan
 synonyms: connect my phone, link the app, scan qr code, app won't connect, set up the phone app, pair phone, same phone, copy pairing text, can't scan my own screen
 section: The CheapHunter app
@@ -9,7 +9,7 @@ image: settings-pairing.webp
 disclaimers: http, secrets
 ---
 1. In the web app, open **Settings → Sharing & access → Pair CheapHunter (admin)**. It shows a QR code.
-2. In the CheapHunter app: **Settings → Trail-cam forecast**, then the gear at the top right, then **Scan QR code**.
+2. In the CheapHunter app: **Forecast** on the map's toolbar, then the gear at the top right (or **Pair a server**), then **Scan QR code**.
    No camera handy? Use **Read QR code from a photo**, paste the pairing text, or **Enter by hand**.
    **On the same phone as the app?** A phone can't scan its own screen: press **Copy pairing text** under the QR
    code, then in the app paste it under **Or paste the key someone sent you** and tap **Pair**. The end of setup has

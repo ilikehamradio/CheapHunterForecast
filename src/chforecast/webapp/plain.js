@@ -128,7 +128,7 @@ function pairingText(p) {
   if (!p || !p.kind || !p.token || !p.url) return null;
   const d = {v: p.v, kind: p.kind, url: p.url, token: p.token, role: p.role || "admin"};
   if (p.fp) d.fp = p.fp;
-  return "Pairing for my CheapHunter Forecast server. In the CheapHunter app, open Settings, then Trail-cam forecast, tap the gear, "
+  return "Pairing for my CheapHunter Forecast server. In the CheapHunter app, tap Forecast on the map's toolbar, tap the gear, "
     + "then paste this whole text under \"Or paste the key someone sent you\" and tap Pair. It holds the admin access key: "
     + "never send it to anyone.\n\n" + JSON.stringify(d);
 }

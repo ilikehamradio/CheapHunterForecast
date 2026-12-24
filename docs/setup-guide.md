@@ -1100,7 +1100,7 @@ You need the CheapHunter app on your phone, and a computer (or a second screen) 
 
    <img src="images/settings-pairing-http.webp" width="480" alt="The Pair CheapHunter card for http://192.168.1.50: a notice that the public address is plain http on your home network, so the token travels unencrypted on the LAN and CheapHunter will ask before using it, then the QR code, the URL, the hidden token, and Show, Copy and New token buttons">
 
-2. In the CheapHunter app: **Settings → Trail-cam forecast**, then the gear at the top right (**Forecast
+2. In the CheapHunter app: **Forecast** on the map's toolbar, then the gear at the top right (**Forecast
    server**), then **Scan QR code**, and scan it. No camera handy? Use **Read QR code from a photo**, paste the
    pairing text, or tap **Enter by hand** and type the address and key.
 
@@ -1178,7 +1178,7 @@ make a new key for the same person ([below](#change-revoke-or-remake-a-key)): th
 6. The row now says **Key made for** the name and shows the key in a big box. It's shown only now, so hand it over
    before you leave the page:
    - **Copy key** puts just the key on the clipboard (the button says **Copied ✓**).
-   - **Standing together?** They open the CheapHunter app, tap **Settings**, **Trail-cam forecast**, the gear, then **Scan QR code**, and
+   - **Standing together?** They open the CheapHunter app, tap **Forecast** on the map's toolbar, the gear, then **Scan QR code**, and
      point it at your screen.
    - **Far away?** Click **Copy message to send** and paste it into a text or an email to them. Nothing is sent
      for you: you choose how it goes.
@@ -1192,7 +1192,7 @@ make a new key for the same person ([below](#change-revoke-or-remake-a-key)): th
 Your phone must be paired with the admin key ([step 5](#5-pair-the-cheaphunter-app)). Phones paired with a share
 key don't see these screens.
 
-1. In the app, tap **Settings**, then **Trail-cam forecast**, then the gear at the top right (**Forecast server**).
+1. In the app, tap **Forecast** on the map's toolbar, then the gear at the top right (**Forecast server**).
 2. Tap **Share with someone**.
 
    <img src="images/app-paired.webp" width="320" alt="The app's Forecast server screen paired as admin: server, key Admin, connection, and the Share with someone row, Make a read-only key for a hunting buddy">
@@ -1218,7 +1218,7 @@ key don't see these screens.
 
 They need the free CheapHunter app on their phone. Nothing else to install, and no account.
 
-1. Open the app, tap **Settings**, then **Trail-cam forecast**, then the gear at the top right (**Forecast server**).
+1. Open the app, tap **Forecast** on the map's toolbar, then the gear at the top right (**Forecast server**).
 2. Either:
    - **Scan:** tap **Scan QR code** and point it at the QR code on your screen, or
    - **Paste:** copy the whole message you sent them (long-press it in the text or email, then **Copy**), tap

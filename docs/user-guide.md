@@ -1283,10 +1283,10 @@ Step by step: [Upload photos](install/upload/README.md). The full warning:
 
 ### Upload photos from your phone (CheapHunter app)
 
-*Paired as admin, open Settings → Trail-cam forecast → Upload photos in the app, pick the photos and the camera.*
+*Paired as admin, tap Forecast on the app's toolbar, then Upload photos, pick the photos and the camera.*
 
 1. Pair the app as admin ([how](#pair-the-cheaphunter-app-with-your-server)).
-2. In the CheapHunter app, open **Settings → Trail-cam forecast → Upload photos**.
+2. In the CheapHunter app, tap **Forecast** on the map's toolbar, scroll to **Server** and tap **Upload photos**.
 3. Pick the photos (from the gallery or a card reader) and the camera they're from.
 4. Send them. The app sends one or two at a time and tries again when the signal drops.
 
@@ -1812,7 +1812,7 @@ photo-sharing warning and needs `--accept-photo-warning`. Examples:
 1. After **Create key**, the row says **Key made for** the name and shows the key in a big box.
 2. Hand it over now, one of three ways:
    - click **Copy key** (it says **Copied ✓**) and paste it to them,
-   - let them scan the QR code in their CheapHunter app (**Settings → Trail-cam forecast**, the gear, **Scan QR
+   - let them scan the QR code in their CheapHunter app (**Forecast** on the map's toolbar, the gear, **Scan QR
      code**), or
    - click **Copy message to send** and paste it into a text or email to them.
 3. Click **Done: hide the key** when they have it.
@@ -1934,7 +1934,7 @@ Safari. See the [legal review of shared photos](legal-review-shared-photos.md).
 3. The **shared view** opens: *Shared view · read-only*, the key's name, and only what the owner ticked.
 4. The page doesn't update by itself: reload it to see newer data. **Sign out** at the top forgets the key.
 
-**In the CheapHunter app:** **Settings → Trail-cam forecast**, the gear, then **Scan QR code**, or paste the whole
+**In the CheapHunter app:** **Forecast** on the map's toolbar, the gear, then **Scan QR code**, or paste the whole
 message under **Or paste the key someone sent you** and tap **Pair**.
 
 ![The shared view: the banner with Shared view, read-only, the key's name and Sign out, the read-only and state-law notices, the animal buttons, the regulations note, the best sits and the 7-day grid](images/web-guest-view.webp)
@@ -1972,10 +1972,10 @@ message under **Or paste the key someone sent you** and tap **Pair**.
 
 ### Pair the CheapHunter app with your server
 
-*Open Settings → Sharing & access → Pair CheapHunter (admin) and scan the QR code in the app (Settings → Trail-cam forecast, the gear).*
+*Open Settings → Sharing & access → Pair CheapHunter (admin) and scan the QR code in the app (Forecast on the toolbar, the gear).*
 
 1. In the web app, open **Settings → Sharing & access → Pair CheapHunter (admin)**. It shows a QR code.
-2. In the CheapHunter app: **Settings → Trail-cam forecast**, then the gear at the top right, then **Scan QR code**.
+2. In the CheapHunter app: **Forecast** on the map's toolbar, then the gear at the top right (or **Pair a server**), then **Scan QR code**.
    No camera handy? Use **Read QR code from a photo**, paste the pairing text, or **Enter by hand**.
    **On the same phone as the app?** A phone can't scan its own screen: press **Copy pairing text** under the QR
    code, then in the app paste it under **Or paste the key someone sent you** and tap **Pair**. The end of setup has
@@ -2064,9 +2064,9 @@ an internet address? Open the same address in the phone's browser to check. From
 
 ### Make a share key in the CheapHunter app
 
-*Paired as admin, open Settings → Trail-cam forecast, the gear, Share with someone, and tap Make share key.*
+*Paired as admin, tap Forecast on the app's toolbar, the gear, Share with someone, and tap Make share key.*
 
-1. In the app (paired as admin): **Settings → Trail-cam forecast**, the gear, **Share with someone**.
+1. In the app (paired as admin): **Forecast** on the map's toolbar, the gear, **Share with someone**.
 2. Type who it's for.
 3. **Forecast** is on. Turn **Activity** on only if you mean to: the app shows the state-law note and asks you to
    tap **Turn on**.

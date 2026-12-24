@@ -11,7 +11,7 @@ disclaimers: secrets
 1. After **Create key**, the row says **Key made for** the name and shows the key in a big box.
 2. Hand it over now, one of three ways:
    - click **Copy key** (it says **Copied ✓**) and paste it to them,
-   - let them scan the QR code in their CheapHunter app (**Settings → Trail-cam forecast**, the gear, **Scan QR
+   - let them scan the QR code in their CheapHunter app (**Forecast** on the map's toolbar, the gear, **Scan QR
      code**), or
    - click **Copy message to send** and paste it into a text or email to them.
 3. Click **Done: hide the key** when they have it.
