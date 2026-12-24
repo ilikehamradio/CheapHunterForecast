@@ -617,17 +617,32 @@ const HELP_CARD = '<ul class="helplist">'
   + '<a href="' + GUIDE_GITHUB + '" target="_blank" rel="noopener noreferrer" data-test="settings-guide-github-link">The same guide on GitHub</a>, if the website won’t open.</span></li></ul>';
 const settingsNav = () => '<nav class="setnav" id="setnav" aria-label="Settings sections">'
   + SET_SECTIONS.map(([id, t]) => '<a href="#settings/' + id + '" data-sec="' + id + '">' + esc(t) + "</a>").join("") + "</nav>";
-// open whatever folds it, then bring it into view
+// Settings shows one section at a time (the section list picks it; #settings/<section> links straight to one).
+// "allsec" (localStorage chf-allsec=1, for the screenshot and layout tools) shows them all on one page instead.
+let CUR_SEC = "status";
+const allSections = () => $("setgrid") && $("setgrid").classList.contains("allsec");
+function showSection(id) {
+  if (!$("set-" + id)) id = "status";
+  CUR_SEC = id;
+  document.querySelectorAll("#setgrid .setmain>.setsec").forEach(x => x.classList.toggle("cur", x.dataset.sec === id));
+  const sec = $("set-" + id); if (sec && sec.tagName === "DETAILS") sec.open = true;
+  markSection(id);
+}
+// open whatever folds it (its section first), then bring it into view
 function revealSetting(el, smooth) {
   if (!el) return;
   window.chfKeep.stop();
+  const sec = el.closest && el.closest(".setsec"); if (sec && !sec.classList.contains("cur")) showSection(sec.dataset.sec);
   for (let d = el.closest("details"); d; d = d.parentElement && d.parentElement.closest("details")) d.open = true;
   el.scrollIntoView({behavior: smooth ? "smooth" : "auto", block: "start"});
 }
 function goSettingsSection(smooth) {
   const id = location.hash.split("/")[1];
-  if (id === "here" && $("sethere")) { revealSetting($("sethere"), smooth); markSection("photos"); return; }   // setup's SD card / SFTP choice
-  if (id && $("set-" + id)) { revealSetting($("set-" + id), smooth); markSection(id); if (!smooth) holdSection(id); }
+  if (id === "here" && $("sethere")) { showSection("photos"); revealSetting($("sethere"), smooth); return; }   // setup's SD card / SFTP choice
+  if (allSections()) { if (id && $("set-" + id)) { revealSetting($("set-" + id), smooth); markSection(id); if (!smooth) holdSection(id); } return; }
+  showSection(id || CUR_SEC);
+  // the section starts at the top of Settings: bring that into view (the section list stays above it)
+  const top = $("settings"); if (top && (id || smooth)) top.scrollIntoView({behavior: smooth ? "smooth" : "auto", block: "start"});
 }
 // a link straight to a section: keep it in place while the cards above it are still loading (they grow), until
 // the person scrolls or does anything else, or for a few seconds
@@ -654,7 +669,7 @@ function bindSettingsNav() {
   document.querySelectorAll("#setnav a").forEach(a => a.onclick = e => { e.preventDefault();
     history.replaceState(null, "", "#settings/" + a.dataset.sec); goSettingsSection(true); });
   if (SEC_OBS) SEC_OBS.disconnect();
-  if (!window.IntersectionObserver) return;
+  if (!allSections() || !window.IntersectionObserver) return;   // one section at a time: showSection marks it
   SEC_OBS = new IntersectionObserver(es => { const v = es.filter(x => x.isIntersecting); if (v.length) markSection(v[0].target.dataset.sec); }, {rootMargin: "-20% 0px -70% 0px"});
   document.querySelectorAll(".setsec").forEach(s => SEC_OBS.observe(s));
 }
@@ -712,6 +727,7 @@ function renderSettings() {
     + '<p class="note">For copying photos onto this server itself, instead of reading them from storage elsewhere.</p><div class="setcol">'
     + card("Storage", '<div id="stcard" class="stcard">' + wait + "</div>") + card("SFTP inbox", '<div id="sfcard" class="stcard">' + wait + "</div>")
     + card("SD-card import", '<div id="sdcard" class="stcard">' + wait + "</div>") + "</div></details>";
+  $("setgrid").classList.toggle("allsec", store.get("allsec") === "1");
   $("setgrid").innerHTML = settingsNav() + '<div class="setmain">'
     + setSection("status", "What the server is doing right now.", card("Server", '<div id="server">' + wait + "</div>"))
     + setSection("photos", "Where the server finds your trail-camera photos, how it reads them, and adding photos from this computer.",

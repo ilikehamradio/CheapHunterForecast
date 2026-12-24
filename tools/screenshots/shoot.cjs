@@ -3,6 +3,7 @@
 // Uses a fresh, throwaway Chromium profile and talks only to BASE_URL (a local demo server). The cloud-storage
 // wizard is shown in its local states only: no sign-in is ever started.
 const { chromium } = require("playwright");
+require("./allsec.cjs")(chromium);   // every Settings section on one page (one at a time is checked in layout.cjs)
 const { routePicker, unroutePicker } = require("./picker_demo.cjs");
 const { routeFolders, makePicks } = require("./folders_demo.cjs");
 

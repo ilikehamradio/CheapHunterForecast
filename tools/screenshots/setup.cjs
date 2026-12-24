@@ -4,6 +4,7 @@
 // Fresh, throwaway Chromium contexts that may only reach BASE_URL (a local demo server). Location: the docs' demo
 // spot on public land (tools/screenshots/README.md). Address: an example home-network address.
 const { chromium } = require("playwright");
+require("./allsec.cjs")(chromium);   // every Settings section on one page (one at a time is checked in layout.cjs)
 
 const [base, code, out, profile, work] = process.argv.slice(2);
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };

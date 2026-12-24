@@ -14,6 +14,7 @@
 // STALL_ONLY=1 runs only the last; SHOTS_OUT=<dir> also saves it, desktop and phone, light and dark (slow-*.png).
 // With SHOTS_OUT it first saves an ordinary upload too, for the user guide (upload-progress/summary-desktop-light.png).
 const { chromium } = require("playwright");
+require("./allsec.cjs")(chromium);   // every Settings section on one page (one at a time is checked in layout.cjs)
 const fs = require("fs"), path = require("path");
 
 const [base, token, dir] = process.argv.slice(2);

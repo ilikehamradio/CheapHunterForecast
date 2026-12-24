@@ -3,6 +3,7 @@
 // Fresh, throwaway browser contexts that may only reach the local demo servers. The SFTP password and host-key
 // fingerprint of the throwaway server are replaced by obviously made-up ones before any shot.
 const { chromium } = require("playwright");
+require("./allsec.cjs")(chromium);   // every Settings section on one page (one at a time is checked in layout.cjs)
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");

@@ -205,3 +205,20 @@ def test_a_new_server_says_what_to_do_next_and_how_long_a_forecast_takes():
     assert "No forecast for animal" not in APP and '"No forecast for " + esc(nameOf(animal).toLowerCase().replace' not in APP
     assert "No forecast yet: it needs photos first. " in APP
     assert "data-upload" in one_liner("nextButtons") and 'e.target.closest("[data-upload]")' in APP
+
+
+# ------------------------------------------------------------------ Settings: one section at a time
+def test_settings_shows_one_section_at_a_time_with_every_name_in_view():
+    assert "function showSection(id)" in APP and 'x.classList.toggle("cur", x.dataset.sec === id)' in APP
+    assert "#setgrid:not(.allsec) .setmain>.setsec:not(.cur){display:none}" in CSS
+    # a phone wraps the section list instead of a sideways strip that hides Advanced and Help
+    assert "#setgrid:not(.allsec) .setnav{flex-wrap:wrap;overflow-x:visible;position:static}" in CSS
+    # revealing a card elsewhere (a banner's button, Folders & cameras' Add a storage) switches to its section
+    i = APP.index("function revealSetting(el, smooth)")
+    assert "showSection(sec.dataset.sec)" in APP[i:i + 400]
+    # the screenshot and layout tools still see every card on one page; layout.cjs checks the one-section view
+    tools = ROOT / "tools" / "screenshots"
+    assert 'localStorage.setItem("chf-allsec", "1")' in (tools / "allsec.cjs").read_text()
+    for name in ("layout.cjs", "shoot.cjs", "setup.cjs", "storage.cjs", "tidy.cjs", "upload_big.cjs"):
+        assert 'require("./allsec.cjs")(chromium)' in (tools / name).read_text(), name
+    assert "async function oneSectionChecks(browser, problems)" in (tools / "layout.cjs").read_text()

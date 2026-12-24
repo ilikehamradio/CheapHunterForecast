@@ -6,6 +6,7 @@
 // Fresh, throwaway Chromium contexts that may only reach the local demo servers. Nothing is submitted to a
 // provider: forms are only opened, and the SFTP host-key answer is made up inside the page.
 const { chromium } = require("playwright");
+require("./allsec.cjs")(chromium);   // every Settings section on one page (one at a time is checked in layout.cjs)
 const { routePicker, unroutePicker } = require("./picker_demo.cjs");
 const { routeFolders, makePicks } = require("./folders_demo.cjs");
 
@@ -1450,6 +1451,46 @@ async function unsavedChecks(browser, problems, check) {
   }
 }
 
+// Settings one section at a time (what people see; the rest of this check shows them all with chf-allsec): only the
+// picked section shows, every section's name is on screen at once (on a phone too: no strip that hides the last
+// ones), a section link shows that section, and #settings/<section> opens straight on it.
+async function oneSectionChecks(browser, problems) {
+  for (const width of [360, 1280]) {
+    const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", locale: "en-US", timezoneId: "America/Denver" });
+    await ctx.addInitScript(() => { try { localStorage.removeItem("chf-allsec"); } catch (e) { /* about:blank */ } });
+    await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+    const page = await ctx.newPage();
+    await page.goto(base + "/");
+    await page.fill("#token", token);
+    await page.click("#loginform button[type=submit]");
+    await page.locator("#app:not([hidden])").waitFor();
+    await page.goto(base + "/#settings");
+    await page.locator("#setnav").waitFor();
+    await page.waitForLoadState("networkidle");
+    const state = () => page.evaluate(() => ({
+      shown: [...document.querySelectorAll("#setgrid .setmain>.setsec")].filter((x) => x.offsetParent).map((x) => x.dataset.sec),
+      cur: (document.querySelector("#setnav a[aria-current]") || {}).dataset?.sec,
+      off: [...document.querySelectorAll("#setnav a")].filter((a) => { const r = a.getBoundingClientRect(); return r.right > innerWidth + 1 || r.left < -1 || !r.width; }).map((a) => a.textContent),
+    }));
+    let st = await state();
+    if (st.shown.join() !== "status") problems.push(`${width} px, one section: #settings shows ${st.shown.join(", ") || "nothing"}, not Status alone`);
+    if (st.off.length) problems.push(`${width} px, one section: section links out of view: ${st.off.join(", ")}`);
+    await page.click('#setnav a[data-sec="sharing"]');
+    await page.waitForTimeout(400);
+    st = await state();
+    if (st.shown.join() !== "sharing" || st.cur !== "sharing") problems.push(`${width} px, one section: the Sharing link shows ${st.shown.join(", ")} (marked ${st.cur})`);
+    await page.goto(base + "/#settings/advanced");
+    await page.reload();
+    await page.locator("#setnav").waitFor();
+    await page.waitForLoadState("networkidle");
+    st = await state();
+    if (st.shown.join() !== "advanced") problems.push(`${width} px, one section: #settings/advanced opened ${st.shown.join(", ")}`);
+    if (!(await page.locator("#mdcard").isVisible())) problems.push(`${width} px, one section: #settings/advanced doesn't show Detection models`);
+    for (const p of await page.evaluate(inPage, "#setgrid .scard")) problems.push(`${width} px, one section (Advanced): ${p}`);
+    await ctx.close();
+  }
+}
+
 async function main() {
   const browser = await chromium.launch({ headless: true });
   const problems = [];
@@ -1675,9 +1716,10 @@ async function main() {
   await keepPlaceChecks(browser, problems);
   await foldersChecks(browser, problems, check);
   await unsavedChecks(browser, problems, check);
+  await oneSectionChecks(browser, problems);
   await browser.close();
   if (problems.length) { console.error("Layout problems:\n  " + problems.join("\n  ")); process.exit(1); }
-  console.log(`Layout OK at ${WIDTHS.join(", ")} px (Settings sections also at 1600 px); share keys at 360 px, photo loading, the day's animal chips, lat/lon paste, the animal picker and chart axes OK; Include photos OK; the shared view OK (tabs by scope, no owner parts, share routes only, 360 and 1280 px, light and dark), with photos too; toasts OK at 360 and 1280 px, light and dark; the header banner OK at ${HERO_WIDTHS.join(", ")} px, light and dark (its meta line without camera names, inside the banner); blocks keep apart (${MIN_GAP} px, ${MIN_TEXT_GAP} px between lines of words) on every page at 360 and 1280 px, light and dark, and in every Settings and setup state; the camera picker in the sticky tab bar OK at 360, 768 and 1280 px, scrolled too, admin and shared view; Upload photos OK; a save keeps the owner's place at 360 and 1280 px, light and dark; Folders & cameras OK (storages named on every folder, the default marked, a moved default noted, Save to) at ${WIDTHS.join(", ")} px, light and dark; Not saved yet OK on Cameras, Properties, Feeder and Location (another card's save, another tab, closing the page, Delete and New token say why) at 360 and 1280 px, light and dark`);
+  console.log(`Layout OK at ${WIDTHS.join(", ")} px (Settings sections also at 1600 px; one section at a time at 360 and 1280 px); share keys at 360 px, photo loading, the day's animal chips, lat/lon paste, the animal picker and chart axes OK; Include photos OK; the shared view OK (tabs by scope, no owner parts, share routes only, 360 and 1280 px, light and dark), with photos too; toasts OK at 360 and 1280 px, light and dark; the header banner OK at ${HERO_WIDTHS.join(", ")} px, light and dark (its meta line without camera names, inside the banner); blocks keep apart (${MIN_GAP} px, ${MIN_TEXT_GAP} px between lines of words) on every page at 360 and 1280 px, light and dark, and in every Settings and setup state; the camera picker in the sticky tab bar OK at 360, 768 and 1280 px, scrolled too, admin and shared view; Upload photos OK; a save keeps the owner's place at 360 and 1280 px, light and dark; Folders & cameras OK (storages named on every folder, the default marked, a moved default noted, Save to) at ${WIDTHS.join(", ")} px, light and dark; Not saved yet OK on Cameras, Properties, Feeder and Location (another card's save, another tab, closing the page, Delete and New token say why) at 360 and 1280 px, light and dark`);
 }
 
 if (require.main === module) main().catch((e) => { console.error(e); process.exit(1); });

@@ -386,6 +386,7 @@ border-radius:999px;padding:3px 10px}
 .setnav a{display:block;padding:7px 12px;border-radius:8px;color:var(--text-primary);text-decoration:none;font-size:14px}
 .setnav a:hover{background:var(--chip)}.setnav a[aria-current]{background:var(--chip);font-weight:650}
 .setmain{max-width:880px}
+#setgrid:not(.allsec) .setmain>.setsec:not(.cur){display:none}
 .setsec{margin:0 0 var(--s6);scroll-margin-top:calc(var(--tabsh,52px) + var(--s3))}
 .setsec .sechd{margin:0 0 var(--s1);font-size:20px}.setsec>.note,.setsec>summary .note{margin:0 0 var(--s4)}
 details.setsec>summary{list-style:none;cursor:pointer;color:inherit}details.setsec>summary::-webkit-details-marker{display:none}
@@ -416,6 +417,8 @@ details.setsec[open]>summary .sechd::after{content:"Hide ▾"}
   .setwrap{grid-template-columns:minmax(0,1fr);gap:var(--s3)}
   .setnav{flex-direction:row;overflow-x:auto;top:var(--tabsh,52px);z-index:4;background:var(--page);padding:var(--s2) 0;
     border-bottom:1px solid var(--border);scrollbar-width:none;gap:6px}
+  /* one section at a time: every section's name in view, wrapped, above it (not a strip that hides the last ones) */
+  #setgrid:not(.allsec) .setnav{flex-wrap:wrap;overflow-x:visible;position:static}
   .setnav::-webkit-scrollbar{display:none}
   .setnav a{white-space:nowrap;border-radius:999px;background:var(--chip);padding:6px 12px;font-size:13.5px}
   .setnav a[aria-current]{background:var(--text-primary);color:var(--surface-1)}
@@ -561,3 +564,5 @@ table.form input.facing-range{flex:1 1 160px;width:auto;min-width:120px;max-widt
 .startcard li{margin:0 0 var(--s3)}.startcard li.done{color:var(--text-secondary)}.startcard .startbtns{margin-top:var(--s2)}
 a.btn{font:600 14px system-ui,sans-serif;color:var(--text-primary);background:var(--chip);border:1px solid var(--border);border-radius:7px;padding:6px 9px;text-decoration:none;display:inline-block}
 a.btn:hover{outline:1px solid var(--axis)}a.btn.primary{background:var(--btn-primary);color:#fff;border-color:transparent}
+/* one section at a time: the section list picks it, so a folded section (Advanced) has no Show/Hide of its own */
+#setgrid:not(.allsec) details.setsec>summary{pointer-events:none}#setgrid:not(.allsec) details.setsec>summary .sechd::after{content:none}

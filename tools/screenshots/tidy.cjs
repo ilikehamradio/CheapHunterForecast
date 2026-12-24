@@ -5,6 +5,7 @@
 // A fresh, throwaway browser context that may only reach BASE_URL. Nothing is moved: the move's calls are answered
 // inside the browser, and Move/Continue are never sent to the server.
 const { chromium } = require("playwright");
+require("./allsec.cjs")(chromium);   // every Settings section on one page (one at a time is checked in layout.cjs)
 const { routeTidy } = require("./tidy_demo.cjs");
 
 const [base, token, out] = process.argv.slice(2);
