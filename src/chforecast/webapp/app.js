@@ -1659,6 +1659,8 @@ function renderBanners() {
   const pu = ST && ST.photos_unavailable;   // one banner when no photo can be shown (the server decides why), not one per image
   if (ST && ST.share_link && (ST.share_link.ok || !pu)) b.push(["bad", ST.share_link.ok ? ST.share_link.reminder : "Photo source paused: it’s a public share link whose warning needs accepting again. Settings → Photos → Photo source."]);
   if (ST && ST.imports_waiting && ST.imports_waiting.problem) b.push(["bad", ST.imports_waiting.problem]);
+  const risk = ST && ST.photos_at_risk;   // photos kept inside the container itself: lost on the next update (storage.py)
+  if (risk && store.get("photos-at-risk-ok") !== "1") b.push(["bad", null, null, null, '<span id="riskban"><b>' + esc(risk.message) + "</b> " + esc(risk.fix) + ': <a href="howto#' + esc(risk.howto) + '">' + esc(risk.howto_title) + '</a></span> <button class="btn" type="button" id="riskok">I understand</button>']);
   if (ST && ST.default_note) b.push(["", ST.default_note.message + " Settings → Photos → Folders & cameras."]);
   if (pu) b.push(["bad", pu.message + (pu.detail ? " Why: " + pu.detail : "")]);
   else if (ST && ST.source_problem) b.push(["bad", ST.source_problem.message + " Settings → Photos → Photo source."]);
@@ -1667,8 +1669,9 @@ function renderBanners() {
     b.push(["", (nl.length ? "No location for " + nl.join(", ") : "No location set") + ", so there are no sun times, dawn/dusk or weather there. Set "
       + (nl.length === 1 ? "its" : "one") + " in Settings → Cameras & properties → Properties, or a default for every property in Settings → Location & time."]); }
   const thin = (pct, label) => pct == null ? "" : '<div class="pbar thin" role="progressbar" aria-label="' + esc(label) + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + Math.max(pct, 1) + '%"></i></div>';
-  $("banners").innerHTML = b.map(([c, t, pct, lines]) => '<div class="banner ' + c + '">'
-    + (lines ? lines.map(l => '<div class="jobline">' + esc(l.text) + thin(l.pct, l.text) + "</div>").join("") : esc(t) + thin(pct, "Photos done this run")) + "</div>").join("");
+  $("banners").innerHTML = b.map(([c, t, pct, lines, html]) => '<div class="banner ' + c + '">'
+    + (html || (lines ? lines.map(l => '<div class="jobline">' + esc(l.text) + thin(l.pct, l.text) + "</div>").join("") : esc(t) + thin(pct, "Photos done this run"))) + "</div>").join("");
+  if ($("riskok")) $("riskok").onclick = () => { store.set("photos-at-risk-ok", "1"); renderBanners(); };   // this browser only: Settings → Storage still says it
 }
 function renderReport() {
   if (!groupsAll().includes(animal)) animal = groupsAll().includes("buck") ? "buck" : (groupsAll()[0] || "any");

@@ -728,6 +728,7 @@ class Service:
                 "source_problem": problem, "storages": self.storage_status(),
                 "imports_waiting": self.forward.status() if self.forward.state.get("waiting") else None,
                 "default_note": storages.note(self.reader()),
+                "photos_at_risk": self.drive.at_risk(self.storages.specs.values()),
                 "classifier": type(self.classifier).__name__,
                 "species_head": getattr(self.classifier, "kind", None), "last_poll": self.last_poll,
                 "last_poll_error": self.last_poll_error, "poll_minutes": self.settings.poll_minutes}
@@ -996,6 +997,16 @@ class Service:
             storage.ensure_dirs(self.settings)
         except OSError as e:
             log.warning("couldn't make the photo library folders: %s", e)
+        k = self.drive.keeping()
+        if k == "layer":
+            log.warning("photos kept on this server (%s) are inside the container itself, not on a volume: they're "
+                        "lost when the container is replaced (a stack update). Add a photos volume at /drive, e.g. "
+                        "`- photos:/drive` (How to: Keep your photos when you update)",
+                        storage.storage_root(self.settings))
+        elif k == "anonymous":
+            log.warning("photos kept on this server are on an anonymous Docker volume: Portainer's Update the stack "
+                        "or removing the stack starts an empty one. Name it: `- photos:/drive` (How to: Keep your "
+                        "photos when you update)")
         if self.settings.sftp_enabled:
             self.inbox.start()
         self.sd.start()

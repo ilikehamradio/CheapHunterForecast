@@ -41,7 +41,11 @@ RUN chmod 755 /usr/local/bin/entrypoint.sh \
 # SFTP_LISTEN_PORT: the SFTP inbox inside the container (off until turned on in Settings).
 ENV DATA_DIR=/data PHOTO_SOURCE=local:/photos PUID=1000 PGID=1000 PYTHONUNBUFFERED=1 LISTEN_PORT=80 ORT_DISABLE_TELEMETRY=1 \
     SFTP_LISTEN_PORT=2222
-VOLUME ["/data"]
+# /drive is a volume too, so photos kept on the server (uploads, SFTP inbox, SD cards) are never in the container's
+# own layer, which an update throws away. A stack without a /drive line then gets an anonymous volume: `docker compose
+# up` keeps it, but Portainer's "Update the stack", removing the stack or `docker run` again start an empty one, so
+# every guide names it (`- photos:/drive`), and the server warns about both cases (storage.keeping).
+VOLUME ["/data", "/drive"]
 EXPOSE 80 2222
 
 HEALTHCHECK --interval=1m --timeout=5s --start-period=30s \

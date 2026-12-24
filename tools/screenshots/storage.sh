@@ -28,8 +28,9 @@ trap cleanup EXIT
 # a pretend Raspberry Pi whose drive is mounted at $WORK/drive
 mkdir -p "$WORK/host/proc/device-tree" "$WORK/host/proc/self" "$WORK/drive/CheapHunter" "$WORK/cards" "$WORK/run"
 printf 'Raspberry Pi 5 Model B Rev 1.0\0' > "$WORK/host/proc/device-tree/model"
-printf '22 1 0:21 / / rw,relatime - overlay overlay rw\n41 22 8:1 / %s rw,noatime - exfat /dev/sda1 rw,uid=1000,gid=1000\n' \
-    "$WORK/drive" > "$WORK/host/proc/self/mountinfo"
+# (the setup server's $WORK/nodrive: a plain volume on the Pi's own disk, so no "not on a lasting volume" note)
+printf '22 1 0:21 / / rw,relatime - overlay overlay rw\n41 22 8:1 / %s rw,noatime - exfat /dev/sda1 rw,uid=1000,gid=1000\n42 22 179:2 /var/lib/docker/volumes/cheaphunter-internal-storage/_data %s rw,relatime - ext4 /dev/mmcblk0p2 rw\n' \
+    "$WORK/drive" "$WORK/nodrive" > "$WORK/host/proc/self/mountinfo"
 mv "$WORK/data/photos" "$WORK/drive/CheapHunter/photos"
 mkdir -p "$WORK/setup-data"
 

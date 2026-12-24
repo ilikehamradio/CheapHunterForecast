@@ -9,10 +9,18 @@ In Docker the drive is a named volume backed by the device (docker-compose.yml, 
 The drive counts as "present" when /drive is a whole filesystem from a device (the mount's root is "/" and its
 source a /dev node), which a plain Docker volume never is. Health is checked by writing and reading back a small
 file now and then, plus the mount's own read-only flag (a drive with errors is often switched to read-only).
+
+Whether those photos outlast an update (keeping): in a container, a /drive with nothing mounted on it is the
+container's own writable layer, which Docker throws away when the container is replaced (a stack update, a
+recreate). A named volume, a host folder or a whole drive lasts. An anonymous volume (Docker's 64-hex-digit name,
+what the image's VOLUME gives a stack without a /drive line) is kept by `docker compose up`, but Portainer's
+"Update the stack" (tested with 2.45), removing the stack and `docker run` again all start an empty one, leaving
+the photos behind in an unused volume: so it's warned about too, in its own words.
 """
 from __future__ import annotations
 
 import os
+import re
 import threading
 import time
 from dataclasses import dataclass
@@ -110,6 +118,60 @@ def mount_of(path: Path, base: Path | None = None) -> Mount | None:
     return found[-1] if found else None             # the last one is on top
 
 
+ANON_ROOT = re.compile(r"/volumes/[0-9a-f]{64}/_data$")   # an anonymous Docker or Podman volume's folder
+HOWTO = "keep-your-photos-when-you-update"
+HOWTO_TITLE = "Keep your photos when you update"
+LAYER_TEXT = "Your photos aren't on a lasting volume and will be lost when the server updates."
+ANON_TEXT = ("Your photos are on a Docker volume without a name. Updating the stack in Portainer, or removing it, starts "
+             "an empty one, so they'd be gone from the server.")
+
+
+def in_container(base: Path | None = None) -> bool:
+    base = base or hardware.root()
+    return (base / ".dockerenv").exists() or (base / "run/.containerenv").exists()
+
+
+def covering(path: Path, ms: list[Mount]) -> Mount | None:
+    """The mount a path is on: the deepest mount point that is the path or one of its parents (the last of equals:
+    the one on top)."""
+    p = str(path).rstrip("/") or "/"
+    best = None
+    for m in ms:
+        pt = m.point.rstrip("/") or "/"
+        if pt == "/" or p == pt or p.startswith(pt + "/"):
+            if best is None or len(pt) >= len(best.point.rstrip("/") or "/"):
+                best = m
+    return best
+
+
+def keeping(s, base: Path | None = None) -> str | None:
+    """Whether photos kept on this server outlast an update: "lasting" (a named volume, a host folder or a drive),
+    "anonymous" (a Docker volume without a name: Portainer's update starts an empty one), "layer" (inside the
+    container itself: lost when it's replaced),
+    or None when there's no mount table to tell (not Linux). Outside a container the computer's own disk is lasting."""
+    ms = mounts(base)
+    if not ms:
+        return None
+    worst = "lasting"
+    for p in (storage_root(s), library_dir(s), inbox_dir(s), staging_dir(s)):
+        m = covering(p, ms)
+        if m is None:
+            return None
+        if (m.point.rstrip("/") or "/") == "/":
+            if in_container(base) or m.fstype == "overlay":
+                return "layer"
+        elif ANON_ROOT.search(m.root):
+            worst = "anonymous"
+    return worst
+
+
+def _has_files(root: Path) -> bool:
+    for _dir, _subs, files in os.walk(root):
+        if any(not f.startswith(".chf") for f in files):
+            return True
+    return False
+
+
 class Drive:
     """The drive's state for Settings and /api/v1/admin/storage, with a cached health check."""
 
@@ -123,6 +185,25 @@ class Drive:
         if m and m.root == "/" and m.source.startswith("/dev/") and m.fstype in DRIVE_FS:
             return m
         return None
+
+    def keeping(self) -> str | None:
+        return keeping(self.s)
+
+    def at_risk(self, specs=()) -> dict | None:
+        """The web app's banner when photos could be lost on an update: they're kept inside the container itself or
+        on an anonymous volume, and something puts photos there (the photo library is a storage, the SFTP inbox or
+        SD-card import is on, or photos are there already). None otherwise."""
+        k = self.keeping()
+        if k not in ("layer", "anonymous"):
+            return None
+        from .storages import norm
+        lib = norm(library_source(self.s))
+        used = (any(norm(x or "") == lib for x in specs) or self.s.sftp_enabled or self.s.sd_import
+                or _has_files(storage_root(self.s)))
+        if not used:
+            return None
+        return {"message": LAYER_TEXT if k == "layer" else ANON_TEXT, "fix": "Add a photos volume", "howto": HOWTO,
+                "howto_title": HOWTO_TITLE}
 
     def label(self) -> str:
         return (os.environ.get("DRIVE_LABEL") or DEFAULT_LABEL).strip()[:32]
@@ -182,7 +263,10 @@ class Drive:
                 "where_free_bytes": free, "where_low_space": low_space(total, free),
                 "library": str(library_dir(self.s)), "inbox": str(inbox_dir(self.s)),
                 "library_source": library_source(self.s),
-                "uses_library": self.s.source.rstrip("/") == library_source(self.s)}
+                "uses_library": self.s.source.rstrip("/") == library_source(self.s),
+                "keeping": (k := self.keeping()),
+                "keeping_text": LAYER_TEXT if k == "layer" else ANON_TEXT if k == "anonymous" else None,
+                "keeping_howto": HOWTO if k in ("layer", "anonymous") else None}
 
 
 HEALTH_TEXT = {
