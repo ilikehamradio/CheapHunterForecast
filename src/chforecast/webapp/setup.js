@@ -118,7 +118,8 @@ function stepTz() {
   bindBack();
   const sel = $("stz"), fill = q => { q = q.toLowerCase().replace(/\s+/g, "_");
     const list = zones.filter(z => !q || z.toLowerCase().includes(q)), keep = sel.value || pick;
-    sel.innerHTML = list.slice(0, 400).map(z => '<option value="' + esc(z) + '"' + (z === keep ? " selected" : "") + ">" + esc(z.replace(/_/g, " ")) + "</option>").join("");
+    sel.innerHTML = q ? list.slice(0, 400).map(z => '<option value="' + esc(z) + '"' + (z === keep ? " selected" : "") + ">" + esc(z.replace(/_/g, " ")) + "</option>").join("")
+      : window.chfPlain.zoneOptions(zones, keep, esc);   // no search yet: the US zones first, by their usual names
     if (!sel.value && list.length) sel.value = list[0]; };
   fill(""); sel.value = pick;
   const o = sel.querySelector("option:checked"); if (o) o.scrollIntoView({block: "nearest"});

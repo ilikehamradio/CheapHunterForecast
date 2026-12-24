@@ -1224,7 +1224,7 @@ async function loadAdminSettings() {
   const setRow = f => "<tr><td>" + esc(f[1]) + (f[3] ? '<br><small class="note">' + esc(f[3]) + "</small>" : "") + "</td><td>" + input(f) + (warn[f[0]] ? '<br><small class="' + (urlMsg(warn[f[0]]).bad ? "err" : "note") + '">' + urlMsg(warn[f[0]]).html + "</small>" : "")
     + "</td></tr>";
   const input = ([k, , type]) => type === "bool" ? '<input type="checkbox" name="' + k + '"' + (v[k] ? " checked" : "") + ">"
-    : type === "tz" ? '<select name="' + k + '">' + (ZONES.includes(v[k]) ? ZONES : [v[k], ...ZONES]).map(z => '<option value="' + esc(z) + '"' + (z === v[k] ? " selected" : "") + ">" + esc(z.replace(/_/g, " ")) + "</option>").join("") + "</select>"
+    : type === "tz" ? '<select name="' + k + '">' + window.chfPlain.zoneOptions(ZONES.includes(v[k]) ? ZONES : [v[k], ...ZONES], v[k], esc) + "</select>"
     : type === "clock" ? '<select name="' + k + '">' + ["local", "always_dst", "always_std"].map(c => '<option value="' + c + '"' + (c === v[k] ? " selected" : "") + ">" + clockName(c) + "</option>").join("") + "</select>"
     : '<input type="' + type + '" name="' + k + '"' + (k === "lat" || k === "lon" ? ' data-ll="' + k + '"' : "") + (type === "number" ? ' step="any" class="num"' : "") + ' value="' + esc(v[k] == null ? "" : v[k]) + '">'
       + (k === "lon" ? "<br>" + window.chfLatLon.hint() : "");

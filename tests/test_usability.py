@@ -71,3 +71,16 @@ def test_primary_buttons_meet_aa_contrast():
 def test_settings_fields_get_their_rows_name():
     assert "function labelFields(root)" in APP and 'watchLabels($("setgrid"))' in APP
     assert 'name="ts" required aria-label="When"' in APP
+
+
+# ------------------------------------------------------------------ time zones
+@needs_node
+def test_time_zone_lists_start_with_the_us_zones_by_their_usual_names():
+    defs = "globalThis.window = globalThis; require(%s); const esc = s => String(s);" % json.dumps(str(WEB / "plain.js"))
+    zones = ["Africa/Abidjan", "America/Chicago", "America/Denver", "America/New_York", "Europe/Berlin", "Pacific/Honolulu"]
+    us = run_node(defs, "window.chfPlain.zoneOptions(%s, 'America/Denver', esc)" % json.dumps(zones))
+    assert us.index('label="United States"') < us.index("Eastern (New York)") < us.index('label="All time zones"')
+    assert us.count(" selected") == 1 and '"America/Denver" selected>Mountain (Denver)' in us
+    other = run_node(defs, "window.chfPlain.zoneOptions(%s, 'Europe/Berlin', esc)" % json.dumps(zones))
+    assert other.count(" selected") == 1 and '"Europe/Berlin" selected>Europe/Berlin' in other
+    assert "window.chfPlain.zoneOptions(" in APP and "window.chfPlain.zoneOptions(zones, keep, esc)" in SETUP

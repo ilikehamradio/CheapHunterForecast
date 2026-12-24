@@ -106,5 +106,17 @@ function dayCaption(o) {
   if (o.none) return {head: "No " + o.noun + " visits yet · showing the newest camera day, " + o.day, note: join(also, noPhotos)};
   return {head: "No " + o.noun + " " + what + " on " + o.day, note: join(also, noPhotos)};
 }
-root.chfPlain = {urlMessage, dayCaption, showIfHidden, GUIDE, copyText, selectText, copyButton, footer, heroArt, heroLine};
+// Time zones: the US ones first, by the names people use, then every zone. zoneOptions gives the <option>s (and
+// <optgroup>s) for a <select>; a zone in both lists is marked selected in the first only.
+const US_ZONES = [["America/New_York", "Eastern (New York)"], ["America/Chicago", "Central (Chicago)"],
+  ["America/Denver", "Mountain (Denver)"], ["America/Phoenix", "Arizona (no daylight saving)"],
+  ["America/Los_Angeles", "Pacific (Los Angeles)"], ["America/Anchorage", "Alaska"], ["Pacific/Honolulu", "Hawaii"]];
+function zoneOptions(zones, selected, esc) {
+  const us = US_ZONES.filter(([z]) => zones.includes(z));
+  const inUs = us.some(([z]) => z === selected);
+  const opt = (z, t, sel) => '<option value="' + esc(z) + '"' + (sel ? " selected" : "") + ">" + esc(t) + "</option>";
+  return (us.length ? '<optgroup label="United States">' + us.map(([z, t]) => opt(z, t, z === selected)).join("") + "</optgroup>" : "")
+    + '<optgroup label="All time zones">' + zones.map(z => opt(z, z.replace(/_/g, " "), !inUs && z === selected)).join("") + "</optgroup>";
+}
+root.chfPlain = {US_ZONES, zoneOptions, urlMessage, dayCaption, showIfHidden, GUIDE, copyText, selectText, copyButton, footer, heroArt, heroLine};
 })(typeof window !== "undefined" ? window : globalThis);
