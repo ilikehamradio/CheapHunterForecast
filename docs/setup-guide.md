@@ -1170,11 +1170,11 @@ using the old one is signed out, so pair again afterward. Share keys keep workin
 ## 6. Share with someone (optional)
 
 Give a hunting partner their own **read-only share key** instead of your admin token. You decide what it can see:
-the **Forecast**, and if you choose, the **Activity** (recent visits and sightings, as text). You can limit it to
-some properties or cameras. They can use it in the CheapHunter app or on your server's web page (a read-only
+**Best times to hunt** (the forecast), and if you choose, **Which days animals came** (the season log: recent visits
+and sightings, as text). You can limit it to some properties or cameras. They can use it in the CheapHunter app or on your server's web page (a read-only
 shared view). A share key can never reach settings, pairing or the admin pages, and it can't change anything.
-Photos stay private unless you turn on **Include photos** for that one key and accept its warning
-([Include photos](#include-photos-opt-in)). You can change what it sees, or revoke it, at any time.
+Photos stay private unless you turn on **Trail-camera photos** for that one key and accept its warning
+([Trail-camera photos](#trail-camera-photos-opt-in)). You can change what it sees, or revoke it, at any time.
 
 You can make one from the web control panel or from the CheapHunter app; it's the same key either way. The key is
 shown **once**: the server keeps only a scrambled copy (a hash) of it, so it can't be shown again. If it gets lost,
@@ -1183,18 +1183,20 @@ make a new key for the same person ([below](#change-revoke-or-remake-a-key)): th
 ### From the web control panel
 
 1. Sign in to the web control panel ([step 4](#4-sign-in-to-the-web-app)) and open **Settings**.
-2. Find the **Share read-only access** card and click **+ New key**. Under **Who it's for**, type a name, e.g.
+2. Open **Sharing & access** and click **+ Share with a buddy**. Under **Buddy's name**, type a name, e.g.
    *Neighbor*.
-3. Check what they can see. **Forecast** is checked for you. Check **Activity** only if you want them to see recent
-   visits and sightings: a note about state laws opens, and Activity turns on only when you click **Turn on**
-   (**Cancel** leaves it off; see [About Activity](#about-activity-and-state-laws) below).
+3. Under **What can they see?**, tap the rows you want. **Best times to hunt** is checked for you. Check **Which days
+   animals came** only if you want them to see recent visits and sightings: a note about state laws opens, and it
+   turns on only when you click **Turn on** (**Cancel** leaves it off; see
+   [About sharing which days animals came](#about-sharing-which-days-animals-came-and-state-laws) below). Leave
+   **Trail-camera photos** off unless you trust them ([below](#trail-camera-photos-opt-in)).
 
    <img src="images/settings-share-activity.webp" width="440" alt="Share recent activity? The note that some states restrict sharing recent game sightings or trail-camera data during hunting season and that you're responsible for following your state's laws, with Cancel and Turn on buttons">
-4. Leave **All cameras** checked, or uncheck it and check the properties or cameras they may see. A property covers
-   every camera on it, including cameras you add later.
-5. Click **Create key**.
+4. Under **Which places?**, keep **All my places**, pick one property, or pick **Pick cameras…** and check the
+   properties or cameras they may see. A whole property covers every camera on it, including cameras you add later.
+5. Click **Make a key to send**.
 
-   ![The Share read-only access card: + New key, the new key form with Cousin typed in, Forecast and Activity checked with the state-law note, All cameras and Create key; below it the Hunting buddy and Neighbor rows, each with what it can see and never used](images/settings-share-keys.webp)
+   ![The share card: + Share with a buddy, the form with Cousin typed in, Best times to hunt and Which days animals came checked with the state-law note, Trail-camera photos off, Which places? All my places and Make a key to send; below it the Hunting buddy and Neighbor rows, each with what it can see and never used](images/settings-share-keys.webp)
 
 6. The row now says **Key made for** the name and shows the key in a big box. It's shown only now, so hand it over
    before you leave the page:
@@ -1218,14 +1220,16 @@ key don't see these screens.
 
    <img src="images/app-paired.webp" width="320" alt="The app's Forecast server screen connected with the admin key: server, key Admin, connection, and under Server tools the Share with someone row, Make a read-only key for a hunting buddy">
 
-3. Under **Who it's for**, type a name, e.g. *Hunting buddy*.
-4. Under **What they can see**, **Forecast** is on. Leave **Activity** off unless you want to share recent visits
-   and sightings; if you turn it on, the app shows the state-law note and asks you to tap **Turn on** first.
-5. Under **Which cameras**, keep **All cameras**, or choose **Only the ones I pick** and check properties or
-   single cameras.
-6. Tap **Make share key**.
+3. Under **Buddy's name**, type a name, e.g. *Hunting buddy*.
+4. Under **What can they see?**, **Best times to hunt** is checked. Leave **Which days animals came** off unless you
+   want to share recent visits and sightings; if you check it, the app shows the state-law note and asks you to tap
+   **Turn on** first. **Trail-camera photos** are turned on only from the web control panel, after its warning
+   ([below](#trail-camera-photos-opt-in)); the app keeps them on a key that has them and can turn them off.
+5. Under **Which places?**, keep **All my places**, pick one property, or pick **Pick cameras…** and check
+   properties or single cameras.
+6. Tap **Make a key to send**.
 
-   <img src="images/app-share-make.webp" width="320" alt="The Make a share key form: Who it's for Hunting buddy, Forecast on, Activity off, All cameras chosen, and a big Make share key button"> <img src="images/app-share-activity.webp" width="320" alt="Turning Activity on asks first: Share recent activity? Some states restrict sharing recent game sightings or trail-camera data during hunting season. You're responsible for following your state's laws. Cancel or Turn on">
+   <img src="images/app-share-make.webp" width="320" alt="The Share with a buddy form: Buddy's name Hunting buddy, Best times to hunt checked, Which days animals came and Trail-camera photos off, Which places? All my places, and a big Make a key to send button"> <img src="images/app-share-activity.webp" width="320" alt="Checking Which days animals came asks first: Share which days animals came? Some states restrict sharing recent game sightings or trail-camera data during hunting season. You're responsible for following your state's laws. Cancel or Turn on">
 
 7. The key is shown **only now**, with what it can read. Hand it over before you leave the screen:
    - **Standing together?** They scan the QR code with their CheapHunter app.
@@ -1253,16 +1257,16 @@ They need the free CheapHunter app on their phone. Nothing else to install, and 
 
 ### Change, revoke or remake a key
 
-- **Web control panel:** in **Share read-only access**, each key is one row with what it can see and when it was
+- **Web control panel:** in **Sharing & access**, each key is one row with what it can see and when it was
   last used. Click it to open it (one row is open at a time):
-  - Change its name, what it can see or its cameras, then click **Save** (it turns on once something changed, and
+  - Change the buddy's name, **What can they see?** or **Which places?**, then click **Save** (it turns on once something changed, and
     says **Saved ✓**).
   - **Make a new key for** the name: for a lost key. Confirm, and the new key is shown once with **Copy key**, same
     name and access; the old one stops working at once.
   - **Revoke** cuts it off at once. The row stays, grayed and marked **Revoked**, with **Restore** (the same key
     works again) and **Delete** (removes it).
 
-  ![The Neighbor row opened: name, Forecast and Activity with the state-law note, Clear Creek checked, Save off until something changes, Make a new key for Neighbor and Revoke](images/settings-share-key-edit.webp)
+  ![The Neighbor row opened: Buddy's name, Best times to hunt and Which days animals came with the state-law note, Which places? Clear Creek, Save off until something changes, Make a new key for Neighbor and Revoke](images/settings-share-key-edit.webp)
 - **App:** on **Share with someone**, tap a key under **Your share keys** to open it. Change it and tap **Save
   changes**, tap **Make a new key** for a lost key, or tap **Revoke key** and confirm. A revoked key shows
   **Restore** and **Delete**.
@@ -1270,22 +1274,22 @@ They need the free CheapHunter app on their phone. Nothing else to install, and 
 Changes apply right away, and the key itself stays the same, so they don't need to pair again. A revoked key stops
 working on its very next request; their app then says the key was changed or revoked and shows no old forecast.
 
-<img src="images/app-share-edit.webp" width="320" alt="Your share keys: Hunting buddy (Forecast, all cameras, made today, not used yet) and Neighbor (Forecast and Activity, Clear Creek) opened for editing, with the state-law note and Only the ones I pick chosen"> <img src="images/app-share-revoke.webp" width="320" alt="Revoke the key for Neighbor? It stops working right away: their app can't read anything from your server anymore. You can restore or delete it afterward. Cancel or Revoke">
+<img src="images/app-share-edit.webp" width="320" alt="Your share keys: Hunting buddy (Best times to hunt, all my places, made today, not used yet) and Neighbor (Best times to hunt and Which days animals came, Clear Creek) opened for editing, with the state-law note and Which places? Clear Creek"> <img src="images/app-share-revoke.webp" width="320" alt="Revoke the key for Neighbor? It stops working right away: their app can't read anything from your server anymore. You can restore or delete it afterward. Cancel or Revoke">
 
-### About Activity and state laws
+### About sharing which days animals came, and state laws
 
 Sharing recent visits and sightings is your decision. **Some states restrict sharing recent game sightings or
 trail-camera data during hunting season. You're responsible for following your state's laws.** The web control
-panel and the app both show this note and ask you to confirm (**Turn on**) before Activity is turned on, for a new
-key or an existing one; the panel keeps the note under any key that has it.
-Activity is off unless you choose it. It's text and counts only: Activity alone never gets photos. Forecasts are a
+panel and the app both show this note and ask you to confirm (**Turn on**) before **Which days animals came** is
+turned on, for a new key or an existing one; the panel keeps the note under any key that has it.
+It's off unless you choose it. It's text and counts only: on its own it never gets photos. Forecasts are a
 guess from your own camera history, not a promise, and shooting hours are approximate: check your state's
 regulations.
 
-### Include photos (opt-in)
+### Trail-camera photos (opt-in)
 
-**Include photos** lets one key see the photos of its visits. It's off for every key, needs **Activity**, and turns
-on only after you read a warning, check *I've read this…* and click **Turn on photos** (the server records when).
+**Trail-camera photos** lets one key see the photos of its visits. It's off for every key, brings **Which days
+animals came** with it (asking its state-law note first if that's off), and turns on only after you read a warning, check *I've read this…* and click **Turn on photos** (the server records when).
 **Some states restrict or ban using or sharing trail-camera photos, or live information about where game is, to
 help hunt, at least during some seasons. You're responsible for following your state's laws. This isn't legal
 advice.** The server removes each photo's GPS and other hidden details before sending it (anything printed on the

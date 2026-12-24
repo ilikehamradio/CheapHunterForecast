@@ -1,23 +1,29 @@
 ---
 title: Make a share key in the CheapHunter app
-summary: Paired as admin, tap Forecast on the app's toolbar, Server at the top right, Share with someone, and tap Make share key.
-keywords: share key, app, share with someone, make share key, phone
+summary: Paired as admin, tap Forecast on the app's toolbar, Server at the top right, Share with someone, check what they can see, and tap Make a key to send.
+keywords: share key, app, share with someone, make a key to send, phone, share with a buddy
 synonyms: share from my phone, give buddy access from the app, make a key on phone, share forecast from app
 section: The CheapHunter app
 order: 40
 image: app-share-make.webp
 disclaimers: activity-sharing, secrets
 ---
+The app's form uses the same words as the web page's **Share with a buddy**.
+
 1. In the app (paired as admin): **Forecast** on the map's toolbar, **Server** at the top right, **Share with someone**.
-2. Type who it's for.
-3. **Forecast** is on. Turn **Activity** on only if you mean to: the app shows the state-law note and asks you to
-   tap **Turn on**.
-4. Keep **All cameras**, or choose **Only the ones I pick** and check properties or cameras.
-5. Tap **Make share key**.
-6. The key is shown only now: let them scan the QR code, tap **Share…** and pick the app to send it with (nothing is
+2. Under **Buddy's name**, type a name.
+3. Under **What can they see?**, **Best times to hunt** is checked. Check **Which days animals came** only if you
+   mean to: the app shows the state-law note and asks you to tap **Turn on**.
+4. **Trail-camera photos** stay off. They're turned on only on the server's web page, where you read the
+   photo-sharing warning ([share photos](share-photos-with-a-key.md)); tapping the row in the app offers to open
+   that page. A key that already has photos keeps them when you change it in the app, and you can turn them off there.
+5. Under **Which places?**, keep **All my places**, pick one property, or pick **Pick cameras…** and check
+   properties or cameras.
+6. Tap **Make a key to send**.
+7. The key is shown only now: let them scan the QR code, tap **Share…** and pick the app to send it with (nothing is
    sent until you choose), or **Copy**. Then tap **Done**.
 
-![The app's Make a share key form: Who it's for, Forecast on, Activity off, All cameras, and a big Make share key button](../images/app-share-make.webp)
+![The app's Share with a buddy form: Buddy's name Hunting buddy, What can they see? with Best times to hunt checked and Which days animals came and Trail-camera photos off, Which places? All my places, and a big Make a key to send button](../images/app-share-make.webp)
 
 To change or revoke it later, tap the key under **Your share keys**
 ([more](change-revoke-or-remake-a-share-key.md)).
@@ -27,6 +33,6 @@ To change or revoke it later, tap the key under **Your share keys**
 
 ![Send this key: shown only now, anyone who has it can read what you checked; a QR code; Share, Copy and Done](../images/app-share-created.webp)
 
-![Turning Activity on asks first: Share recent activity? with the state-law notice](../images/app-share-activity.webp)
+![Checking Which days animals came asks first: Share which days animals came? with the state-law notice, Cancel and Turn on](../images/app-share-activity.webp)
 
 </details>

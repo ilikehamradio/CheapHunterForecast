@@ -1,28 +1,31 @@
 ---
 title: Share the forecast with a hunting buddy (share key)
-summary: Settings → Sharing & access → Share read-only access → + New key: name it, check what they can see, pick cameras, Create key.
-keywords: share key, share, read-only, hunting buddy, partner, guest, forecast scope, new key
+summary: Settings → Sharing & access → + Share with a buddy: type their name, check what they can see, pick the places, Make a key to send.
+keywords: share key, share, read-only, hunting buddy, partner, guest, forecast scope, new key, share with a buddy, which places
 synonyms: share with my buddy, let my friend see the forecast, give someone access, share with family, guest access, invite someone
 section: Sharing
 order: 10
 image: settings-share-keys.webp
 disclaimers: secrets, activity-sharing, regs
 ---
-A share key lets someone **read** only what you check. It can never reach settings, pairing or the admin pages, and
-it can't change anything.
+Your buddy gets a key that can only **look** at what you check. It can never reach settings, pairing or the admin
+pages, and it can't change anything.
 
-1. Open **Settings → Sharing & access**, find **Share read-only access** and click **+ New key**.
-2. Under **Who it's for**, type a name, e.g. *Neighbor*.
-3. Keep **Forecast** checked (hourly odds and best sits).
-4. Check **Activity** only if you mean to share recent visits and sightings ([read this first](share-recent-activity.md)).
-5. Leave **Include photos** off unless you mean it ([read this first](share-photos-with-a-key.md)).
-6. Keep **All cameras**, or uncheck it and check properties or cameras. A property covers every camera there,
-   including ones you add later.
-7. Click **Create key**, then [send it](send-a-share-key.md).
+1. Open **Settings → Sharing & access** and click **+ Share with a buddy**.
+2. Under **Buddy's name**, type a name, e.g. *Neighbor*.
+3. Under **What can they see?**, tap the rows you want:
+   - **Best times to hunt** (the forecast and best sits): checked for you.
+   - **Which days animals came** (the season log, without photos): only if you mean to share recent visits and
+     sightings ([read this first](share-recent-activity.md)).
+   - **Trail-camera photos**: leave it off unless you trust them and mean it
+     ([read this first](share-photos-with-a-key.md)).
+4. Under **Which places?**, keep **All my places**, pick one property, or pick **Pick cameras…** and check
+   properties or single cameras. A whole property covers every camera there, including ones you add later.
+5. Click **Make a key to send**, then [send it](send-a-share-key.md).
 
-![The share keys card: + New key, the new key form open with Who it's for, Forecast and Activity checked with the state-law note, All cameras and Create key, and two key rows below](../images/settings-share-keys.webp)
+![The share card: + Share with a buddy, the form open with Buddy's name, What can they see? with Best times to hunt and Which days animals came checked and the state-law note, Trail-camera photos off, Which places? All my places and Make a key to send, and the keys below](../images/settings-share-keys.webp)
 
-- New keys get Forecast only.
+- A new key gets **Best times to hunt** only. Photos are never on until you turn them on and accept their warning.
 - The key is shown **once**: the server keeps only a scrambled copy (a hash). Lost it? [Make a new
   one](change-revoke-or-remake-a-share-key.md).
 - You can make the same keys in the [CheapHunter app](make-a-share-key-in-the-app.md).
@@ -31,7 +34,8 @@ it can't change anything.
 <summary>From the terminal (advanced)</summary>
 
 `chforecast share create LABEL [--scope forecast|activity|photos ...] [--property ID ...] [--camera ID ...]`,
-`share list`, `share revoke ID` and `share delete ID` do the same. `--scope photos` needs `activity`, prints the
+`share list`, `share revoke ID` and `share delete ID` do the same. `forecast` is Best times to hunt, `activity` is
+Which days animals came and `photos` is Trail-camera photos. `--scope photos` needs `activity`, prints the
 photo-sharing warning and needs `--accept-photo-warning`. Examples:
 [share with someone](../setup-guide.md#6-share-with-someone-optional).
 

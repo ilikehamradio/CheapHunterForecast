@@ -451,7 +451,8 @@ async function photoChecks(browser, problems) {
   await ctx.close();
 }
 
-// Share keys at phone width (360 px): + New key, the inline name message, Create key, the key shown once with Copy
+// Share keys at phone width (360 px): + Share with a buddy, the inline name message, Pick cameras… with nothing
+// checked, Make a key to send, the key shown once with Copy
 // (navigator.clipboard is stubbed in the page: nothing reaches the real clipboard), one row open at a time, Save
 // only after a change, Make a new key (the old one gets 401 at once), Revoke, Restore and Delete. Only keys this
 // check makes are touched, and they're deleted again, so the demo's own keys stay as they were for the shots.
@@ -473,17 +474,29 @@ async function shareChecks(browser, problems, check) {
   await page.waitForLoadState("networkidle");
   const cards = "#setgrid .scard", share = page.locator("#share");
   const openRows = () => share.locator('.skhead[aria-expanded="true"]').count();
-  // 1. + New key, then Create key with no name: a plain message by the field, nothing made
+  // 1. + Share with a buddy, then Make a key to send with no name: a plain message by the field, nothing made
   const before = await share.locator(".skrow:not(.new)").count();
   await page.click("#sknew");
-  if (!(await page.evaluate(() => document.activeElement && document.activeElement.id === "skname"))) fail("+ New key doesn't put the cursor in the name");
+  if (!(await page.evaluate(() => document.activeElement && document.activeElement.id === "skname"))) fail("+ Share with a buddy doesn't put the cursor in the name");
   await share.locator("#newshare button[type=submit]").click();
-  if (!(await page.locator("#sknameerr").isVisible()) || !(await page.locator("#sknameerr").textContent()).includes("who the key is for")) fail("no inline message for a missing name");
+  if (!(await page.locator("#sknameerr").isVisible()) || !(await page.locator("#sknameerr").textContent()).includes("your buddy’s name")) fail("no inline message for a missing name");
   if ((await page.locator("#skname").getAttribute("aria-invalid")) !== "true") fail("the empty name isn't marked aria-invalid");
   await check(page, "share: new key, no name", cards);
-  // 2. Create key: the row stays open with the key, Copy copies exactly it
+  // 2. Make a key to send: the row stays open with the key, Copy copies exactly it
   await page.fill("#skname", "Layout check");
   if (await page.locator("#sknameerr").isVisible()) fail("the name message stays after typing a name");
+  // Pick cameras… with nothing checked: a message by the list, nothing made; All my places again clears it
+  const places = share.locator("#newshare [name=places]");
+  if (await places.count()) {
+    await places.selectOption("pick");
+    if (!(await share.locator("#newshare .pickbox").isVisible())) fail("Pick cameras… doesn't show the list");
+    await share.locator("#newshare button[type=submit]").click();
+    if (!(await share.locator("#newshare .pickerr").isVisible())) fail("Pick cameras… with nothing checked gives no message");
+    if ((await share.locator(".skrow:not(.new)").count()) !== before) fail("a key was made with nothing picked");
+    await check(page, "share: pick cameras, none checked", cards);
+    await places.selectOption("all");
+    if (await share.locator("#newshare .pickbox").isVisible()) fail("All my places leaves the camera list open");
+  } else fail("no Which places? picker");
   await share.locator("#newshare button[type=submit]").click();
   await share.locator(".skmade").waitFor();
   if ((await share.locator(".skmade").textContent()) !== "Key made for Layout check") fail("no \"Key made for Layout check\" heading");
@@ -653,9 +666,10 @@ async function pasteAndPickerChecks(browser, problems) {
   await ctx.close();
 }
 
-// Include photos on a share key (Settings): off unless checked, only with Activity, and on only after the
-// photo-sharing warning is accepted in its dialog (Turn on photos stays off until its box is checked). The server
-// refuses photos without that acceptance. The key made here is deleted again.
+// Trail-camera photos on a share key (Settings): off unless checked; checking it asks the state-law notice of Which
+// days animals came first (when that's off), then the photo-sharing warning (Turn on photos stays off until its box
+// is checked), and turns both on only if both are accepted. Unchecking Which days animals came unchecks photos. The
+// server refuses photos without the acceptance. The key made here is deleted again.
 async function sharePhotoChecks(browser, problems, check) {
   const fail = (m) => problems.push("share keys, photos: " + m);
   const H = { "X-API-Token": token, "Content-Type": "application/json" };
@@ -676,15 +690,23 @@ async function sharePhotoChecks(browser, problems, check) {
     await page.click("#sknew");
     await page.fill("#skname", "Photo check " + width);
     const f = page.locator("#newshare"), act = f.locator('[name=scope][value="activity"]'), ph = f.locator('[name=scope][value="photos"]');
-    if (!(await ph.count())) { fail(`${width} px: no Include photos box`); await ctx.close(); continue; }
-    if (!(await ph.isDisabled()) || (await ph.isChecked())) fail(`${width} px: Include photos isn't off and grayed out without Activity`);
-    await act.click();                             // its own state-law dialog first
-    await page.locator('dialog.confirm button[value="on"]').click();
-    await page.waitForFunction(() => !document.querySelector('#newshare [name=scope][value="photos"]').disabled, null, { timeout: 3000 }).catch(() => {});
-    if (!(await act.isChecked()) || (await ph.isDisabled())) fail(`${width} px: Include photos doesn't open up with Activity`);
+    if (!(await ph.count())) { fail(`${width} px: no Trail-camera photos box`); await ctx.close(); continue; }
+    if ((await ph.isChecked()) || (await act.isChecked())) fail(`${width} px: a new key starts with photos or the season log on`);
+    const actDlg = page.locator("dialog.confirm:not(.photowarn)"), dlg = page.locator("dialog.photowarn");
+    // photos with the season log off: its state-law notice first, then the photo warning; Cancel there keeps both off
+    await ph.click();
+    await actDlg.waitFor();
+    await actDlg.locator('button[value="on"]').click();
+    await dlg.waitFor();
+    await dlg.locator('button[value="cancel"]').click();
+    await dlg.waitFor({ state: "detached" });
+    if ((await ph.isChecked()) || (await act.isChecked())) fail(`${width} px: canceling the photo warning left photos or the season log on`);
+    await act.click();                             // its own state-law dialog
+    await actDlg.locator('button[value="on"]').click();
+    await page.waitForFunction(() => document.querySelector('#newshare [name=scope][value="activity"]').checked, null, { timeout: 3000 }).catch(() => {});
+    if (!(await act.isChecked())) fail(`${width} px: Which days animals came didn't turn on`);
     // the warning: Cancel keeps photos off
     await ph.click();
-    const dlg = page.locator("dialog.photowarn");
     await dlg.waitFor();
     const text = await dlg.textContent();
     for (const t of ["state", "responsible", "not legal advice", "GPS", "personal viewing"]) if (!text.includes(t)) fail(`${width} px: the photo warning doesn't say "${t}"`);
@@ -698,6 +720,15 @@ async function sharePhotoChecks(browser, problems, check) {
     await dlg.locator('button[value="on"]').click();
     await page.waitForFunction(() => document.querySelector('#newshare [name=scope][value="photos"]').checked, null, { timeout: 3000 }).catch(() => {});
     if (!(await ph.isChecked()) || !(await f.locator(".photonote").isVisible())) fail(`${width} px: accepting didn't turn photos on with its note`);
+    // unchecking the season log unchecks photos; then photos alone, both accepted, turn both on again
+    await act.click();
+    if (await ph.isChecked()) fail(`${width} px: unchecking Which days animals came left photos on`);
+    await ph.click();
+    await actDlg.locator('button[value="on"]').click();
+    await dlg.locator("[name=accept]").check();
+    await dlg.locator('button[value="on"]').click();
+    await page.waitForFunction(() => document.querySelector('#newshare [name=scope][value="photos"]').checked, null, { timeout: 3000 }).catch(() => {});
+    if (!(await ph.isChecked()) || !(await act.isChecked())) fail(`${width} px: photos didn't bring Which days animals came with them`);
     await check(page, "share: new key with photos", "#setgrid > .card");
     await f.locator("button[type=submit]").click();
     await page.locator("#share .skmade").waitFor();
@@ -1314,7 +1345,7 @@ async function keepPlaceChecks(browser, problems) {
     await page.locator("#config form").waitFor();
     await page.locator("#config-det form").waitFor({ state: "attached" });
     await page.locator("#share #sknew").waitFor();
-    await page.locator("#props #newprop").waitFor();
+    await page.locator("#props #addprop").waitFor();
     await page.waitForLoadState("networkidle");
     await page.waitForTimeout(500);
     // the folds the owner opened: the Advanced section and its Expert settings
@@ -1372,19 +1403,23 @@ async function keepPlaceChecks(browser, problems) {
     await save("Connect your phone", "#setform-addr", "public_url", `https://forecast-${width}-${scheme}.example.com`);
     await save("Advanced", "#setform-det", "poll_minutes", "17");
     await save("Cameras", "form.camform", "name", "Keep place check");
-    // a property added, then deleted
+    // a property added (it opens, with the focus on its Close), then deleted
+    await page.click("#addprop");
     await page.fill("#newprop [name=name]", "Keep place lease");
     await watch("#newprop button[type=submit]");
     await Promise.all([page.waitForResponse(changed), page.click("#newprop button[type=submit]")]);
     await page.locator('#props form.propform input[name=name][value="Keep place lease"]').waitFor().catch(() => fail("the new property isn't listed"));
-    await done("Properties Add");
-    if (!(await page.evaluate(() => document.activeElement === document.querySelector("#newprop button[type=submit]")))) fail("Properties Add: focus isn't on the Add button");
+    await done("Properties Add", true);     // the new property opens where it sorts: the page brings its Close on screen
+    if (!(await page.evaluate(() => { const a = document.activeElement; return !!a && a.matches(".proprow.open [data-propedit]") && a.closest(".proprow").querySelector("input[name=name]").value === "Keep place lease"; })))
+      fail("Properties Add: the new property isn't open with the focus on its Close");
+    else if (!(await page.evaluate(() => { const r = document.activeElement.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }))) fail("Properties Add: the new property's Close isn't on screen");
     const del = page.locator('#props form.propform:has(input[name=name][value="Keep place lease"]) [data-delprop]');
     await watch('#props form.propform:has(input[name=name][value="Keep place lease"]) [data-delprop]');
     await Promise.all([page.waitForResponse(changed), del.click()]);
     await page.locator('#props input[name=name][value="Keep place lease"]').waitFor({ state: "detached" }).catch(() => fail("the property wasn't deleted"));
-    await done("Properties Delete");
-    if (await page.evaluate(() => document.activeElement === document.body)) fail("Properties Delete: focus fell off the page");
+    await done("Properties Delete", true);  // the open property folds away: the page brings + Add a property on screen
+    if (!(await page.evaluate(() => document.activeElement === document.getElementById("addprop")))) fail("Properties Delete: focus isn't on + Add a property");
+    else if (!(await page.evaluate(() => { const r = document.activeElement.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }))) fail("Properties Delete: + Add a property isn't on screen");
     // a share key made, revoked and deleted
     await page.click("#sknew");
     await page.fill("#skname", "Keep place check");
@@ -1513,6 +1548,93 @@ async function foldersChecks(browser, problems, check) {
   }
 }
 
+// Many properties (F33): 12 more, with long names, made through the API and deleted again. Properties is a short
+// list (one line each, Edit), Find a property past five (with a count, a no-match line and Show all), one open at a
+// time with an obvious Close, Delete only in the open form, a changed form asks before it closes, and nothing sticks
+// out at 360 and 1280 px. The share form's Which places? picker lists them all, and its camera list scrolls.
+async function manyPropsChecks(browser, problems, check) {
+  const H = { "X-API-Token": token, "Content-Type": "application/json" };
+  const made = [];
+  for (let i = 1; i <= 12; i++) {
+    const r = await fetch(base + "/api/v1/properties", { method: "POST", headers: H,
+      body: JSON.stringify({ name: `Layout lease ${i}, the long field behind the equipment shed past the gate` }) });
+    if (r.ok) made.push((await r.json()).property_id); else problems.push(`many properties: making one got ${r.status}`);
+  }
+  try {
+    for (const width of [360, 1280]) {
+      const fail = (m) => problems.push(`${width} px, many properties: ${m}`);
+      if (made.length !== 12) { fail(`only ${made.length} of 12 properties were made`); break; }
+      const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", locale: "en-US", timezoneId: "America/Denver" });
+      await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+      const page = await ctx.newPage();
+      const asked = [];
+      let answer = true;
+      page.on("dialog", (d) => { asked.push(d.message()); return answer ? d.accept() : d.dismiss(); });
+      await page.goto(base + "/");
+      await page.fill("#token", token);
+      await page.click("#loginform button[type=submit]");
+      await page.locator("#app:not([hidden])").waitFor();
+      await page.goto(base + "/#settings/cameras");
+      await page.locator("#props .proprow").first().waitFor();
+      await page.waitForLoadState("networkidle");
+      const props = page.locator("#props"), rows = props.locator(".proprow"), n = await rows.count();
+      if (n < 15) fail(`${n} property rows, expected at least 15`);
+      if (await props.locator("form.propform").count()) fail("a property form is open before Edit");
+      if (await props.locator("[data-delprop]").count()) fail("Delete shows outside an open form");
+      const tall = await props.evaluate((el) => el.getBoundingClientRect().height);
+      if (tall > n * 140 + 400) fail(`the list is ${Math.round(tall)} px tall for ${n} properties`);
+      if (!(await page.locator("#propfind").isVisible())) fail("no Find a property box");
+      await check(page, "many properties: the list", "#setgrid .scard");
+      // Find: "lease 1" matches 1, 10, 11 and 12; nothing matches "zzz" (a line with Show all)
+      await page.fill("#propfind", "lease 1");
+      const shown = await props.locator(".proprow:not([hidden])").count();
+      if (shown !== 4) fail(`Find "lease 1" shows ${shown} rows, expected 4`);
+      if (!/^4 of \d+$/.test((await page.locator("#propfound").textContent()).trim())) fail("Find doesn't say how many match");
+      await page.fill("#propfind", "zzz");
+      if (!(await page.locator("#propnone").isVisible())) fail("no line when nothing matches");
+      await page.click("#propclear");
+      if ((await props.locator(".proprow:not([hidden])").count()) !== n || (await page.locator("#propfind").inputValue())) fail("Show all doesn't bring every row back");
+      // one open at a time; the open row is marked and its button says Close
+      const ed = (i) => rows.nth(i).locator("[data-propedit]");
+      await ed(3).click();
+      if ((await props.locator("form.propform").count()) !== 1 || (await ed(3).textContent()) !== "Close" || (await ed(3).getAttribute("aria-expanded")) !== "true") fail("Edit doesn't open just that property with a Close");
+      if (!(await page.evaluate(() => document.activeElement && document.activeElement.name === "name"))) fail("Edit doesn't put the cursor in the name");
+      await check(page, "many properties: one open", "#setgrid .scard");
+      // a change, then another Edit: asks; staying keeps it
+      await rows.nth(3).locator("[name=note]").fill("Not saved check");
+      answer = false; asked.length = 0;
+      await ed(5).click();
+      if (!asked.some((m) => /Close without saving\?/.test(m))) fail("opening another property with changes doesn't ask first");
+      if ((await rows.nth(3).locator("[name=note]").inputValue()) !== "Not saved check") fail("staying lost the change");
+      answer = true;
+      await ed(5).click();
+      if ((await props.locator("form.propform").count()) !== 1 || !(await rows.nth(5).locator("form.propform").count())) fail("the other property didn't open after OK");
+      // Close at the bottom of the form: closed, focus on that row's Edit
+      await rows.nth(5).locator("[data-propclose]").click();
+      if (await props.locator("form.propform").count()) fail("Close left the form open");
+      if (!(await page.evaluate(() => document.activeElement && document.activeElement.matches("[data-propedit]") && document.activeElement.textContent === "Edit"))) fail("Close doesn't put the focus back on Edit");
+      // + Add a property, then Cancel
+      await page.click("#addprop");
+      if (!(await page.locator("#newprop").isVisible())) fail("+ Add a property doesn't open the form");
+      await check(page, "many properties: add", "#setgrid .scard");
+      await page.click("#newpropcancel");
+      if (await page.locator("#newprop").count()) fail("Cancel left the add form open");
+      // the share form: every property in Which places?, and the pick list scrolls inside the card
+      await page.goto(base + "/#settings/sharing");
+      await page.locator("#share #sknew").waitFor();
+      await page.click("#sknew");
+      const opts = await page.locator("#newshare [name=places] option").count();
+      if (opts < n + 2) fail(`Which places? has ${opts} choices for ${n} properties`);
+      await page.selectOption("#newshare [name=places]", "pick");
+      await check(page, "many properties: share, pick cameras", "#setgrid .scard");
+      await page.click("#sknewcancel");
+      await ctx.close();
+    }
+  } finally {
+    for (const id of made) await fetch(base + "/api/v1/properties/" + id, { method: "DELETE", headers: H });
+  }
+}
+
 // Settings forms with their own Save (unsaved.js): Cameras, Properties, Feeder, Location and time zone. Each says
 // "Not saved yet" and rings its Save while it has changes; another form's save leaves them; the success toast shows;
 // another tab or closing the page asks first, and staying keeps them. Delete (a property with cameras) and New token
@@ -1534,6 +1656,8 @@ async function unsavedChecks(browser, problems, check) {
     await page.click("#loginform button[type=submit]");
     await page.locator("#app:not([hidden])").waitFor();
     await page.goto(base + "/#settings/cameras");
+    // Properties is a list: the first property's form, open (Clear Creek in the demo: it has cameras, so its Delete is grayed out)
+    await page.locator("#props .proprow [data-propedit]").first().click();
     for (const s of ["form.camform", "form.propform", "#feederform", "#setform", "#pair #rotatewhy"]) await page.locator(s).first().waitFor({ state: "attached" });
     await page.waitForLoadState("networkidle");
     const state = (form) => page.locator(form).first().evaluate((f) => {
@@ -2179,11 +2303,12 @@ async function main() {
   await keepPlaceChecks(browser, problems);
   await foldersChecks(browser, problems, check);
   await unsavedChecks(browser, problems, check);
+  await manyPropsChecks(browser, problems, check);
   await oneSectionChecks(browser, problems);
   await mediumBugChecks(browser, problems);
   await browser.close();
   if (problems.length) { console.error("Layout problems:\n  " + problems.join("\n  ")); process.exit(1); }
-  console.log(`Layout OK at ${WIDTHS.join(", ")} px (Settings sections also at 1600 px; one section at a time at 360 and 1280 px); share keys at 360 px, photo loading, the day's animal chips, lat/lon paste, the animal picker and chart axes OK; Include photos OK; "I was at a camera" OK (camera, what, when, Cancel, 35 cameras; 360 and 1280 px, light and dark); the week grid OK (numbers, bubble, daylight hours on a phone, keyboard; owner and shared view, 360 and 1280 px, light and dark); the shared view OK (tabs by scope, no owner parts, share routes only, 360 and 1280 px, light and dark), with photos too; toasts OK at 360 and 1280 px, light and dark; the header banner OK at ${HERO_WIDTHS.join(", ")} px, light and dark (its meta line without camera names, inside the banner); blocks keep apart (${MIN_GAP} px, ${MIN_TEXT_GAP} px between lines of words) on every page at 360 and 1280 px, light and dark, and in every Settings and setup state; the camera picker in the sticky tab bar OK at 360, 768 and 1280 px, scrolled too, admin and shared view; Upload photos OK; a save keeps the owner's place at 360 and 1280 px, light and dark; Folders & cameras OK (storages named on every folder, the default marked, a moved default noted, Save to) at ${WIDTHS.join(", ")} px, light and dark; Not saved yet OK on Cameras, Properties, Feeder and Location (another card's save, another tab, closing the page, Delete and New token say why) at 360 and 1280 px, light and dark; tapped tabs clear of the bar, Patterns in plain words, Patterns and Bucks vs does on a phone, copies in the Cameras table and the can't-reach-the-server notice OK at 360 and 1280 px`);
+  console.log(`Layout OK at ${WIDTHS.join(", ")} px (Settings sections also at 1600 px; one section at a time at 360 and 1280 px); share keys at 360 px, photo loading, the day's animal chips, lat/lon paste, the animal picker and chart axes OK; Trail-camera photos OK; many properties OK (the list, Find, one open, Close, Add; the share picker) at 360 and 1280 px; "I was at a camera" OK (camera, what, when, Cancel, 35 cameras; 360 and 1280 px, light and dark); the week grid OK (numbers, bubble, daylight hours on a phone, keyboard; owner and shared view, 360 and 1280 px, light and dark); the shared view OK (tabs by scope, no owner parts, share routes only, 360 and 1280 px, light and dark), with photos too; toasts OK at 360 and 1280 px, light and dark; the header banner OK at ${HERO_WIDTHS.join(", ")} px, light and dark (its meta line without camera names, inside the banner); blocks keep apart (${MIN_GAP} px, ${MIN_TEXT_GAP} px between lines of words) on every page at 360 and 1280 px, light and dark, and in every Settings and setup state; the camera picker in the sticky tab bar OK at 360, 768 and 1280 px, scrolled too, admin and shared view; Upload photos OK; a save keeps the owner's place at 360 and 1280 px, light and dark; Folders & cameras OK (storages named on every folder, the default marked, a moved default noted, Save to) at ${WIDTHS.join(", ")} px, light and dark; Not saved yet OK on Cameras, Properties, Feeder and Location (another card's save, another tab, closing the page, Delete and New token say why) at 360 and 1280 px, light and dark; tapped tabs clear of the bar, Patterns in plain words, Patterns and Bucks vs does on a phone, copies in the Cameras table and the can't-reach-the-server notice OK at 360 and 1280 px`);
 }
 
 if (require.main === module) main().catch((e) => { console.error(e); process.exit(1); });

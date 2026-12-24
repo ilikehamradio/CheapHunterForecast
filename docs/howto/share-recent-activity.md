@@ -1,7 +1,7 @@
 ---
-title: Let a share key see recent visits (Activity)
-summary: Check Activity on the key, read the state-law note, and click Turn on; the key then sees the season log, patterns and bucks as text.
-keywords: activity, share activity, recent visits, sightings, season log, state law, turn on
+title: Let a buddy see which days animals came
+summary: Check Which days animals came on their key, read the state-law note, and click Turn on; they then see the season log, patterns and bucks as text.
+keywords: which days animals came, activity, share activity, recent visits, sightings, season log, state law, turn on
 synonyms: let my buddy see the season log, share sightings, share what came in, show visits to a friend, activity scope
 section: Sharing
 order: 30
@@ -9,14 +9,14 @@ image: settings-share-activity.webp
 disclaimers: activity-sharing, live-locations, not-legal-advice
 ---
 1. Open the key's row (or start a [new key](make-a-share-key.md)).
-2. Check **Activity**. The note opens: *Some states restrict sharing recent game sightings or trail-camera data
+2. Under **What can they see?**, check **Which days animals came**. The note opens: *Some states restrict sharing recent game sightings or trail-camera data
    during hunting season. You're responsible for following your state's laws.*
 3. Click **Turn on** (**Cancel** leaves it off).
-4. Click **Save** (or **Create key**).
+4. Click **Save** (or **Make a key to send**).
 
 ![Share recent activity? The note that some states restrict sharing recent game sightings or trail-camera data during hunting season and that you're responsible for following your state's laws, with Cancel and Turn on](../images/settings-share-activity.webp)
 
 - They then see **Season log**, **Patterns** and **Bucks**, with each day's visits as text, without photos.
 - Never: settings, notes, locations, when people were at the camera, or anything that changes something.
 - Nothing is pushed to them: their page shows what's there when they open or reload it.
-- Uncheck **Activity** and **Save** to stop it.
+- Uncheck **Which days animals came** and **Save** to stop it (that turns off **Trail-camera photos** too).

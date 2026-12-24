@@ -8,6 +8,11 @@ owner. It explains what the feature does, which laws it touches, and why it's bu
 advice, and the examples below aren't a complete or authoritative list.** Laws change, and they differ by state,
 season, species and land type. Check your state wildlife agency's current regulations.
 
+> **Names on screen now:** the share form calls these choices **Best times to hunt** (the forecast scope), **Which days
+> animals came** (Activity) and **Trail-camera photos** (Include photos). Checking photos also turns on Which days animals
+> came, after its own state-law note; photos stay off by default and still need their warning accepted. Nothing
+> else about the review changed.
+
 ## What the feature does
 
 - A share key is a read-only key the owner gives to one person. Until now it could read the forecast and, if

@@ -1,20 +1,24 @@
 ---
 title: Rename, change or delete a property
-summary: Change the fields on the property's row and click Save, or click Delete and confirm.
-keywords: rename property, edit property, delete property, property note, property location, not saved yet
-synonyms: rename my farm, remove a property, can't delete property, delete is grayed out, change property location
+summary: Click Edit on the property's line, change it and click Save, or click Delete and confirm. Many properties? Type in Find a property.
+keywords: rename property, edit property, delete property, property note, property location, not saved yet, find a property
+synonyms: rename my farm, remove a property, can't delete property, delete is grayed out, change property location, lots of properties
 section: Cameras and properties
 order: 20
 image: settings-properties.webp
 disclaimers: owner-data
 ---
-1. Open **Settings → Cameras & properties → Properties**.
-2. **Rename it, add a note or change its location:** change the fields on its row and click **Save**.
-3. **Delete it:** click **Delete** on its row and confirm.
+1. Open **Settings → Cameras & properties → Properties**. Each property is one line: its name, how many cameras
+   and whether it has its own location.
+2. Many properties? Type part of the name in **Find a property** (it shows up past five properties).
+3. Click **Edit** on its line. Just that property opens; the others stay folded.
+4. **Rename it, add a note or change its location:** change the fields and click **Save**.
+5. **Delete it:** click **Delete** in the open property and confirm.
+6. Click **Close** to fold it back into the list.
 
-![The Properties card with each property's name, note, location and Save and Delete buttons](../images/settings-properties.webp)
+![The Properties card: a short list with one property open for editing, with Save, Close and Delete](../images/settings-properties.webp)
 
 - You can't delete the first property, one that still has cameras (move them first), or one a share key is
-  limited to. Then **Delete** is grayed out and the row says why.
-- **Not saved yet:** a row only changes when you press its **Save**. Until then it says **Not saved yet** and its
-  **Save** is ringed. Leaving the page with changes not saved asks first.
+  limited to. Then **Delete** is grayed out and says why.
+- **Not saved yet:** a property only changes when you press its **Save**. Until then it says **Not saved yet** and
+  its **Save** is ringed. Closing it, opening another one or leaving the page with changes not saved asks first.

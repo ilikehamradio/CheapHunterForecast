@@ -6,6 +6,11 @@ Back to the [README](../README.md) · [API](api.md) · [User guide](howto/open-a
 The review the project's rules ask for when a share key can read more than before. **It isn't legal advice.** Laws
 change, and they differ by state, season, species and land type.
 
+> **Names on screen now:** the share form calls these choices **Best times to hunt** (the forecast scope), **Which days
+> animals came** (Activity) and **Trail-camera photos** (Include photos). Checking photos also turns on Which days animals
+> came, after its own state-law note; photos stay off by default and still need their warning accepted. Nothing
+> else about the review changed.
+
 ## What changed
 
 - A share key signed in on the web page used to get a short page of its own: the forecast and, with Activity, the

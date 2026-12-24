@@ -37,7 +37,7 @@ disclaimers: privacy
 
 Photos show in your own web app (signed in with the admin access key), and in the Season log of the CheapHunter
 **Android** app paired with your server. A share key gets them only if you turned on
-[Include photos](share-photos-with-a-key.md) for that one key. The CheapHunter web app (the one iPhone users add to
+[Trail-camera photos](share-photos-with-a-key.md) for that one key. The CheapHunter web app (the one iPhone users add to
 their home screen) shows no photos, on purpose: on an iPhone, open this web page in Safari to see them.
 
 Every photo comes through your server: the browser never links to your photo storage itself.

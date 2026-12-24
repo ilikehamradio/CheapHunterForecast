@@ -167,6 +167,13 @@ emulator shots) with a drawn 12:00 status bar. It pairs with this repo's `--fake
 as `http://192.168.1.50` (the browser answers that address from the local server; nothing goes to the network). The
 QR code holds the example address `https://forecast.example.com` and a key of that throwaway server only.
 
+`app-share-make`, `app-share-activity` and `app-share-edit` were re-taken from the app's browser build when its
+Share with someone form took the web page's words (Buddy's name, What can they see?, Which places?): a small
+Playwright script (390 x 821, 2x, no drawn status bar) that pairs with a local `--fake` demo server reached as the
+made-up address `http://10.0.0.5` (the browser answers it from 127.0.0.1; every other host is blocked), types
+"Hunting buddy", opens the Which days animals came notice (canceled) and opens the demo's "Neighbor" key. No key is
+made.
+
 `app-forecast-camera`, `app-forecast-dark`, `app-offline`, `app-activity`, `app-paired`, `app-guest`,
 `app-guest-key`, `app-revoked`, `app-share-paste`, `app-setup-link` and `app-setup-required` were re-taken the same
 way (browser build, 390 x 821, 2x, drawn 12:00 status bar) after the app's Forecast screen got its drop-downs and

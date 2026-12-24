@@ -54,7 +54,7 @@ of the coming week, and shows the result in your browser and on the Forecast scr
 
 ![The shared view: what a hunting partner's read-only share key opens on the web page: the same banner and pages as the owner's, without Settings or Teach](docs/images/web-guest-view.webp)
 
-![The shared view's season log with the opt-in Include photos: the day's photos, as on the owner's page](docs/images/web-guest-photos.webp)
+![The shared view's season log with the opt-in Trail-camera photos: the day's photos, as on the owner's page](docs/images/web-guest-photos.webp)
 
 ![The report in the dark theme](docs/images/web-report-dark.webp)
 
@@ -100,7 +100,7 @@ trail-cam photos by the project author ([CC BY 4.0](docs/media.md#demo-trail-cam
   restrict sharing recent game sightings or trail-camera data during hunting season: activity is off unless you
   turn it on and confirm. Never settings,
   Teach, notes, locations or anything that changes. Photos
-  only if you turn on **Include photos** for that one key and accept a warning about your state's laws (off by
+  only if you turn on **Trail-camera photos** for that one key and accept a warning about your state's laws (off by
   default; photos go out without their GPS and other hidden details, never ones with a person or vehicle in them).
 - **Made for a Raspberry Pi at home:** plug in a USB drive for the photos, copy photos from your phone or computer
   to the built-in **SFTP inbox**, or put a camera's **SD card** in and it's copied by itself (read-only, checked file
@@ -448,7 +448,7 @@ chforecast recount [--no-requeue]
   uses the same photo routes, with its key in a header. They allow no other websites (no CORS), on purpose, so the
   CheapHunter web app (iPhone, or any browser) shows no photos; on an iPhone, open this server's web page in Safari.
   A share key never reaches photos
-  unless you turned on **Include photos** for that key and accepted its warning: then it can open only the photos
+  unless you turned on **Trail-camera photos** for that key and accepted its warning: then it can open only the photos
   of the cameras it can see, without a person or vehicle in them, re-encoded with no EXIF, GPS or other hidden
   details, and nothing is pushed to anyone (the shared view loads when it's opened). A share key signed in on the
   web page gets the read-only shared view: it calls only share routes (`whoami`, the season statistics filtered
@@ -520,7 +520,7 @@ chforecast recount [--no-requeue]
   season. Whether, when and with whom you share is up to you, and you're responsible for it. The web app, the
   CheapHunter app and `chforecast share create` show this reminder when you give a key that scope (the app asks you
   to confirm); activity is off by default.
-- **Sharing photos is your choice, and your responsibility.** **Include photos** is off for every key. Turning it on
+- **Sharing photos is your choice, and your responsibility.** **Trail-camera photos** is off for every key. Turning it on
   shows a warning you must accept: some states restrict or ban using or sharing trail-camera photos, or live game
   information, for hunting, at least in some seasons; you're responsible for following your state's laws; and it
   isn't legal advice. The server records when you accepted it. The person you share with sees a banner that the

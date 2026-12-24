@@ -1159,7 +1159,7 @@ function renderSettings() {
       + card("Feeder", '<div id="feederbox" class="keepbox">' + feeder + "</div>") + card("Visits to the spot", '<div id="refillbox" class="keepbox">' + refills + '</div><div id="refills"></div>'))
     + setSection("location", "The default location and time zone, for sun times and weather.", card("Location and time zone", '<div id="config">' + wait + "</div>"))
     + setSection("animals", "Which animals live where your cameras are.", card("Animals in your area", '<div id="species">' + wait + "</div>"))
-    + setSection("sharing", "Read-only keys for other people.", card("Share read-only access", '<div id="share">' + wait + "</div>"))
+    + setSection("sharing", "Read-only access for a hunting buddy.", card("Share read-only access", '<div id="share">' + wait + "</div>"))
     + setSection("backup", "Save everything to one file, or move it to another server.", card("Backup and restore", '<div id="bkcard" class="bkcard"></div>'))
     + setSection("advanced", "How photos are checked and counted, the detection models, and syncing with your storage. The defaults suit most people.",
       card("Detection and counting", '<div id="config-det">' + wait + "</div>") + card("Detection models", '<div id="mdcard"></div>')
@@ -1250,20 +1250,62 @@ function bindCamCards() {
       await reload(); } catch (err) { oops(err); } };
   bindVisitForm($("refillform"), loadRefills);
 }
-// properties: places with their own cameras, location (weather, sun times), feeder and refills
+// The Properties card is a short list, one line per property (name, "3 cameras · default location") with an Edit
+// button that opens just that property's form; one open at a time, with Close. A "Find a property" box once there
+// are more than PROP_FIND_MIN, and Add a property at the end. Delete is only inside the open form.
+const PROP_FIND_MIN = 5;
+let PROPS = [], PROP_OPEN = null, PROP_FIND = "";   // the last list; the open row (a property_id or "new"); the search
+let PROP_FOCUS = null;   // where the focus goes once the list is drawn again after an add or a delete (their button is gone)
+const camCount = n => n + (n === 1 ? " camera" : " cameras");
+const propSum = p => camCount(p.cameras.length) + " · " + (p.lat == null ? "default location" : "own location") + (p.default ? " · new cameras start here" : "");
 async function loadProps() {
-  const ps = await api("api/v1/properties"), box = $("props");
+  PROPS = await api("api/v1/properties");
+  if (PROP_OPEN !== null && PROP_OPEN !== "new" && !PROPS.some(p => p.property_id === PROP_OPEN)) PROP_OPEN = null;
+  const focus = PROP_FOCUS; PROP_FOCUS = null;
+  drawProps(focus);
+}
+function drawProps(focus) {
+  const ps = PROPS, box = $("props");
   const loc = p => '<input class="num" type="number" name="lat" data-ll="lat" step="any" min="-90" max="90" placeholder="lat" aria-label="Latitude" value="' + (p && p.lat != null ? p.lat : "") + '"> '
     + '<input class="num" type="number" name="lon" data-ll="lon" step="any" min="-180" max="180" placeholder="lon" aria-label="Longitude" value="' + (p && p.lon != null ? p.lon : "") + '">';
+  const form = p => '<form class="propform" data-unsaved data-id="' + p.property_id + '"><table class="form"><tr><td>Name</td><td><input type="text" name="name" maxlength="80" required value="' + esc(p.name) + '"></td></tr>'
+    + '<tr><td>Note</td><td><input type="text" name="note" maxlength="500" value="' + esc(p.note || "") + '"></td></tr>'
+    + "<tr><td>Location</td><td>" + loc(p) + (p.lat == null ? ' <small class="note">default location</small>' : "") + "<br>" + window.chfLatLon.hint() + "</td></tr>"
+    + '<tr><td>Cameras</td><td class="note">' + (p.cameras.length ? byName(p.cameras).map(c => esc(c.name)).join(", ") : "none: move cameras here in the Cameras card") + "</td></tr></table>"
+    + '<div class="row"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" data-propclose>Close</button>' + (p.default ? '<span class="note">The first property can’t be deleted.</span>'
+      : p.delete_blocked ? '<button class="btn danger" type="button" data-delprop disabled aria-describedby="delwhy' + p.property_id + '">Delete</button><span class="note" id="delwhy' + p.property_id + '">Can’t delete it yet: ' + esc(p.delete_blocked) + ".</span>"
+      : '<button class="btn danger" type="button" data-delprop>Delete</button>') + '<span class="msg"></span></div></form>';
+  const row = p => { const open = PROP_OPEN === p.property_id, id = p.property_id;
+    return '<div class="skrow proprow' + (open ? " open" : "") + '" data-id="' + id + '" data-find="' + esc((p.name + " " + (p.note || "")).toLowerCase()) + '"><div class="prophead"><span class="propwho" id="prh' + id + '"><span class="skname">' + esc(p.name) + '</span><span class="sksum">' + esc(propSum(p)) + "</span></span>"
+      + '<button class="btn" type="button" data-propedit aria-expanded="' + open + '" aria-controls="prb' + id + '" aria-describedby="prh' + id + '">' + (open ? "Close" : "Edit") + "</button></div>"
+      + (open ? '<div class="skbody" id="prb' + id + '" role="region" aria-labelledby="prh' + id + '">' + form(p) + "</div>" : "") + "</div>"; };
   box.innerHTML = '<p class="note">Group cameras by where they are. Each property has its own location (for weather and sun times), feeder and visit log; visits never span properties. Leave the location empty to use the default location (Location &amp; time). New cameras start on the first property. A property is only your own label, note and location: don’t enter landowners’ names, addresses or other details about people.</p>'
-    + byName(ps).map(p => '<form class="propform" data-unsaved data-id="' + p.property_id + '"><table class="form"><tr><td>Name</td><td><input type="text" name="name" maxlength="80" required value="' + esc(p.name) + '"></td></tr>'
-      + '<tr><td>Note</td><td><input type="text" name="note" maxlength="500" value="' + esc(p.note || "") + '"></td></tr>'
-      + "<tr><td>Location</td><td>" + loc(p) + (p.lat == null ? ' <small class="note">default location</small>' : "") + "<br>" + window.chfLatLon.hint() + "</td></tr>"
-      + '<tr><td>Cameras</td><td class="note">' + (p.cameras.length ? byName(p.cameras).map(c => esc(c.name)).join(", ") : "none: move cameras here in the Cameras card") + "</td></tr></table>"
-      + '<div class="row"><button class="btn primary" type="submit">Save</button>' + (p.default ? '<span class="note">The first property can’t be deleted.</span>'
-        : p.delete_blocked ? '<button class="btn danger" type="button" data-delprop disabled aria-describedby="delwhy' + p.property_id + '">Delete</button><span class="note" id="delwhy' + p.property_id + '">Can’t delete it yet: ' + esc(p.delete_blocked) + ".</span>"
-        : '<button class="btn danger" type="button" data-delprop>Delete</button>') + '<span class="msg"></span></div></form>').join("<hr>")
-    + '<hr><form id="newprop"><h4>New property</h4><div class="row"><input type="text" name="name" maxlength="80" required placeholder="Name, e.g. River farm" aria-label="Name">' + loc(null) + '<button class="btn primary" type="submit">Add</button><span class="msg"></span></div>' + window.chfLatLon.hint() + "</form>";
+    + (ps.length > PROP_FIND_MIN ? '<div class="row"><input type="search" id="propfind" class="propfind" placeholder="Find a property" aria-label="Find a property" aria-controls="proplist" value="' + esc(PROP_FIND) + '">'
+      + '<span class="note" id="propfound" role="status"></span></div>' : "")
+    + '<div class="sklist proplist" id="proplist">' + byName(ps).map(row).join("")
+    + '<p class="note" id="propnone" hidden>No property matches. <button class="linkbtn" type="button" id="propclear">Show all</button></p>'
+    + (PROP_OPEN === "new" ? '<div class="skrow open new"><div class="skbody" role="region" aria-labelledby="newproph"><form id="newprop"><h4 id="newproph">Add a property</h4><div class="row"><input type="text" name="name" maxlength="80" required placeholder="Name, e.g. River farm" aria-label="Name">' + loc(null)
+      + '<button class="btn primary" type="submit">Add</button><button class="btn" type="button" id="newpropcancel">Cancel</button><span class="msg"></span></div>' + window.chfLatLon.hint() + "</form></div></div>" : "")
+    + "</div>" + (PROP_OPEN === "new" ? "" : '<div class="row"><button class="btn" type="button" id="addprop">+ Add a property</button></div>');
+  // an open form with changes not saved asks before it's closed (or another one opened)
+  const leaveOk = () => { const f = box.querySelector("form.propform, #newprop");
+    return !f || !window.chfUnsaved.formDirty(f) && !(f.id === "newprop" && f.elements.name.value.trim()) || confirm("Close without saving? Your changes to this property aren’t saved yet."); };
+  const open = (to, then) => { if (to === PROP_OPEN || leaveOk()) { PROP_OPEN = to; drawProps(then); } };
+  box.querySelectorAll("[data-propedit]").forEach(b => b.onclick = () => { const id = +b.closest(".proprow").dataset.id;
+    open(PROP_OPEN === id ? null : id, PROP_OPEN === id ? '.proprow[data-id="' + id + '"] [data-propedit]' : '.proprow[data-id="' + id + '"] input[name=name]'); });
+  box.querySelectorAll("[data-propclose]").forEach(b => b.onclick = () => { const id = PROP_OPEN; open(null, '.proprow[data-id="' + id + '"] [data-propedit]'); });
+  if ($("addprop")) $("addprop").onclick = () => open("new", "#newprop input[name=name]");
+  if ($("newpropcancel")) $("newpropcancel").onclick = () => open(null, "#addprop");
+  // Find a property hides the rows that don't match, in place (an open form keeps what was typed, and stays shown)
+  const find = $("propfind");
+  const filter = () => { const q = find ? PROP_FIND.trim().toLowerCase() : "", rows = [...box.querySelectorAll(".proprow")];
+    rows.forEach(r => { r.hidden = !!q && !r.classList.contains("open") && !r.dataset.find.includes(q); });
+    const n = rows.filter(r => !r.hidden).length;
+    $("propnone").hidden = n > 0;
+    if ($("propfound")) $("propfound").textContent = q ? n + " of " + rows.length : rows.length + " properties"; };
+  if (find) find.oninput = () => { PROP_FIND = find.value; filter(); };
+  $("propclear").onclick = () => { PROP_FIND = ""; if (find) find.value = ""; filter(); if (find) find.focus(); };
+  filter();
   const latlon = (f, msg) => { const lat = num(f.elements.lat.value), lon = num(f.elements.lon.value);
     if ((lat === null) !== (lon === null)) { msg.className = "msg err"; msg.textContent = "Give both latitude and longitude, or neither"; return null; } return {lat, lon}; };
   box.querySelectorAll("form.propform").forEach(f => {
@@ -1272,10 +1314,14 @@ async function loadProps() {
       catch (err) { oops(err); } };
     const del = f.querySelector("[data-delprop]");
     if (del && !del.disabled) del.onclick = async () => { if (!confirm("Delete “" + f.elements.name.value + "” with its feeder settings and visit log?")) return;
-      try { await api("api/v1/properties/" + f.dataset.id, {method: "DELETE", btn: del, ok: "Property deleted"}); await reload(); } catch (err) { oops(err); } }; });
-  $("newprop").onsubmit = async e => { e.preventDefault(); const f = e.target, msg = f.querySelector(".msg"), ll = latlon(f, msg); if (!ll) return; msg.textContent = "";
-    try { await api("api/v1/properties", {method: "POST", body: {name: f.elements.name.value.trim(), ...ll}, btn: sub(e), ok: "Property added"}); await reload(); }
+      try { await api("api/v1/properties/" + f.dataset.id, {method: "DELETE", btn: del, ok: "Property deleted"}); PROP_OPEN = null; PROP_FOCUS = "#addprop"; await reload(); } catch (err) { oops(err); } }; });
+  if ($("newprop")) $("newprop").onsubmit = async e => { e.preventDefault(); const f = e.target, msg = f.querySelector(".msg"), ll = latlon(f, msg); if (!ll) return; msg.textContent = "";
+    // the new property opens, so its note and cameras are one step away, with the focus on its Close
+    try { const p = await api("api/v1/properties", {method: "POST", body: {name: f.elements.name.value.trim(), ...ll}, btn: sub(e), ok: "Property added"});
+      PROP_OPEN = p && p.property_id != null ? p.property_id : null; PROP_FIND = "";
+      PROP_FOCUS = PROP_OPEN !== null ? '.proprow[data-id="' + PROP_OPEN + '"] [data-propedit]' : "#addprop"; await reload(); }
     catch (err) { oops(err); } };
+  if (focus) { const el = box.querySelector(focus); if (el) { el.focus({preventScroll: true}); window.chfPlain.showIfHidden(el); } }
 }
 async function loadRefills() {
   const r = await api("api/v1/refills"), many = manyProps();
@@ -1338,38 +1384,69 @@ async function loadPair() {
 // share keys: read-only keys for other people. The server enforces what they can reach; this only edits them.
 let ACT_NOTICE = "";   // from the server: shown, never enforced, whenever a key gets the activity scope
 let PHOTO_WARN = null; // from the server (access.PHOTOS_DISCLAIMER): accepted in a dialog before a key gets photos
+// What a buddy can see, in plain words (the CheapHunter app's share form uses the same): a title and one line under
+// it. A scope the server adds later falls back to its own description ("Title: line").
+const SCOPE_WORDS = {
+  forecast: ["Best times to hunt", "The forecast and best sits"],
+  activity: ["Which days animals came", "The season log, without photos"],
+  photos: ["Trail-camera photos", "Only if you trust them: some states limit sharing these. Also turns on the row above."],
+};
+const scopeWords = (s, d) => SCOPE_WORDS[s] || [String(d || s).split(":")[0], String(d || "").split(":").slice(1).join(":").trim()];
+// Which places a key covers, as the form's one picker: "all", "p<id>" (one whole property) or "pick" (cameras and
+// properties checked one by one)
+function placesOf(k) {
+  if (!k || (k.cameras == null && k.properties == null)) return "all";
+  const ps = k.properties || [], cs = k.cameras || [];
+  return manyProps() && ps.length === 1 && !cs.length ? "p" + ps[0] : "pick";
+}
 function shareFields(k, scopes) {
-  const all = !k || (k.cameras == null && k.properties == null), many = manyProps(), has = s => !!k && k.scopes.includes(s);
-  const hasP = p => !all && (k.properties || []).includes(p), hasC = c => !all && (k.cameras || []).includes(c.camera);
-  // Include photos: off unless checked, only with Activity (they're the photos of its visits), and on only after
-  // the warning is accepted (the server refuses it otherwise)
-  return '<div class="row">' + Object.entries(scopes).map(([s, d]) => '<label class="ck" title="' + esc(d) + '"><input type="checkbox" name="scope" value="' + esc(s) + '"'
-      + (k ? (has(s) ? " checked" : "") : (s === "forecast" ? " checked" : "")) + (s === "photos" && !has("activity") ? " disabled" : "") + "> " + esc(d.split(":")[0]) + "</label>").join(" ") + "</div>"
+  const places = placesOf(k), pick = places === "pick", many = manyProps(), has = s => !!k && k.scopes.includes(s);
+  const hasP = p => pick && (k.properties || []).includes(p), hasC = c => pick && (k.cameras || []).includes(c.camera);
+  // three big rows. Trail-camera photos: off unless checked, and on only after the warning is accepted (the server
+  // refuses it otherwise); it brings Which days animals came with it (they're the photos of its visits)
+  return '<fieldset class="scopes"><legend>What can they see?</legend>' + Object.entries(scopes).map(([s, d]) => { const [t, sub] = scopeWords(s, d);
+      return '<label class="bigck' + (s === "photos" ? " photo" : "") + '"><input type="checkbox" name="scope" value="' + esc(s) + '"'
+        + (k ? (has(s) ? " checked" : "") : (s === "forecast" ? " checked" : "")) + "><span><b>" + esc(t) + "</b>" + (sub ? "<small>" + esc(sub) + "</small>" : "") + "</span></label>"; }).join("") + "</fieldset>"
     + '<p class="note actnote"' + (has("activity") ? "" : " hidden") + ">" + esc(ACT_NOTICE) + "</p>"
     + (scopes.photos ? '<p class="note photonote"' + (has("photos") ? "" : " hidden") + "><b>Photos on.</b> " + (k && k.photos_accepted_at ? "You accepted the photo-sharing warning on " + esc(longTime(k.photos_accepted_at)) + ". " : "")
-      + "This key sees the photos of its visits, without their hidden details (GPS, camera data), and never photos with a person or vehicle in them. You’re responsible for following your state’s laws. Uncheck to stop.</p>"
-      + '<p class="note photooff"' + (has("photos") || has("activity") ? " hidden" : "") + ">Include photos needs Activity: the photos are of its visits.</p>" : "")
-    + (S.cameras.length > 1 || many ? '<div class="row"><label class="ck"><input type="checkbox" name="allcams"' + (all ? " checked" : "") + "> All cameras</label></div>"
-      + (many ? '<div class="row"><span class="note">Properties:</span> ' + S.properties.map(p => '<label class="ck" title="Every camera there, including ones added later"><input type="checkbox" name="prop" value="' + p.property_id + '"' + (hasP(p.property_id) ? " checked" : "") + (all ? " disabled" : "") + "> " + esc(p.name) + "</label>").join(" ") + "</div>" : "")
-      + '<div class="row">' + (many ? '<span class="note">Cameras:</span> ' : "") + S.cameras.map(c => '<label class="ck"><input type="checkbox" name="cam" value="' + esc(c.camera) + '" data-cp="' + c.property_id + '"' + (hasC(c) || hasP(c.property_id) ? " checked" : "") + (all || hasP(c.property_id) ? " disabled" : "") + "> " + esc(c.name) + "</label>").join(" ") + "</div>" : "");
+      + "They see the photos of the visits they can see, without their hidden details (GPS, camera data), and never photos with a person or vehicle in them. You’re responsible for following your state’s laws. Uncheck to stop.</p>" : "")
+    + (S.cameras.length > 1 || many ? '<div class="row"><label class="lbl">Which places? <select name="places">'
+      + '<option value="all"' + (places === "all" ? " selected" : "") + ">All my places</option>"
+      + (many ? byName(S.properties).map(p => '<option value="p' + p.property_id + '"' + (places === "p" + p.property_id ? " selected" : "") + ">" + esc(p.name) + "</option>").join("") : "")
+      + '<option value="pick"' + (pick ? " selected" : "") + ">Pick cameras…</option></select></label></div>"
+      + '<div class="pickbox"' + (pick ? "" : " hidden") + ">"
+      + (many ? '<p class="note">A whole property also covers cameras you add there later.</p><div class="picklist">' + byName(S.properties).map(p => '<label class="ck"><input type="checkbox" name="prop" value="' + p.property_id + '"' + (hasP(p.property_id) ? " checked" : "") + "> <span><b>" + esc(p.name) + "</b> (all of it)</span></label>").join("") + "</div>" : "")
+      + '<div class="picklist">' + byName(S.cameras).map(c => '<label class="ck"><input type="checkbox" name="cam" value="' + esc(c.camera) + '" data-cp="' + c.property_id + '"' + (hasC(c) || hasP(c.property_id) ? " checked" : "") + (hasP(c.property_id) ? " disabled" : "") + "> <span>" + esc(c.name) + "</span>" + (many ? ' <small class="note">' + esc(propName(c.property_id)) + "</small>" : "") + "</label>").join("") + "</div>"
+      + '<p class="err pickerr" hidden>Check at least one camera or place, or pick All my places.</p></div>' : "");
 }
 function shareBody(f) {
   const body = {scopes: [...f.querySelectorAll("[name=scope]:checked")].map(x => x.value)};
   if (body.scopes.includes("photos") && f.dataset.photoAck && PHOTO_WARN) body.photos_ack = {accept: true, version: PHOTO_WARN.version};
-  if (f.elements.allcams) {
-    const props = [...f.querySelectorAll("[name=prop]:checked")].map(x => +x.value);
-    body.properties = f.elements.allcams.checked ? null : props;
-    // cameras on a checked property are covered by it (and are disabled): send only the others
-    body.cameras = f.elements.allcams.checked ? null : [...f.querySelectorAll("[name=cam]:checked")].filter(x => !props.includes(+x.dataset.cp)).map(x => x.value);
+  const pl = f.elements.places;
+  if (pl) {
+    if (pl.value === "all") { body.properties = null; body.cameras = null; }
+    else if (pl.value !== "pick") { body.properties = [+pl.value.slice(1)]; body.cameras = []; }
+    else {
+      const props = [...f.querySelectorAll("[name=prop]:checked")].map(x => +x.value);
+      body.properties = props;
+      // cameras on a checked property are covered by it (and are disabled): send only the others
+      body.cameras = [...f.querySelectorAll("[name=cam]:checked")].filter(x => !props.includes(+x.dataset.cp)).map(x => x.value);
+    }
   }
   return body;
+}
+// "Pick cameras…" with nothing checked would share nothing: say so by the list instead of saving it
+function pickEmpty(f) {
+  const b = shareBody(f), bad = !!f.elements.places && f.elements.places.value === "pick" && !b.properties.length && !b.cameras.length, e = f.querySelector(".pickerr");
+  if (e) e.hidden = !bad;
+  return bad;
 }
 // The state-law notice for the activity scope, with an explicit "Turn on": resolves true only for that button.
 function confirmActivity() {
   return new Promise(resolve => {
     const d = document.createElement("dialog"); d.className = "confirm"; d.setAttribute("aria-labelledby", "actdlgh");
     d.innerHTML = '<h3 id="actdlgh">Share recent activity?</h3><p>' + esc(ACT_NOTICE || "Some states restrict sharing recent game sightings or trail-camera data during hunting season. You’re responsible for following your state’s laws.")
-      + '</p><p class="note">Activity lets this key see recent visits and sightings (never photos).</p><div class="row"><button class="btn" type="button" value="cancel">Cancel</button><button class="btn primary" type="button" value="on">Turn on</button></div>';
+      + '</p><p class="note">This lets them see recent visits and sightings, as text. Photos are a separate choice.</p><div class="row"><button class="btn" type="button" value="cancel">Cancel</button><button class="btn primary" type="button" value="on">Turn on</button></div>';
     let ok = false;
     d.querySelectorAll("button").forEach(b => b.onclick = () => { ok = b.value === "on"; d.close(); });
     d.addEventListener("close", () => { d.remove(); resolve(ok); });   // Esc closes it too: that's a cancel
@@ -1394,30 +1471,35 @@ function confirmPhotos() {
 }
 function bindAllCams(f) {
   const act = f.querySelector('[name=scope][value="activity"]'), note = f.querySelector(".actnote");
-  const ph = f.querySelector('[name=scope][value="photos"]'), phNote = f.querySelector(".photonote"), phOff = f.querySelector(".photooff");
-  // photos ride on activity: unchecking Activity unchecks photos too (and forgets the acceptance on this form)
-  const photosFollow = () => { if (!ph) return; ph.disabled = !act.checked; if (!act.checked) { ph.checked = false; delete f.dataset.photoAck; }
-    if (phNote) phNote.hidden = !ph.checked; if (phOff) phOff.hidden = act.checked; };
+  const ph = f.querySelector('[name=scope][value="photos"]'), phNote = f.querySelector(".photonote");
+  // photos ride on activity: unchecking Which days animals came unchecks photos too (and forgets the acceptance on this form)
+  const photosFollow = () => { if (!ph) return; if (!act.checked) { ph.checked = false; delete f.dataset.photoAck; }
+    if (phNote) phNote.hidden = !ph.checked; };
   // as in the app: checking Activity shows the state-law notice, and it's on only after "Turn on". Unchecking needs no confirm.
   if (act && note) act.addEventListener("change", async () => {
     if (!act.checked) { note.hidden = true; photosFollow(); return; }
     act.checked = false;
     const ok = await confirmActivity();
     act.checked = ok; note.hidden = !ok; photosFollow(); act.focus(); if (ok) f.dispatchEvent(new Event("input", {bubbles: true})); });
-  // checking Include photos opens the photo-sharing warning: on only once it's accepted. A key that already has
-  // photos keeps them without asking again; unchecking needs no confirm, and turning them on later asks again.
+  // checking Trail-camera photos opens the photo-sharing warning: on only once it's accepted. Without Which days
+  // animals came, its state-law notice comes first, and both turn on only if both are accepted. A key that already
+  // has photos keeps them without asking again; unchecking needs no confirm, and turning them on later asks again.
   if (ph && PHOTO_WARN) ph.addEventListener("change", async () => {
     if (!ph.checked) { delete f.dataset.photoAck; photosFollow(); return; }
     ph.checked = false;
-    const ok = await confirmPhotos();
+    const actWas = act ? act.checked : true;
+    const ok = (actWas || await confirmActivity()) && await confirmPhotos();
+    if (ok && act && !actWas) { act.checked = true; if (note) note.hidden = false; }
     ph.checked = ok; if (ok) f.dataset.photoAck = "1"; photosFollow(); ph.focus(); if (ok) f.dispatchEvent(new Event("input", {bubbles: true})); });
-  if (!f.elements.allcams) return;
-  const sync = () => { const props = [...f.querySelectorAll("[name=prop]:checked")].map(x => +x.value);
-    f.querySelectorAll("[name=prop]").forEach(x => x.disabled = f.elements.allcams.checked);
+  if (!f.elements.places) return;
+  const box = f.querySelector(".pickbox");
+  const sync = () => { const pick = f.elements.places.value === "pick", props = [...f.querySelectorAll("[name=prop]:checked")].map(x => +x.value);
+    box.hidden = !pick;
     f.querySelectorAll("[name=cam]").forEach(x => { const covered = props.includes(+x.dataset.cp);
-      if (covered) x.checked = true; else if (x.disabled && !f.elements.allcams.checked) x.checked = false;
-      x.disabled = f.elements.allcams.checked || covered; }); };
-  f.elements.allcams.onchange = sync; f.querySelectorAll("[name=prop]").forEach(x => x.onchange = sync);
+      if (covered) x.checked = true; else if (x.disabled) x.checked = false;
+      x.disabled = covered; });
+    if (!pick || f.querySelector(".pickerr:not([hidden])")) pickEmpty(f); };
+  f.elements.places.addEventListener("change", sync); f.querySelectorAll("[name=prop],[name=cam]").forEach(x => x.addEventListener("change", sync));
 }
 // The same message the CheapHunter app's Share button sends: plain steps, then the pairing data the app reads from it.
 function shareMessage(p) {
@@ -1429,9 +1511,9 @@ function shareMessage(p) {
 // The share key list: one row per key (name · what it can see · last used), one row open at a time. A key that
 // was just made or remade (SK_FRESH) is shown once in its open row; it lives only in this page's memory.
 let SK = null, SK_OPEN = null, SK_FRESH = null;   // the last list; the open row (a key_id or "new"); the key just made
-function scopeNames(k) { return Object.keys(SK.scopes).filter(s => k.scopes.includes(s)).map(s => esc(SK.scopes[s].split(":")[0])).join(", "); }
+function scopeNames(k) { return Object.keys(SK.scopes).filter(s => k.scopes.includes(s)).map(s => esc(scopeWords(s, SK.scopes[s])[0])).join(", ") || "Nothing"; }
 function camWords(k) {
-  if (k.properties == null && k.cameras == null) return "All cameras";
+  if (k.properties == null && k.cameras == null) return "All my places";
   const props = (k.properties || []).map(p => propName(p)), n = (k.cameras || []).length;
   return props.concat(n ? [n + (n === 1 ? " camera" : " cameras")] : []).join(" + ");
 }
@@ -1459,7 +1541,7 @@ function skRow(k) {
       + (k.revoked_at
         ? '<p class="note">Revoked: this key no longer works. Restore it to let the same key work again, or delete it.</p>'
           + '<div class="row"><button class="btn" type="button" data-restore>Restore</button><button class="btn danger" type="button" data-delete>Delete</button><span class="msg" role="status"></span></div>'
-        : '<form class="sharekey" data-id="' + id + '"><div class="row"><label class="lbl">Name <input type="text" name="label" maxlength="80" required value="' + esc(k.label) + '"></label>'
+        : '<form class="sharekey" data-id="' + id + '"><div class="row"><label class="lbl">Buddy’s name <input type="text" name="label" maxlength="80" required value="' + esc(k.label) + '"></label>'
           + '<span class="note">key …' + esc(k.hint) + " · made " + esc(longTime(k.created_at)) + "</span></div>"
           + shareFields(k, SK.scopes) + '<div class="row"><button class="btn primary" type="submit" disabled>Save</button><span class="msg" role="status"></span></div>'
           + '<div class="row skmore"><button class="btn" type="button" data-rotate>Make a new key for ' + esc(k.label) + '</button><button class="btn danger" type="button" data-revoke>Revoke</button></div>'
@@ -1472,10 +1554,10 @@ function skRow(k) {
     + '<div class="skbody" id="skb' + id + '" role="region" aria-labelledby="skh' + id + '"' + (open ? "" : " hidden") + ">" + body + "</div></div>";
 }
 function skNewRow() {
-  return '<div class="skrow open new"><div class="skbody" role="region" aria-labelledby="sknewh"><form id="newshare" novalidate><h4 id="sknewh">New key</h4>'
-    + '<div class="row"><label class="lbl">Who it’s for <input type="text" name="label" id="skname" maxlength="80" required placeholder="e.g. Neighbor" aria-describedby="sknameerr"></label></div>'
+  return '<div class="skrow open new"><div class="skbody" role="region" aria-labelledby="sknewh"><form id="newshare" novalidate><h4 id="sknewh">Share with a buddy</h4>'
+    + '<div class="row"><label class="lbl">Buddy’s name <input type="text" name="label" id="skname" maxlength="80" required placeholder="e.g. Hunting buddy" aria-describedby="sknameerr"></label></div>'
     + '<p class="err" id="sknameerr" hidden></p>' + shareFields(null, SK.scopes)
-    + '<div class="row"><button class="btn primary" type="submit">Create key</button><button class="btn" type="button" id="sknewcancel">Cancel</button><span class="msg" role="status"></span></div></form></div></div>';
+    + '<div class="row"><button class="btn primary" type="submit">Make a key to send</button><button class="btn" type="button" id="sknewcancel">Cancel</button><span class="msg" role="status"></span></div></form></div></div>';
 }
 // keep: an action on this card redraws it; without it (Settings opened) any key on screen is dropped
 async function loadShare(keep) {
@@ -1486,10 +1568,10 @@ async function loadShare(keep) {
 function drawShare(focus) {
   const box = $("share");
   if (SK_OPEN !== null && SK_OPEN !== "new" && !SK.keys.some(k => k.key_id === SK_OPEN)) SK_OPEN = null;
-  box.innerHTML = '<p class="note">Give someone a key that can only <b>read</b> what you check: never settings, pairing or this web app, and photos only if you check <b>Include photos</b> for that key. Change what a key can see at any time; revoke it to cut it off.'
-      + (S.cameras.length > 1 || manyProps() ? " Limits apply to the forecast, visits and sightings." + (manyProps() ? " A property limit also covers cameras added to that property later." : "") : "") + "</p>"
-    + '<div class="row"><button class="btn primary" type="button" id="sknew" aria-expanded="' + (SK_OPEN === "new") + '"' + (SK_OPEN === "new" ? " disabled" : "") + ">+ New key</button></div>"
-    + '<div class="sklist">' + (SK_OPEN === "new" ? skNewRow() : "") + (SK.keys.map(skRow).join("") || (SK_OPEN === "new" ? "" : '<p class="note">No share keys yet.</p>')) + "</div>";
+  box.innerHTML = '<p class="note">Give a hunting buddy a key that can only <b>look</b> at what you pick: never your settings, pairing or this web app, and no photos unless you turn on <b>Trail-camera photos</b> for that buddy. Change what they see at any time; revoke the key to cut them off.'
+      + (S.cameras.length > 1 || manyProps() ? " Which places? limits the forecast and the season log too." + (manyProps() ? " Picking a whole property also covers cameras you add there later." : "") : "") + "</p>"
+    + '<div class="row"><button class="btn primary" type="button" id="sknew" aria-expanded="' + (SK_OPEN === "new") + '"' + (SK_OPEN === "new" ? " disabled" : "") + ">+ Share with a buddy</button></div>"
+    + '<div class="sklist">' + (SK_OPEN === "new" ? skNewRow() : "") + (SK.keys.map(skRow).join("") || (SK_OPEN === "new" ? "" : '<p class="note">You aren’t sharing with anyone yet.</p>')) + "</div>";
   $("sknew").onclick = () => { SK_OPEN = "new"; drawShare("#skname"); };
   box.querySelectorAll(".skhead").forEach(b => b.onclick = () => {
     const id = +b.closest(".skrow").dataset.id; SK_OPEN = SK_OPEN === id ? null : id; drawShare("#skh" + id); });
@@ -1516,8 +1598,9 @@ function bindNewShare(nf) {
   $("sknewcancel").onclick = () => { SK_OPEN = null; drawShare("#sknew"); };
   nf.onsubmit = async e => { e.preventDefault();
     const label = name.value.trim(), body = shareBody(nf);
-    if (!label) { bad("Type who the key is for, e.g. Neighbor."); name.focus(); return; }
-    if (!body.scopes.length) { msg.className = "msg err"; msg.textContent = "Check Forecast or Activity: a key has to show something."; return; }
+    if (!label) { bad("Type your buddy’s name, e.g. Neighbor."); name.focus(); return; }
+    if (!body.scopes.length) { msg.className = "msg err"; msg.textContent = "Check what they can see: at least Best times to hunt or Which days animals came."; return; }
+    if (pickEmpty(nf)) { nf.elements.places.focus(); return; }
     msg.textContent = "";
     try { const k = await api("api/v1/share-keys", {method: "POST", body: {label, ...body}, btn: sub(e), ok: "Share key made"});
       SK_FRESH = {...k, heading: "Key made for " + k.label}; SK_OPEN = k.key_id; await loadShare(true); drawShare(".skmade"); }
@@ -1540,7 +1623,9 @@ function bindShareRow(row, k) {
   const changed = () => { save.disabled = skState(f) === start; if (!save.disabled && msg.textContent) msg.textContent = ""; };
   f.addEventListener("input", changed); f.addEventListener("change", changed);
   f.onsubmit = async e => { e.preventDefault();
-    if (!f.elements.label.value.trim()) { msg.className = "msg err"; msg.textContent = "Give the key a name."; f.elements.label.focus(); return; }
+    if (!f.elements.label.value.trim()) { msg.className = "msg err"; msg.textContent = "Type your buddy’s name."; f.elements.label.focus(); return; }
+    if (!shareBody(f).scopes.length) { msg.className = "msg err"; msg.textContent = "Check what they can see: at least Best times to hunt or Which days animals came."; return; }
+    if (pickEmpty(f)) { f.elements.places.focus(); return; }
     msg.textContent = "";
     try { await api(url, {method: "PATCH", body: {label: f.elements.label.value.trim(), ...shareBody(f)}, btn: save, ok: "Share key saved"});
       await loadShare(true); drawShare(); }

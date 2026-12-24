@@ -23,8 +23,8 @@ whole message and tap **Connect**.
 
 ![The shared view: the banner with Shared view, read-only, the key's name and Sign out, one short notice (Shared with you, read-only, follow your state's hunting and trail-camera laws) with More, the animal buttons, the regulations note, the best sits and the 7-day grid](../images/web-guest-view.webp)
 
-- **Forecast** keys see **This week** (and **How it works**, linked in the footer). **Activity** keys also see **Season log**, **Patterns**
-  and **Bucks**, as text. Keys with **Include photos** also see the photos, and can open one large (for viewing only: no download).
+- Keys with **Best times to hunt** see **This week** (and **How it works**, linked in the footer). Keys with **Which days animals came**
+  also see **Season log**, **Patterns** and **Bucks**, as text. Keys with **Trail-camera photos** also see the photos, and can open one large (for viewing only: no download).
 - Never there: Settings, Teach, notes, locations, when people were at the camera, or any button that changes
   something.
 - Photos are for personal viewing only. Don't pass the photos or the key on, and follow your state's laws.
@@ -36,7 +36,7 @@ whole message and tap **Connect**.
 
 ![The season log in the shared view without photos: the calendar and the day's visits as text](../images/web-guest-activity.webp)
 
-![The season log in the shared view with Include photos: the calendar and the day's visits with their photos](../images/web-guest-photos.webp)
+![The season log in the shared view with Trail-camera photos: the calendar and the day's visits with their photos](../images/web-guest-photos.webp)
 
 ![The app's Someone sent me a key step with the whole message pasted into the box, and the Paste and Connect buttons](../images/app-share-paste.webp)
 

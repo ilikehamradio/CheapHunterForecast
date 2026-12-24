@@ -243,6 +243,10 @@ async function main() {
   await page.locator("#srcwizard").evaluate((e) => { e.innerHTML = ""; });   // the storage chooser closed, as Close does
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot("settings-overview");                  // the section list and the first sections
+  // Properties: a short list, one line each; the first one opened with Edit, as the owner sees it to change it
+  await card("Properties").locator(".proprow [data-propedit]").first().click();
+  await card("Properties").locator("form.propform").waitFor();
+  await page.evaluate(() => { document.activeElement.blur(); window.scrollTo(0, 0); });
   await shot("settings-properties", card("Properties"));
   // the cameras folded, as the owner sees them, with the first one open and its Photo times wrong? open
   await page.evaluate(() => document.querySelectorAll("details.camrow").forEach((d, i) => { d.open = i === 0; }));
@@ -269,8 +273,8 @@ async function main() {
   await shot("settings-models", card("Detection models"));
   await page.unroute("**/web/api/admin/models");
 
-  // share keys: one list, one row open at a time. An existing key opened to edit it; then + New key, where checking
-  // Activity asks first (the state-law notice, then "Turn on") and the notice stays on the form
+  // share keys: one list, one row open at a time. An existing key opened to edit it; then + Share with a buddy, where
+  // checking Which days animals came asks first (the state-law notice, then "Turn on") and the notice stays on the form
   const sharecard = card("Share read-only access");
   await sharecard.locator(".skhead", { hasText: "Neighbor" }).click();
   await sharecard.locator(".skrow.open form.sharekey").waitFor();
@@ -285,8 +289,7 @@ async function main() {
   await page.locator('dialog.confirm button[value="on"]').click();
   await nf.locator('[name=scope][value="activity"]:checked').waitFor();
   await shot("settings-share-keys", sharecard);
-  // Include photos opens up with Activity, and asks first: the photo-sharing warning, shot and canceled (photos stay off)
-  await page.waitForFunction(() => !document.querySelector('#newshare [name=scope][value="photos"]').disabled, null, { timeout: 3000 });
+  // Trail-camera photos asks first: the photo-sharing warning, shot and canceled (photos stay off)
   await nf.locator('[name=scope][value="photos"]').click();
   await page.locator("dialog.photowarn").waitFor();
   await shot("settings-share-photos-warning", page.locator("dialog.photowarn"));

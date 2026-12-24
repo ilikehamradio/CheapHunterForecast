@@ -146,11 +146,46 @@ def test_activity_scope_needs_an_explicit_turn_on(client):
     assert "showModal" in dlg and 'value="on">Turn on<' in dlg and 'value="cancel">Cancel<' in dlg and "ACT_NOTICE" in dlg
     assert 'ok = b.value === "on"' in dlg   # Esc or Cancel resolve false
     bind = app[app.index("function bindAllCams"):]
-    bind = bind[:bind.index("if (!f.elements.allcams) return;")]
+    bind = bind[:bind.index("if (!f.elements.places) return;")]
     # unchecked first, then on only if confirmed
     assert bind.index("act.checked = false") < bind.index("await confirmActivity()") < bind.index("act.checked = ok")
     # both the new-key form and every existing key's form get the handler
     assert app.count("bindAllCams(f)") >= 1 and "bindAllCams(nf)" in app
+
+
+def test_trail_camera_photos_stay_opt_in_and_bring_the_season_log(client):
+    """F13: three big rows in plain words. Photos are never checked on a new key; checking them asks the state-law
+    notice first (when Which days animals came is off) and then the photo warning, and turns both on only if both
+    are accepted. Unchecking the season log unchecks photos."""
+    app = client.get("/static/app.js").text
+    words = app[app.index("const SCOPE_WORDS"):app.index("function shareFields")]
+    for t in ("Best times to hunt", "Which days animals came", "The season log, without photos", "Trail-camera photos",
+              "Only if you trust them: some states limit sharing these"):
+        assert t in words, t
+    fields = app[app.index("function shareFields"):app.index("function shareBody")]
+    assert '(s === "forecast" ? " checked" : "")' in fields          # a new key: only the forecast is checked
+    assert "What can they see?" in fields and "Which places?" in fields and "All my places" in fields and "Pick cameras…" in fields
+    bind = app[app.index("function bindAllCams"):app.index("function shareMessage")]
+    ph = bind[bind.index("if (ph && PHOTO_WARN)"):]
+    assert "ph.checked = false;" in ph and "(actWas || await confirmActivity()) && await confirmPhotos()" in ph
+    assert ph.index("ph.checked = false;") < ph.index("await confirmPhotos()") < ph.index("ph.checked = ok")
+    assert "if (ok && act && !actWas) { act.checked = true;" in ph
+    assert "if (!act.checked) { ph.checked = false; delete f.dataset.photoAck; }" in bind
+    # Pick cameras… with nothing checked isn't saved
+    assert "pickEmpty(nf)" in app and "pickEmpty(f)" in app
+
+
+def test_properties_card_is_a_short_list_with_one_editor_open(client):
+    """F33: one line per property with Edit (Close when open), one open at a time, Find a property past five,
+    Add a property at the end, Delete only inside the open form, and closing a changed form asks first."""
+    app = client.get("/static/app.js").text
+    p = app[app.index("const PROP_FIND_MIN"):app.index("async function loadRefills")]
+    assert "const PROP_FIND_MIN = 5;" in p and 'placeholder="Find a property"' in p and "ps.length > PROP_FIND_MIN" in p
+    assert '(open ? "Close" : "Edit")' in p and 'aria-expanded="\' + open' in p
+    assert "+ Add a property" in p and 'id="newprop"' in p
+    assert p.index("data-delprop") < p.index("const row = p =>")          # Delete is drawn by the form, not the row
+    assert "window.chfUnsaved.formDirty(f)" in p and "Close without saving?" in p
+    assert "don’t enter landowners’ names, addresses or other details about people" in p
 
 
 @pytest.mark.skipif(__import__("shutil").which("node") is None, reason="needs node")
@@ -410,16 +445,16 @@ def test_day_formatter_has_no_ordinals_and_reads_the_server_day():
 
 
 def test_share_keys_card_is_one_list_with_copy_and_remake(client):
-    """Share keys: one row per key (aria-expanded, one open), + New key with an inline name message and one Create
-    key button, the new key shown once in its row with a Copy button and the plain notice, Save only after a
+    """Share keys: one row per key (aria-expanded, one open), + Share with a buddy with an inline name message and
+    one Make a key to send button, the new key shown once in its row with a Copy button and the plain notice, Save only after a
     change, and Make a new key / Revoke / Restore / Delete behind a confirm. The key is only ever on screen."""
     app, plain = client.get("/static/app.js").text, client.get("/static/plain.js").text
     i = app.index("let SK = null")
     share = app[i:app.index("async function loadServer")]
     assert 'aria-expanded="\' + open' in share and 'aria-controls="skb' in share and 'role="region"' in share
     assert "SK_OPEN = SK_OPEN === id ? null : id" in share                     # one row open at a time
-    assert ">+ New key</button>" in share and ">Create key</button>" in share and "Make key" not in share
-    assert 'aria-describedby="sknameerr"' in share and "Type who the key is for" in share
+    assert ">+ Share with a buddy</button>" in share and ">Make a key to send</button>" in share and "Create key" not in share
+    assert 'aria-describedby="sknameerr"' in share and "Type your buddy’s name" in share and "Buddy’s name" in share
     assert '"Key made for " + k.label' in share and '"New key made for "' in share
     assert "for safety the server keeps only a scrambled copy, so it can’t show it again" in share
     assert 'chfPlain.copyButton($("copykey"), () => SK_FRESH.token' in share

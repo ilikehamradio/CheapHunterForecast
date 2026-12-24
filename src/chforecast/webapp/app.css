@@ -413,6 +413,26 @@ ul.paths{max-height:16em;overflow:auto;margin:6px 0;padding-left:20px;font-size:
 .skrow.revoked .skname,.skrow.revoked .sksum{opacity:.6;text-decoration:line-through}
 .skbody{padding:0 12px 12px;border-top:1px solid var(--border)}.skrow.new .skbody{border-top:0}
 .skbody .lbl{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+/* what a buddy can see: three big rows to tap (the whole row is the label), then one Which places? picker */
+.scopes{border:0;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:var(--s2);min-width:0}
+.scopes legend{font-weight:600;font-size:13px;padding:0;margin-bottom:var(--s2)}
+.bigck{display:flex;align-items:flex-start;gap:12px;padding:12px 14px;border:1px solid var(--border);border-radius:8px;cursor:pointer;min-width:0}
+.bigck:has(input:checked){border-color:var(--series-1);background:color-mix(in srgb,var(--series-1) 7%,transparent)}
+.bigck:has(input:focus-visible){outline:2px solid var(--series-1);outline-offset:1px}
+.bigck input{width:22px;height:22px;margin:1px 0 0;flex-shrink:0;accent-color:var(--btn-primary)}
+.bigck span{display:flex;flex-direction:column;gap:2px;min-width:0}.bigck b{font-size:15px}
+.bigck small{color:var(--text-secondary);font-size:13px;overflow-wrap:anywhere}
+.pickbox{margin:0 0 var(--s2);min-width:0}
+.skbody select[name=places]{max-width:min(100%,360px)}
+.picklist{display:flex;flex-direction:column;border:1px solid var(--border);border-radius:8px;margin:var(--s2) 0;max-height:320px;overflow-y:auto}
+.picklist .ck{display:flex;flex-shrink:0;align-items:center;gap:10px;white-space:normal;overflow-wrap:anywhere;padding:9px 12px;min-height:24px;border-bottom:1px solid var(--border)}
+.picklist .ck:last-child{border-bottom:0}.picklist .ck input{width:18px;height:18px;flex-shrink:0}.picklist .ck small{margin-left:auto;text-align:right}.picklist .ck span{min-width:0}
+/* Properties: a short list, one line each with Edit; the open one shows its form (one at a time) */
+.prophead{display:flex;align-items:center;gap:10px;padding:10px 12px;min-width:0}
+.propwho{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.proprow.open{border-color:var(--series-1);box-shadow:0 0 0 1px var(--series-1)}
+.proprow .skbody{padding-top:10px}
+.propfind{flex:1;min-width:0;max-width:420px}
 .skmore{border-top:1px dashed var(--border);padding-top:10px}
 .skfresh{border-left:5px solid var(--q4);background:var(--page);border-radius:8px;padding:4px 12px 10px;margin:10px 0}
 .skmade{margin:8px 0 4px;font-size:16px}.skmade:focus{outline:none}

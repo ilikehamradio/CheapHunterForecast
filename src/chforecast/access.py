@@ -26,9 +26,9 @@ PREFIX = "chs_"
 # What a share key can be given. Admin-only things (settings, pairing, key management, any write) are not here
 # and can't be added per key.
 SCOPES = {
-    "forecast": "Forecast: hourly odds and best sit windows",
-    "activity": "Activity: visit and sighting history (no photos)",
-    "photos": "Include photos: thumbnails and full photos of the visits it can see (off unless you turn it on)",
+    "forecast": "Best times to hunt: the forecast and best sits",
+    "activity": "Which days animals came: the season log, visits and sightings (no photos)",
+    "photos": "Trail-camera photos: the photos of the visits it can see (off unless you turn it on and accept the warning)",
 }
 NEEDS = {"photos": "activity"}      # a scope that only makes sense with another one: the photos are of its visits
 # shown (never enforced) when a key gets the activity scope: the web app's share card and chforecast share create
