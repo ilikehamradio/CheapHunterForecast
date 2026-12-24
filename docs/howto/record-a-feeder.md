@@ -1,7 +1,7 @@
 ---
 title: Record a feeder's drop times
-summary: Settings → Cameras & properties → Feeder: check Automatic feeder in use, set Since and the Drop times, and click Save.
-keywords: feeder, automatic feeder, drop times, bait, corn, burst, feeding
+summary: Settings → Cameras & properties → Feeder: check Automatic feeder in use, set Since and When it feeds, and click Save.
+keywords: feeder, automatic feeder, drop times, when it feeds, bait, corn, burst, how long it spins, feeding
 synonyms: add my feeder, feeder schedule, when does my feeder go off, corn feeder, bait times, feeder times
 section: Cameras and properties
 order: 80
@@ -14,11 +14,12 @@ disclaimers: baiting, regs
 2. Pick the **Property** it's on (with several properties).
 3. Check **Automatic feeder in use**.
 4. **Since**: the date you started it.
-5. **Drop times**: the times it throws, separated by commas, like `06:30, 17:00`.
-6. **Burst**: optional, how many seconds it runs.
+5. **When it feeds**: pick a time and click **+ Add a time**, once for each time it throws. Each shows as a chip,
+   like **6:30 AM ✕**; click **✕** to remove one.
+6. **How long it spins (seconds)**: optional.
 7. Click **Save**.
 
-![The Feeder card, not in use: property, an unchecked automatic feeder in use box, since date, drop times, burst seconds and Save](../images/settings-feeder.webp)
+![The Feeder card, not in use: property, an unchecked automatic feeder in use box, since date, when it feeds with + Add a time, how long it spins and Save](../images/settings-feeder.webp)
 
 - You'll see the next drop on [today's bar](read-todays-bar.md), and ▼ marks in the week grid's hour labels.
 - To stop, uncheck **Automatic feeder in use** and click **Save**.

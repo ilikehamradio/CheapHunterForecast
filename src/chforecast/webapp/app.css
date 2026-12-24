@@ -686,3 +686,6 @@ a.btn:hover{outline:1px solid var(--axis)}a.btn.primary{background:var(--btn-pri
 /* Settings rows: the words are the box's label; a check box big enough to tap; the location row's two boxes side by side */
 .setlbl{display:block}label.setlbl{cursor:pointer}input.bigck{width:22px;height:22px;margin:0;cursor:pointer}
 .llrow{display:flex;gap:8px;flex-wrap:wrap}#setgeo{margin:8px 0 2px}
+.fdchips{margin:0 0 6px;align-items:center}.chip.fdt{display:inline-flex;align-items:center;gap:4px;font-size:14px;padding:4px 6px 4px 11px}
+.fdrm{border:0;background:none;padding:2px 6px;min-width:28px;min-height:28px;border-radius:999px}.fdrm:hover{background:var(--border)}
+#fdnew{width:auto}

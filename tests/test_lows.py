@@ -62,3 +62,15 @@ def test_f25_no_new_access_key_button_when_the_key_is_set_at_install():
     assert "(p.rotate_blocked ? \"\" : '<button class=\"btn danger\" type=\"button\" id=\"rotate\">New access key</button>')" in APP
     assert "Want a new key? It’s set where the server was installed. <a href=\"howto#make-a-new-admin-token\">How to change it</a>" in APP
     assert "can’t be used here: ' + esc(p.rotate_blocked)" not in APP
+
+
+def test_f26_feeder_times_as_chips_and_how_long_it_spins():
+    assert "Drop times" not in APP and ">Burst<" not in APP and "s bursts" not in APP
+    assert '<label for="fdnew">When it feeds</label>' in APP and 'id="fdadd">+ Add a time</button>' in APP
+    assert '<input type="time" id="fdnew" data-nodirty' in APP and "How long it spins (seconds)" in APP
+
+
+@needs_node
+def test_f26_feeding_times_read_as_am_pm():
+    assert run_node("const pad = n => String(n).padStart(2, '0');\n" + one_liner("hhmmText"),
+                    "['06:30', '17:00', '00:05', '12:00'].map(hhmmText)") == ["6:30 AM", "5:00 PM", "12:05 AM", "12:00 PM"]

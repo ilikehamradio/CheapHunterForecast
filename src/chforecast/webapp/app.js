@@ -189,7 +189,7 @@ function renderToday() {
   if (DROPS().length) {
     const mins = Math.floor((n - td) / 60e3); let nx = DROPS().find(m => m > mins); if (nx === undefined) nx = DROPS()[0] + 1440;
     const dm = nx - mins;
-    h += '<div class="stat"><div class="k">Feeder' + at + '</div><div class="v">' + dropTxt() + '</div><div class="s">' + (AF().seconds ? AF().seconds + " s bursts · " : "") + "next drop in " + (dm >= 60 ? Math.floor(dm / 60) + " h " : "") + (dm % 60) + " min</div></div>";
+    h += '<div class="stat"><div class="k">Feeder' + at + '</div><div class="v">' + dropTxt() + '</div><div class="s">' + (AF().seconds ? "spins " + AF().seconds + " s · " : "") + "next drop in " + (dm >= 60 ? Math.floor(dm / 60) + " h " : "") + (dm % 60) + " min</div></div>";
   }
   if (can("activity")) h += '<div class="stat"><div class="k">Newest photo</div><div class="v">' + (last === null ? "none yet" : fmtDay(last)) + '</div><div class="s">'
     + (stale === null ? "" : stale > 3 ? stale + " days old" + (GUEST ? "" : ": pull the cards to update") : "up to date") + "</div></div>";
@@ -753,6 +753,8 @@ function renderCameras() {
     + cams.map(c => { const k = S.cameras.find(x => x.camera === c.camera) || c; return "<tr><td>" + esc(k.name) + "</td>" + (manyProps() ? "<td>" + esc(propName(k.property_id)) + "</td>" : "") + "<td><code>" + esc(c.camera) + "</code></td><td>" + (c.photos != null ? c.photos.toLocaleString() : "") + copiesNote(c) + "</td><td>" + (c.last_photo ? esc(longTime(c.last_photo)) : "") + "</td><td>" + esc(clockName(k.clock)) + (k.offset_hours ? " " + (k.offset_hours > 0 ? "+" : "") + k.offset_hours + " h" : "") + "</td><td>" + esc(k.note || "") + "</td></tr>"; }).join("")
     + "</tbody></table></div>";
 }
+// "17:00" -> "5:00 PM"
+const hhmmText = t => { const [h, m] = t.split(":").map(Number); return ((h % 12) || 12) + ":" + pad(m) + (h < 12 ? " AM" : " PM"); };
 const clockName = c => ({local: "follows daylight saving", always_dst: "stays on daylight time", always_std: "stays on standard time"}[c] || c);
 function renderMethod() {
   const gap = CFG ? CFG.visit_gap_minutes : S.visit_gap_minutes || 10;
@@ -1020,8 +1022,12 @@ function camCards() {
     + (many ? '<tr><td><label for="fdprop">Property</label></td><td><select id="fdprop" name="property" data-nodirty>' + propOpts(FEEDER_PID || fd.property_id || 1) + "</select></td></tr>" : "")
     + '<tr><td><label for="fdon">Feeder</label></td><td><label class="ck"><input type="checkbox" id="fdon" name="enabled"' + (fd.enabled ? " checked" : "") + "> Automatic feeder in use</label></td></tr>"
     + '<tr><td><label for="fdsince">Since</label></td><td><input type="date" id="fdsince" name="since" value="' + esc(fd.since || "") + '"></td></tr>'
-    + '<tr><td><label for="fdtimes">Drop times</label></td><td><input type="text" id="fdtimes" name="times" placeholder="06:30, 17:00" value="' + esc((fd.times || []).join(", ")) + '"></td></tr>'
-    + '<tr><td><label for="fdsec">Burst</label></td><td><input class="num" type="number" id="fdsec" name="seconds" min="0" max="600" value="' + (fd.seconds == null ? "" : fd.seconds) + '"> seconds</td></tr></table>'
+    // the feeding times as chips (6:30 AM ✕) with + Add a time (the browser's own time picker); the hidden box holds
+    // them as the server keeps them ("06:30, 17:00"), so Not saved yet and Save work as with any other box
+    + '<tr><td><label for="fdnew">When it feeds</label></td><td><input type="text" id="fdtimes" name="times" hidden value="' + esc((fd.times || []).join(", ")) + '">'
+    + '<div class="chips fdchips" id="fdchips" role="group" aria-label="Feeding times"></div>'
+    + '<div class="row"><input type="time" id="fdnew" data-nodirty aria-label="New feeding time"><button class="btn" type="button" id="fdadd">+ Add a time</button></div></td></tr>'
+    + '<tr><td><label for="fdsec">How long it spins (seconds)</label></td><td><input class="num" type="number" id="fdsec" name="seconds" min="0" max="600" value="' + (fd.seconds == null ? "" : fd.seconds) + '"></td></tr></table>'
     + '<div class="row"><button class="btn primary" type="submit">Save</button><span class="msg"></span></div></form>';
   const refills = '<p class="note">Log trips to the spot (a card pull, a refill, a check) the camera may have missed. They count toward “since people were there” in the forecast.</p>'
     + visitForm("refillform", "Add");
@@ -1137,8 +1143,19 @@ function bindCamCards() {
       const put = (f, v) => { if (keep && U.fieldDirty(f)) { if (f.type === "checkbox") f.defaultChecked = v; else f.defaultValue = v; return; }
         if (f.type === "checkbox") f.checked = f.defaultChecked = v; else f.value = f.defaultValue = v; };
       put(el.enabled, x.enabled); put(el.since, x.since || ""); put(el.times, x.times.join(", ")); put(el.seconds, x.seconds == null ? "" : String(x.seconds));
-      U.mark(ff); msg.textContent = ""; }
+      drawFeedTimes(); U.mark(ff); msg.textContent = ""; }
     catch (err) { msg.className = "msg err"; msg.textContent = err.message; } };
+  const feedTimes = () => ff.elements.times.value.split(/[ ,;]+/).filter(Boolean);
+  const setFeedTimes = ts => { ff.elements.times.value = [...new Set(ts)].sort().join(", "); drawFeedTimes(); ff.elements.times.dispatchEvent(new Event("input", {bubbles: true})); };
+  function drawFeedTimes() {
+    const ts = feedTimes();
+    $("fdchips").innerHTML = ts.length ? ts.map(t => '<span class="chip fdt">' + esc(hhmmText(t)) + ' <button type="button" class="fdrm" data-rm="' + esc(t) + '" aria-label="Remove ' + esc(hhmmText(t)) + '">✕</button></span>').join("")
+      : '<span class="note">No times yet.</span>';
+    $("fdchips").querySelectorAll("[data-rm]").forEach(b => b.onclick = () => setFeedTimes(feedTimes().filter(t => t !== b.dataset.rm)));
+  }
+  drawFeedTimes();
+  $("fdadd").onclick = () => { const v = $("fdnew").value; if (!v) { $("fdnew").focus(); if ($("fdnew").showPicker) try { $("fdnew").showPicker(); } catch (e) { /* not allowed here */ } return; }
+    setFeedTimes([...feedTimes(), v.slice(0, 5)]); $("fdnew").value = ""; };
   if (ff.elements.property) {
     const sel = ff.elements.property;
     let was = sel.value;
@@ -1151,8 +1168,8 @@ function bindCamCards() {
     if (FEEDER_PID && FEEDER_PID !== ((S.feeder || {}).property_id || 1)) loadFeeder(true);
   }
   ff.onsubmit = async e => { e.preventDefault(); const f = e.target, msg = f.querySelector(".msg");
-    const times = f.elements.times.value.split(/[ ,;]+/).filter(Boolean);
-    if (times.some(x => !/^([01]?\d|2[0-3]):[0-5]\d$/.test(x))) { msg.className = "msg err"; msg.textContent = "Times look like 06:30, 17:00"; return; }
+    const times = [...new Set([...f.elements.times.value.split(/[ ,;]+/), $("fdnew").value.slice(0, 5)].filter(Boolean))].sort();   // a time picked but not added yet counts too
+    if (times.some(x => !/^([01]?\d|2[0-3]):[0-5]\d$/.test(x))) { msg.className = "msg err"; msg.textContent = "Pick each time with + Add a time."; return; }
     msg.textContent = "";
     try { await api("api/v1/feeder" + (f.elements.property ? "?property=" + feederPid() : ""), {method: "PUT", body: {enabled: f.elements.enabled.checked, since: f.elements.since.value || null, times: times.map(x => x.padStart(5, "0")), seconds: f.elements.seconds.value === "" ? null : +f.elements.seconds.value}, btn: sub(e), ok: "Feeder saved"});
       if (f.elements.property) FEEDER_PID = feederPid();   // the card is drawn again on this property's feeder
