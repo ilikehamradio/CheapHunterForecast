@@ -1509,7 +1509,7 @@ async function unsavedChecks(browser, problems, check) {
     await page.click("#loginform button[type=submit]");
     await page.locator("#app:not([hidden])").waitFor();
     await page.goto(base + "/#settings/cameras");
-    for (const s of ["form.camform", "form.propform", "#feederform", "#setform", "#pair #rotate"]) await page.locator(s).first().waitFor();
+    for (const s of ["form.camform", "form.propform", "#feederform", "#setform", "#pair #rotatewhy"]) await page.locator(s).first().waitFor();
     await page.waitForLoadState("networkidle");
     const state = (form) => page.locator(form).first().evaluate((f) => {
       const line = f.querySelector(".unsaved"), save = f.querySelector("[type=submit]");
@@ -1570,7 +1570,8 @@ async function unsavedChecks(browser, problems, check) {
     const blocked = page.locator("form.propform [data-delprop][disabled]");
     if (!(await blocked.count())) fail("no property with cameras shows its Delete grayed out");
     else if (!/Can’t delete it yet: move this property's cameras/.test(await blocked.first().locator("xpath=..").textContent())) fail("a grayed-out Delete doesn't say why");
-    if (!(await page.locator("#pair #rotate").isDisabled()) || !/API_TOKEN in \.env or the stack's environment variables/.test(await page.locator("#pair").textContent())) fail("New access key doesn't say up front that API_TOKEN is set");
+    if ((await page.locator("#pair #rotate").count()) || !/Want a new key\? It’s set where the server was installed/.test(await page.locator("#pair").textContent())
+      || !(await page.locator('#pair #rotatewhy a[href="howto#make-a-new-admin-token"]').count())) fail("API_TOKEN set: New access key still shows, or no line saying where to change the key");
     // leaving the page with changes: the browser asks (beforeunload)
     asked.length = 0;
     await page.close({ runBeforeUnload: true });

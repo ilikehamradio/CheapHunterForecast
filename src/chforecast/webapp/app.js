@@ -1206,8 +1206,9 @@ async function loadPair() {
       + '<div class="row"><button class="btn" type="button" id="copypair">Copy pairing text</button><span class="msg" id="copypairmsg"></span></div><textarea id="pairtext" class="sharemsg" rows="3" readonly hidden aria-label="Pairing text"></textarea>' : '<p class="banner">No QR code yet. ' + (p.error ? urlMsg(p.error).html + " " : "") + 'Set the address CheapHunter will use (Public address, above) and press Save: the QR code appears here.</p>')
     + '<dl class="kv"><dt>Access key</dt><dd><code class="tok" id="tok">••••••••••••</code></dd></dl>'
     + '<div class="row tokbtns"><button class="btn" type="button" id="showtok">Show</button><button class="btn" type="button" id="copytok">Copy</button>'
-    + '<button class="btn danger" type="button" id="rotate"' + (p.rotate_blocked ? ' disabled aria-describedby="rotatewhy"' : "") + '>New access key</button><span class="msg" id="copytokmsg"></span></div>'
-    + (p.rotate_blocked ? '<p class="note" id="rotatewhy">New access key can’t be used here: ' + esc(p.rotate_blocked) + ".</p>"
+    // the key set where the server was installed (API_TOKEN): no button that can't work, one line saying where instead
+    + (p.rotate_blocked ? "" : '<button class="btn danger" type="button" id="rotate">New access key</button>') + '<span class="msg" id="copytokmsg"></span></div>'
+    + (p.rotate_blocked ? '<p class="note" id="rotatewhy">Want a new key? It’s set where the server was installed. <a href="howto#make-a-new-admin-token">How to change it</a></p>'
       : '<p class="note">New access key signs out every app and browser using the admin access key; pair again afterward. Share keys keep working.</p>');
   const showTok = on => { $("tok").textContent = on ? p.token : "••••••••••••"; $("showtok").textContent = on ? "Hide" : "Show"; return $("tok"); };
   $("showtok").onclick = () => showTok($("tok").textContent !== p.token);

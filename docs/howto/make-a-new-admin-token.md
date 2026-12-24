@@ -16,6 +16,7 @@ disclaimers: secrets
 ![The Pair CheapHunter card with Show, Copy and New access key buttons](../images/settings-pairing.webp)
 
 - Share keys keep working. To stop one, [revoke it](change-revoke-or-remake-a-share-key.md).
-- **New access key** grayed out? The access key is set in the server's `.env` file (`API_TOKEN`): change it there and restart
-  the server.
+- No **New access key** button, and the card says **"Want a new key? It's set where the server was installed."**?
+  The access key is set in the server's settings (`API_TOKEN` in `.env`, or the stack's environment variables in
+  Portainer): change it there and restart the server.
 - From a terminal: `docker compose exec forecast chforecast pair --rotate`.

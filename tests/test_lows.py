@@ -56,3 +56,9 @@ def test_f24_f38_settings_rows_have_labels_plain_words_and_use_my_location():
     assert "'<input type=\"checkbox\" class=\"bigck\" id=\"set-' + k + '\"" in APP
     assert "input.bigck{width:22px;height:22px" in CSS
     assert 'id="setgeo">📍 Use my location</button>' in APP and "navigator.geolocation.getCurrentPosition" in APP
+
+
+def test_f25_no_new_access_key_button_when_the_key_is_set_at_install():
+    assert "(p.rotate_blocked ? \"\" : '<button class=\"btn danger\" type=\"button\" id=\"rotate\">New access key</button>')" in APP
+    assert "Want a new key? It’s set where the server was installed. <a href=\"howto#make-a-new-admin-token\">How to change it</a>" in APP
+    assert "can’t be used here: ' + esc(p.rotate_blocked)" not in APP
