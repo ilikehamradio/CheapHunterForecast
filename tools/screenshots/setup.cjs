@@ -174,7 +174,7 @@ async function main() {
   const work_ = (p) => p.evaluate((w) => document.body.innerText.includes(w), work);
   await page.click("#snext");
   await page.locator("#app:not([hidden])").waitFor();
-  await page.locator("#banners .banner").first().waitFor();
+  await page.locator("#banners .banner, #banners .startcard").first().waitFor();   // a new server: the Getting started card (no models banner beside it)
   await settle(page);
   await page.evaluate(() => window.scrollTo(0, 0));
   if (await work_(page)) throw new Error("web-new-server: the page shows the work folder path");
