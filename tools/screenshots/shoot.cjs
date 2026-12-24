@@ -188,6 +188,8 @@ async function main() {
         { camera: "Ridge cam", name: "Ridge cam", property: "Main property", photos: 12402, sd_card: false },
         { camera: "Water hole", name: "Water hole", property: "Main property", photos: 6438, sd_card: false }] }) }));
   await page.reload();
+  await page.locator("#set-advanced").waitFor({ state: "attached" });
+  await page.evaluate(() => { document.getElementById("set-advanced").open = true; });   // Sync is in Advanced, folded
   await page.locator("#chkout b").first().waitFor();
   await page.locator("#chkout details summary").click();
   await page.locator("#srcwizard").evaluate((e) => { e.innerHTML = ""; });   // as the chooser's Close button does

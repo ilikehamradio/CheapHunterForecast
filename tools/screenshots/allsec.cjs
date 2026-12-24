@@ -12,4 +12,10 @@ module.exports = function allSections(chromium) {
     };
     return b;
   };
+  const persistent = chromium.launchPersistentContext.bind(chromium);
+  chromium.launchPersistentContext = async (...a) => {
+    const c = await persistent(...a);
+    await c.addInitScript(() => { try { localStorage.setItem("chf-allsec", "1"); } catch (e) { /* about:blank */ } });
+    return c;
+  };
 };

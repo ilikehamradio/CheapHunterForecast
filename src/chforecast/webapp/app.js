@@ -597,7 +597,7 @@ function watchLabels(root) {
   LABEL_OBS = new MutationObserver(() => labelFields($("setgrid"))); LABEL_OBS.observe(root, {childList: true, subtree: true});
 }
 function card(title, body) { return '<div class="card scard"><h3>' + esc(title) + "</h3>" + body + "</div>"; }
-// Settings is one page of sections, one column of cards each, with a section list beside it (a chip bar on phones).
+// Settings: sections of one column of cards each, with a section list beside it (wrapped buttons above it on phones).
 // #settings/<section> links straight to one. Advanced starts folded, unless the models still need downloading.
 const SET_SECTIONS = [["status", "Status"], ["photos", "Photos"], ["cameras", "Cameras & properties"], ["location", "Location & time"],
   ["animals", "Animals"], ["sharing", "Sharing & access"], ["backup", "Backup & restore"], ["advanced", "Advanced"], ["help", "Help"]];

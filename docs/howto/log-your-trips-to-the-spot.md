@@ -16,6 +16,8 @@ Deer notice when people have been around. People the cameras see count by themse
 4. Optional: a note, like "SD card swap".
 5. Click **Log it**. The day gets its **●** on the calendar at once.
 
+![The Season log heading with Log a visit open: date and time, a note and a Log it button](../images/web-log-visit.webp)
+
 Every trip you logged is listed in **Settings → Cameras & properties → Visits to the spot**, which has the same form
 (its button says **Add**).
 
