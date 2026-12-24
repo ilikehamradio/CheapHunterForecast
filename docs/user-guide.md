@@ -276,17 +276,20 @@ them off: **Add your trail-camera photos** (with **Upload photos** and **Other w
 animal-spotting models** (a **Download models** button), then **Wait for the forecast**. Each notice under the tabs
 ends in a button that opens the place that fixes it. What they mean:
 
-1. **"The animal-spotting models aren't installed yet: new photos wait in line."** Press its **Download models**
-   button, then **Download models** in the card it opens ([how](#download-the-animal-spotting-models)). Until then, photos wait safely.
+1. **Download the animal-spotting models** (step 2 of the card): press its **Download models** button, then
+   **Download models** in the card it opens ([how](#download-the-animal-spotting-models)). Until then, photos wait
+   safely. Once the card is gone, a missing model shows as the notice **"The animal-spotting models aren't
+   installed yet: new photos wait in line."** instead.
 2. **"… photos waiting to be processed."** The models are working through your photos. The page updates by itself.
    A few thousand photos can take an hour or more on a small server.
 3. **"Not enough … visits to forecast yet (… so far; it takes about 12)."** Keep the cameras running: the
    forecast needs about a dozen visits of an animal first: usually 2 to 4 weeks of photos from a camera at a busy
    spot.
-4. **"LAT and LON aren't set."** No sunrise, sunset or weather until you
-   [set the location](#set-the-location-time-zone-and-weather).
+4. **"No location set, so there are no sun times, dawn/dusk or weather there."** (or **"No location for** *a
+   property*…**"**). No sunrise, sunset or weather until you [set the location](#set-the-location-time-zone-and-weather):
+   press the notice's **Set the location** button, or **Set your location for sun times** on the Today card.
 
-![A brand-new server's report: a notice that the models aren't installed yet and 1,708 photos are waiting, today's sun times and moon, and a note that there aren't enough visits to forecast yet](images/web-new-server.webp)
+![A brand-new server's report: the Getting started card with its Download models step, today's sun times and moon, and a note that there aren't enough visits to forecast yet](images/web-new-server.webp)
 
 A typical first day: download the models, check the photo count in **Settings → Status**, then come back once the
 photos are done.
@@ -536,8 +539,8 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
    of photos from a camera at a busy spot. Keep the cameras running.
    **"No forecast yet: it needs photos first"** means no photo has been checked yet: add photos and
    [download the models](#download-the-animal-spotting-models).
-2. **"No weather forecast yet"**: the default location isn't set, or **Fetch weather** is off. Fix both in
-   **Settings → Location & time** ([how](#set-the-location-time-zone-and-weather)).
+2. **"No weather forecast yet"**: the default location isn't set, or **Use the weather forecast** is unchecked. Fix
+   both in **Settings → Location & time** ([how](#set-the-location-time-zone-and-weather)).
 3. **No Buck or Doe forecast** at all: every deer is just "deer" until you
    [teach it bucks and does](#teach-it-bucks-and-does).
 4. **Photos still waiting**: the models are still working, or [aren't installed](#download-the-animal-spotting-models).
@@ -624,6 +627,9 @@ last person the cameras saw, or a trip you logged. These are patterns from your 
 
 ![The Cameras list: each camera with its property, folder, number of photos, newest photo and clock setting](images/web-cameras.webp)
 
+- With a property or camera picked at the top, the list shows only those cameras. Press **Show all … cameras** to
+  see every one. A picked property whose cameras haven't sent anything yet says so, with a button back to all of
+  them.
 - To rename a camera or fix its clock, see [rename a camera](#give-a-camera-a-friendly-name) and
   [fix a camera's clock](#fix-a-cameras-clock-daylight-saving-or-wrong-time).
 - No new photos from any camera? [Check that photos are being read](#check-that-the-server-is-reading-your-photos).
@@ -707,11 +713,13 @@ The month you pick lasts while the page is open. Reloading the page goes back to
 
 ![A photo opened large over the dimmed page: a buck at night, with its time and camera, and the Wrong animal?, Show this day and Download buttons underneath](images/web-lightbox.webp)
 
-- "AI guess 90%" is how sure the species classifier is. "Confirmed" photos were confirmed by eye on the
+- "Very likely buck" (90% sure or more), "Probably buck" (60% or more) or "Maybe buck" is how sure the species
+  classifier is; point at it to see the percent. "Checked by you" photos were checked by eye on the
   [Teach](#teach-it-bucks-and-does) page.
 - A new label from **Wrong animal?** changes the photo's label the next time you
   [train it](#train-it-on-your-labels-or-go-back-to-the-starter).
 - In a shared view (a share key) these buttons aren't there: shared photos are for viewing only.
+- "· 3 does at once" is the most of that animal in one photo of the visit.
 - While a photo is on its way the viewer says **Loading photo…**, and after about 8 seconds **Still fetching from
   your photo source…**.
 
@@ -743,7 +751,7 @@ Every photo comes through your server: the browser never links to your photo sto
    list too.
 3. Below it, the buck visits, newest first. Click **Show more** for older ones; click a photo to enlarge it.
 
-![The Bucks section: a bar chart of days with a buck or doe visit in each hour, and the first row of buck photos with their AI guess, date, time and temperature](images/web-bucks.webp)
+![The Bucks section: a bar chart of days with a buck or doe visit in each hour, and the first row of buck photos with how sure the computer is, date, time and temperature](images/web-bucks.webp)
 
 - No **Bucks** tab? It appears once there are buck photos, after you
   [teach it bucks and does](#teach-it-bucks-and-does).
@@ -762,7 +770,7 @@ Every photo comes through your server: the browser never links to your photo sto
 2. Scroll through the galleries, one per animal, rarest first.
 3. Click **Show more** under a gallery for older ones, or a photo to enlarge it.
 
-![The Photos section: coyote visits, a grid of coyote photos with their AI guess, date, time and temperature, and a Show more button](images/web-photos.webp)
+![The Photos section: coyote visits, a grid of coyote photos with how sure the computer is, date, time and temperature, and a Show more button](images/web-photos.webp)
 
 Every visit of every animal is in the [season log](#look-back-at-what-your-cameras-saw-season-log) too.
 
@@ -1653,7 +1661,7 @@ come from the camera's property, or the default location.
 
 ### Record a feeder's drop times
 
-*Settings → Cameras & properties → Feeder: check Automatic feeder in use, set Since and the Drop times, and click Save.*
+*Settings → Cameras & properties → Feeder: check Automatic feeder in use, set Since and When it feeds, and click Save.*
 
 **Record keeping only.** Check your state's baiting and feeding rules before you put a feeder out.
 
@@ -1661,11 +1669,12 @@ come from the camera's property, or the default location.
 2. Pick the **Property** it's on (with several properties).
 3. Check **Automatic feeder in use**.
 4. **Since**: the date you started it.
-5. **Drop times**: the times it throws, separated by commas, like `06:30, 17:00`.
-6. **Burst**: optional, how many seconds it runs.
+5. **When it feeds**: pick a time and click **+ Add a time**, once for each time it throws. Each shows as a chip,
+   like **6:30 AM ✕**; click **✕** to remove one.
+6. **How long it spins (seconds)**: optional.
 7. Click **Save**.
 
-![The Feeder card, not in use: property, an unchecked automatic feeder in use box, since date, drop times, burst seconds and Save](images/settings-feeder.webp)
+![The Feeder card, not in use: property, an unchecked automatic feeder in use box, since date, when it feeds with + Add a time, how long it spins and Save](images/settings-feeder.webp)
 
 - You'll see the next drop on [today's bar](#read-todays-sunrise-shooting-light-and-moon), and ▼ marks in the week grid's hour labels.
 - To stop, uncheck **Automatic feeder in use** and click **Save**.
@@ -1706,18 +1715,19 @@ Every trip you logged is listed in **Settings → Cameras & properties → Visit
 
 ### Set the location, time zone and weather
 
-*Settings → Location & time: set the time zone, the default latitude and longitude, the clock for new cameras and weather, then Save.*
+*Settings → Location & time: set the time zone, where your cameras are (latitude and longitude), the clock for new cameras and weather, then Save.*
 
 1. Open **Settings → Location & time**.
 2. **Time zone**: where the cameras are. Change it only if it's wrong. The US zones (Eastern, Central, Mountain,
    Arizona, Pacific, Alaska, Hawaii) are at the top of the list; every other zone is under **All time zones**.
-3. **Default latitude / longitude**: weather and sun times for properties without their own location
-   ([how to find them](#find-and-paste-your-latitude-and-longitude)).
+3. **Where your cameras are**: the latitude and longitude for sunrise, sunset and weather, used by properties
+   without their own location. Press **📍 Use my location** to fill both from this device (it shows on a secure
+   https:// page or on the server itself), or type them ([how to find them](#find-and-paste-your-latitude-and-longitude)).
 4. **Clock for new cameras**: the clock setting new cameras start with ([camera clocks](#fix-a-cameras-clock-daylight-saving-or-wrong-time)).
-5. **Fetch weather (Open-Meteo)**: leave it on. Without weather there's no week forecast.
+5. **Use the weather forecast**: leave it checked. Without weather there's no week forecast.
 6. Click **Save**.
 
-![The Location and time zone card: time zone, default latitude and longitude, clock for new cameras and fetch weather, and a Save button](images/settings-location-time.webp)
+![The Location and time zone card: time zone, where your cameras are with a Use my location button, clock for new cameras, use the weather forecast, and a Save button](images/settings-location-time.webp)
 
 - The location is rounded to about 10 km before any weather request. Only that, the time zone and a date range
   are sent to Open-Meteo.
@@ -2702,8 +2712,9 @@ A plain `http://` address works, with a warning: fine at home; for use away from
 ![The Pair CheapHunter card with Show, Copy and New access key buttons](images/settings-pairing.webp)
 
 - Share keys keep working. To stop one, [revoke it](#change-revoke-or-remake-a-share-key).
-- **New access key** grayed out? The access key is set in the server's `.env` file (`API_TOKEN`): change it there and restart
-  the server.
+- No **New access key** button, and the card says **"Want a new key? It's set where the server was installed."**?
+  The access key is set in the server's settings (`API_TOKEN` in `.env`, or the stack's environment variables in
+  Portainer): change it there and restart the server.
 - From a terminal: `docker compose exec forecast chforecast pair --rotate`.
 
 > **Good to know**
@@ -2954,7 +2965,8 @@ sources](data-sources.md). The full privacy notes: [Privacy in the README](../RE
    ([fix it](#fix-cant-read-the-photo-source)).
 5. **N photos were labeled by a different species model than this server has.**
    [Install that model, or relabel](#fix-photos-were-labeled-by-a-different-species-model).
-6. **LAT and LON aren't set.** [Set the location](#set-the-location-time-zone-and-weather).
+6. **No location set (or No location for** *a property***), so there are no sun times, dawn/dusk or weather
+   there.** [Set the location](#set-the-location-time-zone-and-weather).
 7. **Your server's address starts with http://, so the connection isn't encrypted …** Fine at home; away from
    home, [use https](#use-the-server-safely-away-from-home-https).
 8. **Your phone can't reach this address: localhost only works on the computer running the server.** The address
