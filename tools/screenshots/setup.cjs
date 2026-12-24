@@ -77,8 +77,17 @@ async function main() {
   await page.fill("#surl", "http://192.168.1.50");
   await page.waitForTimeout(700);
   await shot(page, "setup-address");
+  // the photos step on a new server with no photos yet: the photo check is answered inside the browser with an
+  // empty folder (nothing is changed), then Check again shows the demo photos
+  await page.route("**/web/api/admin/sources/test", (r) => r.fulfill({ contentType: "application/json",
+    body: JSON.stringify({ ok: true, photos: 0, cameras: {} }) }));
   await page.click("#snext");
-  await page.locator("#setup .cams, #setup #sagain").first().waitFor();
+  await page.locator("#setup .setupways").waitFor();
+  await settle(page);
+  await shot(page, "setup-photos-empty");
+  await page.unroute("**/web/api/admin/sources/test");
+  await page.click("#sagain");
+  await page.locator("#setup .cams").waitFor();
   await settle(page);
   await scrub(page);
   await shot(page, "setup-photos");

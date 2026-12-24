@@ -1441,7 +1441,7 @@ async function unsavedChecks(browser, problems, check) {
     const blocked = page.locator("form.propform [data-delprop][disabled]");
     if (!(await blocked.count())) fail("no property with cameras shows its Delete greyed out");
     else if (!/Can’t delete it yet: move this property's cameras/.test(await blocked.first().locator("xpath=..").textContent())) fail("a greyed-out Delete doesn't say why");
-    if (!(await page.locator("#pair #rotate").isDisabled()) || !/API_TOKEN is set in the server's \.env file/.test(await page.locator("#pair").textContent())) fail("New token doesn't say up front that API_TOKEN is set");
+    if (!(await page.locator("#pair #rotate").isDisabled()) || !/API_TOKEN in \.env or the stack's environment variables/.test(await page.locator("#pair").textContent())) fail("New access key doesn't say up front that API_TOKEN is set");
     // leaving the page with changes: the browser asks (beforeunload)
     asked.length = 0;
     await page.close({ runBeforeUnload: true });
