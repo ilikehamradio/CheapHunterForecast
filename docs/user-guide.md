@@ -100,6 +100,7 @@ your state's regulations.
   - [When the app says Offline, Pair again or not set up yet](#when-the-app-says-offline-pair-again-or-not-set-up-yet)
 - **[Backup and moving](#backup-and-moving)**
   - [Back up your server](#back-up-your-server)
+  - [Keep your photos when you update](#keep-your-photos-when-you-update)
   - [Restore your server from a backup](#restore-your-server-from-a-backup)
   - [Move to a new server](#move-to-a-new-server)
   - [Bring in results from another server (skip reprocessing)](#bring-in-results-from-another-server-skip-reprocessing)
@@ -2182,6 +2183,73 @@ the files off the machine. Your `.env` file isn't in the backup: keep a copy of 
 
 [Back to contents](#contents)
 
+### Keep your photos when you update
+
+*Photos kept on the server (uploads, the SFTP inbox, SD cards) need a photos volume, or an update deletes them. Copy them first, then add two photos lines to your stack.*
+
+You need this if the server shows **"Your photos aren't on a lasting volume"** or **"Your photos are on a Docker
+volume without a name"**, or if your stack has no `/drive` line.
+That's the stacks from v0.1.24 or older in the Portainer, NAS and Windows-or-Mac guides. Photos from
+cloud storage, or from a photo folder of your own, aren't affected. The one-line installer, the Raspberry Pi guide
+and Docker Compose with the project's `docker-compose.yml` already keep them: nothing to do.
+
+![The red warning at the top of the web app: Your photos aren't on a lasting volume and will be lost when the server updates. Add a photos volume, with a link and an I understand button](images/web-photos-at-risk.webp)
+
+1. **Before you update, keep a copy** of the photos you uploaded, sent to the SFTP inbox or copied from SD cards.
+   They are usually still on the SD card or your phone: keep those, and that's enough. Other ways: see below.
+2. Open your stack. Portainer: **Stacks → cheaphunter-forecast → Editor**. Windows or Mac: open
+   `docker-compose.yml` in a text editor.
+3. Under the line `- forecast-data:/data`, add this line, lined up with it:
+
+   ```yaml
+         - photos:/drive
+   ```
+
+4. At the bottom, under `name: cheaphunter-forecast-data`, add these two lines:
+
+   ```yaml
+     photos:
+       name: cheaphunter-internal-storage
+   ```
+
+5. Update. Portainer: **Update the stack**. Windows or Mac: `docker compose up -d` in that folder.
+6. Put the photos back: [upload them](#upload-photos-from-your-computer) or [copy the SD card](#copy-a-cameras-sd-card-into-the-server) again.
+   Photos already there are skipped.
+
+The warning is gone once the photos are on the volume. **Settings → Photos → Keep photos on this server → Storage**
+says it too.
+
+<details>
+<summary>Other ways to keep a copy first</summary>
+
+- **Windows or Mac (Docker Desktop):** **Containers →** the forecast container **→ Files**. Open
+  `/drive/CheapHunter/photos`, right-click it and choose **Save**, then pick a folder on your computer.
+- **Portainer:** it has no button to download files from a container, and its **Console** can't copy files to
+  your computer. In a terminal on the server (the container name is the one in your stack):
+  `docker cp cheaphunter-forecast:/drive/CheapHunter/photos ./cheaphunter-photos`
+- The web app has no "download all photos" button.
+
+Don't remove the stack or the container before you have the copy.
+</details>
+
+<details>
+<summary>Why this happens</summary>
+
+An update replaces the container. Whatever the server keeps outside a Docker volume is inside the container, and
+goes with it. Photos kept on the server go to `/drive`, so `/drive` needs a volume. The image now gives `/drive` a
+volume by itself if the stack doesn't, but that one has no name: Portainer's **Update the stack**, or removing the
+stack, starts an empty one. The old one stays under **Volumes** (unused, with a long number for a name) until
+someone removes it, so photos lost that way can still be copied off it. Give the volume a name, as above, and
+updates keep it. The server's settings, results and models are in `cheaphunter-forecast-data`, which every guide
+already names.
+</details>
+
+> **Good to know**
+>
+> - **Provided as is:** Free software under the GPL, provided as is, without warranty: you run it at your own risk. [More](#provided-as-is)
+
+[Back to contents](#contents)
+
 ### Restore your server from a backup
 
 *Settings → Backup and restore → Restore from a backup: choose the file, type its password, and confirm Replace everything.*
@@ -2530,7 +2598,10 @@ A plain `http://` address works, with a warning: fine at home; for use away from
    curl -fsSL https://github.com/ilikehamradio/CheapHunterForecast/releases/latest/download/install.sh | sudo bash
    ```
 
-4. With Portainer, follow [Updating the stack](setup-guide.md#portainer-updating-the-stack).
+4. With Portainer, or a stack you pasted on a NAS or into Docker Desktop, follow
+   [Updating the stack](setup-guide.md#portainer-updating-the-stack). **No `/drive` line in your stack?** Then
+   the update deletes photos kept on the server: [Keep your photos when you update](#keep-your-photos-when-you-update)
+   first.
 5. Reload the web app and check the version.
 
 ![The Server card with the version line](images/settings-server-status.webp)

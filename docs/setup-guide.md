@@ -303,12 +303,15 @@ services:
       - "80:80"                      # or "8080:80" if port 80 is taken
     volumes:
       - forecast-data:/data
+      - photos:/drive
       - /path/to/your/photos:/photos:ro    # optional: one folder per camera inside
     # networks: [your-proxy-network] # optional: the network your reverse proxy (e.g. NPM) is on; declare it
     #                                # external too, as in Portainer Stack 1, and forward the proxy to forecast:80
 volumes:
   forecast-data:
     name: cheaphunter-forecast-data  # the name the rest of this guide uses
+  photos:
+    name: cheaphunter-internal-storage
 ```
 
 No release published yet? Build the image first ([Building from source](#building-from-source), or
@@ -337,7 +340,8 @@ setups, add `sysctls: {net.ipv4.ip_unprivileged_port_start: 0}` to the service (
 [Portainer](https://www.portainer.io/) runs the server as a **stack**: a compose file you paste into its web page.
 No terminal is needed for the stack itself, and **no settings**: you set the server up in the browser afterwards.
 **Nothing is kept on the server's own file system:** everything the server keeps, the models included, goes in
-the Docker volume `cheaphunter-forecast-data`. No folder needs to be created on the host. (The one exception is
+the Docker volume `cheaphunter-forecast-data`, and photos kept on the server (uploads, the SFTP inbox, SD cards) in
+`cheaphunter-internal-storage`. No folder needs to be created on the host. (The one exception is
 [Stack 2](#stack-2-a-photo-folder-behind-a-reverse-proxy), which mounts your photo folder, because that's where the
 photos are.)
 
@@ -407,7 +411,8 @@ services:
     container_name: cheaphunter-forecast     # what your proxy forwards to (you may change it)
     restart: unless-stopped
     volumes:
-      - forecast-data:/data                  # everything the server keeps, models included: keep this volume
+      - forecast-data:/data                  # settings, results and models: keep this volume
+      - photos:/drive                        # photos kept on this server (uploads, SD cards): keep it too
       - no-photos:/photos:ro                 # stays empty: the photos come from the cloud
     networks:
       - your-proxy-network                   # the network your reverse proxy (e.g. NPM) is on: change it here...
@@ -417,6 +422,8 @@ networks:
 volumes:
   forecast-data:
     name: cheaphunter-forecast-data
+  photos:
+    name: cheaphunter-internal-storage
   no-photos:
     name: cheaphunter-no-photos
 ```
@@ -447,7 +454,8 @@ services:
     container_name: cheaphunter-forecast     # what your proxy forwards to (you may change it)
     restart: unless-stopped
     volumes:
-      - forecast-data:/data                  # everything the server keeps, models included: keep this volume
+      - forecast-data:/data                  # settings, results and models: keep this volume
+      - photos:/drive                        # photos kept on this server (uploads, SD cards): keep it too
       - /path/to/photos:/photos:ro           # your photo folder, read-only: one subfolder per camera
     networks:
       - your-proxy-network                   # the network your reverse proxy (e.g. NPM) is on: change it here...
@@ -457,6 +465,8 @@ networks:
 volumes:
   forecast-data:
     name: cheaphunter-forecast-data
+  photos:
+    name: cheaphunter-internal-storage
 ```
 
 The server runs as user 1000, so the photos must be readable by that user (they usually are: `ls -ln` shows the
@@ -478,11 +488,14 @@ services:
     ports:
       - "80:80"                              # or "8080:80" if port 80 is taken
     volumes:
-      - forecast-data:/data                  # everything the server keeps, models included: keep this volume
+      - forecast-data:/data                  # settings, results and models: keep this volume
+      - photos:/drive                        # photos kept on this server (uploads, SD cards): keep it too
       - no-photos:/photos:ro                 # cloud photos; or /path/to/photos:/photos:ro for a folder
 volumes:
   forecast-data:
     name: cheaphunter-forecast-data
+  photos:
+    name: cheaphunter-internal-storage
   no-photos:
     name: cheaphunter-no-photos
 ```
@@ -559,8 +572,14 @@ For a server without internet access, see
 
 #### Updating the stack
 
-Everything the server keeps is in the volume `cheaphunter-forecast-data`, and an update leaves it alone. Make a
-backup first anyway ([Backups](#backups)).
+Everything the server keeps is in the volume `cheaphunter-forecast-data`, and photos kept on the server in
+`cheaphunter-internal-storage`. An update leaves both alone. Make a backup first anyway ([Backups](#backups)).
+
+> **Updating from v0.1.24 or older? Check for a `- photos:/drive` line first.** Stacks from those versions had no
+> photos volume, so photos you uploaded, sent to the SFTP inbox or copied from SD cards were kept inside the
+> container, and **the update deletes them**. If your stack has no `/drive` line and you added photos that way,
+> keep copies first: [Keep your photos when you update](howto/keep-your-photos-when-you-update.md). Then add the
+> two `photos` lines from the stacks above and update.
 
 1. **Stacks → cheaphunter-forecast → Editor.**
 2. Change the version in the `image:` line to the newest on the [Releases](https://github.com/ilikehamradio/CheapHunterForecast/releases)
@@ -574,8 +593,9 @@ re-pull off (keep `pull_policy: never`). Moving from your own build to the publi
 with the published `image:` line, and remove the old image under **Images** if you like. The data volume, models
 included, carries over either way.
 
-Don't delete the stack to update it, and never delete the volume `cheaphunter-forecast-data` under **Volumes**:
-that's your database, admin token, cloud sign-ins and models. (The `cheaphunter-no-photos` volume is always empty.)
+Don't delete the stack to update it, and never delete the volumes `cheaphunter-forecast-data` (your database,
+admin token, cloud sign-ins and models) or `cheaphunter-internal-storage` (photos kept on the server) under
+**Volumes**. (The `cheaphunter-no-photos` volume is always empty.)
 
 ## First run: set it up in the browser
 
@@ -1533,6 +1553,11 @@ SFTP keys are never used.
 `cheaphunter-caddy-data` and are simply requested again if lost.
 
 ## Updates
+
+> **Portainer, NAS or Windows-or-Mac stack from v0.1.24 or older?** Those stacks had no `/drive` line, so photos
+> uploaded, sent to the SFTP inbox or copied from SD cards were kept inside the container, and an update deletes
+> them. Copy them first and add the photos volume: [Keep your photos when you update](howto/keep-your-photos-when-you-update.md).
+> The installer and the project's `docker-compose.yml` always had it: nothing to do there.
 
 With Portainer, see [Updating the stack](#portainer-updating-the-stack). Otherwise, run the installer one-liner again. It always fetches the newest release's installer, which installs that release:
 on an existing install it asks "Update it?", then downloads that release's `docker-compose.yml` (the previous one

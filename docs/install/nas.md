@@ -11,8 +11,8 @@
 2. **Easiest: use Portainer** if your NAS has it (or can install it), and follow the
    [Portainer steps](portainer/README.md). Otherwise use your NAS's "project" or "compose" page with the stack
    from the Portainer steps: it's the same file.
-3. **Keep the server's data on the NAS's own disks**, in the Docker volume the stack makes. Don't point it at a
-   share mounted from another machine.
+3. **Keep the server's data on the NAS's own disks**, in the Docker volumes the stack makes (its data, and
+   `photos` for photos kept on the server). Don't point them at a share mounted from another machine.
 4. **Port 80 taken?** NAS web pages often use it. Change `"80:80"` to `"8080:80"`; the address becomes
    `http://192.168.1.50:8080` (your NAS's address).
 

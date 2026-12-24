@@ -14,7 +14,7 @@ With an `http://` address the app asks once: **Use an unencrypted connection?** 
 <details>
 <summary>Why does it ask?</summary>
 
-On plain `http://`, your token travels unencrypted on your own network. At home that's a small risk. The app
+On plain `http://`, your access key travels unencrypted on your own network. At home that's a small risk. The app
 switches to `https://` by itself if your server gets it later.
 </details>
 

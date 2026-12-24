@@ -13,8 +13,9 @@ Portainer opens the stack's page. Further down, the **cheaphunter-forecast** con
 <details>
 <summary>Don't delete the volume</summary>
 
-To update later, change the version and click **Update the stack**. Never delete the volume
-`cheaphunter-forecast-data`: it holds your database, token and models.
+To update later, change the version and click **Update the stack**. Never delete the volumes
+`cheaphunter-forecast-data` (your database, token and models) or `cheaphunter-internal-storage` (photos kept on
+this server: uploads, the SFTP inbox and SD cards).
 [Updating the stack](../../setup-guide.md#portainer-updating-the-stack).
 </details>
 

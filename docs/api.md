@@ -118,7 +118,14 @@ or failed; `can_sync` is true when a sync can use it; `sync` is the last sync's 
 photo source by the server and passed through: the browser never links to the source. A photo the server can't read
 answers `200` with a small "Photo not available" JPEG, the header `X-CHF-Photo: unavailable` and
 `Cache-Control: no-store`; an unknown id is `404`. The status's `photos_unavailable` is `{message, detail}` when no
-photo can be shown (the source isn't connected or doesn't answer), else `null`.
+photo can be shown (the source isn't connected or doesn't answer), else `null`. Its `photos_at_risk` is
+`{message, fix, howto, howto_title}` when photos kept on this server could be lost on the next update (in a
+container, with no volume at `/drive` or an anonymous one, and something puts photos there: the photo library is a storage, the SFTP
+inbox or SD-card import is on, or photos are there already), else `null`. `howto` is the How-to's slug
+(`/howto#keep-your-photos-when-you-update`). `/web/api/admin/storage`'s `drive` adds `keeping`: `lasting`,
+`anonymous` (a Docker volume without a name: `docker compose up` keeps it, Portainer's Update the stack and removing
+the stack don't), `layer` (inside the container) or `null` (can't tell), with `keeping_text` and `keeping_howto`
+(null when `lasting`).
 `GET/POST /web/api/admin/photos/check` (admin) shows or starts the storage check of "Sync photos with storage"
 (`{"prebuild": true}` also makes the first thumbnails, throttled; `{"storage": id}` checks that storage instead of the default one, 404 for one that isn't read now). It lists the source (names and sizes) and compares
 every photo the server has: `in_storage`, `checked`, `found`, `missing`, `changed` and `new`. The `GET` adds

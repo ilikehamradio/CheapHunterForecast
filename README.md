@@ -116,6 +116,10 @@ For everyone, no tech know-how needed: two plain questions (where your photos ar
 one small step per page, each with a screenshot: a Raspberry Pi, any Linux computer with the one-line installer,
 Docker Compose, Portainer, a rented cloud server, or Windows and Mac.
 
+**Updating a Portainer, NAS or Windows-or-Mac install from v0.1.24 or older?** Read
+[Keep your photos when you update](docs/howto/keep-your-photos-when-you-update.md) first: those stacks kept
+uploaded and SD-card photos inside the container, and an update deletes them.
+
 All the details in one page, for people who know Docker: the **[setup guide](docs/setup-guide.md)** (the
 installer and its reference, Docker Compose, Portainer stacks, reverse proxies, updates and troubleshooting).
 

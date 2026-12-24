@@ -17,7 +17,10 @@ disclaimers: as-is
    curl -fsSL https://github.com/ilikehamradio/CheapHunterForecast/releases/latest/download/install.sh | sudo bash
    ```
 
-4. With Portainer, follow [Updating the stack](../setup-guide.md#portainer-updating-the-stack).
+4. With Portainer, or a stack you pasted on a NAS or into Docker Desktop, follow
+   [Updating the stack](../setup-guide.md#portainer-updating-the-stack). **No `/drive` line in your stack?** Then
+   the update deletes photos kept on the server: [Keep your photos when you update](keep-your-photos-when-you-update.md)
+   first.
 5. Reload the web app and check the version.
 
 ![The Server card with the version line](../images/settings-server-status.webp)

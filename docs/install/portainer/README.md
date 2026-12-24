@@ -10,8 +10,8 @@ put it behind Nginx Proxy Manager for an `https://` address. Ten short steps.
 - Portainer (Community Edition is fine) managing a 64-bit Docker host (x86 or ARM).
 - For `https://` from anywhere: Nginx Proxy Manager on the same Docker host, and a domain name pointed at it.
 
-**Everything the server keeps goes in one Docker volume**, `cheaphunter-forecast-data`, models included. Nothing
-is put on the host's own disk.
+**Everything the server keeps goes in two Docker volumes**: `cheaphunter-forecast-data` (settings, results,
+models) and `cheaphunter-internal-storage` (photos kept on this server). Nothing is put on the host's own disk.
 
 ### [Start with step 1 →](01-open.md)
 

@@ -16,7 +16,8 @@ services:
     container_name: cheaphunter-forecast     # what your proxy forwards to (you may change it)
     restart: unless-stopped
     volumes:
-      - forecast-data:/data                  # everything the server keeps, models included: keep this volume
+      - forecast-data:/data                  # settings, results and models: keep this volume
+      - photos:/drive                        # photos kept on this server (uploads, SD cards): keep it too
       - no-photos:/photos:ro                 # stays empty: the photos come from the cloud
     networks:
       - your-proxy-network                   # the network your reverse proxy (e.g. NPM) is on: change it here...
@@ -26,13 +27,16 @@ networks:
 volumes:
   forecast-data:
     name: cheaphunter-forecast-data
+  photos:
+    name: cheaphunter-internal-storage
   no-photos:
     name: cheaphunter-no-photos
 ```
 
-![The web editor with the stack pasted: services, forecast, the image ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.7, the volumes and the network](../images/portainer-04-stack-pasted.webp)
+![The web editor with the stack pasted: services, forecast, the image ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.24, the volumes (photos:/drive among them) and the network](../images/portainer-04-stack-pasted.webp)
 
-**What you'll see:** the stack in the editor, with coloured comments. (In the virtual machine the network really
+**What you'll see:** the stack in the editor, with coloured comments. Keep the `photos` lines: they keep photos
+you add to the server (uploads, SD cards) when you update. (In the test setup the network really
 was called `your-proxy-network`; yours will have another name.)
 
 <details>
@@ -57,10 +61,13 @@ services:
       - "80:80"                              # or "8080:80" if port 80 is taken
     volumes:
       - forecast-data:/data
+      - photos:/drive
       - no-photos:/photos:ro
 volumes:
   forecast-data:
     name: cheaphunter-forecast-data
+  photos:
+    name: cheaphunter-internal-storage
   no-photos:
     name: cheaphunter-no-photos
 ```
