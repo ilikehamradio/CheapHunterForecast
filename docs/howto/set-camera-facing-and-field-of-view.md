@@ -8,7 +8,7 @@ order: 70
 image: settings-cameras.webp
 disclaimers: none
 ---
-1. Open **Settings → Cameras & properties → Cameras**.
+1. Open **Settings → Cameras & properties → Cameras** and click the camera to open it.
 2. **Facing:** drag its slider, or type the degrees: `0` is north, `90` east, `180` south, `270` west. Stand behind
    the camera and point your phone's compass app the way the camera looks.
 3. **Field of view:** how wide it sees, in degrees (`1` to `360`). Most trail cameras see about 40 to 60 degrees;

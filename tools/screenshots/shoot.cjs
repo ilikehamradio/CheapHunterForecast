@@ -85,6 +85,16 @@ async function main() {
   await busy.click();
   await settle();
   await shot("web-season-log", page.locator("#log"));
+  // Log a visit, open under the Season log's heading (nothing is sent)
+  await page.click("#logvisit");
+  await page.locator("#logvisitform").waitFor();
+  await page.locator('#logvisitform [name="note"]').fill("SD card swap");
+  await page.locator("#log .sechead").scrollIntoViewIfNeeded();
+  {
+    const a = await page.locator("#log .sechead").boundingBox(), b = await page.locator("#logvisitbox").boundingBox();
+    await page.screenshot({ path: `${out}/web-log-visit.png`, clip: { x: Math.max(0, a.x - 8), y: a.y - 8, width: Math.min(1280, a.width + 16), height: b.y + b.height - a.y + 16 } });
+  }
+  await page.click("#logvisit");
   // a photo on its way from a slow photo source: held back inside the browser, so "Loading photo…" shows
   let release;
   const held = new Promise((res) => { release = res; });
@@ -204,7 +214,10 @@ async function main() {
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot("settings-overview");                  // the section list and the first sections
   await shot("settings-properties", card("Properties"));
+  // the cameras folded, as the owner sees them, with the first one open and its Photo times wrong? open
+  await page.evaluate(() => document.querySelectorAll("details.camrow").forEach((d, i) => { d.open = i === 0; }));
   await shot("settings-cameras", card("Cameras"));
+  await page.evaluate(() => document.querySelectorAll("details.camrow").forEach((d) => { d.open = true; }));
   await page.locator("#species .spcheck").waitFor();
   await page.locator('#species input[value="bear"]').uncheck();     // shown unticked, not saved
   await page.locator('#species input[value="elk"]').uncheck();

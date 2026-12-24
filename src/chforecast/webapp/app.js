@@ -690,19 +690,26 @@ const num = v => v === "" ? null : Number(v);
 // the Cameras, Feeder and Visits cards come from the season (S): drawn again in place after every reload
 // the property the Feeder card shows, once the owner picked another one than the season's (kept across redraws)
 let FEEDER_PID = null;
+// each camera is one folded row (name · property · facing) that opens to its form; the open ones stay open when
+// the card is drawn again. One camera, or the screenshot tools' all-on-one-page mode: open from the start.
+const CAM_OPEN = new Set();
+const camSummary = (c, many) => [c.name || c.camera, many ? propName(c.property_id) : "", c.facing == null || c.facing === "" ? "" : window.chfFacing.word(c.facing)].filter(Boolean).join(" · ");
 function camCards() {
-  const fd = S.feeder || {}, many = manyProps();
-  const cams = '<p class="note">Changing a camera’s clock or offset updates its photo times in seconds; photos aren’t processed again. Names and notes change instantly.'
+  const fd = S.feeder || {}, many = manyProps(), allOpen = S.cameras.length === 1 || store.get("allsec") === "1";
+  const cams = '<p class="note">Open a camera to change its name, note, location or facing. Names and notes change instantly.'
       + (many ? " Moving a camera to another property regroups its visits there and uses that property’s location for sun times and weather." : "") + "</p>"
-    + S.cameras.map(c => '<form class="camform" data-unsaved data-cam="' + esc(c.camera) + '"><div class="row"><b>' + esc(c.camera) + "</b></div>"
+    + S.cameras.map(c => '<details class="camrow" data-cam="' + esc(c.camera) + '"' + (allOpen || CAM_OPEN.has(c.camera) ? " open" : "") + "><summary><b>" + esc(camSummary(c, many)) + "</b>"
+      + (c.name && c.name !== c.camera ? ' <span class="note">(' + esc(c.camera) + ")</span>" : "") + "</summary>"
+      + '<form class="camform" data-unsaved data-cam="' + esc(c.camera) + '">'
       + '<table class="form"><tr><td>Name</td><td><input type="text" name="name" maxlength="80" value="' + esc(c.name) + '"></td></tr>'
       + (many ? '<tr><td>Property</td><td><select name="property_id">' + propOpts(c.property_id) + "</select></td></tr>" : "")
       + '<tr><td>Note</td><td><input type="text" name="note" maxlength="500" value="' + esc(c.note || "") + '"></td></tr>'
-      + '<tr><td>Clock</td><td><select name="clock">' + ["local", "always_dst", "always_std"].map(k => '<option value="' + k + '"' + (k === c.clock ? " selected" : "") + ">" + clockName(k) + "</option>").join("") + "</select></td></tr>"
-      + '<tr><td>Offset</td><td><input class="num" type="number" name="offset_hours" step="0.25" min="-24" max="24" value="' + (c.offset_hours || 0) + '"> hours</td></tr>'
       + '<tr><td>Location</td><td><input class="num" type="number" name="lat" data-ll="lat" step="any" min="-90" max="90" placeholder="lat" aria-label="Latitude" value="' + (c.lat == null ? "" : c.lat) + '"> <input class="num" type="number" name="lon" data-ll="lon" step="any" min="-180" max="180" placeholder="lon" aria-label="Longitude" value="' + (c.lon == null ? "" : c.lon) + '"> <small class="note">optional; filled from photo GPS</small><br>' + window.chfLatLon.hint() + "</td></tr>"
       + '<tr><td>Facing</td><td>' + window.chfFacing.html(c.facing, c.fov) + "</td></tr></table>"
-      + '<div class="row"><button class="btn primary" type="submit">Save</button><span class="msg"></span></div></form>').join("<hr>") || '<p class="note">No cameras yet: they appear when photos are found.</p>';
+      + '<details class="camtime"' + (store.get("allsec") === "1" ? " open" : "") + '><summary>Photo times wrong?</summary><p class="note">Set the camera’s clock and offset. Changing them updates its photo times in seconds; photos aren’t processed again.</p><table class="form">'
+      + '<tr><td>Clock</td><td><select name="clock">' + ["local", "always_dst", "always_std"].map(k => '<option value="' + k + '"' + (k === c.clock ? " selected" : "") + ">" + clockName(k) + "</option>").join("") + "</select></td></tr>"
+      + '<tr><td>Offset</td><td><input class="num" type="number" name="offset_hours" step="0.25" min="-24" max="24" value="' + (c.offset_hours || 0) + '"> hours</td></tr></table></details>'
+      + '<div class="row"><button class="btn primary" type="submit">Save</button><span class="msg"></span></div></form></details>').join("") || '<p class="note">No cameras yet: they appear when photos are found.</p>';
   const feeder = '<form id="feederform" data-unsaved><p class="note">An automatic feeder’s drop times are shown on the forecast. Record keeping only: check your state’s baiting rules.</p><table class="form">'
     + (many ? '<tr><td><label for="fdprop">Property</label></td><td><select id="fdprop" name="property" data-nodirty>' + propOpts(FEEDER_PID || fd.property_id || 1) + "</select></td></tr>" : "")
     + '<tr><td><label for="fdon">Feeder</label></td><td><label class="ck"><input type="checkbox" id="fdon" name="enabled"' + (fd.enabled ? " checked" : "") + "> Automatic feeder in use</label></td></tr>"
@@ -711,9 +718,34 @@ function camCards() {
     + '<tr><td><label for="fdsec">Burst</label></td><td><input class="num" type="number" id="fdsec" name="seconds" min="0" max="600" value="' + (fd.seconds == null ? "" : fd.seconds) + '"> seconds</td></tr></table>'
     + '<div class="row"><button class="btn primary" type="submit">Save</button><span class="msg"></span></div></form>';
   const refills = '<p class="note">Log trips to the spot (a card pull, a refill, a check) the camera may have missed. They count toward “since people were there” in the forecast.</p>'
-    + '<form id="refillform" class="row">' + (many ? '<select name="property_id" aria-label="Property">' + propOpts(S.focus_property || 1) + "</select>" : "")
-    + '<input type="datetime-local" name="ts" required aria-label="When"><input type="text" name="note" maxlength="200" placeholder="note (optional)" aria-label="Note"><button class="btn primary" type="submit">Add</button><span class="msg"></span></form>';
+    + visitForm("refillform", "Add");
   return {cams, feeder, refills};
+}
+// a trip to the spot (a card pull, a refill, a check): the form in Settings → Visits to the spot and the Season log's
+// "Log a visit" both send it to api/v1/refills
+function visitForm(id, go) {
+  return '<form id="' + id + '" class="row visitform">' + (manyProps() ? '<select name="property_id" aria-label="Property">' + propOpts(S.focus_property || 1) + "</select>" : "")
+    + '<input type="datetime-local" name="ts" required aria-label="When"><input type="text" name="note" maxlength="200" placeholder="note (optional)" aria-label="Note"><button class="btn primary" type="submit">' + go + '</button><span class="msg"></span></form>';
+}
+function bindVisitForm(f, after) {
+  f.onsubmit = async e => { e.preventDefault(); const msg = f.querySelector(".msg");
+    const body = {ts: f.elements.ts.value.length === 16 ? f.elements.ts.value + ":00" : f.elements.ts.value, note: f.elements.note.value.trim()};
+    if (f.elements.property_id) body.property_id = +f.elements.property_id.value;
+    msg.textContent = "";
+    try { await api("api/v1/refills", {method: "POST", body, btn: sub(e), ok: "Visit added"}); f.elements.ts.value = ""; f.elements.note.value = ""; await after(); } catch (err) { oops(err); } };
+}
+// the Season log's "Log a visit" (the owner's only): opens the form under the heading; the calendar shows the new ● at once
+function bindLogVisit() {
+  const b = $("logvisit"), box = $("logvisitbox");
+  if (!b || !box) return;
+  b.onclick = () => {
+    if (!box.hidden) { box.hidden = true; b.setAttribute("aria-expanded", "false"); return; }
+    box.innerHTML = '<p class="note">A card pull, a refill or a check the camera may have missed. It counts toward “since people were there” in the forecast. '
+      + 'Every visit you logged is in <a href="#settings/cameras">Settings → Cameras &amp; properties → Visits to the spot</a>.</p>' + visitForm("logvisitform", "Log it");
+    box.hidden = false; b.setAttribute("aria-expanded", "true");
+    bindVisitForm($("logvisitform"), async () => { box.hidden = true; b.setAttribute("aria-expanded", "false"); await reload(); });
+    $("logvisitform").elements.ts.focus();
+  };
 }
 function drawCamCards() {
   const h = camCards();
@@ -777,6 +809,7 @@ function refreshSettings() {
   }
 }
 function bindCamCards() {
+  document.querySelectorAll("details.camrow").forEach(d => d.ontoggle = () => { if (d.open) CAM_OPEN.add(d.dataset.cam); else CAM_OPEN.delete(d.dataset.cam); });
   document.querySelectorAll("form.camform").forEach(f => f.onsubmit = async e => { e.preventDefault(); const c = S.cameras.find(x => x.camera === f.dataset.cam), msg = f.querySelector(".msg");
     const body = {name: f.elements.name.value.trim(), note: f.elements.note.value.trim(), clock: f.elements.clock.value, offset_hours: parseFloat(f.elements.offset_hours.value) || 0};
     const lat = num(f.elements.lat.value), lon = num(f.elements.lon.value);
@@ -817,11 +850,7 @@ function bindCamCards() {
     try { await api("api/v1/feeder" + (f.elements.property ? "?property=" + feederPid() : ""), {method: "PUT", body: {enabled: f.elements.enabled.checked, since: f.elements.since.value || null, times: times.map(x => x.padStart(5, "0")), seconds: f.elements.seconds.value === "" ? null : +f.elements.seconds.value}, btn: sub(e), ok: "Feeder saved"});
       if (f.elements.property) FEEDER_PID = feederPid();   // the card is drawn again on this property's feeder
       await reload(); } catch (err) { oops(err); } };
-  $("refillform").onsubmit = async e => { e.preventDefault(); const f = e.target, msg = f.querySelector(".msg");
-    const body = {ts: f.elements.ts.value.length === 16 ? f.elements.ts.value + ":00" : f.elements.ts.value, note: f.elements.note.value.trim()};
-    if (f.elements.property_id) body.property_id = +f.elements.property_id.value;
-    msg.textContent = "";
-    try { await api("api/v1/refills", {method: "POST", body, btn: sub(e), ok: "Visit added"}); f.elements.ts.value = ""; f.elements.note.value = ""; await loadRefills(); } catch (err) { oops(err); } };
+  bindVisitForm($("refillform"), loadRefills);
 }
 // properties: places with their own cameras, location (weather, sun times), feeder and refills
 async function loadProps() {
@@ -1825,7 +1854,7 @@ $("night").checked = night; $("night").onchange = e => { night = e.target.checke
 let timer = null;
 async function start() {
   try { await reload(); } catch (err) { if (err.message !== "signed out") { $("login").hidden = true; $("app").hidden = false; $("banners").innerHTML = '<div class="banner bad">Couldn’t load: ' + esc(err.message) + "</div>"; } return; }
-  $("login").hidden = true; $("app").hidden = false; route();
+  $("login").hidden = true; $("app").hidden = false; bindLogVisit(); route();
   clearInterval(timer);
   timer = setInterval(async () => { // pick up new photos and forecasts without a reload
     try { const st = await api("api/v1/status"); const changed = stKey(st) !== LOADED;

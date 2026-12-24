@@ -1500,7 +1500,8 @@ need them and never looks anything up about land or landowners.
 
 Every camera folder becomes a camera by itself: there's nothing to add.
 
-1. Open **Settings → Cameras & properties → Cameras**. Each camera is listed by its folder name in bold.
+1. Open **Settings → Cameras & properties → Cameras**. Each camera is a row with its name (and property and
+   facing, once set); click it to open it. A camera not renamed yet goes by its folder name.
 2. Type a **Name**, like "Water hole", and an optional **Note** ("on the oak, facing north").
 3. Click **Save**. Names and notes change at once. The folder name stays the camera's id.
 
@@ -1515,7 +1516,7 @@ Notes and locations are never shown to share keys.
 *In the Cameras card, pick the property under Property and click Save; its visits regroup there.*
 
 1. Open **Settings → Cameras & properties → Cameras**.
-2. On the camera's row, pick the property under **Property**.
+2. Click the camera's row to open it, then pick the property under **Property**.
 3. Click **Save**.
 
 ![The Cameras card with each camera's Property list and Save button](images/settings-cameras.webp)
@@ -1528,18 +1529,18 @@ Notes and locations are never shown to share keys.
 
 ### Fix a camera's clock (daylight saving or wrong time)
 
-*In the Cameras card, pick the Clock setting that matches the camera, add an Offset if it's simply off, and click Save.*
+*In the Cameras card, open the camera and Photo times wrong?, pick the Clock setting that matches the camera, add an Offset if it's simply off, and click Save.*
 
 Trail cameras are often wrong about the time, and that shifts every visit.
 
-1. Open **Settings → Cameras & properties → Cameras**.
+1. Open **Settings → Cameras & properties → Cameras**, click the camera to open it, then **Photo times wrong?**.
 2. Pick the **Clock** setting that matches the camera:
    - *Follows daylight saving*: it changes with the clocks in spring and fall.
    - *Stays on daylight time* or *stays on standard time*: it never changes (many trail cameras do this).
 3. If it's simply off, put the hours to add or subtract in **Offset** (`-1`, `0.5`, ...).
 4. Click **Save**.
 
-![The Cameras card with each camera's Clock setting and Offset](images/settings-cameras.webp)
+![The Cameras card with one camera open: name, note, location and facing, and Photo times wrong? open with its Clock setting and Offset](images/settings-cameras.webp)
 
 - To check a camera's clock: take a photo of your phone's clock with it, and compare the time on the photo.
 - Photo times update in seconds; photos aren't processed again. Visits, dawn, day, dusk and night and the forecast
@@ -1556,7 +1557,7 @@ Trail cameras are often wrong about the time, and that shifts every visit.
 
 *In the Cameras card, drag Facing to the compass direction and Field of view to its width; a small compass shows the cone.*
 
-1. Open **Settings → Cameras & properties → Cameras**.
+1. Open **Settings → Cameras & properties → Cameras** and click the camera to open it.
 2. **Facing:** drag its slider, or type the degrees: `0` is north, `90` east, `180` south, `270` west. Stand behind
    the camera and point your phone's compass app the way the camera looks.
 3. **Field of view:** how wide it sees, in degrees (`1` to `360`). Most trail cameras see about 40 to 60 degrees;
@@ -1610,21 +1611,24 @@ come from the camera's property, or the default location.
 
 ### Log your trips to the spot (card pulls, refills, checks)
 
-*Settings → Cameras & properties → Visits to the spot: pick the property, the date and time, add a note, and click Add.*
+*Log a visit on the Season log (or Settings → Cameras & properties → Visits to the spot): pick the date and time, add a note, and click Log it.*
 
 Deer notice when people have been around. People the cameras see count by themselves; log the trips they missed.
 
-1. Open **Settings → Cameras & properties → Visits to the spot**.
+1. On the report, go to **Season log** and click **Log a visit** next to its heading.
 2. Pick the property (with several properties).
 3. Set the date and time you were there.
 4. Optional: a note, like "SD card swap".
-5. Click **Add**.
+5. Click **Log it**. The day gets its **●** on the calendar at once.
+
+Every trip you logged is listed in **Settings → Cameras & properties → Visits to the spot**, which has the same form
+(its button says **Add**).
 
 ![Visits to the spot: a form with property, date and time and note, and a list of logged trips with Delete buttons](images/settings-visits.webp)
 
 - The day gets a **●** in the [season log](#look-back-at-what-your-cameras-saw-season-log), and the forecast learns how visits
   change in the hours and days after people were there.
-- Logged the wrong one? Click **Delete** on its row, then **OK** to confirm.
+- Logged the wrong one? In **Visits to the spot**, click **Delete** on its row, then **OK** to confirm.
 
 [Back to contents](#contents)
 

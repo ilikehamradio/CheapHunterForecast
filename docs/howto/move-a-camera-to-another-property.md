@@ -9,7 +9,7 @@ image: settings-cameras.webp
 disclaimers: none
 ---
 1. Open **Settings → Cameras & properties → Cameras**.
-2. On the camera's row, pick the property under **Property**.
+2. Click the camera's row to open it, then pick the property under **Property**.
 3. Click **Save**.
 
 ![The Cameras card with each camera's Property list and Save button](../images/settings-cameras.webp)

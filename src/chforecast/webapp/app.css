@@ -568,3 +568,9 @@ a.btn:hover{outline:1px solid var(--axis)}a.btn.primary{background:var(--btn-pri
 #setgrid:not(.allsec) details.setsec>summary{pointer-events:none}#setgrid:not(.allsec) details.setsec>summary .sechd::after{content:none}
 /* the Pair CheapHunter card: the Public address form first, then the QR code and access key */
 .pairaddr{border-bottom:1px solid var(--border);padding-bottom:10px;margin-bottom:12px}
+/* Settings → Cameras: one folded row per camera; the clock and offset under "Photo times wrong?" */
+.camrow{border-top:1px solid var(--border);padding:8px 0}.camrow:last-child{border-bottom:1px solid var(--border)}
+.camrow>summary{cursor:pointer;padding:4px 0;min-height:32px;display:list-item}.camrow[open]>summary{margin-bottom:6px}
+.camtime{margin:6px 0}.camtime>summary{cursor:pointer;color:var(--link);padding:4px 0}
+/* the Season log's Log a visit: the form opens under the heading */
+.logvisit{margin:4px 0 10px}.logvisit .visitform{flex-wrap:wrap}

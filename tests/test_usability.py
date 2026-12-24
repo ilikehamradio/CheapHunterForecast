@@ -278,3 +278,30 @@ def test_server_address_is_inside_the_pairing_card():
     assert 'card("Pair CheapHunter (admin)", \'<div id="config-addr" class="pairaddr">' in js
     assert "Sharing &amp; access → Server address" not in js
     assert "Server address</b>" not in (WEB / "setup.js").read_text()
+
+
+def test_cameras_are_folded_rows_with_photo_times_tucked_away():
+    js = (WEB / "app.js").read_text()
+    assert '<details class="camrow" data-cam="' in js and "CAM_OPEN.has(c.camera)" in js
+    assert "<summary>Photo times wrong?</summary>" in js
+    # the clock and offset sit under "Photo times wrong?", after Facing
+    i = js.index("<summary>Photo times wrong?</summary>")
+    assert js.index('name="clock"', i - 2000) > i and js.index("<td>Facing</td>") < i
+    assert 'd.ontoggle = () => { if (d.open) CAM_OPEN.add(d.dataset.cam); else CAM_OPEN.delete(d.dataset.cam); }' in js
+    summ = one_liner("camSummary")
+    defs = ("const window = {chfFacing: {word: d => 'faces N'}}; const propName = id => 'Prop ' + id;\n" + summ)
+    out = run_node(defs, "[camSummary({camera: 'A', name: 'Ridge', property_id: 2, facing: 0}, true),"
+                         " camSummary({camera: 'A', name: '', facing: null}, false)]")
+    assert out == ["Ridge · Prop 2 · faces N", "A"]
+
+
+def test_log_a_visit_on_the_season_log():
+    html = (WEB / "index.html").read_text()
+    js = (WEB / "app.js").read_text()
+    head = html.split('<section id="log">', 1)[1].split("</div>", 1)[0]
+    assert 'id="logvisit"' in head and "Log a visit" in head and "ownonly" in head
+    assert '<div id="logvisitbox" class="ownonly logvisit" hidden></div>' in html
+    assert 'visitForm("logvisitform", "Log it")' in js and 'visitForm("refillform", "Add")' in js
+    assert 'bindVisitForm($("refillform"), loadRefills);' in js
+    assert js.count('api("api/v1/refills", {method: "POST"') == 1
+    assert "bindLogVisit(); route();" in js
