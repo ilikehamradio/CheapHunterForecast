@@ -152,6 +152,17 @@ emulator shots) with a drawn 12:00 status bar. It pairs with this repo's `--fake
 as `http://192.168.1.50` (the browser answers that address from the local server; nothing goes to the network). The
 QR code holds the example address `https://forecast.example.com` and a key of that throwaway server only.
 
+`app-forecast-camera`, `app-forecast-dark`, `app-offline`, `app-activity`, `app-paired`, `app-guest`,
+`app-guest-key`, `app-revoked`, `app-share-paste`, `app-setup-link` and `app-setup-required` were re-taken the same
+way (browser build, 390 x 821, 2x, drawn 12:00 status bar) after the app's Forecast screen got its drop-downs and
+the big "N% chance of a visit": the script's forecast group in a copy of the app repo, with only 127.0.0.1
+reachable, plus a few extra steps: the Water hole camera picked (and the same in the dark theme), a made-up "Hunting
+buddy" share key for all cameras made on the throwaway demo server through its admin API, its Share-sheet message
+pasted (the box shows only the start of the message, never the key), paired, shown and then revoked, and the pasted,
+made-up setup link `https://forecast.example.com/setup?code=XXX-XXX-XXX` (never opened). For `app-setup-required`
+the example address is answered from a second, new and unclaimed local demo server (empty data folder, no admin
+token), paired by hand with a made-up key.
+
 ## Requirements
 
 - This repo's Python environment (`.venv`, or set `PYTHON=/path/to/python`).

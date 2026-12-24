@@ -15,7 +15,7 @@ disclaimers: none
 3. **This server isn't set up yet**: finish [setup in the browser](set-up-a-new-server.md) first, then scan the
    pairing code it shows.
 
-![The app with the server stopped: Offline, showing the forecast saved earlier, Couldn't reach the server, check your signal and the address, then the saved best sits](../images/app-offline.webp)
+![The app with the server stopped: Offline: showing the forecast saved earlier, it won't update until you have signal or your server is back, Couldn't reach the server, then the saved best sits](../images/app-offline.webp)
 
 <details>
 <summary>More screenshots</summary>

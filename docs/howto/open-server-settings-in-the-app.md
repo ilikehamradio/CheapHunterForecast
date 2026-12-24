@@ -13,7 +13,7 @@ disclaimers: secrets
 3. The web app's **Settings** opens inside the app. Change what you need, as in the browser.
 4. Leave the screen when you're done: that ends the session.
 
-![The app's Forecast server screen when paired: the server, key Admin (full access), the connection, and Share with someone, Re-check, Stop using http and Unpair](../images/app-paired.webp)
+![The app's Forecast server screen when paired: the server, key Admin (full access), the connection, and Share with someone, Upload photos, Photos & storage, Server settings, Re-check, Stop using http and Unpair](../images/app-paired.webp)
 
 - It signs in with a one-time code (60 seconds, single use), not your admin access key, and the access key is never shown
   there.

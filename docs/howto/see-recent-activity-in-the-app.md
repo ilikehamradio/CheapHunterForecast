@@ -13,7 +13,7 @@ disclaimers: activity-sharing, live-locations, photos-sharing
 2. Pull down to refresh. It loads only when you open it: the app never checks in the background or sends alerts.
 3. Open the **Season log** and pick a day to see its visits.
 
-![The app's Recent activity screen: the state-law notice, the last 14 days at one property with sightings per animal, and a list of visits with date, time and camera](../images/app-activity.webp)
+![The app's Recent activity screen: the state-law notice, the last 14 days at all cameras with sightings per animal, and a list of visits with date, time and camera](../images/app-activity.webp)
 
 - Admins see it; a share key sees it only if the owner checked **Activity** for that key.
 - In the **Android** app, the admin key, and a share key with **Include photos**, also see each visit's photo, shown

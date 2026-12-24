@@ -2056,16 +2056,17 @@ an internet address? Open the same address in the phone's browser to check. From
 *The app's Forecast screen shows the same forecast as the web app: pick the property, the camera and the animal.*
 
 1. Open the CheapHunter app's **Forecast** screen (after [pairing](#pair-the-cheaphunter-app-with-your-server)).
-2. The top row picks **All properties** or one property.
-3. With two or more cameras, a second row picks **All cameras** or one camera.
-4. Pick the animal, then read the best sits and the coming week.
+2. At the top, the drop-downs pick what the forecast is for: **Property** (or **All properties**), **Camera** (or
+   **All cameras**) and **Animal**, e.g. **Any deer**. Each shows only when there's more than one to choose from.
+3. Read the best sits: each card shows the day, the 2-hour window and, in big numbers on the right, the rough chance
+   of a visit. Below them is the coming week.
 
-![The app's Forecast screen with one property and camera chosen: the best sits for any deer at that camera and the next 7 days as colored hour squares](images/app-forecast-camera.webp)
+![The app's Forecast screen with one camera chosen in the Camera drop-down: the best sits, each with its chance of a visit in big numbers on the right, for any deer at that camera and the next 7 days as colored hour squares](images/app-forecast-camera.webp)
 
 - The forecast and recent activity are text only. Photos show only on the Season log of the Android app
   ([recent activity](#see-recent-activity-and-the-season-log-in-the-app)).
-- With a share key, it shows only what that key allows. A key limited to one property gets no property row, only that
-  property's cameras, and no Server card, visit logging or web control panel link.
+- With a share key, it shows only what that key allows. A key limited to one property gets no Property drop-down, only
+  that property's cameras, and no Server card, visit logging or web control panel link.
 
 ![The same screen in the dark theme](images/app-forecast-dark.webp)
 
@@ -2085,7 +2086,7 @@ an internet address? Open the same address in the phone's browser to check. From
 2. Pull down to refresh. It loads only when you open it: the app never checks in the background or sends alerts.
 3. Open the **Season log** and pick a day to see its visits.
 
-![The app's Recent activity screen: the state-law notice, the last 14 days at one property with sightings per animal, and a list of visits with date, time and camera](images/app-activity.webp)
+![The app's Recent activity screen: the state-law notice, the last 14 days at all cameras with sightings per animal, and a list of visits with date, time and camera](images/app-activity.webp)
 
 - Admins see it; a share key sees it only if the owner checked **Activity** for that key.
 - In the **Android** app, the admin key, and a share key with **Include photos**, also see each visit's photo, shown
@@ -2144,7 +2145,7 @@ To change or revoke it later, tap the key under **Your share keys**
 3. Tap **Link to forecast camera** and pick the camera.
 4. The spot now shows that camera's chances and next best sit, with buttons to open its forecast or season log.
 
-![The app's Forecast screen for one camera: the best sits and the next 7 days](images/app-forecast-camera.webp)
+![The app's Forecast screen for one camera: the best sits, each with its chance of a visit in big numbers, and the next 7 days](images/app-forecast-camera.webp)
 
 - Only cameras your key may see are offered.
 - Any spot (a camera, stand or blind) can have a facing and field of view, drawn as a cone on the map.
@@ -2163,7 +2164,7 @@ To change or revoke it later, tap the key under **Your share keys**
 3. The web app's **Settings** opens inside the app. Change what you need, as in the browser.
 4. Leave the screen when you're done: that ends the session.
 
-![The app's Forecast server screen when paired: the server, key Admin (full access), the connection, and Share with someone, Re-check, Stop using http and Unpair](images/app-paired.webp)
+![The app's Forecast server screen when paired: the server, key Admin (full access), the connection, and Share with someone, Upload photos, Photos & storage, Server settings, Re-check, Stop using http and Unpair](images/app-paired.webp)
 
 - It signs in with a one-time code (60 seconds, single use), not your admin access key, and the access key is never shown
   there.
@@ -2213,7 +2214,7 @@ Admin access key only.
 3. **This server isn't set up yet**: finish [setup in the browser](#set-up-a-new-server-in-your-browser) first, then scan the
    pairing code it shows.
 
-![The app with the server stopped: Offline, showing the forecast saved earlier, Couldn't reach the server, check your signal and the address, then the saved best sits](images/app-offline.webp)
+![The app with the server stopped: Offline: showing the forecast saved earlier, it won't update until you have signal or your server is back, Couldn't reach the server, then the saved best sits](images/app-offline.webp)
 
 <details>
 <summary>More screenshots</summary>
