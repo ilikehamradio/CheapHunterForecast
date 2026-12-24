@@ -182,3 +182,85 @@ def test_release_failing_tests_undo_everything(repo):
     assert git(repo, "rev-parse", "HEAD") == head
     assert git(repo, "status", "--porcelain") == ""
     assert git(repo, "tag") == ""
+
+
+# ----------------------------------------------------------------------- release.sh: the generated docs
+NODE = shutil.which("node")
+# a stand-in for tools/docs/build.mjs: the "guide" and the "bundle" are copies of the How-to source, plus a new
+# picture, so the test sees what was rebuilt, committed and undone
+FAKE_BUILD = """import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+const src = readFileSync('docs/howto/a.md', 'utf8');
+writeFileSync('docs/user-guide.md', 'guide: ' + src);
+mkdirSync('src/chforecast/webapp/howto', { recursive: true });
+writeFileSync('src/chforecast/webapp/howto.json', JSON.stringify({ src }) + '\\n');
+writeFileSync('src/chforecast/webapp/howto/new.webp', 'x');
+if (process.env.FAKE_BUILD_FAIL) process.exit(1);
+"""
+
+
+@pytest.fixture
+def docs_repo(tmp_path) -> Path:
+    root = copy_tree(tmp_path / "repo")
+    v = current_version()
+    (root / "tools/docs").mkdir(parents=True)
+    (root / "tools/docs/build.mjs").write_text(FAKE_BUILD)
+    (root / "docs/howto").mkdir(parents=True)
+    (root / "docs/howto/a.md").write_text(f"VERSION=v{v}\n![Version 9.9.9 is out (you have {v})](x.webp)\n")
+    (root / "docs/howto/b.md").write_text("no version here\n")
+    (root / "docs/user-guide.md").write_text(f"guide: VERSION=v{v}\n![Version 9.9.9 is out (you have {v})](x.webp)\n")
+    (root / "src/chforecast/webapp/howto").mkdir(parents=True)
+    (root / "src/chforecast/webapp/howto.json").write_text("{}\n")
+    (root / "src/chforecast/webapp/howto/old.webp").write_text("o")
+    git(root, "init", "-q", "-b", "main")
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "init")
+    return root
+
+
+def release_env(root: Path, version: str, **env: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["bash", str(root / "tools/release.sh"), version], cwd=root, capture_output=True,
+                          text=True, env={**git_env(), "CHF_RELEASE_TEST_CMD": "true", **env})
+
+
+@pytest.mark.skipif(not NODE, reason="needs Node.js")
+def test_release_rebuilds_and_commits_the_generated_docs(docs_repo):
+    v = current_version()
+    r = release_env(docs_repo, "7.8.9")
+    assert r.returncode == 0, r.stderr
+    assert "Rebuilding the generated docs" in r.stdout
+    src = f"VERSION=v7.8.9\n![Version 9.9.9 is out (you have {v})](x.webp)\n"   # the screenshot's alt text stays
+    assert (docs_repo / "docs/howto/a.md").read_text() == src
+    assert (docs_repo / "docs/user-guide.md").read_text() == "guide: " + src
+    assert "7.8.9" in (docs_repo / "src/chforecast/webapp/howto.json").read_text()
+    committed = set(git(docs_repo, "show", "--name-only", "--format=", "HEAD").splitlines())
+    assert {"docs/howto/a.md", "docs/user-guide.md", "src/chforecast/webapp/howto.json",
+            "src/chforecast/webapp/howto/new.webp"} <= committed
+    assert git(docs_repo, "status", "--porcelain") == ""
+
+
+@pytest.mark.skipif(not NODE, reason="needs Node.js")
+@pytest.mark.parametrize("env,message", [({"FAKE_BUILD_FAIL": "1"}, "build.mjs failed"),
+                                         ({}, "tests failed")])
+def test_release_failure_undoes_the_generated_docs(docs_repo, env, message):
+    head = git(docs_repo, "rev-parse", "HEAD")
+    r = release_env(docs_repo, "7.8.9", **env, **({} if env else {"CHF_RELEASE_TEST_CMD": "false"}))
+    assert r.returncode != 0 and message in r.stderr
+    assert git(docs_repo, "rev-parse", "HEAD") == head
+    assert git(docs_repo, "status", "--porcelain", "--untracked-files=all") == ""
+    assert not (docs_repo / "src/chforecast/webapp/howto/new.webp").exists()
+    assert git(docs_repo, "tag") == ""
+
+
+def test_release_without_node_fails_clearly_when_the_docs_need_rebuilding(docs_repo):
+    head = git(docs_repo, "rev-parse", "HEAD")
+    r = release_env(docs_repo, "7.8.9", CHF_RELEASE_NODE="/nonexistent/node")
+    assert r.returncode != 0 and "Node.js" in r.stderr
+    assert git(docs_repo, "rev-parse", "HEAD") == head
+    assert git(docs_repo, "status", "--porcelain", "--untracked-files=all") == ""
+
+
+def test_release_without_node_is_fine_when_no_how_to_changes(docs_repo):
+    # the same version: nothing in the How-to sources moves, so nothing needs rebuilding
+    r = release_env(docs_repo, current_version(), CHF_RELEASE_NODE="/nonexistent/node")
+    assert r.returncode == 0, r.stderr
+    assert "Rebuilding" not in r.stdout

@@ -9,6 +9,8 @@
 # deploy/install.sh (CHF_VERSION); tools/check_version.sh checks they agree. The examples in README.md and
 # docs/**/*.md pin the current version too (tests/test_doc_versions.py checks it); this moves those pins from the old
 # version to the new one, except on screenshot lines (![...]) and "vX or older" notes, which name past versions.
+# When that changes the How-to sources (docs/howto/, docs/disclaimers.md), it rebuilds what tools/docs/build.mjs makes
+# from them (the user guide, the in-app bundle), which needs Node.js (CHF_RELEASE_NODE names another node).
 # Refuses on a dirty working tree, a version that isn't X.Y.Z or X.Y.Z-prerelease, or an existing tag.
 # CHF_RELEASE_TEST_CMD replaces the test command (default: python -m pytest -q, with .venv's python if present).
 set -euo pipefail
@@ -41,7 +43,20 @@ set_line() {
 }
 # the docs whose examples pin the version (tracked files only)
 mapfile -t docs < <(git ls-files -- README.md 'docs/*.md')
-restore() { git checkout -q -- "${files[@]}" "${docs[@]}"; }
+# what tools/docs/build.mjs makes from the How-to sources (docs/howto/*.md, docs/disclaimers.md): the user guide, the
+# in-app bundle and its pictures. Rebuilt after the bump, so they match the bumped sources.
+docs_build=tools/docs/build.mjs
+docs_sources=(docs/howto docs/disclaimers.md)
+generated=(docs/user-guide.md src/chforecast/webapp/howto.json src/chforecast/webapp/howto)
+node=${CHF_RELEASE_NODE:-node}
+restore() {
+    git checkout -q -- "${files[@]}" "${docs[@]}"
+    [[ -f $docs_build ]] || return 0
+    local tracked
+    mapfile -t tracked < <(git ls-files -- "${generated[@]}")
+    (( ${#tracked[@]} )) && git checkout -q -- "${tracked[@]}"
+    git clean -fdq -- "${generated[@]}"
+}
 
 old=$(sed -nE 's/^version = "([^"]*)".*/\1/p' pyproject.toml | head -n1)
 echo "==> $old -> $version (branch $branch)"
@@ -61,6 +76,13 @@ if [[ $old != "$version" ]] && (( ${#docs[@]} )); then
         rm -f "$tmp"
     done
 fi
+if [[ -f $docs_build ]] && ! git diff --quiet -- "${docs_sources[@]}"; then
+    # the bump changed How-to sources, so the generated docs must follow (tests/test_howto.py checks they do)
+    echo "==> Rebuilding the generated docs"
+    command -v "$node" >/dev/null 2>&1 \
+        || { restore; die "the How-to sources changed but Node.js ($node) isn't installed to rebuild the generated docs ($docs_build); install it, or set CHF_RELEASE_NODE; nothing was committed"; }
+    "$node" "$docs_build" || { restore; die "$docs_build failed (see above); nothing was committed"; }
+fi
 tools/check_version.sh "$tag" || { restore; die "the files don't agree after the update (see above); nothing was committed"; }
 git --no-pager diff --stat
 
@@ -76,6 +98,7 @@ fi
 
 echo "==> Committing and tagging $tag"
 git add -- "${files[@]}" "${docs[@]}"
+if [[ -f $docs_build ]]; then git add -A -- "${generated[@]}"; fi
 # --allow-empty: releasing the version the files already have (e.g. the first release) still gets its commit
 git commit -q --allow-empty -m "Release $tag"
 git tag -a "$tag" -m "Release $tag"

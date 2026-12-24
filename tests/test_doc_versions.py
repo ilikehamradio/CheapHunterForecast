@@ -107,3 +107,14 @@ def test_release_bumps_doc_pins(tmp_path):
     assert r.returncode != 0
     assert (root / "README.md").read_text() == "VERSION=v7.8.9\n"
     assert git(root, "status", "--porcelain") == ""
+
+
+def test_update_notice_screenshots_keep_their_versions():
+    """The update-check screenshots' alt texts name two versions ("Version A is out (you have B)"). They're on
+    screenshot lines, so tools/release.sh leaves them alone and this file's check skips them: a bump never turns them
+    into "B is out (you have B)". Prose names them with placeholders ("Version X.Y.Z is out (you have ...)")."""
+    notice = re.compile(r"\d+\.\d+\.\d+ is out \(you have v?\d")
+    lines = [(f, line) for f in doc_files() for line in f.read_text().splitlines() if notice.search(line)]
+    assert lines, "no update-notice screenshots found"
+    bad = [f"{f.relative_to(ROOT)}: {line}" for f, line in lines if not re.match(r"^\s*!\[", line)]
+    assert not bad, "name the versions only in screenshot lines (![...]):\n" + "\n".join(bad)
