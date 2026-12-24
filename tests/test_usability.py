@@ -202,7 +202,7 @@ def test_banners_end_in_a_button_to_the_fix_instead_of_directions():
 
 def test_a_new_server_says_what_to_do_next_and_how_long_a_forecast_takes():
     assert "usually 2 to 4 weeks of photos" in one_liner("FORECAST_NEEDS")
-    assert "function startCard()" in APP and "Getting started" in APP and "startCard() + b.map(" in APP
+    assert "function startCard()" in APP and "Getting started" in APP and "const start = startCard();" in APP
     assert "No forecast for animal" not in APP and '"No forecast for " + esc(nameOf(animal).toLowerCase().replace' not in APP
     assert "No forecast yet: it needs photos first. " in APP
     assert "data-upload" in one_liner("nextButtons") and 'e.target.closest("[data-upload]")' in APP
