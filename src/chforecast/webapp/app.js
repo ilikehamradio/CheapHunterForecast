@@ -570,6 +570,21 @@ $("lightbox").onclick = e => { if (BOX && (e.target.id === "lightbox" || e.targe
 document.addEventListener("keydown", e => { if (!BOX) return; if (e.key === "Escape") closeBox(); else if (e.key === "ArrowLeft") stepBox(-1); else if (e.key === "ArrowRight") stepBox(1); });
 
 // ------------------------------------------------------------------ settings
+// Settings' form tables put each field's name in the row's first cell: give the field that name too (screen readers
+// read it), unless it has a label of its own. Cards fill in after loading, so a watcher labels what each one adds.
+function labelFields(root) {
+  root.querySelectorAll("table.form tr").forEach(tr => { const c = tr.children; if (c.length < 2) return;
+    const t = ((c[0].firstChild && c[0].firstChild.textContent) || c[0].textContent).trim(); if (!t) return;
+    c[1].querySelectorAll("input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea").forEach(el => {
+      if (el.hasAttribute("aria-label") || el.closest("label") || (el.id && root.querySelector('label[for="' + el.id + '"]'))) return;
+      el.setAttribute("aria-label", t); }); });
+}
+let LABEL_OBS = null;
+function watchLabels(root) {
+  labelFields(root);
+  if (LABEL_OBS || !window.MutationObserver) return;
+  LABEL_OBS = new MutationObserver(() => labelFields($("setgrid"))); LABEL_OBS.observe(root, {childList: true, subtree: true});
+}
 function card(title, body) { return '<div class="card scard"><h3>' + esc(title) + "</h3>" + body + "</div>"; }
 // Settings is one page of sections, one column of cards each, with a section list beside it (a chip bar on phones).
 // #settings/<section> links straight to one. Advanced starts folded, unless the models still need downloading.
@@ -669,7 +684,7 @@ function camCards() {
     + '<div class="row"><button class="btn primary" type="submit">Save</button><span class="msg"></span></div></form>';
   const refills = '<p class="note">Log trips to the spot (a card pull, a refill, a check) the camera may have missed. They count toward “since people were there” in the forecast.</p>'
     + '<form id="refillform" class="row">' + (many ? '<select name="property_id" aria-label="Property">' + propOpts(S.focus_property || 1) + "</select>" : "")
-    + '<input type="datetime-local" name="ts" required><input type="text" name="note" maxlength="200" placeholder="note (optional)"><button class="btn primary" type="submit">Add</button><span class="msg"></span></form>';
+    + '<input type="datetime-local" name="ts" required aria-label="When"><input type="text" name="note" maxlength="200" placeholder="note (optional)" aria-label="Note"><button class="btn primary" type="submit">Add</button><span class="msg"></span></form>';
   return {cams, feeder, refills};
 }
 function drawCamCards() {
@@ -713,7 +728,7 @@ function renderSettings() {
   const hereEl = $("sethere");
   window.chfStorage.render({drive: $("stcard"), sftp: $("sfcard"), sd: $("sdcard")}, {onImported: () => { loadServer(); }, importsFor: d => storeLoaded(d, hereEl)});
   window.chfModels.render($("mdcard"), {settings: true, onChange: d => { if (ST && d.detector_installed !== ST.detector_installed) { ST.detector_installed = d.detector_installed; renderBanners(); loadServer(); } }});
-  window.chfKeep.watch();
+  window.chfKeep.watch(); watchLabels($("setgrid"));
 }
 // after a save (or the minute's check found new photos): only what comes from the season is drawn again, each card
 // in place, so the owner stays where they were (keep.js keeps the card on screen, the focus and what was typed)

@@ -1,6 +1,6 @@
 /* one set of spacing steps for the whole app; tools/screenshots/layout.cjs (gapsInPage) checks stacked blocks keep apart */
 :root{--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:40px;
-color-scheme:light;--surface-1:#ffffff;--page:#f9f9f9;--text-primary:#191919;--text-secondary:#666666;
+color-scheme:light;--btn-primary:#1b6acb;--surface-1:#ffffff;--page:#f9f9f9;--text-primary:#191919;--text-secondary:#666666;
 --grid:#e7e7e7;--axis:#c2c2c2;--border:rgba(11,11,11,.10);--series-1:#257de0;--series-2:#f47230;--link:#1b64be;
 --up:#b3261e;--down:#1b64be;--chip:#f1f1f1;
 --q0:#f0f0f0;--q1:#2f6fcf;--q2:#9fd0f0;--q3:#f7d443;--q4:#f58533;--q5:#c9281c;--mark:#191919}
@@ -108,7 +108,7 @@ input[type=date],select{background:var(--page);color:var(--text-primary);border:
 button{font:inherit;cursor:pointer;color:var(--text-primary);background:var(--chip);border:1px solid var(--border);border-radius:6px;padding:4px 10px}
 .seg{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .seg button{border-radius:999px;padding:6px 14px;font-size:14px;font-weight:600}
-.seg button[aria-pressed="true"]{background:var(--series-1);color:#fff;border-color:transparent}
+.seg button[aria-pressed="true"]{background:var(--btn-primary);color:#fff;border-color:transparent}
 .seg select{border-radius:999px;padding:6px 10px}
 .best h3{margin:14px 0 8px}
 .sits{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-bottom:12px}
@@ -165,7 +165,7 @@ input,select,textarea,button.btn{font:14px system-ui,sans-serif;color:var(--text
 border:1px solid var(--axis);border-radius:7px;padding:6px 9px}
 input[type=checkbox]{padding:0}
 button.btn{cursor:pointer;background:var(--chip);border-color:var(--border);font-weight:600}
-button.btn:hover{outline:1px solid var(--axis)}button.btn.primary{background:var(--series-1);color:#fff;border-color:transparent}
+button.btn:hover{outline:1px solid var(--axis)}button.btn.primary{background:var(--btn-primary);color:#fff;border-color:transparent}
 button.btn.danger{color:var(--up)}button.btn:disabled{opacity:.5;cursor:default}
 label.off{opacity:.5;cursor:default}
 .err{color:var(--up);font-size:13px;min-height:1.2em;margin-top:8px}
@@ -205,7 +205,7 @@ font-size:22px;width:44px;height:44px;cursor:pointer}
 .folders{display:flex;flex-direction:column;gap:var(--s2);margin:6px 0 10px;max-height:320px;overflow-y:auto}
 button.folderrow{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;padding:9px 12px;min-height:44px;background:var(--surface-1)}
 button.folderrow:hover{outline:1px solid var(--axis)}button.folderrow span:first-child{overflow-wrap:anywhere;min-width:0}
-button.folderrow .open{color:var(--series-1);font-weight:600;white-space:nowrap}
+button.folderrow .open{color:var(--link);font-weight:600;white-space:nowrap}
 #picker .btn{white-space:normal;overflow-wrap:anywhere;max-width:100%}#picker .crumbs span{overflow-wrap:anywhere;min-width:0}
 .pkpreview{border-top:1px solid var(--border);margin-top:8px;padding-top:4px}#pkcams{overflow-wrap:anywhere}
 #srccard h4,#config h4{margin-top:14px}
@@ -500,7 +500,7 @@ border-radius:10px;border:1px solid rgba(255,255,255,.22);font:14px/1.4 system-u
 .fcrow .pick{display:flex;flex-direction:column;gap:8px;min-width:0}.fcrow select,.fcrow input[type=text]{width:100%;font-size:14px;padding:6px 8px}
 .fcrow.off .fn,.fcrow.off .pick{opacity:.55}.fcrow.off[data-waiting] .fn,.fcrow.off[data-waiting] .pick{opacity:1}
 .fcpend{margin:6px 0 0;color:var(--text-primary)}form[data-unsaved] .unsaved{margin:var(--s3) 0 0;color:var(--text-primary)}#fcsave.pending,form[data-unsaved] .btn.pending{box-shadow:0 0 0 3px color-mix(in srgb,var(--series-1) 35%,transparent)}
-.chg{font-size:11.5px;font-weight:600;padding:1px 7px;border-radius:999px;background:var(--series-1);color:#fff;margin-left:6px;vertical-align:1px;white-space:nowrap}
+.chg{font-size:11.5px;font-weight:600;padding:1px 7px;border-radius:999px;background:var(--btn-primary);color:#fff;margin-left:6px;vertical-align:1px;white-space:nowrap}
 .chg.new{background:var(--series-2)}.chg.gone{background:var(--text-secondary)}
 .fcfoot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:9px 12px;border-top:1px solid var(--grid)}
 .fcfoot .note{margin:0 auto 0 0;font-size:12.5px}.fcfoot .fccount{flex:1 1 auto}
@@ -516,7 +516,7 @@ dialog.fcremove label{display:inline-block;margin:6px 0}
 .fctform label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;min-width:0}
 .fctform input[type=text],.fctform select{width:100%;font-size:14px;padding:6px 8px;font-weight:400}
 .fctform [data-tidyname]{grid-column:2}
-.linkbtn{background:none;border:0;padding:2px 0;color:var(--series-1);text-decoration:underline;cursor:pointer;font:inherit;font-size:12.5px;display:block}
+.linkbtn{background:none;border:0;padding:2px 0;color:var(--link);text-decoration:underline;cursor:pointer;font:inherit;font-size:12.5px;display:block}
 .wrlead{margin:0 0 10px}
 @media (max-width:560px){
   .fcrow{grid-template-columns:28px minmax(0,1fr)}

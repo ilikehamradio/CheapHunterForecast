@@ -48,3 +48,26 @@ def test_storage_chooser_stays_closed_while_the_source_works():
     assert got == {"working": True, "no_photos": False, "down": False, "stopped": False, "problem": False,
                    "nothing": False}
     assert "!sourceWorks(SRC)) chooser();" in APP
+
+
+# ------------------------------------------------------------------ contrast and labels
+def _lum(h: str) -> float:
+    def f(v):
+        v /= 255
+        return v / 12.92 if v <= .03928 else ((v + .055) / 1.055) ** 2.4
+    r, g, b = (int(h[i:i + 2], 16) for i in (1, 3, 5))
+    return .2126 * f(r) + .7152 * f(g) + .0722 * f(b)
+
+
+def test_primary_buttons_meet_aa_contrast():
+    """White text on the primary button: at least 4.5:1 (WCAG AA for normal-size text)."""
+    colour = re.search(r"--btn-primary:(#[0-9a-f]{6})", CSS).group(1)
+    assert 1.05 / (_lum(colour) + .05) >= 4.5
+    assert "button.btn.primary{background:var(--btn-primary);color:#fff" in CSS
+    assert ".chg{" in CSS and "background:var(--btn-primary);color:#fff;margin-left" in CSS
+    assert ".linkbtn{background:none;border:0;padding:2px 0;color:var(--link)" in CSS
+
+
+def test_settings_fields_get_their_rows_name():
+    assert "function labelFields(root)" in APP and 'watchLabels($("setgrid"))' in APP
+    assert 'name="ts" required aria-label="When"' in APP
