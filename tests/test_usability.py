@@ -222,3 +222,9 @@ def test_settings_shows_one_section_at_a_time_with_every_name_in_view():
     for name in ("layout.cjs", "shoot.cjs", "setup.cjs", "storage.cjs", "tidy.cjs", "upload_big.cjs"):
         assert 'require("./allsec.cjs")(chromium)' in (tools / name).read_text(), name
     assert "async function oneSectionChecks(browser, problems)" in (tools / "layout.cjs").read_text()
+
+
+def test_google_own_sign_in_app_is_folded_advanced():
+    js = (WEB / "app.js").read_text()
+    assert "<details open><summary>Recommended: your own Google" not in js
+    assert '<summary>Advanced: your own Google sign-in app</summary>' in js

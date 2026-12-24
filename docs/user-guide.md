@@ -823,7 +823,7 @@ longer supported (Dropbox, MEGA, FTP, ...) shows a notice: see
 5. Copy that whole address from the address bar, paste it into the box and click **Finish**.
 6. [Choose the folder](#choose-the-photo-folder) that holds your camera folders.
 
-![The Google Drive sign-in form: read-only, how to cancel the access in your Google Account, and the recommended own Google sign-in app with client ID and secret boxes](images/settings-cloud-drive-start.webp)
+![The Google Drive sign-in form: read-only, how to cancel the access in your Google Account, and a folded Advanced section for your own Google sign-in app](images/settings-cloud-drive-start.webp)
 
 - Your password never reaches the server. The sign-in is **read-only**: it can't change or delete anything, so
   uploads can't be saved there.
@@ -836,7 +836,7 @@ longer supported (Dropbox, MEGA, FTP, ...) shows a notice: see
 
 The standard shared Google sign-in app is being retired during 2026. For a Google Drive connection that keeps
 working, make your own free sign-in app (an OAuth client of type **Desktop app**) and paste its client ID and
-secret: [your own Google OAuth client](sources.md#your-own-google-oauth-client). OneDrive works with the standard
+secret under **Advanced: your own Google sign-in app** on the sign-in card: [your own Google OAuth client](sources.md#your-own-google-oauth-client). OneDrive works with the standard
 app; your own app's ID is optional.
 
 A Google Drive or OneDrive sign-in made with more than read access says **needs reconnecting (read-only)**: click

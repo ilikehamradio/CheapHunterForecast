@@ -1401,7 +1401,7 @@ function chooser() {
 const backBtn = id => '<button class="btn" type="button" id="' + id + '">Back</button>';
 function wireBack(id) { const b = $(id); if (b) b.onclick = chooser; }
 function ownClientHelp(provider) {
-  if (provider === "drive") return '<details open><summary>Recommended: your own Google sign-in app</summary><p class="note">The standard shared Google sign-in app is being retired during 2026. For a connection that keeps working, make your own (free): in Google Cloud, turn on the Google Drive API and make an OAuth client of type <b>Desktop app</b> (steps in the photo sources guide, or this <a href="https://rclone.org/drive/#making-your-own-client-id" target="_blank" rel="noopener noreferrer">step-by-step guide</a>), then paste its client ID and secret here. Leave both empty to use the shared app while it still works.</p>';
+  if (provider === "drive") return '<details class="advgoogle"><summary>Advanced: your own Google sign-in app</summary><p class="note">The standard shared Google sign-in app is being retired during 2026. For a connection that keeps working, make your own (free): in Google Cloud, turn on the Google Drive API and make an OAuth client of type <b>Desktop app</b> (steps in the photo sources guide, or this <a href="https://rclone.org/drive/#making-your-own-client-id" target="_blank" rel="noopener noreferrer">step-by-step guide</a>), then paste its client ID and secret here. Leave both empty to use the shared app while it still works.</p>';
   return '<details><summary>Optional: your own app’s ID</summary>';
 }
 function remoteText(r) {
