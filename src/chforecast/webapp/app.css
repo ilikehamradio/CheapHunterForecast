@@ -117,8 +117,8 @@ button{font:inherit;cursor:pointer;color:var(--text-primary);background:var(--ch
 .sit .when{font-size:17px;font-weight:700}.sit .rt{margin:2px 0}.sit .wx{font-size:13px;color:var(--text-secondary)}
 .sit .sbody{flex:1;min-width:0;overflow-wrap:anywhere}
 .sit .when span{white-space:nowrap}
-.sit .chance{flex:none;align-self:center;display:flex;flex-direction:column;align-items:flex-end;text-align:right;max-width:80px}
-.sit .chance b{font-size:28px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}.sit .chance span{margin-top:3px;font-size:12px;line-height:1.2;color:var(--text-secondary)}.sit .chance i{font-style:normal;white-space:nowrap}
+.sit .chance{flex:none;align-self:center;position:relative;text-align:right;max-width:80px}
+.sit .chance b{display:block;font-size:28px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
 @media (max-width:400px){.sit{gap:10px;padding:12px}.sit .chance b{font-size:24px}}
 .sit.r5,.sit.r4{border-left-color:var(--up)}.sit.r2,.sit.r1{border-left-color:var(--down)}
 .tag{font-size:12px;padding:2px 8px;border-radius:999px;background:var(--chip);white-space:nowrap}
@@ -133,8 +133,6 @@ td.off{opacity:.28}td.past{opacity:.12}td.pk{outline:2px solid var(--text-primar
 .hq0{background:var(--q0)}.hq1{background:var(--q1)}.hq2{background:var(--q2)}.hq3{background:var(--q3)}
 .hq4{background:var(--q4)}.hq5{background:var(--q5)}
 .viz-root .hq2,.viz-root .hq3,.viz-root .hq4{color:#111}.viz-root .hq1,.viz-root .hq5{color:#fff}
-.navkey{margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--text-secondary);padding-right:4px}
-.navkey b{font-weight:700}.navkey .ramp i{width:20px;height:14px}
 .ramp{display:inline-flex;vertical-align:middle;border-radius:3px;overflow:hidden;margin:0 4px}.ramp i{width:18px;height:12px;padding:0!important;border-radius:0!important}
 .legend2{display:flex;flex-wrap:wrap;gap:6px 6px;align-items:center;font-size:13px;color:var(--text-secondary);margin-top:10px}
 .legend2 i{font-style:normal;padding:4px 10px;border-radius:5px;color:var(--text-primary);font-weight:700;font-size:13px}
@@ -237,13 +235,12 @@ button.folderrow .open{color:var(--link);font-weight:600;white-space:nowrap}
 .selbox{display:flex;align-items:center;gap:8px;min-width:0}.selbox[hidden]{display:none}
 .selpick{font-size:14px;color:var(--text-secondary);display:flex;align-items:center;min-width:0;white-space:nowrap}
 .selpick select{margin-left:6px;max-width:260px;min-width:0;font-weight:600}
-/* in the sticky tab bar, at its right end before the cold/hot key; only on the report (Settings and Teach aren't
-   per camera). Phones: the last row of the bar, the select as wide as the key leaves, without the word Showing. */
+/* in the sticky tab bar, at its right end (each chart has its own color key, so the bar has none); only on the report
+   (Settings and Teach aren't per camera). Phones: the last row of the bar, the select full width, without the word Showing. */
 nav.tabs{align-items:center}
-nav.tabs .selbox{margin-left:auto}nav.tabs .selbox:not([hidden])~.navkey{margin-left:8px}
+nav.tabs .selbox{margin-left:auto}
 #app[data-view="settings"] nav.tabs .selbox,#app[data-view="teach"] nav.tabs .selbox,
 #app[data-view="settings"] .selcustom,#app[data-view="teach"] .selcustom{display:none}
-#app[data-view="settings"] nav.tabs .selbox~.navkey,#app[data-view="teach"] nav.tabs .selbox~.navkey{margin-left:auto}
 @media (max-width:640px){
   nav.tabs .selbox{flex:1 1 150px;margin-left:0}nav.tabs .selword{display:none}
   nav.tabs .selpick{flex:1}nav.tabs .selpick select{flex:1;max-width:none;margin-left:0}

@@ -219,8 +219,8 @@ def test_keep_place_check_starts_watching_once_the_button_stands_still():
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
 def test_best_sit_shows_its_chance_big_on_the_right():
-    # The best-sit cards show the chance of a visit as a big "N%" on the right (read aloud "N% chance of a visit"),
-    # and the line under the rating is just the weather. The card's own code is run with made-up stand-ins.
+    # The best-sit cards show the chance of a visit as just a big "N%" on the right (no visible label: it's implied;
+    # screen readers still hear "N% chance of a visit"), and the line under the rating is just the weather. The card's own code is run with made-up stand-ins.
     import json
     body = re.search(r"top\.map\(\(\[p, i, x\], k\) => \{\n(.*?)\n  \}\)\.join", APP, re.S).group(1)
     js = r"""
@@ -232,7 +232,8 @@ BODY
 })(p, 0, {hrs: [{t: Date.UTC(2026, 11, 25, 6)}], c: {name: "Clear <Creek>", fd: null, W: null}}, 0);
 console.log(JSON.stringify([card(false, 0.92), card(true, 0.034), card(false, 0.996), card(false, 0.994)]));""".replace("BODY", body)
     one, two, top, near = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
-    assert '<div class="chance"><b>92%</b> <span><i>chance of</i> <i>a visit</i></span></div>' in one
+    assert '<div class="chance"><b>92%</b><span class="vh"> chance of a visit</span></div>' in one
+    assert "<i>chance of</i>" not in one and "<i>a visit</i>" not in one        # no visible label under the %
     assert '<div class="wx">29°F, 30.23 inHg rising, wind 13 mph, clear</div>' in one
     assert "about" not in one and one.count("%") == 1                     # no "about 92% chance" left in the subtext
     assert '<div class="rank">1</div>' in one and "much better than usual <b>×3.1</b>" in one
@@ -242,4 +243,16 @@ console.log(JSON.stringify([card(false, 0.92), card(true, 0.034), card(false, 0.
     assert "<b>99%</b>" in top and "100%" not in top and "<b>99%</b>" in near
     # beside the text, never under it: the text column shrinks and wraps, the chance keeps its width
     assert ".sit .sbody{flex:1;min-width:0;overflow-wrap:anywhere}" in CSS
-    assert re.search(r"\.sit \.chance\{flex:none;[^}]*text-align:right", CSS) and ".sit .when span{white-space:nowrap}" in CSS
+    assert re.search(r"\.sit \.chance\{flex:none;align-self:center;[^}]*text-align:right", CSS) and ".sit .when span{white-space:nowrap}" in CSS
+    # with no label on the cards, one note under them says what the % is (a rough chance), as the app does
+    assert re.search(r'top\.length \? \'<p class="note sitnote">Rough chance of at least one visit in the 2 hours\. A usual hour in shooting light: \' \+ \(u < 0\.01 \? "under 1" : Math\.round\(100 \* u\)\) \+ "%\.</p>"', APP)
+    assert ".sit .chance span{" not in CSS and ".sit .chance i{" not in CSS     # the old visible label's styles are gone
+
+
+def test_tab_bar_has_no_cold_hot_key():
+    # The sticky tab bar no longer carries its own "cold ▮▮▮▮▮ hot" key next to the camera picker: each chart has its
+    # own key under it. The picker sits at the bar's right end on its own.
+    html = (WEB / "index.html").read_text()
+    assert "navkey" not in html and "navkey" not in CSS and "navkey" not in APP
+    assert "nav.tabs .selbox{margin-left:auto}" in CSS
+    assert 'class="selbox" id="selbox"' in re.search(r'<nav class="tabs".*?</nav>', html, re.S).group(0)

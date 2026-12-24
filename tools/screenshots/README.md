@@ -163,6 +163,11 @@ made-up setup link `https://forecast.example.com/setup?code=XXX-XXX-XXX` (never 
 the example address is answered from a second, new and unclaimed local demo server (empty data folder, no admin
 token), paired by hand with a made-up key.
 
+`app-forecast-camera`, `app-forecast-dark` and `app-offline` were re-taken once more when the best sits lost the
+words under the big % (just the number now): the same script and steps (390 x 821, 2x, drawn 12:00 status bar, only
+127.0.0.1 reachable, the example address answered in the browser from the local `--fake` demo server); `app-offline`
+is that run's saved-copy shot.
+
 ## Requirements
 
 - This repo's Python environment (`.venv`, or set `PYTHON=/path/to/python`).

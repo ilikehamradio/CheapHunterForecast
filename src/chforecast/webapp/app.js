@@ -251,8 +251,10 @@ function renderWeek() {
     const hx = x.hrs[i], fd = x.c.fd, h = new Date(hx.t).getUTCHours(), r = p / u2, [w, cls] = rate(r);
     return '<div class="sit ' + cls + '"><div class="rank">' + (k + 1) + "</div><div class=\"sbody\">" + (multi ? '<div class="where">' + esc(x.c.name) + "</div>" : "") + '<div class="when">' + fmtDay(hx.t) + " · <span>" + ampm(h) + "–" + ampm((h + 2) % 24) + "</span></div>"
       + '<div class="rt">' + w + " <b>×" + r.toFixed(1) + "</b>" + ((dropHour(hx.t, fd) || dropHour(hx.t + H, fd)) ? ' <span class="dnote">▼ feeder drops ' + ampm(dropHour(hx.t, fd) ? h : (h + 1) % 24) + "</span>" : "")
-      + '</div><div class="wx">' + esc(wxText(hx.t, x.c.W) || "typical weather") + '</div></div><div class="chance"><b>' + Math.min(99, Math.round(100 * p)) + '%</b> <span><i>chance of</i> <i>a visit</i></span></div></div>';   // the chance stands out on the right; read aloud as "48% chance of a visit"; never "100%": it's a rough guess, not a promise
-  }).join("") || '<p class="note">No shooting-light hours left this week.</p>') + "</div>";
+      + '</div><div class="wx">' + esc(wxText(hx.t, x.c.W) || "typical weather") + '</div></div><div class="chance"><b>' + Math.min(99, Math.round(100 * p)) + '%</b><span class="vh"> chance of a visit</span></div></div>';   // just the big % on the right (the label is implied; screen readers still hear "48% chance of a visit"); never "100%": it's a rough guess, not a promise
+  }).join("") || '<p class="note">No shooting-light hours left this week.</p>') + "</div>"
+    // what the big % means, once under the cards (like the app's note): a rough chance, not a promise
+    + (top.length ? '<p class="note sitnote">Rough chance of at least one visit in the 2 hours. A usual hour in shooting light: ' + (u < 0.01 ? "under 1" : Math.round(100 * u)) + "%.</p>" : "");
   // the grid: one property at a time, with tabs when the selection spans several
   if (multi && !ctxs.some(c => c.pid === weekProp)) weekProp = (top.length ? top[0][2].c : ctxs[0]).pid;
   const cur = multi ? weeks.find(x => x.c.pid === weekProp) : weeks[0], c = cur.c, hrs = cur.hrs, fd = c.fd, td = today();

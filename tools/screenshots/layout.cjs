@@ -706,8 +706,11 @@ async function guestChecks(browser, problems, check) {
     // each best sit shows its chance as a big "N%" on the right: inside the card, clear of the text beside it
     const sitBad = await page.evaluate(() => [...document.querySelectorAll("#best .sit")].map((c) => {
       const r = c.getBoundingClientRect(), ch = c.querySelector(".chance"), body = c.querySelector(".sbody");
-      if (!ch || !body || !/^\d{1,3}% chance of a visit$/.test(ch.textContent.trim())) return `no "N% chance of a visit" (${ch && ch.textContent})`;
+      if (!ch || !body || !/^\d{1,3}% chance of a visit$/.test(ch.textContent.trim())) return `no "N% chance of a visit" for screen readers (${ch && ch.textContent})`;
+      const lab = ch.querySelector("span");   // the words are for screen readers only: just the big % shows
+      if (!lab || lab.getBoundingClientRect().width > 1 || lab.getBoundingClientRect().height > 1) return `a visible label under the % (${lab && lab.textContent})`;
       const a = ch.getBoundingClientRect(), b = body.getBoundingClientRect();
+      if (Math.abs((a.top + a.bottom) / 2 - (r.top + r.bottom) / 2) > 2) return "the % isn't centered top to bottom in the card";
       if (a.right > r.right || a.bottom > r.bottom || a.top < r.top) return "the chance sticks out of the card";
       if (b.right > a.left) return "the text runs under the chance";
       if (c.scrollWidth > c.clientWidth) return "the card scrolls sideways";
@@ -984,13 +987,14 @@ async function heroChecks(browser, problems) {
   }
 }
 // The camera picker (app.js renderSelPicker) sits in the sticky tab bar, admin and shared view, at a phone's, a
-// tablet's and a desktop width: inside nav.tabs, still on screen and on top after scrolling down, clear of every tab
-// and of the cold/hot key, and no sideways scroll. Not on Settings or Teach. The custom chooser opened from far down
+// tablet's and a desktop width: inside nav.tabs, still on screen and on top after scrolling down, clear of every tab,
+// and no sideways scroll. The bar has no cold/hot key of its own (each chart has its own). Not on Settings or Teach. The custom chooser opened from far down
 // the page comes into view and still works, the choice is kept over a reload, and the headline follows it.
 function navPickerInPage() {
   const bad = [], nav = document.querySelector("nav.tabs"), box = document.getElementById("selbox"), sel = document.getElementById("selpick");
   if (!nav || !box || !sel) return ["no camera picker"];
   if (!nav.contains(box)) return ["the camera picker isn't in the tab bar"];
+  if (document.querySelector(".navkey")) bad.push("the old cold/hot key is back in the tab bar");
   if (getComputedStyle(nav).position !== "sticky") bad.push("the tab bar isn't sticky");
   const n = nav.getBoundingClientRect(), b = sel.getBoundingClientRect();
   if (!b.width || b.width < 120) bad.push(`the picker is ${Math.round(b.width)} px wide`);
@@ -1000,7 +1004,7 @@ function navPickerInPage() {
   if (!top || !box.contains(top)) bad.push(`the picker is covered by ${top ? top.tagName.toLowerCase() + "." + top.className : "nothing"}`);
   const hit = (a, c) => a.left < c.right - 1 && c.left < a.right - 1 && a.top < c.bottom - 1 && c.top < a.bottom - 1;
   const bb = box.getBoundingClientRect();
-  for (const el of nav.querySelectorAll("a, .navkey")) {
+  for (const el of nav.querySelectorAll("a")) {
     const r = el.getBoundingClientRect();
     if (r.width && hit(r, bb)) bad.push(`the picker overlaps ${el.textContent.trim().slice(0, 20) || el.className}`);
   }
@@ -1063,8 +1067,6 @@ async function navPickerChecks(browser, problems) {
       await page.goto(base + "/" + h);
       await page.waitForTimeout(300);
       if (await page.locator("#selpick").isVisible()) fail(`the picker shows on ${h}`);
-      if (await page.locator(".navkey").evaluate((k) => k.getBoundingClientRect().right < document.querySelector("nav.tabs").getBoundingClientRect().right - 40))
-        fail(`the cold/hot key isn't at the right end of the bar on ${h}`);
     }
     await ctx.close();
   }

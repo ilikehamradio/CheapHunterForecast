@@ -1,7 +1,7 @@
 ---
 title: Find your way around the web app
 summary: The page is one long report with tabs along the top; tap a tab to jump to that part.
-keywords: tabs, menu, report, layout, theme, dark mode, light mode, phone, color key
+keywords: tabs, menu, report, layout, theme, dark mode, light mode, phone, color key, camera picker
 synonyms: where is everything, how do I use this, main page, dark mode, night mode, too bright, what do the colors mean
 section: Getting started
 order: 10
@@ -21,9 +21,9 @@ Open your server's address in a browser. The tabs along the top take you to each
 **How it works** (how the numbers are made) is at the bottom of the page: the link in the footer, or
 **Settings → Help**, takes you there.
 
-![The top of the web app: the banner, the tabs with the camera picker and the cold-to-hot key, the animal buttons, today's bar and This week](../images/web-report-hero.webp)
+![The top of the web app: the banner, the tabs with the camera picker at the right, the animal buttons, today's bar and This week](../images/web-report-hero.webp)
 
-- The small color bar at the right of the tabs is the key for every chart: **blue is quiet, red is busy**.
+- Each chart has its own color key under it. The colors mean the same everywhere: **blue is quiet, red is busy**.
 - **Help:** **How to** and **User guide** sit under the title, on every page, and in **Settings → Help**. See [Search the help](search-the-help.md).
 - **Light or dark:** tap **◐ Theme** in the top right corner. The browser remembers your choice.
 - On a phone the tabs wrap onto more lines, and the week grid scrolls sideways.

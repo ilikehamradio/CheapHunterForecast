@@ -145,9 +145,9 @@ Open your server's address in a browser. The tabs along the top take you to each
 **How it works** (how the numbers are made) is at the bottom of the page: the link in the footer, or
 **Settings → Help**, takes you there.
 
-![The top of the web app: the banner, the tabs with the camera picker and the cold-to-hot key, the animal buttons, today's bar and This week](images/web-report-hero.webp)
+![The top of the web app: the banner, the tabs with the camera picker at the right, the animal buttons, today's bar and This week](images/web-report-hero.webp)
 
-- The small color bar at the right of the tabs is the key for every chart: **blue is quiet, red is busy**.
+- Each chart has its own color key under it. The colors mean the same everywhere: **blue is quiet, red is busy**.
 - **Help:** **How to** and **User guide** sit under the title, on every page, and in **Settings → Help**. See [Search the help](#search-the-help-how-to).
 - **Light or dark:** tap **◐ Theme** in the top right corner. The browser remembers your choice.
 - On a phone the tabs wrap onto more lines, and the week grid scrolls sideways.
@@ -467,10 +467,11 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
    - a rating from *much worse* to *much better than usual*, with the multiple (×4.4 means about four times as
      likely as usual),
    - the forecast weather: temperature, air pressure and whether it's rising or falling, wind, rain or clear,
-   - on the right, in big numbers, the rough chance of at least one visit in those 2 hours (such as **45%**). It never shows more
-     than 99%: nothing is certain.
+   - on the right, just a big number: the rough chance of at least one visit in those 2 hours (such as **45%**). It never shows more
+     than 99%: nothing is certain. The note under the cards says what the number means and gives a usual hour's
+     chance, to compare.
 
-![This week: the note that the odds are a guide and not legal advice, the three best sits with date, time, rating and weather, the chance of a visit in big numbers on the right, and the week grid](images/web-best-sits-and-week.webp)
+![This week: the note that the odds are a guide and not legal advice, the three best sits with date, time, rating and weather, each one's chance of a visit as a big percent on the right, and the week grid](images/web-best-sits-and-week.webp)
 
 - The percentages are rough: trust "better or worse than usual" more than the exact number.
 - No best sits? See [why there's no forecast yet](#find-out-why-theres-no-forecast-or-no-best-sits).
