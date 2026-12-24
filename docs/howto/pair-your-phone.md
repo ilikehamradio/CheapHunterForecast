@@ -28,7 +28,7 @@ disclaimers: http, secrets
 <details>
 <summary>More detail</summary>
 
-![The pairing card for an http address: a notice that the access key travels unencrypted on the home network and the app will ask before using it](../images/settings-pairing-http.webp)
+![The pairing card for an http address: the Public address with a note under it that the connection isn't encrypted, fine at home, then the QR code](../images/settings-pairing-http.webp)
 
 The gear on the app's Forecast screen opens the pairing screen again: it shows the server, whether the key is the
 admin key or a share key, and whether the connection is encrypted, with **Re-check**, **Stop using http** and

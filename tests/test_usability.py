@@ -323,3 +323,10 @@ def test_recount_line_says_how_many_copies_were_counted_once():
     out = run_node(defs, "[recountText({last: %s}), recountText({last: %s}), recountText({last: %s})]" % (
         json.dumps({**base, "copies": 3}), json.dumps({**base, "copies": 1}), json.dumps(base)))
     assert ", 3 copies counted once" in out[0] and ", 1 copy counted once" in out[1] and "counted once" not in out[2]
+
+
+def test_pairing_card_shows_the_address_warning_once():
+    js = (WEB / "app.js").read_text()
+    body = js.split("async function loadPair() {", 1)[1].split("\n}\n", 1)[0]
+    main = body.split("if (p.in_app)", 1)[1].split("\n", 2)[2]   # after the in-app branch
+    assert '(p.warning && !$("config-addr") ?' in main
