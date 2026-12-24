@@ -495,6 +495,7 @@ ul.upfiles{list-style:none;margin:6px 0;padding:0}ul.upfiles li{margin:var(--s2)
 ul.upfiles .upname{font-size:13px;overflow-wrap:anywhere}ul.upfiles .pbar.thin{height:6px;margin:2px 0}
 .upsum p{margin:4px 0}.upwhere,.upsum,ul.upfiles .upname,.upprob{overflow-wrap:anywhere}
 dialog.updlg{width:min(640px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;border:1px solid var(--border);border-radius:10px;padding:16px 18px;background:var(--surface-1);color:var(--text-primary)}
+.upfix{margin:4px 0 12px;font-size:1.05em;line-height:1.45}.upfixbtns{gap:10px;flex-wrap:wrap;margin:0 0 8px}
 dialog.updlg::backdrop{background:rgba(0,0,0,.5)}
 dialog.updlg .uphead{justify-content:space-between;margin:0 0 8px}dialog.updlg .uphead h3{margin:0}
 /* toasts (toast.js): feedback after a button, at the bottom of the window (at the top, under the sticky bars, when

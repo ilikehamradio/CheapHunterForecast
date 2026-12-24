@@ -13,8 +13,9 @@ CHANGE = re.compile(r'"(POST|PUT|PATCH|DELETE)"')
 TOAST_OFF = {
     "app.js": 1,       # signing in: "Wrong token." under the token field
     "setup.js": 1,     # the setup wizard: one alert line on each step (role="alert"), and each step moves on when saved
-    "upload.js": 6,    # an upload run (start, the "already there?" check, each photo, finish, Stop) and the summary after a
-                       # reload (closing the old batch): one toast or banner sums the run up at the end (drawDone, resumed)
+    "upload.js": 7,    # an upload run (start, the "already there?" check, each photo, finish, Stop) and the summary after a
+                       # reload (closing the old batch): one toast or banner sums the run up at the end (drawDone, resumed);
+                       # Keep uploads on this server: its error shows in the dialog, with Try again (drawFix)
     "folders.js": 1,   # moving loose photos (tidy): the write warning comes back when needed, else one error toast
 }
 

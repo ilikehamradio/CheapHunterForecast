@@ -351,6 +351,14 @@ Photos are saved into the photo source itself, in a folder per camera and a date
 - `ok` false (`kind` null): `problem` says why in plain words: a folder the server can only read, a read-only
   Google Drive or OneDrive sign-in, a shared link, or a connection that isn't usable. Photos are never saved
   somewhere else instead.
+- *(Addition)* `fix`: `null`, or for a folder the server can only read, a read-only sign-in or a shared link,
+  `{"kind":"use_library", "message", "button"}`: plain words ("Your photos live in a folder this server can only
+  read. To add photos from this computer, the server needs its own place to keep them.") and the button's words
+  ("Keep uploads on this server"). The button is `POST /web/api/admin/storage/use-library` (the same as Settings →
+  Photos → Keep photos on this server → Storage → Read photos from here): the photo library on the USB drive or the
+  server's own disk becomes the default storage, and every other storage is still read, unchanged. It checks first
+  that the library can be written; if not, 500 (507 when full) with a plain `detail` and nothing changed. `problem`
+  keeps its words.
 
 **Warning:** `{"version", "title", "points": [str], "accept"}`, shown word for word, with a checkbox, before the
 first upload to each storage (`key`). The server refuses every upload to that storage until it's accepted, and

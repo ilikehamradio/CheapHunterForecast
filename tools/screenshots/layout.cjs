@@ -1088,12 +1088,58 @@ async function uploadChecks(browser, problems, check) {
     await page.click("#loginform button[type=submit]");
     await page.locator("#app:not([hidden])").waitFor();
     await page.goto(base + "/#settings/photos");
-    await page.locator("#upcard .upprob, #upcard .updrop").first().waitFor();
-    if (!(await page.locator("#upcard .upprob").count())) fail("the demo's read-only photo folder didn't say uploads can't be saved there");
+    await page.locator("#upcard .upfix, #upcard .updrop").first().waitFor();
+    if (!(await page.locator("#upcard .upfix").count())) fail("the demo's read-only photo folder didn't say plainly that uploads need the server's own place");
+    if (!(await page.locator("#upcard #uplib").count())) fail("no Keep uploads on this server button for a read-only photo folder");
+    if (await page.locator("#upcard #upnotnow").count()) fail("a Not now in the Settings card, with nothing to close");
     if (await page.locator("#upcard input[type=file]").count()) fail("a file picker for a storage that can't be written");
     await check(page, "upload: read-only storage", "#setgrid .scard");
     await upCard.scrollIntoViewIfNeeded();
     await shot("settings-read-only", upCard);
+    // the Photos tab's dialog, read-only: Not now and Esc close it; Keep uploads on this server answered in the page
+    // (the demo keeps reading its folder): first it fails (the reason and Try again), then it works (the picker)
+    for (const dark of [false, true]) {
+      await page.emulateMedia({ colorScheme: dark ? "dark" : "light" });
+      await page.goto(base + "/#photos");
+      await page.locator("#upopen").waitFor();
+      await page.click("#upopen");
+      await page.locator("dialog.updlg .upfix").waitFor();
+      await check(page, `upload: read-only dialog${dark ? " (dark)" : ""}`, "dialog.updlg");
+      await shot(`photos-tab-read-only${dark ? "-dark" : ""}`, page.locator("dialog.updlg"));
+      await page.click("dialog.updlg #upnotnow");
+      await page.locator("dialog.updlg").waitFor({ state: "detached", timeout: 3000 }).catch(() => fail("Not now didn’t close the dialog"));
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.click("#upopen");
+    await page.locator("dialog.updlg .upfix").waitFor();
+    await page.keyboard.press("Escape");
+    await page.locator("dialog.updlg").waitFor({ state: "detached", timeout: 3000 }).catch(() => fail("Esc didn’t close the read-only dialog"));
+    await page.route("**/web/api/admin/storage/use-library", (r) => r.fulfill({ status: 500, contentType: "application/json",
+      body: JSON.stringify({ detail: "The server couldn't make its own photo folder (permission denied), so nothing was changed. Check that the server's storage (its USB drive, or its own disk) has free space and can be written, then try again." }) }));
+    await page.click("#upopen");
+    await page.locator("dialog.updlg #uplib").click();
+    await page.locator("dialog.updlg .upprob[role=alert]").waitFor();
+    if ((await page.locator("dialog.updlg #uplib").textContent()) !== "Try again") fail("no Try again after Keep uploads on this server failed");
+    if (!(await page.locator("dialog.updlg #upnotnow").count())) fail("no Not now after Keep uploads on this server failed");
+    await check(page, "upload: keep uploads here failed", "dialog.updlg");
+    await shot("photos-tab-read-only-failed", page.locator("dialog.updlg"));
+    await page.unroute("**/web/api/admin/storage/use-library");
+    let kept = false;
+    await page.route("**/web/api/admin/storage/use-library", (r) => { kept = true; r.fulfill({ contentType: "application/json", body: "{}" }); });
+    await page.route("**/api/v1/admin/uploads", async (r) => {
+      const res = await r.fetch(), j = await res.json();
+      if (kept) j.target = { ok: true, kind: "library", key: "library", where: "the photo library on this server's own disk", problem: null, becomes_source: false, connection: null, source_connection: null, fix: null };
+      r.fulfill({ response: res, json: j });
+    });
+    const chooser = page.waitForEvent("filechooser", { timeout: 5000 }).catch(() => null);
+    await page.locator("dialog.updlg #uplib").click();
+    await page.locator("dialog.updlg .updrop").waitFor();
+    if (!(await chooser)) fail("Keep uploads on this server didn’t open the file picker");
+    await page.click('dialog.updlg button[value="close"]');
+    await page.unroute("**/web/api/admin/storage/use-library");
+    await page.unroute("**/api/v1/admin/uploads");
+    await page.goto(base + "/#settings/photos");
+    await page.locator("#upcard .upfix").waitFor();
     // made up: connected storage the server can write to, two connections to save with, long names everywhere
     let sent = 0;
     await page.route("**/api/v1/admin/uploads", async (r) => {

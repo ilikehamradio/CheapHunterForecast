@@ -32,8 +32,14 @@ disclaimers: file-moves, as-is
 
 ![The Upload photos card when it's done: 40 added, and the new photos are being checked for animals now](../images/settings-upload-done.webp)
 
-Google Drive, OneDrive, a shared link and a folder on the server's computer are read-only, so the card says it
-can't save there. With a read-only login or key on your own storage it says so too: give it read, write and delete
+Google Drive, OneDrive, a shared link and a folder on the server's computer are read-only: it says "Your photos
+live in a folder this server can only read". Press **Keep uploads on this server**: the server makes its own photo
+folder (on its USB drive, or its own disk) and the photo picker opens. Your photos where they are now aren't moved
+or changed, and they're still read. **Not now** closes it.
+
+![Upload photos when the photo folder can only be read: the plain words, Keep uploads on this server and Not now](../images/web-upload-read-only.webp)
+
+With a read-only login or key on your own storage it says it can't save there: give it read, write and delete
 in that folder only ([write access](../sources.md#write-access-for-upload-photos)), or keep photos on this server.
 Step by step: [Upload photos](../install/upload/README.md). The full warning:
 [Giving the server write access](../write-access.md).

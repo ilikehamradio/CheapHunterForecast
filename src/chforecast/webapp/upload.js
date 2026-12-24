@@ -131,6 +131,7 @@ function render(el, opts) {
   function draw() {
     const t = INFO.target, L = INFO.limits;
     let h = '<p class="note">Add trail-camera photos from this computer: pick photos, or a whole SD card’s folder. They’re checked for animals like every other photo.</p>';
+    if (!t.ok && t.fix && t.fix.kind === "use_library") { drawFix(t.fix); return; }
     if (!t.ok) { el.innerHTML = h + storeHtml() + '<p class="banner bad upprob">' + esc(t.problem) + "</p>"; bindStore(); return; }
     h += storeHtml();
     h += '<p class="upwhere">Saved to <b>' + esc(t.where) + "</b>, in a folder for each camera. Nothing there is ever overwritten or deleted.</p>";
@@ -168,6 +169,27 @@ function render(el, opts) {
     drawPick();
     showResume();
     resumed();
+  }
+  // the photo storage can only be read: say so plainly, with the one-tap way out (the same as Settings → Photos →
+  // Keep photos on this server → Storage → Read photos from here), then the file picker. "Not now" (the dialog only)
+  // closes. If the change fails, the reason and what to do, with Try again: never a dead end.
+  function drawFix(fix, failed) {
+    el.innerHTML = '<p class="upfix">' + esc(fix.message) + "</p>"
+      + (failed ? '<p class="banner bad upprob" role="alert">' + esc(failed) + "</p>" : "")
+      + '<div class="row upfixbtns"><button class="btn primary" type="button" id="uplib">' + esc(failed ? "Try again" : fix.button) + "</button>"
+      + (opts.close ? '<button class="btn" type="button" id="upnotnow">Not now</button>' : "") + "</div>" + storeHtml();
+    bindStore();
+    const nn = el.querySelector("#upnotnow");
+    if (nn) nn.onclick = () => opts.close();
+    const b = el.querySelector("#uplib");
+    b.onclick = async () => {
+      b.textContent = "Setting it up…";
+      try { await api("web/api/admin/storage/use-library", {method: "POST", body: {}, btn: b, ok: "Uploads are kept on this server now", toast: false}); }
+      catch (e) { drawFix(fix, e.message || "That didn’t work. Try again."); return; }
+      STORE = null; await load();
+      const pickBtn = el.querySelector('[data-for="upfiles"]');
+      if (pickBtn) { pickBtn.focus(); pickBtn.click(); }
+    };
   }
   // after Choose: when the page is back in front and the photos haven't come yet, "Getting them ready"
   let WAIT = null;
@@ -398,7 +420,7 @@ function render(el, opts) {
 function openDialog(opts) {
   const d = document.createElement("dialog"); d.className = "updlg"; d.setAttribute("aria-labelledby", "updlgh");
   d.innerHTML = '<div class="row uphead"><h3 id="updlgh">Upload photos</h3><button class="btn" type="button" value="close" aria-label="Close">Close</button></div><div class="upbody"></div>';
-  const u = render(d.querySelector(".upbody"), opts);
+  const u = render(d.querySelector(".upbody"), Object.assign({}, opts, {close: () => d.close()}));
   d.querySelector('button[value="close"]').onclick = () => { if (u.busy() && !confirm("Stop uploading? Photos sent so far are kept.")) return; d.close(); };
   d.addEventListener("cancel", e => { if (u.busy()) e.preventDefault(); });
   d.addEventListener("close", () => d.remove());

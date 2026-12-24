@@ -107,6 +107,14 @@ async function main() {
   await shot("web-cameras", page.locator("#cameras"));
   await shot("web-method", page.locator("#method"));
   await shot("web-footer", page.locator("#foot"));        // the Open-Meteo credit, the as-is line and the optional tip link
+  // Upload photos when the photo folder can only be read (the demo's is a folder that isn't the server's own): plain
+  // words and Keep uploads on this server / Not now. Not pressed here: the demo keeps reading its folder.
+  await page.locator("#upopen").scrollIntoViewIfNeeded();
+  await page.click("#upopen");
+  await page.locator("dialog.updlg .upfix").waitFor();
+  await shot("web-upload-read-only", page.locator("dialog.updlg"));
+  await page.click("dialog.updlg #upnotnow");
+  await page.locator("dialog.updlg").waitFor({ state: "detached", timeout: 3000 });
 
   // ---------------------------------------------------------------- settings
   // The demo's model files are placeholders: the Detection models card is shown as an install with the release's

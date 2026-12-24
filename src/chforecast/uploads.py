@@ -98,6 +98,14 @@ READ_ONLY_LINK = ("Your photo storage is a shared link, which is read-only, so u
 READ_ONLY_WRITE = ("Your photo storage is read-only, so uploads can't be saved there: its login isn't allowed to "
                    "write. Give that login write access to the photo folder, or pick a connection that can write "
                    "(Upload photos → Save with). Photos already uploaded are kept.")
+# The Upload photos dialog's plain words when the photo storage can only be read, with its one-tap way out: "Keep
+# uploads on this server" (POST /web/api/admin/storage/use-library, the same as Settings → Photos → Keep photos on this
+# server → Storage → Read photos from here). The photos where they are now stay where they are and are still read.
+NEEDS_OWN_PLACE = "To add photos from this computer, the server needs its own place to keep them."
+PLAIN_FOLDER = "Your photos live in a folder this server can only read. " + NEEDS_OWN_PLACE
+PLAIN_SIGNIN = "Your photos live in {label}, which this server can only read. " + NEEDS_OWN_PLACE
+PLAIN_LINK = "Your photos come from a shared link, which this server can only read. " + NEEDS_OWN_PLACE
+USE_LIBRARY_BUTTON = "Keep uploads on this server"
 NOT_THERE = ("Your photo storage can't be used right now ({why}), so uploads can't be saved there. Fix it under "
              "Settings → Photos → Photo source first.")
 NEEDS_ACK = ("Before the server first writes to this storage, read and accept the warning about it "
@@ -123,11 +131,14 @@ class Target:
     becomes_source: bool = False        # nothing held photos yet: the library becomes the photo source
     connection: str | None = None       # the connection it writes with (kind remote)
     source_connection: str | None = None
+    plain: str | None = None            # can't upload because the storage is read-only: the plain words, and the
+    #                                     way out is to keep uploads on this server (out()["fix"])
 
     def out(self) -> dict:
+        fix = {"kind": "use_library", "message": self.plain, "button": USE_LIBRARY_BUTTON} if self.plain else None
         return {"ok": self.kind is not None, "kind": self.kind, "key": self.key, "where": self.where,
                 "problem": self.problem, "becomes_source": self.becomes_source, "connection": self.connection,
-                "source_connection": self.source_connection}
+                "source_connection": self.source_connection, "fix": fix}
 
 
 def _empty_dir(p: Path) -> bool:
@@ -165,6 +176,20 @@ def writable(name: str, opts: dict | None) -> str | None:
 TEST_TYPES: set[str] = set()        # tests add "local" here, to write with a real rclone into a folder
 
 
+def _plain(why: str, name: str, s) -> str | None:
+    """The plain words for a storage that can only be read (Keep uploads on this server is the way out); None for
+    anything else (a storage that's down, a login that isn't allowed to write: those are fixed where they are)."""
+    if why == READ_ONLY_FOLDER:
+        return PLAIN_FOLDER
+    if why == READ_ONLY_LINK:
+        return PLAIN_LINK
+    opts = connect.conf_section(s.data_dir, name) or {}
+    typ = (opts.get("type") or "").strip().lower()
+    if typ in connect.OAUTH and why == READ_ONLY_SIGNIN.format(label=connect.type_label(typ, opts)):
+        return PLAIN_SIGNIN.format(label=connect.type_label(typ, opts))
+    return None
+
+
 def _rclone_parts(spec: str) -> tuple[str, str]:
     """(connection, folder) of an "rclone:name:folder" photo source, the folder exactly as the source reads it."""
     name, _, folder = spec[len("rclone:"):].partition(":")
@@ -183,7 +208,7 @@ def target(s, upload_connection: str | None = None, spec: str | None = None) -> 
         if _empty_dir(Path(parts[1])):
             return Target("library", "library", "the photo library on " + _library_where(s), library=lib,
                           becomes_source=True)
-        return Target(None, where=connect.source_text(spec, s.data_dir), problem=READ_ONLY_FOLDER)
+        return Target(None, where=connect.source_text(spec, s.data_dir), problem=READ_ONLY_FOLDER, plain=PLAIN_FOLDER)
     if parts and parts[0].startswith("rclone:"):
         src_name, folder = _rclone_parts(spec)
         name = upload_connection or src_name
@@ -192,7 +217,8 @@ def target(s, upload_connection: str | None = None, spec: str | None = None) -> 
             why = writable(name, connect.conf_section(s.data_dir, name))
         where = connect.source_text(f"rclone:{name}:{folder}", s.data_dir)
         if why:
-            return Target(None, where=where, problem=why, connection=name, source_connection=src_name)
+            return Target(None, where=where, problem=why, connection=name, source_connection=src_name,
+                          plain=_plain(why, name, s))
         return Target("remote", f"rclone:{name}:{folder}", where, remote=f"{name}:{folder}", connection=name,
                       source_connection=src_name)
     return Target(None, problem=NOT_THERE.format(why="no photo source is set"))

@@ -662,3 +662,76 @@ def test_older_photos_still_show_after_keep_photos_on_this_server(tmp_path):
     svc2, client2 = make(tmp_path, old)
     for pid, *_ in done:
         shows(client2, pid)
+
+
+# ------------------------------------------------------------------ Upload photos: a photo folder it can only read
+def _tree(root: Path) -> dict:
+    return {str(p.relative_to(root)): (p.read_bytes(), p.stat().st_mtime_ns) for p in sorted(root.rglob("*")) if p.is_file()}
+
+
+def test_read_only_folder_offers_keep_uploads_on_this_server(tmp_path):
+    a = photos_dir(tmp_path / "photos", {"ridge/IMG_0001.JPG": jpeg(TS)})
+    svc, client = make(tmp_path, a)
+    svc.poll_once()
+    before = _tree(a)
+    t = client.get("/api/v1/admin/uploads", headers=ADMIN).json()["target"]
+    assert not t["ok"] and t["problem"] == uploads.READ_ONLY_FOLDER          # the app's words are unchanged
+    assert t["fix"] == {"kind": "use_library", "button": "Keep uploads on this server",
+                        "message": "Your photos live in a folder this server can only read. To add photos from this "
+                                   "computer, the server needs its own place to keep them."}
+    # the one tap: the same change as Settings → Photos → Read photos from here
+    d = client.post("/web/api/admin/storage/use-library", headers=ADMIN).json()
+    assert d["drive"]["uses_library"] and svc.settings.source == storage.library_source(svc.settings)
+    t = client.get("/api/v1/admin/uploads", headers=ADMIN).json()["target"]
+    assert t["ok"] and t["kind"] == "library" and t["fix"] is None
+    lib = storage.library_dir(svc.settings)
+    assert lib.is_dir() and not list(lib.rglob("*.chf-write-check-*")) and not a.samefile(lib)
+    assert not str(lib).startswith(str(a))                                     # its own place, not in the photos
+    # the photos where they were: untouched, and still read
+    assert _tree(a) == before
+    assert [r["spec"] for r in storages.active(svc.reader())] == ["local:" + str(a), storage.library_source(svc.settings)]
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can write anywhere")
+def test_keep_uploads_on_this_server_fails_plainly_and_changes_nothing(tmp_path):
+    a = photos_dir(tmp_path / "photos", {"ridge/IMG_0001.JPG": jpeg(TS)})
+    svc, client = make(tmp_path, a)
+    root = storage.storage_root(svc.settings)
+    (root / "photos").mkdir(parents=True)
+    for d in ("photos", "inbox"):
+        (root / d).mkdir(exist_ok=True)
+    (root / "photos").chmod(0o500)                                             # there, but it can't be written
+    try:
+        r = client.post("/web/api/admin/storage/use-library", headers=ADMIN)
+    finally:
+        (root / "photos").chmod(0o700)
+    assert r.status_code == 500
+    msg = r.json()["detail"]
+    assert msg.startswith("The server couldn't make its own photo folder (permission denied), so nothing was changed.")
+    assert "try again" in msg and "Errno" not in msg and str(root) not in msg
+    assert svc.settings.source == "local:" + str(a)
+    assert client.get("/api/v1/admin/uploads", headers=ADMIN).json()["target"]["fix"]["kind"] == "use_library"
+
+
+def test_read_only_sign_in_and_link_get_plain_words_too(tmp_path):
+    s = Settings(data_dir=tmp_path / "data", source="rclone:gd:Trailcams", tz="America/Denver",
+                 weather_enabled=False, api_token="test-token")
+    d = Path(s.data_dir) / "rclone"
+    d.mkdir(parents=True)
+    (d / "rclone.conf").write_text("[gd]\ntype = drive\nscope = drive.readonly\ntoken = {}\n")
+    t = uploads.target(s)
+    assert t.kind is None and t.problem.startswith("Your photo storage (")
+    assert t.out()["fix"]["message"].startswith("Your photos live in ") and "which this server can only read" in t.plain
+    # a storage that's down, or a login that isn't allowed to write: no "keep uploads here", it's fixed where it is
+    assert uploads.target(s, spec="rclone:gone:x").out()["fix"] is None
+
+
+def test_share_keys_never_reach_upload_or_the_storage_change(tmp_path):
+    a = photos_dir(tmp_path / "photos", {"ridge/IMG_0001.JPG": jpeg(TS)})
+    svc, client = make(tmp_path, a)
+    key = client.post("/api/v1/share-keys", headers=ADMIN, json={"label": "Buddy", "scopes": ["forecast", "activity"]})
+    bearer = {"Authorization": "Bearer " + key.json()["token"]}
+    for method, path in (("GET", "/api/v1/admin/uploads"), ("POST", "/web/api/admin/storage/use-library")):
+        assert client.request(method, path, headers=bearer).status_code == 403
+        assert client.request(method, path).status_code == 401
+    assert svc.settings.source == "local:" + str(a)

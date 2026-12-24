@@ -7,7 +7,9 @@ here returns the SFTP password (except once, right after it is made), its hash, 
 from __future__ import annotations
 
 import asyncio
+import errno
 import json
+import tempfile
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -18,6 +20,12 @@ from . import hardware, imports, sftp, storage, uploads
 WARNING = ("Home network only. Don't forward this port on your router or expose it to the internet: the inbox is "
            "for your phone and computer at home. The server also refuses connections from outside your home "
            "network.")
+
+
+# Keep photos (and uploads) on this server failed: what went wrong, that nothing changed, and what to do next
+LIBRARY_PROBLEM = ("The server couldn't make its own photo folder ({why}), so nothing was changed. Check that the "
+                   "server's storage (its USB drive, or its own disk) has free space and can be written, then try "
+                   "again. Settings → Photos → Keep photos on this server shows the drive.")
 
 
 class CameraPick(BaseModel):
@@ -158,8 +166,11 @@ def router(service, admin) -> APIRouter:
         """Read photos from the library on the drive (or the server's own disk): where uploads and cards go."""
         try:
             storage.ensure_dirs(s)
+            with tempfile.NamedTemporaryFile(dir=storage.library_dir(s), prefix=".chf-write-check-"):
+                pass                                      # it can really be written, before anything is changed
         except OSError as e:
-            raise HTTPException(500, f"couldn't make the photo folder: {e.strerror}")
+            raise HTTPException(507 if e.errno == errno.ENOSPC else 500, LIBRARY_PROBLEM.format(
+                why=(e.strerror or "it can't be written").lower()))
         service.add_storage(storage.library_source(s), make_default=True)   # the others are still read
         return web_storage()
 

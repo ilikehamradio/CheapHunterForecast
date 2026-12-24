@@ -330,3 +330,21 @@ def test_pairing_card_shows_the_address_warning_once():
     body = js.split("async function loadPair() {", 1)[1].split("\n}\n", 1)[0]
     main = body.split("if (p.in_app)", 1)[1].split("\n", 2)[2]   # after the in-app branch
     assert '(p.warning && !$("config-addr") ?' in main
+
+
+def test_upload_dialog_read_only_storage_is_no_dead_end():
+    # F3: a photo folder the server can only read gets plain words and the one-tap way out, not a Settings path
+    js = (WEB / "upload.js").read_text()
+    fix = js[js.index("function drawFix"):js.index("// after Choose")]
+    assert 't.fix && t.fix.kind === "use_library"' in js and "drawFix(t.fix)" in js
+    assert 'api("web/api/admin/storage/use-library"' in fix and "toast: false" in fix
+    assert '"Not now"' not in fix and ">Not now</button>" in fix and "opts.close()" in fix
+    # it fails: the reason, and Try again (never a dead end); it works: the uploader, then the file picker
+    assert 'failed ? "Try again" : fix.button' in fix and 'role="alert"' in fix
+    assert "await load()" in fix and "[data-for=\"upfiles\"]" in fix and "pickBtn.click()" in fix
+    # the dialog hands its close to the uploader (Not now); Esc closes it as before
+    assert "close: () => d.close()" in js and 'd.addEventListener("cancel"' in js
+    assert ".upfixbtns{" in CSS and "flex-wrap:wrap" in CSS[CSS.index(".upfixbtns{"):][:80]
+    # a share key's page never offers Upload
+    assert '(GUEST ? "" : \'<div class="ctl"><button class="btn primary" type="button" id="upopen">' in APP
+    assert 'b && !GUEST && window.chfUpload' in APP
