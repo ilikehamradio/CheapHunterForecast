@@ -39,7 +39,7 @@ export function stem(w) {
   return w;
 }
 
-/** Edit distance (with swapped neighbours as one edit), stopping early past max. */
+/** Edit distance (with swapped neighbors as one edit), stopping early past max. */
 export function distance(a, b, max = 2) {
   if (Math.abs(a.length - b.length) > max) return max + 1;
   let prev2 = null;

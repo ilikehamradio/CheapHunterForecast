@@ -45,7 +45,7 @@
   // zoom by f, keeping the point under (cx, cy) where it is
   function zoomAt(cx, cy, f) {
     const s = Math.min(MAX, Math.max(1, scale * f));
-    // the picture's centre on screen: where the page lays it out, moved by (x, y); it scales around its centre
+    // the picture's center on screen: where the page lays it out, moved by (x, y); it scales around its center
     const ox = cx - (pic.offsetLeft + pic.offsetWidth / 2 + x), oy = cy - (pic.offsetTop + pic.offsetHeight / 2 + y);
     x -= ox * (s / scale - 1);
     y -= oy * (s / scale - 1);
