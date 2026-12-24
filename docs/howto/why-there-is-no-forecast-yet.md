@@ -12,8 +12,8 @@ disclaimers: forecast-limits
    of photos from a camera at a busy spot. Keep the cameras running.
    **"No forecast yet: it needs photos first"** means no photo has been checked yet: add photos and
    [download the models](download-the-detection-models.md).
-2. **"No weather forecast yet"**: the default location isn't set, or **Fetch weather** is off. Fix both in
-   **Settings → Location & time** ([how](set-the-location-and-time-zone.md)).
+2. **"No weather forecast yet"**: the default location isn't set, or **Use the weather forecast** is unchecked. Fix
+   both in **Settings → Location & time** ([how](set-the-location-and-time-zone.md)).
 3. **No Buck or Doe forecast** at all: every deer is just "deer" until you
    [teach it bucks and does](teach-it-bucks-and-does.md).
 4. **Photos still waiting**: the models are still working, or [aren't installed](download-the-detection-models.md).

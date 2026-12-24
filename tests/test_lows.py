@@ -46,3 +46,13 @@ def test_f23_photo_badges_and_captions_in_plain_words():
                    "Very likely raccoon", "Probably raccoon", "Maybe raccoon"]
     assert "Checked by you" in APP and "AI guess" not in APP and "· ×" not in APP
     assert "model confidence" not in APP and 'Check them in <a href="#teach">Teach</a>.' in APP
+
+
+def test_f24_f38_settings_rows_have_labels_plain_words_and_use_my_location():
+    assert '["lat", "Where your cameras are", "ll"' in APP and '["weather_enabled", "Use the weather forecast", "bool"' in APP
+    assert "Fetch weather" not in APP and "Default latitude" not in APP
+    # every settings row's words are a <label for> its box (the location row names its two boxes itself)
+    assert "'<label class=\"setlbl\" for=\"set-' + f[0] + '\">'" in APP
+    assert "'<input type=\"checkbox\" class=\"bigck\" id=\"set-' + k + '\"" in APP
+    assert "input.bigck{width:22px;height:22px" in CSS
+    assert 'id="setgeo">📍 Use my location</button>' in APP and "navigator.geolocation.getCurrentPosition" in APP

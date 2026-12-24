@@ -480,7 +480,7 @@ def test_every_lat_lon_pair_takes_a_pasted_pair(client):
     app, setup = client.get("/static/app.js").text, client.get("/static/setup.js").text
     assert len(re.findall(r'name="lat" data-ll="lat"', app)) == 2 and len(re.findall(r'name="lon" data-ll="lon"', app)) == 2
     assert len(re.findall(r'name="l(?:at|on)"', app)) == 4              # cameras and properties; no unmarked box
-    assert "(k === \"lat\" || k === \"lon\" ? ' data-ll=\"' + k + '\"'" in app   # Server settings
+    assert "'<input type=\"number\" name=\"' + k + '\" data-ll=\"' + k + '\"" in app   # Server settings (llBox)
     assert app.count("window.chfLatLon.hint()") == 4 and setup.count("window.chfLatLon.hint()") == 1
     assert 'id="slat" data-ll="lat"' in setup and 'id="slon" data-ll="lon"' in setup
     lj = client.get("/static/latlon.js").text

@@ -683,3 +683,6 @@ a.btn:hover{outline:1px solid var(--axis)}a.btn.primary{background:var(--btn-pri
 #keyprint{display:none}
 @media print{body.printkey>*:not(#keyprint){display:none!important}body.printkey #keyprint{display:block;color:#000;background:#fff;font:14pt system-ui,sans-serif}
   #keyprint .k{font:600 15pt ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all;border:1px solid #000;padding:10px}}
+/* Settings rows: the words are the box's label; a check box big enough to tap; the location row's two boxes side by side */
+.setlbl{display:block}label.setlbl{cursor:pointer}input.bigck{width:22px;height:22px;margin:0;cursor:pointer}
+.llrow{display:flex;gap:8px;flex-wrap:wrap}#setgeo{margin:8px 0 2px}

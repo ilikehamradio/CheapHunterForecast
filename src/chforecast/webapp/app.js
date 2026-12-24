@@ -238,7 +238,7 @@ function renderWeek() {
     $("best").innerHTML = '<p class="note">' + (!m ? (F && F.skipped && F.skipped[animal] ? esc(F.skipped[animal].note) + " " + esc(FORECAST_NEEDS)
         : !S.first ? "No forecast yet: it needs photos first. " + esc(FORECAST_NEEDS)
         : (animal === "any" ? "No forecast yet." : "No forecast for " + esc(nameOf(animal).toLowerCase()) + " yet.") + " The season log below still shows every visit. " + esc(FORECAST_NEEDS))
-      : "No weather forecast yet, so no odds for the coming week" + (GUEST ? "." : " (set the default location under Settings → Location &amp; time and keep “Fetch weather” on).")) + "</p>";
+      : "No weather forecast yet, so no odds for the coming week" + (GUEST ? "." : " (set the default location under Settings → Location &amp; time and keep “Use the weather forecast” checked).")) + "</p>";
     $("weektabs").innerHTML = ""; $("weekgrid").innerHTML = ""; $("weeklegend").innerHTML = ""; $("weekgrid").closest(".card").hidden = true; return;
   }
   $("weekgrid").closest(".card").hidden = false;   // hidden above while there's nothing to show (no empty box)
@@ -1559,8 +1559,8 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) tick
 
 // ------------------------------------------------------------------ admin: server settings (editable)
 const SET_FIELDS = [
-  ["lat", "Default latitude", "number", "For weather and sun times; rounded to ~10 km before any weather request. Used by properties without their own location."],
-  ["lon", "Default longitude", "number", ""],
+  ["lat", "Where your cameras are", "ll", "For sunrise, sunset and weather. Used by properties without their own location."],
+  ["lon", "Longitude", "number", ""],     // drawn in the lat row (one "where your cameras are" row)
   ["tz", "Time zone", "tz", "Where the cameras are. Changing it fetches the weather again and updates photo times in seconds; photos aren’t processed again."],
   ["public_url", "Public address", "text", "The address CheapHunter uses to reach this server; goes into the pairing QR code. Use https:// (plain http:// works, with a warning)."],
   ["poll_minutes", "Check for new photos every (min)", "number", ""],
@@ -1568,7 +1568,7 @@ const SET_FIELDS = [
   ["min_animal_conf", "Minimum animal confidence", "number", "Detections below this are ignored. Changing it recounts every photo from the stored detections; lowering it below the old value also reprocesses photos with boxes that were never classified."],
   ["repeat_filter", "Ignore repeat detections", "bool", "Don’t count static objects the camera keeps mistaking for animals (a bucket, a stump). Their boxes are kept, just not counted."],
   ["camera_clock", "Clock for new cameras", "clock", ""],
-  ["weather_enabled", "Fetch weather (Open-Meteo)", "bool", ""],
+  ["weather_enabled", "Use the weather forecast", "bool", "Makes the forecast much better. Needs internet; sends only a rough location (about 10 km) to Open-Meteo."],
   // Expert (shown folded): how hard photos are read from a connected photo source (a NAS, cloud storage)
   ["photo_reads", "Photos read at once", "number", "From a connected photo source, over one shared connection; everything that reads photos shares this limit. The rest wait their turn: pages first, then new photos, then background thumbnails. 0 = automatic: 2 for SFTP, 4 for the others. Lower it for a slow NAS.", true],
   ["thumb_warmup_mb_s", "Background thumbnails (MB/s)", "number", "Thumbnails of every sighting are made ahead in the background, so pages open fast. This is how fast it may read from the photo source; 0 turns it off.", true],
@@ -1590,6 +1590,7 @@ function savedText(keys) {
   const k = keys.filter(x => x !== "lon" || !keys.includes("lat"));
   if (k.length !== 1) return "Settings saved";
   if (k[0] === "lat" || k[0] === "lon") return "Default location saved";
+  if (k[0] === "weather_enabled") return "Weather setting saved";
   const f = SET_FIELDS.find(x => x[0] === k[0]);
   return (f ? f[1].replace(/ \(.*\)$/, "") : "Setting") + " saved";
 }
@@ -1601,16 +1602,23 @@ async function loadAdminSettings() {
   let r;
   try { r = await api("web/api/admin/settings"); if (!ZONES.length) ZONES = await api("web/api/admin/timezones"); } catch (err) { ["config", "config-addr", "config-det"].forEach(id => TOAST.loadFailed($(id), err, loadAdminSettings)); return; }
   const v = r.values, warn = r.warnings || {};
-  const setRow = f => "<tr><td>" + esc(f[1]) + (f[3] ? '<br><small class="note">' + esc(f[3]) + "</small>" : "") + "</td><td>" + input(f) + (warn[f[0]] ? '<br><small class="' + (urlMsg(warn[f[0]]).bad ? "err" : "note") + '">' + urlMsg(warn[f[0]]).html + "</small>" : "")
+  // the words on the left name the box on the right (a <label for>: a tap on them works too); the location row has
+  // two boxes, each with its own name
+  const lbl = f => (f[2] === "ll" ? '<span class="setlbl">' : '<label class="setlbl" for="set-' + f[0] + '">') + esc(f[1])
+    + (f[3] ? '<br><small class="note">' + esc(f[3]) + "</small>" : "") + (f[2] === "ll" ? "</span>" : "</label>");
+  const llBox = k => '<input type="number" name="' + k + '" data-ll="' + k + '" step="any" class="num" aria-label="' + (k === "lat" ? "Latitude" : "Longitude")
+    + '" placeholder="' + (k === "lat" ? "Latitude" : "Longitude") + '" value="' + esc(v[k] == null ? "" : v[k]) + '">';
+  const geo = window.isSecureContext && navigator.geolocation;   // the browser's own location, as in setup: nothing new is contacted
+  const setRow = f => "<tr><td>" + lbl(f) + "</td><td>" + input(f) + (warn[f[0]] ? '<br><small class="' + (urlMsg(warn[f[0]]).bad ? "err" : "note") + '">' + urlMsg(warn[f[0]]).html + "</small>" : "")
     + "</td></tr>";
-  const input = ([k, , type]) => type === "bool" ? '<input type="checkbox" name="' + k + '"' + (v[k] ? " checked" : "") + ">"
-    : type === "tz" ? '<select name="' + k + '">' + window.chfPlain.zoneOptions(ZONES.includes(v[k]) ? ZONES : [v[k], ...ZONES], v[k], esc) + "</select>"
-    : type === "clock" ? '<select name="' + k + '">' + ["local", "always_dst", "always_std"].map(c => '<option value="' + c + '"' + (c === v[k] ? " selected" : "") + ">" + clockName(c) + "</option>").join("") + "</select>"
-    : '<input type="' + type + '" name="' + k + '"' + (k === "lat" || k === "lon" ? ' data-ll="' + k + '"' : "") + (type === "number" ? ' step="any" class="num"' : "") + ' value="' + esc(v[k] == null ? "" : v[k]) + '">'
-      + (k === "lon" ? "<br>" + window.chfLatLon.hint() : "");
+  const input = ([k, , type]) => type === "bool" ? '<input type="checkbox" class="bigck" id="set-' + k + '" name="' + k + '"' + (v[k] ? " checked" : "") + ">"
+    : type === "ll" ? '<div class="llrow">' + llBox("lat") + llBox("lon") + "</div>" + (geo ? '<button class="btn" type="button" id="setgeo">📍 Use my location</button>' : "") + window.chfLatLon.hint()
+    : type === "tz" ? '<select id="set-' + k + '" name="' + k + '">' + window.chfPlain.zoneOptions(ZONES.includes(v[k]) ? ZONES : [v[k], ...ZONES], v[k], esc) + "</select>"
+    : type === "clock" ? '<select id="set-' + k + '" name="' + k + '">' + ["local", "always_dst", "always_std"].map(c => '<option value="' + c + '"' + (c === v[k] ? " selected" : "") + ">" + clockName(c) + "</option>").join("") + "</select>"
+    : '<input type="' + type + '" id="set-' + k + '" name="' + k + '"' + (type === "number" ? ' step="any" class="num"' : "") + ' value="' + esc(v[k] == null ? "" : v[k]) + '">';
   // three forms, each in its own section: Location & time, Sharing & access (the address), Advanced (detection)
   // the time zone first: it's what people come here for
-  const rows = (g, expert) => SET_FIELDS.filter(f => (SET_GROUP[f[0]] || "det") === g && !f[4] === !expert).sort((a, b) => (b[0] === "tz") - (a[0] === "tz")).map(setRow).join("");
+  const rows = (g, expert) => SET_FIELDS.filter(f => f[0] !== "lon" && (SET_GROUP[f[0]] || "det") === g && !f[4] === !expert).sort((a, b) => (b[0] === "tz") - (a[0] === "tz")).map(setRow).join("");
   const save = '<div class="row"><button class="btn primary" type="submit">Save</button><span class="msg"></span></div></form>';
   $("config").innerHTML = '<form id="setform" data-group="loc" data-unsaved><p class="note">Saved on the server and applied right away.</p><table class="form">' + rows("loc") + "</table>" + save;
   $("config-addr").innerHTML = '<form id="setform-addr" data-group="addr"><table class="form">' + rows("addr") + "</table>" + save;
@@ -1624,7 +1632,7 @@ async function loadAdminSettings() {
     for (const [k, , type] of SET_FIELDS) {
       if ((SET_GROUP[k] || "det") !== f.dataset.group) continue;
       const el = f.elements[k]; let x = type === "bool" ? el.checked : el.value.trim();
-      if (type === "number") x = x === "" ? null : Number(x);
+      if (type === "number" || type === "ll") x = x === "" ? null : Number(x);
       if (k === "public_url" && x === "") x = "";
       if (JSON.stringify(x) !== JSON.stringify(v[k])) body[k] = x;
     }
@@ -1634,6 +1642,12 @@ async function loadAdminSettings() {
     msg.textContent = "";
     try { await api("web/api/admin/settings", {method: "PUT", body, btn: sub(e), ok: savedText(Object.keys(body))}); CFG = await api("web/api/config"); await reload(); await loadAdminSettings(); if ("public_url" in body) await loadPair(); }
     catch (err) { oops(err); } }; });
+  if ($("setgeo")) $("setgeo").onclick = () => { const b = $("setgeo"), f = $("setform"), h = f.querySelector(".llhint"), done = () => { b.disabled = false; b.textContent = "📍 Use my location"; };
+    b.disabled = true; b.textContent = "Finding you…";
+    navigator.geolocation.getCurrentPosition(p => { done(); f.elements.lat.value = Math.round(p.coords.latitude * 100) / 100; f.elements.lon.value = Math.round(p.coords.longitude * 100) / 100;
+      for (const x of [f.elements.lat, f.elements.lon]) x.dispatchEvent(new Event("input", {bubbles: true})); },
+      e => { done(); if (h) { h.className = "err llhint"; h.textContent = e.code === 1 ? "Location access was turned down. Type the numbers instead, or allow location for this page." : "Couldn’t get your location. Type the numbers instead."; } },
+      {enableHighAccuracy: false, timeout: 15000, maximumAge: 600000}); };
   $("recount").onclick = async () => { try { const x = await api("web/api/admin/recount", {method: "POST", body: {}, btn: $("recount"), ok: "Recount queued"});
     $("recount").disabled = true; $("recountmsg").textContent = recountText(x.recount); } catch (err) { /* toasted */ } };
 }
