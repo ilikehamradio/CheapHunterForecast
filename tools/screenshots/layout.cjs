@@ -277,21 +277,24 @@ async function photoChecks(browser, problems) {
   await page.click("#loginform button[type=submit]");
   await page.locator("#app:not([hidden])").waitFor();
   await page.locator("#log").scrollIntoViewIfNeeded();
-  // 0. nothing clicked yet: the page shows the newest day with a visit and says so, with All picked
+  // 0. nothing clicked yet: the page shows today (or the month's latest day with photos) and says so, with All picked
   const cap0 = page.locator("#daycard .daycap h4");
   await cap0.waitFor();
   const head0 = (await cap0.textContent()).trim(), day0 = (await page.locator("#daycard .dayhead h3").textContent()).trim();
-  if (!head0.startsWith("Latest day with deer visits: " + day0 + " · ")) fail(`the default day's heading doesn't say it's the latest (${head0})`);
+  const note0 = ((await page.locator("#daycard .daycap .note").textContent()) || "").trim();
+  if (!day0.startsWith("Photos from ") || !/^\d+ visits?, all animals$/.test(head0) || !/^(Today is picked to start|Picked to start: the latest day in )/.test(note0))
+    fail(`the default day doesn't say it was picked to start (${day0} / ${head0} / ${note0})`);
   if (!/^All \d+$/.test(((await page.locator("#daycard .daychips button.chip").first().textContent()) || "").trim())
     || (await page.locator("#daycard .daychips button.chip").first().getAttribute("aria-pressed")) !== "true") fail("All isn't the first pill, picked, on the default day");
   await page.locator("#cal td.cd .cn").last().click();
   const day = page.locator("#daycard");
-  const dayName = (await day.locator(".dayhead h3").textContent()).trim();
+  const dayTitle = (await day.locator(".dayhead h3").textContent()).trim(), dayName = dayTitle.replace(/^Photos from /, "").replace(/ \(today\)$/, "");
+  if (!dayTitle.startsWith("Photos from ")) fail(`a clicked day's title: ${dayTitle}`);
   const allPill = day.locator(".daychips button.chip[data-all]");
   const allN = +((await allPill.textContent()).match(/(\d+)\s*$/) || [0, 0])[1];
   const head1 = (await day.locator(".daycap h4").textContent()).trim();
-  if (head1 !== `Photos from ${dayName} · ${allN} visit${allN === 1 ? "" : "s"}, all animals`) fail(`a clicked day's heading: ${head1}`);
-  if (/\d(st|nd|rd|th)\b/.test(head0 + head1)) fail("an ordinal in the day heading");
+  if (head1 !== `${allN} visit${allN === 1 ? "" : "s"}, all animals`) fail(`a clicked day's heading: ${head1}`);
+  if (/\d(st|nd|rd|th)\b/.test(day0 + head0 + dayTitle + head1)) fail("an ordinal in the day heading");
   if ((await allPill.getAttribute("aria-pressed")) !== "true") fail("All isn't picked on a clicked day");
   if ((await day.locator(".daychips button.chip[aria-pressed=true]").count()) !== 1) fail("more than one pill lit with All");
   if ((await day.locator(".gallery .shot").count()) !== allN) fail(`All says ${allN} but the day shows ${await day.locator(".gallery .shot").count()} visits`);
@@ -377,18 +380,18 @@ async function photoChecks(browser, problems) {
     if (shots !== want) fail(`chip ${a} says ${want} but the day shows ${shots} photos`);
     if ((await stripSum()) !== want) fail(`chip ${a}: the hours add up to ${await stripSum()}, not ${want}`);
     const hd = (await day.locator(".daycap h4").textContent()).trim();
-    if (!hd.startsWith(`Photos from ${dayName} · `) || !hd.endsWith(` · ${want} visit${want === 1 ? "" : "s"}`)) fail(`chip ${a}: heading ${hd}`);
+    if (!hd.endsWith(` · ${want} visit${want === 1 ? "" : "s"}`)) fail(`chip ${a}: heading ${hd}`);
   }
   await allPill.click();
   if ((await day.locator(".daychips button.chip[data-all]").getAttribute("aria-pressed")) !== "true") fail("All doesn't light again when clicked");
   if ((await day.locator(".gallery .shot").count()) !== allN) fail("All doesn't bring back every visit of the day");
-  // the picker at the top switched to an animal not seen that day: the chips stay, none lit, "No … photos on <day>"
+  // the picker at the top switched to an animal not seen that day: the chips stay, none lit, "No … photos found for <day>"
   const missing = await page.evaluate(() => { const seen = new Set([...document.querySelectorAll("#daycard .daychips [data-a]")].map((b) => b.dataset.a));
     const m = document.getElementById("more"); return m ? [...m.options].map((o) => o.value).find((v) => v && !seen.has(v)) : null; });
   if (missing) {
     await page.selectOption("#more", missing);
     const none = day.locator(".daycap.nonethere h4");
-    if (!(await none.count()) || !/^No .+ photos on /.test(await none.textContent()) || !(await none.textContent()).endsWith(dayName)) fail("no \"No … photos on <day>\" for an animal not seen");
+    if (!(await none.count()) || !/^No .+ photos found for /.test(await none.textContent()) || !(await none.textContent()).endsWith(dayName)) fail("no \"No … photos found for <day>\" for an animal not seen");
     if (!(await day.locator(".daycap.nonethere .note").textContent()).startsWith("Other animals were spotted that day")) fail("no note about the other animals");
     if ((await chips.count()) !== n) fail("the chips changed with the animal picker");
     if (await day.locator(".daychips button.chip[aria-pressed=true]").count()) fail("a chip is lit for an animal not seen that day");
@@ -723,10 +726,10 @@ async function guestChecks(browser, problems, check) {
     if (!photos && await page.locator("#app img, #gphotonote, #app a.shot").count()) fail(`${what}: an image or photo part on a key without photos`);
     if (act && !photos && !(await page.locator("#daycard .shot.nophoto").count())) fail(`${what}: the day's visits aren't listed without their photos`);
     if (act) {   // the heading over the day's photos: visits, not photos, and why, on a key without photos
-      const cap = ((await page.locator("#daycard .daycap").textContent()) || "").trim();
-      if (!photos && (/photos from/i.test(cap) || !cap.includes("Photos aren’t shared with this key."))) fail(`${what}: the day heading talks of photos (${cap})`);
-      if (photos && (cap.includes("aren’t shared") || !/^Latest day with .+ visits: /.test(cap))) fail(`${what}: the day heading (${cap})`);
-      if (!photos && !/^Latest day with .+ visits: .*that day’s visits\./.test(cap)) fail(`${what}: the default day heading (${cap})`);
+      const cap = ((await page.locator("#daycard .daycap").textContent()) || "").trim(), title = ((await page.locator("#daycard .dayhead h3").textContent()) || "").trim();
+      if (!photos && (/photo/i.test(title) || !cap.includes("Photos aren’t shared with this key."))) fail(`${what}: the day heading talks of photos (${title} / ${cap})`);
+      if (photos && (cap.includes("aren’t shared") || !title.startsWith("Photos from ") || !/picked to start/i.test(cap))) fail(`${what}: the day heading (${title} / ${cap})`);
+      if (!photos && !/^Visits on /.test(title) || !photos && !/Pick any day on the calendar to see its visits\./.test(cap)) fail(`${what}: the default day heading (${title} / ${cap})`);
     }
     if (photos) {
       const shots = page.locator("#daycard a.shot, #photos a.shot, #bucks a.shot");
