@@ -8,7 +8,9 @@
 //
 // Matching, per word of the query: the same word, a word it starts (3+ letters), or one with a typo (1 letter off
 // for 4+ letters, 2 for 8+). Words in the title count most, then synonyms, keywords, the summary, the section and
-// the body. Common words ("how", "do", "my"…) are skipped. Most of the query's words must match.
+// the body. Common words ("how", "do", "my"…) are skipped. Most of the query's words must match. A how-to whose title
+// has every word of the query, as written, ranks first ("move spot" finds "Move a spot on the map" before how-tos
+// that only list "move spot" among their keywords).
 
 const STOP = new Set(
   ('a an and are as at be by can cant could do does dont for from get how i im in into is it its me my of on or our ' +
@@ -123,6 +125,8 @@ export function search(index, query, limit = 25) {
     }
     if (matched < need) continue;
     if (phrase.length >= 4 && doc.phrases.some((p) => p.includes(phrase))) score += 10;
+    // every query word is a word of the title: above any phrase or keyword match
+    if (qs.every((q) => doc.fields.title.includes(q))) score += 20;
     hits.push({ entry: doc.entry, score: score * (matched / qs.length) });
   }
   hits.sort((a, b) => b.score - a.score || a.entry.title.localeCompare(b.entry.title));

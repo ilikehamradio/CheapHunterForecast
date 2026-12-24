@@ -108,6 +108,28 @@ def test_search_finds_what_a_hunter_types(tmp_path):
     assert json.loads(r.stdout) == {"zzqx wwvy": []}
 
 
+
+@pytest.mark.skipif(not NODE, reason="needs Node.js")
+def test_search_puts_a_title_with_every_query_word_first(tmp_path):
+    # the same rule as the CheapHunter app's copy (src/lib/howtoSearch.js): every query word in the title is +20, so
+    # a how-to that only lists the words among its keywords and summary comes second
+    script = tmp_path / "t.mjs"
+    entries = [
+        {"slug": "kw", "title": "Change the photo folder", "summary": "move spot photos to another spot folder",
+         "keywords": ["move spot", "spot", "move"], "synonyms": ["move spot"], "section": "Photos", "text": "move spot move spot"},
+        {"slug": "title", "title": "Move a spot on the map", "summary": "Drag it.", "keywords": [], "synonyms": [],
+         "section": "Map", "text": ""},
+    ]
+    script.write_text(
+        "import { makeIndex, search } from " + json.dumps((WEB / "howto-search.js").as_uri()) + ";\n"
+        "const i = makeIndex(" + json.dumps(entries) + ");\n"
+        "console.log(JSON.stringify(search(i, 'move spot').map((h) => h.entry.slug)));\n")
+    r = subprocess.run([NODE, str(script)], capture_output=True, text=True, check=True)
+    assert json.loads(r.stdout)[0] == "title"
+    src = (WEB / "howto-search.js").read_text()
+    assert "if (qs.every((q) => doc.fields.title.includes(q))) score += 20;" in src
+
+
 APP = (WEB / "app.js").read_text()
 CONFIG = (ROOT / "tools/docs/config.mjs").read_text()
 
