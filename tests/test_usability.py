@@ -91,3 +91,9 @@ def test_week_grid_says_tap_on_touch_screens_and_shows_the_tapped_square():
     assert '(TOUCH() ? "Tap" : "Point at or click")' in APP and 'matchMedia("(hover: none)")' in APP
     assert 'id="weektip" role="status"' in APP and 'tip.textContent = td.title' in APP
     assert "c5.offsetLeft - th.offsetWidth" in APP   # starts at 5 am on a narrow screen
+
+
+def test_deleting_a_logged_visit_asks_first():
+    i = APP.index('$("refills").querySelectorAll("[data-del]")')
+    block = APP[i:i + 800]
+    assert block.index("confirm(\"Delete this visit") < block.index('api("api/v1/refills/"')

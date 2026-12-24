@@ -833,6 +833,8 @@ async function loadRefills() {
   const r = await api("api/v1/refills"), many = manyProps();
   $("refills").innerHTML = r.length ? '<table class="form">' + r.slice(0, 50).map(x => "<tr><td>" + esc(longTime(x.ts)) + "</td>" + (many ? "<td>" + esc(propName(x.property_id)) + "</td>" : "") + "<td>" + esc(x.note) + '</td><td><button class="btn danger" type="button" data-del="' + x.refill_id + '">Delete</button></td></tr>').join("") + "</table>" : '<p class="note">None logged.</p>';
   $("refills").querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
+    const x = r.find(y => String(y.refill_id) === b.dataset.del);
+    if (!confirm("Delete this visit" + (x ? " (" + longTime(x.ts) + (x.note ? ", " + x.note : "") + ")" : "") + "? It no longer counts toward “since people were there” in the forecast.")) return;
     try { await api("api/v1/refills/" + b.dataset.del, {method: "DELETE", btn: b, ok: "Visit deleted"}); await loadRefills(); } catch (err) { oops(err); } });
 }
 async function loadPair() {

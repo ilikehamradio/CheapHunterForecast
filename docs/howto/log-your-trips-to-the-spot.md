@@ -20,4 +20,4 @@ Deer notice when people have been around. People the cameras see count by themse
 
 - The day gets a **●** in the [season log](look-back-at-the-season-log.md), and the forecast learns how visits
   change in the hours and days after people were there.
-- Logged the wrong one? Click **Delete** on its row.
+- Logged the wrong one? Click **Delete** on its row, then **OK** to confirm.
