@@ -2321,5 +2321,10 @@ async function startGuest(g) {
 (window.chfSetup ? window.chfSetup.check() : Promise.resolve(false)).then(taken => {
   if (taken) return;
   if (window.chfGuest && window.chfGuest.resume(startGuest, err => { $("login").hidden = false; $("loginerr").textContent = "Couldn’t reach the server: " + err.message; })) return;
-  SEL = readSel(); start(); });
+  // not signed in here (the setup status said so): the sign-in screen at once, without three requests the server
+  // would refuse first. Unknown (an older server, a failed check): try, as before.
+  const st = window.chfSetup && window.chfSetup.status;
+  SEL = readSel();
+  if (st && st.claimed && st.owner === false) { showLogin(); return; }
+  start(); });
 })();

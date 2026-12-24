@@ -156,3 +156,19 @@ def test_f40_share_key_messages_in_words():
     src = (ROOT / "src" / "chforecast" / "places.py").read_text() + (ROOT / "src" / "chforecast" / "api.py").read_text()
     assert "camera(s)" not in src and "; have {sorted" not in src
     assert "photo details are for the server owner only" in src
+
+
+def test_f45_signed_out_page_goes_straight_to_sign_in(service):
+    from fastapi.testclient import TestClient
+
+    from chforecast import appsignin
+    from chforecast.api import create_app
+    c = TestClient(create_app(service))
+    assert c.get("/web/api/setup/status").json()["owner"] is False
+    assert c.get("/web/api/setup/status", headers={"X-API-Token": "test-token"}).json()["owner"] is True
+    # the CheapHunter app's Server settings session counts as the owner too
+    c.post("/app-signin", data={"code": service.app_signin.mint()}, follow_redirects=False)
+    assert c.cookies.get(appsignin.COOKIE) and c.get("/web/api/setup/status").json()["owner"] is True
+    js = APP[APP.rindex("const st = window.chfSetup && window.chfSetup.status;"):]
+    assert js.index("if (st && st.claimed && st.owner === false) { showLogin(); return; }") < js.index("start();")
+    assert "window.chfSetup.status = st;" in (WEB / "setup.js").read_text()

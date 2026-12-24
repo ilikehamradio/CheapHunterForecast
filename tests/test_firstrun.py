@@ -106,13 +106,13 @@ def test_claim_with_the_code(svc):
     # signed in: the wizard's admin routes and the API work; the code is gone and can't be used again
     assert c.get("/web/api/setup/info").status_code == 200
     assert c.get("/api/v1/status").status_code == 200
-    assert c.get("/web/api/setup/status").json() == {"claimed": True, "signed_in": True, "finished": False}
+    assert c.get("/web/api/setup/status").json() == {"claimed": True, "signed_in": True, "owner": True, "finished": False}
     assert not firstrun.code_path(svc.settings.data_dir).exists()
     other = client(app, LAN)
     assert other.post("/web/api/setup/claim", json={"code": code}).status_code == 409
     assert other.post("/web/api/setup/claim", json={}).status_code == 409
     assert other.get("/api/v1/status").status_code == 401                    # claimed: normal auth now
-    assert other.get("/web/api/setup/status").json() == {"claimed": True, "signed_in": False, "finished": None}
+    assert other.get("/web/api/setup/status").json() == {"claimed": True, "signed_in": False, "owner": False, "finished": None}
     meta = json.loads(db.get_meta(svc.reader(), firstrun.CLAIM_META))
     assert meta["how"] == "code"
 

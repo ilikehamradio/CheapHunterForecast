@@ -15,7 +15,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from . import __version__, db, firstrun, hardware, model_download, pairing, settings_store, web
+from . import __version__, appsignin, db, firstrun, hardware, model_download, pairing, settings_store, web
 from .connect import source_text
 
 log = logging.getLogger(__name__)
@@ -61,7 +61,12 @@ def router(service, admin, fr: firstrun.FirstRun) -> APIRouter:
         if fr.claimed():
             tok = web.request_token(request)
             signed_in = bool(tok) and secrets.compare_digest(tok.encode(), pairing.get_token(s).encode())
-            return {"claimed": True, "signed_in": signed_in, "finished": finished() if signed_in else None}
+            # owner: this browser opens the owner's page as it is (the admin key, or the CheapHunter app's session):
+            # the page asks for nothing it would be refused, and goes straight to sign-in otherwise
+            app = getattr(service, "app_signin", None)
+            owner = signed_in or (not tok and app is not None and app.valid(request.cookies.get(appsignin.COOKIE, "")))
+            return {"claimed": True, "signed_in": signed_in, "owner": owner,
+                    "finished": finished() if signed_in else None}
         ok, why = lan(request)
         return {"claimed": False, "home_network": ok, "why": None if ok else WHY.get(why, WHY["unknown"]),
                 "locked_seconds": round(fr.lockout.wait(client_ip(request))), "version": __version__}

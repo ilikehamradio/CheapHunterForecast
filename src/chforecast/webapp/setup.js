@@ -336,6 +336,7 @@ function alreadySetUp() {
 async function check() {
   const onSetup = /\/setup\/?$/.test(location.pathname);
   let st; try { st = await api("web/api/setup/status"); } catch (e) { return false; }
+  window.chfSetup.status = st;   // app.js: signed out (st.owner false) goes straight to sign-in, no refused requests
   if (!st.claimed) { show(); stepClaim(st); return true; }
   if (!onSetup) return false;
   show();
