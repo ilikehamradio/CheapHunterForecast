@@ -1,7 +1,7 @@
 ---
 title: Look back at what your cameras saw (season log)
 summary: Go to Season log, pick a month (this month to start), then click a day to see that day's photos, hours and weather.
-keywords: season log, photos by day, calendar, month, year, history, day, visits, animals spotted, people marks, you tag, cameras
+keywords: season log, photos by day, calendar, month, year, history, day, visits, animals spotted, people marks, people tag, cameras
 synonyms: what came in yesterday, see past days, history, calendar, what did my camera see, last week's deer, daily log, see photos from a day, photos for a date, last month's photos, pick a month
 section: Season log and photos
 order: 10
@@ -15,7 +15,7 @@ disclaimers: people
 3. To see one camera only, pick it in **Cameras:** at the top of the page (the default is **All cameras** or **All
    properties**). The whole page follows it, the season log too.
 4. Read the calendar: each square is a day, colored by the visits of the chosen animal (the number at the bottom
-   right is the count; red = busiest). A small **you** tag marks a day when you were at the camera. Today's date is
+   right is the count; red = busiest). A small **people** tag marks a day when someone was at the camera (a card pull, a refill, a check). Today's date is
    in a dark circle. Striped gray means no photos for 3 days or more around that day (none came in, or they haven't
    been added to the server yet).
 5. The line above the calendar sums up the month, for example "150 deer visits on 24 of 24 days the cameras were on
@@ -41,7 +41,7 @@ disclaimers: people
 <details>
 <summary>More detail</summary>
 
-The **you** tags come from people the cameras saw (a card pull, a refill, a check), and from [trips you logged](log-your-trips-to-the-spot.md). A visit
+The **people** tags come from people the cameras saw, and from [trips you logged](log-your-trips-to-the-spot.md). A visit
 is a run of photos of the same animal no more than 10 minutes apart (the visit gap, in
 [Detection and counting](change-how-photos-are-counted.md)).
 

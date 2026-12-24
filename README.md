@@ -32,7 +32,7 @@ of the coming week, and shows the result in your browser and on the Forecast scr
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/web-season-log.webp" alt="The Season log, photos by day: the month and year pickers on this month, a Cameras picker, a month calendar with each day colored by deer visits and a small "you" tag on days you were at the camera, and beside it the photos from today: the hours, weather and moon, the visits hour by hour, the Animals spotted row with All picked, and that day's trail-camera photos"><br><b>Season log: photos by day.</b> Pick a month (this month to start) and a day to see its photos, hours and weather.</td>
+<td width="50%"><img src="docs/images/web-season-log.webp" alt="The Season log, photos by day: the month and year pickers on this month, a Cameras picker, a month calendar with each day colored by deer visits and a small "people" tag on days someone was at the camera, and beside it the photos from today: the hours, weather and moon, the visits hour by hour, the Animals spotted row with All picked, and that day's trail-camera photos"><br><b>Season log: photos by day.</b> Pick a month (this month to start) and a day to see its photos, hours and weather.</td>
 <td width="50%"><img src="docs/images/web-photos.webp" alt="The Photos tab: a grid of trail-camera photos of coyotes by day and by infrared at night, each cropped to the animal, with the model's guess, the date, time and temperature"><br><b>Photos.</b> The less common visitors, rarest first, cropped to the animal.</td>
 </tr>
 <tr>

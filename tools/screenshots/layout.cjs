@@ -608,20 +608,20 @@ async function pasteAndPickerChecks(browser, problems) {
   await page.locator("#log").scrollIntoViewIfNeeded();
   const calN = +(await page.locator("#cal td.cd .cn").last().textContent());
   await page.locator("#cal td.cd .cn").last().click();
-  // F8: the season calendar is a plain month (its weekday row is its title): a color, a count and a "you" tag only,
+  // F8: the season calendar is a plain month (its weekday row is its title): a color, a count and a "people" tag only,
   // no week column or axis row, no camera marks, and a short key ("red = busiest", "Gray = no photos those days")
   const cal = await page.locator("#cal").evaluate((c) => ({ heads: c.querySelectorAll("table.cal thead th").length,
     extra: c.querySelectorAll("table.cal .axt, table.cal .wavg, table.cal .phm, table.cal .pmark").length,
     key: (c.querySelector(".legend2") || {}).textContent + " | " + (c.querySelector(".calkey") || {}).textContent,
-    you: [...c.querySelectorAll("table.cal td.cd .youtag")].filter((y) => { const r = y.getBoundingClientRect(), td = y.closest("td").getBoundingClientRect(),
+    you: [...c.querySelectorAll("table.cal td.cd .ptag")].filter((y) => { const r = y.getBoundingClientRect(), td = y.closest("td").getBoundingClientRect(),
       dn = y.closest("td").querySelector(".dn").getBoundingClientRect(), cn = y.closest("td").querySelector(".cn");
       const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
       return r.left < td.left - 0.5 || r.right > td.right + 0.5 || hit(r, dn) || (cn && hit(r, cn.getBoundingClientRect())); }).length }));
   if (cal.heads !== 7) problems.push(`calendar: ${cal.heads} header cells, not the 7 weekdays`);
   if (cal.extra) problems.push(`calendar: ${cal.extra} week-column, axis or camera marks left`);
-  if (!/red = busiest/.test(cal.key) || !/you = you were at the camera/.test(cal.key) || !/Gray = no photos those days/.test(cal.key) || /has photos|day shown|today/.test(cal.key))
+  if (!/red = busiest/.test(cal.key) || !/people = someone was at the camera/.test(cal.key) || !/Gray = no photos those days/.test(cal.key) || /has photos|day shown|today/.test(cal.key))
     problems.push(`calendar: the key reads "${cal.key}"`);
-  if (cal.you) problems.push(`calendar: ${cal.you} "you" tags stick out of their square or cover its date or count`);
+  if (cal.you) problems.push(`calendar: ${cal.you} "people" tags stick out of their square or cover its date or count`);
   for (const [sel, want] of [["#weekgrid table.wk", ["Day", "Hour of day"]],
     ["#daycard table.hstrip", ["Visits in each hour", "Hour of day"]], ["#patterns table.pct", ["Animal", "Hour of day"]],
     ["#bucks svg.chart", ["Days", "Hour of day"]]]) {
@@ -719,7 +719,7 @@ const PHOTO_PATH = /^\/web\/api\/photos\/\d+(\/thumb)?$/;
 const PHOTOS_NOTICE = "Photos are shared with you for personal viewing only. Some states restrict using or sharing trail-camera photos for hunting: you're responsible for following your state's laws. Don't pass the photos or this key on.";
 const PAGE_PATHS = (p) => p === "/" || p.startsWith("/static/") || p === "/web/api/setup/status" || p === "/favicon.ico";
 const OWNER_ONLY = ["#view-settings", "#view-teach", "#setgrid", "#teach", "#cameras", 'nav.tabs a[data-view="settings"]',
-  'nav.tabs a[data-view="teach"]', "#app form", "#app .btn.danger", "#srccard", "#share", "#pair", "#server", ".youtag", "#upopen", "#upcard"];
+  'nav.tabs a[data-view="teach"]', "#app form", "#app .btn.danger", "#srccard", "#share", "#pair", "#server", ".ptag", "#upopen", "#upcard"];
 const COUNT_TIMERS = () => { const si = window.setInterval; window.__iv = 0; window.setInterval = function () { window.__iv++; return si.apply(this, arguments); }; };
 async function guestChecks(browser, problems, check) {
   const fail = (m) => problems.push("shared view: " + m);

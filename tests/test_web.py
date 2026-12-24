@@ -35,8 +35,8 @@ def test_every_page_credits_open_meteo_with_links(client):
 def test_general_text_does_not_assume_a_feeder(client):
     # people marks and logged trips are about the camera spot; only the Feeder card itself talks about a feeder
     page, js = client.get("/").text, client.get("/static/app.js").text
-    assert "you were at the camera (a card pull, a refill, a check)" in page
-    assert "You were at the camera" in js and "(a card pull, a refill, a check)" in js
+    assert "someone was at the camera (a card pull, a refill, a check)" in page
+    assert "People at the camera" in js and "(a card pull, a refill, a check)" in js
     for text in (page, js):
         assert "at the feeder" not in text.lower() and "refills, card pulls" not in text
         assert "refill log" not in text and "logged refill" not in text and "refills you log" not in text
@@ -534,7 +534,7 @@ def test_a_buck_visit_with_one_sure_photo_is_in_the_gallery():
 
 
 def test_season_calendar_has_few_marks_and_plain_words():
-    """F8, F28, F29: the season calendar shows a color, a count and a small "you" tag only (no camera mark, no week
+    """F8, F28, F29: the season calendar shows a color, a count and a small "people" tag only (no camera mark, no week
     column, no today or day-shown keys), the key says what red and gray mean in one line, the empty month doesn't
     blame the cameras, and the summary says "deer visits on N of M days the cameras were on"."""
     web = Path(__file__).resolve().parents[1] / "src" / "chforecast" / "webapp"
@@ -544,10 +544,10 @@ def test_season_calendar_has_few_marks_and_plain_words():
     for gone in ("CAMSVG", "has photos", "wavg", "Week ↓", "Day of the week", "camera days", "people at the camera",
                  "● ", "pmark", "blue = few", "selkey", "dnow", "today</span>", "day shown"):
         assert gone not in log, gone
-    for word in ("Visits that day (red = busiest):", " = you were at the camera", "Gray = no photos those days",
-                 '" days the cameras were on in <b>"', 'animal === "deer_all" ? "deer"', "you were at the camera\""):
+    for word in ("Visits that day (red = busiest):", " = someone was at the camera", "Gray = no photos those days",
+                 '" days the cameras were on in <b>"', 'animal === "deer_all" ? "deer"', "someone was at the camera\""):
         assert word in log, word
-    assert '<span class="youtag">you</span>' in js and "table.cal .youtag" in css and "pmark" not in css + html
+    assert '<span class="ptag">people</span>' in js and "table.cal .ptag" in css and "youtag" not in js + css + html and "pmark" not in css + html
     assert "may have been off" not in empty + html and "No photos came in this month, or they haven’t been added to the server yet." in empty
     assert "none came in, or they haven’t been added yet" in html and "may have been off" not in html
     assert " camera days" not in js[js.index("function renderGalleries"):js.index("function renderGalleries") + 1500]

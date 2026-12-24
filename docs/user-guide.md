@@ -652,7 +652,7 @@ last person the cameras saw, or a trip you logged. These are patterns from your 
 3. To see one camera only, pick it in **Cameras:** at the top of the page (the default is **All cameras** or **All
    properties**). The whole page follows it, the season log too.
 4. Read the calendar: each square is a day, colored by the visits of the chosen animal (the number at the bottom
-   right is the count; red = busiest). A small **you** tag marks a day when you were at the camera. Today's date is
+   right is the count; red = busiest). A small **people** tag marks a day when someone was at the camera (a card pull, a refill, a check). Today's date is
    in a dark circle. Striped gray means no photos for 3 days or more around that day (none came in, or they haven't
    been added to the server yet).
 5. The line above the calendar sums up the month, for example "150 deer visits on 24 of 24 days the cameras were on
@@ -678,7 +678,7 @@ last person the cameras saw, or a trip you logged. These are patterns from your 
 <details>
 <summary>More detail</summary>
 
-The **you** tags come from people the cameras saw (a card pull, a refill, a check), and from [trips you logged](#log-your-trips-to-the-spot-card-pulls-refills-checks). A visit
+The **people** tags come from people the cameras saw, and from [trips you logged](#log-your-trips-to-the-spot-card-pulls-refills-checks). A visit
 is a run of photos of the same animal no more than 10 minutes apart (the visit gap, in
 [Detection and counting](#change-how-photos-are-checked-and-counted)).
 
@@ -1701,7 +1701,7 @@ Deer notice when people have been around. People the cameras see count by themse
 2. Pick the property (with several properties).
 3. Set the date and time you were there.
 4. Optional: a note, like "SD card swap".
-5. Click **Log it**. The day gets its **you** tag on the calendar at once.
+5. Click **Log it**. The day gets its **people** tag on the calendar at once.
 
 ![The Season log heading with Log a visit open: date and time, a note and a Log it button](images/web-log-visit.webp)
 
@@ -1710,7 +1710,7 @@ Every trip you logged is listed in **Settings → Cameras & properties → Visit
 
 ![Visits to the spot: a form with property, date and time and note, and a list of logged trips with Delete buttons](images/settings-visits.webp)
 
-- The day gets a **you** tag in the [season log](#look-back-at-what-your-cameras-saw-season-log), and the forecast learns how visits
+- The day gets a **people** tag in the [season log](#look-back-at-what-your-cameras-saw-season-log), and the forecast learns how visits
   change in the hours and days after people were there.
 - Logged the wrong one? In **Visits to the spot**, click **Delete** on its row, then **OK** to confirm.
 

@@ -14,7 +14,7 @@ Deer notice when people have been around. People the cameras see count by themse
 2. Pick the property (with several properties).
 3. Set the date and time you were there.
 4. Optional: a note, like "SD card swap".
-5. Click **Log it**. The day gets its **you** tag on the calendar at once.
+5. Click **Log it**. The day gets its **people** tag on the calendar at once.
 
 ![The Season log heading with Log a visit open: date and time, a note and a Log it button](../images/web-log-visit.webp)
 
@@ -23,6 +23,6 @@ Every trip you logged is listed in **Settings → Cameras & properties → Visit
 
 ![Visits to the spot: a form with property, date and time and note, and a list of logged trips with Delete buttons](../images/settings-visits.webp)
 
-- The day gets a **you** tag in the [season log](look-back-at-the-season-log.md), and the forecast learns how visits
+- The day gets a **people** tag in the [season log](look-back-at-the-season-log.md), and the forecast learns how visits
   change in the hours and days after people were there.
 - Logged the wrong one? In **Visits to the spot**, click **Delete** on its row, then **OK** to confirm.
