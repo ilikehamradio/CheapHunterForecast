@@ -13,8 +13,10 @@ them off: **Add your trail-camera photos** (with **Upload photos** and **Other w
 animal-spotting models** (a **Download models** button), then **Wait for the forecast**. Each notice under the tabs
 ends in a button that opens the place that fixes it. What they mean:
 
-1. **"The animal-spotting models aren't installed yet: new photos wait in line."** Press its **Download models**
-   button, then **Download models** in the card it opens ([how](download-the-detection-models.md)). Until then, photos wait safely.
+1. **Download the animal-spotting models** (step 2 of the card): press its **Download models** button, then
+   **Download models** in the card it opens ([how](download-the-detection-models.md)). Until then, photos wait
+   safely. Once the card is gone, a missing model shows as the notice **"The animal-spotting models aren't
+   installed yet: new photos wait in line."** instead.
 2. **"… photos waiting to be processed."** The models are working through your photos. The page updates by itself.
    A few thousand photos can take an hour or more on a small server.
 3. **"Not enough … visits to forecast yet (… so far; it takes about 12)."** Keep the cameras running: the
@@ -23,7 +25,7 @@ ends in a button that opens the place that fixes it. What they mean:
 4. **"LAT and LON aren't set."** No sunrise, sunset or weather until you
    [set the location](set-the-location-and-time-zone.md).
 
-![A brand-new server's report: a notice that the models aren't installed yet and 1,708 photos are waiting, today's sun times and moon, and a note that there aren't enough visits to forecast yet](../images/web-new-server.webp)
+![A brand-new server's report: the Getting started card with its Download models step, today's sun times and moon, and a note that there aren't enough visits to forecast yet](../images/web-new-server.webp)
 
 A typical first day: download the models, check the photo count in **Settings → Status**, then come back once the
 photos are done.

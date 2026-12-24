@@ -74,3 +74,8 @@ def test_f26_feeder_times_as_chips_and_how_long_it_spins():
 def test_f26_feeding_times_read_as_am_pm():
     assert run_node("const pad = n => String(n).padStart(2, '0');\n" + one_liner("hhmmText"),
                     "['06:30', '17:00', '00:05', '12:00'].map(hhmmText)") == ["6:30 AM", "5:00 PM", "12:05 AM", "12:00 PM"]
+
+
+def test_f27_one_download_models_while_getting_started_shows():
+    assert "const start = startCard();\n  if (ST && !ST.detector_installed && !start) b.push(" in APP
+    assert '$("banners").innerHTML = start + b.map(' in APP

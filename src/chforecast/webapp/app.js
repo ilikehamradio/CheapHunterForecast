@@ -2126,7 +2126,9 @@ function renderBanners() {
   if (GUEST) { $("banners").innerHTML = GUEST.banners(); return; }   // the shared view: its notices, never the server's state
   const b = [];
   const jobs = ST && ST.activity ? window.chfActivity.jobLines(ST.activity) : [];   // every job running now, stacked
-  if (ST && !ST.detector_installed) b.push(["", "The animal-spotting models aren’t installed yet: new photos wait in line" + (ST.queue.pending ? " (" + ST.queue.pending.toLocaleString() + " waiting)" : "") + ". It’s a one-time download.", null, null, ["Download models", "#settings/advanced"]]);
+  // while the Getting started card shows, its step 2 is the one Download models (no second one in a banner)
+  const start = startCard();
+  if (ST && !ST.detector_installed && !start) b.push(["", "The animal-spotting models aren’t installed yet: new photos wait in line" + (ST.queue.pending ? " (" + ST.queue.pending.toLocaleString() + " waiting)" : "") + ". It’s a one-time download.", null, null, ["Download models", "#settings/advanced"]]);
   if (jobs.length && ST.detector_installed && ST.queue.pending && !jobs.some(j => j.kind === "spotting")) { const w = window.chfActivity.banner(ST.activity); if (w) jobs.unshift({text: w.text, pct: null}); }
   if (jobs.length) b.push(["jobs", null, null, jobs]);
   else if (ST && ST.detector_installed && ST.queue.pending) { const w = ST.activity && window.chfActivity.banner(ST.activity);   // same numbers as the Photo source card
@@ -2145,7 +2147,7 @@ function renderBanners() {
       + (nl.length === 1 ? "its" : "one") + " in Settings → Cameras & properties → Properties, or a default for every property in Settings → Location & time.", null, null, ["Set the location", "#settings/location"]]); }
   const thin = (pct, label) => pct == null ? "" : '<div class="pbar thin" role="progressbar" aria-label="' + esc(label) + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + Math.max(pct, 1) + '%"></i></div>';
   const act = a => a ? ' <a class="btn bannerbtn" href="' + a[1] + '">' + esc(a[0]) + "</a>" : "";   // the place that fixes it, one click away
-  $("banners").innerHTML = startCard() + b.map(([c, t, pct, lines, a, html]) => '<div class="banner ' + c + '">'
+  $("banners").innerHTML = start + b.map(([c, t, pct, lines, a, html]) => '<div class="banner ' + c + '">'
     + (html || (lines ? lines.map(l => '<div class="jobline">' + esc(l.text) + thin(l.pct, l.text) + "</div>").join("") : esc(t) + act(a) + thin(pct, "Photos done this run"))) + "</div>").join("");
   $("banners").insertAdjacentHTML("beforeend", window.chfUpdates.banner(ST));   // a newer version (opt-in, the owner only: never the shared view, above)
   window.chfUpdates.bindBanner($("banners"), ST, renderBanners);
