@@ -112,7 +112,8 @@ function selValue() {
 }
 function selLabel() { // what the page shows, for the title when there are several properties
   const v = selValue(), sel = S.selection || {};
-  if (v === "all") return propsWithCams().length > 1 ? "All properties" : "All cameras";
+  if (v === "all") { const lim = GUEST && GUEST.me.properties;   // a share key limited to one property names it
+    return lim && lim.length === 1 ? propName(lim[0]) : propsWithCams().length > 1 ? "All properties" : "All cameras"; }
   if (v.startsWith("p:")) return propName(v.slice(2));
   if (v.startsWith("c:")) { const c = S.cameras.find(x => x.camera === v.slice(2)); return c ? c.name + (propsWithCams().length > 1 ? " · " + propName(c.property_id) : "") : null; }
   const n = (sel.cameras || []).length, np = (sel.properties || []).length;
@@ -409,7 +410,9 @@ const TOUCH = () => !!(window.matchMedia && matchMedia("(hover: none)").matches)
 // calMonth: the month shown (chfPlain.CAL's index, year * 12 + month); null until the page shows its first month,
 // this one. Like the animal pick, it lasts for the visit only (the page keeps no report state in its address).
 let calMonth = null, calFocus = null;
-const CAMSVG = '<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path fill="currentColor" d="M5.5 2 4.3 3.5H2.5A1.5 1.5 0 0 0 1 5v7.5A1.5 1.5 0 0 0 2.5 14h11a1.5 1.5 0 0 0 1.5-1.5V5a1.5 1.5 0 0 0-1.5-1.5h-1.8L10.5 2zM8 5.5a3.2 3.2 0 1 1 0 6.4 3.2 3.2 0 0 1 0-6.4m0 1.6a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2"/></svg>';
+// the calendar's one mark besides the color and the count: a small "you" tag on a day people were at the camera
+// (a card pull, a refill, a check, or a trip you logged). No camera mark: the count already says there are photos.
+const YOU = '<span class="youtag">you</span>';
 function logIndex() { const byDay = {}; for (const v of (S.log[animal] || [])) { const d = v[0].slice(0, 10); (byDay[d] = byDay[d] || []).push(v); } return byDay; }
 // every animal's visits per day (All deer repeats its kinds: left out, as in the day panel), and how many of them
 // have a photo this viewer may see (a share key without the photos scope gets none: the server sends no photo ids)
@@ -432,15 +435,15 @@ function renderLog() {
   // latest day with photos), which the panel names as picked to start
   let auto = "";
   if (!dayPicked || !selDay || C.monthOf(selDay) !== m) { const s = C.startDay(m, tIso, new Set(Object.keys(A.n)), covered); selDay = s.day; auto = s.auto; dayPicked = false; }
-  // the month's summary: visits, camera days, busiest day and week (weeks with 4+ days of 12+ camera hours)
+  // the month's summary: visits, days the cameras were on, busiest day and week (weeks with 4+ days of 12+ camera hours)
   let visits = 0, seen = 0, covDays = 0, best = null; const wk = [];
   for (const w of weeks) { let c = 0, cd = 0;
     for (const d of w) { if (!d) continue; const n = (byDay[d] || []).length; visits += n;
       if (day(d)[0] > 0) { covDays++; if (n) seen++; } if (day(d)[0] >= 12) { cd++; c += n; } if (n && (!best || n > best[1])) best = [d, n]; }
     wk.push([w, c, cd]); }
-  const bw = wk.filter(x => x[2] >= 4).sort((a, b) => b[1] / b[2] - a[1] / a[2])[0], noun = esc(nameOf(animal).toLowerCase());
+  const bw = wk.filter(x => x[2] >= 4).sort((a, b) => b[1] / b[2] - a[1] / a[2])[0], noun = animal === "deer_all" ? "deer" : esc(nameOf(animal).toLowerCase());   // "deer visits", never the filter's name
   $("logsum").innerHTML = !visits && !covDays ? "No photos found in <b>" + mName + "</b>."
-    : "<b>" + visits + "</b> " + noun + " visit" + (visits === 1 ? "" : "s") + " on <b>" + seen + "</b> of " + covDays + " camera days in <b>" + mName + "</b>"
+    : "<b>" + visits + "</b> " + noun + " visit" + (visits === 1 ? "" : "s") + " on <b>" + seen + "</b> of " + covDays + " days the cameras were on in <b>" + mName + "</b>"
       + (best ? " · busiest day: <b>" + fmtDay(pt(best[0] + "T00:00")) + "</b> (" + best[1] + ")" : "")
       + (bw && bw[1] ? " · busiest week: <b>" + fmtDay(pt(bw[0].find(Boolean) + "T00:00")) + "</b> (" + (bw[1] / bw[2]).toFixed(1) + " a day)" : "");
   // the month and year pickers, ‹ ›, and the way back to this month (the cameras: the page's one "Cameras:" picker at the top)
@@ -455,29 +458,29 @@ function renderLog() {
     + '<select id="calyear" aria-label="Year">' + years.map(k => opt(k, k + (yHas(k) ? "" : " (none)"), false, k === y)).join("") + "</select>"
     + '<button type="button" class="btn calstep" data-step="1" aria-label="Next month" title="Next month"' + (m >= R.max ? " disabled" : "") + ">›</button></div>"
     + (m === thisM ? '<span class="calnow">This month</span>' : '<button type="button" class="btn" id="calthis">Back to this month</button>') + "</div>";
-  h += '<table class="cal" role="grid" aria-label="' + esc(mName) + ", " + (photos ? "photos" : "visits") + ' by day"><thead><tr class="axr"><th class="axt" colspan="7">Day of the week →</th><th class="axt wavg">Week ↓</th></tr><tr>'
-    + MON.map(x => '<th scope="col">' + x + "</th>").join("") + '<th class="wavg" scope="col" title="Visits a day that week">a day</th></tr></thead><tbody>';
+  h += '<table class="cal" role="grid" aria-label="' + esc(mName) + ", " + (photos ? "photos" : "visits") + ' by day"><thead><tr>'
+    + MON.map(x => '<th scope="col">' + x + "</th>").join("") + "</tr></thead><tbody>";
   const focusDay = selDay && C.monthOf(selDay) === m ? selDay : weeks.flat().find(d => d && d <= tIso);
-  for (const [w, c, cd] of wk) { h += "<tr>";
+  for (const [w] of wk) { h += "<tr>";
     for (const d of w) {
       if (!d) { h += '<td class="out"></td>'; continue; }
       const t = pt(d + "T00:00"), cov = day(d)[0], n = (byDay[d] || []).length, ph = A.ph[d] || 0, isT = d === tIso, future = d > tIso;
       const q = n ? Math.max(1, Math.min(5, Math.ceil(5 * n / mx))) : 0, cls = future ? "fut" : cov === 0 && !n ? "nocov" : "hq" + q;
       const said = fmtDay(t) + (isT ? " (today)" : "") + ": " + (future ? "still to come" : n + " " + nameOf(animal).toLowerCase() + " visit" + (n === 1 ? "" : "s")
         + (ph ? " · " + ph + " photo" + (ph === 1 ? "" : "s") : "") + (cov === 0 && !n && !A.n[d] ? " · no photos for 3 days or more around it" : cov && cov < 24 ? " (camera likely on " + cov + " h)" : "")
-        + (pdays[d] ? " · people at the camera" : ""));
+        + (pdays[d] ? " · you were at the camera" : ""));
       h += '<td role="gridcell" class="cd ' + cls + (d === selDay ? " sel" : "") + (isT ? " now" : "") + '" data-d="' + d + '" tabindex="' + (d === focusDay ? 0 : -1) + '"'
         + (future ? ' aria-disabled="true"' : ' aria-selected="' + (d === selDay) + '"') + ' aria-label="' + esc(said) + '" title="' + esc(said) + '">'
-        + '<span class="dn">' + +d.slice(8) + "</span>" + (n ? '<span class="cn">' + n + "</span>" : "") + (pdays[d] ? '<span class="pmark">●</span>' : "")
-        + (ph ? '<span class="phm">' + CAMSVG + "</span>" : "") + "</td>"; }
-    h += '<td class="wavg">' + (cd ? (c / cd).toFixed(1) : "") + "</td></tr>"; }
+        + '<span class="dn">' + +d.slice(8) + "</span>" + (n ? '<span class="cn">' + n + "</span>" : "") + (pdays[d] ? YOU : "") + "</td>"; }
+    h += "</tr>"; }
   h += "</tbody></table>";
   const lo = q => Math.floor(mx * (q - 1) / 5) + 1, keys = [];
   for (let q = 1; q <= 5; q++) { const a = lo(q), b = q < 5 ? lo(q + 1) - 1 : mx; if (b >= a) keys.push('<i class="hq' + q + '">' + (a === b ? a : a + "–" + b) + "</i>"); }
-  h += '<div class="legend2"><span>Visits that day:</span>' + keys.join("") + "<span>· blue = few, red = most</span></div>"
-    + '<div class="legend2 calkey">' + (photos ? '<span><span class="phm">' + CAMSVG + "</span> has photos</span>" : "")
-    + (GUEST ? "" : '<span><span class="pmark">●</span> people at the camera</span>')
-    + '<span><i class="nocovkey"></i> no photos for 3+ days around it</span><span><b class="dnow">' + +tIso.slice(8) + "</b> today</span><span><i class=\"selkey\"></i> day shown</span></div>";
+  // the key: the color scale, then one line for the "you" tag and the gray days (today's circle and the picked
+  // day's outline need no key: the card beside the calendar names the day it shows)
+  h += '<div class="legend2"><span>Visits that day (red = busiest):</span>' + keys.join("") + "</div>"
+    + '<p class="note calkey">' + (GUEST ? "" : "<span>" + YOU + " = you were at the camera</span>")
+    + '<span><i class="nocovkey"></i> Gray = no photos those days</span></p>';
   $("cal").innerHTML = h;
   const go = k => { calMonth = Math.min(R.max, Math.max(R.min, k)); dayPicked = false; dayMode = "all"; renderLog(); };
   $("cal").querySelectorAll("[data-step]").forEach(b => b.onclick = () => { calFocus = b.dataset.step; go(m + +b.dataset.step); });
@@ -506,8 +509,8 @@ function renderNoMonth(m, withData, R, go) {
   const C = window.chfPlain.CAL, ks = [...withData].filter(k => k >= R.min && k <= R.max).sort((a, b) => a - b);
   const prev = ks.filter(k => k < m).pop(), next = ks.find(k => k > m);
   $("daycard").innerHTML = '<div class="dayhead"><h3>No photos found in ' + esc(C.monthName(m)) + '</h3><p class="note">'
-    + (m === C.monthOf(iso(today())) ? "None have come in this month yet. " : "")
-    + "The cameras may have been off, or their photos haven’t been added yet.</p></div>"
+    + (m === C.monthOf(iso(today())) ? "No photos have come in this month yet, or they haven’t been added to the server yet."
+      : "No photos came in this month, or they haven’t been added to the server yet.") + "</p></div>"
     + '<div class="row">' + (prev != null ? '<button type="button" class="btn" data-go="' + prev + '">‹ ' + esc(C.monthName(prev)) + "</button>" : "")
     + (next != null ? '<button type="button" class="btn" data-go="' + next + '">' + esc(C.monthName(next)) + " ›</button>" : "") + "</div>";
   $("daycard").querySelectorAll("[data-go]").forEach(b => b.onclick = () => { calFocus = "1"; go(+b.dataset.go); });
@@ -582,7 +585,7 @@ function renderDay(d, byDay, pdays, start, month) {
   let h = '<div class="dayhead"><h3>' + esc(cap.title) + '</h3><div class="note">' + (cov ? (cov < 24 ? "Camera likely on " + cov + " of 24 hours" : "Camera likely on all day") : "No photos for 3 days or more around this day")
     + (w[1] != null ? " · " + w[2] + "–" + w[1] + "°F" + (w[3] != null ? " · wind to " + w[3] + " mph" : "") + (w[4] ? " · rain " + w[4] + "″" : "") + (w[5] != null ? " · " + (w[5] < 30 ? "clear" : w[5] < 70 ? "partly cloudy" : "overcast") : "") : "")
     + " · " + esc(w[8]) + (s ? " · sunrise " + clock(s[0]) + ", sunset " + clock(s[1]) : "") + "</div>"
-    + (pdays[d] ? '<div class="note"><span class="pmark">●</span> People at the camera: ' + pdays[d].map(clock).join(", ") + "</div>" : "") + "</div>";
+    + (pdays[d] ? '<div class="note">' + YOU + " You were at the camera: " + pdays[d].map(clock).join(", ") + "</div>" : "") + "</div>";
   h += '<table class="hstrip"><tr class="axr"><th class="axt" colspan="24">Visits in each hour of the day ↓ · Hour of day →</th></tr><tr>' + per.map((n, i) => '<td class="hq' + (n ? Math.max(1, Math.ceil(5 * n / mx)) : 0) + '" title="' + ampm(i) + ": " + n + " visit" + (n === 1 ? "" : "s") + (shoot(t + i * H) && shoot(t + i * H + H) ? "" : " (outside shooting light)") + '">' + (n || "") + "</td>").join("") + "</tr>"
     + '<tr class="lt">' + per.map((n, i) => "<td" + (shoot(t + i * H) && shoot(t + i * H + H) ? ' class="on"' : "") + "></td>").join("") + "</tr>"
     + '<tr class="hl">' + per.map((n, i) => "<td>" + (i % 3 === 0 ? ampm(i) : "") + (fedDay && dropHour(t + i * H) ? '<i class="dmark" title="Feeder drop">▼</i>' : "") + "</td>").join("") + "</tr></table>"
@@ -732,7 +735,7 @@ function renderGalleries() {
   if (S.log.buck) {
     h += "<h2>Bucks</h2>";
     if (S.bucks_does) { const N = S.tiles.camera_days || 0, ser = [["Buck", "--series-1", S.bucks_does.buck], ["Doe", "--series-2", S.bucks_does.doe]];
-      h += '<h3>Bucks vs does</h3><p class="note">Number of days (out of ' + N + " camera days) with at least one visit starting in that hour.</p>" + '<div class="card patwide">' + grouped([...Array(24).keys()].map(hlab),
+      h += '<h3>Bucks vs does</h3><p class="note">Number of days (out of ' + N + " days the cameras were on) with at least one visit starting in that hour.</p>" + '<div class="card patwide">' + grouped([...Array(24).keys()].map(hlab),
         ser, (i, j) => ampm(i) + " · " + ser[j][0] + ": " + ser[j][2][i] + " of " + N + " days", "Days", "Hour of day (visit start)") + "</div>" + bdCards(ser); }
     if (can("photos")) h += gallery("buck", "Buck visits", 0.75, 28);
   }

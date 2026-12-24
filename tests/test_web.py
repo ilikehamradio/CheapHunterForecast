@@ -35,8 +35,8 @@ def test_every_page_credits_open_meteo_with_links(client):
 def test_general_text_does_not_assume_a_feeder(client):
     # people marks and logged trips are about the camera spot; only the Feeder card itself talks about a feeder
     page, js = client.get("/").text, client.get("/static/app.js").text
-    assert "people at the camera (a card pull, a refill, a check)" in page
-    assert "People at the camera" in js and "(a card pull, a refill, a check)" in js
+    assert "you were at the camera (a card pull, a refill, a check)" in page
+    assert "You were at the camera" in js and "(a card pull, a refill, a check)" in js
     for text in (page, js):
         assert "at the feeder" not in text.lower() and "refills, card pulls" not in text
         assert "refill log" not in text and "logged refill" not in text and "refills you log" not in text
@@ -392,7 +392,7 @@ def test_month_calendar_controls_and_rules():
     for piece in ('id="calmonth" aria-label="Month"', 'id="calyear" aria-label="Year"', 'aria-label="Previous month"',
                   'aria-label="Next month"', "Back to this month", '<span class="calnow">This month</span>',
                   'role="grid"', 'role="gridcell"', "aria-selected", "ArrowLeft", "PageUp",
-                  "\"Season log: \" + what + \" by day\"", "has photos"):
+                  "\"Season log: \" + what + \" by day\"", "Gray = no photos those days"):
         assert piece in log, piece
     assert "C.calRange(S.first, S.last, tIso)" in log and "out, k === m)" in log   # months outside the range are disabled
     assert '$("selpick").onchange = e => selChange(e.target.value);' in js        # one camera choice for the whole page
@@ -494,10 +494,11 @@ def test_animal_picker_starts_at_all_deer_on_every_load(client):
 
 
 def test_every_chart_names_both_axes_and_the_week_legend_is_split(client):
-    """Week grid, season calendar, day strip, Patterns time of day and Bucks vs does: an axis title for rows and
-    columns (or Y and X), with tooltips; the week legend keeps the feeder note and the color scale apart."""
+    """Week grid, day strip, Patterns time of day and Bucks vs does: an axis title for rows and columns (or Y and X),
+    with tooltips; the week legend keeps the feeder note and the color scale apart. (The season calendar's weekday
+    row is its own title: F8 dropped its axis row and week column.)"""
     app = client.get("/static/app.js").text
-    for call in ('axisRow("Day", "Hour of day", 24, 2)', '<th class="axt" colspan="7">Day of the week →</th><th class="axt wavg">Week ↓</th>',
+    for call in ('axisRow("Day", "Hour of day", 24, 2)',
                  "Visits in each hour of the day ↓ · Hour of day →", '["Animal", "Hour of day", "of the days the cameras were on"]',
                  '"Days", "Hour of day (visit start)"'):
         assert call in app, call
@@ -530,3 +531,31 @@ def test_a_buck_visit_with_one_sure_photo_is_in_the_gallery():
     # the galleries filter on the same number
     js = (Path(web.__file__).parent / "webapp" / "app.js").read_text()
     assert js.count(f", {web.GALLERY_MIN_PROB}, ") == 2 and 'gallery("buck", "Buck visits", 0.75, 28)' in js
+
+
+def test_season_calendar_has_few_marks_and_plain_words():
+    """F8, F28, F29: the season calendar shows a color, a count and a small "you" tag only (no camera mark, no week
+    column, no today or day-shown keys), the key says what red and gray mean in one line, the empty month doesn't
+    blame the cameras, and the summary says "deer visits on N of M days the cameras were on"."""
+    web = Path(__file__).resolve().parents[1] / "src" / "chforecast" / "webapp"
+    js, html, css = (web / "app.js").read_text(), (web / "index.html").read_text(), (web / "app.css").read_text()
+    log = js[js.index("function renderLog"):js.index("function renderNoMonth")]
+    empty = js[js.index("function renderNoMonth"):js.index("function shotHtml")]
+    for gone in ("CAMSVG", "has photos", "wavg", "Week ↓", "Day of the week", "camera days", "people at the camera",
+                 "● ", "pmark", "blue = few", "selkey", "dnow", "today</span>", "day shown"):
+        assert gone not in log, gone
+    for word in ("Visits that day (red = busiest):", " = you were at the camera", "Gray = no photos those days",
+                 '" days the cameras were on in <b>"', 'animal === "deer_all" ? "deer"', "you were at the camera\""):
+        assert word in log, word
+    assert '<span class="youtag">you</span>' in js and "table.cal .youtag" in css and "pmark" not in css + html
+    assert "may have been off" not in empty + html and "No photos came in this month, or they haven’t been added to the server yet." in empty
+    assert "none came in, or they haven’t been added yet" in html and "may have been off" not in html
+    assert " camera days" not in js[js.index("function renderGalleries"):js.index("function renderGalleries") + 1500]
+    assert "days the cameras were on) with at least one visit" in js
+
+
+def test_share_key_for_one_property_names_it_in_the_header():
+    """F29: a share key limited to one property says the property in the header, not "All cameras"."""
+    js = (Path(__file__).resolve().parents[1] / "src" / "chforecast" / "webapp" / "app.js").read_text()
+    sel = js[js.index("function selLabel"):js.index("function selOptions")]
+    assert "GUEST && GUEST.me.properties" in sel and "lim.length === 1 ? propName(lim[0])" in sel

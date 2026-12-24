@@ -13,8 +13,9 @@ disclaimers: photos-sharing, activity-sharing, live-locations, regs, not-legal-a
 1. Open the server's address in a browser.
 2. Pick **A friend shared this with me**, paste the share key (the part starting with `chs_`) in **Paste your key
    here** and click **Sign in**.
-3. The **shared view** opens: *Shared view · read-only*, the key's name, and only what the owner checked. One short
-   box on top says to follow your state's hunting and trail-camera laws; **More** in it opens the full notices.
+3. The **shared view** opens: *Shared view · read-only*, the key's name (with the property's name, for a key limited
+   to one property), and only what the owner checked. One short box on top says to follow your state's hunting and
+   trail-camera laws; **More** in it opens the full notices.
 4. The page doesn't update by itself: reload it to see newer data. **Sign out** at the top forgets the key.
 
 **In the CheapHunter app:** tap **Forecast**, then **Scan the code**, or tap **Someone sent me a key** and paste the
