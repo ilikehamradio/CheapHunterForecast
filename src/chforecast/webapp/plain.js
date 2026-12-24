@@ -90,26 +90,62 @@ function showIfHidden(el) {
   if (root.chfKeep) root.chfKeep.stop();
   window.scrollBy(0, r.top < bars ? r.top - bars - 8 : Math.min(r.top - bars - 8, r.bottom - innerHeight + 8));
 }
-// The Season log's day panel: the small heading over that day's photos, tying them to the day picked on the
-// calendar. day is already worded by the page's own day formatter (app.js fmtDay: "Wed Dec 23", the server's
-// wall-clock day, no ordinals). group is the animal picker's name ("All deer"), noun the same in a sentence ("deer").
-// all: the All pill (every animal's visits that day); n: the visits shown; latest: the page picked this day itself
-// (nothing clicked yet), the newest with a visit of the animal; none: the animal has no visits at all; photos: false
-// for a share key without the photos scope; others: other animals' visits that day; cov: hours the camera ran.
-// {head, note}: plain text, the caller escapes.
+// The Season log's day panel ("Photos by day"): the panel's title, and the small heading over that day's photos.
+// day is already worded by the page's own day formatter (app.js fmtDay: "Wed Dec 23", the server's wall-clock day,
+// no ordinals). group is the animal picker's name ("All deer"), noun the same in a sentence ("deer"). all: the All
+// pill (every animal's visits that day); n: the visits shown; auto: why the page picked this day itself, nothing
+// clicked yet ("today", or "latest": the latest day with photos in the month shown, named by month); today: the day
+// is today; photos: false for a share key without the photos scope; others: other animals' visits that day.
+// The data only knows which photos came in, never whether a camera was switched on: an empty day says no photos
+// were found, never that no camera ran. {title, head, note}: plain text, the caller escapes.
 function dayCaption(o) {
   const what = o.photos ? "photos" : "visits", visits = n => n + " visit" + (n === 1 ? "" : "s");
-  const count = o.all ? visits(o.n) + ", all animals" : o.group + " · " + visits(o.n);
-  const noPhotos = o.photos ? "" : "Photos aren’t shared with this key.";
-  const also = o.others ? "Other animals were spotted that day: pick All or one of them above to see their " + what + "."
-    : o.cov ? "No other animals were spotted either." : "No camera was running that day.";
   const join = (...a) => a.filter(Boolean).join(" ");
-  if (o.n && o.latest) return {head: "Latest day with " + o.noun + " visits: " + o.day + " · " + count,
-    note: join("Pick a day on the calendar to see that day’s " + what + ".", noPhotos)};
-  if (o.n) return {head: (o.photos ? "Photos from " : "Visits on ") + o.day + " · " + count, note: noPhotos};
-  if (o.none) return {head: "No " + o.noun + " visits yet · showing the newest camera day, " + o.day, note: join(also, noPhotos)};
-  return {head: "No " + o.noun + " " + what + " on " + o.day, note: join(also, noPhotos)};
+  const title = (o.photos ? "Photos from " : "Visits on ") + o.day + (o.today ? " (today)" : "");
+  const noPhotos = o.photos ? "" : "Photos aren’t shared with this key.";
+  const pick = "Pick any day on the calendar to see its " + what + ".";
+  const why = o.auto === "today" ? "Today is picked to start. " + pick
+    : o.auto === "latest" ? "Picked to start: the latest day " + (o.month ? "in " + o.month + " " : "") + "with " + what + ". " + pick : "";
+  if (o.n) return {title, head: o.all ? visits(o.n) + ", all animals" : o.group + " · " + visits(o.n), note: join(why, noPhotos)};
+  if (o.others) return {title, head: "No " + o.noun + " " + what + " found for " + o.day,
+    note: join("Other animals were spotted that day: pick All or one of them above to see their " + what + ".", noPhotos)};
+  return {title, head: "No " + (o.photos ? "animal photos" : "visits") + " found for " + o.day,
+    note: join("The cameras may have been running but caught no animals, or that day’s photos haven’t been added yet.", noPhotos)};
 }
+// The Season log's month calendar. A month is an index, year * 12 + month (0 = January), so the year boundary is
+// plain arithmetic; days are "YYYY-MM-DD" strings (the server's wall-clock days).
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const monthOf = d => +d.slice(0, 4) * 12 + (+d.slice(5, 7) - 1);
+const monthName = m => MONTHS[m % 12] + " " + Math.floor(m / 12);
+const dayIso = (m, dd) => Math.floor(m / 12) + "-" + String(m % 12 + 1).padStart(2, "0") + "-" + String(dd).padStart(2, "0");
+// the months the selectors offer: from the first photo's month to this month (or a later photo's, a camera clock set
+// ahead); later months can't be picked. withData: the set of months with photos.
+function calRange(first, last, todayIso) {
+  const min = monthOf(first), max = Math.max(monthOf(todayIso), monthOf(last || first));
+  return {min: Math.min(min, max), max};
+}
+// one month as Monday-first weeks: 7 days each, null outside the month
+function monthWeeks(m) {
+  const y = Math.floor(m / 12), mo = m % 12, n = new Date(Date.UTC(y, mo + 1, 0)).getUTCDate();
+  const lead = (new Date(Date.UTC(y, mo, 1)).getUTCDay() + 6) % 7, cells = [];
+  for (let i = 0; i < lead; i++) cells.push(null);
+  for (let dd = 1; dd <= n; dd++) cells.push(dayIso(m, dd));
+  while (cells.length % 7) cells.push(null);
+  const weeks = []; for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
+  return weeks;
+}
+// the day the panel opens on in month m: today, if it's in m and has photos; else the latest day in m with photos;
+// else the latest day in m (up to today) the cameras covered; else none. photoDays: the days with any animal's
+// visit; covered: the days with camera hours. {day, auto: "today" | "latest" | ""}
+function startDay(m, todayIso, photoDays, covered) {
+  const inM = d => monthOf(d) === m && d <= todayIso;
+  if (inM(todayIso) && photoDays.has(todayIso)) return {day: todayIso, auto: "today"};
+  const ps = [...photoDays].filter(inM).sort();
+  if (ps.length) return {day: ps[ps.length - 1], auto: "latest"};
+  const cs = [...covered].filter(inM).sort();
+  return cs.length ? {day: cs[cs.length - 1], auto: ""} : {day: null, auto: ""};
+}
+const CAL = {MONTHS, monthOf, monthName, dayIso, calRange, monthWeeks, startDay};
 // Time zones: the US ones first, by the names people use, then every zone. zoneOptions gives the <option>s (and
 // <optgroup>s) for a <select>; a zone in both lists is marked selected in the first only.
 const US_ZONES = [["America/New_York", "Eastern (New York)"], ["America/Chicago", "Central (Chicago)"],
@@ -132,5 +168,5 @@ function pairingText(p) {
     + "then paste this whole text under \"Or paste the key someone sent you\" and tap Pair. It holds the admin access key: "
     + "never send it to anyone.\n\n" + JSON.stringify(d);
 }
-root.chfPlain = {pairingText, US_ZONES, zoneOptions, urlMessage, dayCaption, showIfHidden, GUIDE, copyText, selectText, copyButton, footer, heroArt, heroLine};
+root.chfPlain = {pairingText, US_ZONES, zoneOptions, urlMessage, dayCaption, CAL, showIfHidden, GUIDE, copyText, selectText, copyButton, footer, heroArt, heroLine};
 })(typeof window !== "undefined" ? window : globalThis);

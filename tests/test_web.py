@@ -277,57 +277,120 @@ def test_day_chips_follow_the_one_animal_picker():
     assert 'function setAnimal(a) { animal = a; dayMode = "one"; renderReport(); }' in js
     # the heading over the photos: the page's own day formatter, and the share key's scope
     assert "chfPlain.dayCaption({day: fmtDay(t)" in day and 'photos: can("photos")' in day
-    assert "latest: !dayPicked && d === ds[ds.length - 1]" in day
+    assert "auto: start, month, today: d === iso(today())" in day
     assert "shown.forEach(([v]) => per[+v[0].slice(11, 13)]++)" in day   # the hours count what the panel shows
 
 
 @pytest.mark.skipif(__import__("shutil").which("node") is None, reason="needs node")
 def test_day_caption_ties_the_photos_to_the_day():
-    """The Season log's day panel: a heading over the photos naming the day (the page's fmtDay wording, no
-    ordinals), the newest day the page picked itself, no photos of the chosen animal, and a share key without
-    photos."""
+    """The Season log's day panel: its title says "Photos from <day>", the heading over the photos counts them, a
+    day the page picked itself says why (today, or the latest day with photos in the month), and an empty day says
+    no photos were found: never that no camera ran (the data only knows which photos came in)."""
     import json
     import subprocess
     from chforecast.web import WEB_DIR
-    base = {"day": "Wed Dec 23", "group": "All deer", "noun": "deer", "all": False, "n": 0, "latest": False,
-            "none": False, "photos": True, "others": 0, "cov": 24}
+    base = {"day": "Wed Dec 23", "group": "All deer", "noun": "deer", "all": False, "n": 0, "auto": "", "month": "December",
+            "today": False, "photos": True, "others": 0}
     cases = {
-        "default_all": {"all": True, "n": 7, "latest": True},
-        "default_one": {"n": 1, "latest": True},
+        "today_all": {"all": True, "n": 7, "auto": "today", "today": True},
+        "latest_one": {"n": 1, "auto": "latest"},
         "picked_all": {"all": True, "n": 5},
         "picked_one_visit": {"n": 1},
         "picked_buck": {"n": 3, "group": "Buck", "noun": "buck"},
         "none_others": {"others": 4},
+        "none_buck_others": {"others": 2, "noun": "buck", "group": "Buck"},
         "none_alone": {},
-        "none_nocam": {"cov": 0},
-        "never": {"none": True, "others": 2},
+        "none_today": {"today": True},
         "guest_nophotos": {"all": True, "n": 2, "photos": False},
-        "guest_nophotos_default": {"n": 2, "latest": True, "photos": False},
+        "guest_nophotos_default": {"n": 2, "auto": "latest", "photos": False},
         "guest_nophotos_none": {"photos": False, "others": 1},
+        "guest_nophotos_alone": {"photos": False},
     }
     js = ("globalThis.window = globalThis; require(%s); const b = %s, c = %s;"
           "console.log(JSON.stringify(Object.fromEntries(Object.entries(c).map(([k, v]) => [k, window.chfPlain.dayCaption({...b, ...v})]))));"
           % (json.dumps(str(WEB_DIR / "plain.js")), json.dumps(base), json.dumps(cases)))
     out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
-    assert out["default_all"] == {"head": "Latest day with deer visits: Wed Dec 23 · 7 visits, all animals",
-                                  "note": "Pick a day on the calendar to see that day’s photos."}
-    assert out["default_one"]["head"] == "Latest day with deer visits: Wed Dec 23 · All deer · 1 visit"
-    assert out["picked_all"] == {"head": "Photos from Wed Dec 23 · 5 visits, all animals", "note": ""}
-    assert out["picked_one_visit"]["head"] == "Photos from Wed Dec 23 · All deer · 1 visit"
-    assert out["picked_buck"]["head"] == "Photos from Wed Dec 23 · Buck · 3 visits"
-    assert out["none_others"] == {"head": "No deer photos on Wed Dec 23",
+    assert out["today_all"] == {"title": "Photos from Wed Dec 23 (today)", "head": "7 visits, all animals",
+                                "note": "Today is picked to start. Pick any day on the calendar to see its photos."}
+    assert out["latest_one"] == {"title": "Photos from Wed Dec 23", "head": "All deer · 1 visit",
+                                 "note": "Picked to start: the latest day in December with photos. Pick any day on the calendar to see its photos."}
+    assert out["picked_all"] == {"title": "Photos from Wed Dec 23", "head": "5 visits, all animals", "note": ""}
+    assert out["picked_one_visit"]["head"] == "All deer · 1 visit"
+    assert out["picked_buck"]["head"] == "Buck · 3 visits"
+    assert out["none_others"] == {"title": "Photos from Wed Dec 23", "head": "No deer photos found for Wed Dec 23",
                                   "note": "Other animals were spotted that day: pick All or one of them above to see their photos."}
-    assert out["none_alone"]["note"] == "No other animals were spotted either."
-    assert out["none_nocam"]["note"] == "No camera was running that day."
-    assert out["never"]["head"] == "No deer visits yet · showing the newest camera day, Wed Dec 23"
-    assert out["guest_nophotos"] == {"head": "Visits on Wed Dec 23 · 2 visits, all animals", "note": "Photos aren’t shared with this key."}
-    assert out["guest_nophotos_default"]["note"] == "Pick a day on the calendar to see that day’s visits. Photos aren’t shared with this key."
-    assert out["guest_nophotos_none"]["head"] == "No deer visits on Wed Dec 23"
+    assert out["none_buck_others"]["head"] == "No buck photos found for Wed Dec 23"
+    assert out["none_alone"] == {"title": "Photos from Wed Dec 23", "head": "No animal photos found for Wed Dec 23",
+                                 "note": "The cameras may have been running but caught no animals, or that day’s photos haven’t been added yet."}
+    assert out["none_today"]["title"] == "Photos from Wed Dec 23 (today)"
+    assert out["guest_nophotos"] == {"title": "Visits on Wed Dec 23", "head": "2 visits, all animals", "note": "Photos aren’t shared with this key."}
+    assert out["guest_nophotos_default"]["note"] == ("Picked to start: the latest day in December with visits. Pick any day on the "
+                                                     "calendar to see its visits. Photos aren’t shared with this key.")
+    assert out["guest_nophotos_none"]["head"] == "No deer visits found for Wed Dec 23"
     assert out["guest_nophotos_none"]["note"].endswith("to see their visits. Photos aren’t shared with this key.")
-    for v in out.values():   # no ordinals, no photo words for a key without photos
-        assert not re.search(r"\d(st|nd|rd|th)\b", v["head"] + v["note"])
-    for k in ("guest_nophotos", "guest_nophotos_default", "guest_nophotos_none"):
-        assert "photo" not in out[k]["head"].lower()
+    assert out["guest_nophotos_alone"]["head"] == "No visits found for Wed Dec 23"
+    for v in out.values():   # no ordinals; never a claim that no camera ran
+        text = v["title"] + v["head"] + v["note"]
+        assert not re.search(r"\d(st|nd|rd|th)\b", text)
+        assert "camera was running" not in text.lower() and "no camera" not in text.lower()
+    for k in ("guest_nophotos", "guest_nophotos_default", "guest_nophotos_none", "guest_nophotos_alone"):
+        assert "photo" not in (out[k]["title"] + out[k]["head"]).lower()
+
+
+@pytest.mark.skipif(__import__("shutil").which("node") is None, reason="needs node")
+def test_month_calendar_helpers():
+    """The Season log shows one month at a time: Monday-first weeks, the months the selectors offer (first photo's
+    month to this month; later ones can't be picked), the year boundary, and the day the panel opens on."""
+    import json
+    import subprocess
+    from chforecast.web import WEB_DIR
+    js = r"""globalThis.window = globalThis; require(%s); const C = window.chfPlain.CAL, out = {};
+    out.dec = C.monthWeeks(C.monthOf("2026-12-01"));
+    out.feb = C.monthWeeks(C.monthOf("2027-02-01")).length;
+    out.range = C.calRange("2025-11-03", "2026-12-20", "2026-12-24");
+    out.ahead = C.calRange("2026-10-01", "2027-02-02", "2026-12-24");
+    out.names = [C.monthName(C.monthOf("2026-01-15") - 1), C.monthName(C.monthOf("2025-12-31") + 1)];
+    const ph = new Set(["2026-12-03", "2026-12-20", "2026-12-24", "2026-12-26", "2026-11-05"]);
+    const cov = new Set(["2026-12-21", "2026-10-02"]);
+    out.today = C.startDay(C.monthOf("2026-12-01"), "2026-12-24", ph, cov);
+    out.notToday = C.startDay(C.monthOf("2026-12-01"), "2026-12-24", new Set(["2026-12-03", "2026-12-20"]), cov);
+    out.past = C.startDay(C.monthOf("2026-11-01"), "2026-12-24", ph, cov);
+    out.covOnly = C.startDay(C.monthOf("2026-10-01"), "2026-12-24", ph, cov);
+    out.empty = C.startDay(C.monthOf("2026-03-01"), "2026-12-24", ph, cov);
+    console.log(JSON.stringify(out));""" % json.dumps(str(WEB_DIR / "plain.js"))
+    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert out["dec"][0] == [None, "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06"]
+    assert out["dec"][-1] == ["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", None, None, None]
+    assert all(len(w) == 7 for w in out["dec"]) and len(out["dec"]) == 5
+    assert out["feb"] == 4                                      # Feb 2027 starts on a Monday: four whole weeks
+    assert out["range"] == {"min": 2025 * 12 + 10, "max": 2026 * 12 + 11}
+    assert out["ahead"]["max"] == 2027 * 12 + 1                 # a photo dated ahead (a camera clock) stays reachable
+    assert out["names"] == ["December 2025", "January 2026"]
+    assert out["today"] == {"day": "2026-12-24", "auto": "today"}
+    assert out["notToday"] == {"day": "2026-12-20", "auto": "latest"}
+    assert out["past"] == {"day": "2026-11-05", "auto": "latest"}
+    assert out["covOnly"] == {"day": "2026-10-02", "auto": ""}
+    assert out["empty"] == {"day": None, "auto": ""}
+
+
+def test_month_calendar_controls_and_rules():
+    """The calendar's month and year pickers, ‹ ›, the way back to this month, the camera picker (the page's own
+    "Showing" choice, not a second filter), keyboard access, and no claim that a camera wasn't running."""
+    web = Path(__file__).resolve().parents[1] / "src" / "chforecast" / "webapp"
+    js, html = (web / "app.js").read_text(), (web / "index.html").read_text()
+    log = js[js.index("function renderLog"):js.index("function renderNoMonth")]
+    for piece in ('id="calmonth" aria-label="Month"', 'id="calyear" aria-label="Year"', 'aria-label="Previous month"',
+                  'aria-label="Next month"', "Back to this month", '<span class="calnow">This month</span>',
+                  'role="grid"', 'role="gridcell"', "aria-selected", "ArrowLeft", "PageUp",
+                  'selOptions("All cameras")', "selChange(e.target.value)", "\"Season log: \" + what + \" by day\"", "has photos"):
+        assert piece in log, piece
+    assert "C.calRange(S.first, S.last, tIso)" in log and "out, k === m)" in log   # months outside the range are disabled
+    assert '$("selpick").onchange = e => selChange(e.target.value);' in js        # one camera choice for the whole page
+    assert "if (v[4] != null) ph[d]" in js            # the photo mark counts only photos the viewer may open
+    assert "No photos found in" in js and "data-go=" in js   # an empty month offers the nearest months with photos
+    for text in (js, html):
+        assert "no camera running" not in text.lower() and "No camera was running" not in text
+    assert "Gray = no\n  photos for 3 days or more around that day" in html
 
 
 def test_day_formatter_has_no_ordinals_and_reads_the_server_day():
@@ -424,7 +487,7 @@ def test_every_chart_names_both_axes_and_the_week_legend_is_split(client):
     """Week grid, season calendar, day strip, Patterns time of day and Bucks vs does: an axis title for rows and
     columns (or Y and X), with tooltips; the week legend keeps the feeder note and the color scale apart."""
     app = client.get("/static/app.js").text
-    for call in ('axisRow("Day", "Hour of day", 24, 2)', 'axisRow("Week", "Day of the week", 7, 1)',
+    for call in ('axisRow("Day", "Hour of day", 24, 2)', '<th class="axt" colspan="7">Day of the week →</th><th class="axt wavg">Week ↓</th>',
                  "Visits in each hour of the day ↓ · Hour of day →", '["Animal", "Hour of day", "of camera days"]',
                  '"Days", "Hour of day (visit start)"'):
         assert call in app, call

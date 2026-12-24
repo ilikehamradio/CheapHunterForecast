@@ -32,7 +32,7 @@ of the coming week, and shows the result in your browser and on the Forecast scr
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/web-season-log.webp" alt="The Season log: a calendar of the last nine weeks, each day colored by deer visits, with the newest day opened beside it: the camera's hours, weather and moon, the visits hour by hour, the Animals spotted row with All picked, a heading naming the day, and that day's trail-camera photos, mostly by infrared at night"><br><b>Season log.</b> What the cameras saw, day by day. Click a day for its hours, weather and photos.</td>
+<td width="50%"><img src="docs/images/web-season-log.webp" alt="The Season log, photos by day: the month and year pickers on this month, a Cameras picker, a month calendar with each day colored by deer visits and a small camera on days with photos, and beside it the photos from today: the hours, weather and moon, the visits hour by hour, the Animals spotted row with All picked, and that day's trail-camera photos"><br><b>Season log: photos by day.</b> Pick a month (this month to start) and a day to see its photos, hours and weather.</td>
 <td width="50%"><img src="docs/images/web-photos.webp" alt="The Photos tab: a grid of trail-camera photos of coyotes by day and by infrared at night, each cropped to the animal, with the model's guess, the date, time and temperature"><br><b>Photos.</b> The less common visitors, rarest first, cropped to the animal.</td>
 </tr>
 <tr>
@@ -72,7 +72,8 @@ trail-cam photos by the project author ([CC BY 4.0](docs/media.md#demo-trail-cam
   a promise or legal advice; shooting light is an estimate, so check your state's legal shooting hours.
 - **Week grid:** every hour of the next 7 days, colored from much worse to much better than usual, with shooting
   light, feeder drops and daily weather.
-- **Season log:** a calendar of what your cameras actually recorded, with each day's hours, weather and photos.
+- **Season log, photos by day:** a month calendar of what your cameras actually recorded (this month to start, with a
+  month, year and camera picker); pick a day for its photos, hours and weather.
 - **Patterns:** when each animal shows up, which light, temperature and moon bring it in, and what moves the odds.
 - **Several properties and cameras:** each property with its own location, weather, feeder and trip log. A property is
   only your own label, note and location: the server holds no landowner data. The feeder is for record keeping only

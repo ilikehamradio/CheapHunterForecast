@@ -135,7 +135,7 @@ your state's regulations.
 Open your server's address in a browser. The tabs along the top take you to each part of the page.
 
 1. **This week**: the best times to sit in the next 7 days, and an hour-by-hour grid.
-2. **Season log**: a calendar of what your cameras actually saw, day by day.
+2. **Season log**: photos by day. Pick a month, then a day, to see what your cameras saw that day.
 3. **Patterns**: when each animal shows up and what brings it in.
 4. **Bucks**: bucks against does by hour, and a buck gallery (only once you have buck photos).
 5. **Photos**: the less common visitors, rarest first.
@@ -605,22 +605,33 @@ by being common. "Since people were there" counts from the last person the camer
 
 ### Look back at what your cameras saw (season log)
 
-*Click Season log, then a day: its hours, weather, moon, the animals spotted and their photos.*
+*Go to Season log, pick a month (this month to start), then click a day to see that day's photos, hours and weather.*
 
-1. Click **Season log**.
-2. Read the calendar: each square is a day, colored by the visits of the chosen animal (the small number is the
-   count). **●** marks a day when people were at the spot. Gray means no camera was running. The column on the right
-   is the average per day for that week.
-3. Click a day. The card beside the calendar shows its hours, the weather, the moon and the photos of that day's
-   visits.
-4. **Animals spotted** lists every animal seen that day. **All** comes first. Click an animal to see only its
+1. Click **Season log** (its heading reads **Season log: photos by day**).
+2. Pick the month. It opens on **this month**, marked **This month** next to the month and year. Use **‹** and **›**
+   for the month before or after, or pick a month and a year from the two lists. **Back to this month** brings you
+   back. A month marked **(none)** has no photos. Months after this one can't be picked.
+3. To see one camera only, pick it in **Cameras** (the default is **All cameras**). It's the same choice as
+   **Showing** at the top of the page, so the whole page follows it.
+4. Read the calendar: each square is a day, colored by the visits of the chosen animal (the number at the bottom
+   right is the count). A small camera marks a day with photos. **●** marks a day when people were at the spot.
+   Today's date is in a dark circle. Striped gray means no photos came in for 3 days or more around that day (the
+   camera may have been off, or its photos haven't been added yet). The column on the right is the average per day
+   for that week.
+5. Click a day. The card beside the calendar says **Photos from** that day and shows its hours, the weather, the
+   moon and the photos of that day's visits. The day you picked has a thick outline.
+6. **Animals spotted** lists every animal seen that day. **All** comes first. Click an animal to see only its
    hours and photos (the whole page switches to it).
-5. Click a photo to [see it full size](#look-at-a-photo-full-size).
+7. Click a photo to [see it full size](#look-at-a-photo-full-size).
 
-![The season log: a calendar with one square per day shaded by deer visits, and the card for one day with its hours, weather, moon, Animals spotted and its photos](images/web-season-log.webp)
+![The season log: the month and year pickers, a month calendar with one square per day shaded by deer visits, and the card with the photos from one day](images/web-season-log.webp)
 
-- Before you click a day, the card shows the newest day with a visit of the chosen animal.
-- If the chosen animal didn't come that day, the card says so (for example "No buck photos on Tue Dec 22").
+- Before you click a day, the card shows today, or the latest day with photos in that month if today has none. It
+  says which (for example "Today is picked to start").
+- If the chosen animal didn't come that day, the card says so (for example "No buck photos found for Tue Dec 22").
+  "No animal photos found" means none came in for that day. The cameras may still have been running.
+- A month with no photos says so and offers buttons to the nearest months that have some.
+- With a keyboard: the arrow keys move between days, Enter opens one, and Page Up or Page Down change the month.
 
 <details>
 <summary>More detail</summary>
@@ -633,6 +644,11 @@ One photo is never two visits. A copy of a photo counts once, and a quick burst 
 even when the model guessed differently on one frame (a deer frame it called a raccoon). A second animal shows as
 its own visit only when it's beside the first in the same photo, the model is sure of it, or you
 [taught it](#teach-it-bucks-and-does).
+
+The server can't tell when a camera was switched on: it only knows when photos came in. "Camera likely on" and the
+camera days in the summary count the hours inside stretches with a photo at least every 3 days.
+
+The month you pick lasts while the page is open. Reloading the page goes back to this month.
 
 </details>
 

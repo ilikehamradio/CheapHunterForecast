@@ -139,17 +139,36 @@ td.off{opacity:.28}td.past{opacity:.12}td.pk{outline:2px solid var(--text-primar
 .legend2{display:flex;flex-wrap:wrap;gap:6px 6px;align-items:center;font-size:13px;color:var(--text-secondary);margin-top:10px}
 .legend2 i{font-style:normal;padding:4px 10px;border-radius:5px;color:var(--text-primary);font-weight:700;font-size:13px}
 .logsum{margin:6px 0 10px;font-size:15px}
-.logwrap{display:grid;grid-template-columns:minmax(320px,auto) 1fr;gap:12px;align-items:start}
-@media (max-width:900px){.logwrap{grid-template-columns:1fr}}
+.logwrap{display:grid;grid-template-columns:minmax(300px,440px) 1fr;gap:12px;align-items:start}
+.logwrap>*{min-width:0}
+@media (max-width:900px){.logwrap{grid-template-columns:minmax(0,1fr)}}
+.calhead{margin:0 0 var(--s2);font-size:16px}
+.calnav{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:var(--s2)}
+.calrow{display:flex;align-items:center;gap:6px;min-width:0;flex:1 1 300px;max-width:100%}.calrow #calmonth{flex:1}
+.calnav select{min-width:0;max-width:100%;font-size:15px;padding:6px 8px;min-height:38px;font-weight:600}
+.calnav .calstep{min-width:38px;min-height:38px;font-size:20px;line-height:1;padding:0 8px}
+.calnow{font-size:12.5px;padding:3px 10px;border-radius:999px;background:var(--chip);color:var(--text-secondary);font-weight:600}
+.calcam{display:flex;align-items:center;gap:6px;margin-bottom:var(--s2);font-size:13px;color:var(--text-secondary);min-width:0}
+.calcam select{flex:1;width:0;min-width:0;max-width:100%;font-size:15px;padding:6px 8px;min-height:38px;font-weight:600;color:var(--text-primary);text-overflow:ellipsis}
+table.cal{width:100%;table-layout:fixed}
 table.cal th{border:0;font-weight:400;font-size:11px;padding:0 2px;color:var(--text-secondary)}
-table.cal th.mh{text-align:right;padding-right:6px;font-weight:600;color:var(--text-primary)}
-table.cal td.cd{position:relative;width:46px;height:40px;border:0;border-radius:6px;padding:3px 5px;vertical-align:top;cursor:pointer;color:var(--text-primary)}
-table.cal td.cd:hover,table.cal td.cd:focus{outline:2px solid var(--axis);outline-offset:-2px}
-table.cal td.sel{outline:2.5px solid var(--text-primary)!important;outline-offset:-2.5px}
-table.cal .dn{font-size:10.5px;opacity:.75}table.cal .cn{position:absolute;right:5px;bottom:3px;font-size:13px;font-weight:700}
-table.cal td.nocov{background:repeating-linear-gradient(45deg,var(--chip),var(--chip) 4px,transparent 4px,transparent 8px);cursor:default}
+table.cal td.cd{position:relative;height:50px;border:0;border-radius:6px;padding:3px 5px;vertical-align:top;cursor:pointer;color:var(--text-primary)}
+table.cal td.out{border:0;background:transparent}
+table.cal td.cd:hover,table.cal td.cd:focus-visible{outline:2px solid var(--axis);outline-offset:-2px}
+table.cal td.cd.fut:hover{outline:0}
+table.cal td.sel,.legend2 i.selkey{outline:3px solid var(--text-primary)!important;outline-offset:-3px;box-shadow:0 0 0 2px var(--surface-1),0 0 0 4px var(--link)}
+table.cal .dn{font-size:11px;opacity:.8}table.cal .cn{position:absolute;right:5px;bottom:3px;font-size:13px;font-weight:700}
+table.cal td.now .dn,.dnow{display:inline-block;min-width:18px;padding:0 3px;border-radius:999px;background:var(--text-primary);color:var(--surface-1);opacity:1;font-weight:700;text-align:center;font-size:11px}
+table.cal .phm,.calkey .phm{color:var(--text-primary);opacity:.85}table.cal .phm{position:absolute;left:5px;bottom:3px;line-height:1}
+table.cal td.nocov,.legend2 i.nocovkey{background:repeating-linear-gradient(45deg,var(--chip),var(--chip) 4px,transparent 4px,transparent 8px)}
 table.cal td.fut{background:transparent;opacity:.35;cursor:default}
-table.cal td.wavg,table.cal th.wavg{border:0;font-size:12px;color:var(--text-secondary);padding-left:8px;text-align:left;width:auto}
+table.cal th.wavg{width:46px}
+table.cal td.wavg,table.cal th.wavg{border:0;font-size:12px;color:var(--text-secondary);padding-left:6px;text-align:left}
+.legend2 i.nocovkey,.legend2 i.selkey{display:inline-block;width:18px;height:14px;padding:0;border:1px solid var(--border);vertical-align:middle}
+.legend2 i.selkey{outline-width:2px!important;outline-offset:-2px;box-shadow:none}
+.calkey{gap:4px 12px}.calkey>span{display:inline-flex;align-items:center;gap:4px}
+@media (max-width:480px){table.cal td.cd{height:46px;padding:2px 3px}table.cal .cn{right:3px}table.cal .phm{left:3px}table.cal .pmark{right:3px}
+  table.cal th.wavg{width:36px}table.cal td.wavg,table.cal th.wavg{padding-left:3px;font-size:11px}}
 .pmark{color:var(--mark);font-size:11px}table.cal .pmark{position:absolute;top:2px;right:5px}
 .dayhead h3{margin:0 0 4px}.dayhead .note{margin:2px 0}
 table.hstrip{margin:10px 0 6px;width:100%;table-layout:fixed}

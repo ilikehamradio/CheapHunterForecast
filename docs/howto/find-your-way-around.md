@@ -11,7 +11,7 @@ disclaimers: forecast-limits, regs
 Open your server's address in a browser. The tabs along the top take you to each part of the page.
 
 1. **This week**: the best times to sit in the next 7 days, and an hour-by-hour grid.
-2. **Season log**: a calendar of what your cameras actually saw, day by day.
+2. **Season log**: photos by day. Pick a month, then a day, to see what your cameras saw that day.
 3. **Patterns**: when each animal shows up and what brings it in.
 4. **Bucks**: bucks against does by hour, and a buck gallery (only once you have buck photos).
 5. **Photos**: the less common visitors, rarest first.
