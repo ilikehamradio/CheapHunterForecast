@@ -52,7 +52,7 @@ Download the newest release's `docker-compose.yml` (put its version in `VERSION`
 
 ```sh
 cd /opt/cheaphunter-forecast
-VERSION=v0.1.36      # the newest version on the Releases page
+VERSION=v0.1.37      # the newest version on the Releases page
 sudo curl -fsSLO https://github.com/ilikehamradio/CheapHunterForecast/releases/download/$VERSION/docker-compose.yml
 sudo docker compose pull && sudo docker compose up -d
 ```
