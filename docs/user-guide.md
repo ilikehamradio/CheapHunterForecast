@@ -80,6 +80,7 @@ your state's regulations.
   - [Log your trips to the spot (card pulls, refills, checks)](#log-your-trips-to-the-spot-card-pulls-refills-checks)
 - **[Location, weather and animals](#location-weather-and-animals)**
   - [Set the location, time zone and weather](#set-the-location-time-zone-and-weather)
+  - [Add your season dates](#add-your-season-dates)
   - [Choose the animals that live where your cameras are](#choose-the-animals-that-live-where-your-cameras-are)
 - **[Teach](#teach)**
   - [Teach it bucks and does](#teach-it-bucks-and-does)
@@ -514,7 +515,9 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
 
 1. Click **This week** and scroll to the grid below the best sits.
 2. Read the colors: **red** is the best time to sit, orange is good, yellow is about usual, **blue** is slow. The
-   numbers in the orange and red squares are the chance of a visit that hour (such as **25** for about 25%).
+   numbers in the orange and red squares are the chance of a visit that hour (such as **25** for about 25%). No
+   numbers and a note saying **Not enough data yet**? The server shows a chance only once it has checked its forecast
+   against a few weeks of your own photos and found the chances close to what happened. The colors still work.
 3. **Tap a square** (or click it) for that hour in words, in a small bubble next to it: for example *Fri Dec 25,
    7–8 AM. Best time: 3 times better than usual, about 25%. 27°F, cloudy, light wind.* Tap **✕** to close it.
 4. On a phone the grid shows the daylight hours only, so a whole day fits. Tap **Show all 24 hours** under it for
@@ -531,6 +534,7 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
 - On a wide screen, each day also gets an overall rating and its weather on the right.
 - With a keyboard: Tab to the grid, move with the arrow keys, press Enter for the bubble and Esc to close it. A
   screen reader reads each square's words.
+- The server re-checks its forecast against your photos once a day, so the numbers can appear (or go) as photos come in.
 - The math behind each square's chance and color: [how the forecast's odds are worked out](forecast-math.md#from-the-model-to-the-screens).
 
 > **Good to know**
@@ -604,11 +608,12 @@ last person the cameras saw, or a trip you logged. These are patterns from your 
 
 ### Read how the numbers are made
 
-*How it works, at the bottom of the report, explains, in a few lines, how the model, visits, light, moon and weather are worked out.*
+*How it works, at the bottom of the report, explains, in a few lines, how the model, its daily check against your photos, visits, light and weather are worked out.*
 
 1. Click **How it works** in the footer, or in **Settings → Help**. It's at the bottom of the report.
-2. Read how many camera hours the model was fitted on, how visits are counted, where photo times come from, how
-   light and moon are worked out, and where the weather comes from.
+2. Read how many camera hours the model was fitted on, what it weighs, how it's checked against your own photos,
+   how visits are counted, where photo times come from, how light and moon are worked out, and where the weather
+   comes from.
 
 ![How it works: the model, the season log, photo times and camera clocks, how animals are found, what a visit is, light and moon, weather from Open-Meteo, rates, no live alerts, and your responsibility](images/web-method.webp)
 
@@ -1835,7 +1840,8 @@ you did. It has the same form.
    https:// page or on the server itself), or type them ([how to find them](#find-and-paste-your-latitude-and-longitude)).
 4. **Clock for new cameras**: the clock setting new cameras start with ([camera clocks](#fix-a-cameras-clock-daylight-saving-or-wrong-time)).
 5. **Use the weather forecast**: leave it checked. Without weather there's no week forecast.
-6. Click **Save**.
+6. Optional: **Deer season opens** and **Peak of the rut** ([add your season dates](#add-your-season-dates)).
+7. Click **Save**.
 
 ![The Location and time zone card: time zone, where your cameras are with a Use my location button, clock for new cameras, use the weather forecast, and a Save button](images/settings-location-time.webp)
 
@@ -1856,6 +1862,42 @@ Settings here are saved on the server and apply right away, overriding `.env` (w
 >
 > - **Your photos and data stay on your server:** Your photos and data stay on your server; it only contacts your storage, Open-Meteo (rounded coordinates) and GitHub for models. [More](#your-photos-and-data-stay-on-your-server)
 > - **Weather data by Open-Meteo:** Weather data by Open-Meteo.com (CC BY 4.0), under its free non-commercial terms. [More](#weather-data-by-open-meteo)
+
+[Back to contents](#contents)
+
+### Add your season dates
+
+*Settings → Location & time: optionally enter the day deer season opens and the peak of the rut where you hunt. The forecast uses them only if its check against your photos finds they help.*
+
+1. Open **Settings → Location & time**.
+2. **Deer season opens (optional)**: the month and day, like **11-15**.
+3. **Peak of the rut (optional)**: the month and day the rut peaks where you hunt, like **11-10**. Your state wildlife
+   agency often publishes it. Not sure? Leave it empty.
+4. Click **Save**.
+
+![The Location and time zone card with the optional Deer season opens and Peak of the rut boxes under Use the weather forecast](images/settings-location-time.webp)
+
+- The dates repeat every year: only the month and day count.
+- Within a few minutes the server checks its forecast again against your own photos, with and without the dates. It
+  uses them only if the forecast comes out clearly better. A date that doesn't fit your photos is simply not used.
+- To stop using a date, empty its box and click **Save**.
+- The dates only shape the odds. They don't tell you when you may hunt: **check your state's regulations**.
+
+<details>
+<summary>More detail</summary>
+
+Around the rut peak the forecast tells three stretches apart: pre-rut (3 to 1 weeks before), peak rut (a week either
+side) and post-rut (1 to 3 weeks after). After the opener: the opening days, the first two weeks and the rest of the
+season. Hunting pressure and the rut change when deer move, bucks most of all. The formulas are in
+[how the forecast's odds are worked out](forecast-math.md#what-the-model-knows-about-each-hour). The same settings
+are `SEASON_OPENER` and `RUT_PEAK` in `.env`.
+
+</details>
+
+> **Good to know**
+>
+> - **Check your state's regulations:** Seasons, bag limits, legal shooting hours, baiting and trail-camera rules are your state's to set: check them; shooting light here is an estimate. [More](#check-your-states-regulations)
+> - **The forecast is a guide, not a promise:** The odds are estimates from your own photos and the weather, a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
 
 [Back to contents](#contents)
 

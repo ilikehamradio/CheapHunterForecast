@@ -82,7 +82,8 @@ def test_settings_is_sections_with_a_section_list():
 
 def test_time_zone_and_location_are_under_location_and_time():
     groups = dict(re.findall(r"(\w+): \"(\w+)\"", re.search(r"const SET_GROUP = \{(.*?)\};", APP, re.S).group(1)))
-    assert {k for k, g in groups.items() if g == "loc"} == {"lat", "lon", "tz", "camera_clock", "weather_enabled"}
+    assert {k for k, g in groups.items() if g == "loc"} == {"lat", "lon", "tz", "camera_clock", "weather_enabled",
+                                                            "season_opener", "rut_peak"}
     assert groups["public_url"] == "addr"
     # every server setting is in one of the three forms
     fields = re.findall(r'^\s+\["(\w+)", "', re.search(r"const SET_FIELDS = \[(.*?)\n\];", APP, re.S).group(1), re.M)
@@ -228,7 +229,8 @@ def test_best_sit_shows_one_number_how_it_compares_with_usual():
 globalThis.window = globalThis; require(PLAIN); const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"), fmtDay = () => "Fri Dec 25",
   ampm = h => (h % 12 || 12) + (h < 12 ? "am" : "pm"), rate = () => ["much better than usual", "r5"], H = 3600000,
-  wxText = () => "29°F · clear · breezy", dropHour = () => false, u2 = 0.3,
+  wxText = () => "29°F · clear · breezy", dropHour = () => false, u2 = 0.3, m = {},
+  timesUsual = (p, u, m) => Math.pow(p / u, (m && m.ratio_power) || 1),
   DAY = 24 * H, today = () => Date.UTC(2026, 11, 25), dow = t => (new Date(t).getUTCDay() + 6) % 7;
 const card = (multi, p) => ((p, i, x, k) => {
 BODY
@@ -286,11 +288,13 @@ def test_week_grid_numbers_bubble_keys_and_phone_hours():
     # F1: the good squares (orange/red, in shooting light, not past) show their chance, capped at 99%; a tap, click or
     # Enter opens one bubble beside the square (✕ or Esc closes it, no tap-away); one plain legend line, no far-away
     # gray detail line and no jargon tooltips.
-    assert "const num = q >= 4 && live && !x.past ? Math.max(1, Math.min(99, Math.round(100 * x.p))) : null;" in APP
+    assert "const num = q >= 4 && live && !x.past && pctOk(m) ? Math.max(1, Math.min(99, Math.round(100 * x.p))) : null;" in APP
     assert '<span class="pc" aria-hidden="true">' in APP
     assert 'id="weekbub" class="wkbub" role="group" aria-label="Hour details" hidden><button type="button" class="x" aria-label="Close"' in INDEX
     assert "weektip" not in APP and "weektip" not in INDEX and "td.title" not in APP and '"×" + r.toFixed(1)' not in APP
-    assert "Red</b> = best time to sit." in APP and "<b>Blue</b> = slow. Numbers = chance of a visit that hour." in APP
+    assert "Red</b> = best time to sit." in APP and """<b>Blue</b> = slow. ' + (pctOk(m) ? "Numbers = chance of a visit that hour. " : "")""" in APP
+    # no percentage yet (the server's self-check, p: null): no numbers, and a note under the legend says why
+    assert "(pctOk(m) ? \"\" : '<p class=\"note pctnote\">' + esc(m.pct_note ||" in APP
     assert "×2 or more" not in APP and "<b>cold</b>" not in APP
     leg = APP[APP.index('morph($("weeklegend"), (DROPS'):]
     assert leg[:leg.index("\n}\n")].count('class="lrow"') == 2   # the feeder drop (when there is one) and the plain line
@@ -416,3 +420,18 @@ console.log(JSON.stringify({
                  "<th>Most in one photo</th>", "Estimates, not a promise.", "not a promise.</p>",
                  "window.chfPlain.hourSpan(r.best_2h[0], 2)", "window.chfPlain.oddsWords(x)"):
         assert said in pat, said
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_week_without_percentages_works_back_from_the_ratio():
+    # p: null (the server's self-check hasn't passed yet): the grid and the best sits still rank by the ratio, worked
+    # back into a chance for drawing only (p = usual * ratio ^ (1 / ratio_power)); no number is shown (pctOk)
+    import json
+    defs = "\n".join(re.search(rf"^const {n} = .*$", APP, re.M).group(0) for n in ("hourP", "pctOk", "timesUsual"))
+    js = defs + r"""
+const m = {usual: 0.1, ratio_power: 0.8, show_pct: false};
+console.log(JSON.stringify([hourP({p: null, ratio: 2}, m), hourP({p: 0.3, ratio: 2}, m), hourP({p: null}, m),
+  pctOk(m), pctOk({}), timesUsual(hourP({p: null, ratio: 2}, m), 0.1, m)]));"""
+    a, b, c, ok, ok_old, back = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert abs(a - 0.1 * 2 ** 1.25) < 1e-9 and b == 0.3 and c is None
+    assert ok is False and ok_old is True and abs(back - 2) < 1e-9

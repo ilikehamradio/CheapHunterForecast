@@ -9,7 +9,8 @@ formula, a worked example with made-up numbers, what the model assumes, and how 
 > Shooting hours shown are approximate (sunrise − 30 min to sunset + 30 min): **check your state's regulations**
 > for shooting hours, baiting, trail cameras and seasons. See [the disclaimers](disclaimers.md).
 
-The code is in `src/chforecast/forecast.py` (the model), `src/chforecast/astro.py` (sun, moon, shooting light),
+The code is in `src/chforecast/fcmodel.py` (the model's pieces), `src/chforecast/forecast.py` (the coming week),
+`src/chforecast/selfcheck.py` (the self-check against your photos), `src/chforecast/astro.py` (sun, shooting light),
 `src/chforecast/pipeline.py` (photos to sightings and visits) and `src/chforecast/webapp/app.js` and `plain.js` (the
 words and colors). The CheapHunter app uses the same formulas (`src/lib/forecastServer.ts`, `plainWords.ts`).
 
@@ -23,8 +24,9 @@ words and colors). The CheapHunter app uses the same formulas (`src/lib/forecast
 6. [From the model to the screens](#from-the-model-to-the-screens)
 7. [A worked example](#a-worked-example)
 8. [What it assumes, and its limits](#what-it-assumes-and-its-limits)
-9. [How well it does](#how-well-it-does)
-10. [Research behind the choices](#research-behind-the-choices)
+9. [The self-check: when a percentage is shown](#the-self-check-when-a-percentage-is-shown)
+10. [How well it does](#how-well-it-does)
+11. [Research behind the choices](#research-behind-the-choices)
 
 ## The short version
 
@@ -33,13 +35,21 @@ In plain words:
 1. Your photos become **visits**: a run of photos of the same kind of animal, no more than 10 minutes apart
    (`VISIT_GAP_MINUTES`), at one property.
 2. Every hour a property's cameras were running becomes one row: **did a visit start in this hour, yes or no?**
-3. Each row gets five facts: the 2-hour block of the clock, the light (dawn, day, dusk, night), the air temperature
-   band, the moon (new, waxing, full, waning) and how long since people were at the spot.
-4. A **logistic regression** learns how much each fact raises or lowers the chance of a yes.
-5. For each hour of the coming week it plugs in the forecast weather and sun times and gives a **chance a visit starts
-   that hour** (the grid's percentages).
-6. A **best sit** is the best 2 hours in shooting light. Its chance is "at least one visit in either hour".
-7. **"2 times better than usual"** divides a sit's chance by the chance of a usual 2 hours in shooting light.
+3. Each row gets its facts: the 2-hour block of the clock, the light (dawn, day, dusk, night), the air temperature
+   band, how long since people were at the spot, the property, and (only if you entered them and they help) where the
+   day is against the rut and the season opener.
+4. A **logistic regression** learns how much each fact raises or lowers the chance of a yes. Recent weeks count more
+   than old ones (a 4-week half-life).
+5. For each hour of the coming week it plugs in the forecast weather and sun times. In shooting light it assumes
+   **you're there for the sit** (people at the spot under 12 hours).
+6. The chances are **calibrated**: a fit on how the model's past forecasts turned out moves them to match what
+   happened ("it said 30%, it happened 20%" pulls 30% down).
+7. A **best sit** is the best 2 hours in shooting light. Its chance is "at least one visit in either hour", with the
+   two hours linked (a visit in the first makes one in the second less of a separate chance).
+8. **"2 times better than usual"** compares a sit with what a usual 2 hours in shooting light really had.
+9. A **self-check** runs once a day: it replays the past weeks as if each were the coming week and scores the
+   forecast against what your cameras saw. Percentages are shown only for animals where they came out close to what
+   happened. Elsewhere the server sends no percentage (`p: null`) and the screens say "Not enough data yet".
 
 ## From photos to visits
 
@@ -89,28 +99,41 @@ y(h) = 1 if at least one visit of the group started in clock hour h at that prop
 
 ## What the model knows about each hour
 
-Five facts, each a category. Each category is a 0/1 column (one-hot encoding).
+Each fact is a category. Each category is a 0/1 column (one-hot encoding).
 
 | Fact | Categories | How it's worked out |
 |---|---|---|
 | Time block | 00, 02, 04 ... 22 (12 blocks) | The hour of the clock, in 2-hour blocks: block = 2 × ⌊hour / 2⌋ |
 | Light | Dawn, Day, Dusk, Night | At the middle of the hour (h + 30 min): Dawn if within 1 h of sunrise, Dusk if within 1 h of sunset, else Day or Night. Sun times: the NOAA approximation for the property's location. Without a location: Night outside 06:00–18:00 |
 | Temperature | below 30°F, 30s, 40s, 50s, 60s, 70s, 80°F+ | Open-Meteo hourly air temperature at the property's point (rounded to 0.1°). For past hours, recorded weather; for the coming week, the forecast. With no weather for a past hour, the median of the cameras' own temperature stamps in that hour |
-| Moon | New, Waxing, Full, Waning | Moon age a (days since new moon, at local noon, from a mean synodic month of 29.530589 days): New if a < 3.7 or a ≥ 25.8, Waxing if a < 11.1, Full if a < 18.5, else Waning |
-| Since people | under 12 h, 12–48 h, 2–5 days, 5+ days | Hours from the start of the last trip (people seen or logged) that began before the end of this hour, to this hour |
+| Since people | under 12 h, 12–48 h, 2–5 days, 5+ days | Hours from the start of the last trip (people seen or logged) that began **before this hour started**, to the start of the hour. A person later in the same hour doesn't count for it: the forecast can't know that at the start of the hour, and counting it made a person who came after the deer look like the cause |
+| Property | one per property | Only with more than one property in the selection: each property's own baseline (a busy spot and a quiet one no longer share one) |
+| Rut (optional) | pre-rut (21 to 8 days before the peak), peak rut (7 before to 7 after), post-rut (8 to 21 after), not rut | Days from the nearest "Peak of the rut" date you entered in Settings. Only if you entered it and the self-check finds it helps |
+| Season opener (optional) | opening days (days 0–2), first two weeks (3–14), later season (15–89), before the opener (the rest of the year) | Days since the last "Deer season opens" date you entered. Same rule |
 
-For the coming week, "since people" counts on from the last trip as if **nobody goes there** in the meantime. With an
-automatic feeder in, the hours from its start date use the average of the three "fed" buckets (under 5 days)
-instead.
+**"Since people" for the coming week.** The forecast can't know when you'll go in, so it counts **your sit itself**:
+every shooting-light hour of the coming week gets "under 12 h", because you're there. Hours outside shooting light count
+on from the last trip known, as if nobody goes there meanwhile. With an automatic feeder in, those hours from its start
+date use the average of the three "fed" buckets (under 5 days). To match, the model learns from the past shooting-light
+hours the same way when it works out "usual" and the self-check's scores (`fcmodel.future_since`).
 
-Not used, on purpose: wind, rain, cloud, air pressure and the day of the week (a backtest when the forecast was built
-found they added noise, not skill; see [how well it does](#how-well-it-does)). The forecast weather shown beside a sit
-is for you to read; it doesn't change the odds except through temperature.
+Not used, on purpose, because the backtest found they made it worse (see [how well it does](#how-well-it-does)):
+
+- **The moon** (new, waxing, full, waning). Dropping it raised the skill on the real season's deer from −0.7% to
+  +3.2% and on bucks from +1.8% to +4.4%. The research agrees: the moon's effect on deer movement is small and
+  inconsistent.
+- **How many cameras were running** (1, 2, 3+). Slightly worse on the real season, no change on the demo.
+- **Temperature against the week before** (much colder ... much warmer than the same hour over the 7 days before).
+  Worse for bucks (−2.0 points) and for any animal (−2.9) on the real season, slightly worse on the demo.
+- Wind, rain, cloud, air pressure and the day of the week (added noise, not skill, when the forecast was built).
+
+The forecast weather shown beside a sit is for you to read; it doesn't change the odds except through temperature.
 
 ## The model
 
 One model per animal group, fitted on every running hour of every property in the camera selection: an
-**L2-regularized logistic regression** (the same objective as scikit-learn's `LogisticRegression(C=0.5)`).
+**L2-regularized, recency-weighted logistic regression** (the objective of scikit-learn's `LogisticRegression(C=0.5)`
+with sample weights).
 
 In plain words: every category gets a weight. Add up the weights of the hour's categories and an intercept, then
 squash the sum into a chance between 0 and 1.
@@ -120,13 +143,30 @@ z(h)  = b₀ + Σ_j w_j · x_j(h)            x_j(h) = 1 if hour h is in category
 p(h)  = 1 / (1 + e^(−z(h)))              the chance a visit starts in hour h
 ```
 
-The weights minimize the log loss plus a penalty that pulls them toward 0 (the intercept isn't penalized):
+The weights minimize the weighted log loss plus a penalty that pulls them toward 0 (the intercept isn't penalized).
+Each row's weight halves every 28 days back from the newest hour, so this season's pattern counts more than last
+month's:
 
 ```
-minimize  Σ_rows −[ y·ln p + (1 − y)·ln(1 − p) ]  +  (1 / (2C)) · Σ_j w_j²      C = 0.5
+ω(h)      = 0.5 ^ (age of h in days / 28)
+minimize  Σ_rows −ω·[ y·ln p + (1 − y)·ln(1 − p) ]  +  (1 / (2C)) · Σ_j w_j²      C = 0.5
 ```
 
-It's solved with Newton's method (up to 50 steps, stopping when no weight moves more than 10⁻⁸).
+It's solved with Newton's method (up to 50 steps, stopping when no weight moves more than 10⁻⁸). The half-life and C
+were picked by the backtest (half-life tried: none, 14, 21, 28, 42, 56 days; C tried: 0.1, 0.2, 0.5, 1.0).
+
+**Calibration (Platt scaling).** A logistic regression fitted on few, bunched-up visits is often over-sure: on the
+real season, hours it put at 30–50% had a deer visit about 15% of the time. So the self-check keeps a 2-number fix,
+fitted on its out-of-sample forecasts (what the model, trained only on earlier weeks, said for each later week) and
+what happened:
+
+```
+p_cal(h) = 1 / (1 + e^−(a + b · logit p(h)))        logit p = ln(p / (1 − p))
+```
+
+b < 1 pulls the chances toward the middle (an over-sure model), b > 1 spreads them, a moves them all up or down. On
+the real season b was about 0.3–0.4 (very over-sure); on the demo data about 1.2. Every chance below is p_cal; without
+a self-check yet, a = 0 and b = 1 (no change).
 
 - **No forecast** for a group with fewer than 12 visit hours (`MIN_VISITS`), or one with a visit in every running
   hour.
@@ -135,41 +175,80 @@ It's solved with Newton's method (up to 50 steps, stopping when no weight moves 
 
 ## From the model to the screens
 
-**Hourly chance (the week grid).** For each future hour h with forecast weather, p(h) as above. The grid shows it as a
-whole percent, capped to 1–99%, on the good hours (orange and red) in shooting light:
+**Hourly chance (the week grid).** For each future hour h with forecast weather, p_cal(h) as above. Where the
+self-check found the percentages reliable, the grid shows it as a whole percent, capped to 1–99%, on the good hours
+(orange and red) in shooting light:
 
 ```
-shown % = min(99, max(1, round(100 · p(h))))
+shown % = min(99, max(1, round(100 · p_cal(h))))
 ```
 
-**"Usual".** The average fitted chance over the past running hours that were in shooting light:
+**"Usual".** How often a past running hour in shooting light really had a visit start, recent weeks weighted as in the
+fit. A usual sit is the same for the 2-hour sits starting on an even hour (6–8, 8–10 ...), both hours in shooting light:
 
 ```
-u = mean of p(h) over past running hours h in shooting light
+u  = Σ ω(h)·y(h) / Σ ω(h)                    over past running hours h in shooting light
+u₂ = Σ ω(h)·max(y(h), y(h+1)) / Σ ω(h)       over past even-hour sits h, h+1 in shooting light
 ```
+
+(Older servers used the model's own average chance, which made "times better" read too high on the best sits.)
 
 Shooting light: the middle of the hour is between sunrise − 30 min and sunset + 30 min. That's a common rule, not
 your state's: check your state's regulations.
 
-**An hour's color and words.** r = p(h) / u. Colors (web grid): dark blue r < 0.6, light blue < 0.87, gray < 1.15,
-orange < 2, red 2 and up. The server also sends a "heat" with its own cut points (cold < 0.67, usual < 1.5, warm < 2.5,
-hot), which the app uses for its lead words.
-
-**A best sit (2 hours).** The chance of at least one visit in either hour, treating the two hours as independent:
+**An hour's color and words.** With β the self-check's shrink (below; 1 = none):
 
 ```
-P(sit) = 1 − (1 − p₁) · (1 − p₂)
+r(h) = (p_cal(h) / u) ^ β
 ```
+
+Colors and bands q (the API sends both `ratio` and `q`, so the web app and the CheapHunter app read the same):
+
+| q | Color | r | Lead word | `heat` (older apps) |
+|---|---|---|---|---|
+| 1 | dark blue | below 0.6 | Slow | cold |
+| 2 | light blue | 0.6 to 0.87 | Slow | cold |
+| 3 | gray | 0.87 to 1.15 | (none) | usual |
+| 4 | orange | 1.15 to 2 | Good time | warm |
+| 5 | red | 2 and up | Best time | hot |
+
+(Older servers sent a `heat` with its own cut points, cold < 0.67, usual < 1.5, warm < 2.5, so the app could call an
+hour "Best time" that the web called "Good time". Now `heat` follows the web's cut points.)
+
+**A best sit (2 hours).** The chance of at least one visit in either hour. Visits come in runs: with no visit in the
+first hour, the second is less likely than its own chance says (the animals that came at 7 also explain some of 8). So
+the second hour is scaled by k, learned from your photos:
+
+```
+k      = P(visit in hour 2 | none in hour 1) / P(visit in hour 2)     over past back-to-back shooting-light hours
+         clamped to 0.5 – 1.5
+P(sit) = 1 − (1 − p₁) · (1 − min(1, k · p₂))
+```
+
+k = 1 is the old "independent hours" formula. On the real season k was about 0.72–0.80, and the sit scores improved
+for every animal; on the demo data k is about 0.93–1.02 (its made-up visits don't come in runs).
 
 The best sits are the highest P(sit) among 2-hour windows in shooting light that haven't started, with no two
-sharing an hour (top 3 on the cards, top 5 in the API). Where a sit's percentage is shown, it's P(sit).
+sharing an hour (top 3 on the cards, top 5 in the API). Where a sit's percentage is shown, it's P(sit) (`p` and `pct`
+in the API).
 
-**"Times better than usual"** compares a sit with a usual 2 hours in shooting light:
+**"Times better than usual"** compares a sit with a usual 2 hours in shooting light, shrunk by β:
 
 ```
-u₂ = 1 − (1 − u)²
-r  = P(sit) / u₂
+r = (P(sit) / u₂) ^ β
 ```
+
+**The shrink β.** The sits a model rates far above usual are the ones most likely to be overrated (regression to the
+mean). The self-check bins its out-of-sample sits by r (below 0.6, 0.6–0.87, 1.15–1.75, 1.75–2.5, 2.5 and up; bins of
+at least 20 sits), and fits β so that r^β matches the seen ratio (the bin's visit rate over every sit's), in log terms,
+weighted by the bins' sizes:
+
+```
+β = Σ n_b · ln r_b · ln s_b / Σ n_b · (ln r_b)²       clamped to 0.7 – 1
+```
+
+On the real season β was 0.81 for any deer (a sit said to be 2.1 times usual had been 1.4 times), 0.7 for bucks and
+1 for does; on the demo data 1 (no shrink) for deer.
 
 | r | Words |
 |---|---|
@@ -183,8 +262,15 @@ r  = P(sit) / u₂
 **A day's word (the grid's Day column).** The day's expected visit starts against usual hours:
 
 ```
-r_day = Σ p(h) / (u · n)      over the day's n shooting-light hours
+r_day = (Σ p_cal(h) / (u · n)) ^ β      over the day's n shooting-light hours
 ```
+
+**No percentage yet.** For an animal whose percentages the self-check hasn't found reliable (below), the API sends
+`p: null` and `pct: null` for its hours and best sits, with `show_pct: false` and a `pct_note`. `ratio` and `q` are
+still sent, so the sits are still ranked and the grid still colored; the screens say "Not enough data yet" instead of
+a number. (Older CheapHunter apps skip hours and sits without a number, so they show the forecast for those animals
+again once the self-check passes.) Where a number is needed for drawing, the web app works it back from the ratio:
+p = u · r^(1/β).
 
 **What moves the odds (Patterns).** For each fact, the categories seen for at least 24 running hours, at least 2 of
 them. With w_v the weight of category v and m the mean weight of those categories:
@@ -201,55 +287,100 @@ last 14 such days.
 ## A worked example
 
 Made-up numbers. The model learned an intercept b₀ = −2.6 and these weights: block 06 +0.9, Dawn +0.5, Day 0.0,
-30s +0.2, Full moon −0.1, 5+ days since people +0.3. Usual: u = 12%.
+30s +0.2, under 12 h since people +0.1. The self-check found a = −0.3, b = 0.7, β = 0.9, k = 0.8. Usual: u = 12%,
+u₂ = 20%.
 
-Saturday, 6–7 AM: 34°F, dawn, full moon, nobody's been there for a week.
+Saturday, 6–7 AM: 34°F, dawn, and you're there (under 12 h since people).
 
 ```
-z₁ = −2.6 + 0.9 + 0.5 + 0.2 − 0.1 + 0.3 = −0.8
-p₁ = 1 / (1 + e^0.8) = 0.310            the grid shows 31%; r = 0.310 / 0.12 = 2.6 (red: "Best time")
+z₁     = −2.6 + 0.9 + 0.5 + 0.2 + 0.1 = −0.9
+p₁     = 1 / (1 + e^0.9) = 0.289                         the model's own chance
+p_cal₁ = 1 / (1 + e^−(−0.3 + 0.7 · (−0.9))) = 1 / (1 + e^0.93) = 0.283      the grid shows 28%
+r      = (0.283 / 0.12) ^ 0.9 = 2.36 ^ 0.9 = 2.16        red: "Best time"
 ```
+
+(logit p₁ is z₁ itself: −0.9.)
 
 7–8 AM: the same, but in daylight.
 
 ```
-z₂ = −2.6 + 0.9 + 0.0 + 0.2 − 0.1 + 0.3 = −1.3
-p₂ = 1 / (1 + e^1.3) = 0.214            21%
+z₂     = −2.6 + 0.9 + 0.0 + 0.2 + 0.1 = −1.4
+p_cal₂ = 1 / (1 + e^−(−0.3 + 0.7 · (−1.4))) = 1 / (1 + e^1.28) = 0.218      22%
 ```
 
 The sit, 6–8 AM:
 
 ```
-P(sit) = 1 − (1 − 0.310)(1 − 0.214) = 1 − 0.690 · 0.786 = 0.458      46%
-u₂     = 1 − (1 − 0.12)² = 0.226
-r      = 0.458 / 0.226 = 2.03            "2 times better than usual"
+P(sit) = 1 − (1 − 0.283)(1 − 0.8 · 0.218) = 1 − 0.717 · 0.826 = 0.408      41%
+r      = (0.408 / 0.20) ^ 0.9 = 2.04 ^ 0.9 = 1.90         "2 times better than usual"
 ```
 
+With independent hours (k = 1) it would have said 44%, and without the shrink 2.04 times.
+
 Patterns: if the temperature weights were below 30°F +0.3, 30s +0.2, 40s 0.0, 50s −0.2, 60s −0.3 (mean 0), the 30s
-chip reads x = e^0.2 = 1.22: "When it's in the 30s: better than usual (+20%)".
+chip reads x = e^0.2 = 1.22: "When it's in the 30s: better than usual (+20%)". (Patterns shows the model's own
+weights, before calibration.)
 
 ## What it assumes, and its limits
 
 - **It only knows what the cameras saw.** A visit is "a camera took a photo", not "a deer was within range of your
   stand". Cameras miss animals (trigger delay, range, the angle, night range), and a camera's view is a few yards.
 - **More cameras, more visits.** Rows are property-hours. An hour with two cameras running has more chances of a
-  photo than one with one camera, and the model isn't told how many were on.
-- **The season moves; the model doesn't.** Every past hour counts the same, and there's no term for the time of year
-  (rut, acorn drop, the season opening). The "last 2 weeks" line on Patterns shows the trend, but the odds don't use
-  it.
-- **Several properties share one baseline.** With one model for the selection, a busy property and a quiet one get
-  the same intercept: their odds differ only by weather, sun and feeder. Pick one property for its own odds.
-- **The two hours of a sit aren't independent.** An animal seen at 7 is more likely around at 8. Treating them as
-  independent makes P(sit) a little too high. The "times better" number divides by a usual sit worked out the same
-  way, so it's affected less.
-- **The coming week assumes nobody goes there.** Your own sit, a card pull or a refill resets "since people".
+  photo than one with one camera. A camera-count fact was tried and made it worse, so it isn't used.
+- **The season moves.** Recent weeks count more (the 28-day half-life), so the model follows the season, but it
+  only learns a change after the cameras see it. The rut and opener facts help only if you enter the dates, and only
+  if the self-check finds they do: on the real season, a rut peak of Nov 1 or Nov 10 helped deer a lot (skill +3.3%
+  to +6.4%), while Nov 20 or Dec 1 made it worse. A wrong date is dropped by the self-check, not used.
+- **Your sit counts as people at the spot.** In shooting light the coming week assumes you're there. Where people
+  mostly come to fill a feeder, "under 12 h since people" can look like a good thing (the deer come for the fresh
+  feed, not the person); the model learns whatever your photos show.
+- **The percentages need history.** Calibration and the self-check need at least 300 checked hours, 30 visit hours and
+  2 checked weeks before they're used, and the percentages are shown only after they've come close to what happened
+  on at least 2 weeks. Until then you get the comparison words only.
 - **Forecast weather is a forecast.** The model learned from recorded weather and is applied to forecast weather.
   The point is rounded to about 10 km.
 - **Clock time.** The time block is clock time, which moves against sunrise at the daylight-saving change; the light
   fact follows the sun.
-- **The moon** is the phase from the date, not whether it's up or behind clouds.
 - **Small samples.** It forecasts from about 12 visit hours, and categories seen for less than a day are noise. Trust
   "better than usual" more than the exact percentage.
+- **"Any animal"** mixes animals with very different habits, so its percentages often don't pass the self-check.
+
+## The self-check: when a percentage is shown
+
+Once a day (and soon after you change the season dates), at low priority, the server checks its own forecast against
+your photos (`selfcheck.py`). It waits while photos are being processed.
+
+1. **Replay.** For each animal it walks the stored history week by week (rolling origin): train on everything before
+   a date (at least 28 days), forecast the next 7 days the way the real forecast would (your sit counts in shooting
+   light, the feeder as on the coming week), then move on a week. Up to 26 weeks back.
+2. **Pick the model.** It scores the model it uses now against the default setup, and, if you entered season dates,
+   the default setup plus the rut and opener facts. A challenger replaces the current one only if its Brier score is
+   at least 0.5% lower and its log loss is no higher.
+3. **Calibrate.** The Platt fix (a, b) is fitted on all the replayed weeks' forecasts, if there are at least 300
+   checked hours, 30 visit hours and 2 weeks. During the replay each week's forecasts are calibrated with a fit on the
+   earlier weeks only, so the scores below are honest.
+4. **The gate.** A percentage is shown for an animal only if all of these hold:
+   - the calibration exists (step 3);
+   - on at least 2 replayed weeks with a calibration from earlier weeks only, in shooting light, the hourly
+     percentages were within 6 points of what happened on average (ECE ≤ 0.06) and the 2-hour sits' within 8 points
+     (ECE ≤ 0.08);
+   - with the final calibration, the same holds over every replayed week;
+   - the forecast beat a flat rate (Brier skill above 0).
+
+   Otherwise `show_pct` is false and the API sends `p: null` (above).
+5. **The shrink β** and the **accuracy note** come from the same replay: the sits it rated best (its top fifth) and
+   how often they had a visit, against every sit.
+
+The **calibration error** (ECE) bins the said chances (0–5%, 5–10%, 10–20%, 20–30%, 30–50%, 50–100%) and averages the
+gap between said and seen, weighted by each bin's size:
+
+```
+ECE = Σ_bins n_b · |mean said_b − mean seen_b| / Σ_bins n_b
+```
+
+The result is stored in the database (`meta`, key `forecast_model`), and the API's forecast says per animal which
+setup it uses (`model`), whether it's calibrated, `show_pct`, `pct_note`, `usual_sit`, `sit_k`, `ratio_power` (β) and
+the replay's `accuracy`; `self_check` at the top says when it last ran.
 
 ## How well it does
 
@@ -259,14 +390,46 @@ Brier of the base rate, 0 = no better), the **log loss**, the **AUC** (0.5 = gue
 calibration table (when it says about 30%, how often did a visit start?). It uses recorded weather for the test week,
 so real forecasts do a little worse.
 
-- **Made-up demo data** (`tools/demo_db.py --fake`, 90 days, 3 properties; visits made up by hour of day and
-  property only): hour by hour, BSS about +11% for any deer and AUC 0.84; adding the property to the model raised BSS
-  to about +14%. The top 3 sits a week had a visit 38–40% of the time, against 12% for all sits.
-- **One real season** (one property, about 90 days, about 380 deer visit hours): hour by hour the model
-  was close to a flat rate (BSS −1% to +5% by animal, AUC 0.55–0.62), because activity moved a lot through the season
-  (the deer visit rate per 2 weeks ranged from 5% to 30% of hours). It was over-sure on its high hours: hours it put at
-  30–50% had a deer visit about 15% of the time. Ranking still helped: the top 3 sits a week had a deer visit about
-  41% of the time, against 21% for all sits (from only 27 sits, so that's a rough number).
+The scores below are the forecast-realistic replay (step 1 of the self-check): your sit counts in shooting light, and
+"usual" is the training weeks' base rate. Before = the earlier model (moon in, no recency, no calibration,
+independent hours, "since people" counting a person later in the same hour). After = this version.
+
+**Made-up demo data** (`tools/demo_db.py --fake`, 90 days, 3 properties; visits made up by hour of day and property
+only, so there's no season to follow):
+
+| Animal | BSS before → after | Sits' calibration error, checked weeks |
+|---|---|---|
+| Any deer | +11.5% → +14.1% | 4.0 → 1.5 points |
+| Doe | +9.0% → +9.5% | |
+| Buck | +0.6% → +3.8% | 2.9 → 0.6 points |
+| Any animal | +11.7% → +13.8% | |
+
+**One real season** (one property, about 90 days, 2,111 running hours, about 380 deer visit hours; activity moved a
+lot through the season):
+
+| Animal | BSS before → after | Log loss | Sit AUC | Best fifth of sits had a visit (all sits) |
+|---|---|---|---|---|
+| Any deer | −0.7% → +3.3% | 0.440 → 0.427 | 0.600 → 0.645 | 30% → 35% (21%) |
+| Doe | +0.5% → +1.8% | | 0.591 → 0.608 | 21% → 21% (15%) |
+| Buck | +1.8% → +3.6% | | 0.655 → 0.658 | 25% → 30% (12%) |
+| Any animal | +5.4% → +0.6% | | 0.618 → 0.523 | |
+
+How close the percentages came (shooting light, weeks with a calibration from earlier weeks only):
+
+| Animal | Hourly calibration error | 2-hour sits: said / seen on average |
+|---|---|---|
+| Any deer | 8.5 → 3.9 points | 15% / 22% → 21% / 22% |
+| Doe | 5.1 → 2.0 points | 10% / 17% → 17% / 17% |
+| Buck | 4.2 → 2.3 points | 8% / 11% → 10% / 11% |
+| Any animal | 8.0 → 10.6 points | 26% / 31% → 42% / 31% |
+
+"Any animal" got worse (it mixes deer, birds, raccoons and the rest, and their patterns don't share well), so its
+percentage doesn't pass the self-check there and isn't shown; its comparison words still are. With the real "since
+people" (the trips that really happened in the test week, which the forecast can't know), deer BSS reached +7.9%: when
+you go in matters.
+
+The top 3 sits a week (27 sits on the real season) had a deer visit 41% of the time before and 19% after: from so few
+sits that's within chance (both are noisy), and the best fifth of all sits and the AUC improved, but keep an eye on it.
 
 So, again: **use the comparison words to pick a sit; treat the percentages as rough.**
 

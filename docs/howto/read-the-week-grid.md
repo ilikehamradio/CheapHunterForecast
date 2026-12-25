@@ -10,7 +10,9 @@ disclaimers: forecast-limits, regs
 ---
 1. Click **This week** and scroll to the grid below the best sits.
 2. Read the colors: **red** is the best time to sit, orange is good, yellow is about usual, **blue** is slow. The
-   numbers in the orange and red squares are the chance of a visit that hour (such as **25** for about 25%).
+   numbers in the orange and red squares are the chance of a visit that hour (such as **25** for about 25%). No
+   numbers and a note saying **Not enough data yet**? The server shows a chance only once it has checked its forecast
+   against a few weeks of your own photos and found the chances close to what happened. The colors still work.
 3. **Tap a square** (or click it) for that hour in words, in a small bubble next to it: for example *Fri Dec 25,
    7–8 AM. Best time: 3 times better than usual, about 25%. 27°F, cloudy, light wind.* Tap **✕** to close it.
 4. On a phone the grid shows the daylight hours only, so a whole day fits. Tap **Show all 24 hours** under it for
@@ -27,4 +29,5 @@ disclaimers: forecast-limits, regs
 - On a wide screen, each day also gets an overall rating and its weather on the right.
 - With a keyboard: Tab to the grid, move with the arrow keys, press Enter for the bubble and Esc to close it. A
   screen reader reads each square's words.
+- The server re-checks its forecast against your photos once a day, so the numbers can appear (or go) as photos come in.
 - The math behind each square's chance and color: [how the forecast's odds are worked out](../forecast-math.md#from-the-model-to-the-screens).

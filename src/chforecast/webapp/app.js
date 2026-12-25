@@ -214,18 +214,27 @@ function weekCtxs(m) {
   return blocks.map(b => ({pid: b.property_id, name: b.name, P: (b.animals[animal] || {}).hours || [], W: hourMap(b.hours),
     D: (S.week && S.week[b.property_id]) || S.days, fd: S.feeders && S.feeders[b.property_id] !== undefined ? S.feeders[b.property_id] : null}));
 }
-function weekHours(c) {
-  const P = {}, td = today(), n = nowT(), hrs = []; c.P.forEach(x => P[x.ts.slice(0, 13)] = x.p);
+// an hour's chance. Without a percentage (p null: the forecast's self-check hasn't found its percentages reliable
+// yet) it's worked back from the hour's "times better than usual" (ratio = (p / usual) ^ ratio_power), so the colors
+// and best sits still work; no number is shown for it (pctOk)
+const hourP = (x, m) => x.p != null ? x.p : x.ratio != null && m.usual ? m.usual * Math.pow(x.ratio, 1 / (m.ratio_power || 1)) : undefined;
+const pctOk = m => m.show_pct !== false;
+// "times better than usual" of a chance p against usual, shrunk as the server's self-check found (ratio_power)
+const timesUsual = (p, u, m) => Math.pow(p / u, (m && m.ratio_power) || 1);
+function weekHours(c, m) {
+  const P = {}, td = today(), n = nowT(), hrs = []; c.P.forEach(x => P[x.ts.slice(0, 13)] = hourP(x, m));
   for (let d = 0; d < 7; d++) for (let h = 0; h < 24; h++) {
     const t = td + d * DAY + h * H, p = P[hkey(t)];
     hrs.push({t, p: p === undefined ? null : p, ok: shoot(t, c.D) && shoot(t + H, c.D), past: t + H <= n});
   }
   return hrs;
 }
-function bestSits(hrs) { // the best non-overlapping 2-hour sits at one property: [[p, index of first hour], ...]
+// the 2 hours are linked (k, the server's sit_k: a visit in one hour makes one in the next less likely when below 1)
+function bestSits(hrs, k) { // the best non-overlapping 2-hour sits at one property: [[p, index of first hour], ...]
   const cand = [];
+  k = k || 1;
   for (let i = 0; i + 1 < hrs.length; i++) { const a = hrs[i], b = hrs[i + 1];
-    if (a.past || a.p === null || b.p === null || (!night && !(a.ok && b.ok))) continue; cand.push([1 - (1 - a.p) * (1 - b.p), i]); }
+    if (a.past || a.p === null || b.p === null || (!night && !(a.ok && b.ok))) continue; cand.push([1 - (1 - a.p) * (1 - Math.min(1, k * b.p)), i]); }
   cand.sort((x, y) => y[0] - x[0]); const used = new Set(), top = [];
   for (const [p, i] of cand) { if (used.has(i) || used.has(i + 1) || used.has(i - 1)) continue; used.add(i); used.add(i + 1); top.push([p, i]); if (top.length >= 3) break; }
   return top;
@@ -245,11 +254,12 @@ function renderWeek() {
     morph($("weektabs"), ""); morph($("weekgrid"), ""); morph($("weeklegend"), ""); $("weekgrid").closest(".card").hidden = true; return;
   }
   $("weekgrid").closest(".card").hidden = false;   // hidden above while there's nothing to show (no empty box)
-  const u = m.usual, u2 = 1 - (1 - u) * (1 - u), weeks = ctxs.map(c => ({c, hrs: weekHours(c)}));
+  // a usual 2-hour sit's chance: the server's (usual_sit, what was seen), else from a usual hour
+  const u = m.usual, u2 = m.usual_sit || 1 - (1 - u) * (1 - u), weeks = ctxs.map(c => ({c, hrs: weekHours(c, m)}));
   // best sits across every property in the selection, each naming its property
-  const top = weeks.flatMap(x => bestSits(x.hrs).map(([p, i]) => [p, i, x])).sort((a, b) => b[0] - a[0]).slice(0, 3);
+  const top = weeks.flatMap(x => bestSits(x.hrs, m.sit_k).map(([p, i]) => [p, i, x])).sort((a, b) => b[0] - a[0]).slice(0, 3);
   morph($("best"), "<h3>Best sits for " + esc(nameOf(animal).toLowerCase()) + '</h3><div class="sits">' + (top.map(([p, i, x], k) => {
-    const hx = x.hrs[i], fd = x.c.fd, h = new Date(hx.t).getUTCHours(), r = p / u2, cls = rate(r)[1];
+    const hx = x.hrs[i], fd = x.c.fd, h = new Date(hx.t).getUTCHours(), r = timesUsual(p, u2, m), cls = rate(r)[1];
     // each card is a button (F7): it shows that sit in the grid below (goSit). A <button> holds only inline content,
     // so the card's parts are <span>s (app.css shows them as blocks)
     return '<button type="button" class="sit ' + cls + '" data-sit="' + k + '"><span class="rank">' + (k + 1) + '</span><span class="sbody">' + (multi ? '<span class="where">' + esc(x.c.name) + "</span>" : "") + '<span class="when">' + fmtDay(hx.t) + " · <span>" + ampm(h) + "–" + ampm((h + 2) % 24) + "</span></span>"
@@ -281,12 +291,13 @@ function renderWeek() {
   const first = best.size ? Math.min(...best) : Math.max(0, hrs.findIndex(x => !x.past && x.ok)), words = {};
   for (let d = 0; d < 7; d++) {
     const row = hrs.slice(d * 24, d * 24 + 24), okH = row.filter(x => (night || x.ok) && x.p !== null);
-    const e = okH.reduce((s, x) => s + x.p, 0), ue = u * Math.max(1, okH.length), [dw, dc] = rate(e / ue), w = day(iso(row[0].t), c.D);
+    const e = okH.reduce((s, x) => s + x.p, 0), ue = u * Math.max(1, okH.length), [dw, dc] = rate(timesUsual(e, ue, m)), w = day(iso(row[0].t), c.D);
     g += '<tr><th class="rh" scope="row">' + (d === 0 ? "Today" : fmtDay(row[0].t)) + "</th>";
     row.forEach((x, j) => { const idx = d * 24 + j, h = new Date(x.t).getUTCHours(), live = x.ok || night;
-      const q = x.p === null ? 0 : qOfRatio(x.p / u), say = hourWords(x, d, h, q, u, best.has(idx), c, fd); words[idx] = say;
-      // the good hours (orange and red, in shooting light) show their chance: capped at 99%, it's a guess, not a promise
-      const num = q >= 4 && live && !x.past ? Math.max(1, Math.min(99, Math.round(100 * x.p))) : null;
+      const q = x.p === null ? 0 : qOfRatio(timesUsual(x.p, u, m)), say = hourWords(x, d, h, q, u, best.has(idx), c, fd, m); words[idx] = say;
+      // the good hours (orange and red, in shooting light) show their chance: capped at 99%, it's a guess, not a promise.
+      // None while the self-check hasn't found the percentages reliable (pctOk)
+      const num = q >= 4 && live && !x.past && pctOk(m) ? Math.max(1, Math.min(99, Math.round(100 * x.p))) : null;
       g += '<td role="gridcell" class="hq' + q + nh(h) + (x.p !== null && !live ? " off" : "") + (x.past ? " past" : "") + (best.has(idx) ? " pk" : "") + '" data-i="' + idx + '" tabindex="' + (idx === first ? 0 : -1) + '" aria-label="' + esc(say.join(" ")) + '">'
         + (num ? '<span class="pc" aria-hidden="true">' + num + "</span>" : "") + "</td>"; });
     g += '<td class="dsum">' + (okH.length ? '<span class="tag ' + dc + '">' + dw.replace(" than usual", "") + "</span>" : "") + '</td><td class="dsum wxs">' + (w[1] != null ? w[2] + "–" + w[1] + "°F" + (w[3] >= 6 ? " · wind " + w[3] : "") + (w[4] >= 0.05 ? " · rain " + w[4] + "″" : "") : "") + "</td></tr>";
@@ -302,18 +313,20 @@ function renderWeek() {
   weekBind(words, lo);
   if (go !== null && weekShow) weekShow(go);   // a best-sit card was clicked: its hours, outlined, with the bubble open
   morph($("weeklegend"), (DROPS(fd).length ? '<div class="lrow"><i class="dmark">▼</i> feeder drop (' + dropTxt(fd) + ")</div>" : "")
-    + '<div class="lrow"><span><i class="sw hq5"></i><b>Red</b> = best time to sit. <i class="sw hq1"></i><b>Blue</b> = slow. Numbers = chance of a visit that hour. Boxed = best sits. Faded = outside shooting light. '
-    + (TOUCH() ? "Tap" : "Click") + " a square for details.</span></div>");
+    + '<div class="lrow"><span><i class="sw hq5"></i><b>Red</b> = best time to sit. <i class="sw hq1"></i><b>Blue</b> = slow. ' + (pctOk(m) ? "Numbers = chance of a visit that hour. " : "") + "Boxed = best sits. Faded = outside shooting light. "
+    + (TOUCH() ? "Tap" : "Click") + " a square for details.</span></div>"
+    + (pctOk(m) ? "" : '<p class="note pctnote">' + esc(m.pct_note || "Not enough data yet for a percentage. The comparison with usual still holds.") + "</p>"));
 }
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 let weekAll = false, weekScroll = false;   // a phone: all 24 hours (for the visit only); scroll to the first daylight hour once drawn
 // one hour of the grid in plain words: [when, rating, weather and notes], for its bubble and its screen-reader label
-function hourWords(x, d, h, q, u, isBest, c, fd) {
+function hourWords(x, d, h, q, u, isBest, c, fd, m) {
   const P = window.chfPlain, when = (d === 0 ? "Today" : fmtDay(x.t)) + ", " + P.hourSpan(h) + ".";
   if (x.past) return [when, "Already past."];
   if (x.p === null) return [when, "No forecast for this hour."];
   const live = x.ok || night, wx = wxText(x.t, c.W, ", ");
-  return [when, (live ? P.oddsLead(q, x.p / u) : cap(P.oddsWords(x.p / u))) + ", about " + Math.max(1, Math.min(99, Math.round(100 * x.p))) + "%.",
+  const r = timesUsual(x.p, u, m);
+  return [when, (live ? P.oddsLead(q, r) : cap(P.oddsWords(r))) + (m && !pctOk(m) ? "." : ", about " + Math.max(1, Math.min(99, Math.round(100 * x.p))) + "%."),
     (wx ? cap(wx) + "." : "") + (live ? "" : " Outside shooting light.") + (isBest ? " One of this week’s best sits." : "")
     + (dropHour(x.t, fd) ? " The feeder drops this hour." : "")].map(s => s.trim()).filter(Boolean);
 }
@@ -990,7 +1003,7 @@ const clockName = c => ({local: "follows daylight saving", always_dst: "stays on
 function renderMethod() {
   const gap = CFG ? CFG.visit_gap_minutes : S.visit_gap_minutes || 10;
   morph($("method"), '<h2>How it works</h2><ul class="method">'
-    + "<li>“This week” runs a model fitted on every hour the selected cameras ran" + (F && F.fit_hours ? " (" + F.fit_hours.toLocaleString() + " hours over " + F.fit_days + " days)" : "") + ". It weighs time of day, light, moon, air temperature and how long since people were at the spot (people the camera saw, plus visits you log). The page leads with “better/worse than usual” because the raw percentages are rough.</li>"
+    + "<li>“This week” runs a model fitted on every hour the selected cameras ran" + (F && F.fit_hours ? " (" + F.fit_hours.toLocaleString() + " hours over " + F.fit_days + " days)" : "") + ". It weighs time of day, light, air temperature, how long since people were at the spot (people the camera saw, plus visits you log; in the coming week your own sit counts) and, with more than one, the property; recent weeks count more. Once a day the server checks it against your own photos: percentages are shown only where they came out close to what happened. The page leads with “better/worse than usual” because the percentages are still rough.</li>"
     + "<li>The season log shows only what the cameras recorded.</li>"
     + "<li>Each photo’s time comes from EXIF or the file name, corrected for each camera’s clock setting" + (GUEST ? "" : " (Settings → Cameras &amp; properties)") + ".</li>"
     + "<li>Animals are found with MegaDetector, and each animal box is labeled by the species classifier; “checked” photos were confirmed by eye.</li>"
@@ -2030,6 +2043,9 @@ const SET_FIELDS = [
   ["repeat_filter", "Ignore repeat detections", "bool", "Don’t count static objects the camera keeps mistaking for animals (a bucket, a stump). Their boxes are kept, just not counted."],
   ["camera_clock", "Clock for new cameras", "clock", ""],
   ["weather_enabled", "Use the weather forecast", "bool", "Makes the forecast much better. Needs internet; sends only a rough location (about 10 km) to Open-Meteo."],
+  // optional season dates (month-day): the forecast uses them only if its own check finds they help (selfcheck.py)
+  ["season_opener", "Deer season opens (optional)", "md", "Month and day, like 11-15. Leave it empty if you’re not sure. Check your state’s regulations."],
+  ["rut_peak", "Peak of the rut (optional)", "md", "Month and day the rut peaks where you hunt, like 11-10. Your state wildlife agency often publishes it. The forecast uses these dates only if its check against your photos finds they help."],
   // Expert (shown folded): how hard photos are read from a connected photo source (a NAS, cloud storage)
   // both numbers: 0 = automatic (U5); turning background thumbnails off is its own switch
   ["photo_reads", "Photos read at once", "number", "From a connected photo source, over one shared connection; everything that reads photos shares this limit. The rest wait their turn: pages first, then new photos, then background thumbnails. 0 = automatic (2 for SFTP, 4 for the others). Lower it for a slow NAS.", true],
@@ -2037,7 +2053,7 @@ const SET_FIELDS = [
   ["thumb_warmup_mb_s", "Background thumbnails speed (MB/s)", "number", "How fast they may read from the photo source. 0 = automatic (1 MB/s). Lower it for a slow NAS.", true],
 ];
 // which Settings section each of them is in: Location & time, Sharing & access, Advanced
-const SET_GROUP = {lat: "loc", lon: "loc", tz: "loc", camera_clock: "loc", weather_enabled: "loc", public_url: "addr",
+const SET_GROUP = {lat: "loc", lon: "loc", tz: "loc", camera_clock: "loc", weather_enabled: "loc", season_opener: "loc", rut_peak: "loc", public_url: "addr",
   poll_minutes: "det", visit_gap_minutes: "det", min_animal_conf: "det", repeat_filter: "det", photo_reads: "det", thumb_warmup: "det", thumb_warmup_mb_s: "det"};
 function recountText(rc) {
   if (!rc) return "";
@@ -2078,6 +2094,7 @@ async function loadAdminSettings() {
     : type === "ll" ? '<div class="llrow">' + llBox("lat") + llBox("lon") + "</div>" + (geo ? '<button class="btn" type="button" id="setgeo">📍 Use my location</button>' : "") + window.chfLatLon.hint()
     : type === "tz" ? '<select id="set-' + k + '" name="' + k + '">' + window.chfPlain.zoneOptions(ZONES.includes(v[k]) ? ZONES : [v[k], ...ZONES], v[k], esc) + "</select>"
     : type === "clock" ? '<select id="set-' + k + '" name="' + k + '">' + ["local", "always_dst", "always_std"].map(c => '<option value="' + c + '"' + (c === v[k] ? " selected" : "") + ">" + clockName(c) + "</option>").join("") + "</select>"
+    : type === "md" ? '<input type="text" id="set-' + k + '" name="' + k + '" class="num" maxlength="5" placeholder="MM-DD" pattern="\\d{1,2}-\\d{1,2}" value="' + esc(v[k] || "") + '">'
     : '<input type="' + type + '" id="set-' + k + '" name="' + k + '"' + (type === "number" ? ' step="any" class="num"' : "") + ' value="' + esc(v[k] == null ? "" : v[k]) + '">';
   // three forms, each in its own section: Location & time, Sharing & access (the address), Advanced (detection)
   // the time zone first: it's what people come here for
@@ -2097,6 +2114,7 @@ async function loadAdminSettings() {
       const el = f.elements[k]; let x = type === "bool" ? el.checked : el.value.trim();
       if (type === "number" || type === "ll") x = x === "" ? null : Number(x);
       if (k === "public_url" && x === "") x = "";
+      if (type === "md" && x === (v[k] || "")) continue;
       if (JSON.stringify(x) !== JSON.stringify(v[k])) body[k] = x;
     }
     if (("lat" in body) || ("lon" in body)) { body.lat = f.elements.lat.value === "" ? null : Number(f.elements.lat.value); body.lon = f.elements.lon.value === "" ? null : Number(f.elements.lon.value); }

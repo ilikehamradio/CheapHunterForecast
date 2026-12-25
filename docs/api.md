@@ -201,6 +201,24 @@ the selection. Each animal's `windows` are the best five sits across **all** sel
 animals{g: {hours, windows}}}]`. Before the first build: `{"status": "building", "animals": {}, "hours": [],
 "properties": []}`.
 
+**Percentages and the self-check** (added; older clients ignore the new fields). Each animal's `hours[]` has `ts`,
+`p` (the calibrated chance a visit starts that hour), `ratio` (times a usual hour in shooting light), `q` (the color
+band, 1-5, the web app's cut points) and `heat` (the same band in a word for older apps: `cold` for q 1-2, `usual`,
+`warm`, `hot`). Each window has `start`, `end`, `p` (the chance of at least one visit in its 2 hours), `pct` (that as a
+whole percent, 1-99) and `ratio` (times a usual 2-hour sit). Each animal also has `usual_sit` (how often a usual 2-hour
+sit in shooting light had a visit), `sit_k` (how the two hours of a sit are linked), `ratio_power` (the self-check's
+shrink of "times better"), `calibrated`, `show_pct`, `pct_note`, `accuracy` (from the self-check's replay: `weeks`,
+`best_hit` and `all_hit`, how often its best fifth of sits and every sit had a visit) and `model` (`version`, `feats`,
+`half_life_days`, `c`, `checked_at`). The top level has `self_check` (`checked_at`, and per animal `show_pct`,
+`checked_hours`, `accuracy`, `bss`), or `null` before the first check.
+
+**`p: null`.** While the self-check hasn't found an animal's percentages reliable (`show_pct: false`, for example on a
+new server, before about 4 weeks of photos, or for an animal whose percentages didn't come close to what happened),
+its hours and windows have `p: null` and `pct: null`, and `pct_note` says why in plain words ("Not enough data yet for
+a percentage: ..."). `ratio`, `q` and `heat` are still sent and the windows are still ranked best first, so a client
+can show the comparison words. Older CheapHunter apps skip hours and windows without a number. The formulas:
+[forecast-math.md](forecast-math.md).
+
 **Weather attribution.** The weather in forecast responses (temperature, wind, rain, pressure, clouds) is
 [Open-Meteo](https://open-meteo.com/) data under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). A
 client that shows it must credit it next to it, e.g. "Weather data by Open-Meteo.com" with a link. See

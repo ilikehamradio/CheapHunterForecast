@@ -200,10 +200,16 @@ REST API (/api/v1, bearer token) + web app ─► CheapHunter
 - **Visits:** photos with animals no more than `VISIT_GAP_MINUTES` apart form one visit. Photos can arrive in any
   order; visits merge and split as needed. A visit never spans two properties.
 - **The forecast** is a small per-animal model of "chance a visit starts this hour", using time of day, light,
-  temperature band, moon and time since people were last at the spot (person detections and logged visits),
-  applied to the 16-day weather forecast. It works for any selection of cameras: one model per animal is fitted on
-  every selected property's history, then each property gets its own odds from its own weather, sun times and feeder.
-  Every formula: [How the forecast's odds are worked out](docs/forecast-math.md).
+  temperature band, time since people were last at the spot (person detections and logged visits; in the coming
+  week your own sit counts), the property and, if you enter them in Settings, the rut and season-opener dates,
+  applied to the 16-day weather forecast. Recent weeks count more. It works for any selection of cameras: one model
+  per animal is fitted on every selected property's history, then each property gets its own odds from its own
+  weather, sun times and feeder.
+- **The self-check:** once a day, at low priority, the server replays the past weeks as if each were the coming week
+  and scores the forecast against your photos. It calibrates the percentages from that, keeps a new model setup only
+  if it scores better, and shows a percentage only for animals where the percentages came out close to what happened
+  (elsewhere "Not enough data yet", and the API sends `p: null`). Every formula:
+  [How the forecast's odds are worked out](docs/forecast-math.md).
 - **Always current.** SQLite runs in WAL mode, so the API reads while the worker writes. Every response reflects the
   last processed photo.
 
@@ -361,6 +367,8 @@ Settings: Location & time, Sharing & access and Advanced), which overrides the e
 | `REPEAT_FILTER` | `true` | Ignore repeat detections: static objects the camera keeps mistaking for animals (see [Models](#models)). Changing it recounts every photo |
 | `WEATHER_ENABLED` | `true` | Fetch weather from Open-Meteo |
 | `UPDATE_CHECK` | `false` | Check for new versions: once a day, ask GitHub's public releases API for the newest version number and show the admin a notice when there's a newer one. Sends nothing about you. Also in Settings → Status → Updates ([data-sources.md](docs/data-sources.md#github-releases-api-update-check)) |
+| `SEASON_OPENER` | none | Optional: the month and day your deer season opens (`11-15`). The forecast uses it only if its daily self-check finds it helps. Also in Settings → Location & time. Check your state's regulations |
+| `RUT_PEAK` | none | Optional: the month and day the rut peaks where you hunt (`11-10`). Used the same way |
 | `SPECIES_OFF` | none | Species that don't live where your cameras are, comma-separated (e.g. `bear,elk,armadillo`): the classifier never picks them. Asked on the setup page and editable in the web app (Settings → Animals). Deer and "not an animal" can't be turned off |
 | `PUBLIC_URL` | none | The address CheapHunter uses to reach this server; goes into the pairing QR code. Use `https://`. Plain `http://` still pairs (the app tries https first and asks before using http) but the web app, `chforecast pair` and the settings warn, more strongly when the host isn't a private/local IP (10.x, 172.16-31.x, 192.168.x, 127.x, 169.254.x, `localhost`, IPv6 `::1`, `fe80::`, `fc00::/7`). No QR code while it's unset |
 | `ALLOWED_ORIGINS` | none | Browser origins (comma-separated) allowed to call `/api/v1` cross-origin (CORS), for a browser build of CheapHunter. Off by default; the phone app doesn't need it. Photos stay out of a browser build: the photo routes never allow other sites. The web app itself stays same-origin |

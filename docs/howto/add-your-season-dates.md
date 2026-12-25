@@ -1,0 +1,34 @@
+---
+title: Add your season dates
+summary: Settings → Location & time: optionally enter the day deer season opens and the peak of the rut where you hunt. The forecast uses them only if its check against your photos finds they help.
+keywords: season opener, opening day, rut, peak rut, pre-rut, post-rut, season dates, buck odds
+synonyms: when is the rut, add the rut, opening day, season start, rut dates, better buck forecast
+section: Location, weather and animals
+order: 15
+image: settings-location-time.webp
+disclaimers: regs, forecast-limits
+---
+1. Open **Settings → Location & time**.
+2. **Deer season opens (optional)**: the month and day, like **11-15**.
+3. **Peak of the rut (optional)**: the month and day the rut peaks where you hunt, like **11-10**. Your state wildlife
+   agency often publishes it. Not sure? Leave it empty.
+4. Click **Save**.
+
+![The Location and time zone card with the optional Deer season opens and Peak of the rut boxes under Use the weather forecast](../images/settings-location-time.webp)
+
+- The dates repeat every year: only the month and day count.
+- Within a few minutes the server checks its forecast again against your own photos, with and without the dates. It
+  uses them only if the forecast comes out clearly better. A date that doesn't fit your photos is simply not used.
+- To stop using a date, empty its box and click **Save**.
+- The dates only shape the odds. They don't tell you when you may hunt: **check your state's regulations**.
+
+<details>
+<summary>More detail</summary>
+
+Around the rut peak the forecast tells three stretches apart: pre-rut (3 to 1 weeks before), peak rut (a week either
+side) and post-rut (1 to 3 weeks after). After the opener: the opening days, the first two weeks and the rest of the
+season. Hunting pressure and the rut change when deer move, bucks most of all. The formulas are in
+[how the forecast's odds are worked out](../forecast-math.md#what-the-model-knows-about-each-hour). The same settings
+are `SEASON_OPENER` and `RUT_PEAK` in `.env`.
+
+</details>

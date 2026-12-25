@@ -16,7 +16,8 @@ disclaimers: privacy, weather-credit
    https:// page or on the server itself), or type them ([how to find them](find-your-latitude-and-longitude.md)).
 4. **Clock for new cameras**: the clock setting new cameras start with ([camera clocks](fix-a-camera-clock.md)).
 5. **Use the weather forecast**: leave it checked. Without weather there's no week forecast.
-6. Click **Save**.
+6. Optional: **Deer season opens** and **Peak of the rut** ([add your season dates](add-your-season-dates.md)).
+7. Click **Save**.
 
 ![The Location and time zone card: time zone, where your cameras are with a Use my location button, clock for new cameras, use the weather forecast, and a Save button](../images/settings-location-time.webp)
 
