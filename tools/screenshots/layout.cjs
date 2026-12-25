@@ -705,7 +705,7 @@ async function pasteAndPickerChecks(browser, problems) {
   if (cal.you) problems.push(`calendar: ${cal.you} "people" tags stick out of their square or cover its date or count`);
   for (const [sel, want] of [["#weekgrid table.wk", ["Day", "Hour of day"]],
     ["#daycard table.hstrip", ["Visits in each hour", "Hour of day"]], ["#patterns table.pct", ["Animal", "Hour of day"]],
-    ["#bucks svg.chart", ["Days", "Hour of day"]]]) {
+    ["#bucks svg.chart", ["Visits a day", "Hour of day"]]]) {
     const el = page.locator(sel).first();
     if (!(await el.count())) { problems.push(`axes: no ${sel} in the demo`); continue; }
     const titles = (await el.locator(".axt").allTextContents()).join(" | ");
@@ -714,8 +714,8 @@ async function pasteAndPickerChecks(browser, problems) {
     if (!box || box.width < 10 || box.height < 6) problems.push(`axes: ${sel}'s axis title doesn't render`);
   }
   const bars = page.locator("#bucks svg.chart rect.hit title");
-  if (!(await bars.count()) || !/^\d+ ?[ap]m · (Buck|Doe): \d+ of \d+ days$/.test(await bars.first().textContent()))
-    problems.push(`axes: a Bucks vs does bar has no "6 pm · Buck: 20 of 82 days" tooltip (${await bars.first().textContent().catch(() => "none")})`);
+  if (!(await bars.count()) || !/^\d+ ?[ap]m · (Buck|Doe): .*(a day|every \d+ days|a month|yet)$/.test(await bars.first().textContent()))
+    problems.push(`axes: a Bucks vs does bar has no "6pm · Buck: about 1 buck visit every 3 days" tooltip (${await bars.first().textContent().catch(() => "none")})`);
   await page.goto(base + "/#settings");
   const form = page.locator("form.camform").first();
   await form.locator('[name="lat"]').waitFor();
@@ -881,16 +881,13 @@ async function guestChecks(browser, problems, check) {
     if (act && /All (cameras|properties)/.test(await page.locator("#title").textContent())) fail(`${what}: a one-property key's headline says "${await page.locator("#title").textContent()}"`);
     if (!(await page.locator("#gout").isVisible())) fail(`${what}: no Sign out button`);
     if ((await page.locator("#best .sit").count()) < 1) fail(`${what}: no best sits`);
-    // each best sit shows its chance as a big "N%" on the right: inside the card, clear of the text beside it
+    // each best sit shows one number, how it compares with usual ("2 times better than usual", A7): no bare "N%"
     const sitBad = await page.evaluate(() => [...document.querySelectorAll("#best .sit")].map((c) => {
-      const r = c.getBoundingClientRect(), ch = c.querySelector(".chance"), body = c.querySelector(".sbody");
-      if (!ch || !body || !/^\d{1,3}% chance of a visit$/.test(ch.textContent.trim())) return `no "N% chance of a visit" for screen readers (${ch && ch.textContent})`;
-      const lab = ch.querySelector("span");   // the words are for screen readers only: just the big % shows
-      if (!lab || lab.getBoundingClientRect().width > 1 || lab.getBoundingClientRect().height > 1) return `a visible label under the % (${lab && lab.textContent})`;
-      const a = ch.getBoundingClientRect(), b = body.getBoundingClientRect();
-      if (Math.abs((a.top + a.bottom) / 2 - (r.top + r.bottom) / 2) > 2) return "the % isn't centered top to bottom in the card";
-      if (a.right > r.right || a.bottom > r.bottom || a.top < r.top) return "the chance sticks out of the card";
-      if (b.right > a.left) return "the text runs under the chance";
+      const r = c.getBoundingClientRect(), rt = c.querySelector(".rt"), body = c.querySelector(".sbody");
+      if (!rt || !body || !/usual/.test(rt.textContent)) return `no "… than usual" words (${rt && rt.textContent})`;
+      if (/\d%/.test(c.textContent)) return `a bare % on the card (${c.textContent.trim()})`;
+      const b = body.getBoundingClientRect();
+      if (b.right > r.right + 0.5 || b.bottom > r.bottom + 0.5) return "the text sticks out of the card";
       if (c.scrollWidth > c.clientWidth) return "the card scrolls sideways";
       return "";
     }).filter(Boolean));
@@ -2017,13 +2014,14 @@ async function weekGridChecks(browser, problems) {
     await page.keyboard.press("Escape");
     if (await page.locator("#weekbub").isVisible()) fail("Esc doesn't close the bubble");
     if ((await page.evaluate(() => document.activeElement.getAttribute("aria-label"))) !== lab1) fail("Esc doesn't give the keyboard back to the square");
-    // F7: each best-sit card is a button with a visible "See this … ›"; clicking it (or Enter on it) shows that
+    // F7: each best-sit card is a button with a visible "See this … ›" (a later day by name: "See tomorrow morning ›",
+    // "See Saturday evening ›", plain.js sitLink); clicking it (or Enter on it) shows that
     // property's grid, outlines its two hours, opens the first one's bubble on screen and gives it the keyboard
     const sits = page.locator("#best button.sit");
     if (!(await sits.count())) fail("the best sits aren't buttons");
     for (let k = 0; k < await sits.count(); k++) {
       const s = sits.nth(k), see = s.locator(".see");
-      if (!(await see.isVisible()) || !/^See (this morning|this afternoon|this evening|these hours) ›$/.test((await see.innerText()).trim())) { fail(`best sit ${k + 1}: no "See this … ›"`); continue; }
+      if (!(await see.isVisible()) || !/^See (this (morning|afternoon|evening)|these hours|(tomorrow|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|that day)( (morning|afternoon|evening))?) ›$/.test((await see.innerText()).trim())) { fail(`best sit ${k + 1}: no "See this … ›" (or "See <day> … ›")`); continue; }
       const where = ((await s.locator(".where").count()) ? (await s.locator(".where").innerText()).trim() : "").toLowerCase();
       await page.evaluate(() => window.scrollTo(0, 0));
       if (k === 1) { await s.focus(); await page.keyboard.press("Enter"); } else await s.click();
