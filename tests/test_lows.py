@@ -124,7 +124,9 @@ def test_f41_cameras_and_properties_in_natural_order():
     out = run_node(defs, "byName([{camera: 'cam18', name: 'Trail camera number 18'}, {camera: 'cam27', name: 'Trail camera number 27'},"
                          " {camera: 'cam9', name: 'trail camera number 9'}, {camera: 'cam10', name: 'Trail camera number 10'}]).map(c => c.camera)")
     assert out == ["cam9", "cam10", "cam18", "cam27"]
-    assert APP.count("S.cameras = byName(S.cameras); S.properties = byName(S.properties);") == 2
+    # every place the season data is taken in sorts it: reload, the shared view, and the quiet refresh after a fix
+    assert APP.count("S.cameras = byName(S.cameras); S.properties = byName(S.properties);") == 3
+    assert APP.count("S = s;") == 3
 
 
 def test_f40_api_errors_in_plain_words(service):
