@@ -608,7 +608,7 @@ Licenses, attributions and how the release files were made are in [tools/export/
 corresponding source for each tag lives. It's based on the official `python:3.12-slim-bookworm` image (Debian
 packages under their own free licenses, whose sources Debian publishes; Python under the PSF license) and adds
 Tesseract OCR (Apache-2.0), rclone (MIT), and the Python packages in `pyproject.toml` with their dependencies
-(FastAPI: MIT; Uvicorn, NumPy and qrcode: BSD-3-Clause; Pillow: MIT-CMU; ONNX Runtime: MIT; cryptography, for
+(FastAPI: MIT, with Starlette: BSD-3-Clause and AnyIO: MIT; Uvicorn, NumPy and qrcode: BSD-3-Clause, with h11: MIT; Pillow: MIT-CMU; ONNX Runtime: MIT; cryptography, for
 password-protected backups and the SFTP inbox: Apache-2.0 OR BSD-3-Clause, both GPL-3.0-compatible, with its bundled OpenSSL:
 Apache-2.0, and its cffi: MIT-0 and pycparser: BSD-3-Clause; opentelemetry-api:
 Apache-2.0, pulled in by FastAPI, which sends nothing; AsyncSSH, for the built-in SFTP inbox: EPL-2.0 OR
