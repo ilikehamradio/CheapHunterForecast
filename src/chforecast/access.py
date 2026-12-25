@@ -261,11 +261,19 @@ def _dump(v):
     return None if v is None else json.dumps(v)
 
 
+def check_label(label: str) -> str:
+    """The key's label, trimmed: a blank one would show as an empty row in Sharing & access."""
+    if not label.strip():
+        raise ValueError("label: can't be empty")
+    return label.strip()
+
+
 def create(con, label: str, scopes, now: str, properties=None, cameras=None,
            photos_ack=None) -> tuple[dict, str]:
     """Returns (the key's row, the key itself). The key is not stored and can't be shown again. With the photos
     scope, the server must have accepted PHOTOS_DISCLAIMER (photos_ack()), or photos_ack must accept it now
     (accepted(): recorded for the server); otherwise NeedsAcceptance."""
+    label = check_label(label)
     scopes = check_scopes(scopes)
     properties, cameras = check_limits(con, properties, cameras)
     ack = (None, None)
@@ -274,7 +282,7 @@ def create(con, label: str, scopes, now: str, properties=None, cameras=None,
     token = PREFIX + secrets.token_urlsafe(32)
     kid = con.execute("INSERT INTO share_keys (label, token_hash, hint, scopes, properties, cameras, created_at, "
                       "photos_ack_version, photos_ack_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                      (label.strip(), _hash(token), token[-4:], json.dumps(scopes), _dump(properties),
+                      (label, _hash(token), token[-4:], json.dumps(scopes), _dump(properties),
                        _dump(cameras), now, *ack)).lastrowid
     return get(con, kid), token
 
@@ -301,12 +309,14 @@ def update(con, key_id: int, label: str | None = None, scopes=None, properties=_
     if cur is None:
         return None
     ack = None
+    if label is not None:
+        label = check_label(label)
     if scopes is not None:
         scopes = check_scopes(scopes)
         if "photos" in scopes and "photos" not in cur["scopes"]:
             ack = _photos_ok(con, photos_ack, now)
     if label is not None:
-        con.execute("UPDATE share_keys SET label = ? WHERE key_id = ?", (label.strip(), key_id))
+        con.execute("UPDATE share_keys SET label = ? WHERE key_id = ?", (label, key_id))
     if scopes is not None:
         con.execute("UPDATE share_keys SET scopes = ? WHERE key_id = ?", (json.dumps(scopes), key_id))
         if "photos" not in scopes:

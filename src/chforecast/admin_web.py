@@ -43,8 +43,9 @@ CONFIRM = "replace-everything"              # the restore's X-Restore-Confirm he
 PLAIN_ERRORS = {"int_parsing": "should be a whole number", "int_from_float": "should be a whole number",
                 "float_parsing": "should be a number", "bool_parsing": "should be true or false",
                 "missing": "is missing", "json_invalid": "isn't valid JSON", "string_too_long": "is too long",
-                "string_pattern_mismatch": "isn't in the right form", "list_type": "should be a list",
-                "int_type": "should be a whole number", "float_type": "should be a number", "string_type": "should be text"}
+                "string_too_short": "can't be empty", "string_pattern_mismatch": "isn't in the right form",
+                "list_type": "should be a list", "int_type": "should be a whole number", "float_type": "should be a number",
+                "string_type": "should be text"}
 
 
 def plain_errors(errors) -> str:

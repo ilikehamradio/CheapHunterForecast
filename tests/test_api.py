@@ -79,3 +79,28 @@ def test_camera_patch_with_unchanged_clock_keeps_photos(client, service, source)
     assert service.retime_pending
     service.work_once()
     assert tuple(service.reader().execute("SELECT status, ts FROM photos").fetchone()) == ("done", "2026-01-10T08:00:00")
+
+
+def test_blank_names_are_refused_and_names_are_trimmed(client, service, source):
+    # a camera, property or share key named "" or only spaces showed up as an empty chip in the week grid and an empty
+    # Property cell in the Cameras table (QA round 2): the API refuses them, in plain words, and trims the rest
+    source.add("feeder/a.jpg", datetime(2026, 11, 1, 6))
+    service.poll_once()
+    for blank in ("", "   "):
+        r = client.patch("/api/v1/cameras/feeder", headers=H, json={"name": blank})
+        assert r.status_code == 422 and r.json()["detail"] == "name: can't be empty"
+        assert client.post("/api/v1/properties", headers=H, json={"name": blank}).status_code == 422
+        assert client.patch("/api/v1/properties/1", headers=H, json={"name": blank}).status_code == 422
+        r = client.post("/api/v1/share-keys", headers=H, json={"label": blank, "scopes": ["forecast"]})
+        assert r.status_code == 422 and r.json()["detail"] == "label: can't be empty"
+    cams = {c["camera"]: c["name"] for c in client.get("/api/v1/cameras", headers=H).json()}
+    assert cams["feeder"].strip()
+    assert client.patch("/api/v1/cameras/feeder", headers=H, json={"name": "  Creek  "}).json()["name"] == "Creek"
+    assert client.post("/api/v1/properties", headers=H, json={"name": " River farm "}).json()["name"] == "River farm"
+    key = client.post("/api/v1/share-keys", headers=H, json={"label": " Buddy ", "scopes": ["forecast"]}).json()
+    assert key["label"] == "Buddy"
+    k = key["key_id"]
+    assert client.patch(f"/api/v1/share-keys/{k}", headers=H, json={"label": "  "}).status_code == 422
+    assert client.patch(f"/api/v1/share-keys/{k}", headers=H, json={"label": "x" * 81}).json()["detail"] == "label: is too long"
+    # leaving the name out still changes nothing else's name
+    assert client.patch("/api/v1/cameras/feeder", headers=H, json={"note": "by the creek"}).json()["name"] == "Creek"

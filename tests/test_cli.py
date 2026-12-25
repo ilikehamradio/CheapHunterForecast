@@ -41,6 +41,12 @@ def test_share_create_rejects_unknown_property(env):
         cli.main(["share", "create", "Neighbor", "--property", "99"])
 
 
+def test_share_create_rejects_a_blank_label(env):
+    # a blank label showed as an empty row in Sharing & access (QA round 2)
+    with pytest.raises(SystemExit, match="label: can't be empty"):
+        cli.main(["share", "create", "   "])
+
+
 def test_status_lists_properties(env, capsys):
     _, pid = env
     cli.main(["status"])

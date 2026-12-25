@@ -20,7 +20,9 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from starlette.middleware.cors import CORSMiddleware
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
-from pydantic import BaseModel, Field, StrictInt, field_validator
+from typing import Annotated
+
+from pydantic import BaseModel, Field, StrictInt, StringConstraints, field_validator
 
 from . import (API_VERSION, __version__, access, admin_web, appsignin, db, firstrun, forecast, hashfill, pairing, pipeline,
                places, recheck_web, setup_web, storage_web, teach_web, upload_web, web, corrections_web)
@@ -55,8 +57,13 @@ def words(items) -> str:
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " or " + items[-1] if items else ""
 
 
+# A name or label people see: spaces around it are dropped, and a blank one (or only spaces) is refused, so no
+# camera, property or share key shows up as an empty chip or cell
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+
+
 class CameraPatch(BaseModel):
-    name: str | None = Field(None, max_length=80)
+    name: Name | None = None
     note: str | None = Field(None, max_length=500)
     clock: str | None = Field(None, pattern="^(local|always_dst|always_std)$")
     offset_hours: float | None = Field(None, ge=-24, le=24)
@@ -88,14 +95,14 @@ class Refill(BaseModel):
 
 
 class PropertyNew(BaseModel):
-    name: str = Field(..., min_length=1, max_length=80)
+    name: Name
     note: str = Field("", max_length=500)
     lat: float | None = Field(None, ge=-90, le=90)   # None: use the server's default location
     lon: float | None = Field(None, ge=-180, le=180)
 
 
 class PropertyPatch(BaseModel):
-    name: str | None = Field(None, min_length=1, max_length=80)
+    name: Name | None = None
     note: str | None = Field(None, max_length=500)
     lat: float | None = Field(None, ge=-90, le=90)   # send both as null to go back to the default location
     lon: float | None = Field(None, ge=-180, le=180)
@@ -122,7 +129,7 @@ class UpdateCheck(BaseModel):
 
 
 class ShareKeyNew(BaseModel):
-    label: str = Field(..., min_length=1, max_length=80)
+    label: Name
     scopes: list[str] = Field(..., min_length=1, max_length=len(access.SCOPES))
     properties: list[int] | None = Field(None, max_length=200)  # every camera on these, now and later
     cameras: list[str] | None = Field(None, max_length=200)     # plus these; both None: every camera
@@ -130,7 +137,7 @@ class ShareKeyNew(BaseModel):
 
 
 class ShareKeyPatch(BaseModel):
-    label: str | None = Field(None, min_length=1, max_length=80)
+    label: Name | None = None
     scopes: list[str] | None = Field(None, min_length=1, max_length=len(access.SCOPES))
     properties: list[int] | None = Field(None, max_length=200)  # left out: unchanged
     cameras: list[str] | None = Field(None, max_length=200)     # both sent as null: every camera
