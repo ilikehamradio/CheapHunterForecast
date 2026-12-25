@@ -71,10 +71,17 @@ def inside_crop(im: Image.Image, bbox, pad=0.08) -> Image.Image:
     return im.crop((left, top, left + side, top + side))
 
 
-def _session(path: Path):
+def _session(path: Path, spin: bool = True):
+    """spin=False: ONNX Runtime's worker threads sleep between runs instead of busy-waiting for the next one. The
+    species model (the embedder) runs once per animal, between the detector, photo decoding and OCR on the worker
+    thread: spinning there burned about a third more CPU (more on a busy box) for the same photos per minute, CPU
+    that the web pages and a small NAS's other jobs need. The detector keeps the default."""
     import onnxruntime as ort
     opts = ort.SessionOptions()
     opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+    if not spin:
+        opts.add_session_config_entry("session.intra_op.allow_spinning", "0")
+        opts.add_session_config_entry("session.inter_op.allow_spinning", "0")
     return ort.InferenceSession(str(path), opts, providers=["CPUExecutionProvider"])
 
 
@@ -407,7 +414,7 @@ class Classifier:
 
     def __init__(self, embedder: Path | None, probe: Path | None = None, session=None, head=None,
                  kind: str = "custom", embedder_id: str | None = None):
-        self.sess = session if session is not None else _session(embedder)
+        self.sess = session if session is not None else _session(embedder, spin=False)
         self.input = self.sess.get_inputs()[0].name
         self.embedder_id = embedder_id or onnx_embedder_id(self.sess, embedder)
         self.int8 = _precision(self.sess) == "int8"

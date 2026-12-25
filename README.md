@@ -242,7 +242,8 @@ match, and loads them without a restart. Offline servers, or to build them yours
 
 The export tool runs in its own environment (PyTorch CPU); the server itself needs only ONNX Runtime. The default
 detector is MegaDetector v6 `MDV6-apa-rtdetr-c` (Apache-2.0); the embedder is BioCLIP 2 (MIT), with its weights
-stored in 8 bits.
+stored in 8 bits. The embedder's threads sleep between animals instead of busy-waiting for the next one: the same
+photos per minute for about a third less CPU, which leaves room for the web pages on a small NAS.
 
 **Moving to BioCLIP 2.** A server updated from an older version keeps working with BioCLIP and offers BioCLIP 2 once
 (**Settings → Advanced → Detection models → Download BioCLIP 2**). Once the file is there, the server moves to it by

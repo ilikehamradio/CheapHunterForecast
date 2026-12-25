@@ -389,6 +389,29 @@ def test_shipped_starter_loads_and_is_the_default(tmp_path):
 
 def test_load_uses_the_starter_when_only_the_embedder_is_installed(tmp_path, monkeypatch):
     (tmp_path / "embedder.onnx").write_bytes(b"x")
-    monkeypatch.setattr(models, "_session", lambda p: EmbedSession(np.zeros(512)))
+    monkeypatch.setattr(models, "_session", lambda p, spin=True: EmbedSession(np.zeros(512)))
     det, cls = models.load(tmp_path, tmp_path)
     assert det is None and isinstance(cls, Classifier) and cls.kind == "starter"
+
+
+def test_the_embedder_threads_sleep_between_runs_and_the_detector_keeps_the_default(monkeypatch, tmp_path):
+    # P1: the species model's ONNX threads don't busy-wait between crops (same throughput, a third less CPU)
+    import onnxruntime as ort
+    from chforecast import models as m
+    got = {}
+
+    class Fake:
+        def __init__(self, path, opts, providers):
+            got[Path(path).name] = {k: _entry(opts, k) for k in ("session.intra_op.allow_spinning", "session.inter_op.allow_spinning")}
+    monkeypatch.setattr(ort, "InferenceSession", Fake)
+    m._session(tmp_path / "embedder.onnx", spin=False)
+    m._session(tmp_path / "detector.onnx")
+    assert got["embedder.onnx"] == {"session.intra_op.allow_spinning": "0", "session.inter_op.allow_spinning": "0"}
+    assert not any(got["detector.onnx"].values())
+
+
+def _entry(opts, k):
+    try:
+        return opts.get_session_config_entry(k)
+    except Exception:      # not set
+        return None
