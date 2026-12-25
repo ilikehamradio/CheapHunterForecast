@@ -133,7 +133,7 @@ def test_a_save_in_settings_keeps_the_owners_place():
     # the card on screen, the focus and what was typed (the browser check, keepPlaceChecks in layout.cjs, shows it)
     page = (WEB / "index.html").read_text()
     assert page.index("static/keep.js") < page.index("static/app.js")
-    assert 'if ($("setnav")) refreshSettings(); else renderSettings();' in APP
+    assert 'if ($("setnav")) refreshSettings(o.quiet ? o.parts : undefined); else renderSettings();' in APP
     keep = (WEB / "keep.js").read_text()
     assert "MutationObserver" in keep and "preventScroll: true" in keep and '"password"' in keep
     assert "focus({preventScroll: true})" in (WEB / "toast.js").read_text()
@@ -158,7 +158,7 @@ def test_one_spacing_scale_for_the_whole_app():
 def test_banner_meta_line_names_no_cameras():
     # the small line under the headline: the photos' dates and the forecast's age only; the headline and the camera
     # picker say which cameras (a list of four cameras ran off the banner at 1024 px)
-    line = re.search(r'\$\("subtitle"\)\.innerHTML = (.*?)\]\);', APP, re.S).group(1)
+    line = re.search(r'morph\(\$\("subtitle"\), (.*?)\]\)\);', APP, re.S).group(1)
     assert "c.name" not in line and "No cameras yet" not in line
     assert '"photos "' in line and '"forecast built "' in line
 
@@ -292,7 +292,7 @@ def test_week_grid_numbers_bubble_keys_and_phone_hours():
     assert "weektip" not in APP and "weektip" not in INDEX and "td.title" not in APP and '"×" + r.toFixed(1)' not in APP
     assert "Red</b> = best time to sit." in APP and "<b>Blue</b> = slow. Numbers = chance of a visit that hour." in APP
     assert "×2 or more" not in APP and "<b>cold</b>" not in APP
-    leg = APP[APP.index('$("weeklegend").innerHTML = (DROPS'):]
+    leg = APP[APP.index('morph($("weeklegend"), (DROPS'):]
     assert leg[:leg.index("\n}\n")].count('class="lrow"') == 2   # the feeder drop (when there is one) and the plain line
     # the bubble: under the square for the top rows, above it lower down (never over the buttons under the grid),
     # kept inside the card; one at a time; Esc and ✕ close it and give the keyboard back to the square
@@ -352,7 +352,7 @@ def test_one_cameras_picker_rules_the_whole_page():
     assert "selOptions(" not in log and "selChange(" not in log
     assert APP.count("selOptions(") == 2                         # its definition and the one picker
     week = APP[APP.index("function renderWeek"):APP.index("const cap = s =>")]
-    assert '$("weektabs").innerHTML = multi ? \'<div class="seg wtabs" role="group" aria-label="Property">\'' in week
+    assert 'morph($("weektabs"), multi ? \'<div class="seg wtabs" role="group" aria-label="Property">\'' in week
     assert ": propsWithCams().length > 1 && c.name ? '<h3 class=\"wkhead\">' + esc(c.name)" in week
     assert "to see another place, change Cameras at the top" in week
     assert 'name: blocks[0] ? blocks[0].name || "" : ""' in APP  # one property's forecast still knows its name

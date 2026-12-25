@@ -44,12 +44,11 @@ const oops = err => { if (err && !err.toasted && err.message !== "signed out") T
 const thumb = pid => "web/api/photos/" + pid + "/thumb?v=4";   // v=4: no hidden details from the file (photocache.VERSION)
 const full = pid => "web/api/photos/" + pid;
 
-let S = null, F = null, ST = null, CFG = null, LOADED = "", LOADED_AT = null, photoCheck = null;
+let S = null, F = null, ST = null, CFG = null, LOADED_AT = null, photoCheck = null;
 // GUEST: the shared view (guest.js's context: the key's whoami as GUEST.me, its fetches), or null for the owner.
 // The page is the same; guest mode leaves out of the DOM what the key can't see or the owner alone may do.
 let GUEST = null;
-const can = s => !GUEST || (GUEST.me.scopes || []).includes(s);   // LOADED: the status the page was last loaded with (stKey)
-const stKey = st => [st.data_as_of, st.forecast_built_at, st.queue.done].join("|");
+const can = s => !GUEST || (GUEST.me.scopes || []).includes(s);
 let animal = "deer_all", night = store.get("night") === "1", selDay = null;   // every page load starts at All deer; the pick lasts for the visit only
 // the Season log's day panel: dayPicked once a day is clicked on the calendar (until then the page picks the newest
 // day with a visit); dayMode is what its photos show: "all" animals (the All pill), "one" (the animal picker's),
@@ -142,7 +141,7 @@ function renderSelPicker() {
     if (SEL) { setSel(null); reload().catch(() => {}); }   // e.g. down to one camera
     return; }
   if (!multi && SEL && SEL.properties.length) { setSel(null); reload().catch(() => {}); return; }   // no property level here
-  box.innerHTML = '<label class="selpick"><span class="selword">Cameras:</span><select id="selpick" aria-label="Cameras (the whole page follows this)">' + selOptions() + "</select></label>";
+  morph(box, '<label class="selpick"><span class="selword">Cameras:</span><select id="selpick" aria-label="Cameras (the whole page follows this)">' + selOptions() + "</select></label>");
   $("selpick").onchange = e => selChange(e.target.value);
 }
 function openCustom() { // a checkbox tree: checking a property checks its cameras
@@ -198,7 +197,7 @@ function renderToday() {
   if (can("activity")) h += '<div class="stat"><div class="k">Newest photo</div><div class="v">' + (last === null ? "none yet" : fmtDay(last)) + '</div><div class="s">'
     + (stale === null ? "" : stale > 3 ? stale + " days old" + (GUEST ? "" : ": pull the cards to update") : "up to date") + "</div></div>";
   h += "</div>";
-  $("today").innerHTML = h; bindPicker($("today"));
+  morph($("today"), h); bindPicker($("today"));
 }
 
 // ------------------------------------------------------------------ this week
@@ -234,22 +233,22 @@ function bestSits(hrs) { // the best non-overlapping 2-hour sits at one property
 let weekProp = null;   // the property the week grid shows when the selection spans several
 function renderWeek() {
   if (!$("best")) return;   // a shared view without the forecast
-  weekOpen = null; $("weekbub").hidden = true; $("weekhint").innerHTML = "";   // a new drawing starts with no bubble
+  weekOpen = null; $("weekbub").hidden = true; morph($("weekhint"), "");   // a new drawing starts with no bubble
   const go = weekGo; weekGo = null;
   const m = F && F.animals ? F.animals[animal] : null;
   const ctxs = m ? weekCtxs(m) : [], multi = ctxs.length > 1;
   if (!m || !ctxs.some(c => c.P.length)) {
-    $("best").innerHTML = '<p class="note">' + (!m ? (F && F.skipped && F.skipped[animal] ? esc(F.skipped[animal].note) + " " + esc(FORECAST_NEEDS)
+    morph($("best"), '<p class="note">' + (!m ? (F && F.skipped && F.skipped[animal] ? esc(F.skipped[animal].note) + " " + esc(FORECAST_NEEDS)
         : !S.first ? "No forecast yet: it needs photos first. " + esc(FORECAST_NEEDS)
         : (animal === "any" ? "No forecast yet." : "No forecast for " + esc(nameOf(animal).toLowerCase()) + " yet.") + " The season log below still shows every visit. " + esc(FORECAST_NEEDS))
-      : "No weather forecast yet, so no odds for the coming week" + (GUEST ? "." : " (set the default location under Settings → Location &amp; time and keep “Use the weather forecast” checked).")) + "</p>";
-    $("weektabs").innerHTML = ""; $("weekgrid").innerHTML = ""; $("weeklegend").innerHTML = ""; $("weekgrid").closest(".card").hidden = true; return;
+      : "No weather forecast yet, so no odds for the coming week" + (GUEST ? "." : " (set the default location under Settings → Location &amp; time and keep “Use the weather forecast” checked).")) + "</p>");
+    morph($("weektabs"), ""); morph($("weekgrid"), ""); morph($("weeklegend"), ""); $("weekgrid").closest(".card").hidden = true; return;
   }
   $("weekgrid").closest(".card").hidden = false;   // hidden above while there's nothing to show (no empty box)
   const u = m.usual, u2 = 1 - (1 - u) * (1 - u), weeks = ctxs.map(c => ({c, hrs: weekHours(c)}));
   // best sits across every property in the selection, each naming its property
   const top = weeks.flatMap(x => bestSits(x.hrs).map(([p, i]) => [p, i, x])).sort((a, b) => b[0] - a[0]).slice(0, 3);
-  $("best").innerHTML = "<h3>Best sits for " + esc(nameOf(animal).toLowerCase()) + '</h3><div class="sits">' + (top.map(([p, i, x], k) => {
+  morph($("best"), "<h3>Best sits for " + esc(nameOf(animal).toLowerCase()) + '</h3><div class="sits">' + (top.map(([p, i, x], k) => {
     const hx = x.hrs[i], fd = x.c.fd, h = new Date(hx.t).getUTCHours(), r = p / u2, cls = rate(r)[1];
     // each card is a button (F7): it shows that sit in the grid below (goSit). A <button> holds only inline content,
     // so the card's parts are <span>s (app.css shows them as blocks)
@@ -258,17 +257,17 @@ function renderWeek() {
       + '</span><span class="wx">' + esc(wxText(hx.t, x.c.W) || "typical weather") + '</span><span class="see">' + esc(window.chfPlain.sitLink(h, Math.floor((hx.t - today()) / DAY), window.chfPlain.DAYS[dow(hx.t)])) + "</span></span></button>";   // one number per sit (A7): "2 times better than usual", no bare "28%" beside it
   }).join("") || '<p class="note">No shooting-light hours left this week.</p>') + "</div>"
     // what "better than usual" compares with, once under the cards (like the app's note): a rough guide, not a promise
-    + (top.length ? '<p class="note sitnote">Compared with a usual 2 hours in shooting light. A rough guide, not a promise.</p>' : "");
+    + (top.length ? '<p class="note sitnote">Compared with a usual 2 hours in shooting light. A rough guide, not a promise.</p>' : ""));
   $("best").querySelectorAll("[data-sit]").forEach(b => b.onclick = () => { const [, i, x] = top[+b.dataset.sit]; goSit(x.c.pid, i); });
   // the grid: one property at a time. The page's one "Cameras:" picker rules it (F6): on "All" (a selection that spans
   // several properties) the grid has a tab for each; on one property or camera it has a plain heading naming it.
   if (multi && !ctxs.some(c => c.pid === weekProp)) weekProp = (top.length ? top[0][2].c : ctxs[0]).pid;
   const cur = multi ? weeks.find(x => x.c.pid === weekProp) : weeks[0], c = cur.c, hrs = cur.hrs, fd = c.fd, td = today();
   const sv = selValue(), camPick = sv.startsWith("c:") ? S.cameras.find(x => x.camera === sv.slice(2)) : null;
-  $("weektabs").innerHTML = multi ? '<div class="seg wtabs" role="group" aria-label="Property">' + ctxs.map(k => '<button type="button" data-wp="' + k.pid + '" aria-pressed="' + (k.pid === weekProp) + '">' + esc(k.name) + "</button>").join("") + "</div>"
-    : propsWithCams().length > 1 && c.name ? '<h3 class="wkhead">' + esc(c.name) + (camPick ? " · " + esc(camPick.name) : "") + '<span class="wkhow"> · to see another place, change Cameras at the top</span></h3>' : "";
+  morph($("weektabs"), multi ? '<div class="seg wtabs" role="group" aria-label="Property">' + ctxs.map(k => '<button type="button" data-wp="' + k.pid + '" aria-pressed="' + (k.pid === weekProp) + '">' + esc(k.name) + "</button>").join("") + "</div>"
+    : propsWithCams().length > 1 && c.name ? '<h3 class="wkhead">' + esc(c.name) + (camPick ? " · " + esc(camPick.name) : "") + '<span class="wkhow"> · to see another place, change Cameras at the top</span></h3>' : "");
   $("weektabs").querySelectorAll("[data-wp]").forEach(b => b.onclick = () => { weekProp = +b.dataset.wp; renderWeek(); });
-  if (!c.P.length) { $("weekgrid").innerHTML = '<p class="note">No odds for ' + esc(c.name) + " this week: no weather forecast there, or no " + esc(nameOf(animal).toLowerCase()) + " hours.</p>"; $("weeklegend").innerHTML = ""; return; }
+  if (!c.P.length) { morph($("weekgrid"), '<p class="note">No odds for ' + esc(c.name) + " this week: no weather forecast there, or no " + esc(nameOf(animal).toLowerCase()) + " hours.</p>"); morph($("weeklegend"), ""); return; }
   const best = new Set(top.filter(x => x[2] === cur).flatMap(([, i]) => [i, i + 1]));
   // a phone shows the daylight hours only (an hour either side of shooting light), so a day fits without scrolling;
   // "Show all 24 hours" (or "show night hours") brings the night columns back (.nh, hidden by app.css on a phone)
@@ -292,19 +291,19 @@ function renderWeek() {
         + (num ? '<span class="pc" aria-hidden="true">' + num + "</span>" : "") + "</td>"; });
     g += '<td class="dsum">' + (okH.length ? '<span class="tag ' + dc + '">' + dw.replace(" than usual", "") + "</span>" : "") + '</td><td class="dsum wxs">' + (w[1] != null ? w[2] + "–" + w[1] + "°F" + (w[3] >= 6 ? " · wind " + w[3] : "") + (w[4] >= 0.05 ? " · rain " + w[4] + "″" : "") : "") + "</td></tr>";
   }
-  $("weekgrid").innerHTML = g + "</tbody></table>";
+  morph($("weekgrid"), g + "</tbody></table>");
   // under the grid: on a phone, which hours show and the way to the rest; anywhere, a note when it scrolls sideways
   const hh = h => ((h % 12) || 12) + " " + (h < 12 ? "AM" : "PM");
-  $("weekhint").innerHTML = '<span class="ph">' + (night ? "" : weekAll ? '<button type="button" class="linkbtn" id="weekfew">Daylight hours only</button>'
+  morph($("weekhint"), '<span class="ph">' + (night ? "" : weekAll ? '<button type="button" class="linkbtn" id="weekfew">Daylight hours only</button>'
     : "Showing daylight hours (" + hh(lo) + "–" + hh((hi + 1) % 24) + '). <button type="button" class="linkbtn" id="weekmore">Show all 24 hours</button>')
-    + '</span><span class="swx">Scroll sideways for more hours →</span>';
+    + '</span><span class="swx">Scroll sideways for more hours →</span>');
   if ($("weekmore")) $("weekmore").onclick = () => { weekAll = true; weekScroll = true; renderWeek(); };
   if ($("weekfew")) $("weekfew").onclick = () => { weekAll = false; renderWeek(); };
   weekBind(words, lo);
   if (go !== null && weekShow) weekShow(go);   // a best-sit card was clicked: its hours, outlined, with the bubble open
-  $("weeklegend").innerHTML = (DROPS(fd).length ? '<div class="lrow"><i class="dmark">▼</i> feeder drop (' + dropTxt(fd) + ")</div>" : "")
+  morph($("weeklegend"), (DROPS(fd).length ? '<div class="lrow"><i class="dmark">▼</i> feeder drop (' + dropTxt(fd) + ")</div>" : "")
     + '<div class="lrow"><span><i class="sw hq5"></i><b>Red</b> = best time to sit. <i class="sw hq1"></i><b>Blue</b> = slow. Numbers = chance of a visit that hour. Boxed = best sits. Faded = outside shooting light. '
-    + (TOUCH() ? "Tap" : "Click") + " a square for details.</span></div>";
+    + (TOUCH() ? "Tap" : "Click") + " a square for details.</span></div>");
 }
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 let weekAll = false, weekScroll = false;   // a phone: all 24 hours (for the visit only); scroll to the first daylight hour once drawn
@@ -424,9 +423,9 @@ function anyIndex() { const n = {}, ph = {};
 function renderLog() {
   if (!$("cal")) return;    // a shared view without activity
   // a picked property or camera with nothing yet says so, with the way back (not "no photos processed" on a busy server)
-  if (!S.first && picked()) { logShow(false); $("logsum").innerHTML = ""; $("cal").innerHTML = '<p class="note">' + esc(nothingFrom()) + ' <button type="button" class="btn" data-selall>' + esc(allWord()) + "</button></p>";
+  if (!S.first && picked()) { logShow(false); morph($("logsum"), ""); morph($("cal"), '<p class="note">' + esc(nothingFrom()) + ' <button type="button" class="btn" data-selall>' + esc(allWord()) + "</button></p>");
     showAllButtons($("cal")); $("daycard").innerHTML = ""; $("daycard").hidden = true; return; }
-  if (!S.first) { logShow(false); $("logsum").innerHTML = ""; $("cal").innerHTML = '<p class="note">No photos processed yet.' + (GUEST ? "" : (ST && !ST.detector_installed ? " They’re checked once the animal-spotting models are downloaded." : " Add photos and they show up here, a square for each day.")) + "</p>" + (GUEST ? "" : nextButtons()); $("daycard").innerHTML = ""; $("daycard").hidden = true; return; }
+  if (!S.first) { logShow(false); morph($("logsum"), ""); morph($("cal"), '<p class="note">No photos processed yet.' + (GUEST ? "" : (ST && !ST.detector_installed ? " They’re checked once the animal-spotting models are downloaded." : " Add photos and they show up here, a square for each day.")) + "</p>" + (GUEST ? "" : nextButtons())); $("daycard").innerHTML = ""; $("daycard").hidden = true; return; }
   // a range of days as one list (Last 14 days to start), or the calendar below
   logShow(true);
   if (logView === "range") { renderRange(); return; }
@@ -449,10 +448,10 @@ function renderLog() {
       if (day(d)[0] > 0) { covDays++; if (n) seen++; } if (day(d)[0] >= 12) { cd++; c += n; } if (n && (!best || n > best[1])) best = [d, n]; }
     wk.push([w, c, cd]); }
   const bw = wk.filter(x => x[2] >= 4).sort((a, b) => b[1] / b[2] - a[1] / a[2])[0], noun = animal === "deer_all" ? "deer" : esc(nameOf(animal).toLowerCase());   // "deer visits", never the filter's name
-  $("logsum").innerHTML = !visits && !covDays ? "No photos found in <b>" + mName + "</b>."
+  morph($("logsum"), !visits && !covDays ? "No photos found in <b>" + mName + "</b>."
     : "<b>" + visits + "</b> " + noun + " visit" + (visits === 1 ? "" : "s") + " on <b>" + seen + "</b> of " + covDays + " days the cameras were on in <b>" + mName + "</b>"
       + (best ? " · busiest day: <b>" + fmtDay(pt(best[0] + "T00:00")) + "</b> (" + best[1] + ")" : "")
-      + (bw && bw[1] ? " · busiest week: <b>" + fmtDay(pt(bw[0].find(Boolean) + "T00:00")) + "</b> (" + (bw[1] / bw[2]).toFixed(1) + " a day)" : "");
+      + (bw && bw[1] ? " · busiest week: <b>" + fmtDay(pt(bw[0].find(Boolean) + "T00:00")) + "</b> (" + (bw[1] / bw[2]).toFixed(1) + " a day)" : ""));
   // the month and year pickers, ‹ ›, and the way back to this month (the cameras: the page's one "Cameras:" picker at the top)
   const opt = (v, l, dis, sel) => '<option value="' + v + '"' + (sel ? " selected" : "") + (dis ? " disabled" : "") + ">" + l + "</option>";
   const y = Math.floor(m / 12), years = []; for (let k = Math.floor(R.min / 12); k <= Math.floor(R.max / 12); k++) years.push(k);
@@ -488,7 +487,7 @@ function renderLog() {
   h += '<div class="legend2"><span>Visits that day (red = busiest):</span>' + keys.join("") + "</div>"
     + '<p class="note calkey">' + (GUEST ? "" : "<span>" + PTAG + " = someone was at the camera</span>")
     + '<span><i class="nocovkey"></i> Gray = no photos those days</span></p>';
-  $("cal").innerHTML = h;
+  morph($("cal"), h);
   const go = k => { calMonth = Math.min(R.max, Math.max(R.min, k)); dayPicked = false; dayMode = "all"; renderLog(); };
   $("cal").querySelectorAll("[data-step]").forEach(b => b.onclick = () => { calFocus = b.dataset.step; go(m + +b.dataset.step); });
   $("calmonth").onchange = e => { calFocus = "calmonth"; go(+e.target.value); };
@@ -698,6 +697,9 @@ async function refreshQuiet() {
 // flash, no second request), found by their HTML with the frame's loading state left out
 const cardSig = h => h.replace(/<div class="frame[^"]*"[^>]*>/g, "<f>").replace(/ decoding="[^"]*"/g, "");
 function setKeeping(el, html) {
+  const sig = cardSig(html);
+  if (el._html === sig) return;      // drawn again the same (a save elsewhere, the minute's check): nothing changes
+  el._html = sig;
   const old = new Map();
   el.querySelectorAll(".shotbox[data-fixkey]").forEach(b => { if (b._sig) old.set(b._sig, b); });
   el.innerHTML = html;
@@ -705,6 +707,45 @@ function setKeeping(el, html) {
     const sig = cardSig(b.outerHTML), o = old.get(sig);
     if (o) { b.replaceWith(o); old.delete(sig); } else b._sig = sig;
   });
+}
+// A section drawn again changes only what differs (morph): a node that comes out the same stays the very same node
+// (no flash, its scroll and the focus kept), a changed one gets the new attributes and text, and only what's new
+// is added. Handlers are set with .onclick = after every draw, so a kept node gets the new one. A form field that
+// changed is replaced whole (a select's or input's own state isn't in its attributes), and a photo frame showing
+// the same photo is left as it is (its loading state is set by frameDone, not in the HTML).
+const MORPH_TPL = document.createElement("template");
+function morph(el, html) {
+  const act = document.activeElement;
+  MORPH_TPL.innerHTML = html; patchKids(el, MORPH_TPL.content); MORPH_TPL.innerHTML = "";
+  if (act && act !== document.activeElement && el.contains(act)) act.focus({preventScroll: true});   // a moved row: focus kept
+}
+const sameFrame = (a, b) => a.nodeType === 1 && b.nodeType === 1 && a.classList.contains("frame") && b.classList.contains("frame")
+  && (a.querySelector("img") || {}).outerHTML === (b.querySelector("img") || {}).outerHTML;
+// a list item is matched by its key (id, data-cam, data-id) wherever it moved to (a renamed camera sorts elsewhere),
+// so a row keeps its own node, focus and open state; anything else by its place
+const keyOf = n => n.nodeType === 1 ? n.id || n.getAttribute("data-cam") || n.getAttribute("data-id") || "" : "";
+function patchKids(a, b) {
+  const keyed = new Map(), used = new Set();
+  a.childNodes.forEach(n => { const k = keyOf(n) && n.nodeName + "#" + keyOf(n); if (k && !keyed.has(k)) keyed.set(k, n); });
+  let cur = a.firstChild;
+  const skip = () => { while (cur && used.has(cur)) cur = cur.nextSibling; };
+  [...b.childNodes].forEach(n => {
+    skip();
+    const k = keyOf(n), mine = k ? keyed.get(n.nodeName + "#" + k) : null;
+    if (mine) keyed.delete(n.nodeName + "#" + k);     // a key used twice: the second is matched by its place
+    let o = mine || (cur && (!keyOf(cur) || keyOf(cur) === k) ? cur : null);
+    if (!o) { a.insertBefore(n, cur); used.add(n); return; }
+    if (o !== cur) a.insertBefore(o, cur);
+    if (o.isEqualNode(n) || sameFrame(o, n)) { /* the same: kept */ }
+    else if (o.nodeType === 3 && n.nodeType === 3) o.nodeValue = n.nodeValue;
+    else if (o.nodeType === 1 && o.nodeName === n.nodeName && !/^(INPUT|SELECT|TEXTAREA|OPTION)$/.test(o.nodeName)) {
+      [...o.attributes].forEach(x => { if (!n.hasAttribute(x.name)) o.removeAttribute(x.name); });
+      [...n.attributes].forEach(x => { if (o.getAttribute(x.name) !== x.value) o.setAttribute(x.name, x.value); });
+      patchKids(o, n);
+    } else { a.replaceChild(n, o); o = n; }
+    used.add(o); cur = o.nextSibling;
+  });
+  [...a.childNodes].forEach(n => { if (!used.has(n)) n.remove(); });
 }
 // A thumbnail comes through this server from the photo source, which can take seconds the first time (an old NAS):
 // a box the card's size says "Loading…" until it's there. One listener for every thumbnail (load and error don't
@@ -873,7 +914,7 @@ function renderPatterns() {
       + '<div class="patwide">' + perDayTable(S.groups.map(nameOf), [...Array(24).keys()].map(hlab), S.groups.map(g => S.tod[g]), "visits a day", ["Animal", "Hour of day", "in that hour"]) + "</div>" + todCards() + "</section>";
   }
   h += oddsHtml();
-  $("patterns").innerHTML = h;
+  morph($("patterns"), h);
 }
 
 // ------------------------------------------------------------------ photos
@@ -931,13 +972,13 @@ function renderCameras() {
   if (!$("cameras")) return;   // the owner's only: folders, clocks, notes
   const every = (ST && ST.cameras) || S.cameras, inSel = new Set((S.selection || {}).cameras || []);
   const cams = byName((picked() && !CAMS_ALL ? every.filter(c => inSel.has(c.camera)) : every).map(c => ({...c, name: (S.cameras.find(x => x.camera === c.camera) || c).name})));
-  $("cameras").innerHTML = '<h2>Cameras</h2><p class="note">One folder per camera in the photo source. Rename them, ' + (manyProps() ? "move them to another property, " : "") + 'add notes or fix their clocks in <a href="#settings/cameras">Settings</a>.</p>'
+  morph($("cameras"), '<h2>Cameras</h2><p class="note">One folder per camera in the photo source. Rename them, ' + (manyProps() ? "move them to another property, " : "") + 'add notes or fix their clocks in <a href="#settings/cameras">Settings</a>.</p>'
     + '<div class="scroll"><table class="summary"><thead><tr><th>Camera</th>' + (manyProps() ? "<th>Property</th>" : "") + '<th>Folder</th><th>Photos</th><th>Newest photo</th><th>Clock</th><th>Note</th></tr></thead><tbody>'
     + cams.map(c => { const k = S.cameras.find(x => x.camera === c.camera) || c; return "<tr><td>" + esc(k.name) + "</td>" + (manyProps() ? "<td>" + esc(propName(k.property_id)) + "</td>" : "") + "<td><code>" + esc(c.camera) + "</code></td><td>" + (c.photos != null ? c.photos.toLocaleString() : "") + copiesNote(c) + "</td><td>" + (c.last_photo ? esc(longTime(c.last_photo)) : "") + "</td><td>" + esc(clockName(k.clock)) + (k.offset_hours ? " " + (k.offset_hours > 0 ? "+" : "") + k.offset_hours + " h" : "") + "</td><td>" + esc(k.note || "") + "</td></tr>"; }).join("")
     + "</tbody></table></div>"
     + (picked() && every.length > cams.length ? '<p class="note">Showing the ' + cams.length + " camera" + (cams.length === 1 ? "" : "s") + " picked above. "
       + '<button type="button" class="btn" id="camsall">Show all ' + every.length + " cameras</button></p>"
-      : picked() && CAMS_ALL ? '<p class="note"><button type="button" class="btn" id="camsall">Show only the cameras picked above</button></p>' : "");
+      : picked() && CAMS_ALL ? '<p class="note"><button type="button" class="btn" id="camsall">Show only the cameras picked above</button></p>' : ""));
   if ($("camsall")) $("camsall").onclick = () => { CAMS_ALL = !CAMS_ALL; renderCameras(); };
 }
 // "17:00" -> "5:00 PM"
@@ -945,7 +986,7 @@ const hhmmText = t => { const [h, m] = t.split(":").map(Number); return ((h % 12
 const clockName = c => ({local: "follows daylight saving", always_dst: "stays on daylight time", always_std: "stays on standard time"}[c] || c);
 function renderMethod() {
   const gap = CFG ? CFG.visit_gap_minutes : S.visit_gap_minutes || 10;
-  $("method").innerHTML = '<h2>How it works</h2><ul class="method">'
+  morph($("method"), '<h2>How it works</h2><ul class="method">'
     + "<li>“This week” runs a model fitted on every hour the selected cameras ran" + (F && F.fit_hours ? " (" + F.fit_hours.toLocaleString() + " hours over " + F.fit_days + " days)" : "") + ". It weighs time of day, light, moon, air temperature and how long since people were at the spot (people the camera saw, plus visits you log). The page leads with “better/worse than usual” because the raw percentages are rough.</li>"
     + "<li>The season log shows only what the cameras recorded.</li>"
     + "<li>Each photo’s time comes from EXIF or the file name, corrected for each camera’s clock setting" + (GUEST ? "" : " (Settings → Cameras &amp; properties)") + ".</li>"
@@ -956,7 +997,7 @@ function renderMethod() {
     + "<li>Rates divide visits by the camera time spent in each condition. With a few months of data, differences of a few tenths are noise.</li>"
     + "<li>Forecast only: this server never sends live alerts. Check your state’s rules on trail cameras, baiting and shooting hours.</li>"
     + (GUEST ? "<li>This is a read-only view someone shared with you. Forecasts and shooting times are estimates, not legal advice: follow your state’s laws on hunting, trail cameras and sharing game sightings.</li></ul>"
-      : "<li>Your responsibility: forecasts and shooting times are estimates, not legal advice, and sharing activity with other people is your choice. See “Your responsibility” in the README.</li></ul>");
+      : "<li>Your responsibility: forecasts and shooting times are estimates, not legal advice, and sharing activity with other people is your choice. See “Your responsibility” in the README.</li></ul>"));
 }
 
 // ------------------------------------------------------------------ lightbox
@@ -1191,12 +1232,22 @@ let FEEDER_PID = null;
 // each camera is one folded row (name · property · facing) that opens to its form; the open ones stay open when
 // the card is drawn again. One camera, or the screenshot tools' all-on-one-page mode: open from the start.
 const CAM_OPEN = new Set();
+// the Cameras card keeps the order it was first drawn in while Settings stays open: a renamed camera stays where it
+// was instead of jumping to its new place by name (it sorts again when Settings is opened next, or the page loaded).
+// New cameras go at the end, by name.
+let CAM_ORDER = null;
+function camsInPlace() {
+  const at = new Map((CAM_ORDER || []).map((id, i) => [id, i]));
+  const out = S.cameras.filter(c => at.has(c.camera)).sort((a, b) => at.get(a.camera) - at.get(b.camera)).concat(S.cameras.filter(c => !at.has(c.camera)));
+  CAM_ORDER = out.map(c => c.camera);
+  return out;
+}
 const camSummary = (c, many) => [c.name || c.camera, many ? propName(c.property_id) : "", c.facing == null || c.facing === "" ? "" : window.chfFacing.word(c.facing)].filter(Boolean).join(" · ");
 function camCards() {
   const fd = S.feeder || {}, many = manyProps(), allOpen = S.cameras.length === 1 || store.get("allsec") === "1";
   const cams = '<p class="note">Open a camera to change its name, note, location or facing. Names and notes change instantly.'
       + (many ? " Moving a camera to another property regroups its visits there and uses that property’s location for sun times and weather." : "") + "</p>"
-    + S.cameras.map(c => '<details class="camrow" data-cam="' + esc(c.camera) + '"' + (allOpen || CAM_OPEN.has(c.camera) ? " open" : "") + "><summary><b>" + esc(camSummary(c, many)) + "</b>"
+    + camsInPlace().map(c => '<details class="camrow" data-cam="' + esc(c.camera) + '"' + (allOpen || CAM_OPEN.has(c.camera) ? " open" : "") + "><summary><b>" + esc(camSummary(c, many)) + "</b>"
       + (c.name && c.name !== c.camera ? ' <span class="note">(' + esc(c.camera) + ")</span>" : "") + "</summary>"
       + '<form class="camform" data-unsaved data-cam="' + esc(c.camera) + '">'
       + '<table class="form"><tr><td>Name</td><td><input type="text" name="name" maxlength="80" required value="' + esc(c.name) + '"></td></tr>'
@@ -1294,16 +1345,18 @@ function bindLogVisit() {
     box.innerHTML = '<p class="note">Checked a card or filled a feeder? Tell the forecast: deer often stay away for a while after people visit. '
       + 'Every trip you logged is in <a href="#settings/cameras">Settings → Cameras &amp; properties → Visits to the spot</a>.</p>' + visitForm("logvisitform", "Save", true);
     box.hidden = false; b.setAttribute("aria-expanded", "true");
-    bindVisitForm($("logvisitform"), async () => { box.hidden = true; b.setAttribute("aria-expanded", "false"); await reload(); }, close);
+    bindVisitForm($("logvisitform"), async () => { box.hidden = true; b.setAttribute("aria-expanded", "false"); b.focus({preventScroll: true}); afterSave({forecast: true}); }, close);
     $("logvisitform").elements.where.focus();
   };
 }
 function drawCamCards() {
   const h = camCards();
-  $("camsbox").innerHTML = h.cams; $("feederbox").innerHTML = h.feeder; $("refillbox").innerHTML = h.refills;
+  // only what changed (morph): an unchanged row or field stays as it is, with anything typed in it
+  morph($("camsbox"), h.cams); morph($("feederbox"), h.feeder); morph($("refillbox"), h.refills);
   bindCamCards();
 }
 function renderSettings() {
+  CAM_ORDER = null;    // opened again: the cameras sort by name
   const {cams, feeder, refills} = camCards();
   const wait = '<p class="spin">Loading…</p>';
   // the copy-onto-this-server cards (storage.js) sit folded under Photos until one of them is in use (storeLoaded)
@@ -1348,25 +1401,20 @@ function renderSettings() {
 // in place, so the owner stays where they were (keep.js keeps the card on screen, the focus and what was typed)
 let SHARE_SIG = "";
 const shareSig = () => JSON.stringify([S.cameras.map(c => [c.camera, c.name, c.property_id]), S.properties.map(p => [p.property_id, p.name])]);
-function refreshSettings() {
+// parts: only these cards ("cams": Cameras, Feeder and Visits, from the season; "props", "refills", "server");
+// default all of them
+function refreshSettings(parts) {
+  const has = k => !parts || parts.includes(k);
   window.chfKeep.keep();
-  drawCamCards();
+  if (has("cams")) drawCamCards();
   const quiet = p => { if (p && p.catch) p.catch(() => {}); };   // a card that can't load says so itself next time
-  quiet(loadProps()); quiet(loadRefills()); quiet(loadServer());
+  if (has("props")) quiet(loadProps()); if (has("refills")) quiet(loadRefills()); if (has("server")) quiet(loadServer());
   const sig = shareSig();
   if (sig !== SHARE_SIG) {   // cameras or properties renamed, added or removed: the cards that list them
     SHARE_SIG = sig;
     if (SK) drawShare();
     window.chfUpload.render($("upcard"), {onDone: () => { loadServer(); if (FOLDERS && FOLDERS.refresh) FOLDERS.refresh(); }});
   }
-}
-// a camera just saved: its row drawn again folded, in place (only that row), with the focus on its heading
-function camRowDone(cam) {
-  const d = [...document.querySelectorAll("details.camrow")].find(x => x.dataset.cam === cam), c = S.cameras.find(x => x.camera === cam);
-  if (!d || !c) return;
-  d.open = false;
-  const b = d.querySelector("summary > b"); if (b) b.textContent = camSummary(c, manyProps());
-  d.querySelector("summary").focus({preventScroll: true});
 }
 function bindCamCards() {
   document.querySelectorAll("details.camrow").forEach(d => d.ontoggle = () => { if (d.open) CAM_OPEN.add(d.dataset.cam); else CAM_OPEN.delete(d.dataset.cam); });
@@ -1381,11 +1429,16 @@ function bindCamCards() {
     for (const k of ["facing", "fov"]) if (fv[k] !== (c[k] == null ? null : c[k])) body[k] = fv[k];   // only a change is sent
     if (f.elements.property_id && +f.elements.property_id.value !== c.property_id) body.property_id = +f.elements.property_id.value;
     msg.textContent = "";
-    try { await api("api/v1/cameras/" + encodeURIComponent(c.camera), {method: "PATCH", body, btn: sub(e), ok: "Camera saved"}); }
-    catch (err) { oops(err); return; }
-    // saved: the form folds at once with the new name in its row (the task is done), then the page catches up quietly
-    Object.assign(c, body); CAM_OPEN.delete(c.camera); if (!(S.cameras.length === 1 || store.get("allsec") === "1")) camRowDone(c.camera);
-    reload().catch(err => oops(err)); });
+    // the task is done: the row folds at once with the new name and a small spinner until the server has it. If
+    // it says no, the row opens again as typed, and the toast says why. The rest of the page follows quietly.
+    const d = f.closest("details.camrow"), head = d && d.querySelector(":scope > summary"), b = head && head.querySelector("b"), was = b ? b.textContent : "";
+    const fc = "property_id" in body || body.clock !== c.clock || body.offset_hours !== (c.offset_hours || 0);   // regroups or retimes: a new forecast
+    if (b) b.textContent = camSummary(Object.assign({}, c, body), manyProps());
+    if (d && !(S.cameras.length === 1 || store.get("allsec") === "1")) { d.open = false; CAM_OPEN.delete(c.camera); head.focus({preventScroll: true}); }
+    const done = rowSpin(head);
+    try { await api("api/v1/cameras/" + encodeURIComponent(c.camera), {method: "PATCH", body, ok: "Camera saved"}); }
+    catch (err) { done(); if (b) b.textContent = was; if (d) { d.open = true; CAM_OPEN.add(c.camera); } oops(err); return; }
+    done(); Object.assign(c, body); afterSave({parts: ["cams", "props"], forecast: fc}); });
   const ff = $("feederform"), feederPid = () => ff.elements.property ? +ff.elements.property.value : 1, U = window.chfUnsaved;
   // another property's feeder: its values become the ones the form is drawn with. keep: leave the fields the owner
   // changed as they are (the card was drawn again while they were editing that property's feeder)
@@ -1424,8 +1477,8 @@ function bindCamCards() {
     msg.textContent = "";
     try { await api("api/v1/feeder" + (f.elements.property ? "?property=" + feederPid() : ""), {method: "PUT", body: {enabled: f.elements.enabled.checked, since: f.elements.since.value || null, times: times.map(x => x.padStart(5, "0")), seconds: f.elements.seconds.value === "" ? null : +f.elements.seconds.value}, btn: sub(e), ok: "Feeder saved"});
       if (f.elements.property) FEEDER_PID = feederPid();   // the card is drawn again on this property's feeder
-      await reload(); } catch (err) { oops(err); } };
-  bindVisitForm($("refillform"), loadRefills);
+      afterSave({parts: ["cams"], forecast: true}); } catch (err) { oops(err); } };
+  bindVisitForm($("refillform"), () => { afterSave({forecast: true}); return loadRefills(); });
 }
 // The Properties card is a short list, one line per property (name, "3 cameras · default location") with an Edit
 // button that opens just that property's form; one open at a time, with Close. A "Find a property" box once there
@@ -1487,21 +1540,30 @@ function drawProps(focus) {
     if ((lat === null) !== (lon === null)) { msg.className = "msg err"; msg.textContent = "Give both latitude and longitude, or neither"; return null; } return {lat, lon}; };
   box.querySelectorAll("form.propform").forEach(f => {
     f.onsubmit = async e => { e.preventDefault(); const msg = f.querySelector(".msg"), ll = latlon(f, msg); if (!ll) return; msg.textContent = "";
+      // the task is done: the form closes at once, its row showing the new name with a small spinner until the
+      // server has it. If it says no, the form opens again as typed, and the toast says why.
       const id = +f.dataset.id, body = {name: f.elements.name.value.trim(), note: f.elements.note.value.trim(), ...ll};
-      try { await api("api/v1/properties/" + id, {method: "PATCH", body, btn: sub(e), ok: "Property saved"}); }
-      catch (err) { oops(err); return; }
-      // saved: the form closes at once, its row showing the new name, the focus on its Edit; the page catches up quietly
-      const p = PROPS.find(x => x.property_id === id); if (p) Object.assign(p, body);
-      PROP_OPEN = null; PROP_FOCUS = '.proprow[data-id="' + id + '"] [data-propedit]'; drawProps(PROP_FOCUS);
-      reload().catch(err => oops(err)); };
+      const p = PROPS.find(x => x.property_id === id), was = p && Object.assign({}, p), typed = {name: f.elements.name.value, note: f.elements.note.value, lat: f.elements.lat.value, lon: f.elements.lon.value};
+      if (p) Object.assign(p, body);
+      PROP_OPEN = null; drawProps('.proprow[data-id="' + id + '"] [data-propedit]');
+      const done = rowSpin(box.querySelector('.proprow[data-id="' + id + '"] .skname'));
+      try { await api("api/v1/properties/" + id, {method: "PATCH", body, ok: "Property saved"}); }
+      catch (err) { done(); if (p) Object.assign(p, was); PROP_OPEN = id; drawProps('.proprow[data-id="' + id + '"] input[name=name]');
+        const g = box.querySelector("form.propform"); if (g) Object.entries(typed).forEach(([k, v]) => { g.elements[k].value = v; });
+        oops(err); return; }
+      done(); afterSave({parts: ["cams", "props"], forecast: true}); };
     const del = f.querySelector("[data-delprop]");
     if (del && !del.disabled) del.onclick = async () => { if (!confirm("Delete “" + f.elements.name.value + "” with its feeder settings and visit log?")) return;
-      try { await api("api/v1/properties/" + f.dataset.id, {method: "DELETE", btn: del, ok: "Property deleted"}); PROP_OPEN = null; PROP_FOCUS = "#addprop"; await reload(); } catch (err) { oops(err); } }; });
+      // the row goes at once; if the server says no, it comes back with the toast saying why
+      const row = f.closest(".proprow"); row.hidden = true; if ($("addprop")) $("addprop").focus({preventScroll: true});
+      try { await api("api/v1/properties/" + f.dataset.id, {method: "DELETE", ok: "Property deleted"}); }
+      catch (err) { row.hidden = false; oops(err); return; }
+      PROP_OPEN = null; PROP_FOCUS = "#addprop"; afterSave({parts: ["cams", "props", "refills"], forecast: true}); }; });
   if ($("newprop")) $("newprop").onsubmit = async e => { e.preventDefault(); const f = e.target, msg = f.querySelector(".msg"), ll = latlon(f, msg); if (!ll) return; msg.textContent = "";
     // the new property opens, so its note and cameras are one step away, with the focus on its Close
     try { const p = await api("api/v1/properties", {method: "POST", body: {name: f.elements.name.value.trim(), ...ll}, btn: sub(e), ok: "Property added"});
       PROP_OPEN = p && p.property_id != null ? p.property_id : null; PROP_FIND = "";
-      PROP_FOCUS = PROP_OPEN !== null ? '.proprow[data-id="' + PROP_OPEN + '"] [data-propedit]' : "#addprop"; await reload(); }
+      PROP_FOCUS = PROP_OPEN !== null ? '.proprow[data-id="' + PROP_OPEN + '"] [data-propedit]' : "#addprop"; afterSave({parts: ["cams", "props"]}); }
     catch (err) { oops(err); } };
   if (focus) { const el = box.querySelector(focus); if (el) { el.focus({preventScroll: true}); window.chfPlain.showIfHidden(el); } }
 }
@@ -1516,7 +1578,7 @@ async function loadRefills() {
     const tr = b.closest("tr"); tr.hidden = true;
     try { await api("api/v1/refills/" + b.dataset.del, {method: "DELETE", ok: "Visit deleted"}); }
     catch (err) { tr.hidden = false; oops(err); return; }
-    loadRefills().catch(() => {}); });
+    loadRefills().catch(() => {}); afterSave({forecast: true}); });
 }
 // Settings → Connect your phone: the QR code big and first with one line of steps; the other ways (a message to send
 // to your own phone, typing the address and key), the server's address and the background are folded under it.
@@ -2018,13 +2080,13 @@ async function loadAdminSettings() {
   // the time zone first: it's what people come here for
   const rows = (g, expert) => SET_FIELDS.filter(f => f[0] !== "lon" && (SET_GROUP[f[0]] || "det") === g && !f[4] === !expert).sort((a, b) => (b[0] === "tz") - (a[0] === "tz")).map(setRow).join("");
   const save = '<div class="row"><button class="btn primary" type="submit">Save</button><span class="msg"></span></div></form>';
-  $("config").innerHTML = '<form id="setform" data-group="loc" data-unsaved><p class="note">Saved on the server and applied right away.</p><table class="form">' + rows("loc") + "</table>" + save;
-  $("config-addr").innerHTML = '<form id="setform-addr" data-group="addr"><table class="form">' + rows("addr") + "</table>" + save;
-  $("config-det").innerHTML = '<form id="setform-det" data-group="det"><table class="form">' + rows("det") + "</table>"
+  morph($("config"), '<form id="setform" data-group="loc" data-unsaved><p class="note">Saved on the server and applied right away.</p><table class="form">' + rows("loc") + "</table>" + save);
+  morph($("config-addr"), '<form id="setform-addr" data-group="addr"><table class="form">' + rows("addr") + "</table>" + save);
+  morph($("config-det"), '<form id="setform-det" data-group="det"><table class="form">' + rows("det") + "</table>"
     + '<details class="expert"><summary>Expert settings</summary><table class="form">' + rows("det", true) + "</table></details>" + save
     + '<h4>Recount</h4><p class="note">Works out sightings and visits again from the boxes already stored, at the settings above. No models needed; the server keeps running. It happens by itself when you change the confidence or the repeat filter.</p>'
     + '<div class="row"><button class="btn" type="button" id="recount"' + (r.recount && r.recount.pending ? " disabled" : "") + ">Recount now</button>"
-    + '<span class="note" id="recountmsg">' + esc(recountText(r.recount)) + "</span></div>";
+    + '<span class="note" id="recountmsg">' + esc(recountText(r.recount)) + "</span></div>");
   ["setform", "setform-addr", "setform-det"].forEach(id => { const f = $(id);
   f.onsubmit = async e => { e.preventDefault(); const msg = f.querySelector(".msg"), body = {};
     for (const [k, , type] of SET_FIELDS) {
@@ -2038,7 +2100,9 @@ async function loadAdminSettings() {
     if (!Object.keys(body).length) { msg.className = "msg"; msg.textContent = "Nothing changed"; return; }
     if ("visit_gap_minutes" in body && !confirm("Changing the visit gap regroups every visit. Continue?")) return;
     msg.textContent = "";
-    try { await api("web/api/admin/settings", {method: "PUT", body, btn: sub(e), ok: savedText(Object.keys(body))}); CFG = await api("web/api/config"); await reload(); await loadAdminSettings(); if ("public_url" in body) await loadPair(); }
+    // this card shows what the server has now; the page follows quietly (a new location or time zone: a new forecast)
+    try { await api("web/api/admin/settings", {method: "PUT", body, btn: sub(e), ok: savedText(Object.keys(body))}); CFG = await api("web/api/config"); await loadAdminSettings();
+      if ("public_url" in body) await loadPair(); afterSave({forecast: true}); }
     catch (err) { oops(err); } }; });
   if ($("setgeo")) $("setgeo").onclick = () => { const b = $("setgeo"), f = $("setform"), h = f.querySelector(".llhint"), done = () => { b.disabled = false; b.textContent = "📍 Use my location"; };
     b.disabled = true; b.textContent = "Finding you…";
@@ -2095,7 +2159,7 @@ const problemBanner = p => !p ? "" : '<div class="banner bad" id="srcproblem"><b
   + ' <a href="' + WHY_ONLY + '" target="_blank" rel="noopener noreferrer">Why?</a></div>';
 let FOLDERS = null;     // the Folders & cameras card (folders.js)
 // after an upload: the report and the Folders & cameras list show the new photos and folder
-const afterUpload = () => { reload().catch(() => {}); if (FOLDERS && FOLDERS.refresh && $("fccard") && $("fccard").isConnected) FOLDERS.refresh(); };
+const afterUpload = () => { afterSave({parts: ["server"]}); if (FOLDERS && FOLDERS.refresh && $("fccard") && $("fccard").isConnected) FOLDERS.refresh(); };
 const storageWords = st => st.where + (st.detail ? " · " + st.detail : "");
 async function loadSources() {
   try { SRC = await api("web/api/admin/sources"); } catch (err) { TOAST.loadFailed($("srccard"), err, loadSources); return; }
@@ -2527,8 +2591,8 @@ function renderBanners() {
       + (nl.length === 1 ? "its" : "one") + " in Settings → Cameras & properties → Properties, or a default for every property in Settings → Location & time.", null, null, ["Set the location", "#settings/location"]]); }
   const thin = (pct, label) => pct == null ? "" : '<div class="pbar thin" role="progressbar" aria-label="' + esc(label) + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + Math.max(pct, 1) + '%"></i></div>';
   const act = a => a ? ' <a class="btn bannerbtn" href="' + a[1] + '">' + esc(a[0]) + "</a>" : "";   // the place that fixes it, one click away
-  $("banners").innerHTML = start + b.map(([c, t, pct, lines, a, html]) => '<div class="banner ' + c + '">'
-    + (html || (lines ? lines.map(l => '<div class="jobline">' + esc(l.text) + thin(l.pct, l.text) + "</div>").join("") : esc(t) + act(a) + thin(pct, "Photos done this run"))) + "</div>").join("");
+  morph($("banners"), start + b.map(([c, t, pct, lines, a, html]) => '<div class="banner ' + c + '">'
+    + (html || (lines ? lines.map(l => '<div class="jobline">' + esc(l.text) + thin(l.pct, l.text) + "</div>").join("") : esc(t) + act(a) + thin(pct, "Photos done this run"))) + "</div>").join(""));
   $("banners").insertAdjacentHTML("beforeend", window.chfUpdates.banner(ST));   // a newer version (opt-in, the owner only: never the shared view, above)
   window.chfUpdates.bindBanner($("banners"), ST, renderBanners);
   if ($("riskok")) $("riskok").onclick = () => { store.set("photos-at-risk-ok", "1"); renderBanners(); };   // this browser only: Settings → Storage still says it
@@ -2536,13 +2600,28 @@ function renderBanners() {
 function renderReport() {
   if (!groupsAll().includes(animal)) animal = groupsAll().includes("buck") ? "buck" : (groupsAll()[0] || "any");
   PEOPLE = S.people.map(pt).sort((a, b) => a - b);
+  renderTitle(); renderSelPicker(); renderToday(); renderWeek(); renderLog(); renderPatterns(); renderGalleries(); renderCameras(); renderMethod(); renderBanners();
+  renderFoot();
+}
+function renderTitle() {
   const main = S.cameras.find(c => c.camera === "main") || S.cameras[0], sl = (propsWithCams().length > 1 || SEL || S.cameras.length > 1) ? selLabel() : null;   // several cameras: name what the picker shows, never just the first camera
   $("title").textContent = (GUEST && GUEST.me.label ? GUEST.me.label + " · " : "") + (sl || (main ? main.name : "Trail-cam forecast")); document.title = "CheapHunter Forecast";
-  $("subtitle").innerHTML = window.chfPlain.heroLine([   // the banner's small line: only the photos' dates and the forecast's age, in pieces that wrap whole (no camera names: the headline and the picker say which)
+  morph($("subtitle"), window.chfPlain.heroLine([   // the banner's small line: only the photos' dates and the forecast's age, in pieces that wrap whole (no camera names: the headline and the picker say which)
     S.first ? "photos " + fmtDay(pt(S.first + "T00:00")) + " – " + fmtDay(pt(S.last + "T00:00")) + ", " + S.last.slice(0, 4) : "",
-    F && F.built_at ? "forecast built " + longTime(F.built_at) : ""]);
-  renderSelPicker(); renderToday(); renderWeek(); renderLog(); renderPatterns(); renderGalleries(); renderCameras(); renderMethod(); renderBanners();
-  $("foot").innerHTML = window.chfPlain.footer(GUEST ? "CheapHunter Forecast · a read-only shared view" : "CheapHunter Forecast " + esc(S.version) + " · runs on your own server", "#method");   // plain.js: attribution and tip jar
+    F && F.built_at ? "forecast built " + longTime(F.built_at) : ""]));
+}
+// what's shown above and below every view (the headline, the camera picker, the banners, the footer): a quiet
+// load while Settings or Teach is shown draws only these; the report waits until it's shown again (route)
+function renderHead() { renderTitle(); renderSelPicker(); renderBanners(); renderFoot(); }
+// a quiet redraw of what's on screen: where the page was scrolled to and what had the focus stay as they were
+function quietDraw(draw) {
+  const y = scrollY, a = document.activeElement, id = a && a !== document.body ? a.id : "";
+  draw();
+  if (Math.abs(scrollY - y) > 1) scrollTo(scrollX, y);
+  if (id && document.activeElement !== a && $(id)) $(id).focus({preventScroll: true});
+}
+function renderFoot() {
+  morph($("foot"), window.chfPlain.footer(GUEST ? "CheapHunter Forecast · a read-only shared view" : "CheapHunter Forecast " + esc(S.version) + " · runs on your own server", "#method"));   // plain.js: attribution and tip jar
 }
 function prepForecast(f) { f._hours = {}; (f.hours || []).forEach(h => f._hours[h.ts.slice(0, 13)] = h); return f; }
 // the Teach tab stays hidden until there's something in it: an animal found (with its fingerprint), a label or a
@@ -2559,16 +2638,68 @@ async function checkTeach() {
 // "Check them in Teach" only while the Teach tab is shown (it's hidden while there's nothing in it, e.g. right after a
 // model switch, when the photos are still being prepared)
 const teachLinks = () => document.querySelectorAll(".teachlink").forEach(x => { x.hidden = !TEACH_SHOWN; });
-async function reload() {
-  const q = selQuery();
+// The page's data again. o (all optional, for the quiet loads: after a save and the minute's check):
+//   forecast: false keeps the forecast the page has: nothing changed it, or the server is still building the new
+//     one on its worker (then the next status check, sooner after a save (soonForecast), sees it built and gets it);
+//   quiet: the report is drawn again only if it's on screen (else when it's next shown, REPORT_STALE), keeping the
+//     scroll and the focus; Settings draws only the cards in o.parts again (refreshSettings), in place.
+let F_AT = null;          // the status's forecast_built_at when the page's forecast was fetched
+let REPORT_STALE = false; // the report's data changed while Settings or Teach was shown: drawn when it's shown
+let S_AT = {};             // the status's data_as_of and photos done when the page's season was fetched
+let RELOADS = 0;
+// After a save (S1): the edited row or card has changed already, so the rest follows quietly: the season and the
+// status (not the forecast: the server builds the new one on its worker), the report drawn again only where it
+// changed (morph) and only if it's on screen, and only the Settings cards in parts. forecast: the change touches
+// the forecast (soonForecast fetches it once it's built).
+function afterSave(o) {
+  o = o || {};
+  return reload({quiet: true, forecast: false, parts: o.parts || []}).then(() => { if (o.forecast) soonForecast(); }).catch(oops);
+}
+// the minute's status check: anything new (photos, a forecast built) is fetched and drawn quietly
+let LOOKING = false;
+async function look() {
+  if (LOOKING || GUEST) return; LOOKING = true;
+  try { const st = await api("api/v1/status");
+    // only what's new is fetched: the season (new photos, a recount) and the forecast (built again) each on their own
+    const season = st.data_as_of !== S_AT.data || st.queue.done !== S_AT.done, forecast = st.forecast_built_at !== F_AT;
+    // an open Wrong animal? picker isn't swept away: the page catches up on the next look, after it closes
+    ST = st; if ((season || forecast) && !(window.chfFix && window.chfFix.isOpen())) await reload({quiet: true, season, forecast, parts: season ? undefined : []}); else renderBanners(); }
+  catch (e) { /* offline for a moment */ }
+  finally { LOOKING = false; }
+}
+// a save that changes the forecast: the server builds the new one within seconds, so look every 3 seconds (for up
+// to 2 minutes) instead of waiting for the minute's check, until it's there
+let SOON = null;
+function soonForecast() {
+  clearTimeout(SOON); const since = F_AT, until = Date.now() + 120e3;
+  const again = async () => { await look(); if (F_AT === since && Date.now() < until && !$("app").hidden) SOON = setTimeout(again, 3e3); };
+  SOON = setTimeout(again, 1500);
+}
+// a small spinner on what was just changed (a row's heading), until the server has answered: returns its remover
+function rowSpin(el) {
+  if (!el) return () => {};
+  const sp = document.createElement("i"); sp.className = "spinner rowspin"; sp.setAttribute("aria-hidden", "true");
+  el.appendChild(sp); el.setAttribute("aria-busy", "true");
+  return () => { sp.remove(); el.removeAttribute("aria-busy"); };
+}
+async function reload(o) {
+  o = o || {};
+  const q = selQuery(), wantF = o.forecast !== false || !F, wantS = o.season !== false || !S, seq = ++RELOADS;
   let s, f, st;
   if (GUEST) return guestReload(q);
-  try { [s, f, st] = await Promise.all([api("web/api/season" + (q ? "?" + q : "")), api("api/v1/forecast?days=8" + (q ? "&" + q : "")), api("api/v1/status")]); }
+  try { [s, f, st] = await Promise.all([wantS ? api("web/api/season" + (q ? "?" + q : "")) : null, wantF ? api("api/v1/forecast?days=8" + (q ? "&" + q : "")) : null, api("api/v1/status")]); }
   catch (err) { // a remembered selection whose camera or property is gone: back to everything
     if (SEL && /^no (camera|property)/.test(err.message)) { setSel(null); return reload(); } throw err; }
-  S = s; S.cameras = byName(S.cameras); S.properties = byName(S.properties); F = prepForecast(f); ST = st; LOADED = stKey(st); LOADED_AT = new Date();
+  if (o.quiet && seq !== RELOADS) return;   // a newer load is on its way: that one draws
+  if (s) { S = s; S.cameras = byName(S.cameras); S.properties = byName(S.properties); S_AT = {data: st.data_as_of, done: st.queue.done}; }
+  if (f) { F = prepForecast(f); F_AT = st.forecast_built_at; }
+  ST = st; LOADED_AT = new Date();
   if (!CFG) CFG = await api("web/api/config");
-  renderReport(); if (view() === "settings") { if ($("setnav")) refreshSettings(); else renderSettings(); }
+  if (!o.quiet) { renderReport(); REPORT_STALE = false; }
+  else if (view() === "report") quietDraw(renderReport);
+  else { REPORT_STALE = true; renderHead(); }
+  if (view() === "settings") { if ($("setnav")) refreshSettings(o.quiet ? o.parts : undefined); else renderSettings(); }
+  if (o.quiet) { if (s && o.parts === undefined) checkTeach(); return; }   // new photos may have brought animals to teach
   checkTeach();
   // the thumbnails load after the status: look once more so a source that just failed shows its banner now
   clearTimeout(photoCheck); if (!ST.photos_unavailable) photoCheck = setTimeout(async () => {
@@ -2624,6 +2755,7 @@ function route() {
   document.querySelectorAll("nav.tabs a").forEach(a => a.classList.toggle("on", a.dataset.view !== "report" && a.dataset.view === v));
   if (v === "settings" && S) { if (was !== "settings" || !$("setnav")) renderSettings(); goSettingsSection(was === "settings"); }
   if (v === "teach" && window.chfTeach) window.chfTeach.show($("teach"));
+  if (v === "report" && REPORT_STALE && S) { REPORT_STALE = false; renderReport(); }   // changed while Settings was shown
   if (v === "report" && location.hash === "#upload" && $("upopen")) {   // from setup's "Upload them…": the upload dialog
     history.replaceState(null, "", "#photos"); $("photos").scrollIntoView(); $("upopen").click(); return; }
   if (v === "report" && location.hash.length > 1) { const el = document.getElementById(location.hash.slice(1)); if (el) el.scrollIntoView(); }
@@ -2660,10 +2792,7 @@ async function start() {
   if (!$("hout")) { document.querySelector("header.hero").insertAdjacentHTML("beforeend", '<div class="hout"><button class="btn" type="button" id="hout">Sign out</button></div>');
     $("hout").onclick = () => signOutOwner($("hout")); }   // one click, no confirm (the user's rule: no confirm on a simple step)
   clearInterval(timer);
-  timer = setInterval(async () => { // pick up new photos and forecasts without a reload
-    try { const st = await api("api/v1/status"); const changed = stKey(st) !== LOADED;
-      // an open Wrong animal? picker isn't swept away: the page catches up on the next look, after it closes
-      ST = st; if (changed && !(window.chfFix && window.chfFix.isOpen())) await reload(); else renderBanners(); } catch (e) { /* offline for a moment */ } }, 60e3);
+  timer = setInterval(look, 60e3);   // pick up new photos and forecasts without a reload
 }
 // ------------------------------------------------------------------ the shared view (guest mode)
 // A share key sees this same page, read-only. Left out of the DOM (not just hidden): Settings, Teach, the Cameras

@@ -1625,7 +1625,9 @@ need them and never looks anything up about land or landowners.
    and whether it has its own location.
 2. Many properties? Type part of the name in **Find a property** (it shows up past five properties).
 3. Click **Edit** on its line. Just that property opens; the others stay folded.
-4. **Rename it, add a note or change its location:** change the fields and click **Save**.
+4. **Rename it, add a note or change its location:** change the fields and click **Save**. The form closes at once
+   and the property's line shows the change (a small spinner shows while the server saves it). If the server can't
+   save it, the form opens again with what you typed and a message says why.
 5. **Delete it:** click **Delete** in the open property and confirm.
 6. Click **Close** to fold it back into the list.
 
@@ -1674,7 +1676,9 @@ Every camera folder becomes a camera by itself: there's nothing to add.
 1. Open **Settings → Cameras & properties → Cameras**. Each camera is a row with its name (and property and
    facing, once set); click it to open it. A camera not renamed yet goes by its folder name.
 2. Type a **Name**, like "Water hole", and an optional **Note** ("on the oak, facing north").
-3. Click **Save**. Names and notes change at once. The folder name stays the camera's id.
+3. Click **Save**. The camera folds away with its new name at once (a small spinner shows while the server saves
+   it), and you stay where you were on the page. The folder name stays the camera's id. If the server can't save it,
+   the camera opens again with what you typed and a message says why.
 
 ![The Cameras card: each camera with its folder id, name, property, note, clock setting, offset, optional location, facing and field of view, and a Save button](images/settings-cameras.webp)
 
@@ -1797,7 +1801,8 @@ missed.
 4. **When?** **Just now** is picked. Pick **This morning** (8 AM today) or **Yesterday** (this time yesterday), or
    change the date and time in the box.
 5. Optional: a note, like "new batteries".
-6. Click **Save**. The day gets its **people** tag on the calendar at once. Changed your mind? **Cancel** folds it away.
+6. Click **Save**. The form folds away and the day gets its **people** tag on the calendar, without the page
+   drawing itself again; the forecast follows a few seconds later, once the server has worked it out again. Changed your mind? **Cancel** folds it away.
 
 ![The Season log heading with I was at a camera open: which camera, what you did, when with Just now picked, a note, Save and Cancel](images/web-log-visit.webp)
 

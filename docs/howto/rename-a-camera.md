@@ -13,7 +13,9 @@ Every camera folder becomes a camera by itself: there's nothing to add.
 1. Open **Settings → Cameras & properties → Cameras**. Each camera is a row with its name (and property and
    facing, once set); click it to open it. A camera not renamed yet goes by its folder name.
 2. Type a **Name**, like "Water hole", and an optional **Note** ("on the oak, facing north").
-3. Click **Save**. Names and notes change at once. The folder name stays the camera's id.
+3. Click **Save**. The camera folds away with its new name at once (a small spinner shows while the server saves
+   it), and you stay where you were on the page. The folder name stays the camera's id. If the server can't save it,
+   the camera opens again with what you typed and a message says why.
 
 ![The Cameras card: each camera with its folder id, name, property, note, clock setting, offset, optional location, facing and field of view, and a Save button](../images/settings-cameras.webp)
 

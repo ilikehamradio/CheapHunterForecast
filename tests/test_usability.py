@@ -289,7 +289,7 @@ def test_how_it_works_is_in_the_footer_and_help_not_the_tabs():
     plain = (WEB / "plain.js").read_text()
     nav = html.split('<nav class="tabs"', 1)[1].split("</nav>", 1)[0]
     assert "How it works" not in nav and '<section id="method"></section>' in html
-    assert 'data-test="settings-method-link"' in js and '"#method");' in js
+    assert 'data-test="settings-method-link"' in js and '"#method"));' in js
     fn = "function footer" + plain.split("function footer", 1)[1].split("\n}\n", 1)[0] + "\n}"
     out = run_node(fn, '[footer("x", "#method").includes(\'href="#method"\'), footer("x").includes("How it works")]')
     assert out == [True, False]
@@ -339,7 +339,7 @@ def test_log_a_visit_on_the_season_log():
     assert 'id="logvisit"' in head and "I was at a camera" in head and "ownonly" in head and "Log a visit" not in head
     assert '<div id="logvisitbox" class="ownonly logvisit" hidden></div>' in html
     assert 'visitForm("logvisitform", "Save", true)' in js and 'visitForm("refillform", "Save")' in js
-    assert 'bindVisitForm($("refillform"), loadRefills);' in js
+    assert 'bindVisitForm($("refillform"), () => { afterSave({forecast: true}); return loadRefills(); });' in js
     assert js.count('api("api/v1/refills", {method: "POST"') == 1
     assert "bindLogVisit(); route();" in js
     form = js[js.index("function visitForm("):js.index("function bindLogVisit()")]

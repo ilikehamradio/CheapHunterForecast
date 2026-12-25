@@ -670,7 +670,7 @@ def test_every_chart_names_both_axes_and_the_week_legend_is_split(client):
         assert call in app, call
     # how often, in visits a day (QA round 2, U2), in words in each square's tooltip
     assert 'P.perDay(Math.max(v, 0)) + " " + axes[2]' in app
-    i = app.index('$("weeklegend").innerHTML = (DROPS')
+    i = app.index('morph($("weeklegend"), (DROPS')
     leg = app[i:app.index("\n}\n", i)]
     assert leg.count('class="lrow"') == 2 and "Red</b> = best time to sit." in leg and "cold" not in leg
 

@@ -79,7 +79,7 @@ def test_f26_feeding_times_read_as_am_pm():
 
 def test_f27_one_download_models_while_getting_started_shows():
     assert "const start = startCard();\n  if (ST && !ST.detector_installed && !start) b.push(" in APP
-    assert '$("banners").innerHTML = start + b.map(' in APP
+    assert 'morph($("banners"), start + b.map(' in APP
 
 
 def test_f42_today_card_links_to_location_in_plain_words():

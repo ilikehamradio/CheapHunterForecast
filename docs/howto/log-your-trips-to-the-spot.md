@@ -20,7 +20,8 @@ missed.
 4. **When?** **Just now** is picked. Pick **This morning** (8 AM today) or **Yesterday** (this time yesterday), or
    change the date and time in the box.
 5. Optional: a note, like "new batteries".
-6. Click **Save**. The day gets its **people** tag on the calendar at once. Changed your mind? **Cancel** folds it away.
+6. Click **Save**. The form folds away and the day gets its **people** tag on the calendar, without the page
+   drawing itself again; the forecast follows a few seconds later, once the server has worked it out again. Changed your mind? **Cancel** folds it away.
 
 ![The Season log heading with I was at a camera open: which camera, what you did, when with Just now picked, a note, Save and Cancel](../images/web-log-visit.webp)
 

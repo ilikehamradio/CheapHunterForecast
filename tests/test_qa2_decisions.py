@@ -97,17 +97,22 @@ def test_check_them_in_teach_follows_the_teach_tab():
 
 # ------------------------------------------------------------------ S1: forms close after Save
 def test_camera_and_property_forms_close_after_a_save():
+    # closed at once (before the server answers: S1, tests/test_quiet_saves.py); a refused save opens it again, as typed
     i = APP.index('document.querySelectorAll("form.camform").forEach(f => f.onsubmit')
     cam = APP[i:i + 2600]
-    assert "catch (err) { oops(err); return; }" in cam          # a refused save keeps the form open, as typed
-    assert cam.index('ok: "Camera saved"') < cam.index("CAM_OPEN.delete(c.camera)") < cam.index("camRowDone(c.camera)")
-    assert "await reload()" not in cam                         # folded at once, the page catches up quietly
-    j = APP.index("function camRowDone(cam) {")
-    assert "d.open = false;" in APP[j:j + 500] and 'd.querySelector("summary").focus({preventScroll: true});' in APP[j:j + 500]
+    assert cam.index("d.open = false; CAM_OPEN.delete(c.camera)") < cam.index('ok: "Camera saved"')
+    assert "if (d) { d.open = true; CAM_OPEN.add(c.camera); } oops(err); return; }" in cam
+    assert "await reload()" not in cam and "head.focus({preventScroll: true})" in cam
     k = APP.index('box.querySelectorAll("form.propform").forEach(f => {')
-    prop = APP[k:k + 1200]
-    assert prop.index('ok: "Property saved"') < prop.index("PROP_OPEN = null;") < prop.index("drawProps(PROP_FOCUS)")
-    assert "PROP_FOCUS = '.proprow[data-id=\"' + id + '\"] [data-propedit]'" in prop
+    prop = APP[k:k + 1800]
+    assert prop.index("PROP_OPEN = null; drawProps('.proprow[data-id=\"' + id + '\"] [data-propedit]')") < prop.index('ok: "Property saved"')
+    assert "PROP_OPEN = id; drawProps(" in prop
+
+
+def test_a_renamed_camera_stays_where_it_was_until_settings_is_opened_again():
+    assert "camsInPlace().map(c => '<details class=\"camrow\"" in APP
+    i = APP.index("function renderSettings() {")
+    assert "CAM_ORDER = null;" in APP[i:i + 200]
 
 
 # ------------------------------------------------------------------ S2: no confirm on a simple delete; key reminder once

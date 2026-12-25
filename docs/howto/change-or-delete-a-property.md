@@ -12,7 +12,9 @@ disclaimers: owner-data
    and whether it has its own location.
 2. Many properties? Type part of the name in **Find a property** (it shows up past five properties).
 3. Click **Edit** on its line. Just that property opens; the others stay folded.
-4. **Rename it, add a note or change its location:** change the fields and click **Save**.
+4. **Rename it, add a note or change its location:** change the fields and click **Save**. The form closes at once
+   and the property's line shows the change (a small spinner shows while the server saves it). If the server can't
+   save it, the form opens again with what you typed and a message says why.
 5. **Delete it:** click **Delete** in the open property and confirm.
 6. Click **Close** to fold it back into the list.
 

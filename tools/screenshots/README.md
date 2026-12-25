@@ -80,6 +80,12 @@ how-to page from `tools/docs/zoom.js` and `site.css` in a throwaway headless Chr
 opens a picture with a click, a tap and the keyboard, zooms it with the wheel, a double-click and a pinch, drags it,
 and closes it with ✕, Esc and a tap on the background.
 
+`morph_check.cjs` is a check too: tests/test_quiet_saves.py runs it whenever Playwright is installed here. It takes
+the web app's `morph` (how a section is drawn again after a save or the minute's check) from `webapp/app.js` into a
+throwaway headless Chromium (no server, no network) and checks, on random trees and shuffled lists: the section ends
+up exactly as the new HTML, unchanged nodes stay the very same nodes, a moved row keeps its node, focus and open
+state, a typed field that didn't change keeps what was typed, and a loaded photo isn't shown as loading again.
+
 `upload_big.cjs` is a check, not shots: tests/test_upload_big.py (with `CHF_LAYOUT=1`) makes 325 made-up photos
 (noise, about 1 MB each, `CHF_UPLOAD_MB`), starts a throwaway server and uploads them through Settings → Photos →
 Upload photos in headless Chromium: feedback when picked, bytes, speed and time left, the page's memory and stalls, the
