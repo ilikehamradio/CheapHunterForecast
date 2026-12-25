@@ -44,7 +44,7 @@ What it does:
 
 The demo server runs without background thumbnails (`THUMB_WARMUP=false`): with the real demo photos they'd take
 minutes and show as progress in the shots. Thumbnails are made as the pages ask for them; the Detection card is
-shown with the default (1 MB/s), not saved. The layout check (below) saves settings on the demo server, so the
+shown with them on (the default), not saved. The layout check (below) saves settings on the demo server, so the
 shots are taken after the server is restarted on a clean copy of the demo data. Toasts left over from earlier steps are hidden
 in the shots; `settings-restore-wrong-password` shows the restore form with its own red toast, as on the page.
 
