@@ -53,7 +53,7 @@ def test_a_big_upload_through_the_page(tmp_path):
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     env.update(DATA_DIR=str(data), MODELS_DIR=str(tmp_path / "models"), PHOTO_SOURCE=f"local:{lib}",
-               THUMB_WARMUP_MB_S="0", WEATHER_ENABLED="false", LAT="33.30", LON="-108.45", TZ="America/Denver",
+               THUMB_WARMUP="false", WEATHER_ENABLED="false", LAT="33.30", LON="-108.45", TZ="America/Denver",
                PUBLIC_URL="https://forecast.example.com", API_TOKEN=TOKEN, HOME=str(tmp_path),
                RCLONE_CONFIG=str(tmp_path / "none.conf"))
     log = open(tmp_path / "server.log", "wb")

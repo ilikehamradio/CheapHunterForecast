@@ -246,16 +246,32 @@ function printKey(tok, where) {
   window.addEventListener("afterprint", done);
   window.print();
 }
-// the link on a best-sit card, by the hour the sit starts (h, 0-23): "See this morning ›" for a 7am sit, "See this
-// evening ›" for one at 4pm; night sits (with night hours shown) get "See these hours ›"
-function sitLink(h) {
-  const part = h >= 4 && h < 11 ? "this morning" : h >= 11 && h < 15 ? "this afternoon" : h >= 15 && h < 20 ? "this evening" : "these hours";
-  return "See " + part + " \u203a";
+// the link on a best-sit card, by the hour the sit starts (h, 0-23) and its day (days from today: 0 today, 1 tomorrow;
+// later days by their short name, dayName): "See this morning ›" for a 7am sit today, "See tomorrow morning ›",
+// "See Saturday evening ›". Night sits (with night hours shown) get "See these hours ›", "See tomorrow ›", "See Saturday ›".
+const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];   // Monday first, as app.js dow()
+function sitLink(h, days, dayName) {
+  const part = h >= 4 && h < 11 ? "morning" : h >= 11 && h < 15 ? "afternoon" : h >= 15 && h < 20 ? "evening" : "";
+  const day = !days ? "" : days === 1 ? "tomorrow" : String(dayName || "that day");
+  return "See " + (!day ? (part ? "this " + part : "these hours") : day + (part ? " " + part : "")) + " \u203a";
 }
+// how often an animal comes, in one unit everywhere: visits a day, as the season log counts visits. x: visits a day;
+// noun: what's counted ("visit", "deer visit"). 3 -> "3 visits a day", 2.6 -> "about 3 visits a day", 0.5 -> "about 1
+// visit every 2 days", 0.01 -> "less than 1 visit a month". The CheapHunter app says the same (plainWords.ts perDay).
+function perDay(x, noun) {
+  const w = noun || "visit", many = w + "s", v = Number(x) || 0;
+  if (v <= 0) return "no " + many + " yet";
+  if (v >= 0.95) { const n = Math.round(v), about = Math.abs(v - n) >= 0.05 ? "about " : "";
+    return about + n.toLocaleString("en-US") + " " + (n === 1 ? w : many) + " a day"; }
+  const k = Math.round(1 / v);
+  return k > 31 ? "less than 1 " + w + " a month" : k < 2 ? "about 1 " + w + " a day" : "about 1 " + w + " every " + k + " days";
+}
+// the same, short, for a table cell or a bar: "2.4", "0.3", "<0.1" (the heading says "visits a day")
+const perDayShort = x => { const v = Number(x) || 0; return v <= 0 ? "" : v >= 10 ? String(Math.round(v)) : v < 0.05 ? "<0.1" : (Math.round(v * 10) / 10).toFixed(1); };
 // an animal's name in a sentence: "Probably deer", "2 deer at once". The picker's "All deer" (a card with a buck and
 // a doe in one visit) and "Any deer" are just "deer"; "Bird (other)" is "bird".
 const animalNoun = name => String(name || "").replace(/\s*\(.*\)$/, "").replace(/^(Any|All) /i, "").toLowerCase();
 const animalNouns = w => /(deer|elk|moose|sheep)$/.test(w) ? w : /(s|x|z|ch|sh)$/.test(w) ? w + "es" : /[^aeiou]y$/.test(w) ? w.slice(0, -1) + "ies" : w + "s";
 root.chfPlain = {animalNoun, animalNouns, pairingText, US_ZONES, zoneOptions, urlMessage, dayCaption, dayUnits, CAL, showIfHidden, GUIDE, copyText, selectText, copyButton, footer, heroArt, heroLine,
-  oddsWords, oddsLead, weatherWords, hourSpan, saveKeyFile, printKey, keyText, sitLink};
+  oddsWords, oddsLead, weatherWords, hourSpan, saveKeyFile, printKey, keyText, sitLink, DAYS, perDay, perDayShort};
 })(typeof window !== "undefined" ? window : globalThis);

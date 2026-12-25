@@ -148,7 +148,7 @@ Only when your photo source is `rclone:<remote>:<folder>`. With a local folder, 
   [sources.md](sources.md#your-own-google-oauth-client)) and paste it in the web app or in `rclone config`. The server lists the folder every `POLL_MINUTES` (default 5) and reads
   each new photo once. Photos are read over one connection kept open (an `rclone serve http --read-only` that
   listens only on 127.0.0.1 inside the server, with a password made at each start), at most 2 at a time for SFTP
-  and 4 for the others (`PHOTO_READS`), and background thumbnails no faster than 1 MB/s (`THUMB_WARMUP_MB_S`).
+  and 4 for the others (`PHOTO_READS`), and background thumbnails no faster than 1 MB/s (`THUMB_WARMUP_MB_S`, off with `THUMB_WARMUP=false`).
 - **Caching and redistribution:** the server reads your own files. It keeps small thumbnails of your photos
   (`/data/thumbs`, a cache) and what it detected; it never overwrites, moves or deletes anything in your storage
   (Upload photos only adds new files, with its own `rclone copyto` per photo, after you accept a warning), and

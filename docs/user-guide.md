@@ -409,6 +409,8 @@ the best sits, the week grid, the season log, the patterns and the photos.
 
 ![The Custom camera picker: properties with their cameras, each with a checkbox, and Show and Cancel buttons](images/web-camera-picker.webp)
 
+- A pick that hasn't sent any photos yet says **No photos from** its name **yet**, with a **Show all properties**
+  (or **Show all cameras**) button to go back to everything.
 - The browser remembers your choice.
 - Settings and Teach cover every camera, so the list isn't shown there.
 
@@ -493,7 +495,8 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
 
 - The percentages are rough: trust "better or worse than usual" more than the exact number.
 - No best sits? See [why there's no forecast yet](#find-out-why-theres-no-forecast-or-no-best-sits).
-- Click a card (or its **See this morning ›**, **See this evening ›**) to see that sit in the grid: it switches to
+- Click a card (or its **See this morning ›**, **See tomorrow evening ›**, **See Saturday morning ›**: the link names
+  the sit's day) to see that sit in the grid: it switches to
   that property, outlines the two hours and opens the first hour's details. Tap **✕** to close them.
 - For every hour, see [the week grid](#read-the-hour-by-hour-week-grid).
 
@@ -519,7 +522,7 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
 5. Optional: check **show night hours** to rate the hours outside shooting light too.
 6. On **All properties** (in **Cameras:** at the top), the tabs above the grid switch between the properties. On one
    property or camera, the grid has a heading naming it instead: change **Cameras:** to see another place.
-7. Clicked a best sit's **See this morning ›**? Its two hours have a blue outline and the first one's details are open.
+7. Clicked a best sit's **See … ›** link (such as **See tomorrow morning ›**)? Its two hours have a blue outline and the first one's details are open.
 
 ![The week grid with tabs for each property, one square per hour, numbers in the best hours, the best sits outlined](images/web-best-sits-and-week.webp)
 
@@ -564,17 +567,21 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
 
 1. Click **Patterns**.
 2. **The tiles** at the top: photos, animal visits (one per stop-by) and the days the cameras were on so far.
-3. **When to expect what:** per animal, the visits, the days it was seen, the most in one photo, its best time
+3. **When to expect what:** per animal, the visits, how often it comes ("about 3 visits a day", "about 1 visit every
+   4 days"), the most in one photo, its best time
    (the best 2 hours, like "5–7 PM"), and the light, temperature and moon with the most visits.
-4. **Time of day:** out of the days the cameras were on, how often a visit started in each hour. 25% at 7a means
-   that animal showed up between 7 and 8 AM on 1 of every 4 days. Bold is its best hour.
+4. **Time of day:** visits a day that started in each hour, on the days the cameras were on. 0.3 at 7a means about
+   1 visit every 3 days between 7 and 8 AM. Bold is its best hour. Every screen says how often animals come the
+   same way, in visits a day, counted as the season log counts visits.
 5. On a phone, both are one short card per animal instead ("Best time: 5–7 PM · dawn", "Likes: 40s, full moon"),
-   and Time of day is each animal's three best hours in a sentence ("most often 6–7 PM, 7–8 AM and 5–6 PM"), so
+   and Time of day is each animal's three best hours in a sentence ("most often 6–7 PM (about 1 visit every 2 days),
+   7–8 AM …"), so
    nothing is cut off.
 6. **What moves the odds:** what the forecast model learned, one card per animal, in the same words as the best
    times to sit, with the size of the change to the nearest 10%: "When nobody's been there for 5+ days: better
-   than usual (+40%)", "On a waning moon: a bit worse than usual (−30%)". Each card says how many hours had a
-   visit, and whether the last 2 weeks were busier or quieter than the season.
+   than usual (+40%)", "On a waning moon: a bit worse than usual (−30%)". Each card says how many visits it
+   learned from, and the last 2 weeks against the whole season in visits a day ("Last 2 weeks: about 2 visits a day,
+   busier than the whole season (about 1 visit a day)").
 
 ![Patterns: tiles with the photo and visit counts and the days the cameras were on, the When to expect what table, a time-of-day table and the What moves the odds cards](images/web-patterns.webp)
 
@@ -863,7 +870,7 @@ Every visit of every animal is in the [season log](#look-back-at-what-your-camer
 Thumbnails are kept on your server (a cache). The server also makes the thumbnails of every sighting ahead, in the
 background, newest first: the banner shows **Making thumbnails: 120 of 2,400 · about 40 min left** with a
 **Cancel** button. It goes gently: one photo at a time, only while no page is loading photos and no new photos wait
-for the detector, and no faster than **Background thumbnails (MB/s)** in the
+for the detector, and no faster than **Background thumbnails speed (MB/s)** in the
 [expert settings](#go-easy-on-a-slow-nas-expert-settings). If the server restarts, it carries on where it was.
 
 With a NAS or other connected storage, the server keeps one connection open (it closes after 15 minutes without use)
@@ -1787,7 +1794,7 @@ you did. It has the same form.
 
 - The day gets a **people** tag in the [season log](#look-back-at-what-your-cameras-saw-season-log), and the forecast learns how visits
   change in the hours and days after people were there. A trip counts for the camera's whole property.
-- Logged the wrong one? In **Visits to the spot**, click **Delete** on its row, then **OK** to confirm.
+- Logged the wrong one? In **Visits to the spot**, click **Delete** on its row: it goes at once, with no question.
 - The CheapHunter app asks the same on its Forecast page: **Activity → I was at a camera**.
 
 [Back to contents](#contents)
@@ -2011,7 +2018,8 @@ your server it prints the short photos note and needs `--accept-photo-warning`; 
    - let them scan the QR code in their CheapHunter app (**Forecast** on the map's toolbar, **Scan the code**; already
      connected to another server? **Server** at the top right first), or
    - click **Copy message to send** and paste it into a text or email to them.
-3. Click **Done: hide the key** when they have it.
+3. Click **Done: hide the key** when they have it. If you didn't copy it, the page reminds you once that it can't be
+   shown again (fine if they scanned the QR code).
 
 ![Key made for Cousin: the key in a big box (a made-up example) with Copy key, a QR code, the URL, Copy message to send, Done, and the key's settings](images/settings-new-share-key.webp)
 
@@ -2234,7 +2242,8 @@ browser to check. From a terminal: `docker compose exec forecast chforecast pair
    screen follows it. **Animal** picks the animal, e.g. **Any deer**. Each shows only when there's more than one to
    choose from.
 3. Read the best sits: each card shows the day, the 2-hour window, how much better than usual it is, the weather and,
-   in big numbers on the right, the rough chance of a visit. **See this morning** (or evening) jumps to those hours in
+   in big numbers on the right, the rough chance of a visit. **See this morning ›** (or **See tomorrow evening ›**, **See Saturday
+   morning ›**: it names the sit's day) jumps to those hours in
    the coming week below.
 
 ![The app's Forecast screen with the Water hole camera chosen under Cameras: the best sits for any deer at that camera, each with how much better than usual, the weather, its chance of a visit in big numbers on the right and a See this morning or See this evening button](images/app-forecast-camera.webp)
@@ -2809,14 +2818,15 @@ sure of it (75% or more, or surer than of the first animal), or you taught it.
 
 ### Go easy on a slow NAS (expert settings)
 
-*Under Detection and counting → Expert settings, lower Photos read at once and Background thumbnails (MB/s).*
+*Under Detection and counting → Expert settings, lower Photos read at once and Background thumbnails speed, or turn Background thumbnails off.*
 
 1. Open **Settings → Advanced → Detection and counting** and unfold **Expert settings**.
 2. **Photos read at once**: how many photos the server reads from your storage at the same time, over one shared
    connection. 0 = automatic (2 for SFTP, 4 for the others). Set 1 for a very slow NAS; raise it for fast storage.
-3. **Background thumbnails (MB/s)**: how fast thumbnails made ahead may read (default 1). Lower it for a busy NAS, or
-   0 to turn them off (pages then make thumbnails as they need them).
-4. Click **Save**.
+3. **Background thumbnails**: uncheck it to stop making thumbnails ahead (pages then make them as they need them).
+4. **Background thumbnails speed (MB/s)**: how fast thumbnails made ahead may read. 0 = automatic (1 MB/s), as in
+   Photos read at once. Lower it for a busy NAS.
+5. Click **Save**.
 
 ![The Detection and counting card with the folded expert settings](images/settings-detection.webp)
 

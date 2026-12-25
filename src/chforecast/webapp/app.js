@@ -147,8 +147,8 @@ function renderSelPicker() {
 }
 function openCustom() { // a checkbox tree: checking a property checks its cameras
   const box = $("selcustom"), PW = propsWithCams(), multi = PW.length > 1, sel = new Set((S.selection || {}).cameras || []);
-  box.innerHTML = "<h4>Choose cameras</h4>" + PW.map(p => '<div class="seltree">' + (multi ? '<label class="ck"><input type="checkbox" data-p="' + p.property_id + '"> <b>' + esc(p.name) + "</b></label>" : "")
-      + '<div class="' + (multi ? "ind" : "") + '">' + camsOf(p.property_id).map(c => '<label class="ck"><input type="checkbox" data-c="' + esc(c.camera) + '" data-cp="' + p.property_id + '"' + (sel.has(c.camera) ? " checked" : "") + "> " + esc(c.name) + "</label>").join(" ") + "</div></div>").join("")
+  box.innerHTML = "<h4>Choose cameras</h4>" + PW.map(p => '<div class="seltree">' + (multi ? '<label class="ck" title="' + esc(p.name) + '"><input type="checkbox" data-p="' + p.property_id + '"> <b class="nm">' + esc(p.name) + "</b></label>" : "")
+      + '<div class="' + (multi ? "ind" : "") + '">' + camsOf(p.property_id).map(c => '<label class="ck" title="' + esc(c.name) + '"><input type="checkbox" data-c="' + esc(c.camera) + '" data-cp="' + p.property_id + '"' + (sel.has(c.camera) ? " checked" : "") + '> <span class="nm">' + esc(c.name) + "</span></label>").join(" ") + "</div></div>").join("")
     + '<div class="row"><button class="btn primary" type="button" id="selapply">Show</button><button class="btn" type="button" id="selcancel">Cancel</button><span class="msg"></span></div>';
   box.hidden = false;
   const cams = p => [...box.querySelectorAll('[data-cp="' + p + '"]')];
@@ -255,7 +255,7 @@ function renderWeek() {
     // so the card's parts are <span>s (app.css shows them as blocks)
     return '<button type="button" class="sit ' + cls + '" data-sit="' + k + '"><span class="rank">' + (k + 1) + '</span><span class="sbody">' + (multi ? '<span class="where">' + esc(x.c.name) + "</span>" : "") + '<span class="when">' + fmtDay(hx.t) + " · <span>" + ampm(h) + "–" + ampm((h + 2) % 24) + "</span></span>"
       + '<span class="rt">' + esc(cap(window.chfPlain.oddsWords(r))) + ((dropHour(hx.t, fd) || dropHour(hx.t + H, fd)) ? ' <span class="dnote">▼ feeder drops ' + ampm(dropHour(hx.t, fd) ? h : (h + 1) % 24) + "</span>" : "")
-      + '</span><span class="wx">' + esc(wxText(hx.t, x.c.W) || "typical weather") + '</span><span class="see">' + esc(window.chfPlain.sitLink(h)) + '</span></span><span class="chance"><b>' + Math.min(99, Math.round(100 * p)) + '%</b><span class="vh"> chance of a visit</span></span></button>';   // just the big % on the right (the label is implied; screen readers still hear "48% chance of a visit"); never "100%": it's a rough guess, not a promise
+      + '</span><span class="wx">' + esc(wxText(hx.t, x.c.W) || "typical weather") + '</span><span class="see">' + esc(window.chfPlain.sitLink(h, Math.floor((hx.t - today()) / DAY), window.chfPlain.DAYS[dow(hx.t)])) + '</span></span><span class="chance"><b>' + Math.min(99, Math.round(100 * p)) + '%</b><span class="vh"> chance of a visit</span></span></button>';   // just the big % on the right (the label is implied; screen readers still hear "48% chance of a visit"); never "100%": it's a rough guess, not a promise
   }).join("") || '<p class="note">No shooting-light hours left this week.</p>') + "</div>"
     // what the big % means, once under the cards (like the app's note): a rough chance, not a promise
     + (top.length ? '<p class="note sitnote">Rough chance of at least one visit in the 2 hours. A usual hour in shooting light: ' + (u < 0.01 ? "under 1" : Math.round(100 * u)) + "%.</p>" : "");
@@ -423,6 +423,9 @@ function anyIndex() { const n = {}, ph = {};
   return {n, ph}; }
 function renderLog() {
   if (!$("cal")) return;    // a shared view without activity
+  // a picked property or camera with nothing yet says so, with the way back (not "no photos processed" on a busy server)
+  if (!S.first && picked()) { $("logsum").innerHTML = ""; $("cal").innerHTML = '<p class="note">' + esc(nothingFrom()) + ' <button type="button" class="btn" data-selall>' + esc(allWord()) + "</button></p>";
+    showAllButtons($("cal")); $("daycard").innerHTML = ""; $("daycard").hidden = true; return; }
   if (!S.first) { $("logsum").innerHTML = ""; $("cal").innerHTML = '<p class="note">No photos processed yet.' + (GUEST ? "" : (ST && !ST.detector_installed ? " They’re checked once the animal-spotting models are downloaded." : " Add photos and they show up here, a square for each day.")) + "</p>" + (GUEST ? "" : nextButtons()); $("daycard").innerHTML = ""; $("daycard").hidden = true; return; }
   $("daycard").hidden = false;
   const C = window.chfPlain.CAL, byDay = logIndex(), A = anyIndex(), tIso = iso(today()), R = C.calRange(S.first, S.last, tIso);
@@ -704,13 +707,14 @@ function oddsWhen(f, v) {
 function oddsPct(x) { const p = Math.round((x - 1) * 10) * 10; return p > 0 ? " (+" + p + "%)" : p < 0 ? " (−" + -p + "%)" : ""; }
 const oddsChip = (f, v, x) => { const w = window.chfPlain.oddsWords(x);
   return esc(oddsWhen(f, v)) + ": " + esc(w) + (w === "about usual" ? "" : oddsPct(x)); };
-const hoursWithVisit = n => Number(n).toLocaleString() + " hour" + (n === 1 ? "" : "s") + " with a visit";
-function pctTable(rows, cols, M, unit, legend, axes) {
-  const vmax = Math.max(0, ...M.flat()) || 1;
+const visitsCount = n => Number(n).toLocaleString() + " visit" + (n === 1 ? "" : "s");
+// a table of visits a day (rows x cols): short numbers in the cells, the plain words in each cell's tooltip
+function perDayTable(rows, cols, M, legend, axes) {
+  const P = window.chfPlain, vmax = Math.max(0, ...M.flat()) || 1;
   let h = '<div class="scroll"><table class="pct"><thead>' + axisRow(axes[0], axes[1], cols.length) + '<tr><th></th>' + cols.map(c => "<th>" + esc(c) + "</th>").join("") + "</tr></thead><tbody>";
   rows.forEach((name, i) => { const row = M[i], peak = Math.max(...row);
-    h += '<tr><th class="rh">' + esc(name) + "</th>" + row.map((v, j) => '<td title="' + esc(cols[j] + " · " + name + ": " + Math.round(Math.max(v, 0)) + unit + " " + axes[2]) + '"' + (v <= 0 ? "></td>" : ' class="hq' + Math.max(1, Math.min(5, Math.ceil(5 * v / vmax))) + (v === peak ? " pk" : "") + '">' + Math.round(v) + unit + "</td>")).join("") + "</tr>"; });
-  const steps = [1, 2, 3, 4, 5].map(q => '<span class="hq' + q + '">' + Math.round(vmax * (q - 1) / 5) + "–" + Math.round(vmax * q / 5) + unit + "</span>").join("");
+    h += '<tr><th class="rh">' + esc(name) + "</th>" + row.map((v, j) => '<td title="' + esc(cols[j] + " · " + name + ": " + P.perDay(Math.max(v, 0)) + " " + axes[2]) + '"' + (v <= 0 ? "></td>" : ' class="hq' + Math.max(1, Math.min(5, Math.ceil(5 * v / vmax))) + (v === peak ? " pk" : "") + '">' + P.perDayShort(v) + "</td>")).join("") + "</tr>"; });
+  const steps = [1, 2, 3, 4, 5].map(q => '<span class="hq' + q + '">' + (P.perDayShort(vmax * (q - 1) / 5) || "0") + "–" + P.perDayShort(vmax * q / 5) + "</span>").join("");
   return h + '</tbody></table></div><div class="plegend">Blue = few, red = most (' + legend + "): " + steps + "</div>";
 }
 function oddsHtml() {
@@ -725,8 +729,8 @@ function oddsHtml() {
       + downs.slice(0, 4).map(([m, f, v]) => '<span class="chip down">' + oddsChip(f, v, m) + "</span>").join("");
     let trend = "";
     if (a.season_per_day > 0) { const r = a.recent_per_day / a.season_per_day, word = r > 1.25 ? "busier than" : r < 0.8 ? "quieter than" : "about the same as";
-      trend = '<p class="note">Last 2 weeks: ' + a.recent_per_day.toFixed(1) + " hours with a visit a day, " + word + " the season average (" + a.season_per_day.toFixed(1) + ").</p>"; }
-    return '<div class="fcard"><h4>' + esc(a.name) + ' <span class="count">' + hoursWithVisit(a.n_visits) + '</span></h4><div class="chips">' + (chips || '<span class="note">Nothing stands out yet.</span>') + "</div>" + trend + "</div>"; });
+      trend = '<p class="note">Last 2 weeks: ' + esc(window.chfPlain.perDay(a.recent_per_day)) + ", " + word + " the whole season (" + esc(window.chfPlain.perDay(a.season_per_day)) + ").</p>"; }
+    return '<div class="fcard"><h4>' + esc(a.name) + ' <span class="count">' + visitsCount(a.visits != null ? a.visits : a.n_visits) + '</span></h4><div class="chips">' + (chips || '<span class="note">Nothing stands out yet.</span>') + "</div>" + trend + "</div>"; });
   return '<section><h3>What moves the odds</h3><p class="note">What the forecast model learned from your cameras: the conditions that made a visit more or less likely than usual. Estimates, not a promise. “Nobody’s been there” counts from the last person the cameras saw, or a visit you logged.</p><div class="fgrid">' + cards.join("") + "</div></section>";
 }
 // on a phone (app.css, under 600 px) the two wide tables give way to one short card per animal: nothing cut off
@@ -735,13 +739,13 @@ function summaryCards() {
     return '<div class="pcard"><div><b>' + esc(r.name) + "</b> · " + r.visits.toLocaleString() + " visit" + (r.visits === 1 ? "" : "s") + "</div>"
       + "<div>Best time: <b>" + window.chfPlain.hourSpan(r.best_2h[0], 2) + "</b>" + (r.best_light ? " · " + esc(r.best_light.toLowerCase()) : "") + "</div>"
       + (likes.length ? "<div>Likes: " + likes.map(esc).join(", ") + "</div>" : "")
-      + "<div>Seen on " + r.days_seen + " day" + (r.days_seen === 1 ? "" : "s") + " (" + r.days_pct + "% of the days the cameras were on) · most in one photo: " + r.most + "</div>"
+      + "<div>" + esc(cap(window.chfPlain.perDay(r.per_day))) + " · most in one photo: " + r.most + "</div>"
       + '<div class="note">Last seen ' + esc(longTime(r.last)) + "</div></div>"; }).join("") + "</div>";
 }
 function todCards() {   // each animal's three best hours, as a sentence
   return '<ul class="phonecards todlist">' + S.groups.map(g => { const row = S.tod[g] || [];
     const top = row.map((v, h) => [v, h]).filter(x => x[0] > 0).sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, 3);
-    const words = top.map(([v, h], i) => window.chfPlain.hourSpan(h) + " (" + Math.round(v) + "%" + (i ? "" : " of days") + ")");
+    const words = top.map(([v, h]) => window.chfPlain.hourSpan(h) + " (" + window.chfPlain.perDay(v) + ")");
     return "<li><b>" + esc(nameOf(g)) + ":</b> " + (words.length ? "most often " + (words.length > 1 ? words.slice(0, -1).join(", ") + " and " + words[words.length - 1] : words[0]) : "no hour stands out yet") + "</li>"; }).join("") + "</ul>";
 }
 function renderPatterns() {
@@ -753,11 +757,11 @@ function renderPatterns() {
     + (T.deer_all ? tile(T.deer_all, "deer visits") : "") + (T.buck ? tile(T.buck, "buck visits") : "") + (T.doe ? tile(T.doe, "doe visits") : "") + "</div>");
   if (S.summary.length) {
     h += '<section><h3>When to expect what</h3><p class="note">“Best” is the time, light, temperature and moon with the most visits for the hours the cameras actually ran in it, so a condition doesn’t win just by being common. Conditions the cameras saw for less than a day are left out. Patterns from your own photos, not a promise.</p>'
-      + '<div class="scroll patwide"><table class="summary"><thead><tr><th>Animal</th><th>Visits</th><th>Days seen</th><th>Most in one photo</th><th>Best time</th><th>Light</th><th>Temperature</th><th>Moon</th><th>Last seen</th></tr></thead><tbody>'
-      + S.summary.map(r => "<tr><td>" + esc(r.name) + "</td><td>" + r.visits + "</td><td>" + r.days_seen + " (" + r.days_pct + "%)</td><td>" + r.most + "</td><td>" + window.chfPlain.hourSpan(r.best_2h[0], 2) + "</td><td>" + esc(r.best_light || "–") + "</td><td>" + esc(r.best_temp || "–") + "</td><td>" + esc(r.best_moon || "–") + "</td><td>" + esc(longTime(r.last)) + "</td></tr>").join("")
+      + '<div class="scroll patwide"><table class="summary"><thead><tr><th>Animal</th><th>Visits</th><th>How often</th><th>Most in one photo</th><th>Best time</th><th>Light</th><th>Temperature</th><th>Moon</th><th>Last seen</th></tr></thead><tbody>'
+      + S.summary.map(r => "<tr><td>" + esc(r.name) + "</td><td>" + r.visits + "</td><td>" + esc(window.chfPlain.perDay(r.per_day)) + "</td><td>" + r.most + "</td><td>" + window.chfPlain.hourSpan(r.best_2h[0], 2) + "</td><td>" + esc(r.best_light || "–") + "</td><td>" + esc(r.best_temp || "–") + "</td><td>" + esc(r.best_moon || "–") + "</td><td>" + esc(longTime(r.last)) + "</td></tr>").join("")
       + "</tbody></table></div>" + summaryCards() + "</section>";
-    h += '<section><h3>Time of day</h3><p class="note">Out of the days the cameras were on, how often a visit started in each hour. Example: 25% at 7a = on 1 of every 4 days, that animal showed up between 7 and 8 AM. Bold = that animal’s best hour.</p>'
-      + '<div class="patwide">' + pctTable(S.groups.map(nameOf), [...Array(24).keys()].map(hlab), S.groups.map(g => S.tod[g]), "%", "share of days", ["Animal", "Hour of day", "of the days the cameras were on"]) + "</div>" + todCards() + "</section>";
+    h += '<section><h3>Time of day</h3><p class="note">Visits a day that started in each hour, on the days the cameras were on. Example: 0.3 at 7a = about 1 visit every 3 days between 7 and 8 AM. Bold = that animal’s best hour.</p>'
+      + '<div class="patwide">' + perDayTable(S.groups.map(nameOf), [...Array(24).keys()].map(hlab), S.groups.map(g => S.tod[g]), "visits a day", ["Animal", "Hour of day", "in that hour"]) + "</div>" + todCards() + "</section>";
   }
   h += oddsHtml();
   $("patterns").innerHTML = h;
@@ -767,10 +771,10 @@ function renderPatterns() {
 function grouped(cats, series, tip, yT, xT) {   // tip(i, j): bar j of category i
   const n = cats.length, m = series.length, Wd = Math.max(360, n * 40 + 60), Ht = 220, left = 58, top = 12, bottom = 50, ph = Ht - top - bottom;
   const vmax = Math.max(0, ...series.flatMap(s => s[2])) || 1, raw = vmax / 4, step = Math.pow(10, Math.floor(Math.log10(raw))),
-    nice = 4 * Math.max(1, [1, 2, 5, 10].map(k => k * step).find(k => k >= raw)), gw = (Wd - left - 8) / n, bw = (gw - 4) / m;
+    nice = 4 * [1, 2, 5, 10].map(k => k * step).find(k => k >= raw), dp = nice >= 4 ? 0 : nice >= 0.4 ? 1 : 2, gw = (Wd - left - 8) / n, bw = (gw - 4) / m;
   let o = '<svg viewBox="0 0 ' + Wd + " " + Ht + '" class="chart" role="img">';
   for (let k = 0; k < 5; k++) { const y = top + ph - ph * k / 4;
-    o += '<line x1="' + left + '" x2="' + (Wd - 4) + '" y1="' + y + '" y2="' + y + '" class="grid"/><text x="' + (left - 6) + '" y="' + (y + 4) + '" class="tick" text-anchor="end">' + Math.round(nice * k / 4) + "</text>"; }
+    o += '<line x1="' + left + '" x2="' + (Wd - 4) + '" y1="' + y + '" y2="' + y + '" class="grid"/><text x="' + (left - 6) + '" y="' + (y + 4) + '" class="tick" text-anchor="end">' + (nice * k / 4).toFixed(dp) + "</text>"; }
   cats.forEach((c, i) => { const gx = left + i * gw + 2;
     series.forEach(([, v, vs], j) => { if (vs[i]) { const bh = Math.max(1.5, ph * vs[i] / nice); o += '<rect x="' + (gx + j * bw).toFixed(1) + '" y="' + (top + ph - bh).toFixed(1) + '" width="' + (bw - 2).toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="2" style="fill:var(' + v + ')"/>'; }
       o += '<rect x="' + (gx + j * bw).toFixed(1) + '" y="' + top + '" width="' + bw.toFixed(1) + '" height="' + ph + '" class="hit"><title>' + esc(tip(i, j)) + "</title></rect>"; });
@@ -788,7 +792,7 @@ function gallery(g, title, minProb, step) {
   const skipped = all.length - ok.length;
   return '<div data-gal="' + g + '"><h4 class="gal">' + esc(title) + '</h4><div class="gallery">' + items + "</div>"
     + (ok.length > shown ? '<p class="note">Newest ' + shown + " of " + ok.length + ' shown. <button type="button" class="btn more" data-more="' + g + '" data-step="' + step + '">Show more</button></p>' : "")
-    + (skipped ? '<p class="note">' + skipped + " visit" + (skipped > 1 ? "s" : "") + " left out: the computer wasn’t sure " + (skipped > 1 ? "they were " + nouns(nounOf(g)) : "it was a " + nounOf(g)) + "." + (GUEST ? "" : ' Check them in <a href="#teach">Teach</a>.') + "</p>" : "") + "</div>";
+    + (skipped ? '<p class="note">' + skipped + " visit" + (skipped > 1 ? "s" : "") + " left out: the computer wasn’t sure " + (skipped > 1 ? "they were " + nouns(nounOf(g)) : "it was a " + nounOf(g)) + "." + (GUEST ? "" : '<span class="teachlink"' + (TEACH_SHOWN ? "" : " hidden") + '> Check them in <a href="#teach">Teach</a>.</span>') + "</p>" : "") + "</div>";
 }
 const galleryLists = {};
 function bindGalleries(root) {
@@ -801,12 +805,12 @@ function bindGalleries(root) {
 // on a phone (app.css, under 600 px) the chart's labels would be tiny: each one's best hours as a short ranked list
 // with bars instead, bucks first, does behind "Compare with does"
 function bdCards(ser) {
-  const mx = Math.max(1, ...ser.flatMap(x => x[2]));
+  const mx = Math.max(0, ...ser.flatMap(x => x[2])) || 1;
   const rank = ([nm, v, vs], i) => { const top = vs.map((n, h) => [n, h]).filter(x => x[0] > 0).sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, 4);
     return '<div class="bdrank"' + (i ? " hidden" : "") + ' data-bd="' + i + '"><h4>When ' + esc(nm.toLowerCase()) + "s show up</h4>"
-      + (top.length ? top.map(([n, h]) => '<div class="bdrow"><span class="bdh">' + window.chfPlain.hourSpan(h) + '</span><span class="bdbar"><i style="width:' + Math.max(4, Math.round(100 * n / mx)) + "%;background:var(" + v + ')"></i></span><span class="bdn">' + n + " day" + (n === 1 ? "" : "s") + "</span></div>").join("")
+      + (top.length ? top.map(([n, h]) => '<div class="bdrow"><span class="bdh">' + window.chfPlain.hourSpan(h) + '</span><span class="bdbar"><i style="width:' + Math.max(4, Math.round(100 * n / mx)) + "%;background:var(" + v + ')"></i></span><span class="bdn">' + window.chfPlain.perDayShort(n) + " a day</span></div>").join("")
         : '<p class="note">None seen yet.</p>') + "</div>"; };
-  return '<div class="card phonecards bdcards">' + ser.map(rank).join("") + '<p class="note">Longer bar = more days with a visit starting in that hour. '
+  return '<div class="card phonecards bdcards">' + ser.map(rank).join("") + '<p class="note">Longer bar = more visits a day starting in that hour. '
     + '<button type="button" class="linkbtn bdtoggle" aria-expanded="false">Compare with does</button></p></div>';
 }
 function bindBd(root) {
@@ -819,9 +823,9 @@ function renderGalleries() {
   let h = "";
   if (S.log.buck) {
     h += "<h2>Bucks</h2>";
-    if (S.bucks_does) { const N = S.tiles.camera_days || 0, ser = [["Buck", "--series-1", S.bucks_does.buck], ["Doe", "--series-2", S.bucks_does.doe]];
-      h += '<h3>Bucks vs does</h3><p class="note">Number of days (out of ' + N + " days the cameras were on) with at least one visit starting in that hour.</p>" + '<div class="card patwide">' + grouped([...Array(24).keys()].map(hlab),
-        ser, (i, j) => ampm(i) + " · " + ser[j][0] + ": " + ser[j][2][i] + " of " + N + " days", "Days", "Hour of day (visit start)") + "</div>" + bdCards(ser); }
+    if (S.bucks_does) { const ser = [["Buck", "--series-1", S.bucks_does.buck], ["Doe", "--series-2", S.bucks_does.doe]];
+      h += '<h3>Bucks vs does</h3><p class="note">Visits a day that started in each hour, on the days the cameras were on.</p>' + '<div class="card patwide">' + grouped([...Array(24).keys()].map(hlab),
+        ser, (i, j) => ampm(i) + " · " + ser[j][0] + ": " + window.chfPlain.perDay(ser[j][2][i], ser[j][0].toLowerCase() + " visit"), "Visits a day", "Hour of day (visit start)") + "</div>" + bdCards(ser); }
     if (can("photos")) h += gallery("buck", "Buck visits", 0.75, 28);
   }
   setKeeping($("bucks"), h); if ($("navbucks")) $("navbucks").hidden = !S.log.buck; bindGalleries($("bucks")); bindBd($("bucks"));
@@ -834,7 +838,7 @@ function renderGalleries() {
       : picked() ? '<p class="note">' + esc(nothingFrom()) + ' <button type="button" class="btn" data-selall>' + esc(allWord()) + "</button></p>"
       : '<p class="note">No photos yet.' + (GUEST ? "" : " Press Upload photos above, or connect where your photos are in Settings → Photos.") + "</p>");
   setKeeping($("photos"), p); bindGalleries($("photos"));
-  $("photos").querySelectorAll("[data-selall]").forEach(b => b.onclick = () => selChange("all"));
+  showAllButtons($("photos"));
   if ($("upopen")) $("upopen").onclick = () => window.chfUpload.openDialog({onDone: afterUpload});   // the owner's only
 }
 // photos left out because they're the same file as a photo counted already (an SD card imported twice, a cloud copy
@@ -843,6 +847,8 @@ const copiesNote = c => !c.copies ? "" : ' <span class="copies">· ' + (c.photos
   : "all " + c.copies.toLocaleString() + " file" + (c.copies === 1 ? " is a copy" : "s are copies")) + " of photos already counted</span>";
 // a property or cameras picked (not everything): what the page says when they have sent nothing yet, and the way back
 const picked = () => !!(S.selection && !S.selection.all);
+// its "Show all properties" button goes back to the whole page (the one camera picker at the top is still the only one)
+const showAllButtons = el => el.querySelectorAll("[data-selall]").forEach(b => b.onclick = () => selChange("all"));
 const allWord = () => "Show " + (propsWithCams().length > 1 ? "all properties" : "all cameras");
 function nothingFrom() {
   const n = ((S.selection || {}).cameras || []).length, what = selLabel() || "these cameras";
@@ -1283,6 +1289,14 @@ function refreshSettings() {
     window.chfUpload.render($("upcard"), {onDone: () => { loadServer(); if (FOLDERS && FOLDERS.refresh) FOLDERS.refresh(); }});
   }
 }
+// a camera just saved: its row drawn again folded, in place (only that row), with the focus on its heading
+function camRowDone(cam) {
+  const d = [...document.querySelectorAll("details.camrow")].find(x => x.dataset.cam === cam), c = S.cameras.find(x => x.camera === cam);
+  if (!d || !c) return;
+  d.open = false;
+  const b = d.querySelector("summary > b"); if (b) b.textContent = camSummary(c, manyProps());
+  d.querySelector("summary").focus({preventScroll: true});
+}
 function bindCamCards() {
   document.querySelectorAll("details.camrow").forEach(d => d.ontoggle = () => { if (d.open) CAM_OPEN.add(d.dataset.cam); else CAM_OPEN.delete(d.dataset.cam); });
   document.querySelectorAll("form.camform").forEach(f => f.onsubmit = async e => { e.preventDefault(); const c = S.cameras.find(x => x.camera === f.dataset.cam), msg = f.querySelector(".msg");
@@ -1296,7 +1310,11 @@ function bindCamCards() {
     for (const k of ["facing", "fov"]) if (fv[k] !== (c[k] == null ? null : c[k])) body[k] = fv[k];   // only a change is sent
     if (f.elements.property_id && +f.elements.property_id.value !== c.property_id) body.property_id = +f.elements.property_id.value;
     msg.textContent = "";
-    try { await api("api/v1/cameras/" + encodeURIComponent(c.camera), {method: "PATCH", body, btn: sub(e), ok: "Camera saved"}); await reload(); } catch (err) { oops(err); } });
+    try { await api("api/v1/cameras/" + encodeURIComponent(c.camera), {method: "PATCH", body, btn: sub(e), ok: "Camera saved"}); }
+    catch (err) { oops(err); return; }
+    // saved: the form folds at once with the new name in its row (the task is done), then the page catches up quietly
+    Object.assign(c, body); CAM_OPEN.delete(c.camera); if (!(S.cameras.length === 1 || store.get("allsec") === "1")) camRowDone(c.camera);
+    reload().catch(err => oops(err)); });
   const ff = $("feederform"), feederPid = () => ff.elements.property ? +ff.elements.property.value : 1, U = window.chfUnsaved;
   // another property's feeder: its values become the ones the form is drawn with. keep: leave the fields the owner
   // changed as they are (the card was drawn again while they were editing that property's feeder)
@@ -1398,8 +1416,13 @@ function drawProps(focus) {
     if ((lat === null) !== (lon === null)) { msg.className = "msg err"; msg.textContent = "Give both latitude and longitude, or neither"; return null; } return {lat, lon}; };
   box.querySelectorAll("form.propform").forEach(f => {
     f.onsubmit = async e => { e.preventDefault(); const msg = f.querySelector(".msg"), ll = latlon(f, msg); if (!ll) return; msg.textContent = "";
-      try { await api("api/v1/properties/" + f.dataset.id, {method: "PATCH", body: {name: f.elements.name.value.trim(), note: f.elements.note.value.trim(), ...ll}, btn: sub(e), ok: "Property saved"}); await reload(); }
-      catch (err) { oops(err); } };
+      const id = +f.dataset.id, body = {name: f.elements.name.value.trim(), note: f.elements.note.value.trim(), ...ll};
+      try { await api("api/v1/properties/" + id, {method: "PATCH", body, btn: sub(e), ok: "Property saved"}); }
+      catch (err) { oops(err); return; }
+      // saved: the form closes at once, its row showing the new name, the focus on its Edit; the page catches up quietly
+      const p = PROPS.find(x => x.property_id === id); if (p) Object.assign(p, body);
+      PROP_OPEN = null; PROP_FOCUS = '.proprow[data-id="' + id + '"] [data-propedit]'; drawProps(PROP_FOCUS);
+      reload().catch(err => oops(err)); };
     const del = f.querySelector("[data-delprop]");
     if (del && !del.disabled) del.onclick = async () => { if (!confirm("Delete “" + f.elements.name.value + "” with its feeder settings and visit log?")) return;
       try { await api("api/v1/properties/" + f.dataset.id, {method: "DELETE", btn: del, ok: "Property deleted"}); PROP_OPEN = null; PROP_FOCUS = "#addprop"; await reload(); } catch (err) { oops(err); } }; });
@@ -1418,9 +1441,11 @@ async function loadRefills() {
   const what = x => [visitKind(x.kind), x.note].filter(Boolean).join(" · ");
   $("refills").innerHTML = r.length ? '<table class="form visitlog">' + r.slice(0, 50).map(x => "<tr><td>" + esc(longTime(x.ts)) + "</td><td>" + esc(where(x)) + "</td><td>" + esc(what(x)) + '</td><td><button class="btn danger" type="button" data-del="' + x.refill_id + '">Delete</button></td></tr>').join("") + "</table>" : '<p class="note">None logged yet.</p>';
   $("refills").querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
-    const x = r.find(y => String(y.refill_id) === b.dataset.del);
-    if (!confirm("Delete this visit" + (x ? " (" + [longTime(x.ts), where(x), what(x)].filter(Boolean).join(", ") + ")" : "") + "? It no longer counts toward “since people were there” in the forecast.")) return;
-    try { await api("api/v1/refills/" + b.dataset.del, {method: "DELETE", btn: b, ok: "Visit deleted"}); await loadRefills(); } catch (err) { oops(err); } });
+    // a simple, repeatable edit: no confirm. The row goes at once; if the server says no, it comes back with why
+    const tr = b.closest("tr"); tr.hidden = true;
+    try { await api("api/v1/refills/" + b.dataset.del, {method: "DELETE", ok: "Visit deleted"}); }
+    catch (err) { tr.hidden = false; oops(err); return; }
+    loadRefills().catch(() => {}); });
 }
 // Settings → Connect your phone: the QR code big and first with one line of steps; the other ways (a message to send
 // to your own phone, typing the address and key), the server's address and the background are folded under it.
@@ -1675,7 +1700,9 @@ function drawShare(focus) {
     window.chfPlain.copyButton($("copykey"), () => SK_FRESH.token, () => $("freshkey"), $("copykeymsg"));
     if (SK_FRESH.pairing) { const text = shareMessage(SK_FRESH.pairing), ta = $("sharemsg"); ta.value = text;
       window.chfPlain.copyButton($("copyshare"), () => text, () => { ta.hidden = false; return ta; }, $("copyshare").nextElementSibling); }
-    $("freshdone").onclick = () => { if (!confirm("Done with this key? It can’t be shown again. If they didn’t get it, make them a new one.")) return;
+    // Done hides the key at once once it was copied; before that it reminds, once, that the key can't be shown again
+    [$("copykey"), $("copyshare")].forEach(b => b && b.addEventListener("click", () => { if (SK_FRESH) SK_FRESH.copied = true; }));
+    $("freshdone").onclick = () => { if (!SK_FRESH.copied && !confirm("You haven’t copied the key. It can’t be shown again: hide it anyway? (Fine if they scanned the QR code.)")) return;
       SK_FRESH = null; drawShare("#skh" + SK_OPEN); };
   }
   // in place (keep.js keeps the card on screen), unless what it points to is off screen: a new key is shown, say
@@ -1868,12 +1895,14 @@ const SET_FIELDS = [
   ["camera_clock", "Clock for new cameras", "clock", ""],
   ["weather_enabled", "Use the weather forecast", "bool", "Makes the forecast much better. Needs internet; sends only a rough location (about 10 km) to Open-Meteo."],
   // Expert (shown folded): how hard photos are read from a connected photo source (a NAS, cloud storage)
-  ["photo_reads", "Photos read at once", "number", "From a connected photo source, over one shared connection; everything that reads photos shares this limit. The rest wait their turn: pages first, then new photos, then background thumbnails. 0 = automatic: 2 for SFTP, 4 for the others. Lower it for a slow NAS.", true],
-  ["thumb_warmup_mb_s", "Background thumbnails (MB/s)", "number", "Thumbnails of every sighting are made ahead in the background, so pages open fast. This is how fast it may read from the photo source; 0 turns it off.", true],
+  // both numbers: 0 = automatic (U5); turning background thumbnails off is its own switch
+  ["photo_reads", "Photos read at once", "number", "From a connected photo source, over one shared connection; everything that reads photos shares this limit. The rest wait their turn: pages first, then new photos, then background thumbnails. 0 = automatic (2 for SFTP, 4 for the others). Lower it for a slow NAS.", true],
+  ["thumb_warmup", "Background thumbnails", "bool", "Makes the thumbnails of every sighting ahead, so pages open fast. Turn it off to leave the photo source alone between checks.", true],
+  ["thumb_warmup_mb_s", "Background thumbnails speed (MB/s)", "number", "How fast they may read from the photo source. 0 = automatic (1 MB/s). Lower it for a slow NAS.", true],
 ];
 // which Settings section each of them is in: Location & time, Sharing & access, Advanced
 const SET_GROUP = {lat: "loc", lon: "loc", tz: "loc", camera_clock: "loc", weather_enabled: "loc", public_url: "addr",
-  poll_minutes: "det", visit_gap_minutes: "det", min_animal_conf: "det", repeat_filter: "det", photo_reads: "det", thumb_warmup_mb_s: "det"};
+  poll_minutes: "det", visit_gap_minutes: "det", min_animal_conf: "det", repeat_filter: "det", photo_reads: "det", thumb_warmup: "det", thumb_warmup_mb_s: "det"};
 function recountText(rc) {
   if (!rc) return "";
   if (rc.pending) return "Recount queued: it runs after any photos being processed. Reload to see the result.";
@@ -2393,7 +2422,7 @@ const FORECAST_NEEDS = "Each animal needs about a dozen visits before it gets a 
 const nextButtons = () => '<div class="row startbtns"><button class="btn primary" type="button" data-upload>Upload photos</button><a class="btn" href="#settings/photos">Other ways to add photos</a></div>';
 // a new server (no photo processed yet): one card with the steps to a first forecast, checked off as they're done
 function startCard() {
-  if (GUEST || !S || S.first || !ST) return "";
+  if (GUEST || !S || S.first || !ST || picked()) return "";   // a picked camera with no photos isn't a new server
   const photos = (ST.queue.done + ST.queue.pending) > 0, models = ST.detector_installed;
   const step = (done, title, body) => '<li class="' + (done ? "done" : "") + '"><b>' + (done ? "✓ " : "") + esc(title) + "</b> " + body + "</li>";
   return '<div class="card startcard" data-test="start-card"><h2>Getting started</h2><ol>'
@@ -2454,8 +2483,11 @@ async function checkTeach() {
   if (!a || TEACH_SHOWN || GUEST) return;
   if (location.hash === "#teach") TEACH_SHOWN = true;
   else { try { TEACH_SHOWN = teachWorth(await api("web/api/teach")); } catch (e) { return; } }
-  a.hidden = !TEACH_SHOWN;
+  a.hidden = !TEACH_SHOWN; teachLinks();
 }
+// "Check them in Teach" only while the Teach tab is shown (it's hidden while there's nothing in it, e.g. right after a
+// model switch, when the photos are still being prepared)
+const teachLinks = () => document.querySelectorAll(".teachlink").forEach(x => { x.hidden = !TEACH_SHOWN; });
 async function reload() {
   const q = selQuery();
   let s, f, st;

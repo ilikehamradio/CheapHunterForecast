@@ -14,7 +14,8 @@ disclaimers: secrets
    - let them scan the QR code in their CheapHunter app (**Forecast** on the map's toolbar, **Scan the code**; already
      connected to another server? **Server** at the top right first), or
    - click **Copy message to send** and paste it into a text or email to them.
-3. Click **Done: hide the key** when they have it.
+3. Click **Done: hide the key** when they have it. If you didn't copy it, the page reminds you once that it can't be
+   shown again (fine if they scanned the QR code).
 
 ![Key made for Cousin: the key in a big box (a made-up example) with Copy key, a QR code, the URL, Copy message to send, Done, and the key's settings](../images/settings-new-share-key.webp)
 

@@ -94,10 +94,10 @@ def test_week_grid_says_tap_on_touch_screens_and_shows_the_tapped_square():
     assert "c0.offsetLeft - th.offsetWidth" in APP   # starts at the first daylight hour when it scrolls (F2)
 
 
-def test_deleting_a_logged_visit_asks_first():
+def test_deleting_a_logged_visit_goes_at_once():
+    # QA round 2 (S2): a simple, repeatable edit asks nothing; test_qa2_decisions has the rest
     i = APP.index('$("refills").querySelectorAll("[data-del]")')
-    block = APP[i:i + 800]
-    assert block.index("confirm(\"Delete this visit") < block.index('api("api/v1/refills/"')
+    assert "confirm(" not in APP[i:i + 700]
 
 
 # ------------------------------------------------------------------ pairing on the same phone

@@ -228,7 +228,8 @@ def test_best_sit_shows_its_chance_big_on_the_right():
 globalThis.window = globalThis; require(PLAIN); const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"), fmtDay = () => "Fri Dec 25",
   ampm = h => (h % 12 || 12) + (h < 12 ? "am" : "pm"), rate = () => ["much better than usual", "r5"], H = 3600000,
-  wxText = () => "29°F · clear · breezy", dropHour = () => false, u2 = 0.3;
+  wxText = () => "29°F · clear · breezy", dropHour = () => false, u2 = 0.3,
+  DAY = 24 * H, today = () => Date.UTC(2026, 11, 25), dow = t => (new Date(t).getUTCDay() + 6) % 7;
 const card = (multi, p) => ((p, i, x, k) => {
 BODY
 })(p, 0, {hrs: [{t: Date.UTC(2026, 11, 25, 6)}], c: {name: "Clear <Creek>", fd: null, W: null}}, 0);
@@ -368,12 +369,12 @@ def test_best_sit_cards_are_buttons_that_show_the_sit_in_the_grid():
     # keyboard and opens its bubble, and brings it on screen (no smooth scroll for people who asked for less motion).
     import json
     js = r"""globalThis.window = globalThis; require(%s);
-console.log(JSON.stringify([0, 4, 6, 10, 11, 14, 15, 19, 20, 23].map(window.chfPlain.sitLink)));""" % json.dumps(str(WEB / "plain.js"))
+console.log(JSON.stringify([0, 4, 6, 10, 11, 14, 15, 19, 20, 23].map(h => window.chfPlain.sitLink(h))));""" % json.dumps(str(WEB / "plain.js"))
     out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
     assert out == ["See these hours ›", "See this morning ›", "See this morning ›", "See this morning ›", "See this afternoon ›",
                    "See this afternoon ›", "See this evening ›", "See this evening ›", "See these hours ›", "See these hours ›"]
     assert '\'<button type="button" class="sit \' + cls + \'" data-sit="\' + k + \'">' in APP and "</span></button>';" in APP
-    assert '<span class="see">\' + esc(window.chfPlain.sitLink(h))' in APP
+    assert '<span class="see">\' + esc(window.chfPlain.sitLink(h, ' in APP   # and the sit's day (test_qa2_decisions)
     assert '$("best").querySelectorAll("[data-sit]").forEach(b => b.onclick = () => { const [, i, x] = top[+b.dataset.sit]; goSit(x.c.pid, i); });' in APP
     go = APP[APP.index("function goSit"):APP.index("function weekBind")]
     assert "if (pid !== null) weekProp = pid;" in go and "weekGo = i; renderWeek();" in go
@@ -391,7 +392,7 @@ def test_patterns_say_it_in_plain_words():
     # F9: no "camera days", "visit-hours", "Best 2 h" or "▲ Air temp: 40s ×1.3" on Patterns. The chips are sentences
     # whose size is plain.js's oddsWords, word for word (the best-sit cards' words); hours come from hourSpan.
     import json
-    i, j = APP.index("const SINCE_WORDS"), APP.index("const hoursWithVisit")   # oddsPct and oddsChip sit between
+    i, j = APP.index("const SINCE_WORDS"), APP.index("const visitsCount")   # oddsPct and oddsChip sit between
     part = APP[i:APP.index("\n", j)]
     js = r"""
 globalThis.window = globalThis; require(%s); const esc = s => String(s);
@@ -399,7 +400,7 @@ globalThis.window = globalThis; require(%s); const esc = s => String(s);
 console.log(JSON.stringify({
   c: [["temp", "Below 30°F", 1.3], ["temp", "40s", 2.1], ["temp", "80°F+", 0.5], ["moon", "Waning", 0.7], ["moon", "New", 1.0],
       ["since", "5+ days", 1.4], ["since", "under 12 h", 0.2], ["since", "12–48 h", 1.3], ["since", "2–5 days", 1.7]].map(a => oddsChip(...a)), z: [1.25, 0.8, 1.04].map(oddsPct),
-  n: [1, 1234].map(hoursWithVisit), h: [window.chfPlain.hourSpan(17, 2), window.chfPlain.hourSpan(23, 2), window.chfPlain.hourSpan(7), ...[17, 2].map(window.chfPlain.hourSpan)]}));
+  n: [1, 1234].map(visitsCount), h: [window.chfPlain.hourSpan(17, 2), window.chfPlain.hourSpan(23, 2), window.chfPlain.hourSpan(7), ...[17, 2].map(window.chfPlain.hourSpan)]}));
 """ % (json.dumps(str(WEB / "plain.js")), part)
     out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
     assert out["c"] == ["When it’s below 30°F: better than usual (+30%)", "When it’s in the 40s: 2 times better than usual (+110%)",
@@ -410,7 +411,7 @@ console.log(JSON.stringify({
                         "When nobody’s been there for 2–5 days: better than usual (+70%)"]
     assert "-" not in "".join(out["c"]).replace("12–48", "")   # a real minus sign (−), never a hyphen
     assert out["z"] == [" (+30%)", " (−20%)", ""]
-    assert out["n"] == ["1 hour with a visit", "1,234 hours with a visit"]
+    assert out["n"] == ["1 visit", "1,234 visits"]
     assert out["h"] == ["5–7 PM", "11 PM–1 AM", "7–8 AM", "5–6 PM", "2–3 AM"]   # map passes the index: still one hour
     pat = APP[APP.index("// ------------------------------------------------------------------ patterns"):APP.index("// ------------------------------------------------------------------ bucks")]
     for gone in ("visit-hours", "camera days", "Best 2 h", "Most at once", "most at once", "×", "▲", "▼", "Best temp", "Best moon", "Best light"):

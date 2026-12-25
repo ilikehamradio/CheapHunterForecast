@@ -19,7 +19,7 @@ cleanup() { [[ -z $PID ]] || { kill "$PID" 2>/dev/null || true; wait "$PID" 2>/d
 trap cleanup EXIT
 mkdir -p "$OUT"
 "$PY" "$ROOT/tools/demo_db.py" "$WORK/data" --fake --lat 33.30 --lon -108.45 --tz America/Denver 2>&1 | tail -1
-export DATA_DIR="$WORK/data" MODELS_DIR="$WORK/models" PHOTO_SOURCE="local:$WORK/data/photos" THUMB_WARMUP_MB_S=0 \
+export DATA_DIR="$WORK/data" MODELS_DIR="$WORK/models" PHOTO_SOURCE="local:$WORK/data/photos" THUMB_WARMUP=false \
     WEATHER_ENABLED=false LAT=33.30 LON=-108.45 TZ=America/Denver PUBLIC_URL=https://forecast.example.com \
     API_TOKEN=demo-admin-token-not-a-real-secret HOME="$WORK" RCLONE_CONFIG="$WORK/none.conf" PYTHONPATH="$ROOT/src"
 # the server's own words for the warning and the read-only case

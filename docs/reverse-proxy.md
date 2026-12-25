@@ -31,7 +31,8 @@ If you don't, skip it: `docker compose --profile https up -d` (or the installer,
   but let `/api/` through. See [Access Lists and SSO](#access-lists-and-sso).
 
 After any change: restart the container (`docker compose up -d`), then check that
-`https://forecast.example.com/api/v1/health` returns `{"ok":true,...}`. On a new server, open the setup link from
+`https://forecast.example.com/api/v1/health` returns `{"ok":true,...}` (an uptime monitor can check it, or the front
+page, with GET or HEAD). On a new server, open the setup link from
 `docker compose logs forecast` (`https://forecast.example.com/setup?code=...`; with `PUBLIC_URL` set it's the whole
 link): see [First run](setup-guide.md#first-run-set-it-up-in-the-browser). A visitor on your home network coming
 through a proxy in Docker can set it up without the code; one coming through a proxy installed on the host itself

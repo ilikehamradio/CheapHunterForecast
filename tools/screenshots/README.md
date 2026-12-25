@@ -42,7 +42,7 @@ What it does:
    the report at 390 px, 2x, in a fresh throwaway context).
 7. Converts the shots to WebP (at most 1280 px wide), then stops the server and deletes the temporary folder.
 
-The demo server runs without background thumbnails (`THUMB_WARMUP_MB_S=0`): with the real demo photos they'd take
+The demo server runs without background thumbnails (`THUMB_WARMUP=false`): with the real demo photos they'd take
 minutes and show as progress in the shots. Thumbnails are made as the pages ask for them; the Detection card is
 shown with the default (1 MB/s), not saved. The layout check (below) saves settings on the demo server, so the
 shots are taken after the server is restarted on a clean copy of the demo data. Toasts left over from earlier steps are hidden

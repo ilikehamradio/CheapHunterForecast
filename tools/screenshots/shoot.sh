@@ -66,8 +66,8 @@ cp "$SAMPLE" "$WORK/models/embedder.onnx"
     "$ROOT/src/chforecast/starter_classifier.json" > "$WORK/models/classifier.json"
 
 # Made-up settings only: an example host, a fake admin token, round-number coordinates. No background thumbnails
-# (THUMB_WARMUP_MB_S=0): with the real demo photos they'd take minutes, and their progress would show in the shots.
-export DATA_DIR="$WORK/data" MODELS_DIR="$WORK/models" PHOTO_SOURCE="local:$WORK/data/photos" THUMB_WARMUP_MB_S=0 \
+# (THUMB_WARMUP=false): with the real demo photos they'd take minutes, and their progress would show in the shots.
+export DATA_DIR="$WORK/data" MODELS_DIR="$WORK/models" PHOTO_SOURCE="local:$WORK/data/photos" THUMB_WARMUP=false \
     WEATHER_ENABLED=false LAT=33.30 LON=-108.45 TZ=America/Denver \
     PUBLIC_URL=https://forecast.example.com API_TOKEN=demo-admin-token-not-a-real-secret \
     HOME="$WORK" RCLONE_CONFIG="$WORK/none.conf" ALLOWED_ORIGINS="http://127.0.0.1:$APP_PORT"

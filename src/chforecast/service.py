@@ -435,6 +435,8 @@ class Service:
         """Save settings from the web app and apply them to the running server."""
         with self._settings_lock:
             old = settings_store.snapshot(self.settings)
+            if "thumb_warmup_mb_s" in changes:     # saved together, so a 0 (automatic) is never read as the old "off"
+                changes = {"thumb_warmup": self.settings.thumb_warmup, **changes}
             with self.writer() as con:
                 settings_store.save(con, changes)
             settings_store.apply(self.settings, changes)
@@ -499,7 +501,7 @@ class Service:
             set_limit = getattr(getattr(self.source, "inner", self.source), "set_limit", None)
             if set_limit is not None:
                 set_limit(s.photo_reads or None)      # 0: the default for its kind (sources/pool.py)
-        if "thumb_warmup_mb_s" in changed and s.thumb_warmup_mb_s:
+        if {"thumb_warmup", "thumb_warmup_mb_s"} & changed and s.thumb_warmup:
             self.warmer.kick()
         if "poll_minutes" in changed:
             self._poll_now.set()

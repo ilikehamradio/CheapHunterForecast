@@ -10,7 +10,8 @@ a database to merge). Errors are `{"detail": "<one line in plain words>"}`: a ma
 and what (`"days: should be a whole number"`, `"from: that isn't a date: use YYYY-MM-DD, or YYYY-MM-DDTHH:MM"`),
 never the value sent; the photo-source and backup routes answer 400 instead. Names and labels (cameras, properties,
 share keys) are trimmed and up to 80 characters; a blank one, or only spaces, is 422 (`"name: can't be empty"`). Every route except `/api/v1/health` needs `Authorization: Bearer <token>` (or
-`X-API-Token: <token>`). The token is one of two kinds:
+`X-API-Token: <token>`). Every `GET` route also answers `HEAD` the same way (the same status and headers, no body),
+so an uptime monitor can check `/` or `/api/v1/health` with either. The token is one of two kinds:
 
 - **The admin token** can do everything: every route below, the browser web app, pairing and share keys.
 - **A share key** (starts with `chs_`) is read-only. The admin makes one per person in the web app (Settings >
@@ -187,9 +188,11 @@ itself after an update that changes these rules) applies them to photos processe
 its `last_recount` adds `copies`, the photos it found to be duplicates.
 
 **Forecast response.** The top level keeps its original shape (`status`, `built_at`, `data_as_of`, `hours`,
-`animals{g: {name, n_visits, usual, season_per_day, recent_per_day, effects, hours, windows}}`, `notes`,
+`animals{g: {name, n_visits, visits, usual, season_per_day, recent_per_day, effects, hours, windows}}`, `notes`,
 `fit_hours`, `fit_days`, `weather_hours_used`; `fit_days` counts calendar days with a camera running, while each
-property's own `fit_days` counts that property's). Groups tried but not forecast are in
+property's own `fit_days` counts that property's). `n_visits` is the hours with a visit (what the model fits on);
+`visits` is the visits as the season log counts them, and `season_per_day` and `recent_per_day` (the last 14 days) are
+visits a day over the calendar days the selected cameras ran (older servers sent hours with a visit per property-day). Groups tried but not forecast are in
 `skipped{g: {name, n_visits, reason, note}}`: `reason` is `few_visits` (under about a dozen) or `every_hour` (a
 visit started in every running hour, nothing to compare), and `note` says so in plain words. `hours` and each animal's `hours` are for the **first property** in
 the selection. Each animal's `windows` are the best five sits across **all** selected properties, each with

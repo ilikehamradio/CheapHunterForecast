@@ -7,7 +7,8 @@ What: the photos the pages show first (photocheck.first_shown: the newest bucks 
 sighting's photo, newest first. The same cache names as the pages use (photocache.key), so a page finds them.
 How gently: one photo at a time, at the lowest priority (pages, then the detector, go first: sources/pool.py),
 paused while a page is reading photos, while photos wait for the detector, and while "Sync photos with storage"
-checks or syncs, and throttled to Settings → "Background thumbnails (MB/s)" (0 turns it off).
+checks or syncs, and throttled to Settings → "Background thumbnails speed (MB/s)" (0: automatic, 1 MB/s). The
+"Background thumbnails" switch turns them off.
 It shows as a job, "Making thumbnails: X of Y", with Cancel; canceled, it waits for the next reason to run.
 """
 from __future__ import annotations
@@ -78,7 +79,10 @@ class Warmer:
 
     # ---------------------------------------------------------------- the work
     def _rate(self) -> float:
-        return float(getattr(self.service.settings, "thumb_warmup_mb_s", DEFAULT_MB_S) or 0)
+        s = self.service.settings
+        if not getattr(s, "thumb_warmup", True):
+            return 0.0                                   # turned off
+        return float(getattr(s, "thumb_warmup_mb_s", 0) or DEFAULT_MB_S)   # 0: automatic
 
     def todo(self, con) -> list[tuple[int, str, int, tuple | None, str]]:
         """(photo_id, path, size, box, cache name) of every sighting's photo without a cached thumbnail, in order."""

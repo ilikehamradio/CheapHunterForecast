@@ -203,6 +203,8 @@ label.off{opacity:.5;cursor:default}
 .banner{background:var(--surface-1);border:1px solid var(--border);border-left:5px solid var(--q4);border-radius:8px;
 padding:10px 14px;margin:14px 0;font-size:14px}
 .banner.bad{border-left-color:var(--q5)}
+/* a notice behind a more pressing one (models.js oneNotice): a plain note, its buttons still there */
+.banner.quiet{background:none;border:0;border-left:3px solid var(--border);border-radius:0;color:var(--text-secondary);padding:4px 12px;margin:10px 0}
 table.form{width:100%}table.form td{vertical-align:middle}table.form input[type=text]{width:100%}
 table.form input.num{width:100px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
@@ -264,6 +266,12 @@ nav.tabs .selbox{margin-left:auto}
 .selcustom{margin-top:10px}.selcustom[hidden]{display:none}.selcustom h4{margin:0 0 6px}
 .seltree{margin:6px 0}.seltree .ind{padding-left:24px;display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:3px}
 .seltree label{font-size:14px}
+/* long names: whole, on up to 2 lines (the full name on hover), never off the right edge */
+.seltree label.ck{white-space:normal;display:inline-flex;gap:6px;align-items:flex-start;max-width:100%;min-width:0}
+.seltree label.ck input{flex-shrink:0;margin-top:3px}
+.seltree .nm{min-width:0;overflow-wrap:break-word;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
+/* the Cameras table keeps folder names whole on a phone (the table scrolls sideways instead of "nophot|os") */
+table.summary td code{overflow-wrap:normal;word-break:normal}
 .wtabs{margin-bottom:8px}
 /* the grid's heading when the Cameras picker is on one place (F6): the place, and how to see another */
 .wkhead{margin:0 0 8px;font-size:18px}.wkhead .wkhow{font-size:14px;font-weight:400;color:var(--text-secondary)}

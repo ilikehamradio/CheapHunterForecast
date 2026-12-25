@@ -267,8 +267,8 @@ async function main() {
   await shot("settings-location-time", card("Location and time zone"));
   await shot("settings-server-address", page.locator("#config-addr"));
   await page.evaluate(() => { document.getElementById("set-advanced").open = true; });   // Advanced starts folded
-  // background thumbnails are off in the demo (THUMB_WARMUP_MB_S=0, see shoot.sh): shown at the default, not saved
-  await page.locator('[name="thumb_warmup_mb_s"]').evaluate((e) => { e.value = "1"; });
+  // background thumbnails are off in the demo (THUMB_WARMUP=false, see shoot.sh): shown at the default, not saved
+  await page.locator('[name="thumb_warmup"]').evaluate((e) => { e.checked = true; });
   await shot("settings-detection", card("Detection and counting"));
   await page.locator("#mdcard details summary").click();
   await shot("settings-models", card("Detection models"));

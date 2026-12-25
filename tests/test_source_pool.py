@@ -321,7 +321,7 @@ def test_warm_up_throttles_to_the_setting(service, source, processed):
     service.warmer.run_once()
     sizes = [r[0] for r in service.reader().execute("SELECT size FROM photos")]
     assert sorted(sleeps) == sorted(s / 500_000 for s in sizes)
-    service.settings.thumb_warmup_mb_s = 0                 # off
+    service.settings.thumb_warmup = False                  # off (the switch; a speed of 0 is automatic)
     photocache.clear(service.settings.data_dir)
     assert service.warmer.run_once() == 0 and cached(service) == []
 

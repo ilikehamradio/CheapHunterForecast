@@ -13,7 +13,8 @@ disclaimers: forecast-limits, regs
    screen follows it. **Animal** picks the animal, e.g. **Any deer**. Each shows only when there's more than one to
    choose from.
 3. Read the best sits: each card shows the day, the 2-hour window, how much better than usual it is, the weather and,
-   in big numbers on the right, the rough chance of a visit. **See this morning** (or evening) jumps to those hours in
+   in big numbers on the right, the rough chance of a visit. **See this morning ›** (or **See tomorrow evening ›**, **See Saturday
+   morning ›**: it names the sit's day) jumps to those hours in
    the coming week below.
 
 ![The app's Forecast screen with the Water hole camera chosen under Cameras: the best sits for any deer at that camera, each with how much better than usual, the weather, its chance of a visit in big numbers on the right and a See this morning or See this evening button](../images/app-forecast-camera.webp)

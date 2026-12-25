@@ -31,5 +31,5 @@ you did. It has the same form.
 
 - The day gets a **people** tag in the [season log](look-back-at-the-season-log.md), and the forecast learns how visits
   change in the hours and days after people were there. A trip counts for the camera's whole property.
-- Logged the wrong one? In **Visits to the spot**, click **Delete** on its row, then **OK** to confirm.
+- Logged the wrong one? In **Visits to the spot**, click **Delete** on its row: it goes at once, with no question.
 - The CheapHunter app asks the same on its Forecast page: **Activity → I was at a camera**.

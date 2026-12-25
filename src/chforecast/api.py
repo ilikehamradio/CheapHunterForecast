@@ -253,6 +253,27 @@ class SecurityHeaders:
         return await self.app(scope, receive, send_with)
 
 
+class HeadAsGet:
+    """HEAD answers as GET does, without the body (uptime monitors often check a page with HEAD, which FastAPI's GET
+    routes answer with 405). The request goes through every check as the GET it stands for: the same sign-in, share
+    key and setup rules; only the body is left out (the headers, Content-Length included, are the GET's)."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope["method"] != "HEAD":
+            return await self.app(scope, receive, send)
+
+        async def no_body(msg):
+            if msg["type"] == "http.response.body":
+                if msg.get("more_body"):
+                    return
+                msg = {"type": "http.response.body", "body": b"", "more_body": False}
+            await send(msg)
+        return await self.app({**scope, "method": "GET"}, receive, no_body)
+
+
 class BodyLimit:
     """Request bodies of at most BODY_MAX bytes, read before any sign-in check (FastAPI reads a JSON body before
     its dependencies run): a stranger can't make the server hold a huge body in memory. The few routes that stream
@@ -413,7 +434,8 @@ def create_app(service) -> FastAPI:
     app.add_middleware(StorageCORS, origins=origins)
     app.add_middleware(PeerRecorder)
     app.add_middleware(BodyLimit)
-    app.add_middleware(SecurityHeaders)     # outermost: on every answer, errors and the setup gate's included
+    app.add_middleware(SecurityHeaders)     # on every answer, errors and the setup gate's included
+    app.add_middleware(HeadAsGet)           # outermost: a HEAD is checked and answered as its GET, minus the body
 
     signins = service.app_signin = appsignin.AppSignin(lambda: pairing.get_token(s))
 

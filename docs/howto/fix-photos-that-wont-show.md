@@ -23,7 +23,7 @@ disclaimers: privacy
 Thumbnails are kept on your server (a cache). The server also makes the thumbnails of every sighting ahead, in the
 background, newest first: the banner shows **Making thumbnails: 120 of 2,400 · about 40 min left** with a
 **Cancel** button. It goes gently: one photo at a time, only while no page is loading photos and no new photos wait
-for the detector, and no faster than **Background thumbnails (MB/s)** in the
+for the detector, and no faster than **Background thumbnails speed (MB/s)** in the
 [expert settings](tune-reading-from-a-slow-nas.md). If the server restarts, it carries on where it was.
 
 With a NAS or other connected storage, the server keeps one connection open (it closes after 15 minutes without use)

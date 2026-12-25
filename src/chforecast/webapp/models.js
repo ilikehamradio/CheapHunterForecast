@@ -32,10 +32,10 @@ function speciesModel(L) {
   const inUse = (L.head || "").split("+")[0], idle = L.own_model && inUse === "starter";
   let h = '<div class="mown"><p><b>Species model:</b> ' + esc(inUse === "custom" || (L.own_model && !inUse) ? "your own (classifier.json)" : "the built-in species list")
     + ((L.head || "").endsWith("+trained") ? ", plus what you taught it (Teach)" : "") + "</p>";
-  if (idle) h += '<div class="banner">There’s a classifier.json in the models folder, but this server isn’t using it, so new photos are labeled with the built-in species list'
+  if (idle) h += '<div class="banner" data-prio="4">There’s a classifier.json in the models folder, but this server isn’t using it, so new photos are labeled with the built-in species list'
     + (L.own_model_error ? " (it couldn’t be loaded: " + esc(L.own_model_error) + ")" : "") + ". Install it again below to check it.</div>";
   if (L.relabel_pending) h += '<p class="note">Updating animal labels… (the progress line at the top of the page shows how far along it is)</p>';
-  if (L.classified && n && !L.relabel_chosen) h += '<div class="banner">' + n.toLocaleString() + " photo" + (n === 1 ? " was" : "s were")
+  if (L.classified && n && !L.relabel_chosen) h += '<div class="banner" data-prio="5">' + n.toLocaleString() + " photo" + (n === 1 ? " was" : "s were")
     + " labeled by a different species model than this server has. Install that model (classifier.json) to keep them consistent, or relabel them all with this server’s model."
     + '<div class="row"><button class="btn" type="button" data-m="relabel">Relabel with this server’s model</button></div></div>';
   // a real button opens the file picker (the input stays hidden): text that opens one doesn't look clickable
@@ -46,8 +46,17 @@ function speciesModel(L) {
   return h;
 }
 
+// Detection models shows at most one orange notice (U6): the most pressing one, by data-prio (a failed download, the
+// re-check after a model switch, BioCLIP 2 ready, an unused classifier.json, photos from another model). The others
+// stay where they are with their buttons, as plain notes, so nothing is out of reach and there's one piece of advice.
+function oneNotice(root) {
+  if (!root) return;
+  const bs = [...root.querySelectorAll(".banner[data-prio]")].sort((a, b) => a.dataset.prio - b.dataset.prio);
+  bs.forEach((b, i) => b.classList.toggle("quiet", i > 0));
+}
 function render(el, opts) {
   opts = opts || {};
+  el.dataset.mroot = "";
   let timer = null, samples = [], open = false;
   const stop = () => { clearTimeout(timer); timer = null; };
 
@@ -78,7 +87,7 @@ function render(el, opts) {
     } else if (ready && need && d.embedder && d.embedder.id === "bioclip") {
       samples = [];
       html += '<p class="ok mbig">✓ Ready: your server can spot animals and tell species apart.</p>'
-        + '<div class="banner mnew"><p><b>A better animal model is ready for you: BioCLIP 2.</b> It tells species apart better, most of all at night (on our test photos: 91 of 100 right before any teaching, up from 79).</p>'
+        + '<div class="banner mnew" data-prio="3"><p><b>A better animal model is ready for you: BioCLIP 2.</b> It tells species apart better, most of all at night (on our test photos: 91 of 100 right before any teaching, up from 79).</p>'
         + "<p>It’s a one-time download of about <b>" + MB(need) + "</b>. Then the server checks again, in the background, the photos the old model wasn’t sure of. "
         + "Your own fixes are never changed, and you can undo the check. Until then, everything keeps working as it is.</p></div>";
     } else if (ready) {
@@ -92,7 +101,7 @@ function render(el, opts) {
       html += "<p>Your server needs its <b>animal-spotting brains</b>: two free AI models that find animals in your photos and tell a deer from a raccoon.</p>"
         + "<p>It’s a one-time download of about <b>" + MB(need || d.total_size) + "</b>. Until then, your photos wait safely in line.</p>";
     }
-    if (!running && (job.state === "error" || job.state === "cancelled")) html += '<div class="banner bad mfail">' + esc(friendly(job.error)) + "</div>";
+    if (!running && (job.state === "error" || job.state === "cancelled")) html += '<div class="banner bad mfail" data-prio="1">' + esc(friendly(job.error)) + "</div>";
     if (!running && job.state === "done" && ready && (job.installed || []).length) html += '<p class="note">Downloaded and checked. New photos are being looked at now.</p>';
     if (msg) html += '<p class="note">' + esc(msg) + "</p>";
     if (opts.settings) html += speciesModel(d.labels) + '<div data-m="recheck"></div>';
@@ -128,6 +137,7 @@ function render(el, opts) {
     el.querySelectorAll("button[data-for]").forEach(b => b.onclick = () => { const i = el.querySelector("#" + b.dataset.for); i.value = ""; i.click(); });
     if (opts.onChange) opts.onChange(d);
     const rc = el.querySelector('[data-m="recheck"]');
+    oneNotice(el);
     if (rc) recheck(rc);
     stop();
     const relabelling = d.labels && d.labels.relabel_pending;
@@ -186,7 +196,7 @@ async function recheck(el) {
   if (!document.body.contains(el)) return;
   const j = d.job, below = Math.round((d.below || 0.6) * 100);
   let h = "";
-  if (d.notice) h += '<div class="banner mnotice" role="status"><p><b>Your server now tells species apart with ' + esc(d.notice.name) + ".</b> "
+  if (d.notice) h += '<div class="banner mnotice" data-prio="2" role="status"><p><b>Your server now tells species apart with ' + esc(d.notice.name) + ".</b> "
     + "Photos it was already sure of keep their labels; the ones the old model (" + esc(d.notice.from_name) + ") was less than " + below + "% sure of are being checked again. "
     + "Your own fixes are never changed.</p>"
     + '<div class="row"><button class="btn" type="button" data-r="dismiss">OK, got it</button></div></div>';
@@ -213,6 +223,7 @@ async function recheck(el) {
       + (r.undone ? "" : '<button class="btn" type="button" data-r="undo" data-job="' + esc(r.job) + '">Undo this check</button>') + '</div><div data-list="' + esc(r.job) + '"></div></div>').join("")
     + "</details>";
   el.innerHTML = h;
+  oneNotice(el.closest("[data-mroot]"));
   el.querySelectorAll("details[data-r]").forEach(x => x.ontoggle = () => { RC.open = x.open ? x.dataset.r : (RC.open === x.dataset.r ? null : RC.open); });
   el.querySelectorAll("button[data-r]").forEach(b => b.onclick = () => ract(el, b));
   const sel = el.querySelector('[data-r="below"]');

@@ -33,14 +33,19 @@ EDITABLE = {
     "sftp_mode": "SFTP_MODE",
     "sd_import": "SD_IMPORT",
     "photo_reads": "PHOTO_READS",
+    "thumb_warmup": "THUMB_WARMUP",
     "thumb_warmup_mb_s": "THUMB_WARMUP_MB_S",
     "update_check": "UPDATE_CHECK",
 }
 
 
 def load(con) -> dict:
-    return {r[0]: json.loads(r[1]) for r in con.execute("SELECT key, value FROM settings")
-            if r[0] in EDITABLE}
+    out = {r[0]: json.loads(r[1]) for r in con.execute("SELECT key, value FROM settings") if r[0] in EDITABLE}
+    # on older servers a speed of 0 turned background thumbnails off; now 0 is automatic and the switch is its own
+    # (a speed saved since then always comes with the switch, service.update_settings)
+    if out.get("thumb_warmup_mb_s") == 0 and "thumb_warmup" not in out:
+        out["thumb_warmup"] = False
+    return out
 
 
 def apply(s: Settings, overrides: dict) -> None:

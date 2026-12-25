@@ -184,3 +184,22 @@ def test_the_cameras_tables_settings_link_opens_cameras_and_properties():
     body = APP[i:APP.index("\n}\n", i)]
     assert 'fix their clocks in <a href="#settings/cameras">Settings</a>' in body and 'href="#settings">' not in body
     assert '["cameras", "Cameras & properties"]' in APP
+
+
+@needs_node
+def test_a_picked_camera_with_no_photos_isnt_shown_as_a_new_server():
+    # QA round 2: picking a camera that has sent nothing showed "Getting started" (with "1,685 so far") and a season
+    # log saying "No photos processed yet. Add photos…" with Upload buttons, on a busy server. Like Patterns and
+    # Photos (F36), the season log now says nothing came from the pick and offers the way back; no start card.
+    i, j = APP.index("function startCard() {"), APP.index("function renderBanners() {")
+    defs = ("let GUEST = null, S, ST = {queue: {done: 9, pending: 0}, detector_installed: true}, PICK;"
+            " const picked = () => PICK, esc = x => x, nextButtons = () => '', FORECAST_NEEDS = '';\n" + APP[i:j])
+    out = run_node(defs, "(() => { const r = []; S = {first: null}; PICK = true; r.push(startCard());"
+                         " PICK = false; r.push(startCard().includes('Getting started')); return r; })()")
+    assert out == ["", True]
+    k = APP.index("function renderLog() {")
+    log = APP[k:APP.index("$(\"daycard\").hidden = false;", k)]
+    assert log.index("if (!S.first && picked())") < log.index("No photos processed yet.")
+    assert "esc(nothingFrom()) + ' <button type=\"button\" class=\"btn\" data-selall>' + esc(allWord())" in log
+    assert 'showAllButtons($("cal"));' in log and 'showAllButtons($("photos"));' in APP
+    assert 'const showAllButtons = el => el.querySelectorAll("[data-selall]").forEach(b => b.onclick = () => selChange("all"));' in APP

@@ -210,12 +210,11 @@ def season(con, s, cameras=None) -> dict:
     for g in order:
         vs = logs[g]
         starts = [db.parse_ts(v[0]) for v in vs]
-        hd = defaultdict(set)
-        for t in starts:
-            hd[t.hour].add(t.date())
-        pct = [round(100 * len(hd[h]) / len(hour_days[h]), 1) if hour_days[h] else 0 for h in range(24)]
-        base["tod"][g] = pct
-        bh = max(range(24), key=lambda h: pct[h] + pct[(h + 1) % 24])
+        # visits a day that start in each hour (as the season log counts visits), over the days the cameras ran then
+        hn = Counter(t.hour for t in starts)
+        tod = [round(hn[h] / len(hour_days[h]), 3) if hour_days[h] else 0 for h in range(24)]
+        base["tod"][g] = tod
+        bh = max(range(24), key=lambda h: tod[h] + tod[(h + 1) % 24])
         c_light, c_temp, c_moon = Counter(), Counter(), Counter()
         for t, v in zip(starts, vs):
             hk = t.replace(minute=0, second=0)
@@ -228,13 +227,14 @@ def season(con, s, cameras=None) -> dict:
         days_seen = len({t.date() for t in starts})
         base["summary"].append({
             "group": g, "name": defs[g][0], "visits": len(vs), "days_seen": days_seen,
-            "days_pct": round(100 * days_seen / max(1, len(cov))), "most": max(v[2] for v in vs),
+            "per_day": round(len(vs) / max(1, len(cov)), 3), "most": max(v[2] for v in vs),
             "best_2h": [bh, (bh + 2) % 24], "best_light": best(c_light, ex_light, 24, MIN_EXPOSURE_H),
             "best_temp": best(c_temp, ex_temp, 24, MIN_EXPOSURE_H), "best_moon": best(c_moon, ex_moon, 1, 1),
             "last": vs[-1][0]})
     if "buck" in logs and "doe" in logs:
-        base["bucks_does"] = {g: [len({db.parse_ts(v[0]).date() for v in logs[g]
-                                       if int(v[0][11:13]) == h}) for h in range(24)] for g in ("buck", "doe")}
+        # visits a day starting in each hour, the same unit as Time of day
+        base["bucks_does"] = {g: [round(sum(1 for v in logs[g] if int(v[0][11:13]) == h) / len(hour_days[h]), 3)
+                                  if hour_days[h] else 0 for h in range(24)] for g in ("buck", "doe")}
     n_visits = sum(1 for (cs,) in con.execute("SELECT cameras FROM visits") if set(cs.split(",")) <= sel)
     base["tiles"].update(visits=n_visits, camera_days=len(cov),
                          **{g: len(logs.get(g, [])) for g in ("deer_all", "buck", "doe")})

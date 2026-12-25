@@ -347,7 +347,8 @@ Settings: Location & time, Sharing & access and Advanced), which overrides the e
 | `TZ` | `America/Denver` | Time zone of your cameras. Asked on the setup page (guessed from your browser) and editable in the web app |
 | `POLL_MINUTES` | `5` | How often the source is checked for new photos |
 | `PHOTO_READS` | `0` | Photos read at once from a connected source, over one shared connection (0: automatic, 2 for SFTP and 4 for the others). Pages go first, then the detector, then background thumbnails |
-| `THUMB_WARMUP_MB_S` | `1` | How fast background thumbnails may read from the photo source, in MB/s. `0` turns them off |
+| `THUMB_WARMUP` | `true` | Background thumbnails: the thumbnails of every sighting made ahead. `false` turns them off |
+| `THUMB_WARMUP_MB_S` | `0` | How fast background thumbnails may read from the photo source, in MB/s (0: automatic, 1 MB/s). In older setups `0` turned them off: without `THUMB_WARMUP` set it still does |
 | `VISIT_GAP_MINUTES` | `10` | Photos closer than this form one visit |
 | `MIN_ANIMAL_CONF` | `0.6` | Animal boxes below this detector confidence are ignored. 0.6 suits MegaDetector v6; lower finds a few more faint animals and more false triggers. Changing it recounts every photo from the stored boxes; photos with boxes between the new and the old value that were never classified are processed again |
 | `RECHECK_BELOW` | `0.6` | Expert. After the server moves to a better animal model (or learns from your fixes), animal boxes it labeled less sure than this (0.3 to 1) are read again in the background, behind new photos, with Pause and Resume; your own labels are never changed. Higher checks more photos and takes longer. Also in Settings → Advanced → Detection models → Expert, which shows the count first |

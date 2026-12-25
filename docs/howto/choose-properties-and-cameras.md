@@ -20,6 +20,8 @@ the best sits, the week grid, the season log, the patterns and the photos.
 
 ![The Custom camera picker: properties with their cameras, each with a checkbox, and Show and Cancel buttons](../images/web-camera-picker.webp)
 
+- A pick that hasn't sent any photos yet says **No photos from** its name **yet**, with a **Show all properties**
+  (or **Show all cameras**) button to go back to everything.
 - The browser remembers your choice.
 - Settings and Teach cover every camera, so the list isn't shown there.
 

@@ -233,12 +233,10 @@ def build(con, s, cameras=None, days=7) -> dict:
                     Xf[i, since_cols] = 0
                     Xf[i, fed_cols] = 1 / len(fed_cols)
         act_days = sorted({h.date() for h in act})
-        recent_days = set(act_days[-RECENT_DAYS:])
         blocks.append({"pl": pl, "cams": cams, "act": act, "rows": rows, "rec": rec, "fc": fc, "fut": fut,
-                       "frows": frows, "Xf": Xf, "auto": auto, "act_days": act_days, "recent_days": recent_days,
+                       "frows": frows, "Xf": Xf, "auto": auto, "act_days": act_days,
                        "shoot": [astro.shooting_light(h, pl.lat, pl.lon, zone) for h in act],
                        "fshoot": [astro.shooting_light(h, pl.lat, pl.lon, zone) for h in fut],
-                       "recent": [h.date() in recent_days for h in act],
                        "sightings": [(db.parse_ts(r["ts"]), r["label"]) for r in sightings if cp[r["camera"]] == pid]})
     if not blocks:
         base["status"] = "no_data"
@@ -247,19 +245,23 @@ def build(con, s, cameras=None, days=7) -> dict:
     rows = [r for b in blocks for r in b["rows"]]
     X, cols = encode(rows)
     shoot = np.array([x for b in blocks for x in b["shoot"]])
-    recent = np.array([x for b in blocks for x in b["recent"]])
-    n_days = sum(len(b["act_days"]) for b in blocks)
-    n_recent = sum(len(b["recent_days"]) for b in blocks)
+    # visits a day, as the season log counts them: every visit in the selection over the calendar days the cameras
+    # ran (one day with two properties' cameras on is one day, not two)
+    cal_days = sorted(set().union(*(b["act_days"] for b in blocks)))
+    recent_cal = set(cal_days[-RECENT_DAYS:])
 
     labels_present = {r["label"] for r in sightings}
     groups = group_defs(labels_present)
     per_prop = [{} for _ in blocks]
     for g, (name, labs) in groups.items():
-        ys = []
+        ys, n_all, n_late = [], 0, 0
         for b in blocks:
             times = [t for t, lab in b["sightings"] if lab in labs]
             starts = Counter(t.replace(minute=0, second=0) for t in group_visits(times, gap))
             ys += [1.0 if starts.get(h) else 0.0 for h in b["act"]]
+            on = set(b["act"])
+            n_all += sum(c for h, c in starts.items() if h in on)
+            n_late += sum(c for h, c in starts.items() if h in on and h.date() in recent_cal)
         y = np.array(ys)
         n = int(y.sum())
         if n < MIN_VISITS or n == len(y):
@@ -289,8 +291,9 @@ def build(con, s, cameras=None, days=7) -> dict:
                               "windows": win}
         base["animals"][g] = {
             "name": name, "n_visits": n, "usual": round(usual, 4),
-            "season_per_day": round(n / max(1, n_days), 2),
-            "recent_per_day": round(float(y[recent].sum()) / max(1, n_recent), 2),
+            "visits": n_all,
+            "season_per_day": round(n_all / max(1, len(cal_days)), 2),
+            "recent_per_day": round(n_late / max(1, len(recent_cal)), 2),
             "effects": effects,
             # best sits across every property in the selection, each naming its property
             "windows": sorted(all_windows, key=lambda x: -x["p"])[:5],
