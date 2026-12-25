@@ -177,7 +177,7 @@ table.hstrip tr.hl td{height:auto;background:transparent;font-weight:400;color:v
 table.hstrip tr.lt td{height:4px;background:transparent;border-radius:2px}table.hstrip tr.lt td.on,.ltkey{background:var(--text-secondary)}
 .ltkey{display:inline-block;width:18px;height:4px;border-radius:2px}
 .dmark,.legend2 i.dmark{font-style:normal;color:var(--mark);font-size:9px;margin-left:2px;padding:0}.dnote{color:var(--text-primary);font-size:13px;font-weight:600;margin-left:6px;white-space:nowrap}
-#daycard .daychips{margin:var(--s3) 0 0}#daycard .daycap{margin-top:var(--s4)}#daycard .daycap h4{margin:0}#daycard .daycap .note{margin:var(--s1) 0 0}#daycard .gallery{margin-top:var(--s2)}#daycard .shot span b{font-weight:600}#daycard .shot span{font-size:12.5px}#daycard .shot small{color:var(--text-secondary)}
+#daycard .daychips{margin:var(--s3) 0 0}#daycard .daycap{margin-top:var(--s4)}#daycard .daycap h4{margin:0}#daycard .daycap h4 .hp{display:inline-block;max-width:100%;margin:1px 0}#daycard .daycap .note{margin:var(--s1) 0 0}#daycard .gallery{margin-top:var(--s2)}#daycard .shot span b{font-weight:600}#daycard .shot span{font-size:12.5px}#daycard .shot small{color:var(--text-secondary)}
 button.chip{border:0}button.chip:hover{outline:1px solid var(--axis)}
 /* ---- web app additions (the rest above is the DeerCam report's style) */
 nav.tabs a.on{background:var(--chip);font-weight:600}

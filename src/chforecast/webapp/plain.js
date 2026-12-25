@@ -106,16 +106,32 @@ function dayCaption(o) {
   const pick = "Pick any day on the calendar to see its " + what + ".";
   const why = o.auto === "today" ? "Today is picked to start. " + pick
     : o.auto === "latest" ? "Picked to start: the latest day " + (o.month ? "in " + o.month + " " : "") + "with " + what + ". " + pick : "";
-  // with All, the heading starts with the calendar's own number (o.cal: the animal picked at the top), then the rest,
-  // so the two never seem to disagree: "2 deer visits (the number on the calendar) · 1 other animal visit"
+  // with All, the heading starts with the picked animal's visits (o.cal: counted as on the calendar, a buck and a doe that
+  // came together once), then the rest, adding up to All: "2 deer visits · 1 other animal visit"
   const allHead = () => o.cal == null ? visits(o.n) + ", all animals"
-    : (o.cal ? o.cal + " " + o.noun + " visit" + (o.cal === 1 ? "" : "s") + " (the number on the calendar)" : "No " + o.noun + " visits (the calendar shows none)")
+    : (o.cal ? o.cal + " " + o.noun + " visit" + (o.cal === 1 ? "" : "s") : "No " + o.noun + " visits")
       + (o.others ? " · " + o.others + " other animal visit" + (o.others === 1 ? "" : "s") : "");
   if (o.n) return {title, head: o.all ? allHead() : o.group + " · " + visits(o.n), note: join(why, noPhotos)};
   if (o.others) return {title, head: "No " + o.noun + " " + what + " found for " + o.day,
     note: join("Other animals were spotted that day: pick All or one of them above to see their " + what + ".", noPhotos)};
   return {title, head: "No " + (o.photos ? "animal photos" : "visits") + " found for " + o.day,
     note: join("The cameras may have been running but caught no animals, or that day’s photos haven’t been added yet.", noPhotos)};
+}
+// One day's visits as the calendar counts them, oldest first: [visit, group, kinds of deer]. Each "All deer" visit is
+// one card; the kinds of deer seen in it are the kinds' own visits that start inside it at one of its cameras (a buck
+// and a doe that came together: ["buck", "doe"]). A visit with one kind uses that kind's own visit (its photo, its
+// "Probably buck"). Other animals' visits as they are. Without an "All deer" list, every kind's visits on their own.
+// log, groups: the season data's (S.log, S.groups); DEER_KINDS: the kinds of deer; d: "YYYY-MM-DD".
+function dayUnits(log, groups, DEER_KINDS, d) {
+  const on = g => (log[g] || []).filter(v => v[0].startsWith(d)), out = [];
+  const kinds = DEER_KINDS.filter(g => log[g]), deer = log.deer_all ? on("deer_all") : null;
+  if (deer) deer.forEach(v => {
+    const cams = new Set(v[3].split(",")), inside = k => k[0] >= v[0] && k[0] <= v[1] && k[3].split(",").some(c => cams.has(c));
+    const ks = kinds.filter(g => log[g].some(inside));
+    out.push(ks.length === 1 ? [log[ks[0]].find(inside), ks[0], ks] : [v, "deer_all", ks]);
+  });
+  groups.filter(g => g !== "deer_all" && !(deer && DEER_KINDS.includes(g))).forEach(g => on(g).forEach(v => out.push([v, g, DEER_KINDS.includes(g) ? [g] : null])));
+  return out.sort((a, b) => a[0][0] < b[0][0] ? -1 : 1);
 }
 // The Season log's month calendar. A month is an index, year * 12 + month (0 = January), so the year boundary is
 // plain arithmetic; days are "YYYY-MM-DD" strings (the server's wall-clock days).
@@ -236,6 +252,6 @@ function sitLink(h) {
   const part = h >= 4 && h < 11 ? "this morning" : h >= 11 && h < 15 ? "this afternoon" : h >= 15 && h < 20 ? "this evening" : "these hours";
   return "See " + part + " \u203a";
 }
-root.chfPlain = {pairingText, US_ZONES, zoneOptions, urlMessage, dayCaption, CAL, showIfHidden, GUIDE, copyText, selectText, copyButton, footer, heroArt, heroLine,
+root.chfPlain = {pairingText, US_ZONES, zoneOptions, urlMessage, dayCaption, dayUnits, CAL, showIfHidden, GUIDE, copyText, selectText, copyButton, footer, heroArt, heroLine,
   oddsWords, oddsLead, weatherWords, hourSpan, saveKeyFile, printKey, keyText, sitLink};
 })(typeof window !== "undefined" ? window : globalThis);

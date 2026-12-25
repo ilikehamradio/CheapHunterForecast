@@ -6,7 +6,7 @@
 // Fresh, throwaway Chromium contexts that may only reach the local demo servers. Nothing is submitted to a
 // provider: forms are only opened, and the SFTP host-key answer is made up inside the page.
 // the day card's heading with All picked (plain.js dayCaption): the calendar's number first, then the other animals
-const CAL_HEAD = /^(?:(\d+) [\w ]+? visits? \(the number on the calendar\)|No [\w ]+? visits \(the calendar shows none\))( · (\d+) other animal visits?)?$/;
+const CAL_HEAD = /^(?:(\d+) [\w ]+? visits?|No [\w ]+? visits)( · (\d+) other animal visits?)?$/;
 const { chromium } = require("playwright");
 require("./allsec.cjs")(chromium);   // every Settings section on one page (one at a time is checked in layout.cjs)
 const { routePicker, unroutePicker } = require("./picker_demo.cjs");
@@ -296,10 +296,12 @@ async function photoChecks(browser, problems) {
   const allPill = day.locator(".daychips button.chip[data-all]");
   const allN = +((await allPill.textContent()).match(/(\d+)\s*$/) || [0, 0])[1];
   const head1 = (await day.locator(".daycap h4").textContent()).trim();
-  // F34: the heading starts with the calendar's own number for that day, then the other animals' visits
+  // the heading starts with the calendar's own number for that day, then the other animals' visits, and adds up to
+  // All: a buck and a doe that came together are one visit on the calendar and one card (dayCardChecks clicks such a day)
   const m1 = head1.match(CAL_HEAD), others1 = m1 && m1[3] ? +m1[3] : 0;
   if (!m1 || +m1[1] !== calN) fail(`a clicked day's heading doesn't start with the calendar's ${calN}: ${head1}`);
-  else if (calN + others1 < allN || others1 > allN) fail(`a clicked day's heading (${head1}) doesn't fit All ${allN}`);
+  else if (calN + others1 !== allN) fail(`a clicked day's heading (${head1}) doesn't add up to All ${allN}`);
+  if (/calendar\)|came together/.test(head1 + ((await day.locator(".daycap .note").allTextContents()).join(" ")))) fail(`a clicked day's heading or note isn't plain: ${head1}`);
   if (/\d(st|nd|rd|th)\b/.test(day0 + head0 + dayTitle + head1)) fail("an ordinal in the day heading");
   if ((await allPill.getAttribute("aria-pressed")) !== "true") fail("All isn't picked on a clicked day");
   if ((await day.locator(".daychips button.chip[aria-pressed=true]").count()) !== 1) fail("more than one pill lit with All");
@@ -449,6 +451,70 @@ async function photoChecks(browser, problems) {
     if ((await day.locator(".daychips button.chip[data-all]").getAttribute("aria-pressed")) !== "true") fail("All isn't picked again on the next day opened");
   }
   await ctx.close();
+}
+
+// The Season log's day card on a day when deer of different kinds came together (a buck and a doe: one visit on the
+// "All deer" calendar): at every width, light and dark, that visit is one card named for both ("Buck + Doe"), the
+// heading starts with the calendar's number and adds up to All, the cards are as many as All says, each kind's pill
+// still counts the visit and shows as many cards as it says, the day card has nothing sticking out, the heading wraps
+// inside its card and keeps clear of the "Animals spotted" pills, and a long camera name doesn't push the page sideways.
+async function dayCardChecks(browser, problems) {
+  for (const width of WIDTHS) for (const theme of ["light", "dark"]) {
+    const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme, locale: "en-US", timezoneId: "America/Denver" });
+    await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+    const page = await ctx.newPage(), w = `${width} px, ${theme}`, fail = (m) => problems.push(`day card, ${w}: ${m}`);
+    await page.goto(base + "/");
+    await page.evaluate((t) => localStorage.setItem("chf-theme", t), theme);
+    await page.reload();
+    await page.fill("#token", token);
+    await page.click("#loginform button[type=submit]");
+    await page.locator("#app:not([hidden])").waitFor();
+    await page.locator("#cal td.cd").first().waitFor();
+    // the month's days where the deer kinds' visits add up to more than "All deer" (the season data, every camera)
+    const d = await page.evaluate(async () => {
+      const S = await (await fetch("/web/api/season", { credentials: "same-origin" })).json();
+      const kinds = ["buck", "doe", "fawn", "deer"], count = (g, x) => (S.log[g] || []).filter((v) => v[0].startsWith(x)).length;
+      return [...document.querySelectorAll("#cal td.cd .cn")].map((c) => c.closest("td").dataset.d)
+        .filter((x) => kinds.reduce((a, g) => a + count(g, x), 0) > count("deer_all", x)).pop() || null;
+    });
+    if (!d) { fail("no day in the demo month where deer of different kinds came together"); await ctx.close(); continue; }
+    await page.locator(`#cal td.cd[data-d="${d}"]`).click();
+    const day = page.locator("#daycard");
+    await day.locator(".daycap h4").waitFor();
+    const calN = +(await page.locator(`#cal td.cd[data-d="${d}"] .cn`).textContent());
+    const allN = +((await day.locator(".daychips button.chip[data-all]").textContent()).match(/(\d+)\s*$/) || [0, 0])[1];
+    const head = (await day.locator(".daycap h4").textContent()).trim(), note = ((await day.locator(".daycap .note").allTextContents()).join(" ")).trim();
+    const m = head.match(CAL_HEAD);
+    if (!m || +m[1] !== calN || calN + +(m[3] || 0) !== allN) fail(`the heading (${head}) doesn't start with the calendar's ${calN} and add up to All ${allN} on ${d}`);
+    if (/calendar\)|came together/.test(head + note)) fail(`the heading or its note isn't plain (${head} / ${note})`);
+    const cards = await day.locator(".gallery .shot span b").allTextContents();
+    if (cards.length !== allN) fail(`All says ${allN} but the day shows ${cards.length} cards`);
+    if (!cards.some((x) => / \+ /.test(x))) fail(`no card names both kinds of deer that came together (${cards.join(", ")})`);
+    // each kind's pill counts that visit too, and shows as many cards as it says
+    const pills = await day.locator(".daychips button.chip[data-a]").evaluateAll((bs) => bs.map((b) => [b.dataset.a, +(b.textContent.match(/(\d+)\s*$/) || [0, 0])[1]]));
+    const deerPills = pills.filter(([a]) => ["buck", "doe", "fawn", "deer"].includes(a)).reduce((s, [, n]) => s + n, 0);
+    if (deerPills <= calN) fail(`the deer pills add up to ${deerPills}, not more than the calendar's ${calN} on a day deer came together`);
+    if (width === 360) {
+      for (const [a, n] of pills) {
+        await day.locator(`.daychips button.chip[data-a="${a}"]`).click();
+        const got = await day.locator(".gallery .shot").count();
+        if (got !== n) fail(`the ${a} pill says ${n} but shows ${got} cards`);
+      }
+      await day.locator(".daychips button.chip[data-all]").click();
+    }
+    // a long camera name on the first card (made up in the page only), to see it wrap inside the card
+    await day.locator(".gallery .shot small").first().evaluate((s) => { s.textContent = "North ridge feeder camera by the long creek crossing + South pond trail camera"; });
+    const fit = await day.evaluate((card) => {
+      const h = card.querySelector(".daycap h4"), chips = card.querySelector(".daychips"), r = h.getBoundingClientRect(), c = chips.getBoundingClientRect(), k = card.getBoundingClientRect();
+      return { over: h.scrollWidth > h.clientWidth + 1, out: r.right > k.right + 1 || r.left < k.left - 1, clash: r.top < c.bottom, wide: document.documentElement.scrollWidth > innerWidth };
+    });
+    if (fit.over || fit.out) fail(`the heading (${head}) sticks out of the day card`);
+    if (fit.clash) fail("the heading runs into the Animals spotted pills");
+    if (fit.wide) fail("the page scrolls sideways");
+    for (const p of await page.evaluate(inPage, "#daycard")) fail(p);
+    for (const p of await page.evaluate(gapsInPage, ["#daycard", MIN_GAP, MIN_TEXT_GAP])) fail("spacing: " + p);
+    await ctx.close();
+  }
 }
 
 // Share keys at phone width (360 px): + Share with a buddy, the inline name message, Pick cameras… with nothing
@@ -1822,7 +1888,9 @@ async function visitFormChecks(browser, problems, check) {
     if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(ts0)) fail(`the time box isn't filled in (${ts0})`);
     await f.locator('label.vchip:has(input[value="yesterday"])').click();
     const ts1 = await f.locator('[name="ts"]').inputValue();
-    if (!(ts1 < ts0 && ts1.slice(11) === ts0.slice(11))) fail(`Yesterday didn't set the same time yesterday (${ts0} → ${ts1})`);
+    // Yesterday is 24 hours before the click, so a minute that turns over between opening and clicking is fine
+    const back = Date.parse(ts0 + "Z") - Date.parse(ts1 + "Z");
+    if (!(back <= 864e5 && back >= 864e5 - 2 * 60e3)) fail(`Yesterday didn't set the same time yesterday (${ts0} → ${ts1})`);
     await f.locator('label.vchip:has(input[value="now"])').click();
     await f.locator('button[type="submit"]').click();
     await page.waitForTimeout(250);
@@ -2305,6 +2373,7 @@ async function main() {
   await shareChecks(browser, problems, check);
   await sharePhotoChecks(browser, problems, check);
   await photoChecks(browser, problems);
+  await dayCardChecks(browser, problems);
   await pasteAndPickerChecks(browser, problems);
   await guestChecks(browser, problems, check);
   await weekGridChecks(browser, problems);
@@ -2322,8 +2391,8 @@ async function main() {
   await mediumBugChecks(browser, problems);
   await browser.close();
   if (problems.length) { console.error("Layout problems:\n  " + problems.join("\n  ")); process.exit(1); }
-  console.log(`Layout OK at ${WIDTHS.join(", ")} px (Settings sections also at 1600 px; one section at a time at 360 and 1280 px); share keys at 360 px, photo loading, the day's animal chips, lat/lon paste, the animal picker and chart axes OK; Trail-camera photos OK; many properties OK (the list, Find, one open, Close, Add; the share picker) at 360 and 1280 px; "I was at a camera" OK (camera, what, when, Cancel, 35 cameras; 360 and 1280 px, light and dark); the week grid OK (numbers, bubble, daylight hours on a phone, keyboard; owner and shared view, 360 and 1280 px, light and dark); the shared view OK (tabs by scope, no owner parts, share routes only, 360 and 1280 px, light and dark), with photos too; toasts OK at 360 and 1280 px, light and dark; the header banner OK at ${HERO_WIDTHS.join(", ")} px, light and dark (its meta line without camera names, inside the banner); blocks keep apart (${MIN_GAP} px, ${MIN_TEXT_GAP} px between lines of words) on every page at 360 and 1280 px, light and dark, and in every Settings and setup state; the camera picker in the sticky tab bar OK at 360, 768 and 1280 px, scrolled too, admin and shared view; Upload photos OK; a save keeps the owner's place at 360 and 1280 px, light and dark; Folders & cameras OK (storages named on every folder, the default marked, a moved default noted, Save to) at ${WIDTHS.join(", ")} px, light and dark; Not saved yet OK on Cameras, Properties, Feeder and Location (another card's save, another tab, closing the page, Delete and New token say why) at 360 and 1280 px, light and dark; tapped tabs clear of the bar, Patterns in plain words, Patterns and Bucks vs does on a phone, copies in the Cameras table and the can't-reach-the-server notice OK at 360 and 1280 px`);
+  console.log(`Layout OK at ${WIDTHS.join(", ")} px (Settings sections also at 1600 px; one section at a time at 360 and 1280 px); share keys at 360 px, photo loading, the day's animal chips, the day card when deer came together (at ${WIDTHS.join(", ")} px, light and dark), lat/lon paste, the animal picker and chart axes OK; Trail-camera photos OK; many properties OK (the list, Find, one open, Close, Add; the share picker) at 360 and 1280 px; "I was at a camera" OK (camera, what, when, Cancel, 35 cameras; 360 and 1280 px, light and dark); the week grid OK (numbers, bubble, daylight hours on a phone, keyboard; owner and shared view, 360 and 1280 px, light and dark); the shared view OK (tabs by scope, no owner parts, share routes only, 360 and 1280 px, light and dark), with photos too; toasts OK at 360 and 1280 px, light and dark; the header banner OK at ${HERO_WIDTHS.join(", ")} px, light and dark (its meta line without camera names, inside the banner); blocks keep apart (${MIN_GAP} px, ${MIN_TEXT_GAP} px between lines of words) on every page at 360 and 1280 px, light and dark, and in every Settings and setup state; the camera picker in the sticky tab bar OK at 360, 768 and 1280 px, scrolled too, admin and shared view; Upload photos OK; a save keeps the owner's place at 360 and 1280 px, light and dark; Folders & cameras OK (storages named on every folder, the default marked, a moved default noted, Save to) at ${WIDTHS.join(", ")} px, light and dark; Not saved yet OK on Cameras, Properties, Feeder and Location (another card's save, another tab, closing the page, Delete and New token say why) at 360 and 1280 px, light and dark; tapped tabs clear of the bar, Patterns in plain words, Patterns and Bucks vs does on a phone, copies in the Cameras table and the can't-reach-the-server notice OK at 360 and 1280 px`);
 }
 
 if (require.main === module) main().catch((e) => { console.error(e); process.exit(1); });
-module.exports = { gapsInPage, MIN_GAP, MIN_TEXT_GAP, inPage, unsavedChecks, keepPlaceChecks };
+module.exports = { gapsInPage, MIN_GAP, MIN_TEXT_GAP, inPage, unsavedChecks, keepPlaceChecks, photoChecks, dayCardChecks };

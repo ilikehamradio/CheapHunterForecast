@@ -313,7 +313,7 @@ def test_day_chips_follow_the_one_animal_picker():
     assert 'aria-pressed="\' + (!all && lit(g))' in day and "setAnimal(b.dataset.a)" in day
     # All comes first, is picked each time a day is opened, and filters the day panel only
     assert day.index('data-all="1"') < day.index('data-a="\' + g')
-    assert 'const all = cameBy.length > 0 && dayMode === "all"' in day and 'dayMode = "all"; renderLog();' in day
+    assert 'const all = cameBy.length > 0 && dayMode === "all", units = dayUnits(d), total = units.length;' in day and 'dayMode = "all"; renderLog();' in day
     assert 'selDay = td.dataset.d; dayPicked = true; dayMode = "all"; renderLog();' in js
     assert 'let dayPicked = false, dayMode = "all";' in js
     assert 'function setAnimal(a) { animal = a; dayMode = "one"; renderReport(); }' in js
@@ -321,6 +321,11 @@ def test_day_chips_follow_the_one_animal_picker():
     assert "chfPlain.dayCaption({day: fmtDay(t)" in day and 'photos: can("photos")' in day
     assert "auto: start, month, today: d === iso(today())" in day
     assert "shown.forEach(([v]) => per[+v[0].slice(11, 13)]++)" in day   # the hours count what the panel shows
+    # the heading's parts each stay whole on a phone when they fit (never "· 1" at a line's end, "other animal visit" next)
+    assert "<h4>' + headParts(cap.head) + \"</h4>\"" in day
+    assert 'const headParts = s => s.split(" · ")' in js
+    css = (Path(__file__).resolve().parents[1] / "src" / "chforecast" / "webapp" / "app.css").read_text()
+    assert "#daycard .daycap h4 .hp{display:inline-block;max-width:100%;margin:1px 0}" in css
 
 
 @pytest.mark.skipif(__import__("shutil").which("node") is None, reason="needs node")
@@ -347,7 +352,7 @@ def test_day_caption_ties_the_photos_to_the_day():
         "guest_nophotos_default": {"n": 2, "auto": "latest", "photos": False},
         "guest_nophotos_none": {"photos": False, "others": 1},
         "guest_nophotos_alone": {"photos": False},
-        # F34: with the calendar's number (cal), the All heading starts with it, then the other animals
+        # with All, the heading starts with the picked animal's visits (cal, counted as on the calendar), then the rest
         "cal_all": {"all": True, "n": 3, "cal": 2, "others": 1, "auto": "today", "today": True},
         "cal_all_one": {"all": True, "n": 1, "cal": 1},
         "cal_all_buck": {"all": True, "n": 5, "cal": 2, "others": 3, "noun": "buck", "group": "Buck"},
@@ -376,17 +381,57 @@ def test_day_caption_ties_the_photos_to_the_day():
     assert out["guest_nophotos_none"]["head"] == "No deer visits found for Wed Dec 23"
     assert out["guest_nophotos_none"]["note"].endswith("to see their visits. Photos aren’t shared with this key.")
     assert out["guest_nophotos_alone"]["head"] == "No visits found for Wed Dec 23"
-    assert out["cal_all"]["head"] == "2 deer visits (the number on the calendar) · 1 other animal visit"
-    assert out["cal_all"]["note"].startswith("Today is picked to start.")
-    assert out["cal_all_one"]["head"] == "1 deer visit (the number on the calendar)"
-    assert out["cal_all_buck"]["head"] == "2 buck visits (the number on the calendar) · 3 other animal visits"
-    assert out["cal_all_none"]["head"] == "No deer visits (the calendar shows none) · 2 other animal visits"
+    assert out["cal_all"]["head"] == "2 deer visits · 1 other animal visit"
+    assert out["cal_all"]["note"] == "Today is picked to start. Pick any day on the calendar to see its photos."
+    assert out["cal_all_one"]["head"] == "1 deer visit"
+    assert out["cal_all_buck"]["head"] == "2 buck visits · 3 other animal visits"
+    assert out["cal_all_none"]["head"] == "No deer visits · 2 other animal visits"
+    for v in out.values():   # plain words: no "(the number on the calendar)", no note explaining a mismatch
+        assert "calendar)" not in v["head"] and "came together" not in v["note"]
     for v in out.values():   # no ordinals; never a claim that no camera ran
         text = v["title"] + v["head"] + v["note"]
         assert not re.search(r"\d(st|nd|rd|th)\b", text)
         assert "camera was running" not in text.lower() and "no camera" not in text.lower()
     for k in ("guest_nophotos", "guest_nophotos_default", "guest_nophotos_none", "guest_nophotos_alone"):
         assert "photo" not in (out[k]["title"] + out[k]["head"]).lower()
+
+
+@pytest.mark.skipif(__import__("shutil").which("node") is None, reason="needs node")
+def test_day_units_count_like_the_calendar():
+    """A clicked day's cards under All are counted the way the "All deer" calendar counts: a buck and a doe that came
+    together are one card ("Buck + Doe"), so All equals the heading's total; the Buck and Doe pills (each kind's own
+    visits) still count that visit under each kind. A visit with one kind of deer uses that kind's own visit."""
+    import json
+    import subprocess
+    from chforecast.web import WEB_DIR
+    v = lambda s, e, cams, pid: [s, e, 1, cams, pid, 0.8, "model", 40]
+    log = {
+        # 06:00 a buck and a doe together at cam-a; 09:00 a doe alone; 20:00 a buck at cam-b on another property,
+        # while a doe at cam-c is a deer visit of its own (different cameras: not the same visit)
+        "deer_all": [v("2026-12-20T06:00:00", "2026-12-20T06:20:00", "cam-a", 1), v("2026-12-20T09:00:00", "2026-12-20T09:05:00", "cam-a", 3),
+                     v("2026-12-20T20:00:00", "2026-12-20T20:10:00", "cam-b", 4), v("2026-12-20T20:02:00", "2026-12-20T20:04:00", "cam-c", 6),
+                     v("2026-12-21T06:00:00", "2026-12-21T06:01:00", "cam-a", 7)],
+        "buck": [v("2026-12-20T06:00:00", "2026-12-20T06:05:00", "cam-a", 1), v("2026-12-20T20:00:00", "2026-12-20T20:10:00", "cam-b", 4)],
+        "doe": [v("2026-12-20T06:10:00", "2026-12-20T06:20:00", "cam-a", 2), v("2026-12-20T09:00:00", "2026-12-20T09:05:00", "cam-a", 3),
+                v("2026-12-20T20:02:00", "2026-12-20T20:04:00", "cam-c", 6), v("2026-12-21T06:00:00", "2026-12-21T06:01:00", "cam-a", 7)],
+        "turkey": [v("2026-12-20T12:00:00", "2026-12-20T12:30:00", "cam-a", 5)],
+    }
+    groups = ["deer_all", "buck", "doe", "turkey"]
+    js = ("globalThis.window = globalThis; require(%s); const P = window.chfPlain, L = %s, G = %s, K = ['buck', 'doe', 'fawn', 'deer'];"
+          "const nodeer = Object.fromEntries(Object.entries(L).filter(([g]) => g !== 'deer_all'));"
+          "console.log(JSON.stringify({u: P.dayUnits(L, G, K, '2026-12-20').map(([x, g, ks]) => [x[4], g, ks]),"
+          " none: P.dayUnits(L, G, K, '2026-12-22'), old: P.dayUnits(nodeer, G.slice(1), K, '2026-12-20').map(([x, g]) => [x[4], g])}));"
+          % (json.dumps(str(WEB_DIR / "plain.js")), json.dumps(log), json.dumps(groups)))
+    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert out["u"] == [[1, "deer_all", ["buck", "doe"]], [3, "doe", ["doe"]], [5, "turkey", None],
+                        [4, "buck", ["buck"]], [6, "doe", ["doe"]]]
+    # All 5 = the calendar's 4 deer visits + 1 turkey; the pills still say Buck 2, Doe 3 for that day
+    deer = [u for u in out["u"] if u[2]]
+    assert len(out["u"]) == 5 and len(deer) == 4
+    assert sum("buck" in u[2] for u in deer) == 2 and sum("doe" in u[2] for u in deer) == 3
+    assert out["none"] == []
+    # without an "All deer" list (no deer group at all in older data), each kind's visits on their own
+    assert out["old"] == [[1, "buck"], [2, "doe"], [3, "doe"], [5, "turkey"], [4, "buck"], [6, "doe"]]
 
 
 @pytest.mark.skipif(__import__("shutil").which("node") is None, reason="needs node")

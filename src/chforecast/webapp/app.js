@@ -564,6 +564,11 @@ function frameDone(e) {
 }
 document.addEventListener("load", frameDone, true); document.addEventListener("error", frameDone, true);
 function bindShots(root, list) { root.querySelectorAll("a.shot[data-i]").forEach(a => a.onclick = e => { e.preventDefault(); openBox(list, +a.dataset.i); }); guestFrames(root); }
+// a day's visits counted as the calendar counts them (plain.js dayUnits)
+const dayUnits = d => chfPlain.dayUnits(S.log, S.groups, DEER_KINDS, d);
+// the day heading's parts ("3 deer visits · 1 other animal visit"), each kept whole on
+// a narrow screen when it fits (.hp: inline-block), so a line never ends in the middle of "1 other animal visit"
+const headParts = s => s.split(" · ").map((p, i, a) => '<span class="hp">' + esc(p) + (i < a.length - 1 ? " ·" : "") + "</span>").join(" ");
 function renderDay(d, byDay, pdays, start, month) {
   const t = pt(d + "T00:00"), vs = (byDay[d] || []).slice().sort((a, b) => a[0] < b[0] ? -1 : 1), w = day(d), cov = w[0], s = sunOf(t);
   // the animals spotted that day, every one, after All. Unless All is picked, the one matching the animal picker at the
@@ -571,18 +576,19 @@ function renderDay(d, byDay, pdays, start, month) {
   const lit = g => g === animal || (animal === "deer_all" && DEER_KINDS.includes(g));
   const cameBy = S.groups.filter(g => g !== "deer_all")
     .map(g => [g, (S.log[g] || []).filter(v => v[0].startsWith(d)).length]).filter(x => x[1]).sort((a, b) => b[1] - a[1]);
-  // All (every animal's visits, in the day panel only: its hours and photos) or one animal: the animal picker's,
-  // which the chips switch. The shown visits, oldest first; with All, every animal's, each card named.
-  const all = cameBy.length > 0 && dayMode === "all", total = cameBy.reduce((a, x) => a + x[1], 0);
-  const shown = all ? cameBy.flatMap(([g]) => (S.log[g] || []).filter(v => v[0].startsWith(d)).map(v => [v, g])).sort((a, b) => a[0][0] < b[0][0] ? -1 : 1)
-    : vs.map(v => [v, null]);
+  // All: every visit that day, counted the way the calendar counts. Deer come from "All deer": a buck and a doe that
+  // came together are one deer visit and one card ("Buck + Doe"), as on the calendar; the Buck and Doe pills still
+  // count it under each kind. Other animals: their own visits. [visit, its group, the kinds of deer in it]
+  const all = cameBy.length > 0 && dayMode === "all", units = dayUnits(d), total = units.length;
+  const shown = all ? units : vs.map(v => [v, null, null]);
   const per = [...Array(24)].map(() => 0); shown.forEach(([v]) => per[+v[0].slice(11, 13)]++); const mx = Math.max(1, ...per);
   const auto = AUTO(), fedDay = AF() && (auto === null || t >= auto);
   // the panel's title and the heading over the photos (plain.js): "Photos from Thu Dec 24 (today)"; "camera likely on"
   // is the server's guess from photo times (photos at least every 3 days), never a record of the camera being switched on
-  const others = cameBy.filter(x => !lit(x[0])).reduce((a, x) => a + x[1], 0);
+  // the heading adds up to All: the picked animal's visits first (each deer visit once, as on the calendar), then the rest
+  const mine = units.filter(([, g, ks]) => g === animal || (ks && (animal === "deer_all" || ks.includes(animal)))).length, others = total - mine;
   const cap = chfPlain.dayCaption({day: fmtDay(t), group: nameOf(animal), noun: animal === "deer_all" ? "deer" : nameOf(animal).toLowerCase(), all,
-    n: shown.length, cal: vs.length, auto: start, month, today: d === iso(today()), photos: can("photos"), others});
+    n: shown.length, cal: all ? mine : vs.length, auto: start, month, today: d === iso(today()), photos: can("photos"), others});
   let h = '<div class="dayhead"><h3>' + esc(cap.title) + '</h3><div class="note">' + (cov ? (cov < 24 ? "Camera likely on " + cov + " of 24 hours" : "Camera likely on all day") : "No photos for 3 days or more around this day")
     + (w[1] != null ? " · " + w[2] + "–" + w[1] + "°F" + (w[3] != null ? " · wind to " + w[3] + " mph" : "") + (w[4] ? " · rain " + w[4] + "″" : "") + (w[5] != null ? " · " + (w[5] < 30 ? "clear" : w[5] < 70 ? "partly cloudy" : "overcast") : "") : "")
     + " · " + esc(w[8]) + (s ? " · sunrise " + clock(s[0]) + ", sunset " + clock(s[1]) : "") + "</div>"
@@ -594,11 +600,11 @@ function renderDay(d, byDay, pdays, start, month) {
   if (cameBy.length) h += '<div class="chips daychips" role="group" aria-label="Animals spotted that day"><span class="lbl">Animals spotted:</span>'
     + '<button type="button" class="chip" data-all="1" aria-pressed="' + all + '" title="Show every animal’s visits that day">All ' + total + "</button>"
     + cameBy.map(([g, n]) => '<button type="button" class="chip" data-a="' + g + '" aria-pressed="' + (!all && lit(g)) + '" title="Show ' + esc(nameOf(g).toLowerCase()) + ' on the whole page">' + esc(nameOf(g)) + " " + n + "</button>").join("") + "</div>";
-  h += '<div class="daycap' + (shown.length ? "" : " nonethere") + '"><h4>' + esc(cap.head) + "</h4>" + (cap.note ? '<p class="note">' + esc(cap.note) + "</p>" : "") + "</div>";
+  h += '<div class="daycap' + (shown.length ? "" : " nonethere") + '"><h4>' + headParts(cap.head) + "</h4>" + (cap.note ? '<p class="note">' + esc(cap.note) + "</p>" : "") + "</div>";
   const list = [];
-  if (shown.length) h += '<div class="gallery">' + shown.map(([v, g]) => { const st = pt(v[0]), en = pt(v[1]);
+  if (shown.length) h += '<div class="gallery">' + shown.map(([v, g, ks]) => { const st = pt(v[0]), en = pt(v[1]);
     const cams = v[3].split(",").map(camName).join(" + ");
-    const cap = (g ? "<b>" + esc(nameOf(g)) + "</b> · " : "") + clock(st) + (en - st >= 60e3 ? "–" + clock(en) : "") + atOnce(v[2], g || animal) + "<br><small>" + esc(cams) + "</small>";
+    const cap = (g ? "<b>" + esc(ks && ks.length > 1 ? ks.map(nameOf).join(" + ") : g === "deer_all" ? "Deer" : nameOf(g)) + "</b> · " : "") + clock(st) + (en - st >= 60e3 ? "–" + clock(en) : "") + atOnce(v[2], g || animal) + "<br><small>" + esc(cams) + "</small>";
     return shotHtml(v, cap, list, g || animal); }).join("") + "</div>";
   $("daycard").innerHTML = h; $("daycard").querySelectorAll("[data-a]").forEach(b => b.onclick = () => setAnimal(b.dataset.a));
   $("daycard").querySelectorAll("[data-all]").forEach(b => b.onclick = () => { dayMode = "all"; renderLog(); }); bindShots($("daycard"), list);
