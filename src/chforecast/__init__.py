@@ -6,5 +6,5 @@ import os
 # onnxruntime is imported anywhere, and always on: the server sends no telemetry (docs/data-sources.md).
 os.environ["ORT_DISABLE_TELEMETRY"] = "1"
 
-__version__ = "0.1.40"
+__version__ = "0.1.41"
 API_VERSION = 1
