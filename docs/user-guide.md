@@ -94,7 +94,7 @@ your state's regulations.
 - **[The CheapHunter app](#the-cheaphunter-app)**
   - [Connect your phone (the CheapHunter app)](#connect-your-phone-the-cheaphunter-app)
   - [Use the forecast in the CheapHunter app](#use-the-forecast-in-the-cheaphunter-app)
-  - [See the last 14 days and the season log in the app](#see-the-last-14-days-and-the-season-log-in-the-app)
+  - [See the last 14 days, any range and the season log in the app](#see-the-last-14-days-any-range-and-the-season-log-in-the-app)
   - [Make a share key in the CheapHunter app](#make-a-share-key-in-the-cheaphunter-app)
   - [Link a spot on the app's map to a camera](#link-a-spot-on-the-apps-map-to-a-camera)
   - [Open the server's Settings inside the CheapHunter app](#open-the-servers-settings-inside-the-cheaphunter-app)
@@ -652,30 +652,39 @@ last person the cameras saw, or a trip you logged. These are patterns from your 
 
 ### Look back at what your cameras saw (season log)
 
-*Go to Season log, pick a month (this month to start), then click a day to see that day's photos, hours and weather.*
+*Go to Season log. It opens on the last 14 days, newest first; click Last 7 days, Last 30 days, Whole season or Custom for other days, or Calendar to pick a month and a day.*
 
-1. Click **Season log** (its heading reads **Season log: photos by day**).
-2. Pick the month. It opens on **this month**, marked **This month** next to the month and year. Use **‹** and **›**
+1. Click **Season log** (its heading reads **Season log: photos by day**). It opens on **Last 14 days**: the
+   animals spotted in those days, counted in visits the way the calendar counts them, then each visit newest first,
+   under its day. Click an animal to see only its visits. **See this day** opens that day on the calendar.
+2. For other days, click one button: **Last 7 days**, **Last 30 days**, **Whole season** (from the first photo to
+   today) or **Custom**. With **Custom**, pick **From** and **To**: the list changes as soon as you pick a date (no
+   Apply button). A long range shows more photos as you scroll.
+3. Click **Calendar** for one month at a time, then pick the month. It opens on **this month**, marked **This month** next to the month and year. Use **‹** and **›**
    for the month before or after, or pick a month and a year from the two lists. **Back to this month** brings you
    back. A month marked **(none)** has no photos. Months after this one can't be picked.
-3. To see one camera only, pick it in **Cameras:** at the top of the page (the default is **All cameras** or **All
+4. To see one camera only, pick it in **Cameras:** at the top of the page (the default is **All cameras** or **All
    properties**). The whole page follows it, the season log too.
-4. Read the calendar: each square is a day, colored by the visits of the chosen animal (the number at the bottom
+5. Read the calendar: each square is a day, colored by the visits of the chosen animal (the number at the bottom
    right is the count; red = busiest). A small **people** tag marks a day when someone was at the camera (a card pull, a refill, a check). Today's date is
    in a dark circle. Striped gray means no photos for 3 days or more around that day (none came in, or they haven't
    been added to the server yet).
-5. The line above the calendar sums up the month, for example "150 deer visits on 24 of 24 days the cameras were on
+6. The line above the calendar sums up the month, for example "150 deer visits on 24 of 24 days the cameras were on
    in December 2026", with the busiest day and week.
-6. Click a day. The card beside the calendar says **Photos from** that day and shows its hours, the weather, the
+7. Click a day. The card beside the calendar says **Photos from** that day and shows its hours, the weather, the
    moon and the photos of that day's visits. The day you picked has a thick outline.
-7. **Animals spotted** lists every animal seen that day. **All** comes first. Click an animal to see only its
+8. **Animals spotted** lists every animal seen that day. **All** comes first. Click an animal to see only its
    hours and photos (the whole page switches to it). With **All**, the line above the photos counts the visits the
    way the calendar does and adds up to **All**: for example "2 deer visits · 1 other animal visit". A buck and a
    doe that came together are one visit, on one photo marked **Buck + Doe**; the **Buck** and **Doe** buttons each
    still count it.
-8. Click a photo to [see it full size](#look-at-a-photo-full-size).
+9. Click a photo to [see it full size](#look-at-a-photo-full-size).
 
-![The season log: the month and year pickers, a month calendar with one square per day shaded by deer visits, and the card with the photos from one day](images/web-season-log.webp)
+![The season log on Last 14 days: the Last 7 days, Last 14 days, Last 30 days, Whole season, Custom and Calendar buttons, the animals spotted counted in visits, and the newest visits with their photos under each day, with See this day](images/web-season-range.webp)
+
+![Custom: From and To under the buttons, the days they pick, the animals spotted in them and their photos, newest first](images/web-season-custom.webp)
+
+![The season log's calendar: the month and year pickers, a month calendar with one square per day shaded by deer visits, and the card with the photos from one day](images/web-season-log.webp)
 
 - Before you click a day, the card shows today, or the latest day with photos in that month if today has none. It
   says which (for example "Today is picked to start").
@@ -683,6 +692,10 @@ last person the cameras saw, or a trip you logged. These are patterns from your 
   "No animal photos found" means none came in for that day. The cameras may still have been running.
 - A month with no photos says so ("No photos came in this month, or they haven't been added to the server yet") and
   offers buttons to the nearest months that have some.
+- No visits in the days picked? It says so, with **Whole season** and **Open the calendar** right there.
+- The page doesn't remember the range: it opens on **Last 14 days** each time. The range you pick shows in the
+  page's address (for example `?range=30`, or `?range=custom&from=2026-10-01&to=2026-10-31`; `?view=calendar` for
+  the calendar), so a bookmark or a link opens it.
 - With a keyboard: the arrow keys move between days, Enter opens one, and Page Up or Page Down change the month.
 
 <details>
@@ -2162,9 +2175,9 @@ whole message and tap **Connect**.
 
 ![The shared view on a phone: the banner with Sign out, the tabs, the one short notice with More and the animal buttons](images/web-guest-phone.webp)
 
-![The season log in the shared view without photos: the calendar and the day's visits as text](images/web-guest-activity.webp)
+![The season log in the shared view without photos: the last 14 days, with each visit as text](images/web-guest-activity.webp)
 
-![The season log in the shared view with Trail-camera photos: the calendar and the day's visits with their photos](images/web-guest-photos.webp)
+![The season log in the shared view with Trail-camera photos: the last 14 days, with each visit's photo](images/web-guest-photos.webp)
 
 ![The app's Someone sent me a key step with the whole message pasted into the box, and the Paste and Connect buttons](images/app-share-paste.webp)
 
@@ -2249,7 +2262,7 @@ browser to check. From a terminal: `docker compose exec forecast chforecast pair
 ![The app's Forecast screen with the Water hole camera chosen under Cameras: the best sits for any deer at that camera, each with how much better than usual, the weather and a See … button that names the day, such as See tomorrow morning](images/app-forecast-camera.webp)
 
 - The forecast is text only. Photos show only on the Season log of the Android app
-  ([the season log in the app](#see-the-last-14-days-and-the-season-log-in-the-app)).
+  ([the season log in the app](#see-the-last-14-days-any-range-and-the-season-log-in-the-app)).
 - With a share key, it shows only what that key allows. A key limited to one property sees only that
   property's cameras under **Cameras:**, and no server tools, visit logging or web control panel link.
 
@@ -2262,17 +2275,19 @@ browser to check. From a terminal: `docker compose exec forecast chforecast pair
 
 [Back to contents](#contents)
 
-### See the last 14 days and the season log in the app
+### See the last 14 days, any range and the season log in the app
 
-*Further down the app's Forecast screen, the Season log shows a month's calendar and each day's visits; its Last 14 days lists the newest visits.*
+*Further down the app's Forecast screen, the Season log opens on Last 14 days; Last 7 days, Last 30 days, Whole season, Custom and Calendar are a tap away.*
 
 1. On the app's Forecast screen, scroll to **Activity** and tap **Season log**.
-2. **Calendar** shows a month: tap a day to see its visits. **Last 14 days**, next to it, shows the animals spotted
-   over the last two weeks, counted in visits like the calendar, then each visit newest first, under its day.
-   **See this day** opens that day on the calendar.
-3. Pull down to refresh. It loads only when you open it: the app never checks in the background or sends alerts.
+2. It opens on **Last 14 days**: the animals spotted over the last two weeks, counted in visits like the calendar,
+   then each visit newest first, under its day. **See this day** opens that day on the calendar.
+3. For other days, tap **Last 7 days**, **Last 30 days**, **Whole season** or **Custom** (pick **From** and **To**;
+   the list changes at once). **Calendar** shows a month: tap a day to see its visits. The app always opens on Last
+   14 days; it doesn't remember the range.
+4. Pull down to refresh. It loads only when you open it: the app never checks in the background or sends alerts.
 
-![The app's Season log on Last 14 days: the state-law notice, the Cameras picker, the Calendar and Last 14 days buttons, the animals spotted counted in visits, and the newest visits with their photos under today's date](images/app-activity.webp)
+![The app's Season log on Last 14 days: the state-law notice, the Cameras picker, the Last 7, 14 and 30 days, Whole season, Custom and Calendar buttons, the animals spotted counted in visits, and the newest visits with their photos under today's date](images/app-activity.webp)
 
 - Admins see it; a share key sees it only if the owner checked **Which days animals came** for that key.
 - In the **Android** app, the admin key, and a share key with **Trail-camera photos**, also see each visit's photo, shown
