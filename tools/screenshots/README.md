@@ -312,3 +312,8 @@ CheapHunter app's `scripts/dev/guide-screenshots.mjs` (season group) at a 390 x 
 with a drawn 12:00 status bar, against this repo's local `--fake` demo server. For that shot the script pairs the app
 with its own address and answers its `/api/` and `/web/api/` paths from the demo server in the browser, so the cards
 show their (made-up, plain-color) photos as the Android app does; nothing goes to the network.
+
+`app-forecast-camera` was re-taken when the best sits lost the big % and their buttons started naming the day ("See
+tomorrow morning ›"): the CheapHunter app's `scripts/dev/guide-screenshots.mjs` (forecast group, 390 x 821, 2x,
+780 px wide, drawn status bar) with one extra step that picks the Water hole camera, paired with this repo's `--fake`
+demo server on 127.0.0.1 (reached as the example home address, answered in the browser).

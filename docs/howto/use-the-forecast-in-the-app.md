@@ -17,7 +17,7 @@ disclaimers: forecast-limits, regs
    morning ›**: it names the sit's day) jumps to those hours in
    the coming week below.
 
-![The app's Forecast screen with the Water hole camera chosen under Cameras: the best sits for any deer at that camera, each with how much better than usual, the weather and a See this morning or See this evening button](../images/app-forecast-camera.webp)
+![The app's Forecast screen with the Water hole camera chosen under Cameras: the best sits for any deer at that camera, each with how much better than usual, the weather and a See … button that names the day, such as See tomorrow morning](../images/app-forecast-camera.webp)
 
 - The forecast is text only. Photos show only on the Season log of the Android app
   ([the season log in the app](see-recent-activity-in-the-app.md)).
