@@ -24,9 +24,14 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
+# The dependencies first, from pyproject.toml alone: a change to the server's own code reuses this layer instead of
+# installing every package again. Then the server itself, without touching them; its source folder isn't kept (the
+# package is in site-packages).
 COPY pyproject.toml README.md LICENSE ./
+RUN python -c "import tomllib; print('\n'.join(tomllib.load(open('pyproject.toml', 'rb'))['project']['dependencies']))" > /tmp/deps.txt \
+ && pip install --no-cache-dir -r /tmp/deps.txt && rm -rf /root/.cache /tmp/deps.txt
 COPY src ./src
-RUN pip install --no-cache-dir . && rm -rf /root/.cache
+RUN pip install --no-cache-dir --no-deps . && rm -rf /root/.cache /app/src
 
 # /run/chf: the socket shared with the sdcard add-on (a named volume starts as a copy of this folder);
 # /var/lib/chforecast: the add-on's card device nodes and read-only mount points. Both sticky, like /tmp, so the

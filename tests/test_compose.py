@@ -162,3 +162,11 @@ def test_sdcard_profile_is_least_privilege(tmp_path):
     targets = {v["target"]: v["source"] for v in sd["volumes"]}
     assert targets == {"/drive": "photo-drive", "/run/chf": "run"}        # never the data volume
     assert sd["image"] == cfg["services"]["forecast"]["image"]
+
+
+def test_the_image_installs_its_dependencies_before_copying_the_code():
+    # P2: a change to the server's code reuses the dependency layer (21 s -> 8 s a rebuild here)
+    text = (ROOT / "Dockerfile").read_text()
+    deps, code, own = text.index("pip install --no-cache-dir -r /tmp/deps.txt"), text.index("COPY src ./src"), text.index("pip install --no-cache-dir --no-deps .")
+    assert deps < code < own
+    assert text.index("COPY pyproject.toml") < deps
