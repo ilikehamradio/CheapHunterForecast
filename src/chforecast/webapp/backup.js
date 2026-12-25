@@ -18,7 +18,7 @@ const pwText = (e, again) => e.body && e.body.password === "needed" ? "This back
 
 function downloadHtml() {
   return '<h4>Download a backup</h4>'
-    + '<p class="note">One file with everything this server knows: settings, properties, cameras, visits and forecasts, share keys, the admin access key your app is paired with, your storage sign-ins, and what you taught it. <b>Not included:</b> your photos (they stay where they are) and the detection models (download them again in one click under Detection models).</p>'
+    + '<p class="note">One file with everything this server knows: settings, properties, cameras, visits and forecasts, share keys, the admin access key your app is paired with, your storage sign-ins, and what you taught it. <b>Not included:</b> your photos (they stay where they are) and the detection models (download them again with one button under Detection models).</p>'
     + '<form id="bkform">'
     + '<div class="row"><label class="ck"><input type="checkbox" id="bkprotect" checked> Protect with a password</label></div>'
     + '<div id="bkpw"><label class="f" for="bkpass">Password (at least ' + MIN + ' characters)</label><input type="password" id="bkpass" autocomplete="new-password" minlength="' + MIN + '" maxlength="1024">'

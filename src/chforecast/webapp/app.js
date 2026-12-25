@@ -903,7 +903,7 @@ function renderGalleries() {
   const common = ["deer_all", "buck", "doe", "deer", "other"], rare = S.groups.filter(g => !common.includes(g)).sort((a, b) => S.log[a].length - S.log[b].length);
   const bucks = S.log.buck ? gallery("buck", "Buck visits", 0.75, 28) : "", when = S.log.buck ? bestHours("buck") : "";
   let p = '<div class="sechead"><h2>Photos</h2>' + (GUEST ? "" : '<div class="ctl"><button class="btn primary" type="button" id="upopen">Upload photos</button></div>') + "</div>"
-    + '<p class="note">Bucks first, then the less common visitors, rarest first. Every visit of every animal is in the season log above. Click a photo to enlarge it.</p>';
+    + '<p class="note">Bucks first, then the less common visitors, rarest first. Every visit of every animal is in the season log above. ' + (TOUCH() ? "Tap" : "Click") + " a photo to enlarge it.</p>";
   if (bucks) p += (when ? '<p class="note bucknote" data-test="buck-when">When bucks show up: ' + esc(when) + '. <a href="#tod">Compare with does in Patterns › Time of day</a></p>' : "") + bucks;
   p += rare.map(g => gallery(g, nameOf(g) + " visits", 0.75, 14)).join("")
     || (bucks ? "" : S.tiles && S.tiles.photos ? '<p class="note">No bucks or less common visitors yet: every visit is in the season log above.</p>'

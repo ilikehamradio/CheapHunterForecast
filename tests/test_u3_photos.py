@@ -58,3 +58,20 @@ def test_best_hours_line_reads_like_the_phone_sentence():
     out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
     assert out[0].startswith("most often 7–8 AM (about 1 visit every 3 days), 6–7 PM (about 1 visit every 4 days) and 2–3 AM")
     assert out[1] == ""
+
+
+def test_on_touch_screens_the_page_says_tap_not_click():
+    # every "Click a …" the web app shows has its touch twin ("Tap a photo to enlarge it" on a phone): the words come
+    # from TOUCH() (no hover = a finger). Only the Windows/Mac drive steps say right-click/click, about a computer.
+    import glob
+    for f in glob.glob(str(WEB / "*.js")):
+        lines = Path(f).read_text().splitlines()
+        for n, line in enumerate(lines, 1):
+            code = "" if line.lstrip().startswith("//") else re.sub(r"\s+//\s.*$", "", line)   # code, not its comments
+            for m in re.finditer(r"[\"'>][^\"'<]*\b[Cc]lick\b[^\"'<]*[\"'<]", code):
+                text = m.group(0)
+                if re.search(r"onclick|\.click\(|\"click\"|'click'", text) or "right-click" in text or "Finder" in text:
+                    continue
+                near = line + (lines[n - 2] if n > 1 else "")   # a ternary may start on the line before
+                assert '(TOUCH() ? "Tap" : "Click")' in near or "pointer: coarse" in near, f"{Path(f).name}:{n}: {text}"
+    assert '(TOUCH() ? "Tap" : "Click") + " a photo to enlarge it.' in APP
