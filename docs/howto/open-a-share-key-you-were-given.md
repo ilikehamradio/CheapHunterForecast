@@ -34,9 +34,9 @@ whole message and tap **Connect**.
 
 ![The shared view on a phone: the banner with Sign out, the tabs, the one short notice with More and the animal buttons](../images/web-guest-phone.webp)
 
-![The season log in the shared view without photos: the calendar and the day's visits as text](../images/web-guest-activity.webp)
+![The season log in the shared view without photos: the last 14 days, with each visit as text](../images/web-guest-activity.webp)
 
-![The season log in the shared view with Trail-camera photos: the calendar and the day's visits with their photos](../images/web-guest-photos.webp)
+![The season log in the shared view with Trail-camera photos: the last 14 days, with each visit's photo](../images/web-guest-photos.webp)
 
 ![The app's Someone sent me a key step with the whole message pasted into the box, and the Paste and Connect buttons](../images/app-share-paste.webp)
 

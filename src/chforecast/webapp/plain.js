@@ -123,16 +123,78 @@ function dayCaption(o) {
 // "Probably buck"). Other animals' visits as they are. Without an "All deer" list, every kind's visits on their own.
 // log, groups: the season data's (S.log, S.groups); DEER_KINDS: the kinds of deer; d: "YYYY-MM-DD".
 function dayUnits(log, groups, DEER_KINDS, d) {
-  const on = g => (log[g] || []).filter(v => v[0].startsWith(d)), out = [];
+  const on = g => onDay(log, g, d), out = [];
   const kinds = DEER_KINDS.filter(g => log[g]), deer = log.deer_all ? on("deer_all") : null;
   if (deer) deer.forEach(v => {
     const cams = new Set(v[3].split(",")), inside = k => k[0] >= v[0] && k[0] <= v[1] && k[3].split(",").some(c => cams.has(c));
-    const ks = kinds.filter(g => log[g].some(inside));
-    out.push(ks.length === 1 ? [log[ks[0]].find(inside), ks[0], ks] : [v, "deer_all", ks]);
+    // a kind's visit starts inside it: on its day, or a later one when it runs past midnight
+    const near = g => v[1].slice(0, 10) === d ? on(g) : log[g];
+    const ks = kinds.filter(g => near(g).some(inside));
+    out.push(ks.length === 1 ? [near(ks[0]).find(inside), ks[0], ks] : [v, "deer_all", ks]);
   });
   groups.filter(g => g !== "deer_all" && !(deer && DEER_KINDS.includes(g))).forEach(g => on(g).forEach(v => out.push([v, g, DEER_KINDS.includes(g) ? [g] : null])));
   return out.sort((a, b) => a[0][0] < b[0][0] ? -1 : 1);
 }
+// Each group's visits by day, built once per season log (the page gets a new log with each load): a whole season's
+// range or calendar looks a day up instead of reading every visit again for each day. A list changed in place
+// (another list, or another length) is indexed again.
+const DAYIX = new WeakMap();
+function dayIndex(log) {
+  const had = DAYIX.get(log), keys = Object.keys(log);
+  if (had && had.lists.length === keys.length && had.lists.every(([g, vs, n]) => log[g] === vs && vs.length === n)) return had.days;
+  const days = new Map();
+  for (const g of keys) for (const v of log[g] || []) { const d = v[0].slice(0, 10); let r = days.get(d); if (!r) days.set(d, r = {}); (r[g] = r[g] || []).push(v); }
+  DAYIX.set(log, {lists: keys.map(g => [g, log[g], (log[g] || []).length]), days});
+  return days;
+}
+// a group's visits starting on day d, oldest first
+const onDay = (log, g, d) => { const r = dayIndex(log).get(d); return (r && r[g]) || []; };
+// The Season log's ranges next to its calendar (the app's the same). It always opens on "14" (Last 14 days); the
+// others are a click away, and a link can name one (?range=30, ?range=season, ?range=custom&from=…&to=…).
+const RANGES = [["7", "Last 7 days"], ["14", "Last 14 days"], ["30", "Last 30 days"], ["season", "Whole season"], ["custom", "Custom"]];
+const isDay = v => typeof v === "string" && /^\d{4}-\d\d-\d\d$/.test(v) && !isNaN(Date.parse(v));
+// the last n days up to today, newest first
+function lastDays(today, n) {
+  const [y, m, d] = today.split("-").map(Number), out = [];
+  for (let i = 0; i < n; i++) out.push(new Date(Date.UTC(y, m - 1, d - i)).toISOString().slice(0, 10));
+  return out;
+}
+// the days from `from` to `to`, both included, newest first
+function daysBetween(from, to) {
+  const a = Date.parse(from), b = Date.parse(to);
+  if (isNaN(a) || isNaN(b) || b < a) return [];
+  return lastDays(to, Math.round((b - a) / 864e5) + 1);
+}
+// a range's first and last day {from, to}: N days to today; the whole season from the log's first day to today (or its
+// last day, if later); Custom kept inside that and in order (swapped if the start is after the end)
+function rangeSpan(r, today, first, last, custom) {
+  const end = last && last > today ? last : today, start = first && first < end ? first : end;
+  if (r === "season") return {from: start, to: end};
+  if (r === "custom") {
+    const c = custom || {}; let f = isDay(c.from) ? c.from : lastDays(today, 14)[13], t = isDay(c.to) ? c.to : today;
+    if (f > t) [f, t] = [t, f];
+    return {from: f < start ? start : f > end ? end : f, to: t > end ? end : t < start ? start : t};
+  }
+  const n = +r || 14; return {from: lastDays(today, n)[n - 1], to: today};
+}
+// "Nov 3 – Nov 16"; the years too when the span isn't all in this year; one day once
+function fmtSpan(from, to, today) {
+  const yrs = from.slice(0, 4) !== to.slice(0, 4) || to.slice(0, 4) !== today.slice(0, 4);
+  const one = d => { const t = new Date(d + "T00:00:00Z"); return MONTHS[t.getUTCMonth()].slice(0, 3) + " " + t.getUTCDate() + (yrs ? ", " + t.getUTCFullYear() : ""); };
+  return from === to ? one(to) : one(from) + " – " + one(to);
+}
+// the range in a sentence: "the last 7 days", "the whole season", "these days"
+const rangeWords = r => r === "season" ? "the whole season" : r === "custom" ? "these days" : "the last " + r + " days";
+// what an address asks for (URLSearchParams): the calendar (?view=calendar) or a range; anything else: Last 14 days
+function parseView(q) {
+  if (q.get("view") === "calendar") return {view: "calendar", range: "14", custom: {}};
+  const r = RANGES.some(x => x[0] === q.get("range")) ? q.get("range") : "14";
+  const custom = r === "custom" ? {from: isDay(q.get("from")) ? q.get("from") : undefined, to: isDay(q.get("to")) ? q.get("to") : undefined} : {};
+  return {view: "range", range: r, custom};
+}
+// the address's query for a view
+const viewQuery = (view, r, span) => view === "calendar" ? {view: "calendar"} : r === "custom" && span ? {range: r, from: span.from, to: span.to} : {range: r};
+const RANGE = {RANGES, lastDays, daysBetween, rangeSpan, fmtSpan, rangeWords, parseView, viewQuery};
 // The Season log's month calendar. A month is an index, year * 12 + month (0 = January), so the year boundary is
 // plain arithmetic; days are "YYYY-MM-DD" strings (the server's wall-clock days).
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -272,6 +334,6 @@ const perDayShort = x => { const v = Number(x) || 0; return v <= 0 ? "" : v >= 1
 // a doe in one visit) and "Any deer" are just "deer"; "Bird (other)" is "bird".
 const animalNoun = name => String(name || "").replace(/\s*\(.*\)$/, "").replace(/^(Any|All) /i, "").toLowerCase();
 const animalNouns = w => /(deer|elk|moose|sheep)$/.test(w) ? w : /(s|x|z|ch|sh)$/.test(w) ? w + "es" : /[^aeiou]y$/.test(w) ? w.slice(0, -1) + "ies" : w + "s";
-root.chfPlain = {animalNoun, animalNouns, pairingText, US_ZONES, zoneOptions, urlMessage, dayCaption, dayUnits, CAL, showIfHidden, GUIDE, copyText, selectText, copyButton, footer, heroArt, heroLine,
+root.chfPlain = {animalNoun, animalNouns, pairingText, US_ZONES, zoneOptions, urlMessage, dayCaption, dayUnits, onDay, RANGE, CAL, showIfHidden, GUIDE, copyText, selectText, copyButton, footer, heroArt, heroLine,
   oddsWords, oddsLead, weatherWords, hourSpan, saveKeyFile, printKey, keyText, sitLink, DAYS, perDay, perDayShort};
 })(typeof window !== "undefined" ? window : globalThis);

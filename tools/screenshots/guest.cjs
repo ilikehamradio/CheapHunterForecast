@@ -48,7 +48,11 @@ async function main() {
   // with the opt-in Photos permission: the season log with its thumbnails, as on the owner's page
   const { ctx, page } = await open(browser, 1280, photoKey);
   await page.locator("#log").scrollIntoViewIfNeeded();
-  await page.waitForFunction(() => !document.querySelector("#daycard .frame.busy"), null, { timeout: 15000 });
+  // the season log opens on Last 14 days, a page of cards: each thumbnail comes as it nears the screen, so go past them all
+  await page.evaluate(async () => { const r = document.querySelector("#log").getBoundingClientRect();
+    for (let y = scrollY + r.top; y < scrollY + r.bottom; y += 500) { scrollTo(0, y); await new Promise((go) => setTimeout(go, 60)); } });
+  await page.waitForFunction(() => !document.querySelector("#log .frame.busy"), null, { timeout: 15000 });
+  await page.locator("#log").scrollIntoViewIfNeeded();
   await page.locator("#log").screenshot({ path: `${out}/web-guest-photos.png`, animations: "disabled", style });
   await ctx.close();
   const cmp = process.env.COMPARE_DIR, admin = process.env.ADMIN_TOKEN;

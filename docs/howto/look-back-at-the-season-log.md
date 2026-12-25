@@ -1,35 +1,44 @@
 ---
 title: Look back at what your cameras saw (season log)
-summary: Go to Season log, pick a month (this month to start), then click a day to see that day's photos, hours and weather.
-keywords: season log, photos by day, calendar, month, year, history, day, visits, animals spotted, people marks, people tag, cameras
-synonyms: what came in yesterday, see past days, history, calendar, what did my camera see, last week's deer, daily log, see photos from a day, photos for a date, last month's photos, pick a month
+summary: Go to Season log. It opens on the last 14 days, newest first; click Last 7 days, Last 30 days, Whole season or Custom for other days, or Calendar to pick a month and a day.
+keywords: season log, photos by day, last 14 days, last 7 days, last 30 days, whole season, custom, date range, from, to, calendar, month, year, history, day, visits, animals spotted, people marks, people tag, cameras
+synonyms: photos between two dates, all season, what came in yesterday, see past days, history, calendar, what did my camera see, last week's deer, daily log, see photos from a day, photos for a date, last month's photos, pick a month
 section: Season log and photos
 order: 10
 image: web-season-log.webp
 disclaimers: people
 ---
-1. Click **Season log** (its heading reads **Season log: photos by day**).
-2. Pick the month. It opens on **this month**, marked **This month** next to the month and year. Use **‹** and **›**
+1. Click **Season log** (its heading reads **Season log: photos by day**). It opens on **Last 14 days**: the
+   animals spotted in those days, counted in visits the way the calendar counts them, then each visit newest first,
+   under its day. Click an animal to see only its visits. **See this day** opens that day on the calendar.
+2. For other days, click one button: **Last 7 days**, **Last 30 days**, **Whole season** (from the first photo to
+   today) or **Custom**. With **Custom**, pick **From** and **To**: the list changes as soon as you pick a date (no
+   Apply button). A long range shows more photos as you scroll.
+3. Click **Calendar** for one month at a time, then pick the month. It opens on **this month**, marked **This month** next to the month and year. Use **‹** and **›**
    for the month before or after, or pick a month and a year from the two lists. **Back to this month** brings you
    back. A month marked **(none)** has no photos. Months after this one can't be picked.
-3. To see one camera only, pick it in **Cameras:** at the top of the page (the default is **All cameras** or **All
+4. To see one camera only, pick it in **Cameras:** at the top of the page (the default is **All cameras** or **All
    properties**). The whole page follows it, the season log too.
-4. Read the calendar: each square is a day, colored by the visits of the chosen animal (the number at the bottom
+5. Read the calendar: each square is a day, colored by the visits of the chosen animal (the number at the bottom
    right is the count; red = busiest). A small **people** tag marks a day when someone was at the camera (a card pull, a refill, a check). Today's date is
    in a dark circle. Striped gray means no photos for 3 days or more around that day (none came in, or they haven't
    been added to the server yet).
-5. The line above the calendar sums up the month, for example "150 deer visits on 24 of 24 days the cameras were on
+6. The line above the calendar sums up the month, for example "150 deer visits on 24 of 24 days the cameras were on
    in December 2026", with the busiest day and week.
-6. Click a day. The card beside the calendar says **Photos from** that day and shows its hours, the weather, the
+7. Click a day. The card beside the calendar says **Photos from** that day and shows its hours, the weather, the
    moon and the photos of that day's visits. The day you picked has a thick outline.
-7. **Animals spotted** lists every animal seen that day. **All** comes first. Click an animal to see only its
+8. **Animals spotted** lists every animal seen that day. **All** comes first. Click an animal to see only its
    hours and photos (the whole page switches to it). With **All**, the line above the photos counts the visits the
    way the calendar does and adds up to **All**: for example "2 deer visits · 1 other animal visit". A buck and a
    doe that came together are one visit, on one photo marked **Buck + Doe**; the **Buck** and **Doe** buttons each
    still count it.
-8. Click a photo to [see it full size](look-at-a-photo-full-size.md).
+9. Click a photo to [see it full size](look-at-a-photo-full-size.md).
 
-![The season log: the month and year pickers, a month calendar with one square per day shaded by deer visits, and the card with the photos from one day](../images/web-season-log.webp)
+![The season log on Last 14 days: the Last 7 days, Last 14 days, Last 30 days, Whole season, Custom and Calendar buttons, the animals spotted counted in visits, and the newest visits with their photos under each day, with See this day](../images/web-season-range.webp)
+
+![Custom: From and To under the buttons, the days they pick, the animals spotted in them and their photos, newest first](../images/web-season-custom.webp)
+
+![The season log's calendar: the month and year pickers, a month calendar with one square per day shaded by deer visits, and the card with the photos from one day](../images/web-season-log.webp)
 
 - Before you click a day, the card shows today, or the latest day with photos in that month if today has none. It
   says which (for example "Today is picked to start").
@@ -37,6 +46,10 @@ disclaimers: people
   "No animal photos found" means none came in for that day. The cameras may still have been running.
 - A month with no photos says so ("No photos came in this month, or they haven't been added to the server yet") and
   offers buttons to the nearest months that have some.
+- No visits in the days picked? It says so, with **Whole season** and **Open the calendar** right there.
+- The page doesn't remember the range: it opens on **Last 14 days** each time. The range you pick shows in the
+  page's address (for example `?range=30`, or `?range=custom&from=2026-10-01&to=2026-10-31`; `?view=calendar` for
+  the calendar), so a bookmark or a link opens it.
 - With a keyboard: the arrow keys move between days, Enter opens one, and Page Up or Page Down change the month.
 
 <details>

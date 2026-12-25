@@ -19,6 +19,9 @@ const LONG = "x".repeat(140);                      // a long unbroken value, lik
 
 // Runs in the page: every visible element under each box must stay inside it, unless an ancestor in between
 // scrolls (overflow-x auto/scroll/hidden) and so keeps it in. The page itself must not scroll sideways.
+// The Season log opens on Last 14 days; the checks of its calendar and day card open the page with ?view=calendar
+// (the address a link to the calendar has). rangeChecks looks at the range view itself.
+const CAL_VIEW = "/?view=calendar";
 function inPage(sel) {
   const bad = [];
   const name = (el) => el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (el.className && typeof el.className === "string" ? "." + el.className.trim().split(/\s+/).join(".") : "")
@@ -274,7 +277,7 @@ async function photoChecks(browser, problems) {
     await new Promise((res) => setTimeout(res, slowFor.has(u) ? slowFor.get(u) : delay));
     await r.continue().catch(() => {});
   });
-  await page.goto(base + "/");
+  await page.goto(base + CAL_VIEW);
   await page.fill("#token", token);
   await page.click("#loginform button[type=submit]");
   await page.locator("#app:not([hidden])").waitFor();
@@ -465,7 +468,7 @@ async function dayCardChecks(browser, problems) {
     const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme, locale: "en-US", timezoneId: "America/Denver" });
     await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
     const page = await ctx.newPage(), w = `${width} px, ${theme}`, fail = (m) => problems.push(`day card, ${w}: ${m}`);
-    await page.goto(base + "/");
+    await page.goto(base + CAL_VIEW);
     await page.evaluate((t) => localStorage.setItem("chf-theme", t), theme);
     await page.reload();
     await page.fill("#token", token);
@@ -519,6 +522,65 @@ async function dayCardChecks(browser, problems) {
   }
 }
 
+// The Season log's ranges: it opens on Last 14 days, each range and Calendar is one click, Custom's From and To change
+// the list at once, totals add up to the cards, a long range adds cards as it scrolls without drawing the ones already
+// there again, the address follows, and nothing sticks out, at every width.
+async function rangeChecks(browser, problems) {
+  for (const width of WIDTHS) {
+    const { ctx, page, errors } = await login(browser, width);
+    const fail = (m) => problems.push(`season log ranges, ${width} px: ${m}`);
+    await page.goto(base + "/");      // signed in: the page as it opens, without ?view=calendar
+    const card = page.locator("#rangecard");
+    await card.locator(".dayhead h3").waitFor();
+    const pressed = async () => page.locator('#logview [aria-pressed="true"]').allTextContents();
+    if ((await pressed()).join() !== "Last 14 days") fail(`it doesn't open on Last 14 days (${(await pressed()).join()})`);
+    if (await page.locator("#logwrap").isVisible()) fail("the calendar shows under the range");
+    const chips = await page.locator("#logview button.chip").allTextContents();
+    if (chips.join("|") !== "Last 7 days|Last 14 days|Last 30 days|Whole season|Custom|Calendar") fail(`the switch reads ${chips.join(", ")}`);
+    for (const id of ["7", "30", "season", "custom", "14"]) {
+      await page.locator(`#logview [data-view="${id}"]`).click();
+      if (new URLSearchParams(await page.evaluate(() => location.search)).get("range") !== id) fail(`the address doesn't follow ${id}`);
+      const all = await card.locator('.daychips [data-rg="all"]').textContent().catch(() => null);
+      if (all) {
+        const n = +(all.match(/(\d+)\s*$/) || [0, 0])[1], left = +((await card.locator("#rangemore").textContent().catch(() => "")).match(/\((\d+) left\)/) || [0, 0])[1];
+        const cards = await card.locator(".gallery .shot").count();
+        if (cards + left !== n) fail(`${id}: All says ${n}, the list has ${cards} and ${left} left`);
+      }
+      for (const p of await page.evaluate(inPage, "#rangecard")) fail(`${id}: ${p}`);
+      for (const p of await page.evaluate(gapsInPage, ["#rangecard", MIN_GAP, MIN_TEXT_GAP])) fail(`${id}, spacing: ${p}`);
+      if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) fail(`${id}: the page scrolls sideways`);
+    }
+    // Custom: From and To, the list follows at once
+    await page.locator('#logview [data-view="custom"]').click();
+    const to = await page.locator("#logto").inputValue();
+    await page.locator("#logfrom").fill(to);
+    await page.locator("#logfrom").dispatchEvent("change");
+    const t = (await card.locator(".dayhead h3").textContent()).trim();
+    if (/–/.test(t.split(" · ")[0])) fail(`Custom from ${to} to ${to} still shows a span (${t})`);
+    if (!new URLSearchParams(await page.evaluate(() => location.search)).get("from")) fail("Custom's dates aren't in the address");
+    for (const p of await page.evaluate(inPage, "#logcustom")) fail(`Custom: ${p}`);
+    // the whole season: the next cards come as the end nears, and the ones already there stay the same nodes
+    await page.locator('#logview [data-view="season"]').click();
+    if (await card.locator("#rangemore").count()) {
+      await card.locator(".shotbox").first().evaluate((b) => { b.dataset.mark = "1"; });
+      const before = await card.locator(".gallery .shot").count();
+      await card.locator("#rangemore").scrollIntoViewIfNeeded();
+      await page.waitForFunction((n) => document.querySelectorAll("#rangecard .gallery .shot").length > n, before, { timeout: 5000 }).catch(() => fail("no more cards as the list's end came near"));
+      if (!(await card.locator('.shotbox[data-mark="1"]').count())) fail("the cards already shown were drawn again");
+    }
+    // See this day: that day on the calendar
+    const see = card.locator("[data-see]").first(), d = await see.getAttribute("data-see");
+    await see.click();
+    if (!(await page.locator("#logwrap").isVisible()) || (await page.locator("#cal td.cd.sel").getAttribute("data-d")) !== d) fail(`See this day doesn't open ${d} on the calendar`);
+    if ((await pressed()).join() !== "Calendar") fail("Calendar isn't the pressed view after See this day");
+    // back to a range: its cards are the same nodes (kept while the calendar showed)
+    await page.locator('#logview [data-view="season"]').click();
+    if (!(await card.locator('.shotbox[data-mark="1"]').count())) fail("switching back to the range drew its cards again");
+    if (errors.length) fail("page errors: " + errors.join("; "));
+    await ctx.close();
+  }
+}
+
 // Share keys at phone width (360 px): + Share with a buddy, the inline name message, Pick cameras… with nothing
 // checked, Make a key to send, the key shown once with Copy
 // (navigator.clipboard is stubbed in the page: nothing reaches the real clipboard), one row open at a time, Save
@@ -533,7 +595,7 @@ async function shareChecks(browser, problems, check) {
   page.on("dialog", (d) => d.accept());
   const fail = (m) => problems.push("share keys: " + m);
   const works = async (key) => (await ctx.request.get(base + "/api/v1/whoami", { headers: { Authorization: "Bearer " + key } })).status();
-  await page.goto(base + "/");
+  await page.goto(base + CAL_VIEW);
   await page.fill("#token", token);
   await page.click("#loginform button[type=submit]");
   await page.locator("#app:not([hidden])").waitFor();
@@ -646,7 +708,7 @@ async function pasteAndPickerChecks(browser, problems) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: "light", locale: "en-US", timezoneId: "America/Denver" });
   await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
   const page = await ctx.newPage();
-  await page.goto(base + "/");
+  await page.goto(base + CAL_VIEW);
   await page.fill("#token", token);
   await page.click("#loginform button[type=submit]");
   await page.locator("#app:not([hidden])").waitFor();
@@ -669,7 +731,7 @@ async function pasteAndPickerChecks(browser, problems) {
       j.cameras.forEach((c) => { c.property_id = pid; });
       r.fulfill({ response: res, json: j });
     });
-    await one.goto(base + "/");
+    await one.goto(base + CAL_VIEW);
     await one.locator("#app:not([hidden])").waitFor();
     await one.locator(".seg [data-a]").first().waitFor();
     const t = (await one.locator("#title").textContent()).trim();
@@ -761,7 +823,7 @@ async function sharePhotoChecks(browser, problems, check) {
       return r.continue();
     });
     const page = await ctx.newPage();
-    await page.goto(base + "/");
+    await page.goto(base + CAL_VIEW);
     await page.fill("#token", token);
     await page.click("#loginform button[type=submit]");
     await page.locator("#app:not([hidden])").waitFor();
@@ -849,7 +911,7 @@ async function guestChecks(browser, problems, check) {
   };
   // from the moment the key is entered: before that, the sign-in page only learns it isn't signed in (401)
   const signIn = async (page, key, seen) => {
-    await page.goto(base + "/");
+    await page.goto(base + CAL_VIEW);
     await page.locator("#token").waitFor();
     await page.waitForLoadState("networkidle");
     if (seen) seen.length = 0;
@@ -1014,7 +1076,7 @@ async function toastChecks(browser, problems) {
     const ctx = await browser.newContext({ viewport: { width, height: 800 }, colorScheme: scheme, locale: "en-US", timezoneId: "America/Denver" });
     await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
     const page = await ctx.newPage();
-    await page.goto(base + "/");
+    await page.goto(base + CAL_VIEW);
     await page.fill("#token", token);
     await page.click("#loginform button[type=submit]");
     await page.locator("#app:not([hidden])").waitFor();
@@ -1161,7 +1223,7 @@ async function heroChecks(browser, problems) {
     const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", locale: "en-US", timezoneId: "America/Denver" });
     await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
     const page = await ctx.newPage();
-    await page.goto(base + "/");
+    await page.goto(base + CAL_VIEW);
     await page.evaluate((t) => localStorage.setItem("chf-theme", t), theme);
     await page.reload();
     await page.fill("#token", who === "admin" ? token : process.env.GUEST_KEY);
@@ -1211,7 +1273,7 @@ async function navPickerChecks(browser, problems) {
     const ctx = await browser.newContext({ viewport: { width, height: 800 }, colorScheme: "light", locale: "en-US", timezoneId: "America/Denver" });
     await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
     const page = await ctx.newPage();
-    await page.goto(base + "/");
+    await page.goto(base + CAL_VIEW);
     await page.evaluate((t) => localStorage.setItem("chf-theme", t), theme);
     await page.reload();
     await page.fill("#token", who === "admin" ? token : process.env.GUEST_KEY);
@@ -1283,7 +1345,7 @@ async function uploadChecks(browser, problems, check) {
     const page = await ctx.newPage(), fail = (m) => problems.push(`${width} px, upload: ${m}`);
     const shot = async (name, loc) => { if (process.env.UPLOAD_SHOTS) await loc.screenshot({ path: `${process.env.UPLOAD_SHOTS}/${width}-${name}.png` }); };
     const upCard = page.locator("#upcard").locator("xpath=..");
-    await page.goto(base + "/");
+    await page.goto(base + CAL_VIEW);
     await page.fill("#token", token);
     await page.click("#loginform button[type=submit]");
     await page.locator("#app:not([hidden])").waitFor();
@@ -1416,7 +1478,7 @@ async function keepPlaceChecks(browser, problems) {
     await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
     const page = await ctx.newPage();
     page.on("dialog", (d) => d.accept());
-    await page.goto(base + "/");
+    await page.goto(base + CAL_VIEW);
     await page.fill("#token", token);
     await page.click("#loginform button[type=submit]");
     await page.locator("#app:not([hidden])").waitFor();
@@ -1540,7 +1602,7 @@ async function gapChecks(browser, problems) {
     const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", locale: "en-US", timezoneId: "America/Denver" });
     await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
     const page = await ctx.newPage(), w = `${width} px, ${theme}, ${who}`;
-    await page.goto(base + "/");
+    await page.goto(base + CAL_VIEW);
     await page.evaluate((t) => localStorage.setItem("chf-theme", t), theme);
     await page.reload();
     await page.locator("#token").waitFor();
@@ -1587,7 +1649,7 @@ async function foldersChecks(browser, problems, check) {
         camera_storage: {}, default: 2 };
       r.fulfill({ response: res, json: j }).catch(() => {});
     });
-    await page.goto(base + "/");
+    await page.goto(base + CAL_VIEW);
     await page.evaluate((t) => localStorage.setItem("chf-theme", t), theme);
     await page.reload();
     await page.fill("#token", token);
@@ -1649,7 +1711,7 @@ async function manyPropsChecks(browser, problems, check) {
       const asked = [];
       let answer = true;
       page.on("dialog", (d) => { asked.push(d.message()); return answer ? d.accept() : d.dismiss(); });
-      await page.goto(base + "/");
+      await page.goto(base + CAL_VIEW);
       await page.fill("#token", token);
       await page.click("#loginform button[type=submit]");
       await page.locator("#app:not([hidden])").waitFor();
@@ -1730,7 +1792,7 @@ async function unsavedChecks(browser, problems, check) {
     const asked = [];
     let answer = true;
     page.on("dialog", (d) => { asked.push([d.type(), d.message()]); return answer ? d.accept() : d.dismiss(); });
-    await page.goto(base + "/");
+    await page.goto(base + CAL_VIEW);
     await page.fill("#token", token);
     await page.click("#loginform button[type=submit]");
     await page.locator("#app:not([hidden])").waitFor();
@@ -1824,7 +1886,7 @@ async function oneSectionChecks(browser, problems) {
     await ctx.addInitScript(() => { try { localStorage.removeItem("chf-allsec"); } catch (e) { /* about:blank */ } });
     await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
     const page = await ctx.newPage();
-    await page.goto(base + "/");
+    await page.goto(base + CAL_VIEW);
     await page.fill("#token", token);
     await page.click("#loginform button[type=submit]");
     await page.locator("#app:not([hidden])").waitFor();
@@ -1866,7 +1928,7 @@ async function visitFormChecks(browser, problems, check) {
     const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: scheme, locale: "en-US", timezoneId: "America/Denver" });
     await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
     const page = await ctx.newPage();
-    await page.goto(base + "/");
+    await page.goto(base + CAL_VIEW);
     await page.fill("#token", token);
     await page.click("#loginform button[type=submit]");
     await page.locator("#app:not([hidden]) #cal").waitFor({ timeout: 15000 });
@@ -1908,7 +1970,7 @@ async function visitFormChecks(browser, problems, check) {
         await r.fulfill({ response: res, json: body });
       });
       const p2 = await c2.newPage();
-      await p2.goto(base + "/");
+      await p2.goto(base + CAL_VIEW);
       await p2.fill("#token", token);
       await p2.click("#loginform button[type=submit]");
       await p2.locator("#app:not([hidden]) #cal").waitFor({ timeout: 15000 });
@@ -1951,7 +2013,7 @@ async function weekGridChecks(browser, problems) {
     const ctx = await browser.newContext({ viewport: { width, height: 800 }, colorScheme: scheme, locale: "en-US", timezoneId: "America/Denver", hasTouch: phone });
     await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
     const page = await ctx.newPage();
-    await page.goto(base + "/");
+    await page.goto(base + CAL_VIEW);
     await page.fill("#token", key);
     await page.click("#loginform button[type=submit]");
     await page.locator("#app:not([hidden]) #weekgrid table.wk").waitFor({ timeout: 15000 });
@@ -2056,7 +2118,7 @@ async function login(browser, width, init) {
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto(base + "/");
+  await page.goto(base + CAL_VIEW);
   await page.fill("#token", token);
   await page.click("#loginform button[type=submit]");
   await page.locator("#app:not([hidden])").waitFor();
@@ -2158,7 +2220,7 @@ async function main() {
     const page = await ctx.newPage();
     await page.route("**/web/api/admin/sources/sftp/hostkey", (r) => r.fulfill({ contentType: "application/json",
       body: JSON.stringify({ host: "nas.example.lan", port: 22, key_type: "ssh-ed25519", fingerprint: FAKE_FINGERPRINT }) }));
-    await page.goto(base + "/");
+    await page.goto(base + CAL_VIEW);
     await page.fill("#token", token);
     await page.click("#loginform button[type=submit]");
     await page.locator("#app:not([hidden])").waitFor();
@@ -2363,7 +2425,7 @@ async function main() {
   const wctx = await browser.newContext({ viewport: { width: 1600, height: 900 }, colorScheme: "dark", locale: "en-US", timezoneId: "America/Denver" });
   await wctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
   const wp = await wctx.newPage();
-  await wp.goto(base + "/");
+  await wp.goto(base + CAL_VIEW);
   await wp.fill("#token", token);
   await wp.click("#loginform button[type=submit]");
   await wp.locator("#app:not([hidden])").waitFor();
@@ -2374,6 +2436,7 @@ async function main() {
   await sharePhotoChecks(browser, problems, check);
   await photoChecks(browser, problems);
   await dayCardChecks(browser, problems);
+  await rangeChecks(browser, problems);
   await pasteAndPickerChecks(browser, problems);
   await guestChecks(browser, problems, check);
   await weekGridChecks(browser, problems);

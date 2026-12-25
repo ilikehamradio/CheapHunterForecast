@@ -71,15 +71,22 @@
 <section id="log">
   <div class="sechead"><h2 id="logtitle">Season log: photos by day</h2><button class="btn ownonly" type="button" id="logvisit" aria-expanded="false" aria-controls="logvisitbox">I was at a camera</button></div>
   <div id="logvisitbox" class="ownonly logvisit" hidden></div>
-  <p class="note">What the cameras actually saw, one month at a time: pick a month, then a day to see that day’s photos,
-  hours and weather. Each square is a day, shaded by visits of the chosen animal.
+  <p class="note">What the cameras actually saw. It opens on the last 14 days: the animals spotted, then each visit,
+  newest first. Pick another range, or <b>Calendar</b> for one month at a time: pick a month, then a day to see that
+  day’s photos, hours and weather. Each square is a day, shaded by visits of the chosen animal.
   <span class="ownonly"><span class="ptag">people</span> = someone was at the camera (a card pull, a refill, a check).</span> Gray = no
   photos for 3 days or more around that day (none came in, or they haven’t been added yet).</p>
+  <div id="logview" class="chips logview" role="group" aria-label="Show" hidden></div>
+  <div id="logcustom" class="logcustom" hidden>
+    <label>From <input type="date" id="logfrom"></label>
+    <label>To <input type="date" id="logto"></label>
+  </div>
   <div id="logsum" class="logsum"></div>
-  <div class="logwrap">
+  <div class="logwrap" id="logwrap">
     <div class="card"><div id="cal"></div></div>
     <div class="card" id="daycard"></div>
   </div>
+  <div class="card" id="rangecard" hidden></div>
 </section>
 
 <section id="patterns"></section>

@@ -424,9 +424,12 @@ function anyIndex() { const n = {}, ph = {};
 function renderLog() {
   if (!$("cal")) return;    // a shared view without activity
   // a picked property or camera with nothing yet says so, with the way back (not "no photos processed" on a busy server)
-  if (!S.first && picked()) { $("logsum").innerHTML = ""; $("cal").innerHTML = '<p class="note">' + esc(nothingFrom()) + ' <button type="button" class="btn" data-selall>' + esc(allWord()) + "</button></p>";
+  if (!S.first && picked()) { logShow(false); $("logsum").innerHTML = ""; $("cal").innerHTML = '<p class="note">' + esc(nothingFrom()) + ' <button type="button" class="btn" data-selall>' + esc(allWord()) + "</button></p>";
     showAllButtons($("cal")); $("daycard").innerHTML = ""; $("daycard").hidden = true; return; }
-  if (!S.first) { $("logsum").innerHTML = ""; $("cal").innerHTML = '<p class="note">No photos processed yet.' + (GUEST ? "" : (ST && !ST.detector_installed ? " They’re checked once the animal-spotting models are downloaded." : " Add photos and they show up here, a square for each day.")) + "</p>" + (GUEST ? "" : nextButtons()); $("daycard").innerHTML = ""; $("daycard").hidden = true; return; }
+  if (!S.first) { logShow(false); $("logsum").innerHTML = ""; $("cal").innerHTML = '<p class="note">No photos processed yet.' + (GUEST ? "" : (ST && !ST.detector_installed ? " They’re checked once the animal-spotting models are downloaded." : " Add photos and they show up here, a square for each day.")) + "</p>" + (GUEST ? "" : nextButtons()); $("daycard").innerHTML = ""; $("daycard").hidden = true; return; }
+  // a range of days as one list (Last 14 days to start), or the calendar below
+  logShow(true);
+  if (logView === "range") { renderRange(); return; }
   $("daycard").hidden = false;
   const C = window.chfPlain.CAL, byDay = logIndex(), A = anyIndex(), tIso = iso(today()), R = C.calRange(S.first, S.last, tIso);
   const covered = new Set(Object.keys(S.days).filter(d => S.days[d][0] > 0)), withData = new Set();
@@ -507,6 +510,104 @@ function renderLog() {
   else if (f) { const b = $("cal").querySelector('[data-step="' + f + '"]:not(:disabled)') || $("calmonth"); b.focus({preventScroll: true}); }
   if (!selDay) { renderNoMonth(m, withData, R, go); return; }
   renderDay(selDay, byDay, pdays, auto, C.MONTHS[m % 12]);
+}
+// ------------------------------------------------------------------ season log: a range of days as one list
+// The Season log always opens on Last 14 days (the app's the same): the animals spotted in the range, counted in
+// visits as the calendar counts, then those visits newest first, a day at a time, each day with a way to it on the
+// calendar. Last 7 and 30 days, the whole season, Custom (From and To) and the calendar are a click each. Nothing is
+// remembered; the view goes in the address (?range=30, ?view=calendar), so a link or a reload opens it.
+const RANGE = window.chfPlain.RANGE, RPAGE = 24;
+let logView = "range", logRange = "14", logCustom = {}, rangeGroup = "all", rangeShown = RPAGE, rangeObs = null;
+(() => { const v = RANGE.parseView(new URLSearchParams(location.search)); logView = v.view; logRange = v.range; logCustom = v.custom; })();
+const rangeSpanNow = () => RANGE.rangeSpan(logRange, iso(today()), S.first, S.last, logCustom);
+// the switch (drawn once, then only its pressed state changes: the button clicked keeps the keyboard), Custom's dates,
+// and which of the two views shows
+function logShow(on) {
+  const v = $("logview"), c = $("logcustom"), range = on && logView === "range";
+  v.hidden = !on; c.hidden = !(range && logRange === "custom");
+  $("logwrap").hidden = range; $("logsum").hidden = range; $("rangecard").hidden = !range;
+  if (!on) return;
+  if (!v.children.length) {
+    const chip = (id, label) => '<button type="button" class="chip" data-view="' + id + '">' + label + "</button>";
+    v.innerHTML = RANGE.RANGES.map(([id, l]) => chip(id, l)).join("") + chip("calendar", "Calendar");
+    v.querySelectorAll("[data-view]").forEach(b => b.onclick = () => pickLogView(b.dataset.view));
+    const set = which => e => { const x = e.target.value; if (!x) return; logCustom = Object.assign(rangeSpanNow(), {[which]: x}); rangeShown = RPAGE; showLogInAddress(); renderLog(); };
+    $("logfrom").onchange = set("from"); $("logto").onchange = set("to");
+  }
+  v.querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === "calendar" ? logView === "calendar" : range && logRange === b.dataset.view)));
+  if (!c.hidden) { const sp = rangeSpanNow(), se = RANGE.rangeSpan("season", iso(today()), S.first, S.last);
+    const f = $("logfrom"), t = $("logto"); f.value = sp.from; f.min = se.from; f.max = sp.to; t.value = sp.to; t.min = sp.from; t.max = se.to; }
+}
+function pickLogView(id) {
+  if (id === "calendar") { if (logView === "calendar") return; logView = "calendar"; }
+  else { if (logView === "range" && logRange === id) return;
+    if (id === "custom") logCustom = rangeSpanNow();     // Custom starts on the days shown
+    logView = "range"; logRange = id; rangeShown = RPAGE; }
+  showLogInAddress(); renderLog();
+}
+// the view in the address, replaced in place (no new history entry); the camera choice and the section stay
+function showLogInAddress() {
+  try {
+    const q = new URLSearchParams(location.search); ["view", "range", "from", "to"].forEach(k => q.delete(k));
+    Object.entries(RANGE.viewQuery(logView, logRange, logView === "range" ? rangeSpanNow() : null)).forEach(([k, v]) => q.set(k, v));
+    const qs = q.toString(); history.replaceState(history.state, "", location.pathname + (qs ? "?" + qs : "") + location.hash);
+  } catch (e) { /* an address the browser won't take: the view still shows */ }
+}
+// a day on the calendar (its month, that day picked): from a range's "See this day", or the photo viewer's
+function seeDay(d, focus) {
+  logView = "calendar"; calMonth = window.chfPlain.CAL.monthOf(d); selDay = d; dayPicked = true; dayMode = "all"; calFocus = focus || null;
+  showLogInAddress(); renderLog();
+}
+function renderRange() {
+  const tIso = iso(today()), sp = rangeSpanNow(), days = RANGE.daysBetween(sp.from, sp.to), photos = can("photos");
+  const units = [], per = {}; let deer = 0;
+  for (const d of days) {
+    const u = dayUnits(d); if (!u.length) continue;
+    units.push([d, u]); deer += u.filter(x => x[2]).length;
+    for (const g of S.groups) { if (g === "deer_all") continue; const n = chfPlain.onDay(S.log, g, d).length; if (n) per[g] = (per[g] || 0) + n; }
+  }
+  const all = units.reduce((n, [, u]) => n + u.length, 0), spotted = Object.entries(per).sort((a, b) => b[1] - a[1]);
+  if (rangeGroup !== "all" && !per[rangeGroup]) rangeGroup = "all";
+  const g1 = rangeGroup, list = g1 === "all" ? units.flatMap(([, u]) => u.slice().reverse())
+    : days.flatMap(d => chfPlain.onDay(S.log, g1, d).slice().reverse().map(v => [v, g1, DEER_KINDS.includes(g1) ? [g1] : null]));
+  const shown = list.slice(0, rangeShown), words = RANGE.rangeWords(logRange);
+  const visits = (k, w) => k + " " + (w || "") + "visit" + (k === 1 ? "" : "s");
+  const hasDeer = S.groups.some(g => g === "deer_all" || DEER_KINDS.includes(g));
+  const head = g1 !== "all" ? nameOf(g1) + " · " + visits(list.length)
+    : !hasDeer ? visits(all) + ", all animals" : (deer ? visits(deer, "deer ") : "No deer visits") + (all - deer ? " · " + visits(all - deer, "other animal ") : "");
+  let h = '<div class="dayhead"><h3 id="rangetitle">' + esc(RANGE.fmtSpan(sp.from, sp.to, tIso)) + (selLabel() ? " · " + esc(selLabel()) : "") + "</h3></div>";
+  if (!list.length && g1 === "all") {
+    h += '<h4 class="rangeempty">No animal visits in ' + esc(words) + '</h4><p class="note">The cameras may have been running but caught no animals, or the latest photos haven’t been added yet.</p><div class="row">'
+      + (logRange !== "season" ? '<button type="button" class="btn" data-view="season">Whole season</button>' : "") + '<button type="button" class="btn" data-view="calendar">Open the calendar</button></div>';
+  } else {
+    h += '<div class="chips daychips" role="group" aria-label="Animals spotted in ' + esc(words) + '"><span class="lbl">Animals spotted:</span>'
+      + '<button type="button" class="chip" data-rg="all" aria-pressed="' + (g1 === "all") + '">All ' + all + "</button>"
+      + spotted.map(([g, n]) => '<button type="button" class="chip" data-rg="' + esc(g) + '" aria-pressed="' + (g1 === g) + '">' + esc(nameOf(g)) + " " + n + "</button>").join("") + "</div>"
+      + '<div class="daycap"><h4>' + headParts(head) + '</h4><p class="note">Newest first. ' + (photos ? (TOUCH() ? "Tap" : "Click") + " a photo to see it large." : "Photos aren’t shared with this key.") + "</p></div>";
+    const lst = [], byD = [];
+    for (const x of shown) { const d = x[0][0].slice(0, 10); if (!byD.length || byD[byD.length - 1][0] !== d) byD.push([d, []]); byD[byD.length - 1][1].push(x); }
+    h += byD.map(([d, xs]) => { const t = pt(d + "T00:00"), nm = fmtDay(t) + (d === tIso ? " (today)" : "");
+      return '<section class="rday"><div class="rdayhead"><h4>' + esc(nm) + '</h4><button type="button" class="linkbtn" data-see="' + d + '" aria-label="See ' + esc(nm) + ' on the calendar">See this day</button></div>'
+        + '<div class="gallery">' + xs.map(([v, g, ks]) => { const st = pt(v[0]), en = pt(v[1]), cams = v[3].split(",").map(camName).join(" + ");
+          const cap = (g1 === "all" ? "<b>" + esc(ks && ks.length > 1 ? ks.map(nameOf).join(" + ") : g === "deer_all" ? "Deer" : nameOf(g)) + "</b> · " : "") + clock(st) + (en - st >= 60e3 ? "–" + clock(en) : "") + atOnce(v[2], g) + "<br><small>" + esc(cams) + "</small>";
+          return shotHtml(v, cap, lst, g, ks); }).join("") + "</div></section>"; }).join("");
+    if (list.length > shown.length) h += '<div class="more" id="rangemore"><button type="button" class="btn">Show ' + Math.min(RPAGE, list.length - shown.length) + " more (" + (list.length - shown.length) + " left)</button></div>";
+    setKeeping($("rangecard"), h); bindRange(lst); return;
+  }
+  setKeeping($("rangecard"), h); bindRange([]);
+}
+// the range card's buttons; the next page of cards as its end comes near (no click), "Show more" for keyboards
+function bindRange(lst) {
+  const el = $("rangecard");
+  el.querySelectorAll("[data-rg]").forEach(b => b.onclick = () => { if (rangeGroup === b.dataset.rg) return; rangeGroup = b.dataset.rg; rangeShown = RPAGE; renderRange(); });
+  el.querySelectorAll("[data-see]").forEach(b => b.onclick = () => { seeDay(b.dataset.see); $("daycard").scrollIntoView({block: "start", behavior: "smooth"}); });
+  el.querySelectorAll("[data-view]").forEach(b => b.onclick = () => pickLogView(b.dataset.view));
+  bindShots(el, lst);
+  const more = $("rangemore"), next = () => { rangeShown += RPAGE; renderRange(); };
+  if (rangeObs) rangeObs.disconnect();
+  if (!more) return;
+  more.querySelector("button").onclick = next;
+  if (window.IntersectionObserver) { rangeObs = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting) && !$("rangecard").hidden) next(); }, {rootMargin: "800px 0px"}); rangeObs.observe(more); }
 }
 // a month without a single photo: say so, and offer the nearest months with photos (never a dead end)
 function renderNoMonth(m, withData, R, go) {
@@ -613,7 +714,11 @@ function setKeeping(el, html) {
 // its thumbnails come as blobs (guest.js), a few at a time, as they come near the screen (guestFrames).
 // A photo this page has shown already (SEEN) comes back without the "Loading…" box: it's in the browser's cache.
 const SEEN = new Set();
-const frameHtml = src => (!GUEST && SEEN.has(src) ? '<div class="frame"><img loading="lazy" src="' + src + '"'
+// the shared view's thumbnails already fetched (src -> object URL, revoked with the rest when the cameras change):
+// a redraw (another range, day or animal) shows them at once instead of fetching them again
+const GSEEN = new Map();
+const frameHtml = src => (GUEST && GSEEN.has(src) ? '<div class="frame"><img src="' + GSEEN.get(src) + '"'
+  : !GUEST && SEEN.has(src) ? '<div class="frame"><img loading="lazy" src="' + src + '"'
   : '<div class="frame busy" aria-busy="true"><img ' + (GUEST ? 'data-gsrc="' + src + '"' : 'loading="lazy" decoding="async" src="' + src + '"')) + ' alt="">'
   + '<div class="ph"><i class="spinner" aria-hidden="true"></i>Loading…</div></div>';
 const GQ = [], G_AT_ONCE = 4;
@@ -630,7 +735,8 @@ function gPump() {
   while (gBusy < G_AT_ONCE && GQ.length) {
     const im = GQ.shift(); if (!im.isConnected) continue;
     gBusy++;
-    GUEST.blob(im.dataset.gsrc).then(u => { if (im.isConnected) im.src = u; })
+    const src = im.dataset.gsrc;
+    GUEST.blob(src).then(u => { GSEEN.set(src, u); if (im.isConnected) im.src = u; })
       .catch(e => { if (e instanceof GUEST.Gone) { GUEST.signOut(e.message); return; }
         const f = im.parentElement; if (f && f.classList.contains("frame")) { f.classList.remove("busy"); f.removeAttribute("aria-busy"); f.classList.add("bad"); f.querySelector(".ph").textContent = "Photo not available"; } })
       .finally(() => { gBusy--; gPump(); });
@@ -935,9 +1041,8 @@ function boxActs() {
 if ($("lbday")) $("lbday").onclick = () => {
   if (!BOX) return; const t = BOX.list[BOX.i].t; if (!t) return;
   const d = t.slice(0, 10); closeBox(false);
-  calMonth = window.chfPlain.CAL.monthOf(d); selDay = d; dayPicked = true; dayMode = "all"; calFocus = "day";
   if (location.hash !== "#log") history.replaceState(null, "", "#log");
-  renderLog(); $("log").scrollIntoView({block: "start"});
+  seeDay(d, "day"); $("log").scrollIntoView({block: "start"});
 };
 // "Wrong animal?" in the viewer: the picker under the photo (fixanimal.js), for this photo's animals (the ones it was
 // shown as, when it came from a card). A tap closes it; the viewer stays on the photo and says what it counts as now,
@@ -2599,7 +2704,7 @@ async function start() {
 // the cameras are changed): no timer, no status checks, no live updates.
 const GUEST_SECTIONS = {week: "forecast", log: "activity", patterns: "activity", bucks: "activity", photos: "photos"};
 async function guestReload(q) {
-  GUEST.dropPhotos(); FULL.clear(); GQ.length = 0;
+  GUEST.dropPhotos(); FULL.clear(); GQ.length = 0; GSEEN.clear();
   let s, f;
   try { [s, f] = await Promise.all([api("web/api/season" + (q ? "?" + q : "")), can("forecast") ? api("api/v1/forecast?days=8" + (q ? "&" + q : "")) : Promise.resolve(null)]); }
   catch (err) { if (SEL && (err.status === 403 || err.status === 404)) { setSel(null); return guestReload(""); } throw err; }   // a camera the key no longer has

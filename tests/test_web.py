@@ -435,6 +435,86 @@ def test_day_units_count_like_the_calendar():
 
 
 @pytest.mark.skipif(__import__("shutil").which("node") is None, reason="needs node")
+def test_season_log_ranges_helpers():
+    """plain.js's ranges (the app's the same): Last 7, 14 and 30 days to today, the whole season from its first day,
+    Custom kept inside the season and in order; the span in words; links (?range=…, ?view=calendar, the old
+    ?view=recent is Last 14 days, as is anything else); and the day index finding a kind of deer past midnight."""
+    import json
+    import subprocess
+    from chforecast.web import WEB_DIR
+    js = ("globalThis.window = globalThis; require(%s); const R = window.chfPlain.RANGE, P = window.chfPlain;"
+          "const q = s => new URLSearchParams(s);"
+          "const L = {deer_all: [['2026-11-14T23:50:00', '2026-11-15T00:20:00', 1, 'a', 5, 0.9, 'model']],"
+          " buck: [['2026-11-15T00:05:00', '2026-11-15T00:10:00', 1, 'a', 6, 0.9, 'model']]};"
+          "const big = {deer_all: [], doe: []}; for (const d of R.lastDays('2026-11-16', 365)) for (let i = 0; i < 15; i++) {"
+          " const v = [d + 'T' + String(5 + i).padStart(2, '0') + ':00:00', d + 'T' + String(5 + i).padStart(2, '0') + ':00:00', 1, 'a', 1, 0.9, 'model'];"
+          " big.deer_all.push(v); big.doe.push(v.slice()); }"
+          "big.deer_all.sort((a, b) => a[0] < b[0] ? -1 : 1); big.doe.sort((a, b) => a[0] < b[0] ? -1 : 1);"
+          "const t0 = Date.now(); let n = 0; for (const d of R.daysBetween('2025-11-17', '2026-11-16')) n += P.dayUnits(big, ['deer_all', 'doe'], ['buck', 'doe', 'fawn', 'deer'], d).length;"
+          "const ms = Date.now() - t0;"
+          "console.log(JSON.stringify({labels: R.RANGES.map(r => r[1]),"
+          " s7: R.rangeSpan('7', '2026-11-16', '2026-09-01', '2026-11-16'), s14: R.rangeSpan('14', '2026-11-16', null, null),"
+          " s30: R.rangeSpan('30', '2026-11-16', '2026-09-01', '2026-11-16'), season: R.rangeSpan('season', '2026-11-16', '2025-09-01', '2026-11-16'),"
+          " ahead: R.rangeSpan('season', '2026-11-16', '2026-09-01', '2026-11-18'),"
+          " c1: R.rangeSpan('custom', '2026-11-16', '2026-09-01', '2026-11-16', {from: '2026-10-05', to: '2026-10-01'}),"
+          " c2: R.rangeSpan('custom', '2026-11-16', '2026-09-01', '2026-11-16', {from: '2026-01-01', to: '2027-05-01'}),"
+          " between: R.daysBetween('2026-12-30', '2027-01-02'), back: R.daysBetween('2026-11-17', '2026-11-16'),"
+          " f1: R.fmtSpan('2026-11-03', '2026-11-16', '2026-11-16'), f2: R.fmtSpan('2026-11-16', '2026-11-16', '2026-11-16'),"
+          " f3: R.fmtSpan('2025-12-20', '2026-01-02', '2026-01-02'), w: ['7', 'season', 'custom'].map(R.rangeWords),"
+          " p0: R.parseView(q('')), p1: R.parseView(q('view=recent')), p2: R.parseView(q('view=calendar')), p3: R.parseView(q('range=30')),"
+          " p4: R.parseView(q('range=custom&from=2026-10-01&to=nope')), p5: R.parseView(q('range=9000')),"
+          " v1: R.viewQuery('range', '7'), v2: R.viewQuery('calendar', '7'), v3: R.viewQuery('range', 'custom', {from: '2026-10-01', to: '2026-10-05'}),"
+          " mid: P.dayUnits(L, ['deer_all', 'buck'], ['buck', 'doe', 'fawn', 'deer'], '2026-11-14').map(([v, g]) => [v[4], g]), n, ms}));"
+          % json.dumps(str(WEB_DIR / "plain.js")))
+    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert out["labels"] == ["Last 7 days", "Last 14 days", "Last 30 days", "Whole season", "Custom"]
+    assert out["s7"] == {"from": "2026-11-10", "to": "2026-11-16"} and out["s14"] == {"from": "2026-11-03", "to": "2026-11-16"}
+    assert out["s30"] == {"from": "2026-10-18", "to": "2026-11-16"} and out["season"] == {"from": "2025-09-01", "to": "2026-11-16"}
+    assert out["ahead"]["to"] == "2026-11-18"                     # a camera clock ahead: the season runs to its photo
+    assert out["c1"] == {"from": "2026-10-01", "to": "2026-10-05"} and out["c2"] == {"from": "2026-09-01", "to": "2026-11-16"}
+    assert out["between"] == ["2027-01-02", "2027-01-01", "2026-12-31", "2026-12-30"] and out["back"] == []
+    assert out["f1"] == "Nov 3 – Nov 16" and out["f2"] == "Nov 16" and out["f3"] == "Dec 20, 2025 – Jan 2, 2026"
+    assert out["w"] == ["the last 7 days", "the whole season", "these days"]
+    fourteen = {"view": "range", "range": "14", "custom": {}}
+    assert out["p0"] == fourteen and out["p1"] == fourteen and out["p5"] == fourteen
+    assert out["p2"]["view"] == "calendar" and out["p3"] == {"view": "range", "range": "30", "custom": {}}
+    assert out["p4"] == {"view": "range", "range": "custom", "custom": {"from": "2026-10-01"}}
+    assert out["v1"] == {"range": "7"} and out["v2"] == {"view": "calendar"}
+    assert out["v3"] == {"range": "custom", "from": "2026-10-01", "to": "2026-10-05"}
+    assert out["mid"] == [[6, "buck"]]                            # the buck after midnight is still in the 23:50 visit
+    # a whole season of busy cameras (365 days, 15 deer visits a day): every day's cards quickly, from the day index
+    assert out["n"] == 365 * 15 and out["ms"] < 1500, out["ms"]
+
+
+def test_season_log_opens_on_last_14_days_with_every_range_a_click_away():
+    """The Season log opens on Last 14 days (not remembered: only a link names another view); Last 7 and 30 days, the
+    whole season, Custom and Calendar are one click each in one switch; Custom's From and To change the list at once
+    (no Apply); the range's cards are newest first by day with See this day, totals in visits, a page at a time with
+    the next as the end nears; the cards already shown are kept on a redraw (setKeeping), and the shared view's
+    thumbnails aren't fetched again."""
+    web = Path(__file__).resolve().parents[1] / "src" / "chforecast" / "webapp"
+    js, html, css = (web / "app.js").read_text(), (web / "index.html").read_text(), (web / "app.css").read_text()
+    rng = js[js.index("// ------------------------------------------------------------------ season log: a range of days"):js.index("function renderNoMonth")]
+    assert 'let logView = "range", logRange = "14", logCustom = {}' in rng
+    assert "RANGE.parseView(new URLSearchParams(location.search))" in rng        # a link opens its view
+    assert "localStorage" not in rng and "store.set" not in rng                 # nothing remembered
+    assert 'chip("calendar", "Calendar")' in rng and "RANGE.RANGES.map" in rng
+    assert '$("logfrom").onchange = set("from"); $("logto").onchange = set("to");' in rng   # Custom: no Apply step
+    assert "history.replaceState(history.state" in rng                          # the address follows, no new entry
+    assert "setKeeping($(\"rangecard\"), h)" in rng and "new IntersectionObserver" in rng
+    assert "u.slice().reverse()" in rng and "data-see=" in rng and "See this day" in rng
+    assert "No animal visits in " in rng and 'data-view="season">Whole season' in rng and 'data-view="calendar">Open the calendar' in rng
+    assert "Photos aren’t shared with this key." in rng
+    assert 'if ($("lbday")) $("lbday").onclick' in js and 'seeDay(d, "day")' in js   # the viewer's day opens the calendar
+    for el in ('id="logview" class="chips logview" role="group" aria-label="Show" hidden', 'id="logcustom"', 'type="date" id="logfrom"',
+               'type="date" id="logto"', 'class="logwrap" id="logwrap"', 'class="card" id="rangecard" hidden'):
+        assert el in html, el
+    assert "It opens on the last 14 days" in html
+    assert ".logview .chip{font-size:14px;padding:7px 14px;min-height:36px}" in css
+    # the shared view: a thumbnail already fetched comes back at once, and is dropped with the rest when the cameras change
+    assert "GSEEN.set(src, u)" in js and "GUEST && GSEEN.has(src)" in js and "GQ.length = 0; GSEEN.clear();" in js
+
+
 def test_month_calendar_helpers():
     """The Season log shows one month at a time: Monday-first weeks, the months the selectors offer (first photo's
     month to this month; later ones can't be picked), the year boundary, and the day the panel opens on."""

@@ -77,8 +77,25 @@ async function main() {
     clip: { x: 0, y: top.y - 8, width: 1280, height: tree.y + tree.height - top.y + 16 } });
   await page.click("#selcancel");
 
-  // season log, with a busy day opened
+  // season log: it opens on Last 14 days (the animals spotted, then the visits newest first); Custom's From and To
   await page.locator("#log").scrollIntoViewIfNeeded();
+  await page.locator("#rangecard .dayhead h3").waitFor();
+  await page.waitForFunction(() => !document.querySelector("#rangecard .frame.busy"), null, { timeout: 15000 }).catch(() => {});
+  await shot("web-season-range", page.locator("#log"));
+  await page.click('#logview [data-view="custom"]');
+  await page.locator("#logcustom:not([hidden])").waitFor();
+  {
+    const to = await page.locator("#logto").inputValue(), d = new Date(to + "T00:00:00Z");
+    const back = (n) => new Date(d.getTime() - n * 864e5).toISOString().slice(0, 10);
+    await page.locator("#logto").fill(back(7)); await page.locator("#logto").dispatchEvent("change");
+    await page.locator("#logfrom").fill(back(13)); await page.locator("#logfrom").dispatchEvent("change");
+    await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  }
+  await settle();
+  await page.waitForFunction(() => !document.querySelector("#rangecard .frame.busy"), null, { timeout: 15000 }).catch(() => {});
+  await shot("web-season-custom", page.locator("#log"));
+  // the calendar, with a busy day opened
+  await page.click('#logview [data-view="calendar"]');
   const busy = page.locator("#cal td.cd .cn").last();
   await busy.click();
   await settle();
@@ -545,8 +562,9 @@ async function main() {
   await settle();
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot("web-report-dark");
-  // the season log in the dark, a busy day opened with its photos
+  // the season log in the dark: its calendar, a busy day opened with its photos
   await page.locator("#log").scrollIntoViewIfNeeded();
+  await page.click('#logview [data-view="calendar"]');
   await page.locator("#cal td.cd .cn").last().click();
   await page.waitForFunction(() => !document.querySelector("#daycard .frame.busy"), null, { timeout: 15000 });
   await settle();

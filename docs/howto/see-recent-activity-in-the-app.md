@@ -1,7 +1,7 @@
 ---
-title: See the last 14 days and the season log in the app
-summary: Further down the app's Forecast screen, the Season log shows a month's calendar and each day's visits; its Last 14 days lists the newest visits.
-keywords: season log, last 14 days, recent activity, app, sightings, visits, photos in app, android
+title: See the last 14 days, any range and the season log in the app
+summary: Further down the app's Forecast screen, the Season log opens on Last 14 days; Last 7 days, Last 30 days, Whole season, Custom and Calendar are a tap away.
+keywords: season log, last 14 days, last 7 days, last 30 days, whole season, custom, date range, recent activity, app, sightings, visits, photos in app, android
 synonyms: what came in this week on my phone, sightings on phone, see photos in the app, app season log, recent visits, recent activity
 section: The CheapHunter app
 order: 30
@@ -9,12 +9,14 @@ image: app-activity.webp
 disclaimers: activity-sharing, live-locations, photos-sharing
 ---
 1. On the app's Forecast screen, scroll to **Activity** and tap **Season log**.
-2. **Calendar** shows a month: tap a day to see its visits. **Last 14 days**, next to it, shows the animals spotted
-   over the last two weeks, counted in visits like the calendar, then each visit newest first, under its day.
-   **See this day** opens that day on the calendar.
-3. Pull down to refresh. It loads only when you open it: the app never checks in the background or sends alerts.
+2. It opens on **Last 14 days**: the animals spotted over the last two weeks, counted in visits like the calendar,
+   then each visit newest first, under its day. **See this day** opens that day on the calendar.
+3. For other days, tap **Last 7 days**, **Last 30 days**, **Whole season** or **Custom** (pick **From** and **To**;
+   the list changes at once). **Calendar** shows a month: tap a day to see its visits. The app always opens on Last
+   14 days; it doesn't remember the range.
+4. Pull down to refresh. It loads only when you open it: the app never checks in the background or sends alerts.
 
-![The app's Season log on Last 14 days: the state-law notice, the Cameras picker, the Calendar and Last 14 days buttons, the animals spotted counted in visits, and the newest visits with their photos under today's date](../images/app-activity.webp)
+![The app's Season log on Last 14 days: the state-law notice, the Cameras picker, the Last 7, 14 and 30 days, Whole season, Custom and Calendar buttons, the animals spotted counted in visits, and the newest visits with their photos under today's date](../images/app-activity.webp)
 
 - Admins see it; a share key sees it only if the owner checked **Which days animals came** for that key.
 - In the **Android** app, the admin key, and a share key with **Trail-camera photos**, also see each visit's photo, shown
