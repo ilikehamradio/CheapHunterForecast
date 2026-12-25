@@ -24,7 +24,9 @@ from . import db, fcmodel as M
 log = logging.getLogger(__name__)
 
 MODEL_META = "forecast_model"
-MODEL_VERSION = 2               # the model's code version: a stored check from another version is ignored
+MODEL_VERSION = 3               # the model's code version: a stored check from another version is ignored, and a new
+                                # one runs within seconds of start. Bump it whenever the check or the calibration changes
+                                # (3: v0.1.40's slope pull, chance bound and waiting cameras)
 WARM_DAYS, STEP_DAYS, HORIZON_DAYS = 28, 7, 7
 MAX_FOLDS = 26                  # the last half year of weeks is enough, and keeps a check to minutes
 MARGIN = 0.005                  # a challenger must cut the Brier score by 0.5% (and not raise the log loss)

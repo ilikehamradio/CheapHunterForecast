@@ -402,3 +402,20 @@ def test_no_percentage_says_the_real_reason(demo, tmp_path):
     assert a["doe"]["pct_reason"] == "more_weeks" and a["doe"]["pct_note"].startswith("Needs more weeks of photos")
     assert a["buck"]["pct_reason"] is None and a["buck"]["show_pct"]
     assert not any("Not enough data" in (x["pct_note"] or "") for x in a.values())
+
+
+def test_a_check_stored_before_the_calibration_changed_is_run_again(demo, tmp_path):
+    """v0.1.40 changed the calibration but kept MODEL_VERSION 2, so an upgraded server kept v0.1.39's check (Any deer
+    'Not reliable yet', every top sit 'about usual') for up to a day. A check stored by version 2 is now ignored:
+    the forecast says Checking… and the check is due at once."""
+    import shutil
+    shutil.copy(demo / "forecast.db", tmp_path / "forecast.db")
+    con = db.connect(tmp_path / "forecast.db")
+    old = selfcheck.load(con)
+    old["version"] = 2
+    old.pop("photo_max_id", None)
+    old.pop("photo_max_ts", None)
+    selfcheck.save(con, old)
+    assert selfcheck.MODEL_VERSION >= 3 and selfcheck.load(con) is None and selfcheck.due(con)
+    a = forecast.build(con, _settings(tmp_path))["animals"]["deer_all"]
+    assert a["pct_reason"] == "checking" and not a["show_pct"]
