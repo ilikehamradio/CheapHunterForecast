@@ -11,7 +11,6 @@ threshold was never classified) is put back in the queue, and the worker reproce
 from __future__ import annotations
 
 import json
-from bisect import bisect_right
 import logging
 from collections import defaultdict
 from datetime import timedelta
@@ -32,10 +31,9 @@ def _chunks(seq, n):
 
 def _targets(con, around) -> list:
     """Done photos to recount: all, or those within the repeat window of any (camera, ts) in around."""
-    rows = con.execute("SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND ts IS NOT NULL "
-                       "ORDER BY ts, photo_id").fetchall()
     if around is None:
-        return rows
+        return con.execute("SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND ts IS NOT NULL "
+                           "ORDER BY ts, photo_id").fetchall()
     win = timedelta(hours=repeats.WINDOW_HOURS)
     spans = defaultdict(list)
     for cam, ts in sorted(set(around)):
@@ -45,12 +43,11 @@ def _targets(con, around) -> list:
             spans[cam][-1][1] = max(spans[cam][-1][1], hi)
         else:
             spans[cam].append([lo, hi])
-    starts = {cam: [lo for lo, _ in v] for cam, v in spans.items()}
-
-    def inside(r):
-        k = bisect_right(starts.get(r["camera"], []), r["ts"]) - 1
-        return k >= 0 and r["ts"] <= spans[r["camera"]][k][1]
-    return [r for r in rows if inside(r)]
+    # each span read by itself (index photos_camera), not every photo of the season filtered here
+    rows = [r for cam, v in spans.items() for lo, hi in v for r in con.execute(
+        "SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND ts IS NOT NULL AND camera IS ? "
+        "AND ts BETWEEN ? AND ?", (cam, lo, hi))]
+    return sorted(rows, key=lambda r: (r["ts"], r["photo_id"]))
 
 
 def _immediate(con):

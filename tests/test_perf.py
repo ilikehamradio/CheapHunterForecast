@@ -131,3 +131,57 @@ def test_large_answers_without_secrets_are_gzipped_and_nothing_else(service, sou
         assert "content-encoding" not in r.headers, url
     r = c.get("/static/app.js", headers={"Accept-Encoding": "identity"})
     assert "content-encoding" not in r.headers and len(r.content) > 100_000
+
+
+def _repeat_db(tmp_path):
+    import random
+    from datetime import timedelta
+    from chforecast.config import Settings
+    s = Settings(data_dir=tmp_path, source="local:" + str(tmp_path / "p"), tz="America/Denver", weather_enabled=False)
+    con = db.init(s.db_path)
+    rnd = random.Random(3)
+    with con:
+        for cam in ("a", "b", None):
+            if cam:
+                con.execute("INSERT INTO cameras (camera, name, created_at) VALUES (?, ?, '2026-01-01T00:00:00')",
+                            (cam, cam))
+            t = datetime(2026, 3, 6)            # across the DST change (March 8)
+            for i in range(400):
+                t += timedelta(minutes=rnd.choice([1, 2, 30, 45, 90, 240]))
+                pid = con.execute("INSERT INTO photos (path, size, status, camera, ts, ir, queued_at) VALUES "
+                                  "(?, 1, 'done', ?, ?, ?, '2026-01-01T00:00:00')",
+                                  (f"{cam}/{i}.jpg", cam, t.isoformat(), int(t.hour < 6 or t.hour > 19))).lastrowid
+                static = rnd.random() < 0.6     # the same box again and again: a repeat
+                x, y = (0.4, 0.4) if static else (rnd.random() * 0.7, rnd.random() * 0.7)
+                con.execute("INSERT INTO detections (photo_id, cat, conf, x, y, w, h, label, label_prob) VALUES "
+                            "(?, 'animal', 0.6, ?, ?, 0.2, 0.2, 'doe', 0.8)", (pid, x, y))
+    return con, s
+
+
+def test_repeats_near_some_photos_match_repeats_of_all(tmp_path):
+    # a "Wrong animal?" reads only the hours around its photos; the flags must be what a full pass finds there
+    from chforecast import repeats
+    con, s = _repeat_db(tmp_path)
+    every = repeats.find(con, s)
+    assert every                                     # the data has repeats to find
+    ids_all = [r[0] for r in con.execute("SELECT photo_id FROM photos ORDER BY photo_id")]
+    for pick in (ids_all[5:6], ids_all[200:203], ids_all[399:401] + ids_all[795:797], ids_all[::97]):
+        dets = {r[0] for r in con.execute(f"SELECT det_id FROM detections WHERE photo_id IN "
+                                          f"({','.join('?' * len(pick))})", pick)}
+        assert repeats.find(con, s, pick) == every & dets
+
+
+def test_recount_targets_around_match_filtering_every_photo(tmp_path):
+    from datetime import timedelta
+    from chforecast import recount, repeats
+    con, s = _repeat_db(tmp_path)
+    rows = con.execute("SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND ts IS NOT NULL "
+                       "ORDER BY ts, photo_id").fetchall()
+    rows = [r for r in rows if r["camera"]]          # a processed photo always has its camera
+    win = timedelta(hours=repeats.WINDOW_HOURS)
+    for around in ([rows[10]], rows[300:305], rows[::150]):
+        pairs = [(r["camera"], r["ts"]) for r in around]
+        want = [r["photo_id"] for r in rows if any(
+            c == r["camera"] and (db.parse_ts(t) - win).isoformat() <= r["ts"] <= (db.parse_ts(t) + win).isoformat()
+            for c, t in pairs)]
+        assert [r["photo_id"] for r in recount._targets(con, pairs)] == want

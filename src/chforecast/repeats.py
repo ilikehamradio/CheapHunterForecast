@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
+from datetime import timedelta
 
 import numpy as np
 
@@ -45,17 +46,53 @@ def _iou(boxes: np.ndarray, ref: np.ndarray) -> np.ndarray:
     return inter / (bw * bh + rw * rh - inter + 1e-9)
 
 
+def _near(con, want: set, window: float) -> list:
+    """The done photos of the cameras of the photos in want, from WINDOW_HOURS before the first of them to
+    WINDOW_HOURS after the last (each camera on its own), ordered by camera, time and id: every photo find() can
+    compare them with. A burst is told by the gaps between photos next to each other, all inside that span, so
+    the result is the same as from every photo (a "Wrong animal?" reads hours of photos, not the whole season)."""
+    span: dict = {}
+    ids = sorted(want)
+    for i in range(0, len(ids), 500):
+        part = ids[i:i + 500]
+        for cam, lo, hi in con.execute(
+                f"SELECT camera, min(ts), max(ts) FROM photos WHERE status = 'done' AND ts IS NOT NULL "
+                f"AND photo_id IN ({','.join('?' * len(part))}) GROUP BY camera", part):
+            a, b = span.get(cam, (lo, hi))
+            span[cam] = (min(a, lo), max(b, hi))
+    out = []
+    for cam in sorted(span, key=lambda c: (c is not None, c or "")):
+        lo, hi = span[cam]
+        w = timedelta(seconds=window)
+        # one second more on each side: find() compares Unix times, which can differ from the wall clock by
+        # a DST hour; the bisect there takes the exact window from what's read
+        lo = (db.parse_ts(lo) - w - timedelta(hours=1, seconds=1)).isoformat()
+        hi = (db.parse_ts(hi) + w + timedelta(hours=1, seconds=1)).isoformat()
+        out += con.execute("SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND ts IS NOT NULL "
+                           "AND camera IS ? AND ts BETWEEN ? AND ? ORDER BY ts, photo_id", (cam, lo, hi)).fetchall()
+    return out
+
+
 def find(con, s: Settings, photo_ids=None) -> set[int]:
     """The det_ids of repeat boxes among the classified animal boxes of photo_ids (None: every photo). Reads only;
     the caller writes the flags (recount.recount)."""
     want = None if photo_ids is None else set(photo_ids)
-    photos = con.execute("SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND ts IS NOT NULL "
-                         "ORDER BY camera, ts, photo_id").fetchall()
-    boxes = defaultdict(list)
-    for r in con.execute("SELECT photo_id, det_id, x, y, w, h, conf, label FROM detections WHERE cat = 'animal'"):
-        boxes[r[0]].append(r)
     gap = s.visit_gap_minutes * 60
     window = WINDOW_HOURS * 3600
+    boxes = defaultdict(list)
+    if want is None:
+        photos = con.execute("SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND ts IS NOT NULL "
+                             "ORDER BY camera, ts, photo_id").fetchall()
+        for r in con.execute("SELECT photo_id, det_id, x, y, w, h, conf, label FROM detections WHERE cat = 'animal'"):
+            boxes[r[0]].append(r)
+    else:
+        photos = _near(con, want, window)
+        ids = [p["photo_id"] for p in photos]
+        for i in range(0, len(ids), 500):
+            part = ids[i:i + 500]
+            for r in con.execute("SELECT photo_id, det_id, x, y, w, h, conf, label FROM detections WHERE cat = 'animal' "
+                                 f"AND photo_id IN ({','.join('?' * len(part))})", part):
+                boxes[r[0]].append(r)
     out: set[int] = set()
     by_cam = defaultdict(list)
     for p in photos:
