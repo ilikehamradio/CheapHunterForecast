@@ -1383,7 +1383,7 @@ async function loadPair() {
 }
 // share keys: read-only keys for other people. The server enforces what they can reach; this only edits them.
 let ACT_NOTICE = "";   // from the server: shown, never enforced, whenever a key gets the activity scope
-let PHOTO_WARN = null; // from the server (access.PHOTOS_DISCLAIMER): accepted in a dialog before a key gets photos
+let PHOTO_WARN = null; // from the server (access.PHOTOS_DISCLAIMER): accepted once for the server, on the form, before any key gets photos
 // What a buddy can see, in plain words (the CheapHunter app's share form uses the same): a title and one line under
 // it. A scope the server adds later falls back to its own description ("Title: line").
 const SCOPE_WORDS = {
@@ -1402,13 +1402,14 @@ function placesOf(k) {
 function shareFields(k, scopes) {
   const places = placesOf(k), pick = places === "pick", many = manyProps(), has = s => !!k && k.scopes.includes(s);
   const hasP = p => pick && (k.properties || []).includes(p), hasC = c => pick && (k.cameras || []).includes(c.camera);
-  // three big rows. Trail-camera photos: off unless checked, and on only after the warning is accepted (the server
-  // refuses it otherwise); it brings Which days animals came with it (they're the photos of its visits)
+  // three big rows. Trail-camera photos: off unless checked; until the server has the owner's one acceptance, checking
+  // it shows the short note with its own box (photoAckBox), and the server refuses photos without it. It brings
+  // Which days animals came with it (they're the photos of its visits)
   return '<fieldset class="scopes"><legend>What can they see?</legend>' + Object.entries(scopes).map(([s, d]) => { const [t, sub] = scopeWords(s, d);
       return '<label class="bigck' + (s === "photos" ? " photo" : "") + '"><input type="checkbox" name="scope" value="' + esc(s) + '"'
         + (k ? (has(s) ? " checked" : "") : (s === "forecast" ? " checked" : "")) + "><span><b>" + esc(t) + "</b>" + (sub ? "<small>" + esc(sub) + "</small>" : "") + "</span></label>"; }).join("") + "</fieldset>"
     + '<p class="note actnote"' + (has("activity") ? "" : " hidden") + ">" + esc(ACT_NOTICE) + "</p>"
-    + (scopes.photos ? '<p class="note photonote"' + (has("photos") ? "" : " hidden") + "><b>Photos on.</b> " + (k && k.photos_accepted_at ? "You accepted the photo-sharing warning on " + esc(longTime(k.photos_accepted_at)) + ". " : "")
+    + (scopes.photos ? photoAckBox() + '<p class="note photonote"' + (has("photos") ? "" : " hidden") + "><b>Photos on.</b> " + (SK && SK.photos_accepted ? "You accepted the note about sharing photos on " + esc(longTime(SK.photos_accepted.at)) + ". " : "")
       + "They see the photos of the visits they can see, without their hidden details (GPS, camera data), and never photos with a person or vehicle in them. You’re responsible for following your state’s laws. Uncheck to stop.</p>" : "")
     + (S.cameras.length > 1 || many ? '<div class="row"><label class="lbl">Which places? <select name="places">'
       + '<option value="all"' + (places === "all" ? " selected" : "") + ">All my places</option>"
@@ -1419,9 +1420,27 @@ function shareFields(k, scopes) {
       + '<div class="picklist">' + byName(S.cameras).map(c => '<label class="ck"><input type="checkbox" name="cam" value="' + esc(c.camera) + '" data-cp="' + c.property_id + '"' + (hasC(c) || hasP(c.property_id) ? " checked" : "") + (hasP(c.property_id) ? " disabled" : "") + "> <span>" + esc(c.name) + "</span>" + (many ? ' <small class="note">' + esc(propName(c.property_id)) + "</small>" : "") + "</label>").join("") + "</div>"
       + '<p class="err pickerr" hidden>Check at least one camera or place, or pick All my places.</p></div>' : "");
 }
+// The short photos note (access.PHOTOS_DISCLAIMER), accepted once for this server: shown on the form under the
+// rows while Trail-camera photos is checked, until the server has it. Its details are folded under More about this.
+// It covers the season log's state-law note too, so checking photos asks once, not twice.
+function photoAckBox() {
+  const w = PHOTO_WARN;
+  if (!w || (SK && SK.photos_accepted)) return "";
+  return '<div class="banner bad disclaimer photoack" role="group" aria-label="' + esc(w.title) + '" hidden><h5>' + esc(w.title) + "</h5><p>" + esc(w.text || "") + "</p>"
+    + '<details><summary>More about this</summary><ul>' + (w.points || []).map(p => "<li>" + esc(p) + "</li>").join("") + "</ul>" + (w.once ? '<p class="note">' + esc(w.once) + "</p>" : "") + "</details>"
+    + '<label class="accept"><input type="checkbox" name="photoack"> ' + esc(w.accept) + "</label>"
+    + '<p class="err ackerr" hidden>Check the box above to turn on photos, or uncheck Trail-camera photos.</p></div>';
+}
+// Photos checked, the note shown and its box not checked: say so by the box instead of saving
+function photoAckMissing(f) {
+  const ph = f.querySelector('[name=scope][value="photos"]'), box = f.querySelector(".photoack"), e = f.querySelector(".ackerr");
+  const bad = !!(ph && ph.checked && box && !box.hidden && !f.elements.photoack.checked);
+  if (e) e.hidden = !bad;
+  return bad;
+}
 function shareBody(f) {
   const body = {scopes: [...f.querySelectorAll("[name=scope]:checked")].map(x => x.value)};
-  if (body.scopes.includes("photos") && f.dataset.photoAck && PHOTO_WARN) body.photos_ack = {accept: true, version: PHOTO_WARN.version};
+  if (body.scopes.includes("photos") && f.elements.photoack && f.elements.photoack.checked && PHOTO_WARN) body.photos_ack = {accept: true, version: PHOTO_WARN.version};
   const pl = f.elements.places;
   if (pl) {
     if (pl.value === "all") { body.properties = null; body.cameras = null; }
@@ -1453,44 +1472,29 @@ function confirmActivity() {
     document.body.appendChild(d); d.showModal(); d.querySelector('button[value="cancel"]').focus();
   });
 }
-// The photo-sharing warning (access.PHOTOS_DISCLAIMER): every point, a checkbox that must be checked, then
-// "Turn on photos". Resolves true only for that. Esc, Cancel or closing it: photos stay off.
-function confirmPhotos() {
-  return new Promise(resolve => {
-    const w = PHOTO_WARN, d = document.createElement("dialog"); d.className = "confirm photowarn"; d.setAttribute("aria-labelledby", "phdlgh");
-    d.innerHTML = '<h3 id="phdlgh">' + esc(w.title) + '</h3><div class="banner bad disclaimer"><ul>' + w.points.map(p => "<li>" + esc(p) + "</li>").join("") + "</ul>"
-      + '<label class="accept"><input type="checkbox" name="accept"> ' + esc(w.accept) + "</label></div>"
-      + '<div class="row"><button class="btn" type="button" value="cancel">Cancel</button><button class="btn primary" type="button" value="on" disabled>Turn on photos</button></div>';
-    let ok = false;
-    const tick = d.querySelector("[name=accept]"), on = d.querySelector('button[value="on"]');
-    tick.onchange = () => { on.disabled = !tick.checked; };
-    d.querySelectorAll("button").forEach(b => b.onclick = () => { ok = b.value === "on" && tick.checked; d.close(); });
-    d.addEventListener("close", () => { d.remove(); resolve(ok); });
-    document.body.appendChild(d); d.showModal(); d.querySelector('button[value="cancel"]').focus();
-  });
-}
 function bindAllCams(f) {
   const act = f.querySelector('[name=scope][value="activity"]'), note = f.querySelector(".actnote");
-  const ph = f.querySelector('[name=scope][value="photos"]'), phNote = f.querySelector(".photonote");
-  // photos ride on activity: unchecking Which days animals came unchecks photos too (and forgets the acceptance on this form)
-  const photosFollow = () => { if (!ph) return; if (!act.checked) { ph.checked = false; delete f.dataset.photoAck; }
-    if (phNote) phNote.hidden = !ph.checked; };
+  const ph = f.querySelector('[name=scope][value="photos"]'), phNote = f.querySelector(".photonote"), ack = f.querySelector(".photoack");
+  // photos ride on activity: unchecking Which days animals came unchecks photos too. While the photos note is
+  // shown, it stands in for the season log's notice (it says the same and more), so that one is hidden.
+  const photosFollow = () => { if (!ph) return; if (act && !act.checked) ph.checked = false;
+    if (ack) { ack.hidden = !ph.checked; if (!ph.checked) { f.elements.photoack.checked = false; ack.querySelector(".ackerr").hidden = true; } }
+    if (phNote) phNote.hidden = !ph.checked || !!(ack && !ack.hidden);   // "Photos on." once the note is behind them
+    if (note && act) note.hidden = !act.checked || !!(ack && !ack.hidden); };
   // as in the app: checking Activity shows the state-law notice, and it's on only after "Turn on". Unchecking needs no confirm.
   if (act && note) act.addEventListener("change", async () => {
     if (!act.checked) { note.hidden = true; photosFollow(); return; }
     act.checked = false;
     const ok = await confirmActivity();
     act.checked = ok; note.hidden = !ok; photosFollow(); act.focus(); if (ok) f.dispatchEvent(new Event("input", {bubbles: true})); });
-  // checking Trail-camera photos opens the photo-sharing warning: on only once it's accepted. Without Which days
-  // animals came, its state-law notice comes first, and both turn on only if both are accepted. A key that already
-  // has photos keeps them without asking again; unchecking needs no confirm, and turning them on later asks again.
-  if (ph && PHOTO_WARN) ph.addEventListener("change", async () => {
-    if (!ph.checked) { delete f.dataset.photoAck; photosFollow(); return; }
-    ph.checked = false;
-    const actWas = act ? act.checked : true;
-    const ok = (actWas || await confirmActivity()) && await confirmPhotos();
-    if (ok && act && !actWas) { act.checked = true; if (note) note.hidden = false; }
-    ph.checked = ok; if (ok) f.dataset.photoAck = "1"; photosFollow(); ph.focus(); if (ok) f.dispatchEvent(new Event("input", {bubbles: true})); });
+  // checking Trail-camera photos checks Which days animals came too, with no second notice: before the server's one
+  // acceptance the short photos note shows under the rows with its own box (saving asks for it); after it, photos
+  // are a plain checkbox. Unchecking needs no confirm.
+  if (ph) ph.addEventListener("change", () => {
+    if (ph.checked && act && !act.checked) act.checked = true;
+    photosFollow();
+    if (ph.checked && ack) ack.scrollIntoView({block: "nearest"}); });
+  if (ack) f.elements.photoack.addEventListener("change", () => { if (f.elements.photoack.checked) ack.querySelector(".ackerr").hidden = true; });
   if (!f.elements.places) return;
   const box = f.querySelector(".pickbox");
   const sync = () => { const pick = f.elements.places.value === "pick", props = [...f.querySelectorAll("[name=prop]:checked")].map(x => +x.value);
@@ -1600,6 +1604,7 @@ function bindNewShare(nf) {
     const label = name.value.trim(), body = shareBody(nf);
     if (!label) { bad("Type your buddy’s name, e.g. Neighbor."); name.focus(); return; }
     if (!body.scopes.length) { msg.className = "msg err"; msg.textContent = "Check what they can see: at least Best times to hunt or Which days animals came."; return; }
+    if (photoAckMissing(nf)) { nf.elements.photoack.focus(); return; }
     if (pickEmpty(nf)) { nf.elements.places.focus(); return; }
     msg.textContent = "";
     try { const k = await api("api/v1/share-keys", {method: "POST", body: {label, ...body}, btn: sub(e), ok: "Share key made"});
@@ -1625,6 +1630,7 @@ function bindShareRow(row, k) {
   f.onsubmit = async e => { e.preventDefault();
     if (!f.elements.label.value.trim()) { msg.className = "msg err"; msg.textContent = "Type your buddy’s name."; f.elements.label.focus(); return; }
     if (!shareBody(f).scopes.length) { msg.className = "msg err"; msg.textContent = "Check what they can see: at least Best times to hunt or Which days animals came."; return; }
+    if (photoAckMissing(f)) { f.elements.photoack.focus(); return; }
     if (pickEmpty(f)) { f.elements.places.focus(); return; }
     msg.textContent = "";
     try { await api(url, {method: "PATCH", body: {label: f.elements.label.value.trim(), ...shareBody(f)}, btn: save, ok: "Share key saved"});

@@ -185,7 +185,7 @@ def test_share_key_list_carries_the_activity_notice(client):
 SHARE_ADMIN_ROUTES = [("GET", "/api/v1/share-keys"), ("POST", "/api/v1/share-keys"),
                       ("PATCH", "/api/v1/share-keys/{id}"), ("POST", "/api/v1/share-keys/{id}/revoke"),
                       ("POST", "/api/v1/share-keys/{id}/restore"), ("POST", "/api/v1/share-keys/{id}/rotate"),
-                      ("DELETE", "/api/v1/share-keys/{id}")]
+                      ("DELETE", "/api/v1/share-keys/{id}"), ("POST", "/api/v1/share-keys/sharing-note")]
 
 
 def test_share_key_management_is_admin_only(client):

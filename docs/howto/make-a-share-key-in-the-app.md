@@ -14,9 +14,9 @@ The app's form uses the same words as the web page's **Share with a buddy**.
 2. Under **Buddy's name**, type a name.
 3. Under **What can they see?**, **Best times to hunt** is checked. Check **Which days animals came** only if you
    mean to: the app shows the state-law note and asks you to tap **Turn on**.
-4. **Trail-camera photos** stay off. They're turned on only on the server's web page, where you read the
-   photo-sharing warning ([share photos](share-photos-with-a-key.md)); tapping the row in the app offers to open
-   that page. A key that already has photos keeps them when you change it in the app, and you can turn them off there.
+4. **Trail-camera photos** stay off unless you check them ([share photos](share-photos-with-a-key.md)). The first
+   time on your server, a short note about state laws shows under the rows: check *I understand…* to go on. After
+   that, photos are a plain checkbox. (With an older server, the app offers to open its web page to turn photos on.)
 5. Under **Which places?**, keep **All my places**, pick one property, or pick **Pick cameras…** and check
    properties or cameras.
 6. Tap **Make a key to send**.

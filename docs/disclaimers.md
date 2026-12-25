@@ -47,11 +47,11 @@ for following your state's laws. Which days animals came (activity) is off for e
 
 ## Sharing trail-camera photos {#photos-sharing}
 
-Short: Some states restrict sharing trail-camera photos for hunting; Trail-camera photos is off until you accept its warning, and you're responsible for who sees them.
+Short: Some states restrict sharing trail-camera photos for hunting; Trail-camera photos is off on every key until you check it, after a short note accepted once, and you're responsible for who sees them.
 
 Some states restrict or ban using, sharing or sending trail-camera photos, or live information about where game is,
 to help hunt, at least during some seasons, and some limit trail cameras on some land. **Trail-camera photos** is off
-for every share key; it turns on only after you accept its warning. You alone decide who sees your photos, and
+for every share key until you check it on that key; the first time, you accept a short note once for the server. You alone decide who sees your photos, and
 you're responsible for following your state's laws; the person you share with is responsible for following theirs.
 Anyone with the key can save what they see and pass the key on: revoke it to stop it. This isn't legal advice.
 

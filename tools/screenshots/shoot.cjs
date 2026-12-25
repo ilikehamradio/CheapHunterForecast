@@ -289,18 +289,29 @@ async function main() {
   await page.locator('dialog.confirm button[value="on"]').click();
   await nf.locator('[name=scope][value="activity"]:checked').waitFor();
   await shot("settings-share-keys", sharecard);
-  // Trail-camera photos asks first: the photo-sharing warning, shot and canceled (photos stay off)
-  await nf.locator('[name=scope][value="photos"]').click();
-  await page.locator("dialog.photowarn").waitFor();
-  await shot("settings-share-photos-warning", page.locator("dialog.photowarn"));
-  await page.locator('dialog.photowarn button[value="cancel"]').click();
-  await page.locator("dialog.photowarn").waitFor({ state: "detached" });
   await nf.locator("button[type=submit]").click();
   await page.locator("#share .skmade").waitFor();
   // the demo server made a real (throwaway) key: show an obviously made-up one instead
   await page.evaluate((k) => { document.getElementById("freshkey").textContent = k;
     const n = document.querySelector("#share .skrow.open form.sharekey .note"); n.textContent = n.textContent.replace(/…\S+/, "…" + k.slice(-4)); }, FAKE_SHARE_KEY);
   await shot("settings-new-share-key", page.locator("#share .skrow.open"));
+  // Trail-camera photos on a server that hasn't accepted the photos note yet (the demo has: its list is answered as a
+  // fresh server's would be, photos_accepted null): the short note on the form, with its box; nothing is saved
+  await page.route(/\/api\/v1\/share-keys$/, async (r) => {
+    if (r.request().method() !== "GET") return r.continue();
+    const res = await r.fetch();
+    return r.fulfill({ response: res, json: { ...(await res.json()), photos_accepted: null } });
+  });
+  await page.reload();
+  await page.locator("#share #sknew").waitFor();
+  await page.waitForLoadState("networkidle");
+  await page.click("#sknew");
+  await page.locator("#newshare input[name=label]").fill("Cousin");
+  await page.locator('#newshare [name=scope][value="photos"]').click();
+  await page.locator("#newshare .photoack").waitFor();
+  await shot("settings-share-photos-note", page.locator("#newshare"));
+  await page.click("#sknewcancel");
+  await page.unroute(/\/api\/v1\/share-keys$/);
 
   // cloud storage wizard, local states only. Clicking a provider just shows its form; "Start sign-in" is never
   // pressed. Step 2 is revealed in the page without contacting anyone, with a dummy button in place of the link.

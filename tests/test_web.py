@@ -154,9 +154,9 @@ def test_activity_scope_needs_an_explicit_turn_on(client):
 
 
 def test_trail_camera_photos_stay_opt_in_and_bring_the_season_log(client):
-    """F13: three big rows in plain words. Photos are never checked on a new key; checking them asks the state-law
-    notice first (when Which days animals came is off) and then the photo warning, and turns both on only if both
-    are accepted. Unchecking the season log unchecks photos."""
+    """F13: three big rows in plain words. Photos are never checked on a new key; checking them checks the season log
+    too. Until the server has the owner's one acceptance, the short photos note shows on the form with its own box,
+    which covers the season log's notice too. Unchecking the season log unchecks photos."""
     app = client.get("/static/app.js").text
     words = app[app.index("const SCOPE_WORDS"):app.index("function shareFields")]
     for t in ("Best times to hunt", "Which days animals came", "The season log, without photos", "Trail-camera photos",
@@ -166,11 +166,18 @@ def test_trail_camera_photos_stay_opt_in_and_bring_the_season_log(client):
     assert '(s === "forecast" ? " checked" : "")' in fields          # a new key: only the forecast is checked
     assert "What can they see?" in fields and "Which places?" in fields and "All my places" in fields and "Pick cameras…" in fields
     bind = app[app.index("function bindAllCams"):app.index("function shareMessage")]
-    ph = bind[bind.index("if (ph && PHOTO_WARN)"):]
-    assert "ph.checked = false;" in ph and "(actWas || await confirmActivity()) && await confirmPhotos()" in ph
-    assert ph.index("ph.checked = false;") < ph.index("await confirmPhotos()") < ph.index("ph.checked = ok")
-    assert "if (ok && act && !actWas) { act.checked = true;" in ph
-    assert "if (!act.checked) { ph.checked = false; delete f.dataset.photoAck; }" in bind
+    ph = bind[bind.index("if (ph) ph.addEventListener"):]
+    # checking photos brings the season log with it, and asks nothing in a dialog: the short note is on the form
+    assert "if (ph.checked && act && !act.checked) act.checked = true;" in ph and "confirm" not in ph
+    assert "confirmPhotos" not in app
+    assert "if (act && !act.checked) ph.checked = false;" in bind
+    # the note: once for the server (gone once accepted), its own box, details folded, and saving needs the box
+    box = app[app.index("function photoAckBox"):app.index("function shareBody")]
+    assert "SK.photos_accepted" in box and 'name="photoack"' in box and "<summary>More about this</summary>" in box
+    assert "w.text" in box and "w.accept" in box and "w.points" in box
+    assert "photoAckMissing(nf)" in app and "photoAckMissing(f)" in app
+    body = app[app.index("function shareBody"):app.index("function pickEmpty")]
+    assert "f.elements.photoack.checked" in body and "photos_ack = {accept: true, version: PHOTO_WARN.version}" in body
     # Pick cameras… with nothing checked isn't saved
     assert "pickEmpty(nf)" in app and "pickEmpty(f)" in app
 

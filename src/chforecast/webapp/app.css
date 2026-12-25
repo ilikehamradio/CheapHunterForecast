@@ -355,6 +355,7 @@ details.chmore{margin:4px 0 8px}details.chmore>summary{cursor:pointer;font-weigh
 details.hint{margin:2px 0 0}details.hint summary{font-size:12.5px}
 .disclaimer h5{margin:0 0 6px;font-size:15px}.disclaimer ul{margin:4px 0 10px;padding-left:20px}.disclaimer li{margin:4px 0}
 .disclaimer label.accept{display:block;font-weight:600;margin-top:8px}
+.photoack{margin:8px 0}.photoack p{margin:4px 0}.photoack details{margin:6px 0}.photoack summary{cursor:pointer;font-weight:600;padding:6px 0}.photoack details ul{margin:4px 0;padding-left:20px}
 table.conns td.acts{white-space:nowrap;text-align:right}
 table.conns td,table.conns td .err{overflow-wrap:anywhere}table.conns td.acts.stack{white-space:normal}
 table.conns td.acts{overflow-wrap:normal}table.conns td.acts.stack{width:10.5em}

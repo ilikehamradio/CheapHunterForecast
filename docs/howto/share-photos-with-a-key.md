@@ -1,11 +1,11 @@
 ---
 title: Let one buddy see your trail-camera photos
-summary: Check Trail-camera photos on their key, read the warning, check I've read this…, click Turn on photos, then Save.
-keywords: trail-camera photos, include photos, share photos, photo sharing, opt-in, warning, trail camera photos
+summary: Check Trail-camera photos on their key. The first time, read the short note and check I understand…, then Save.
+keywords: trail-camera photos, include photos, share photos, photo sharing, opt-in, warning, note, trail camera photos
 synonyms: let my buddy see pictures, share trail cam photos, show photos to a friend, photos for guest, share pictures
 section: Sharing
 order: 40
-image: settings-share-photos-warning.webp
+image: settings-share-photos-note.webp
 disclaimers: photos-sharing, activity-sharing, not-legal-advice, as-is
 ---
 Photos are off for every key until you turn them on for that key. It's your call and your responsibility. Check your
@@ -13,12 +13,15 @@ state wildlife agency's current regulations first, and again each season.
 
 1. Open the key's row (or start a [new one](make-a-share-key.md)).
 2. Under **What can they see?**, check **Trail-camera photos**. The photos are of the visits they see, so it also
-   turns on **Which days animals came**: if that's off, its state-law note asks first.
-3. The photo warning opens. Read it, check *I've read this…*, then click **Turn on photos**. **Cancel** leaves photos
-   (and a season log you didn't already share) off.
-4. Click **Save** (or **Make a key to send**). The server records when you accepted the warning.
+   checks **Which days animals came**.
+3. The first time on your server, a short note shows under the rows. Read it (more is under **More about this**),
+   then check *I understand: sharing is my choice and my responsibility.* It covers the season log too, so nothing
+   else asks.
+4. Click **Save** (or **Make a key to send**). The server records once when you accepted the note. After that,
+   **Trail-camera photos** is a plain checkbox on any key, here and in the CheapHunter app. New keys still start
+   with it off.
 
-![Read this first: sharing trail-camera photos. The warning, point by point, the checkbox I have read this and am responsible for who sees these photos and for following my state's laws, and Cancel and Turn on photos (off until checked)](../images/settings-share-photos-warning.webp)
+![Sharing trail-camera photos: the short note under the checked Trail-camera photos row. Some states limit sharing trail-camera photos and recent game sightings for hunting; who you share with, and following your state's rules, is up to you. More about this, folded, and the box I understand: sharing is my choice and my responsibility](../images/settings-share-photos-note.webp)
 
 What they get, and what they don't:
 
@@ -31,7 +34,7 @@ What they get, and what they don't:
   follow their state's laws.
 
 To stop it, uncheck **Trail-camera photos** and click **Save**, or revoke the key. Unchecking **Which days animals
-came** turns photos off too. Turning them on again asks again.
+came** turns photos off too. If the note ever changes, every key's photos stop until you accept the new one.
 
 <details>
 <summary>Where they see the photos</summary>

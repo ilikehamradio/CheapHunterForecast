@@ -128,11 +128,12 @@ def cmd_share(s: Settings, a):
     try:
         if a.action == "create":
             scopes = a.scope or ["forecast"]
-            if "photos" in scopes:      # the same warning the web app shows, accepted on the command line
+            if "photos" in scopes and not access.photos_ack(con):   # the note the web app shows, once per server
                 d = access.PHOTOS_DISCLAIMER
-                print(d["title"] + "\n" + "\n".join("  - " + x for x in d["points"]) + "\n")
+                print(d["title"] + "\n" + d["text"] + "\n" + "\n".join("  - " + x for x in d["points"])
+                      + "\n" + d["once"] + "\n")
                 if not a.accept_photo_warning:
-                    sys.exit("Photos stay off: read the warning above, then run this again with "
+                    sys.exit("Photos stay off: read the note above, then run this again with "
                              "--accept-photo-warning to accept it (" + d["accept"] + ")")
             with con:
                 row, token = access.create(con, a.label, scopes, db.now_local(s.zone),
@@ -143,7 +144,7 @@ def cmd_share(s: Settings, a):
             if "activity" in row["scopes"]:
                 print(f"Note: {access.ACTIVITY_NOTICE}")
             if "photos" in row["scopes"]:
-                print("Photos: on. You accepted the photo-sharing warning; revoke the key to stop it.")
+                print("Photos: on. You accepted the note about sharing photos for this server; revoke the key to stop it.")
             print("Copy it now: it isn't stored and can't be shown again.\n")
             problem, warning = pairing.url_problem(s.public_url), pairing.url_warning(s.public_url)
             if problem:
@@ -403,7 +404,8 @@ def main(argv=None):
                    help="limit to every camera on this property, including ones added later; repeatable")
     q.add_argument("--camera", action="append", help="limit to this camera id; repeatable; with neither, all cameras")
     q.add_argument("--accept-photo-warning", action="store_true",
-                   help="with --scope photos: accept the warning about sharing trail-camera photos (it's printed)")
+                   help="with --scope photos: accept the note about sharing trail-camera photos, once for this "
+                        "server (it's printed)")
     q = ssub.add_parser("revoke", help="stop a key working (kept in the list until deleted)")
     q.add_argument("key_id", type=int)
     q = ssub.add_parser("delete", help="remove a key for good")

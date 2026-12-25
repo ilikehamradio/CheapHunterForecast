@@ -4,11 +4,12 @@ The admin token (pairing.get_token) can do everything. A share key can only *rea
 never reaches settings, pairing, share-key management, the web app's admin routes or any route that changes something.
 That boundary is in code (api.py marks every route), not in a per-key setting, so no key can be granted it.
 
-Photos are off for every key unless the owner turns on the "photos" scope for that one key and accepts
-PHOTOS_DISCLAIMER (versioned, like sharelink.DISCLAIMER): the server refuses to turn it on without that, records
-when and which version, and a key whose acceptance is missing or older than PHOTOS_DISCLAIMER_VERSION reads as a
-key without photos (lookup). A photos key may fetch only photos from cameras it can see, without people or
-vehicles in them, re-encoded with no hidden details (EXIF, GPS): web.py, docs/legal-review-shared-photos.md.
+Photos are off for every key unless the owner turns on the "photos" scope for that key, and the owner has accepted
+PHOTOS_DISCLAIMER once for this server (versioned, like sharelink.DISCLAIMER; stored in meta, photos_ack()). The
+server refuses photos before that, records when and which version, and if the note's version moves past what was
+accepted (PHOTOS_ACCEPT_COVERS) every key reads as a key without photos until it's accepted again. A photos key may
+fetch only photos from cameras it can see, without people or vehicles in them, re-encoded with no hidden details
+(EXIF, GPS): web.py, docs/legal-review-shared-photos.md.
 
 Share keys are stored only as a SHA-256 hash: the key itself is shown once, when it's made. They start with
 "chs_" so they can't collide with the admin token.
@@ -28,41 +29,45 @@ PREFIX = "chs_"
 SCOPES = {
     "forecast": "Best times to hunt: the forecast and best sits",
     "activity": "Which days animals came: the season log, visits and sightings (no photos)",
-    "photos": "Trail-camera photos: the photos of the visits it can see (off unless you turn it on and accept the warning)",
+    "photos": "Trail-camera photos: the photos of the visits it can see (off unless you turn it on; the first time, after the photos note)",
 }
 NEEDS = {"photos": "activity"}      # a scope that only makes sense with another one: the photos are of its visits
 # shown (never enforced) when a key gets the activity scope: the web app's share card and chforecast share create
 ACTIVITY_NOTICE = ("Some states restrict sharing recent game sightings or trail-camera data during hunting season. "
                    "You're responsible for following your state's laws.")
 
-# The warning the owner must accept before a key gets photos (web app: Settings, share keys; the CLI's
-# --scope photos --accept-photo-warning). Bump the version when a point changes in substance: keys accepted under an
-# older one lose photos until it's accepted again.
-PHOTOS_DISCLAIMER_VERSION = 1
+# The note the owner accepts once for this server before any key gets photos (web app: Settings, share keys, under
+# Trail-camera photos; the app's Share with a buddy page; the CLI's --accept-photo-warning). It also covers the season
+# log's state-law note (ACTIVITY_NOTICE), so turning photos on asks once, not twice. Bump the version when it changes
+# in substance and set PHOTOS_ACCEPT_COVERS to the versions whose acceptance still counts: if the server's
+# acceptance isn't one of them, every key loses photos until the new note is accepted (photos_ack()).
+PHOTOS_DISCLAIMER_VERSION = 2
+PHOTOS_ACCEPT_COVERS = (1, 2)   # 1: the per-key 8-point warning (says at least as much), accepted on older servers
 PHOTOS_DISCLAIMER = {
     "version": PHOTOS_DISCLAIMER_VERSION,
-    "title": "Read this first: sharing trail-camera photos",
+    "title": "Sharing trail-camera photos",
+    "text": "Some states limit sharing trail-camera photos and recent game sightings for hunting. Who you share "
+            "with, and following your state's rules, is up to you: check your state's regulations.",
+    "accept": "I understand: sharing is my choice and my responsibility.",
+    "once": "You accept this once for this server. After that, photos are a checkbox on each key. New keys start "
+            "with photos off.",
+    # "More about this" (folded): the details. Older clients show these as the whole warning.
     "points": [
-        "This key will let the person who has it see your trail-camera photos of the visits it can see: small "
-        "pictures in recent activity, and the full photo when they tap one.",
-        "Some states restrict or ban using, sharing or sending trail-camera photos, or live information about "
-        "where game is, to help hunt, at least during some seasons. Others limit trail cameras on some land. "
-        "Laws change and differ by state, season and land type.",
-        "You alone decide to share these photos, and you're solely responsible for who sees them and for "
-        "following your state's laws and regulations. Check them before you turn this on, and again each season.",
-        "Photos are for personal viewing. The person you share with is responsible for following their state's "
-        "laws too. The shared view tells them so.",
-        "The server removes the photos' hidden details (GPS position, camera make, time stamps saved in the file) "
-        "before sending them. Anything printed on the photo itself (date, temperature, camera name, and on some "
-        "cameras the GPS position) stays visible. Look at a few of your photos first.",
+        "A key with photos lets whoever has it see the photos of the visits it can see: small pictures in the "
+        "season log, and the full photo when they tap one.",
+        "Laws differ by state, season and land type, and they change. Some states ban using or sending trail-camera "
+        "photos, or live information about where game is, to help hunt. Check yours each season.",
+        "The server removes the photos' hidden details (GPS position, camera make, time stamps saved in the file). "
+        "Anything printed on the photo itself (date, temperature, camera name, on some cameras the GPS position) "
+        "stays visible.",
         "Photos where the server spotted a person or a vehicle are never sent to a share key. The detector can "
         "miss things, so don't rely on it alone.",
-        "Photos aren't pushed to anyone: the shared view loads what's there when it's opened. Anyone who has the "
-        "key can still look at any time, save what they see, and pass the key on. Revoke the key to stop it.",
+        "Nothing is pushed to anyone: the shared view loads what's there when it's opened. Whoever has the key can "
+        "save what they see and pass the key on. Revoke the key to stop it. The shared view tells them the photos "
+        "are for personal viewing and that their state's laws apply to them too.",
         "CheapHunter Forecast is provided as is, without warranty, under the GPL-3.0-or-later license. Its authors "
         "aren't liable for how you share your photos. This is not legal advice.",
     ],
-    "accept": "I've read this. I'm responsible for who sees these photos and for following my state's laws.",
 }
 # shown to the guest on the shared view whenever the key includes photos (guest.js, word for word)
 PHOTOS_NOTICE = ("Photos are shared with you for personal viewing only. Some states restrict using or sharing "
@@ -147,27 +152,59 @@ def _json(v):
     return None if v is None else json.loads(v)
 
 
-def _ack_ok(version, at) -> bool:
-    return version == PHOTOS_DISCLAIMER_VERSION and bool(at)
+ACK_KEY = "photos_ack"     # meta: the server's one acceptance of PHOTOS_DISCLAIMER, {"version", "at", "by"}
 
 
-def _scopes(r) -> list[str]:
-    """The key's scopes as they work now: photos only while its warning is accepted, in the current version."""
+def photos_ack(con) -> dict | None:
+    """The owner's acceptance of the photos note for this server, if it still counts (PHOTOS_ACCEPT_COVERS)."""
+    raw = con.execute("SELECT value FROM meta WHERE key = ?", (ACK_KEY,)).fetchone()
+    try:
+        ack = json.loads(raw[0]) if raw else None
+    except ValueError:
+        return None
+    if not isinstance(ack, dict) or ack.get("version") not in PHOTOS_ACCEPT_COVERS or not ack.get("at"):
+        return None
+    return {"version": ack["version"], "at": ack["at"], "by": ack.get("by") or "owner"}
+
+
+def accept_photos(con, now: str, version: int = PHOTOS_DISCLAIMER_VERSION, by: str = "owner") -> dict:
+    """Record the owner's acceptance (the version they were shown, and when). Kept while it counts."""
+    con.execute("INSERT INTO meta VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (ACK_KEY, json.dumps({"version": version, "at": now, "by": by})))
+    return photos_ack(con)
+
+
+def migrate_photos_ack(con) -> None:
+    """Keys whose photos were accepted one by one (older servers: share_keys.photos_ack_version 1) count as the
+    server's acceptance, so they keep their photos. Runs on every start (db.init); only fills a missing one."""
+    if con.execute("SELECT 1 FROM meta WHERE key = ?", (ACK_KEY,)).fetchone():
+        return
+    ok = ",".join("?" * len(PHOTOS_ACCEPT_COVERS))
+    r = con.execute(f"SELECT photos_ack_version, photos_ack_at FROM share_keys WHERE photos_ack_version IN ({ok}) "
+                    "AND photos_ack_at IS NOT NULL AND scopes LIKE '%\"photos\"%' ORDER BY photos_ack_at LIMIT 1",
+                    PHOTOS_ACCEPT_COVERS).fetchone()
+    if r:
+        accept_photos(con, r[1], r[0], by="key")
+
+
+def _scopes(r, ack) -> list[str]:
+    """The key's scopes as they work now: photos only while the server's acceptance counts (photos_ack())."""
     sc = json.loads(r["scopes"])
-    if "photos" in sc and not _ack_ok(r["photos_ack_version"], r["photos_ack_at"]):
+    if "photos" in sc and not ack:
         sc = [x for x in sc if x != "photos"]
     return sc
 
 
-def _row(r) -> dict:
-    return {"key_id": r["key_id"], "label": r["label"], "hint": r["hint"], "scopes": _scopes(r),
+def _row(r, ack) -> dict:
+    sc = _scopes(r, ack)
+    return {"key_id": r["key_id"], "label": r["label"], "hint": r["hint"], "scopes": sc,
             "properties": _json(r["properties"]), "cameras": _json(r["cameras"]),
-            "photos_accepted_at": r["photos_ack_at"] if "photos" in _scopes(r) else None,
+            "photos_accepted_at": (r["photos_ack_at"] or ack["at"]) if "photos" in sc else None,
             "created_at": r["created_at"], "last_used_at": r["last_used_at"], "revoked_at": r["revoked_at"]}
 
 
 class NeedsAcceptance(ValueError):
-    """Photos asked for without accepting PHOTOS_DISCLAIMER (this version)."""
+    """Photos asked for before the server's acceptance of PHOTOS_DISCLAIMER, and the request doesn't accept it."""
 
 
 def check_scopes(scopes) -> list[str]:
@@ -183,12 +220,24 @@ def check_scopes(scopes) -> list[str]:
 
 
 def accepted(ack) -> bool:
-    """ack: what the request sent, {"accept": true, "version": PHOTOS_DISCLAIMER_VERSION}."""
-    return isinstance(ack, dict) and ack.get("accept") is True and ack.get("version") == PHOTOS_DISCLAIMER_VERSION
+    """ack: what the request sent, {"accept": true, "version": n}; n one of PHOTOS_ACCEPT_COVERS (older clients
+    send 1, the version they showed)."""
+    return (isinstance(ack, dict) and ack.get("accept") is True and type(ack.get("version")) is int
+            and ack["version"] in PHOTOS_ACCEPT_COVERS)
 
 
-NOT_ACCEPTED = ("photos are turned on only after you accept the warning about sharing trail-camera photos "
-                f"(version {PHOTOS_DISCLAIMER_VERSION})")
+NOT_ACCEPTED = ("photos are turned on only after you accept the note about sharing trail-camera photos, once for "
+                f"this server (version {PHOTOS_DISCLAIMER_VERSION})")
+
+
+def _photos_ok(con, sent, now: str | None) -> dict:
+    """Photos are being turned on: the server's acceptance, or the one this request carries (then recorded)."""
+    ack = photos_ack(con)
+    if ack:
+        return ack
+    if not accepted(sent):
+        raise NeedsAcceptance(NOT_ACCEPTED)
+    return accept_photos(con, now or datetime.now().isoformat(timespec="seconds"), sent["version"])
 
 
 def check_limits(con, properties, cameras) -> tuple[list[int] | None, list[str] | None]:
@@ -215,12 +264,13 @@ def _dump(v):
 def create(con, label: str, scopes, now: str, properties=None, cameras=None,
            photos_ack=None) -> tuple[dict, str]:
     """Returns (the key's row, the key itself). The key is not stored and can't be shown again. With the photos
-    scope, photos_ack must accept PHOTOS_DISCLAIMER (accepted()), or NeedsAcceptance."""
+    scope, the server must have accepted PHOTOS_DISCLAIMER (photos_ack()), or photos_ack must accept it now
+    (accepted(): recorded for the server); otherwise NeedsAcceptance."""
     scopes = check_scopes(scopes)
     properties, cameras = check_limits(con, properties, cameras)
-    ack = (PHOTOS_DISCLAIMER_VERSION, now) if "photos" in scopes else (None, None)
-    if "photos" in scopes and not accepted(photos_ack):
-        raise NeedsAcceptance(NOT_ACCEPTED)
+    ack = (None, None)
+    if "photos" in scopes:      # the key notes when it got photos and under which acceptance
+        ack = (_photos_ok(con, photos_ack, now)["version"], now)
     token = PREFIX + secrets.token_urlsafe(32)
     kid = con.execute("INSERT INTO share_keys (label, token_hash, hint, scopes, properties, cameras, created_at, "
                       "photos_ack_version, photos_ack_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -231,11 +281,12 @@ def create(con, label: str, scopes, now: str, properties=None, cameras=None,
 
 def get(con, key_id: int) -> dict | None:
     r = con.execute("SELECT * FROM share_keys WHERE key_id = ?", (key_id,)).fetchone()
-    return None if r is None else _row(r)
+    return None if r is None else _row(r, photos_ack(con))
 
 
 def list_keys(con) -> list[dict]:
-    return [_row(r) for r in con.execute("SELECT * FROM share_keys ORDER BY key_id")]
+    ack = photos_ack(con)
+    return [_row(r, ack) for r in con.execute("SELECT * FROM share_keys ORDER BY key_id")]
 
 
 _ALL = object()
@@ -244,15 +295,16 @@ _ALL = object()
 def update(con, key_id: int, label: str | None = None, scopes=None, properties=_ALL, cameras=_ALL,
            photos_ack=None, now: str | None = None) -> dict | None:
     """Change a key's label, scopes or limits; it keeps the same key. properties and cameras both None: every
-    camera. Leave one out to keep it. Turning photos on (a key that doesn't have them working now) needs
-    photos_ack, like create; turning them off forgets the acceptance, so turning them on again asks again."""
+    camera. Leave one out to keep it. Turning photos on (a key that doesn't have them working now) needs the
+    server's acceptance or photos_ack, like create. Once the server has it, photos are a plain on and off."""
     cur = get(con, key_id)
     if cur is None:
         return None
+    ack = None
     if scopes is not None:
         scopes = check_scopes(scopes)
-        if "photos" in scopes and "photos" not in cur["scopes"] and not accepted(photos_ack):
-            raise NeedsAcceptance(NOT_ACCEPTED)
+        if "photos" in scopes and "photos" not in cur["scopes"]:
+            ack = _photos_ok(con, photos_ack, now)
     if label is not None:
         con.execute("UPDATE share_keys SET label = ? WHERE key_id = ?", (label.strip(), key_id))
     if scopes is not None:
@@ -262,7 +314,7 @@ def update(con, key_id: int, label: str | None = None, scopes=None, properties=_
                         (key_id,))
         elif "photos" not in cur["scopes"]:
             con.execute("UPDATE share_keys SET photos_ack_version = ?, photos_ack_at = ? WHERE key_id = ?",
-                        (PHOTOS_DISCLAIMER_VERSION, now or datetime.now().isoformat(timespec="seconds"), key_id))
+                        (ack["version"], now or datetime.now().isoformat(timespec="seconds"), key_id))
     if properties is not _ALL or cameras is not _ALL:
         props, cams = check_limits(con, cur["properties"] if properties is _ALL else properties,
                                    cur["cameras"] if cameras is _ALL else cameras)
@@ -313,7 +365,7 @@ def lookup(con, token: str) -> Principal | None:
     if r is None:
         return None
     props, cams = _json(r["properties"]), _json(r["cameras"])
-    return Principal("share", r["key_id"], r["label"], frozenset(_scopes(r)),
+    return Principal("share", r["key_id"], r["label"], frozenset(_scopes(r, photos_ack(con) if '"photos"' in r["scopes"] else None)),
                      None if props is None else tuple(props), None if cams is None else tuple(cams))
 
 

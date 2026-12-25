@@ -23,7 +23,8 @@ never the value sent; the photo-source and backup routes answer 400 instead. Eve
   only its hash. The web page's read-only shared view (the owner's page without Settings, Teach or any button that
   changes something) uses only these same routes, with the key in the header.
 - **Photos are off for every share key** unless the owner turns on the opt-in `photos` scope for that one key
-  (it needs `activity` too) and accepts the photo-sharing warning (`photos_disclaimer` in `GET /share-keys`).
+  (it needs `activity` too), after the owner has accepted the short photos note once for the server
+  (`photos_disclaimer` and `photos_accepted` in `GET /share-keys`).
   See [Share keys with photos](#share-keys-with-photos) and the
   [legal review](legal-review-shared-photos.md).
 - **Clients show the state-law notes.** Whenever activity is on screen, or a key is given the `activity` scope, a
@@ -45,7 +46,7 @@ never the value sent; the photo-source and backup routes answer 400 instead. Eve
 | `GET /api/v1/cameras`, `PATCH /api/v1/cameras/{id}` | admin | `[{camera, name, note, clock, offset_hours, property_id, lat, lon, facing, fov}]`; rename, notes, `property_id` (move it), `lat`/`lon`, `facing` and `fov` (below), clock fixes (a clock or offset change works that camera's photo times out again from the stored camera times; no photo is processed again). `PATCH` answers with the camera in the same shape |
 | `GET /api/v1/refills?property=`, `POST/DELETE /api/v1/refills` | admin | your own trips to the cameras ("I was at a camera": a card pull, a refill, a check), which count toward "since people were there" in the forecast. `POST` takes `ts` (local time, required), `note`, and optionally `camera` (which camera; the visit is then on that camera's property, 422 if a different `property_id` is sent too, 404 for an unknown camera), `kind` (`card`, `refill`, `check`, `other`, or `""`: not said) and `property_id` (default 1, used when no `camera` is sent). Older apps that send only `ts`, `note` and `property_id` still work. `GET` rows are `{refill_id, property_id, ts, note, camera, kind}`; older entries have `camera: null` and `kind: ""`. The forecast counts each visit for its whole property |
 | `GET/PUT /api/v1/feeder?property=` | admin | one property's automatic feeder schedule (default property 1) |
-| `GET/POST /api/v1/share-keys`, `PATCH/DELETE /api/v1/share-keys/{id}`, `POST /api/v1/share-keys/{id}/revoke`, `/restore`, `/rotate` | admin | list, make, edit and delete share keys, with optional `properties` and `cameras` limits. Turning on `photos` needs `"photos_ack": {"accept": true, "version": N}` (422 without it; see below). `revoke` cuts a key off at once but keeps it listed (`revoked_at` set) until `restore` (the same key works again) or `DELETE`. `rotate` gives a key a new secret with the same label and access, and the old secret stops working at once (409 for a revoked key). The key itself is only in the `POST /share-keys` and `rotate` responses; only its hash is stored |
+| `GET/POST /api/v1/share-keys`, `PATCH/DELETE /api/v1/share-keys/{id}`, `POST /api/v1/share-keys/{id}/revoke`, `/restore`, `/rotate`, `POST /api/v1/share-keys/sharing-note` | admin | list, make, edit and delete share keys (`sharing-note`: accept the photos note once for the server), with optional `properties` and `cameras` limits. Turning on `photos` needs the server's one acceptance of the photos note, or `"photos_ack": {"accept": true, "version": N}` in the same request (422 without either; see below). `revoke` cuts a key off at once but keeps it listed (`revoked_at` set) until `restore` (the same key works again) or `DELETE`. `rotate` gives a key a new secret with the same label and access, and the old secret stops working at once (409 for a revoked key). The key itself is only in the `POST /share-keys` and `rotate` responses; only its hash is stored |
 
 ### A camera's facing and field of view
 
@@ -87,13 +88,24 @@ GET /api/v1/properties (admin)
 Off by default, for every key, including every key made before this existed (schema 8 adds the acceptance
 columns; old keys have none, so no photos).
 
+- **The note, once per server.** `GET /share-keys` returns `photos_disclaimer` (`version`, `title`, `text`: the
+  short note, `accept`: the box's words, `once`, and `points`: the details shown under *More about this*) and
+  `photos_accepted`: `null`, or `{"version", "at", "by"}` (`by` is `owner`, or `key` for an acceptance carried over
+  from an older server's per-key warning). The owner accepts it with `POST /share-keys/sharing-note`
+  `{"accept": true, "version": <photos_disclaimer.version>}` (admin only; 422 otherwise; accepting again keeps the
+  first record), or by sending the same object as `photos_ack` with the first key that gets photos. Clients show
+  `text`, `accept` and `points` word for word.
 - **Turning it on.** `POST /share-keys` or `PATCH /share-keys/{id}` with `photos` in `scopes` (and `activity`, or
-  422) and `"photos_ack": {"accept": true, "version": <photos_disclaimer.version>}`. Without it, or with an old
-  version, the server answers 422 and changes nothing. The server records when and which version was accepted
-  (`photos_accepted_at` in the key list). Turning photos off forgets the acceptance; turning them on again asks
-  again. If the warning's version goes up, keys accepted under the old one lose photos until it's accepted again.
-  `chforecast share create LABEL --scope forecast --scope activity --scope photos --accept-photo-warning` does the
-  same from the command line, after printing the warning.
+  422). Before the server's acceptance, the request needs `"photos_ack": {"accept": true, "version": N}`, or the
+  server answers 422 and changes nothing; after it, `photos` is a plain scope, on and off, on any key. New keys
+  still start without it. `photos_accepted_at` in the key list says when that key got photos.
+- **Older clients.** Clients from before the once-per-server note send `photos_ack` with version `1` (the old
+  per-key warning) with each key: it's still accepted, and the first one is recorded as the server's acceptance.
+  Keys accepted one by one on an older server keep their photos: that acceptance becomes the server's on upgrade.
+- **A new version.** If the note's version goes up past what was accepted, every key loses photos (their `photos`
+  scope is kept, but doesn't work), `photos_accepted` reads `null`, and the note must be accepted again.
+- **Command line.** `chforecast share create LABEL --scope forecast --scope activity --scope photos
+  --accept-photo-warning` prints the note and records the acceptance; once the server has it, the flag isn't needed.
 - **What a photos key reaches.** Only the two image routes above, for photos of cameras the key can see, with no
   person or vehicle spotted in them. Checked twice: by the central allowlist before the route, then by the route.
   Any other photo id (another camera's, one that doesn't exist, one with a person) is 403 with no data. Never

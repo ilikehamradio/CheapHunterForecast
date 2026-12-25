@@ -9,17 +9,20 @@ advice, and the examples below aren't a complete or authoritative list.** Laws c
 season, species and land type. Check your state wildlife agency's current regulations.
 
 > **Names on screen now:** the share form calls these choices **Best times to hunt** (the forecast scope), **Which days
-> animals came** (Activity) and **Trail-camera photos** (Include photos). Checking photos also turns on Which days animals
-> came, after its own state-law note; photos stay off by default and still need their warning accepted. Nothing
-> else about the review changed.
+> animals came** (Activity) and **Trail-camera photos** (Include photos).
 
 ## What the feature does
 
 - A share key is a read-only key the owner gives to one person. Until now it could read the forecast and, if
   allowed, recent activity as text, and never a photo.
-- **Include photos** is a new permission for one key at a time. It's off for every key, including every key made
-  before it existed. When it's on, the person with that key sees a small photo per visit in the web page's shared
-  view and can open the full photo.
+- **Trail-camera photos** is a permission for one key at a time. It's off for every key, including every key made
+  before it existed, and every new key starts with it off. When it's on, the person with that key sees a small photo
+  per visit in the web page's shared view and can open the full photo.
+- **Before any key gets photos, the owner accepts a short note once for the server.** The note is one or two plain
+  sentences (*Some states limit sharing trail-camera photos and recent game sightings for hunting. Who you share
+  with, and following your state's rules, is up to you: check your state's regulations.*) and a box (*I understand:
+  sharing is my choice and my responsibility.*), with the details folded under **More about this**. After that,
+  photos are a normal checkbox on each key, in the web page and in the CheapHunter app.
 
 ## Laws it touches (examples)
 
@@ -38,12 +41,14 @@ season, species and land type. Check your state wildlife agency's current regula
 
 | Choice | Why |
 |---|---|
-| **Off by default, opt-in per key** | Sharing photos is the owner's deliberate choice for one named person, not a server-wide switch. Keys made before the feature, or whose acceptance is missing, never get photos. |
-| **A warning the owner must accept** | The web app shows every point and won't turn photos on until the owner checks *I've read this…*; the server refuses the request without it (422) and records when and which version was accepted. A new version of the warning turns photos off for keys accepted under the old one until it's accepted again. The command line works the same way (`--accept-photo-warning`). |
+| **Off by default, opt-in per key** | Sharing photos is the owner's deliberate choice for one named person, not a server-wide switch: each key needs its own **Trail-camera photos** box checked, and new keys start with it off. Keys made before the feature never get photos. |
+| **A short note the owner accepts once per server** | The first time the owner checks **Trail-camera photos**, the note shows on the form, not in a pop-up, with its own box, and nothing is saved until that box is checked. The server refuses photos without it (422) and stores one acceptance for the server, with the version and the time (a setting, `photos_ack` in its meta table). It replaced a long warning on every key: long warnings repeated on every key tend to be clicked through unread, and one short, plain note read once says what matters more clearly. The details (what's removed from the files, people and vehicles held back, nothing pushed, revoke to stop, no warranty, not legal advice) stay one tap away under **More about this**. If the note changes in substance its version goes up, every key loses photos, and the note asks again. The command line works the same way (`--accept-photo-warning`, needed only the first time). |
+| **One note, not two** | The note names recent game sightings as well as photos, so it stands in for the season log's state-law note when photos are checked (photos always bring the season log). Turning on the season log alone still shows its own note, as before. |
+| **Keys from before keep working** | On older servers the owner accepted the full eight-point warning on each key. That warning said more than the short note, so a key accepted that way counts as the server's acceptance (recorded as such, with the earliest time), and its photos stay on. Until the server has an acceptance, no key gets photos, whatever its row says. |
 | **Responsibility sits with the owner** | The owner decides whether, when and with whom to share, and is told plainly that following their state's laws is their responsibility. The person they share with sees a banner saying the photos are for personal viewing and that they must follow their state's laws. |
 | **No live push** | Nothing is sent to anyone. The shared view loads what's there when it's opened or reloaded: no polling, no notifications, no live feed. That keeps it a photo album, not a real-time game alert. |
-| **No hidden details** | Every photo and thumbnail is re-encoded from its pixels, so no GPS position, camera make or serial, saved times, comment or color profile from the original file goes out. A test checks this. Text printed on the picture itself stays, and the warning says so. |
-| **No people or vehicles** | Photos where the detector spotted a person or vehicle are never sent to a share key (with a lower threshold than the person count, to lean toward holding back). The warning says the detector can miss things. |
+| **No hidden details** | Every photo and thumbnail is re-encoded from its pixels, so no GPS position, camera make or serial, saved times, comment or color profile from the original file goes out. A test checks this. Text printed on the picture itself stays, and the note's details say so. |
+| **No people or vehicles** | Photos where the detector spotted a person or vehicle are never sent to a share key (with a lower threshold than the person count, to lean toward holding back). The note's details say the detector can miss things. |
 | **Only the key's cameras** | A key reaches only photos of the cameras it can see. Any other photo id is 403 with no data. The server checks this twice: in the central allowlist before every route, and in the photo routes themselves. Hiding things on the page is never the only guard. |
 | **Revocable, not cached** | Photos to a share key are sent with `Cache-Control: no-store`, so revoking the key cuts off what the browser can show. The key travels in a header, never in a link. |
 | **Not authoritative** | The forecast, shooting hours and this feature never claim to say what's legal. The "check your state's regulations" notes stay. |
@@ -51,10 +56,13 @@ season, species and land type. Check your state wildlife agency's current regula
 ## The CheapHunter Android app
 
 The CheapHunter Android app's **Season log** shows photos too, for the admin key and for a share key with
-**Include photos**. It adds no new way in:
+**Trail-camera photos**. Its **Share with a buddy** page can turn photos on for a key, with the same short note and
+box (the text comes from the server, so the web page and the app never differ). Against an older server, which has
+no once-per-server note, the app doesn't turn photos on itself: it sends the owner to the server's web page. It adds
+no new way in:
 
 - **Same routes, same checks.** It uses the same `/web/api` photo routes as the web page, so the server applies the
-  same rules: the per-key opt-in and accepted warning, the people and vehicle hold-back, re-encoded photos with no
+  same rules: the per-key opt-in and the server's accepted note, the people and vehicle hold-back, re-encoded photos with no
   hidden details, and only the key's own cameras. A share key with photos sees the same personal-viewing and
   state-law notice in the app.
 - **Key in a header.** The key goes in the `Authorization` header, never in a web address.
@@ -69,6 +77,8 @@ The CheapHunter Android app's **Season log** shows photos too, for the admin key
 ## Outcome
 
 Risk: **low**, with the measures above, for software the owner runs on their own server for their own photos,
-viewed on the web page or in the CheapHunter Android app. The remaining risk is how an owner chooses to use it,
-which the warning puts on them. Revisit this review if photos are ever pushed live, shared without a per-key
-opt-in, saved or cached on the phone, or opened to other websites (CORS).
+viewed on the web page or in the CheapHunter Android app. Photos still go only to a key the owner deliberately
+checks them on, after a documented acceptance that's stored with its version and time, and every other guard is
+unchanged. The remaining risk is how an owner chooses to use it, which the note puts on them. Revisit this review if
+photos are ever pushed live, turned on for keys without the owner checking them, saved or cached on the phone, or
+opened to other websites (CORS), or if the note's wording is cut further.

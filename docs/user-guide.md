@@ -1049,7 +1049,7 @@ details: [Public share links: read this first](sources.md#public-share-links-rea
 > **Good to know**
 >
 > - **Public share links:** Anyone with a public share link can see every photo in that folder, with any hidden GPS details. [More](#public-share-links)
-> - **Sharing trail-camera photos:** Some states restrict sharing trail-camera photos for hunting; Trail-camera photos is off until you accept its warning, and you're responsible for who sees them. [More](#sharing-trail-camera-photos)
+> - **Sharing trail-camera photos:** Some states restrict sharing trail-camera photos for hunting; Trail-camera photos is off on every key until you check it, after a short note accepted once, and you're responsible for who sees them. [More](#sharing-trail-camera-photos)
 > - **Not legal advice:** Nothing here is legal advice: check your state wildlife agency's current regulations. [More](#not-legal-advice)
 
 [Back to contents](#contents)
@@ -1903,7 +1903,7 @@ pages, and it can't change anything.
 
 ![The share card: + Share with a buddy, the form open with Buddy's name, What can they see? with Best times to hunt and Which days animals came checked and the state-law note, Trail-camera photos off, Which places? All my places and Make a key to send, and the keys below](images/settings-share-keys.webp)
 
-- A new key gets **Best times to hunt** only. Photos are never on until you turn them on and accept their warning.
+- A new key gets **Best times to hunt** only. Photos are never on until you check them (the first time on your server, after a short note).
 - The key is shown **once**: the server keeps only a scrambled copy (a hash). Lost it? [Make a new
   one](#change-revoke-or-remake-a-share-key).
 - You can make the same keys in the [CheapHunter app](#make-a-share-key-in-the-cheaphunter-app).
@@ -1913,8 +1913,8 @@ pages, and it can't change anything.
 
 `chforecast share create LABEL [--scope forecast|activity|photos ...] [--property ID ...] [--camera ID ...]`,
 `share list`, `share revoke ID` and `share delete ID` do the same. `forecast` is Best times to hunt, `activity` is
-Which days animals came and `photos` is Trail-camera photos. `--scope photos` needs `activity`, prints the
-photo-sharing warning and needs `--accept-photo-warning`. Examples:
+Which days animals came and `photos` is Trail-camera photos. `--scope photos` needs `activity`. The first time on
+your server it prints the short photos note and needs `--accept-photo-warning`; after that it doesn't. Examples:
 [share with someone](setup-guide.md#6-share-with-someone-optional).
 
 </details>
@@ -1977,19 +1977,22 @@ photo-sharing warning and needs `--accept-photo-warning`. Examples:
 
 ### Let one buddy see your trail-camera photos
 
-*Check Trail-camera photos on their key, read the warning, check I've read this…, click Turn on photos, then Save.*
+*Check Trail-camera photos on their key. The first time, read the short note and check I understand…, then Save.*
 
 Photos are off for every key until you turn them on for that key. It's your call and your responsibility. Check your
 state wildlife agency's current regulations first, and again each season.
 
 1. Open the key's row (or start a [new one](#share-the-forecast-with-a-hunting-buddy-share-key)).
 2. Under **What can they see?**, check **Trail-camera photos**. The photos are of the visits they see, so it also
-   turns on **Which days animals came**: if that's off, its state-law note asks first.
-3. The photo warning opens. Read it, check *I've read this…*, then click **Turn on photos**. **Cancel** leaves photos
-   (and a season log you didn't already share) off.
-4. Click **Save** (or **Make a key to send**). The server records when you accepted the warning.
+   checks **Which days animals came**.
+3. The first time on your server, a short note shows under the rows. Read it (more is under **More about this**),
+   then check *I understand: sharing is my choice and my responsibility.* It covers the season log too, so nothing
+   else asks.
+4. Click **Save** (or **Make a key to send**). The server records once when you accepted the note. After that,
+   **Trail-camera photos** is a plain checkbox on any key, here and in the CheapHunter app. New keys still start
+   with it off.
 
-![Read this first: sharing trail-camera photos. The warning, point by point, the checkbox I have read this and am responsible for who sees these photos and for following my state's laws, and Cancel and Turn on photos (off until checked)](images/settings-share-photos-warning.webp)
+![Sharing trail-camera photos: the short note under the checked Trail-camera photos row. Some states limit sharing trail-camera photos and recent game sightings for hunting; who you share with, and following your state's rules, is up to you. More about this, folded, and the box I understand: sharing is my choice and my responsibility](images/settings-share-photos-note.webp)
 
 What they get, and what they don't:
 
@@ -2002,7 +2005,7 @@ What they get, and what they don't:
   follow their state's laws.
 
 To stop it, uncheck **Trail-camera photos** and click **Save**, or revoke the key. Unchecking **Which days animals
-came** turns photos off too. Turning them on again asks again.
+came** turns photos off too. If the note ever changes, every key's photos stop until you accept the new one.
 
 <details>
 <summary>Where they see the photos</summary>
@@ -2015,7 +2018,7 @@ Safari. See the [legal review of shared photos](legal-review-shared-photos.md).
 
 > **Good to know**
 >
-> - **Sharing trail-camera photos:** Some states restrict sharing trail-camera photos for hunting; Trail-camera photos is off until you accept its warning, and you're responsible for who sees them. [More](#sharing-trail-camera-photos)
+> - **Sharing trail-camera photos:** Some states restrict sharing trail-camera photos for hunting; Trail-camera photos is off on every key until you check it, after a short note accepted once, and you're responsible for who sees them. [More](#sharing-trail-camera-photos)
 > - **Sharing recent activity:** Some states restrict sharing recent sightings during the season; Activity is off for every share key until you turn it on. [More](#sharing-recent-activity)
 > - **Not legal advice:** Nothing here is legal advice: check your state wildlife agency's current regulations. [More](#not-legal-advice)
 > - **Provided as is:** Free software under the GPL, provided as is, without warranty: you run it at your own risk. [More](#provided-as-is)
@@ -2087,7 +2090,7 @@ whole message and tap **Connect**.
 
 > **Good to know**
 >
-> - **Sharing trail-camera photos:** Some states restrict sharing trail-camera photos for hunting; Trail-camera photos is off until you accept its warning, and you're responsible for who sees them. [More](#sharing-trail-camera-photos)
+> - **Sharing trail-camera photos:** Some states restrict sharing trail-camera photos for hunting; Trail-camera photos is off on every key until you check it, after a short note accepted once, and you're responsible for who sees them. [More](#sharing-trail-camera-photos)
 > - **Sharing recent activity:** Some states restrict sharing recent sightings during the season; Activity is off for every share key until you turn it on. [More](#sharing-recent-activity)
 > - **No live game locations:** The server never sends live "animal there now" alerts; several states restrict live game information for hunting. [More](#no-live-game-locations)
 > - **Check your state's regulations:** Seasons, bag limits, legal shooting hours, baiting and trail-camera rules are your state's to set: check them; shooting light here is an estimate. [More](#check-your-states-regulations)
@@ -2197,7 +2200,7 @@ browser to check. From a terminal: `docker compose exec forecast chforecast pair
 >
 > - **Sharing recent activity:** Some states restrict sharing recent sightings during the season; Activity is off for every share key until you turn it on. [More](#sharing-recent-activity)
 > - **No live game locations:** The server never sends live "animal there now" alerts; several states restrict live game information for hunting. [More](#no-live-game-locations)
-> - **Sharing trail-camera photos:** Some states restrict sharing trail-camera photos for hunting; Trail-camera photos is off until you accept its warning, and you're responsible for who sees them. [More](#sharing-trail-camera-photos)
+> - **Sharing trail-camera photos:** Some states restrict sharing trail-camera photos for hunting; Trail-camera photos is off on every key until you check it, after a short note accepted once, and you're responsible for who sees them. [More](#sharing-trail-camera-photos)
 
 [Back to contents](#contents)
 
@@ -2211,9 +2214,9 @@ The app's form uses the same words as the web page's **Share with a buddy**.
 2. Under **Buddy's name**, type a name.
 3. Under **What can they see?**, **Best times to hunt** is checked. Check **Which days animals came** only if you
    mean to: the app shows the state-law note and asks you to tap **Turn on**.
-4. **Trail-camera photos** stay off. They're turned on only on the server's web page, where you read the
-   photo-sharing warning ([share photos](#let-one-buddy-see-your-trail-camera-photos)); tapping the row in the app offers to open
-   that page. A key that already has photos keeps them when you change it in the app, and you can turn them off there.
+4. **Trail-camera photos** stay off unless you check them ([share photos](#let-one-buddy-see-your-trail-camera-photos)). The first
+   time on your server, a short note about state laws shows under the rows: check *I understand…* to go on. After
+   that, photos are a plain checkbox. (With an older server, the app offers to open its web page to turn photos on.)
 5. Under **Which places?**, keep **All my places**, pick one property, or pick **Pick cameras…** and check
    properties or cameras.
 6. Tap **Make a key to send**.
@@ -3134,7 +3137,7 @@ for following your state's laws. Which days animals came (activity) is off for e
 
 Some states restrict or ban using, sharing or sending trail-camera photos, or live information about where game is,
 to help hunt, at least during some seasons, and some limit trail cameras on some land. **Trail-camera photos** is off
-for every share key; it turns on only after you accept its warning. You alone decide who sees your photos, and
+for every share key until you check it on that key; the first time, you accept a short note once for the server. You alone decide who sees your photos, and
 you're responsible for following your state's laws; the person you share with is responsible for following theirs.
 Anyone with the key can save what they see and pass the key on: revoke it to stop it. This isn't legal advice.
 

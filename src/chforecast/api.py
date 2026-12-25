@@ -111,7 +111,7 @@ class Feeder(BaseModel):
 
 
 class PhotosAck(BaseModel):
-    """The owner accepts access.PHOTOS_DISCLAIMER: needed to turn the photos scope on."""
+    """The owner accepts access.PHOTOS_DISCLAIMER, once for the server: needed before any key gets photos."""
     accept: bool = False
     version: int = 0
 
@@ -784,8 +784,18 @@ def create_app(service) -> FastAPI:
 
     @app.get(v1 + "/share-keys", dependencies=[Depends(admin)])
     def list_share_keys():
-        return {"scopes": access.SCOPES, "keys": access.list_keys(con()), "activity_notice": access.ACTIVITY_NOTICE,
-                "photos_disclaimer": access.PHOTOS_DISCLAIMER}
+        c = con()
+        return {"scopes": access.SCOPES, "keys": access.list_keys(c), "activity_notice": access.ACTIVITY_NOTICE,
+                "photos_disclaimer": access.PHOTOS_DISCLAIMER, "photos_accepted": access.photos_ack(c)}
+
+    @app.post(v1 + "/share-keys/sharing-note", dependencies=[Depends(admin)])
+    def accept_photos(body: PhotosAck):
+        """The owner accepts the photos note once for this server: photos become a plain checkbox on every key."""
+        if not access.accepted(body.model_dump()):
+            raise HTTPException(422, access.NOT_ACCEPTED)
+        with service.writer() as c:
+            ack = access.photos_ack(c) or access.accept_photos(c, db.now_local(s.zone), body.version)
+        return {"photos_accepted": ack}
 
     def ack(body) -> dict | None:
         return body.photos_ack.model_dump() if body.photos_ack else None

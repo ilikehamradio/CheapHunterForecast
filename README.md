@@ -100,8 +100,8 @@ trail-cam photos by the project author ([CC BY 4.0](docs/media.md#demo-trail-cam
   restrict sharing recent game sightings or trail-camera data during hunting season: activity is off unless you
   turn it on and confirm. Never settings,
   Teach, notes, locations or anything that changes. Photos
-  only if you turn on **Trail-camera photos** for that one key and accept a warning about your state's laws (off by
-  default; photos go out without their GPS and other hidden details, never ones with a person or vehicle in them).
+  only if you turn on **Trail-camera photos** for that one key, after accepting a short note about state laws once for
+  the server (off by default; photos go out without their GPS and other hidden details, never ones with a person or vehicle in them).
 - **Made for a Raspberry Pi at home:** plug in a USB drive for the photos, copy photos from your phone or computer
   to the built-in **SFTP inbox**, or put a camera's **SD card** in and it's copied by itself (read-only, checked file
   by file). The web app and the CheapHunter app show each copy live. See
@@ -378,8 +378,8 @@ chforecast share create LABEL [--scope forecast|activity|photos ...] [--property
                              [--accept-photo-warning]
                              make a share key and show it (and its QR code) once; --property covers every
                              camera on that property, including ones added later; neither: all cameras;
-                             photos (needs activity) prints the photo-sharing warning and needs
-                             --accept-photo-warning
+                             photos (needs activity): the first time, prints the short photos note and
+                             needs --accept-photo-warning (once for the server)
 chforecast share revoke ID   stop a share key working (still listed until deleted)
 chforecast share delete ID   remove a share key for good
 chforecast run-once          poll, process and forecast once, then exit

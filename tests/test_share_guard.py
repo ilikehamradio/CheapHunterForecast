@@ -468,41 +468,108 @@ def test_shared_photos_carry_no_exif_or_gps(client, service, source):
         no_hidden_details(r.content)
 
 
-def test_photos_need_the_owners_acceptance(world):
+def forget_acceptance(service):
+    with service.writer() as c:
+        c.execute("DELETE FROM meta WHERE key = ?", (access.ACK_KEY,))
+
+
+def share_keys(client):
+    return client.get("/api/v1/share-keys", headers=ADMIN).json()
+
+
+def test_photos_need_the_owners_acceptance(world, service):
     client = world["client"]
+    forget_acceptance(service)          # as if never accepted: the world's photo keys have none now
+    j = share_keys(client)
+    assert j["photos_accepted"] is None and not any("photos" in k["scopes"] for k in j["keys"])
+    assert client.get(f"/web/api/photos/{world['creek_photo']}/thumb", headers=world["photos"]).status_code == 403
     base = {"label": "Buddy", "scopes": PHOTOS}
-    for bad in ({}, {"photos_ack": None}, {"photos_ack": {"accept": False, "version": access.PHOTOS_DISCLAIMER_VERSION}},
-                {"photos_ack": {"accept": True, "version": access.PHOTOS_DISCLAIMER_VERSION - 1}},
+    v = access.PHOTOS_DISCLAIMER_VERSION
+    for bad in ({}, {"photos_ack": None}, {"photos_ack": {"accept": False, "version": v}},
+                {"photos_ack": {"accept": True, "version": 0}}, {"photos_ack": {"accept": True, "version": v + 1}},
                 {"photos_ack": {"accept": True}}):
         r = client.post("/api/v1/share-keys", headers=ADMIN, json={**base, **bad})
         assert r.status_code == 422, (bad, r.status_code)
+        assert client.post("/api/v1/share-keys/sharing-note", headers=ADMIN,
+                           json=bad.get("photos_ack") or {}).status_code == 422
+    assert share_keys(client)["photos_accepted"] is None
     # photos are of the visits the key sees: they need activity
     r = client.post("/api/v1/share-keys", headers=ADMIN, json={"label": "B", "scopes": ["forecast", "photos"],
                                                                 "photos_ack": ACK})
     assert r.status_code == 422 and "activity" in r.text
-    # made with the acceptance: photos on, and when it was accepted is kept
-    r = client.post("/api/v1/share-keys", headers=ADMIN, json={**base, "photos_ack": ACK})
-    assert r.status_code == 201 and "photos" in r.json()["scopes"] and r.json()["photos_accepted_at"]
-    # an existing key: turning photos on asks for it too, and a refusal changes nothing
+    assert share_keys(client)["photos_accepted"] is None
+    # an existing key: turning photos on asks too, and a refusal changes nothing
     r = client.post("/api/v1/share-keys", headers=ADMIN, json={"label": "Later", "scopes": ["forecast", "activity"]})
     kid, hdr = r.json()["key_id"], {"Authorization": "Bearer " + r.json()["token"]}
     assert r.json()["photos_accepted_at"] is None
     u = f"/api/v1/share-keys/{kid}"
     r = client.patch(u, headers=ADMIN, json={"label": "Renamed", "scopes": PHOTOS})
     assert r.status_code == 422 and "accept" in r.json()["detail"]
-    k = next(k for k in client.get("/api/v1/share-keys", headers=ADMIN).json()["keys"] if k["key_id"] == kid)
+    k = next(k for k in share_keys(client)["keys"] if k["key_id"] == kid)
     assert k["label"] == "Later" and "photos" not in k["scopes"]
-    assert client.get(f"/web/api/photos/{world['creek_photo']}/thumb", headers=hdr).status_code == 403
+    # accepted with the change: recorded once for the server, with the version and the time
     r = client.patch(u, headers=ADMIN, json={"scopes": PHOTOS, "photos_ack": ACK})
     assert r.status_code == 200 and "photos" in r.json()["scopes"] and r.json()["photos_accepted_at"]
+    acc = share_keys(client)["photos_accepted"]
+    assert acc["version"] == v and acc["at"] and acc["by"] == "owner"
     assert client.get(f"/web/api/photos/{world['creek_photo']}/thumb", headers=hdr).status_code == 200
-    # other changes keep it; turning photos off forgets the acceptance, so on again asks again
-    assert client.patch(u, headers=ADMIN, json={"label": "Again", "scopes": PHOTOS}).status_code == 200
+    # the keys that had photos before work again: their photos scope was never dropped
+    assert client.get(f"/web/api/photos/{world['creek_photo']}/thumb", headers=world["photos"]).status_code == 200
+    # from now on photos are a plain checkbox: off and on again, and on a new key, without asking
     assert client.patch(u, headers=ADMIN, json={"scopes": ["forecast", "activity"]}).json()["photos_accepted_at"] is None
     assert client.get(f"/web/api/photos/{world['creek_photo']}/thumb", headers=hdr).status_code == 403
-    assert client.patch(u, headers=ADMIN, json={"scopes": PHOTOS}).status_code == 422
+    assert client.patch(u, headers=ADMIN, json={"scopes": PHOTOS}).status_code == 200
+    assert client.get(f"/web/api/photos/{world['creek_photo']}/thumb", headers=hdr).status_code == 200
+    r = client.post("/api/v1/share-keys", headers=ADMIN, json=base)
+    assert r.status_code == 201 and "photos" in r.json()["scopes"]
+    assert share_keys(client)["photos_accepted"] == acc       # accepting again doesn't move the first record
+    assert client.post("/api/v1/share-keys/sharing-note", headers=ADMIN, json=ACK).json()["photos_accepted"] == acc
+    # new keys still start with photos off: nothing turns them on but the scope
+    r = client.post("/api/v1/share-keys", headers=ADMIN, json={"label": "New", "scopes": ["forecast"]})
+    assert r.json()["scopes"] == ["forecast"]
     # unchecking activity can't leave photos behind
-    assert client.patch(u, headers=ADMIN, json={"scopes": ["forecast", "photos"], "photos_ack": ACK}).status_code == 422
+    assert client.patch(u, headers=ADMIN, json={"scopes": ["forecast", "photos"]}).status_code == 422
+
+
+def test_only_the_owner_accepts_the_photos_note(world, service):
+    client = world["client"]
+    forget_acceptance(service)
+    for who in ("full", "photos", "fc_only", "wrong", "none"):
+        r = client.post("/api/v1/share-keys/sharing-note", headers=world[who], json=ACK)
+        assert r.status_code in (401, 403), (who, r.status_code)
+    assert share_keys(client)["photos_accepted"] is None
+
+
+def test_an_older_client_accepts_with_the_version_it_showed(world, service):
+    """Clients from before the once-per-server note send the 8-point warning's version 1 with each key."""
+    client = world["client"]
+    forget_acceptance(service)
+    r = client.post("/api/v1/share-keys", headers=ADMIN,
+                    json={"label": "Old app", "scopes": PHOTOS, "photos_ack": {"accept": True, "version": 1}})
+    assert r.status_code == 201 and "photos" in r.json()["scopes"]
+    assert share_keys(client)["photos_accepted"]["version"] == 1
+    # the GET still has what older clients read: the version, title, points and accept line
+    d = share_keys(client)["photos_disclaimer"]
+    assert {"version", "title", "points", "accept", "text"} <= d.keys() and d["points"]
+
+
+def test_a_new_note_version_asks_again(world, service, monkeypatch):
+    client = world["client"]
+    v = access.PHOTOS_DISCLAIMER_VERSION
+    assert share_keys(client)["photos_accepted"]["version"] == v          # the world's keys accepted it
+    assert client.get(f"/web/api/photos/{world['creek_photo']}/thumb", headers=world["photos"]).status_code == 200
+    monkeypatch.setattr(access, "PHOTOS_DISCLAIMER_VERSION", v + 1)
+    monkeypatch.setattr(access, "PHOTOS_ACCEPT_COVERS", (v + 1,))
+    j = share_keys(client)
+    assert j["photos_accepted"] is None and not any("photos" in k["scopes"] for k in j["keys"])
+    assert client.get(f"/web/api/photos/{world['creek_photo']}/thumb", headers=world["photos"]).status_code == 403
+    base = {"label": "Buddy", "scopes": PHOTOS}
+    assert client.post("/api/v1/share-keys", headers=ADMIN, json=base).status_code == 422
+    assert client.post("/api/v1/share-keys", headers=ADMIN, json={**base, "photos_ack": ACK}).status_code == 422
+    r = client.post("/api/v1/share-keys/sharing-note", headers=ADMIN, json={"accept": True, "version": v + 1})
+    assert r.status_code == 200 and r.json()["photos_accepted"]["version"] == v + 1
+    assert client.get(f"/web/api/photos/{world['creek_photo']}/thumb", headers=world["photos"]).status_code == 200
+    assert client.post("/api/v1/share-keys", headers=ADMIN, json=base).status_code == 201
 
 
 def test_an_old_key_has_no_photos(tmp_path):
@@ -523,27 +590,55 @@ def test_an_old_key_has_no_photos(tmp_path):
     con = db.init(path)
     assert db.get_meta(con, "schema_version") == str(db.SCHEMA_VERSION)
     assert {"photos_ack_version", "photos_ack_at"} <= {r[1] for r in con.execute("PRAGMA table_info(share_keys)")}
+    assert access.photos_ack(con) is None
     for k in access.list_keys(con):
         assert "photos" not in k["scopes"] and k["photos_accepted_at"] is None
     for tok in ("chs_oldKey", "chs_edited"):
         p = access.lookup(con, tok)
         assert p is not None and not p.can("photos")
-    # accepted under an older version of the warning: off until it's accepted again
-    with con:
-        con.execute("UPDATE share_keys SET scopes = '[\"activity\", \"photos\"]', photos_ack_version = ?, "
-                    "photos_ack_at = '2026-01-02T00:00:00'", (access.PHOTOS_DISCLAIMER_VERSION - 1,))
-    assert not access.lookup(con, "chs_oldKey").can("photos")
-    with con:
-        con.execute("UPDATE share_keys SET photos_ack_version = ?", (access.PHOTOS_DISCLAIMER_VERSION,))
-    assert access.lookup(con, "chs_oldKey").can("photos")
+    con.close()
 
 
-def test_the_photos_warning_says_what_the_owner_takes_on():
+def test_keys_accepted_one_by_one_keep_their_photos(tmp_path):
+    """An older server kept the 8-point warning's acceptance on each key (version 1): it counts as the server's."""
+    from chforecast import db
+    path = tmp_path / "old.db"
+    con = db.init(path)
+    with con:
+        for label, tok, scopes, ver, at in (
+                ("Buddy", "chs_buddy", '["activity", "photos"]', 1, "2026-01-05T08:00:00"),
+                ("Later", "chs_later", '["activity", "photos"]', 1, "2026-02-01T08:00:00"),
+                ("Off", "chs_off", '["activity"]', 1, "2025-12-01T08:00:00"),     # photos turned off since
+                ("Edited", "chs_edit", '["activity", "photos"]', None, None)):
+            con.execute("INSERT INTO share_keys (label, token_hash, hint, scopes, created_at, photos_ack_version, "
+                        "photos_ack_at) VALUES (?, ?, 'abcd', ?, '2026-01-01', ?, ?)",
+                        (label, access._hash(tok), scopes, ver, at))
+        con.execute("DELETE FROM meta WHERE key = ?", (access.ACK_KEY,))
+        con.execute("UPDATE meta SET value = '15' WHERE key = 'schema_version'")
+    con.close()
+    con = db.init(path)
+    assert access.photos_ack(con) == {"version": 1, "at": "2026-01-05T08:00:00", "by": "key"}
+    assert access.lookup(con, "chs_buddy").can("photos") and access.lookup(con, "chs_later").can("photos")
+    # once accepted, a row that asks for photos gets them: the scope is the owner's checkbox
+    assert access.lookup(con, "chs_edit").can("photos") and not access.lookup(con, "chs_off").can("photos")
+    con.close()
+    con = db.init(path)                 # runs again on every start: the record stays as it was
+    assert access.photos_ack(con)["at"] == "2026-01-05T08:00:00"
+    con.close()
+
+
+def test_the_photos_note_says_what_the_owner_takes_on():
     d = access.PHOTOS_DISCLAIMER
-    text = " ".join(d["points"]) + d["accept"]
-    for words in ("state", "laws", "responsible", "not legal advice", "GPS", "hidden details", "Revoke",
-                  "person or a vehicle", "personal viewing"):
-        assert words in text, words
+    short = d["text"] + " " + d["accept"]
+    for words in ("Some states limit", "trail-camera photos", "game sightings", "up to you",
+                  "check your state's regulations", "my responsibility"):
+        assert words in short, words
+    assert len(d["text"]) < 220 and d["text"].count(". ") <= 1           # one or two plain sentences
+    more = " ".join(d["points"])
+    for words in ("laws", "not legal advice", "GPS", "hidden details", "Revoke", "person or a vehicle",
+                  "personal viewing"):
+        assert words in more, words
+    assert "once for this server" in d["once"] and "start with photos off" in d["once"]
     assert "personal viewing" in access.PHOTOS_NOTICE and "state's laws" in access.PHOTOS_NOTICE
     assert "photos" not in access.SCOPES["activity"].split("(")[0]
 
@@ -557,10 +652,16 @@ def test_the_cli_needs_the_acceptance_too(service, capsys, monkeypatch):
     with pytest.raises(SystemExit) as e:
         cli.cmd_share(service.settings, args)
     assert "--accept-photo-warning" in str(e.value)
-    assert access.PHOTOS_DISCLAIMER["points"][1] in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert access.PHOTOS_DISCLAIMER["text"] in out and access.PHOTOS_DISCLAIMER["points"][1] in out
     args.accept_photo_warning = True
     cli.cmd_share(service.settings, args)
     assert "Photos: on" in capsys.readouterr().out
+    # accepted once for the server: the next photos key needs no flag and prints no note
+    args.accept_photo_warning = False
+    cli.cmd_share(service.settings, args)
+    out = capsys.readouterr().out
+    assert "Photos: on" in out and access.PHOTOS_DISCLAIMER["text"] not in out
 
 
 UPLOAD_ROUTES = [("GET", "/api/v1/admin/uploads"), ("POST", "/api/v1/admin/uploads"),

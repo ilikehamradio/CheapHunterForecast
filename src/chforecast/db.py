@@ -507,6 +507,8 @@ def init(path: Path | str) -> sqlite3.Connection:
         con.execute("INSERT OR IGNORE INTO feeders (property_id) SELECT property_id FROM properties")
         con.execute("INSERT OR IGNORE INTO sources (source_id, spec, enabled, is_default, added_at) "
                     "VALUES (1, '', 1, 1, ?)", (datetime.now().isoformat(timespec="seconds"),))
+        from . import access   # keys whose photos were accepted one by one count as the server's acceptance
+        access.migrate_photos_ack(con)
     if rebuild:
         bad = con.execute("PRAGMA foreign_key_check").fetchall()
         if bad:              # from before the upgrade (the rebuild keeps every id): noted, never "fixed" by deleting

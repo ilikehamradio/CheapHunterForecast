@@ -1289,7 +1289,7 @@ regulations.
 ### Trail-camera photos (opt-in)
 
 **Trail-camera photos** lets one key see the photos of its visits. It's off for every key, brings **Which days
-animals came** with it (asking its state-law note first if that's off), and turns on only after you read a warning, check *I've read this…* and click **Turn on photos** (the server records when).
+animals came** with it. The first time on your server, a short note shows on the form: *Some states limit sharing trail-camera photos and recent game sightings for hunting. Who you share with, and following your state's rules, is up to you: check your state's regulations.* Check *I understand: sharing is my choice and my responsibility.* before saving (the details are under **More about this**). The server records it once, with the time; after that, photos are a plain checkbox on any key, and new keys still start with them off.
 **Some states restrict or ban using or sharing trail-camera photos, or live information about where game is, to
 help hunt, at least during some seasons. You're responsible for following your state's laws. This isn't legal
 advice.** The server removes each photo's GPS and other hidden details before sending it (anything printed on the

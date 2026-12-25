@@ -25,7 +25,7 @@ pages, and it can't change anything.
 
 ![The share card: + Share with a buddy, the form open with Buddy's name, What can they see? with Best times to hunt and Which days animals came checked and the state-law note, Trail-camera photos off, Which places? All my places and Make a key to send, and the keys below](../images/settings-share-keys.webp)
 
-- A new key gets **Best times to hunt** only. Photos are never on until you turn them on and accept their warning.
+- A new key gets **Best times to hunt** only. Photos are never on until you check them (the first time on your server, after a short note).
 - The key is shown **once**: the server keeps only a scrambled copy (a hash). Lost it? [Make a new
   one](change-revoke-or-remake-a-share-key.md).
 - You can make the same keys in the [CheapHunter app](make-a-share-key-in-the-app.md).
@@ -35,8 +35,8 @@ pages, and it can't change anything.
 
 `chforecast share create LABEL [--scope forecast|activity|photos ...] [--property ID ...] [--camera ID ...]`,
 `share list`, `share revoke ID` and `share delete ID` do the same. `forecast` is Best times to hunt, `activity` is
-Which days animals came and `photos` is Trail-camera photos. `--scope photos` needs `activity`, prints the
-photo-sharing warning and needs `--accept-photo-warning`. Examples:
+Which days animals came and `photos` is Trail-camera photos. `--scope photos` needs `activity`. The first time on
+your server it prints the short photos note and needs `--accept-photo-warning`; after that it doesn't. Examples:
 [share with someone](../setup-guide.md#6-share-with-someone-optional).
 
 </details>

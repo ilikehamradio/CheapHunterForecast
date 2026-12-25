@@ -666,19 +666,32 @@ async function pasteAndPickerChecks(browser, problems) {
   await ctx.close();
 }
 
-// Trail-camera photos on a share key (Settings): off unless checked; checking it asks the state-law notice of Which
-// days animals came first (when that's off), then the photo-sharing warning (Turn on photos stays off until its box
-// is checked), and turns both on only if both are accepted. Unchecking Which days animals came unchecks photos. The
-// server refuses photos without the acceptance. The key made here is deleted again.
+// Trail-camera photos on a share key (Settings): off unless checked, and checking it checks Which days animals came
+// too, with no dialog. Until the server has the owner's one acceptance (shown here by answering the list as a fresh
+// server would: photos_accepted null), the short photos note shows on the form with its own box and folded details,
+// standing in for the season log's notice; saving without the box says so by it, and with it the key is made with
+// photos_ack. Once accepted (the demo's own state), photos are a plain checkbox with no note. Unchecking Which days
+// animals came unchecks photos. The keys made here are deleted again.
 async function sharePhotoChecks(browser, problems, check) {
   const fail = (m) => problems.push("share keys, photos: " + m);
   const H = { "X-API-Token": token, "Content-Type": "application/json" };
-  const refused = await fetch(base + "/api/v1/share-keys", { method: "POST", headers: H,
-    body: JSON.stringify({ label: "No acceptance", scopes: ["forecast", "activity", "photos"] }) });
-  if (refused.status !== 422) fail(`the server made a photos key without the acceptance (${refused.status})`);
-  for (const width of [360, 1280]) {
+  const list = await (await fetch(base + "/api/v1/share-keys", { headers: H })).json();
+  const note = list.photos_disclaimer || {};
+  if (!list.photos_accepted) fail("the demo server has no photos acceptance (shoot.sh's photo key should have made it)");
+  if (!note.text || !/check your state's regulations/.test(note.text)) fail(`the photos note has no short text with "check your state's regulations"`);
+  for (const [width, fresh] of [[360, true], [1280, true], [360, false]]) {
     const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", locale: "en-US", timezoneId: "America/Denver" });
-    await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+    let sent = null;
+    await ctx.route("**/*", async (r) => {
+      const u = r.request().url();
+      if (!u.startsWith(base)) return r.abort();
+      if (fresh && /\/api\/v1\/share-keys$/.test(u) && r.request().method() === "GET") {
+        const res = await r.fetch(), j = await res.json();
+        return r.fulfill({ response: res, json: { ...j, photos_accepted: null } });
+      }
+      if (/\/api\/v1\/share-keys$/.test(u) && r.request().method() === "POST") sent = r.request().postDataJSON();
+      return r.continue();
+    });
     const page = await ctx.newPage();
     await page.goto(base + "/");
     await page.fill("#token", token);
@@ -688,53 +701,54 @@ async function sharePhotoChecks(browser, problems, check) {
     await page.locator("#share #sknew").waitFor();
     await page.waitForLoadState("networkidle");
     await page.click("#sknew");
-    await page.fill("#skname", "Photo check " + width);
+    const label = "Photo check " + width + (fresh ? " fresh" : "");
+    await page.fill("#skname", label);
     const f = page.locator("#newshare"), act = f.locator('[name=scope][value="activity"]'), ph = f.locator('[name=scope][value="photos"]');
-    if (!(await ph.count())) { fail(`${width} px: no Trail-camera photos box`); await ctx.close(); continue; }
-    if ((await ph.isChecked()) || (await act.isChecked())) fail(`${width} px: a new key starts with photos or the season log on`);
-    const actDlg = page.locator("dialog.confirm:not(.photowarn)"), dlg = page.locator("dialog.photowarn");
-    // photos with the season log off: its state-law notice first, then the photo warning; Cancel there keeps both off
+    const ack = f.locator(".photoack"), what = `${width} px${fresh ? " (not accepted yet)" : " (accepted)"}`;
+    if (!(await ph.count())) { fail(`${what}: no Trail-camera photos box`); await ctx.close(); continue; }
+    if ((await ph.isChecked()) || (await act.isChecked())) fail(`${what}: a new key starts with photos or the season log on`);
+    if (fresh !== !!(await ack.count())) fail(`${what}: the photos note is ${fresh ? "missing" : "there after it was accepted"}`);
+    // photos with the season log off: both on, and no dialog at all
     await ph.click();
-    await actDlg.waitFor();
-    await actDlg.locator('button[value="on"]').click();
-    await dlg.waitFor();
-    await dlg.locator('button[value="cancel"]').click();
-    await dlg.waitFor({ state: "detached" });
-    if ((await ph.isChecked()) || (await act.isChecked())) fail(`${width} px: canceling the photo warning left photos or the season log on`);
-    await act.click();                             // its own state-law dialog
-    await actDlg.locator('button[value="on"]').click();
-    await page.waitForFunction(() => document.querySelector('#newshare [name=scope][value="activity"]').checked, null, { timeout: 3000 }).catch(() => {});
-    if (!(await act.isChecked())) fail(`${width} px: Which days animals came didn't turn on`);
-    // the warning: Cancel keeps photos off
-    await ph.click();
-    await dlg.waitFor();
-    const text = await dlg.textContent();
-    for (const t of ["state", "responsible", "not legal advice", "GPS", "personal viewing"]) if (!text.includes(t)) fail(`${width} px: the photo warning doesn't say "${t}"`);
-    if (!(await dlg.locator('button[value="on"]').isDisabled())) fail(`${width} px: Turn on photos works before the box is checked`);
-    await check(page, "share: photo warning", "dialog.photowarn");
-    await dlg.locator('button[value="cancel"]').click();
-    if (await ph.isChecked()) fail(`${width} px: Cancel left photos on`);
-    // checked and accepted: on, with its note; the key is made with photos
-    await ph.click();
-    await dlg.locator("[name=accept]").check();
-    await dlg.locator('button[value="on"]').click();
-    await page.waitForFunction(() => document.querySelector('#newshare [name=scope][value="photos"]').checked, null, { timeout: 3000 }).catch(() => {});
-    if (!(await ph.isChecked()) || !(await f.locator(".photonote").isVisible())) fail(`${width} px: accepting didn't turn photos on with its note`);
-    // unchecking the season log unchecks photos; then photos alone, both accepted, turn both on again
-    await act.click();
-    if (await ph.isChecked()) fail(`${width} px: unchecking Which days animals came left photos on`);
-    await ph.click();
-    await actDlg.locator('button[value="on"]').click();
-    await dlg.locator("[name=accept]").check();
-    await dlg.locator('button[value="on"]').click();
-    await page.waitForFunction(() => document.querySelector('#newshare [name=scope][value="photos"]').checked, null, { timeout: 3000 }).catch(() => {});
-    if (!(await ph.isChecked()) || !(await act.isChecked())) fail(`${width} px: photos didn't bring Which days animals came with them`);
+    if (await page.locator("dialog[open]").count()) fail(`${what}: checking photos opened a dialog`);
+    if (!(await ph.isChecked()) || !(await act.isChecked())) fail(`${what}: photos didn't bring Which days animals came with them`);
+    if (!fresh && !(await f.locator(".photonote").isVisible())) fail(`${what}: no "Photos on." line`);
+    if (fresh) {
+      if (!(await ack.isVisible())) fail(`${what}: the photos note didn't show`);
+      if (await f.locator(".actnote").isVisible()) fail(`${what}: the season log's notice shows too (it should ask once)`);
+      const text = await ack.textContent();
+      for (const t of ["Some states limit", "check your state's regulations", "my responsibility", "More about this"]) if (!text.includes(t)) fail(`${what}: the note doesn't say "${t}"`);
+      if (await ack.locator("details").evaluate((d) => d.open)) fail(`${what}: the details aren't folded`);
+      await check(page, "share: the photos note", "#newshare");
+      await ack.locator("summary").click();
+      for (const t of ["not legal advice", "GPS", "personal viewing", "once for this server"]) if (!(await ack.textContent()).includes(t)) fail(`${what}: More about this doesn't say "${t}"`);
+      await check(page, "share: the photos note, opened", "#newshare");
+      // saving without the box: an error by the box, nothing sent
+      await f.locator("button[type=submit]").click();
+      await page.waitForTimeout(300);
+      if (!(await f.locator(".ackerr").isVisible())) fail(`${what}: saving without the box showed no error`);
+      if (sent) fail(`${what}: the key was sent without the box`);
+      if (!(await page.evaluate(() => document.activeElement && document.activeElement.name === "photoack"))) fail(`${what}: the focus didn't go to the box`);
+      // unchecking the season log unchecks photos and hides the note; photos again brings both back
+      await act.click();
+      if ((await ph.isChecked()) || (await ack.isVisible())) fail(`${what}: unchecking Which days animals came left photos or the note on`);
+      await ph.click();
+      await ack.locator("[name=photoack]").check();
+      if (await f.locator(".ackerr").isVisible()) fail(`${what}: the error stayed after checking the box`);
+    } else {
+      if (!(await f.locator(".actnote").isVisible())) fail(`${what}: the season log's notice doesn't show`);
+      await act.click();
+      if (await ph.isChecked()) fail(`${what}: unchecking Which days animals came left photos on`);
+      await ph.click();
+    }
     await check(page, "share: new key with photos", "#setgrid > .card");
     await f.locator("button[type=submit]").click();
     await page.locator("#share .skmade").waitFor();
+    if (fresh && !(sent && sent.photos_ack && sent.photos_ack.accept === true && sent.photos_ack.version === note.version)) fail(`${what}: the key went without photos_ack (${JSON.stringify(sent && sent.photos_ack)})`);
+    if (!fresh && sent && sent.photos_ack) fail(`${what}: photos_ack sent though the server has it already`);
     const keys = (await (await fetch(base + "/api/v1/share-keys", { headers: H })).json()).keys;
-    const made = keys.find((k) => k.label === "Photo check " + width);
-    if (!made || !made.scopes.includes("photos") || !made.photos_accepted_at) fail(`${width} px: the key wasn't made with photos (${JSON.stringify(made && made.scopes)})`);
+    const made = keys.find((k) => k.label === label);
+    if (!made || !made.scopes.includes("photos") || !made.photos_accepted_at) fail(`${what}: the key wasn't made with photos (${JSON.stringify(made && made.scopes)})`);
     if (made) await fetch(base + "/api/v1/share-keys/" + made.key_id, { method: "DELETE", headers: H });
     await ctx.close();
   }
