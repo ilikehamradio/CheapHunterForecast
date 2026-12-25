@@ -8,7 +8,8 @@ from an outside CDN). A new server answers almost nothing until it's set up: see
 except the routes that stream a file with limits of their own (photo uploads, a backup to restore, a species model,
 a database to merge). Errors are `{"detail": "<one line in plain words>"}`: a malformed request is 422 with where
 and what (`"days: should be a whole number"`, `"from: that isn't a date: use YYYY-MM-DD, or YYYY-MM-DDTHH:MM"`),
-never the value sent; the photo-source and backup routes answer 400 instead. Every route except `/api/v1/health` needs `Authorization: Bearer <token>` (or
+never the value sent; the photo-source and backup routes answer 400 instead. Names and labels (cameras, properties,
+share keys) are trimmed and up to 80 characters; a blank one, or only spaces, is 422 (`"name: can't be empty"`). Every route except `/api/v1/health` needs `Authorization: Bearer <token>` (or
 `X-API-Token: <token>`). The token is one of two kinds:
 
 - **The admin token** can do everything: every route below, the browser web app, pairing and share keys.
@@ -187,7 +188,8 @@ its `last_recount` adds `copies`, the photos it found to be duplicates.
 
 **Forecast response.** The top level keeps its original shape (`status`, `built_at`, `data_as_of`, `hours`,
 `animals{g: {name, n_visits, usual, season_per_day, recent_per_day, effects, hours, windows}}`, `notes`,
-`fit_hours`, `fit_days`, `weather_hours_used`). Groups tried but not forecast are in
+`fit_hours`, `fit_days`, `weather_hours_used`; `fit_days` counts calendar days with a camera running, while each
+property's own `fit_days` counts that property's). Groups tried but not forecast are in
 `skipped{g: {name, n_visits, reason, note}}`: `reason` is `few_visits` (under about a dozen) or `every_hour` (a
 visit started in every running hour, nothing to compare), and `note` says so in plain words. `hours` and each animal's `hours` are for the **first property** in
 the selection. Each animal's `windows` are the best five sits across **all** selected properties, each with

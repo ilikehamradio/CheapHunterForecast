@@ -61,6 +61,18 @@ def test_forecast_for_any_selection(client, service, source):
     assert client.get("/api/v1/forecast", headers=H, params={"properties": "x"}).status_code == 422
 
 
+def test_fit_days_are_calendar_days_not_added_up_per_property(client, service, source):
+    # "How it works" said "… hours over 191 days" for a 61-day season at three properties: the top-level fit_days
+    # added each property's days together (QA round 2). It counts calendar days; each property keeps its own.
+    pid = two_properties(client, service, source)
+    forecast.rebuild(service.reader(), service.settings)
+    f = client.get("/api/v1/forecast", headers=H).json()
+    per = {p["property_id"]: p["fit_days"] for p in f["properties"]}
+    assert per[1] == per[pid] and per[1] >= 20
+    assert f["fit_days"] == per[1]
+    assert f["fit_hours"] == sum(p["fit_hours"] for p in f["properties"])
+
+
 def test_share_key_limited_to_a_property(client, service, source):
     pid = two_properties(client, service, source)
     forecast.rebuild(service.reader(), service.settings)

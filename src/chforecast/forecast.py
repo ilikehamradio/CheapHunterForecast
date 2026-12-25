@@ -324,7 +324,10 @@ def build(con, s, cameras=None, days=7) -> dict:
     base["notes"] += [n for p in base["properties"] for n in p["notes"]
                       if len(base["properties"]) == 1 or not n.startswith("No weather")]
     base.update(status="ok" if base["animals"] else "not_enough_visits",
-                fit_hours=sum(p["fit_hours"] for p in base["properties"]), fit_days=n_days,
+                # calendar days with a camera running anywhere: each property's days added up would say "191
+                # days" for a 61-day season at three properties (properties[] keeps each one's own)
+                fit_hours=sum(p["fit_hours"] for p in base["properties"]),
+                fit_days=len(set().union(*(b["act_days"] for b in blocks))),
                 weather_hours_used=sum(p["weather_hours_used"] for p in base["properties"]))
     return base
 
