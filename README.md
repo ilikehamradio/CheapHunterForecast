@@ -283,7 +283,7 @@ result stay on your server and in your backups ([user guide](docs/howto/teach-it
 
 **Fix a wrong animal.** Under any photo or season-log visit (web and the CheapHunter app, admin only), **Wrong
 animal?** opens a picker with big buttons (Buck, Doe, Deer, Raccoon, ..., No animal, Something else, Person,
-Vehicle). The fix counts at once in the visits, the season log and the forecast, with Undo. Your answer is kept
+Vehicle). The fix counts at once in the visits, the season log and the forecast; a wrong pick is fixed the same way. Your answer is kept
 apart from the model's (`user_labels`, every change logged in `label_history`), so retraining, re-checks, a model
 change or reprocessing never overwrite it. Fixes are also examples: boxes that look nearly the same (embedding
 similarity) lean toward your answer, every 5 fixes it retrains (kept only if it doesn't do worse on held-out

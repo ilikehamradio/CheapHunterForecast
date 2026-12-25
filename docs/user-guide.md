@@ -724,7 +724,8 @@ The month you pick lasts while the page is open. Reloading the page goes back to
 - "Very likely buck" (90% sure or more), "Probably buck" (60% or more) or "Maybe buck" is how sure the species
   classifier is; point at it to see the percent. "Checked by you" photos are ones you fixed or labeled on the
   [Teach](#teach-it-bucks-and-does) page.
-- A fix from **Wrong animal?** counts at once, and the server learns from it; **Undo** puts it back.
+- A fix from **Wrong animal?** counts at once, and the server learns from it; the viewer stays on the photo and
+  says what it counts as now. Picked the wrong one? Click **Wrong animal?** again.
 - In a shared view (a share key) these buttons aren't there: shared photos are for viewing only.
 - "· 3 does at once" is the most of that animal in one photo of the visit.
 - While a photo is on its way the viewer says **Loading photo…**, and after about 8 seconds **Still fetching from
@@ -750,7 +751,7 @@ Every photo comes through your server: the browser never links to your photo sto
 
 ### Fix a wrong animal
 
-*Click Wrong animal? under a photo, tap what it really is, and it counts as that right away; the server learns from it, and Undo puts it back.*
+*Click Wrong animal? under a photo, tap what it really is, and it counts as that right away; the server learns from it. Picked the wrong one? Fix it again.*
 
 1. Find the photo: in a **Season log** day, in **Bucks**, in **Photos**, or opened [full size](#look-at-a-photo-full-size).
 2. Click **Wrong animal?** under it. A picker opens right under the photo, in the page (not a pop-up).
@@ -758,12 +759,15 @@ Every photo comes through your server: the browser never links to your photo sto
    **Coyote**, another animal, **No animal** (leaves, a shadow, the feeder), **Something else**, **Person** or
    **Vehicle**. The one it says now is grayed out.
 4. More than one at once? Set **How many at once?** first (two does, not one).
-5. It says **Fixed**: the photo counts as that right away, in the season log, the visits and the forecast.
-   **Undo** puts back the computer's guess. **✕ Close** leaves it as it is.
+5. That's it: the picker closes by itself and the card shows the new animal at once, with **Checked by you** (a small
+   spinner on the card until the server has saved it). It counts as that in the season log, the visits and the
+   forecast. Picked the wrong one? Click **Wrong animal?** again and tap the right one, as often as you like.
+   If the save fails, the card goes back to what it showed and a short message says why.
+   **✕ Close** on the open picker leaves the photo as it is.
 
 ![A season-log day card with its Wrong animal? picker open under it: What is it really?, It says: Probably doe, big buttons for Buck, Doe (now), Deer (not sure if buck or doe), Fawn, Raccoon, Turkey, Coyote and other animals, No animal, Something else, Person and Vehicle, How many at once? and Close](images/web-fix-animal.webp)
 
-![After a tap: Fixed. Saved: this photo now counts as buck. The server learns from it, with an Undo button](images/web-fix-animal-saved.webp)
+![After a tap: the picker is gone and the card shows Doe, with a Checked by you badge, and Wrong animal? under it](images/web-fix-animal-saved.webp)
 
 - On a day card, the fix is for that whole visit (every photo in it). In the photo viewer it's for that one photo.
 - A **Buck + Doe** card (a buck and a doe that came together) asks **Which one is wrong?** first: **Buck**, **Doe**,
@@ -774,7 +778,7 @@ Every photo comes through your server: the browser never links to your photo sto
   also [trains itself](#train-it-on-your-labels-or-go-back-to-the-starter) again, and keeps the new training unless it does
   worse on photos it didn't train on.
 - **Your answer always wins.** Training, checking again, or new models never change a photo you fixed. Only
-  **Undo** (or a new fix) does.
+  a new fix does.
 - **Person** and **Vehicle** photos are never shown to a share key, and they count as people at the camera (the
   forecast's "since people were there").
 - Fixes are for the owner only: a share key, even one with photos, has no **Wrong animal?** button, and the server
@@ -784,8 +788,7 @@ Every photo comes through your server: the browser never links to your photo sto
 <details>
 <summary>How it learns, and its limits</summary>
 
-Each fix is stored on your server with who made it (web or app), when, and what the photo said before, so it can
-be undone. Every label change is logged with its old and new label, how sure it was, and which model made it.
+Each fix is stored on your server with who made it (web or app), when, and what the photo said before. Every label change is logged with its old and new label, how sure it was, and which model made it.
 
 Your fix becomes an example. A new animal box whose fingerprint (its BioCLIP 2 embedding, or BioCLIP's on a server that hasn't moved yet) is very close to a fixed one
 leans strongly toward your answer. Every 5 fixes the server trains on all your answers (the same training as

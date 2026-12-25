@@ -534,25 +534,83 @@ function shotHtml(v, cap, list, g, ks) {
   list.push({pid: v[4], cap: cap.replace(/<[^>]+>/g, " "), t: v[0], g});
   return box('<a class="shot" href="' + full(v[4]) + '" data-pid="' + v[4] + '" data-t="' + esc(v[0]) + '" data-i="' + (list.length - 1) + '">' + frameHtml(thumb(v[4])) + badge + "<span>" + cap + "</span></a>");
 }
-// "Wrong animal?" on a card: the picker under it; saving reloads the page's counts and the note comes back with Undo
+// "Wrong animal?" on a card: the picker under it. A tap on an animal closes it, and the card (each copy of it: the day
+// card and a gallery) shows the new animal at once with a small spinner until the server says it's saved; if that
+// fails it goes back (fixanimal.js says why). Nothing else is drawn again: the page's data is fetched quietly
+// after (refreshQuiet), and the counts follow on the next redraw, which keeps every card that didn't change.
 function bindFix(root) {
   root.querySelectorAll(".fixbtn[data-fix]").forEach(b => b.onclick = () => {
     const x = FIXV[b.dataset.fix]; if (!x) return; const [v, g, ks] = [x.v, x.g, x.ks], st = pt(v[0]);
     const was = (checked(v[6]) ? "Checked by you: " + nounOf(g) : sureText(v[5], nounOf(g))) + " · " + clock(st) + atOnce(v[2], g);
-    window.chfFix.forCard(b.closest(".shotbox"), {target: {card: {group: g, start: v[0], end: v[1], cameras: v[3].split(",")}},
-      from: g === "deer_all" ? null : g, was, most: v[2], what: "This visit", key: b.dataset.fix, root: root.id, onSaved: fixed, onUndone: fixed,
-      kinds: ks && ks.length > 1 ? ks.map(k => ({label: k, name: nameOf(k)})) : null});
+    const o = {target: {card: {group: g, start: v[0], end: v[1], cameras: v[3].split(",")}},
+      from: g === "deer_all" ? null : g, was, most: v[2], what: "This visit", key: b.dataset.fix,
+      kinds: ks && ks.length > 1 ? ks.map(k => ({label: k, name: nameOf(k)})) : null};
+    o.onPick = (label, name, count) => {
+      const kind = o.kind, before = {v, g, ks};
+      // the card is what was picked now, so "Wrong animal?" again right after finds its boxes as that animal
+      FIXV[b.dataset.fix] = {v: Object.assign(v.slice(), {6: "user", 2: count || v[2]}),
+        g: kind ? g : label, ks: kind && ks ? ks.map(k => k === kind ? label : k) : null};
+      const pid = v[4], wasG = FIXG[pid]; if (pid != null && !kind) FIXG[pid] = label;
+      const card = pickedOnCards('.shotbox[data-fixkey="' + CSS.escape(b.dataset.fix) + '"]', kind ? null : name);
+      o.onSaved = () => { card.done(); refreshQuiet(); };
+      return () => { FIXV[b.dataset.fix] = before; if (pid != null) FIXG[pid] = wasG; card.back(); };
+    };
+    window.chfFix.forCard(b.closest(".shotbox"), o);
   });
-  window.chfFix.restore(root);
 }
-const fixed = () => reload().catch(() => {});
+// the cards matching sel show the new animal (name; null: leave the name, one kind of a mixed visit changed) and a
+// spinner: {done() (saved: the spinner goes), back() (not saved: as it was)}
+function pickedOnCards(sel, name) {
+  const undo = [], boxes = [...document.querySelectorAll(sel)];
+  boxes.forEach(box => {
+    const badge = box.querySelector(".badge"), bold = box.querySelector(".shot span b"), shot = box.querySelector(".shot");
+    const was = {badge: badge && badge.outerHTML, bold: bold && bold.textContent};
+    if (badge) { badge.className = "badge ok"; badge.removeAttribute("title"); badge.textContent = "Checked by you"; }
+    if (bold && name) bold.textContent = name;
+    box.classList.add("saving"); box.setAttribute("aria-busy", "true");
+    if (shot) { const sp = document.createElement("i"); sp.className = "spinner fixspin"; sp.setAttribute("aria-hidden", "true"); shot.appendChild(sp); }
+    undo.push(() => {
+      if (badge && was.badge && badge.isConnected) badge.outerHTML = was.badge;
+      if (bold && was.bold != null) bold.textContent = was.bold;
+    });
+  });
+  const done = () => boxes.forEach(box => { box.classList.remove("saving"); box.removeAttribute("aria-busy"); box.querySelectorAll(".fixspin").forEach(s => s.remove()); });
+  return {done, back: () => { done(); undo.forEach(f => f()); }};
+}
+// the page's data again, without drawing anything: a later redraw (another day, animal or month, new photos) shows
+// the fixed counts. The newest call wins.
+let quietSeq = 0;
+const FIXG = {};    // photo id -> what it was fixed to on its card since the page was drawn (for the viewer's fix)
+async function refreshQuiet() {
+  const seq = ++quietSeq, q = selQuery();
+  try {
+    const [s, st] = await Promise.all([api("web/api/season" + (q ? "?" + q : "")), api("api/v1/status")]);
+    if (seq !== quietSeq || GUEST) return;
+    S = s; S.cameras = byName(S.cameras); S.properties = byName(S.properties); ST = st;
+  } catch (e) { /* the next load gets it */ }
+}
+// A redraw of a gallery keeps the cards that didn't change (the same node, its photo already there: no "Loading…"
+// flash, no second request), found by their HTML with the frame's loading state left out
+const cardSig = h => h.replace(/<div class="frame[^"]*"[^>]*>/g, "<f>").replace(/ decoding="[^"]*"/g, "");
+function setKeeping(el, html) {
+  const old = new Map();
+  el.querySelectorAll(".shotbox[data-fixkey]").forEach(b => { if (b._sig) old.set(b._sig, b); });
+  el.innerHTML = html;
+  el.querySelectorAll(".shotbox[data-fixkey]").forEach(b => {
+    const sig = cardSig(b.outerHTML), o = old.get(sig);
+    if (o) { b.replaceWith(o); old.delete(sig); } else b._sig = sig;
+  });
+}
 // A thumbnail comes through this server from the photo source, which can take seconds the first time (an old NAS):
 // a box the card's size says "Loading…" until it's there. One listener for every thumbnail (load and error don't
 // bubble, so it listens on the way down). The server answers a photo it can't fetch with its own "Photo not
 // available" picture; the error look here is only for a request that failed outright (the server unreachable).
 // The shared view can't put the photo's address in the <img> (the key goes in a header, never a cookie or URL):
 // its thumbnails come as blobs (guest.js), a few at a time, as they come near the screen (guestFrames).
-const frameHtml = src => '<div class="frame busy" aria-busy="true"><img ' + (GUEST ? 'data-gsrc="' + src + '"' : 'loading="lazy" decoding="async" src="' + src + '"') + ' alt="">'
+// A photo this page has shown already (SEEN) comes back without the "Loading…" box: it's in the browser's cache.
+const SEEN = new Set();
+const frameHtml = src => (!GUEST && SEEN.has(src) ? '<div class="frame"><img loading="lazy" src="' + src + '"'
+  : '<div class="frame busy" aria-busy="true"><img ' + (GUEST ? 'data-gsrc="' + src + '"' : 'loading="lazy" decoding="async" src="' + src + '"')) + ' alt="">'
   + '<div class="ph"><i class="spinner" aria-hidden="true"></i>Loading…</div></div>';
 const GQ = [], G_AT_ONCE = 4;
 let gBusy = 0, gObs = null;
@@ -579,6 +637,7 @@ function frameDone(e) {
   if (!f || !f.classList.contains("frame")) return;
   f.classList.remove("busy"); f.removeAttribute("aria-busy");
   if (e.type === "error") { f.classList.add("bad"); f.querySelector(".ph").textContent = "Photo not available"; }
+  else if (!GUEST) SEEN.add(im.getAttribute("src"));
 }
 document.addEventListener("load", frameDone, true); document.addEventListener("error", frameDone, true);
 function bindShots(root, list) { root.querySelectorAll("a.shot[data-i]").forEach(a => a.onclick = e => { e.preventDefault(); openBox(list, +a.dataset.i); }); guestFrames(root); bindFix(root); }
@@ -624,7 +683,7 @@ function renderDay(d, byDay, pdays, start, month) {
     const cams = v[3].split(",").map(camName).join(" + ");
     const cap = (g ? "<b>" + esc(ks && ks.length > 1 ? ks.map(nameOf).join(" + ") : g === "deer_all" ? "Deer" : nameOf(g)) + "</b> · " : "") + clock(st) + (en - st >= 60e3 ? "–" + clock(en) : "") + atOnce(v[2], g || animal) + "<br><small>" + esc(cams) + "</small>";
     return shotHtml(v, cap, list, g || animal, ks); }).join("") + "</div>";
-  $("daycard").innerHTML = h; $("daycard").querySelectorAll("[data-a]").forEach(b => b.onclick = () => setAnimal(b.dataset.a));
+  setKeeping($("daycard"), h); $("daycard").querySelectorAll("[data-a]").forEach(b => b.onclick = () => setAnimal(b.dataset.a));
   $("daycard").querySelectorAll("[data-all]").forEach(b => b.onclick = () => { dayMode = "all"; renderLog(); }); bindShots($("daycard"), list);
 }
 
@@ -764,7 +823,7 @@ function renderGalleries() {
         ser, (i, j) => ampm(i) + " · " + ser[j][0] + ": " + ser[j][2][i] + " of " + N + " days", "Days", "Hour of day (visit start)") + "</div>" + bdCards(ser); }
     if (can("photos")) h += gallery("buck", "Buck visits", 0.75, 28);
   }
-  $("bucks").innerHTML = h; if ($("navbucks")) $("navbucks").hidden = !S.log.buck; bindGalleries($("bucks")); bindBd($("bucks"));
+  setKeeping($("bucks"), h); if ($("navbucks")) $("navbucks").hidden = !S.log.buck; bindGalleries($("bucks")); bindBd($("bucks"));
   if (!$("photos")) return; // a shared view without photos
   const common = ["deer_all", "buck", "doe", "deer", "other"], rare = S.groups.filter(g => !common.includes(g)).sort((a, b) => S.log[a].length - S.log[b].length);
   let p = '<div class="sechead"><h2>Photos</h2>' + (GUEST ? "" : '<div class="ctl"><button class="btn primary" type="button" id="upopen">Upload photos</button></div>') + "</div>"
@@ -773,7 +832,7 @@ function renderGalleries() {
     || (S.tiles && S.tiles.photos ? '<p class="note">No less common visitors yet: every visit is in the season log above.</p>'
       : picked() ? '<p class="note">' + esc(nothingFrom()) + ' <button type="button" class="btn" data-selall>' + esc(allWord()) + "</button></p>"
       : '<p class="note">No photos yet.' + (GUEST ? "" : " Press Upload photos above, or connect where your photos are in Settings → Photos.") + "</p>");
-  $("photos").innerHTML = p; bindGalleries($("photos"));
+  setKeeping($("photos"), p); bindGalleries($("photos"));
   $("photos").querySelectorAll("[data-selall]").forEach(b => b.onclick = () => selChange("all"));
   if ($("upopen")) $("upopen").onclick = () => window.chfUpload.openDialog({onDone: afterUpload});   // the owner's only
 }
@@ -856,6 +915,8 @@ function openBox(list, i) {
 // Under the caption: "Wrong animal?" (the Teach labeler, this photo's animals first), "Show this day" (the season
 // log on the photo's day) and Download, for the owner only: a shared view's viewer has none of them (they aren't in
 // its page). Shared photos stay view-only and revocable (docs/legal-review-shared-photos.md: no save button).
+// a short line under the photo (no buttons): what a fix there did
+function boxNote(text, busy) { const m = $("lbmsg"); m.innerHTML = '<p class="fixnote" role="status">' + (busy ? '<i class="spinner" aria-hidden="true"></i>' : "") + esc(text) + "</p>"; m.hidden = false; }
 function boxMsg(html) { const m = $("lbmsg"); if (!html && window.chfFix && m.querySelector(".fixpanel")) window.chfFix.close();
   m.innerHTML = html || ""; m.hidden = !html; $("lightbox").classList.remove("fixing"); }
 function boxActs() {
@@ -872,14 +933,22 @@ if ($("lbday")) $("lbday").onclick = () => {
   renderLog(); $("log").scrollIntoView({block: "start"});
 };
 // "Wrong animal?" in the viewer: the picker under the photo (fixanimal.js), for this photo's animals (the ones it was
-// shown as, when it came from a card); saving reloads the page behind it, the viewer stays on the photo
+// shown as, when it came from a card). A tap closes it; the viewer stays on the photo and says what it counts as now,
+// the cards with this photo behind it change at once (pickedOnCards), and nothing is drawn again
 if ($("lbwrong")) $("lbwrong").onclick = () => {
   if (!BOX) return; const x = BOX.list[BOX.i];
+  if (FIXG[x.pid]) { x.g = FIXG[x.pid]; delete FIXG[x.pid]; }    // fixed on its card meanwhile
   if (window.chfFix.isOpen() && !$("lbmsg").hidden) { window.chfFix.close(); boxMsg(""); return; }
   $("lightbox").classList.add("fixing");
+  let saved = () => {};
   window.chfFix.inside($("lbmsg"), {target: {photo_id: x.pid, from: x.g && x.g !== "deer_all" ? x.g : undefined},
-    from: x.g && x.g !== "deer_all" ? x.g : null, was: x.cap, what: "This photo", key: null,
-    onSaved: () => reload().catch(() => {}), onUndone: () => reload().catch(() => {}), onClose: () => boxMsg("")});
+    from: x.g && x.g !== "deer_all" ? x.g : null, was: x.cap, what: "This photo", key: null, onClose: () => boxMsg(""),
+    onPick: (label, name) => {
+      const g = x.g, card = pickedOnCards('.shotbox:has(a.shot[data-pid="' + x.pid + '"])', name);
+      x.g = label; boxNote("Saving: it counts as " + name.toLowerCase() + "…", true);
+      saved = () => { card.done(); if (BOX && BOX.list[BOX.i] === x) boxNote("It counts as " + name.toLowerCase() + " now."); refreshQuiet(); };
+      return () => { x.g = g; card.back(); if (BOX && BOX.list[BOX.i] === x) boxMsg(""); };
+    }, onSaved: () => saved()});
 };
 // a link in the viewer's message (Settings → Advanced) goes there: the viewer closes first
 $("lbmsg").onclick = e => { if (e.target.closest("a[href]")) closeBox(false); };
@@ -2488,7 +2557,8 @@ async function start() {
   clearInterval(timer);
   timer = setInterval(async () => { // pick up new photos and forecasts without a reload
     try { const st = await api("api/v1/status"); const changed = stKey(st) !== LOADED;
-      ST = st; if (changed) await reload(); else renderBanners(); } catch (e) { /* offline for a moment */ } }, 60e3);
+      // an open Wrong animal? picker isn't swept away: the page catches up on the next look, after it closes
+      ST = st; if (changed && !(window.chfFix && window.chfFix.isOpen())) await reload(); else renderBanners(); } catch (e) { /* offline for a moment */ } }, 60e3);
 }
 // ------------------------------------------------------------------ the shared view (guest mode)
 // A share key sees this same page, read-only. Left out of the DOM (not just hidden): Settings, Teach, the Cameras

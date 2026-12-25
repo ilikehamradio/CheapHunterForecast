@@ -1,6 +1,6 @@
 ---
 title: Fix a wrong animal
-summary: Click Wrong animal? under a photo, tap what it really is, and it counts as that right away; the server learns from it, and Undo puts it back.
+summary: Click Wrong animal? under a photo, tap what it really is, and it counts as that right away; the server learns from it. Picked the wrong one? Fix it again.
 keywords: wrong animal, fix, correct, relabel, mislabeled, raccoon, doe, buck, no animal, person, undo, learn
 synonyms: it says raccoon but it's a deer, wrong label, fix the label, change the animal, that's not a raccoon, correct the ai, teach from a photo, nothing in the photo
 section: Season log and photos
@@ -14,12 +14,15 @@ disclaimers: privacy, forecast-limits
    **Coyote**, another animal, **No animal** (leaves, a shadow, the feeder), **Something else**, **Person** or
    **Vehicle**. The one it says now is grayed out.
 4. More than one at once? Set **How many at once?** first (two does, not one).
-5. It says **Fixed**: the photo counts as that right away, in the season log, the visits and the forecast.
-   **Undo** puts back the computer's guess. **✕ Close** leaves it as it is.
+5. That's it: the picker closes by itself and the card shows the new animal at once, with **Checked by you** (a small
+   spinner on the card until the server has saved it). It counts as that in the season log, the visits and the
+   forecast. Picked the wrong one? Click **Wrong animal?** again and tap the right one, as often as you like.
+   If the save fails, the card goes back to what it showed and a short message says why.
+   **✕ Close** on the open picker leaves the photo as it is.
 
 ![A season-log day card with its Wrong animal? picker open under it: What is it really?, It says: Probably doe, big buttons for Buck, Doe (now), Deer (not sure if buck or doe), Fawn, Raccoon, Turkey, Coyote and other animals, No animal, Something else, Person and Vehicle, How many at once? and Close](../images/web-fix-animal.webp)
 
-![After a tap: Fixed. Saved: this photo now counts as buck. The server learns from it, with an Undo button](../images/web-fix-animal-saved.webp)
+![After a tap: the picker is gone and the card shows Doe, with a Checked by you badge, and Wrong animal? under it](../images/web-fix-animal-saved.webp)
 
 - On a day card, the fix is for that whole visit (every photo in it). In the photo viewer it's for that one photo.
 - A **Buck + Doe** card (a buck and a doe that came together) asks **Which one is wrong?** first: **Buck**, **Doe**,
@@ -30,7 +33,7 @@ disclaimers: privacy, forecast-limits
   also [trains itself](train-it-or-go-back-to-the-starter.md) again, and keeps the new training unless it does
   worse on photos it didn't train on.
 - **Your answer always wins.** Training, checking again, or new models never change a photo you fixed. Only
-  **Undo** (or a new fix) does.
+  a new fix does.
 - **Person** and **Vehicle** photos are never shown to a share key, and they count as people at the camera (the
   forecast's "since people were there").
 - Fixes are for the owner only: a share key, even one with photos, has no **Wrong animal?** button, and the server
@@ -40,8 +43,7 @@ disclaimers: privacy, forecast-limits
 <details>
 <summary>How it learns, and its limits</summary>
 
-Each fix is stored on your server with who made it (web or app), when, and what the photo said before, so it can
-be undone. Every label change is logged with its old and new label, how sure it was, and which model made it.
+Each fix is stored on your server with who made it (web or app), when, and what the photo said before. Every label change is logged with its old and new label, how sure it was, and which model made it.
 
 Your fix becomes an example. A new animal box whose fingerprint (its BioCLIP 2 embedding, or BioCLIP's on a server that hasn't moved yet) is very close to a fixed one
 leans strongly toward your answer. Every 5 fixes the server trains on all your answers (the same training as

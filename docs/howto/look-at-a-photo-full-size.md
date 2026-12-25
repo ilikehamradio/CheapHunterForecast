@@ -25,7 +25,8 @@ disclaimers: privacy
 - "Very likely buck" (90% sure or more), "Probably buck" (60% or more) or "Maybe buck" is how sure the species
   classifier is; point at it to see the percent. "Checked by you" photos are ones you fixed or labeled on the
   [Teach](teach-it-bucks-and-does.md) page.
-- A fix from **Wrong animal?** counts at once, and the server learns from it; **Undo** puts it back.
+- A fix from **Wrong animal?** counts at once, and the server learns from it; the viewer stays on the photo and
+  says what it counts as now. Picked the wrong one? Click **Wrong animal?** again.
 - In a shared view (a share key) these buttons aren't there: shared photos are for viewing only.
 - "· 3 does at once" is the most of that animal in one photo of the visit.
 - While a photo is on its way the viewer says **Loading photo…**, and after about 8 seconds **Still fetching from
