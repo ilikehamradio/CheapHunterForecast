@@ -161,6 +161,11 @@ def test_self_check_on_the_demo_shows_percentages(demo):
     f = forecast.latest(con)
     a = f["animals"]["deer_all"]
     assert a["show_pct"] and a["calibrated"] and a["pct_note"] is None
+    # how often it was right: from the self-check's replay, in the approved words
+    acc = model["groups"]["deer_all"]["accuracy"]
+    assert a["accuracy_note"] == (f"Checked against your last {acc['weeks']} weeks of photos: the sits it rated best had a "
+                                  f"deer visit {round(100 * acc['best_hit'])}% of the time, against "
+                                  f"{round(100 * acc['all_hit'])}% for a usual sit.")
     assert a["usual_sit"] > a["usual"] > 0 and 0.5 <= a["sit_k"] <= 1.5
     assert all(w["p"] is not None and w["pct"] == max(1, min(99, round(100 * w["p"]))) for w in a["windows"])
     assert all("_p" not in w for w in a["windows"])
@@ -178,7 +183,7 @@ def test_no_self_check_yet_sends_p_null(demo, tmp_path):
         con.execute("DELETE FROM meta WHERE key = ?", (selfcheck.MODEL_META,))
     f = forecast.build(con, _settings(tmp_path))
     a = f["animals"]["deer_all"]
-    assert a["show_pct"] is False and a["pct_note"] == forecast.PCT_NOTE
+    assert a["show_pct"] is False and a["pct_note"] == forecast.PCT_NOTE and a["accuracy_note"] is None
     assert a["windows"] and all(w["p"] is None and w["pct"] is None and w["ratio"] > 0 for w in a["windows"])
     assert all(h["p"] is None and h["q"] in (1, 2, 3, 4, 5) for h in a["hours"])
     assert a["windows"][0]["ratio"] >= a["windows"][-1]["ratio"]

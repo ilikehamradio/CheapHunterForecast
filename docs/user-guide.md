@@ -490,6 +490,9 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
 
    That's the one number for a sit: how it compares with usual. The note under the cards says what it's compared
    with (a usual 2 hours in shooting light). The week grid's squares show each hour's rough chance in percent.
+4. Read **how often it was right**, at the end of that note: *Checked against your last 9 weeks of photos: the sits
+   it rated best had a deer visit 35% of the time, against 21% for a usual sit.* The server checks its forecast
+   against your own photos once a day; the note shows once there's enough checked data.
 
 ![This week: the note that the odds are a guide and not legal advice, the three best sits with date, time, rating and weather, and the week grid](images/web-best-sits-and-week.webp)
 

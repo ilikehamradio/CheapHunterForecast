@@ -224,7 +224,7 @@ def test_best_sit_shows_one_number_how_it_compares_with_usual():
     # QA round 2 (A7): one number per sit, "3 times better than usual"; no bare "92%" beside it that a hunter can't
     # place. The line under the rating is just the weather. The card's own code is run with made-up stand-ins.
     import json
-    body = re.search(r"top\.map\(\(\[p, i, x\], k\) => \{\n(.*?)\n  \}\)\.join", APP, re.S).group(1)
+    body = re.search(r"top\.map\(\(\[p, i, x, w\], k\) => \{\n(.*?)\n  \}\)\.join", APP, re.S).group(1)
     js = r"""
 globalThis.window = globalThis; require(PLAIN); const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"), fmtDay = () => "Fri Dec 25",
@@ -232,7 +232,7 @@ const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(
   wxText = () => "29°F · clear · breezy", dropHour = () => false, u2 = 0.3, m = {},
   timesUsual = (p, u, m) => Math.pow(p / u, (m && m.ratio_power) || 1),
   DAY = 24 * H, today = () => Date.UTC(2026, 11, 25), dow = t => (new Date(t).getUTCDay() + 6) % 7;
-const card = (multi, p) => ((p, i, x, k) => {
+const card = (multi, p) => ((p, i, x, k, w) => {
 BODY
 })(p, 0, {hrs: [{t: Date.UTC(2026, 11, 25, 6)}], c: {name: "Clear <Creek>", fd: null, W: null}}, 0);
 console.log(JSON.stringify([card(false, 0.92), card(true, 0.034), card(false, 0.996), card(false, 0.994)]));""".replace("BODY", body).replace("PLAIN", json.dumps(str(WEB / "plain.js")))
@@ -246,7 +246,9 @@ console.log(JSON.stringify([card(false, 0.92), card(true, 0.034), card(false, 0.
     assert ".sit .sbody{flex:1;min-width:0;overflow-wrap:anywhere}" in CSS and ".sit .when span{white-space:nowrap}" in CSS
     assert ".sit .chance" not in CSS
     # one note under the cards says what "usual" is
-    assert '<p class="note sitnote">Compared with a usual 2 hours in shooting light. A rough guide, not a promise.</p>' in APP
+    assert '<p class="note sitnote">Compared with a usual 2 hours in shooting light. A rough guide, not a promise.\'' in APP
+    # and how often it was right, from the server's self-check (accuracy_note; none without enough checked data)
+    assert '+ (m.accuracy_note ? " " + esc(m.accuracy_note) : "") + "</p>"' in APP
     assert "Rough chance of at least one visit in the 2 hours" not in APP
 
 
@@ -435,3 +437,23 @@ console.log(JSON.stringify([hourP({p: null, ratio: 2}, m), hourP({p: 0.3, ratio:
     a, b, c, ok, ok_old, back = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
     assert abs(a - 0.1 * 2 ** 1.25) < 1e-9 and b == 0.3 and c is None
     assert ok is False and ok_old is True and abs(back - 2) < 1e-9
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_best_sits_are_the_servers_windows():
+    # the cards show the server's windows (their p, pct and ratio), so the web app and the CheapHunter app agree; a
+    # window whose first hour has ended is skipped; an older server without ratio: worked out here (null)
+    import json
+    fn = re.search(r"^function serverSits\(m, weeks\) \{.*?^\}", APP, re.S | re.M).group(0)
+    js = r"""const hkey = t => new Date(t).toISOString().slice(0, 13);
+""" + fn + r"""
+const H = 3600000, t0 = Date.UTC(2026, 10, 2, 0), hrs = [...Array(48).keys()].map(k => ({t: t0 + k * H, past: k < 7}));
+const weeks = [{c: {pid: 1}, hrs}, {c: {pid: 2}, hrs}];
+const w = (s, pid, p, ratio) => ({start: s, end: "x", p, pct: p == null ? null : Math.round(100 * p), ratio, property_id: pid});
+const m = {windows: [w("2026-11-02T06:00:00", 1, 0.5, 3), w("2026-11-02T16:00:00", 2, null, 2.5), w("2026-11-03T06:00:00", 1, 0.3, 1.8),
+  w("2026-11-03T16:00:00", 2, 0.2, 1.2)]};
+const got = serverSits(m, weeks);
+console.log(JSON.stringify([got.map(([v, i, x, ww]) => [v, i, x.c.pid, ww.ratio]), serverSits({windows: [{start: "a", p: 0.2}]}, weeks)]));"""
+    got, old = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert got == [[2.5, 16, 2, 2.5], [0.3, 30, 1, 1.8], [0.2, 40, 2, 1.2]]
+    assert old is None

@@ -205,7 +205,8 @@ def build(con, s, cameras=None, days=7) -> dict:
             "usual_sit": round(usual_sit, 4), "sit_k": round(k, 3), "ratio_power": round(power, 3),
             "calibrated": bool(cal), "show_pct": show_pct,
             "pct_note": None if show_pct else (PCT_NOTE_OFF if cal and gm["checked_hours"] else PCT_NOTE),
-            "accuracy": acc, "accuracy_note": selfcheck.accuracy_note(acc, name),
+            # "how often it was right": only once the self-check found the percentages reliable (enough checked weeks)
+            "accuracy": acc, "accuracy_note": selfcheck.accuracy_note(acc, name) if show_pct else None,
             "model": {"version": selfcheck.MODEL_VERSION, "feats": [f for f in cfg["feats"] if f != "prop" or
                                                                     len(set(props)) > 1],
                       "half_life_days": cfg.get("half_life_days"), "c": cfg.get("c", C),

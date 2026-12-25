@@ -369,7 +369,9 @@ your photos (`selfcheck.py`). It waits while photos are being processed.
 
    Otherwise `show_pct` is false and the API sends `p: null` (above).
 5. **The shrink β** and the **accuracy note** come from the same replay: the sits it rated best (its top fifth) and
-   how often they had a visit, against every sit.
+   how often they had a visit, against every sit. Under the best sits (web and app), once the percentages are shown:
+   "Checked against your last N weeks of photos: the sits it rated best had a deer visit X% of the time, against Y%
+   for a usual sit." (N = the replayed weeks, X = `best_hit`, Y = `all_hit`.)
 
 The **calibration error** (ECE) bins the said chances (0–5%, 5–10%, 10–20%, 20–30%, 30–50%, 50–100%) and averages the
 gap between said and seen, weighted by each bin's size:

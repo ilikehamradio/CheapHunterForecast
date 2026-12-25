@@ -239,6 +239,22 @@ function bestSits(hrs, k) { // the best non-overlapping 2-hour sits at one prope
   for (const [p, i] of cand) { if (used.has(i) || used.has(i + 1) || used.has(i - 1)) continue; used.add(i); used.add(i + 1); top.push([p, i]); if (top.length >= 3) break; }
   return top;
 }
+// The server's best sits for the animal (top-level windows, best first, each naming its property), as
+// [rank value, index of the first hour, the property's week, the window]: the ones whose first hour hasn't ended, top
+// 3. null for an older server whose windows have no ratio (then they're worked out here, bestSits).
+function serverSits(m, weeks) {
+  const ws = m.windows || [];
+  if (!ws.length || ws.some(w => typeof w.ratio !== "number")) return null;
+  const out = [];
+  for (const w of ws) {
+    const x = weeks.find(y => y.c.pid === null || y.c.pid === w.property_id); if (!x) continue;
+    const i = x.hrs.findIndex(h => hkey(h.t) === w.start.slice(0, 13));
+    if (i < 0 || i + 1 >= x.hrs.length || x.hrs[i].past) continue;
+    out.push([w.p != null ? w.p : w.ratio, i, x, w]);
+    if (out.length >= 3) break;
+  }
+  return out;
+}
 let weekProp = null;   // the property the week grid shows when the selection spans several
 function renderWeek() {
   if (!$("best")) return;   // a shared view without the forecast
@@ -257,9 +273,11 @@ function renderWeek() {
   // a usual 2-hour sit's chance: the server's (usual_sit, what was seen), else from a usual hour
   const u = m.usual, u2 = m.usual_sit || 1 - (1 - u) * (1 - u), weeks = ctxs.map(c => ({c, hrs: weekHours(c, m)}));
   // best sits across every property in the selection, each naming its property
-  const top = weeks.flatMap(x => bestSits(x.hrs, m.sit_k).map(([p, i]) => [p, i, x])).sort((a, b) => b[0] - a[0]).slice(0, 3);
-  morph($("best"), "<h3>Best sits for " + esc(nameOf(animal).toLowerCase()) + '</h3><div class="sits">' + (top.map(([p, i, x], k) => {
-    const hx = x.hrs[i], fd = x.c.fd, h = new Date(hx.t).getUTCHours(), r = timesUsual(p, u2, m), cls = rate(r)[1];
+  // the server's own windows (each with its p, pct and ratio), so the web app and the CheapHunter app show the same
+  // sits and numbers; an older server without them: worked out here from the hours
+  const top = serverSits(m, weeks) || weeks.flatMap(x => bestSits(x.hrs, m.sit_k).map(([p, i]) => [p, i, x])).sort((a, b) => b[0] - a[0]).slice(0, 3);
+  morph($("best"), "<h3>Best sits for " + esc(nameOf(animal).toLowerCase()) + '</h3><div class="sits">' + (top.map(([p, i, x, w], k) => {
+    const hx = x.hrs[i], fd = x.c.fd, h = new Date(hx.t).getUTCHours(), r = w ? w.ratio : timesUsual(p, u2, m), cls = rate(r)[1];
     // each card is a button (F7): it shows that sit in the grid below (goSit). A <button> holds only inline content,
     // so the card's parts are <span>s (app.css shows them as blocks)
     return '<button type="button" class="sit ' + cls + '" data-sit="' + k + '"><span class="rank">' + (k + 1) + '</span><span class="sbody">' + (multi ? '<span class="where">' + esc(x.c.name) + "</span>" : "") + '<span class="when">' + fmtDay(hx.t) + " · <span>" + ampm(h) + "–" + ampm((h + 2) % 24) + "</span></span>"
@@ -267,7 +285,9 @@ function renderWeek() {
       + '</span><span class="wx">' + esc(wxText(hx.t, x.c.W) || "typical weather") + '</span><span class="see">' + esc(window.chfPlain.sitLink(h, Math.floor((hx.t - today()) / DAY), window.chfPlain.DAYS[dow(hx.t)])) + "</span></span></button>";   // one number per sit (A7): "2 times better than usual", no bare "28%" beside it
   }).join("") || '<p class="note">No shooting-light hours left this week.</p>') + "</div>"
     // what "better than usual" compares with, once under the cards (like the app's note): a rough guide, not a promise
-    + (top.length ? '<p class="note sitnote">Compared with a usual 2 hours in shooting light. A rough guide, not a promise.</p>' : ""));
+    + (top.length ? '<p class="note sitnote">Compared with a usual 2 hours in shooting light. A rough guide, not a promise.'
+      // how often it was right, from the server's daily check against your own photos (accuracy_note)
+      + (m.accuracy_note ? " " + esc(m.accuracy_note) : "") + "</p>" : ""));
   $("best").querySelectorAll("[data-sit]").forEach(b => b.onclick = () => { const [, i, x] = top[+b.dataset.sit]; goSit(x.c.pid, i); });
   // the grid: one property at a time. The page's one "Cameras:" picker rules it (F6): on "All" (a selection that spans
   // several properties) the grid has a tab for each; on one property or camera it has a plain heading naming it.

@@ -208,7 +208,8 @@ band, 1-5, the web app's cut points) and `heat` (the same band in a word for old
 whole percent, 1-99) and `ratio` (times a usual 2-hour sit). Each animal also has `usual_sit` (how often a usual 2-hour
 sit in shooting light had a visit), `sit_k` (how the two hours of a sit are linked), `ratio_power` (the self-check's
 shrink of "times better"), `calibrated`, `show_pct`, `pct_note`, `accuracy` (from the self-check's replay: `weeks`,
-`best_hit` and `all_hit`, how often its best fifth of sits and every sit had a visit) and `model` (`version`, `feats`,
+`best_hit` and `all_hit`, how often its best fifth of sits and every sit had a visit), `accuracy_note` (that in
+plain words, "Checked against your last 9 weeks of photos: …"; `null` while `show_pct` is false) and `model` (`version`, `feats`,
 `half_life_days`, `c`, `checked_at`). The top level has `self_check` (`checked_at`, and per animal `show_pct`,
 `checked_hours`, `accuracy`, `bss`), or `null` before the first check.
 
