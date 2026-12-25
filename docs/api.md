@@ -226,8 +226,11 @@ Per animal (`animals{g}`, and per property in `properties[].animals{g}` for `hou
 | `accuracy_note` | string or `null` | "How often it was right", to show under the best sits: "Checked against your last 9 weeks of photos: the sits it rated best had a deer visit 35% of the time, against 21% for a usual sit." `null` while `show_pct` is false |
 | `model` | object | `version`, `feats`, `half_life_days`, `c`, `checked_at` |
 
-At the top level, `self_check` is `{checked_at, groups{g: {show_pct, checked_hours, accuracy, bss}}}`, or `null`
-before the first check.
+At the top level, `self_check` is `{checked_at, groups{g: {show_pct, checked_hours, accuracy, bss}}}`. Before the
+first check (a new server, or the first start after an upgrade; it runs within seconds) it's `{checked_at: null,
+pending: true, eta_minutes}`, and every animal has `show_pct: false` with a `pct_note` that says "Checking the forecast
+against your photos… (about N min)". A forecast stored by an older version is sent the same way until it's rebuilt,
+so its uncalibrated percentages are never shown.
 
 **`p: null`.** While the self-check hasn't found an animal's percentages reliable (`show_pct: false`, for example on a
 new server, before about 4 weeks of photos, or for an animal whose percentages didn't come close to what happened),

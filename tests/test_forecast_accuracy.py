@@ -1,5 +1,6 @@
 """The forecast's accuracy work (docs/forecast-math.md): the model's pieces (fcmodel.py), its self-check
 (selfcheck.py), and what the API sends when a percentage isn't reliable yet (p: null)."""
+import json
 import subprocess
 import sys
 from datetime import date, datetime, timedelta
@@ -186,7 +187,11 @@ def test_no_self_check_yet_sends_p_null(demo, tmp_path):
         con.execute("DELETE FROM meta WHERE key = ?", (selfcheck.MODEL_META,))
     f = forecast.build(con, _settings(tmp_path))
     a = f["animals"]["deer_all"]
-    assert a["show_pct"] is False and a["pct_note"] == forecast.PCT_NOTE and a["accuracy_note"] is None
+    # the first check is on its way: the note says so, with about how long it takes
+    eta = f["self_check"]["eta_minutes"]
+    assert f["self_check"]["pending"] is True and eta >= 1
+    assert a["show_pct"] is False and a["pct_note"] == forecast.PCT_CHECKING.format(n=eta) and a["accuracy_note"] is None
+    assert a["pct_note"].startswith("Checking the forecast against your photos… (about ")
     assert a["windows"] and all(w["p"] is None and w["pct"] is None and w["ratio"] > 0 for w in a["windows"])
     assert all(h["p"] is None and h["q"] in (1, 2, 3, 4, 5) for h in a["hours"])
     assert a["windows"][0]["ratio"] >= a["windows"][-1]["ratio"]
@@ -234,7 +239,8 @@ def test_season_date_settings(service, monkeypatch):
 def test_self_check_thread_runs_saves_and_rebuilds(service, monkeypatch):
     import threading
     from chforecast import service as svc_mod
-    monkeypatch.setattr(svc_mod, "SELFCHECK_DELAY", 0)
+    monkeypatch.setattr(svc_mod, "SELFCHECK_DELAY", 99)
+    monkeypatch.setattr(selfcheck, "FIRST_DELAY_S", 0)            # no check yet: the first one starts at once
     done = threading.Event()
     monkeypatch.setattr(selfcheck, "run", lambda con, s: {"version": selfcheck.MODEL_VERSION,
                                                           "checked_at": db.now_local(s.zone), "groups": {}})
@@ -247,3 +253,69 @@ def test_self_check_thread_runs_saves_and_rebuilds(service, monkeypatch):
     assert not t.is_alive()
     assert selfcheck.load(service.reader())["version"] == selfcheck.MODEL_VERSION
     assert not selfcheck.due(service.reader())
+
+
+def test_first_check_after_an_upgrade_runs_at_once_even_with_photos_queued(service, monkeypatch):
+    """The first start after the upgrade (no model of this version): the check runs within seconds, without waiting
+    for queued photos, so a server with weeks of photos has calibrated percentages within minutes."""
+    import threading
+    from chforecast import pipeline, service as svc_mod
+    monkeypatch.setattr(svc_mod, "SELFCHECK_DELAY", 99)
+    monkeypatch.setattr(selfcheck, "FIRST_DELAY_S", 0)
+    monkeypatch.setattr(pipeline, "queue_counts", lambda con: {"queued": 500})
+    with service.writer() as con:                                   # an older version's model: not this version's
+        db.set_meta(con, selfcheck.MODEL_META, json.dumps({"version": selfcheck.MODEL_VERSION - 1, "groups": {}}))
+    assert selfcheck.load(service.reader()) is None and selfcheck.due(service.reader())
+    ran = threading.Event()
+    monkeypatch.setattr(selfcheck, "run", lambda con, s: {"version": selfcheck.MODEL_VERSION,
+                                                          "checked_at": db.now_local(s.zone), "groups": {}})
+    monkeypatch.setattr(service, "request_forecast", lambda: (service._stop.set(), ran.set()))
+    t = threading.Thread(target=service._selfcheck_loop, daemon=True)
+    t.start()
+    assert ran.wait(10)
+    service._selfcheck_wake.set()
+    t.join(5)
+    assert selfcheck.load(service.reader())["version"] == selfcheck.MODEL_VERSION
+
+
+def test_later_checks_wait_for_queued_photos(service, monkeypatch):
+    import threading
+    from chforecast import pipeline, service as svc_mod
+    with service.writer() as con:
+        selfcheck.save(con, {"version": selfcheck.MODEL_VERSION, "checked_at": "2000-01-01T00:00:00", "groups": {}})
+    monkeypatch.setattr(svc_mod, "SELFCHECK_DELAY", 0)
+    monkeypatch.setattr(svc_mod, "SELFCHECK_WAKE", 0.05)
+    monkeypatch.setattr(pipeline, "queue_counts", lambda con: {"queued": 500})
+    calls = []
+    monkeypatch.setattr(selfcheck, "run", lambda con, s: calls.append(1) or {"version": selfcheck.MODEL_VERSION,
+                                                                              "checked_at": db.now_local(s.zone), "groups": {}})
+    t = threading.Thread(target=service._selfcheck_loop, daemon=True)
+    t.start()
+    import time
+    time.sleep(0.15)
+    assert not calls                                                  # waiting for the photos
+    t.join(2)                                                         # it runs anyway after SELFCHECK_MAX_WAITS looks
+    service._stop.set()
+    service._selfcheck_wake.set()
+    t.join(5)
+    assert calls
+
+
+def test_an_older_versions_stored_forecast_never_shows_its_percentages(demo, tmp_path):
+    import shutil
+    shutil.copy(demo / "forecast.db", tmp_path / "forecast.db")
+    con = db.connect(tmp_path / "forecast.db")
+    f = forecast.latest(con)
+    old = json.loads(json.dumps(f))
+    del old["self_check"]                                             # as an older version stored it
+    for a in old["animals"].values():
+        for k in ("show_pct", "pct_note", "accuracy_note"):
+            a.pop(k, None)
+    with con:
+        con.execute("UPDATE forecasts SET payload = ? WHERE selection = ''", (json.dumps(old),))
+    for got in (forecast.latest(con), forecast.get(con, _settings(tmp_path))):
+        a = got["animals"]["deer_all"]
+        assert a["show_pct"] is False and a["pct_note"].startswith("Checking the forecast")
+        assert all(x["p"] is None and x["pct"] is None for x in a["windows"] + a["hours"])
+        assert all(w["ratio"] for w in a["windows"])                  # ranking and words still work
+        assert got["self_check"]["pending"] is True

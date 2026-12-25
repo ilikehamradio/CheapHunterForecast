@@ -348,7 +348,11 @@ weights, before calibration.)
 ## The self-check: when a percentage is shown
 
 Once a day (and soon after you change the season dates), at low priority, the server checks its own forecast against
-your photos (`selfcheck.py`). It waits while photos are being processed.
+your photos (`selfcheck.py`). It waits while photos are being processed. The **first** check (a new server, or the
+first start after an upgrade) starts 15 seconds after the server does and doesn't wait: on a year of photos from 40
+cameras at 3 properties (85,600 photos) it took about 33 seconds. Until it's done, the forecast has no percentages
+(the note says "Checking the forecast against your photos… (about N min)"), and a forecast stored by an older version
+is sent without its old, uncalibrated percentages.
 
 1. **Replay.** For each animal it walks the stored history week by week (rolling origin): train on everything before
    a date (at least 28 days), forecast the next 7 days the way the real forecast would (your sit counts in shooting

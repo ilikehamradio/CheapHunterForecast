@@ -205,7 +205,7 @@ REST API (/api/v1, bearer token) + web app ─► CheapHunter
   applied to the 16-day weather forecast. Recent weeks count more. It works for any selection of cameras: one model
   per animal is fitted on every selected property's history, then each property gets its own odds from its own
   weather, sun times and feeder.
-- **The self-check:** once a day, at low priority, the server replays the past weeks as if each were the coming week
+- **The self-check:** once a day (and within seconds of the first start after an upgrade), at low priority, the server replays the past weeks as if each were the coming week
   and scores the forecast against your photos. It calibrates the percentages from that, keeps a new model setup only
   if it scores better, and shows a percentage only for animals where the percentages came out close to what happened
   (elsewhere "Not enough data yet", and the API sends `p: null`). Every formula:

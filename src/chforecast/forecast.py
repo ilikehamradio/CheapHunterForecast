@@ -32,6 +32,9 @@ GROUPS = {"deer_all": ("Any deer", DEER), "doe": ("Doe", ("doe",)), "buck": ("Bu
 EFFECT_FEATS = ("block", "light", "temp", "moon", "since")
 PCT_NOTE = ("Not enough data yet for a percentage: the forecast shows one once it has been checked against a few "
             "weeks of your own photos. Better or worse than usual is still a rough guide.")
+# before the first self-check (a new server, or the first start after an upgrade): it runs in the background soon
+PCT_CHECKING = ("Checking the forecast against your photos… (about {n} min). The percentages show once it's done; "
+                "better or worse than usual already works.")
 PCT_NOTE_OFF = ("Not enough data yet for a percentage for this animal: when the forecast was checked against your "
                 "own photos, its percentages weren't reliable enough. Better or worse than usual is still a rough "
                 "guide.")
@@ -134,6 +137,9 @@ def build(con, s, cameras=None, days=7) -> dict:
 
     labels_present = {lab for b in blocks for _, lab in b.sightings}
     groups = group_defs(labels_present)
+    if model is None:                 # the self-check hasn't run yet: it's on its way (service._selfcheck_loop)
+        eta = selfcheck.eta_minutes(len(rows), len(groups))
+        base["self_check"] = {"checked_at": None, "pending": True, "eta_minutes": eta}
     per_prop = [{} for _ in blocks]
     gap = timedelta(minutes=s.visit_gap_minutes)
     encoded = {}
@@ -204,7 +210,8 @@ def build(con, s, cameras=None, days=7) -> dict:
             # works a sit out as 1 - (1 - p1)(1 - sit_k p2), and "times better" as that over usual_sit
             "usual_sit": round(usual_sit, 4), "sit_k": round(k, 3), "ratio_power": round(power, 3),
             "calibrated": bool(cal), "show_pct": show_pct,
-            "pct_note": None if show_pct else (PCT_NOTE_OFF if cal and gm["checked_hours"] else PCT_NOTE),
+            "pct_note": (None if show_pct else PCT_CHECKING.format(n=base["self_check"]["eta_minutes"]) if model is None
+                         else PCT_NOTE_OFF if cal and gm["checked_hours"] else PCT_NOTE),
             # "how often it was right": only once the self-check found the percentages reliable (enough checked weeks)
             "accuracy": acc, "accuracy_note": selfcheck.accuracy_note(acc, name) if show_pct else None,
             "model": {"version": selfcheck.MODEL_VERSION, "feats": [f for f in cfg["feats"] if f != "prop" or
@@ -328,7 +335,7 @@ def get(con, s, cameras=None) -> dict | None:
     r = con.execute("SELECT payload FROM forecasts WHERE selection = ? ORDER BY forecast_id DESC LIMIT 1",
                     (key,)).fetchone()
     if r:
-        return json.loads(r[0])
+        return without_old_pct(json.loads(r[0]))
     if latest(con) is None:
         return None
     payload = build(con, s, cameras)
@@ -339,4 +346,22 @@ def get(con, s, cameras=None) -> dict | None:
 
 def latest(con) -> dict | None:
     r = con.execute("SELECT payload FROM forecasts WHERE selection = '' ORDER BY forecast_id DESC LIMIT 1").fetchone()
-    return json.loads(r[0]) if r else None
+    return without_old_pct(json.loads(r[0])) if r else None
+
+
+def without_old_pct(f: dict) -> dict:
+    """A forecast stored by an older version (before the self-check: no "self_check" key) has uncalibrated
+    percentages. Until it's rebuilt (soon after the upgrade), it's sent without them: p and pct null, as before the
+    first check, so a too-high old percentage is never shown."""
+    if "self_check" in f:
+        return f
+    note = PCT_CHECKING.format(n=1)
+    for blk in [f] + list(f.get("properties") or []):
+        for a in (blk.get("animals") or {}).values():
+            for x in (a.get("hours") or []) + (a.get("windows") or []):
+                x["p"] = None
+                x["pct"] = None
+            if blk is f:
+                a.update(show_pct=False, pct_note=note)
+    f["self_check"] = {"checked_at": None, "pending": True, "eta_minutes": 1}
+    return f

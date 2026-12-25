@@ -436,6 +436,15 @@ def _jsonable(x):
     raise TypeError(type(x))
 
 
+FIRST_DELAY_S = 15            # the server's first check (no model yet) starts this soon after start
+SECONDS_PER_ROW_GROUP = 2e-4  # measured: ~33 s for 26k property-hours x 7 animals (85k photos, a year), at nice 10
+
+
+def eta_minutes(rows: int, groups: int) -> int:
+    """About how long the first check takes, in whole minutes (at least 1)."""
+    return max(1, math.ceil((FIRST_DELAY_S + SECONDS_PER_ROW_GROUP * rows * max(1, groups)) / 60))
+
+
 def due(con, now: datetime | None = None) -> bool:
     m = load(con)
     if m is None:

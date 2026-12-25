@@ -521,6 +521,8 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
    numbers in the orange and red squares are the chance of a visit that hour (such as **25** for about 25%). No
    numbers and a note saying **Not enough data yet**? The server shows a chance only once it has checked its forecast
    against a few weeks of your own photos and found the chances close to what happened. The colors still work.
+   Just updated the server? The note says **Checking the forecast against your photos…** for about a minute; the
+   numbers come back by themselves.
 3. **Tap a square** (or click it) for that hour in words, in a small bubble next to it: for example *Fri Dec 25,
    7–8 AM. Best time: 3 times better than usual, about 25%. 27°F, cloudy, light wind.* Tap **✕** to close it.
 4. On a phone the grid shows the daylight hours only, so a whole day fits. Tap **Show all 24 hours** under it for

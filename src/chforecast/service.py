@@ -313,19 +313,23 @@ class Service:
         """The forecast's self-check (selfcheck.py), at low priority: once a day, and when asked. It backtests the
         forecast on the stored photos, keeps a new model setup only if it scores better, and decides whether
         percentages are reliable enough to show; then the forecast is built again with what it found. While photos
-        are queued it waits for them (up to SELFCHECK_MAX_WAITS looks)."""
+        are queued it waits for them (up to SELFCHECK_MAX_WAITS looks), except the first check."""
         try:
             os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 10)     # this thread only (Linux)
         except (AttributeError, OSError):
             pass
-        if self._stop.wait(SELFCHECK_DELAY):
+        # the first check (a new server, or the first start after an upgrade: no model of this version yet) runs
+        # within seconds and doesn't wait for queued photos, so the percentages come back within minutes
+        first = selfcheck.load(self.reader()) is None
+        if self._stop.wait(selfcheck.FIRST_DELAY_S if first else SELFCHECK_DELAY):
             return
         waits = 0
         while not self._stop.is_set():
             try:
                 con = self.reader()
                 if self._selfcheck_wanted.is_set() or selfcheck.due(con):
-                    if pipeline.queue_counts(con).get("queued") and waits < SELFCHECK_MAX_WAITS:
+                    first = selfcheck.load(con) is None
+                    if not first and pipeline.queue_counts(con).get("queued") and waits < SELFCHECK_MAX_WAITS:
                         waits += 1
                     else:
                         waits = 0
