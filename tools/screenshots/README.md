@@ -306,3 +306,9 @@ tools are in [install/](install/):
 - The VMs use Ubuntu 24.04 and Debian 12 cloud images with cloud-init, QEMU user-mode networking only, at most
   4 GB of memory and 4 CPUs each. Names (`hunter`, `trailcam`, `forecast-pc`), passwords and addresses are made
   up; setup codes and tokens belong to throwaway servers.
+
+`app-activity` was re-taken when the app's Recent activity screen became the Season log's **Last 14 days**: the
+CheapHunter app's `scripts/dev/guide-screenshots.mjs` (season group) at a 390 x 821 phone viewport (2x, 780 px wide),
+with a drawn 12:00 status bar, against this repo's local `--fake` demo server. For that shot the script pairs the app
+with its own address and answers its `/api/` and `/web/api/` paths from the demo server in the browser, so the cards
+show their (made-up, plain-color) photos as the Android app does; nothing goes to the network.
