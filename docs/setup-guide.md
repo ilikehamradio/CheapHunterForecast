@@ -218,7 +218,7 @@ route itself.)
    `.env.example` as `env.example`, because release files can't start with a dot):
 
    ```sh
-   VERSION=v0.1.33
+   VERSION=v0.1.34
    sudo mkdir -p /opt/cheaphunter-forecast && cd /opt/cheaphunter-forecast
    sudo curl -fsSLO https://github.com/ilikehamradio/CheapHunterForecast/releases/download/$VERSION/docker-compose.yml
    sudo curl -fsSL -o .env.example https://github.com/ilikehamradio/CheapHunterForecast/releases/download/$VERSION/env.example
@@ -297,7 +297,7 @@ section, with ready-made stacks, is next: [Portainer (stacks)](#portainer-stacks
 ```yaml
 services:
   forecast:
-    image: ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.33
+    image: ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.34
     restart: unless-stopped
     ports:
       - "80:80"                      # or "8080:80" if port 80 is taken
@@ -364,7 +364,7 @@ photos are.)
 #### Step 1: the image
 
 **Releases published (the normal case).** The stacks below use the published image,
-`ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.33`. Change `0.1.33` to the newest version on the
+`ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.34`. Change `0.1.34` to the newest version on the
 [Releases](https://github.com/ilikehamradio/CheapHunterForecast/releases) page. Portainer downloads it when you
 deploy.
 
@@ -407,7 +407,7 @@ network, so no port is published on the host.
 ```yaml
 services:
   forecast:
-    image: ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.33   # the newest version on the Releases page
+    image: ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.34   # the newest version on the Releases page
     container_name: cheaphunter-forecast     # what your proxy forwards to (you may change it)
     restart: unless-stopped
     volumes:
@@ -450,7 +450,7 @@ host in the stack: the photos live there.
 ```yaml
 services:
   forecast:
-    image: ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.33   # the newest version on the Releases page
+    image: ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.34   # the newest version on the Releases page
     container_name: cheaphunter-forecast     # what your proxy forwards to (you may change it)
     restart: unless-stopped
     volumes:
@@ -482,7 +482,7 @@ For a server on your home network, reached over plain `http://` at its address (
 ```yaml
 services:
   forecast:
-    image: ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.33   # the newest version on the Releases page
+    image: ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.34   # the newest version on the Releases page
     container_name: cheaphunter-forecast
     restart: unless-stopped
     ports:
@@ -583,7 +583,7 @@ Everything the server keeps is in the volume `cheaphunter-forecast-data`, and ph
 
 1. **Stacks → cheaphunter-forecast → Editor.**
 2. Change the version in the `image:` line to the newest on the [Releases](https://github.com/ilikehamradio/CheapHunterForecast/releases)
-   page, e.g. `ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.33`.
+   page, e.g. `ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.34`.
 3. Click **Update the stack**, with **Re-pull image and redeploy** turned on.
 
 With an image you built yourself: on your computer, `cd CheapHunterForecast && git pull`, build and send it again
@@ -1618,17 +1618,17 @@ By hand, it's the same:
 
 ```sh
 cd /opt/cheaphunter-forecast
-VERSION=v0.1.33      # the newest version on the Releases page
+VERSION=v0.1.34      # the newest version on the Releases page
 sudo curl -fsSLO https://github.com/ilikehamradio/CheapHunterForecast/releases/download/$VERSION/docker-compose.yml
 sudo curl -fsSL -o .env.example https://github.com/ilikehamradio/CheapHunterForecast/releases/download/$VERSION/env.example
 sudo docker compose pull
 sudo docker compose up -d                    # add --profile https with built-in HTTPS
 ```
 
-Each release's `docker-compose.yml` names its exact image version (e.g. `:0.1.33`), so `docker compose pull` on its
+Each release's `docker-compose.yml` names its exact image version (e.g. `:0.1.34`), so `docker compose pull` on its
 own never upgrades you by surprise: it only fetches that same version again. Updating always means a newer
 `docker-compose.yml`, as above. To stay on (or try) another version, set `CHF_IMAGE_TAG` in `.env` to it (e.g.
-`CHF_IMAGE_TAG=0.1.33`); it wins over the version in `docker-compose.yml`, and the installer keeps it on updates
+`CHF_IMAGE_TAG=0.1.34`); it wins over the version in `docker-compose.yml`, and the installer keeps it on updates
 (remove it to follow the releases again). Database changes are applied automatically on start. Make a backup before a big update anyway.
 
 Image tags, for each release `vX.Y.Z`: `X.Y.Z`, `X.Y`, `X` and `latest` (a pre-release such as `vX.Y.Z-rc.1` gets
@@ -1665,7 +1665,7 @@ containers) is listed and needs a yes first. It never opens firewall ports, chan
 | `INSTALL_DIR` | Install folder (default `/opt/cheaphunter-forecast`). It may already hold a `docker-compose.override.yml`. |
 | `TZ`, `LAT`, `LON`, `PHOTO_SOURCE`, `PHOTO_DIR`, `PUBLIC_URL`, `HTTP_PORT`, `BIND_ADDR` | As in `.env`. `PHOTO_DIR` (default `<install folder>/photos`, created if missing) is asked for and used only with a `local:` source; with `rclone:` no host folder is made or mounted |
 | `DOMAIN` | Your domain, `sslip` for `<ip>.sslip.io`, or `none` for no built-in HTTPS |
-| `CHF_REF` | Release tag whose files to install, e.g. `v0.1.33` (default: the installer's own release). Better: run that release's own installer, `.../releases/download/v0.1.33/install.sh` |
+| `CHF_REF` | Release tag whose files to install, e.g. `v0.1.34` (default: the installer's own release). Better: run that release's own installer, `.../releases/download/v0.1.34/install.sh` |
 | `CHF_NONINTERACTIVE=1` | Never prompt (also the case with no terminal) |
 | `CHF_MODELS` | `download` or `skip`: the detection models (about 425 MB from this project's GitHub release) at the end. Asked, default yes; without a terminal and without `CHF_MODELS` they're skipped (press **Download models** in the web app later) |
 
