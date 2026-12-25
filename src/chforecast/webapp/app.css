@@ -808,3 +808,5 @@ table.visitlog td{vertical-align:middle}
 .mchanges a{display:flex;gap:10px;align-items:center;padding:6px;border:1px solid var(--border);border-radius:8px;text-decoration:none;color:inherit;min-height:44px}
 .mchanges img{width:56px;height:56px;object-fit:cover;border-radius:6px;flex:none;background:var(--chip)}
 .mchanges span{overflow-wrap:anywhere}.mchanges s{opacity:.7}
+.viewgroups{border:1px solid var(--border);border-radius:8px;padding:8px 12px;margin:8px 0}.viewgroups ul{margin:4px 0 0;padding-left:20px}.viewgroups li{margin:2px 0}
+@media (pointer:coarse){.camform [name="range_m"],.camform [name="view"]{min-height:44px}.camrow>summary{min-height:44px;padding:10px 0}}

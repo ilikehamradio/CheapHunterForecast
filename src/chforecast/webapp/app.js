@@ -1367,10 +1367,45 @@ function camsInPlace() {
   return out;
 }
 const camSummary = (c, many) => [c.name || c.camera, many ? propName(c.property_id) : "", c.facing == null || c.facing === "" ? "" : window.chfFacing.word(c.facing)].filter(Boolean).join(" · ");
+// Which cameras watch the same spot (views.py): worked out from each camera's location, facing, field of view and
+// how far it sees, or set by hand with "Same spot as" (which always wins). Their sightings count as one visit.
+const VIEWS = () => S.views || {groups: [], cameras: {}, default_range_m: 30};
+const viewGroupOf = cam => { const v = VIEWS(), i = (v.cameras[cam] || {}).group; return i == null ? null : v.groups[i]; };
+// the select's value now: auto, own, or same:<another camera in its group set by hand>
+function viewValue(c) {
+  const v = (VIEWS().cameras[c.camera] || {}).view || "auto", g = viewGroupOf(c.camera);
+  if (v === "hand" && g) return "same:" + g.cameras.find(x => x !== c.camera);
+  return v === "own" ? "own" : "auto";
+}
+// what the map says about it, in words, under the select
+function viewNote(c) {
+  const st = VIEWS().cameras[c.camera] || {}, g = viewGroupOf(c.camera), others = g ? g.cameras.filter(x => x !== c.camera).map(camName) : [];
+  if (st.view === "own") return "Set by hand: counted on its own.";
+  if (st.view === "hand") return "Set by hand: the same spot as " + others.join(", ") + ".";
+  if (!st.placed) return "Give it a location and a facing, and the server works out which cameras see the same ground.";
+  return others.length ? "From the map: its view overlaps " + others.join(", ") + "." : "From the map: no other camera’s view overlaps it.";
+}
+function viewSelect(c) {
+  const val = viewValue(c), opt = (v, l) => '<option value="' + esc(v) + '"' + (v === val ? " selected" : "") + ">" + esc(l) + "</option>";
+  const others = S.cameras.filter(x => x.camera !== c.camera);
+  return '<select name="view" aria-describedby="vn-' + esc(c.camera) + '">' + opt("auto", "Work it out from the map") + opt("own", "No other camera (count it on its own)")
+    + (others.length ? '<optgroup label="The same spot as">' + others.map(x => opt("same:" + x.camera, x.name || x.camera)).join("") + "</optgroup>" : "") + "</select>"
+    + '<br><small class="note" id="vn-' + esc(c.camera) + '">' + esc(viewNote(c)) + "</small>";
+}
+// the groups at the top of the card, in plain words
+function viewGroupsHtml() {
+  const gs = VIEWS().groups;
+  if (!gs.length) return "";
+  return '<div class="viewgroups" role="note"><b>Cameras that watch the same spot</b> <small class="note">(their sightings count as one visit)</small><ul>'
+    + gs.map(g => { const ps = new Set(g.cameras.map(c => (S.cameras.find(x => x.camera === c) || {}).property_id)), across = ps.size > 1;   // across properties: say where each one is
+      const ns = g.cameras.map((c, i) => g.names[i] + (across ? " (" + propName((S.cameras.find(x => x.camera === c) || {}).property_id) + ")" : ""));
+      return "<li>" + esc(ns.length === 2 ? ns.join(" and ") : ns.slice(0, -1).join(", ") + " and " + ns[ns.length - 1]) + ' <small class="note">' + (g.how === "hand" ? "set by hand" : "from the map") + "</small></li>"; }).join("") + "</ul></div>";
+}
 function camCards() {
   const fd = S.feeder || {}, many = manyProps(), allOpen = S.cameras.length === 1 || store.get("allsec") === "1";
   const cams = '<p class="note">Open a camera to change its name, note, location or facing. Names and notes change instantly.'
       + (many ? " Moving a camera to another property regroups its visits there and uses that property’s location for sun times and weather." : "") + "</p>"
+      + viewGroupsHtml()
     + camsInPlace().map(c => '<details class="camrow" data-cam="' + esc(c.camera) + '"' + (allOpen || CAM_OPEN.has(c.camera) ? " open" : "") + "><summary><b>" + esc(camSummary(c, many)) + "</b>"
       + (c.name && c.name !== c.camera ? ' <span class="note">(' + esc(c.camera) + ")</span>" : "") + "</summary>"
       + '<form class="camform" data-unsaved data-cam="' + esc(c.camera) + '">'
@@ -1378,7 +1413,9 @@ function camCards() {
       + (many ? '<tr><td>Property</td><td><select name="property_id">' + propOpts(c.property_id) + "</select></td></tr>" : "")
       + '<tr><td>Note</td><td><input type="text" name="note" maxlength="500" value="' + esc(c.note || "") + '"></td></tr>'
       + '<tr><td>Location</td><td><input class="num" type="number" name="lat" data-ll="lat" step="any" min="-90" max="90" placeholder="lat" aria-label="Latitude" value="' + (c.lat == null ? "" : c.lat) + '"> <input class="num" type="number" name="lon" data-ll="lon" step="any" min="-180" max="180" placeholder="lon" aria-label="Longitude" value="' + (c.lon == null ? "" : c.lon) + '"> <small class="note">optional; filled from photo GPS</small><br>' + window.chfLatLon.hint() + "</td></tr>"
-      + '<tr><td>Facing</td><td>' + window.chfFacing.html(c.facing, c.fov) + "</td></tr></table>"
+      + '<tr><td>Facing</td><td>' + window.chfFacing.html(c.facing, c.fov) + "</td></tr>"
+      + '<tr><td>Sees up to</td><td><input class="num" type="number" name="range_m" min="3" max="150" step="1" inputmode="numeric" placeholder="' + VIEWS().default_range_m + '" aria-label="How far it sees, in meters" value="' + (c.range_m == null ? "" : c.range_m) + '"> meters <small class="note">how far it notices animals (trigger and flash); blank: ' + VIEWS().default_range_m + " m</small></td></tr>"
+      + (S.cameras.length > 1 ? '<tr><td>Same spot as</td><td>' + viewSelect(c) + "</td></tr>" : "") + "</table>"
       + '<details class="camtime"' + (store.get("allsec") === "1" ? " open" : "") + '><summary>Photo times wrong?</summary><p class="note">Set the camera’s clock and offset. Changing them updates its photo times in seconds; photos aren’t processed again.</p><table class="form">'
       + '<tr><td>Clock</td><td><select name="clock">' + ["local", "always_dst", "always_std"].map(k => '<option value="' + k + '"' + (k === c.clock ? " selected" : "") + ">" + clockName(k) + "</option>").join("") + "</select></td></tr>"
       + '<tr><td>Offset</td><td><input class="num" type="number" name="offset_hours" step="0.25" min="-24" max="24" value="' + (c.offset_hours || 0) + '"> hours</td></tr></table></details>'
@@ -1551,6 +1588,10 @@ function bindCamCards() {
     if (fv.facing === undefined) { msg.className = "msg err"; msg.textContent = "Facing is a whole number of degrees from 0 to 359 (0 = north), or leave it not set"; return; }
     if (fv.fov === undefined) { msg.className = "msg err"; msg.textContent = "Field of view is a whole number of degrees from 1 to 360, or leave it not set"; return; }
     for (const k of ["facing", "fov"]) if (fv[k] !== (c[k] == null ? null : c[k])) body[k] = fv[k];   // only a change is sent
+    const rv = f.elements.range_m.value.trim(), range = rv === "" ? null : Number(rv);
+    if (range !== null && !(Number.isInteger(range) && range >= 3 && range <= 150)) { msg.className = "msg err"; msg.textContent = "How far it sees is a whole number of meters from 3 to 150, or leave it blank"; return; }
+    if (range !== (c.range_m == null ? null : c.range_m)) body.range_m = range;
+    const vsel = f.elements.view, view = vsel && vsel.value !== viewValue(c) ? vsel.value : null;
     if (f.elements.property_id && +f.elements.property_id.value !== c.property_id) body.property_id = +f.elements.property_id.value;
     msg.textContent = "";
     // the task is done: the row folds at once with the new name and a small spinner until the server has it. If
@@ -1560,9 +1601,12 @@ function bindCamCards() {
     if (b) b.textContent = camSummary(Object.assign({}, c, body), manyProps());
     if (d && !(S.cameras.length === 1 || store.get("allsec") === "1")) { d.open = false; CAM_OPEN.delete(c.camera); head.focus({preventScroll: true}); }
     const done = rowSpin(head);
-    try { await api("api/v1/cameras/" + encodeURIComponent(c.camera), {method: "PATCH", body, ok: "Camera saved"}); }
+    try { await api("api/v1/cameras/" + encodeURIComponent(c.camera), {method: "PATCH", body, ok: view ? null : "Camera saved"});
+      if (view) S.views = await api("api/v1/cameras/" + encodeURIComponent(c.camera) + "/view", {method: "PUT", ok: "Camera saved",
+        body: view.startsWith("same:") ? {view: "same", with: view.slice(5)} : {view}}); }
     catch (err) { done(); if (b) b.textContent = was; if (d) { d.open = true; CAM_OPEN.add(c.camera); } oops(err); return; }
-    done(); Object.assign(c, body); afterSave({parts: ["cams", "props"], forecast: fc}); });
+    const regroup = view || ["lat", "lon", "facing", "fov", "range_m"].some(k => k in body);   // the same-spot groups may change
+    done(); Object.assign(c, body); afterSave({parts: ["cams", "props"], forecast: fc || regroup}); });
   const ff = $("feederform"), feederPid = () => ff.elements.property ? +ff.elements.property.value : 1, U = window.chfUnsaved;
   // another property's feeder: its values become the ones the form is drawn with. keep: leave the fields the owner
   // changed as they are (the card was drawn again while they were editing that property's feeder)

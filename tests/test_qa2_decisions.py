@@ -99,7 +99,7 @@ def test_check_them_in_teach_follows_the_teach_tab():
 def test_camera_and_property_forms_close_after_a_save():
     # closed at once (before the server answers: S1, tests/test_quiet_saves.py); a refused save opens it again, as typed
     i = APP.index('document.querySelectorAll("form.camform").forEach(f => f.onsubmit')
-    cam = APP[i:i + 2600]
+    cam = APP[i:i + 3800]
     assert cam.index("d.open = false; CAM_OPEN.delete(c.camera)") < cam.index('ok: "Camera saved"')
     assert "if (d) { d.open = true; CAM_OPEN.add(c.camera); } oops(err); return; }" in cam
     assert "await reload()" not in cam and "head.focus({preventScroll: true})" in cam
