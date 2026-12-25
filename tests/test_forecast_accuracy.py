@@ -169,6 +169,9 @@ def test_self_check_on_the_demo_shows_percentages(demo):
     assert a["usual_sit"] > a["usual"] > 0 and 0.5 <= a["sit_k"] <= 1.5
     assert all(w["p"] is not None and w["pct"] == max(1, min(99, round(100 * w["p"]))) for w in a["windows"])
     assert all("_p" not in w for w in a["windows"])
+    # the window contract the web app and the CheapHunter app both show as sent (docs/api.md)
+    for w in a["windows"] + [x for b in f["properties"] for g in b["animals"].values() for x in g["windows"]]:
+        assert {"start", "end", "p", "pct", "ratio"} <= set(w) and "_p" not in w
     assert a["model"]["feats"] == model["groups"]["deer_all"]["config"]["feats"]
     assert f["self_check"]["groups"]["deer_all"]["show_pct"] is True
 

@@ -201,17 +201,33 @@ the selection. Each animal's `windows` are the best five sits across **all** sel
 animals{g: {hours, windows}}}]`. Before the first build: `{"status": "building", "animals": {}, "hours": [],
 "properties": []}`.
 
-**Percentages and the self-check** (added; older clients ignore the new fields). Each animal's `hours[]` has `ts`,
-`p` (the calibrated chance a visit starts that hour), `ratio` (times a usual hour in shooting light), `q` (the color
-band, 1-5, the web app's cut points) and `heat` (the same band in a word for older apps: `cold` for q 1-2, `usual`,
-`warm`, `hot`). Each window has `start`, `end`, `p` (the chance of at least one visit in its 2 hours), `pct` (that as a
-whole percent, 1-99) and `ratio` (times a usual 2-hour sit). Each animal also has `usual_sit` (how often a usual 2-hour
-sit in shooting light had a visit), `sit_k` (how the two hours of a sit are linked), `ratio_power` (the self-check's
-shrink of "times better"), `calibrated`, `show_pct`, `pct_note`, `accuracy` (from the self-check's replay: `weeks`,
-`best_hit` and `all_hit`, how often its best fifth of sits and every sit had a visit), `accuracy_note` (that in
-plain words, "Checked against your last 9 weeks of photos: …"; `null` while `show_pct` is false) and `model` (`version`, `feats`,
-`half_life_days`, `c`, `checked_at`). The top level has `self_check` (`checked_at`, and per animal `show_pct`,
-`checked_hours`, `accuracy`, `bss`), or `null` before the first check.
+**Percentages and the self-check** (added; older clients ignore the new fields). The web app and the CheapHunter
+app both show these values as sent, so they always show the same sits and numbers.
+
+Per animal (`animals{g}`, and per property in `properties[].animals{g}` for `hours` and `windows`):
+
+| Field | Type | Meaning |
+|---|---|---|
+| `windows[]` | list, best first (top 5) | The best 2-hour sits in shooting light, no two sharing an hour |
+| `windows[].start`, `.end` | local time | The sit |
+| `windows[].p` | 0..1 or `null` | Calibrated chance of at least one visit in the 2 hours (the hours linked by `sit_k`); `null` while `show_pct` is false |
+| `windows[].pct` | 1..99 or `null` | `p` as the whole percent to show; `null` with `p` |
+| `windows[].ratio` | number | Times a usual 2-hour sit: (P / `usual_sit`) ^ `ratio_power`. Always sent; it ranks the sits when `p` is `null` |
+| `windows[].property_id`, `.property` | | The sit's property (top-level `windows` only) |
+| `hours[]` | list | `ts`, `p` (calibrated hourly chance, or `null` like the windows), `ratio` (times a usual hour, shrunk the same way), `q` (color band 1-5, the web's cut points), `heat` (`cold` for q 1-2, `usual`, `warm`, `hot`, for older apps) |
+| `show_pct` | bool | The self-check found the percentages reliable; false: every `p` and `pct` is `null` |
+| `pct_note` | string or `null` | Why there's no percentage, in plain words ("Not enough data yet for a percentage: …"); `null` when `show_pct` |
+| `usual` | 0..1 | How often a usual hour in shooting light had a visit (recency-weighted) |
+| `usual_sit` | 0..1 | The same for a usual 2-hour sit |
+| `sit_k` | 0.5..1.5 | How the two hours of a sit are linked |
+| `ratio_power` | 0.7..1 | The self-check's shrink of "times better" |
+| `calibrated` | bool | A Platt calibration from the self-check is applied |
+| `accuracy` | object or `null` | From the self-check's replay: `weeks`, `best_hit` (how often its best fifth of sits had a visit), `all_hit` (every sit), `sits`, `top_hit`, `top_sits` |
+| `accuracy_note` | string or `null` | "How often it was right", to show under the best sits: "Checked against your last 9 weeks of photos: the sits it rated best had a deer visit 35% of the time, against 21% for a usual sit." `null` while `show_pct` is false |
+| `model` | object | `version`, `feats`, `half_life_days`, `c`, `checked_at` |
+
+At the top level, `self_check` is `{checked_at, groups{g: {show_pct, checked_hours, accuracy, bss}}}`, or `null`
+before the first check.
 
 **`p: null`.** While the self-check hasn't found an animal's percentages reliable (`show_pct: false`, for example on a
 new server, before about 4 weeks of photos, or for an animal whose percentages didn't come close to what happened),
