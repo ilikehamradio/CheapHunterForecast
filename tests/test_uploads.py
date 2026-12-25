@@ -18,6 +18,7 @@ from chforecast.api import create_app
 from chforecast.config import Settings
 from chforecast.sources import open_source
 from tests.conftest import FakeClassifier, FakeDetector, jpeg
+from tests.oldschema import drop_columns
 
 ADMIN = {"X-API-Token": "test-token"}
 ACK = {"accept": True, "version": uploads.WRITE_WARNING_VERSION}
@@ -467,7 +468,7 @@ def test_uploads_tables_never_come_in_with_a_merge():
 
 def test_migration_adds_the_failed_count(tmp_path):
     con = db.init(tmp_path / "x.db")
-    con.execute("ALTER TABLE imports DROP COLUMN files_failed")
+    drop_columns(con, "imports", "files_failed")
     con.execute("UPDATE meta SET value = '8' WHERE key = 'schema_version'")
     con.commit()
     con.close()

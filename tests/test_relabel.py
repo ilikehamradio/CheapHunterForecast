@@ -17,6 +17,7 @@ from chforecast.models import Classifier
 from chforecast.service import Service
 from tests.test_teach import BASE_W, BLUE, CLASSES, GREEN, RED, ColorSession, OneBox, labels, unit  # noqa: F401
 from tests.test_teach import clf, svc  # noqa: F401  (fixtures)
+from tests.oldschema import drop_columns
 
 A = {"X-API-Token": "test-token"}
 # a weaker "starter": agrees that red and green are does, calls blue a skunk
@@ -218,7 +219,7 @@ def test_share_keys_get_403_on_the_model_routes(client):
 # --------------------------------------------------------------------------- upgrades and restores
 def _as_schema_6(con):
     with con:
-        con.execute("ALTER TABLE detections DROP COLUMN label_head")
+        drop_columns(con, "detections", "label_head")
         con.execute("UPDATE meta SET value = '6' WHERE key = 'schema_version'")
         con.execute("DELETE FROM meta WHERE key = ?", (teach.LABELS_META,))
 

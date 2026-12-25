@@ -60,7 +60,8 @@ Deploy files (reworked 2026-12-20, branch `deploy`): a whole install is `docker-
   install.sh's `CHF_VERSION`. `tools/release.sh X.Y.Z` sets all four, runs pytest, commits "Release vX.Y.Z" and an
   annotated tag, never pushes (refuses dirty tree, non-semver, existing tag). `tools/check_version.sh [TAG]` checks
   they agree (and match the tag); tested in `tests/test_release_tools.py`.
-- `.github/workflows/ci.yml`: version check + pytest on push/PR. `.github/workflows/image.yml`: on `v*` tags or
+- `.github/workflows/ci.yml`: version check + pytest on push/PR, and pytest again in python:3.12-slim-bookworm
+  (the image's SQLite 3.40; older tables in tests via `tests/oldschema.drop_columns`, never a bare DROP COLUMN). `.github/workflows/image.yml`: on `v*` tags or
   manual dispatch on a tag: `version` (tag vs files) and ci, then `publish` (buildx multi-arch amd64/arm64 to
   ghcr.io, tags X.Y.Z, X.Y, X, latest), then `release` (gh release create, generated notes, assets install.sh,
   docker-compose.yml and env.example, because asset names can't start with a dot; pre-releases not "latest").

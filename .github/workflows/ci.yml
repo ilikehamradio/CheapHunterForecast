@@ -35,3 +35,29 @@ jobs:
         run: |
           python -c "import sqlite3; print('SQLite', sqlite3.sqlite_version)"
           python -m pytest -q
+
+  test-image-sqlite:
+    # The same suite in the Docker image's base (Debian bookworm: Python 3.12, SQLite 3.40), so the SQLite the server
+    # really runs on is tested too, not only the runner's newer one (tests/test_db_compat.py)
+    runs-on: ubuntu-latest
+    container:
+      image: python:3.12-slim-bookworm
+      options: --ulimit nofile=65536:65536   # the runner's own limit; the suite opens many files at once
+    steps:
+      - name: Tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl unzip git procps nodejs   # procps: pkill; nodejs: the web page script tests
+      - uses: actions/checkout@v7
+      - name: Install
+        run: python -m pip install -e '.[dev]'
+      - name: rclone (the Dockerfile's version)
+        run: |
+          v=$(sed -n 's/^ARG RCLONE_VERSION=//p' Dockerfile)
+          curl -fsSLo /tmp/rclone.zip "https://downloads.rclone.org/$v/rclone-$v-linux-amd64.zip"
+          unzip -j /tmp/rclone.zip '*/rclone' -d /usr/local/bin
+          rclone version
+      - name: Test
+        run: |
+          python -c "import sqlite3; print('SQLite', sqlite3.sqlite_version)"
+          python -m pytest -q

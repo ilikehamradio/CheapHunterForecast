@@ -18,6 +18,7 @@ from chforecast.api import create_app
 from chforecast.config import Settings
 from chforecast.service import Service
 from tests.conftest import FakeClassifier, FakeDetector, FakeSource
+from tests.oldschema import drop_columns
 
 A = {"X-API-Token": "test-token"}
 PW = "correct horse battery"
@@ -270,8 +271,7 @@ def old_backup(tmp_path, version):
             con.execute("DROP TABLE embeddings")
             con.execute("DROP TABLE user_labels")
         if version < 3:
-            for c in ("alt_label", "alt_prob", "flag"):
-                con.execute(f"ALTER TABLE detections DROP COLUMN {c}")
+            drop_columns(con, "detections", "alt_label", "alt_prob", "flag")
         con.execute("UPDATE meta SET value = ? WHERE key = 'schema_version'", (str(version),))
     con.close()
     out = tmp_path / f"old{version}.tar.gz"

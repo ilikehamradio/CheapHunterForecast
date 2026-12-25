@@ -16,6 +16,7 @@ from chforecast.config import Settings
 from chforecast.service import Service
 from chforecast.sources import Entry, LocalSource, _filter, top_keys
 from tests.conftest import FakeClassifier, FakeDetector, jpeg
+from tests.oldschema import drop_columns
 
 ADMIN = {"X-API-Token": "test-token"}
 T0 = datetime(2026, 10, 3, 6, 0)
@@ -175,7 +176,7 @@ def test_older_databases_count_a_name_other_than_the_folders_as_the_owners(tmp_p
     con.execute("INSERT INTO folder_cameras (source_id, folder, camera) VALUES (1, 'Ridge Stand', 'cam2'), (1, 'x', 'cam3')")
     con.commit()
     # back to schema 11: no name_set column
-    con.execute("ALTER TABLE cameras DROP COLUMN name_set")
+    drop_columns(con, "cameras", "name_set")
     con.execute("UPDATE meta SET value = '11' WHERE key = 'schema_version'")
     con.commit()
     con.close()

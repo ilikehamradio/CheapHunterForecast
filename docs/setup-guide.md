@@ -1715,7 +1715,10 @@ a development stack on the same machine as a real install shares its data volume
 workflow's: `docker buildx build --platform linux/amd64,linux/arm64 .`.
 
 `.github/workflows/ci.yml` runs the tests, and checks that the version agrees across files, on every push and pull
-request.
+request. It runs the tests a second time in the Docker image's base (Debian bookworm), so the older SQLite the
+server runs on there is tested too. A test that needs an older database drops columns with
+`tests/oldschema.drop_columns`, never a bare `DROP COLUMN` (older SQLite gets that wrong when a column comment has
+a comma).
 
 ## Releasing
 

@@ -371,7 +371,8 @@ docker compose -f docker-compose.yml -f compose.dev.yml up -d --build   # the im
 ([Building from source](docs/setup-guide.md#building-from-source)). The installer tests run `deploy/install.sh`
 against a fake `docker`; `tests/test_compose.py` runs `docker compose config` and is skipped without Docker.
 Screenshots for the docs come from made-up data: [tools/screenshots](tools/screenshots/README.md). CI
-(`.github/workflows/ci.yml`) runs the tests and the version check on every push.
+(`.github/workflows/ci.yml`) runs the tests and the version check on every push, and runs the tests again in the
+Docker image's base (Debian bookworm), so its older SQLite is tested too.
 
 ## Commands
 

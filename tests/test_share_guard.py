@@ -14,6 +14,7 @@ from chforecast import access, forecast
 from chforecast.api import create_app
 from tests.conftest import api_routes
 from tests.test_properties import two_properties
+from tests.oldschema import drop_columns
 
 ADMIN = {"X-API-Token": "test-token"}
 # routes that answer without any token (login checks the token in its body; claim is 409 once the server has an owner)
@@ -583,8 +584,7 @@ def test_an_old_key_has_no_photos(tmp_path):
         # a row that says photos but was never accepted (edited by hand, say): still no photos
         con.execute("INSERT INTO share_keys (label, token_hash, hint, scopes, created_at) VALUES "
                     "('Edited', ?, 'efgh', '[\"activity\", \"photos\"]', '2026-01-01')", (access._hash("chs_edited"),))
-        con.execute("ALTER TABLE share_keys DROP COLUMN photos_ack_version")
-        con.execute("ALTER TABLE share_keys DROP COLUMN photos_ack_at")
+        drop_columns(con, "share_keys", "photos_ack_version", "photos_ack_at")
         con.execute("UPDATE meta SET value = '7' WHERE key = 'schema_version'")
     con.close()
     con = db.init(path)

@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from chforecast import access
 from tests.conftest import api_routes
 from chforecast.api import create_app
+from tests.oldschema import drop_columns
 
 ADMIN = {"X-API-Token": "test-token"}
 
@@ -275,7 +276,7 @@ def test_schema_5_share_keys_get_revoked_at(tmp_path):
     with con:
         con.execute("INSERT INTO share_keys (label, token_hash, hint, scopes, created_at) "
                     "VALUES ('Neighbor', 'h', 'abcd', '[\"forecast\"]', '2026-01-01')")
-        con.execute("ALTER TABLE share_keys DROP COLUMN revoked_at")
+        drop_columns(con, "share_keys", "revoked_at")
         con.execute("UPDATE meta SET value = '5' WHERE key = 'schema_version'")
     con.close()
     con = db.init(path)
