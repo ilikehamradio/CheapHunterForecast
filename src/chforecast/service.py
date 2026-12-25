@@ -12,8 +12,8 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import (db, folders, forecast, forward, hashfill, imports, model_download, models, photocache, photocheck, photosync,
-               pipeline, progress, recount, reroot, sdcard, settings_store, sftp, sharelink, storage, storages, teach, tidy,
+from . import (corrections, db, folders, forecast, forward, hashfill, imports, model_download, models, photocache, photocheck, photosync,
+               pipeline, progress, recheck, recount, reroot, sdcard, settings_store, sftp, sharelink, storage, storages, teach, tidy,
                updates, uploads, warmup)
 from .config import Settings
 from .connect import link_name, source_problem, source_text
@@ -70,6 +70,9 @@ class Service:
         self._recount_wanted = threading.Event()
         self._reclassify_wanted = threading.Event()
         self._retime_wanted = threading.Event()
+        self._learn_wanted = threading.Event()        # a correction came in: learn from it (_recheck_loop)
+        self._recheck_wake = threading.Event()
+        self.last_learn: dict | None = None
         # the next poll also tries again the photos that failed: at start, after the source changes and when it
         # answers again (they may have failed only because it couldn't be read)
         self._retry_failed = threading.Event()
@@ -163,6 +166,7 @@ class Service:
             self._remember_heads()                    # the heads the stored labels may come from
             self.detector, self.classifier = det, cls
             self._models_stamp = stamp
+            self._refresh_examples()
             log.info("models loaded: detector %s, classifier %s", "installed" if det is not None else "missing",
                      type(cls).__name__)
         try:
@@ -251,6 +255,95 @@ class Service:
         """Recount every photo from its stored detections (recount.py) on the worker thread, soon."""
         self._recount_wanted.set()
         self._wake.set()
+
+    def _refresh_examples(self):
+        try:
+            corrections.refresh_examples(self.reader(), self.classifier)
+        except Exception:
+            log.exception("lookalike examples")
+
+    def request_learning(self):
+        """After the owner's labels changed ("Wrong animal?", Undo, the Teach page): update the lookalikes, train
+        again when it's due, and re-check the stored photos, on the re-check thread (_recheck_loop), soon. The
+        counts of the photos fixed are already up to date (corrections.apply)."""
+        self._refresh_examples()
+        self._learn_wanted.set()
+        self._recheck_wake.set()
+        self.request_forecast()
+
+    def recheck_status(self) -> dict | None:
+        return recheck.state(self.reader())
+
+    def _learn(self, con):
+        clf = self.classifier
+        res = {"trained": False, "why": "no species model"}
+        if teach.has_embedder(clf):
+            try:
+                res = corrections.learn(con, clf, self.settings)
+            except ValueError as e:
+                res = {"trained": False, "why": str(e)}
+        self.last_learn = {"at": db.now_local(self.settings.zone), **res}
+        if res["trained"]:
+            self._remember_heads()
+            self.request_reclassify()                 # a new head: the worker relabels every box (_apply_head)
+        elif teach.has_embedder(clf):
+            recheck.request(con, recheck.EVERY, "Checking your photos again with what you taught it",
+                            self.settings.zone)
+
+    def learn_now(self) -> dict | None:
+        """What _recheck_loop does after a correction, here and now on this thread (tests, the CLI): learn, then run
+        the whole re-check job. Returns the finished job, if there was one."""
+        con = self.reader()
+        self._learn_wanted.clear()
+        self._learn(con)
+        job = None
+        while recheck.state(con) is not None:
+            job = recheck.step(con, self.classifier, self.settings, known=self._remember_heads())
+        return job
+
+    def _recheck_loop(self):
+        """The re-check job (recheck.py) on a thread of its own, at a low priority: after a correction, and at
+        start if one was cut short. Waits while new photos are queued (they come first)."""
+        try:
+            os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 10)   # this thread only (Linux)
+        except (AttributeError, OSError):
+            pass
+        con = self.reader()
+        self._refresh_examples()
+        while not self._stop.is_set():
+            if self._learn_wanted.is_set():
+                self._learn_wanted.clear()
+                try:
+                    self._learn(con)
+                except Exception:
+                    log.exception("learning from a correction failed")
+            job, tracker = recheck.state(con), None
+            try:
+                while job is not None and not self._stop.is_set() and not self._learn_wanted.is_set():
+                    if not teach.has_embedder(self.classifier):
+                        break
+                    if pipeline.queue_counts(con).get("queued"):
+                        self._stop.wait(20)
+                        continue
+                    if tracker is None:
+                        tracker = self.jobs.begin("recheck", job.get("reason") or "Checking photos again",
+                                                  job.get("total"))
+                    job = recheck.step(con, self.classifier, self.settings, known=self._remember_heads())
+                    if job is None or job.get("finished"):
+                        if job and job.get("photos"):
+                            self.request_forecast()
+                        break
+                    tracker.update(job["done"], job["total"])
+                    self._stop.wait(0.05)
+            except Exception:
+                log.exception("re-check failed")
+            finally:
+                if tracker is not None:
+                    tracker.end()
+            if job is not None and job.get("photos"):
+                self.request_forecast()
+            self._recheck_wake.wait(timeout=600)
+            self._recheck_wake.clear()
 
     def request_reclassify(self):
         """Relabel every stored embedding with the current head, then recount (after training), soon."""
@@ -984,7 +1077,7 @@ class Service:
         if json.loads(db.get_meta(con, RETIME_META) or "{}"):
             self._retime_wanted.set()                 # photo times still to update from before a restart
         self.check_species_mask(con)
-        for name, fn in (("poller", self._poll_loop), ("worker", self._work_loop)):
+        for name, fn in (("poller", self._poll_loop), ("worker", self._work_loop), ("recheck", self._recheck_loop)):
             t = threading.Thread(target=fn, name=name, daemon=True)
             t.start()
             self._threads.append(t)
@@ -1031,6 +1124,7 @@ class Service:
         self.sd.stop()
         self._wake.set()
         self._poll_now.set()
+        self._recheck_wake.set()
         deadline = time.monotonic() + timeout
         self.warmer.stop(max(0.0, deadline - time.monotonic()))
         self.hasher.stop(max(0.0, deadline - time.monotonic()))

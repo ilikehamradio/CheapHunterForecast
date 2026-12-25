@@ -392,20 +392,22 @@ async function photoChecks(browser, problems) {
     const sel = await page.locator("#cal td.cd.sel").getAttribute("data-d").catch(() => null);
     if (!t || sel !== t.slice(0, 10)) fail(`Show this day picked ${sel}, not the photo's day ${t}`);
     if (!(await page.evaluate(() => document.getElementById("cal").contains(document.activeElement)))) fail("Show this day didn't put the keyboard on the calendar");
-    // Wrong animal?: the labeler with this photo's animals first, or, without the models, a plain message with a way on
+    // Wrong animal?: the picker opens in the viewer, under the photo (no pop-up, no trip to Teach), with big
+    // buttons and a Close that leaves the viewer open; Escape closes the picker first, then the viewer
     await gshot.scrollIntoViewIfNeeded(); await gshot.click();
     await lb.locator("#lbwrong").click();
-    await page.waitForFunction(() => location.hash === "#teach" || !document.getElementById("lbmsg").hidden && !/Finding/.test(document.getElementById("lbmsg").textContent), null, { timeout: 10000 }).catch(() => {});
-    if (await page.evaluate(() => location.hash === "#teach")) {
-      await page.locator("#tmine").waitFor({ timeout: 10000 }).catch(() => fail("Wrong animal? opened Teach without naming the photo"));
-      if (!(await page.locator("#tback").count())) fail("Teach from Wrong animal? has no way back to the photos");
-      await page.locator("#tback").click(); await page.locator("#view-report:not([hidden])").waitFor();
-    } else {
-      const msg = (await page.locator("#lbmsg").textContent()) || "";
-      if (!/animal-spotting models|being prepared|nothing to relabel/.test(msg)) fail(`Wrong animal? said: ${msg}`);
-      if (/animal-spotting models/.test(msg) && !(await page.locator("#lbmsg a[href='#settings/advanced']").count())) fail("Wrong animal? names the models with no way to get them");
+    await lb.locator(".fixpanel .fixpick").first().waitFor({ timeout: 10000 }).catch(() => fail("Wrong animal? opened no picker in the viewer"));
+    if (await lb.locator(".fixpanel").count()) {
+      const small = await lb.locator(".fixpanel .fixpick").evaluateAll(bs => bs.filter(b => b.getBoundingClientRect().height < 44).length);
+      if (small) fail(`${small} Wrong animal? buttons are under 44 px tall`);
+      await lb.locator(".fixpanel .fixx").click();
+      if (await lb.locator(".fixpanel").count()) fail("Close left the Wrong animal? picker open");
+      if (!(await lb.isVisible())) fail("closing the picker closed the photo viewer too");
+      await lb.locator("#lbwrong").click(); await lb.locator(".fixpanel").waitFor();
       await page.keyboard.press("Escape");
+      if (await lb.locator(".fixpanel").count()) fail("Escape didn't close the Wrong animal? picker");
     }
+    await page.keyboard.press("Escape");
     if (await page.locator("#calthis").isVisible()) await page.locator("#calthis").click();   // back to the clicked day for what follows
     await page.locator("#cal td.cd .cn").last().click();
   }

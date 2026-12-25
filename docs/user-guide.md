@@ -42,6 +42,7 @@ your state's regulations.
 - **[Season log and photos](#season-log-and-photos)**
   - [Look back at what your cameras saw (season log)](#look-back-at-what-your-cameras-saw-season-log)
   - [Look at a photo full size](#look-at-a-photo-full-size)
+  - [Fix a wrong animal](#fix-a-wrong-animal)
   - [See when bucks come by, and every buck photo](#see-when-bucks-come-by-and-every-buck-photo)
   - [See the less common visitors (coyotes, bobcats and more)](#see-the-less-common-visitors-coyotes-bobcats-and-more)
   - [Fix photos that won't show or load slowly](#fix-photos-that-wont-show-or-load-slowly)
@@ -703,15 +704,15 @@ The month you pick lasts while the page is open. Reloading the page goes back to
 
 ### Look at a photo full size
 
-*Click any photo once; step through with ‹ and › or the arrow keys; fix a wrong animal, jump to its day or download it; close with × or Escape.*
+*Click any photo once; step through with ‹ and › or the arrow keys; fix a wrong animal right there, jump to its day or download it; close with × or Escape.*
 
 1. Click any photo: in a season-log day, in **Bucks** or in **Photos**. One click is enough.
 2. It opens large, with its time and camera underneath.
 3. Step through the visit with **‹** and **›** (or the arrow keys). You don't have to wait for one to load before
    you step on.
 4. Under the caption are three buttons:
-   - **Wrong animal?** opens [Teach](#teach-it-bucks-and-does) with this photo's animals first, so you can say
-     what it really is. If the animal-spotting models aren't installed yet, it says so, with a link to download them.
+   - **Wrong animal?** opens a picker under the photo: tap what it really is, and it counts as that right away
+     ([fix a wrong animal](#fix-a-wrong-animal)). **✕ Close** or Escape closes the picker and keeps the photo open.
    - **Show this day** closes the photo and opens the **Season log** on the day it was taken.
    - **Download** saves the photo to your computer or phone.
 5. Close it with **×**, the Escape key, or a click on the dark background. The keyboard goes back to the photo you
@@ -720,10 +721,9 @@ The month you pick lasts while the page is open. Reloading the page goes back to
 ![A photo opened large over the dimmed page: a buck at night, with its time and camera, and the Wrong animal?, Show this day and Download buttons underneath](images/web-lightbox.webp)
 
 - "Very likely buck" (90% sure or more), "Probably buck" (60% or more) or "Maybe buck" is how sure the species
-  classifier is; point at it to see the percent. "Checked by you" photos were checked by eye on the
+  classifier is; point at it to see the percent. "Checked by you" photos are ones you fixed or labeled on the
   [Teach](#teach-it-bucks-and-does) page.
-- A new label from **Wrong animal?** changes the photo's label the next time you
-  [train it](#train-it-on-your-labels-or-go-back-to-the-starter).
+- A fix from **Wrong animal?** counts at once, and the server learns from it; **Undo** puts it back.
 - In a shared view (a share key) these buttons aren't there: shared photos are for viewing only.
 - "· 3 does at once" is the most of that animal in one photo of the visit.
 - While a photo is on its way the viewer says **Loading photo…**, and after about 8 seconds **Still fetching from
@@ -744,6 +744,60 @@ Every photo comes through your server: the browser never links to your photo sto
 > **Good to know**
 >
 > - **Your photos and data stay on your server:** Your photos and data stay on your server; it only contacts your storage, Open-Meteo (rounded coordinates) and GitHub for models. [More](#your-photos-and-data-stay-on-your-server)
+
+[Back to contents](#contents)
+
+### Fix a wrong animal
+
+*Click Wrong animal? under a photo, tap what it really is, and it counts as that right away; the server learns from it, and Undo puts it back.*
+
+1. Find the photo: in a **Season log** day, in **Bucks**, in **Photos**, or opened [full size](#look-at-a-photo-full-size).
+2. Click **Wrong animal?** under it. A picker opens right under the photo, in the page (not a pop-up).
+3. Tap what it really is: **Buck**, **Doe**, **Deer (not sure if buck or doe)**, **Fawn**, **Raccoon**, **Turkey**,
+   **Coyote**, another animal, **No animal** (leaves, a shadow, the feeder), **Something else**, **Person** or
+   **Vehicle**. The one it says now is grayed out.
+4. More than one at once? Set **How many at once?** first (two does, not one).
+5. It says **Fixed**: the photo counts as that right away, in the season log, the visits and the forecast.
+   **Undo** puts back the computer's guess. **✕ Close** leaves it as it is.
+
+![A season-log day card with its Wrong animal? picker open under it: What is it really?, It says: Probably doe, big buttons for Buck, Doe (now), Deer (not sure if buck or doe), Fawn, Raccoon, Turkey, Coyote and other animals, No animal, Something else, Person and Vehicle, How many at once? and Close](images/web-fix-animal.webp)
+
+![After a tap: Fixed. Saved: this photo now counts as buck. The server learns from it, with an Undo button](images/web-fix-animal-saved.webp)
+
+- On a day card, the fix is for that whole visit (every photo in it). In the photo viewer it's for that one photo.
+- **The server learns from it.** Photos that look a lot like the one you fixed follow your answer, and the server
+  checks your photos again in the background (a line at the top of the page, **Checking your photos again with
+  what you taught it**, shows how far it got). After every few fixes it
+  also [trains itself](#train-it-on-your-labels-or-go-back-to-the-starter) again, and keeps the new training unless it does
+  worse on photos it didn't train on.
+- **Your answer always wins.** Training, checking again, or new models never change a photo you fixed. Only
+  **Undo** (or a new fix) does.
+- **Person** and **Vehicle** photos are never shown to a share key, and they count as people at the camera (the
+  forecast's "since people were there").
+- Fixes are for the owner only: a share key, even one with photos, has no **Wrong animal?** button, and the server
+  refuses it.
+- The CheapHunter app has the same button in its Season log, on its photos and in Recent activity.
+
+<details>
+<summary>How it learns, and its limits</summary>
+
+Each fix is stored on your server with who made it (web or app), when, and what the photo said before, so it can
+be undone. Every label change is logged with its old and new label, how sure it was, and which model made it.
+
+Your fix becomes an example. A new animal box whose fingerprint (its BioCLIP embedding) is very close to a fixed one
+leans strongly toward your answer. Every 5 fixes the server trains on all your answers (the same training as
+[Teach](#teach-it-bucks-and-does)), then checks every stored photo again, a batch at a time, at low priority.
+Photos it hasn't fingerprinted yet are checked when the models fill them in.
+
+It learns from what you fix, so a few fixes help with the same camera and the same animal; a different animal or
+a very different spot may need more. Forecasts stay estimates either way.
+
+</details>
+
+> **Good to know**
+>
+> - **Your photos and data stay on your server:** Your photos and data stay on your server; it only contacts your storage, Open-Meteo (rounded coordinates) and GitHub for models. [More](#your-photos-and-data-stay-on-your-server)
+> - **The forecast is a guide, not a promise:** The odds are estimates from your own photos and the weather, a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
 
 [Back to contents](#contents)
 
@@ -1137,7 +1191,8 @@ Moved photos to other storage by hand? Use [Sync photos with storage](#make-the-
 Other lines you may see: **Rebuilding thumbnails**, **Making thumbnails** (made ahead in the background),
 **Checking storage** and **Syncing photos with storage** ([sync](#make-the-servers-photos-match-your-storage-sync)), **Copying from SD
 card…** or **Copying from the SFTP inbox**, **Bringing in results** ([bring in results](#bring-in-results-from-another-server-skip-reprocessing)),
-and **Updating animal labels**. The time left is a rough guess from the last few minutes; at the start it says
+**Updating animal labels**, and **Checking your photos again with what you taught it** (after you
+[fix a wrong animal](#fix-a-wrong-animal)). The time left is a rough guess from the last few minutes; at the start it says
 **working out time left…**. The server looks for new photos every 5 minutes by default
 ([change it](#change-how-photos-are-checked-and-counted)). A photo already done never turns failed because its file can't be
 read: it keeps its results.
@@ -1821,10 +1876,10 @@ The only way to get bucks and does apart: the built-in starter calls every deer 
 
 ![The Teach page on a phone: bars for bucks, does and fawns labeled, a cropped animal, its guess, and big Buck, Doe, Fawn, Deer can't tell, Not a deer, Not an animal and Skip buttons, with Other species and Undo](images/web-teach-label.webp)
 
-- Spotted a wrong animal while looking at a photo? Click **Wrong animal?** under it: Teach opens with that photo's
-  animals first (*Fixing the photo you picked*), then goes on as usual. **‹ Back to the photos** takes you back.
-
-  ![Teach opened from a photo's Wrong animal? button: a note says Fixing the photo you picked, with the photo's time and camera and Back to the photos, above the cropped animal and the label buttons](images/web-teach-from-photo.webp)
+- Spotted a wrong animal while looking at a photo? Click **Wrong animal?** under it and tap what it really is, right
+  there ([fix a wrong animal](#fix-a-wrong-animal)). It counts at once, and it's a label for training too.
+- Every label here (but **Skip** and **Not a deer**) counts right away too: that box counts as what you said, and
+  photos that look the same follow.
 - Only one crop per camera per hour is shown, so a burst of near-identical frames doesn't use up your taps.
 - **Other species** lists only the animals checked in [Animals in your area](#choose-the-animals-that-live-where-your-cameras-are).
 - *"Nothing to label yet"*: no photos have been processed with the models yet: check **Settings → Status**.
@@ -1856,12 +1911,15 @@ backups and never sent anywhere.
 
 1. On the **Teach** page, once the bars show enough labels, tap **Train now**.
 2. It takes a few seconds and tells you, in plain words, how it did on some of your labels it didn't train on.
-3. Every stored photo is relabeled, and the visits, the season log and the forecast are recounted in the background.
+3. Every stored photo is relabeled (but the ones you labeled or [fixed](#fix-a-wrong-animal): they keep your
+   answer), and the visits, the season log and the forecast are recounted in the background.
 4. **Buck** and **Doe** get their own forecasts, and the [Bucks](#see-when-bucks-come-by-and-every-buck-photo) tab appears.
 
 ![The Train card after training: species now come from the starter plus what you taught it, the test result in plain words, and the Revert to the starter button](images/web-teach-train.webp)
 
-- **Revert to the starter** throws away what it learned. Your labels stay, so you can train again.
+- **Revert to the starter** throws away what it learned. Your labels and fixes stay (and keep counting), so you
+  can train again.
+- Every few [fixes](#fix-a-wrong-animal) it trains itself again, and keeps that only if it doesn't do worse.
 - *The test result is poor?* Label more, especially the side you have fewer of (often bucks), and **Skip** anything
   unclear.
 - Come back now and then: new photos bring new crops, and more labels make it better.

@@ -20,7 +20,7 @@ from . import db, models, pipeline, repeats
 from .config import Settings
 
 log = logging.getLogger(__name__)
-RULES_VERSION = 2      # bump when the counting rules change: the service recounts everything once on start
+RULES_VERSION = 3      # bump when the counting rules change: the service recounts everything once on start
 BATCH = 200
 ISO = pipeline.ISO
 
@@ -130,7 +130,7 @@ def _wanted(con, s: Settings, targets, contain) -> dict:
     for part in _chunks([r["photo_id"] for r in targets], 500):
         q = ",".join("?" * len(part))
         dets = defaultdict(list)
-        for r in con.execute(f"SELECT * FROM detections WHERE photo_id IN ({q}) ORDER BY det_id", part):
+        for r in con.execute(pipeline.DET_SELECT + f" WHERE d.photo_id IN ({q}) ORDER BY d.det_id", part):
             dets[r["photo_id"]].append(r)
         for pid in part:
             raw[pid] = pipeline.sighting_values(pipeline.labeled_from_rows(dets.get(pid, []), s), contain)
@@ -159,7 +159,7 @@ def _recount_batch(con, s: Settings, part: list, requeue: bool, contain, stats: 
     photos = {r["photo_id"]: r for r in con.execute(
         f"SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND photo_id IN ({q})", part)}
     dets, have = defaultdict(list), defaultdict(list)
-    for r in con.execute(f"SELECT * FROM detections WHERE photo_id IN ({q}) ORDER BY det_id", part):
+    for r in con.execute(pipeline.DET_SELECT + f" WHERE d.photo_id IN ({q}) ORDER BY d.det_id", part):
         dets[r["photo_id"]].append(r)
     for r in con.execute(f"SELECT photo_id, label, count, confidence, score, id_source FROM sightings "
                          f"WHERE photo_id IN ({q})", part):

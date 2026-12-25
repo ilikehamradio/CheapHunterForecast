@@ -112,6 +112,14 @@ def test_teach_flow_train_reclassify_recount_and_revert(client, svc, settings):
         st = client.post("/web/api/teach/label", headers=A, json={"det_id": det_id, "label": lab}).json()
     assert st["counts"] == {"buck": 12, "doe": 12, "raccoon": 1} and st["can_train"]
     assert client.get("/web/api/teach/next", headers=A).json()["crops"] == []      # all labeled
+    # the owner's labels count at once, before any training ("Checked by you")
+    assert labels(svc) == {"buck": 12, "doe": 12, "raccoon": 1}
+    sources = lambda: dict(con.execute("SELECT label_source, count(*) FROM detections GROUP BY 1").fetchall())
+    box_labels = lambda: dict(con.execute("SELECT label, count(*) FROM detections GROUP BY label").fetchall())
+    assert sources() == {"user": 25}                                 # each box says the owner labeled it
+    # what the model said is kept (user_labels.model_label, label_history)
+    assert dict(con.execute("SELECT model_label, count(*) FROM user_labels GROUP BY 1").fetchall()) == {"doe": 24, "raccoon": 1}
+    assert con.execute("SELECT count(*) FROM label_history WHERE job = 'teach' AND new_source = 'user'").fetchone()[0] == 25
 
     r = client.post("/web/api/teach/train", headers=A)
     assert r.status_code == 200, r.text
@@ -122,9 +130,11 @@ def test_teach_flow_train_reclassify_recount_and_revert(client, svc, settings):
     assert (settings.data_dir / training.TRAINED_FILE).exists()
     svc.work_once()                                                 # reclassify + recount on the worker
     assert labels(svc) == {"buck": 12, "doe": 12, "raccoon": 1}
-    assert svc.last_reclassify["changed"] >= 12
+    assert sources() == {"user": 25} and svc.last_reclassify["changed"] == 0     # the owner's boxes are left alone
     v = con.execute("SELECT sum(bucks), sum(does) FROM visits").fetchone()
     assert tuple(v) == (12, 12)
+    # and the trained head learned them: it now tells a red crop is a buck
+    assert svc.classifier.classify_vec(unit(RED))[0] == "buck"
 
     # a restart picks the trained head up again
     head, kind = models.head_for(settings.models_dir, settings.data_dir)
@@ -133,11 +143,20 @@ def test_teach_flow_train_reclassify_recount_and_revert(client, svc, settings):
     st = client.post("/web/api/teach/revert", headers=A).json()
     assert st["head"] == "custom" and st["trained"] is None and st["counts"]["buck"] == 12
     svc.work_once()
-    assert labels(svc) == {"doe": 24, "raccoon": 1}
+    assert labels(svc) == {"buck": 12, "doe": 12, "raccoon": 1}     # the owner's labels still win
 
     red = next(d for d, path in boxes if "/r" in path)
     assert client.delete(f"/web/api/teach/label/{red}", headers=A).json()["counts"]["buck"] == 11
+    assert labels(svc) == {"buck": 11, "doe": 13, "raccoon": 1}     # that box: the model's guess from before
+    assert con.execute("SELECT label_source FROM detections WHERE det_id = ?", (red,)).fetchone()[0] == "model"
+    svc.learn_now()                                                 # but it looks like the other bucks: it follows
+    svc.work_once()                                                 # (learning may train again: the worker relabels)
+    assert labels(svc) == {"buck": 12, "doe": 12, "raccoon": 1}
     assert client.delete("/web/api/teach/labels", headers=A).json()["counts"] == {}
+    client.post("/web/api/teach/revert", headers=A)
+    svc.learn_now()                                                 # no labels, no lookalikes: the model's guesses
+    svc.work_once()
+    assert box_labels() == {"doe": 24, "raccoon": 1} and labels(svc) == {"doe": 24, "raccoon": 1}
 
 
 def test_teach_needs_the_embedder(service):

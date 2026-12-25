@@ -227,7 +227,8 @@ public-land demo location above, never private land. Keep each image small
 ## Teach page shots
 
 `tools/screenshots/teach.sh [OUT_DIR]` makes `web-teach-label.webp` and `web-teach-train.webp` at phone size, and
-then, at desktop size, `web-bucks`, `web-photos` and `web-lightbox` (they need animal-looking photos). It
+then, at desktop size, `web-bucks`, `web-photos`, `web-lightbox` and the **Wrong animal?** picker on a season-log
+day card, `web-fix-animal` and `web-fix-animal-saved` (it saves a fix, then undoes it; they need animal-looking photos). It
 starts its own demo server (`teach_demo.py`, port 8767) on `demo_db.py --fake` data with the same demo photos
 (cartoon silhouettes if that folder is missing), with made-up embeddings and some made-up earlier taps, and the shipped starter head (no
 models). `teach.cjs` signs in, taps a few labels and trains, in a throwaway profile that can reach only that server.

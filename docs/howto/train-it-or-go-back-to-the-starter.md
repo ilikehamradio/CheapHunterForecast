@@ -10,12 +10,15 @@ disclaimers: forecast-limits
 ---
 1. On the **Teach** page, once the bars show enough labels, tap **Train now**.
 2. It takes a few seconds and tells you, in plain words, how it did on some of your labels it didn't train on.
-3. Every stored photo is relabeled, and the visits, the season log and the forecast are recounted in the background.
+3. Every stored photo is relabeled (but the ones you labeled or [fixed](fix-a-wrong-animal.md): they keep your
+   answer), and the visits, the season log and the forecast are recounted in the background.
 4. **Buck** and **Doe** get their own forecasts, and the [Bucks](see-when-bucks-come-by.md) tab appears.
 
 ![The Train card after training: species now come from the starter plus what you taught it, the test result in plain words, and the Revert to the starter button](../images/web-teach-train.webp)
 
-- **Revert to the starter** throws away what it learned. Your labels stay, so you can train again.
+- **Revert to the starter** throws away what it learned. Your labels and fixes stay (and keep counting), so you
+  can train again.
+- Every few [fixes](fix-a-wrong-animal.md) it trains itself again, and keeps that only if it doesn't do worse.
 - *The test result is poor?* Label more, especially the side you have fewer of (often bucks), and **Skip** anything
   unclear.
 - Come back now and then: new photos bring new crops, and more labels make it better.

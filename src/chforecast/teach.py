@@ -30,7 +30,7 @@ from pathlib import Path
 import numpy as np
 from PIL import ImageOps
 
-from . import db, models, pipeline, recount, training
+from . import db, labelhist, models, pipeline, recount, training
 from .config import Settings
 from .models import DEER
 
@@ -54,6 +54,14 @@ def has_embedder(classifier) -> bool:
     return hasattr(classifier, "classify_vec") and hasattr(classifier, "head")
 
 
+def predict(classifier, X: np.ndarray, head=None) -> np.ndarray:
+    """Class probabilities as the classifier gives them: its head, plus the owner's lookalikes (models.with_lookalikes)."""
+    if head is None and hasattr(classifier, "predict"):
+        return classifier.predict(X)
+    P = training.predict(X, head if head is not None else classifier.head())
+    return models.with_lookalikes(P, X, getattr(classifier, "examples", None), (head or classifier.head())[0])
+
+
 def valid_label(label: str, classes: list[str]) -> bool:
     return label in LABEL_CHOICES or label in classes
 
@@ -70,7 +78,7 @@ def candidates(con, classifier, s: Settings, limit: int = 12) -> list[dict]:
     if not rows:
         return []
     classes, W, b = classifier.head()
-    P = training.predict(np.stack([unpack(r["vec"]) for r in rows]), (classes, W, b))
+    P = predict(classifier, np.stack([unpack(r["vec"]) for r in rows]))
     di = [classes.index(c) for c in ("buck", "doe", "fawn") if c in classes]
     dd = [classes.index(c) for c in DEER if c in classes]
     deer = P[:, dd].sum(1) if dd else np.zeros(len(rows))
@@ -119,7 +127,7 @@ def photo_crops(con, classifier, s: Settings, photo_id: int) -> dict:
     out = []
     if ready:
         classes, W, b = classifier.head()
-        P = training.predict(np.stack([unpack(r["vec"]) for r in ready]), (classes, W, b))
+        P = predict(classifier, np.stack([unpack(r["vec"]) for r in ready]))
         dd = [classes.index(c) for c in DEER if c in classes]
         for i, r in enumerate(ready):
             j = int(P[i].argmax())
@@ -148,29 +156,52 @@ def crop_jpeg(con, source, det_id: int, size: int = 360) -> bytes:
 
 
 # --------------------------------------------------------------------------- labels
+COUNTS_AS_IS = (SKIP, training.NOT_DEER)   # Teach labels that leave the model's label counting
+
+
 def add_label(con, det_id: int, label: str, zone) -> None:
-    r = con.execute("SELECT d.photo_id, e.vec FROM detections d JOIN embeddings e USING (det_id) "
-                    "WHERE d.det_id = ? AND d.cat = 'animal'", (det_id,)).fetchone()
+    """A Teach-page label. A class (or "none") counts at once (user_labels.counted, "checked by you"); the photo's
+    counts follow at the next recount (the web route asks for it). "Not a deer" and "skip" only teach."""
+    r = con.execute("SELECT d.photo_id, d.x, d.y, d.w, d.h, COALESCE(u.model_label, d.label) AS label, "
+                    "COALESCE(u.model_prob, d.label_prob) AS label_prob, e.vec FROM detections d "
+                    "LEFT JOIN user_labels u ON u.det_id = d.det_id "
+                    "JOIN embeddings e USING (det_id) WHERE d.det_id = ? AND d.cat = 'animal'", (det_id,)).fetchone()
     if r is None:
         raise LookupError("no such box, or it has no embedding yet")
     with con:
-        con.execute("INSERT INTO user_labels (det_id, photo_id, label, vec, labeled_at) VALUES (?, ?, ?, ?, ?) "
-                    "ON CONFLICT(det_id) DO UPDATE SET label = excluded.label, labeled_at = excluded.labeled_at",
-                    (det_id, r["photo_id"], label, r["vec"], db.now_local(zone)))
+        con.execute("INSERT INTO user_labels (det_id, photo_id, label, vec, labeled_at, counted, correction_id, "
+                    "x, y, w, h, model_label, model_prob) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?) "
+                    "ON CONFLICT(det_id) DO UPDATE SET label = excluded.label, labeled_at = excluded.labeled_at, "
+                    "counted = excluded.counted, correction_id = NULL",
+                    (det_id, r["photo_id"], label, r["vec"], db.now_local(zone),
+                     None if label in COUNTS_AS_IS else label, r["x"], r["y"], r["w"], r["h"], r["label"],
+                     r["label_prob"]))
+        if label in COUNTS_AS_IS:
+            labelhist.unmark(con, det_id, "teach", zone, (r["label"], r["label_prob"]))
+        else:
+            labelhist.mark_user(con, det_id, label, "teach", zone)
 
 
-def undo_label(con, det_id: int) -> bool:
+def undo_label(con, det_id: int, zone=None) -> bool:
+    """The owner's label on a box is gone: the model's label from before comes back (labelhist.unmark)."""
     with con:
+        u = con.execute("SELECT model_label, model_prob FROM user_labels WHERE det_id = ?", (det_id,)).fetchone()
+        labelhist.unmark(con, det_id, "teach", zone, tuple(u) if u else None)
         return con.execute("DELETE FROM user_labels WHERE det_id = ?", (det_id,)).rowcount > 0
 
 
-def clear_labels(con) -> int:
+def clear_labels(con, zone=None) -> int:
     with con:
+        for u in con.execute("SELECT det_id, model_label, model_prob FROM user_labels WHERE det_id IS NOT NULL").fetchall():
+            labelhist.unmark(con, u["det_id"], "teach", zone, (u["model_label"], u["model_prob"]))
         return con.execute("DELETE FROM user_labels").rowcount
 
 
+NOT_TRAINED = ("person", "vehicle", "extra")   # the owner's labels training leaves out (corrections.py)
+
+
 def counts(con) -> dict:
-    return dict(Counter(r[0] for r in con.execute("SELECT label FROM user_labels")))
+    return dict(Counter(r[0] for r in con.execute("SELECT label FROM user_labels") if r[0] not in NOT_TRAINED))
 
 
 def progress(con, classifier, s: Settings) -> dict:
@@ -226,7 +257,8 @@ def anchors(con, n: int = training.ANCHORS) -> np.ndarray | None:
 def train(con, classifier, s: Settings) -> dict:
     """Train the correction on every label, save it, swap the live head. Returns a summary for the web app; the
     caller then reclassifies and recounts (Service.request_reclassify)."""
-    rows = con.execute("SELECT label, vec, photo_id FROM user_labels WHERE label != ?", (SKIP,)).fetchall()
+    rows = con.execute("SELECT label, vec, photo_id FROM user_labels WHERE label != ? AND length(vec) > 0",
+                       (SKIP,)).fetchall()
     base, kind = models.base_head(s.models_dir)
     labels = [r["label"] for r in rows]
     ok = training.usable(labels, base[0])
@@ -292,7 +324,8 @@ def remember_heads(s: Settings, heads) -> list[str]:
 def _foreign_where(known) -> tuple[str, list]:
     """SQL (on detections d) for a classified animal box whose label came from a head this server doesn't know."""
     known = list(known or [])
-    q = "d.cat = 'animal' AND d.label IS NOT NULL AND COALESCE(d.label_source, '') != 'unclassified'"
+    q = ("d.cat = 'animal' AND d.label IS NOT NULL "
+         "AND COALESCE(d.label_source, '') NOT IN ('unclassified', 'user')")
     if known:
         q += f" AND (d.label_head IS NULL OR d.label_head NOT IN ({','.join('?' * len(known))}))"
     return q, known
@@ -334,51 +367,77 @@ def _immediate(con):
     con.execute("BEGIN IMMEDIATE")
 
 
-def reclassify(con, classifier, batch: int = BATCH, known=None, foreign: bool = False, on_progress=None) -> dict:
-    """Relabel every box with a stored embedding with the current head, in short write transactions. Only rows
-    whose label, runner-up or head changes are written. known: the heads this server has used (KNOWN_FILE; None:
-    every label is this server's); a label from another model is kept unless the current head agrees with it, or
-    foreign is True (the admin chose to relabel them). on_progress(done, total) after each batch.
-    Returns {"boxes", "changed", "kept", "photos": [photo ids changed]}."""
+def rescore(con, classifier, rows, known=None, foreign: bool = False, job: str = "reclassify") -> tuple[int, int, set]:
+    """Label these boxes again from their stored embeddings (rows: det_id, vec, photo_id, label, alt_label,
+    label_prob, label_source, label_head) with the current head and the owner's lookalikes, in one short write.
+    Only rows whose label, runner-up, head or model changes are written; the owner's own labels (user_labels) are
+    kept apart and always win when counting, so this never overwrites them. A label from another model is kept
+    unless the current head agrees with it, or foreign is True. A box the owner labeled (label_source 'user') is
+    never relabeled. Label changes go to label_history under job. Returns (changed, kept, photo ids whose label
+    moved)."""
+    rows = [r for r in rows if r["label_source"] != "user"]
     head = classifier.head()
     classes = head[0]
     fp = getattr(classifier, "fingerprint", None) or models.head_fingerprint(head)
+    model = models.model_name(classifier)
+    if not rows:
+        return 0, 0, set()
+    P = predict(classifier, np.stack([unpack(r["vec"]) for r in rows]))
+    o = np.argsort(-P, 1)
+    up, kept, photos, hist = [], 0, set(), []
+    for i, r in enumerate(rows):
+        j = int(o[i, 0])
+        k = int(o[i, 1]) if P.shape[1] > 1 else None
+        lab, alt = classes[j], (classes[k] if k is not None else None)
+        p1, p2 = float(P[i, j]), (float(P[i, k]) if k is not None else None)
+        if not (foreign or _own(r, known) or r["label"] is None or lab == r["label"]):
+            kept += 1                      # another model's label: never overwritten by a different guess
+            continue
+        moved = (lab, alt) != (r["label"], r["alt_label"]) or abs(p1 - (r["label_prob"] or 0)) > 1e-4
+        if moved or r["label_head"] != fp or r["label_model"] != model:
+            up.append((lab, p1, alt, p2, fp, model, r["det_id"]))
+            if moved:
+                photos.add(r["photo_id"])
+                if lab != r["label"]:
+                    hist.append((r, lab, p1, "model", model))
+    if up:
+        _immediate(con)
+        try:
+            # never over a box the owner labeled meanwhile (label_source 'user')
+            con.executemany("UPDATE detections SET label = ?, label_prob = ?, label_source = 'model', "
+                            "alt_label = ?, alt_prob = ?, label_head = ?, label_model = ? WHERE det_id = ? "
+                            "AND COALESCE(label_source, '') != 'user'", up)
+            labelhist.record(con, hist, job)
+            con.commit()
+        except Exception:
+            con.rollback()
+            raise
+    return len(up), kept, photos
+
+
+RESCORE_COLS = ("e.det_id, e.vec, d.photo_id, d.label, d.alt_label, d.alt_prob, d.label_prob, d.label_source, "
+                "d.label_head, d.label_model")
+NOT_USER = "COALESCE(d.label_source, '') != 'user'"     # every relabel path skips the boxes the owner labeled
+
+
+def reclassify(con, classifier, batch: int = BATCH, known=None, foreign: bool = False, on_progress=None) -> dict:
+    """Relabel every box with a stored embedding with the current head, in short write transactions (rescore).
+    known: the heads this server has used (KNOWN_FILE; None: every label is this server's); a label from another
+    model is kept unless the current head agrees with it, or foreign is True (the admin chose to relabel them).
+    on_progress(done, total) after each batch. Returns {"boxes", "changed", "kept", "photos": [photo ids changed]}."""
     total_n = con.execute("SELECT count(*) FROM embeddings").fetchone()[0]
     last, total, changed, kept, photos = 0, 0, 0, 0, set()
     while True:
-        rows = con.execute("SELECT e.det_id, e.vec, d.photo_id, d.label, d.alt_label, d.label_prob, d.label_source, "
-                           "d.label_head FROM embeddings e JOIN detections d USING (det_id) WHERE e.det_id > ? "
-                           "ORDER BY e.det_id LIMIT ?", (last, batch)).fetchall()
+        rows = con.execute(f"SELECT {RESCORE_COLS} FROM embeddings e JOIN detections d USING (det_id) "
+                           "WHERE e.det_id > ? ORDER BY e.det_id LIMIT ?", (last, batch)).fetchall()
         if not rows:
             break
         last = rows[-1]["det_id"]
+        rows = [r for r in rows if r["label_source"] != "user"]
         total += len(rows)
-        P = training.predict(np.stack([unpack(r["vec"]) for r in rows]), head)
-        o = np.argsort(-P, 1)
-        up = []
-        for i, r in enumerate(rows):
-            j = int(o[i, 0])
-            k = int(o[i, 1]) if P.shape[1] > 1 else None
-            lab, alt = classes[j], (classes[k] if k is not None else None)
-            p1, p2 = float(P[i, j]), (float(P[i, k]) if k is not None else None)
-            if not (foreign or _own(r, known) or r["label"] is None or lab == r["label"]):
-                kept += 1                      # another model's label: never overwritten by a different guess
-                continue
-            if ((lab, alt) != (r["label"], r["alt_label"]) or abs(p1 - (r["label_prob"] or 0)) > 1e-4
-                    or r["label_head"] != fp):
-                up.append((lab, p1, alt, p2, fp, r["det_id"]))
-                if (lab, alt) != (r["label"], r["alt_label"]) or abs(p1 - (r["label_prob"] or 0)) > 1e-4:
-                    photos.add(r["photo_id"])
-        if up:
-            _immediate(con)
-            try:
-                con.executemany("UPDATE detections SET label = ?, label_prob = ?, label_source = 'model', "
-                                "alt_label = ?, alt_prob = ?, label_head = ? WHERE det_id = ?", up)
-                con.commit()
-            except Exception:
-                con.rollback()
-                raise
-            changed += len(up)
+        c, k, ph = rescore(con, classifier, rows, known, foreign)
+        changed, kept = changed + c, kept + k
+        photos |= ph
         if on_progress:
             on_progress(total, max(total, total_n))
     return {"boxes": total, "changed": changed, "kept": kept, "photos": sorted(photos)}
@@ -406,10 +465,11 @@ def backfill(con, source, classifier, s: Settings, limit: int = BACKFILL_PHOTOS,
     from .extract import _decode_half
     failed = failed if failed is not None else set()
     fp = getattr(classifier, "fingerprint", None)
+    model = models.model_name(classifier)
     done = []
     for pid in [p for p in _missing(con, s, limit + len(failed)) if p not in failed][:limit]:
         row = con.execute("SELECT path, source_id FROM photos WHERE photo_id = ?", (pid,)).fetchone()
-        dets = con.execute("SELECT det_id, x, y, w, h, label, label_source, label_head FROM detections "
+        dets = con.execute(f"SELECT {labelhist._COLS}, x, y, w, h FROM detections "
                            "WHERE photo_id = ? AND cat = 'animal' AND label IS NOT NULL", (pid,)).fetchall()
         try:
             im, _ = _decode_half(pipeline._reader(source, row["source_id"]).read(row["path"]))
@@ -417,20 +477,25 @@ def backfill(con, source, classifier, s: Settings, limit: int = BACKFILL_PHOTOS,
             for d in dets:
                 lab, p1, src, alt, p2, vec = classifier.classify_embedding(
                     models.square_crop(im, (d["x"], d["y"], d["w"], d["h"])))
-                take = foreign or _own(d, known) or lab == d["label"]
-                out.append((d["det_id"], take, lab, p1, alt, p2, pipeline.pack(vec)))
+                take = d["label_source"] != "user" and (foreign or _own(d, known) or lab == d["label"])
+                out.append((d, take, lab, p1, alt, p2, pipeline.pack(vec)))
         except Exception as e:
             log.warning("backfill: photo %s: %s", row["path"], e)
             failed.add(pid)
             continue
         _immediate(con)
         try:
-            for det_id, take, lab, p1, alt, p2, blob in out:
+            for d, take, lab, p1, alt, p2, blob in out:
+                det_id = d["det_id"]
                 if take:
+                    if lab != d["label"]:
+                        labelhist.record(con, [(d, lab, p1, "model", model)], "backfill")
                     con.execute("UPDATE detections SET label = ?, label_prob = ?, label_source = 'model', "
-                                "alt_label = ?, alt_prob = ?, label_head = ? WHERE det_id = ?",
-                                (lab, p1, alt, p2, fp, det_id))
+                                "alt_label = ?, alt_prob = ?, label_head = ?, label_model = ? WHERE det_id = ?",
+                                (lab, p1, alt, p2, fp, model, det_id))
                 con.execute("INSERT OR REPLACE INTO embeddings (det_id, vec) VALUES (?, ?)", (det_id, blob))
+                # an owner's label made before the box had an embedding teaches from now on
+                con.execute("UPDATE user_labels SET vec = ? WHERE det_id = ? AND length(vec) = 0", (blob, det_id))
             con.commit()
         except Exception:
             con.rollback()

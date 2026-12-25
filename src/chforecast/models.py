@@ -394,13 +394,81 @@ class Classifier:
         v = self.embed(crop)
         return (*self.classify_vec(v), v)
 
+    def set_examples(self, vecs, labels) -> None:
+        """The owner's own labeled boxes (corrections.examples): a box that looks almost the same as one of them
+        (lookalike) takes its label (with_lookalikes). One assignment, like set_head."""
+        self._examples = make_examples(vecs, labels, self._raw[0])
+
+    @property
+    def examples(self):
+        return getattr(self, "_examples", None)
+
+    def predict(self, X: np.ndarray) -> np.ndarray:
+        """Class probabilities for embeddings X [n, d] (rows L2-normalized), lookalikes included."""
+        classes, W, b = self._head
+        z = np.asarray(X, np.float32) @ W.T + b
+        z -= z.max(1, keepdims=True)
+        p = np.exp(z)
+        p /= p.sum(1, keepdims=True)
+        return with_lookalikes(p, X, self.examples, classes)
+
     def classify_vec(self, v: np.ndarray) -> tuple[str, float, str, str | None, float | None]:
         classes, W, b = self._head
         z = W @ v + b
         p = np.exp(z - z.max())
         p /= p.sum()
+        p = with_lookalikes(p[None], v[None], self.examples, classes)[0]
         j, k = (int(i) for i in np.argsort(p)[::-1][:2]) if len(p) > 1 else (int(p.argmax()), None)
         return (classes[j], float(p[j]), "model", None if k is None else classes[k], None if k is None else float(p[k]))
+
+
+# Lookalikes: a box whose embedding is at least LOOKALIKE_SIM (cosine) like a box the owner labeled gets that label
+# with LOOKALIKE_WEIGHT of the probability (the rest stays the model's). Bursts of one animal at one camera are far
+# above it; another animal of the same kind is usually below, so the owner's label spreads to the frames and near
+# copies it's sure of, and the trained correction (training.py) does the rest. Kept high on purpose: a wrong
+# lookalike is worse than a missed one.
+LOOKALIKE_SIM = 0.92
+LOOKALIKE_WEIGHT = 0.85
+
+
+def make_examples(vecs, labels, classes):
+    """(matrix [m, d] of L2-normalized rows, [class index per row]) of the labels that are classes, or None."""
+    keep = [(np.asarray(v, np.float32), classes.index(lab)) for v, lab in zip(vecs, labels)
+            if lab in classes and v is not None and len(v)]
+    if not keep:
+        return None
+    E = np.stack([v for v, _ in keep])
+    E /= np.linalg.norm(E, axis=1, keepdims=True) + 1e-9
+    return E, np.array([j for _, j in keep])
+
+
+def with_lookalikes(P: np.ndarray, X, examples, classes) -> np.ndarray:
+    """P [n, k] with each row whose embedding looks like an owner-labeled box moved toward that box's label."""
+    if examples is None or not len(P):
+        return P
+    E, lab = examples
+    if E.shape[1] != np.asarray(X).shape[1] or lab.max(initial=-1) >= P.shape[1]:
+        return P
+    S = np.asarray(X, np.float32) @ E.T
+    j = S.argmax(1)
+    s = S[np.arange(len(S)), j]
+    hit = s >= LOOKALIKE_SIM
+    if not hit.any():
+        return P
+    P = P.copy()
+    one = np.zeros((int(hit.sum()), P.shape[1]), P.dtype)
+    one[np.arange(len(one)), lab[j[hit]]] = 1.0
+    P[hit] = (1 - LOOKALIKE_WEIGHT) * P[hit] + LOOKALIKE_WEIGHT * one
+    return P
+
+
+def model_name(classifier) -> str | None:
+    """Which model labels in words, stored with each label (detections.label_model): the head's kind ("starter",
+    "custom", either + "+trained"), plus "+lookalikes" with the owner's labeled boxes."""
+    kind = getattr(classifier, "kind", None)
+    if kind is None:
+        return None
+    return kind + ("+lookalikes" if getattr(classifier, "examples", None) is not None else "")
 
 
 class Unclassified:

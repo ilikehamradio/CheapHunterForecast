@@ -6,7 +6,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 
-from . import teach
+from . import corrections, teach
 
 
 class LabelIn(BaseModel):
@@ -17,6 +17,22 @@ class LabelIn(BaseModel):
 def router(service, admin) -> APIRouter:
     s = service.settings
     r = APIRouter(prefix="/web/api/teach", tags=["web app: teach"], dependencies=[Depends(admin)])
+
+    def photo_of(det_id):
+        x = service.reader().execute("SELECT photo_id FROM detections WHERE det_id = ?", (det_id,)).fetchone()
+        return x[0] if x else None
+
+    def corrections_learn():
+        fn = getattr(service, "request_learning", None)
+        if fn is not None:
+            fn()
+
+    def changed(det_id, pid=None):
+        """A label counts at once (pipeline.labeled_from_rows): the photo is counted again, the lookalikes follow."""
+        pid = pid if pid is not None else photo_of(det_id)
+        if pid is not None:
+            corrections.recount_around(service.reader(), s, [pid])
+        corrections_learn()
 
     def clf():
         c = service.classifier
@@ -60,16 +76,23 @@ def router(service, admin) -> APIRouter:
             teach.add_label(service.reader(), body.det_id, body.label, s.zone)
         except LookupError as e:
             raise HTTPException(404, str(e))
+        changed(body.det_id)
         return state()
 
     @r.delete("/label/{det_id}")
     def undo(det_id: int):
-        teach.undo_label(service.reader(), det_id)
+        pid = photo_of(det_id)
+        teach.undo_label(service.reader(), det_id, s.zone)
+        changed(det_id, pid)
         return state()
 
     @r.delete("/labels")
     def clear():
-        teach.clear_labels(service.reader())
+        c = service.reader()
+        pids = [x[0] for x in c.execute("SELECT DISTINCT photo_id FROM user_labels WHERE photo_id IS NOT NULL")]
+        teach.clear_labels(c, s.zone)
+        corrections.recount_around(c, s, pids)
+        corrections_learn()
         return state()
 
     @r.post("/train")

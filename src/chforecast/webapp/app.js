@@ -521,13 +521,29 @@ const nounOf = g => nameOf(g).replace(/\s*\(.*\)$/, "").replace(/^Any /, "").toL
 const nouns = w => /(deer|elk|moose|sheep)$/.test(w) ? w : /(s|x|z|ch|sh)$/.test(w) ? w + "es" : /[^aeiou]y$/.test(w) ? w.slice(0, -1) + "ies" : w + "s";
 const atOnce = (n, g) => n > 1 ? " · " + n + " " + nouns(nounOf(g)) + " at once" : "";
 const sureText = (p, w) => (p >= 0.9 ? "Very likely " : p >= 0.6 ? "Probably " : "Maybe ") + w;
+// a card: the photo (or the visit as text), and for the owner "Wrong animal?" under it (fixanimal.js)
+const FIXV = {};
 function shotHtml(v, cap, list, g) {
   const badge = checked(v[6]) ? '<em class="badge ok">Checked by you</em>'
     : '<em class="badge guess" title="The computer’s guess: ' + Math.round(100 * v[5]) + '% sure">' + esc(sureText(v[5], nounOf(g))) + "</em>";
-  if (v[4] == null) return '<div class="shot nophoto">' + badge + "<span>" + cap + "</span></div>";
-  list.push({pid: v[4], cap: cap.replace(/<[^>]+>/g, " "), t: v[0]});
-  return '<a class="shot" href="' + full(v[4]) + '" data-pid="' + v[4] + '" data-t="' + esc(v[0]) + '" data-i="' + (list.length - 1) + '">' + frameHtml(thumb(v[4])) + badge + "<span>" + cap + "</span></a>";
+  const key = v[0] + "|" + v[3]; FIXV[key] = {v, g};
+  const fix = GUEST ? "" : '<button type="button" class="linkbtn fixbtn" aria-expanded="false" data-fix="' + esc(key) + '">Wrong animal?</button>';
+  const box = inner => GUEST ? inner : '<div class="shotbox" data-fixkey="' + esc(key) + '">' + inner + fix + "</div>";
+  if (v[4] == null) return box('<div class="shot nophoto">' + badge + "<span>" + cap + "</span></div>");
+  list.push({pid: v[4], cap: cap.replace(/<[^>]+>/g, " "), t: v[0], g});
+  return box('<a class="shot" href="' + full(v[4]) + '" data-pid="' + v[4] + '" data-t="' + esc(v[0]) + '" data-i="' + (list.length - 1) + '">' + frameHtml(thumb(v[4])) + badge + "<span>" + cap + "</span></a>");
 }
+// "Wrong animal?" on a card: the picker under it; saving reloads the page's counts and the note comes back with Undo
+function bindFix(root) {
+  root.querySelectorAll(".fixbtn[data-fix]").forEach(b => b.onclick = () => {
+    const x = FIXV[b.dataset.fix]; if (!x) return; const [v, g] = [x.v, x.g], st = pt(v[0]);
+    const was = (checked(v[6]) ? "Checked by you: " + nameOf(g).toLowerCase() : sureText(v[5], nounOf(g))) + " · " + clock(st) + atOnce(v[2], g);
+    window.chfFix.forCard(b.closest(".shotbox"), {target: {card: {group: g, start: v[0], end: v[1], cameras: v[3].split(",")}},
+      from: g === "deer_all" ? null : g, was, most: v[2], what: "This visit", key: b.dataset.fix, root: root.id, onSaved: fixed, onUndone: fixed});
+  });
+  window.chfFix.restore(root);
+}
+const fixed = () => reload().catch(() => {});
 // A thumbnail comes through this server from the photo source, which can take seconds the first time (an old NAS):
 // a box the card's size says "Loading…" until it's there. One listener for every thumbnail (load and error don't
 // bubble, so it listens on the way down). The server answers a photo it can't fetch with its own "Photo not
@@ -563,7 +579,7 @@ function frameDone(e) {
   if (e.type === "error") { f.classList.add("bad"); f.querySelector(".ph").textContent = "Photo not available"; }
 }
 document.addEventListener("load", frameDone, true); document.addEventListener("error", frameDone, true);
-function bindShots(root, list) { root.querySelectorAll("a.shot[data-i]").forEach(a => a.onclick = e => { e.preventDefault(); openBox(list, +a.dataset.i); }); guestFrames(root); }
+function bindShots(root, list) { root.querySelectorAll("a.shot[data-i]").forEach(a => a.onclick = e => { e.preventDefault(); openBox(list, +a.dataset.i); }); guestFrames(root); bindFix(root); }
 // a day's visits counted as the calendar counts them (plain.js dayUnits)
 const dayUnits = d => chfPlain.dayUnits(S.log, S.groups, DEER_KINDS, d);
 // the day heading's parts ("3 deer visits · 1 other animal visit"), each kept whole on
@@ -715,9 +731,9 @@ function gallery(g, title, minProb, step) {
 const galleryLists = {};
 function bindGalleries(root) {
   root.querySelectorAll("[data-gal]").forEach(el => {
-    const list = []; el.querySelectorAll("a.shot").forEach(a => { list.push({pid: +a.dataset.pid, cap: a.querySelector("span").textContent, t: a.dataset.t}); });
+    const list = [], g = el.dataset.gal; el.querySelectorAll("a.shot").forEach(a => { list.push({pid: +a.dataset.pid, cap: a.querySelector("span").textContent, t: a.dataset.t, g}); });
     el.querySelectorAll("a.shot").forEach((a, i) => a.onclick = e => { e.preventDefault(); openBox(list, i); }); });
-  guestFrames(root);
+  guestFrames(root); bindFix(root);
   root.querySelectorAll("[data-more]").forEach(b => b.onclick = () => { const g = b.dataset.more; galleryShown[g] = (galleryShown[g] || +b.dataset.step) + 4 * +b.dataset.step; renderGalleries(); });
 }
 // on a phone (app.css, under 600 px) the chart's labels would be tiny: each one's best hours as a short ranked list
@@ -837,7 +853,8 @@ function openBox(list, i) {
 // Under the caption: "Wrong animal?" (the Teach labeler, this photo's animals first), "Show this day" (the season
 // log on the photo's day) and Download, for the owner only: a shared view's viewer has none of them (they aren't in
 // its page). Shared photos stay view-only and revocable (docs/legal-review-shared-photos.md: no save button).
-function boxMsg(html) { const m = $("lbmsg"); m.innerHTML = html || ""; m.hidden = !html; }
+function boxMsg(html) { const m = $("lbmsg"); if (!html && window.chfFix && m.querySelector(".fixpanel")) window.chfFix.close();
+  m.innerHTML = html || ""; m.hidden = !html; $("lightbox").classList.remove("fixing"); }
 function boxActs() {
   const x = BOX.list[BOX.i], d = $("lbdown"), name = "photo-" + x.pid + (x.t ? "-" + x.t.slice(0, 16).replace(/[^0-9]/g, "") : "") + ".jpg";
   boxMsg("");
@@ -851,24 +868,15 @@ if ($("lbday")) $("lbday").onclick = () => {
   if (location.hash !== "#log") history.replaceState(null, "", "#log");
   renderLog(); $("log").scrollIntoView({block: "start"});
 };
-if ($("lbwrong")) $("lbwrong").onclick = async () => {
-  if (!BOX) return; const x = BOX.list[BOX.i], b = $("lbwrong");
-  boxMsg("Finding the animals in this photo…");
-  let r;
-  try { r = await api("web/api/teach/photo/" + x.pid, {btn: b}); }
-  catch (e) {
-    if (BOX && BOX.list[BOX.i].pid === x.pid) boxMsg(e.status === 409
-      ? "To fix an animal’s label, this server needs the animal-spotting models first (a one-time download). "
-        + '<a href="#settings/advanced">Download them in Settings → Advanced</a>.'
-      : esc(e.message || "Couldn’t reach the server.") + " Try again in a moment.");
-    return; }
-  if (!BOX || BOX.list[BOX.i].pid !== x.pid) return;               // stepped to another photo meanwhile
-  if (!r.crops.length) { boxMsg(r.waiting ? "This photo is still being prepared for labeling. Try again in a few minutes."
-    : "No animal was counted in this photo, so there’s nothing to relabel."); return; }
-  const back = location.hash && location.hash !== "#teach" ? location.hash : "#photos";
-  closeBox(false); window.chfTeach.forPhoto(r.crops, x.cap, back);
-  TEACH_SHOWN = true; const tab = document.querySelector('nav.tabs a[data-view="teach"]'); if (tab) tab.hidden = false;
-  location.hash = "#teach";
+// "Wrong animal?" in the viewer: the picker under the photo (fixanimal.js), for this photo's animals (the ones it was
+// shown as, when it came from a card); saving reloads the page behind it, the viewer stays on the photo
+if ($("lbwrong")) $("lbwrong").onclick = () => {
+  if (!BOX) return; const x = BOX.list[BOX.i];
+  if (window.chfFix.isOpen() && !$("lbmsg").hidden) { window.chfFix.close(); boxMsg(""); return; }
+  $("lightbox").classList.add("fixing");
+  window.chfFix.inside($("lbmsg"), {target: {photo_id: x.pid, from: x.g && x.g !== "deer_all" ? x.g : undefined},
+    from: x.g && x.g !== "deer_all" ? x.g : null, was: x.cap, what: "This photo", key: null,
+    onSaved: () => reload().catch(() => {}), onUndone: () => reload().catch(() => {}), onClose: () => boxMsg("")});
 };
 // a link in the viewer's message (Settings → Advanced) goes there: the viewer closes first
 $("lbmsg").onclick = e => { if (e.target.closest("a[href]")) closeBox(false); };
@@ -907,9 +915,10 @@ $("lightbox").onclick = e => { if (BOX && (e.target.id === "lightbox" || e.targe
 // the viewer is modal: Tab and Shift+Tab go round its own buttons (last to first), never onto the page behind it
 const boxStops = () => [...$("lightbox").querySelectorAll("button, a[href]")].filter(el => !el.hidden && !el.disabled && el.offsetParent !== null);
 document.addEventListener("keydown", e => { if (!BOX) return;
-  if (e.key === "Escape") closeBox();
+  if (e.key === "Escape") { if ($("lightbox").classList.contains("fixing") && window.chfFix.isOpen()) { window.chfFix.close(); boxMsg(""); $("lbwrong").focus(); } else closeBox(); }
   else if (e.key === "Tab") { const f = boxStops(); if (!f.length) return; const i = f.indexOf(document.activeElement);
     if (i < 0 || (e.shiftKey && i === 0) || (!e.shiftKey && i === f.length - 1)) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); } }
+  else if (e.target.closest && e.target.closest("select, .fixpanel")) return;   // the picker's own keys stay its own
   else if (e.key === "ArrowLeft") stepBox(-1); else if (e.key === "ArrowRight") stepBox(1); });
 // and if focus gets out anyway (a click on the page's edge, a screen reader's jump), it comes back to Close
 document.addEventListener("focusin", e => { if (BOX && !$("lightbox").contains(e.target)) $("lightbox").querySelector(".x").focus(); });

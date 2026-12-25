@@ -241,6 +241,7 @@ def process_one(con, source, detector, classifier, s: Settings) -> bool:
         dets = detector.detect(facts.image)
         rows, vecs = [], []
         head = getattr(classifier, "fingerprint", None)       # which head made the labels (teach.py)
+        model = models.model_name(classifier)
         for d in dets:
             lab, vec = (None,) * 5, None
             if d.cat == "animal" and d.conf >= s.min_animal_conf:
@@ -259,10 +260,15 @@ def process_one(con, source, detector, classifier, s: Settings) -> bool:
             for r, vec in zip(rows, vecs):
                 did = con.execute(
                     "INSERT INTO detections (photo_id, cat, conf, x, y, w, h, label, label_prob, label_source, "
-                    "alt_label, alt_prob, label_head) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (pid, *(r[k] for k in DET_COLS), head if r["label_source"] == "model" else None)).lastrowid
+                    "alt_label, alt_prob, label_head, label_model) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (pid, *(r[k] for k in DET_COLS), *((head, model) if r["label_source"] == "model" else (None, None)))
+                ).lastrowid
+                r["det_id"] = did
                 if vec is not None:
                     con.execute("INSERT INTO embeddings (det_id, vec) VALUES (?, ?)", (did, pack(vec)))
+            fixes = relink_labels(con, pid, rows)  # the owner's labels from before, on the same boxes again
+            for r in rows:
+                r["fix"] = fixes.get(r["det_id"])
             persons = sum(1 for d in dets if d.cat == "person" and d.conf >= PERSON_CONF)
             con.execute("UPDATE photos SET status = 'done', profile = ?, cam_time = ?, ts = ?, temp_f = ?, ir = ?, "
                         "persons = ?, error = ?, processed_at = ? WHERE photo_id = ?",
@@ -287,6 +293,48 @@ def process_one(con, source, detector, classifier, s: Settings) -> bool:
                         "status = CASE WHEN attempts + 1 >= ? THEN 'error' ELSE 'queued' END WHERE photo_id = ?",
                         (repr(e)[:500], MAX_ATTEMPTS, pid))
         return True
+
+
+RELINK_IOU = 0.5      # a box found again after the photo is processed again: overlaps the labeled box this much
+
+
+def relink_labels(con, pid, rows) -> dict:
+    """The owner's labels of photo pid whose box went when it was processed again (user_labels.det_id NULL, the box
+    kept in x, y, w, h), put back on the new box that overlaps it most (IoU RELINK_IOU and up). Returns {det_id:
+    counted label} for the new boxes."""
+    lost = con.execute("SELECT label_id, x, y, w, h, counted FROM user_labels WHERE photo_id = ? AND det_id IS NULL "
+                       "AND x IS NOT NULL", (pid,)).fetchall()
+    taken, out = set(), {}
+    for u in lost:
+        best, bi = None, RELINK_IOU
+        for r in rows:
+            if r["cat"] != "animal" or r["det_id"] in taken:
+                continue
+            v = iou((u["x"], u["y"], u["w"], u["h"]), (r["x"], r["y"], r["w"], r["h"]))
+            if v >= bi:
+                best, bi = r, v
+        if best is not None:
+            taken.add(best["det_id"])
+            con.execute("UPDATE user_labels SET det_id = ? WHERE label_id = ?", (best["det_id"], u["label_id"]))
+            if u["counted"] is not None:
+                from . import labelhist
+                labelhist.mark_user(con, best["det_id"], u["counted"], "reprocess")
+    if taken:
+        q = ",".join("?" * len(taken))
+        out = {r[0]: r[1] for r in con.execute(f"SELECT det_id, counted FROM user_labels WHERE det_id IN ({q})",
+                                                sorted(taken))}
+    return out
+
+
+def iou(a, b) -> float:
+    ax, ay, aw, ah = a
+    bx, by, bw, bh = b
+    iw = min(ax + aw, bx + bw) - max(ax, bx)
+    ih = min(ay + ah, by + bh) - max(ay, by)
+    if iw <= 0 or ih <= 0:
+        return 0.0
+    inter = iw * ih
+    return inter / max(1e-12, aw * ah + bw * bh - inter)
 
 
 def keep_hash(con, pid, size: int, sha: str) -> None:
@@ -367,7 +415,7 @@ def redo_failed(con, row, s: Settings):
         con.execute("DELETE FROM sightings WHERE photo_id = ?", (pid,))
         regroup(con, vids, s)
         if row["ts"]:                         # its sightings again, from the stored boxes (as retime_camera does)
-            rows = con.execute("SELECT * FROM detections WHERE photo_id = ? ORDER BY det_id", (pid,)).fetchall()
+            rows = con.execute(DET_SELECT + " WHERE d.photo_id = ? ORDER BY d.det_id", (pid,)).fetchall()
             add_sightings(con, pid, datetime.strptime(row["ts"], ISO), row["camera"], bool(row["ir"]),
                           labeled_from_rows(rows, s), s)
     log.warning("photo %s: couldn't be read to process it again, its old results are kept", row["path"])
@@ -393,15 +441,38 @@ def pack(vec) -> bytes:
 DET_COLS = ("cat", "conf", "x", "y", "w", "h", "label", "label_prob", "label_source", "alt_label", "alt_prob")
 
 
+# Stored detections with the owner's label for each box (user_labels.counted, corrections.py), the way they're counted.
+# The owner's label is kept apart from the model's (detections.label), so a model run again never overwrites it.
+DET_SELECT = ("SELECT d.*, u.counted AS fix FROM detections d "
+              "LEFT JOIN user_labels u ON u.det_id = d.det_id AND u.counted IS NOT NULL")
+NOT_ANIMAL_FIXES = ("person", "vehicle", "extra")    # the owner said: not an animal to count (a person, a vehicle, a
+                                                     # second box on an animal already counted)
+
+
+def fix_of(r):
+    """The owner's label for a stored box (DET_SELECT's fix), or None."""
+    try:
+        return r["fix"]
+    except (KeyError, IndexError):
+        return None
+
+
 def labeled_from_rows(rows, s: Settings) -> list:
     """Stored detections as (box, (label, prob, source) or None) pairs, the way they are counted: animal boxes at
     MIN_ANIMAL_CONF and up that were classified and aren't flagged (a repeat detection, repeats.py) get their
-    counted label (models.counted_label: "none" may give way to the runner-up). The rest get None."""
+    counted label (models.counted_label: "none" may give way to the runner-up). The rest get None. A box the owner
+    labeled (fix_of: "Wrong animal?" or the Teach page) counts as that, whatever the model, the threshold or the
+    repeat filter says ("user": checked by you); one the owner called a person, a vehicle or not a separate animal
+    doesn't count as an animal."""
     out = []
     for r in rows:
         d = models.Det(r["cat"], r["conf"], (r["x"], r["y"], r["w"], r["h"]))
-        lab = None
-        if r["cat"] == "animal" and r["conf"] >= s.min_animal_conf and r["label"] is not None and not r["flag"]:
+        lab, fix = None, fix_of(r)
+        if fix is None and r["label_source"] == "user":
+            fix = r["label"]                  # marked by the owner (labelhist), e.g. in results brought in from a backup
+        if fix is not None and r["cat"] == "animal":
+            lab = None if fix in NOT_ANIMAL_FIXES else (fix, 1.0, "user")
+        elif r["cat"] == "animal" and r["conf"] >= s.min_animal_conf and r["label"] is not None and not r["flag"]:
             label, prob = models.counted_label(r["conf"], r["label"], r["label_prob"], r["alt_label"], r["alt_prob"])
             lab = (label, prob, r["label_source"])
         out.append((d, lab))
@@ -413,7 +484,7 @@ def needs_models(rows, s: Settings) -> bool:
     or up was never classified (it was below the threshold when processed), or a "none" box strong enough for
     models.counted_label was classified before the runner-up label was stored."""
     for r in rows:
-        if r["cat"] != "animal" or r["conf"] < s.min_animal_conf:
+        if r["cat"] != "animal" or r["conf"] < s.min_animal_conf or fix_of(r) is not None:
             continue
         if r["label"] is None:
             return True
@@ -579,7 +650,7 @@ def settle_burst(con, camera: str, ts: str, s: Settings, contain: float | None =
     pids = [pid for pid, _ in members]
     q = ",".join("?" * len(pids))
     dets: dict = {}
-    for r in con.execute(f"SELECT * FROM detections WHERE photo_id IN ({q}) ORDER BY det_id", pids):
+    for r in con.execute(DET_SELECT + f" WHERE d.photo_id IN ({q}) ORDER BY d.det_id", pids):
         dets.setdefault(r["photo_id"], []).append(r)
     want = fold_burst([(pid, sighting_values(labeled_from_rows(dets.get(pid, []), s), contain)) for pid in pids])
     have: dict = {}
@@ -739,7 +810,7 @@ def retime_camera(con, camera: str, s: Settings, on_photo=None) -> dict:
     con.execute("DELETE FROM sightings WHERE camera = ?", (camera,))
     regroup(con, vids, s)
     dets: dict = {}
-    for r in con.execute("SELECT d.* FROM detections d JOIN photos p USING (photo_id) WHERE p.camera = ? "
+    for r in con.execute(DET_SELECT + " JOIN photos p ON p.photo_id = d.photo_id WHERE p.camera = ? "
                          "AND p.status = 'done' ORDER BY d.det_id", (camera,)):
         dets.setdefault(r["photo_id"], []).append(r)
     for i, r in enumerate(rows, 1):

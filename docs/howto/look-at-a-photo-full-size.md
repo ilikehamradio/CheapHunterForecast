@@ -1,6 +1,6 @@
 ---
 title: Look at a photo full size
-summary: Click any photo once; step through with ‹ and › or the arrow keys; fix a wrong animal, jump to its day or download it; close with × or Escape.
+summary: Click any photo once; step through with ‹ and › or the arrow keys; fix a wrong animal right there, jump to its day or download it; close with × or Escape.
 keywords: photo viewer, enlarge, full size, lightbox, next photo, arrow keys, zoom, wrong animal, show this day, download
 synonyms: make photo bigger, open photo, see the whole picture, zoom in, next picture, view photos, wrong label, fix the animal, save photo, go to that day
 section: Season log and photos
@@ -13,8 +13,8 @@ disclaimers: privacy
 3. Step through the visit with **‹** and **›** (or the arrow keys). You don't have to wait for one to load before
    you step on.
 4. Under the caption are three buttons:
-   - **Wrong animal?** opens [Teach](teach-it-bucks-and-does.md) with this photo's animals first, so you can say
-     what it really is. If the animal-spotting models aren't installed yet, it says so, with a link to download them.
+   - **Wrong animal?** opens a picker under the photo: tap what it really is, and it counts as that right away
+     ([fix a wrong animal](fix-a-wrong-animal.md)). **✕ Close** or Escape closes the picker and keeps the photo open.
    - **Show this day** closes the photo and opens the **Season log** on the day it was taken.
    - **Download** saves the photo to your computer or phone.
 5. Close it with **×**, the Escape key, or a click on the dark background. The keyboard goes back to the photo you
@@ -23,10 +23,9 @@ disclaimers: privacy
 ![A photo opened large over the dimmed page: a buck at night, with its time and camera, and the Wrong animal?, Show this day and Download buttons underneath](../images/web-lightbox.webp)
 
 - "Very likely buck" (90% sure or more), "Probably buck" (60% or more) or "Maybe buck" is how sure the species
-  classifier is; point at it to see the percent. "Checked by you" photos were checked by eye on the
+  classifier is; point at it to see the percent. "Checked by you" photos are ones you fixed or labeled on the
   [Teach](teach-it-bucks-and-does.md) page.
-- A new label from **Wrong animal?** changes the photo's label the next time you
-  [train it](train-it-or-go-back-to-the-starter.md).
+- A fix from **Wrong animal?** counts at once, and the server learns from it; **Undo** puts it back.
 - In a shared view (a share key) these buttons aren't there: shared photos are for viewing only.
 - "· 3 does at once" is the most of that animal in one photo of the visit.
 - While a photo is on its way the viewer says **Loading photo…**, and after about 8 seconds **Still fetching from

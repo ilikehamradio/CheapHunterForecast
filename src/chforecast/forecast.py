@@ -24,6 +24,10 @@ TEMP_BANDS = [(-99, 30, "Below 30°F"), (30, 40, "30s"), (40, 50, "40s"), (50, 6
 SINCE = [(12, "under 12 h"), (48, "12–48 h"), (120, "2–5 days"), (float("inf"), "5+ days")]
 FEATURES = [("block", [f"{h:02d}" for h in range(0, 24, 2)]), ("light", astro.LIGHTS),
             ("temp", [b[2] for b in TEMP_BANDS]), ("moon", astro.MOON_BUCKETS), ("since", [b for _, b in SINCE])]
+# persons: the detector's, or a box the owner said is a person ("Wrong animal?", corrections.py)
+PHOTOS_SQL = ("SELECT ts, camera, temp_f, ir, persons + EXISTS (SELECT 1 FROM user_labels u WHERE u.photo_id = "
+              "photos.photo_id AND u.counted = 'person') AS persons FROM photos WHERE status = 'done' "
+              "AND ts IS NOT NULL ORDER BY ts")
 MIN_VISITS = 12          # animal groups with fewer visits get no model
 RECENT_DAYS = 14
 ACTIVE_GAP_H = 72        # camera hours count as "running" inside stretches with photos at least every 72 h
@@ -170,8 +174,7 @@ def build(con, s, cameras=None, days=7) -> dict:
                           "properties": sorted({cp[c] for c in sel})},
             "notes": ["Forecast only. Shooting hours shown are approximate (sunrise-30 min to sunset+30 min): "
                       "check your state's regulations."]}
-    photos = [r for r in con.execute("SELECT ts, camera, temp_f, ir, persons FROM photos WHERE status = 'done' "
-                                     "AND ts IS NOT NULL ORDER BY ts") if r["camera"] in sel]
+    photos = [r for r in con.execute(PHOTOS_SQL) if r["camera"] in sel]
     if not photos:
         base["status"] = "no_data"
         return base

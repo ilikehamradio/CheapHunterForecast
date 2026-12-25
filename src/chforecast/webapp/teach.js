@@ -18,7 +18,7 @@ function mineHtml() {
   const on = cur && cur.photo_id === mine.pid, k = on ? mine.n - mine.crops.length : 0;
   return '<div class="banner" role="note" id="tmine">' + (on
       ? "<b>Fixing the photo you picked</b> (" + esc(mine.cap) + ")" + (mine.n > 1 ? ": animal " + k + " of " + mine.n : "") + ". Tap what it really is."
-      : "<b>Done with that photo.</b> Its label changes the next time you tap <b>Train now</b> (below), once enough animals are labeled.")
+      : "<b>Done with that photo.</b> It counts as you said right away, and photos that look the same follow.")
     + ' <a href="' + esc(mine.back) + '" id="tback">‹&nbsp;Back to the photos</a></div>';
 }
 

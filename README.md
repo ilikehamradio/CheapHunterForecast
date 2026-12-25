@@ -268,6 +268,16 @@ plain NumPy (logistic regression on the stored embeddings, the export tool's rec
 baseline), relabels every photo and recounts visits and the forecast. About 100 taps (at least 30 bucks and 30 does) got roughly 3 of 4 bucks vs does right on our test archive. Your labels and the
 result stay on your server and in your backups ([user guide](docs/howto/teach-it-bucks-and-does.md)).
 
+**Fix a wrong animal.** Under any photo or season-log visit (web and the CheapHunter app, admin only), **Wrong
+animal?** opens a picker with big buttons (Buck, Doe, Deer, Raccoon, ..., No animal, Something else, Person,
+Vehicle). The fix counts at once in the visits, the season log and the forecast, with Undo. Your answer is kept
+apart from the model's (`user_labels`, every change logged in `label_history`), so retraining, re-checks, a model
+change or reprocessing never overwrite it. Fixes are also examples: boxes that look nearly the same (embedding
+similarity) lean toward your answer, every 5 fixes it retrains (kept only if it doesn't do worse on held-out
+labels), and a low-priority job checks stored photos again in batches, with progress in the page's banner. A
+photo fixed to Person or Vehicle is never shown to a share key ([user guide](docs/howto/fix-a-wrong-animal.md),
+[API](docs/api.md)).
+
 MegaDetector v6 sometimes draws a second, small box (a head, the legs, eye-shine) inside the box for the whole
 animal. When sightings are counted, such a box is dropped if it lies almost entirely inside a bigger box of the
 same species (buck, doe, fawn and deer count as one), and covers at most a quarter of its area, so overlapping
@@ -407,7 +417,7 @@ chforecast recount [--no-requeue]
 
 ## Privacy
 
-- Photos, detections, visits, settings, and the labels you make on the Teach page (with what it learns from them) stay on your server and in your own storage. There's no analytics, no
+- Photos, detections, visits, settings, and the labels and fixes you make (Teach, Wrong animal?, with what it learns from them) stay on your server and in your own storage. There's no analytics, no
   telemetry and no account with this project. ONNX Runtime, which runs the animal models, has built-in usage
   telemetry to Microsoft; the server always turns it off (`ORT_DISABLE_TELEMETRY=1`).
 - The server contacts only what its features need: your photo storages (one or several, read at the same time: your folder, or your own server or storage:

@@ -9,7 +9,7 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
-SCHEMA_VERSION = 15
+SCHEMA_VERSION = 16
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -69,6 +69,7 @@ CREATE TABLE IF NOT EXISTS detections (
     label_prob   REAL,
     label_source TEXT,
     label_head   TEXT,                       -- fingerprint of the species head that made the label (teach.py)
+    label_model  TEXT,                       -- which model made it, in words: "starter", "custom+trained", ... (+lookalikes)
     alt_label    TEXT,                       -- the classifier's runner-up class (models.counted_label)
     alt_prob     REAL,
     flag         TEXT                        -- 'repeat': a static false trigger, not counted (repeats.py)
@@ -159,14 +160,44 @@ CREATE TABLE IF NOT EXISTS embeddings (      -- the BioCLIP embedding of each cl
     det_id  INTEGER PRIMARY KEY REFERENCES detections(det_id) ON DELETE CASCADE,
     vec     BLOB NOT NULL                    -- float16, L2-normalized (512 values: 1 KB a box)
 );
-CREATE TABLE IF NOT EXISTS user_labels (     -- what the admin taught in the web app's "Teach" page
+CREATE TABLE IF NOT EXISTS user_labels (     -- what the owner said a box is: the Teach page, and "Wrong animal?" (corrections.py)
     label_id    INTEGER PRIMARY KEY,
     det_id      INTEGER UNIQUE REFERENCES detections(det_id) ON DELETE SET NULL,
     photo_id    INTEGER REFERENCES photos(photo_id) ON DELETE SET NULL,
-    label       TEXT NOT NULL,               -- a class (buck, doe, raccoon, none, ...) or 'notdeer'
-    vec         BLOB NOT NULL,               -- a copy of the embedding: the label outlives a reprocessed photo
-    labeled_at  TEXT NOT NULL
+    label       TEXT NOT NULL,               -- what it trains as: a class (buck, doe, raccoon, none, ...), 'notdeer', or
+                                             -- one training skips (skip, person, vehicle, extra)
+    vec         BLOB NOT NULL,               -- a copy of the embedding ('' when the box had none yet): it outlives a reprocessed photo
+    labeled_at  TEXT NOT NULL,
+    counted     TEXT,                        -- what the box counts as, whatever the model says: a class, 'none', 'person',
+                                             -- 'vehicle' or 'extra' (not a separate animal); NULL: the model's label counts
+    correction_id INTEGER,                   -- the "Wrong animal?" it came from (corrections); NULL: the Teach page
+    x REAL, y REAL, w REAL, h REAL,          -- the box, to find it again after the photo is processed again
+    model_label TEXT,                        -- what the model said when the owner labeled it
+    model_prob  REAL
 );
+CREATE TABLE IF NOT EXISTS corrections (     -- each "Wrong animal?" the owner made, for the list and Undo (corrections.py)
+    correction_id INTEGER PRIMARY KEY,
+    made_at     TEXT NOT NULL,
+    made_by     TEXT NOT NULL,               -- 'web' or 'app' (the admin's own sign-in; share keys can't correct)
+    label       TEXT NOT NULL,               -- what the owner picked
+    count       INTEGER,                     -- how many at once, if the owner said
+    target      TEXT NOT NULL,               -- JSON: the photo, visit or day card it was made on
+    photos      TEXT NOT NULL,               -- JSON [photo id, ...] it changed
+    prev        TEXT NOT NULL,               -- JSON: the labels it replaced on those boxes, put back by Undo
+    undone_at   TEXT
+);
+CREATE TABLE IF NOT EXISTS label_history (   -- every change of a box's label, by the owner or a model run (corrections.py)
+    hist_id     INTEGER PRIMARY KEY,
+    det_id      INTEGER NOT NULL,
+    photo_id    INTEGER,
+    job         TEXT NOT NULL,               -- what changed it: 'correction:<id>', 'undo:<id>', 'teach', 'reclassify',
+                                             -- 'recheck:<id>', 'backfill', 'reprocess'
+    old_label   TEXT, old_prob REAL, old_source TEXT, old_alt TEXT, old_alt_prob REAL, old_head TEXT, old_model TEXT,
+    new_label   TEXT, new_prob REAL, new_source TEXT, new_model TEXT,
+    changed_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS label_history_det ON label_history(det_id);
+CREATE INDEX IF NOT EXISTS label_history_job ON label_history(job);
 CREATE TABLE IF NOT EXISTS imports (         -- SD-card, SFTP and upload imports (imports.py, uploads.py)
     import_id      TEXT PRIMARY KEY,
     source         TEXT NOT NULL,            -- sd | sftp | upload
@@ -475,11 +506,41 @@ def _migrate_14_to_15(con):
         con.execute("ALTER TABLE refills ADD COLUMN kind TEXT NOT NULL DEFAULT ''")
 
 
+def _migrate_15_to_16(con):
+    """The owner's labels count at once (user_labels.counted) and keep their box; "Wrong animal?" corrections are a new
+    table (SCHEMA); detections say which model labeled them in words (label_model). A Teach label of a class (or
+    "none") now counts as that class; "not a deer" and "skip" leave the model's label. The count rules change with it
+    (recount.RULES_VERSION), so everything is counted again once. Safe to run again."""
+    if "detections" in _tables(con) and "label_model" not in _columns(con, "detections"):
+        con.execute("ALTER TABLE detections ADD COLUMN label_model TEXT")
+    if "user_labels" not in _tables(con):
+        return
+    cols = _columns(con, "user_labels")
+    for col, decl in (("counted", "TEXT"), ("correction_id", "INTEGER"), ("x", "REAL"), ("y", "REAL"), ("w", "REAL"),
+                      ("h", "REAL"), ("model_label", "TEXT"), ("model_prob", "REAL")):
+        if col not in cols:
+            con.execute(f"ALTER TABLE user_labels ADD COLUMN {col} {decl}")
+    con.execute("UPDATE user_labels SET counted = label WHERE counted IS NULL AND correction_id IS NULL "
+                "AND label NOT IN ('skip', 'notdeer')")
+    con.execute("UPDATE user_labels SET x = (SELECT x FROM detections d WHERE d.det_id = user_labels.det_id), "
+                "y = (SELECT y FROM detections d WHERE d.det_id = user_labels.det_id), "
+                "w = (SELECT w FROM detections d WHERE d.det_id = user_labels.det_id), "
+                "h = (SELECT h FROM detections d WHERE d.det_id = user_labels.det_id), "
+                "model_label = (SELECT label FROM detections d WHERE d.det_id = user_labels.det_id), "
+                "model_prob = (SELECT label_prob FROM detections d WHERE d.det_id = user_labels.det_id) "
+                "WHERE x IS NULL AND det_id IS NOT NULL")
+    # the boxes the owner labeled say so on the box too (label_source 'user'), so no model run relabels them
+    con.execute("UPDATE detections SET label = (SELECT counted FROM user_labels u WHERE u.det_id = detections.det_id), "
+                "label_prob = 1.0, label_source = 'user' WHERE det_id IN (SELECT det_id FROM user_labels "
+                "WHERE counted IS NOT NULL AND det_id IS NOT NULL)")
+
+
 PRE7 = "pre7"
 MIGRATIONS = {1: _migrate_1_to_2, 2: _migrate_2_to_3, 3: _migrate_3_to_4, 4: _migrate_4_to_5, 5: _migrate_5_to_6,
               6: _migrate_6_to_7, 7: _migrate_7_to_8, 8: _migrate_8_to_9,
               9: _migrate_9_to_10, 10: _migrate_10_to_11, 11: _migrate_11_to_12,
-              12: _migrate_12_to_13, 13: _migrate_13_to_14, 14: _migrate_14_to_15}
+              12: _migrate_12_to_13, 13: _migrate_13_to_14, 14: _migrate_14_to_15,
+              15: _migrate_15_to_16}
 
 
 def init(path: Path | str) -> sqlite3.Connection:

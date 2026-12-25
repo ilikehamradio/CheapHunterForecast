@@ -62,7 +62,7 @@ async function main() {
     await d.screenshot({ path: `${out}/${name}.png`, animations: "disabled", fullPage: true,
       clip: { x: top.x, y: top.y + (await d.evaluate(() => scrollY)), width: top.width, height: end.y + end.height - top.y + 6 } });
   };
-  if (await d.locator("#bucks h2").count()) await clipShot("web-bucks", "#bucks", d.locator("#bucks a.shot").nth(5));
+  if (await d.locator("#bucks h2").count()) await clipShot("web-bucks", "#bucks", d.locator("#bucks .shotbox").nth(5));
   await clipShot("web-photos", "#photos", d.locator("#photos [data-more]").first());
   // the photo viewer: a busy day in the season log, then its first photo
   await d.locator("#cal td.cd .cn").last().click();
@@ -72,16 +72,27 @@ async function main() {
   await d.waitForFunction(() => document.querySelector("#lightbox img").complete);
   await d.waitForTimeout(300);
   await d.screenshot({ path: `${out}/web-lightbox.png`, animations: "disabled" });
-  // its Wrong animal?: Teach with that photo's animal first, under a note naming the photo, with a way back
-  await d.click("#lbwrong");
-  await d.locator("#tmine").waitFor();
-  await d.locator(".tcrop img").waitFor();
-  await d.waitForFunction(() => document.querySelector(".tcrop img").complete);
-  await dsettle();
+  // Wrong animal? on a season-log day card: the picker opens right under the card (no pop-up), then Fixed, with Undo
+  await d.keyboard.press("Escape");
   await d.addStyleTag({ content: "nav.tabs{position:static !important} #toasts{display:none !important}" });
-  { const a = await d.locator("#teach h2").boundingBox(), b = await d.locator("#teach .tbtns").boundingBox();
-    await d.screenshot({ path: `${out}/web-teach-from-photo.png`, animations: "disabled",
-      clip: { x: a.x - 8, y: a.y - 8, width: Math.min(1280 - a.x + 8, Math.max(a.width, b.width) + 16), height: b.y + b.height - a.y + 16 } }); }
+  const fixShot = async (name) => {
+    const panel = d.locator("#daycard .fixpanel");
+    await panel.scrollIntoViewIfNeeded(); await d.mouse.move(1, 1); await dsettle();
+    const box = d.locator("#daycard .shotbox.fixing"), p = await panel.boundingBox(), card = (await box.count()) ? await box.boundingBox() : p, sy = await d.evaluate(() => scrollY);
+    const x = Math.min(card.x, p.x) - 8, top = card.y - (card === p ? 2 : 8);
+    await d.screenshot({ path: `${out}/${name}.png`, animations: "disabled", fullPage: true,
+      clip: { x, y: top + sy, width: Math.max(card.x + card.width, p.x + p.width) - x + 8, height: p.y + p.height - top + 8 } });
+  };
+  await d.locator("#daycard .fixbtn").first().click();
+  await d.locator("#daycard .fixpanel .fixpick").first().waitFor();
+  await fixShot("web-fix-animal");
+  const doe = d.locator('#daycard .fixpanel .fixpick[data-label="doe"]:not([disabled])');
+  await ((await doe.count()) ? doe : d.locator("#daycard .fixpanel .fixpick:not([disabled])").first()).click();
+  await d.locator("#daycard .fixpanel.done .fixmsg").waitFor();
+  await fixShot("web-fix-animal-saved");
+  await d.locator("#daycard .fixpanel .fixundo").click();
+  await d.locator("#daycard .fixpanel.done .fixmsg", { hasText: "Back to" }).waitFor();
+  await dsettle();
   await browser.close();
 }
 main().catch((e) => { console.error(e); process.exit(1); });

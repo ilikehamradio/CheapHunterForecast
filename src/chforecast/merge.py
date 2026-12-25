@@ -49,8 +49,8 @@ RESULTS = ("done", "duplicate")           # incoming photos that have results to
 PREFIX_CANDIDATES = 20
 STAGED_GLOB = ".merge-*.db"
 # emptied in the staged copy: never brought in (a write warning must be accepted on this server itself)
-DROPPED = ("share_keys", "settings", "user_labels", "imports", "card_cameras", "forecasts", "weather_hourly",
-           "weather_forecast", "refills", "feeders", "write_acks", "uploaded_files", "tidy_files", "tidy_jobs")
+DROPPED = ("share_keys", "settings", "user_labels", "corrections", "label_history", "imports", "card_cameras",
+           "forecasts", "weather_hourly", "weather_forecast", "refills", "feeders", "write_acks", "uploaded_files", "tidy_files", "tidy_jobs")
 ISO = pipeline.ISO
 
 

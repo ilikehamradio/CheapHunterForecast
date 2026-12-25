@@ -114,8 +114,7 @@ def season(con, s, cameras=None) -> dict:
     # the first property the forecast has hours for (one with photos): a camera that never sent a photo, on a
     # property without a location, mustn't leave the week grid without weather
     focus = places.place_of(con, s, (places.photo_properties(con, sel) or pids)[0])
-    photos = [r for r in con.execute("SELECT ts, camera, temp_f, ir, persons FROM photos WHERE status = 'done' "
-                                     "AND ts IS NOT NULL ORDER BY ts") if r["camera"] in sel]
+    photos = [r for r in con.execute(forecast.PHOTOS_SQL) if r["camera"] in sel]
     cams = [dict(r) for r in con.execute("SELECT camera, name, note, clock, offset_hours, property_id, lat, lon, "
                                          "facing, fov FROM cameras ORDER BY name")]
     feeders = {r["property_id"]: {"property_id": r["property_id"], "enabled": bool(r["enabled"]), "since": r["since"],
@@ -352,8 +351,11 @@ def shown_photos(con, p: access.Principal, ids) -> set[int] | None:
         for r in con.execute(
                 f"SELECT p.photo_id, p.camera FROM photos p WHERE p.photo_id IN ({','.join('?' * len(part))}) "
                 "AND p.status = 'done' AND p.persons = 0 AND NOT EXISTS (SELECT 1 FROM detections d "
-                f"WHERE d.photo_id = p.photo_id AND d.cat IN ({','.join('?' * len(HIDDEN_CATS))}) AND d.conf >= ?)",
-                (*part, *HIDDEN_CATS, HIDE_CONF)):
+                f"WHERE d.photo_id = p.photo_id AND d.cat IN ({','.join('?' * len(HIDDEN_CATS))}) AND d.conf >= ?) "
+                # nor one the owner said shows a person or a vehicle ("Wrong animal?", corrections.py)
+                "AND NOT EXISTS (SELECT 1 FROM user_labels u WHERE u.photo_id = p.photo_id "
+                f"AND u.counted IN ({','.join('?' * len(HIDDEN_CATS))}))",
+                (*part, *HIDDEN_CATS, HIDE_CONF, *HIDDEN_CATS)):
             if allowed is None or r["camera"] in allowed:
                 out.add(r["photo_id"])
     return out
@@ -468,6 +470,9 @@ def router(service, admin, resolve, photos, anyone, signins=None) -> APIRouter:
         return (tuple(c.execute("SELECT count(*), max(sighting_id) FROM sightings").fetchone()),
                 tuple(c.execute("SELECT count(*), max(processed_at) FROM photos WHERE status = 'done'").fetchone()),
                 tuple(c.execute("SELECT count(*), max(refill_id) FROM refills").fetchone()),
+                # the owner's labels ("Wrong animal?" and Undo): a person they marked changes the people log
+                tuple(c.execute("SELECT count(*), max(correction_id), max(undone_at) FROM corrections").fetchone()),
+                tuple(c.execute("SELECT count(*), max(labeled_at) FROM user_labels").fetchone()),
                 c.execute("SELECT group_concat(camera || name || note || clock || offset_hours || property_id || '|' "
                           "|| ifnull(lat, '') || ',' || ifnull(lon, '') || ',' || ifnull(facing, '') || ',' "
                           "|| ifnull(fov, '')) "
