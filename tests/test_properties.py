@@ -237,7 +237,7 @@ def test_group_with_a_visit_in_every_hour_is_skipped_as_every_hour(monkeypatch, 
     service.poll_once()
     service.work_once()
     # the camera "ran" only in the hours it took a photo: every running hour has a visit
-    monkeypatch.setattr(forecast, "active_hours", lambda ts: sorted({t.replace(minute=0, second=0) for t in ts}))
+    monkeypatch.setattr(forecast.M, "active_hours", lambda ts: sorted({t.replace(minute=0, second=0) for t in ts}))
     f = forecast.build(service.reader(), service.settings)
     assert "doe" not in f["animals"] and f["skipped"]["doe"]["reason"] == "every_hour"
     assert f["skipped"]["doe"]["n_visits"] == 20 and "not enough" not in f["skipped"]["doe"]["note"].lower()

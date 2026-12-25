@@ -65,8 +65,8 @@ def test_a_camera_visit_counts_for_its_whole_property_in_the_forecast(client, se
     when = "2026-11-05T12:00:00"
     client.post("/api/v1/refills", headers=H, json={"ts": when, "camera": "creek", "kind": "card"})
     seen = []
-    real = forecast.since_people
-    monkeypatch.setattr(forecast, "since_people", lambda h, people: seen.append(tuple(people)) or real(h, people))
+    real = forecast.M.since_people
+    monkeypatch.setattr(forecast.M, "since_people", lambda h, people: seen.append(tuple(people)) or real(h, people))
     con = service.reader()
     forecast.build(con, service.settings, cameras=["creek"])
     t = datetime.fromisoformat(when)

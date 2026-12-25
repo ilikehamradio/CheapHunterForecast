@@ -1,0 +1,241 @@
+"""The forecast's accuracy work (docs/forecast-math.md): the model's pieces (fcmodel.py), its self-check
+(selfcheck.py), and what the API sends when a percentage isn't reliable yet (p: null)."""
+import subprocess
+import sys
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from chforecast import db, fcmodel as M, forecast, selfcheck
+from chforecast.config import Settings
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+# ------------------------------------------------------------------ the model's pieces
+def test_since_people_ignores_a_visit_later_in_the_same_hour():
+    h = datetime(2026, 11, 1, 7)
+    # a person at 7:40 came after anything seen at 7:10: it doesn't count for the 7 o'clock hour (the leak)
+    assert M.since_people(h, [datetime(2026, 11, 1, 7, 40)]) is None
+    assert M.since_people(h, [datetime(2026, 11, 1, 7, 0)]) is None          # one at the very start neither
+    assert M.since_people(h, [datetime(2026, 11, 1, 5, 0), datetime(2026, 11, 1, 7, 40)]) == 2.0
+    assert M.since_people(h + timedelta(hours=1), [datetime(2026, 11, 1, 7, 40)]) == pytest.approx(20 / 60)
+
+
+def _prop(people=(), auto=None):
+    return M.Prop(pl=None, cams=[], act=[], ncam={}, rec={}, fc={}, cam_temp={}, people=list(people), sightings=[],
+                  auto=auto, cams_now=1)
+
+
+def test_future_since_counts_the_sit_itself():
+    known = datetime(2026, 11, 1, 12)
+    p = _prop([datetime(2026, 10, 25, 9)])
+    # in shooting light the hunter is there: "under 12 h" whatever the log says
+    assert M.future_since(p, datetime(2026, 11, 3, 7), True, known) == M.SIT == "under 12 h"
+    # other hours: counted on from the last visit known (8 days before)
+    assert M.future_since(p, datetime(2026, 11, 2, 22), False, known) == M.since_bucket((8 * 24 + 13))
+    # no visit known: unknown
+    assert M.future_since(_prop(), datetime(2026, 11, 2, 22), False, known) is None
+    # an automatic feeder: the average of the fed buckets
+    fed = M.future_since(_prop(auto=datetime(2026, 10, 1)), datetime(2026, 11, 2, 22), False, known)
+    assert fed == M.FED and abs(sum(fed.values()) - 1) < 1e-9
+
+
+def test_encode_takes_shares_of_a_category():
+    cols = [("since", "under 12 h"), ("since", "12-48 h"), ("since", "2-7 d")]
+    X = M.encode([{"since": {"under 12 h": 0.5, "12-48 h": 0.5}}, {"since": "2-7 d"}, {"since": None}], cols)
+    assert X.tolist() == [[0.5, 0.5, 0], [0, 0, 1], [0, 0, 0]]
+
+
+def test_pairs_follow_each_property_when_rows_interleave():
+    h0 = datetime(2026, 11, 1, 6)
+    hours = [h0, h0, h0 + timedelta(hours=1), h0 + timedelta(hours=1)]
+    a, b = M.pairs(hours, [True] * 4, [1, 2, 1, 2])
+    assert sorted(zip(a.tolist(), b.tolist())) == [(0, 2), (1, 3)]
+
+
+def test_sit_k_and_sit_p():
+    # visits come in runs: when hour 1 had none, hour 2 has fewer than its usual share
+    y = np.array([1, 1, 0, 0] * 25 + [0, 1] * 25, float)
+    a = np.arange(0, len(y), 2)
+    k, n = M.sit_k(y, a, a + 1)
+    assert n == len(a) and M.SIT_K[0] <= k < 1
+    assert M.sit_p(0.2, 0.2, 1.0) == pytest.approx(0.36)
+    assert M.sit_p(0.2, 0.2, 0.5) == pytest.approx(1 - 0.8 * 0.9)
+
+
+def test_platt_fixes_an_overconfident_model():
+    rng = np.random.default_rng(1)
+    true = rng.uniform(0.05, 0.4, 4000)
+    y = (rng.uniform(size=true.size) < true).astype(float)
+    raw = M.sigmoid(2.5 * M.logit(true))                       # too spread out
+    cal = M.platt(raw, y)
+    assert 0.25 < cal["b"] < 0.6
+    fixed = M.calibrate(raw, cal)
+    assert abs(fixed.mean() - y.mean()) < 0.01
+    assert np.mean((fixed - y) ** 2) < np.mean((raw - y) ** 2)
+    assert M.calibrate(raw, None).tolist() == raw.tolist()
+
+
+def test_season_dates():
+    assert M.month_day("11-05") == (11, 5) and M.month_day("2026-11-05") == (11, 5) and M.month_day("2-29") == (2, 29)
+    assert M.month_day("13-01") is None and M.month_day("11/05") is None and M.month_day("") is None
+    assert M.md_text("2026-1-5") == "01-05" and M.md_text("nope") == ""
+    assert M.rut_bucket(date(2026, 11, 12), (11, 10)) == "peak rut"
+    assert M.rut_bucket(date(2026, 10, 25), (11, 10)) == "pre-rut"
+    assert M.rut_bucket(date(2026, 1, 5), (11, 10)) == "not rut"
+    assert M.rut_bucket(date(2026, 11, 12), None) is None
+    assert M.opener_bucket(date(2026, 11, 1), (11, 15)) == "before the opener"
+    assert M.days_from(date(2027, 1, 2), (12, 30)) == 3         # across the new year
+
+
+def test_bands_match_the_web():
+    # the web's qOfRatio: < 0.6 | < 0.87 | < 1.15 | < 2 | more; the old words follow the same cut points (FM13)
+    assert [M.q_of_ratio(r) for r in (0.5, 0.6, 0.86, 0.87, 1.14, 1.15, 1.99, 2.0)] == [1, 2, 2, 3, 3, 4, 4, 5]
+    assert [M.heat(r) for r in (0.5, 0.8, 1.0, 1.5, 3)] == ["cold", "cold", "usual", "warm", "hot"]
+
+
+def test_moon_is_out_of_the_model():
+    assert "moon" not in M.DEFAULT["feats"] and "moon" in M.LEGACY["feats"]
+    assert "cams" not in M.DEFAULT["feats"] and "tanom" not in M.DEFAULT["feats"]
+
+
+# ------------------------------------------------------------------ windows and hours, with and without a %
+def test_windows_link_the_two_hours_and_hide_the_percentage_when_asked():
+    hours = [datetime(2026, 11, 1, h) for h in range(6, 10)]
+    p = np.array([0.3, 0.3, 0.1, 0.1])
+    w = forecast.windows(hours, p, [True] * 4, k=0.5, usual_sit=0.2)
+    assert w[0]["p"] == pytest.approx(1 - 0.7 * 0.85, abs=1e-4) and w[0]["pct"] == 40
+    assert w[0]["ratio"] == pytest.approx(w[0]["p"] / 0.2, abs=1e-3)
+    off = forecast.windows(hours, p, [True] * 4, k=0.5, usual_sit=0.2, show_pct=False, power=0.8)
+    assert [x["start"] for x in off] == [x["start"] for x in w]       # the same sits, in the same order
+    assert off[0]["p"] is None and off[0]["pct"] is None and off[0]["ratio"] == pytest.approx((w[0]["p"] / 0.2) ** 0.8, abs=1e-3)
+    assert "_p" in off[0]                                             # the ranking value, dropped before it's sent
+    h = forecast.hour_out(hours[0], 0.3, 0.1, show_pct=False)
+    assert h["p"] is None and h["ratio"] == 3.0 and h["q"] == 5 and h["heat"] == "hot"
+    assert forecast.hour_out(hours[0], 0.3, 0.1)["p"] == 0.3
+
+
+def test_ratio_power_shrinks_an_overrated_top():
+    rng = np.random.default_rng(3)
+    pw = rng.uniform(0.05, 0.6, 3000)
+    seen = 0.2 + 0.4 * (pw - 0.2)                                     # the top did better, but not as much as said
+    yw = (rng.uniform(size=pw.size) < np.clip(seen, 0.01, 0.99)).astype(float)
+    beta = selfcheck.ratio_power(pw, yw, np.full(pw.size, 0.2))
+    assert selfcheck.RATIO_POWER[0] <= beta < 1
+    assert selfcheck.ratio_power(pw[:10], yw[:10], np.full(10, 0.2)) == 1.0     # too few sits: no change
+
+
+def test_accuracy_note_words():
+    acc = {"weeks": 6, "best_hit": 0.35, "all_hit": 0.21, "sits": 120}
+    note = selfcheck.accuracy_note(acc, "Any deer")
+    assert "6 weeks" in note and "35%" in note and "21%" in note
+    assert selfcheck.accuracy_note(None, "Buck") is None
+
+
+# ------------------------------------------------------------------ the self-check and the API, on the demo data
+@pytest.fixture(scope="module")
+def demo(tmp_path_factory):
+    d = tmp_path_factory.mktemp("demo")
+    r = subprocess.run([sys.executable, str(ROOT / "tools" / "demo_db.py"), str(d), "--fake", "--days", "90"],
+                       capture_output=True, text=True, timeout=600)
+    assert r.returncode == 0, r.stderr
+    return d
+
+
+def _settings(d, **kw):
+    return Settings(data_dir=d, tz="America/Denver", lat=33.30, lon=-108.45, weather_enabled=False, **kw)
+
+
+def test_self_check_on_the_demo_shows_percentages(demo):
+    con = db.connect(demo / "forecast.db")
+    model = selfcheck.load(con)
+    assert model and model["version"] == selfcheck.MODEL_VERSION
+    deer = model["groups"]["deer_all"]
+    assert deer["show_pct"] and deer["cal"] and deer["checked_hours"] >= selfcheck.MIN_CAL_HOURS
+    assert deer["scores"]["bss"] > 0                                  # better than always saying the usual rate
+    assert not selfcheck.due(con, datetime.fromisoformat(model["checked_at"]) + timedelta(hours=1))
+    assert selfcheck.due(con, datetime.fromisoformat(model["checked_at"]) + selfcheck.EVERY)
+    f = forecast.latest(con)
+    a = f["animals"]["deer_all"]
+    assert a["show_pct"] and a["calibrated"] and a["pct_note"] is None
+    assert a["usual_sit"] > a["usual"] > 0 and 0.5 <= a["sit_k"] <= 1.5
+    assert all(w["p"] is not None and w["pct"] == max(1, min(99, round(100 * w["p"]))) for w in a["windows"])
+    assert all("_p" not in w for w in a["windows"])
+    assert a["model"]["feats"] == model["groups"]["deer_all"]["config"]["feats"]
+    assert f["self_check"]["groups"]["deer_all"]["show_pct"] is True
+
+
+def test_no_self_check_yet_sends_p_null(demo, tmp_path):
+    """Before the first self-check (a new server), every hour and sit has p: null (older apps drop them) and the
+    note says why; ratio and q still rank and color them."""
+    import shutil
+    shutil.copy(demo / "forecast.db", tmp_path / "forecast.db")
+    con = db.connect(tmp_path / "forecast.db")
+    with con:
+        con.execute("DELETE FROM meta WHERE key = ?", (selfcheck.MODEL_META,))
+    f = forecast.build(con, _settings(tmp_path))
+    a = f["animals"]["deer_all"]
+    assert a["show_pct"] is False and a["pct_note"] == forecast.PCT_NOTE
+    assert a["windows"] and all(w["p"] is None and w["pct"] is None and w["ratio"] > 0 for w in a["windows"])
+    assert all(h["p"] is None and h["q"] in (1, 2, 3, 4, 5) for h in a["hours"])
+    assert a["windows"][0]["ratio"] >= a["windows"][-1]["ratio"]
+    for b in f.get("properties") or []:
+        for g in b["animals"].values():
+            assert all(w["p"] is None for w in g["windows"]) and all(h["p"] is None for h in g["hours"])
+
+
+def test_season_dates_are_used_only_if_they_help(demo, tmp_path):
+    import shutil
+    shutil.copy(demo / "forecast.db", tmp_path / "forecast.db")
+    con = db.connect(tmp_path / "forecast.db")
+    model = selfcheck.run(con, _settings(tmp_path, rut_peak="11-10", season_opener="11-15"))
+    assert model["season_dates"] is True
+    plain = M.config_key(M.DEFAULT)
+    for g in model["groups"].values():
+        assert M.config_key(M.with_season(M.DEFAULT)) in g["tried"] and plain in g["tried"]
+        if "rut" in g["config"]["feats"]:          # kept: it beat the setup without them by the margin
+            assert g["scores"]["brier"] < g["tried"][plain]["brier"] * (1 - selfcheck.MARGIN)
+
+
+# ------------------------------------------------------------------ the season-date settings (web app, API, .env)
+def test_season_date_settings(service, monkeypatch):
+    from fastapi.testclient import TestClient
+    from chforecast.api import create_app
+    A = {"X-API-Token": "test-token"}
+    client = TestClient(create_app(service))
+    assert client.get("/web/api/admin/settings", headers=A).json()["values"]["rut_peak"] == ""
+    for bad in ("13-01", "11/10", "soon"):
+        assert client.put("/web/api/admin/settings", headers=A, json={"rut_peak": bad}).status_code == 422
+    asked = []
+    monkeypatch.setattr(service, "request_selfcheck", lambda: asked.append(1))
+    r = client.put("/web/api/admin/settings", headers=A, json={"rut_peak": "11-5", "season_opener": "2026-11-15"})
+    assert r.status_code == 200, r.text
+    assert (service.settings.rut_peak, service.settings.season_opener) == ("11-05", "11-15") and asked
+    assert M.season_dates(service.settings) == {"rut": (11, 5), "opener": (11, 15)}
+    assert client.put("/web/api/admin/settings", headers=A, json={"rut_peak": ""}).status_code == 200
+    assert service.settings.rut_peak == "" and M.season_dates(service.settings)["rut"] is None
+    monkeypatch.setenv("RUT_PEAK", "11-10")
+    monkeypatch.setenv("SEASON_OPENER", "not a date")
+    s = Settings.from_env()
+    assert (s.rut_peak, s.season_opener) == ("11-10", "")
+
+
+def test_self_check_thread_runs_saves_and_rebuilds(service, monkeypatch):
+    import threading
+    from chforecast import service as svc_mod
+    monkeypatch.setattr(svc_mod, "SELFCHECK_DELAY", 0)
+    done = threading.Event()
+    monkeypatch.setattr(selfcheck, "run", lambda con, s: {"version": selfcheck.MODEL_VERSION,
+                                                          "checked_at": db.now_local(s.zone), "groups": {}})
+    monkeypatch.setattr(service, "request_forecast", lambda: (service._stop.set(), done.set()))
+    t = threading.Thread(target=service._selfcheck_loop, daemon=True)
+    t.start()
+    assert done.wait(10)
+    service._selfcheck_wake.set()
+    t.join(5)
+    assert not t.is_alive()
+    assert selfcheck.load(service.reader())["version"] == selfcheck.MODEL_VERSION
+    assert not selfcheck.due(service.reader())

@@ -13,7 +13,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import (corrections, db, folders, forecast, forward, hashfill, imports, model_download, models, photocache, photocheck, photosync,
-               pipeline, progress, recheck, recount, reroot, sdcard, settings_store, sftp, sharelink, storage, storages, switch, teach,
+               pipeline, progress, recheck, recount, reroot, sdcard, selfcheck, settings_store, sftp, sharelink, storage, storages,
+               switch, teach,
                tidy,
                updates, uploads, warmup)
 from .config import Settings
@@ -22,6 +23,9 @@ from .sources import open_source, pool, root_relation
 
 log = logging.getLogger(__name__)
 FORECAST_EVERY = timedelta(hours=1)
+SELFCHECK_DELAY = 120          # s after start before the forecast's self-check first looks (selfcheck.py)
+SELFCHECK_WAKE = 600           # s between its looks; it runs once a day (selfcheck.EVERY) or when asked
+SELFCHECK_MAX_WAITS = 6        # looks it waits for queued photos before it runs anyway
 SPECIES_META = "species_off_applied"          # the species mask the stored labels were made with
 RETIME_META = "retime_pending"                 # cameras whose photo times wait to be worked out again (JSON)
 
@@ -73,6 +77,8 @@ class Service:
         self._retime_wanted = threading.Event()
         self._learn_wanted = threading.Event()        # a correction came in: learn from it (_recheck_loop)
         self._recheck_wake = threading.Event()
+        self._selfcheck_wanted = threading.Event()    # check the forecast again now (selfcheck.py): season dates changed
+        self._selfcheck_wake = threading.Event()
         self.last_learn: dict | None = None
         # the next poll also tries again the photos that failed: at start, after the source changes and when it
         # answers again (they may have failed only because it couldn't be read)
@@ -297,6 +303,39 @@ class Service:
     def request_forecast(self):
         self._forecast_wanted.set()
         self._wake.set()
+
+    def request_selfcheck(self):
+        """Check the forecast against the stored photos again (selfcheck.py) on its own thread, soon."""
+        self._selfcheck_wanted.set()
+        self._selfcheck_wake.set()
+
+    def _selfcheck_loop(self):
+        """The forecast's self-check (selfcheck.py), at low priority: once a day, and when asked. It backtests the
+        forecast on the stored photos, keeps a new model setup only if it scores better, and decides whether
+        percentages are reliable enough to show; then the forecast is built again with what it found. While photos
+        are queued it waits for them (up to SELFCHECK_MAX_WAITS looks)."""
+        try:
+            os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 10)     # this thread only (Linux)
+        except (AttributeError, OSError):
+            pass
+        if self._stop.wait(SELFCHECK_DELAY):
+            return
+        waits = 0
+        while not self._stop.is_set():
+            try:
+                con = self.reader()
+                if self._selfcheck_wanted.is_set() or selfcheck.due(con):
+                    if pipeline.queue_counts(con).get("queued") and waits < SELFCHECK_MAX_WAITS:
+                        waits += 1
+                    else:
+                        waits = 0
+                        self._selfcheck_wanted.clear()
+                        selfcheck.save(con, selfcheck.run(con, self.settings))
+                        self.request_forecast()
+            except Exception:
+                log.exception("forecast self-check failed")
+            self._selfcheck_wake.wait(timeout=SELFCHECK_WAKE)
+            self._selfcheck_wake.clear()
 
     def request_recount(self):
         """Recount every photo from its stored detections (recount.py) on the worker thread, soon."""
@@ -530,6 +569,8 @@ class Service:
             self.request_recount()           # rebuilds the forecast when done
         if {"lat", "lon", "weather_enabled", "visit_gap_minutes", "tz"} & changed:
             self.request_forecast()
+        if {"season_opener", "rut_peak"} & changed:
+            self.request_selfcheck()          # used only if the check finds they help; it rebuilds the forecast
         if "update_check" in changed:
             self.updates.kick()
         if {"sftp_enabled", "sftp_mode", "sd_import", "source"} & changed:
@@ -1157,7 +1198,8 @@ class Service:
             self._retime_wanted.set()                 # photo times still to update from before a restart
         self.check_species_mask(con)
         self.ensure_embedder()
-        for name, fn in (("poller", self._poll_loop), ("worker", self._work_loop), ("recheck", self._recheck_loop)):
+        for name, fn in (("poller", self._poll_loop), ("worker", self._work_loop), ("recheck", self._recheck_loop),
+                         ("selfcheck", self._selfcheck_loop)):
             t = threading.Thread(target=fn, name=name, daemon=True)
             t.start()
             self._threads.append(t)
@@ -1205,6 +1247,7 @@ class Service:
         self._wake.set()
         self._poll_now.set()
         self._recheck_wake.set()
+        self._selfcheck_wake.set()
         deadline = time.monotonic() + timeout
         self.warmer.stop(max(0.0, deadline - time.monotonic()))
         self.hasher.stop(max(0.0, deadline - time.monotonic()))

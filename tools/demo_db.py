@@ -42,7 +42,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from chforecast import astro, db, forecast, pipeline, places, recount  # noqa: E402
+from chforecast import astro, db, forecast, pipeline, places, recount, selfcheck  # noqa: E402
 from chforecast.config import Settings  # noqa: E402
 from chforecast.sources import camera_of as _folder_of, default_camera  # noqa: E402
 
@@ -170,6 +170,7 @@ def main():
         # the sightings are DeerCam's, not derived from these (unlabeled) boxes: keep the server from recounting
         # them on start. A recount by hand would empty them; use validate_archive.py to recount an archive run.
         db.set_meta(con, "count_rules", recount.RULES_VERSION)
+    selfcheck.save(con, selfcheck.run(con, s))     # the forecast's own check (the server runs it once a day)
     fc = forecast.rebuild(con, s)
     n = con.execute("SELECT count(*) FROM visits").fetchone()[0]
     print(f"{n} visits; forecast {fc['status']} for {sorted(fc['animals'])}", file=sys.stderr)
@@ -371,6 +372,7 @@ def fake(a):
     with con:
         pipeline.regroup_all(con, s)
         db.set_meta(con, "count_rules", recount.RULES_VERSION)    # counted already (a recount changes nothing)
+    selfcheck.save(con, selfcheck.run(con, s))     # the forecast's own check (the server runs it once a day)
     fc = forecast.rebuild(con, s)
     n = con.execute("SELECT count(*) FROM visits").fetchone()[0]
     print(f"{n} visits; forecast {fc['status']} for {sorted(fc['animals'])}", file=sys.stderr)
