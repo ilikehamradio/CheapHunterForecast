@@ -493,6 +493,7 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
 ![This week: the note that the odds are a guide and not legal advice, the three best sits with date, time, rating and weather, and the week grid](images/web-best-sits-and-week.webp)
 
 - It's a rough guide, not a promise.
+- The math behind the chance and "times better than usual": [how the forecast's odds are worked out](forecast-math.md).
 - No best sits? See [why there's no forecast yet](#find-out-why-theres-no-forecast-or-no-best-sits).
 - Click a card (or its **See this morning ›**, **See tomorrow evening ›**, **See Saturday morning ›**: the link names
   the sit's day) to see that sit in the grid: it switches to
@@ -530,6 +531,7 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
 - On a wide screen, each day also gets an overall rating and its weather on the right.
 - With a keyboard: Tab to the grid, move with the arrow keys, press Enter for the bubble and Esc to close it. A
   screen reader reads each square's words.
+- The math behind each square's chance and color: [how the forecast's odds are worked out](forecast-math.md#from-the-model-to-the-screens).
 
 > **Good to know**
 >
@@ -589,7 +591,8 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
 
 "Best" divides visits by the camera time actually spent in each condition, so a common condition doesn't win just
 by being common. Conditions the cameras saw for less than a day are left out. "Nobody's been there" counts from the
-last person the cameras saw, or a trip you logged. These are patterns from your own photos, not a promise.
+last person the cameras saw, or a trip you logged. These are patterns from your own photos, not a promise. How "What moves the odds" is worked out:
+[the forecast's math](forecast-math.md#from-the-model-to-the-screens).
 
 </details>
 

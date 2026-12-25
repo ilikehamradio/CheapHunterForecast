@@ -27,3 +27,4 @@ disclaimers: forecast-limits, regs
 - On a wide screen, each day also gets an overall rating and its weather on the right.
 - With a keyboard: Tab to the grid, move with the arrow keys, press Enter for the bubble and Esc to close it. A
   screen reader reads each square's words.
+- The math behind each square's chance and color: [how the forecast's odds are worked out](../forecast-math.md#from-the-model-to-the-screens).

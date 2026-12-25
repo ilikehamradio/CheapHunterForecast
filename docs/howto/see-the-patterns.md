@@ -33,6 +33,7 @@ disclaimers: forecast-limits
 
 "Best" divides visits by the camera time actually spent in each condition, so a common condition doesn't win just
 by being common. Conditions the cameras saw for less than a day are left out. "Nobody's been there" counts from the
-last person the cameras saw, or a trip you logged. These are patterns from your own photos, not a promise.
+last person the cameras saw, or a trip you logged. These are patterns from your own photos, not a promise. How "What moves the odds" is worked out:
+[the forecast's math](../forecast-math.md#from-the-model-to-the-screens).
 
 </details>

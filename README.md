@@ -165,6 +165,8 @@ would be read as cameras before you use it. More in the
   terminal.
 - [Reverse proxies](docs/reverse-proxy.md): Nginx Proxy Manager, Traefik, Caddy, nginx/SWAG, Cloudflare Tunnel,
   Tailscale.
+- [How the forecast's odds are worked out](docs/forecast-math.md): every formula behind the percentages and
+  "times better than usual", with a worked example, the assumptions and how well it does.
 - [API](docs/api.md): the REST API the CheapHunter app uses.
 - [Model export](tools/export/README.md): building the model files, and their licenses.
 - [Outside services and data sources](docs/data-sources.md): every service the server and installer contact,
@@ -201,6 +203,7 @@ REST API (/api/v1, bearer token) + web app ─► CheapHunter
   temperature band, moon and time since people were last at the spot (person detections and logged visits),
   applied to the 16-day weather forecast. It works for any selection of cameras: one model per animal is fitted on
   every selected property's history, then each property gets its own odds from its own weather, sun times and feeder.
+  Every formula: [How the forecast's odds are worked out](docs/forecast-math.md).
 - **Always current.** SQLite runs in WAL mode, so the API reads while the worker writes. Every response reflects the
   last processed photo.
 

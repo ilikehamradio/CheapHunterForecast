@@ -22,6 +22,7 @@ disclaimers: forecast-limits, regs, not-legal-advice
 ![This week: the note that the odds are a guide and not legal advice, the three best sits with date, time, rating and weather, and the week grid](../images/web-best-sits-and-week.webp)
 
 - It's a rough guide, not a promise.
+- The math behind the chance and "times better than usual": [how the forecast's odds are worked out](../forecast-math.md).
 - No best sits? See [why there's no forecast yet](why-there-is-no-forecast-yet.md).
 - Click a card (or its **See this morning ›**, **See tomorrow evening ›**, **See Saturday morning ›**: the link names
   the sit's day) to see that sit in the grid: it switches to
