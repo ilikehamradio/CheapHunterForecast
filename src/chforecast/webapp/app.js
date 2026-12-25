@@ -2586,7 +2586,7 @@ async function start() {
   if (CFG && CFG.in_app && $("hdrphone")) $("hdrphone").remove();   // in the CheapHunter app itself: that phone is connected
   // F43: the owner's Sign out, in the header too (Settings → Status keeps its own)
   if (!$("hout")) { document.querySelector("header.hero").insertAdjacentHTML("beforeend", '<div class="hout"><button class="btn" type="button" id="hout">Sign out</button></div>');
-    $("hout").onclick = () => { if (confirm("Sign out of this browser?")) signOutOwner($("hout")); }; }
+    $("hout").onclick = () => signOutOwner($("hout")); }   // one click, no confirm (the user's rule: no confirm on a simple step)
   clearInterval(timer);
   timer = setInterval(async () => { // pick up new photos and forecasts without a reload
     try { const st = await api("api/v1/status"); const changed = stKey(st) !== LOADED;

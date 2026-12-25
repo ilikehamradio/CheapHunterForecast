@@ -340,8 +340,8 @@ The browser you set the server up with is signed in already. On another browser 
 
 *Click Sign out at the top of the page (or Settings → Status → Sign out of this browser): it forgets the access key in that browser only.*
 
-1. Click **Sign out** at the top of the page, in the banner.
-2. Click **OK** when it asks "Sign out of this browser?".
+1. Click **Sign out** at the top of the page, in the banner. That's it: it asks nothing first, so keep your access key
+   somewhere safe to sign in again.
 
 ![The banner at the top of the report: the title, How to, User guide, Connect your phone and Sign out](images/web-report-hero.webp)
 

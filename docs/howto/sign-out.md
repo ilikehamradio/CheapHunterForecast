@@ -8,8 +8,8 @@ order: 60
 image: web-report-hero.webp
 disclaimers: secrets
 ---
-1. Click **Sign out** at the top of the page, in the banner.
-2. Click **OK** when it asks "Sign out of this browser?".
+1. Click **Sign out** at the top of the page, in the banner. That's it: it asks nothing first, so keep your access key
+   somewhere safe to sign in again.
 
 ![The banner at the top of the report: the title, How to, User guide, Connect your phone and Sign out](../images/web-report-hero.webp)
 

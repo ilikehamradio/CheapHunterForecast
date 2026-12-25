@@ -144,9 +144,9 @@ def test_sign_in_asks_who_you_are_in_plain_words():
 
 
 def test_owner_sign_out_is_in_the_header():
-    # F43: the same Sign out as the shared view's, asking first; Settings → Status keeps its own
+    # F43: the same Sign out as the shared view's; Settings → Status keeps its own. QA round 2: one click, no confirm
     assert '<div class="hout"><button class="btn" type="button" id="hout">Sign out</button></div>' in APP
-    assert 'if (confirm("Sign out of this browser?")) signOutOwner($("hout"));' in APP
+    assert '$("hout").onclick = () => signOutOwner($("hout"));' in APP and "Sign out of this browser?" not in APP
     assert '$("logout").onclick = () => signOutOwner($("logout"));' in APP
 
 
