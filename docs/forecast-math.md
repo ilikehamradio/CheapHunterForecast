@@ -68,7 +68,26 @@ In plain words:
    species.
 5. **Visits.** For each animal group (any deer, doe, buck, fawn, turkey...), the sighting times at one property,
    sorted, are split wherever two are more than 10 minutes apart. Each run is one visit; its start is its first
-   photo. Cameras at the same property share visits; two properties never do.
+   photo. Cameras at the same property share visits; two properties don't, unless cameras on both watch the same
+   spot (below).
+6. **Cameras that watch the same spot.** Cameras looking at the same ground are one **view group**
+   (`src/chforecast/views.py`). When a group's cameras are on different properties, those properties count as one
+   place in any view that has both (their sightings are one list, split at the 10-minute gap as above, so one deer
+   past two cameras is one visit), on the property whose selected cameras took the most photos (the lower property
+   id on a tie). A view of one property alone always counts that property on its own.
+
+**Which cameras watch the same spot.** A camera with a location and a facing sees a cone on the ground: its field of
+view wide (50° when not set), centered on its facing, `range_m` long (30 m when not set: a trail camera's trigger
+and flash). For cameras a and b, with A(c) the cone's ground:
+
+```
+overlap(a, b) = area(A(a) ∩ A(b)) / min(area(A(a)), area(A(b)))      estimated on an even grid over the smaller cone
+same spot     if overlap(a, b) ≥ 0.2  (MIN_OVERLAP)
+```
+
+Groups are the connected sets of that relation (a and c are grouped through b). The owner's **Same spot as** always
+wins: a camera set by hand is never grouped from the map; "no other camera" keeps it alone, and "the same spot as"
+another camera puts it with that camera and whatever that one was grouped with.
 
 Formally, with sighting times t₁ ≤ t₂ ≤ … for one group at one property and gap g = 10 min:
 
@@ -90,8 +109,10 @@ For one camera with photo times sorted, a clock hour h counts as running if:
 OR the next photo is less than 1 hour after h
 ```
 
-A property's running hours are the union of its cameras' running hours. Each running hour of each property is one
-row. The row's answer is:
+A property's running hours are the union of its cameras' running hours. Cameras in one view group count as one
+camera: the spot was running in an hour if any of them was (the union of their hours), and it adds one, not one per
+camera, to the cameras running that hour. Properties tied by a view group (above) are one place, so their shared
+hours are one row, not two. Each running hour of each property is one row. The row's answer is:
 
 ```
 y(h) = 1 if at least one visit of the group started in clock hour h at that property, else 0
@@ -326,7 +347,10 @@ weights, before calibration.)
 - **It only knows what the cameras saw.** A visit is "a camera took a photo", not "a deer was within range of your
   stand". Cameras miss animals (trigger delay, range, the angle, night range), and a camera's view is a few yards.
 - **More cameras, more visits.** Rows are property-hours. An hour with two cameras running has more chances of a
-  photo than one with one camera. A camera-count fact was tried and made it worse, so it isn't used.
+  photo than one with one camera. A camera-count fact was tried and made it worse, so it isn't used. Two cameras on
+  the same spot don't double it: a view group counts as one camera (set the locations and facings, or **Same spot
+  as**). The groups need a location and facing for each camera; without them, cameras on different properties that
+  see the same deer are counted twice.
 - **The season moves.** Recent weeks count more (the 28-day half-life), so the model follows the season, but it
   only learns a change after the cameras see it. The rut and opener facts help only if you enter the dates, and only
   if the self-check finds they do: on the real season, a rut peak of Nov 1 or Nov 10 helped deer a lot (skill +3.3%
@@ -436,6 +460,16 @@ you go in matters.
 
 The top 3 sits a week (27 sits on the real season) had a deer visit 41% of the time before and 19% after: from so few
 sits that's within chance (both are noisy), and the best fifth of all sits and the AUC improved, but keep an eye on it.
+
+**Same-spot groups** (the self-check's replay with and without them):
+
+- On the real season (one property, two cameras grouped by hand) nothing changed: the scores were the same to the
+  fourth decimal. Two cameras on one property already shared visits; grouping them only stops their shared hours
+  counting as two cameras, and no camera-count fact is used.
+- On the made-up demo data, with one camera of property 1 grouped with one of property 2 (so the two properties
+  count as one place), deer BSS went from +14.1% to +26.2% and AUC from 0.861 to 0.896, with the hourly calibration
+  error about the same (0.9 → 1.2 points). The absolute Brier score isn't comparable (fewer, busier rows), and the
+  demo's made-up cameras don't really share deer, so this only shows the merge doesn't break the model.
 
 So, again: **use the comparison words to pick a sit; treat the percentages as rough.**
 

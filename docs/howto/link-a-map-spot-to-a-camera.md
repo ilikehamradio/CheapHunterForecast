@@ -18,5 +18,6 @@ disclaimers: none
 - Only cameras your key may see are offered.
 - Any spot (a camera, stand or blind) can have a facing and field of view, drawn as a cone on the map.
 - Paired as admin, the app can copy the camera's location, facing and field of view from the server, or save the
-  spot's to the server, asking first each time ([camera facing](set-camera-facing-and-field-of-view.md)). A share
-  key never gets them.
+  spot's to the server, asking first each time ([camera facing](set-camera-facing-and-field-of-view.md)). It also
+  shows and sets **Same spot as** and **Sees up to**, as the web app's Cameras card does
+  ([same spot](tell-it-which-cameras-watch-the-same-spot.md)). A share key never gets any of them.

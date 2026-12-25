@@ -82,6 +82,10 @@ trail-cam photos by the project author ([CC BY 4.0](docs/media.md#demo-trail-cam
   only your own label, note and location: the server holds no landowner data. The feeder is for record keeping only
   (baiting and feeding are illegal for hunting in some places). Look at
   everything at once, one property, one camera, or any mix.
+- **Cameras on the same spot count a deer once:** give each camera its location, facing, field of view and how far
+  it sees, and the server works out which ones look at the same ground (or set it by hand with **Same spot as**).
+  Their photos within the visit gap are one visit, even across properties
+  ([how](docs/howto/tell-it-which-cameras-watch-the-same-spot.md)). Camera locations stay admin-only.
 - **Works with your storage, with limited access only:** a local folder, your NAS or server (SFTP, SMB, WebDAV),
   Nextcloud or ownCloud (an app password or a share link), S3 or Backblaze B2 (a key for one bucket), or
   Google Drive and OneDrive (read-only sign-in), connected from the browser. Read-only is the default and the safest

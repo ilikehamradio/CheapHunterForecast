@@ -53,7 +53,7 @@ so an uptime monitor can check `/` or `/api/v1/health` with either. The token is
 | `GET /api/v1/recheck/changes?job=recheck:<id>&limit=100&offset=0` | admin | what a run changed, old against new: `{"total", "items": [{det_id, photo_id, old, old_prob, new, new_prob, now, owner}]}` (`now`: the label today; `owner`: you labeled it since, so an Undo of the run leaves it) |
 | `POST /api/v1/recheck/undo`, `POST /api/v1/recheck/notice/dismiss` | admin | `{"job": "recheck:<id>"}`: put back what a run changed (your own labels stay; 404 for an unknown run), answering `{"photos", ...GET}`; close the switch notice. Share keys get 403 on every re-check route |
 | `GET /api/v1/status` | admin | version, `data_as_of`, queue counts, cameras (with `property_id`, `photos` counted and `copies`: files left out because they hold the same bytes as a photo counted already), source health, and `activity` (below) |
-| `GET /api/v1/cameras`, `PATCH /api/v1/cameras/{id}` | admin | `[{camera, name, note, clock, offset_hours, property_id, lat, lon, facing, fov}]`; rename, notes, `property_id` (move it), `lat`/`lon`, `facing` and `fov` (below), clock fixes (a clock or offset change works that camera's photo times out again from the stored camera times; no photo is processed again). `PATCH` answers with the camera in the same shape |
+| `GET /api/v1/cameras`, `PATCH /api/v1/cameras/{id}` | admin | `[{camera, name, note, clock, offset_hours, property_id, lat, lon, facing, fov, range_m, view}]`; rename, notes, `property_id` (move it), `lat`/`lon`, `facing`, `fov` and `range_m` (below), clock fixes (a clock or offset change works that camera's photo times out again from the stored camera times; no photo is processed again). `PATCH` answers with the camera in the same shape |
 | `GET /api/v1/refills?property=`, `POST/DELETE /api/v1/refills` | admin | your own trips to the cameras ("I was at a camera": a card pull, a refill, a check), which count toward "since people were there" in the forecast. `POST` takes `ts` (local time, required), `note`, and optionally `camera` (which camera; the visit is then on that camera's property, 422 if a different `property_id` is sent too, 404 for an unknown camera), `kind` (`card`, `refill`, `check`, `other`, or `""`: not said) and `property_id` (default 1, used when no `camera` is sent). Older apps that send only `ts`, `note` and `property_id` still work. `GET` rows are `{refill_id, property_id, ts, note, camera, kind}`; older entries have `camera: null` and `kind: ""`. The forecast counts each visit for its whole property |
 | `GET/PUT /api/v1/feeder?property=` | admin | one property's automatic feeder schedule (default property 1) |
 | `GET/POST /api/v1/share-keys`, `PATCH/DELETE /api/v1/share-keys/{id}`, `POST /api/v1/share-keys/{id}/revoke`, `/restore`, `/rotate`, `POST /api/v1/share-keys/sharing-note` | admin | list, make, edit and delete share keys (`sharing-note`: accept the photos note once for the server), with optional `properties` and `cameras` limits. Turning on `photos` needs the server's one acceptance of the photos note, or `"photos_ack": {"accept": true, "version": N}` in the same request (422 without either; see below). `revoke` cuts a key off at once but keeps it listed (`revoked_at` set) until `restore` (the same key works again) or `DELETE`. `rotate` gives a key a new secret with the same label and access, and the old secret stops working at once (409 for a revoked key). The key itself is only in the `POST /share-keys` and `rotate` responses; only its hash is stored |
@@ -71,8 +71,9 @@ starts that way):
 `PATCH /api/v1/cameras/{id}` takes either or both: `facing` an integer `0`–`359` or `360` (saved as `0`); `fov` an
 integer `1`–`360`; `null` clears one; leaving one out keeps it. Anything else (a fraction such as `45.5` or `45.0`, a
 string such as `"45"` or `"NE"`, `true`, out of range, `fov` `0`) is `422` and nothing in that request is saved. They
-are records only, like a camera's `lat`/`lon`: changing them works nothing out again and processes no photo. Schema 14
-adds both (`cameras.facing`, `cameras.fov`; `NULL` for every camera an older database has).
+process no photo. Schema 14 adds both (`cameras.facing`, `cameras.fov`; `NULL` for every camera an older database
+has). With a camera's `lat`/`lon` they say which cameras watch the same spot (below): a change that alters the
+groups builds the forecast again and reruns its self-check.
 
 Admin only, like the camera's location. `GET /api/v1/cameras`, the admin's `GET /api/v1/properties` (each camera) and
 the admin's `GET /web/api/season` (`cameras[]`) **always** carry both keys, `null` when not set, so a client can tell
@@ -89,7 +90,36 @@ GET /api/v1/properties (admin)
   "delete_blocked": "move this property's cameras to another property first"}]
 ```
 
-**A share key never gets `facing`, `fov`, `lat` or `lon`** of any camera or property, in any response:
+### Cameras that watch the same spot (admin)
+
+Sightings from cameras that watch the same spot count as one visit (within the visit gap), even across properties,
+and their running hours count once (docs/forecast-math.md). The server works the groups out from each camera's
+`lat`/`lon`, `facing`, `fov` and `range_m`; the owner's setting by hand always wins. Schema 18 adds
+`cameras.range_m` and `cameras.view_group`.
+
+- `range_m` (on `PATCH /api/v1/cameras/{id}`): how far the camera sees, an integer `3`–`150` meters; `null` is the
+  default (30). `GET /api/v1/cameras` and the admin's `GET /api/v1/properties` always carry it (`null` when not set),
+  so a client can tell this server has same-spot groups by the key being there.
+- `view` (`GET /api/v1/cameras`, the admin's season `cameras[]`): `"auto"` (from the map), `"own"` (on its own, by
+  hand) or `"hand"` (with other cameras, by hand).
+- `GET /api/v1/camera-views`: `{default_range_m, min_overlap, groups: [{cameras, names, how ("map" | "hand"), overlap,
+  text}], cameras: {id: {view, group (index in groups or null), placed (has a location and facing), range_m}}}`. The
+  admin's `GET /web/api/season` has the same object as `views`.
+- `PUT /api/v1/cameras/{id}/view` with `{"view": "auto"}`, `{"view": "own"}` or `{"view": "same", "with": "other id"}`
+  ("the same spot as" that camera, and whatever it's grouped with now). Answers with the `camera-views` object. `404`
+  for an unknown camera (either one), `422` for anything else (a camera with itself). A group set by hand left with one
+  camera goes back to the map.
+
+```json
+GET /api/v1/camera-views
+{"default_range_m": 30, "min_overlap": 0.2,
+ "groups": [{"cameras": ["creek", "meadow"], "names": ["Creek crossing", "Meadow"], "how": "map", "overlap": 0.33,
+             "text": "Creek crossing and Meadow watch the same spot"}],
+ "cameras": {"creek": {"view": "auto", "group": 0, "placed": true, "range_m": null}, ...}}
+```
+
+**A share key never gets `facing`, `fov`, `range_m`, `view`, `views`, `lat` or `lon`** of any camera or property, in
+any response, and can't read or change the groups (`401`/`403`):
 `/api/v1/properties` (cameras are `{camera, name}` only), `/web/api/season`, `/api/v1/visits`, `/api/v1/sightings` and
 `/api/v1/forecast` leave the fields out altogether (not `null`).
 

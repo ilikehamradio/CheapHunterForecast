@@ -75,7 +75,8 @@ your state's regulations.
   - [Give a camera a friendly name](#give-a-camera-a-friendly-name)
   - [Move a camera to another property](#move-a-camera-to-another-property)
   - [Fix a camera's clock (daylight saving or wrong time)](#fix-a-cameras-clock-daylight-saving-or-wrong-time)
-  - [Set which way a camera faces, and how wide it sees](#set-which-way-a-camera-faces-and-how-wide-it-sees)
+  - [Set where a camera is, which way it faces, and how far it sees](#set-where-a-camera-is-which-way-it-faces-and-how-far-it-sees)
+  - [Tell it which cameras watch the same spot](#tell-it-which-cameras-watch-the-same-spot)
   - [Record a feeder's drop times](#record-a-feeders-drop-times)
   - [Log your trips to the spot (card pulls, refills, checks)](#log-your-trips-to-the-spot-card-pulls-refills-checks)
 - **[Location, weather and animals](#location-weather-and-animals)**
@@ -1751,31 +1752,82 @@ Trail cameras are often wrong about the time, and that shifts every visit.
 
 [Back to contents](#contents)
 
-### Set which way a camera faces, and how wide it sees
+### Set where a camera is, which way it faces, and how far it sees
 
-*In the Cameras card, drag Facing to the compass direction and Field of view to its width; a small compass shows the cone.*
+*In the Cameras card, type the camera's Location, drag Facing and Field of view, and set Sees up to; a small compass shows the cone.*
 
 1. Open **Settings → Cameras & properties → Cameras** and click the camera to open it.
-2. **Facing:** drag its slider, or type the degrees: `0` is north, `90` east, `180` south, `270` west. Stand behind
+2. **Location:** the camera's latitude and longitude ([find them](#find-and-paste-your-latitude-and-longitude)). It's
+   filled in from the photos when they carry GPS.
+3. **Facing:** drag its slider, or type the degrees: `0` is north, `90` east, `180` south, `270` west. Stand behind
    the camera and point your phone's compass app the way the camera looks.
-3. **Field of view:** how wide it sees, in degrees (`1` to `360`). Most trail cameras see about 40 to 60 degrees;
+4. **Field of view:** how wide it sees, in degrees (`1` to `360`). Most trail cameras see about 40 to 60 degrees;
    the manual or box usually says.
-4. Click **Save**.
+5. **Sees up to:** how far it notices animals, in meters (`3` to `150`). Leave it blank for the usual 30 m (about
+   what a trail camera's trigger and flash reach).
+6. Click **Save**.
 
-![The Cameras card with Facing and Field of view sliders and the small compass with a cone](images/settings-cameras.webp)
+![The Cameras card with a camera open: Location, the Facing and Field of view sliders with the small compass, Sees up to and Same spot as](images/settings-cameras.webp)
 
 - The small compass shows a cone as wide as the field of view, pointing the way the camera faces (north is up).
-- Each starts as *not set*. Unchecking **Set facing** or **Set field of view** clears it again.
-- These are records only: nothing is processed again, nothing is fetched from a map service, and a share key never
-  sees them.
-- The CheapHunter app can copy them to a map spot ([link a map spot](#link-a-spot-on-the-apps-map-to-a-camera)).
+- Facing and field of view start as *not set*. Unchecking **Set facing** or **Set field of view** clears it again.
+- With a location and a facing, the server works out which cameras look at the same ground, so a deer that walks
+  past two of them counts once ([same spot](#tell-it-which-cameras-watch-the-same-spot)).
+- Nothing is processed again, nothing is fetched from a map service, and a share key never sees any of it.
+- Paired as admin, the CheapHunter app can send a map spot's location, facing and field of view here, and set
+  Sees up to ([link a map spot](#link-a-spot-on-the-apps-map-to-a-camera)).
 
 <details>
 <summary>More detail</summary>
 
-With a facing but no field of view, the cone is drawn dashed at a typical width. A camera's own **Location** is
-optional and only a record too (it's filled in from the photos when they carry GPS): weather and sun times always
-come from the camera's property, or the default location.
+With a facing but no field of view, the cone is drawn dashed at a typical width (50 degrees), and that width is
+used to work out the same spot too. Weather and sun times always come from the camera's property, or the default
+location, never from the camera's own location.
+
+</details>
+
+[Back to contents](#contents)
+
+### Tell it which cameras watch the same spot
+
+*Cameras that look at the same ground count a deer once. The server works it out from each camera's location and facing; Same spot as in the Cameras card sets it by hand.*
+
+Two cameras pointed at the same food plot see the same deer. Counted on their own, one deer walking by would be
+two visits, and the forecast would think the spot is busier than it is. Cameras that watch the same spot count as
+one: their photos within the visit gap (10 minutes) are one visit, even when the cameras are on different
+properties, and the time they were running counts once.
+
+**From the map (the usual way).** Give each camera its **Location** and **Facing** (and the **Field of view** and
+**Sees up to**, if they differ from the usual 50 degrees and 30 m) ([how](#set-where-a-camera-is-which-way-it-faces-and-how-far-it-sees)).
+The server works out which cameras' view cones overlap, and the top of the **Cameras** card lists them, for
+example "Creek crossing and Meadow (from the map)".
+
+**By hand.** Open the camera in **Settings → Cameras & properties → Cameras**, pick in **Same spot as**, and click
+**Save**:
+
+- **Work it out from the map:** the server decides (the starting setting).
+- **No other camera:** counted on its own, whatever the map says.
+- **The same spot as** *a camera*: they watch the same spot, with whatever that camera is grouped with now.
+
+![The Cameras card: the cameras that watch the same spot listed at the top, and a camera open with Same spot as set to another camera](images/settings-camera-views.webp)
+
+- A setting by hand always wins over the map. Under the box, a line says what's set now and why.
+- The forecast and its self-check are worked out again after a change; the Season log follows at once.
+- In the CheapHunter app, a linked camera spot shows **Same spot as** and **Sees up to** too, with the same choices
+  ([link a map spot](#link-a-spot-on-the-apps-map-to-a-camera)).
+- Camera locations and these groups are for you only: a share key never sees them.
+
+<details>
+<summary>More detail</summary>
+
+Each camera sees a cone on the ground: as wide as its field of view, pointing the way it faces, as long as it sees.
+Two cameras watch the same spot when at least a fifth of the smaller cone is inside the other one; cameras linked
+through a shared neighbor are one group too. A camera with no location or no facing is never grouped from the map
+(set it by hand if you know). When the cameras of a group are on different properties, those properties count as
+one place in a view that has both: their visits merge within the visit gap, on the property whose cameras took more
+photos. A view of one property alone always counts it on its own. The list of single visits in the API
+(`/api/v1/visits`) still keeps each property's own. See [how the numbers are made](#read-how-the-numbers-are-made)
+and docs/forecast-math.md.
 
 </details>
 
@@ -2425,8 +2477,9 @@ To change or revoke it later, tap the key under **Your share keys**
 - Only cameras your key may see are offered.
 - Any spot (a camera, stand or blind) can have a facing and field of view, drawn as a cone on the map.
 - Paired as admin, the app can copy the camera's location, facing and field of view from the server, or save the
-  spot's to the server, asking first each time ([camera facing](#set-which-way-a-camera-faces-and-how-wide-it-sees)). A share
-  key never gets them.
+  spot's to the server, asking first each time ([camera facing](#set-where-a-camera-is-which-way-it-faces-and-how-far-it-sees)). It also
+  shows and sets **Same spot as** and **Sees up to**, as the web app's Cameras card does
+  ([same spot](#tell-it-which-cameras-watch-the-same-spot)). A share key never gets any of them.
 
 [Back to contents](#contents)
 
