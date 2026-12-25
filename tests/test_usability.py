@@ -88,9 +88,10 @@ def test_time_zone_lists_start_with_the_us_zones_by_their_usual_names():
 
 def test_week_grid_says_tap_on_touch_screens_and_shows_the_tapped_square():
     assert "Hover a square" not in APP
-    assert '(TOUCH() ? "Tap" : "Click") + " a square for details.' in APP and 'matchMedia("(hover: none)")' in APP
-    # the tapped square's words open in a bubble beside it (F1), not in a gray line under the grid
-    assert 'td.onclick = () => {' in APP and "open(i);" in APP and "weektip" not in APP
+    # a touch screen taps a day (its row; the squares are too small for a finger), a mouse clicks a square
+    assert '(TOUCH() ? "Tap a day to see its hours." : "Click a square for details.")' in APP and 'matchMedia("(hover: none)")' in APP
+    # the clicked square's words open in a bubble beside it (F1), not in a gray line under the grid
+    assert 'td.onclick = TOUCH() ? null : () => {' in APP and "open(i);" in APP and "weektip" not in APP
     assert "c0.offsetLeft - th.offsetWidth" in APP   # starts at the first daylight hour when it scrolls (F2)
 
 

@@ -457,3 +457,23 @@ console.log(JSON.stringify([got.map(([v, i, x, ww]) => [v, i, x.c.pid, ww.ratio]
     got, old = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
     assert got == [[2.5, 16, 2, 2.5], [0.3, 30, 1, 1.8], [0.2, 40, 2, 1.2]]
     assert old is None
+
+
+def test_week_grid_on_a_touch_screen_opens_a_day_as_big_hour_blocks():
+    # a touch screen: the whole day row is the target (the squares are too small for a finger), and the day opens as
+    # hour blocks of at least 44 px (72 px tall here), three to a row, with ‹ › and ✕ Close; Back closes it first.
+    # A mouse keeps each square's own click (layout.cjs checks both in a browser)
+    assert 'tr[data-d]").forEach(tr => tr.onclick = () => openWeekDay(' in APP
+    assert "td.onclick = TOUCH() ? null :" in APP
+    hb = re.search(r"\.wkdaybox \.hb\{min-height:(\d+)px;min-width:(\d+)px", CSS)
+    assert hb and int(hb.group(1)) >= 44 and int(hb.group(2)) >= 44
+    assert re.search(r"table\.wk\.touch td\[data-i\]\{height:(4[4-9]|[5-9]\d)px", CSS)
+    assert ".wkdaybox .drow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))" in CSS
+    btn = re.search(r"\.wkdaybox \.btn\{min-height:(\d+)px", CSS)
+    assert btn and int(btn.group(1)) >= 44
+    assert 'id="wdclose"' in APP and 'id="wdprev"' in APP and 'id="wdnext"' in APP
+    assert 'history.pushState({chfWeekDay: true}, "")' in APP and 'addEventListener("popstate"' in APP
+    assert 'id="weekday"' in INDEX
+    # the blocks read the grid's own colors and words (qs, words) and say "not enough data" without a chance
+    assert '"not enough data"' in APP and "q = qs[i] || 0" in APP
+    assert "if (pctOk(m)) return" in APP and "\" times usual\"" in APP   # a % only once the self-check passed

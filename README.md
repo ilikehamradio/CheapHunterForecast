@@ -71,7 +71,8 @@ trail-cam photos by the project author ([CC BY 4.0](docs/media.md#demo-trail-cam
   against a usual stretch of shooting light, with the rough chance of a visit and the weather for each. A guide, not
   a promise or legal advice; shooting light is an estimate, so check your state's legal shooting hours.
 - **Week grid:** every hour of the next 7 days, colored from blue (slow) to red (best time to sit), with the chance
-  shown in the good hours; tap a square for its words and weather. A phone shows the daylight hours.
+  shown in the good hours; click a square for its words and weather. A phone shows the daylight hours; tap a day
+  there for its hours as big, finger-sized blocks.
 - **Season log, photos by day:** what your cameras actually recorded. It opens on the last 14 days (the animals
   spotted, counted in visits, then each visit's photo, newest first); Last 7 days, Last 30 days, the whole season and
   Custom (From and To) are a click each, and so is a month calendar (month, year and camera pickers) where you pick a

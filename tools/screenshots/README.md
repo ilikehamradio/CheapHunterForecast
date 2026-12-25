@@ -39,7 +39,8 @@ What it does:
    models with the Download button (`settings-models-download`, never pressed) and pairing with its plain-http
    notice (`settings-pairing-http`).
 6. Also takes the README's `web-season-log-dark` (a busy day in the dark theme) and `web-report-phone` (the top of
-   the report at 390 px, 2x, in a fresh throwaway context).
+   the report at 390 px, 2x, in a fresh throwaway context), and in that phone context `web-week-day-phone` (a day of
+   the week grid opened with a tap, as big hour blocks, one hour's words open).
 7. Converts the shots to WebP (at most 1280 px wide), then stops the server and deletes the temporary folder.
 
 The demo server runs without background thumbnails (`THUMB_WARMUP=false`): with the real demo photos they'd take

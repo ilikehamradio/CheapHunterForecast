@@ -489,7 +489,44 @@ table.wk th.rh,table.wk tr.axr th:first-child,table.wk thead tr:last-child th:fi
   table.wk:not(.all) td[data-i]{width:auto;min-width:16px}
   .wkhint,.wkhint:not(.more){display:block}.wkhint .ph{display:inline}
   table.wk:not(.all){width:100%}.wkhint.more .swx{display:block}
+  table.wk.touch:not(.all) td[data-i]{min-width:12px}   /* the › column still fits the daylight hours */
 }
+/* a touch screen: a day's row is one big target (44 px tall) with a › at its end and a pressed look; its squares
+   aren't targets of their own. The day opens as big hour blocks in the grid's place (#weekday, app.js renderWeekDay) */
+table.wk.touch td[data-i]{height:44px;cursor:default}
+table.wk.touch tbody tr{cursor:pointer;-webkit-tap-highlight-color:transparent}
+table.wk.touch tbody tr:active td,table.wk.touch tbody tr:active th{filter:brightness(.85)}
+table.wk.touch td.chev{width:12px;min-width:12px;background:transparent;color:var(--text-secondary);font-size:22px;font-weight:400;text-align:center;line-height:1;padding:0}
+table.wk.touch th.chev{width:12px;padding:0}
+table.wk .wkday{border:0;background:none;padding:0;font:inherit;font-weight:600;color:inherit;cursor:pointer;min-height:42px;text-align:right;white-space:nowrap}
+.wkcard.dayopen>.scroll,.wkcard.dayopen>#weekhint,.wkcard.dayopen>#weeklegend,.wkcard.dayopen>#weekbub{display:none}
+.wkdaybox{max-width:560px}
+.wkdaybox .dtop{display:flex;align-items:center;gap:8px}
+.wkdaybox .dtitle{flex:1;min-width:0;margin:0;font-size:18px;overflow-wrap:anywhere}.wkdaybox .dwhere{font-weight:400;color:var(--text-secondary)}
+.wkdaybox .btn{min-height:48px;font-size:15px;border-radius:24px;padding:0 16px}
+.wkdaybox .btn:disabled{opacity:.4;cursor:default}
+.wkdaybox .dclose{flex:none}
+.wkdaybox .dnav{display:flex;justify-content:space-between;gap:8px;margin:10px 0 4px}.wkdaybox .dnav .btn{flex:1;max-width:50%}
+.wkdaybox .dsub{margin:14px 0 4px;font-size:14px;font-weight:600;color:var(--text-secondary)}
+.wkdaybox .drow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:6px}
+/* an hour: at least 48 px each way (72 px tall), its hour, word and chance stacked, in the grid's colors */
+.wkdaybox .hb{min-height:72px;min-width:48px;padding:6px 4px;border:0;border-radius:10px;font:inherit;display:flex;flex-direction:column;
+align-items:center;justify-content:center;gap:1px;line-height:1.15;text-align:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.wkdaybox .hb:active{filter:brightness(.85)}
+.wkdaybox .hb.hq0{color:var(--text-primary)}.wkdaybox .hb.hq2,.wkdaybox .hb.hq3,.wkdaybox .hb.hq4{color:#111}.wkdaybox .hb.hq1,.wkdaybox .hb.hq5{color:#fff}
+.wkdaybox .hbh{font-size:15px;font-weight:700}.wkdaybox .hbw{font-size:13px;font-weight:600}
+.wkdaybox .hbp{font-size:15px;font-weight:800;font-variant-numeric:tabular-nums}.wkdaybox .hbp.nd{font-size:11px;font-weight:600}
+.wkdaybox .hb.open{outline:3px solid var(--text-primary);outline-offset:2px}
+.wkdaybox .hb.go{outline:3px solid var(--text-primary);outline-offset:0;box-shadow:inset 0 0 0 2px #fff}
+.wkdaybox .hb.past{opacity:.35;filter:grayscale(1)}
+.wkdaybox .hb.pk{box-shadow:inset 0 0 0 3px var(--mark)}   /* one of the best sits: boxed, as in the grid */
+.wkdaybox .hb:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+.wkdaybox .dnight{display:block;width:100%;margin-top:12px}
+.wkdaybox .dsays{position:relative;margin-top:6px;background:#1d1f22;color:#f4f4f4;border-radius:10px;padding:10px 52px 10px 12px;font-size:15px;line-height:1.35}
+.wkdaybox .dsays .bt{font-weight:700;margin-bottom:2px}.wkdaybox .dsays p{margin:0}
+.wkdaybox .dsays .x{position:absolute;top:2px;right:2px;width:44px;height:44px;border:0;border-radius:8px;background:transparent;color:inherit;font-size:17px;cursor:pointer}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .wkdaybox .dsays{background:#f4f4f4;color:#111}}
+:root[data-theme="dark"] .wkdaybox .dsays{background:#f4f4f4;color:#111}
 #weeklegend .scale{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;border:1px solid var(--border);border-radius:8px;padding:5px 10px}
 /* ---- the shared view (guest.js, app.js guest mode): the owner's page, read-only */
 .hero .gbadge{display:inline-block;margin:0 0 var(--s3);font-size:12px;font-weight:650;text-transform:uppercase;letter-spacing:.05em;

@@ -73,5 +73,5 @@ def test_on_touch_screens_the_page_says_tap_not_click():
                 if re.search(r"onclick|\.click\(|\"click\"|'click'", text) or "right-click" in text or "Finder" in text:
                     continue
                 near = line + (lines[n - 2] if n > 1 else "")   # a ternary may start on the line before
-                assert '(TOUCH() ? "Tap" : "Click")' in near or "pointer: coarse" in near, f"{Path(f).name}:{n}: {text}"
+                assert '(TOUCH() ? "Tap' in near or "pointer: coarse" in near, f"{Path(f).name}:{n}: {text}"
     assert '(TOUCH() ? "Tap" : "Click") + " a photo to enlarge it.' in APP

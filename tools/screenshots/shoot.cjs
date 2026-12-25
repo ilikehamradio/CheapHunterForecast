@@ -586,6 +586,12 @@ async function main() {
   await pp.waitForLoadState("networkidle");
   await pp.waitForTimeout(400);
   await pp.screenshot({ path: `${out}/web-report-phone.png`, animations: "disabled" });
+  // a touch screen's week grid: tomorrow's row tapped opens its hours as big blocks; one hour's words open
+  await pp.locator("#weekgrid tbody tr[data-d]").nth(1).tap();
+  await pp.locator("#weekday [data-hb]").first().waitFor();
+  await pp.locator("#weekday [data-hb]").nth(1).tap();
+  await pp.waitForTimeout(300);
+  await pp.locator("#week .wkcard").screenshot({ path: `${out}/web-week-day-phone.png`, animations: "disabled", style: "nav.tabs{position:static !important}" });
   await browser.close();
 }
 

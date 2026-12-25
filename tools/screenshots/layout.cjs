@@ -2050,10 +2050,13 @@ async function visitFormChecks(browser, problems, check) {
   }
 }
 
-// The week grid (F1, F2, F32): numbers in the good squares, a bubble beside a tapped square that stays on screen and
+// The week grid (F1, F2, F32): numbers in the good squares, a bubble beside a clicked square that stays on screen and
 // off the buttons, closes with ✕ and Esc; a phone shows the daylight hours without scrolling and offers all 24 (then
 // it starts at the first daylight hour, with an edge fade and a note); the keyboard reaches every square; plain words
-// in the best sits (F4). Owner and shared view, 360 and 1280 px, light and dark.
+// in the best sits (F4). A touch screen (the 360 px runs): a day's whole row is the target, at least 44 px tall, and
+// opens that day's hours as big blocks (at least 44 by 44 px, three to a row) with ‹ › and ✕ Close, the phone's
+// Back closing it first; a block shows its words under its row (weekDayChecks). Owner and shared view, 360 and
+// 1280 px, light and dark.
 async function weekGridChecks(browser, problems) {
   const who = [["owner", token], ...(process.env.GUEST_KEY ? [["shared view", process.env.GUEST_KEY]] : [])];
   for (const [width, scheme] of [[360, "light"], [360, "dark"], [1280, "light"], [1280, "dark"]]) for (const [label, key] of who) {
@@ -2088,6 +2091,7 @@ async function weekGridChecks(browser, problems) {
       await page.locator("#weekfew").click();
       await page.waitForTimeout(200);
     } else if (await page.locator("#weekhint").isVisible() && (await scroll()).sw <= (await scroll()).cw + 2) fail("a scroll note with nothing to scroll");
+    if (phone) { await weekDayChecks(page, fail); await ctx.close(); continue; }
     // the bubble beside squares at the corners of the grid
     const rects = (sel) => page.evaluate((sel) => [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length).map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }), sel);
     const hit = (a, b) => a[0] < b[2] - 1 && b[0] < a[2] - 1 && a[1] < b[3] - 1 && b[1] < a[3] - 1;
@@ -2154,6 +2158,85 @@ async function weekGridChecks(browser, problems) {
       await page.locator("#weekbub .x").click();
     }
     await ctx.close();
+  }
+}
+
+// A touch screen's week grid: the day rows are the targets; a day opens as big hour blocks in the grid's place
+async function weekDayChecks(page, fail) {
+  const touch = await page.evaluate(() => matchMedia("(hover: none)").matches);
+  if (!touch) { fail("the phone run isn't a touch screen"); return; }
+  const rows = page.locator("#weekgrid table.wk.touch tbody tr[data-d]");
+  if ((await rows.count()) !== 7) { fail(`${await rows.count()} tappable day rows, want 7`); return; }
+  const h = await rows.evaluateAll((rs) => rs.map((r) => r.getBoundingClientRect().height));
+  if (h.some((x) => x < 44)) fail(`a day row is ${Math.min(...h)} px tall, want at least 44`);
+  // a square tapped opens its day (no bubble on a square of its own)
+  await page.locator("#weekgrid tbody tr:nth-child(2) td[data-i]:visible").nth(2).tap();
+  await page.waitForTimeout(250);
+  if (await page.locator("#weekbub").isVisible()) fail("a tapped square opens the old bubble");
+  const box = page.locator("#weekday");
+  if (!(await box.isVisible())) { fail("a tapped day doesn't open its hours"); return; }
+  if (await page.locator("#weekgrid").isVisible()) fail("the grid still shows under the opened day");
+  const title = async () => (await box.locator(".dtitle").innerText()).trim();
+  const t1 = await title();
+  const bl = await box.locator("[data-hb]").evaluateAll((bs) => bs.map((b) => { const r = b.getBoundingClientRect(); return [r.width, r.height, r.top]; }));
+  if (!bl.length) fail("the opened day has no hour blocks");
+  if (bl.some(([w, hh]) => w < 44 || hh < 44)) fail(`an hour block is smaller than 44 by 44 px (${JSON.stringify(bl.slice(0, 3))})`);
+  const perRow = Math.max(...Object.values(bl.reduce((m, [, , t]) => ((m[Math.round(t)] = (m[Math.round(t)] || 0) + 1), m), {})));
+  if (perRow > 3) fail(`${perRow} hour blocks in a row, want 3 at most`);
+  for (const b of await box.locator("button").evaluateAll((bs) => bs.filter((b) => b.getClientRects().length).map((b) => [b.textContent.trim(), b.getBoundingClientRect().height])))
+    if (b[1] < 44) { fail(`"${b[0]}" is ${b[1]} px tall, want at least 44`); break; }
+  const words = await box.locator("[data-hb]").first().innerText();
+  if (!/(AM|PM)/.test(words) || !/(\d+%|not enough data)/.test(words)) fail(`an hour block reads "${words.replace(/\n/g, " ")}"`);
+  // a block shows its words under its row; again closes them
+  await box.locator("[data-hb]").nth(1).tap();
+  await page.waitForTimeout(150);
+  const says = box.locator(".dsays");
+  if (!(await says.isVisible())) fail("a tapped hour block shows no words");
+  else if ((await says.innerText()).length < 15) fail(`the hour's words: ${await says.innerText()}`);
+  await box.locator("[data-hb]").nth(1).tap();
+  if (await says.count()) fail("the same block again doesn't close its words");
+  // the hours outside shooting light are one tap away
+  const more = box.locator(".dnight");
+  if (await more.count()) {
+    const n = await box.locator("[data-hb]").count();
+    await more.first().tap();
+    if ((await box.locator("[data-hb]").count()) <= n) fail("Show the other hours shows none");
+  }
+  // › and ‹ go day to day
+  await box.locator("#wdnext").tap();
+  if ((await title()) === t1) fail("› doesn't go to the next day");
+  await box.locator("#wdprev").tap();
+  if ((await title()) !== t1) fail("‹ doesn't come back");
+  // ✕ Close: back to the 7 days with the day's row on screen
+  await box.locator("#wdclose").tap();
+  await page.waitForTimeout(250);
+  if (await box.isVisible()) fail("✕ Close doesn't close the day");
+  if (!(await page.locator("#weekgrid").isVisible())) fail("✕ Close doesn't bring the grid back");
+  // the phone's Back closes an opened day first, and stays on the page
+  await rows.nth(3).tap();
+  await page.waitForTimeout(200);
+  const url = page.url();
+  await page.goBack();
+  await page.waitForTimeout(300);
+  if (await box.isVisible()) fail("Back doesn't close the opened day");
+  if (page.url() !== url) fail(`Back left the page (${page.url()})`);
+  // a best sit's card: its day opens, its two hours outlined, the first one's words on screen
+  const sits = page.locator("#best button.sit");
+  for (let k = 0; k < Math.min(2, await sits.count()); k++) {
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await sits.nth(k).tap();
+    await page.waitForTimeout(900);
+    const got = await page.evaluate(() => {
+      const go = [...document.querySelectorAll("#weekday .hb.go")], s = document.querySelector("#weekday .dsays"), nav = document.querySelector("nav.tabs").getBoundingClientRect();
+      const r = s && s.getBoundingClientRect();
+      return { open: !document.getElementById("weekday").hidden, n: go.length, says: !!s, seen: !!r && r.top >= nav.bottom - 1 && r.bottom <= innerHeight, focus: document.activeElement === go[0] };
+    });
+    const w = `best sit ${k + 1}`;
+    if (!got.open) { fail(`${w}: its day doesn't open`); continue; }
+    if (got.n !== 2) fail(`${w}: ${got.n} hours outlined, want 2`);
+    if (!got.says) fail(`${w}: no words for its first hour`); else if (!got.seen) fail(`${w}: its words are off screen or under the tab bar`);
+    if (!got.focus) fail(`${w}: the first hour doesn't get the keyboard`);
+    await page.locator("#wdclose").tap();
   }
 }
 
