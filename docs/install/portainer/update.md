@@ -11,7 +11,7 @@ Change the version in the stack and redeploy. The volumes, with your settings, p
 3. In Portainer: **Stacks → cheaphunter-forecast → Editor**.
 4. Change the version at the end of the `image:` line to the newest on the
    [Releases](https://github.com/ilikehamradio/CheapHunterForecast/releases) page (without the `v`), e.g.
-   `ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.39`.
+   `ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.40`.
 5. Click **Update the stack**, with **Re-pull image and redeploy** turned on.
 6. Reload the web app. **Settings → Status** shows the new version.
 
