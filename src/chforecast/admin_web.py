@@ -24,7 +24,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field, field_validator
 
-from . import backup, db, firstrun, folders, hostkey, merge, model_download, models, pairing, photocheck, \
+from . import backup, db, fcmodel, firstrun, folders, hostkey, merge, model_download, models, pairing, photocheck, \
     providers, reroot, settings_store, sharelink, species, storages, tidy
 from .connect import OAUTH, REVOKE, ConnectError, Rclone, browse_local, check_name, choices, clean_path, link_name, \
     source_problem, source_text
@@ -92,6 +92,18 @@ class SettingsPatch(BaseModel):
     thumb_warmup: bool | None = None
     thumb_warmup_mb_s: float | None = Field(None, ge=0, le=100)  # 0: automatic
     update_check: bool | None = None
+    season_opener: str | None = Field(None, max_length=10)    # month-day ("11-15"); "" clears it
+    rut_peak: str | None = Field(None, max_length=10)
+
+    @field_validator("season_opener", "rut_peak")
+    @classmethod
+    def _season_date(cls, v):
+        if v is None or not v.strip():
+            return None if v is None else ""
+        md = fcmodel.md_text(v)
+        if not md:
+            raise ValueError("a month and day, like 11-15")
+        return md
 
     @field_validator("source")
     @classmethod

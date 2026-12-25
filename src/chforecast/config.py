@@ -22,6 +22,12 @@ def _b(name, default):
     return default if v in (None, "") else v.strip().lower() in ("1", "true", "yes", "on")
 
 
+def _md(name):
+    """A season date (month-day, "11-15"), or "" if it isn't set or isn't a date."""
+    from .fcmodel import md_text
+    return md_text(os.environ.get(name, ""))
+
+
 def _list(name):
     from .models import clean_species_off
     return clean_species_off(os.environ.get(name, ""))
@@ -63,6 +69,9 @@ class Settings:
     thumb_warmup_mb_s: float = 0.0         # they read at most this fast (MB/s); 0: automatic (warmup.DEFAULT_MB_S)
     # opt-in: ask GitHub once a day whether a newer release is out (updates.py). Off: nothing is contacted
     update_check: bool = False
+    # optional season dates (month-day, e.g. "11-15"), used by the forecast only if its self-check finds they help
+    season_opener: str = ""
+    rut_peak: str = ""
     models_dir: Path = field(default=None)  # type: ignore[assignment]
     backup_dir: Path = field(default=None)  # type: ignore[assignment]
 
@@ -116,6 +125,8 @@ class Settings:
             thumb_warmup=_b("THUMB_WARMUP", os.environ.get("THUMB_WARMUP_MB_S", "").strip() not in ("0", "0.0")),
             thumb_warmup_mb_s=max(0.0, _f("THUMB_WARMUP_MB_S", 0.0)),
             update_check=_b("UPDATE_CHECK", False),
+            season_opener=_md("SEASON_OPENER"),
+            rut_peak=_md("RUT_PEAK"),
             models_dir=Path(models) if models else data / "models",
             backup_dir=Path(os.environ["BACKUP_DIR"].strip()) if os.environ.get("BACKUP_DIR", "").strip() else None,
         )
