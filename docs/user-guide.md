@@ -486,14 +486,14 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
    - the property (when your selection covers several),
    - how it compares with a usual stretch of shooting light, in words: *3 times better than usual*, *better than
      usual*, *about usual*, down to *much worse than usual*,
-   - the forecast weather in a few words, such as *27°F · cloudy · light wind*,
-   - on the right, just a big number: the rough chance of at least one visit in those 2 hours (such as **45%**). It never shows more
-     than 99%: nothing is certain. The note under the cards says what the number means and gives a usual hour's
-     chance, to compare.
+   - the forecast weather in a few words, such as *27°F · cloudy · light wind*.
 
-![This week: the note that the odds are a guide and not legal advice, the three best sits with date, time, rating and weather, each one's chance of a visit as a big percent on the right, and the week grid](images/web-best-sits-and-week.webp)
+   That's the one number for a sit: how it compares with usual. The note under the cards says what it's compared
+   with (a usual 2 hours in shooting light). The week grid's squares show each hour's rough chance in percent.
 
-- The percentages are rough: trust "better or worse than usual" more than the exact number.
+![This week: the note that the odds are a guide and not legal advice, the three best sits with date, time, rating and weather, and the week grid](images/web-best-sits-and-week.webp)
+
+- It's a rough guide, not a promise.
 - No best sits? See [why there's no forecast yet](#find-out-why-theres-no-forecast-or-no-best-sits).
 - Click a card (or its **See this morning ›**, **See tomorrow evening ›**, **See Saturday morning ›**: the link names
   the sit's day) to see that sit in the grid: it switches to
@@ -2241,12 +2241,12 @@ browser to check. From a terminal: `docker compose exec forecast chforecast pair
 2. At the top, **Cameras:** picks what the forecast is for: **All properties**, one property or one camera; the whole
    screen follows it. **Animal** picks the animal, e.g. **Any deer**. Each shows only when there's more than one to
    choose from.
-3. Read the best sits: each card shows the day, the 2-hour window, how much better than usual it is, the weather and,
-   in big numbers on the right, the rough chance of a visit. **See this morning ›** (or **See tomorrow evening ›**, **See Saturday
+3. Read the best sits: each card shows the day, the 2-hour window, how much better than usual it is (the one number
+   for a sit, such as **2 times better than usual**) and the weather. **See this morning ›** (or **See tomorrow evening ›**, **See Saturday
    morning ›**: it names the sit's day) jumps to those hours in
    the coming week below.
 
-![The app's Forecast screen with the Water hole camera chosen under Cameras: the best sits for any deer at that camera, each with how much better than usual, the weather, its chance of a visit in big numbers on the right and a See this morning or See this evening button](images/app-forecast-camera.webp)
+![The app's Forecast screen with the Water hole camera chosen under Cameras: the best sits for any deer at that camera, each with how much better than usual, the weather and a See this morning or See this evening button](images/app-forecast-camera.webp)
 
 - The forecast is text only. Photos show only on the Season log of the Android app
   ([the season log in the app](#see-the-last-14-days-and-the-season-log-in-the-app)).
@@ -2339,7 +2339,7 @@ To change or revoke it later, tap the key under **Your share keys**
 3. Tap **Link to forecast camera** and pick the camera.
 4. The spot now shows that camera's chances and next best sit, with buttons to open its forecast or season log.
 
-![The app's Forecast screen for one camera: the best sits, each with its chance of a visit in big numbers, and the next 7 days](images/app-forecast-camera.webp)
+![The app's Forecast screen for one camera: the best sits, each with how much better than usual it is, and the next 7 days](images/app-forecast-camera.webp)
 
 - Only cameras your key may see are offered.
 - Any spot (a camera, stand or blind) can have a facing and field of view, drawn as a cone on the map.

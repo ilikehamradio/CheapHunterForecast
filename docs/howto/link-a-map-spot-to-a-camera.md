@@ -13,7 +13,7 @@ disclaimers: none
 3. Tap **Link to forecast camera** and pick the camera.
 4. The spot now shows that camera's chances and next best sit, with buttons to open its forecast or season log.
 
-![The app's Forecast screen for one camera: the best sits, each with its chance of a visit in big numbers, and the next 7 days](../images/app-forecast-camera.webp)
+![The app's Forecast screen for one camera: the best sits, each with how much better than usual it is, and the next 7 days](../images/app-forecast-camera.webp)
 
 - Only cameras your key may see are offered.
 - Any spot (a camera, stand or blind) can have a facing and field of view, drawn as a cone on the map.

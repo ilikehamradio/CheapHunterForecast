@@ -14,14 +14,14 @@ disclaimers: forecast-limits, regs, not-legal-advice
    - the property (when your selection covers several),
    - how it compares with a usual stretch of shooting light, in words: *3 times better than usual*, *better than
      usual*, *about usual*, down to *much worse than usual*,
-   - the forecast weather in a few words, such as *27°F · cloudy · light wind*,
-   - on the right, just a big number: the rough chance of at least one visit in those 2 hours (such as **45%**). It never shows more
-     than 99%: nothing is certain. The note under the cards says what the number means and gives a usual hour's
-     chance, to compare.
+   - the forecast weather in a few words, such as *27°F · cloudy · light wind*.
 
-![This week: the note that the odds are a guide and not legal advice, the three best sits with date, time, rating and weather, each one's chance of a visit as a big percent on the right, and the week grid](../images/web-best-sits-and-week.webp)
+   That's the one number for a sit: how it compares with usual. The note under the cards says what it's compared
+   with (a usual 2 hours in shooting light). The week grid's squares show each hour's rough chance in percent.
 
-- The percentages are rough: trust "better or worse than usual" more than the exact number.
+![This week: the note that the odds are a guide and not legal advice, the three best sits with date, time, rating and weather, and the week grid](../images/web-best-sits-and-week.webp)
+
+- It's a rough guide, not a promise.
 - No best sits? See [why there's no forecast yet](why-there-is-no-forecast-yet.md).
 - Click a card (or its **See this morning ›**, **See tomorrow evening ›**, **See Saturday morning ›**: the link names
   the sit's day) to see that sit in the grid: it switches to

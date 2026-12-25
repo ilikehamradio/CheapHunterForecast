@@ -219,9 +219,9 @@ def test_keep_place_check_starts_watching_once_the_button_stands_still():
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
-def test_best_sit_shows_its_chance_big_on_the_right():
-    # The best-sit cards show the chance of a visit as just a big "N%" on the right (no visible label: it's implied;
-    # screen readers still hear "N% chance of a visit"), and the line under the rating is just the weather. The card's own code is run with made-up stand-ins.
+def test_best_sit_shows_one_number_how_it_compares_with_usual():
+    # QA round 2 (A7): one number per sit, "3 times better than usual"; no bare "92%" beside it that a hunter can't
+    # place. The line under the rating is just the weather. The card's own code is run with made-up stand-ins.
     import json
     body = re.search(r"top\.map\(\(\[p, i, x\], k\) => \{\n(.*?)\n  \}\)\.join", APP, re.S).group(1)
     js = r"""
@@ -235,22 +235,17 @@ BODY
 })(p, 0, {hrs: [{t: Date.UTC(2026, 11, 25, 6)}], c: {name: "Clear <Creek>", fd: null, W: null}}, 0);
 console.log(JSON.stringify([card(false, 0.92), card(true, 0.034), card(false, 0.996), card(false, 0.994)]));""".replace("BODY", body).replace("PLAIN", json.dumps(str(WEB / "plain.js")))
     one, two, top, near = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
-    assert '<span class="chance"><b>92%</b><span class="vh"> chance of a visit</span></span>' in one
-    assert "<i>chance of</i>" not in one and "<i>a visit</i>" not in one        # no visible label under the %
+    assert "%" not in one + two + top + near and 'class="chance"' not in one
     assert '<span class="wx">29°F · clear · breezy</span>' in one
-    assert "about" not in one and one.count("%") == 1                     # no "about 92% chance" left in the subtext
     assert '<span class="rank">1</span>' in one and "3 times better than usual" in one and "×" not in one   # plain words, no "×3.1" (F4)
     assert "Much worse than usual" in two
     assert '<span class="when">Fri Dec 25 · <span>6am–8am</span></span>' in one   # the times never split at the dash
-    assert '<span class="where">Clear &lt;Creek&gt;</span>' in two and "<b>3%</b>" in two and "where" not in one
-    # a near-certain sit still reads as a rough guess: never "100%" (display only; the model value is unchanged)
-    assert "<b>99%</b>" in top and "100%" not in top and "<b>99%</b>" in near
-    # beside the text, never under it: the text column shrinks and wraps, the chance keeps its width
-    assert ".sit .sbody{flex:1;min-width:0;overflow-wrap:anywhere}" in CSS
-    assert re.search(r"\.sit \.chance\{flex:none;align-self:center;[^}]*text-align:right", CSS) and ".sit .when span{white-space:nowrap}" in CSS
-    # with no label on the cards, one note under them says what the % is (a rough chance), as the app does
-    assert re.search(r'top\.length \? \'<p class="note sitnote">Rough chance of at least one visit in the 2 hours\. A usual hour in shooting light: \' \+ \(u < 0\.01 \? "under 1" : Math\.round\(100 \* u\)\) \+ "%\.</p>"', APP)
-    assert ".sit .chance span{" not in CSS and ".sit .chance i{" not in CSS     # the old visible label's styles are gone
+    assert '<span class="where">Clear &lt;Creek&gt;</span>' in two and "where" not in one
+    assert ".sit .sbody{flex:1;min-width:0;overflow-wrap:anywhere}" in CSS and ".sit .when span{white-space:nowrap}" in CSS
+    assert ".sit .chance" not in CSS
+    # one note under the cards says what "usual" is
+    assert '<p class="note sitnote">Compared with a usual 2 hours in shooting light. A rough guide, not a promise.</p>' in APP
+    assert "Rough chance of at least one visit in the 2 hours" not in APP
 
 
 def test_tab_bar_has_no_cold_hot_key():
@@ -373,7 +368,7 @@ console.log(JSON.stringify([0, 4, 6, 10, 11, 14, 15, 19, 20, 23].map(h => window
     out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
     assert out == ["See these hours ›", "See this morning ›", "See this morning ›", "See this morning ›", "See this afternoon ›",
                    "See this afternoon ›", "See this evening ›", "See this evening ›", "See these hours ›", "See these hours ›"]
-    assert '\'<button type="button" class="sit \' + cls + \'" data-sit="\' + k + \'">' in APP and "</span></button>';" in APP
+    assert '\'<button type="button" class="sit \' + cls + \'" data-sit="\' + k + \'">' in APP and '"</span></span></button>";' in APP
     assert '<span class="see">\' + esc(window.chfPlain.sitLink(h, ' in APP   # and the sit's day (test_qa2_decisions)
     assert '$("best").querySelectorAll("[data-sit]").forEach(b => b.onclick = () => { const [, i, x] = top[+b.dataset.sit]; goSit(x.c.pid, i); });' in APP
     go = APP[APP.index("function goSit"):APP.index("function weekBind")]

@@ -123,9 +123,7 @@ button.sit:hover .see{text-decoration:underline}
 .sit .when{font-size:17px;font-weight:700}.sit .rt{margin:2px 0}.sit .wx{font-size:13px;color:var(--text-secondary)}
 .sit .sbody{flex:1;min-width:0;overflow-wrap:anywhere}
 .sit .when span{white-space:nowrap}
-.sit .chance{flex:none;align-self:center;position:relative;text-align:right;max-width:80px}
-.sit .chance b{display:block;font-size:28px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
-@media (max-width:400px){.sit{gap:10px;padding:12px}.sit .chance b{font-size:24px}}
+@media (max-width:400px){.sit{gap:10px;padding:12px}}
 .sit.r5,.sit.r4{border-left-color:var(--up)}.sit.r2,.sit.r1{border-left-color:var(--down)}
 .tag{font-size:12px;padding:2px 8px;border-radius:999px;background:var(--chip);white-space:nowrap}
 .tag.r5,.tag.r4{color:var(--up);font-weight:700}.tag.r1,.tag.r2{color:var(--down)}

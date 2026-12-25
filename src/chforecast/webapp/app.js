@@ -255,10 +255,10 @@ function renderWeek() {
     // so the card's parts are <span>s (app.css shows them as blocks)
     return '<button type="button" class="sit ' + cls + '" data-sit="' + k + '"><span class="rank">' + (k + 1) + '</span><span class="sbody">' + (multi ? '<span class="where">' + esc(x.c.name) + "</span>" : "") + '<span class="when">' + fmtDay(hx.t) + " · <span>" + ampm(h) + "–" + ampm((h + 2) % 24) + "</span></span>"
       + '<span class="rt">' + esc(cap(window.chfPlain.oddsWords(r))) + ((dropHour(hx.t, fd) || dropHour(hx.t + H, fd)) ? ' <span class="dnote">▼ feeder drops ' + ampm(dropHour(hx.t, fd) ? h : (h + 1) % 24) + "</span>" : "")
-      + '</span><span class="wx">' + esc(wxText(hx.t, x.c.W) || "typical weather") + '</span><span class="see">' + esc(window.chfPlain.sitLink(h, Math.floor((hx.t - today()) / DAY), window.chfPlain.DAYS[dow(hx.t)])) + '</span></span><span class="chance"><b>' + Math.min(99, Math.round(100 * p)) + '%</b><span class="vh"> chance of a visit</span></span></button>';   // just the big % on the right (the label is implied; screen readers still hear "48% chance of a visit"); never "100%": it's a rough guess, not a promise
+      + '</span><span class="wx">' + esc(wxText(hx.t, x.c.W) || "typical weather") + '</span><span class="see">' + esc(window.chfPlain.sitLink(h, Math.floor((hx.t - today()) / DAY), window.chfPlain.DAYS[dow(hx.t)])) + "</span></span></button>";   // one number per sit (A7): "2 times better than usual", no bare "28%" beside it
   }).join("") || '<p class="note">No shooting-light hours left this week.</p>') + "</div>"
-    // what the big % means, once under the cards (like the app's note): a rough chance, not a promise
-    + (top.length ? '<p class="note sitnote">Rough chance of at least one visit in the 2 hours. A usual hour in shooting light: ' + (u < 0.01 ? "under 1" : Math.round(100 * u)) + "%.</p>" : "");
+    // what "better than usual" compares with, once under the cards (like the app's note): a rough guide, not a promise
+    + (top.length ? '<p class="note sitnote">Compared with a usual 2 hours in shooting light. A rough guide, not a promise.</p>' : "");
   $("best").querySelectorAll("[data-sit]").forEach(b => b.onclick = () => { const [, i, x] = top[+b.dataset.sit]; goSit(x.c.pid, i); });
   // the grid: one property at a time. The page's one "Cameras:" picker rules it (F6): on "All" (a selection that spans
   // several properties) the grid has a tab for each; on one property or camera it has a plain heading naming it.
