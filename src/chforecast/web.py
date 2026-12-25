@@ -26,7 +26,8 @@ from fastapi.responses import FileResponse, HTMLResponse
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 
-from . import __version__, access, appsignin, astro, db, forecast, model_download, pairing, photocache, places, weather
+from . import (__version__, access, appsignin, astro, db, forecast, model_download, pairing, photocache, places, views,
+               weather)
 from .models import DEER, LABELS, inside_crop
 from .sources import pool
 
@@ -116,7 +117,10 @@ def season(con, s, cameras=None) -> dict:
     focus = places.place_of(con, s, (places.photo_properties(con, sel) or pids)[0])
     photos = [r for r in con.execute(forecast.PHOTOS_SQL) if r["camera"] in sel]
     cams = [dict(r) for r in con.execute("SELECT camera, name, note, clock, offset_hours, property_id, lat, lon, "
-                                         "facing, fov FROM cameras ORDER BY name")]
+                                         "facing, fov, range_m FROM cameras ORDER BY name")]
+    vs = views.summary(con)        # which cameras watch the same spot (the owner's only: share_season leaves it out)
+    for c in cams:
+        c["view"] = vs["cameras"][c["camera"]]["view"]
     feeders = {r["property_id"]: {"property_id": r["property_id"], "enabled": bool(r["enabled"]), "since": r["since"],
                                   "times": json.loads(r["times"]), "seconds": r["seconds"]}
                for r in con.execute("SELECT property_id, enabled, since, times, seconds FROM feeders")
@@ -125,7 +129,7 @@ def season(con, s, cameras=None) -> dict:
     props = [{"property_id": q.property_id, "name": q.name, "location_set": q.has_location,
               "own_location": q.own_location} for q in allp.values()]
     today = datetime.now(zone).date()
-    base = {"version": __version__, "tz": s.tz, "cameras": cams, "properties": props,
+    base = {"version": __version__, "tz": s.tz, "cameras": cams, "properties": props, "views": vs,
             "feeder": feeders.get(focus.property_id), "feeders": feeders,
             # the coming week at each selected property (sun times, daily weather) for the week grid's tabs
             "week": {q: day_info(con, s, {}, today, today + timedelta(days=7), allp[q]) for q in pids},
@@ -469,7 +473,7 @@ def router(service, admin, resolve, photos, anyone, signins=None) -> APIRouter:
                 tuple(c.execute("SELECT count(*), max(labeled_at) FROM user_labels").fetchone()),
                 c.execute("SELECT group_concat(camera || name || note || clock || offset_hours || property_id || '|' "
                           "|| ifnull(lat, '') || ',' || ifnull(lon, '') || ',' || ifnull(facing, '') || ',' "
-                          "|| ifnull(fov, '')) "
+                          "|| ifnull(fov, '') || ',' || ifnull(range_m, '') || ',' || ifnull(view_group, '')) "
                           "FROM cameras").fetchone()[0],
                 c.execute("SELECT group_concat(property_id || name || ifnull(lat, '') || ifnull(lon, '')) "
                           "FROM properties").fetchone()[0],

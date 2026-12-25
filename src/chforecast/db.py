@@ -9,7 +9,7 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
-SCHEMA_VERSION = 17
+SCHEMA_VERSION = 18
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -36,7 +36,9 @@ CREATE TABLE IF NOT EXISTS cameras (
     created_at   TEXT NOT NULL,
     name_set     INTEGER NOT NULL DEFAULT 0, -- 1: the owner named it; 0: named after its folder, and follows a rename
     facing       INTEGER,                    -- the way it faces: whole degrees clockwise from true north (0-359)
-    fov          INTEGER                     -- how wide it sees: field of view in whole degrees (1-360); both NULL: unknown
+    fov          INTEGER,                    -- how wide it sees: field of view in whole degrees (1-360); both NULL: unknown
+    range_m      INTEGER,                    -- how far it sees, in meters (views.py); NULL: views.DEFAULT_RANGE_M
+    view_group   INTEGER                     -- "same view" set by hand (views.py): NULL from the map; 0 on its own
 );
 CREATE TABLE IF NOT EXISTS photos (
     photo_id     INTEGER PRIMARY KEY,
@@ -567,12 +569,23 @@ def _migrate_16_to_17(con):
         con.execute("INSERT OR IGNORE INTO meta (key, value) VALUES ('embedder', 'bioclip')")
 
 
+def _migrate_17_to_18(con):
+    """Cameras get how far they see (range_m) and the owner's "same view" setting (view_group), both NULL: worked
+    out from the map (views.py). Safe to run again."""
+    if "cameras" not in _tables(con):
+        return
+    cols = _columns(con, "cameras")
+    for col in ("range_m", "view_group"):
+        if col not in cols:
+            con.execute(f"ALTER TABLE cameras ADD COLUMN {col} INTEGER")
+
+
 PRE7 = "pre7"
 MIGRATIONS = {1: _migrate_1_to_2, 2: _migrate_2_to_3, 3: _migrate_3_to_4, 4: _migrate_4_to_5, 5: _migrate_5_to_6,
               6: _migrate_6_to_7, 7: _migrate_7_to_8, 8: _migrate_8_to_9,
               9: _migrate_9_to_10, 10: _migrate_10_to_11, 11: _migrate_11_to_12,
               12: _migrate_12_to_13, 13: _migrate_13_to_14, 14: _migrate_14_to_15,
-              15: _migrate_15_to_16, 16: _migrate_16_to_17}
+              15: _migrate_15_to_16, 16: _migrate_16_to_17, 17: _migrate_17_to_18}
 
 
 def init(path: Path | str) -> sqlite3.Connection:

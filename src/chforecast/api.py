@@ -26,7 +26,7 @@ from typing import Annotated
 from pydantic import BaseModel, Field, StrictInt, StringConstraints, field_validator
 
 from . import (API_VERSION, __version__, access, admin_web, appsignin, db, firstrun, forecast, hashfill, pairing, pipeline,
-               places, recheck_web, setup_web, storage_web, teach_web, upload_web, web, corrections_web)
+               places, recheck_web, setup_web, storage_web, teach_web, upload_web, views, web, corrections_web)
 from .pipeline import queue_counts
 
 ISO_RE = r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$"
@@ -75,11 +75,20 @@ class CameraPatch(BaseModel):
     facing: StrictInt | None = Field(None, ge=0, le=360)
     # how wide it sees: field of view in whole degrees, 1-360; null clears it
     fov: StrictInt | None = Field(None, ge=1, le=360)
+    # how far it sees, in meters (for which cameras watch the same spot, views.py); null: the default (30 m)
+    range_m: StrictInt | None = Field(None, ge=views.MIN_RANGE_M, le=views.MAX_RANGE_M)
 
     @field_validator("facing")
     @classmethod
     def _north(cls, v):
         return 0 if v == 360 else v
+
+
+class CameraView(BaseModel):
+    """The owner's "Same view as…" for one camera: auto (worked out from the map), own (on its own) or same (watches
+    the same spot as the camera in `with`, and whatever that one is grouped with)."""
+    view: str = Field(..., pattern="^(auto|own|same)$")
+    with_: str | None = Field(None, alias="with", min_length=1, max_length=200)
 
 
 class Refill(BaseModel):
@@ -591,10 +600,11 @@ def create_app(service) -> FastAPI:
         c = con()
         allowed = p.allowed(c)
         cams = defaultdict(list)
-        for r in c.execute("SELECT camera, property_id, name, lat, lon, facing, fov FROM cameras ORDER BY name"):
+        for r in c.execute("SELECT camera, property_id, name, lat, lon, facing, fov, range_m, view_group FROM cameras "
+                           "ORDER BY name"):
             if allowed is None or r["camera"] in allowed:
                 cams[r["property_id"]].append({"camera": r["camera"], "name": r["name"],
-                                               **({k: r[k] for k in ("lat", "lon", "facing", "fov")}
+                                               **({k: r[k] for k in ("lat", "lon", "facing", "fov", "range_m")}
                                                   if p.admin else {})})
         out = []
         for pl in places.places(c, s).values():
@@ -757,15 +767,39 @@ def create_app(service) -> FastAPI:
         return out
 
     # ---------------------------------------------------------------- cameras, refills, feeders (admin)
-    CAM_COLS = "camera, name, note, clock, offset_hours, property_id, lat, lon, facing, fov"
+    CAM_COLS = "camera, name, note, clock, offset_hours, property_id, lat, lon, facing, fov, range_m, view_group"
+
+    def cam_out(r) -> dict:
+        d = dict(r)
+        g = d.pop("view_group")
+        d["view"] = "auto" if g is None else "own" if g == views.OWN else "hand"
+        return d
 
     @app.get(v1 + "/cameras", dependencies=[Depends(admin)])
     def get_cameras():
-        return [dict(r) for r in con().execute(f"SELECT {CAM_COLS} FROM cameras")]
+        return [cam_out(r) for r in con().execute(f"SELECT {CAM_COLS} FROM cameras")]
+
+    @app.get(v1 + "/camera-views", dependencies=[Depends(admin)])
+    def camera_views():
+        """Which cameras watch the same spot: groups worked out from the map (location, facing, field of view and
+        range) or set by hand, and each camera's setting. Admin only: it comes from the cameras' locations."""
+        return views.summary(con())
+
+    @app.put(v1 + "/cameras/{camera}/view", dependencies=[Depends(admin)])
+    def put_camera_view(camera: str, body: CameraView):
+        """Set "Same view as…" for a camera; a setting by hand always wins over the map. Returns the groups."""
+        with service.writer() as c:
+            try:
+                views.set_view(c, camera, body.view, body.with_)
+            except LookupError as e:
+                raise HTTPException(404, "no such camera" + (f": {e.args[0]}" if e.args and e.args[0] != camera else ""))
+            except ValueError as e:
+                raise HTTPException(422, str(e))
+        return views.summary(con())
 
     @app.patch(v1 + "/cameras/{camera}", dependencies=[Depends(admin)])
     def patch_camera(camera: str, body: CameraPatch):
-        changes = body.model_dump(exclude_none=True, exclude={"property_id", "lat", "lon", "facing", "fov"})
+        changes = body.model_dump(exclude_none=True, exclude={"property_id", "lat", "lon", "facing", "fov", "range_m"})
         got = body.model_fields_set
         with service.writer() as c:
             cur = c.execute("SELECT name, clock, offset_hours FROM cameras WHERE camera = ?", (camera,)).fetchone()
@@ -780,7 +814,7 @@ def create_app(service) -> FastAPI:
                 c.execute("UPDATE cameras SET name_set = 1 WHERE camera = ?", (camera,))
             if {"lat", "lon"} & got:
                 c.execute("UPDATE cameras SET lat = ?, lon = ? WHERE camera = ?", (*latlon(body.lat, body.lon), camera))
-            for k in ("facing", "fov"):  # records only: nothing is worked out again; null clears
+            for k in ("facing", "fov", "range_m"):   # null clears; the view groups follow (views.py)
                 if k in got:
                     c.execute(f"UPDATE cameras SET {k} = ? WHERE camera = ?", (getattr(body, k), camera))
             if body.property_id is not None:
@@ -795,7 +829,7 @@ def create_app(service) -> FastAPI:
         if retime:
             service.retime_soon()
         service.wake()
-        return dict(con().execute(f"SELECT {CAM_COLS} FROM cameras WHERE camera = ?", (camera,)).fetchone())
+        return cam_out(con().execute(f"SELECT {CAM_COLS} FROM cameras WHERE camera = ?", (camera,)).fetchone())
 
     @app.get(v1 + "/refills", dependencies=[Depends(admin)])
     def refills(property: int | None = Query(None, description="one property; default all")):

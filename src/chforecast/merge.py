@@ -247,16 +247,23 @@ def _add_cameras(con, p: dict, s):
             # whether the owner named it there: from the file, or (older files) a name other than its folder's
             named = ic["name_set"] if "name_set" in ic.keys() else int(bool(ic["name"]) and ic["name"] != camera_name(cam))
             con.execute("INSERT INTO cameras (camera, property_id, lat, lon, name, note, clock, offset_hours, "
-                        "created_at, name_set, facing, fov) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        "created_at, name_set, facing, fov, range_m) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (cam, prop, ic["lat"], ic["lon"], ic["name"] or cam, ic["note"] or "", ic["clock"],
-                         ic["offset_hours"] or 0, now, named, ic["facing"], ic["fov"]))
+                         ic["offset_hours"] or 0, now, named, ic["facing"], ic["fov"], _range(ic)))
         added_cams.append(cam)
     for cam in p["fill"]:
         ic = p["inc_cams"][p["target"][cam]]
         con.execute("UPDATE cameras SET lat = ?, lon = ? WHERE camera = ? AND lat IS NULL", (ic["lat"], ic["lon"], cam))
         con.execute("UPDATE cameras SET facing = ? WHERE camera = ? AND facing IS NULL", (ic["facing"], cam))
         con.execute("UPDATE cameras SET fov = ? WHERE camera = ? AND fov IS NULL", (ic["fov"], cam))
+        con.execute("UPDATE cameras SET range_m = ? WHERE camera = ? AND range_m IS NULL", (_range(ic), cam))
     return added_cams, added_props
+
+
+def _range(ic):
+    """How far the other server's camera sees (range_m; older files don't say). Its "same view" groups aren't
+    brought over: their numbers are that server's, so the merged cameras are grouped from the map here."""
+    return ic["range_m"] if "range_m" in ic.keys() else None
 
 
 def _merge_photo(con, inc, r, q: str, s, stats: Counter) -> tuple | None:

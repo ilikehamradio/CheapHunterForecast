@@ -1,0 +1,239 @@
+"""Which cameras watch the same spot (views.py): the cone geometry, groups from the map, the owner's "Same view as…"
+that always wins, the schema 18 upgrade, the API, and that no share key ever learns any of it."""
+import math
+
+import pytest
+
+from chforecast import db, views
+from chforecast.views import Cam
+from tests.oldschema import drop_columns
+from tests.test_share_guard import ADMIN, keys_in, world  # noqa: F401  (world: a fixture)
+from tests.test_properties import two_properties
+
+LAT, LON = 33.30, -108.45            # demo location (Gila, NM)
+M_LAT = 1 / 110_540                  # one meter north, in degrees
+M_LON = 1 / (111_320 * math.cos(math.radians(LAT)))
+
+
+def at(name, east=0.0, north=0.0, facing=0, fov=50, range_m=None, group=None):
+    return Cam(name, LAT + north * M_LAT, LON + east * M_LON, facing, fov, range_m, group)
+
+
+# --------------------------------------------------------------------------- geometry
+def test_the_same_tree_and_facing_is_the_same_view():
+    assert views.overlap(at("a"), at("b")) == pytest.approx(1.0)
+
+
+def test_back_to_back_cameras_see_nothing_in_common():
+    assert views.overlap(at("a", facing=0), at("b", facing=180)) == 0.0
+
+
+def test_far_apart_cameras_never_overlap():
+    assert views.overlap(at("a"), at("b", east=200)) == 0.0
+
+
+def test_facing_each_other_across_a_clearing_overlaps():
+    # 40 m apart, each reaching 30 m toward the other: they share the middle of the clearing
+    ov = views.overlap(at("a", facing=0), at("b", north=40, facing=180))
+    assert views.MIN_OVERLAP < ov < 0.9
+    assert views.overlap(at("a", facing=0), at("b", north=59, facing=180)) < views.MIN_OVERLAP   # only the tips meet
+
+
+def test_overlap_is_symmetric_and_bounded():
+    pairs = [(at("a", facing=10, fov=40), at("b", east=8, north=15, facing=300, fov=90)),
+             (at("a", facing=90, fov=360, range_m=10), at("b", east=5, facing=270, fov=30))]
+    for a, b in pairs:
+        x, y = views.overlap(a, b), views.overlap(b, a)
+        assert 0 <= x <= 1 and x == pytest.approx(y, abs=1e-9)
+
+
+def test_a_small_cone_inside_a_wide_one_counts_fully():
+    # a narrow, short camera on the same post as a wide one sees only land the wide one sees too
+    assert views.overlap(at("a", fov=20, range_m=10), at("b", fov=120)) == pytest.approx(1.0)
+
+
+def test_unplaced_cameras_never_overlap():
+    a = at("a")
+    for b in (Cam("b", None, None, 0, 50), Cam("b", LAT, LON, None, 50), Cam("b")):
+        assert views.overlap(a, b) == 0.0 and views.overlap(b, a) == 0.0
+
+
+def test_range_matters():
+    a, b = at("a", facing=90), at("b", east=50, facing=90)
+    assert views.overlap(a, b) == 0.0                                       # 30 m: no reach
+    assert views.overlap(at("a", facing=90, range_m=80), b) > views.MIN_OVERLAP
+
+
+def test_missing_fov_uses_the_typical_one():
+    assert views.overlap(at("a", fov=None), at("b", fov=views.TYPICAL_FOV)) == pytest.approx(1.0)
+
+
+# --------------------------------------------------------------------------- groups
+def test_groups_link_through_a_shared_neighbor():
+    cams = [at("a", facing=0), at("b", east=5, facing=0), at("c", east=10, facing=0), at("far", east=500)]
+    gs = views.groups_of(cams)
+    assert [(g.cameras, g.how) for g in gs] == [(["a", "b", "c"], "map")]
+
+
+def test_hand_settings_always_win():
+    # a and b would overlap from the map; the owner keeps b on its own and puts a with the far camera
+    cams = [at("a", group=1), at("b", group=views.OWN), at("far", east=500, group=1), at("c", east=3)]
+    gs = views.groups_of(cams)
+    assert [(g.cameras, g.how) for g in gs] == [(["a", "far"], "hand")]   # c overlaps a, but a is set by hand
+
+
+def test_sentence():
+    assert views.sentence(["Creek camera", "Ridge cam"]) == "Creek camera and Ridge cam watch the same spot"
+    assert views.sentence(["A", "B", "C"]) == "A, B and C watch the same spot"
+
+
+def seed(con, rows):
+    with con:
+        for name, east, north, facing in rows:
+            con.execute("INSERT INTO cameras (camera, name, created_at, lat, lon, facing, fov) "
+                        "VALUES (?, ?, '2026-01-01', ?, ?, ?, 50)",
+                        (name, name.title(), LAT + north * M_LAT, LON + east * M_LON, facing))
+
+
+def test_set_view_same_brings_the_others_map_group(tmp_path):
+    con = db.init(tmp_path / "v.db")
+    seed(con, [("a", 0, 0, 0), ("b", 4, 0, 0), ("far", 900, 0, 0)])
+    assert [g.cameras for g in views.groups(con)] == [["a", "b"]]
+    with con:
+        views.set_view(con, "far", "same", "a")
+    gs = views.groups(con)
+    assert [(g.cameras, g.how) for g in gs] == [(["a", "b", "far"], "hand")]
+    assert views.camera_groups(con) == {"a": "view:a", "b": "view:a", "far": "view:a"}
+
+
+def test_set_view_own_splits_and_a_lone_hand_camera_goes_back_to_the_map(tmp_path):
+    con = db.init(tmp_path / "v.db")
+    seed(con, [("a", 0, 0, 0), ("b", 4, 0, 0), ("far", 900, 0, 0)])
+    with con:
+        views.set_view(con, "far", "same", "a")
+        views.set_view(con, "far", "own", None)
+    assert [(g.cameras, g.how) for g in views.groups(con)] == [(["a", "b"], "hand")]
+    with con:
+        views.set_view(con, "b", "own", None)          # a is alone in its hand group now: back to the map
+    got = dict(con.execute("SELECT camera, view_group FROM cameras"))
+    assert got == {"a": None, "b": views.OWN, "far": views.OWN}
+    assert views.groups(con) == []
+    with con:
+        views.set_view(con, "b", "auto", None)
+    assert [g.cameras for g in views.groups(con)] == [["a", "b"]]
+
+
+def test_set_view_refuses_bad_choices(tmp_path):
+    con = db.init(tmp_path / "v.db")
+    seed(con, [("a", 0, 0, 0)])
+    with pytest.raises(LookupError):
+        views.set_view(con, "nope", "own")
+    with pytest.raises(LookupError):
+        views.set_view(con, "a", "same", "nope")
+    with pytest.raises(ValueError):
+        views.set_view(con, "a", "same", "a")
+    with pytest.raises(ValueError):
+        views.set_view(con, "a", "sideways")
+
+
+def test_camera_groups_gives_every_camera_a_key(tmp_path):
+    con = db.init(tmp_path / "v.db")
+    seed(con, [("a", 0, 0, 0), ("b", 300, 0, 0)])
+    assert views.camera_groups(con) == {"a": "a", "b": "b"}
+
+
+# --------------------------------------------------------------------------- schema 18
+def test_schema_17_gets_range_and_view_and_runs_twice(tmp_path):
+    path = tmp_path / "old.db"
+    con = db.init(path)
+    with con:
+        con.execute("INSERT INTO cameras (camera, name, created_at, facing) VALUES ('creek', 'Creek', '2026-01-01', 90)")
+    drop_columns(con, "cameras", "range_m", "view_group")
+    with con:
+        con.execute("UPDATE meta SET value = '17' WHERE key = 'schema_version'")
+    con.close()
+    con = db.init(path)
+    assert db.get_meta(con, "schema_version") == str(db.SCHEMA_VERSION)
+    r = con.execute("SELECT name, facing, range_m, view_group FROM cameras WHERE camera = 'creek'").fetchone()
+    assert tuple(r) == ("Creek", 90, None, None)
+    db._migrate_17_to_18(con)
+    cols = [r[1] for r in con.execute("PRAGMA table_info(cameras)")]
+    assert cols.count("range_m") == 1 and cols.count("view_group") == 1
+    con.close()
+
+
+# --------------------------------------------------------------------------- the API
+@pytest.fixture
+def cams(service, source):
+    from fastapi.testclient import TestClient
+    from chforecast.api import create_app
+    client = TestClient(create_app(service))
+    pid = two_properties(client, service, source, days=3)
+    return client, pid
+
+
+def place(client, cam, east, facing=0, **kw):
+    body = {"lat": round(LAT, 6), "lon": round(LON + east * M_LON, 6), "facing": facing, "fov": 50, **kw}
+    r = client.patch(f"/api/v1/cameras/{cam}", headers=ADMIN, json=body)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_range_is_saved_and_cleared(cams):
+    client, _ = cams
+    assert place(client, "creek", 0, range_m=45)["range_m"] == 45
+    assert client.patch("/api/v1/cameras/creek", headers=ADMIN, json={"note": "x"}).json()["range_m"] == 45
+    assert client.patch("/api/v1/cameras/creek", headers=ADMIN, json={"range_m": None}).json()["range_m"] is None
+
+
+@pytest.mark.parametrize("bad", [0, 2, 151, 30.5, "30", True])
+def test_any_other_range_is_422(cams, bad):
+    client, _ = cams
+    assert client.patch("/api/v1/cameras/creek", headers=ADMIN, json={"range_m": bad}).status_code == 422
+
+
+def test_groups_across_properties_from_the_map_and_by_hand(cams):
+    client, pid = cams
+    place(client, "north", 0)
+    place(client, "creek", 3)          # another property, the same spot
+    place(client, "south", 400)
+    v = client.get("/api/v1/camera-views", headers=ADMIN).json()
+    assert [(g["cameras"], g["how"]) for g in v["groups"]] == [(["creek", "north"], "map")]
+    assert v["groups"][0]["text"].endswith("watch the same spot")
+    assert v["cameras"]["south"] == {"view": "auto", "group": None, "placed": True, "range_m": None}
+    assert v["default_range_m"] == views.DEFAULT_RANGE_M
+    r = client.put("/api/v1/cameras/south/view", headers=ADMIN, json={"view": "same", "with": "north"})
+    assert r.status_code == 200, r.text
+    assert [(g["cameras"], g["how"]) for g in r.json()["groups"]] == [(["creek", "north", "south"], "hand")]
+    assert {c["camera"]: c["view"] for c in client.get("/api/v1/cameras", headers=ADMIN).json()} == \
+        {"north": "hand", "south": "hand", "creek": "hand"}
+    r = client.put("/api/v1/cameras/creek/view", headers=ADMIN, json={"view": "own"})
+    assert [g["cameras"] for g in r.json()["groups"]] == [["north", "south"]]
+    season = client.get("/web/api/season", headers=ADMIN).json()       # the web app's Cameras card reads this
+    assert [g["cameras"] for g in season["views"]["groups"]] == [["north", "south"]]
+    assert {c["camera"]: c["view"] for c in season["cameras"]}["creek"] == "own"
+
+
+def test_view_put_errors(cams):
+    client, _ = cams
+    assert client.put("/api/v1/cameras/nope/view", headers=ADMIN, json={"view": "own"}).status_code == 404
+    assert client.put("/api/v1/cameras/creek/view", headers=ADMIN, json={"view": "same", "with": "nope"}).status_code == 404
+    assert client.put("/api/v1/cameras/creek/view", headers=ADMIN, json={"view": "same", "with": "creek"}).status_code == 422
+    assert client.put("/api/v1/cameras/creek/view", headers=ADMIN, json={"view": "same"}).status_code == 404
+    assert client.put("/api/v1/cameras/creek/view", headers=ADMIN, json={"view": "maybe"}).status_code == 422
+
+
+@pytest.mark.parametrize("who", ["full", "fc_only", "act_only", "one_cam", "photos", "one_cam_photos"])
+def test_no_share_key_gets_views_or_can_set_them(world, who):
+    client, hdr = world["client"], world[who]
+    for cam, east in (("north", 0), ("creek", 3)):
+        assert client.patch(f"/api/v1/cameras/{cam}", headers=ADMIN, json={
+            "lat": LAT, "lon": LON + east * M_LON, "facing": 0, "range_m": 40}).status_code == 200
+    assert client.get("/api/v1/camera-views", headers=hdr).status_code in (401, 403)
+    assert client.put("/api/v1/cameras/creek/view", headers=hdr, json={"view": "own"}).status_code in (401, 403)
+    assert client.patch("/api/v1/cameras/creek", headers=hdr, json={"range_m": 50}).status_code in (401, 403)
+    for path in ("/api/v1/properties", "/web/api/season"):
+        r = client.get(path, headers=hdr)
+        if r.status_code == 200:
+            leaked = keys_in(r.json()) & {"range_m", "view", "views", "view_group", "lat", "lon"}
+            assert not leaked, (who, path, leaked)

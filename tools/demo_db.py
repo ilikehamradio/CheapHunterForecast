@@ -191,6 +191,9 @@ FAKE_PROPS = [
     ("Clear Creek", (0.02, 0.03), {"creek": ("Creek crossing", 0.7), "meadow": ("Meadow", 0.6)}),
     ("North ridge", None, {"ridge": ("Ridge", 0.4)}),
 ]
+# made-up camera spots inside the Gila Wilderness (lat, lon, facing): creek and meadow look at the same crossing
+DEMO_PLACES = {"creek": (33.3201, -108.4198, 135), "meadow": (33.32002, -108.41968, 170),
+               "water": (33.3012, -108.4511, 40), "trail": (33.3015, -108.4505, 300)}
 FAKE_ANIMALS = [("doe", 1.0, (190, 150, 90)), ("buck", 0.35, (120, 90, 60)), ("turkey", 0.3, (60, 60, 70)),
                 ("raccoon", 0.25, (110, 110, 110)), ("coyote", 0.08, (170, 140, 110))]
 
@@ -279,8 +282,9 @@ def fake(a):
             for cam, (cname, busy) in cams.items():
                 con.execute("INSERT INTO cameras (camera, property_id, name, created_at) VALUES (?, ?, ?, ?)",
                             (cam, pid, cname, now))
-                if cam == "creek":      # one camera with a made-up facing and field of view, for the Cameras card shot
-                    con.execute("UPDATE cameras SET facing = 135, fov = 50 WHERE camera = ?", (cam,))
+                if cam in DEMO_PLACES:  # made-up spots (Gila NM) for the Cameras card: creek and meadow see one spot
+                    con.execute("UPDATE cameras SET lat = ?, lon = ?, facing = ?, fov = 50 WHERE camera = ?",
+                                (*DEMO_PLACES[cam], cam))
                 (photos_dir / cam).mkdir(parents=True, exist_ok=True)
                 gaps = {start + timedelta(days=rnd.randrange(a.days)) for _ in range(2)} if cam == "ridge" else set()
                 for d in range(a.days + 1):

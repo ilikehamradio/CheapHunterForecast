@@ -197,7 +197,7 @@ def test_what_the_web_guest_view_calls(world):
 
 # ---------------------------------------------------------------------------------------------- /web/api/season
 SECRET_NOTE, SECRET_PLACE = "gate code 4321 under the rock", "Uncle's back forty"
-ADMIN_ONLY_KEYS = {"note", "lat", "lon", "facing", "fov", "clock", "offset_hours", "version", "own_location", "path"}
+ADMIN_ONLY_KEYS = {"note", "lat", "lon", "facing", "fov", "range_m", "view", "views", "clock", "offset_hours", "version", "own_location", "path"}
 
 
 def keys_in(v) -> set:
