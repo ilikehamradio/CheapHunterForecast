@@ -206,6 +206,21 @@ class LocalStore:
         finally:
             part.unlink(missing_ok=True)
 
+    def drop_parts(self, rel: str, older_than: float) -> None:
+        """The hidden part files put left for rel when the server was killed in the middle of it (a kill -9 or a
+        power cut never runs put's own clean-up). Only rel's own, and only from before older_than (the restart):
+        a part file being written now, by a card import say, is left alone."""
+        dest = self._p(rel)
+        try:
+            with os.scandir(dest.parent) as it:
+                for e in it:
+                    if (e.name.startswith(f".{dest.name}.") and e.name.endswith(".chf-part")
+                            and e.is_file(follow_symlinks=False) and e.stat(follow_symlinks=False).st_mtime
+                            < older_than):
+                        Path(e.path).unlink(missing_ok=True)
+        except FileNotFoundError:
+            pass
+
     def delete(self, rel: str) -> None:
         self._p(rel).unlink()
 
@@ -391,6 +406,7 @@ class Tidy:
         self._touched: dict[int, float] = {}
         self._running: int | None = None          # the storage a move runs on
         self._starting = threading.Lock()         # one start or continue at a time (a double-clicked Move)
+        self._started = time.time()               # part files from before this are a killed server's
 
     @property
     def s(self):
@@ -400,6 +416,15 @@ class Tidy:
         d = Path(self.s.data_dir) / "tidy-tmp"
         d.mkdir(parents=True, exist_ok=True)
         return d
+
+    def _clear_tmp(self):
+        """The copies a killed server left in its own folder (one move runs at a time, so none is in use now)."""
+        for f in self.tmp_dir().glob(".tidy-*"):
+            try:
+                if f.stat().st_mtime < self._started:
+                    f.unlink(missing_ok=True)
+            except OSError:
+                pass
 
     # ----------------------------------------------------------- where it reads and writes
     def read_store(self, sid: int):
@@ -724,6 +749,7 @@ class Tidy:
                 self._set_job(jid, state="failed", error=_read_only_words(t))
                 return
             job = self.service.reader().execute("SELECT * FROM tidy_jobs WHERE job_id = ?", (jid,)).fetchone()
+            self._clear_tmp()
             while True:
                 if self._shutdown.is_set():
                     return
@@ -797,6 +823,9 @@ class Tidy:
         Returns its state afterward."""
         jid, sid, src = job["job_id"], job["source_id"], f["src"]
         if f["state"] == "copying" and f["dest"]:
+            drop = getattr(store, "drop_parts", None)      # a server killed inside put left its part file
+            if drop is not None:
+                drop(f["dest"], older_than=self._started)
             d = store.digest(f["dest"])
             if d is not None and d == (f["size"], f["sha256"]):
                 if store.stat(src) is not None:

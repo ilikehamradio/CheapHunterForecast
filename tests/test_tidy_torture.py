@@ -237,6 +237,84 @@ def test_kill_9_at_random_points_then_restart_loses_and_doubles_nothing(tmp_path
         svc.tidy.stop_soon()
 
 
+# A kill -9 at a fixed point of LocalStore.put (the copy into its hidden .chf-part file): a killed server never runs
+# put's own clean-up, so the restart must clear the part file the killed move left (what CI once caught by chance).
+KILL_AT = r"""
+import os, signal, sys, types
+sys.path.insert(0, sys.argv[1])
+from pathlib import Path
+from chforecast import tidy
+from tests.test_tidy import lib_settings, make, start
+point, n = sys.argv[3], {"puts": 0}
+fake = types.SimpleNamespace(**{k: getattr(os, k) for k in dir(os) if not k.startswith("__")})
+def die():
+    os.kill(os.getpid(), signal.SIGKILL)
+def fsync(fd):                       # the part file is written, not linked yet
+    os.fsync(fd)
+    if point == "copied" and n["puts"] == 3:
+        die()
+def link(a, b):                      # the photo has its name, the part file isn't gone yet
+    os.link(a, b)
+    if point == "linked" and n["puts"] == 3:
+        die()
+fake.fsync, fake.link = fsync, link
+tidy.os = fake                       # only tidy's own os calls
+real_put = tidy.LocalStore.put
+def put(self, tmp, rel):
+    n["puts"] += 1
+    return real_put(self, tmp, rel)
+tidy.LocalStore.put = put
+svc, client = make(lib_settings(Path(sys.argv[2])))
+print("started", start(client).status_code, flush=True)
+svc.tidy.wait(120)
+print("finished", flush=True)
+"""
+
+
+@pytest.mark.filterwarnings("ignore::ResourceWarning")
+@pytest.mark.parametrize("point", ["copied", "linked"])
+def test_a_kill_9_inside_put_leaves_no_part_file_after_the_restart(tmp_path, point):
+    s = lib_settings(tmp_path)
+    root = storage.library_dir(s)
+    files = messy_top(root)
+    new = root / "Unsorted 2026-12-22"
+    env = {**os.environ, "PYTHONPATH": str(ROOT / "src")}
+    py = os.environ.get("PYTHON", sys.executable)
+    p = subprocess.run([py, "-c", KILL_AT, str(ROOT), str(tmp_path), point], capture_output=True, text=True,
+                       env=env, cwd=str(ROOT), timeout=300)
+    assert p.returncode == -signal.SIGKILL and "finished" not in p.stdout, (p.stdout, p.stderr[-2000:])
+    assert len(list(new.rglob("*.chf-part"))) == 1          # what the killed server left
+    p = subprocess.run([py, "-c", CHILD, str(ROOT), str(tmp_path), "resume"], capture_output=True, text=True,
+                       env=env, cwd=str(ROOT), timeout=300)
+    assert "finished" in p.stdout, p.stderr[-3000:]
+    assert not list(root.rglob("*.chf-part"))
+    assert not list((s.data_dir / "tidy-tmp").glob(".tidy-*"))  # nor its copy in the server's own folder
+    svc, client = make(s)
+    try:
+        j = svc.tidy.job(svc.reader(), 1)
+        assert j["state"] == "done" and j["failed"] == 0 and j["left"] == 0, j
+        for rel, data in {**files, **VIDEOS}.items():
+            assert not (root / rel).exists(), rel
+            assert [x for x in new.rglob("*") if x.is_file() and x.read_bytes() == data] == [new / rel], rel
+    finally:
+        svc.tidy.stop_soon()
+
+
+def test_a_part_file_the_move_didnt_leave_is_left_alone(tmp_path):
+    # another writer's part file (a card import running now), or one from this run: not this restart's to clear
+    store = tidy.LocalStore(tmp_path)
+    (tmp_path / "Unsorted").mkdir()
+    live = tmp_path / "Unsorted" / ".IMG_0001.JPG.0a1b2c3d.chf-part"
+    live.write_bytes(b"being written")
+    other = tmp_path / "Unsorted" / ".IMG_0002.JPG.0a1b2c3d.chf-part"
+    other.write_bytes(b"x")
+    os.utime(other, (1, 1))
+    store.drop_parts("Unsorted/IMG_0001.JPG", older_than=time.time() - 60)
+    assert live.exists() and other.exists()
+    store.drop_parts("Unsorted/IMG_0001.JPG", older_than=time.time() + 60)
+    assert not live.exists() and other.exists()               # only that photo's own part files
+
+
 # --------------------------------------------------------------------------- a login with no delete, and odd files
 ADMIN = {"X-API-Token": "test-token"}
 
