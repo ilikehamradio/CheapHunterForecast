@@ -74,10 +74,16 @@ def print_serve_hint(s: Settings) -> None:
 
 
 def print_pairing(s: Settings) -> bool:
-    """Show the pairing QR code (with a warning on stderr for plain http); False if PUBLIC_URL is unset or invalid."""
+    """Show the admin token, and the pairing QR code when PUBLIC_URL is usable (with a warning on stderr for plain
+    http). Without PUBLIC_URL the token and the sign-in steps still print (the lost-token how-to's fallback); returns
+    whether a QR code was shown."""
     problem = pairing.url_problem(s.public_url)
     if problem:
-        print(f"No pairing QR code: {problem}. The web app still works at this server's address.", file=sys.stderr)
+        print(f"No pairing QR code: {problem}.", file=sys.stderr)
+        print("\nSign in without it: open this server's address in a browser, pick \"This is my server\" and paste the "
+              "token below. In the CheapHunter app: Forecast > Type the address, then the server's address and this "
+              "token.\n")
+        print(f"  Token: {pairing.get_token(s)}\n")
         return False
     warning = pairing.url_warning(s.public_url)
     if warning:
@@ -116,8 +122,7 @@ def cmd_pair(s: Settings, a):
     if a.rotate:
         pairing.rotate_token(s)
         print("New token generated: the old one no longer works. Connect the CheapHunter app again.", file=sys.stderr)
-    if not print_pairing(s):
-        sys.exit(1)
+    print_pairing(s)          # the token always; the QR code only with PUBLIC_URL
 
 
 def cmd_share(s: Settings, a):

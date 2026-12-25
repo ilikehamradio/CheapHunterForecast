@@ -139,9 +139,10 @@ def test_env_public_url_loads_and_is_flagged(monkeypatch, tmp_path):
 
 def test_cli_pair_and_share_warn_for_http(settings, monkeypatch, capsys):
     monkeypatch.setattr(cli.Settings, "from_env", classmethod(lambda cls: settings))
-    with pytest.raises(SystemExit):                            # unset: nothing to pair with
-        cli.main(["pair"])
-    assert pairing.NOT_SET in capsys.readouterr().err
+    cli.main(["pair"])                                         # unset: no QR code, but the token and the steps
+    out = capsys.readouterr()
+    assert pairing.NOT_SET in out.err and "Token: test-token" in out.out and "This is my server" in out.out
+    assert "URL:" not in out.out and "\u2588" not in out.out and "\u2580" not in out.out
     settings.public_url = PUBLIC_HTTP
     cli.main(["pair"])
     out = capsys.readouterr()

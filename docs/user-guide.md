@@ -380,8 +380,8 @@ The sign-in page's **Lost your key?** link opens this page.
   Enter. Copy the `Token:` line: that's the access key.
 - **A terminal on the server:** `sudo docker compose exec forecast chforecast pair`, and copy the `Token:` line.
 
-It shows the access key once the server's public address is set. Before that,
-`sudo docker compose exec forecast cat /data/api_token` prints it. More in
+It shows the access key even before the server's public address is set (the QR code for the app only comes
+once it is). More in
 [sign in to the web app](setup-guide.md#4-sign-in-to-the-web-app).
 
 </details>

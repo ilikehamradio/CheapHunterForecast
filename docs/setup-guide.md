@@ -1092,9 +1092,8 @@ This token is the **admin** key: it can do everything. Keep it to yourself; give
 sudo docker compose exec forecast chforecast pair
 ```
 
-Copy the `Token:` line. That command shows the token only once `PUBLIC_URL` is set. Before that,
-`sudo docker compose exec forecast cat /data/api_token` prints it. (Portainer: the container's **Console**, then
-`chforecast pair`.)
+Copy the `Token:` line. It shows the token even before `PUBLIC_URL` is set (the QR code for the app only comes once
+it is). (Portainer: the container's **Console**, then `chforecast pair`.)
 
 </details>
 
