@@ -26,7 +26,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 
-from . import __version__, access, appsignin, astro, forecast, model_download, pairing, photocache, places, weather
+from . import __version__, access, appsignin, astro, db, forecast, model_download, pairing, photocache, places, weather
 from .models import DEER, LABELS, inside_crop
 from .sources import pool
 
@@ -87,7 +87,7 @@ def group_log(sightings, labs, gap: timedelta) -> list[list]:
     for r in sightings:
         if r["label"] not in labs:
             continue
-        t = datetime.strptime(r["ts"], ISO)
+        t = db.parse_ts(r["ts"])
         if cur is None or t - cur["end"] > gap:
             if cur:
                 out.append(cur)
@@ -139,7 +139,7 @@ def season(con, s, cameras=None) -> dict:
     if not photos:
         base["days"] = day_info(con, s, {}, today, today + timedelta(days=7), focus)
         return base
-    P = [(datetime.strptime(r["ts"], ISO), r) for r in photos]
+    P = [(db.parse_ts(r["ts"]), r) for r in photos]
     first, last = P[0][0].date(), P[-1][0].date()
     base.update(first=first.isoformat(), last=last.isoformat())
 
@@ -209,7 +209,7 @@ def season(con, s, cameras=None) -> dict:
 
     for g in order:
         vs = logs[g]
-        starts = [datetime.strptime(v[0], ISO) for v in vs]
+        starts = [db.parse_ts(v[0]) for v in vs]
         hd = defaultdict(set)
         for t in starts:
             hd[t.hour].add(t.date())
@@ -233,7 +233,7 @@ def season(con, s, cameras=None) -> dict:
             "best_temp": best(c_temp, ex_temp, 24, MIN_EXPOSURE_H), "best_moon": best(c_moon, ex_moon, 1, 1),
             "last": vs[-1][0]})
     if "buck" in logs and "doe" in logs:
-        base["bucks_does"] = {g: [len({datetime.strptime(v[0], ISO).date() for v in logs[g]
+        base["bucks_does"] = {g: [len({db.parse_ts(v[0]).date() for v in logs[g]
                                        if int(v[0][11:13]) == h}) for h in range(24)] for g in ("buck", "doe")}
     n_visits = sum(1 for (cs,) in con.execute("SELECT cameras FROM visits") if set(cs.split(",")) <= sel)
     base["tiles"].update(visits=n_visits, camera_days=len(cov),

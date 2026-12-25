@@ -59,6 +59,7 @@ CREATE TABLE IF NOT EXISTS photos (
 );
 CREATE INDEX IF NOT EXISTS photos_status ON photos(status, source_id, path);
 CREATE INDEX IF NOT EXISTS photos_ts ON photos(ts);
+CREATE INDEX IF NOT EXISTS photos_camera ON photos(camera, status, ts);  -- per-camera counts and last photo (status)
 CREATE TABLE IF NOT EXISTS detections (
     det_id       INTEGER PRIMARY KEY,
     photo_id     INTEGER NOT NULL REFERENCES photos(photo_id) ON DELETE CASCADE,
@@ -307,6 +308,17 @@ CREATE TABLE IF NOT EXISTS settings (        -- server settings changed in the w
 
 PHOTOS_11 = SCHEMA[SCHEMA.index("CREATE TABLE IF NOT EXISTS photos ("):SCHEMA.index("CREATE INDEX IF NOT EXISTS photos_status")]
 FOLDERS_11 = SCHEMA[SCHEMA.index("CREATE TABLE IF NOT EXISTS folder_cameras ("):SCHEMA.index("CREATE TABLE IF NOT EXISTS sources (")]
+
+
+def parse_ts(ts: str) -> datetime:
+    """A stored time ('YYYY-MM-DDTHH:MM:SS', see the top) as a naive datetime: what datetime.strptime(ts, ISO) gives,
+    without its locale lookup and lock (about 10x faster, which counts in loops over every photo). Anything else
+    goes to strptime, so it parses, or fails, exactly as before."""
+    if (len(ts) == 19 and ts[4] == ts[7] == "-" and ts[10] == "T" and ts[13] == ts[16] == ":" and ts.isascii()
+            and (ts[:4] + ts[5:7] + ts[8:10] + ts[11:13] + ts[14:16] + ts[17:]).isdigit()
+            and ts[11:13] != "24"):          # fromisoformat reads T24:00 as the next midnight; strptime refuses it
+        return datetime.fromisoformat(ts)
+    return datetime.strptime(ts, "%Y-%m-%dT%H:%M:%S")
 
 
 def now_local(zone) -> str:

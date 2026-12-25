@@ -20,10 +20,10 @@ from __future__ import annotations
 
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
-from datetime import datetime
 
 import numpy as np
 
+from . import db
 from .config import Settings
 
 FLAG = "repeat"
@@ -63,7 +63,7 @@ def find(con, s: Settings, photo_ids=None) -> set[int]:
     for ps in by_cam.values():
         if want is not None and not any(p["photo_id"] in want for p in ps):
             continue
-        t = [datetime.strptime(p["ts"], "%Y-%m-%dT%H:%M:%S").timestamp() for p in ps]
+        t = [db.parse_ts(p["ts"]).timestamp() for p in ps]
         ir = np.array([int(p["ir"] or 0) for p in ps])
         day = np.array([int(p["ts"][:10].replace("-", "")) for p in ps])
         burst = np.zeros(len(ps), int)

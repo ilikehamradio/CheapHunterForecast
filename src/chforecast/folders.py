@@ -98,11 +98,10 @@ class Overview:
         counts: dict[int, Counter] = defaultdict(Counter)
         copies: dict[int, Counter] = defaultdict(Counter)     # the same file as a photo counted already
         on: dict[tuple[int, str], Counter] = defaultdict(Counter)
-        for sid, path, cam, status in con.execute("SELECT source_id, path, camera, status FROM photos"):
-            f = camera_of(path)
-            counts[sid][f] += 1
-            copies[sid][f] += status == "duplicate"
-            on[sid, f][cam] += 1
+        for sid, f, cam, n, dup in folder_counts(con):
+            counts[sid][f] += n
+            copies[sid][f] += dup
+            on[sid, f][cam] += n
         rows = {(r[0], r[1]): (r[2], r[3]) for r in
                 con.execute("SELECT source_id, folder, camera, read FROM folder_cameras")}
         follows = {st["id"]: pipeline.inherited_map(con, st["id"]) for st in sts}
@@ -146,6 +145,23 @@ class Overview:
                 "imports_waiting": svc.forward.status() if svc.forward.state.get("waiting") else None,
                 "library": {"spec": storage.library_source(svc.settings),
                             "added": storages.by_spec(con, storage.library_source(svc.settings)) is not None}}
+
+
+# A path 'x/.../name' is in top folder x, as camera_of reads it: grouped by that in SQL. Any other path (no folder,
+# starting with '/' or './', ending in '/' or '/.') goes to camera_of whole.
+_FOLDER_OK = ("instr(path, '/') > 1 AND substr(path, 1, 2) != './' AND path NOT LIKE '%/' AND path NOT LIKE '%/.'")
+FOLDER_COUNTS_SQL = (
+    f"SELECT source_id, CASE WHEN {_FOLDER_OK} THEN substr(path, 1, instr(path, '/') - 1) END, "
+    f"CASE WHEN {_FOLDER_OK} THEN NULL ELSE path END AS odd, camera, count(*), sum(status = 'duplicate') "
+    "FROM photos GROUP BY 1, 2, odd, camera ORDER BY min(photo_id)")
+
+
+def folder_counts(con) -> list[tuple]:
+    """(storage, top folder, camera, photos, copies) for every photo, as camera_of(path) of each would count them,
+    in the order of each group's first photo (so ties in Counter.most_common break as before). Grouped in SQL:
+    camera_of on every path was most of the Folders & cameras page's time with many photos."""
+    return [(sid, camera_of(top + "/x" if top is not None else odd), cam, n, dup)
+            for sid, top, odd, cam, n, dup in con.execute(FOLDER_COUNTS_SQL)]
 
 
 def _no_photos_left(svc, sid: int) -> bool:

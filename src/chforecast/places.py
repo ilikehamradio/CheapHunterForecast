@@ -88,8 +88,8 @@ def resolve(con, cameras=None, properties=None, allowed: set[str] | None = None)
 def photo_properties(con, cameras=None) -> list[int]:
     """The properties with processed photos from the cameras given (None: every camera), in id order: the ones a
     forecast has hours for. A camera that never sent a photo doesn't count."""
-    rows = con.execute("SELECT DISTINCT c.property_id, c.camera FROM cameras c JOIN photos p USING (camera) "
-                       "WHERE p.status = 'done'")
+    rows = con.execute("SELECT c.property_id, c.camera FROM cameras c WHERE EXISTS "
+                       "(SELECT 1 FROM photos p WHERE p.camera = c.camera AND p.status = 'done')")   # photos_camera
     return sorted({pid for pid, cam in rows if cameras is None or cam in cameras})
 
 

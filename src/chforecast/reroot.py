@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import json
 from collections import Counter, defaultdict
-from datetime import datetime
 
 from . import astro, db, pipeline
 from .merge import _mapper
@@ -147,7 +146,7 @@ def apply(con, s, kind: str, prefix: str, listing: dict[str, int], sid: int = 1)
             continue
         r = con.execute("SELECT cam_time FROM photos WHERE photo_id = ?", (m["id"],)).fetchone()
         if r["cam_time"]:
-            ts = astro.corrected_time(datetime.strptime(r["cam_time"], ISO), b["clock"], b["offset_hours"],
+            ts = astro.corrected_time(db.parse_ts(r["cam_time"]), b["clock"], b["offset_hours"],
                                       s.zone).strftime(ISO)
             con.execute("UPDATE photos SET ts = ? WHERE photo_id = ?", (ts, m["id"]))
             con.execute("UPDATE sightings SET ts = ? WHERE photo_id = ?", (ts, m["id"]))

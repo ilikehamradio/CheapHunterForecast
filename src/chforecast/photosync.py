@@ -19,7 +19,6 @@ removal needs the owner's explicit yes (remove_all), since that's what an empty 
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from datetime import datetime
 
 from . import astro, db, pipeline
 from .reroot import _share_keys
@@ -188,7 +187,7 @@ def move_photos(con, s, moves, after: bool = True) -> None:
         a, b = cams.get(r["camera"]), cams[new]
         if not r["cam_time"] or a is None or (a["clock"], a["offset_hours"]) == (b["clock"], b["offset_hours"]):
             continue
-        ts = astro.corrected_time(datetime.strptime(r["cam_time"], pipeline.ISO), b["clock"], b["offset_hours"],
+        ts = astro.corrected_time(db.parse_ts(r["cam_time"]), b["clock"], b["offset_hours"],
                                   s.zone).strftime(pipeline.ISO)
         con.execute("UPDATE photos SET ts = ? WHERE photo_id = ?", (ts, r["photo_id"]))
         con.execute("UPDATE sightings SET ts = ? WHERE photo_id = ?", (ts, r["photo_id"]))

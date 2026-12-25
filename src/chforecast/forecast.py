@@ -178,7 +178,7 @@ def build(con, s, cameras=None, days=7) -> dict:
     if not photos:
         base["status"] = "no_data"
         return base
-    P = [(datetime.strptime(r["ts"], ISO), r) for r in photos]
+    P = [(db.parse_ts(r["ts"]), r) for r in photos]
     base["data_as_of"] = P[-1][0].strftime(ISO)
     sightings = [r for r in con.execute("SELECT ts, camera, label FROM sightings") if r["camera"] in sel]
     refills = defaultdict(list)
@@ -239,7 +239,7 @@ def build(con, s, cameras=None, days=7) -> dict:
                        "shoot": [astro.shooting_light(h, pl.lat, pl.lon, zone) for h in act],
                        "fshoot": [astro.shooting_light(h, pl.lat, pl.lon, zone) for h in fut],
                        "recent": [h.date() in recent_days for h in act],
-                       "sightings": [r for r in sightings if cp[r["camera"]] == pid]})
+                       "sightings": [(db.parse_ts(r["ts"]), r["label"]) for r in sightings if cp[r["camera"]] == pid]})
     if not blocks:
         base["status"] = "no_data"
         return base
@@ -257,7 +257,7 @@ def build(con, s, cameras=None, days=7) -> dict:
     for g, (name, labs) in groups.items():
         ys = []
         for b in blocks:
-            times = [datetime.strptime(r["ts"], ISO) for r in b["sightings"] if r["label"] in labs]
+            times = [t for t, lab in b["sightings"] if lab in labs]
             starts = Counter(t.replace(minute=0, second=0) for t in group_visits(times, gap))
             ys += [1.0 if starts.get(h) else 0.0 for h in b["act"]]
         y = np.array(ys)

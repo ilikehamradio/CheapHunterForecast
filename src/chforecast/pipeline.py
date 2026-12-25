@@ -416,7 +416,7 @@ def redo_failed(con, row, s: Settings):
         regroup(con, vids, s)
         if row["ts"]:                         # its sightings again, from the stored boxes (as retime_camera does)
             rows = con.execute(DET_SELECT + " WHERE d.photo_id = ? ORDER BY d.det_id", (pid,)).fetchall()
-            add_sightings(con, pid, datetime.strptime(row["ts"], ISO), row["camera"], bool(row["ir"]),
+            add_sightings(con, pid, db.parse_ts(row["ts"]), row["camera"], bool(row["ir"]),
                           labeled_from_rows(rows, s), s)
     log.warning("photo %s: couldn't be read to process it again, its old results are kept", row["path"])
 
@@ -619,13 +619,13 @@ def burst_members(con, camera: str, ts: str) -> list[tuple[int, str]]:
     """(photo id, ts) of the photos with sightings in the burst on this camera that holds ts (a sighting's time),
     oldest first."""
     gap = timedelta(seconds=BURST_SECONDS)
-    t = datetime.strptime(ts, ISO)
+    t = db.parse_ts(ts)
     span = timedelta(minutes=30)
     while True:
         rows = con.execute("SELECT DISTINCT photo_id, ts FROM sightings WHERE camera = ? AND ts >= ? AND ts <= ? "
                            "ORDER BY ts, photo_id", (camera, (t - span).strftime(ISO), (t + span).strftime(ISO))
                            ).fetchall()
-        times = [datetime.strptime(r[1], ISO) for r in rows]
+        times = [db.parse_ts(r[1]) for r in rows]
         if not rows or t not in times:
             return []
         i = times.index(t)
@@ -669,7 +669,7 @@ def settle_burst(con, camera: str, ts: str, s: Settings, contain: float | None =
                                                   changed)}
     when = dict(members)
     for pid in changed:
-        insert_sightings(con, pid, datetime.strptime(when[pid], ISO), camera, bool(info[pid]["ir"]) if pid in info
+        insert_sightings(con, pid, db.parse_ts(when[pid]), camera, bool(info[pid]["ir"]) if pid in info
                          else False, want[pid], s)
     return len(changed)
 
@@ -686,7 +686,7 @@ def settle_around(con, s: Settings, pairs) -> int:
     n = 0
     gap = timedelta(seconds=BURST_SECONDS)
     for cam, ts in sorted({(c, t) for c, t in pairs if c and t}):
-        t = datetime.strptime(ts, ISO)
+        t = db.parse_ts(ts)
         lo, hi = (t - gap).strftime(ISO), (t + gap).strftime(ISO)
         near = [con.execute("SELECT max(ts) FROM sightings WHERE camera = ? AND ts >= ? AND ts <= ?",
                             (cam, lo, ts)).fetchone()[0],
@@ -815,7 +815,7 @@ def retime_camera(con, camera: str, s: Settings, on_photo=None) -> dict:
         dets.setdefault(r["photo_id"], []).append(r)
     for i, r in enumerate(rows, 1):
         if r["cam_time"]:
-            ts = astro.corrected_time(datetime.strptime(r["cam_time"], ISO), cam["clock"], cam["offset_hours"],
+            ts = astro.corrected_time(db.parse_ts(r["cam_time"]), cam["clock"], cam["offset_hours"],
                                       s.zone)
             if ts.strftime(ISO) != r["ts"]:
                 con.execute("UPDATE photos SET ts = ? WHERE photo_id = ?", (ts.strftime(ISO), r["photo_id"]))
@@ -837,7 +837,7 @@ def regroup(con, vids, s: Settings):
         con.execute("UPDATE sightings SET visit_id = NULL WHERE visit_id = ?", (vid,))
         con.execute("DELETE FROM visits WHERE visit_id = ?", (vid,))
         for t in ts_list:
-            assign_visit(con, datetime.strptime(t, ISO), s, r[0])
+            assign_visit(con, db.parse_ts(t), s, r[0])
 
 
 def regroup_property(con, property_id: int, s: Settings):
@@ -849,7 +849,7 @@ def regroup_property(con, property_id: int, s: Settings):
         "SELECT DISTINCT ts FROM sightings WHERE visit_id IS NULL AND camera IN "
         "(SELECT camera FROM cameras WHERE property_id = ?) ORDER BY ts", (property_id,))]
     for t in ts_list:
-        assign_visit(con, datetime.strptime(t, ISO), s, property_id)
+        assign_visit(con, db.parse_ts(t), s, property_id)
 
 
 def regroup_all(con, s: Settings):
@@ -878,7 +878,7 @@ def relight(con, s: Settings, cameras=None):
             continue
         pl = pls.get(cp.get(r["camera"], places.DEFAULT_PROPERTY)) or pls[places.DEFAULT_PROPERTY]
         con.execute("UPDATE sightings SET light = ? WHERE sighting_id = ?",
-                    (astro.light(datetime.strptime(r["ts"], ISO), pl.lat, pl.lon, s.zone, bool(r["ir"])),
+                    (astro.light(db.parse_ts(r["ts"]), pl.lat, pl.lon, s.zone, bool(r["ir"])),
                      r["sighting_id"]))
 
 

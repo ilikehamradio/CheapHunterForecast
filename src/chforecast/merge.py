@@ -36,7 +36,6 @@ import shutil
 import sqlite3
 import tempfile
 from collections import Counter
-from datetime import datetime
 from pathlib import Path
 
 from . import astro, backup, db, photocache, pipeline, switch
@@ -290,7 +289,7 @@ def _merge_photo(con, inc, r, q: str, s, stats: Counter) -> tuple | None:
     ts = r["ts"]
     if r["cam_time"]:                                  # this server's clock setting for the camera, as the worker would
         c = con.execute("SELECT clock, offset_hours FROM cameras WHERE camera = ?", (cam,)).fetchone()
-        ts = astro.corrected_time(datetime.strptime(r["cam_time"], ISO), c["clock"], c["offset_hours"],
+        ts = astro.corrected_time(db.parse_ts(r["cam_time"]), c["clock"], c["offset_hours"],
                                   s.zone).strftime(ISO)
     rows = []
     for d in dets:
@@ -318,7 +317,7 @@ def _merge_photo(con, inc, r, q: str, s, stats: Counter) -> tuple | None:
                 (r["profile"], r["cam_time"], ts, r["temp_f"], r["ir"], r["persons"] or 0, r["error"], processed,
                  pid))
     if ts:
-        pipeline.add_sightings(con, pid, datetime.strptime(ts, ISO), cam, bool(r["ir"]),
+        pipeline.add_sightings(con, pid, db.parse_ts(ts), cam, bool(r["ir"]),
                                pipeline.labeled_from_rows(rows, s), s)
     stats["photos"] += 1
     return cam, ts

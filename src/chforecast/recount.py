@@ -14,7 +14,7 @@ import json
 from bisect import bisect_right
 import logging
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from . import db, models, pipeline, repeats
 from .config import Settings
@@ -39,7 +39,7 @@ def _targets(con, around) -> list:
     win = timedelta(hours=repeats.WINDOW_HOURS)
     spans = defaultdict(list)
     for cam, ts in sorted(set(around)):
-        t = datetime.strptime(ts, ISO)
+        t = db.parse_ts(ts)
         lo, hi = (t - win).strftime(ISO), (t + win).strftime(ISO)
         if spans[cam] and lo <= spans[cam][-1][1]:
             spans[cam][-1][1] = max(spans[cam][-1][1], hi)
@@ -139,7 +139,7 @@ def _wanted(con, s: Settings, targets, contain) -> dict:
     by_cam = defaultdict(list)
     for r in targets:
         if raw.get(r["photo_id"]):
-            by_cam[r["camera"]].append((datetime.strptime(r["ts"], ISO), r["photo_id"]))
+            by_cam[r["camera"]].append((db.parse_ts(r["ts"]), r["photo_id"]))
     for frames in by_cam.values():
         frames.sort()
         burst, last = [], None
@@ -188,7 +188,7 @@ def _recount_batch(con, s: Settings, part: list, requeue: bool, contain, stats: 
     pipeline.regroup(con, vids, s)
     for pid, labeled in changed.items():
         p = photos[pid]
-        pipeline.add_sightings(con, pid, datetime.strptime(p["ts"], ISO), p["camera"], bool(p["ir"]), labeled, s,
+        pipeline.add_sightings(con, pid, db.parse_ts(p["ts"]), p["camera"], bool(p["ir"]), labeled, s,
                                contain)
     stats["changed"] += len(changed)
 
