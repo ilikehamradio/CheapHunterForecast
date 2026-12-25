@@ -68,13 +68,15 @@ In plain words:
    species.
 5. **Visits.** For each animal group (any deer, doe, buck, fawn, turkey...), the sighting times at one property,
    sorted, are split wherever two are more than 10 minutes apart. Each run is one visit; its start is its first
-   photo. Cameras at the same property share visits; two properties don't, unless cameras on both watch the same
-   spot (below).
+   photo. Cameras at the same property share visits; two properties never do.
 6. **Cameras that watch the same spot.** Cameras looking at the same ground are one **view group**
-   (`src/chforecast/views.py`). When a group's cameras are on different properties, those properties count as one
-   place in any view that has both (their sightings are one list, split at the 10-minute gap as above, so one deer
-   past two cameras is one visit), on the property whose selected cameras took the most photos (the lower property
-   id on a tie). A view of one property alone always counts that property on its own.
+   (`src/chforecast/views.py`). Every property keeps its own visits and its own forecast, from its own cameras,
+   whatever the groups. When a group's cameras are on different properties, one of those properties is the group's
+   **home** (the one whose selected cameras in the group took the most photos; the lower property id on a tie). In a
+   view with both, a visit at another property is a **copy** when every camera in it is in such a group and the
+   home has a visit within the 10-minute gap with a camera of the same group: the view's combined counts (the
+   Season log, visits a day, the forecast's visit totals) leave copies out, so one deer past two cameras counts
+   once. A view of one property alone is never changed.
 
 **Which cameras watch the same spot.** A camera with a location and a facing sees a cone on the ground: its field of
 view wide (50° when not set), centered on its facing, `range_m` long (30 m when not set: a trail camera's trigger
@@ -111,8 +113,10 @@ OR the next photo is less than 1 hour after h
 
 A property's running hours are the union of its cameras' running hours. Cameras in one view group count as one
 camera: the spot was running in an hour if any of them was (the union of their hours), and it adds one, not one per
-camera, to the cameras running that hour. Properties tied by a view group (above) are one place, so their shared
-hours are one row, not two. Each running hour of each property is one row. The row's answer is:
+camera, to the cameras running that hour. An hour at a property run only by cameras of groups whose home is
+another property, while the home's cameras of those groups ran too, is a copied hour: the property's own rows keep
+it, and the view's combined running hours (`fit_hours`) count it once. Each running hour of each property is one
+row. The row's answer is:
 
 ```
 y(h) = 1 if at least one visit of the group started in clock hour h at that property, else 0
@@ -466,10 +470,9 @@ sits that's within chance (both are noisy), and the best fifth of all sits and t
 - On the real season (one property, two cameras grouped by hand) nothing changed: the scores were the same to the
   fourth decimal. Two cameras on one property already shared visits; grouping them only stops their shared hours
   counting as two cameras, and no camera-count fact is used.
-- On the made-up demo data, with one camera of property 1 grouped with one of property 2 (so the two properties
-  count as one place), deer BSS went from +14.1% to +26.2% and AUC from 0.861 to 0.896, with the hourly calibration
-  error about the same (0.9 → 1.2 points). The absolute Brier score isn't comparable (fewer, busier rows), and the
-  demo's made-up cameras don't really share deer, so this only shows the merge doesn't break the model.
+- On the made-up demo data, with one camera of property 1 grouped with one of property 2, nothing changed either.
+  Every property's model rows and visits stay its own; groups change only a view's combined counts, which the
+  model doesn't learn from.
 
 So, again: **use the comparison words to pick a sit; treat the percentages as rough.**
 

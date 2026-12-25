@@ -7,7 +7,7 @@ import pytest
 from chforecast import db, views
 from chforecast.views import Cam
 from tests.oldschema import drop_columns
-from tests.test_share_guard import ADMIN, keys_in, world  # noqa: F401  (world: a fixture)
+from tests.test_share_guard import ADMIN, client, keys_in, world  # noqa: F401  (client, world: fixtures)
 from tests.test_properties import two_properties
 
 LAT, LON = 33.30, -108.45            # demo location (Gila, NM)
@@ -241,28 +241,58 @@ def test_no_share_key_gets_views_or_can_set_them(world, who):
 
 # --------------------------------------------------------------------------- counting
 def test_cameras_watching_one_spot_count_once_across_properties(cams, service):
-    """north and south (property 1) and creek (property 2) catch the same deer at 06:00, 06:10 and 06:05 each day:
-    two visits on two properties, until they're one spot. Then it's one visit, on the property whose cameras took
-    the most photos (a tie here, six each: the lower property id), and the group's running hours count once."""
+    """north and south (property 1) and creek (property 2) catch the same deer at 06:00, 06:10 and 06:05 each day.
+    Grouped as one spot, the combined view counts that morning once (creek's 06:05 is a copy of property 1's visit;
+    property 1 is the home: six photos each, the lower id); creek's 17:00 visits stay. Each property keeps its own
+    visits and running hours; the copied hours count once in the combined total."""
     from chforecast import fcmodel, places
     client, pid = cams
-    def tiles():
-        return client.get("/web/api/season", headers=ADMIN).json()["tiles"]["visits"]
+    def tiles(q=""):
+        return client.get("/web/api/season" + q, headers=ADMIN).json()["tiles"]["visits"]
     before = tiles()
     assert client.put("/api/v1/cameras/north/view", headers=ADMIN, json={"view": "same", "with": "creek"}).status_code == 200
     assert client.put("/api/v1/cameras/south/view", headers=ADMIN, json={"view": "same", "with": "creek"}).status_code == 200
     c = service.reader()
-    assert views.counting_props(c) == {"north": 1, "south": 1, "creek": 1}
-    assert views.counting_props(c, {"north", "creek"}) == {"north": pid, "south": 1, "creek": pid}   # creek: more photos
-    assert views.counting_props(c, {"north", "south"}) == places.camera_props(c)    # creek not selected: as it is
-    after = tiles()
-    assert after == before - 3                     # one morning visit a day instead of two, for 3 days
+    key = views.camera_groups(c)["creek"]
+    assert views.shared(c) == {"north": (key, 1), "south": (key, 1), "creek": (key, 1)}
+    assert views.shared(c, {"north", "creek"}) == {"north": (key, pid), "creek": (key, pid)}   # creek: more photos
+    assert views.shared(c, {"north", "south"}) == {}                  # creek not selected: nothing to copy
+    assert tiles() == before - 3                   # one morning visit a day instead of two, for 3 days
     blocks = fcmodel.gather(c, service.settings, set(places.camera_props(c)))
-    assert [b.pl.property_id for b in blocks] == [1]
-    assert set(blocks[0].ncam.values()) == {1}     # three cameras, one spot: running hours count once
-    # one property's own view is never merged with another's
-    one = client.get(f"/web/api/season?properties=1", headers=ADMIN).json()["tiles"]["visits"]
-    assert one == 3
+    assert [b.pl.property_id for b in blocks] == [1, pid]               # every property keeps its own
+    assert set(blocks[0].ncam.values()) == {1}     # north and south, one spot: their running hours count once
+    assert blocks[1].dup_hours and blocks[1].dup_hours <= set(blocks[1].act) and not blocks[0].dup_hours
+    from chforecast import forecast
+    fc = forecast.build(c, service.settings)
+    assert fc["fit_hours"] == sum(p["fit_hours"] for p in fc["properties"]) - len(blocks[1].dup_hours)
+    # one property's own view is never changed by a group
+    assert tiles("?properties=1") == 3 and tiles(f"?properties={pid}") == 6
+
+
+def test_a_property_whose_only_camera_is_grouped_keeps_its_own_forecast(client, service, source):
+    """Regression: creek (the only camera of property 2) watching the same spot as north (property 1) must not take
+    property 2 out of the combined forecast. It keeps its own forecast, from creek's own visits, as when alone."""
+    from chforecast import fcmodel, forecast, places
+    pid = two_properties(client, service, source, days=20)
+    c = service.reader()
+    allcams = set(places.camera_props(c))
+    own = {b.pl.property_id: (b.sightings, b.act) for b in fcmodel.gather(c, service.settings, allcams)}
+    fc0 = forecast.build(c, service.settings)
+    assert client.put("/api/v1/cameras/creek/view", headers=ADMIN, json={"view": "same", "with": "north"}).status_code == 200
+    c = service.reader()
+    fc = forecast.build(c, service.settings)
+    assert [p["property_id"] for p in fc["properties"]] == [p["property_id"] for p in fc0["properties"]] == [1, pid]
+    p2 = next(p for p in fc["properties"] if p["property_id"] == pid)
+    assert p2["animals"] and p2["fit_hours"] == next(p for p in fc0["properties"] if p["property_id"] == pid)["fit_hours"]
+    after = {b.pl.property_id: (b.sightings, b.act) for b in fcmodel.gather(c, service.settings, allcams)}
+    assert after == own                            # each property's own visits and hours, unchanged
+    alone = forecast.build(c, service.settings, cameras=["creek"])
+    assert set(alone["animals"]) == set(p2["animals"])
+    # the combined numbers never count more (creek is the home here, 40 photos to north's 20; north's visits are
+    # with south's, a camera that isn't on the spot, so they aren't copies: the first test has the drop)
+    assert fc["fit_hours"] <= fc0["fit_hours"]
+    for g in fc["animals"]:
+        assert fc["animals"][g]["visits"] <= fc0["animals"][g]["visits"]
 
 
 def test_a_group_change_rebuilds_the_forecast_and_self_check(cams, service, monkeypatch):

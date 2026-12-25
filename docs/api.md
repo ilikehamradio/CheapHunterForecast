@@ -92,8 +92,9 @@ GET /api/v1/properties (admin)
 
 ### Cameras that watch the same spot (admin)
 
-Sightings from cameras that watch the same spot count as one visit (within the visit gap), even across properties,
-and their running hours count once (docs/forecast-math.md). The server works the groups out from each camera's
+Sightings from cameras that watch the same spot count as one visit (within the visit gap), and their running hours
+count once, in a view's combined numbers, even across properties; every property keeps its own visits and forecast
+(`properties[]`) (docs/forecast-math.md). The server works the groups out from each camera's
 `lat`/`lon`, `facing`, `fov` and `range_m`; the owner's setting by hand always wins. Schema 18 adds
 `cameras.range_m` and `cameras.view_group`.
 

@@ -189,14 +189,33 @@ class Prop:
     cams_now: int                             # cameras running at the end of the data (for the coming week)
     rows: list[dict] = field(default_factory=list)
     shoot: list[bool] = field(default_factory=list)
+    csight: list[tuple[datetime, str, str]] = field(default_factory=list)   # the sightings with their camera
+    keyhours: dict = field(default_factory=dict)  # running hours of each camera, or same-spot group (views.py)
+    # hours that only copy another property's: run only by cameras watching the same spot as that property's
+    # cameras, while those ran too. Its own forecast keeps them; a view's combined numbers count them once
+    dup_hours: set = field(default_factory=set)
+
+
+def visit_runs(csight, labs, gap: timedelta) -> list[tuple[datetime, datetime, list[str]]]:
+    """Visits of one animal group at one property: (start, end, cameras) of runs no more than gap apart."""
+    out = []
+    for t, c, lab in sorted(x for x in csight if x[2] in labs):
+        if out and t - out[-1][1] <= gap:
+            s, _, cs = out[-1]
+            out[-1] = (s, t, cs if c in cs else cs + [c])
+        else:
+            out.append((t, t, [c]))
+    return out
 
 
 def gather(con, s, sel: set[str]) -> list[Prop]:
     """Every property in the camera selection sel that has running hours, with its history rows (attrs)."""
     pls = places.places(con, s)
-    # cameras that watch the same spot (views.py) count as one: on one property, with their running hours once
-    cp = views.counting_props(con, sel)
+    cp = places.camera_props(con)
+    # cameras that watch the same spot (views.py): their running hours count once on a property, and across
+    # properties the copies are marked (dup_hours), never taken away from a property's own forecast
     vkey = views.counting_keys(con, sel)
+    sh = views.shared(con, sel)
     photos = [(db.parse_ts(r["ts"]), r) for r in con.execute(PHOTOS_SQL) if r["camera"] in sel]
     sightings = [(db.parse_ts(r["ts"]), r["camera"], r["label"])
                  for r in con.execute("SELECT ts, camera, label FROM sightings") if r["camera"] in sel]
@@ -238,7 +257,21 @@ def gather(con, s, sel: set[str]) -> list[Prop]:
                  cam_temp, people, [(t, lab) for t, c, lab in sightings if cp[c] == pid], auto, cams_now)
         p.rows = [attrs(p, h, s.zone, dates) for h in act]
         p.shoot = [astro.shooting_light(h, pl.lat, pl.lon, s.zone) for h in act]
+        p.csight = [(t, c, lab) for t, c, lab in sightings if cp[c] == pid]
+        p.keyhours = {k: set(v) for k, v in per_cam.items()}
         out.append(p)
+    if sh:
+        homes = {key: home for key, home in sh.values()}
+        by_pid = {p.pl.property_id: p for p in out}
+        for p in out:
+            away = {k for k, home in homes.items() if home != p.pl.property_id and k in p.keyhours}
+            if not away:
+                continue
+            for h in p.act:
+                on = [k for k, hs in p.keyhours.items() if h in hs]
+                if on and all(k in away and homes[k] in by_pid and h in by_pid[homes[k]].keyhours.get(k, ())
+                              for k in on):
+                    p.dup_hours.add(h)
     return out
 
 

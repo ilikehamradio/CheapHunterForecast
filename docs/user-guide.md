@@ -1795,7 +1795,8 @@ location, never from the camera's own location.
 Two cameras pointed at the same food plot see the same deer. Counted on their own, one deer walking by would be
 two visits, and the forecast would think the spot is busier than it is. Cameras that watch the same spot count as
 one: their photos within the visit gap (10 minutes) are one visit, even when the cameras are on different
-properties, and the time they were running counts once.
+properties (in a view with both), and the time they were running counts once. Each property still has its own
+forecast.
 
 **From the map (the usual way).** Give each camera its **Location** and **Facing** (and the **Field of view** and
 **Sees up to**, if they differ from the usual 50 degrees and 30 m) ([how](#set-where-a-camera-is-which-way-it-faces-and-how-far-it-sees)).
@@ -1823,9 +1824,10 @@ example "Creek crossing and Meadow (from the map)".
 Each camera sees a cone on the ground: as wide as its field of view, pointing the way it faces, as long as it sees.
 Two cameras watch the same spot when at least a fifth of the smaller cone is inside the other one; cameras linked
 through a shared neighbor are one group too. A camera with no location or no facing is never grouped from the map
-(set it by hand if you know). When the cameras of a group are on different properties, those properties count as
-one place in a view that has both: their visits merge within the visit gap, on the property whose cameras took more
-photos. A view of one property alone always counts it on its own. The list of single visits in the API
+(set it by hand if you know). Every property keeps its own visits and forecast. When the cameras of a group are on
+different properties, a view with both counts the shared spot's visits and running hours once, on the property
+whose cameras took more photos; the other property's copies are left out of the combined numbers only. A view of
+one property alone is never changed. The list of single visits in the API
 (`/api/v1/visits`) still keeps each property's own. See [how the numbers are made](#read-how-the-numbers-are-made)
 and docs/forecast-math.md.
 

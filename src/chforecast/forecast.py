@@ -17,7 +17,7 @@ from datetime import datetime, timedelta
 
 import numpy as np
 
-from . import astro, db, fcmodel as M, places, selfcheck, weather
+from . import astro, db, fcmodel as M, places, selfcheck, views, weather
 from .fcmodel import (ACTIVE_GAP_H, PHOTOS_SQL, SINCE, TEMP_BANDS, active_hours, group_visits,  # noqa: F401
                       since_bucket, since_people, temp_band)
 from .models import DEER, LABELS
@@ -111,6 +111,7 @@ def build(con, s, cameras=None, days=7) -> dict:
         return base
     base["data_as_of"] = db.parse_ts(last).strftime(ISO)
     blocks = M.gather(con, s, sel)
+    shared = views.shared(con, sel)   # cameras watching the same spot as another property's: count their copies once
     if not blocks:
         base["status"] = "no_data"
         return base
@@ -145,13 +146,19 @@ def build(con, s, cameras=None, days=7) -> dict:
     encoded = {}
     for g, (name, labs) in groups.items():
         ys, n_all, n_late = [], 0, 0
+        runs = []                     # every property's visits, for the combined counts (copies dropped)
         for b in blocks:
             starts = Counter(t.replace(minute=0, second=0)
                              for t in group_visits([t for t, lab in b.sightings if lab in labs], gap))
             ys += [1.0 if starts.get(h) else 0.0 for h in b.act]
             on = set(b.act)
-            n_all += sum(c for h, c in starts.items() if h in on)
-            n_late += sum(c for h, c in starts.items() if h in on and h.date() in recent_cal)
+            runs += [(r, b, on) for r in M.visit_runs(b.csight, set(labs), gap)]
+        drop = views.copies([r for r, _, _ in runs], [b.pl.property_id for _, b, _ in runs], shared, gap) if shared else ()
+        for i, ((st, _, _), b, on) in enumerate(runs):
+            h = st.replace(minute=0, second=0)
+            if i not in drop and h in on:
+                n_all += 1
+                n_late += h.date() in recent_cal
         y = np.array(ys)
         n = int(y.sum())
         if n < MIN_VISITS or n == len(y):
@@ -257,7 +264,8 @@ def build(con, s, cameras=None, days=7) -> dict:
     base.update(status="ok" if base["animals"] else "not_enough_visits",
                 # calendar days with a camera running anywhere: each property's days added up would say "191
                 # days" for a 61-day season at three properties (properties[] keeps each one's own)
-                fit_hours=sum(p["fit_hours"] for p in base["properties"]),
+                # an hour only copied from another property (cameras watching the same spot) counts once
+                fit_hours=sum(len(b.act) - len(b.dup_hours) for b in blocks),
                 fit_days=len(set().union(*(b.act_days for b in blocks))),
                 weather_hours_used=sum(p["weather_hours_used"] for p in base["properties"]))
     return base

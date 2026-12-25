@@ -224,43 +224,48 @@ def set_view(con, camera: str, view: str, with_camera: str | None = None) -> Non
             con.execute("UPDATE cameras SET view_group = NULL WHERE camera = ?", (left[0],))
 
 
-def counting_props(con, sel=None) -> dict[str, int]:
-    """Each camera's property for counting visits (places.camera_props), except that properties tied together by
-    cameras watching the same spot count as one place: every selected camera of them counts on the one whose
-    selected cameras took the most photos (the lowest property id on a tie). Photos on one property within the visit
-    gap are one visit (as they always were), so the shared spot's sightings merge into one visit, and the group's
-    running hours count once. sel: only these cameras count (None: every camera)."""
+def shared(con, sel=None) -> dict[str, tuple[str, int]]:
+    """Cameras of groups that span properties (only the selected cameras, sel None: every camera): camera ->
+    (group key, home property). The home is the property whose cameras in the group took the most photos (the lowest
+    property id on a tie). Every property keeps its own visits and forecast; only the combined numbers of a view
+    with several properties drop the copies the other properties' cameras of a group make of the home's visits."""
     from . import places
-    cp = dict(places.camera_props(con))
-    inside = (lambda c: c in cp) if sel is None else (lambda c: c in cp and c in sel)
+    cp = places.camera_props(con)
     members: dict[str, list[str]] = {}
     for cam, key in camera_groups(con).items():
-        if inside(cam):
+        if cam in cp and (sel is None or cam in sel):
             members.setdefault(key, []).append(cam)
-    parent: dict[int, int] = {}
-
-    def root(x):
-        parent.setdefault(x, x)
-        while parent[x] != x:
-            parent[x] = parent[parent[x]]
-            x = parent[x]
-        return x
-    for cs in members.values():
-        ps = sorted({cp[c] for c in cs})
-        for q in ps[1:]:
-            parent[root(q)] = root(ps[0])
-    if not parent:
-        return cp
+    multi = {k: cs for k, cs in members.items() if len({cp[c] for c in cs}) > 1}
+    if not multi:
+        return {}
     shots = dict(con.execute("SELECT camera, count(*) FROM photos WHERE status = 'done' GROUP BY camera").fetchall())
-    per: dict[int, int] = {}
-    for c, q in cp.items():
-        if inside(c):
-            per[q] = per.get(q, 0) + shots.get(c, 0)
-    comps: dict[int, list[int]] = {}
-    for q in list(parent):
-        comps.setdefault(root(q), []).append(q)
-    home = {q: min(qs, key=lambda x: (-per.get(x, 0), x)) for qs in comps.values() for q in qs}
-    return {c: (home.get(q, q) if inside(c) else q) for c, q in cp.items()}
+    out = {}
+    for key, cs in multi.items():
+        per: dict[int, int] = {}
+        for c in cs:
+            per[cp[c]] = per.get(cp[c], 0) + shots.get(c, 0)
+        home = min(per, key=lambda q: (-per[q], q))
+        for c in cs:
+            out[c] = (key, home)
+    return out
+
+
+def copies(visits, prop_of_visit, sh: dict, gap) -> set[int]:
+    """Which visits (indexes) are copies: away from home, made only by cameras of groups that span properties, and
+    within gap of a visit at the group's home property that one of the same group's cameras is in. visits: [(start,
+    end, cameras)] with datetimes; prop_of_visit: each one's property."""
+    home_runs: dict[str, list[tuple]] = {}
+    for (s, e, cams), q in zip(visits, prop_of_visit):
+        for c in cams:
+            if c in sh and sh[c][1] == q:
+                home_runs.setdefault(sh[c][0], []).append((s, e))
+    out = set()
+    for i, ((s, e, cams), q) in enumerate(zip(visits, prop_of_visit)):
+        if not cams or not all(c in sh and sh[c][1] != q for c in cams):
+            continue
+        if all(any(s <= e2 + gap and s2 <= e + gap for s2, e2 in home_runs.get(sh[c][0], [])) for c in cams):
+            out.add(i)
+    return out
 
 
 def counting_keys(con, sel=None) -> dict[str, str]:

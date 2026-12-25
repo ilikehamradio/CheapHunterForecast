@@ -194,12 +194,20 @@ def season(con, s, cameras=None) -> dict:
     present = {r["label"] for r in sightings}
     defs = group_defs(present)
     gap = timedelta(minutes=s.visit_gap_minutes)
-    # visits never span properties: group each property's sightings on their own, then merge by start time. Cameras
-    # that watch the same spot from different properties (views.py) count on one of them, so they're one visit
-    ccp = views.counting_props(con, sel)
-    by_prop = {q: [r for r in sightings if ccp[r["camera"]] == q] for q in sorted(set(ccp[c] for c in sel))}
-    logs = {g: sorted((v for rs in by_prop.values() for v in group_log(rs, labs, gap)), key=lambda v: v[0])
-            for g, (_, labs) in defs.items()}
+    # visits never span properties: group each property's sightings on their own, then merge by start time. A
+    # camera that watches the same spot as a camera on another property (views.py) makes copies of that property's
+    # visits: in a view with both, the copies are dropped, so the spot's deer count once
+    sh = views.shared(con, sel)
+    by_prop = {q: [r for r in sightings if cp[r["camera"]] == q] for q in pids}
+
+    def log_of(labs):
+        vs = [(q, v) for q, rs in by_prop.items() for v in group_log(rs, labs, gap)]
+        if sh:
+            drop = views.copies([(db.parse_ts(v[0]), db.parse_ts(v[1]), v[3].split(",")) for _, v in vs],
+                                [q for q, _ in vs], sh, gap)
+            vs = [x for i, x in enumerate(vs) if i not in drop]
+        return sorted((v for _, v in vs), key=lambda v: v[0])
+    logs = {g: log_of(labs) for g, (_, labs) in defs.items()}
     first_light = {}
     for r in sightings:
         first_light.setdefault((r["ts"], r["label"]), r["light"])
@@ -238,8 +246,7 @@ def season(con, s, cameras=None) -> dict:
             "best_temp": best(c_temp, ex_temp, 24, MIN_EXPOSURE_H), "best_moon": best(c_moon, ex_moon, 1, 1),
             "last": vs[-1][0]})
     # visits of any animal, counted the way the log counts them (cameras that watch the same spot: once)
-    every = set(present)
-    n_visits = sum(len(group_log(rs, every, gap)) for rs in by_prop.values())
+    n_visits = len(log_of(set(present)))
     base["tiles"].update(visits=n_visits, camera_days=len(cov),
                          **{g: len(logs.get(g, [])) for g in ("deer_all", "buck", "doe")})
     base["days"] = day_info(con, s, cov, first, max(last, today) + timedelta(days=7), focus)
