@@ -225,10 +225,10 @@ def test_best_sit_shows_its_chance_as_the_headline_with_how_it_compares_under_it
     # ("92%"), with "3 times better than usual" right under it in the same block, so the two read together. Screen
     # readers hear "92% chance of a visit". The server's own windows give the number (pct, calibrated) and the words
     # (ratio); while the server's check hasn't found its percentages reliable (show_pct false, pct null) the card says
-    # "Not enough data yet" instead, never a number. The card's own code is run with made-up stand-ins.
+    # why instead ("Needs more weeks of photos", "Not reliable enough yet"), never a number. The card's own code is run with made-up stand-ins.
     import json
     body = re.search(r"top\.map\(\(\[p, i, x, w\], k\) => \{\n(.*?)\n  \}\)\.join", APP, re.S).group(1)
-    helpers = re.search(r"^const pctOk = .*?\nconst NO_PCT = [^\n]*\n", APP, re.S | re.M).group(0)
+    helpers = re.search(r"^const pctOk = .*?\nconst noPctLabel = .*?\n};\n", APP, re.S | re.M).group(0)
     js = r"""
 globalThis.window = globalThis; require(PLAIN); const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"), fmtDay = () => "Fri Dec 25",
@@ -241,13 +241,16 @@ const card = (multi, p, w, m) => ((p, i, x, k, w) => {
 BODY
 })(p, 0, {hrs: [{t: Date.UTC(2026, 11, 25, 6)}], c: {name: "Clear <Creek>", fd: null, W: null}}, 0, w);
 let F = null;
-const on = {show_pct: true}, off = {show_pct: false, pct_note: "Not enough data yet for a percentage: …"},
+const on = {show_pct: true}, off = {show_pct: false, pct_reason: "more_weeks", pct_note: "Needs more weeks of photos …"},
+  shaky = {show_pct: false, pct_reason: "not_reliable", pct_note: "Not reliable enough yet on your photos: …"},
+  oldsrv = {show_pct: false, pct_note: "Not enough data yet for a percentage for this animal: … weren't reliable enough."},
   checking = {show_pct: false, pct_note: "Checking the forecast against your photos… (about 1 min)."};
 console.log(JSON.stringify([card(false, 0.92, null, {}), card(true, 0.034, null, {}), card(false, 0.996, null, {}), card(false, 0.994, null, {}),
   card(false, 0.31, {pct: 31, p: 0.31, ratio: 2.4}, on), card(false, 0.31, {pct: null, p: null, ratio: 2.4}, off),
   card(false, 0.31, {pct: 31, p: 0.31, ratio: 2.4}, off), card(false, 0.31, {pct: null, p: null, ratio: 2.4}, checking),
+  card(false, 0.31, {pct: null, p: null, ratio: 2.4}, shaky), card(false, 0.31, {pct: null, p: null, ratio: 2.4}, oldsrv),
   (F = {self_check: {pending: true}}, card(false, 0.31, {pct: null, p: null, ratio: 2.4}, {show_pct: false}))]));""".replace("BODY", body).replace("HELPERS", helpers).replace("PLAIN", json.dumps(str(WEB / "plain.js")))
-    one, two, top, near, srv, gated, stale, checking, pending = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    one, two, top, near, srv, gated, stale, checking, shaky, oldsrv, pending = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
     chance = '<span class="chance"><b>92%</b><span class="vh"> chance of a visit</span><span class="rt">3 times better than usual</span></span>'
     assert chance in one and one.count("%") == 1            # one headline %, the words right under it, nothing else
     assert one.index('<span class="when">') < one.index(chance) < one.index('<span class="wx">') < one.index('<span class="see">')
@@ -260,14 +263,18 @@ console.log(JSON.stringify([card(false, 0.92, null, {}), card(true, 0.034, null,
     assert '<span class="where">Clear &lt;Creek&gt;</span>' in two and "where" not in one
     # the server's window: its own pct and its ratio ("2 times better than usual" from 2.4), not worked out from p
     assert '<b>31%</b><span class="vh"> chance of a visit</span><span class="rt">2 times better than usual</span>' in srv
-    # no reliable % yet: "Not enough data yet" where the % goes, the words still under it; never a stale number
+    # no % yet: the real reason where the % goes (pct_reason), the words still under it; never a stale number
     for c in (gated, stale):
-        assert '<span class="chance"><b class="nodata">Not enough data yet</b><span class="vh"> for a percentage.</span><span class="rt">2 times better than usual</span></span>' in c
+        assert '<span class="chance"><b class="nodata">More weeks needed</b><span class="vh"> for a percentage.</span><span class="rt">2 times better than usual</span></span>' in c
         assert "%" not in c
+    # checked and found off: says so, never "not enough data" (an older server's note is read the same way)
+    for c in (shaky, oldsrv):
+        assert '<b class="nodata">Not reliable yet</b><span class="vh"> for a percentage.</span>' in c
+        assert "Not enough data" not in c and "%" not in c
     # while the server's first check is still running (self_check.pending, or its "Checking…" note): "Checking…"
     for c in (checking, pending):
         assert '<b class="nodata">Checking…</b><span class="vh"> for a percentage.</span><span class="rt">2 times better than usual</span>' in c
-        assert "Not enough data yet" not in c and "%" not in c
+        assert "Not enough data" not in c and "%" not in c
     assert ".sit .sbody{flex:1;min-width:0;overflow-wrap:anywhere}" in CSS and ".sit .when span{white-space:nowrap}" in CSS
     # the % is the biggest text on the card, a little smaller on a narrow phone; the words under it are bold
     assert ".sit .chance>*{display:block}" in CSS and re.search(r"\.sit \.chance b\{font-size:30px;font-weight:800", CSS)

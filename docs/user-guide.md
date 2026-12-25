@@ -493,8 +493,8 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
 
    The note under the cards says what the percent is and what it's compared with: a usual 2 hours in shooting light
    (the "how often it was right" note gives a usual sit's chance in percent). Until the server has checked its forecast against a few weeks of your own
-   photos and found its percentages close to what happened, a card says **Not enough data yet** where the percent
-   goes (**Checking…** for about a minute while the server first checks), and the note says why; "better than usual" still shows.
+   photos and found its percentages close to what happened, a card says why where the percent goes: **More weeks needed**, or **Not reliable yet** when the
+   check found its percentages off (**Checking…** for about a minute while the server first checks), and the note says why; "better than usual" still shows.
 4. Read **how often it was right**, at the end of that note: *Checked against your last 9 weeks of photos: the sits
    it rated best had a deer visit 35% of the time, against 21% for a usual sit.* The server checks its forecast
    against your own photos once a day; the note shows once there's enough checked data.
@@ -524,7 +524,7 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
 1. Click **This week** and scroll to the grid below the best sits.
 2. Read the colors: **red** is the best time to sit, orange is good, yellow is about usual, **blue** is slow. The
    numbers in the orange and red squares are the chance of a visit that hour (such as **25** for about 25%). No
-   numbers and a note saying **Not enough data yet**? The server shows a chance only once it has checked its forecast
+   numbers and a note saying **Needs more weeks of photos** or **Not reliable enough yet**? The server shows a chance only once it has checked its forecast
    against a few weeks of your own photos and found the chances close to what happened. The colors still work.
    Just updated the server? The note says **Checking the forecast against your photos…** for about a minute; the
    numbers come back by themselves.

@@ -11,7 +11,7 @@ disclaimers: forecast-limits, regs
 1. Click **This week** and scroll to the grid below the best sits.
 2. Read the colors: **red** is the best time to sit, orange is good, yellow is about usual, **blue** is slow. The
    numbers in the orange and red squares are the chance of a visit that hour (such as **25** for about 25%). No
-   numbers and a note saying **Not enough data yet**? The server shows a chance only once it has checked its forecast
+   numbers and a note saying **Needs more weeks of photos** or **Not reliable enough yet**? The server shows a chance only once it has checked its forecast
    against a few weeks of your own photos and found the chances close to what happened. The colors still work.
    Just updated the server? The note says **Checking the forecast against your photos…** for about a minute; the
    numbers come back by themselves.

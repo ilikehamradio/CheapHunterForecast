@@ -30,14 +30,13 @@ GROUPS = {"deer_all": ("Any deer", DEER), "doe": ("Doe", ("doe",)), "buck": ("Bu
           "fawn": ("Fawn", ("fawn",)), "deer": (LABELS["deer"], ("deer",))}
 # the facts the web app's and the app's "What moves the odds" cards know how to word
 EFFECT_FEATS = ("block", "light", "temp", "moon", "since")
-PCT_NOTE = ("Not enough data yet for a percentage: the forecast shows one once it has been checked against a few "
-            "weeks of your own photos. Better or worse than usual is still a rough guide.")
+PCT_NOTE = ("Needs more weeks of photos for a percentage: the forecast shows one once it has been checked against a "
+            "few weeks of your own photos. Better or worse than usual is still a rough guide.")
 # before the first self-check (a new server, or the first start after an upgrade): it runs in the background soon
 PCT_CHECKING = ("Checking the forecast against your photos… (about {n} min). The percentages show once it's done; "
                 "better or worse than usual already works.")
-PCT_NOTE_OFF = ("Not enough data yet for a percentage for this animal: when the forecast was checked against your "
-                "own photos, its percentages weren't reliable enough. Better or worse than usual is still a rough "
-                "guide.")
+PCT_NOTE_OFF = ("Not reliable enough yet on your photos: when the forecast was checked against them, its percentages "
+                "for this animal were further off than it allows. Better or worse than usual is still a rough guide.")
 
 
 def group_defs(labels_present) -> dict[str, tuple[str, tuple[str, ...]]]:
@@ -127,6 +126,7 @@ def build(con, s, cameras=None, days=7) -> dict:
     times = [h for b in blocks for h in b.act]
     props = [b.pl.property_id for b in blocks for _ in b.act]
     shoot = np.array([x for b in blocks for x in b.shoot], bool)
+    wait = np.array([b.until is not None and h > b.until for b in blocks for h in b.act], bool)
     # the usual hour and sit, worked out the way the coming week is: with the hunter there in shooting light
     sit_rows = [dict(r, since=M.SIT) if sh else r for r, sh in zip(rows, shoot)]
     pa, pb = M.pairs(times, list(shoot), props)
@@ -176,6 +176,8 @@ def build(con, s, cameras=None, days=7) -> dict:
                             [M.encode(b.frows, cols) for b in blocks])
         X, Xsit, Xfs = encoded[key]
         wt = M.recency(times, fit_end, cfg.get("half_life_days"))
+        if wait.any():          # hours after a waiting camera's last photo (fcmodel.PENDING_DAYS) are left out
+            wt = np.where(wait, 0.0, 1.0 if wt is None else wt)
         w, b0 = M.fit(X, y, cfg.get("c", C), wt)
         cal = gm["cal"]
         p_sit = M.calibrate(M.sigmoid(Xsit @ w + b0), cal)
@@ -219,6 +221,9 @@ def build(con, s, cameras=None, days=7) -> dict:
             "calibrated": bool(cal), "show_pct": show_pct,
             "pct_note": (None if show_pct else PCT_CHECKING.format(n=base["self_check"]["eta_minutes"]) if model is None
                          else PCT_NOTE_OFF if cal and gm["checked_hours"] else PCT_NOTE),
+            # why there's no % in a word, for the cards: checking, more_weeks or not_reliable (None: it's shown)
+            "pct_reason": (None if show_pct else "checking" if model is None
+                           else "not_reliable" if cal and gm["checked_hours"] else "more_weeks"),
             # "how often it was right": only once the self-check found the percentages reliable (enough checked weeks)
             "accuracy": acc, "accuracy_note": selfcheck.accuracy_note(acc, name) if show_pct else None,
             "model": {"version": selfcheck.MODEL_VERSION, "feats": [f for f in cfg["feats"] if f != "prop" or
@@ -370,6 +375,6 @@ def without_old_pct(f: dict) -> dict:
                 x["p"] = None
                 x["pct"] = None
             if blk is f:
-                a.update(show_pct=False, pct_note=note)
+                a.update(show_pct=False, pct_note=note, pct_reason="checking")
     f["self_check"] = {"checked_at": None, "pending": True, "eta_minutes": 1}
     return f

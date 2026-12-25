@@ -191,7 +191,7 @@ def test_no_self_check_yet_sends_p_null(demo, tmp_path):
     eta = f["self_check"]["eta_minutes"]
     assert f["self_check"]["pending"] is True and eta >= 1
     assert a["show_pct"] is False and a["pct_note"] == forecast.PCT_CHECKING.format(n=eta) and a["accuracy_note"] is None
-    assert a["pct_note"].startswith("Checking the forecast against your photos… (about ")
+    assert a["pct_note"].startswith("Checking the forecast against your photos… (about ") and a["pct_reason"] == "checking"
     assert a["windows"] and all(w["p"] is None and w["pct"] is None and w["ratio"] > 0 for w in a["windows"])
     assert all(h["p"] is None and h["q"] in (1, 2, 3, 4, 5) for h in a["hours"])
     assert a["windows"][0]["ratio"] >= a["windows"][-1]["ratio"]
@@ -319,3 +319,86 @@ def test_an_older_versions_stored_forecast_never_shows_its_percentages(demo, tmp
         assert all(x["p"] is None and x["pct"] is None for x in a["windows"] + a["hours"])
         assert all(w["ratio"] for w in a["windows"])                  # ranking and words still work
         assert got["self_check"]["pending"] is True
+
+
+# ------------------------------------------------------------------ batchy data: an SD card pulled late, a motion-only camera
+def test_waiting_until_marks_a_camera_whose_photos_havent_arrived():
+    end = datetime(2026, 12, 20, 18, 30)
+    assert M.waiting_until(end, {"a": end, "b": end - timedelta(hours=30)}) is None          # still reporting
+    # the SD-card camera stopped 10 days before the cellular one's last photo: its card hasn't been pulled
+    assert M.waiting_until(end, {"a": end, "b": datetime(2026, 12, 10, 7, 40)}) == datetime(2026, 12, 10, 7)
+    # silent for longer than PENDING_DAYS: taken down, its hours aren't waited for
+    assert M.waiting_until(end, {"a": end, "b": end - timedelta(days=M.PENDING_DAYS + 1)}) is None
+
+
+def test_a_motion_only_camera_counts_quiet_hours_while_it_reports():
+    t0 = datetime(2026, 11, 1, 6, 10)
+    on = M.active_hours([t0, t0 + timedelta(hours=50), t0 + timedelta(hours=200)])
+    assert t0.replace(minute=0) + timedelta(hours=25) in on        # 50 h between photos: watched, no visit
+    assert t0.replace(minute=0) + timedelta(hours=120) not in on   # 150 h: off (a dead battery, a full card)
+    assert max(on) < t0 + timedelta(hours=201)                     # nothing counted after the last photo
+
+
+def test_unpulled_card_is_left_out_then_a_late_dump_checks_again(demo, tmp_path):
+    """Two cameras at one property: the cellular one keeps reporting, the SD-card one's last 3 weeks haven't arrived.
+    Those weeks are left out of the fit and the self-check (they'd look watched with its visits missing); when the
+    card is pulled the photos come in older than the check's newest photo, and the check is due again."""
+    import shutil
+    shutil.copy(demo / "forecast.db", tmp_path / "forecast.db")
+    con = db.connect(tmp_path / "forecast.db")
+    s = _settings(tmp_path)
+    pid, cam = con.execute("SELECT c.property_id, min(c.camera) FROM cameras c GROUP BY c.property_id "
+                           "HAVING count(*) > 1 ORDER BY 1 LIMIT 1").fetchone()
+    last = db.parse_ts(con.execute("SELECT max(ts) FROM photos WHERE camera IN (SELECT camera FROM cameras WHERE "
+                                   "property_id = ?)", (pid,)).fetchone()[0])
+    cut = (last - timedelta(days=21)).strftime("%Y-%m-%dT%H:%M:%S")
+    con.execute("PRAGMA foreign_keys = OFF")      # the card's photos are taken out whole (their detections stay)
+    with con:
+        con.execute("CREATE TABLE card AS SELECT * FROM photos WHERE camera = ? AND ts >= ?", (cam, cut))
+        con.execute("CREATE TABLE card_s AS SELECT * FROM sightings WHERE camera = ? AND ts >= ?", (cam, cut))
+        con.execute("DELETE FROM sightings WHERE camera = ? AND ts >= ?", (cam, cut))
+        con.execute("DELETE FROM photos WHERE camera = ? AND ts >= ?", (cam, cut))
+    props = M.gather(con, s, {r[0] for r in con.execute("SELECT camera FROM cameras")})
+    p = next(x for x in props if x.pl.property_id == pid)
+    assert p.until is not None and p.until <= db.parse_ts(cut) and max(p.act) > p.until + timedelta(days=14)
+    groups = forecast.group_defs({r[0] for r in con.execute("SELECT DISTINCT label FROM sightings")})
+    T, P, *_ = selfcheck.flatten(props, groups, timedelta(minutes=s.visit_gap_minutes))
+    assert not any(pp == pid and t > p.until for t, pp in zip(T, P))       # not checked until the card arrives
+    selfcheck.save(con, selfcheck.run(con, s))
+    model = selfcheck.load(con)
+    assert model["photo_max_id"] and not selfcheck.due(con, datetime.fromisoformat(model["checked_at"]) + timedelta(hours=1))
+    f = forecast.build(con, s)
+    assert f["animals"]["deer_all"]["windows"]                              # the forecast still covers that property
+    with con:       # the card is pulled: its photos are added (new rows), taken before the check's newest photo
+        cols = [r[1] for r in con.execute("PRAGMA table_info(photos)") if r[1] != "photo_id"]
+        con.execute(f"INSERT INTO photos ({','.join(cols)}) SELECT {','.join(cols)} FROM card")
+    assert selfcheck.late_photos(con, model)
+    assert selfcheck.due(con, datetime.fromisoformat(model["checked_at"]) + timedelta(hours=1))
+
+
+def test_the_calibration_limit_allows_for_chance_on_a_small_test_set():
+    rng = np.random.default_rng(3)
+    small = rng.uniform(0.05, 0.4, 60)
+    big = rng.uniform(0.05, 0.4, 20000)
+    # 60 sits: a forecast that is exactly right is often more than 8 points off by chance alone
+    assert selfcheck.chance_ece(small, selfcheck.SIT_BINS) > selfcheck.MAX_SIT_ECE
+    assert selfcheck.limit(selfcheck.MAX_SIT_ECE, small, selfcheck.SIT_BINS) == selfcheck.chance_ece(small, selfcheck.SIT_BINS)
+    assert selfcheck.limit(selfcheck.MAX_SIT_ECE, big, selfcheck.SIT_BINS) == selfcheck.MAX_SIT_ECE
+    assert selfcheck.chance_ece(small) == selfcheck.chance_ece(small)          # repeatable
+    assert selfcheck.chance_ece([]) == 0.0
+
+
+def test_no_percentage_says_the_real_reason(demo, tmp_path):
+    import shutil
+    shutil.copy(demo / "forecast.db", tmp_path / "forecast.db")
+    con = db.connect(tmp_path / "forecast.db")
+    model = selfcheck.load(con)
+    model["groups"]["deer_all"]["show_pct"] = False          # checked, found off
+    model["groups"].pop("doe", None)                         # not checked yet: too few weeks
+    selfcheck.save(con, model)
+    a = forecast.build(con, _settings(tmp_path))["animals"]
+    assert a["deer_all"]["pct_reason"] == "not_reliable" and a["deer_all"]["pct_note"] == forecast.PCT_NOTE_OFF
+    assert a["deer_all"]["pct_note"].startswith("Not reliable enough yet on your photos")
+    assert a["doe"]["pct_reason"] == "more_weeks" and a["doe"]["pct_note"].startswith("Needs more weeks of photos")
+    assert a["buck"]["pct_reason"] is None and a["buck"]["show_pct"]
+    assert not any("Not enough data" in (x["pct_note"] or "") for x in a.values())

@@ -32,11 +32,18 @@ MARGIN = 0.005                  # a challenger must cut the Brier score by 0.5% 
 MIN_CAL_HOURS, MIN_CAL_VISITS, MIN_CAL_FOLDS = 300, 30, 2
 MIN_SHOWN_WEEKS = 2             # ... and once it has been right on at least 2 later weeks (see run())
 CAL_BINS = (0, .05, .1, .2, .3, .5, 1.01)
-# ... and only if, on the checked weeks, the percentages came within this of what happened (calibration error)
+# ... and only if, on the checked weeks, the percentages came within this of what happened (calibration error), or
+# within what chance alone gives a forecast that is exactly right on that few hours or sits (chance_ece): a small
+# season's test set can't come closer than that, however good the forecast is
 MAX_HOUR_ECE, MAX_SIT_ECE = 0.06, 0.08
+SIT_BINS = (0, .1, .2, .3, .4, .6, 1.01)
+CHANCE_DRAWS, CHANCE_Q = 400, 95
 RATIO_POWER = (0.7, 1.0)        # bounds of the "times better" shrink (ratio_power)
 CAL_HALF_FOLDS = 4              # "recent" calibration: a week's predictions count half after 4 more weeks
 CAL_PRIOR = 0.02                # "shrunk" calibration: L2 strength 1 / (2 * 0.02) = 25 on (b - 1)
+# the server's calibration: Platt with its slope pulled toward 1, so a few odd weeks (a burst of visits, a quiet
+# stretch) can't stretch or squash every percentage; on a real season it came closer on later weeks than plain Platt
+CAL_MODE = "shrunk"
 EVERY = timedelta(days=1)
 
 
@@ -44,7 +51,8 @@ EVERY = timedelta(days=1)
 def flatten(props: list[M.Prop], groups: dict, gap: timedelta):
     """Every running hour of every property, in time order: times, property ids, rows, shooting light, and y per
     group (1 if a visit of the group started in that hour)."""
-    order = sorted(((h, i, j) for i, p in enumerate(props) for j, h in enumerate(p.act)), key=lambda x: (x[0], x[1]))
+    order = sorted(((h, i, j) for i, p in enumerate(props) for j, h in enumerate(p.act)
+                    if p.until is None or h <= p.until), key=lambda x: (x[0], x[1]))
     T = [h for h, _, _ in order]
     P = [props[i].pl.property_id for _, i, _ in order]
     R = [props[i].rows[j] for _, i, j in order]
@@ -156,6 +164,22 @@ def ece(p, y, edges=CAL_BINS) -> float:
     return round(sum(r["n"] * abs(r["said"] - r["seen"]) for r in t) / max(1, n), 4)
 
 
+def chance_ece(p, edges=CAL_BINS, draws=CHANCE_DRAWS, q=CHANCE_Q) -> float:
+    """The calibration error a forecast that is exactly right would still get by chance on these predictions p: the
+    q-th percentile over draws of outcomes drawn from p itself (fixed seed, so a check is repeatable). 0 for none."""
+    p = np.asarray(p, np.float64)
+    if not len(p):
+        return 0.0
+    rng = np.random.default_rng(0)
+    return round(float(np.percentile([ece(p, (rng.random(len(p)) < p).astype(float), edges)
+                                      for _ in range(draws)], q)), 4)
+
+
+def limit(fixed: float, p, edges=CAL_BINS) -> float:
+    """The calibration error allowed on predictions p: fixed, or the chance bound if that is higher."""
+    return max(fixed, chance_ece(p, edges))
+
+
 def evaluate(flat, g: str, cfg: dict, cuts, min_visits: int, calibrated=True, linked=True, sit_cal=False,
              top=3, cal_mode="platt", usual_mode="observed", **kw) -> dict | None:
     """One model on one animal, everything out-of-sample: each fold's hourly chances calibrated by a Platt fit on
@@ -212,10 +236,12 @@ def evaluate(flat, g: str, cfg: dict, cuts, min_visits: int, calibrated=True, li
         swp = np.concatenate([f["pw"] for f in shown])
         swy = np.concatenate([f["yw"] for f in shown])
         out["shown"] = {"weeks": len(shown), "hourly": scores(sp, sy, sb), "ece": ece(sp, sy),
+                        "max_ece": limit(MAX_HOUR_ECE, sp),
                         "calibration": calib_table(sp, sy),
                         "sits": {"n": int(len(swy)), "said": round(float(swp.mean()), 4) if len(swp) else None,
                                  "seen": round(float(swy.mean()), 4) if len(swy) else None,
-                                 "ece": ece(swp, swy, (0, .1, .2, .3, .4, .6, 1.01)) if len(swp) else None,
+                                 "ece": ece(swp, swy, SIT_BINS) if len(swp) else None,
+                                 "max_ece": limit(MAX_SIT_ECE, swp, SIT_BINS),
                                  "calibration": calib_table(swp, swy, (0, .1, .2, .3, .4, .6, 1.01))}}
     pw = np.concatenate([f["pw"] for f in fl])
     if len(pw):
@@ -353,7 +379,8 @@ def final_check(flat, e: dict, g: str, cal: dict | None) -> dict:
         pw.append(M.sit_p(pc[a], pc[b], f["k"]))
         yw.append(np.maximum(yt[a], yt[b]))
     ph, yh, pw, yw = (np.concatenate(x) for x in (ph, yh, pw, yw))
-    return {"hour_ece": ece(ph, yh), "sit_ece": ece(pw, yw, (0, .1, .2, .3, .4, .6, 1.01)) if len(pw) else None,
+    return {"hour_ece": ece(ph, yh), "sit_ece": ece(pw, yw, SIT_BINS) if len(pw) else None,
+            "max_hour_ece": limit(MAX_HOUR_ECE, ph), "max_sit_ece": limit(MAX_SIT_ECE, pw, SIT_BINS),
             "sit_said": round(float(pw.mean()), 4) if len(pw) else None,
             "sit_seen": round(float(yw.mean()), 4) if len(yw) else None,
             "sit_calibration": calib_table(pw, yw, (0, .1, .2, .3, .4, .6, 1.01)) if len(pw) else []}
@@ -371,6 +398,7 @@ def run(con, s) -> dict:
     old = load(con) or {}
     dated = any(v is not None for v in M.season_dates(s).values())
     out = {"version": MODEL_VERSION, "checked_at": db.now_local(s.zone), "groups": {}, "season_dates": dated}
+    out.update(photo_mark(con))
     if not props:
         return out
     flat = flatten(props, groups, gap)
@@ -385,7 +413,7 @@ def run(con, s) -> dict:
                          if M.config_key(c) != M.config_key(cur)]
         res = {}
         for c in cands:
-            e = evaluate(flat, g, c, cuts, forecast.MIN_VISITS)
+            e = evaluate(flat, g, c, cuts, forecast.MIN_VISITS, cal_mode=CAL_MODE)
             if e is not None:
                 res[M.config_key(c)] = (c, e)
         if not res:
@@ -398,7 +426,7 @@ def run(con, s) -> dict:
                 best_c, best_e = c, e
         raw, yy = best_e["raw_p"], best_e["y"]
         enough = len(yy) >= MIN_CAL_HOURS and yy.sum() >= MIN_CAL_VISITS and best_e["folds"] >= MIN_CAL_FOLDS
-        cal = M.platt(raw, yy) if enough else None
+        cal = M.platt(raw, yy, prior=CAL_PRIOR if "shrunk" in CAL_MODE else None) if enough else None
         check = final_check(flat, best_e, g, cal) if cal else None
         # a percentage is shown once it has proven itself out of sample: on at least MIN_SHOWN_WEEKS weeks whose
         # calibration came from earlier weeks only, the hours' and the sits' percentages came close to what
@@ -407,12 +435,13 @@ def run(con, s) -> dict:
         # and it beat a flat "usual" rate (Brier skill above 0): a percentage that ranks hours worse than saying the
         # same number every hour isn't worth showing
         show = bool(cal and sh.get("weeks", 0) >= MIN_SHOWN_WEEKS and (best_e["hourly"].get("bss") or 0) > 0
-                    and sh["ece"] <= MAX_HOUR_ECE and (sh["sits"]["ece"] or 0) <= MAX_SIT_ECE
-                    and check["hour_ece"] <= MAX_HOUR_ECE and (check["sit_ece"] or 0) <= MAX_SIT_ECE)
+                    and sh["ece"] <= sh["max_ece"] and (sh["sits"]["ece"] or 0) <= sh["sits"]["max_ece"]
+                    and check["hour_ece"] <= check["max_hour_ece"] and (check["sit_ece"] or 0) <= check["max_sit_ece"])
         sw = best_e.get("sits") or {}
         out["groups"][g] = {
             "config": best_c, "cal": cal, "show_pct": show, "ratio_power": best_e.get("ratio_power", 1.0),
-            "checked_hours": int(len(yy)), "checked_visits": int(yy.sum()), "weeks": best_e["folds"],
+            "checked_hours": int(len(yy)), "checked_visits": int(yy.sum()),
+            "weeks": best_e["folds"],
             "scores": best_e["hourly"], "calibration": best_e["calibration"], "ece": best_e["ece"],
             "sits": sw, "ratio": best_e.get("ratio", []), "check": check,
             "shown": best_e.get("shown"),
@@ -445,9 +474,26 @@ def eta_minutes(rows: int, groups: int) -> int:
     return max(1, math.ceil((FIRST_DELAY_S + SECONDS_PER_ROW_GROUP * rows * max(1, groups)) / 60))
 
 
+def photo_mark(con) -> dict:
+    """What the check saw: the newest photo row and the newest photo time (late_photos compares with them)."""
+    r = con.execute("SELECT max(photo_id), max(ts) FROM photos WHERE status = 'done' AND ts IS NOT NULL").fetchone()
+    return {"photo_max_id": r[0], "photo_max_ts": r[1]}
+
+
+def late_photos(con, m: dict) -> bool:
+    """Photos added since the check that were taken before its newest photo: an SD card pulled late (or any import
+    of older photos). They change the hours already checked, so the check runs again."""
+    if not m.get("photo_max_id") or not m.get("photo_max_ts"):
+        return False
+    return con.execute("SELECT 1 FROM photos WHERE status = 'done' AND photo_id > ? AND ts IS NOT NULL AND ts < ? "
+                       "LIMIT 1", (m["photo_max_id"], m["photo_max_ts"])).fetchone() is not None
+
+
 def due(con, now: datetime | None = None) -> bool:
     m = load(con)
     if m is None:
+        return True
+    if late_photos(con, m):
         return True
     try:
         last = datetime.fromisoformat(m["checked_at"])

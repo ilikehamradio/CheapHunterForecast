@@ -42,6 +42,10 @@ PHOTOS_SQL = ("SELECT ts, camera, temp_f, ir, persons + EXISTS (SELECT 1 FROM us
               "photos.photo_id AND u.counted = 'person') AS persons FROM photos WHERE status = 'done' "
               "AND ts IS NOT NULL ORDER BY ts")
 ACTIVE_GAP_H = 72        # camera hours count as "running" inside stretches with photos at least every 72 h
+# a camera whose photos stop more than ACTIVE_GAP_H before the property's last photo, but less than PENDING_DAYS,
+# is "waiting": most likely an SD card not pulled yet. The property's hours after its last photo are left out of the
+# fit and the self-check (Prop.until) until its photos arrive; silent for longer, it counts as removed
+PENDING_DAYS = 42
 SIT_K = (0.5, 1.5)       # bounds of the linked-hours factor k
 
 # The model the forecast runs: which facts it uses, how fast old weeks fade (half-life in days, None: never) and
@@ -194,6 +198,16 @@ class Prop:
     # hours that only copy another property's: run only by cameras watching the same spot as that property's
     # cameras, while those ran too. Its own forecast keeps them; a view's combined numbers count them once
     dup_hours: set = field(default_factory=set)
+    # the fit and the self-check use the hours up to this one only: a camera's photos haven't arrived yet (None: all)
+    until: datetime | None = None
+
+
+def waiting_until(end: datetime, last_photo: dict) -> datetime | None:
+    """The hour of the earliest last photo among cameras that are waiting (PENDING_DAYS): the property's hours after
+    it would count as watched by the other cameras only, with the waiting camera's visits still on its card."""
+    pend = [t for t in last_photo.values()
+            if timedelta(hours=ACTIVE_GAP_H) < end - t <= timedelta(days=PENDING_DAYS)]
+    return min(pend).replace(minute=0, second=0, microsecond=0) if pend else None
 
 
 def visit_runs(csight, labs, gap: timedelta) -> list[tuple[datetime, datetime, list[str]]]:
@@ -259,6 +273,7 @@ def gather(con, s, sel: set[str]) -> list[Prop]:
         p.shoot = [astro.shooting_light(h, pl.lat, pl.lon, s.zone) for h in act]
         p.csight = [(t, c, lab) for t, c, lab in sightings if cp[c] == pid]
         p.keyhours = {k: set(v) for k, v in per_cam.items()}
+        p.until = waiting_until(end, last_photo)
         out.append(p)
     if sh:
         homes = {key: home for key, home in sh.values()}

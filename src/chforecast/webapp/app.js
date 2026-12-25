@@ -224,7 +224,12 @@ const pctOk = m => m.show_pct !== false;
 const sitPct = (m, p, w) => !pctOk(m) ? "" : w ? (w.pct != null ? String(w.pct) : "") : String(Math.min(99, Math.max(1, Math.round(100 * p))));
 // the server's first check against the photos is still running (a % may come in a minute), not "too little data"
 const pctPending = m => !!(F && F.self_check && F.self_check.pending) || /^Checking/.test((m && m.pct_note) || "");
-const NO_PCT = "Not enough data yet for a percentage. The comparison with usual still holds.";
+const NO_PCT = "No percentage yet. The comparison with usual still holds.";
+// why a card has no %, in a few words: the server's pct_reason (older servers: from the note)
+const noPctLabel = m => {
+  const r = (F && F.self_check && F.self_check.pending) ? "checking" : (m && m.pct_reason) || (pctPending(m) ? "checking" : /reliable/.test((m && m.pct_note) || "") ? "not_reliable" : "more_weeks");
+  return r === "checking" ? "Checking…" : r === "not_reliable" ? "Not reliable yet" : "More weeks needed";
+};
 // "times better than usual" of a chance p against usual, shrunk as the server's self-check found (ratio_power)
 const timesUsual = (p, u, m) => Math.pow(p / u, (m && m.ratio_power) || 1);
 function weekHours(c, m) {
@@ -290,8 +295,8 @@ function renderWeek() {
     return '<button type="button" class="sit ' + cls + '" data-sit="' + k + '"><span class="rank">' + (k + 1) + '</span><span class="sbody">' + (multi ? '<span class="where">' + esc(x.c.name) + "</span>" : "") + '<span class="when">' + fmtDay(hx.t) + " · <span>" + ampm(h) + "–" + ampm((h + 2) % 24) + "</span></span>"
       // the chance as the headline number, and right under it how it compares with usual, the two as one block. The
       // server's own pct (calibrated, 1-99) when it shows one; while its check hasn't found the percentages reliable
-      // (show_pct false, pct null) "Not enough data yet" instead, never an uncalibrated number
-      + '<span class="chance">' + (sitPct(m, p, w) ? "<b>" + sitPct(m, p, w) + '%</b><span class="vh"> chance of a visit</span>' : '<b class="nodata">' + (pctPending(m) ? "Checking…" : "Not enough data yet") + '</b><span class="vh"> for a percentage.</span>')
+      // (show_pct false, pct null) the reason (noPctLabel) instead, never an uncalibrated number
+      + '<span class="chance">' + (sitPct(m, p, w) ? "<b>" + sitPct(m, p, w) + '%</b><span class="vh"> chance of a visit</span>' : '<b class="nodata">' + noPctLabel(m) + '</b><span class="vh"> for a percentage.</span>')
       + '<span class="rt">' + esc(cap(window.chfPlain.oddsWords(r))) + ((dropHour(hx.t, fd) || dropHour(hx.t + H, fd)) ? ' <span class="dnote">▼ feeder drops ' + ampm(dropHour(hx.t, fd) ? h : (h + 1) % 24) + "</span>" : "")
       + '</span></span><span class="wx">' + esc(wxText(hx.t, x.c.W) || "typical weather") + '</span><span class="see">' + esc(window.chfPlain.sitLink(h, Math.floor((hx.t - today()) / DAY), window.chfPlain.DAYS[dow(hx.t)])) + "</span></span></button>";
   }).join("") || '<p class="note">No shooting-light hours left this week.</p>') + "</div>"

@@ -247,7 +247,8 @@ Per animal (`animals{g}`, and per property in `properties[].animals{g}` for `hou
 | `windows[].property_id`, `.property` | | The sit's property (top-level `windows` only) |
 | `hours[]` | list | `ts`, `p` (calibrated hourly chance, or `null` like the windows), `ratio` (times a usual hour, shrunk the same way), `q` (color band 1-5, the web's cut points), `heat` (`cold` for q 1-2, `usual`, `warm`, `hot`, for older apps) |
 | `show_pct` | bool | The self-check found the percentages reliable; false: every `p` and `pct` is `null` |
-| `pct_note` | string or `null` | Why there's no percentage, in plain words ("Not enough data yet for a percentage: …"); `null` when `show_pct` |
+| `pct_note` | string or `null` | Why there's no percentage, in plain words ("Needs more weeks of photos for a percentage: …", "Not reliable enough yet on your photos: …", "Checking the forecast…"); `null` when `show_pct` |
+| `pct_reason` | string or `null` | The same in a word, for a card: `checking`, `more_weeks` or `not_reliable`; `null` when `show_pct` |
 | `usual` | 0..1 | How often a usual hour in shooting light had a visit (recency-weighted) |
 | `usual_sit` | 0..1 | The same for a usual 2-hour sit |
 | `sit_k` | 0.5..1.5 | How the two hours of a sit are linked |
@@ -265,8 +266,7 @@ so its uncalibrated percentages are never shown.
 
 **`p: null`.** While the self-check hasn't found an animal's percentages reliable (`show_pct: false`, for example on a
 new server, before about 4 weeks of photos, or for an animal whose percentages didn't come close to what happened),
-its hours and windows have `p: null` and `pct: null`, and `pct_note` says why in plain words ("Not enough data yet for
-a percentage: ..."). `ratio`, `q` and `heat` are still sent and the windows are still ranked best first, so a client
+its hours and windows have `p: null` and `pct: null`, and `pct_note` says why in plain words (`pct_reason` in a word). `ratio`, `q` and `heat` are still sent and the windows are still ranked best first, so a client
 can show the comparison words. Older CheapHunter apps skip hours and windows without a number. The formulas:
 [forecast-math.md](forecast-math.md).
 

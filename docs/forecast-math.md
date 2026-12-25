@@ -49,7 +49,8 @@ In plain words:
 8. **"2 times better than usual"** compares a sit with what a usual 2 hours in shooting light really had.
 9. A **self-check** runs once a day: it replays the past weeks as if each were the coming week and scores the
    forecast against what your cameras saw. Percentages are shown only for animals where they came out close to what
-   happened. Elsewhere the server sends no percentage (`p: null`) and the screens say "Not enough data yet".
+   happened. Elsewhere the server sends no percentage (`p: null`) and the screens say why: "More weeks needed",
+   or "Not reliable yet" when the check found them off.
 
 ## From photos to visits
 
@@ -292,8 +293,8 @@ r_day = (Σ p_cal(h) / (u · n)) ^ β      over the day's n shooting-light hours
 
 **No percentage yet.** For an animal whose percentages the self-check hasn't found reliable (below), the API sends
 `p: null` and `pct: null` for its hours and best sits, with `show_pct: false` and a `pct_note`. `ratio` and `q` are
-still sent, so the sits are still ranked and the grid still colored; the screens say "Not enough data yet" instead of
-a number. (Older CheapHunter apps skip hours and sits without a number, so they show the forecast for those animals
+still sent, so the sits are still ranked and the grid still colored; the screens say why instead of a number
+(`pct_reason`: "Checking…", "More weeks needed" or "Not reliable yet"). (Older CheapHunter apps skip hours and sits without a number, so they show the forecast for those animals
 again once the self-check passes.) Where a number is needed for drawing, the web app works it back from the ratio:
 p = u · r^(1/β).
 
@@ -365,6 +366,13 @@ weights, before calibration.)
 - **The percentages need history.** Calibration and the self-check need at least 300 checked hours, 30 visit hours and
   2 checked weeks before they're used, and the percentages are shown only after they've come close to what happened
   on at least 2 weeks. Until then you get the comparison words only.
+- **Photos that come in late.** A camera whose photos stop more than 72 h before the property's last photo, but less
+  than 6 weeks (`PENDING_DAYS`), is taken to be waiting (most often an SD card that hasn't been pulled yet). The
+  property's hours after its last photo would look watched by the other cameras only, with its visits still on the
+  card, so they're left out of the fit (weight 0) and the self-check until its photos arrive. Silent for longer, it
+  counts as taken down. A motion-only camera counts the quiet hours between two photos up to 72 h apart as watched
+  with no visit, and nothing after its last photo. When photos come in that were taken before the check's newest
+  photo (a card pulled late), the check runs again within about 10 minutes of them being processed, not the next day.
 - **Forecast weather is a forecast.** The model learned from recorded weather and is applied to forecast weather.
   The point is rounded to about 10 km.
 - **Clock time.** The time block is clock time, which moves against sunrise at the daylight-saving change; the light
@@ -388,18 +396,37 @@ is sent without its old, uncalibrated percentages.
 2. **Pick the model.** It scores the model it uses now against the default setup, and, if you entered season dates,
    the default setup plus the rut and opener facts. A challenger replaces the current one only if its Brier score is
    at least 0.5% lower and its log loss is no higher.
-3. **Calibrate.** The Platt fix (a, b) is fitted on all the replayed weeks' forecasts, if there are at least 300
+3. **Calibrate.** The Platt fix (a, b) is fitted on all the replayed weeks' forecasts, with its slope b pulled
+   toward 1 (L2 strength 25 on b − 1, "shrunk"; the same in the replay), so a few odd weeks can't stretch or squash
+   every percentage. It needs at least 300
    checked hours, 30 visit hours and 2 weeks. During the replay each week's forecasts are calibrated with a fit on the
    earlier weeks only, so the scores below are honest.
 4. **The gate.** A percentage is shown for an animal only if all of these hold:
    - the calibration exists (step 3);
    - on at least 2 replayed weeks with a calibration from earlier weeks only, in shooting light, the hourly
      percentages were within 6 points of what happened on average (ECE ≤ 0.06) and the 2-hour sits' within 8 points
-     (ECE ≤ 0.08);
+     (ECE ≤ 0.08), or within the chance bound if that is higher: the error a forecast that is exactly right would
+     still get by chance on that few hours or sits (the 95th percentile of 400 draws of outcomes from its own
+     percentages, a fixed seed). On one season's few hundred sits that bound is 7-12 points; on a long history it
+     falls below 8 and the fixed limits apply;
    - with the final calibration, the same holds over every replayed week;
    - the forecast beat a flat rate (Brier skill above 0).
 
    Otherwise `show_pct` is false and the API sends `p: null` (above).
+
+   On one real season (2 cameras at one property, about 90 days: an SD-card camera and a motion-only one), before
+   and after the slope pull, the chance bound and the waiting-camera rule. Copies leave out the SD card's last weeks,
+   as if it hadn't been pulled yet. Sit calibration error on the shown weeks / the limit; ✓ = a % is shown:
+
+   | Any deer | Before | After |
+   |---|---|---|
+   | Full season | 7.7 / 8 ✓ | 7.5 / 8 ✓ (best fifth of sits had a visit 31% of the time, a usual sit 21%) |
+   | Card not pulled for 11 days | 9.4 / 8 ✗ | 7.7 / 8 ✓ |
+   | ... 3 weeks | 8.0 / 8 ✗ | 7.6 / 8.6 ✓ |
+   | ... 4½ weeks | 11.3 / 8 ✗ | hourly 6.7 / 6.7 ✗ (by 0.04): "Not reliable enough yet" |
+
+   Doe and buck pass in all four, before and after. "Any animal" still fails (sits 13-24 points
+   off): its percentages really are off, so they stay hidden.
 5. **The shrink β** and the **accuracy note** come from the same replay: the sits it rated best (its top fifth) and
    how often they had a visit, against every sit. Under the best sits (web and app), once the percentages are shown:
    "Checked against your last N weeks of photos: the sits it rated best had a deer visit X% of the time, against Y%
