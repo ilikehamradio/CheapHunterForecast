@@ -237,3 +237,46 @@ def test_no_share_key_gets_views_or_can_set_them(world, who):
         if r.status_code == 200:
             leaked = keys_in(r.json()) & {"range_m", "view", "views", "view_group", "lat", "lon"}
             assert not leaked, (who, path, leaked)
+
+
+# --------------------------------------------------------------------------- counting
+def test_cameras_watching_one_spot_count_once_across_properties(cams, service):
+    """north and south (property 1) and creek (property 2) catch the same deer at 06:00, 06:10 and 06:05 each day:
+    two visits on two properties, until they're one spot. Then it's one visit, on the property whose cameras took
+    the most photos (a tie here, six each: the lower property id), and the group's running hours count once."""
+    from chforecast import fcmodel, places
+    client, pid = cams
+    def tiles():
+        return client.get("/web/api/season", headers=ADMIN).json()["tiles"]["visits"]
+    before = tiles()
+    assert client.put("/api/v1/cameras/north/view", headers=ADMIN, json={"view": "same", "with": "creek"}).status_code == 200
+    assert client.put("/api/v1/cameras/south/view", headers=ADMIN, json={"view": "same", "with": "creek"}).status_code == 200
+    c = service.reader()
+    assert views.counting_props(c) == {"north": 1, "south": 1, "creek": 1}
+    assert views.counting_props(c, {"north", "creek"}) == {"north": pid, "south": 1, "creek": pid}   # creek: more photos
+    assert views.counting_props(c, {"north", "south"}) == places.camera_props(c)    # creek not selected: as it is
+    after = tiles()
+    assert after == before - 3                     # one morning visit a day instead of two, for 3 days
+    blocks = fcmodel.gather(c, service.settings, set(places.camera_props(c)))
+    assert [b.pl.property_id for b in blocks] == [1]
+    assert set(blocks[0].ncam.values()) == {1}     # three cameras, one spot: running hours count once
+    # one property's own view is never merged with another's
+    one = client.get(f"/web/api/season?properties=1", headers=ADMIN).json()["tiles"]["visits"]
+    assert one == 3
+
+
+def test_a_group_change_rebuilds_the_forecast_and_self_check(cams, service, monkeypatch):
+    client, _ = cams
+    calls = []
+    monkeypatch.setattr(service, "request_forecast", lambda *a, **k: calls.append("forecast"))
+    monkeypatch.setattr(service, "request_selfcheck", lambda *a, **k: calls.append("selfcheck"))
+    assert client.patch("/api/v1/cameras/creek", headers=ADMIN, json={"facing": 45}).status_code == 200
+    assert calls == []                              # no location: no group changed
+    place(client, "north", 0)
+    assert calls == []
+    place(client, "creek", 3)                       # now they overlap
+    assert calls == ["forecast", "selfcheck"]
+    client.put("/api/v1/cameras/creek/view", headers=ADMIN, json={"view": "auto"})   # already from the map
+    assert calls == ["forecast", "selfcheck"]
+    client.put("/api/v1/cameras/creek/view", headers=ADMIN, json={"view": "own"})
+    assert calls == ["forecast", "selfcheck"] * 2

@@ -769,6 +769,12 @@ def create_app(service) -> FastAPI:
     # ---------------------------------------------------------------- cameras, refills, feeders (admin)
     CAM_COLS = "camera, name, note, clock, offset_hours, property_id, lat, lon, facing, fov, range_m, view_group"
 
+    def regroup_views():
+        """Cameras that watch the same spot count as one (views.py): the forecast is built again, and its self-check
+        runs again on the new counts (the season log follows on its own: its cache key has the cameras' settings)."""
+        service.request_forecast()
+        service.request_selfcheck()
+
     def cam_out(r) -> dict:
         d = dict(r)
         g = d.pop("view_group")
@@ -789,12 +795,16 @@ def create_app(service) -> FastAPI:
     def put_camera_view(camera: str, body: CameraView):
         """Set "Same view as…" for a camera; a setting by hand always wins over the map. Returns the groups."""
         with service.writer() as c:
+            before = views.camera_groups(c)
             try:
                 views.set_view(c, camera, body.view, body.with_)
             except LookupError as e:
                 raise HTTPException(404, "no such camera" + (f": {e.args[0]}" if e.args and e.args[0] != camera else ""))
             except ValueError as e:
                 raise HTTPException(422, str(e))
+            regrouped = views.camera_groups(c) != before
+        if regrouped:
+            regroup_views()
         return views.summary(con())
 
     @app.patch(v1 + "/cameras/{camera}", dependencies=[Depends(admin)])
@@ -805,6 +815,7 @@ def create_app(service) -> FastAPI:
             cur = c.execute("SELECT name, clock, offset_hours FROM cameras WHERE camera = ?", (camera,)).fetchone()
             if cur is None:
                 raise HTTPException(404, "no such camera")
+            before = views.camera_groups(c) if {"lat", "lon", "facing", "fov", "range_m"} & got else None
             # the web form always sends the name, clock and offset: only a real change updates the photo times, or
             # makes the name the owner's
             changes = {k: v for k, v in changes.items() if k not in cur.keys() or v != cur[k]}
@@ -817,6 +828,7 @@ def create_app(service) -> FastAPI:
             for k in ("facing", "fov", "range_m"):   # null clears; the view groups follow (views.py)
                 if k in got:
                     c.execute(f"UPDATE cameras SET {k} = ? WHERE camera = ?", (getattr(body, k), camera))
+            regrouped = before is not None and views.camera_groups(c) != before
             if body.property_id is not None:
                 need_property(c, body.property_id)
                 pipeline.move_camera(c, camera, body.property_id, s)
@@ -828,6 +840,8 @@ def create_app(service) -> FastAPI:
                 service.request_retime(c, [camera])
         if retime:
             service.retime_soon()
+        if regrouped:                 # which cameras watch the same spot changed: they're counted again
+            regroup_views()
         service.wake()
         return cam_out(con().execute(f"SELECT {CAM_COLS} FROM cameras WHERE camera = ?", (camera,)).fetchone())
 

@@ -222,3 +222,50 @@ def set_view(con, camera: str, view: str, with_camera: str | None = None) -> Non
         left = [r[0] for r in con.execute("SELECT camera FROM cameras WHERE view_group = ?", (old,))]
         if len(left) == 1:
             con.execute("UPDATE cameras SET view_group = NULL WHERE camera = ?", (left[0],))
+
+
+def counting_props(con, sel=None) -> dict[str, int]:
+    """Each camera's property for counting visits (places.camera_props), except that properties tied together by
+    cameras watching the same spot count as one place: every selected camera of them counts on the one whose
+    selected cameras took the most photos (the lowest property id on a tie). Photos on one property within the visit
+    gap are one visit (as they always were), so the shared spot's sightings merge into one visit, and the group's
+    running hours count once. sel: only these cameras count (None: every camera)."""
+    from . import places
+    cp = dict(places.camera_props(con))
+    inside = (lambda c: c in cp) if sel is None else (lambda c: c in cp and c in sel)
+    members: dict[str, list[str]] = {}
+    for cam, key in camera_groups(con).items():
+        if inside(cam):
+            members.setdefault(key, []).append(cam)
+    parent: dict[int, int] = {}
+
+    def root(x):
+        parent.setdefault(x, x)
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+    for cs in members.values():
+        ps = sorted({cp[c] for c in cs})
+        for q in ps[1:]:
+            parent[root(q)] = root(ps[0])
+    if not parent:
+        return cp
+    shots = dict(con.execute("SELECT camera, count(*) FROM photos WHERE status = 'done' GROUP BY camera").fetchall())
+    per: dict[int, int] = {}
+    for c, q in cp.items():
+        if inside(c):
+            per[q] = per.get(q, 0) + shots.get(c, 0)
+    comps: dict[int, list[int]] = {}
+    for q in list(parent):
+        comps.setdefault(root(q), []).append(q)
+    home = {q: min(qs, key=lambda x: (-per.get(x, 0), x)) for qs in comps.values() for q in qs}
+    return {c: (home.get(q, q) if inside(c) else q) for c, q in cp.items()}
+
+
+def counting_keys(con, sel=None) -> dict[str, str]:
+    """Each camera's running-hours key: cameras watching the same spot share one, so their hours count once."""
+    out = {}
+    for cam, key in camera_groups(con).items():
+        out[cam] = key if sel is None or cam in sel else cam
+    return out

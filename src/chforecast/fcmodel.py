@@ -19,7 +19,7 @@ from datetime import date, datetime, timedelta
 
 import numpy as np
 
-from . import astro, db, places, weather
+from . import astro, db, places, views, weather
 
 TEMP_BANDS = [(-99, 30, "Below 30°F"), (30, 40, "30s"), (40, 50, "40s"), (50, 60, "50s"),
               (60, 70, "60s"), (70, 80, "70s"), (80, 199, "80°F+")]
@@ -194,7 +194,9 @@ class Prop:
 def gather(con, s, sel: set[str]) -> list[Prop]:
     """Every property in the camera selection sel that has running hours, with its history rows (attrs)."""
     pls = places.places(con, s)
-    cp = places.camera_props(con)
+    # cameras that watch the same spot (views.py) count as one: on one property, with their running hours once
+    cp = views.counting_props(con, sel)
+    vkey = views.counting_keys(con, sel)
     photos = [(db.parse_ts(r["ts"]), r) for r in con.execute(PHOTOS_SQL) if r["camera"] in sel]
     sightings = [(db.parse_ts(r["ts"]), r["camera"], r["label"])
                  for r in con.execute("SELECT ts, camera, label FROM sightings") if r["camera"] in sel]
@@ -208,7 +210,10 @@ def gather(con, s, sel: set[str]) -> list[Prop]:
         pl = pls[pid]
         Pp = [(t, r) for t, r in photos if cp[r["camera"]] == pid]
         cams = sorted({r["camera"] for _, r in Pp})
-        per_cam = {c: active_hours([t for t, r in Pp if r["camera"] == c]) for c in cams}
+        keys = sorted({vkey.get(c, c) for c in cams})
+        own = {c: set(active_hours([t for t, r in Pp if r["camera"] == c])) for c in cams}
+        # a spot watched by several cameras ran whenever one of them did, and counts once
+        per_cam = {k: sorted(set().union(*(own[c] for c in cams if vkey.get(c, c) == k))) for k in keys}
         ncam = Counter(h for hs in per_cam.values() for h in hs)
         act = sorted(ncam)
         if not act:
@@ -227,8 +232,8 @@ def gather(con, s, sel: set[str]) -> list[Prop]:
         fr = feeders.get(pid)
         auto = datetime.fromisoformat(fr["since"]) if fr and fr["enabled"] and fr["since"] else None
         # cameras running now: those with a photo in the 72 h before the property's last one
-        end, last_photo = Pp[-1][0], {r["camera"]: t for t, r in Pp}
-        cams_now = sum(1 for c in cams if end - last_photo[c] <= timedelta(hours=ACTIVE_GAP_H)) or 1
+        end, last_photo = Pp[-1][0], {vkey.get(r["camera"], r["camera"]): t for t, r in Pp}
+        cams_now = sum(1 for k in keys if end - last_photo[k] <= timedelta(hours=ACTIVE_GAP_H)) or 1
         p = Prop(pl, cams, act, dict(ncam), weather.recorded(con, pl.point), weather.forecast(con, pl.point),
                  cam_temp, people, [(t, lab) for t, c, lab in sightings if cp[c] == pid], auto, cams_now)
         p.rows = [attrs(p, h, s.zone, dates) for h in act]
