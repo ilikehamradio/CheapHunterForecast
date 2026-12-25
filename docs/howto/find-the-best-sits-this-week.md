@@ -12,17 +12,21 @@ disclaimers: forecast-limits, regs, not-legal-advice
 2. Click **This week**.
 3. Read the **Best sits**. Each one shows:
    - the property (when your selection covers several),
-   - how it compares with a usual stretch of shooting light, in words: *3 times better than usual*, *better than
-     usual*, *about usual*, down to *much worse than usual*,
+   - in big numbers, the rough chance of at least one visit in those 2 hours, such as **45%**. It never shows more
+     than 99%: nothing is certain,
+   - right under it, how that compares with a usual stretch of shooting light, in words: *3 times better than usual*,
+     *better than usual*, *about usual*, down to *much worse than usual*,
    - the forecast weather in a few words, such as *27°F · cloudy · light wind*.
 
-   That's the one number for a sit: how it compares with usual. The note under the cards says what it's compared
-   with (a usual 2 hours in shooting light). The week grid's squares show each hour's rough chance in percent.
+   The note under the cards says what the percent is and what it's compared with: a usual 2 hours in shooting light
+   (the "how often it was right" note gives a usual sit's chance in percent). Until the server has checked its forecast against a few weeks of your own
+   photos and found its percentages close to what happened, a card says **Not enough data yet** where the percent
+   goes (**Checking…** for about a minute while the server first checks), and the note says why; "better than usual" still shows.
 4. Read **how often it was right**, at the end of that note: *Checked against your last 9 weeks of photos: the sits
    it rated best had a deer visit 35% of the time, against 21% for a usual sit.* The server checks its forecast
    against your own photos once a day; the note shows once there's enough checked data.
 
-![This week: the note that the odds are a guide and not legal advice, the three best sits with date, time, rating and weather, and the week grid](../images/web-best-sits-and-week.webp)
+![This week: the note that the odds are a guide and not legal advice, the three best sits with date, time, each one's chance of a visit as a big percent with how it compares with usual right under it, the weather, and the week grid](../images/web-best-sits-and-week.webp)
 
 - It's a rough guide, not a promise.
 - The math behind the chance and "times better than usual": [how the forecast's odds are worked out](../forecast-math.md).

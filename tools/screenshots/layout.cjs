@@ -955,11 +955,17 @@ async function guestChecks(browser, problems, check) {
     if (act && /All (cameras|properties)/.test(await page.locator("#title").textContent())) fail(`${what}: a one-property key's headline says "${await page.locator("#title").textContent()}"`);
     if (!(await page.locator("#gout").isVisible())) fail(`${what}: no Sign out button`);
     if ((await page.locator("#best .sit").count()) < 1) fail(`${what}: no best sits`);
-    // each best sit shows one number, how it compares with usual ("2 times better than usual", A7): no bare "N%"
+    // each best sit shows its chance as the headline number ("28%") with "2 times better than usual" right under it,
+    // in one block: the % is the card's biggest text, the words start under it, both inside the card
     const sitBad = await page.evaluate(() => [...document.querySelectorAll("#best .sit")].map((c) => {
-      const r = c.getBoundingClientRect(), rt = c.querySelector(".rt"), body = c.querySelector(".sbody");
-      if (!rt || !body || !/usual/.test(rt.textContent)) return `no "… than usual" words (${rt && rt.textContent})`;
-      if (/\d%/.test(c.textContent)) return `a bare % on the card (${c.textContent.trim()})`;
+      const r = c.getBoundingClientRect(), rt = c.querySelector(".chance .rt"), pc = c.querySelector(".chance b"), body = c.querySelector(".sbody");
+      if (!rt || !body || !/usual/.test(rt.textContent)) return `no "… than usual" words under the % (${rt && rt.textContent})`;
+      // the server's calibrated % or, while it has none yet, "Not enough data yet" in its place
+      if (!pc || !/^(\d{1,2}%|Not enough data yet)$/.test(pc.textContent)) return `no headline % (${pc && pc.textContent})`;
+      const pr = pc.getBoundingClientRect(), wr = rt.getBoundingClientRect(), when = c.querySelector(".when");
+      if (wr.top < pr.bottom - 1 || wr.top - pr.bottom > 8) return "the words aren't right under the %";
+      if (/%$/.test(pc.textContent) && parseFloat(getComputedStyle(pc).fontSize) <= parseFloat(getComputedStyle(when).fontSize)) return "the % isn't the biggest text";
+      if (pr.right > r.right + 0.5) return "the % sticks out of the card";
       const b = body.getBoundingClientRect();
       if (b.right > r.right + 0.5 || b.bottom > r.bottom + 0.5) return "the text sticks out of the card";
       if (c.scrollWidth > c.clientWidth) return "the card scrolls sideways";

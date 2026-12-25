@@ -326,6 +326,12 @@ tomorrow morning ›"): the CheapHunter app's `scripts/dev/guide-screenshots.mjs
 780 px wide, drawn status bar) with one extra step that picks the Water hole camera, paired with this repo's `--fake`
 demo server on 127.0.0.1 (reached as the example home address, answered in the browser).
 
+`app-forecast-camera`, `app-forecast-dark` and `app-offline` were re-taken when the best sits got their % back as the
+headline number, with "2 times better than usual" right under it: the same script and extra step (forecast group,
+390 x 821, 2x, 780 px wide, drawn status bar, the Water hole camera picked; `app-forecast-dark` with the app's
+appearance set to dark in the script's prefs, `app-offline` the run's saved-copy shot), paired with this repo's
+`--fake` demo server on 127.0.0.1 (reached as the example home address, answered in the browser).
+
 `web-bucks`, `web-photos` and `web-patterns` were re-taken when the Bucks tab was folded into Photos (U3): `web-bucks`
 is now the top of Photos (the "When bucks show up" line and the first row of buck visits) and `web-photos` the less
 common visitors below them, both from `teach.sh`; `web-patterns` (the plain Time of day intro) from `shoot.sh`.

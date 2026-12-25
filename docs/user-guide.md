@@ -485,17 +485,21 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
 2. Click **This week**.
 3. Read the **Best sits**. Each one shows:
    - the property (when your selection covers several),
-   - how it compares with a usual stretch of shooting light, in words: *3 times better than usual*, *better than
-     usual*, *about usual*, down to *much worse than usual*,
+   - in big numbers, the rough chance of at least one visit in those 2 hours, such as **45%**. It never shows more
+     than 99%: nothing is certain,
+   - right under it, how that compares with a usual stretch of shooting light, in words: *3 times better than usual*,
+     *better than usual*, *about usual*, down to *much worse than usual*,
    - the forecast weather in a few words, such as *27°F · cloudy · light wind*.
 
-   That's the one number for a sit: how it compares with usual. The note under the cards says what it's compared
-   with (a usual 2 hours in shooting light). The week grid's squares show each hour's rough chance in percent.
+   The note under the cards says what the percent is and what it's compared with: a usual 2 hours in shooting light
+   (the "how often it was right" note gives a usual sit's chance in percent). Until the server has checked its forecast against a few weeks of your own
+   photos and found its percentages close to what happened, a card says **Not enough data yet** where the percent
+   goes (**Checking…** for about a minute while the server first checks), and the note says why; "better than usual" still shows.
 4. Read **how often it was right**, at the end of that note: *Checked against your last 9 weeks of photos: the sits
    it rated best had a deer visit 35% of the time, against 21% for a usual sit.* The server checks its forecast
    against your own photos once a day; the note shows once there's enough checked data.
 
-![This week: the note that the odds are a guide and not legal advice, the three best sits with date, time, rating and weather, and the week grid](images/web-best-sits-and-week.webp)
+![This week: the note that the odds are a guide and not legal advice, the three best sits with date, time, each one's chance of a visit as a big percent with how it compares with usual right under it, the weather, and the week grid](images/web-best-sits-and-week.webp)
 
 - It's a rough guide, not a promise.
 - The math behind the chance and "times better than usual": [how the forecast's odds are worked out](forecast-math.md).
@@ -2374,12 +2378,13 @@ browser to check. From a terminal: `docker compose exec forecast chforecast pair
 2. At the top, **Cameras:** picks what the forecast is for: **All properties**, one property or one camera; the whole
    screen follows it. **Animal** picks the animal, e.g. **Any deer**. Each shows only when there's more than one to
    choose from.
-3. Read the best sits: each card shows the day, the 2-hour window, how much better than usual it is (the one number
-   for a sit, such as **2 times better than usual**) and the weather. **See this morning ›** (or **See tomorrow evening ›**, **See Saturday
+3. Read the best sits: each card shows the day, the 2-hour window, the rough chance of a visit in big numbers
+   (such as **28%**), how much better than usual that is right under it (such as **2 times better than usual**) and the
+   weather. **See this morning ›** (or **See tomorrow evening ›**, **See Saturday
    morning ›**: it names the sit's day) jumps to those hours in
    the coming week below.
 
-![The app's Forecast screen with the Water hole camera chosen under Cameras: the best sits for any deer at that camera, each with how much better than usual, the weather and a See … button that names the day, such as See tomorrow morning](images/app-forecast-camera.webp)
+![The app's Forecast screen with the Water hole camera chosen under Cameras: the best sits for any deer at that camera, each with its chance of a visit as a big percent, how much better than usual right under it, the weather and a See … button that names the day, such as See tomorrow morning](images/app-forecast-camera.webp)
 
 - The forecast is text only. Photos show only on the Season log of the Android app
   ([the season log in the app](#see-the-last-14-days-any-range-and-the-season-log-in-the-app)).
@@ -2474,7 +2479,7 @@ To change or revoke it later, tap the key under **Your share keys**
 3. Tap **Link to forecast camera** and pick the camera.
 4. The spot now shows that camera's chances and next best sit, with buttons to open its forecast or season log.
 
-![The app's Forecast screen for one camera: the best sits, each with how much better than usual it is, and the next 7 days](images/app-forecast-camera.webp)
+![The app's Forecast screen for one camera: the best sits, each with its chance of a visit as a big percent and how much better than usual it is, and the next 7 days](images/app-forecast-camera.webp)
 
 - Only cameras your key may see are offered.
 - Any spot (a camera, stand or blind) can have a facing and field of view, drawn as a cone on the map.

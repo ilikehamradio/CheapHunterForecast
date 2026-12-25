@@ -219,6 +219,12 @@ function weekCtxs(m) {
 // and best sits still work; no number is shown for it (pctOk)
 const hourP = (x, m) => x.p != null ? x.p : x.ratio != null && m.usual ? m.usual * Math.pow(x.ratio, 1 / (m.ratio_power || 1)) : undefined;
 const pctOk = m => m.show_pct !== false;
+// a best sit's percentage as shown, or "" for none: the server's own pct for its window (null while its check hasn't
+// found the percentages reliable); an older server's windows-less sits: the chance worked out here, capped at 99
+const sitPct = (m, p, w) => !pctOk(m) ? "" : w ? (w.pct != null ? String(w.pct) : "") : String(Math.min(99, Math.max(1, Math.round(100 * p))));
+// the server's first check against the photos is still running (a % may come in a minute), not "too little data"
+const pctPending = m => !!(F && F.self_check && F.self_check.pending) || /^Checking/.test((m && m.pct_note) || "");
+const NO_PCT = "Not enough data yet for a percentage. The comparison with usual still holds.";
 // "times better than usual" of a chance p against usual, shrunk as the server's self-check found (ratio_power)
 const timesUsual = (p, u, m) => Math.pow(p / u, (m && m.ratio_power) || 1);
 function weekHours(c, m) {
@@ -282,12 +288,19 @@ function renderWeek() {
     // each card is a button (F7): it shows that sit in the grid below (goSit). A <button> holds only inline content,
     // so the card's parts are <span>s (app.css shows them as blocks)
     return '<button type="button" class="sit ' + cls + '" data-sit="' + k + '"><span class="rank">' + (k + 1) + '</span><span class="sbody">' + (multi ? '<span class="where">' + esc(x.c.name) + "</span>" : "") + '<span class="when">' + fmtDay(hx.t) + " · <span>" + ampm(h) + "–" + ampm((h + 2) % 24) + "</span></span>"
+      // the chance as the headline number, and right under it how it compares with usual, the two as one block. The
+      // server's own pct (calibrated, 1-99) when it shows one; while its check hasn't found the percentages reliable
+      // (show_pct false, pct null) "Not enough data yet" instead, never an uncalibrated number
+      + '<span class="chance">' + (sitPct(m, p, w) ? "<b>" + sitPct(m, p, w) + '%</b><span class="vh"> chance of a visit</span>' : '<b class="nodata">' + (pctPending(m) ? "Checking…" : "Not enough data yet") + '</b><span class="vh"> for a percentage.</span>')
       + '<span class="rt">' + esc(cap(window.chfPlain.oddsWords(r))) + ((dropHour(hx.t, fd) || dropHour(hx.t + H, fd)) ? ' <span class="dnote">▼ feeder drops ' + ampm(dropHour(hx.t, fd) ? h : (h + 1) % 24) + "</span>" : "")
-      + '</span><span class="wx">' + esc(wxText(hx.t, x.c.W) || "typical weather") + '</span><span class="see">' + esc(window.chfPlain.sitLink(h, Math.floor((hx.t - today()) / DAY), window.chfPlain.DAYS[dow(hx.t)])) + "</span></span></button>";   // one number per sit (A7): "2 times better than usual", no bare "28%" beside it
+      + '</span></span><span class="wx">' + esc(wxText(hx.t, x.c.W) || "typical weather") + '</span><span class="see">' + esc(window.chfPlain.sitLink(h, Math.floor((hx.t - today()) / DAY), window.chfPlain.DAYS[dow(hx.t)])) + "</span></span></button>";
   }).join("") || '<p class="note">No shooting-light hours left this week.</p>') + "</div>"
-    // what "better than usual" compares with, once under the cards (like the app's note): a rough guide, not a promise
-    + (top.length ? '<p class="note sitnote">Compared with a usual 2 hours in shooting light. A rough guide, not a promise.'
-      // how often it was right, from the server's daily check against your own photos (accuracy_note)
+    // once under the cards (like the app's note): what the % is and what "better than usual" compares it with, or the
+    // server's reason there's no % yet (pct_note); then how often it was right, from the server's daily check
+    // against your own photos (accuracy_note)
+    + (top.length ? '<p class="note sitnote">' + (top.some(([p, , , w]) => sitPct(m, p, w))
+        ? "The % is the chance of at least one visit in the 2 hours. “Better than usual” compares it with a usual 2 hours in shooting light. A rough guide, not a promise."
+        : esc(m.pct_note || NO_PCT))
       + (m.accuracy_note ? " " + esc(m.accuracy_note) : "") + "</p>" : ""));
   $("best").querySelectorAll("[data-sit]").forEach(b => b.onclick = () => { const [, i, x] = top[+b.dataset.sit]; goSit(x.c.pid, i); });
   // the grid: one property at a time. The page's one "Cameras:" picker rules it (F6): on "All" (a selection that spans
@@ -345,7 +358,8 @@ function renderWeek() {
   morph($("weeklegend"), (DROPS(fd).length ? '<div class="lrow"><i class="dmark">▼</i> feeder drop (' + dropTxt(fd) + ")</div>" : "")
     + '<div class="lrow"><span><i class="sw hq5"></i><b>Red</b> = best time to sit. <i class="sw hq1"></i><b>Blue</b> = slow. ' + (pctOk(m) ? "Numbers = chance of a visit that hour. " : "") + "Boxed = best sits. Faded = outside shooting light. "
     + (TOUCH() ? "Tap a day to see its hours." : "Click a square for details.") + "</span></div>"
-    + (pctOk(m) ? "" : '<p class="note pctnote">' + esc(m.pct_note || "Not enough data yet for a percentage. The comparison with usual still holds.") + "</p>"));
+    // the reason there's no % yet, here only when there are no best-sit cards to say it under (their note does)
+    + (pctOk(m) || top.length ? "" : '<p class="note pctnote">' + esc(m.pct_note || NO_PCT) + "</p>"));
 }
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 let weekAll = false, weekScroll = false;   // a phone: all 24 hours (for the visit only); scroll to the first daylight hour once drawn

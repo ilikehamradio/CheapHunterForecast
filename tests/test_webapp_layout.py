@@ -220,36 +220,69 @@ def test_keep_place_check_starts_watching_once_the_button_stands_still():
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
-def test_best_sit_shows_one_number_how_it_compares_with_usual():
-    # QA round 2 (A7): one number per sit, "3 times better than usual"; no bare "92%" beside it that a hunter can't
-    # place. The line under the rating is just the weather. The card's own code is run with made-up stand-ins.
+def test_best_sit_shows_its_chance_as_the_headline_with_how_it_compares_under_it():
+    # The percentage is back (after QA round 2's A7 took it away): each card shows the chance as its headline number
+    # ("92%"), with "3 times better than usual" right under it in the same block, so the two read together. Screen
+    # readers hear "92% chance of a visit". The server's own windows give the number (pct, calibrated) and the words
+    # (ratio); while the server's check hasn't found its percentages reliable (show_pct false, pct null) the card says
+    # "Not enough data yet" instead, never a number. The card's own code is run with made-up stand-ins.
     import json
     body = re.search(r"top\.map\(\(\[p, i, x, w\], k\) => \{\n(.*?)\n  \}\)\.join", APP, re.S).group(1)
+    helpers = re.search(r"^const pctOk = .*?\nconst NO_PCT = [^\n]*\n", APP, re.S | re.M).group(0)
     js = r"""
 globalThis.window = globalThis; require(PLAIN); const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"), fmtDay = () => "Fri Dec 25",
   ampm = h => (h % 12 || 12) + (h < 12 ? "am" : "pm"), rate = () => ["much better than usual", "r5"], H = 3600000,
-  wxText = () => "29°F · clear · breezy", dropHour = () => false, u2 = 0.3, m = {},
+  wxText = () => "29°F · clear · breezy", dropHour = () => false, u2 = 0.3,
   timesUsual = (p, u, m) => Math.pow(p / u, (m && m.ratio_power) || 1),
   DAY = 24 * H, today = () => Date.UTC(2026, 11, 25), dow = t => (new Date(t).getUTCDay() + 6) % 7;
-const card = (multi, p) => ((p, i, x, k, w) => {
+HELPERS
+const card = (multi, p, w, m) => ((p, i, x, k, w) => {
 BODY
-})(p, 0, {hrs: [{t: Date.UTC(2026, 11, 25, 6)}], c: {name: "Clear <Creek>", fd: null, W: null}}, 0);
-console.log(JSON.stringify([card(false, 0.92), card(true, 0.034), card(false, 0.996), card(false, 0.994)]));""".replace("BODY", body).replace("PLAIN", json.dumps(str(WEB / "plain.js")))
-    one, two, top, near = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
-    assert "%" not in one + two + top + near and 'class="chance"' not in one
+})(p, 0, {hrs: [{t: Date.UTC(2026, 11, 25, 6)}], c: {name: "Clear <Creek>", fd: null, W: null}}, 0, w);
+let F = null;
+const on = {show_pct: true}, off = {show_pct: false, pct_note: "Not enough data yet for a percentage: …"},
+  checking = {show_pct: false, pct_note: "Checking the forecast against your photos… (about 1 min)."};
+console.log(JSON.stringify([card(false, 0.92, null, {}), card(true, 0.034, null, {}), card(false, 0.996, null, {}), card(false, 0.994, null, {}),
+  card(false, 0.31, {pct: 31, p: 0.31, ratio: 2.4}, on), card(false, 0.31, {pct: null, p: null, ratio: 2.4}, off),
+  card(false, 0.31, {pct: 31, p: 0.31, ratio: 2.4}, off), card(false, 0.31, {pct: null, p: null, ratio: 2.4}, checking),
+  (F = {self_check: {pending: true}}, card(false, 0.31, {pct: null, p: null, ratio: 2.4}, {show_pct: false}))]));""".replace("BODY", body).replace("HELPERS", helpers).replace("PLAIN", json.dumps(str(WEB / "plain.js")))
+    one, two, top, near, srv, gated, stale, checking, pending = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    chance = '<span class="chance"><b>92%</b><span class="vh"> chance of a visit</span><span class="rt">3 times better than usual</span></span>'
+    assert chance in one and one.count("%") == 1            # one headline %, the words right under it, nothing else
+    assert one.index('<span class="when">') < one.index(chance) < one.index('<span class="wx">') < one.index('<span class="see">')
     assert '<span class="wx">29°F · clear · breezy</span>' in one
-    assert '<span class="rank">1</span>' in one and "3 times better than usual" in one and "×" not in one   # plain words, no "×3.1" (F4)
-    assert "Much worse than usual" in two
+    assert '<span class="rank">1</span>' in one and "×" not in one   # plain words, no "×3.1" (F4)
+    assert "<b>3%</b>" in two and "Much worse than usual" in two
+    # a near-certain sit still reads as a rough guess: never "100%" (display only; the model value is unchanged)
+    assert "<b>99%</b>" in top and "100%" not in top and "<b>99%</b>" in near
     assert '<span class="when">Fri Dec 25 · <span>6am–8am</span></span>' in one   # the times never split at the dash
     assert '<span class="where">Clear &lt;Creek&gt;</span>' in two and "where" not in one
+    # the server's window: its own pct and its ratio ("2 times better than usual" from 2.4), not worked out from p
+    assert '<b>31%</b><span class="vh"> chance of a visit</span><span class="rt">2 times better than usual</span>' in srv
+    # no reliable % yet: "Not enough data yet" where the % goes, the words still under it; never a stale number
+    for c in (gated, stale):
+        assert '<span class="chance"><b class="nodata">Not enough data yet</b><span class="vh"> for a percentage.</span><span class="rt">2 times better than usual</span></span>' in c
+        assert "%" not in c
+    # while the server's first check is still running (self_check.pending, or its "Checking…" note): "Checking…"
+    for c in (checking, pending):
+        assert '<b class="nodata">Checking…</b><span class="vh"> for a percentage.</span><span class="rt">2 times better than usual</span>' in c
+        assert "Not enough data yet" not in c and "%" not in c
     assert ".sit .sbody{flex:1;min-width:0;overflow-wrap:anywhere}" in CSS and ".sit .when span{white-space:nowrap}" in CSS
-    assert ".sit .chance" not in CSS
-    # one note under the cards says what "usual" is
-    assert '<p class="note sitnote">Compared with a usual 2 hours in shooting light. A rough guide, not a promise.\'' in APP
-    # and how often it was right, from the server's self-check (accuracy_note; none without enough checked data)
-    assert '+ (m.accuracy_note ? " " + esc(m.accuracy_note) : "") + "</p>"' in APP
-    assert "Rough chance of at least one visit in the 2 hours" not in APP
+    # the % is the biggest text on the card, a little smaller on a narrow phone; the words under it are bold
+    assert ".sit .chance>*{display:block}" in CSS and re.search(r"\.sit \.chance b\{font-size:30px;font-weight:800", CSS)
+    assert re.search(r"@media \(max-width:400px\)\{[^\n]*\.sit \.chance b\{font-size:28px\}", CSS)
+    assert ".sit .chance b.nodata{font-size:20px;" in CSS
+    # one note under the cards: what the % is, with a usual 2 hours' own chance; or the server's reason there's no %
+    # yet (pct_note); then how often it was right, from the server's self-check (accuracy_note)
+    # one "usual" number only: the accuracy note's "against N% for a usual sit", none in this sentence
+    assert ('"The % is the chance of at least one visit in the 2 hours. “Better than usual” compares it with a usual 2 hours in shooting light. A rough guide, not a promise."\n'
+            '        : esc(m.pct_note || NO_PCT))') in APP
+    assert "Math.round(100 * u2)" not in APP
+    assert "top.some(([p, , , w]) => sitPct(m, p, w))" in APP
+    assert '+ (m.accuracy_note ? " " + esc(m.accuracy_note) : "") + "</p>" : ""));' in APP
+    # the grid's legend says it only when there are no cards to say it under
+    assert "(pctOk(m) || top.length ? \"\" : '<p class=\"note pctnote\">' + esc(m.pct_note || NO_PCT)" in APP
 
 
 def test_tab_bar_has_no_cold_hot_key():
@@ -296,7 +329,7 @@ def test_week_grid_numbers_bubble_keys_and_phone_hours():
     assert "weektip" not in APP and "weektip" not in INDEX and "td.title" not in APP and '"×" + r.toFixed(1)' not in APP
     assert "Red</b> = best time to sit." in APP and """<b>Blue</b> = slow. ' + (pctOk(m) ? "Numbers = chance of a visit that hour. " : "")""" in APP
     # no percentage yet (the server's self-check, p: null): no numbers, and a note under the legend says why
-    assert "(pctOk(m) ? \"\" : '<p class=\"note pctnote\">' + esc(m.pct_note ||" in APP
+    assert "(pctOk(m) || top.length ? \"\" : '<p class=\"note pctnote\">' + esc(m.pct_note ||" in APP
     assert "×2 or more" not in APP and "<b>cold</b>" not in APP
     leg = APP[APP.index('morph($("weeklegend"), (DROPS'):]
     assert leg[:leg.index("\n}\n")].count('class="lrow"') == 2   # the feeder drop (when there is one) and the plain line
