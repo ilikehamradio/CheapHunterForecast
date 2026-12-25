@@ -721,6 +721,9 @@ function morph(el, html) {
 }
 const sameFrame = (a, b) => a.nodeType === 1 && b.nodeType === 1 && a.classList.contains("frame") && b.classList.contains("frame")
   && (a.querySelector("img") || {}).outerHTML === (b.querySelector("img") || {}).outerHTML;
+// a fold the owner opened (or a dialog that's showing) stays open: the new HTML can open one, never close it
+// (a form that closes after Save closes itself, before the redraw)
+const KEEP_OPEN = /^(DETAILS|DIALOG)$/;
 // a list item is matched by its key (id, data-cam, data-id) wherever it moved to (a renamed camera sorts elsewhere),
 // so a row keeps its own node, focus and open state; anything else by its place
 const keyOf = n => n.nodeType === 1 ? n.id || n.getAttribute("data-cam") || n.getAttribute("data-id") || "" : "";
@@ -739,7 +742,7 @@ function patchKids(a, b) {
     if (o.isEqualNode(n) || sameFrame(o, n)) { /* the same: kept */ }
     else if (o.nodeType === 3 && n.nodeType === 3) o.nodeValue = n.nodeValue;
     else if (o.nodeType === 1 && o.nodeName === n.nodeName && !/^(INPUT|SELECT|TEXTAREA|OPTION)$/.test(o.nodeName)) {
-      [...o.attributes].forEach(x => { if (!n.hasAttribute(x.name)) o.removeAttribute(x.name); });
+      [...o.attributes].forEach(x => { if (!n.hasAttribute(x.name) && !(x.name === "open" && KEEP_OPEN.test(o.nodeName))) o.removeAttribute(x.name); });
       [...n.attributes].forEach(x => { if (o.getAttribute(x.name) !== x.value) o.setAttribute(x.name, x.value); });
       patchKids(o, n);
     } else { a.replaceChild(n, o); o = n; }

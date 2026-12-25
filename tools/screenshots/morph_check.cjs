@@ -46,6 +46,12 @@ const code = grab("const MORPH_TPL", "// A thumbnail comes through");
     const rowB = box.querySelector('[data-cam="b"]'); rowB.querySelector("summary").focus();
     morph(box, '<details data-cam="b" open><summary tabindex="0">B2</summary></details><details data-cam="a"><summary>A</summary></details><p>x</p>');
     const moved = box.firstElementChild === rowB && document.activeElement === rowB.querySelector("summary") && rowB.open && box.innerHTML.includes("B2");
+    // a fold the owner opened stays open when the new HTML has it folded (Settings' Expert settings after a Save);
+    // the new HTML can still open one
+    box.innerHTML = '<form><details class="expert"><summary>Expert</summary><p>1</p></details><details id="two"><summary>Two</summary></details></form>';
+    const fold = box.querySelector(".expert"); fold.open = true;
+    morph(box, '<form><details class="expert"><summary>Expert</summary><p>2</p></details><details id="two" open><summary>Two</summary></details></form>');
+    const folds = box.querySelector(".expert") === fold && fold.open && box.textContent.includes("2") && box.querySelector("#two").open;
     // a form field that changed is replaced; one that didn't keeps what was typed
     box.innerHTML = '<input name="a" value="1"><input name="b" value="2">';
     const [ia, ib] = box.querySelectorAll("input"); ia.value = "typed";
@@ -56,10 +62,10 @@ const code = grab("const MORPH_TPL", "// A thumbnail comes through");
     const fr = box.firstChild;
     morph(box, '<div class="frame busy" aria-busy="true"><img src="data:,a"><div class="ph">Loading…</div></div>');
     const frame = box.firstChild === fr && !fr.classList.contains("busy");
-    return {runs, bad, kept, moved, fields, frame, lists, first: window.first || null};
+    return {runs, bad, kept, moved, folds, fields, frame, lists, first: window.first || null};
   }, code);
   await browser.close();
   console.log(JSON.stringify(out));
-  if (out.bad || !out.lists || !out.moved || !out.fields || !out.frame || !out.kept) { console.log("Morph check FAILED"); process.exit(1); }
+  if (out.bad || !out.lists || !out.moved || !out.folds || !out.fields || !out.frame || !out.kept) { console.log("Morph check FAILED"); process.exit(1); }
   console.log("Morph check OK");
 })().catch(e => { console.error(e); process.exit(1); });

@@ -1602,6 +1602,43 @@ async function keepPlaceChecks(browser, problems) {
     await ctx.close();
   }
 }
+// The minute's check finding new photos draws every Settings card again in place (a quiet refresh, by morph): the
+// folds the owner opened stay open (Advanced, Expert settings, a camera and its "Photo times wrong?"). The page's
+// clock runs as usual and jumps a minute ahead; the status answers as if new photos came in. One section at a time
+// (as the owner has it), so the folds are drawn folded and only the owner opened them.
+async function quietFoldChecks(browser, problems) {
+  for (const [width, scheme] of [[360, "light"], [1280, "dark"]]) {
+    const fail = (m) => problems.push(`${width} px ${scheme}, keep place: ${m}`);
+    const ctx = await browser.newContext({ viewport: { width, height: 800 }, colorScheme: scheme, locale: "en-US", timezoneId: "America/Denver" });
+    await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+    await ctx.addInitScript(() => { try { localStorage.removeItem("chf-allsec"); } catch (e) { /* about:blank */ } });   // one section at a time: the folds start folded
+    await ctx.clock.install();
+    const page = await ctx.newPage();
+    await page.goto(base + CAL_VIEW);
+    await page.fill("#token", token);
+    await page.click("#loginform button[type=submit]");
+    await page.locator("#app:not([hidden])").waitFor();
+    await page.goto(base + "/#settings");
+    await page.locator("#config-det form").waitFor({ state: "attached" });
+    await page.locator("details.camrow details.camtime").first().waitFor({ state: "attached" });
+    await page.waitForLoadState("networkidle");
+    await page.evaluate(() => { document.getElementById("set-advanced").open = true; document.querySelector("#config-det details.expert").open = true;
+      const t = document.querySelector("details.camtime"); t.closest("details.camrow").open = true; t.open = true; window.__camtime = t; });
+    let n = 0;
+    await page.route("**/api/v1/status", async (r) => { const res = await r.fetch(), j = await res.json(); j.data_as_of = "new photos " + ++n; r.fulfill({ response: res, json: j }); });
+    const seasons = () => page.waitForResponse((r) => /\/web\/api\/(season|data)/.test(r.url()), { timeout: 10000 });
+    const got = seasons().catch(() => null);
+    await ctx.clock.fastForward(61000);
+    if (!(await got)) fail("quiet refresh: the minute's check didn't load the season again (the check needs a new trigger)");
+    await page.waitForLoadState("networkidle");
+    await page.waitForTimeout(500);
+    const shut = await page.evaluate(() => [["Advanced", document.getElementById("set-advanced")], ["Expert settings", document.querySelector("#config-det details.expert")],
+      ["Photo times wrong?", window.__camtime.isConnected && window.__camtime],
+      ["the camera", window.__camtime.closest("details.camrow")]].filter(([, d]) => !d || !d.open).map(([w]) => w));
+    if (shut.length) fail(`the minute's check: a fold the owner opened closed (${shut.join(", ")})`);
+    await ctx.close();
+  }
+}
 // Spacing on the main pages (gapsInPage), at a phone's and a desktop width, light and dark: the sign-in page, the
 // report with a day open (This week, Season log, Patterns, Bucks, Photos; How it works from the footer), Teach, Settings with every
 // section open, and the shared view (the key with activity and photos, so it has a day view too). The Settings forms and the setup wizard are checked in their states by check().
@@ -2451,6 +2488,7 @@ async function main() {
   await navPickerChecks(browser, problems);
   await uploadChecks(browser, problems, check);
   await keepPlaceChecks(browser, problems);
+  await quietFoldChecks(browser, problems);
   await foldersChecks(browser, problems, check);
   await unsavedChecks(browser, problems, check);
   await manyPropsChecks(browser, problems, check);
@@ -2462,4 +2500,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch((e) => { console.error(e); process.exit(1); });
-module.exports = { gapsInPage, MIN_GAP, MIN_TEXT_GAP, inPage, unsavedChecks, keepPlaceChecks, photoChecks, dayCardChecks };
+module.exports = { gapsInPage, MIN_GAP, MIN_TEXT_GAP, inPage, unsavedChecks, keepPlaceChecks, quietFoldChecks, photoChecks, dayCardChecks };

@@ -67,6 +67,15 @@ def test_sections_are_drawn_again_by_morph():
     assert "if (el._html === sig) return;" in APP      # a gallery drawn again the same: untouched
 
 
+def test_morph_never_closes_a_fold_the_owner_opened():
+    # the morph redraw (f6ec71a) took "open" off Settings' Expert settings after every Save, as the new HTML has it
+    # folded: the new HTML may open a fold or a dialog, never close one (a form that closes after Save does it itself)
+    m = APP[APP.index("function patchKids("):APP.index("// A thumbnail comes through")]
+    assert 'const KEEP_OPEN = /^(DETAILS|DIALOG)$/;' in APP
+    assert '!(x.name === "open" && KEEP_OPEN.test(o.nodeName))' in m
+    assert "d.open = false; CAM_OPEN.delete(c.camera)" in APP      # the saved camera's fold closes itself
+
+
 @pytest.mark.skipif(not (shutil.which("node") and (TOOLS / "node_modules" / "playwright").is_dir()),
                     reason="browser check: needs node and Playwright (tools/screenshots/shoot.sh installs it)")
 def test_morph_in_a_browser():
