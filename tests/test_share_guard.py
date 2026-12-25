@@ -329,7 +329,8 @@ def test_the_guest_page_calls_only_share_routes():
     # photos as blobs through guest.js (never the key in a URL), only behind the photos scope
     assert "createObjectURL" in js and "revokeObjectURL" in js and "?key=" not in js and "?key=" not in app
     assert "const src = im.dataset.gsrc;" in app and "GUEST.blob(src)" in app and "if (GUEST) GUEST.blob(url)" in app
-    assert 'photos: "photos"' in app and 'if (can("photos")) h += gallery("buck"' in app
+    assert 'photos: "photos"' in app and 'bucks: "activity"' not in app   # buck photos live in Photos, behind the photos scope (U3)
+    assert 'if (!$("photos")) return; // a shared view without photos' in app and 'gallery("buck", "Buck visits"' in app
     # uploading photos is the owner's alone: no Upload button in the shared view, and no upload route for a share key
     assert '(GUEST ? "" : \'<div class="ctl"><button class="btn primary" type="button" id="upopen">Upload photos' in app
     assert not any("upload" in path for _, path in access.SHARE_ROUTES)

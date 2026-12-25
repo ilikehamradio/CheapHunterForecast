@@ -848,11 +848,14 @@ function summaryCards() {
       + "<div>" + esc(cap(window.chfPlain.perDay(r.per_day))) + " · most in one photo: " + r.most + "</div>"
       + '<div class="note">Last seen ' + esc(longTime(r.last)) + "</div></div>"; }).join("") + "</div>";
 }
+// an animal's three best hours, as words: "most often 7–8 AM (about 1 visit every 3 days), 6–7 PM (…) and …"
+function bestHours(g) {
+  const top = (S.tod[g] || []).map((v, h) => [v, h]).filter(x => x[0] > 0).sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, 3);
+  const words = top.map(([v, h]) => window.chfPlain.hourSpan(h) + " (" + window.chfPlain.perDay(v) + ")");
+  return words.length ? "most often " + (words.length > 1 ? words.slice(0, -1).join(", ") + " and " + words[words.length - 1] : words[0]) : "";
+}
 function todCards() {   // each animal's three best hours, as a sentence
-  return '<ul class="phonecards todlist">' + S.groups.map(g => { const row = S.tod[g] || [];
-    const top = row.map((v, h) => [v, h]).filter(x => x[0] > 0).sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, 3);
-    const words = top.map(([v, h]) => window.chfPlain.hourSpan(h) + " (" + window.chfPlain.perDay(v) + ")");
-    return "<li><b>" + esc(nameOf(g)) + ":</b> " + (words.length ? "most often " + (words.length > 1 ? words.slice(0, -1).join(", ") + " and " + words[words.length - 1] : words[0]) : "no hour stands out yet") + "</li>"; }).join("") + "</ul>";
+  return '<ul class="phonecards todlist">' + S.groups.map(g => "<li><b>" + esc(nameOf(g)) + ":</b> " + (bestHours(g) || "no hour stands out yet") + "</li>").join("") + "</ul>";
 }
 function renderPatterns() {
   if (!$("patterns")) return;   // a shared view without activity
@@ -866,29 +869,14 @@ function renderPatterns() {
       + '<div class="scroll patwide"><table class="summary"><thead><tr><th>Animal</th><th>Visits</th><th>How often</th><th>Most in one photo</th><th>Best time</th><th>Light</th><th>Temperature</th><th>Moon</th><th>Last seen</th></tr></thead><tbody>'
       + S.summary.map(r => "<tr><td>" + esc(r.name) + "</td><td>" + r.visits + "</td><td>" + esc(window.chfPlain.perDay(r.per_day)) + "</td><td>" + r.most + "</td><td>" + window.chfPlain.hourSpan(r.best_2h[0], 2) + "</td><td>" + esc(r.best_light || "–") + "</td><td>" + esc(r.best_temp || "–") + "</td><td>" + esc(r.best_moon || "–") + "</td><td>" + esc(longTime(r.last)) + "</td></tr>").join("")
       + "</tbody></table></div>" + summaryCards() + "</section>";
-    h += '<section><h3>Time of day</h3><p class="note">Visits a day that started in each hour, on the days the cameras were on. Example: 0.3 at 7a = about 1 visit every 3 days between 7 and 8 AM. Bold = that animal’s best hour.</p>'
+    h += '<section id="tod"><h3>Time of day</h3><p class="note">When each animal shows up most, by hour. Bold = its best hour. Point at a square to read it in words.</p>'
       + '<div class="patwide">' + perDayTable(S.groups.map(nameOf), [...Array(24).keys()].map(hlab), S.groups.map(g => S.tod[g]), "visits a day", ["Animal", "Hour of day", "in that hour"]) + "</div>" + todCards() + "</section>";
   }
   h += oddsHtml();
   $("patterns").innerHTML = h;
 }
 
-// ------------------------------------------------------------------ bucks and photos
-function grouped(cats, series, tip, yT, xT) {   // tip(i, j): bar j of category i
-  const n = cats.length, m = series.length, Wd = Math.max(360, n * 40 + 60), Ht = 220, left = 58, top = 12, bottom = 50, ph = Ht - top - bottom;
-  const vmax = Math.max(0, ...series.flatMap(s => s[2])) || 1, raw = vmax / 4, step = Math.pow(10, Math.floor(Math.log10(raw))),
-    nice = 4 * [1, 2, 5, 10].map(k => k * step).find(k => k >= raw), dp = nice >= 4 ? 0 : nice >= 0.4 ? 1 : 2, gw = (Wd - left - 8) / n, bw = (gw - 4) / m;
-  let o = '<svg viewBox="0 0 ' + Wd + " " + Ht + '" class="chart" role="img">';
-  for (let k = 0; k < 5; k++) { const y = top + ph - ph * k / 4;
-    o += '<line x1="' + left + '" x2="' + (Wd - 4) + '" y1="' + y + '" y2="' + y + '" class="grid"/><text x="' + (left - 6) + '" y="' + (y + 4) + '" class="tick" text-anchor="end">' + (nice * k / 4).toFixed(dp) + "</text>"; }
-  cats.forEach((c, i) => { const gx = left + i * gw + 2;
-    series.forEach(([, v, vs], j) => { if (vs[i]) { const bh = Math.max(1.5, ph * vs[i] / nice); o += '<rect x="' + (gx + j * bw).toFixed(1) + '" y="' + (top + ph - bh).toFixed(1) + '" width="' + (bw - 2).toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="2" style="fill:var(' + v + ')"/>'; }
-      o += '<rect x="' + (gx + j * bw).toFixed(1) + '" y="' + top + '" width="' + bw.toFixed(1) + '" height="' + ph + '" class="hit"><title>' + esc(tip(i, j)) + "</title></rect>"; });
-    if (i % 2 === 0) o += '<text x="' + (left + i * gw + gw / 2).toFixed(1) + '" y="' + (Ht - bottom + 16) + '" class="tick" text-anchor="middle">' + esc(c) + "</text>"; });
-  o += '<text class="axt" text-anchor="middle" transform="translate(14 ' + (top + ph / 2) + ') rotate(-90)">' + esc(yT) + "</text>"
-    + '<text class="axt" text-anchor="middle" x="' + (left + (Wd - left) / 2).toFixed(1) + '" y="' + (Ht - 6) + '">' + esc(xT) + "</text>";
-  return '<div class="legend">' + series.map(([nm, v]) => '<span class="key"><i style="background:var(' + v + ')"></i>' + esc(nm) + "</span>").join("") + "</div>" + o + "</svg>";
-}
+// ------------------------------------------------------------------ photos
 function gallery(g, title, minProb, step) {
   const all = (S.log[g] || []).slice().reverse().filter(v => v[4] != null), ok = all.filter(v => checked(v[6]) || v[5] >= minProb);
   if (!ok.length) return "";
@@ -908,39 +896,17 @@ function bindGalleries(root) {
   guestFrames(root); bindFix(root);
   root.querySelectorAll("[data-more]").forEach(b => b.onclick = () => { const g = b.dataset.more; galleryShown[g] = (galleryShown[g] || +b.dataset.step) + 4 * +b.dataset.step; renderGalleries(); });
 }
-// on a phone (app.css, under 600 px) the chart's labels would be tiny: each one's best hours as a short ranked list
-// with bars instead, bucks first, does behind "Compare with does"
-function bdCards(ser) {
-  const mx = Math.max(0, ...ser.flatMap(x => x[2])) || 1;
-  const rank = ([nm, v, vs], i) => { const top = vs.map((n, h) => [n, h]).filter(x => x[0] > 0).sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, 4);
-    return '<div class="bdrank"' + (i ? " hidden" : "") + ' data-bd="' + i + '"><h4>When ' + esc(nm.toLowerCase()) + "s show up</h4>"
-      + (top.length ? top.map(([n, h]) => '<div class="bdrow"><span class="bdh">' + window.chfPlain.hourSpan(h) + '</span><span class="bdbar"><i style="width:' + Math.max(4, Math.round(100 * n / mx)) + "%;background:var(" + v + ')"></i></span><span class="bdn">' + window.chfPlain.perDayShort(n) + " a day</span></div>").join("")
-        : '<p class="note">None seen yet.</p>') + "</div>"; };
-  return '<div class="card phonecards bdcards">' + ser.map(rank).join("") + '<p class="note">Longer bar = more visits a day starting in that hour. '
-    + '<button type="button" class="linkbtn bdtoggle" aria-expanded="false">Compare with does</button></p></div>';
-}
-function bindBd(root) {
-  root.querySelectorAll(".bdtoggle").forEach(b => b.onclick = () => { const on = b.getAttribute("aria-expanded") !== "true";
-    b.setAttribute("aria-expanded", on); b.textContent = on ? "Hide does" : "Compare with does";
-    b.closest(".bdcards").querySelectorAll('[data-bd="1"]').forEach(x => x.hidden = !on); });
-}
+// one Photos tab (U3): bucks first (the most wanted), then the less common visitors, rarest first. Every visit of every
+// animal is also in the season log's day card. When bucks show up is said in one line, linked to Patterns › Time of day
 function renderGalleries() {
-  if (!$("bucks")) return;  // a shared view without activity
-  let h = "";
-  if (S.log.buck) {
-    h += "<h2>Bucks</h2>";
-    if (S.bucks_does) { const ser = [["Buck", "--series-1", S.bucks_does.buck], ["Doe", "--series-2", S.bucks_does.doe]];
-      h += '<h3>Bucks vs does</h3><p class="note">Visits a day that started in each hour, on the days the cameras were on.</p>' + '<div class="card patwide">' + grouped([...Array(24).keys()].map(hlab),
-        ser, (i, j) => ampm(i) + " · " + ser[j][0] + ": " + window.chfPlain.perDay(ser[j][2][i], ser[j][0].toLowerCase() + " visit"), "Visits a day", "Hour of day (visit start)") + "</div>" + bdCards(ser); }
-    if (can("photos")) h += gallery("buck", "Buck visits", 0.75, 28);
-  }
-  setKeeping($("bucks"), h); if ($("navbucks")) $("navbucks").hidden = !S.log.buck; bindGalleries($("bucks")); bindBd($("bucks"));
   if (!$("photos")) return; // a shared view without photos
   const common = ["deer_all", "buck", "doe", "deer", "other"], rare = S.groups.filter(g => !common.includes(g)).sort((a, b) => S.log[a].length - S.log[b].length);
+  const bucks = S.log.buck ? gallery("buck", "Buck visits", 0.75, 28) : "", when = S.log.buck ? bestHours("buck") : "";
   let p = '<div class="sechead"><h2>Photos</h2>' + (GUEST ? "" : '<div class="ctl"><button class="btn primary" type="button" id="upopen">Upload photos</button></div>') + "</div>"
-    + '<p class="note">The less common visitors, rarest first. Every visit of every animal is in the season log above. Click a photo to enlarge it.</p>';
+    + '<p class="note">Bucks first, then the less common visitors, rarest first. Every visit of every animal is in the season log above. Click a photo to enlarge it.</p>';
+  if (bucks) p += (when ? '<p class="note bucknote" data-test="buck-when">When bucks show up: ' + esc(when) + '. <a href="#tod">Compare with does in Patterns › Time of day</a></p>' : "") + bucks;
   p += rare.map(g => gallery(g, nameOf(g) + " visits", 0.75, 14)).join("")
-    || (S.tiles && S.tiles.photos ? '<p class="note">No less common visitors yet: every visit is in the season log above.</p>'
+    || (bucks ? "" : S.tiles && S.tiles.photos ? '<p class="note">No bucks or less common visitors yet: every visit is in the season log above.</p>'
       : picked() ? '<p class="note">' + esc(nothingFrom()) + ' <button type="button" class="btn" data-selall>' + esc(allWord()) + "</button></p>"
       : '<p class="note">No photos yet.' + (GUEST ? "" : " Press Upload photos above, or connect where your photos are in Settings → Photos.") + "</p>");
   setKeeping($("photos"), p); bindGalleries($("photos"));
@@ -2645,6 +2611,7 @@ const view = () => GUEST ? "report" : /^#settings(\/|$)/.test(location.hash) ? "
 let VIEW = null;
 let LAST_HASH = location.hash;
 function route() {
+  if (location.hash === "#bucks") history.replaceState(null, "", "#photos");   // the Bucks tab is part of Photos now (U3)
   const v = view(), was = VIEW;
   // leaving Settings with changes not saved (unsaved.js): ask first; staying puts the address back
   if (was === "settings" && v !== "settings") {
@@ -2702,7 +2669,7 @@ async function start() {
 // A share key sees this same page, read-only. Left out of the DOM (not just hidden): Settings, Teach, the Cameras
 // table, the owner's banners and every section the key's scopes don't include. It loads once when opened (and when
 // the cameras are changed): no timer, no status checks, no live updates.
-const GUEST_SECTIONS = {week: "forecast", log: "activity", patterns: "activity", bucks: "activity", photos: "photos"};
+const GUEST_SECTIONS = {week: "forecast", log: "activity", patterns: "activity", photos: "photos"};
 async function guestReload(q) {
   GUEST.dropPhotos(); FULL.clear(); GQ.length = 0; GSEEN.clear();
   let s, f;

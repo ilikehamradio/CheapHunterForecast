@@ -139,10 +139,9 @@ Open your server's address in a browser. The tabs along the top take you to each
 1. **This week**: the best times to sit in the next 7 days, and an hour-by-hour grid.
 2. **Season log**: photos by day. Pick a month, then a day, to see what your cameras saw that day.
 3. **Patterns**: when each animal shows up and what brings it in.
-4. **Bucks**: bucks against does by hour, and a buck gallery (only once you have buck photos).
-5. **Photos**: the less common visitors, rarest first.
-6. **Teach**: teach it bucks and does. The tab shows up once the server has found animals in your photos.
-7. **Settings**: cameras, properties, photos, sharing and the server.
+4. **Photos**: the buck visits first, with when bucks show up, then the less common visitors, rarest first.
+5. **Teach**: teach it bucks and does. The tab shows up once the server has found animals in your photos.
+6. **Settings**: cameras, properties, photos, sharing and the server.
 
 **How it works** (how the numbers are made) is at the bottom of the page: the link in the footer, or
 **Settings → Help**, takes you there.
@@ -570,8 +569,8 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
 3. **When to expect what:** per animal, the visits, how often it comes ("about 3 visits a day", "about 1 visit every
    4 days"), the most in one photo, its best time
    (the best 2 hours, like "5–7 PM"), and the light, temperature and moon with the most visits.
-4. **Time of day:** visits a day that started in each hour, on the days the cameras were on. 0.3 at 7a means about
-   1 visit every 3 days between 7 and 8 AM. Bold is its best hour. Every screen says how often animals come the
+4. **Time of day:** when each animal shows up most, by hour, bucks and does included. Bold is its best hour. Point
+   at a square to read it in words, like "about 1 visit every 3 days". Every screen says how often animals come the
    same way, in visits a day, counted as the season log counts visits.
 5. On a phone, both are one short card per animal instead ("Best time: 5–7 PM · dawn", "Likes: 40s, full moon"),
    and Time of day is each animal's three best hours in a sentence ("most often 6–7 PM (about 1 visit every 2 days),
@@ -727,7 +726,7 @@ The month you pick lasts while the page is open. Reloading the page goes back to
 
 *Click any photo once; step through with ‹ and › or the arrow keys; fix a wrong animal right there, jump to its day or download it; close with × or Escape.*
 
-1. Click any photo: in a season-log day, in **Bucks** or in **Photos**. One click is enough.
+1. Click any photo: in a season-log day or in **Photos**. One click is enough.
 2. It opens large, with its time and camera underneath.
 3. Step through the visit with **‹** and **›** (or the arrow keys). You don't have to wait for one to load before
    you step on.
@@ -773,7 +772,7 @@ Every photo comes through your server: the browser never links to your photo sto
 
 *Click Wrong animal? under a photo, tap what it really is, and it counts as that right away; the server learns from it. Picked the wrong one? Fix it again.*
 
-1. Find the photo: in a **Season log** day, in **Bucks**, in **Photos**, or opened [full size](#look-at-a-photo-full-size).
+1. Find the photo: in a **Season log** day, in **Photos**, or opened [full size](#look-at-a-photo-full-size).
 2. Click **Wrong animal?** under it. A picker opens right under the photo, in the page (not a pop-up). A visit
    shown without a photo has no **Wrong animal?**: there's nothing to judge the animal from.
 3. Tap what it really is: **Buck**, **Doe**, **Deer (not sure if buck or doe)**, **Fawn**, **Raccoon**, **Turkey**,
@@ -831,18 +830,20 @@ a very different spot may need more. Forecasts stay estimates either way.
 
 ### See when bucks come by, and every buck photo
 
-*The Bucks tab shows bucks against does by hour and a gallery of buck visits, once it knows bucks from does.*
+*Photos starts with the buck visits and one line saying when bucks show up; Patterns › Time of day compares them with does.*
 
-1. Click **Bucks**.
-2. The chart shows the days with a buck or doe visit starting in each hour. On a phone it's a short list instead,
-   **When bucks show up**: the best hours first, with a bar for each. Tap **Compare with does** to see the does'
-   list too.
-3. Below it, the buck visits, newest first. Click **Show more** for older ones; click a photo to enlarge it.
+1. Click **Photos**. The buck visits come first, newest first.
+2. The line above them says when bucks show up: their best hours, each in visits a day (for example "most often
+   7–8 AM (about 1 visit every 3 days)").
+3. To compare bucks with does, click **Compare with does in Patterns › Time of day**. Time of day has a row for every
+   animal, bucks and does included.
+4. Click **Show more** for older buck visits; click a photo to enlarge it. The less common visitors follow below.
 
-![The Bucks section: a bar chart of days with a buck or doe visit in each hour, and the first row of buck photos with how sure the computer is, date, time and temperature](images/web-bucks.webp)
+![The top of Photos: the line saying when bucks show up, with its link to Time of day, and the first row of buck photos with how sure the computer is, date, time and temperature](images/web-bucks.webp)
 
-- No **Bucks** tab? It appears once there are buck photos, after you
+- No buck photos? They show once the server knows bucks from does, after you
   [teach it bucks and does](#teach-it-bucks-and-does).
+- The Bucks tab is part of Photos now. An old link to it opens Photos.
 
 > **Good to know**
 >
@@ -852,10 +853,10 @@ a very different spot may need more. Forecasts stay estimates either way.
 
 ### See the less common visitors (coyotes, bobcats and more)
 
-*The Photos tab shows a gallery per animal, rarest first.*
+*The Photos tab shows the bucks first, then a gallery per animal, rarest first.*
 
 1. Click **Photos**.
-2. Scroll through the galleries, one per animal, rarest first.
+2. Scroll past the [buck visits](#see-when-bucks-come-by-and-every-buck-photo) to the galleries, one per animal, rarest first.
 3. Click **Show more** under a gallery for older ones, or a photo to enlarge it.
 
 ![The Photos section: coyote visits, a grid of coyote photos with how sure the computer is, date, time and temperature, and a Show more button](images/web-photos.webp)
@@ -1943,7 +1944,7 @@ backups and never sent anywhere.
 2. It takes a few seconds and tells you, in plain words, how it did on some of your labels it didn't train on.
 3. Every stored photo is relabeled (but the ones you labeled or [fixed](#fix-a-wrong-animal): they keep your
    answer), and the visits, the season log and the forecast are recounted in the background.
-4. **Buck** and **Doe** get their own forecasts, and the [Bucks](#see-when-bucks-come-by-and-every-buck-photo) tab appears.
+4. **Buck** and **Doe** get their own forecasts, and [buck photos](#see-when-bucks-come-by-and-every-buck-photo) lead the Photos tab.
 
 ![The Train card after training: species now come from the starter plus what you taught it, the test result in plain words, and the Revert to the starter button](images/web-teach-train.webp)
 
@@ -2057,7 +2058,7 @@ your server it prints the short photos note and needs `--accept-photo-warning`; 
 
 ![Share recent activity? The note that some states restrict sharing recent game sightings or trail-camera data during hunting season and that you're responsible for following your state's laws, with Cancel and Turn on](images/settings-share-activity.webp)
 
-- They then see **Season log**, **Patterns** and **Bucks**, with each day's visits as text, without photos.
+- They then see **Season log** and **Patterns**, with each day's visits as text, without photos.
 - Never: settings, notes, locations, when people were at the camera, or anything that changes something.
 - Nothing is pushed to them: their page shows what's there when they open or reload it.
 - Uncheck **Which days animals came** and **Save** to stop it (that turns off **Trail-camera photos** too).
@@ -2165,7 +2166,7 @@ whole message and tap **Connect**.
 ![The shared view: the banner with Shared view, read-only, the key's name and Sign out, one short notice (Shared with you, read-only, follow your state's hunting and trail-camera laws) with More, the animal buttons, the regulations note, the best sits and the 7-day grid](images/web-guest-view.webp)
 
 - Keys with **Best times to hunt** see **This week** (and **How it works**, linked in the footer). Keys with **Which days animals came**
-  also see **Season log**, **Patterns** and **Bucks**, as text. Keys with **Trail-camera photos** also see the photos, and can open one large (for viewing only: no download).
+  also see **Season log** and **Patterns**, as text. Keys with **Trail-camera photos** also see the photos, and can open one large (for viewing only: no download).
 - Never there: Settings, Teach, notes, locations, when people were at the camera, or any button that changes
   something.
 - Photos are for personal viewing only. Don't pass the photos or the key on, and follow your state's laws.

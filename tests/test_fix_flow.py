@@ -39,6 +39,6 @@ def test_a_fix_draws_nothing_again():
 
 
 def test_redraws_keep_cards_that_did_not_change():
-    for el in ('setKeeping($("daycard"), h)', 'setKeeping($("bucks"), h)', 'setKeeping($("photos"), p)'):
+    for el in ('setKeeping($("daycard"), h)', 'setKeeping($("photos"), p)'):
         assert el in APP
     assert 'SEEN.has(src)' in APP and 'SEEN.add(im.getAttribute("src"))' in APP

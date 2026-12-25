@@ -12,7 +12,7 @@ disclaimers: forecast-limits
 2. It takes a few seconds and tells you, in plain words, how it did on some of your labels it didn't train on.
 3. Every stored photo is relabeled (but the ones you labeled or [fixed](fix-a-wrong-animal.md): they keep your
    answer), and the visits, the season log and the forecast are recounted in the background.
-4. **Buck** and **Doe** get their own forecasts, and the [Bucks](see-when-bucks-come-by.md) tab appears.
+4. **Buck** and **Doe** get their own forecasts, and [buck photos](see-when-bucks-come-by.md) lead the Photos tab.
 
 ![The Train card after training: species now come from the starter plus what you taught it, the test result in plain words, and the Revert to the starter button](../images/web-teach-train.webp)
 

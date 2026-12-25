@@ -231,10 +231,6 @@ def season(con, s, cameras=None) -> dict:
             "best_2h": [bh, (bh + 2) % 24], "best_light": best(c_light, ex_light, 24, MIN_EXPOSURE_H),
             "best_temp": best(c_temp, ex_temp, 24, MIN_EXPOSURE_H), "best_moon": best(c_moon, ex_moon, 1, 1),
             "last": vs[-1][0]})
-    if "buck" in logs and "doe" in logs:
-        # visits a day starting in each hour, the same unit as Time of day
-        base["bucks_does"] = {g: [round(sum(1 for v in logs[g] if int(v[0][11:13]) == h) / len(hour_days[h]), 3)
-                                  if hour_days[h] else 0 for h in range(24)] for g in ("buck", "doe")}
     n_visits = sum(1 for (cs,) in con.execute("SELECT cameras FROM visits") if set(cs.split(",")) <= sel)
     base["tiles"].update(visits=n_visits, camera_days=len(cov),
                          **{g: len(logs.get(g, [])) for g in ("deer_all", "buck", "doe")})
@@ -280,8 +276,6 @@ def share_season(con, p: access.Principal, full: dict, today: date, gap_minutes:
     out.update({k: full[k] for k in ("groups", "names", "summary", "tod", "first", "last", "tiles", "days")})
     out["log"] = {g: [[v[0], v[1], v[2], v[3], v[4] if v[4] in ids else None, v[5], coarse(v[6]), v[7]] for v in vs]
                   for g, vs in log.items()}
-    if "bucks_does" in full:
-        out["bucks_does"] = full["bucks_does"]
     return out
 
 

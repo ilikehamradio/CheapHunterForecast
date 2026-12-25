@@ -8,7 +8,7 @@ order: 25
 image: web-fix-animal.webp
 disclaimers: privacy, forecast-limits
 ---
-1. Find the photo: in a **Season log** day, in **Bucks**, in **Photos**, or opened [full size](look-at-a-photo-full-size.md).
+1. Find the photo: in a **Season log** day, in **Photos**, or opened [full size](look-at-a-photo-full-size.md).
 2. Click **Wrong animal?** under it. A picker opens right under the photo, in the page (not a pop-up). A visit
    shown without a photo has no **Wrong animal?**: there's nothing to judge the animal from.
 3. Tap what it really is: **Buck**, **Doe**, **Deer (not sure if buck or doe)**, **Fawn**, **Raccoon**, **Turkey**,

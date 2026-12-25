@@ -65,7 +65,7 @@ def test_no_screen_says_how_often_in_another_unit():
     for old in ["hours with a visit a day", "share of days", "% of the days the cameras were on", "<th>Days seen</th>",
                 " of days\")", "Number of days (out of", "hoursWithVisit", "pctTable("]:
         assert old not in APP, old
-    assert "perDayTable(S.groups.map(nameOf)" in APP and '"Visits a day", "Hour of day (visit start)"' in APP
+    assert "perDayTable(S.groups.map(nameOf)" in APP and "window.chfPlain.perDay(v)" in APP
     assert "<th>How often</th>" in APP and "window.chfPlain.perDay(r.per_day)" in APP
 
 

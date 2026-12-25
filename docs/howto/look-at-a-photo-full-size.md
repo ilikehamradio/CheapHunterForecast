@@ -8,7 +8,7 @@ order: 20
 image: web-lightbox.webp
 disclaimers: privacy
 ---
-1. Click any photo: in a season-log day, in **Bucks** or in **Photos**. One click is enough.
+1. Click any photo: in a season-log day or in **Photos**. One click is enough.
 2. It opens large, with its time and camera underneath.
 3. Step through the visit with **‹** and **›** (or the arrow keys). You don't have to wait for one to load before
    you step on.

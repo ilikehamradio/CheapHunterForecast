@@ -11,7 +11,7 @@ of the project's documentation, under the project's license (GPL-3.0-or-later).
 
 ## Demo trail-camera photos
 
-The animal photos the demo data shows (in the screenshots' Season log, Photos, Bucks, Teach and photo viewer) are
+The animal photos the demo data shows (in the screenshots' Season log, Photos, Teach and photo viewer) are
 in [tools/screenshots/demo-photos/](../tools/screenshots/demo-photos/): **trail-cam photos by the project author**,
 of deer, turkeys, coyotes and raccoons, by day and by infrared at night.
 

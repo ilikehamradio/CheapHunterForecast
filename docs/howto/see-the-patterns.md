@@ -13,8 +13,8 @@ disclaimers: forecast-limits
 3. **When to expect what:** per animal, the visits, how often it comes ("about 3 visits a day", "about 1 visit every
    4 days"), the most in one photo, its best time
    (the best 2 hours, like "5–7 PM"), and the light, temperature and moon with the most visits.
-4. **Time of day:** visits a day that started in each hour, on the days the cameras were on. 0.3 at 7a means about
-   1 visit every 3 days between 7 and 8 AM. Bold is its best hour. Every screen says how often animals come the
+4. **Time of day:** when each animal shows up most, by hour, bucks and does included. Bold is its best hour. Point
+   at a square to read it in words, like "about 1 visit every 3 days". Every screen says how often animals come the
    same way, in visits a day, counted as the season log counts visits.
 5. On a phone, both are one short card per animal instead ("Best time: 5–7 PM · dawn", "Likes: 40s, full moon"),
    and Time of day is each animal's three best hours in a sentence ("most often 6–7 PM (about 1 visit every 2 days),

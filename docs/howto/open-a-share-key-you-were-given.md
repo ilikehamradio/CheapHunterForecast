@@ -24,7 +24,7 @@ whole message and tap **Connect**.
 ![The shared view: the banner with Shared view, read-only, the key's name and Sign out, one short notice (Shared with you, read-only, follow your state's hunting and trail-camera laws) with More, the animal buttons, the regulations note, the best sits and the 7-day grid](../images/web-guest-view.webp)
 
 - Keys with **Best times to hunt** see **This week** (and **How it works**, linked in the footer). Keys with **Which days animals came**
-  also see **Season log**, **Patterns** and **Bucks**, as text. Keys with **Trail-camera photos** also see the photos, and can open one large (for viewing only: no download).
+  also see **Season log** and **Patterns**, as text. Keys with **Trail-camera photos** also see the photos, and can open one large (for viewing only: no download).
 - Never there: Settings, Teach, notes, locations, when people were at the camera, or any button that changes
   something.
 - Photos are for personal viewing only. Don't pass the photos or the key on, and follow your state's laws.

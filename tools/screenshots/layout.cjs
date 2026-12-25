@@ -365,7 +365,8 @@ async function photoChecks(browser, problems) {
   if (!(await page.evaluate((h) => { const a = document.activeElement; return !!a && a.matches("a.shot") && new URL(a.href).pathname === h; }, href)))
     fail("closing the photo viewer didn't put the keyboard back on its thumbnail");
   // 3. step on while a slow photo loads (with the 8 s hint), then on again: only the newest is shown
-  const gal = page.locator("#photos [data-gal]").filter({ has: page.locator("a.shot >> nth=2") }).first();
+  // a less common visitor's gallery, as before U3 put the bucks first (photos seen earlier in this run come from the cache)
+  const gal = page.locator('#photos [data-gal]:not([data-gal="buck"])').filter({ has: page.locator("a.shot >> nth=2") }).first();
   const hrefs = await gal.locator("a.shot").evaluateAll((as) => as.slice(0, 3).map((a) => new URL(a.href).pathname));
   if (hrefs.length < 3) fail("no gallery with three photos in the demo");
   else {
@@ -766,8 +767,7 @@ async function pasteAndPickerChecks(browser, problems) {
     problems.push(`calendar: the key reads "${cal.key}"`);
   if (cal.you) problems.push(`calendar: ${cal.you} "people" tags stick out of their square or cover its date or count`);
   for (const [sel, want] of [["#weekgrid table.wk", ["Day", "Hour of day"]],
-    ["#daycard table.hstrip", ["Visits in each hour", "Hour of day"]], ["#patterns table.pct", ["Animal", "Hour of day"]],
-    ["#bucks svg.chart", ["Visits a day", "Hour of day"]]]) {
+    ["#daycard table.hstrip", ["Visits in each hour", "Hour of day"]], ["#patterns table.pct", ["Animal", "Hour of day"]]]) {
     const el = page.locator(sel).first();
     if (!(await el.count())) { problems.push(`axes: no ${sel} in the demo`); continue; }
     const titles = (await el.locator(".axt").allTextContents()).join(" | ");
@@ -775,9 +775,21 @@ async function pasteAndPickerChecks(browser, problems) {
     const box = await el.locator(".axt").first().boundingBox();
     if (!box || box.width < 10 || box.height < 6) problems.push(`axes: ${sel}'s axis title doesn't render`);
   }
-  const bars = page.locator("#bucks svg.chart rect.hit title");
-  if (!(await bars.count()) || !/^\d+ ?[ap]m · (Buck|Doe): .*(a day|every \d+ days|a month|yet)$/.test(await bars.first().textContent()))
-    problems.push(`axes: a Bucks vs does bar has no "6pm · Buck: about 1 buck visit every 3 days" tooltip (${await bars.first().textContent().catch(() => "none")})`);
+  // U3: one Photos tab, bucks first with when they show up (linked to Time of day); the old Bucks address opens Photos
+  if (await page.locator('nav.tabs a[href="#bucks"], #bucks').count()) problems.push("photos: a Bucks tab or section is still there");
+  const buckWhen = page.locator('#photos [data-test="buck-when"]');
+  if (!(await buckWhen.count()) || !/^When bucks show up: most often /.test((await buckWhen.innerText()).trim())) problems.push("photos: no \"When bucks show up\" line over the buck photos");
+  else {
+    const first = await page.evaluate(() => { const g = [...document.querySelectorAll("#photos [data-gal]")]; return g.length ? g[0].dataset.gal : ""; });
+    if (first !== "buck") problems.push(`photos: the first gallery is ${first || "none"}, not the bucks`);
+    await buckWhen.locator('a[href="#tod"]').click();
+    await page.waitForTimeout(400);
+    const seen = await page.evaluate(() => { const r = document.getElementById("tod").getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight; });
+    if (!seen) problems.push("photos: Compare with does doesn't bring Patterns › Time of day into view");
+  }
+  await page.goto(base + "/#bucks");
+  await page.waitForTimeout(1500);
+  if ((await page.evaluate(() => location.hash)) !== "#photos") problems.push(`photos: the old #bucks address stays at ${await page.evaluate(() => location.hash)}`);
   await page.goto(base + "/#settings");
   const form = page.locator("form.camform").first();
   await form.locator('[name="lat"]').waitFor();
@@ -956,10 +968,10 @@ async function guestChecks(browser, problems, check) {
     if (sitBad.length) fail(`${what}: best sits: ${sitBad.join("; ")}`);
     if ((await page.locator("#weekgrid table.wk td[class^=hq]").count()) < 24) fail(`${what}: no week grid`);
     const tabs = (await page.locator("nav.tabs a:visible").allInnerTexts()).map((t) => t.trim());
-    const want = ["This week", ...(act ? ["Season log", "Patterns", "Bucks"] : []), ...(photos ? ["Photos"] : [])];
+    const want = ["This week", ...(act ? ["Season log", "Patterns"] : []), ...(photos ? ["Photos"] : [])];
     if (JSON.stringify(tabs) !== JSON.stringify(want)) fail(`${what}: tabs ${JSON.stringify(tabs)}, want ${JSON.stringify(want)}`);
     for (const sel of OWNER_ONLY) if (await page.locator(sel).count()) fail(`${what}: ${sel} is in the page`);
-    for (const [sel, on] of [["#log", act], ["#patterns", act], ["#bucks", act], ["#photos", photos]])
+    for (const [sel, on] of [["#log", act], ["#patterns", act], ["#photos", photos]])
       if ((await page.locator(sel).count()) !== (on ? 1 : 0)) fail(`${what}: ${sel} ${on ? "missing" : "is in the page without its scope"}`);
     if (act && (await page.locator("#cal td.cd").count()) < 7) fail(`${what}: no season log calendar`);
     if (act && !(await page.locator("#patterns .tiles .tile").count())) fail(`${what}: no pattern tiles`);
@@ -972,12 +984,12 @@ async function guestChecks(browser, problems, check) {
       if (!photos && !/^Visits on /.test(title) || !photos && !/Pick any day on the calendar to see its visits\./.test(cap)) fail(`${what}: the default day heading (${title} / ${cap})`);
     }
     if (photos) {
-      const shots = page.locator("#daycard a.shot, #photos a.shot, #bucks a.shot");
+      const shots = page.locator("#daycard a.shot, #photos a.shot");
       if (!(await shots.count())) fail(`${what}: no thumbnails`);
       if (await page.locator("#app .frame.bad").count()) fail(`${what}: a thumbnail didn't load`);
       if (await page.locator("#app .frame.busy").count()) fail(`${what}: thumbnails still loading`);
       if (await page.locator("#app img[src^='web/api'], #app img[src*='/web/api/']").count()) fail(`${what}: a photo address in an <img> (it'd go without the key)`);
-      const w = await page.locator("#daycard a.shot img, #bucks a.shot img").first().evaluate((im) => im.naturalWidth).catch(() => 0);
+      const w = await page.locator("#daycard a.shot img, #photos a.shot img").first().evaluate((im) => im.naturalWidth).catch(() => 0);
       if (!w) fail(`${what}: the first thumbnail has no picture`);
       // F20: the short notice says it up front; More opens the full photo notice, word for word
       if (!/don’t pass these photos on/.test(await page.locator("#gnote").innerText())) fail(`${what}: the short notice doesn't say not to pass the photos on`);
@@ -2133,7 +2145,7 @@ async function mediumBugChecks(browser, problems) {
       await r.fulfill({ response: res, json: j });
     }));
     // F12: each tab's section starts below the sticky tab bar, however many rows it wraps to
-    for (const id of ["log", "patterns", "bucks", "photos", "cameras"]) {
+    for (const id of ["log", "patterns", "photos", "cameras"]) {
       const a = page.locator(`nav.tabs a[href="#${id}"]`);
       if (!(await a.count()) || !(await a.isVisible())) continue;
       await a.click();
@@ -2142,27 +2154,19 @@ async function mediumBugChecks(browser, problems) {
         top: document.getElementById(x).getBoundingClientRect().top }), id);
       if (r.top < r.bar - 1) problems.push(`${width} px, the ${id} tab: its heading starts at ${Math.round(r.top)} px, under the tab bar (${Math.round(r.bar)} px)`);
     }
-    // F10, F11: nothing cut off on a phone; the wide tables and the chart there on a computer
+    // F10, F11: nothing cut off on a phone; the wide tables there on a computer
     const pat = await page.evaluate(() => {
       const vis = (sel) => [...document.querySelectorAll(sel)].some((x) => x.getClientRects().length > 0);   // SVG has no offsetParent
-      const wide = [...document.querySelectorAll("#patterns *, #bucks *")].filter((x) => x.getClientRects().length && !x.closest(".scroll") && x.getBoundingClientRect().right > innerWidth + 1);
-      const small = [...document.querySelectorAll(".bdcards .bdh, .bdcards .bdn")].filter((x) => x.offsetParent && parseFloat(getComputedStyle(x).fontSize) < 13);
+      const wide = [...document.querySelectorAll("#patterns *, #photos *")].filter((x) => x.getClientRects().length && !x.closest(".scroll") && x.getBoundingClientRect().right > innerWidth + 1);
       return { tables: vis("#patterns table.summary") && vis("#patterns table.pct"), cards: vis("#patterns .pcard") && vis("#patterns .todlist li"),
-        chart: vis("#bucks svg.chart"), bd: vis("#bucks .bdcards .bdrow"), wide: wide.map((x) => x.tagName + "." + x.className), small: small.length,
+        wide: wide.map((x) => x.tagName + "." + x.className),
         cut: [...document.querySelectorAll("#patterns .scroll")].filter((x) => x.offsetParent && x.scrollWidth > x.clientWidth + 1).length };
     });
     if (width === 360) {
       if (pat.tables || !pat.cards) problems.push("360 px, Patterns: the wide tables still show instead of one card per animal");
       if (pat.cut) problems.push(`360 px, Patterns: ${pat.cut} table(s) cut off on the right`);
-      if (pat.chart || (await page.locator("#bucks h3").count() && !pat.bd)) problems.push("360 px, Bucks vs does: the small chart shows instead of the ranked list");
-      if (pat.small) problems.push("360 px, Bucks vs does: list text under 13 px");
-      const t = page.locator("#bucks .bdtoggle");
-      if (await t.count()) {
-        await t.click();
-        if (!(await page.locator('#bucks .bdrank[data-bd="1"]').isVisible()) || (await t.textContent()) !== "Hide does") problems.push("360 px, Bucks vs does: Compare with does doesn't show the does");
-      }
-    } else if (!pat.tables || pat.cards || (await page.locator("#bucks h3").count() && !pat.chart)) problems.push(`${width} px, Patterns: the tables and the chart should show, not the phone cards`);
-    if (pat.wide.length) problems.push(`${width} px, Patterns/Bucks: sticks out on the right: ${pat.wide.slice(0, 4).join(", ")}`);
+    } else if (!pat.tables || pat.cards) problems.push(`${width} px, Patterns: the tables should show, not the phone cards`);
+    if (pat.wide.length) problems.push(`${width} px, Patterns/Photos: sticks out on the right: ${pat.wide.slice(0, 4).join(", ")}`);
     // F9: Patterns in plain words, on the tables and the phone cards alike: no "camera days", "visit-hours", "×1.3" or ▲▼
     const jargon = await page.evaluate(() => { const t = document.getElementById("patterns").innerText;
       return [/camera days?/i, /visit-hours/i, /×\s*\d/, /[▲▼]/, /Best 2 h/, /Most at once/i].filter((re) => re.test(t)).map(String); });

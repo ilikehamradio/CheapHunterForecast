@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Screenshots of the Teach page (web-teach-*.webp), and of the Bucks and Photos sections and the photo viewer
+# Screenshots of the Teach page (web-teach-*.webp), and of the Photos section (its bucks, its less common visitors) and the photo viewer
 # (web-bucks, web-photos, web-lightbox) and Wrong animal? (web-fix-animal*), from made-up data: teach_demo.py + teach.cjs. Same tools as
 # shoot.sh (Playwright in $SHOTS_TOOLS, ImageMagick); talks only to its own local demo server.
 #   tools/screenshots/teach.sh [OUT_DIR]

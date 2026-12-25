@@ -16,7 +16,7 @@ disclaimers: activity-sharing, live-locations, not-legal-advice
 
 ![Share recent activity? The note that some states restrict sharing recent game sightings or trail-camera data during hunting season and that you're responsible for following your state's laws, with Cancel and Turn on](../images/settings-share-activity.webp)
 
-- They then see **Season log**, **Patterns** and **Bucks**, with each day's visits as text, without photos.
+- They then see **Season log** and **Patterns**, with each day's visits as text, without photos.
 - Never: settings, notes, locations, when people were at the camera, or anything that changes something.
 - Nothing is pushed to them: their page shows what's there when they open or reload it.
 - Uncheck **Which days animals came** and **Save** to stop it (that turns off **Trail-camera photos** too).

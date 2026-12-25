@@ -36,7 +36,7 @@ of the coming week, and shows the result in your browser and on the Forecast scr
 <td width="50%"><img src="docs/images/web-photos.webp" alt="The Photos tab: a grid of trail-camera photos of coyotes by day and by infrared at night, each cropped to the animal, with the model's guess, the date, time and temperature"><br><b>Photos.</b> The less common visitors, rarest first, cropped to the animal.</td>
 </tr>
 <tr>
-<td><img src="docs/images/web-bucks.webp" alt="The Bucks section: a bar chart of bucks against does by hour of day, with axis titles Days and Hour of day, peaks at dawn and dusk, and a row of buck photos with racks, by day and at night"><br><b>Bucks.</b> When bucks show up compared with does, and every buck visit.</td>
+<td><img src="docs/images/web-bucks.webp" alt="The top of Photos: a line saying when bucks show up, with a link to compare with does in Patterns, and a row of buck photos with racks, by day and at night"><br><b>Photos.</b> Every buck visit first, with when bucks show up, then the less common visitors.</td>
 <td><img src="docs/images/web-lightbox.webp" alt="The photo viewer over the page: a big infrared photo of a buck with a wide rack at night, its time and cameras, and arrows to the next photo"><br><b>Photo viewer.</b> Any photo full size, with the arrow keys to step through a visit.</td>
 </tr>
 <tr>

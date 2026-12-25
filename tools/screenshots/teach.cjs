@@ -58,12 +58,14 @@ async function main() {
     await d.waitForFunction((sel) => [...document.querySelectorAll(sel + " img")].filter((i) => i.getBoundingClientRect().top < innerHeight)
       .every((i) => i.complete), section);
     await d.addStyleTag({ content: "nav.tabs{position:static !important}" });
-    const top = await d.locator(section).boundingBox(), end = await last.boundingBox();
+    const top = await d.locator(section).first().boundingBox(), end = await last.boundingBox();
     await d.screenshot({ path: `${out}/${name}.png`, animations: "disabled", fullPage: true,
       clip: { x: top.x, y: top.y + (await d.evaluate(() => scrollY)), width: top.width, height: end.y + end.height - top.y + 6 } });
   };
-  if (await d.locator("#bucks h2").count()) await clipShot("web-bucks", "#bucks", d.locator("#bucks .shotbox").nth(5));
-  await clipShot("web-photos", "#photos", d.locator("#photos [data-more]").first());
+  // Photos (U3): its top with the bucks (the "When bucks show up" line and the first row), then a less common visitor
+  if (await d.locator('#photos [data-gal="buck"]').count()) await clipShot("web-bucks", "#photos", d.locator('#photos [data-gal="buck"] .shotbox').nth(5));
+  const rare = '#photos [data-gal]:not([data-gal="buck"])';
+  await clipShot("web-photos", rare, d.locator(rare + " [data-more]").first());
   // the photo viewer: a busy day in the season log, then its first photo
   await d.locator("#cal td.cd .cn").last().click();
   await d.locator("#daycard img").first().waitFor();

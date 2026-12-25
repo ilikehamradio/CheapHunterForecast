@@ -324,18 +324,19 @@ def test_a_tapped_tab_lands_below_the_measured_tab_bar():
     assert "watchTabs();" in route
 
 
-def test_patterns_and_bucks_vs_does_have_a_phone_layout():
-    """F10, F11: under 600 px the wide Patterns tables give way to one card per animal and the time-of-day sentence,
-    and the Bucks vs does chart to a ranked list with bars and Compare with does (tools/screenshots/layout.cjs checks
-    them in a browser)."""
+def test_patterns_have_a_phone_layout():
+    """F10, F11: under 600 px the wide Patterns tables give way to one card per animal and the time-of-day sentence
+    (tools/screenshots/layout.cjs checks them in a browser). The Bucks vs does chart is gone (U3)."""
     m = re.search(r"@media \(max-width:600px\)\{\.patwide\{display:none\}([^@]*)\}", CSS)
     assert m and "div.phonecards{display:grid" in m.group(1) and "ul.phonecards{display:block}" in m.group(1)
     assert ".phonecards{display:none}" in CSS
     app = (WEB / "app.js").read_text()
-    for s in ("function summaryCards()", "function todCards()", "function bdCards(ser)", "Compare with does", "Hide does",
+    for s in ("function summaryCards()", "function todCards()", "function bestHours(g)",
               "Best time: <b>", "Likes: ", "Last seen ", "most often "):
         assert s in app, s
-    assert app.count('class="scroll patwide"') == 1 and app.count('<div class="patwide">') == 1 and 'class="card patwide"' in app
+    assert app.count('class="scroll patwide"') == 1 and app.count('<div class="patwide">') == 1 and 'class="card patwide"' not in app
+    for gone in ("function bdCards", "function grouped(", "Hide does", "bdtoggle"):
+        assert gone not in app and gone not in CSS, gone
 
 
 def test_one_cameras_picker_rules_the_whole_page():
@@ -408,7 +409,7 @@ console.log(JSON.stringify({
     assert out["z"] == [" (+30%)", " (−20%)", ""]
     assert out["n"] == ["1 visit", "1,234 visits"]
     assert out["h"] == ["5–7 PM", "11 PM–1 AM", "7–8 AM", "5–6 PM", "2–3 AM"]   # map passes the index: still one hour
-    pat = APP[APP.index("// ------------------------------------------------------------------ patterns"):APP.index("// ------------------------------------------------------------------ bucks")]
+    pat = APP[APP.index("// ------------------------------------------------------------------ patterns"):APP.index("// ------------------------------------------------------------------ photos")]
     for gone in ("visit-hours", "camera days", "Best 2 h", "Most at once", "most at once", "×", "▲", "▼", "Best temp", "Best moon", "Best light"):
         assert gone not in pat, gone
     for said in ('"days the cameras were on"', "<th>Best time</th><th>Light</th><th>Temperature</th><th>Moon</th>",

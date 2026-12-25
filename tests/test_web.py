@@ -661,18 +661,15 @@ def test_animal_picker_starts_at_all_deer_on_every_load(client):
 
 
 def test_every_chart_names_both_axes_and_the_week_legend_is_split(client):
-    """Week grid, day strip, Patterns time of day and Bucks vs does: an axis title for rows and columns (or Y and X),
+    """Week grid, day strip and Patterns time of day: an axis title for rows and columns (or Y and X),
     with tooltips; the week legend keeps the feeder note and the color scale apart. (The season calendar's weekday
     row is its own title: F8 dropped its axis row and week column.)"""
     app = client.get("/static/app.js").text
     for call in ('axisRow("Day", "Hour of day", 24, 2)',
-                 "Visits in each hour of the day ↓ · Hour of day →", '["Animal", "Hour of day", "in that hour"]',
-                 '"Visits a day", "Hour of day (visit start)"'):
+                 "Visits in each hour of the day ↓ · Hour of day →", '["Animal", "Hour of day", "in that hour"]'):
         assert call in app, call
-    assert 'rotate(-90)">' in app and "<title>' + esc(tip(i, j))" in app
-    # how often, in visits a day (QA round 2, U2)
-    assert 'ser[j][0] + ": " + window.chfPlain.perDay(ser[j][2][i], ser[j][0].toLowerCase() + " visit")' in app
-    assert "Visits a day that started in each hour, on the days the cameras were on." in app
+    # how often, in visits a day (QA round 2, U2), in words in each square's tooltip
+    assert 'P.perDay(Math.max(v, 0)) + " " + axes[2]' in app
     i = app.index('$("weeklegend").innerHTML = (DROPS')
     leg = app[i:app.index("\n}\n", i)]
     assert leg.count('class="lrow"') == 2 and "Red</b> = best time to sit." in leg and "cold" not in leg
@@ -743,7 +740,7 @@ def test_season_calendar_has_few_marks_and_plain_words():
     assert "may have been off" not in empty + html and "No photos came in this month, or they haven’t been added to the server yet." in empty
     assert "none came in, or they haven’t been added yet" in html and "may have been off" not in html
     assert " camera days" not in js[js.index("function renderGalleries"):js.index("function renderGalleries") + 1500]
-    assert "Visits a day that started in each hour, on the days the cameras were on." in js
+    assert "When each animal shows up most, by hour. Bold = its best hour." in js
 
 
 def test_share_key_for_one_property_names_it_in_the_header():
