@@ -16,7 +16,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 from urllib.parse import parse_qs
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from starlette.middleware.cors import CORSMiddleware
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
@@ -331,6 +331,18 @@ async def _send(send, status, body, headers):
     await send({"type": "http.response.start", "status": status,
                 "headers": [*headers, (b"content-length", str(len(body)).encode()), (b"cache-control", b"no-store")]})
     await send({"type": "http.response.body", "body": body})
+
+
+def web_file(request: Request, f, cache: str, media_type: str | None = None) -> Response:
+    """A file of the web app, with its ETag: "no-cache" makes the browser ask again on every load, and a copy it has
+    already gets a short 304 instead of the whole file again (Starlette's FileResponse sends the ETag but doesn't
+    answer If-None-Match; its StaticFiles does, and this does the same)."""
+    resp = FileResponse(f, media_type=media_type, headers={"Cache-Control": cache}, stat_result=f.stat())
+    tag = resp.headers["etag"]
+    asked = request.headers.get("if-none-match")
+    if asked and (asked.strip() == "*" or tag in (t.strip().removeprefix("W/") for t in asked.split(","))):
+        return Response(status_code=304, headers={"ETag": tag, "Cache-Control": cache})
+    return resp
 
 
 def create_app(service) -> FastAPI:
@@ -928,27 +940,26 @@ def create_app(service) -> FastAPI:
         return web.index_html()
 
     @app.get("/favicon.ico", include_in_schema=False)
-    def favicon():
-        return FileResponse(web.WEB_DIR / "favicon.ico", media_type="image/x-icon",
-                            headers={"Cache-Control": "public, max-age=86400"})
+    def favicon(request: Request):
+        return web_file(request, web.WEB_DIR / "favicon.ico", "public, max-age=86400", "image/x-icon")
 
     @app.get("/howto", include_in_schema=False)
-    def howto():
+    def howto(request: Request):
         # the How-to page: the user guide's how-tos, searchable, from this server (static/howto.json)
-        return FileResponse(web.WEB_DIR / "howto.html", media_type="text/html", headers={"Cache-Control": "no-cache"})
+        return web_file(request, web.WEB_DIR / "howto.html", "no-cache", "text/html")
 
     @app.get("/static/howto/{name}", include_in_schema=False)
-    def howto_picture(name: str):
+    def howto_picture(name: str, request: Request):
         f = web.WEB_DIR / "howto" / name
         if "/" in name or name.startswith(".") or not name.endswith(".webp") or not f.is_file():
             raise HTTPException(404)
-        return FileResponse(f, media_type="image/webp", headers={"Cache-Control": "public, max-age=86400"})
+        return web_file(request, f, "public, max-age=86400", "image/webp")
 
     @app.get("/static/{name}", include_in_schema=False)
-    def static(name: str):
+    def static(name: str, request: Request):
         f = web.WEB_DIR / name
         if "/" in name or name.startswith(".") or not f.is_file():
             raise HTTPException(404)
-        return FileResponse(f, headers={"Cache-Control": "no-cache"})
+        return web_file(request, f, "no-cache")
 
     return app

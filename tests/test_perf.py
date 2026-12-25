@@ -87,3 +87,20 @@ def test_camera_counts_use_the_camera_index(tmp_path):
         "max(CASE WHEN p.status = 'done' THEN p.ts END) FROM cameras c LEFT JOIN photos p ON p.camera = c.camera "
         "AND p.status IN ('done', 'duplicate') GROUP BY c.camera"))
     assert "photos_camera" in plan
+
+
+@pytest.mark.parametrize("url", ["/static/app.js", "/static/app.css", "/howto", "/favicon.ico",
+                                 "/static/howto/app-activity.webp"])
+def test_web_files_answer_if_none_match_with_304(service, url):
+    # every page load asks again (no-cache): a browser with the file gets 304, not 560 KB of scripts again
+    from fastapi.testclient import TestClient
+    from chforecast.api import create_app
+    c = TestClient(create_app(service))
+    r = c.get(url)
+    tag, cache = r.headers["etag"], r.headers["cache-control"]
+    assert r.status_code == 200 and r.content
+    for asked in (tag, "W/" + tag, f'"other", {tag}', "*"):
+        again = c.get(url, headers={"If-None-Match": asked})
+        assert again.status_code == 304 and not again.content
+        assert again.headers["etag"] == tag and again.headers["cache-control"] == cache
+    assert c.get(url, headers={"If-None-Match": '"other"'}).status_code == 200
