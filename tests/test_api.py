@@ -104,3 +104,27 @@ def test_blank_names_are_refused_and_names_are_trimmed(client, service, source):
     assert client.patch(f"/api/v1/share-keys/{k}", headers=H, json={"label": "x" * 81}).json()["detail"] == "label: is too long"
     # leaving the name out still changes nothing else's name
     assert client.patch("/api/v1/cameras/feeder", headers=H, json={"note": "by the creek"}).json()["name"] == "Creek"
+
+
+def test_sightings_get_the_weather_of_their_own_hour_and_property(client, service, source):
+    # /sightings reads only the hours its rows fall in (P5): each row still gets its own hour at its own point,
+    # an hour with no recorded weather gets nulls, and other recorded hours don't leak in
+    from chforecast import places
+    for i, (cam, h) in enumerate([("north", 6), ("north", 7), ("south", 6), ("south", 9)]):
+        source.add(f"{cam}/{i}.jpg", datetime(2026, 11, 3, h, 10 + i))   # distinct times: not duplicates
+    service.poll_once()
+    service.work_once()
+    pid = client.post("/api/v1/properties", headers=H, json={"name": "South", "lat": 36.07, "lon": -84.87}).json()["property_id"]
+    assert client.patch("/api/v1/cameras/south", headers=H, json={"property_id": pid}).status_code == 200
+    client.patch("/api/v1/properties/1", headers=H, json={"lat": 33.30, "lon": -108.45})
+    con = service.reader()
+    pls = places.places(con, service.settings)
+    n, s_ = pls[1].point, pls[pid].point
+    assert n and s_ and n != s_
+    with service.writer() as c:
+        rows = [(n, "2026-11-03T06:00", 40.0), (n, "2026-11-03T07:00", 41.0), (n, "2026-11-03T09:00", 99.0),
+                (s_, "2026-11-03T06:00", 50.0)]          # south 09:00: none recorded
+        rows += [(n, f"2025-01-{d:02d}T{h:02d}:00", -1.0) for d in range(1, 29) for h in range(24)]
+        c.executemany("INSERT OR REPLACE INTO weather_hourly (point, ts, temp_f) VALUES (?, ?, ?)", rows)
+    got = {(x["camera"], x["ts"][11:13]): x["air_temp_f"] for x in client.get("/api/v1/sightings", headers=H).json()}
+    assert got == {("north", "06"): 40.0, ("north", "07"): 41.0, ("south", "06"): 50.0, ("south", "09"): None}

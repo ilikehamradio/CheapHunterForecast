@@ -728,11 +728,21 @@ def create_app(service) -> FastAPI:
         shown = web.shown_photos(con(), p, [r["photo_id"] for r in rows])
         # each sighting gets the recorded weather at its own property's location
         pls, cp = places.places(con(), s), places.camera_props(con())
+        # only the hours these rows fall in (by the primary key), not every recorded hour of each point
+        need: dict[str, set[str]] = {}
+        for r in rows:
+            pt = pls[cp.get(r["camera"], 1)].point
+            if pt is not None:
+                need.setdefault(pt, set()).add(r["ts"][:13] + ":00")
         wx = {}
-        for pt in {pls[cp.get(r["camera"], 1)].point for r in rows} - {None}:
-            for w in con().execute("SELECT ts, temp_f, pressure_hpa, wind_mph, precip_in, cloud_pct FROM weather_hourly "
-                                   "WHERE point = ?", (pt,)):
-                wx[pt, w["ts"]] = w
+        for pt, hours in need.items():
+            hours = sorted(hours)
+            for i in range(0, len(hours), 500):
+                part = hours[i:i + 500]
+                for w in con().execute("SELECT ts, temp_f, pressure_hpa, wind_mph, precip_in, cloud_pct FROM "
+                                       f"weather_hourly WHERE point = ? AND ts IN ({','.join('?' * len(part))})",
+                                       (pt, *part)):
+                    wx[pt, w["ts"]] = w
         out = []
         for r in rows:
             d = dict(r)
