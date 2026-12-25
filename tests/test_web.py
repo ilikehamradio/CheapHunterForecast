@@ -646,3 +646,20 @@ def test_share_key_for_one_property_names_it_in_the_header():
     js = (Path(__file__).resolve().parents[1] / "src" / "chforecast" / "webapp" / "app.js").read_text()
     sel = js[js.index("function selLabel"):js.index("function selOptions")]
     assert "GUEST && GUEST.me.properties" in sel and "lim.length === 1 ? propName(lim[0])" in sel
+
+
+@pytest.mark.skipif(__import__("shutil").which("node") is None, reason="needs node")
+def test_animal_nouns_say_deer_not_all_deer():
+    """A card with a buck and a doe in one visit is the "All deer" group: its badge and count say "Probably deer" and
+    "2 deer at once" (as the CheapHunter app does), never "all deer"."""
+    import json
+    import subprocess
+    from chforecast.web import WEB_DIR
+    js = ("globalThis.window = globalThis; require(%s); const P = window.chfPlain;"
+          "console.log(JSON.stringify(['All deer', 'Any deer', 'Bird (other)', 'Doe', 'Feral hog', 'Fox', 'Turkey']"
+          ".map(n => [P.animalNoun(n), P.animalNouns(P.animalNoun(n))])));" % json.dumps(str(WEB_DIR / "plain.js")))
+    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert out == [["deer", "deer"], ["deer", "deer"], ["bird", "birds"], ["doe", "does"], ["feral hog", "feral hogs"],
+                   ["fox", "foxes"], ["turkey", "turkeys"]]
+    app = (WEB_DIR / "app.js").read_text()
+    assert "const nounOf = g => chfPlain.animalNoun(nameOf(g));" in app

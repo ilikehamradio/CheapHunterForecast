@@ -22,6 +22,8 @@ disclaimers: privacy, forecast-limits
 ![After a tap: Fixed. Saved: this photo now counts as buck. The server learns from it, with an Undo button](../images/web-fix-animal-saved.webp)
 
 - On a day card, the fix is for that whole visit (every photo in it). In the photo viewer it's for that one photo.
+- A **Buck + Doe** card (a buck and a doe that came together) asks **Which one is wrong?** first: **Buck**, **Doe**,
+  or **The whole visit**. Picking Buck changes only the buck in that visit.
 - **The server learns from it.** Photos that look a lot like the one you fixed follow your answer, and the server
   checks your photos again in the background (a line at the top of the page, **Checking your photos again with
   what you taught it**, shows how far it got). After every few fixes it

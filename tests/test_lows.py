@@ -35,8 +35,9 @@ def test_f22_status_card_keeps_words_whole():
 @needs_node
 def test_f23_photo_badges_and_captions_in_plain_words():
     names = {"raccoon": "Raccoon", "fox": "Fox", "deer": "Deer (sex unknown)", "turkey": "Turkey",
-             "deer_all": "Any deer", "other": "Other animal", "doe": "Doe"}
-    defs = ("const S = {names: %s}, F = null;\n" % json.dumps(names)
+             "deer_all": "All deer", "other": "Other animal", "doe": "Doe"}
+    defs = ("globalThis.window = globalThis; require(%s); const chfPlain = window.chfPlain;\n" % json.dumps(str(WEB / "plain.js"))
+            + "const S = {names: %s}, F = null;\n" % json.dumps(names)
             + "\n".join(one_liner(n) for n in ("nameOf", "nounOf", "nouns", "atOnce", "sureText")))
     out = run_node(defs, "[atOnce(7, 'raccoon'), atOnce(2, 'fox'), atOnce(3, 'deer'), atOnce(2, 'turkey'),"
                          " atOnce(4, 'deer_all'), atOnce(2, 'other'), atOnce(1, 'doe'),"

@@ -368,3 +368,27 @@ def test_choices_without_a_species_model_still_list_the_usual_species():
     labels = [c["label"] for c in corrections.choices(models.Unclassified())]
     assert labels[:7] == ["buck", "doe", "deer", "fawn", "raccoon", "turkey", "coyote"] and "bear" in labels
     assert labels[-4:] == ["none", "other", "person", "vehicle"]
+
+
+def test_buck_and_doe_card_fixes_one_kind_or_the_whole_visit(client, svc):
+    """A season-log card "Buck + Doe" (one deer visit, both kinds): Wrong animal? fixes the Buck (its group "buck":
+    only the buck boxes in that visit), the Doe, or the whole visit (group "deer_all": every deer box)."""
+    con = svc.reader()
+    pid = pid_of(svc, "g01")                                      # a deer the model calls a doe
+    con.execute("INSERT INTO detections (photo_id, cat, conf, x, y, w, h, label, label_prob, label_source) "
+                "VALUES (?, 'animal', 0.8, 0.6, 0.25, 0.2, 0.3, 'buck', 0.7, 'model')", (pid,))
+    con.commit()
+    corrections.recount_around(con, svc.settings, [pid])
+    ts, cam = con.execute("SELECT ts, camera FROM photos WHERE photo_id = ?", (pid,)).fetchone()
+    kinds = lambda: sorted(r[0] for r in con.execute("SELECT label FROM sightings WHERE photo_id = ?", (pid,)))
+    assert kinds() == ["buck", "doe"]
+    card = lambda g: {"card": {"group": g, "start": ts[:19], "end": ts[:19], "cameras": [cam]}}
+    # the Buck in it was a doe: only that box changes
+    c = client.post("/api/v1/corrections", headers=A, json={"target": card("buck"), "label": "doe"}).json()
+    assert c["boxes"] == 1
+    assert kinds() == ["doe"] and con.execute("SELECT count FROM sightings WHERE photo_id = ?", (pid,)).fetchone()[0] == 2
+    client.delete(f"/api/v1/corrections/{c['correction_id']}", headers=A)
+    assert kinds() == ["buck", "doe"]
+    # the whole visit was a raccoon pair
+    c = client.post("/api/v1/corrections", headers=A, json={"target": card("deer_all"), "label": "raccoon"}).json()
+    assert c["boxes"] == 2 and kinds() == ["raccoon"]

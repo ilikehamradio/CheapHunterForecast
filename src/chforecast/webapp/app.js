@@ -517,16 +517,17 @@ function renderNoMonth(m, withData, R, go) {
   $("daycard").querySelectorAll("[data-go]").forEach(b => b.onclick = () => { calFocus = "1"; go(+b.dataset.go); });
 }
 // plain names for the photo badges and captions: "Very likely raccoon", "7 raccoons at once"
-const nounOf = g => nameOf(g).replace(/\s*\(.*\)$/, "").replace(/^Any /, "").toLowerCase();
-const nouns = w => /(deer|elk|moose|sheep)$/.test(w) ? w : /(s|x|z|ch|sh)$/.test(w) ? w + "es" : /[^aeiou]y$/.test(w) ? w.slice(0, -1) + "ies" : w + "s";
+// "Probably deer" and "2 deer at once", never "all deer" (plain.js)
+const nounOf = g => chfPlain.animalNoun(nameOf(g));
+const nouns = w => chfPlain.animalNouns(w);
 const atOnce = (n, g) => n > 1 ? " · " + n + " " + nouns(nounOf(g)) + " at once" : "";
 const sureText = (p, w) => (p >= 0.9 ? "Very likely " : p >= 0.6 ? "Probably " : "Maybe ") + w;
 // a card: the photo (or the visit as text), and for the owner "Wrong animal?" under it (fixanimal.js)
 const FIXV = {};
-function shotHtml(v, cap, list, g) {
+function shotHtml(v, cap, list, g, ks) {
   const badge = checked(v[6]) ? '<em class="badge ok">Checked by you</em>'
     : '<em class="badge guess" title="The computer’s guess: ' + Math.round(100 * v[5]) + '% sure">' + esc(sureText(v[5], nounOf(g))) + "</em>";
-  const key = v[0] + "|" + v[3]; FIXV[key] = {v, g};
+  const key = v[0] + "|" + v[3]; FIXV[key] = {v, g, ks};
   const fix = GUEST ? "" : '<button type="button" class="linkbtn fixbtn" aria-expanded="false" data-fix="' + esc(key) + '">Wrong animal?</button>';
   const box = inner => GUEST ? inner : '<div class="shotbox" data-fixkey="' + esc(key) + '">' + inner + fix + "</div>";
   if (v[4] == null) return box('<div class="shot nophoto">' + badge + "<span>" + cap + "</span></div>");
@@ -536,10 +537,11 @@ function shotHtml(v, cap, list, g) {
 // "Wrong animal?" on a card: the picker under it; saving reloads the page's counts and the note comes back with Undo
 function bindFix(root) {
   root.querySelectorAll(".fixbtn[data-fix]").forEach(b => b.onclick = () => {
-    const x = FIXV[b.dataset.fix]; if (!x) return; const [v, g] = [x.v, x.g], st = pt(v[0]);
-    const was = (checked(v[6]) ? "Checked by you: " + nameOf(g).toLowerCase() : sureText(v[5], nounOf(g))) + " · " + clock(st) + atOnce(v[2], g);
+    const x = FIXV[b.dataset.fix]; if (!x) return; const [v, g, ks] = [x.v, x.g, x.ks], st = pt(v[0]);
+    const was = (checked(v[6]) ? "Checked by you: " + nounOf(g) : sureText(v[5], nounOf(g))) + " · " + clock(st) + atOnce(v[2], g);
     window.chfFix.forCard(b.closest(".shotbox"), {target: {card: {group: g, start: v[0], end: v[1], cameras: v[3].split(",")}},
-      from: g === "deer_all" ? null : g, was, most: v[2], what: "This visit", key: b.dataset.fix, root: root.id, onSaved: fixed, onUndone: fixed});
+      from: g === "deer_all" ? null : g, was, most: v[2], what: "This visit", key: b.dataset.fix, root: root.id, onSaved: fixed, onUndone: fixed,
+      kinds: ks && ks.length > 1 ? ks.map(k => ({label: k, name: nameOf(k)})) : null});
   });
   window.chfFix.restore(root);
 }
@@ -621,7 +623,7 @@ function renderDay(d, byDay, pdays, start, month) {
   if (shown.length) h += '<div class="gallery">' + shown.map(([v, g, ks]) => { const st = pt(v[0]), en = pt(v[1]);
     const cams = v[3].split(",").map(camName).join(" + ");
     const cap = (g ? "<b>" + esc(ks && ks.length > 1 ? ks.map(nameOf).join(" + ") : g === "deer_all" ? "Deer" : nameOf(g)) + "</b> · " : "") + clock(st) + (en - st >= 60e3 ? "–" + clock(en) : "") + atOnce(v[2], g || animal) + "<br><small>" + esc(cams) + "</small>";
-    return shotHtml(v, cap, list, g || animal); }).join("") + "</div>";
+    return shotHtml(v, cap, list, g || animal, ks); }).join("") + "</div>";
   $("daycard").innerHTML = h; $("daycard").querySelectorAll("[data-a]").forEach(b => b.onclick = () => setAnimal(b.dataset.a));
   $("daycard").querySelectorAll("[data-all]").forEach(b => b.onclick = () => { dayMode = "all"; renderLog(); }); bindShots($("daycard"), list);
 }

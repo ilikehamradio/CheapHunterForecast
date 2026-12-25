@@ -23,14 +23,18 @@ function html(list, o) {
     + (c.label === o.from ? ' disabled aria-disabled="true" title="What it shows now"' : "") + ">" + esc(c.name)
     + (c.label === o.from ? ' <small>(now)</small>' : "") + "</button>";
   const many = o.most && o.most > 1;
+  // a card with more than one kind ("Buck + Doe": one deer visit): which one is wrong, or the whole visit
+  const which = o.kinds && o.kinds.length > 1 ? '<div class="fixwhich" role="group" aria-label="Which one is wrong?"><span class="lbl">Which one is wrong?</span>'
+    + o.kinds.map(k => '<button type="button" class="chip" data-kind="' + esc(k.label) + '" aria-pressed="' + (o.kind === k.label) + '">' + esc(k.name) + "</button>").join("")
+    + '<button type="button" class="chip" data-kind="" aria-pressed="' + !o.kind + '">The whole visit</button></div>' : "";
   return '<div class="fixhead"><h4 id="fixh">What is it really?</h4>'
     + '<button type="button" class="btn fixx" aria-label="Close, keep it as it is">✕ Close</button></div>'
-    + (o.was ? '<p class="note fixwas">It says: ' + esc(o.was) + "</p>" : "")
+    + (o.was ? '<p class="note fixwas">It says: ' + esc(o.was) + "</p>" : "") + which
     + '<div class="fixgrid" role="group" aria-labelledby="fixh">' + list.map(btn).join("") + "</div>"
     + '<div class="fixcount"><label>How many at once? <select class="fixn" aria-label="How many at once">'
     + [...Array(Math.max(6, o.most || 1))].map((_, i) => '<option value="' + (i + 1) + '"' + (i + 1 === (o.most || 1) ? " selected" : "") + ">" + (i + 1) + "</option>").join("")
     + "</select></label>" + (many ? ' <span class="note">It counted ' + o.most + ". Change it if that was wrong.</span>" : "") + "</div>"
-    + '<p class="note">Pick what it really is. ' + esc(o.what || "This photo") + " will count as that right away, and the "
+    + '<p class="note">Pick what it really is. ' + esc(o.kind ? "The " + (o.kinds.find(k => k.label === o.kind) || {name: o.kind}).name.toLowerCase() + " in this visit" : o.what || "This photo") + " will count as that right away, and the "
     + "server learns from it: photos that look like it get checked again. You can undo it.</p>";
 }
 function doneHtml(r) {
@@ -47,6 +51,15 @@ function close() {
 }
 function bind(el, o) {
   el.querySelector(".fixx").onclick = () => { last = null; close(); };
+  el.querySelectorAll(".fixwhich [data-kind]").forEach(b => b.onclick = () => {
+    const k = b.dataset.kind || null;
+    if (!o.whole) o.whole = {group: o.target.card ? o.target.card.group : null, from: o.from, most: o.most, was: o.was};
+    o.kind = k; o.from = k || o.whole.from; o.most = k ? null : o.whole.most;
+    if (o.target.card) o.target.card.group = k || o.whole.group;
+    else o.target.from = k || o.whole.from || undefined;
+    el.innerHTML = html(CHOICES, o); bind(el, o);
+    const again = el.querySelector('.fixwhich [data-kind="' + (k || "") + '"]'); if (again) again.focus();
+  });
   el.querySelectorAll(".fixpick:not([disabled])").forEach(b => b.onclick = () => save(el, o, b.dataset.label, b));
 }
 async function save(el, o, label, b) {

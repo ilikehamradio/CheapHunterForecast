@@ -252,6 +252,10 @@ function sitLink(h) {
   const part = h >= 4 && h < 11 ? "this morning" : h >= 11 && h < 15 ? "this afternoon" : h >= 15 && h < 20 ? "this evening" : "these hours";
   return "See " + part + " \u203a";
 }
-root.chfPlain = {pairingText, US_ZONES, zoneOptions, urlMessage, dayCaption, dayUnits, CAL, showIfHidden, GUIDE, copyText, selectText, copyButton, footer, heroArt, heroLine,
+// an animal's name in a sentence: "Probably deer", "2 deer at once". The picker's "All deer" (a card with a buck and
+// a doe in one visit) and "Any deer" are just "deer"; "Bird (other)" is "bird".
+const animalNoun = name => String(name || "").replace(/\s*\(.*\)$/, "").replace(/^(Any|All) /i, "").toLowerCase();
+const animalNouns = w => /(deer|elk|moose|sheep)$/.test(w) ? w : /(s|x|z|ch|sh)$/.test(w) ? w + "es" : /[^aeiou]y$/.test(w) ? w.slice(0, -1) + "ies" : w + "s";
+root.chfPlain = {animalNoun, animalNouns, pairingText, US_ZONES, zoneOptions, urlMessage, dayCaption, dayUnits, CAL, showIfHidden, GUIDE, copyText, selectText, copyButton, footer, heroArt, heroLine,
   oddsWords, oddsLead, weatherWords, hourSpan, saveKeyFile, printKey, keyText, sitLink};
 })(typeof window !== "undefined" ? window : globalThis);
