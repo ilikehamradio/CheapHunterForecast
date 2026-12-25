@@ -94,7 +94,7 @@ your state's regulations.
 - **[The CheapHunter app](#the-cheaphunter-app)**
   - [Connect your phone (the CheapHunter app)](#connect-your-phone-the-cheaphunter-app)
   - [Use the forecast in the CheapHunter app](#use-the-forecast-in-the-cheaphunter-app)
-  - [See recent activity and the season log in the app](#see-recent-activity-and-the-season-log-in-the-app)
+  - [See the last 14 days and the season log in the app](#see-the-last-14-days-and-the-season-log-in-the-app)
   - [Make a share key in the CheapHunter app](#make-a-share-key-in-the-cheaphunter-app)
   - [Link a spot on the app's map to a camera](#link-a-spot-on-the-apps-map-to-a-camera)
   - [Open the server's Settings inside the CheapHunter app](#open-the-servers-settings-inside-the-cheaphunter-app)
@@ -754,7 +754,8 @@ Every photo comes through your server: the browser never links to your photo sto
 *Click Wrong animal? under a photo, tap what it really is, and it counts as that right away; the server learns from it. Picked the wrong one? Fix it again.*
 
 1. Find the photo: in a **Season log** day, in **Bucks**, in **Photos**, or opened [full size](#look-at-a-photo-full-size).
-2. Click **Wrong animal?** under it. A picker opens right under the photo, in the page (not a pop-up).
+2. Click **Wrong animal?** under it. A picker opens right under the photo, in the page (not a pop-up). A visit
+   shown without a photo has no **Wrong animal?**: there's nothing to judge the animal from.
 3. Tap what it really is: **Buck**, **Doe**, **Deer (not sure if buck or doe)**, **Fawn**, **Raccoon**, **Turkey**,
    **Coyote**, another animal, **No animal** (leaves, a shadow, the feeder), **Something else**, **Person** or
    **Vehicle**. The one it says now is grayed out.
@@ -783,7 +784,8 @@ Every photo comes through your server: the browser never links to your photo sto
   forecast's "since people were there").
 - Fixes are for the owner only: a share key, even one with photos, has no **Wrong animal?** button, and the server
   refuses it.
-- The CheapHunter app has the same button in its Season log, on its photos and in Recent activity.
+- The CheapHunter app has the same button under the photos in its Season log (a day, or Last 14 days) and on a
+  photo opened full size, with the same rule: no photo, no button.
 
 <details>
 <summary>How it learns, and its limits</summary>
@@ -2237,8 +2239,8 @@ browser to check. From a terminal: `docker compose exec forecast chforecast pair
 
 ![The app's Forecast screen with the Water hole camera chosen under Cameras: the best sits for any deer at that camera, each with how much better than usual, the weather, its chance of a visit in big numbers on the right and a See this morning or See this evening button](images/app-forecast-camera.webp)
 
-- The forecast and recent activity are text only. Photos show only on the Season log of the Android app
-  ([recent activity](#see-recent-activity-and-the-season-log-in-the-app)).
+- The forecast is text only. Photos show only on the Season log of the Android app
+  ([the season log in the app](#see-the-last-14-days-and-the-season-log-in-the-app)).
 - With a share key, it shows only what that key allows. A key limited to one property sees only that
   property's cameras under **Cameras:**, and no server tools, visit logging or web control panel link.
 
@@ -2251,22 +2253,25 @@ browser to check. From a terminal: `docker compose exec forecast chforecast pair
 
 [Back to contents](#contents)
 
-### See recent activity and the season log in the app
+### See the last 14 days and the season log in the app
 
-*Further down the app's Forecast screen, Recent activity lists the last 14 days; the Season log shows a day's visits.*
+*Further down the app's Forecast screen, the Season log shows a month's calendar and each day's visits; its Last 14 days lists the newest visits.*
 
-1. On the app's Forecast screen, scroll to **Recent activity**: sightings per animal and the visits for the last 14
-   days, newest first, each with its time and camera.
-2. Pull down to refresh. It loads only when you open it: the app never checks in the background or sends alerts.
-3. Open the **Season log** and pick a day to see its visits.
+1. On the app's Forecast screen, scroll to **Activity** and tap **Season log**.
+2. **Calendar** shows a month: tap a day to see its visits. **Last 14 days**, next to it, shows the animals spotted
+   over the last two weeks, counted in visits like the calendar, then each visit newest first, under its day.
+   **See this day** opens that day on the calendar.
+3. Pull down to refresh. It loads only when you open it: the app never checks in the background or sends alerts.
 
-![The app's Recent activity screen: the state-law notice, the last 14 days at all cameras with sightings per animal, and a list of visits with date, time and camera](images/app-activity.webp)
+![The app's Season log on Last 14 days: the state-law notice, the Cameras picker, the Calendar and Last 14 days buttons, the animals spotted counted in visits, and the newest visits with their photos under today's date](images/app-activity.webp)
 
 - Admins see it; a share key sees it only if the owner checked **Which days animals came** for that key.
 - In the **Android** app, the admin key, and a share key with **Trail-camera photos**, also see each visit's photo, shown
   while the screen is open and never saved on the phone.
 - The CheapHunter web app (iPhone, or any browser) shows visits as text only: on an iPhone, open your server's web
   page in Safari for the photos.
+- **Wrong animal?** (admin key) shows under a visit's photo only: a card with no photo has nothing to judge from.
+- The app used to have a separate **Recent activity** screen; it's the Season log's **Last 14 days** now.
 
 > **Good to know**
 >

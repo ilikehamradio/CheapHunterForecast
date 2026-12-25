@@ -9,7 +9,8 @@ image: web-fix-animal.webp
 disclaimers: privacy, forecast-limits
 ---
 1. Find the photo: in a **Season log** day, in **Bucks**, in **Photos**, or opened [full size](look-at-a-photo-full-size.md).
-2. Click **Wrong animal?** under it. A picker opens right under the photo, in the page (not a pop-up).
+2. Click **Wrong animal?** under it. A picker opens right under the photo, in the page (not a pop-up). A visit
+   shown without a photo has no **Wrong animal?**: there's nothing to judge the animal from.
 3. Tap what it really is: **Buck**, **Doe**, **Deer (not sure if buck or doe)**, **Fawn**, **Raccoon**, **Turkey**,
    **Coyote**, another animal, **No animal** (leaves, a shadow, the feeder), **Something else**, **Person** or
    **Vehicle**. The one it says now is grayed out.
@@ -38,7 +39,8 @@ disclaimers: privacy, forecast-limits
   forecast's "since people were there").
 - Fixes are for the owner only: a share key, even one with photos, has no **Wrong animal?** button, and the server
   refuses it.
-- The CheapHunter app has the same button in its Season log, on its photos and in Recent activity.
+- The CheapHunter app has the same button under the photos in its Season log (a day, or Last 14 days) and on a
+  photo opened full size, with the same rule: no photo, no button.
 
 <details>
 <summary>How it learns, and its limits</summary>

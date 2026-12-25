@@ -1144,7 +1144,7 @@ You need the CheapHunter app on your phone, and a computer (or a second screen) 
 
    <img src="images/app-forecast.webp" width="320" alt="The app's Forecast screen: the Server button at the top right, the Cameras: picker, the animal choice, and the best sits with dates, times, how much better than usual, the weather, the chance of a visit and a See this morning button"> <img src="images/app-paired.webp" width="320" alt="The app's Forecast server screen when connected: under Connected, server http://192.168.1.50, key Admin (full access to this server) and Connection: Home network only with the date you allowed it; under Server tools, Share with someone, Upload photos, Photos & storage, Server settings, Open web control panel and Check for new versions">
 
-Using the forecast in the app (cameras, recent activity, share keys, offline) is in the
+Using the forecast in the app (cameras, the season log, share keys, offline) is in the
 [user guide](howto/use-the-forecast-in-the-app.md).
 
 **If it doesn't work:**

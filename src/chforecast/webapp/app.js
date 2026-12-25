@@ -522,13 +522,14 @@ const nounOf = g => chfPlain.animalNoun(nameOf(g));
 const nouns = w => chfPlain.animalNouns(w);
 const atOnce = (n, g) => n > 1 ? " · " + n + " " + nouns(nounOf(g)) + " at once" : "";
 const sureText = (p, w) => (p >= 0.9 ? "Very likely " : p >= 0.6 ? "Probably " : "Maybe ") + w;
-// a card: the photo (or the visit as text), and for the owner "Wrong animal?" under it (fixanimal.js)
+// a card: the photo (or the visit as text), and for the owner "Wrong animal?" under it (fixanimal.js). A card with no
+// photo has nothing to judge the animal from, so it gets no "Wrong animal?" (the same rule as the Android app's cards)
 const FIXV = {};
 function shotHtml(v, cap, list, g, ks) {
   const badge = checked(v[6]) ? '<em class="badge ok">Checked by you</em>'
     : '<em class="badge guess" title="The computer’s guess: ' + Math.round(100 * v[5]) + '% sure">' + esc(sureText(v[5], nounOf(g))) + "</em>";
   const key = v[0] + "|" + v[3]; FIXV[key] = {v, g, ks};
-  const fix = GUEST ? "" : '<button type="button" class="linkbtn fixbtn" aria-expanded="false" data-fix="' + esc(key) + '">Wrong animal?</button>';
+  const fix = GUEST || v[4] == null ? "" : '<button type="button" class="linkbtn fixbtn" aria-expanded="false" data-fix="' + esc(key) + '">Wrong animal?</button>';
   const box = inner => GUEST ? inner : '<div class="shotbox" data-fixkey="' + esc(key) + '">' + inner + fix + "</div>";
   if (v[4] == null) return box('<div class="shot nophoto">' + badge + "<span>" + cap + "</span></div>");
   list.push({pid: v[4], cap: cap.replace(/<[^>]+>/g, " "), t: v[0], g});

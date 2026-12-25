@@ -18,8 +18,8 @@ disclaimers: forecast-limits, regs
 
 ![The app's Forecast screen with the Water hole camera chosen under Cameras: the best sits for any deer at that camera, each with how much better than usual, the weather, its chance of a visit in big numbers on the right and a See this morning or See this evening button](../images/app-forecast-camera.webp)
 
-- The forecast and recent activity are text only. Photos show only on the Season log of the Android app
-  ([recent activity](see-recent-activity-in-the-app.md)).
+- The forecast is text only. Photos show only on the Season log of the Android app
+  ([the season log in the app](see-recent-activity-in-the-app.md)).
 - With a share key, it shows only what that key allows. A key limited to one property sees only that
   property's cameras under **Cameras:**, and no server tools, visit logging or web control panel link.
 

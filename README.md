@@ -281,9 +281,10 @@ plain NumPy (logistic regression on the stored embeddings, the export tool's rec
 baseline), relabels every photo and recounts visits and the forecast. About 100 taps (at least 30 bucks and 30 does) got roughly 3 of 4 bucks vs does right on our test archive. Your labels and the
 result stay on your server and in your backups ([user guide](docs/howto/teach-it-bucks-and-does.md)).
 
-**Fix a wrong animal.** Under any photo or season-log visit (web and the CheapHunter app, admin only), **Wrong
-animal?** opens a picker with big buttons (Buck, Doe, Deer, Raccoon, ..., No animal, Something else, Person,
-Vehicle). The fix counts at once in the visits, the season log and the forecast; a wrong pick is fixed the same way. Your answer is kept
+**Fix a wrong animal.** Under any photo, including a season-log visit's (web and the CheapHunter app, admin only; a
+visit shown without a photo has nothing to judge from, so it has no button), **Wrong animal?** opens a picker with
+big buttons (Buck, Doe, Deer, Raccoon, ..., No animal, Something else, Person, Vehicle). The fix counts at once in the
+visits, the season log and the forecast; a wrong pick is fixed the same way. Your answer is kept
 apart from the model's (`user_labels`, every change logged in `label_history`), so retraining, re-checks, a model
 change or reprocessing never overwrite it. Fixes are also examples: boxes that look nearly the same (embedding
 similarity) lean toward your answer, every 5 fixes it retrains (kept only if it doesn't do worse on held-out

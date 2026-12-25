@@ -620,6 +620,30 @@ def test_a_buck_visit_with_one_sure_photo_is_in_the_gallery():
     assert js.count(f", {web.GALLERY_MIN_PROB}, ") == 2 and 'gallery("buck", "Buck visits", 0.75, 28)' in js
 
 
+@pytest.mark.skipif(__import__("shutil").which("node") is None, reason="needs node")
+def test_wrong_animal_only_on_cards_with_a_photo():
+    """RS4: a season-log card with no photo (the visit as text) gives the owner nothing to judge the animal from, so
+    it gets no "Wrong animal?"; a card with a photo keeps it, and a share key's view never has it."""
+    import json
+    import subprocess
+    web = Path(__file__).resolve().parents[1] / "src" / "chforecast" / "webapp"
+    js = (web / "app.js").read_text()
+    src = js[js.index("const FIXV = {};"):js.index("// \"Wrong animal?\" on a card: the picker under it")]
+    stubs = ("const esc = s => String(s); const checked = s => s === 'checked'; const sureText = (p, w) => 'Probably ' + w;"
+             " const nounOf = g => g; const full = id => '/p/' + id; const thumb = id => '/t/' + id;"
+             " const frameHtml = s => '<img src=\"' + s + '\">';")
+    run = ("let GUEST = false;" + stubs + src + "; const list = [];"
+           " const v = (photo) => ['2026-11-20T07:10:00', '2026-11-20T07:20:00', 2, 'cam-a', photo, 0.7, 'model'];"
+           " const out = [shotHtml(v(null), 'text', list, 'doe'), shotHtml(v(7), 'pic', list, 'doe')];"
+           " GUEST = true; out.push(shotHtml(v(8), 'guest', list, 'doe'));"
+           " console.log(JSON.stringify(out));")
+    text, pic, guest = json.loads(subprocess.run(["node", "-e", run], capture_output=True, text=True, check=True).stdout)
+    assert "nophoto" in text and "Wrong animal?" not in text and "fixbtn" not in text
+    assert 'data-fixkey="' in text                     # still a box, so a saved fix's Undo note can come back to it
+    assert 'data-pid="7"' in pic and "Wrong animal?" in pic and 'class="linkbtn fixbtn"' in pic
+    assert 'data-pid="8"' in guest and "Wrong animal?" not in guest
+
+
 def test_season_calendar_has_few_marks_and_plain_words():
     """F8, F28, F29: the season calendar shows a color, a count and a small "people" tag only (no camera mark, no week
     column, no today or day-shown keys), the key says what red and gray mean in one line, the empty month doesn't
