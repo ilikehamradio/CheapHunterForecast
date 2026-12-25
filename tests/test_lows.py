@@ -173,3 +173,12 @@ def test_f45_signed_out_page_goes_straight_to_sign_in(service):
     js = APP[APP.rindex("const st = window.chfSetup && window.chfSetup.status;"):]
     assert js.index("if (st && st.claimed && st.owner === false) { showLogin(); return; }") < js.index("start();")
     assert "window.chfSetup.status = st;" in (WEB / "setup.js").read_text()
+
+
+def test_the_cameras_tables_settings_link_opens_cameras_and_properties():
+    # QA round 2: "Rename them, move them… or fix their clocks in Settings" opened Settings at Status, not where
+    # cameras are edited
+    i = APP.index("function renderCameras() {")
+    body = APP[i:APP.index("\n}\n", i)]
+    assert 'fix their clocks in <a href="#settings/cameras">Settings</a>' in body and 'href="#settings">' not in body
+    assert '["cameras", "Cameras & properties"]' in APP

@@ -793,7 +793,7 @@ function renderCameras() {
   if (!$("cameras")) return;   // the owner's only: folders, clocks, notes
   const every = (ST && ST.cameras) || S.cameras, inSel = new Set((S.selection || {}).cameras || []);
   const cams = byName((picked() && !CAMS_ALL ? every.filter(c => inSel.has(c.camera)) : every).map(c => ({...c, name: (S.cameras.find(x => x.camera === c.camera) || c).name})));
-  $("cameras").innerHTML = '<h2>Cameras</h2><p class="note">One folder per camera in the photo source. Rename them, ' + (manyProps() ? "move them to another property, " : "") + 'add notes or fix their clocks in <a href="#settings">Settings</a>.</p>'
+  $("cameras").innerHTML = '<h2>Cameras</h2><p class="note">One folder per camera in the photo source. Rename them, ' + (manyProps() ? "move them to another property, " : "") + 'add notes or fix their clocks in <a href="#settings/cameras">Settings</a>.</p>'
     + '<div class="scroll"><table class="summary"><thead><tr><th>Camera</th>' + (manyProps() ? "<th>Property</th>" : "") + '<th>Folder</th><th>Photos</th><th>Newest photo</th><th>Clock</th><th>Note</th></tr></thead><tbody>'
     + cams.map(c => { const k = S.cameras.find(x => x.camera === c.camera) || c; return "<tr><td>" + esc(k.name) + "</td>" + (manyProps() ? "<td>" + esc(propName(k.property_id)) + "</td>" : "") + "<td><code>" + esc(c.camera) + "</code></td><td>" + (c.photos != null ? c.photos.toLocaleString() : "") + copiesNote(c) + "</td><td>" + (c.last_photo ? esc(longTime(c.last_photo)) : "") + "</td><td>" + esc(clockName(k.clock)) + (k.offset_hours ? " " + (k.offset_hours > 0 ? "+" : "") + k.offset_hours + " h" : "") + "</td><td>" + esc(k.note || "") + "</td></tr>"; }).join("")
     + "</tbody></table></div>"
