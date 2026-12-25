@@ -376,9 +376,12 @@ def test_shipped_starter_loads_and_is_the_default(tmp_path):
     assert "BioCLIP" in meta["source"] and "no photos and no labels" in meta["source"]
     head, kind = models.base_head(tmp_path)
     assert kind == "starter" and head[0] == classes
-    (tmp_path / "classifier.json").write_text(json.dumps({"classes": ["a", "b"], "coef": [[1.0], [2.0]],
+    (tmp_path / "classifier.json").write_text(json.dumps({"classes": ["a", "b"], "coef": [[1.0] * 512, [2.0] * 512],
                                                           "intercept": [0, 0]}))
     assert models.base_head(tmp_path)[1] == "custom"
+    # a classifier.json made for another embedder (here BioCLIP's 512 values, BioCLIP 2 in use) isn't used
+    assert models.base_head(tmp_path, "bioclip2")[1] == "starter"
+    assert models.base_head(tmp_path, "bioclip2")[0][1].shape[1] == 768
     with pytest.raises(ValueError):
         (tmp_path / "bad.json").write_text(json.dumps({"classes": ["a"], "coef": [[1.0], [2.0]], "intercept": [0]}))
         models.read_head(tmp_path / "bad.json")

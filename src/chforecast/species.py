@@ -52,6 +52,6 @@ def head_classes(classifier, s) -> list[str]:
     if hasattr(classifier, "raw_head"):
         return list(classifier.raw_head()[0])
     try:
-        return list(models.base_head(s.models_dir)[0][0])
+        return list(models.base_head(s.models_dir, models.embedder_of(classifier))[0][0])
     except (OSError, ValueError, KeyError):
         return list(models.read_head(models.STARTER)[0])

@@ -24,6 +24,7 @@ EDITABLE = {
     "poll_minutes": "POLL_MINUTES",
     "visit_gap_minutes": "VISIT_GAP_MINUTES",
     "min_animal_conf": "MIN_ANIMAL_CONF",
+    "recheck_below": "RECHECK_BELOW",
     "repeat_filter": "REPEAT_FILTER",
     "camera_clock": "CAMERA_CLOCK",
     "weather_enabled": "WEATHER_ENABLED",

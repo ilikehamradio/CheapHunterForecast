@@ -22,12 +22,17 @@ disclaimers: forecast-limits
 - *The test result is poor?* Label more, especially the side you have fewer of (often bucks), and **Skip** anything
   unclear.
 - Come back now and then: new photos bring new crops, and more labels make it better.
+- Moved to a better animal model (BioCLIP 2)? It trains itself again on your labels, by itself, once your labeled
+  animals have been read with the new model ([see the photos checked again](see-photos-checked-again.md)).
 
 <details>
 <summary>How it works</summary>
 
-The classifier is a small linear layer on BioCLIP image embeddings. Training fits a correction to that layer on your
-labels (logistic regression), with the starter kept as the baseline, so animals you never label keep the starter's
-answer. The server stores each crop's embedding (1 KB per animal box), so relabeling needs no models.
+The classifier is a small linear layer on BioCLIP 2 image embeddings (or BioCLIP's, on a server that hasn't moved
+yet). Training fits a correction to that layer on your labels (logistic regression, regularization C = 16 for
+BioCLIP 2 and 4 for BioCLIP), with the starter kept as the baseline, so animals you never label keep the starter's
+answer. The server stores each crop's embedding (1.5 KB per animal box with BioCLIP 2, 1 KB with BioCLIP), so
+relabeling needs no models. What it learned on one model can't be used on the other, so a switch trains it again
+from your labels; the old one is kept, and comes back if you go back to the old model.
 
 </details>

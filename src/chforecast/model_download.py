@@ -3,7 +3,8 @@
 Only when the admin asks: the setup wizard's or Settings' "Download models" button (admin-only API, after the
 server is claimed) or `chforecast models download` (the installer runs it if you say yes). Never on its own.
 
-What is contacted: https://github.com/ilikehamradio/CheapHunterForecast/releases/download/models-v1/<file>, which
+What is contacted: https://github.com/ilikehamradio/CheapHunterForecast/releases/download/models-vN/<file> (each
+file names its release: the detector is still models-v1's, BioCLIP 2 is models-v2's), which
 redirects to GitHub's release-asset storage (release-assets.githubusercontent.com, formerly
 objects.githubusercontent.com). A redirect anywhere else is refused. What is sent: an ordinary HTTPS GET with a
 User-Agent naming this server and its version, and a Range header when resuming. No token, no cookies, nothing
@@ -136,6 +137,14 @@ class ModelDownloader:
         self.job: dict = {"state": "idle"}
 
     # ------------------------------------------------------------------ what's there
+    def base_for(self, f: dict) -> str:
+        """Where a file is downloaded from: its own release of this project (a file the release before already
+        had stays there, so it's never uploaded twice), or the base URL set with CHF_MODELS_URL (all in one place)."""
+        rel = f.get("release")
+        if self.custom_base or not rel or rel == self.manifest["release"]:
+            return self.base_url
+        return self.base_url.rsplit("/", 1)[0] + "/" + urllib.parse.quote(rel)
+
     def hosts(self) -> list[str]:
         """The hosts a download contacts."""
         base = (urllib.parse.urlsplit(self.base_url).hostname or "").lower()
@@ -161,6 +170,7 @@ class ModelDownloader:
         p = self.models_dir / f["name"]
         part = self.models_dir / (f["name"] + ".part")
         out = {"name": f["name"], "size": f["size"], "what": f.get("what", ""), "sha256": f["sha256"],
+               "url": self.base_for(f) + "/" + urllib.parse.quote(f["name"]),
                "partial": part.stat().st_size if part.exists() else 0}
         if not p.is_file():
             return {**out, "state": "missing"}
@@ -290,7 +300,7 @@ class ModelDownloader:
         name, size = f["name"], f["size"]
         part = self.models_dir / (name + ".part")
         dest = self.models_dir / name
-        url = f"{self.base_url}/{urllib.parse.quote(name)}"
+        url = f"{self.base_for(f)}/{urllib.parse.quote(name)}"
         u = urllib.parse.urlsplit(url)
         if not self.custom_base and (u.scheme != "https" or u.hostname not in self.manifest["hosts"]):
             raise DownloadError(f"refusing to download from {url}")

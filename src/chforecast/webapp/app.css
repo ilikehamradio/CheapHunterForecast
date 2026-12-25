@@ -753,3 +753,8 @@ table.visitlog td{vertical-align:middle}
 .lightbox .fixpanel{position:static;text-align:left;color:var(--text-primary);max-width:560px;width:100%;margin:0 auto}
 .lightbox .fixpanel button{position:static;width:auto;height:auto;background:var(--chip);color:var(--text-primary);border:1px solid var(--border)}
 .lightbox .lbmsg:has(.fixpanel){max-width:min(560px,100%);width:100%}
+.mnew,.mnotice{margin:12px 0}.mrecheck{margin:14px 0 6px;padding-top:10px;border-top:1px solid var(--border)}
+.mrun{margin:8px 0}.mchanges{list-style:none;margin:8px 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr));gap:8px}
+.mchanges a{display:flex;gap:10px;align-items:center;padding:6px;border:1px solid var(--border);border-radius:8px;text-decoration:none;color:inherit;min-height:44px}
+.mchanges img{width:56px;height:56px;object-fit:cover;border-radius:6px;flex:none;background:var(--chip)}
+.mchanges span{overflow-wrap:anywhere}.mchanges s{opacity:.7}

@@ -24,17 +24,19 @@ function mineHtml() {
 
 function progressHtml() {
   const n = T.counts, need = T.recommend_per_class;
-  const bar = (k, w) => { const v = n[k] || 0, pct = Math.min(100, Math.round(100 * v / need));
+  const bar = (k, w) => { const v = n[k] || 0, pct = Math.min(100, Math.round(100 * v / (T.good_per_class || need)));
     return '<div class="tbar"><span>' + plural(v, w) + '</span><i style="width:' + pct + '%"></i></div>'; };
   const others = Object.keys(n).filter(k => !["buck", "doe", "fawn", "skip"].includes(k) && n[k]).map(k => (NAMES[k] || k) + " " + n[k]).join(", ");
   return '<div class="tprog">' + bar("buck", "buck") + bar("doe", "doe") + bar("fawn", "fawn") + "</div>"
-    + '<p class="note">' + (T.ready ? "Enough bucks and does to train. More labels still help."
-      : "Train when you have at least " + need + " bucks and " + need + " does labeled (it can train from " + T.min_per_class + " of each, but expect mistakes).")
+    + '<p class="note"><b>' + need + " of each to start, " + T.good_per_class + "+ for good results.</b> "
+      + (T.good ? "Plenty of bucks and does: more labels still help a little."
+        : T.ready ? "Enough to train. Keep going: at " + T.good_per_class + " of each it gets about 4 in 5 right, at " + need + " about 3 in 4."
+        : "Train when you have " + need + " bucks and " + need + " does labeled (it can train from " + T.min_per_class + " of each, but expect mistakes).")
     + (others ? " Also labeled: " + esc(others) + "." : "") + "</p>";
 }
 function headText() {
   const h = T.head || "", t = T.trained;
-  const base = h.startsWith("custom") ? "your own classifier.json" : "the starter (zero-shot BioCLIP)";
+  const base = h.startsWith("custom") ? "your own classifier.json" : "the starter (zero-shot " + esc(T.model || "BioCLIP") + ")";
   return "Species now come from " + base + (h.endsWith("+trained") && t ? ", plus what you taught it on " + esc(t.trained_at.replace("T", " ")) + " (" + plural(t.n, "label") + ")." : ".");
 }
 function render() {

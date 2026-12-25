@@ -446,8 +446,8 @@ def main(argv=None):
     p.add_argument("--no-requeue", action="store_true",
                    help="leave photos that would need the models again as they are, instead of queueing them")
     p = sub.add_parser("models", help="the detection models: status, download (from GitHub) or check",
-                       description="download fetches megadetector.onnx and embedder.onnx (about 425 MB) from the "
-                                   "project's GitHub release models-v1, checks their SHA-256 and puts them in "
+                       description="download fetches megadetector.onnx and embedder-bioclip2.onnx (about 390 MB) from the "
+                                   "project's GitHub releases (models-v1, models-v2), checks their SHA-256 and puts them in "
                                    "MODELS_DIR. Nothing about you is sent. Exit 2 from status: not installed.")
     p.add_argument("action", choices=["status", "download", "check"], nargs="?", default="status",
                    help="status (default), download what's missing, or check: hash the files against the release")

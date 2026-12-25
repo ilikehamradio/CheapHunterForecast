@@ -29,7 +29,7 @@ import numpy as np
 
 from .models import DEER
 
-C = 4.0
+C = 4.0                        # BioCLIP's; each embedder has its own (models.EMBEDDERS train_c: BioCLIP 2 16)
 MAX_ITER = 500
 TRAINED_FILE = "trained_classifier.json"
 NOT_DEER = "notdeer"           # label meaning "an animal, not a deer" (any class except DEER and none)
@@ -37,7 +37,9 @@ MIN_PER_CLASS = 3              # a class needs this many labels before it is tra
 VALID_SHARE = 0.2              # held out for the accuracy estimate
 ANCHOR_SHARE = 0.5             # weight of the unlabeled anchors vs the labels (train())
 ANCHORS = 2000                 # unlabeled boxes sampled as anchors
-RECOMMEND_PER_CLASS = 30       # buck and doe labels each before training is recommended (see docs/user-guide.md)
+RECOMMEND_PER_CLASS = 30       # buck and doe labels each to start training (see docs/user-guide.md)
+GOOD_PER_CLASS = 100           # ...and for good results: on a 2,700-crop test, 30 of each got about 74% of bucks vs
+                               # does right, 100 about 80%, 300 about 83% (either BioCLIP)
 
 
 # --------------------------------------------------------------------------- the optimizer
@@ -262,6 +264,8 @@ def load_correction(path: Path, base) -> tuple[np.ndarray, np.ndarray, dict] | N
     data = json.loads(path.read_text())
     classes = list(base[0])
     d = np.asarray(base[1]).shape[1]
+    if data.get("coef_delta") and len(data["coef_delta"][0]) != d:
+        return None                       # trained for another embedder (switch.py keeps it for that one)
     dW = np.zeros((len(classes), d), np.float32)
     db = np.zeros(len(classes), np.float32)
     for i, c in enumerate(data["classes"]):

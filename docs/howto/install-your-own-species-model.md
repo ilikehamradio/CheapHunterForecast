@@ -20,7 +20,7 @@ the [export tool](../../tools/export/README.md), install it here.
 
 - The one it replaces is kept as `classifier.json.bak`.
 - If the file is wrong, the message says why and nothing changes. It must be the export tool's JSON, made for
-  BioCLIP (512 values), with plain lowercase class names, at most 8 MB.
+  the animal model your server uses (768 values for BioCLIP 2, 512 for BioCLIP), with plain lowercase class names, at most 8 MB.
 - The model stays on your server.
 - Copying a `classifier.json` into the models folder by hand works too: the server notices it within a minute, or
   at the next start, and labels the photos again.

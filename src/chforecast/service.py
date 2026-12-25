@@ -13,7 +13,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import (corrections, db, folders, forecast, forward, hashfill, imports, model_download, models, photocache, photocheck, photosync,
-               pipeline, progress, recheck, recount, reroot, sdcard, settings_store, sftp, sharelink, storage, storages, teach, tidy,
+               pipeline, progress, recheck, recount, reroot, sdcard, settings_store, sftp, sharelink, storage, storages, switch, teach,
+               tidy,
                updates, uploads, warmup)
 from .config import Settings
 from .connect import link_name, source_problem, source_text
@@ -134,7 +135,7 @@ class Service:
             self.sd.push_config()
 
     # ------------------------------------------------------------------ models
-    MODEL_FILES = ("megadetector.onnx", "embedder.onnx", "classifier.json")
+    MODEL_FILES = ("megadetector.onnx", *models.EMBEDDER_FILES, "classifier.json")
 
     def _model_files_stamp(self) -> tuple:
         out = []
@@ -166,6 +167,7 @@ class Service:
             self._remember_heads()                    # the heads the stored labels may come from
             self.detector, self.classifier = det, cls
             self._models_stamp = stamp
+            self.ensure_embedder()
             self._refresh_examples()
             log.info("models loaded: detector %s, classifier %s", "installed" if det is not None else "missing",
                      type(cls).__name__)
@@ -182,7 +184,8 @@ class Service:
         with self._reload_lock:
             self._remember_heads()
             if hasattr(self.classifier, "set_head"):
-                head, kind = models.head_for(self.settings.models_dir, self.settings.data_dir)
+                head, kind = models.head_for(self.settings.models_dir, self.settings.data_dir,
+                                             models.embedder_of(self.classifier))
                 self.classifier.set_head(*head, kind=kind)
                 log.info("species classifier: %s (%d classes)", kind, len(head[0]))
             if self._own_models:
@@ -190,6 +193,50 @@ class Service:
         self._remember_heads()
         self.check_species_mask(self.reader())
         self.wake()
+
+    def ensure_embedder(self) -> dict | None:
+        """The stored embeddings and Teach correction follow the embedder in use (switch.py): after a switch
+        (BioCLIP 2 downloaded, or removed), the old model's are put aside, the head is loaded again for the new one,
+        and the re-check reads the photos the old model was unsure of again. Returns the switch, or None."""
+        clf = self.classifier
+        if not teach.has_embedder(clf):
+            return None
+        try:
+            res = switch.ensure(self.reader(), self.settings, clf, self.settings.recheck_below)
+        except Exception:
+            log.exception("switching the species embedder")
+            return None
+        if res:
+            head, kind = models.head_for(self.settings.models_dir, self.settings.data_dir, models.embedder_of(clf))
+            clf.set_head(*head, kind=kind)
+            self._refresh_examples()
+            self._recheck_wake.set()
+        return res
+
+    def recheck_pause(self, on: bool) -> dict | None:
+        """Pause or resume the re-check (the web page's and the app's Pause / Resume)."""
+        job = recheck.pause(self.reader(), on)
+        self._recheck_wake.set()
+        return job
+
+    def _retrain_after_switch(self, con):
+        """The photos with the owner's labels have been read with the new embedder: train what the owner taught
+        again on the new embeddings (if there are enough labels of two kinds), and update the lookalikes."""
+        clf = self.classifier
+        self._refresh_examples()
+        res = {"trained": False, "why": "not enough labels of two kinds yet"}
+        try:
+            if teach.progress(con, clf, self.settings)["can_train"]:
+                info = teach.train(con, clf, self.settings)
+                n = con.execute("SELECT count(*) FROM user_labels WHERE label != 'skip' AND length(vec) > 0").fetchone()[0]
+                with con:
+                    db.set_meta(con, corrections.LEARN_META, n)
+                res = {"trained": True, "why": info.get("summary", ""), "after_switch": True}
+                self._remember_heads()
+        except ValueError as e:
+            res = {"trained": False, "why": str(e)}
+        self.last_learn = {"at": db.now_local(self.settings.zone), **res}
+        log.info("after the embedder switch: %s", res)
 
     def _remember_heads(self) -> list[str]:
         """Every head the classifier has labeled with, added to DATA_DIR/label_heads.json (teach.KNOWN_FILE).
@@ -296,9 +343,25 @@ class Service:
         con = self.reader()
         self._learn_wanted.clear()
         self._learn(con)
-        job = None
-        while recheck.state(con) is not None:
-            job = recheck.step(con, self.classifier, self.settings, known=self._remember_heads())
+        return self.recheck_now()
+
+    def recheck_now(self, max_steps: int | None = None) -> dict | None:
+        """Run the re-check job here and now on this thread (tests, the CLI), as _recheck_loop does: until it's
+        done, paused, or max_steps. Returns the last state of the job."""
+        con = self.reader()
+        job, n = None, 0
+        while recheck.state(con) is not None and (max_steps is None or n < max_steps):
+            job = recheck.step(con, self.classifier, self.settings, known=self._remember_heads(), source=self.storages)
+            n += 1
+            if job is None or job.get("paused"):
+                break
+            if job.pop("retrain", False):
+                self._retrain_after_switch(con)
+                cur = recheck.state(con)
+                if cur is not None and cur.get("id") == job.get("id"):
+                    cur.pop("retrain", None)
+                    with con:
+                        recheck._save(con, cur)
         return job
 
     def _recheck_loop(self):
@@ -328,7 +391,17 @@ class Service:
                     if tracker is None:
                         tracker = self.jobs.begin("recheck", job.get("reason") or "Checking photos again",
                                                   job.get("total"))
-                    job = recheck.step(con, self.classifier, self.settings, known=self._remember_heads())
+                    job = recheck.step(con, self.classifier, self.settings, known=self._remember_heads(),
+                                       source=self.storages)
+                    if job is not None and job.get("paused"):
+                        break
+                    if job is not None and job.pop("retrain", False):
+                        self._retrain_after_switch(con)
+                        cur = recheck.state(con)
+                        if cur is not None and cur.get("id") == job.get("id"):
+                            cur.pop("retrain", None)
+                            with con:
+                                recheck._save(con, cur)
                     if job is None or job.get("finished"):
                         if job and job.get("photos"):
                             self.request_forecast()
@@ -447,6 +520,10 @@ class Service:
             # boxes without one are classified with the new mask by the backfill
             self.classifier.set_species_off(s.species_off)
             self.request_reclassify()
+        if "recheck_below" in changed:
+            with self.writer() as con:
+                recheck.rethreshold(con, s.recheck_below)
+            self._recheck_wake.set()
         if {"min_animal_conf", "repeat_filter"} & changed:
             self.request_recount()           # rebuilds the forecast when done
         if {"lat", "lon", "weather_enabled", "visit_gap_minutes", "tz"} & changed:
@@ -1077,6 +1154,7 @@ class Service:
         if json.loads(db.get_meta(con, RETIME_META) or "{}"):
             self._retime_wanted.set()                 # photo times still to update from before a restart
         self.check_species_mask(con)
+        self.ensure_embedder()
         for name, fn in (("poller", self._poll_loop), ("worker", self._work_loop), ("recheck", self._recheck_loop)):
             t = threading.Thread(target=fn, name=name, daemon=True)
             t.start()

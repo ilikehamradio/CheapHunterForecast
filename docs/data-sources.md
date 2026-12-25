@@ -33,7 +33,8 @@ The model export tool (run once, on your own computer, not on the server) has it
 download.pytorch.org, Zenodo and Hugging Face. See [tools/export/README.md](../tools/export/README.md).
 
 **Species classification and the Teach page add no service.** The starter classifier ships inside the server
-(built once from BioCLIP's text encoder by the export tool; see its README for the license and credit). Labeling
+(built once from BioCLIP's and BioCLIP 2's text encoders by the export tool; see its README for the license and
+credit). Moving to BioCLIP 2 and checking photos again afterward also run entirely on your server. Labeling
 crops, training and relabeling run entirely on your server, on your own photos; the crops are shown only to the
 admin's own browser and nothing about them, your labels or the trained result is sent anywhere.
 
@@ -202,13 +203,14 @@ Only when you use **Paste a share link** ([sources.md](sources.md#paste-a-share-
 
 ### GitHub release downloads of the detection models
 
-- **Who:** GitHub, Inc., as above. The files are this project's own release
-  [`models-v1`](https://github.com/ilikehamradio/CheapHunterForecast/releases/tag/models-v1).
+- **Who:** GitHub, Inc., as above. The files are this project's own releases
+  [`models-v1`](https://github.com/ilikehamradio/CheapHunterForecast/releases/tag/models-v1) (the detector) and
+  [`models-v2`](https://github.com/ilikehamradio/CheapHunterForecast/releases/tag/models-v2) (BioCLIP 2).
 - **When:** only when the admin asks: the **Download models** button in the setup page's Animal detection step or
   in **Settings → Advanced → Detection models** (admin only: share keys get 403, and an unclaimed server answers nothing but
   its setup page until someone has claimed it), `chforecast models download`, or "yes" to the installer's question
   (`CHF_MODELS=download`). Never on its own, never in the background, never on a schedule.
-- **Hosts contacted:** `github.com` (`/ilikehamradio/CheapHunterForecast/releases/download/models-v1/<file>`), which
+- **Hosts contacted:** `github.com` (`/ilikehamradio/CheapHunterForecast/releases/download/models-v1/<file>` and `.../models-v2/<file>`), which
   redirects to GitHub's release-asset storage, `release-assets.githubusercontent.com` (older GitHub:
   `objects.githubusercontent.com`). The server refuses a redirect to any other host, and plain http. (With
   `CHF_MODELS_URL` set, for a mirror or an offline copy, only that host is contacted.)
@@ -220,10 +222,14 @@ Only when you use **Paste a share link** ([sources.md](sources.md#paste-a-share-
   (`src/chforecast/models_manifest.json`). A file that doesn't match is deleted, never used. Files are written to
   `/data/models/<name>.part` and renamed into place only after the check.
 - **Rate limits:** none published for anonymous release downloads that we could find (see above). A download is two
-  files, about 425 MB, once per install; retries back off (2, 4, 8, 16 s) and resume rather than start over.
+  files, about 390 MB, once per install (a server updated from an older version fetches only BioCLIP 2, 309 MB,
+  when the admin presses Download BioCLIP 2); retries back off (2, 4, 8, 16 s) and resume rather than start over.
 - **Licenses and redistribution:** the files are third-party models that this project converted to ONNX and
   redistributes under their licenses, which allow it: MegaDetector v6 `MDV6-apa-rtdetr-c` (Microsoft AI for Good
-  Lab) under Apache-2.0 (the Zenodo record it comes from is CC BY 4.0), BioCLIP (Imageomics Institute) under MIT.
+  Lab) under Apache-2.0 (the Zenodo record it comes from is CC BY 4.0), BioCLIP 2 (Imageomics Institute) under MIT,
+  stored with 8-bit weights (and, on older servers, BioCLIP under MIT). BioCLIP 2 was trained from LAION's OpenCLIP
+  ViT-L/14 (MIT) on TreeOfLife-200M, whose metadata is CC0-1.0 and whose images keep their own licenses: no training
+  image is in the files.
   The release attaches the license texts, a `NOTICE.txt` with the credits, the changes made and citations, and
   `SHA256SUMS`. Attribution in the web app (the models card, and its Details) and the README's Credits. Caching:
   the files stay in your data volume (and in a `chforecast backup --models`); passing them on is fine under the same

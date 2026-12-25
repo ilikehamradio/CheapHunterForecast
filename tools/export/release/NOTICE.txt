@@ -1,11 +1,12 @@
-CheapHunter Forecast: detection models v1 (release models-v1)
-=============================================================
+CheapHunter Forecast: detection models (releases models-v1 and models-v2)
+==========================================================================
 
-This release holds two machine-learning models, converted to ONNX by the CheapHunter Forecast project
+models-v1 holds megadetector.onnx and embedder.onnx (BioCLIP); models-v2 adds embedder-bioclip2.onnx (BioCLIP 2),
+which newer servers use in place of embedder.onnx. These releases hold machine-learning models, converted to ONNX by the CheapHunter Forecast project
 (https://github.com/ilikehamradio/CheapHunterForecast) so that its server can run them with ONNX Runtime. They are
 the work of the organizations credited below, under their own licenses, which are not the server's license
 (GPL-3.0-or-later). CheapHunter Forecast is an independent project: it is not made, endorsed or supported by
-Microsoft, the Imageomics Institute, OpenAI or the other authors named here. "MegaDetector" and "BioCLIP" are
+Microsoft, the Imageomics Institute, OpenAI, LAION or the other authors named here. "MegaDetector", "BioCLIP" and "BioCLIP 2" are
 the names of their authors' projects and are used here only to say where the models come from.
 
 Files
@@ -32,16 +33,28 @@ embedder.onnx
     images are included here. The BioCLIP authors ask that derivative products be open source: CheapHunter
     Forecast is (GPL-3.0-or-later).
 
+embedder-bioclip2.onnx (release models-v2)
+    BioCLIP 2 image encoder (ViT-L/14), Imageomics Institute, Hugging Face model imageomics/bioclip-2, revision
+    2957b322090f9cb17ae72c71981c7218a28d81e0 (https://huggingface.co/imageomics/bioclip-2). License: MIT, full
+    text and copyright notices in LICENSE-BioCLIP2-MIT.txt. BioCLIP 2 was trained from LAION's OpenCLIP ViT-L/14
+    (laion/CLIP-ViT-L-14-laion2B-s32B-b82K, MIT) with open_clip (MIT, LICENSE-open_clip-MIT.txt), on
+    TreeOfLife-200M (metadata CC0-1.0; the images keep their own licenses); no training images are included here.
+
 Changes made (Apache-2.0 section 4(b), CC BY 4.0 section 3(a)(1)(B))
 --------------------------------------------------------------------
 
-Both models were converted from PyTorch to ONNX (opset 17) by tools/export/export_models.py in the CheapHunter
-Forecast repository. The weights are not retrained or otherwise changed.
+The models were converted from PyTorch to ONNX (opset 17) by tools/export/export_models.py in the CheapHunter
+Forecast repository. The weights are not retrained; apart from the 8-bit quantization of embedder-bioclip2.onnx
+(below) they are not changed.
 - megadetector.onnx: wrapped so that it outputs [1, 7, 300] (box center x, y, width, height in input pixels, then
   sigmoid scores for animal, person, vehicle) for a 640x640 input, and given ONNX metadata (chf.layout,
   chf.resize, chf.classes, chf.source).
 - embedder.onnx: only the image encoder, input [N, 3, 224, 224], output the 512-d embedding before
   normalization.
+- embedder-bioclip2.onnx: only the image encoder, input [N, 3, 224, 224], output the 768-d embedding before
+  normalization; its MatMul and Gemm weights quantized to 8 bits (ONNX Runtime dynamic quantization, per channel)
+  so it is a quarter of the size and faster on a CPU, which changes its outputs slightly; ONNX metadata
+  chf.embedder, chf.precision, chf.dim.
 
 Checksums are in SHA256SUMS. How to rebuild the files yourself: tools/export/README.md in the repository.
 
@@ -59,6 +72,11 @@ BioCLIP:
   Stevens, S., Wu, J., Thompson, M. J., Campolongo, E. G., Song, C. H., Carlyn, D. E., Dong, L., Dahdul, W. M.,
   Stewart, C., Berger-Wolf, T., Chao, W.-L., Su, Y. (2024). BioCLIP: A Vision Foundation Model for the Tree of
   Life. CVPR 2024. Software: BioCLIP v0.1, doi:10.57967/hf/1511.
+BioCLIP 2:
+  Gu, J., Stevens, S., Campolongo, E. G., Thompson, M. J., Zhang, N., Wu, J., Kopanev, A., Mai, Z., White, A. E.,
+  Balhoff, J., Dahdul, W. M., Rubenstein, D., Lapp, H., Berger-Wolf, T., Chao, W.-L., Su, Y. (2025). BioCLIP 2:
+  Emergent Properties from Scaling Hierarchical Contrastive Learning. arXiv:2505.23883. Software: BioCLIP 2,
+  doi:10.57967/hf/5765.
 
 No warranty
 -----------

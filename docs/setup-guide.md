@@ -557,7 +557,7 @@ docker cp cheaphunter-forecast:/data/backups/. ./backups      # copy the backups
 #### The models, into the data volume
 
 Press **Download models** in the setup page's **Animal detection** step (or **Settings → Advanced → Detection models**). That's
-all: the server downloads them (about 425 MB, from this project's GitHub release), checks them and puts them in
+all: the server downloads them (about 390 MB, from this project's GitHub release), checks them and puts them in
 `/data/models`, inside the data volume, so nothing is kept on the host. No terminal, no restart. Portainer's
 console (**Containers → cheaphunter-forecast → Console → Connect**) works too: `chforecast models download`.
 
@@ -714,9 +714,9 @@ and "not an animal" are always on. Not sure? Leave it checked. Tap **Save and co
 
 ### Step 6 of 7: animal detection (download the models)
 
-<img src="images/setup-models.webp" width="300" alt="Step 6 of 7, Animal detection: your server needs its animal-spotting brains, a one-time download of about 425 MB, with a big Download models button, the credits and a closed Details section"> <img src="images/setup-models-progress.webp" width="300" alt="Step 6 of 7 while downloading: a progress bar with the percentage, megabytes done and about how many minutes are left, and a Stop button">
+<img src="images/setup-models.webp" width="300" alt="Step 6 of 7, Animal detection: your server needs its animal-spotting brains, a one-time download of about 390 MB, with a big Download models button, the credits and a closed Details section"> <img src="images/setup-models-progress.webp" width="300" alt="Step 6 of 7 while downloading: a progress bar with the percentage, megabytes done and about how many minutes are left, and a Stop button">
 
-1. Tap the big **Download models** button. It's a one-time download of about 425 MB.
+1. Tap the big **Download models** button. It's a one-time download of about 390 MB.
 2. Watch the progress bar: it shows the percentage and about how much time is left (a few minutes on a fast
    connection). You can go on to the next step, or close the page: the server keeps downloading.
 3. Tap **Continue**.
@@ -947,8 +947,8 @@ troubleshooting) is in **[docs/sources.md](sources.md)**.
 ## 3. Install the models
 
 The server finds animals with two AI models, its "animal-spotting brains". They aren't in the Docker image (they're
-about 425 MB), so a new server downloads them once. **Once both are installed, species work out of the box**: the
-server ships a small starter classifier (zero-shot, built from BioCLIP) that names deer, turkey, raccoon, coyote and
+about 390 MB), so a new server downloads them once. **Once both are installed, species work out of the box**: the
+server ships a small starter classifier (zero-shot, built from BioCLIP 2) that names deer, turkey, raccoon, coyote and
 the other common visitors. You can then teach it bucks and does for your own cameras on the web app's **Teach**
 page ([user guide](howto/teach-it-bucks-and-does.md)).
 
@@ -956,7 +956,7 @@ page ([user guide](howto/teach-it-bucks-and-does.md)).
 
 1. In the web app, open **Settings**, then find the **Detection models** card.
 
-   ![The Detection models card on a new server: your server needs its animal-spotting brains, a one-time download of about 425 MB, a big Download models button, the credits and a closed Details section](images/settings-models-download.webp)
+   ![The Detection models card on a new server: your server needs its animal-spotting brains, a one-time download of about 390 MB, a big Download models button, the credits and a closed Details section](images/settings-models-download.webp)
 
 2. Click **Download models**.
 3. Wait. A progress bar shows how far along it is and about how long is left (a few minutes on a fast connection).
@@ -981,8 +981,9 @@ sudo docker compose exec forecast chforecast models status      # what's install
 
 </details>
 
-Where they come from: this project's own GitHub release
-[`models-v1`](https://github.com/ilikehamradio/CheapHunterForecast/releases/tag/models-v1), served by
+Where they come from: this project's own GitHub releases
+[`models-v1`](https://github.com/ilikehamradio/CheapHunterForecast/releases/tag/models-v1) (the detector) and
+[`models-v2`](https://github.com/ilikehamradio/CheapHunterForecast/releases/tag/models-v2) (BioCLIP 2), served by
 `github.com` and GitHub's download storage (`release-assets.githubusercontent.com`, formerly
 `objects.githubusercontent.com`). The server knows each file's SHA-256 (built into the server,
 `src/chforecast/models_manifest.json`), checks every download against it, and throws away anything that doesn't
@@ -992,7 +993,8 @@ location or your photos is sent ([data sources](data-sources.md#github-model-dow
 | File | What it does | Needed? |
 |---|---|---|
 | `megadetector.onnx` (80 MB) | MegaDetector v6 (Microsoft AI for Good Lab, Apache-2.0): finds animals, people and vehicles in each photo | **Yes.** Until it's there, photos wait in the queue. |
-| `embedder.onnx` (345 MB) | BioCLIP image encoder (Imageomics Institute, MIT): turns each animal crop into numbers the species classifier reads | Strongly recommended. Without it, every animal is just "animal" and the forecast covers "any animal". |
+| `embedder-bioclip2.onnx` (309 MB) | BioCLIP 2 image encoder (Imageomics Institute, MIT), with 8-bit weights: turns each animal crop into numbers the species classifier reads | Strongly recommended. Without it (or the older `embedder.onnx`), every animal is just "animal" and the forecast covers "any animal". |
+| `embedder.onnx` (345 MB) | The older BioCLIP image encoder | No longer downloaded. A server updated from an older version keeps using it until BioCLIP 2 is in, then moves over by itself ([how-to](howto/see-photos-checked-again.md)). |
 | `classifier.json` | Your own species classifier, if you trained one with the export tool | No. Without it the built-in starter is used. It's never downloaded or published. |
 
 **What you should see:** the **Animal detection** step says "Ready: your server can spot animals and tell species
@@ -1008,17 +1010,19 @@ endorsed by their authors.
 ### Instead: build or copy them yourself (offline servers)
 
 For a server with no internet access, or if you'd rather build the files yourself, the models can still be copied
-in by hand. Build them on any Linux or Mac computer with Python 3.11 or newer (about 1 GB of downloads the first
-time), or download the two `.onnx` files from the
-[`models-v1` release](https://github.com/ilikehamradio/CheapHunterForecast/releases/tag/models-v1) on another
-computer (check them with `sha256sum -c SHA256SUMS`):
+in by hand. Build them on any Linux or Mac computer with Python 3.11 or newer (about 2 GB of downloads the first
+time), or download `megadetector.onnx` from the
+[`models-v1` release](https://github.com/ilikehamradio/CheapHunterForecast/releases/tag/models-v1) and
+`embedder-bioclip2.onnx` from the
+[`models-v2` release](https://github.com/ilikehamradio/CheapHunterForecast/releases/tag/models-v2) on another
+computer (check them with `sha256sum -c SHA256SUMS` in each):
 
 ```sh
 git clone https://github.com/ilikehamradio/CheapHunterForecast && cd CheapHunterForecast
 tools/export/export_models.sh
 ```
 
-That writes `data/models/megadetector.onnx` and `data/models/embedder.onnx`. (If you already have labeled crops
+That writes `data/models/megadetector.onnx` and `data/models/embedder-bioclip2.onnx`. (If you already have labeled crops
 from another tool, the export tool can train a full `classifier.json` from them too; see
 [tools/export/README.md](../tools/export/README.md).) A file you built yourself is used as it is, even though its
 hash differs from the release's (**Settings → Advanced → Detection models → Details** says "your own copy").
@@ -1044,8 +1048,8 @@ sudo docker compose exec forecast chown -R 1000:1000 /data/models
 The server notices new files within a minute and loads them, **no restart needed**. If it doesn't, the server's
 log says why (a file it can't read: run the `chown` again).
 
-A local mirror works too: put the release's files on any web server you run and set `CHF_MODELS_URL` (e.g.
-`CHF_MODELS_URL: http://192.168.1.10/models-v1` under the service's `environment:`). **Download models** then
+A local mirror works too: put both releases' files in one folder on any web server you run and set `CHF_MODELS_URL`
+(e.g. `CHF_MODELS_URL: http://192.168.1.10/models` under the service's `environment:`). **Download models** then
 fetches from there only, and still checks every file's SHA-256.
 
 <a id="models-in-a-folder-on-the-host"></a>
@@ -1667,7 +1671,7 @@ containers) is listed and needs a yes first. It never opens firewall ports, chan
 | `DOMAIN` | Your domain, `sslip` for `<ip>.sslip.io`, or `none` for no built-in HTTPS |
 | `CHF_REF` | Release tag whose files to install, e.g. `v0.1.35` (default: the installer's own release). Better: run that release's own installer, `.../releases/download/v0.1.35/install.sh` |
 | `CHF_NONINTERACTIVE=1` | Never prompt (also the case with no terminal) |
-| `CHF_MODELS` | `download` or `skip`: the detection models (about 425 MB from this project's GitHub release) at the end. Asked, default yes; without a terminal and without `CHF_MODELS` they're skipped (press **Download models** in the web app later) |
+| `CHF_MODELS` | `download` or `skip`: the detection models (about 390 MB from this project's GitHub release) at the end. Asked, default yes; without a terminal and without `CHF_MODELS` they're skipped (press **Download models** in the web app later) |
 
 Yes/no answers take `1` or `0`: `CHF_YES` (go ahead with a new install), `CHF_UPDATE` (update an existing one),
 `CHF_INSTALL_DOCKER`, `CHF_INSTALL_COMPOSE`, `CHF_START_DOCKER`, `CHF_USE_OWN_PROXY` (ports 80/443 taken: use your

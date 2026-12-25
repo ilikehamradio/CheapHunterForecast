@@ -848,6 +848,7 @@ function boxBusy(on, seq) {
     boxSlow = setTimeout(() => { if (seq === boxSeq) { w.querySelector(".slow").hidden = false; st.textContent = "Still fetching from your photo source…"; } }, 8000); }
   else { lb.removeAttribute("aria-busy"); st.textContent = ""; }
 }
+window.chfOpenBox = (list, i) => openBox(list, i);   // the photo viewer, for the models card's "See what changed"
 function openBox(list, i) {
   if (BOX && BOX.list[BOX.i].pid === list[i].pid) return;          // a second click on the same photo: it's coming
   boxFrom = document.activeElement; BOX = {list, i, at: Date.now()}; $("lightbox").hidden = false; showBox(); $("lightbox").querySelector(".x").focus();
@@ -2327,7 +2328,7 @@ function startCard() {
   const step = (done, title, body) => '<li class="' + (done ? "done" : "") + '"><b>' + (done ? "✓ " : "") + esc(title) + "</b> " + body + "</li>";
   return '<div class="card startcard" data-test="start-card"><h2>Getting started</h2><ol>'
     + step(photos, "Add your trail-camera photos.", photos ? '<span class="note">' + (ST.queue.done + ST.queue.pending).toLocaleString() + " so far.</span>" : nextButtons())
-    + step(models, "Download the animal-spotting models.", models ? "" : '<span class="note">A one-time download of about 425 MB.</span><div class="row startbtns"><a class="btn primary" href="#settings/advanced">Download models</a></div>')
+    + step(models, "Download the animal-spotting models.", models ? "" : '<span class="note">A one-time download of about 390 MB.</span><div class="row startbtns"><a class="btn primary" href="#settings/advanced">Download models</a></div>')
     + step(false, "Wait for the forecast.", '<span class="note">' + esc(FORECAST_NEEDS) + " The season log fills in as photos are checked.</span>")
     + "</ol></div>";
 }

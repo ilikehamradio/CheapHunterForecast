@@ -38,6 +38,8 @@ class Settings:
     poll_minutes: int = 5
     visit_gap_minutes: int = 10
     min_animal_conf: float = 0.6
+    # after the species model changes (BioCLIP to BioCLIP 2): boxes the old one was less sure of are checked again
+    recheck_below: float = 0.6
     repeat_filter: bool = True            # don't count static false triggers the camera sees again and again
     camera_clock: str = "local"           # default for new cameras: local | always_dst | always_std
     weather_enabled: bool = True
@@ -93,6 +95,7 @@ class Settings:
             poll_minutes=_i("POLL_MINUTES", 5),
             visit_gap_minutes=_i("VISIT_GAP_MINUTES", 10),
             min_animal_conf=_f("MIN_ANIMAL_CONF", 0.6),
+            recheck_below=_f("RECHECK_BELOW", 0.6),
             repeat_filter=_b("REPEAT_FILTER", True),
             camera_clock=os.environ.get("CAMERA_CLOCK", "local"),
             weather_enabled=_b("WEATHER_ENABLED", True),

@@ -39,7 +39,7 @@
 #   apt/dnf), CHF_START_DOCKER (start the docker service), CHF_USE_OWN_PROXY (ports 80/443 busy: use your own
 #   proxy instead of the built-in HTTPS), CHF_PORTS_BUSY_OK, CHF_ALLOW_UNSUPPORTED (Podman, snap, Docker Desktop,
 #   rootless Docker)
-#   CHF_MODELS        download or skip: the detection models (about 425 MB from this project's GitHub release).
+#   CHF_MODELS        download or skip: the detection models (about 390 MB from this project's GitHub release).
 #                     Asked at the end (default yes); without a terminal and without CHF_MODELS they're skipped.
 #   CHF_SKIP_PULL=1   use an image already on this machine instead of pulling (testing, offline)
 set -euo pipefail
@@ -562,7 +562,7 @@ if [[ ${PHOTO_SOURCE:-} == rclone:* ]] && ! "${DC[@]}" exec -T forecast test -s 
     say "Connect your cloud folder in the web app (Settings, Photo source), or with:"
     echo "    cd $INSTALL_DIR && ${DC[*]} run --rm forecast rclone config --config /data/rclone/rclone.conf"
 fi
-# The detection models (about 425 MB) aren't in the image: offer to download them from this project's GitHub
+# The detection models (about 390 MB) aren't in the image: offer to download them from this project's GitHub
 # release (`chforecast models download` checks their SHA-256). CHF_MODELS=download or skip answers up front.
 mrc=0
 "${DC[@]}" exec -T forecast chforecast models status >/dev/null 2>&1 || mrc=$?
@@ -572,15 +572,15 @@ if (( mrc == 2 )); then
         echo
         say "The detection models aren't installed yet"
         note "The server finds animals with MegaDetector (Microsoft AI for Good Lab, Apache-2.0) and tells species apart" \
-             "with BioCLIP (Imageomics Institute, MIT). This project publishes them, converted to ONNX, on its GitHub" \
-             "release models-v1 (about 425 MB). Nothing about you is sent. You can also do it later in the web app."
+             "with BioCLIP 2 (Imageomics Institute, MIT). This project publishes them, converted to ONNX, on its GitHub" \
+             "releases models-v1 and models-v2 (about 390 MB). Nothing about you is sent. You can also do it later in the web app."
         printf 'Download them now? [Y/n]: ' >&2
         ans=""; read -r -u 3 ans || true
         [[ ${ans,,} == n* ]] && models=skip || models=download
     fi
     case ${models:-skip} in
         download|1|yes)
-            say "Downloading the detection models (about 425 MB from github.com)"
+            say "Downloading the detection models (about 390 MB from github.com)"
             if "${DC[@]}" exec -T forecast chforecast models download; then
                 note "Installed. The server starts using them within a minute."
             else

@@ -230,6 +230,24 @@ labels) gets 0.89 pairwise. The UI says "train when you have at least 30 bucks a
 Screenshots `docs/images/web-teach-*.webp` come from `tools/screenshots/teach.sh` (made-up cartoon crops and
 embeddings, `teach_demo.py`).
 
+## BioCLIP 2 (2026-12-24, branch `feat/bioclip2`)
+
+- **Model:** `embedder-bioclip2.onnx` (BioCLIP 2, ViT-L/14, 768-d, MIT; HF `imageomics/bioclip-2` pinned), int8
+  weights (ORT dynamic quantization, MatMul/Gemm, per channel), 309 MB, release `models-v2`. `models_manifest.json`
+  names each file's own `release` (`megadetector.onnx` stays `models-v1`); `embedder.onnx` is no longer downloaded
+  but still used when it's the only embedder. Registry: `models.EMBEDDERS` (dim, starter, `lookalike_sim` 0.995 for
+  BioCLIP 2 / 0.92 for BioCLIP, `train_c` 16 / 4). An int8 model embeds one crop per run (`Classifier.int8`).
+- **int8 against fp32** (1,754 labeled archive crops, 9 kinds): zero-shot species 90.6% vs 91.6%, trained species
+  95.7% vs 95.6%, buck/doe 84.9% vs 85.4%, 0.12 vs 0.33 s/crop (8 threads). BioCLIP 1: 83.1%, 94.0%, 83.4%, 0.08 s.
+- **Switch** (`switch.py`, schema 17): `ensure()` on start and on model reload. The `embeddings` table holds only the
+  embedder in use; the other one's vectors go to `embeddings_stash` / `label_vec_stash`, and its Teach correction to
+  `trained_classifier.<id>.json`, so going back restores them. It then starts the re-check in embed mode.
+- **Re-check** (`recheck.py`, `recheck_web.py`, `/api/v1/recheck*`): phases `owner` (re-embed the owner's labeled
+  boxes, then retrain with C=16) and `below` (boxes under `RECHECK_BELOW`, default 0.6, plus unlabeled ones up to
+  the switch's cutoff det_id). Batched (10 photos a step), behind new photos, resumable, Pause/Resume (meta
+  `recheck_paused`, survives restarts). Old labels in `label_history` under job `recheck:<id>`; Undo per job; user
+  labels (`label_source='user'`) are never touched. Web: Detection models card. App: Server screen, Animal model.
+
 ## Next steps, in order
 
 1. ~~Get the tests green.~~ Done: the two failures were test bugs (sun-time bound, visit-gap times).

@@ -52,6 +52,9 @@ The backup shots (`settings-backup*`, `settings-restore-*`) download a real, pas
 data with a made-up password, into the throwaway profile only. The restore is shown up to its confirm box, and with
 a real wrong-password answer (nothing is replaced); its success message is answered inside the browser, so the demo
 server never restarts. `setup-restore` only opens the wizard's restore page.
+The re-check shot (`settings-models-recheck`) shows a made-up check half way after a move to BioCLIP 2 (the notice,
+the progress with Pause, the Expert threshold with its count, and an earlier run under See what changed), answered in
+the browser for `/api/v1/recheck` and its estimate: the demo server has no re-check running and no model runs.
 The update-check shots (`web-banner-update`, `settings-updates`) show a made-up newer version (0.1.30) that the
 browser adds to the page's `/api/v1/status` answers itself. The demo server's own Check for new versions stays off,
 so nothing asks GitHub. `app-update-check` is the CheapHunter app's `forecast-update-check` shot (its

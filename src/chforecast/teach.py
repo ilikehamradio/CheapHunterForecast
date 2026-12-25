@@ -210,7 +210,10 @@ def progress(con, classifier, s: Settings) -> dict:
     trained = trained_info(s)
     return {"counts": n, "labelled": sum(v for k, v in n.items() if k != SKIP),
             "recommend_per_class": need, "min_per_class": training.MIN_PER_CLASS,
+            "good_per_class": training.GOOD_PER_CLASS,
             "ready": n.get("buck", 0) >= need and n.get("doe", 0) >= need,
+            "good": n.get("buck", 0) >= training.GOOD_PER_CLASS and n.get("doe", 0) >= training.GOOD_PER_CLASS,
+            "model": models.EMBEDDERS.get(models.embedder_of(classifier) or "", {}).get("name"),
             "can_train": len([k for k, v in n.items() if k != SKIP and v >= training.MIN_PER_CLASS]) >= 2,
             "head": getattr(classifier, "kind", None), "classes": list(classifier.head()[0]),
             "species_off": list(getattr(classifier, "species_off", [])),
@@ -259,7 +262,10 @@ def train(con, classifier, s: Settings) -> dict:
     caller then reclassifies and recounts (Service.request_reclassify)."""
     rows = con.execute("SELECT label, vec, photo_id FROM user_labels WHERE label != ? AND length(vec) > 0",
                        (SKIP,)).fetchall()
-    base, kind = models.base_head(s.models_dir)
+    eid = models.embedder_of(classifier)
+    base, kind = models.base_head(s.models_dir, eid)
+    C = models.train_c(eid)
+    rows = [r for r in rows if len(r["vec"]) == 2 * base[1].shape[1]]     # this embedder's (switch.py)
     labels = [r["label"] for r in rows]
     ok = training.usable(labels, base[0])
     rows = [r for r, k in zip(rows, ok) if k]
@@ -270,10 +276,13 @@ def train(con, classifier, s: Settings) -> dict:
     X = np.stack([unpack(r["vec"]) for r in rows])
     X /= np.linalg.norm(X, axis=1, keepdims=True) + 1e-9
     U = anchors(con)
-    ev = training.evaluate(X, labels, [r["photo_id"] for r in rows], base, unlabelled=U)
-    dW, db_ = training.train(X, labels, base, unlabelled=U)
+    if U is not None and U.shape[1] != X.shape[1]:
+        U = None
+    ev = training.evaluate(X, labels, [r["photo_id"] for r in rows], base, C=C, unlabelled=U)
+    dW, db_ = training.train(X, labels, base, C=C, unlabelled=U)
     info = {"trained_at": db.now_local(s.zone), "labels": dict(Counter(labels)), "n": len(labels),
-            "base_kind": kind, "estimate": ev, "summary": plain_words(ev), "C": training.C}
+            "base_kind": kind, "estimate": ev, "summary": plain_words(ev), "C": C,
+            "embedder": eid or "bioclip"}
     training.save(Path(s.data_dir) / training.TRAINED_FILE, base, dW, db_, info)
     classifier.set_head(*training.combine(base, dW, db_), kind=kind + "+trained")
     log.info("trained a correction on %d labels: %s", len(labels), info["summary"])
@@ -286,7 +295,7 @@ def revert(classifier, s: Settings) -> bool:
     had = p.exists()
     if had:
         p.unlink()
-    base, kind = models.base_head(s.models_dir)
+    base, kind = models.base_head(s.models_dir, models.embedder_of(classifier))
     classifier.set_head(*base, kind=kind)
     return had
 
@@ -443,17 +452,29 @@ def reclassify(con, classifier, batch: int = BATCH, known=None, foreign: bool = 
     return {"boxes": total, "changed": changed, "kept": kept, "photos": sorted(photos)}
 
 
+def _missing_where(con) -> tuple[str, list]:
+    """Boxes backfill embeds: classified animal boxes without an embedding. After an embedder switch the boxes
+    from before it are the re-check's (recheck.py embed mode: only the ones the old model was unsure of), except
+    the owner's, which are always embedded so what they taught keeps teaching."""
+    from . import switch
+    w = ("e.det_id IS NULL AND d.cat = 'animal' AND d.label IS NOT NULL AND p.status = 'done'")
+    cut = switch.cutoff(con)
+    if cut is None:
+        return w, []
+    return w + " AND (d.det_id > ? OR d.label_source = 'user')", [cut]
+
+
 def _missing(con, s: Settings, limit: int | None):
+    w, args = _missing_where(con)
     q = ("SELECT DISTINCT d.photo_id FROM detections d JOIN photos p USING (photo_id) "
-         "LEFT JOIN embeddings e USING (det_id) WHERE e.det_id IS NULL AND d.cat = 'animal' "
-         "AND d.label IS NOT NULL AND p.status = 'done' ORDER BY d.photo_id DESC")
-    return [r[0] for r in con.execute(q + (f" LIMIT {int(limit)}" if limit else ""))]
+         f"LEFT JOIN embeddings e USING (det_id) WHERE {w} ORDER BY d.photo_id DESC")
+    return [r[0] for r in con.execute(q + (f" LIMIT {int(limit)}" if limit else ""), args)]
 
 
 def missing_count(con, s: Settings) -> int:
+    w, args = _missing_where(con)
     return con.execute("SELECT count(DISTINCT d.photo_id) FROM detections d JOIN photos p USING (photo_id) "
-                       "LEFT JOIN embeddings e USING (det_id) WHERE e.det_id IS NULL AND d.cat = 'animal' "
-                       "AND d.label IS NOT NULL AND p.status = 'done'").fetchone()[0]
+                       f"LEFT JOIN embeddings e USING (det_id) WHERE {w}", args).fetchone()[0]
 
 
 def backfill(con, source, classifier, s: Settings, limit: int = BACKFILL_PHOTOS, failed: set | None = None,
@@ -469,8 +490,10 @@ def backfill(con, source, classifier, s: Settings, limit: int = BACKFILL_PHOTOS,
     done = []
     for pid in [p for p in _missing(con, s, limit + len(failed)) if p not in failed][:limit]:
         row = con.execute("SELECT path, source_id FROM photos WHERE photo_id = ?", (pid,)).fetchone()
-        dets = con.execute(f"SELECT {labelhist._COLS}, x, y, w, h FROM detections "
-                           "WHERE photo_id = ? AND cat = 'animal' AND label IS NOT NULL", (pid,)).fetchall()
+        w, args = _missing_where(con)
+        dets = con.execute(f"SELECT {', '.join('d.' + c.strip() for c in labelhist._COLS.split(','))}, d.x, d.y, "
+                           "d.w, d.h FROM detections d JOIN photos p USING (photo_id) LEFT JOIN embeddings e "
+                           f"USING (det_id) WHERE d.photo_id = ? AND {w}", (pid, *args)).fetchall()
         try:
             im, _ = _decode_half(pipeline._reader(source, row["source_id"]).read(row["path"]))
             out = []

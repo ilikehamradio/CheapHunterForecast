@@ -39,7 +39,7 @@ from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
-from . import astro, backup, db, photocache, pipeline
+from . import astro, backup, db, photocache, pipeline, switch
 from .sources import camera_name
 
 log = logging.getLogger(__name__)
@@ -302,8 +302,15 @@ def _merge_photo(con, inc, r, q: str, s, stats: Counter) -> tuple | None:
              d["label_head"] if "label_head" in d.keys() and d["label_head"] != db.PRE7 else None)).lastrowid
         e = inc.execute("SELECT vec FROM embeddings WHERE det_id = ?", (d["det_id"],)).fetchone()
         if e is not None:
-            con.execute("INSERT INTO embeddings (det_id, vec) VALUES (?, ?)", (did, e["vec"]))
-            stats["embeddings"] += 1
+            # another embedder's (the other server has BioCLIP, this one BioCLIP 2, or the other way): kept aside
+            # for that model (switch.py), never mixed in
+            theirs, ours = switch.model_of_len(len(e["vec"])), switch.stored(con)
+            if ours is None or theirs == ours:
+                con.execute("INSERT INTO embeddings (det_id, vec) VALUES (?, ?)", (did, e["vec"]))
+                stats["embeddings"] += 1
+            elif theirs is not None:
+                con.execute("INSERT OR REPLACE INTO embeddings_stash (model, det_id, vec) VALUES (?, ?, ?)",
+                            (theirs, did, e["vec"]))
         rows.append(d)
     stats["boxes"] += len(rows)
     con.execute("UPDATE photos SET status = 'done', attempts = 0, profile = ?, cam_time = ?, ts = ?, temp_f = ?, "

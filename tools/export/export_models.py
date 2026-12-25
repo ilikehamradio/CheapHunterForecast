@@ -5,9 +5,9 @@ Runs in its own tool environment (PyTorch CPU, open_clip, scikit-learn), never i
 onnxruntime, numpy and Pillow. See tools/export/README.md.
 
     tools/export/.venv/bin/python tools/export/export_models.py detector   [--out DIR] [--variant c|e]
-    tools/export/.venv/bin/python tools/export/export_models.py embedder   [--out DIR]
+    tools/export/.venv/bin/python tools/export/export_models.py embedder   [--out DIR] [--model bioclip2 --int8]
     tools/export/.venv/bin/python tools/export/export_models.py classifier --emb DIR --labels DIR [--out DIR]
-    tools/export/.venv/bin/python tools/export/export_models.py starter    [--prompts FILE] [--starter-out FILE]
+    tools/export/.venv/bin/python tools/export/export_models.py starter    [--prompts FILE] [--starter-out FILE] [--model bioclip2]
 
 Outputs (default ./data/models, or $MODELS_DIR):
   megadetector.onnx   MegaDetector v6 "MDV6-apa-rtdetr" (Apache-2.0 weights, Apache-2.0 RT-DETRv2 code).
@@ -16,6 +16,8 @@ Outputs (default ./data/models, or $MODELS_DIR):
                       then per-class sigmoid scores (animal, person, vehicle), the YOLOv8 layout models.py reads.
   embedder.onnx       BioCLIP image encoder (open_clip hf-hub:imageomics/bioclip, ViT-B/16, MIT).
                       Input [N,3,224,224] CLIP-normalized, output [N,512], not normalized (models.py L2-normalizes).
+  embedder-bioclip2.onnx  (--model bioclip2 --int8) BioCLIP 2 image encoder (imageomics/bioclip-2, ViT-L/14, MIT),
+                      the same input, output [N,768]; weights quantized to 8 bits. Metadata chf.embedder/chf.precision.
   classifier.json     {"classes", "coef", "intercept", ...} logistic regression on L2-normalized embeddings.
   starter_classifier.json  (starter) the zero-shot head the server ships with, in the same format: each class's
                       weights are BioCLIP's logit scale times the mean text embedding of its prompts
@@ -57,6 +59,15 @@ MD_VARIANTS = {
 }
 MD_URL = "https://zenodo.org/records/15398270/files/{}?download=1"
 BIOCLIP = "hf-hub:imageomics/bioclip"
+# The embedders the server knows (chforecast.models.EMBEDDERS): the ONNX file, its output size, and where the
+# weights come from. BioCLIP 2 is pinned to a Hugging Face revision; its files are fetched anonymously.
+EMBEDDERS = {
+    "bioclip": {"file": "embedder.onnx", "dim": 512, "hub": BIOCLIP,
+                "starter": "starter_classifier.json", "title": "BioCLIP (ViT-B/16)"},
+    "bioclip2": {"file": "embedder-bioclip2.onnx", "dim": 768, "repo": "imageomics/bioclip-2",
+                 "revision": "2957b322090f9cb17ae72c71981c7218a28d81e0",
+                 "starter": "starter_classifier_bioclip2.json", "title": "BioCLIP 2 (ViT-L/14)"},
+}
 MD_SIZE = 640
 NUM_CLASSES = 3
 
@@ -184,15 +195,30 @@ def export_detector(out_dir: Path, variant: str) -> Path:
 
 
 # --------------------------------------------------------------------------- embedder
-def load_bioclip():
+def hub_name(which: str = "bioclip") -> str:
+    """The open_clip model name for an embedder: hf-hub for BioCLIP, a local folder of the pinned revision's
+    files for BioCLIP 2 (downloaded once into the Hugging Face cache)."""
+    e = EMBEDDERS[which]
+    if "hub" in e:
+        return e["hub"]
+    from huggingface_hub import snapshot_download
+    d = snapshot_download(e["repo"], revision=e["revision"], token=False,
+                          allow_patterns=["open_clip_config.json", "open_clip_model.safetensors", "*.txt", "*.json"])
+    return "local-dir:" + d
+
+
+def load_bioclip(which: str = "bioclip"):
     import open_clip
-    model, _, preprocess = open_clip.create_model_and_transforms(BIOCLIP)
+    model, _, preprocess = open_clip.create_model_and_transforms(hub_name(which))
     return model.eval(), preprocess
 
 
-def export_embedder(out_dir: Path) -> Path:
+def export_embedder(out_dir: Path, which: str = "bioclip", int8: bool = False) -> Path:
+    """The image encoder to ONNX (and, int8=True, quantized to 8-bit weights: dynamic quantization of the MatMul
+    and Gemm weights, per channel). The file's metadata says which embedder it is (chf.embedder) and its
+    precision (chf.precision), so the server never mixes embeddings of two models."""
     import torch
-    model, _ = load_bioclip()
+    model, _ = load_bioclip(which)
 
     class Visual(torch.nn.Module):
         def __init__(self, m):
@@ -204,17 +230,37 @@ def export_embedder(out_dir: Path) -> Path:
 
     enc = Visual(model).eval()
     x = torch.randn(2, 3, 224, 224)
-    path = out_dir / "embedder.onnx"
+    path = out_dir / EMBEDDERS[which]["file"]
     tmp = path.with_name(path.name + ".tmp")
     with torch.no_grad():
         ref = enc(x).numpy()
         torch.onnx.export(enc, (x,), str(tmp), input_names=["pixels"], output_names=["embedding"],
-                          dynamic_axes={"pixels": {0: "n"}, "embedding": {0: "n"}}, opset_version=17, dynamo=False)
+                          dynamic_axes={"pixels": {0: "n"}, "embedding": {0: "n"}}, opset_version=17, dynamo=False,
+                          external_data=False)
     got = run_onnx(tmp, x.numpy())
     cos = cosine(got, ref).min()
     print(f"embedder: min cosine(onnx, torch) on random inputs = {cos:.6f}")
     if cos < 0.999:
         sys.exit("embedder export does not match PyTorch")
+    if int8:
+        from onnxruntime.quantization import QuantType, quantize_dynamic
+        q = path.with_name(path.name + ".int8.tmp")
+        quantize_dynamic(str(tmp), str(q), weight_type=QuantType.QInt8, per_channel=True,
+                         op_types_to_quantize=["MatMul", "Gemm"])
+        cq = cosine(run_onnx(q, x.numpy()), ref).min()
+        print(f"embedder: min cosine(int8, torch) on random inputs = {cq:.4f}")
+        tmp.unlink()
+        tmp = q
+    if which == "bioclip" and not int8:
+        tmp.replace(path)                     # byte for byte the models-v1 release file (no metadata added)
+        print(f"wrote {path} ({path.stat().st_size / 1e6:.0f} MB)")
+        return path
+    import onnx
+    m = onnx.load(str(tmp))
+    for k, v in {"chf.embedder": which, "chf.precision": "int8" if int8 else "fp32",
+                 "chf.dim": str(EMBEDDERS[which]["dim"])}.items():
+        m.metadata_props.append(onnx.StringStringEntryProto(key=k, value=v))
+    onnx.save(m, str(tmp))
     tmp.replace(path)
     print(f"wrote {path} ({path.stat().st_size / 1e6:.0f} MB)")
     return path
@@ -274,12 +320,12 @@ def training_set(index, V, labels):
 
 
 # --------------------------------------------------------------------------- starter (zero-shot) head
-def text_embeddings(texts: list[str]) -> tuple[np.ndarray, float]:
-    """L2-normalized BioCLIP text embeddings [len(texts), 512], and the model's logit scale."""
+def text_embeddings(texts: list[str], which: str = "bioclip") -> tuple[np.ndarray, float]:
+    """L2-normalized BioCLIP (or BioCLIP 2) text embeddings [len(texts), dim], and the model's logit scale."""
     import open_clip
     import torch
-    model, _ = load_bioclip()
-    tok = open_clip.get_tokenizer(BIOCLIP)
+    model, _ = load_bioclip(which)
+    tok = open_clip.get_tokenizer(hub_name(which))
     out = []
     with torch.no_grad():
         for i in range(0, len(texts), 128):
@@ -336,8 +382,16 @@ def starter_head(prompts: dict, embed=text_embeddings) -> dict:
                        "2023-2024 Imageomics Institute) via open_clip and its CLIP tokenizer vocabulary (MIT)."}
 
 
-def export_starter(prompts_path: Path, out: Path) -> Path:
-    head = starter_head(json.loads(prompts_path.read_text()))
+def export_starter(prompts_path: Path, out: Path, which: str = "bioclip") -> Path:
+    head = starter_head(json.loads(prompts_path.read_text()), embed=lambda t: text_embeddings(t, which))
+    if which != "bioclip":
+        e = EMBEDDERS[which]
+        head.update(embedder=which, input=f"l2-normalized {e['title']} embedding",
+                    source=head["source"].replace("BioCLIP text encoder (Imageomics Institute, hf-hub:imageomics/bioclip",
+                                                  f"BioCLIP 2 text encoder (Imageomics Institute, {e['repo']} revision "
+                                                  f"{e['revision'][:12]}").replace("Stevens et al. 2024", "Gu et al. 2025"),
+                    license=head["license"].replace("BioCLIP weights (MIT, Copyright (c) 2023-2024 Imageomics Institute)",
+                                                    "BioCLIP 2 weights (MIT, Copyright (c) 2023-2026 Imageomics Institute)"))
     out.write_text(json.dumps(head, separators=(",", ":")) + "\n")
     print(f"wrote {out} ({len(head['classes'])} classes: {', '.join(head['classes'])})")
     return out
@@ -393,17 +447,21 @@ def main(argv=None):
     ap.add_argument("--prompts", type=Path, default=Path(__file__).with_name("starter_prompts.json"),
                     help="starter: the prompts file")
     ap.add_argument("--starter-out", type=Path,
-                    default=Path(__file__).resolve().parents[2] / "src" / "chforecast" / "starter_classifier.json",
-                    help="starter: where to write the head (default: the copy the server ships)")
+                    help="starter: where to write the head (default: the copy the server ships for --model)")
+    ap.add_argument("--model", choices=sorted(EMBEDDERS), default="bioclip",
+                    help="embedder, starter: BioCLIP (default, the original) or BioCLIP 2")
+    ap.add_argument("--int8", action="store_true", help="embedder: quantize the weights to 8 bits")
     a = ap.parse_args(argv)
+    if a.starter_out is None:
+        a.starter_out = Path(__file__).resolve().parents[2] / "src" / "chforecast" / EMBEDDERS[a.model]["starter"]
     if a.what != "starter":
         a.out.mkdir(parents=True, exist_ok=True)
     if a.what == "detector":
         export_detector(a.out, a.variant)
     elif a.what == "embedder":
-        export_embedder(a.out)
+        export_embedder(a.out, a.model, a.int8)
     elif a.what == "starter":
-        export_starter(a.prompts, a.starter_out)
+        export_starter(a.prompts, a.starter_out, a.model)
     else:
         if not a.emb or not a.labels:
             ap.error("classifier needs --emb and --labels")

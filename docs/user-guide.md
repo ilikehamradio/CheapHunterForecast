@@ -108,6 +108,7 @@ your state's regulations.
   - [Bring in results from another server (skip reprocessing)](#bring-in-results-from-another-server-skip-reprocessing)
 - **[Models and counting](#models-and-counting)**
   - [Download the animal-spotting models](#download-the-animal-spotting-models)
+  - [Move to the better animal model and see the photos checked again](#move-to-the-better-animal-model-and-see-the-photos-checked-again)
   - [Install your own species model (classifier.json)](#install-your-own-species-model-classifierjson)
   - [Fix "photos were labeled by a different species model"](#fix-photos-were-labeled-by-a-different-species-model)
   - [Change how photos are checked and counted](#change-how-photos-are-checked-and-counted)
@@ -210,7 +211,7 @@ installed yet? Start with the [step-by-step setup](install/start.md).
    them: **Upload them from this computer or phone**, **Put the cameras' SD cards into the server**, **Copy them over
    your home network**, or **They're on a NAS or in the cloud**. At the end, **Open my forecast** opens that place.
 6. **Which animals live where your cameras are?** Uncheck the ones that don't.
-7. **Animal detection:** click **Download models** (about 425 MB, once), or do it later.
+7. **Animal detection:** click **Download models** (about 390 MB, once), or do it later.
 8. **You're all set:** click **Save key as a file** or **Print it** ([how](#save-your-admin-access-key)), then click
    **Open my forecast**.
 
@@ -786,7 +787,7 @@ Every photo comes through your server: the browser never links to your photo sto
 Each fix is stored on your server with who made it (web or app), when, and what the photo said before, so it can
 be undone. Every label change is logged with its old and new label, how sure it was, and which model made it.
 
-Your fix becomes an example. A new animal box whose fingerprint (its BioCLIP embedding) is very close to a fixed one
+Your fix becomes an example. A new animal box whose fingerprint (its BioCLIP 2 embedding, or BioCLIP's on a server that hasn't moved yet) is very close to a fixed one
 leans strongly toward your answer. Every 5 fixes the server trains on all your answers (the same training as
 [Teach](#teach-it-bucks-and-does)), then checks every stored photo again, a batch at a time, at low priority.
 Photos it hasn't fingerprinted yet are checked when the models fill them in.
@@ -1864,7 +1865,7 @@ value.
 
 ### Teach it bucks and does
 
-*Open Teach on your phone and tap Buck, Doe, Fawn or another answer for each cropped animal; label 30 of each, then train.*
+*Open Teach on your phone and tap Buck, Doe, Fawn or another answer for each cropped animal; 30 of each to start, 100+ for good results, then train.*
 
 The only way to get bucks and does apart: the built-in starter calls every deer just "deer". Before you start, the
 [detection models](#download-the-animal-spotting-models) must be installed and your photos processed.
@@ -1874,7 +1875,8 @@ The only way to get bucks and does apart: the built-in starter calls every deer 
    **Deer, can't tell**, **Not a deer**, **Not an animal** (leaves, a shadow, the feeder), or pick the right animal
    under **Other species**.
 3. **Skip** if you're not sure: a wrong label hurts more than a missing one. **Undo** takes back the last few taps.
-4. Watch the bars. **Label at least 30 bucks and 30 does**, then [train it](#train-it-on-your-labels-or-go-back-to-the-starter).
+4. Watch the bars: **30 of each to start, 100+ for good results.** Label at least 30 bucks and 30 does, then
+   [train it](#train-it-on-your-labels-or-go-back-to-the-starter); keep going to 100 or more of each and train again.
 
 ![The Teach page on a phone: bars for bucks, does and fawns labeled, a cropped animal, its guess, and big Buck, Doe, Fawn, Deer can't tell, Not a deer, Not an animal and Skip buttons, with Other species and Undo](images/web-teach-label.webp)
 
@@ -1890,9 +1892,10 @@ The only way to get bucks and does apart: the built-in starter calls every deer 
 <details>
 <summary>More detail</summary>
 
-In our test on one archive, about 100 taps (30-odd bucks and does, plus some "can't tell" and other animals) got
-roughly 3 of 4 bucks vs does right; 400 taps got a bit better (about 76%). Yours may do better or worse: every camera
-is different.
+In our test on one archive, with the BioCLIP 2 animal model, 30 bucks and 30 does got about 74% of bucks vs does
+right, 100 of each about 80%, and 300 of each about 83% (about 90% at night, where the infrared shows antlers well,
+and about 76% by day). With the older BioCLIP model the same taps got a little less. Yours may do better or worse:
+every camera is different.
 
 Everything stays on your server: the crops are only shown to you (the admin); share keys and the CheapHunter app
 never see them. Your labels (in `forecast.db`) and what it learned (`/data/trained_classifier.json`) are in your
@@ -1925,13 +1928,18 @@ backups and never sent anywhere.
 - *The test result is poor?* Label more, especially the side you have fewer of (often bucks), and **Skip** anything
   unclear.
 - Come back now and then: new photos bring new crops, and more labels make it better.
+- Moved to a better animal model (BioCLIP 2)? It trains itself again on your labels, by itself, once your labeled
+  animals have been read with the new model ([see the photos checked again](#move-to-the-better-animal-model-and-see-the-photos-checked-again)).
 
 <details>
 <summary>How it works</summary>
 
-The classifier is a small linear layer on BioCLIP image embeddings. Training fits a correction to that layer on your
-labels (logistic regression), with the starter kept as the baseline, so animals you never label keep the starter's
-answer. The server stores each crop's embedding (1 KB per animal box), so relabeling needs no models.
+The classifier is a small linear layer on BioCLIP 2 image embeddings (or BioCLIP's, on a server that hasn't moved
+yet). Training fits a correction to that layer on your labels (logistic regression, regularization C = 16 for
+BioCLIP 2 and 4 for BioCLIP), with the starter kept as the baseline, so animals you never label keep the starter's
+answer. The server stores each crop's embedding (1.5 KB per animal box with BioCLIP 2, 1 KB with BioCLIP), so
+relabeling needs no models. What it learned on one model can't be used on the other, so a switch trains it again
+from your labels; the old one is kept, and comes back if you go back to the old model.
 
 </details>
 
@@ -2616,7 +2624,7 @@ other photos. From a terminal: `chforecast merge-results FILE`.
 
 ### Download the animal-spotting models
 
-*Settings → Advanced → Detection models → Download models (about 425 MB, once); photos start being processed by themselves.*
+*Settings → Advanced → Detection models → Download models (about 390 MB, once); photos start being processed by themselves.*
 
 The server needs two AI models to find animals in photos. If you did this in the setup wizard, there's nothing to
 do here.
@@ -2628,7 +2636,7 @@ do here.
 4. When it's done: "Ready: your server can spot animals and tell species apart", and **Settings → Status** says
    **Animal spotting: ready**. No restart is needed.
 
-![The Detection models card on a new server: a one-time download of about 425 MB, a big Download models button, the credits and a closed Details section](images/settings-models-download.webp)
+![The Detection models card on a new server: a one-time download of about 390 MB, a big Download models button, the credits and a closed Details section](images/settings-models-download.webp)
 
 - Stopped or the connection dropped? Click **Try again**: it carries on where it stopped.
 - It's an ordinary anonymous download from this project's GitHub release, with nothing about you, your location or
@@ -2654,6 +2662,53 @@ terminal: `chforecast models download`.
 
 [Back to contents](#contents)
 
+### Move to the better animal model and see the photos checked again
+
+*Download BioCLIP 2 under Settings → Advanced → Detection models; the server moves to it by itself and checks the photos the old model was unsure about again, in the background, with Pause, See what changed and Undo.*
+
+BioCLIP 2 tells species apart better than the first BioCLIP, and bucks from does a little better once you've taught
+it. A server updated from an older version offers it once.
+
+1. Open **Settings → Advanced → Detection models**. **A better animal model is ready for you: BioCLIP 2** shows
+   there. Click **Download BioCLIP 2** (a one-time download, like the first models).
+2. When it's in, the server moves to it by itself (no restart) and says so: **Your server now tells species apart
+   with BioCLIP 2**. Click **OK, got it** when you've read it.
+3. In the background, behind any new photos, it reads again with BioCLIP 2 first the animals you labeled (so what
+   you taught it carries over: it trains itself again on them), then the ones the old model was less than 60% sure
+   of, and any it never sorted. The bar shows how far it is and about how long is left.
+4. **Pause** stops it where it is, even across a restart; **Resume** carries on from there.
+
+![The Detection models card after the move to BioCLIP 2: the notice with OK got it, Checking older photos with the new model at 40% with the animals done, changed so far and time left, Pause, the Expert threshold with how many photos it would read, and See what changed with Show them and Undo this check](images/settings-models-recheck.webp)
+
+- Your own labels and [fixes](#fix-a-wrong-animal) are never changed by it.
+- **See what changed** lists each run: **Show them** shows every animal it relabeled, old against new (click one to
+  open the photo), and **Undo this check** puts back the labels it replaced. Your fixes made since stay.
+- The CheapHunter app shows the same progress, with Pause and Resume, on its Server screen.
+- It all runs on your own server: no photo or label is sent anywhere.
+
+<details>
+<summary>Expert: which photos are checked again, and how long it takes</summary>
+
+**Expert: which photos are checked again** sets the threshold (40% to every photo; 60% by default,
+`RECHECK_BELOW`). Before you click **Use this** it says how many photos and animals that would read, and about how
+long. Photos the old model was sure of keep their labels.
+
+Reading an animal again takes BioCLIP 2 about a tenth to a quarter of a second on a typical home server (more on a
+Raspberry Pi), so 10,000 animals take about 20 minutes to 1 hour there. New photos always go first.
+
+The old model's file (`embedder.onnx`) can be deleted once the move is done; keep it if you might want to go back.
+Going back is copying it in and removing `embedder-bioclip2.onnx`: what it had learned comes back with it. A server
+with no internet can be given `embedder-bioclip2.onnx` by hand, like the other models
+([build or copy them yourself](setup-guide.md#instead-build-or-copy-them-yourself-offline-servers)).
+
+</details>
+
+> **Good to know**
+>
+> - **Your photos and data stay on your server:** Your photos and data stay on your server; it only contacts your storage, Open-Meteo (rounded coordinates) and GitHub for models. [More](#your-photos-and-data-stay-on-your-server)
+
+[Back to contents](#contents)
+
 ### Install your own species model (classifier.json)
 
 *Settings → Advanced → Detection models → Upload classifier.json… and pick the file; every photo is relabeled with it.*
@@ -2670,7 +2725,7 @@ the [export tool](../tools/export/README.md), install it here.
 
 - The one it replaces is kept as `classifier.json.bak`.
 - If the file is wrong, the message says why and nothing changes. It must be the export tool's JSON, made for
-  BioCLIP (512 values), with plain lowercase class names, at most 8 MB.
+  the animal model your server uses (768 values for BioCLIP 2, 512 for BioCLIP), with plain lowercase class names, at most 8 MB.
 - The model stays on your server.
 - Copying a `classifier.json` into the models folder by hand works too: the server notices it within a minute, or
   at the next start, and labels the photos again.

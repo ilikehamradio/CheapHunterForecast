@@ -221,10 +221,11 @@ sign-ins. Step by step: [Backups](docs/setup-guide.md#backups).
 
 ## Models
 
-Models aren't in the image (about 425 MB). They live in `/data/models/` inside the data volume. **Press Download
+Models aren't in the image (about 390 MB). They live in `/data/models/` inside the data volume. **Press Download
 models** in the setup page (or **Settings → Advanced → Detection models**), say yes when the installer offers it, or run
-`chforecast models download`: the server fetches them once from this project's GitHub release
-[`models-v1`](https://github.com/ilikehamradio/CheapHunterForecast/releases/tag/models-v1), checks each file
+`chforecast models download`: the server fetches them once from this project's GitHub releases
+[`models-v1`](https://github.com/ilikehamradio/CheapHunterForecast/releases/tag/models-v1) (the detector) and
+[`models-v2`](https://github.com/ilikehamradio/CheapHunterForecast/releases/tag/models-v2) (BioCLIP 2), checks each file
 against the SHA-256 built into the server (`src/chforecast/models_manifest.json`), throws away anything that doesn't
 match, and loads them without a restart. Offline servers, or to build them yourself: the
 [export tool](tools/export/README.md), then copy them in
@@ -233,14 +234,26 @@ match, and loads them without a restart. Offline servers, or to build them yours
 | File | What | Required |
 |---|---|---|
 | `megadetector.onnx` (80 MB) | MegaDetector exported to ONNX | Yes. Without it, photos wait in the queue. |
-| `embedder.onnx` (345 MB) | BioCLIP image encoder | Recommended. Without it every animal is labeled "animal" and the forecast covers "any animal" only. |
+| `embedder-bioclip2.onnx` (309 MB) | BioCLIP 2 image encoder | Recommended. Without it (or the older `embedder.onnx`) every animal is labeled "animal" and the forecast covers "any animal" only. |
+| `embedder.onnx` (345 MB) | The older BioCLIP image encoder | No longer downloaded. Still used when BioCLIP 2 isn't there; once it is, this file can be deleted (keep it to be able to go back). |
 | `classifier.json` | Your own linear species classifier (export tool) | No. Without it the built-in starter is used. Never downloaded or published. Install it in **Settings → Advanced → Detection models** or copy it in. |
 
 The export tool runs in its own environment (PyTorch CPU); the server itself needs only ONNX Runtime. The default
-detector is MegaDetector v6 `MDV6-apa-rtdetr-c` (Apache-2.0); the embedder is BioCLIP (MIT).
+detector is MegaDetector v6 `MDV6-apa-rtdetr-c` (Apache-2.0); the embedder is BioCLIP 2 (MIT), with its weights
+stored in 8 bits.
+
+**Moving to BioCLIP 2.** A server updated from an older version keeps working with BioCLIP and offers BioCLIP 2 once
+(**Settings → Advanced → Detection models → Download BioCLIP 2**). Once the file is there, the server moves to it by
+itself and says so on the page: it keeps the old model's fingerprints aside (they come back if you go back), reads
+again first the animals you labeled and trains itself again on them, then the animals the old model was less than
+60% sure of (`RECHECK_BELOW`) and any never sorted, in the background, behind new photos, with Pause and Resume in
+the web page and the CheapHunter app. Old labels are kept (**See what changed**, with an Undo per run); your own labels
+and fixes are never changed ([how-to](docs/howto/see-photos-checked-again.md)). On a test archive (1,754 labeled
+crops), BioCLIP 2's starter named the right species for 91% of them against BioCLIP's 83%, and once taught, it
+told bucks from does about as well or a little better (85% against 83%).
 
 **Species out of the box.** The server ships a small starter classifier, `src/chforecast/starter_classifier.json`:
-a linear head built zero-shot from BioCLIP's text encoder and a list of taxonomic and common-name prompts
+a linear head built zero-shot from BioCLIP's text encoder (and `starter_classifier_bioclip2.json`, the same from BioCLIP 2's) and a list of taxonomic and common-name prompts
 ([how](tools/export/README.md#the-starter-classifier-zero-shot-in-the-repo)), with no photos or labels in it. It
 tells deer from other animals well (about 96% of crops on a real test archive) and knows the common visitors
 (raccoon, turkey, hog) fairly well, but it can't tell bucks from does, so every deer is "deer" until you teach it,
@@ -250,7 +263,7 @@ never picks them: on that test archive, from a place without bears, turning off 
 bear visits, and turning off armadillo and skunk too lifted the share of labeled crops it got right from 75% to 79%.
 
 **Your own species model, and labels from another one.** **Settings → Advanced → Detection models → Upload
-classifier.json…** checks the file (`classes`, `coef`, `intercept`; the embedder's 512 values; plain
+classifier.json…** checks the file (`classes`, `coef`, `intercept`; the embedder's 768 values for BioCLIP 2, 512 for BioCLIP; plain
 lowercase class names; at most 8 MB), puts it in `/data/models/` (the old one kept as `classifier.json.bak`) and
 labels every photo again with it; a file copied in by hand is picked up within a minute. Each label records which
 head made it (a fingerprint of the classes and weights, in `detections.label_head`), and the heads this server has
@@ -336,6 +349,7 @@ Settings: Location & time, Sharing & access and Advanced), which overrides the e
 | `THUMB_WARMUP_MB_S` | `1` | How fast background thumbnails may read from the photo source, in MB/s. `0` turns them off |
 | `VISIT_GAP_MINUTES` | `10` | Photos closer than this form one visit |
 | `MIN_ANIMAL_CONF` | `0.6` | Animal boxes below this detector confidence are ignored. 0.6 suits MegaDetector v6; lower finds a few more faint animals and more false triggers. Changing it recounts every photo from the stored boxes; photos with boxes between the new and the old value that were never classified are processed again |
+| `RECHECK_BELOW` | `0.6` | Expert. After the server moves to a better animal model (or learns from your fixes), animal boxes it labeled less sure than this (0.3 to 1) are read again in the background, behind new photos, with Pause and Resume; your own labels are never changed. Higher checks more photos and takes longer. Also in Settings → Advanced → Detection models → Expert, which shows the count first |
 | `REPEAT_FILTER` | `true` | Ignore repeat detections: static objects the camera keeps mistaking for animals (see [Models](#models)). Changing it recounts every photo |
 | `WEATHER_ENABLED` | `true` | Fetch weather from Open-Meteo |
 | `UPDATE_CHECK` | `false` | Check for new versions: once a day, ask GitHub's public releases API for the newest version number and show the admin a notice when there's a newer one. Sends nothing about you. Also in Settings → Status → Updates ([data-sources.md](docs/data-sources.md#github-releases-api-update-check)) |
@@ -556,7 +570,11 @@ This project isn't affiliated with or endorsed by any of the projects or service
 - **MegaDetector** (Microsoft AI for Good Lab) finds the animals, people and vehicles: the v6 `MDV6-apa-rtdetr`
   weights under Apache-2.0, and the RT-DETRv2 model code under Apache-2.0. No Ultralytics (AGPL) code or weights
   are used.
-- **BioCLIP** (Imageomics Institute, MIT; Stevens et al. 2024) is the image encoder behind the species classifier,
+- **BioCLIP 2** (Imageomics Institute, MIT; Gu et al. 2025) is the image encoder behind the species classifier, and
+  its text encoder built the BioCLIP 2 starter (`src/chforecast/starter_classifier_bioclip2.json`, derived from the
+  MIT-licensed BioCLIP 2 weights; MIT notice: Copyright (c) 2023-2026 Imageomics Institute). It was trained from
+  LAION's OpenCLIP ViT-L/14 (MIT) on TreeOfLife-200M (metadata CC0-1.0; no training images are redistributed).
+- **BioCLIP** (Imageomics Institute, MIT; Stevens et al. 2024) is the older image encoder, still used by servers that haven't moved to BioCLIP 2,
   and its text encoder built the starter classifier that ships with the server
   (`src/chforecast/starter_classifier.json`, derived from the MIT-licensed BioCLIP weights; MIT notice: Copyright
   (c) 2023-2024 Imageomics Institute).
@@ -573,10 +591,12 @@ This project isn't affiliated with or endorsed by any of the projects or service
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) ([how they were prepared](docs/media.md)).
 
 The ONNX models aren't in this repo or the image. This project publishes its ONNX conversion of them as the
-GitHub release [`models-v1`](https://github.com/ilikehamradio/CheapHunterForecast/releases/tag/models-v1)
+GitHub releases [`models-v1`](https://github.com/ilikehamradio/CheapHunterForecast/releases/tag/models-v1)
 (MegaDetector v6 `MDV6-apa-rtdetr-c` under Apache-2.0, credited as the Zenodo record's CC BY 4.0 asks; BioCLIP
-under MIT, with the OpenAI CLIP and open_clip MIT notices), with the license texts and a `NOTICE.txt` attached,
-which the server's Download models step downloads. Only the small starter head is in the repo and the image.
+under MIT, with the OpenAI CLIP and open_clip MIT notices) and
+[`models-v2`](https://github.com/ilikehamradio/CheapHunterForecast/releases/tag/models-v2) (BioCLIP 2 under MIT,
+with 8-bit weights), with the license texts and a `NOTICE.txt` attached,
+which the server's Download models step downloads. Only the small starter heads are in the repo and the image.
 Licenses, attributions and how the release files were made are in [tools/export/README.md](tools/export/README.md).
 
 **The published image** (`ghcr.io/ilikehamradio/cheaphunter-forecast`) is built from this repo's release tags by
@@ -590,8 +610,8 @@ Apache-2.0, and its cffi: MIT-0 and pycparser: BSD-3-Clause; opentelemetry-api:
 Apache-2.0, pulled in by FastAPI, which sends nothing; AsyncSSH, for the built-in SFTP inbox: EPL-2.0 OR
 GPL-2.0-or-later, used here under GPL-2.0-or-later, which is compatible with GPL-3.0-or-later, with
 typing_extensions: PSF-2.0: without an OpenTelemetry SDK and exporter, which this image
-doesn't have, its calls do nothing). No ONNX models are in the image (they're downloaded on request, see Models); the starter classifier head (a 90 KB
-JSON derived from BioCLIP, MIT, see Credits) is. The built-in HTTPS uses the official `caddy:2` image (Apache-2.0) unchanged.
+doesn't have, its calls do nothing). No ONNX models are in the image (they're downloaded on request, see Models); the starter classifier heads (90 KB and 140 KB
+JSON files derived from BioCLIP and BioCLIP 2, MIT, see Credits) are. The built-in HTTPS uses the official `caddy:2` image (Apache-2.0) unchanged.
 
 ## Support the project
 

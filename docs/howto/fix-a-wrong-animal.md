@@ -43,7 +43,7 @@ disclaimers: privacy, forecast-limits
 Each fix is stored on your server with who made it (web or app), when, and what the photo said before, so it can
 be undone. Every label change is logged with its old and new label, how sure it was, and which model made it.
 
-Your fix becomes an example. A new animal box whose fingerprint (its BioCLIP embedding) is very close to a fixed one
+Your fix becomes an example. A new animal box whose fingerprint (its BioCLIP 2 embedding, or BioCLIP's on a server that hasn't moved yet) is very close to a fixed one
 leans strongly toward your answer. Every 5 fixes the server trains on all your answers (the same training as
 [Teach](teach-it-bucks-and-does.md)), then checks every stored photo again, a batch at a time, at low priority.
 Photos it hasn't fingerprinted yet are checked when the models fill them in.

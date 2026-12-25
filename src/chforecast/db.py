@@ -9,7 +9,7 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
-SCHEMA_VERSION = 16
+SCHEMA_VERSION = 17
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -156,9 +156,22 @@ CREATE TABLE IF NOT EXISTS share_keys (      -- read-only keys the admin hands o
     photos_ack_version INTEGER,              -- the photos warning the owner accepted (access.PHOTOS_DISCLAIMER)
     photos_ack_at      TEXT                  -- and when; both NULL: no photos, whatever scopes says
 );
-CREATE TABLE IF NOT EXISTS embeddings (      -- the BioCLIP embedding of each classified animal box (training.py)
+CREATE TABLE IF NOT EXISTS embeddings (      -- the embedding of each classified animal box (training.py), all from the
+                                             -- embedder in use (meta 'embedder'; switch.py)
     det_id  INTEGER PRIMARY KEY REFERENCES detections(det_id) ON DELETE CASCADE,
-    vec     BLOB NOT NULL                    -- float16, L2-normalized (512 values: 1 KB a box)
+    vec     BLOB NOT NULL                    -- float16, L2-normalized (BioCLIP 512 values: 1 KB a box; BioCLIP 2 768)
+);
+CREATE TABLE IF NOT EXISTS embeddings_stash ( -- another embedder's embeddings kept while it isn't the one in use (switch.py)
+    model   TEXT NOT NULL,                   -- models.EMBEDDERS id (bioclip or bioclip2)
+    det_id  INTEGER NOT NULL REFERENCES detections(det_id) ON DELETE CASCADE,
+    vec     BLOB NOT NULL,
+    PRIMARY KEY (model, det_id)
+);
+CREATE TABLE IF NOT EXISTS label_vec_stash (  -- the same for the copies in user_labels.vec
+    model    TEXT NOT NULL,
+    label_id INTEGER NOT NULL REFERENCES user_labels(label_id) ON DELETE CASCADE,
+    vec      BLOB NOT NULL,
+    PRIMARY KEY (model, label_id)
 );
 CREATE TABLE IF NOT EXISTS user_labels (     -- what the owner said a box is: the Teach page, and "Wrong animal?" (corrections.py)
     label_id    INTEGER PRIMARY KEY,
@@ -535,12 +548,19 @@ def _migrate_15_to_16(con):
                 "WHERE counted IS NOT NULL AND det_id IS NOT NULL)")
 
 
+def _migrate_16_to_17(con):
+    """Embeddings say which embedder made them (meta 'embedder'; the stash tables are in SCHEMA): everything stored
+    so far is BioCLIP's. Safe to run again."""
+    if "embeddings" in _tables(con) and con.execute("SELECT 1 FROM embeddings LIMIT 1").fetchone():
+        con.execute("INSERT OR IGNORE INTO meta (key, value) VALUES ('embedder', 'bioclip')")
+
+
 PRE7 = "pre7"
 MIGRATIONS = {1: _migrate_1_to_2, 2: _migrate_2_to_3, 3: _migrate_3_to_4, 4: _migrate_4_to_5, 5: _migrate_5_to_6,
               6: _migrate_6_to_7, 7: _migrate_7_to_8, 8: _migrate_8_to_9,
               9: _migrate_9_to_10, 10: _migrate_10_to_11, 11: _migrate_11_to_12,
               12: _migrate_12_to_13, 13: _migrate_13_to_14, 14: _migrate_14_to_15,
-              15: _migrate_15_to_16}
+              15: _migrate_15_to_16, 16: _migrate_16_to_17}
 
 
 def init(path: Path | str) -> sqlite3.Connection:

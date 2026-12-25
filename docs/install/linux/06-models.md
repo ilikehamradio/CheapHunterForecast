@@ -4,9 +4,9 @@
 
 # Download the models
 
-It downloads the server and starts it, then offers the detection models (about 425 MB). Press **Enter** (yes).
+It downloads the server and starts it, then offers the detection models (about 390 MB). Press **Enter** (yes).
 
-![The installer: the image pulled, volumes and container started, Waiting for the server, then the detection models aren't installed yet, MegaDetector and BioCLIP, about 425 MB, Download them now? [Y/n]](../images/linux-06-models-question.webp)
+![The installer: the image pulled, volumes and container started, Waiting for the server, then the detection models aren't installed yet, MegaDetector and BioCLIP, about 390 MB, Download them now? [Y/n]](../images/linux-06-models-question.webp)
 
 **What you'll see:** "Download them now? [Y/n]", then a progress line.
 

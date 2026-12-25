@@ -82,6 +82,7 @@ class SettingsPatch(BaseModel):
     poll_minutes: int | None = Field(None, ge=1, le=1440)
     visit_gap_minutes: int | None = Field(None, ge=1, le=180)
     min_animal_conf: float | None = Field(None, ge=0.05, le=0.95)
+    recheck_below: float | None = Field(None, ge=0.3, le=1.0)
     repeat_filter: bool | None = None
     species_off: list[str] | None = Field(None, max_length=64)
     camera_clock: str | None = Field(None, pattern="^(local|always_dst|always_std)$")
@@ -335,7 +336,9 @@ def router(service, admin) -> APIRouter:
         if not dl.running:
             service.maybe_reload_models()          # a finished download, or files copied in by hand
         st = dl.status(verify=verify)
+        eid = models.embedder_of(service.classifier)
         return {**st, "detector_installed": service.detector is not None,
+                "embedder": None if eid is None else {"id": eid, "name": models.EMBEDDERS[eid]["name"]},
                 "classifier": type(service.classifier).__name__, "labels": service.labels_status(),
                 "models_dir": "/data/models" if str(s.models_dir) == "/data/models" else str(s.models_dir)}
 
@@ -388,7 +391,7 @@ def router(service, admin) -> APIRouter:
         if not data:
             raise HTTPException(400, "choose a classifier.json file")
         try:
-            await run_in_threadpool(models.install_head, s.models_dir, bytes(data), models.head_dim(service.classifier))
+            await run_in_threadpool(models.install_head, s.models_dir, bytes(data), models.head_dim(service.classifier, s.models_dir))
         except ValueError as e:
             raise HTTPException(400, str(e))
         except OSError as e:
@@ -577,6 +580,7 @@ def router(service, admin) -> APIRouter:
         def run():
             try:
                 res = merge.apply(s, staged, add_unseen=body.add_unseen, progress=progress)
+                service.ensure_embedder()                  # vectors from another embedder: kept apart
                 if res["merged"]:
                     service.request_recount()          # repeat flags at this server's settings, then the forecast
                 else:

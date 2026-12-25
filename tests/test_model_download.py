@@ -189,15 +189,33 @@ def test_redirect_on_the_same_host_is_followed(tmp_path, server):
 def test_default_source_is_the_github_release_over_https(monkeypatch, tmp_path):
     monkeypatch.delenv("CHF_MODELS_URL")
     d = ModelDownloader(tmp_path, manifest=model_download.load_manifest())
-    assert d.base_url == "https://github.com/ilikehamradio/CheapHunterForecast/releases/download/models-v1"
+    assert d.base_url == "https://github.com/ilikehamradio/CheapHunterForecast/releases/download/models-v2"
     assert d.hosts() == ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"]
     assert not d.custom_base
+    # each file from its own release: the detector stays in models-v1 (never uploaded twice), BioCLIP 2 is v2's
+    files = {f["name"]: f for f in d.manifest["files"]}
+    assert d.base_for(files["megadetector.onnx"]).endswith("/releases/download/models-v1")
+    assert d.base_for(files["embedder-bioclip2.onnx"]).endswith("/releases/download/models-v2")
+    # the status says where each file comes from (the web page's Details show it)
+    urls = {f["name"]: f["url"] for f in d.status()["files"]}
+    assert urls["megadetector.onnx"].endswith("/releases/download/models-v1/megadetector.onnx")
+    assert urls["embedder-bioclip2.onnx"].endswith("/releases/download/models-v2/embedder-bioclip2.onnx")
+
+
+def test_a_mirror_serves_every_file_from_one_place(monkeypatch, tmp_path):
+    monkeypatch.setenv("CHF_MODELS_URL", "https://mirror.example/models")
+    d = ModelDownloader(tmp_path, manifest=model_download.load_manifest())
+    assert {d.base_for(f) for f in d.manifest["files"]} == {"https://mirror.example/models"}
+    assert [f["url"] for f in d.status()["files"]] == ["https://mirror.example/models/megadetector.onnx",
+                                                       "https://mirror.example/models/embedder-bioclip2.onnx"]
 
 
 def test_shipped_manifest_pins_the_files():
     m = model_download.load_manifest()
-    assert m["release"] == "models-v1"
-    assert [f["name"] for f in m["files"]] == ["megadetector.onnx", "embedder.onnx"]
+    assert m["release"] == "models-v2"
+    # new servers get BioCLIP 2 only; a server with BioCLIP (embedder.onnx) keeps using it until it downloads this
+    assert [f["name"] for f in m["files"]] == ["megadetector.onnx", "embedder-bioclip2.onnx"]
+    assert [f["release"] for f in m["files"]] == ["models-v1", "models-v2"]
     for f in m["files"]:
         assert re.fullmatch(r"[0-9a-f]{64}", f["sha256"]) and f["size"] > 10**7
     assert "classifier.json" not in json.dumps(m)       # the user's own classifier is never published

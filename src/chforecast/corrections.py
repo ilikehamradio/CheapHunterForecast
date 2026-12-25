@@ -318,7 +318,7 @@ def learn(con, classifier, s: Settings) -> dict:
             p.unlink(missing_ok=True)
         else:
             p.write_bytes(had)
-        head, kind = models.head_for(s.models_dir, s.data_dir)
+        head, kind = models.head_for(s.models_dir, s.data_dir, models.embedder_of(classifier))
         classifier.set_head(*head, kind=kind)
         log.info("auto-train: did worse on held-out labels (%s), kept the model as it was", info.get("summary"))
         return {"trained": False, "why": "training didn't help yet, kept the model as it was"}

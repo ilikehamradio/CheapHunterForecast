@@ -3,12 +3,17 @@
 Model files live in MODELS_DIR (default /data/models) and are produced by tools/export/export_models.py:
   megadetector.onnx      MegaDetector exported to ONNX (YOLO output layout, 3 classes: animal, person, vehicle;
                          MegaDetector v6 RT-DETR by default, which carries chf.resize=stretch in its metadata)
-  embedder.onnx          BioCLIP image encoder (224x224 input, 512-d output)
+  embedder-bioclip2.onnx BioCLIP 2 image encoder (224x224 input, 768-d output, 8-bit weights), the one in use when
+                         it's there
+  embedder.onnx          BioCLIP image encoder (224x224 input, 512-d output): servers that haven't downloaded
+                         BioCLIP 2 yet
   classifier.json        optional: your own linear probe on the embeddings, {"classes", "coef", "intercept"}
 
-The species head is classifier.json if you exported one, else the starter that ships with the server
-(starter_classifier.json next to this file: zero-shot, built from BioCLIP's text encoder by
-tools/export/export_models.py starter). A correction taught in the web app (training.py,
+Each embedder has its own id (EMBEDDERS, the ONNX metadata chf.embedder) and starter head. The species head is
+classifier.json if you exported one for the embedder in use, else that embedder's starter that ships with the server
+(starter_classifier.json for BioCLIP, starter_classifier_bioclip2.json for BioCLIP 2, next to this file: zero-shot,
+built from the model's text encoder by tools/export/export_models.py starter). Embeddings of two embedders are never
+mixed: switch.py keeps the stored ones apart when the embedder changes. A correction taught in the web app (training.py,
 DATA_DIR/trained_classifier.json) is added on top. Without megadetector.onnx the worker doesn't process photos
 (they wait in the queue). Without the embedder, animal boxes are labeled "animal" (unclassified): the forecast then
 covers "any animal" only.
@@ -211,6 +216,48 @@ class Detector:
 
 
 STARTER = Path(__file__).parent / "starter_classifier.json"
+STARTER2 = Path(__file__).parent / "starter_classifier_bioclip2.json"
+# The embedders this server knows, best first: the file in MODELS_DIR, the embedding size, the starter head, the
+# name shown to the owner, and how sure a lookalike must be (LOOKALIKE_SIM: cosine similarity to a box the owner
+# labeled; each model spreads its embeddings differently, tuned on a labeled archive), and the training strength
+# of the Teach correction (training.C). BioCLIP 2's embeddings sit much closer together (median cosine between two
+# camera-trap crops about 0.85, against 0.53 for BioCLIP), so its lookalike bar is 0.995: on a labeled test archive
+# (1,754 crops, the 8-bit model) the nearest crop above it had the same label 96% of the time, against 93% above
+# 0.92 for BioCLIP (0.993 was only 90%).
+EMBEDDERS = {
+    "bioclip2": {"file": "embedder-bioclip2.onnx", "dim": 768, "starter": "STARTER2", "name": "BioCLIP 2",
+                 "lookalike_sim": 0.995, "train_c": 16.0},
+    "bioclip": {"file": "embedder.onnx", "dim": 512, "starter": "STARTER", "name": "BioCLIP",
+                "lookalike_sim": 0.92, "train_c": 4.0},
+}
+EMBEDDER_FILES = tuple(e["file"] for e in EMBEDDERS.values())
+
+
+def embedder_path(models_dir: Path) -> tuple[str, Path] | None:
+    """(embedder id, path) of the best embedder in MODELS_DIR, or None."""
+    for eid, e in EMBEDDERS.items():
+        p = Path(models_dir) / e["file"]
+        if p.exists():
+            return eid, p
+    return None
+
+
+def embedder_of(classifier) -> str | None:
+    """Which embedder a classifier embeds with ("bioclip", "bioclip2"), or None without one."""
+    return getattr(classifier, "embedder_id", None)
+
+
+def starter_for(embedder_id: str | None) -> Path:
+    """The starter head of an embedder (the module's STARTER or STARTER2, looked up when asked)."""
+    return globals()[EMBEDDERS.get(embedder_id or "bioclip", EMBEDDERS["bioclip"])["starter"]]
+
+
+def train_c(embedder_id: str | None) -> float:
+    return float(EMBEDDERS.get(embedder_id or "bioclip", EMBEDDERS["bioclip"])["train_c"])
+
+
+def lookalike_sim(embedder_id: str | None) -> float:
+    return float(EMBEDDERS.get(embedder_id or "bioclip", EMBEDDERS["bioclip"])["lookalike_sim"])
 OWN_HEAD = "classifier.json"            # your own species model in MODELS_DIR
 MAX_HEAD_BYTES = 8 * 1024 * 1024        # an uploaded classifier.json (the starter is under 100 KB)
 MAX_HEAD_CLASSES = 200
@@ -227,12 +274,13 @@ def head_fingerprint(head) -> str:
     return h.hexdigest()[:16]
 
 
-def head_dim(classifier) -> int:
-    """The embedding size a species head must take: the loaded head's (it works with the embedder), else the
-    starter's (BioCLIP, 512)."""
+def head_dim(classifier, models_dir: Path | None = None) -> int:
+    """The embedding size a species head must take: the loaded head's (it works with the embedder), else that of
+    the embedder in models_dir, else BioCLIP's (512)."""
     if hasattr(classifier, "raw_head"):
         return int(np.asarray(classifier.raw_head()[1]).shape[1])
-    return int(read_head(STARTER)[1].shape[1])
+    found = embedder_path(models_dir) if models_dir is not None else None
+    return int(EMBEDDERS[found[0]]["dim"]) if found else int(EMBEDDERS["bioclip"]["dim"])
 
 
 def check_head_json(data: bytes, dim: int) -> tuple[list[str], np.ndarray, np.ndarray]:
@@ -302,24 +350,67 @@ def read_head(path: Path) -> tuple[list[str], np.ndarray, np.ndarray]:
     return list(p["classes"]), W, b
 
 
-def base_head(models_dir: Path) -> tuple[tuple[list[str], np.ndarray, np.ndarray], str]:
-    """The species head before any web-app training: your classifier.json in MODELS_DIR, else the starter.
-    Returns (head, "custom" | "starter")."""
+def base_head(models_dir: Path, embedder_id: str | None = None) -> tuple[tuple[list[str], np.ndarray, np.ndarray], str]:
+    """The species head before any web-app training: your classifier.json in MODELS_DIR if it takes this
+    embedder's embeddings, else the embedder's starter (embedder_id None: the embedder in MODELS_DIR). Returns
+    (head, "custom" | "starter")."""
+    if embedder_id is None:
+        found = embedder_path(models_dir)
+        embedder_id = found[0] if found else None
     own = Path(models_dir) / OWN_HEAD
     if own.exists():
-        return read_head(own), "custom"
-    return read_head(STARTER), "starter"
+        head = read_head(own)
+        if embedder_id not in EMBEDDERS or head[1].shape[1] == EMBEDDERS[embedder_id]["dim"]:
+            return head, "custom"
+        dim = EMBEDDERS[embedder_id]["dim"]
+        log.warning("%s takes %d values per box, but %s gives %d: using the built-in species list",
+                    OWN_HEAD, head[1].shape[1], EMBEDDERS[embedder_id]["name"], dim)
+    return read_head(starter_for(embedder_id)), "starter"
+
+
+def _precision(sess) -> str | None:
+    """The chf.precision the export tool wrote ("fp32", "int8"), or None (older exports, fakes)."""
+    try:
+        return sess.get_modelmeta().custom_metadata_map.get("chf.precision")
+    except Exception:
+        return None
+
+
+def onnx_embedder_id(sess, path: Path | None = None) -> str | None:
+    """The embedder id an ONNX session is (metadata chf.embedder, else by file name, else by output size), or None
+    when it can't be told (a stand-in in the tests)."""
+    meta = {}
+    try:
+        meta = sess.get_modelmeta().custom_metadata_map or {}
+    except Exception:
+        pass
+    if meta.get("chf.embedder") in EMBEDDERS:
+        return meta["chf.embedder"]
+    if path is not None:
+        for eid, e in EMBEDDERS.items():
+            if Path(path).name == e["file"]:
+                return eid
+    try:
+        dim = sess.get_outputs()[0].shape[-1]
+        for eid, e in EMBEDDERS.items():
+            if dim == e["dim"]:
+                return eid
+    except Exception:
+        pass
+    return None
 
 
 class Classifier:
-    """BioCLIP embedding + linear probe. Labels: buck, doe, fawn, deer, turkey, ... (see LABELS)."""
+    """BioCLIP (or BioCLIP 2) embedding + linear probe. Labels: buck, doe, fawn, deer, turkey, ... (see LABELS)."""
     MEAN = np.array([0.48145466, 0.4578275, 0.40821073], np.float32)
     STD = np.array([0.26862954, 0.26130258, 0.27577711], np.float32)
 
     def __init__(self, embedder: Path | None, probe: Path | None = None, session=None, head=None,
-                 kind: str = "custom"):
+                 kind: str = "custom", embedder_id: str | None = None):
         self.sess = session if session is not None else _session(embedder)
         self.input = self.sess.get_inputs()[0].name
+        self.embedder_id = embedder_id or onnx_embedder_id(self.sess, embedder)
+        self.int8 = _precision(self.sess) == "int8"
         self._lock = threading.Lock()
         self._off: frozenset[str] = frozenset()
         self.seen: set[str] = set()      # every head fingerprint this classifier has labeled with (teach.KNOWN_FILE)
@@ -372,15 +463,31 @@ class Classifier:
         """The head as it classifies: species turned off have an intercept of -inf (probability 0)."""
         return self._head
 
-    def embed(self, crop: Image.Image) -> np.ndarray:
+    def _pixels(self, crop: Image.Image) -> np.ndarray:
         crop = crop.convert("RGB")
         w, h = crop.size
         s = 224 / min(w, h)
         crop = crop.resize((max(224, round(w * s)), max(224, round(h * s))), Image.BICUBIC)
         l, t = (crop.width - 224) // 2, (crop.height - 224) // 2
         a = (np.asarray(crop.crop((l, t, l + 224, t + 224)), np.float32) / 255 - self.MEAN) / self.STD
-        v = self.sess.run(None, {self.input: a.transpose(2, 0, 1)[None]})[0][0]
+        return a.transpose(2, 0, 1)
+
+    def embed(self, crop: Image.Image) -> np.ndarray:
+        v = self.sess.run(None, {self.input: self._pixels(crop)[None]})[0][0]
         return v / (np.linalg.norm(v) + 1e-9)
+
+    def embed_many(self, crops, batch: int = 8) -> np.ndarray:
+        """Embeddings [n, d] (L2-normalized) of several crops, a few per model run (faster than one by one). One at
+        a time with an 8-bit model: its dynamic quantization scales each run's activations together, so a crop in a
+        batch would come out a little differently than alone, and a box's embedding must not depend on its
+        neighbors."""
+        if self.int8:
+            batch = 1
+        out = []
+        for i in range(0, len(crops), batch):
+            V = self.sess.run(None, {self.input: np.stack([self._pixels(c) for c in crops[i:i + batch]])})[0]
+            out.append(V / (np.linalg.norm(V, axis=1, keepdims=True) + 1e-9))
+        return np.concatenate(out) if out else np.zeros((0, 0), np.float32)
 
     def classify(self, crop: Image.Image) -> tuple[str, float, str]:
         return self.classify_full(crop)[:3]
@@ -398,6 +505,7 @@ class Classifier:
         """The owner's own labeled boxes (corrections.examples): a box that looks almost the same as one of them
         (lookalike) takes its label (with_lookalikes). One assignment, like set_head."""
         self._examples = make_examples(vecs, labels, self._raw[0])
+        self._sim = lookalike_sim(self.embedder_id)
 
     @property
     def examples(self):
@@ -410,14 +518,14 @@ class Classifier:
         z -= z.max(1, keepdims=True)
         p = np.exp(z)
         p /= p.sum(1, keepdims=True)
-        return with_lookalikes(p, X, self.examples, classes)
+        return with_lookalikes(p, X, self.examples, classes, getattr(self, "_sim", None))
 
     def classify_vec(self, v: np.ndarray) -> tuple[str, float, str, str | None, float | None]:
         classes, W, b = self._head
         z = W @ v + b
         p = np.exp(z - z.max())
         p /= p.sum()
-        p = with_lookalikes(p[None], v[None], self.examples, classes)[0]
+        p = with_lookalikes(p[None], v[None], self.examples, classes, getattr(self, "_sim", None))[0]
         j, k = (int(i) for i in np.argsort(p)[::-1][:2]) if len(p) > 1 else (int(p.argmax()), None)
         return (classes[j], float(p[j]), "model", None if k is None else classes[k], None if k is None else float(p[k]))
 
@@ -442,17 +550,19 @@ def make_examples(vecs, labels, classes):
     return E, np.array([j for _, j in keep])
 
 
-def with_lookalikes(P: np.ndarray, X, examples, classes) -> np.ndarray:
-    """P [n, k] with each row whose embedding looks like an owner-labeled box moved toward that box's label."""
+def with_lookalikes(P: np.ndarray, X, examples, classes, sim: float | None = None) -> np.ndarray:
+    """P [n, k] with each row whose embedding looks like an owner-labeled box (cosine at least sim, default
+    LOOKALIKE_SIM) moved toward that box's label."""
     if examples is None or not len(P):
         return P
+    sim = LOOKALIKE_SIM if sim is None else sim
     E, lab = examples
     if E.shape[1] != np.asarray(X).shape[1] or lab.max(initial=-1) >= P.shape[1]:
         return P
     S = np.asarray(X, np.float32) @ E.T
     j = S.argmax(1)
     s = S[np.arange(len(S)), j]
-    hit = s >= LOOKALIKE_SIM
+    hit = s >= sim
     if not hit.any():
         return P
     P = P.copy()
@@ -529,11 +639,11 @@ def mask_head(head, off):
     return list(classes), W, b
 
 
-def head_for(models_dir: Path, data_dir: Path | None):
-    """The head the server classifies with: base_head() plus the web-app correction if there is one.
-    Returns (head, kind): kind is "starter", "custom", or either + "+trained"."""
+def head_for(models_dir: Path, data_dir: Path | None, embedder_id: str | None = None):
+    """The head the server classifies with: base_head() plus the web-app correction if there is one (and it was
+    trained for this embedder). Returns (head, kind): kind is "starter", "custom", or either + "+trained"."""
     from . import training
-    head, kind = base_head(models_dir)
+    head, kind = base_head(models_dir, embedder_id)
     if data_dir is not None:
         try:
             corr = training.load_correction(Path(data_dir) / training.TRAINED_FILE, head)
@@ -554,13 +664,14 @@ def load(models_dir: Path, data_dir: Path | None = None, species_off=()):
         det = Detector(md)
     else:
         log.warning("no %s: photos will wait in the queue until a detector model is installed", md)
-    emb = models_dir / "embedder.onnx"
-    if emb.exists():
-        head, kind = head_for(models_dir, data_dir)
-        cls = Classifier(emb, head=head, kind=kind)
+    found = embedder_path(models_dir)
+    if found:
+        eid, emb = found
+        head, kind = head_for(models_dir, data_dir, eid)
+        cls = Classifier(emb, head=head, kind=kind, embedder_id=eid)
         cls.set_species_off(species_off)
-        log.info("species classifier: %s (%d classes)", kind, len(head[0]))
+        log.info("species classifier: %s on %s (%d classes)", kind, EMBEDDERS[eid]["name"], len(head[0]))
     else:
-        log.warning("no embedder.onnx in %s: animals are labeled 'animal' (unclassified)", models_dir)
+        log.warning("no embedder in %s: animals are labeled 'animal' (unclassified)", models_dir)
         cls = Unclassified()
     return det, cls

@@ -4,10 +4,10 @@
 
 # Animal detection: download the models
 
-Tap the big **Download models** button: a one-time download of about 425 MB. Watch the progress, then tap
+Tap the big **Download models** button: a one-time download of about 390 MB. Watch the progress, then tap
 **Continue**. (Did the installer already download them? Then it says **Ready** straight away.)
 
-<img src="../../images/setup-models.webp" width="320" alt="Step 6 of 7, Animal detection: a one-time download of about 425 MB, with a big Download models button">
+<img src="../../images/setup-models.webp" width="320" alt="Step 6 of 7, Animal detection: a one-time download of about 390 MB, with a big Download models button">
 
 **What you'll see:** a progress bar, then "Ready: your server can spot animals and tell species apart".
 

@@ -124,7 +124,8 @@ async function main() {
   const mf = require("../../src/chforecast/models_manifest.json");
   await page.route("**/web/api/admin/models", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({
     release: mf.release, title: mf.title, total_size: mf.files.reduce((a, f) => a + f.size, 0), installed: true,
-    source: mf.base_url, hosts: mf.hosts, files: mf.files.map((f) => ({ ...f, state: "ok", partial: 0 })),
+    source: mf.base_url, hosts: mf.hosts,
+    files: mf.files.map((f) => ({ ...f, url: mf.base_url.replace(/[^/]+$/, f.release || mf.release) + "/" + f.name, state: "ok", partial: 0 })),
     job: { state: "idle" }, detector_installed: true, classifier: "Classifier", models_dir: "/data/models" }) }));
   await page.goto(base + "/#settings");
   await page.locator("#srccard dl").waitFor();
@@ -271,6 +272,27 @@ async function main() {
   await shot("settings-detection", card("Detection and counting"));
   await page.locator("#mdcard details summary").click();
   await shot("settings-models", card("Detection models"));
+  // after a switch to BioCLIP 2: the notice, the background re-check half way (Pause), the Expert threshold with its
+  // count, and an earlier run under See what changed. All made up and answered in the browser; the demo server has no
+  // re-check running
+  const RC = {
+    job: { id: 2, job: "recheck:2", embed: true, phase: "below", below: 0.6, done: 1240, total: 3100, photos_total: 980,
+      changed: 212, photos: 0, failed: 0, reason: "model", started_at: "2026-11-20T14:00:00", paused: false, minutes_left: 8 },
+    notice: { from: "bioclip", to: "bioclip2", name: "BioCLIP 2", from_name: "BioCLIP", at: "2026-11-20T14:00:00" },
+    below: 0.6, model: { id: "bioclip2", name: "BioCLIP 2" }, learns: true,
+    runs: [{ job: "recheck:1", boxes: 36, photos: 21, at: "2026-11-12T19:40:00", undone: false }],
+  };
+  await page.route(/\/api\/v1\/recheck(\?.*)?$/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(RC) }));
+  await page.route("**/api/v1/recheck/estimate*", (r) => r.fulfill({ contentType: "application/json",
+    body: JSON.stringify({ boxes: 3100, photos: 980, owner: 140, below: 0.6, minutes: 13 }) }));
+  await page.evaluate(() => window.chfModels.recheck(document.querySelector('#mdcard [data-m="recheck"]')));
+  await page.locator('#mdcard .mrecheck').waitFor();
+  await page.evaluate(() => document.querySelectorAll('#mdcard details[data-r]').forEach((d) => { d.open = true; }));
+  await page.locator('#mdcard [data-r="est"]', { hasText: "This would read" }).waitFor();
+  await shot("settings-models-recheck", card("Detection models"));
+  await page.unroute(/\/api\/v1\/recheck(\?.*)?$/);
+  await page.unroute("**/api/v1/recheck/estimate*");
+  await page.evaluate(() => window.chfModels.recheck(document.querySelector('#mdcard [data-m="recheck"]')));
   await page.unroute("**/web/api/admin/models");
 
   // share keys: one list, one row open at a time. An existing key opened to edit it; then + Share with a buddy, where

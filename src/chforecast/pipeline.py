@@ -433,7 +433,7 @@ def claim(con, pid):
 
 
 def pack(vec) -> bytes:
-    """An embedding as stored: float16 (1 KB for BioCLIP's 512 values)."""
+    """An embedding as stored: float16 (1 KB for BioCLIP's 512 values, 1.5 KB for BioCLIP 2's 768)."""
     import numpy as np
     return np.asarray(vec, np.float16).tobytes()
 

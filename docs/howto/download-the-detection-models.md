@@ -1,7 +1,7 @@
 ---
 title: Download the animal-spotting models
-summary: Settings → Advanced → Detection models → Download models (about 425 MB, once); photos start being processed by themselves.
-keywords: models, download models, detection, megadetector, bioclip, 425 MB, animal spotting, check the files
+summary: Settings → Advanced → Detection models → Download models (about 390 MB, once); photos start being processed by themselves.
+keywords: models, download models, detection, megadetector, bioclip, 390 MB, animal spotting, check the files
 synonyms: models aren't installed, animal spotting not ready, photos waiting, nothing being detected, download the ai, models missing
 section: Models and counting
 order: 10
@@ -18,7 +18,7 @@ do here.
 4. When it's done: "Ready: your server can spot animals and tell species apart", and **Settings → Status** says
    **Animal spotting: ready**. No restart is needed.
 
-![The Detection models card on a new server: a one-time download of about 425 MB, a big Download models button, the credits and a closed Details section](../images/settings-models-download.webp)
+![The Detection models card on a new server: a one-time download of about 390 MB, a big Download models button, the credits and a closed Details section](../images/settings-models-download.webp)
 
 - Stopped or the connection dropped? Click **Try again**: it carries on where it stopped.
 - It's an ordinary anonymous download from this project's GitHub release, with nothing about you, your location or
