@@ -134,7 +134,7 @@ def test_sign_in_asks_who_you_are_in_plain_words():
     # F19: two big choices, one box, Lost your key? and Help as links; the Portainer steps live in the how-to
     login = HTML[HTML.index('<div id="login"'):HTML.index('<div id="app"')]
     assert "token" not in re.sub(r'(href|id|name|autocomplete)="[^"]*"', "", login).lower()
-    assert login.index("<b>This is my server</b><small>Paste the key you saved at setup.</small>") \
+    assert login.index("<b>This is my server</b><small>Paste the key you saved at setup, or type a pairing code.</small>") \
         < login.index("<b>A friend shared this with me</b><small>Paste the key your friend sent you.</small>") \
         < login.index('placeholder="Paste your key here"') < login.index(">Sign in</button>") < login.index(">Lost your key?</a>")
     assert 'value="owner" checked' in login and 'href="howto#find-a-lost-admin-token"' in login
@@ -374,7 +374,7 @@ def test_recount_line_says_how_many_copies_were_counted_once():
 def test_pairing_card_shows_the_address_warning_once():
     js = (WEB / "app.js").read_text()
     body = js.split("async function loadPair() {", 1)[1].split("\n}\n", 1)[0]
-    main = body.split("if (p.in_app)", 1)[1].split("\n", 2)[2]   # after the in-app branch
+    main = body.split("if (p.in_app || p.device)", 1)[1].split("\n", 3)[3]   # after the in-app branch
     assert '(p.warning && !$("config-addr") ?' in main
 
 
@@ -408,7 +408,7 @@ def test_connect_your_phone_is_in_the_header_and_first_in_settings():
 
 def test_pairing_card_puts_the_code_first_in_plain_words():
     body = APP.split("async function loadPair() {", 1)[1].split("\n}\n", 1)[0]
-    main = body.split("if (p.in_app)", 1)[1].split("\n", 2)[2]
+    main = body.split("if (p.in_app || p.device)", 1)[1].split("\n", 3)[3]
     assert main.index('<div class="qr pairqr">') < main.index("Open CheapHunter on your phone, tap <b>Forecast</b>, then <b>Scan the code</b>.")
     assert main.index("Scan the code") < main.index("<summary>Can’t scan? Copy a message to send to your phone</summary>") \
         < main.index("<summary>Type the address instead</summary>") < main.index('id="tok"')

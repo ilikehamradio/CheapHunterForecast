@@ -15,6 +15,8 @@ disclaimers: secrets
 
 ![The sign-in screen after a wrong access key: the access key box, the Sign in button and the message Wrong access key in red](../images/web-sign-in-error.webp)
 
+- Only signed in on your phone's app? You don't need the key to sign in a tablet: use **Add another device**
+  ([how](add-another-device.md)).
 - **"Wrong access key"** means it was mistyped, or someone pressed **New access key** since you saved it (that replaces the
   old one).
 

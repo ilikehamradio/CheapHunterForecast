@@ -22,11 +22,11 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 
-from . import (__version__, access, appsignin, astro, db, forecast, model_download, pairing, photocache, places, views,
+from . import (__version__, access, appsignin, astro, db, devices, forecast, model_download, pairing, photocache, places, views,
                weather)
 from .models import DEER, LABELS, inside_crop
 from .sources import pool
@@ -496,19 +496,42 @@ def router(service, admin, resolve, photos, anyone, signins=None) -> APIRouter:
 
     @r.post("/login")
     def login(body: Login, request: Request, response: Response):
-        p = resolve(body.token.strip())
+        tok = body.token.strip()
+        p = resolve(tok)
+        if p is None and devices.looks_like_code(tok):
+            # a pairing code (Add another device): this browser gets its own device key, in the cookie only
+            try:
+                ok = service.pair_codes.redeem(tok)
+            except devices.RateLimited as e:
+                raise HTTPException(429, str(e), headers={"Retry-After": str(int(e.wait) + 1)})
+            if not ok:
+                raise HTTPException(400, devices.BAD_CODE)   # 400: the sign-in page shows these words
+            try:
+                with service.writer() as c:
+                    _, tok = devices.create(c, devices.device_label("Browser", request.headers.get("user-agent", "")),
+                                            db.now_local(s.zone))
+            except devices.TooMany as e:
+                raise HTTPException(409, str(e))
+            p = resolve(tok)
         if p is None:
             raise HTTPException(401, "wrong token")
         if not p.admin:
             # 403, not 401, and no cookie: a share key never signs in to the admin pages. The web app then opens
             # its read-only shared view (guest.js), which sends the key itself, only to the share routes.
             raise HTTPException(403, "That's a read-only share key: it opens the shared view, not the admin pages.")
-        response.set_cookie(COOKIE, body.token.strip(), max_age=365 * 86400, httponly=True, samesite="strict",
+        response.set_cookie(COOKIE, tok, max_age=365 * 86400, httponly=True, samesite="strict",
                             secure=request.url.scheme == "https", path="/")
         return {"ok": True}
 
     @r.post("/logout")
     def logout(request: Request, response: Response):
+        # a browser added with a pairing code: signing out removes its device key too (nothing left in the list)
+        tok = request.cookies.get(COOKIE, "")
+        if tok.startswith(devices.PREFIX):
+            dev = devices.lookup(service.reader(), tok)
+            if dev is not None:
+                with service.writer() as c:
+                    devices.remove(c, dev)
         if signins is not None:
             signins.end(request.cookies.get(appsignin.COOKIE, ""))
         response.delete_cookie(COOKIE, path="/")
@@ -641,8 +664,9 @@ def router(service, admin, resolve, photos, anyone, signins=None) -> APIRouter:
         warning = pairing.url_warning(s.public_url)
         # why New token can't work here, said before it's pressed (rotate below refuses the same)
         blocked = ROTATE_ENV if s.api_token else None
-        if who.app:
-            return {"url": s.public_url, "token": None, "svg": None, "error": None, "warning": warning, "in_app": True}
+        if who.keyless:      # the app's Server settings, or a device added with a pairing code: never the admin key
+            return {"url": s.public_url, "token": None, "svg": None, "error": None, "warning": warning,
+                    "in_app": who.app, "device": who.device is not None}
         try:
             p = pairing.payload(s)
         except pairing.PairingError as e:
@@ -655,11 +679,47 @@ def router(service, admin, resolve, photos, anyone, signins=None) -> APIRouter:
     def rotate(request: Request, response: Response, who: access.Principal = Depends(admin)):
         if who.app:
             raise HTTPException(409, "Make a new access key in a browser: the app would lose its connection")
+        if who.keyless:
+            raise HTTPException(409, "Make a new access key where you're signed in with the admin access key")
         if s.api_token:
             raise HTTPException(409, ROTATE_ENV)
         tok = pairing.rotate_token(s)
         response.set_cookie(COOKIE, tok, max_age=365 * 86400, httponly=True, samesite="strict",
                             secure=request.url.scheme == "https", path="/")
+        return {"ok": True}
+
+    # Add another device (devices.py): a one-time pairing code, and the devices added that way
+    @r.post("/pairing/code")
+    def pairing_code(who: access.Principal = Depends(admin)):
+        try:
+            code = service.pair_codes.mint()
+        except devices.RateLimited as e:
+            raise HTTPException(429, str(e), headers={"Retry-After": str(int(e.wait) + 1)})
+        svg = None
+        if not pairing.url_problem(s.public_url):
+            svg = qr_svg(json.dumps({"v": 1, "kind": "cheaphunter-forecast", "url": s.public_url, "code": code,
+                                     "role": "admin"}, separators=(",", ":")))
+        return JSONResponse({"code": code, "expires_in": devices.CODE_TTL, "url": s.public_url, "svg": svg},
+                            headers={"Cache-Control": "no-store"})
+
+    @r.delete("/pairing/code", dependencies=[Depends(admin)])
+    def pairing_code_cancel():
+        service.pair_codes.cancel()
+        return {"ok": True}
+
+    @r.get("/devices")
+    def get_devices(who: access.Principal = Depends(admin)):
+        """The devices added with a pairing code, and whether a code is waiting (the card closes it once used)."""
+        rows = devices.list_devices(service.reader())
+        for d in rows:
+            d["this"] = d["device_id"] == who.device
+        return {"devices": rows, "code_left": round(service.pair_codes.waiting())}
+
+    @r.delete("/devices/{device_id}", dependencies=[Depends(admin)])
+    def remove_device(device_id: int):
+        with service.writer() as c:
+            if not devices.remove(c, device_id):
+                raise HTTPException(404, "no such device")
         return {"ok": True}
 
     return r

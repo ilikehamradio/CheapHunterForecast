@@ -1781,11 +1781,14 @@ const pairCard = wait => '<div id="pair">' + wait + "</div>"
 async function loadPair() {
   const p = await api("web/api/pairing");
   // in the CheapHunter app's Server settings the server never sends the token (it'd be on the phone's screen)
-  if (p.in_app) { $("pair").innerHTML = (p.warning ? '<p class="banner' + (urlMsg(p.warning).bad ? " bad" : "") + '">' + urlMsg(p.warning).html + "</p>" : "")
+  // and on a device added with a pairing code: that device has its own key, never the admin one
+  stopDevCode();
+  if (p.in_app || p.device) { $("pair").innerHTML = (p.warning ? '<p class="banner' + (urlMsg(p.warning).bad ? " bad" : "") + '">' + urlMsg(p.warning).html + "</p>" : "")
     + '<dl class="kv"><dt>Address</dt><dd>' + esc(p.url || "not set") + "</dd></dl>"
-    + '<p class="note">You’re in the CheapHunter app, so this phone is connected already. The QR code and the admin access key aren’t shown here. To connect another phone or make a new access key, open Settings in a browser.</p>'; return; }
+    + '<p class="note">' + (p.in_app ? "You’re in the CheapHunter app, so this phone is connected already." : "This device is signed in with its own key.")
+    + " Your admin access key isn’t shown here. To connect a tablet or another phone, tap <b>Add another device</b>.</p>" + addDevHtml(); wireAddDev(); return; }
   // the address warning shows once, under Public address in "Change the server's address" (the same url_warning)
-  const bad = !p.svg || (p.warning && urlMsg(p.warning).bad), wasOpen = ["pairsend", "pairtype"].filter(id => $(id) && $(id).open);
+  const bad = !p.svg || (p.warning && urlMsg(p.warning).bad), wasOpen = ["pairsend", "pairtype", "pairdev"].filter(id => $(id) && $(id).open);
   $("pair").innerHTML = (p.warning && !$("config-addr") ? '<p class="banner' + (urlMsg(p.warning).bad ? " bad" : "") + '">' + urlMsg(p.warning).html + "</p>" : "")
     + (p.svg ? '<div class="qr pairqr">' + p.svg + '</div><p class="pairstep">Open CheapHunter on your phone, tap <b>Forecast</b>, then <b>Scan the code</b>.</p>'
       + '<p class="note">Only for your own phone: the code lets it change this server’s settings. For a buddy, make a read-only key under <a href="#settings/sharing">Sharing &amp; access</a>.</p>'
@@ -1802,8 +1805,10 @@ async function loadPair() {
     + (p.rotate_blocked ? "" : '<button class="btn danger" type="button" id="rotate">New access key</button>') + '<span class="msg" id="copytokmsg"></span></div>'
     + '<p class="note">This is your admin access key: it can change everything on this server. Never send it to anyone else.</p>'
     + (p.rotate_blocked ? '<p class="note" id="rotatewhy">Want a new key? It’s set where the server was installed. <a href="howto#make-a-new-admin-token">How to change it</a></p>'
-      : '<p class="note">New access key signs out every phone and browser using the admin access key; connect them again afterward. Share keys keep working.</p>')
-    + "</details>";
+      : '<p class="note">New access key signs out every phone and browser using the admin access key; connect them again afterward. Share keys and added devices keep working.</p>')
+    // folded here: the big code above already connects a phone; this one gives a tablet its own key (one QR in view)
+    + "</details>" + '<details class="pairmore" id="pairdev"><summary>Add a tablet or another phone (its own key)</summary>' + addDevHtml() + "</details>";
+  wireAddDev();
   wasOpen.forEach(id => { if ($(id)) $(id).open = true; });   // drawn again (a new access key): what was open stays open
   if (bad && $("pairaddr")) $("pairaddr").open = true;   // no code yet, or an address the phone can't reach: the fix is in there
   const showTok = on => { $("tok").textContent = on ? p.token : "••••••••••••"; $("showtok").textContent = on ? "Hide" : "Show"; return $("tok"); };
@@ -1813,6 +1818,59 @@ async function loadPair() {
   if (pt && $("copypair")) { $("pairtext").value = pt; window.chfPlain.copyButton($("copypair"), () => pt, () => { $("pairtext").hidden = false; return $("pairtext"); }, $("copypairmsg")); }
   if (!p.rotate_blocked) $("rotate").onclick = async () => { if (!confirm("Make a new access key? Your phone and other browsers will need it again.")) return;
     try { await api("web/api/pairing/rotate", {method: "POST", body: {}, btn: $("rotate"), ok: "New access key made: connect your phone again"}); await loadPair(); } catch (err) { oops(err); } };
+}
+// Add another device (devices.py): a one-time pairing code (QR and typed) for a tablet or a second phone. The new
+// device gets its own key, never the admin one. While a code waits: a countdown, and the list is checked every few
+// seconds so the code closes itself once it's used. A new tap makes a fresh code; nothing to confirm.
+let DEVTICK = null, DEVPOLL = null;
+function stopDevCode() { clearInterval(DEVTICK); clearInterval(DEVPOLL); DEVTICK = DEVPOLL = null; }
+const addDevHtml = () => '<div class="adddev"><div class="row"><button class="btn primary" type="button" id="adddevbtn">Add another device</button>'
+  + '<span class="note">A tablet or a second phone. It gets its own key, never your admin access key.</span></div>'
+  + '<div id="devcode" aria-live="polite"></div><div id="devlist"></div></div>';
+const mmss = s => Math.floor(s / 60) + ":" + pad(Math.floor(s % 60));
+function devRow(d) {
+  return '<li data-dev="' + d.device_id + '"><span class="devname"><b>' + esc(d.label) + "</b>" + (d.this ? " (this one)" : "")
+    + "<small>Added " + esc(dateOnly(d.created_at)) + (d.last_used_at && dateOnly(d.last_used_at) !== dateOnly(d.created_at) ? " · last used " + esc(dateOnly(d.last_used_at)) : "") + "</small></span>"
+    + (d.this ? "" : '<button class="btn" type="button" data-devdel="' + d.device_id + '">Remove</button>') + "</li>";
+}
+function drawDevs(list) {
+  const box = $("devlist"); if (!box) return;
+  box.innerHTML = list.length ? '<p class="devhead">Added devices</p><ul class="devlist">' + list.map(devRow).join("") + "</ul>" : "";
+  box.querySelectorAll("[data-devdel]").forEach(b => b.onclick = async () => {
+    const li = b.closest("li"); li.hidden = true;     // gone at once; back if the server says no
+    try { await api("web/api/devices/" + b.dataset.devdel, {method: "DELETE", ok: "Device removed: it’s signed out"}); }
+    catch (err) { li.hidden = false; oops(err); return; }
+    li.remove(); if (!box.querySelector("li")) box.innerHTML = ""; });
+}
+async function loadDevs() { const r = await api("web/api/devices"); drawDevs(r.devices); return r; }
+function wireAddDev() {
+  loadDevs().catch(() => {});
+  $("adddevbtn").onclick = async () => {
+    let c;
+    try { c = await api("web/api/pairing/code", {method: "POST", body: {}, btn: $("adddevbtn"), ok: null}); } catch (err) { oops(err); return; }
+    stopDevCode();
+    const before = new Set([...document.querySelectorAll("#devlist [data-dev]")].map(li => li.dataset.dev)), url = esc(c.url || location.origin);
+    $("adddevbtn").textContent = "New code";
+    $("devcode").innerHTML = '<div class="devcode">' + (c.svg ? '<div class="qr devqr">' + c.svg + "</div>" : "")
+      + '<div class="devtext"><p class="devnum"><code id="devnum">' + esc(c.code) + '</code></p><p class="note">Works once, for <b id="devleft">' + mmss(c.expires_in) + "</b>.</p>"
+      + '<ul class="devsteps"><li><b>CheapHunter app:</b> tap <b>Forecast</b>, then <b>Scan the code</b>' + (c.svg ? "" : " (or <b>Type the address</b>: " + url + " and this code)") + ".</li>"
+      + "<li><b>A browser:</b> open " + url + ", pick <b>This is my server</b> and type the code.</li></ul></div></div>";
+    const end = Date.now() + c.expires_in * 1000;
+    const done = (html) => { stopDevCode(); if ($("devcode")) $("devcode").innerHTML = html; if ($("adddevbtn")) $("adddevbtn").textContent = "Add another device"; };
+    DEVTICK = setInterval(() => {
+      if (!$("devleft")) return stopDevCode();
+      const left = (end - Date.now()) / 1000;
+      if (left <= 0) return done('<p class="note">That code ran out. Tap <b>Add another device</b> for a new one.</p>');
+      $("devleft").textContent = mmss(left); }, 1000);
+    DEVPOLL = setInterval(async () => {
+      if (!$("devcode")) return stopDevCode();
+      let r; try { r = await loadDevs(); } catch { return; }
+      if (r.code_left > 0) return;
+      const added = r.devices.find(d => !before.has(String(d.device_id)));
+      if (added) { done(""); TOAST.ok("Connected: " + added.label); }
+      else if (Date.now() < end) done('<p class="note">That code was replaced or stopped working. Tap <b>Add another device</b> for a new one.</p>');
+    }, 3000);
+  };
 }
 // share keys: read-only keys for other people. The server enforces what they can reach; this only edits them.
 let ACT_NOTICE = "";   // from the server: shown, never enforced, whenever a key gets the activity scope

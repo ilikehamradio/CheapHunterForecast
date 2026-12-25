@@ -95,6 +95,7 @@ your state's regulations.
   - [Use a share key someone gave you](#use-a-share-key-someone-gave-you)
 - **[The CheapHunter app](#the-cheaphunter-app)**
   - [Connect your phone (the CheapHunter app)](#connect-your-phone-the-cheaphunter-app)
+  - [Add a tablet or another phone (its own key)](#add-a-tablet-or-another-phone-its-own-key)
   - [Use the forecast in the CheapHunter app](#use-the-forecast-in-the-cheaphunter-app)
   - [See the last 14 days, any range and the season log in the app](#see-the-last-14-days-any-range-and-the-season-log-in-the-app)
   - [Make a share key in the CheapHunter app](#make-a-share-key-in-the-cheaphunter-app)
@@ -368,6 +369,8 @@ The browser you set the server up with is signed in already. On another browser 
 
 ![The sign-in screen after a wrong access key: the access key box, the Sign in button and the message Wrong access key in red](images/web-sign-in-error.webp)
 
+- Only signed in on your phone's app? You don't need the key to sign in a tablet: use **Add another device**
+  ([how](#add-a-tablet-or-another-phone-its-own-key)).
 - **"Wrong access key"** means it was mistyped, or someone pressed **New access key** since you saved it (that replaces the
   old one).
 
@@ -2342,6 +2345,8 @@ whole message and tap **Connect**.
   else. Give other people a [share key](#share-the-forecast-with-a-hunting-buddy-share-key).
 - No QR code? The server's address isn't set: type it under **Change the server's address** in the same card and
   press **Save** ([more](#change-the-servers-address-for-the-app)).
+- A tablet or a second phone? Open **Add a tablet or another phone (its own key)** in the same card: it gets its own
+  key, which you can remove later ([how](#add-a-tablet-or-another-phone-its-own-key)).
 - The key isn't accepted? Someone pressed **New access key** since: reload the card and scan again.
 
 <details>
@@ -2366,6 +2371,49 @@ browser to check. From a terminal: `docker compose exec forecast chforecast pair
 > **Good to know**
 >
 > - **Plain http:// isn't encrypted:** Plain http sends your token, passwords and photos unencrypted: fine at home, not over the internet. [More](#plain-http-isnt-encrypted)
+> - **Keep your admin token and keys private:** The admin token can do everything: keep it private and give others a share key instead. [More](#keep-your-admin-token-and-keys-private)
+
+[Back to contents](#contents)
+
+### Add a tablet or another phone (its own key)
+
+*In Connect your phone, tap Add another device, then scan the code with the other device's app or type it on its sign-in page. Works from the app's Server settings too.*
+
+Works from a browser that's signed in, and from the app's **Server settings** (the admin key isn't shown there, so
+this is the way to add a device from your phone).
+
+1. Open **Connect your phone** (in the app: **Forecast → Server → Server settings**). In a browser, open **Add a
+   tablet or another phone (its own key)**.
+2. Tap **Add another device**. A QR code and a code like `ABCD-EFGH-JKMN` appear. It works once, for 10 minutes.
+3. On the other device:
+   - **CheapHunter app:** tap **Forecast**, then **Scan the code**. (Or **Type the address**: the server's address,
+     and the code in the key box.)
+   - **A browser:** open the server's address, pick **This is my server** and type the code. Dashes and capitals
+     don't matter.
+4. The code closes by itself once it's used, and the device shows under **Added devices**.
+
+![Connect your phone with a pairing code showing: the New code button, a QR code, the code, Works once, for 10:00, the steps for the app and a browser, and Added devices with a Remove button on each](images/settings-add-device.webp)
+
+- The other device gets **its own key**, never your admin access key. It can do everything the admin can, except
+  see or change the admin key.
+- Lost the tablet? Tap **Remove** next to it: it's signed out at once. Signing out of that browser, or
+  **Disconnect** in its app, removes it too.
+- **New access key** doesn't sign out added devices: remove them one by one.
+- The code ran out or was used? Tap **Add another device** (or **New code**) for a fresh one.
+
+<details>
+<summary>More detail</summary>
+
+![The sign-in page on a tablet: This is my server picked, with the line Paste the key you saved at setup, or type a pairing code, and the code typed in the box](images/web-sign-in-code.webp)
+
+- Only the admin can make codes, at most 10 in 10 minutes. A new code replaces one not used yet.
+- After 10 wrong codes in 10 minutes, the waiting code stops working and new tries wait a few minutes.
+- The server keeps codes and device keys only as hashes, and never writes them to its log.
+
+</details>
+
+> **Good to know**
+>
 > - **Keep your admin token and keys private:** The admin token can do everything: keep it private and give others a share key instead. [More](#keep-your-admin-token-and-keys-private)
 
 [Back to contents](#contents)
@@ -2506,6 +2554,8 @@ To change or revoke it later, tap the key under **Your share keys**
   there.
 - The session ends when you leave the screen, disconnect or connect another key, and after an hour at most.
 - Share keys can't open it.
+- To sign in a tablet or another phone from here, tap **Add another device** under **Connect your phone**
+  ([how](#add-a-tablet-or-another-phone-its-own-key)). The admin access key itself is shown only in a browser.
 
 > **Good to know**
 >

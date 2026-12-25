@@ -32,7 +32,8 @@ OPEN_ROUTES = {("GET", "/api/v1/health"), ("POST", "/web/api/login"), ("POST", "
                ("GET", "/setup"), ("GET", "/web/api/setup/status"), ("POST", "/web/api/setup/claim"),
                ("GET", "/favicon.ico"),             # the browser tab icon: a plain image, no data
                ("GET", "/howto"), ("GET", "/static/howto/{name}"),   # the How-to help pages: no data
-               ("POST", "/app-signin")}             # the app's one-time code in the body: no token (test_appsignin.py)
+               ("POST", "/app-signin"),             # the app's one-time code in the body: no token (test_appsignin.py)
+               ("POST", "/api/v1/pair/redeem")}     # a pairing code in the body: no token (test_devices.py)
 
 
 @pytest.fixture

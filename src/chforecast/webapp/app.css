@@ -814,3 +814,18 @@ table.visitlog td{vertical-align:middle}
 .mchanges span{overflow-wrap:anywhere}.mchanges s{opacity:.7}
 .viewgroups{border:1px solid var(--border);border-radius:8px;padding:8px 12px;margin:8px 0}.viewgroups ul{margin:4px 0 0;padding-left:20px}.viewgroups li{margin:2px 0}
 @media (pointer:coarse){.camform [name="range_m"],.camform [name="view"]{min-height:44px}.camrow>summary{min-height:44px;padding:10px 0}}
+/* Settings → Connect your phone → Add another device (devices.py): the one-time code beside its QR, the added devices */
+.adddev{margin-top:var(--s3);border-top:1px solid var(--border);padding-top:var(--s3)}
+.pairmore .adddev{margin-top:var(--s2);border-top:0;padding-top:0}
+.adddev>.row{align-items:center;gap:var(--s2);flex-wrap:wrap}.adddev>.row .note{flex:1 1 180px;margin:0}
+.adddev .btn{min-height:44px}
+.devcode{display:flex;flex-wrap:wrap;gap:var(--s2) var(--s3);align-items:flex-start;margin-top:var(--s2)}
+.devqr svg{width:min(180px,100%);height:auto;aspect-ratio:1}
+.devtext{flex:1 1 180px;min-width:0}.devnum{margin:0}
+.devnum code{font-size:clamp(20px,6.5vw,26px);font-weight:700;letter-spacing:.06em;white-space:nowrap}
+.devtext .note{margin:2px 0 var(--s1)}.devsteps{margin:0;padding-left:18px;font-size:13.5px}.devsteps li{margin:2px 0}
+.devhead{font-weight:600;margin:var(--s3) 0 var(--s1)}
+.devlist{list-style:none;margin:0;padding:0}
+.devlist li{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);padding:6px 0;border-top:1px solid var(--border)}
+.devname{min-width:0;overflow-wrap:anywhere}.devname small{display:block;color:var(--text-secondary)}
+.pairmore .adddev>.row .note{display:none}   /* the fold's own title says it */

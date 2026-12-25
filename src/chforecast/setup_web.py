@@ -15,7 +15,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from . import __version__, appsignin, db, firstrun, hardware, model_download, pairing, settings_store, web
+from . import __version__, appsignin, db, devices, firstrun, hardware, model_download, pairing, settings_store, web
 from .connect import source_text
 
 log = logging.getLogger(__name__)
@@ -60,7 +60,8 @@ def router(service, admin, fr: firstrun.FirstRun) -> APIRouter:
         """What the setup page needs to know first. Says nothing about the server beyond whether it has an owner."""
         if fr.claimed():
             tok = web.request_token(request)
-            signed_in = bool(tok) and secrets.compare_digest(tok.encode(), pairing.get_token(s).encode())
+            signed_in = bool(tok) and (secrets.compare_digest(tok.encode(), pairing.get_token(s).encode())
+                                       or devices.lookup(service.reader(), tok) is not None)
             # owner: this browser opens the owner's page as it is (the admin key, or the CheapHunter app's session):
             # the page asks for nothing it would be refused, and goes straight to sign-in otherwise
             app = getattr(service, "app_signin", None)

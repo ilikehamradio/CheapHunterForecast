@@ -145,6 +145,13 @@ CREATE TABLE IF NOT EXISTS forecasts (    -- cache of built forecasts, one row p
     data_as_of  TEXT,
     payload     TEXT NOT NULL                -- JSON served by /api/v1/forecast
 );
+CREATE TABLE IF NOT EXISTS devices (         -- more devices the owner signed in with a pairing code (devices.py)
+    device_id    INTEGER PRIMARY KEY,
+    label        TEXT NOT NULL,              -- "CheapHunter app on Android", "Browser on iPad"
+    token_hash   TEXT NOT NULL UNIQUE,       -- SHA-256 of its device key; the key itself is never stored
+    created_at   TEXT NOT NULL,
+    last_used_at TEXT
+);
 CREATE TABLE IF NOT EXISTS share_keys (      -- read-only keys the admin hands out (access.py)
     key_id       INTEGER PRIMARY KEY,
     label        TEXT NOT NULL,

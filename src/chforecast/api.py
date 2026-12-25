@@ -25,7 +25,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, Field, StrictInt, StringConstraints, field_validator
 
-from . import (API_VERSION, __version__, access, admin_web, appsignin, db, firstrun, forecast, hashfill, pairing, pipeline,
+from . import (API_VERSION, __version__, access, admin_web, appsignin, db, devices, firstrun, forecast, hashfill, pairing, pipeline,
                places, recheck_web, setup_web, storage_web, teach_web, upload_web, views, web, corrections_web)
 from .pipeline import queue_counts
 
@@ -61,6 +61,11 @@ def words(items) -> str:
 # A name or label people see: spaces around it are dropped, and a blank one (or only spaces) is refused, so no
 # camera, property or share key shows up as an empty chip or cell
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+
+
+class Redeem(BaseModel):
+    code: str = Field(max_length=40)
+    name: str | None = Field(None, max_length=30)     # "CheapHunter app"; the list adds the system (devices.py)
 
 
 class CameraPatch(BaseModel):
@@ -446,13 +451,25 @@ def create_app(service) -> FastAPI:
     app.add_middleware(SecurityHeaders)     # on every answer, errors and the setup gate's included
     app.add_middleware(HeadAsGet)           # outermost: a HEAD is checked and answered as its GET, minus the body
 
-    signins = service.app_signin = appsignin.AppSignin(lambda: pairing.get_token(s))
+    signins = service.app_signin = appsignin.AppSignin(lambda: pairing.get_token(s),
+                                                       alive=lambda d: devices.exists(service.reader(), d))
+    codes = service.pair_codes = devices.PairCodes()
 
     def resolve(tok: str) -> access.Principal | None:
         if not tok:
             return None
         if secrets.compare_digest(tok, pairing.get_token(s)):
             return access.ADMIN
+        if tok.startswith(devices.PREFIX):          # a device added with a pairing code (devices.py)
+            dev = devices.lookup(service.reader(), tok)
+            if dev is None:
+                return None
+            now = db.now_local(s.zone)
+            last = service.reader().execute("SELECT last_used_at FROM devices WHERE device_id = ?", (dev,)).fetchone()
+            if last is not None and devices.needs_touch(last[0], now):
+                with service.writer() as c:
+                    c.execute("UPDATE devices SET last_used_at = ? WHERE device_id = ?", (now, dev))
+            return access.Principal("admin", device=dev)
         p = access.lookup(service.reader(), tok)
         if p is not None:
             now = db.now_local(s.zone)
@@ -993,7 +1010,7 @@ def create_app(service) -> FastAPI:
         if not web.header_token(request):
             raise HTTPException(403, "send the admin token in the Authorization header")
         try:
-            code = signins.mint()
+            code = signins.mint(caller(request).device)
         except appsignin.RateLimited as e:
             raise HTTPException(429, str(e), headers={"Retry-After": str(int(e.wait) + 1)})
         return JSONResponse({"code": code, "expires_in": appsignin.CODE_TTL, "path": "/app-signin"},
@@ -1014,6 +1031,36 @@ def create_app(service) -> FastAPI:
     def put_update_check(body: UpdateCheck):
         service.update_settings({"update_check": body.enabled})
         return {"version": __version__, **service.updates.status()}
+
+    # Add another device (devices.py): the new device swaps the owner's one-time pairing code for its own device key
+    @app.post(v1 + "/pair/redeem")
+    def pair_redeem(body: Redeem, request: Request):
+        """Swap a pairing code (Settings → Connect your phone → Add another device; once, within 10 minutes) for this
+        device's own admin key. No token needed. Wrong codes are limited for the whole server (429 past that)."""
+        no_store = {"Cache-Control": "no-store"}
+        try:
+            ok = codes.redeem(body.code)
+        except devices.RateLimited as e:
+            raise HTTPException(429, str(e), headers={"Retry-After": str(int(e.wait) + 1), **no_store})
+        if not ok:
+            raise HTTPException(400, devices.BAD_CODE, headers=no_store)
+        try:
+            with service.writer() as c:
+                dev, token = devices.create(c, devices.device_label(body.name or "CheapHunter app",
+                                                                    request.headers.get("user-agent", "")),
+                                            db.now_local(s.zone))
+        except devices.TooMany as e:
+            raise HTTPException(409, str(e), headers=no_store)
+        return JSONResponse({"token": token, "role": "admin", "device_id": dev}, headers=no_store)
+
+    @app.delete(v1 + "/pair")
+    def pair_forget(who: access.Principal = Depends(admin)):
+        """A device added with a pairing code forgets itself (the app disconnecting): its key stops working. The
+        admin key itself is left alone (204 either way)."""
+        if who.device is not None:
+            with service.writer() as c:
+                devices.remove(c, who.device)
+        return Response(status_code=204)
 
     @app.post("/app-signin", include_in_schema=False)
     async def app_signin(request: Request):

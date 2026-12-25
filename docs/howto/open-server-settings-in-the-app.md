@@ -20,3 +20,5 @@ disclaimers: secrets
   there.
 - The session ends when you leave the screen, disconnect or connect another key, and after an hour at most.
 - Share keys can't open it.
+- To sign in a tablet or another phone from here, tap **Add another device** under **Connect your phone**
+  ([how](add-another-device.md)). The admin access key itself is shown only in a browser.

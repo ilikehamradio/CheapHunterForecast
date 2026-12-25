@@ -45,15 +45,17 @@ def _hash(secret: str) -> str:
 class AppSignin:
     """token(): the current admin token. A session works only while the admin token is the one it started with."""
 
-    def __init__(self, token, clock=time.monotonic):
-        self._token, self._clock = token, clock
+    def __init__(self, token, clock=time.monotonic, alive=None):
+        # alive(device id): whether a device added with a pairing code (devices.py) still is; its sessions end with it
+        self._token, self._clock, self._alive = token, clock, alive or (lambda d: True)
         self._lock = threading.Lock()
-        self._codes: dict[str, float] = {}                  # code hash -> expires at
-        self._sessions: dict[str, tuple[float, str]] = {}   # session hash -> (expires at, admin token hash)
+        self._codes: dict[str, tuple[float, int | None]] = {}                # code hash -> (expires at, device)
+        self._sessions: dict[str, tuple[float, str, int | None]] = {}        # session hash -> (expires, admin token hash, device)
         self._mints: deque[float] = deque()
 
-    def mint(self) -> str:
-        """A new one-time code (returned once, never stored). Any older code stops working."""
+    def mint(self, device: int | None = None) -> str:
+        """A new one-time code (returned once, never stored). Any older code stops working. device: the device key
+        that asked (None: the admin key)."""
         now = self._clock()
         n, per = MINT_LIMIT
         with self._lock:
@@ -63,7 +65,7 @@ class AppSignin:
                 raise RateLimited(self._mints[0] + per - now)
             self._mints.append(now)
             code = secrets.token_urlsafe(32)
-            self._codes = {_hash(code): now + CODE_TTL}
+            self._codes = {_hash(code): (now + CODE_TTL, device)}
         return code
 
     def exchange(self, code: str) -> str | None:
@@ -72,14 +74,14 @@ class AppSignin:
             return None
         now = self._clock()
         with self._lock:
-            exp = self._codes.pop(_hash(code), None)
-            if exp is None or exp <= now:
+            got = self._codes.pop(_hash(code), None)
+            if got is None or got[0] <= now:
                 return None
             self._sessions = {k: v for k, v in self._sessions.items() if v[0] > now}
             while len(self._sessions) >= SESSION_MAX:
                 self._sessions.pop(min(self._sessions, key=lambda k: self._sessions[k][0]))
             sid = secrets.token_urlsafe(32)
-            self._sessions[_hash(sid)] = (now + SESSION_TTL, _hash(self._token()))
+            self._sessions[_hash(sid)] = (now + SESSION_TTL, _hash(self._token()), got[1])
         return sid
 
     def valid(self, sid: str) -> bool:
@@ -89,7 +91,8 @@ class AppSignin:
             got = self._sessions.get(_hash(sid))
             if got is None:
                 return False
-            if got[0] <= self._clock() or not secrets.compare_digest(got[1], _hash(self._token())):
+            if (got[0] <= self._clock() or not secrets.compare_digest(got[1], _hash(self._token()))
+                    or (got[2] is not None and not self._alive(got[2]))):
                 self._sessions.pop(_hash(sid), None)
                 return False
         return True

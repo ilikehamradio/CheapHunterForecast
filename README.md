@@ -418,7 +418,7 @@ Run them in the container: `docker compose exec forecast chforecast ...`
 chforecast serve             run the API, poller and worker (what the container runs)
 chforecast setup-link [--base URL]
                              show the first-run setup link and a QR code of it; exits 3 if set up already
-chforecast pair [--rotate]   show the admin pairing QR code and token; --rotate issues a new admin token
+chforecast pair [--rotate]   show the admin token, and the pairing QR code once PUBLIC_URL is set; --rotate issues a new admin token
                              (on a new server, --rotate also skips the browser setup)
 chforecast share [list]      list read-only share keys
 chforecast share create LABEL [--scope forecast|activity|photos ...] [--property ID ...] [--camera ID ...]
@@ -487,6 +487,10 @@ chforecast recount [--no-requeue]
   with a one-time code (60 seconds, single use, stored only as a hash, sent in a POST body, never in a web address
   or a log), not with the admin access key, and the key is never shown there. The session ends when the app leaves
   that screen, disconnects or connects with another key, and after an hour at most. Share keys can't get a code.
+- **Add another device** (Settings → Connect your phone) signs in your own tablet or second phone with a one-time
+  pairing code (10 minutes, single use, stored only as a hash, in memory, never logged; wrong tries are limited).
+  That device gets its own key, stored only as a hash, never the admin key; remove it there at any time. Only the
+  admin can make codes. Nothing new is contacted: the device talks only to your server.
 - First-run setup contacts nothing outside your server. "Use my location" asks your browser (which may use its
   maker's location service), rounds the position to 2 decimals (about 1 km) on your device, and sends it only to
   your own server.

@@ -350,7 +350,12 @@ def test_the_guest_page_never_polls():
     assert "setInterval" not in js and "setTimeout" not in js and "EventSource" not in js
     guest = app[app.index("async function guestReload"):app.index("// a new server shows the setup wizard")]
     assert "setInterval" not in guest and "setTimeout" not in guest and "clearInterval(timer)" in guest
-    assert app.count("setInterval(") == 1 and "EventSource" not in app and "WebSocket" not in app
+    # the owner's Add another device code (Settings, admin only): a countdown and a check that the code was used, only
+    # while a code shows, stopped when the card goes away
+    dev = app[app.index("// Add another device (devices.py)"):app.index("// share keys: read-only keys")]
+    assert dev.count("setInterval(") == 2 and dev.count("return stopDevCode()") == 2
+    rest = app.replace(dev, "")
+    assert rest.count("setInterval(") == 1 and "EventSource" not in app and "WebSocket" not in app
     # the can't-reach-the-server retries (every 30 s while it's down) are the owner's only
     net = app[app.index("function netChange(up) {"):]
     assert net.index('if (GUEST || $("app").hidden) return;') < net.index("setTimeout(")

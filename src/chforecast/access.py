@@ -100,7 +100,8 @@ PUBLIC_ROUTES = {("GET", "/api/v1/health"), ("GET", "/"), ("GET", "/static/{name
                  ("GET", "/howto"), ("GET", "/static/howto/{name}"),   # the How-to help pages (no data)
                  ("GET", "/setup"), ("POST", "/web/api/login"), ("POST", "/web/api/logout"),
                  ("GET", "/web/api/setup/status"),
-                 ("POST", "/app-signin")}   # the app's one-time code in the body (appsignin.py); no token
+                 ("POST", "/app-signin"),           # the app's one-time code in the body (appsignin.py); no token
+                 ("POST", "/api/v1/pair/redeem")}   # a one-time pairing code in the body (devices.py); no token
 
 
 @dataclass(frozen=True)
@@ -112,6 +113,7 @@ class Principal:
     properties: tuple[int, ...] | None = None  # every camera on these properties, including ones added later
     cameras: tuple[str, ...] | None = None     # plus these cameras; both None: every camera
     app: bool = False                          # the admin signed in through the CheapHunter app (appsignin.py)
+    device: int | None = None                  # the admin on a device added with a pairing code (devices.py)
 
     @property
     def limited(self) -> bool:
@@ -124,6 +126,11 @@ class Principal:
         props = set(self.properties or ())
         return {r[0] for r in con.execute("SELECT camera, property_id FROM cameras")
                 if r[1] in props or r[0] in (self.cameras or ())}
+
+    @property
+    def keyless(self) -> bool:
+        """The admin, but not with the admin key: never shown it, can't change it (web.py)."""
+        return self.admin and (self.app or self.device is not None)
 
     @property
     def admin(self) -> bool:

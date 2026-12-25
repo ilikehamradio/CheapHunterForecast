@@ -27,6 +27,8 @@ disclaimers: http, secrets
   else. Give other people a [share key](make-a-share-key.md).
 - No QR code? The server's address isn't set: type it under **Change the server's address** in the same card and
   press **Save** ([more](change-the-server-address.md)).
+- A tablet or a second phone? Open **Add a tablet or another phone (its own key)** in the same card: it gets its own
+  key, which you can remove later ([how](add-another-device.md)).
 - The key isn't accepted? Someone pressed **New access key** since: reload the card and scan again.
 
 <details>
