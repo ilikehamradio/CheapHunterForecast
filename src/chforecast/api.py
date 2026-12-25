@@ -19,6 +19,7 @@ from urllib.parse import parse_qs
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from starlette.middleware.cors import CORSMiddleware
+from starlette.middleware.gzip import GZipMiddleware
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 from typing import Annotated
 
@@ -202,6 +203,32 @@ class StorageCORS:
         return await self.app(scope, receive, send_cors)
 
 
+class Compress:
+    """gzip for the large answers that hold no secret, when the client takes it: the forecast (400 KB of JSON with
+    a busy season, 31 KB zipped), the season page (850 KB, 95 KB), visits and sightings, and the web app's own
+    files (590 KB of scripts and styles, 170 KB). Only these: an answer that holds a key, token or sign-in code
+    is never compressed, so its length can't tell anything about it (BREACH). Pictures and the live import stream
+    are left as they are (Starlette's excluded types)."""
+
+    PATHS = ("/api/v1/forecast", "/api/v1/visits", "/api/v1/sightings", "/web/api/season")
+    FILES = (".js", ".css", ".json", ".html", ".svg")
+
+    def __init__(self, app):
+        self.app = app
+        self.gzip = GZipMiddleware(app, minimum_size=1024, compresslevel=6)
+
+    def wanted(self, scope) -> bool:
+        path = scope.get("path", "")
+        return (scope["type"] == "http" and scope.get("method") in ("GET", "HEAD")
+                and (path in self.PATHS or path in ("/", "/howto")
+                     or (path.startswith("/static/") and path.endswith(self.FILES))))
+
+    async def __call__(self, scope, receive, send):
+        if self.wanted(scope):
+            return await self.gzip(scope, receive, send)
+        return await self.app(scope, receive, send)
+
+
 class SecurityHeaders:
     """Every response: no other site may show this server inside its own page (X-Frame-Options and CSP
     frame-ancestors, against clickjacking), and browsers take each file as the type it's sent as (nosniff). Nothing
@@ -380,6 +407,7 @@ def create_app(service) -> FastAPI:
     fr = getattr(service, "firstrun", None) or firstrun.FirstRun(s, allow_lan=s.setup_allow_lan)
     service.firstrun = app.state.firstrun = fr
     # outermost last: PeerRecorder -> ProxyHeadersMiddleware (X-Forwarded-For/-Proto from TRUSTED_PROXIES) -> SetupGate
+    app.add_middleware(Compress)            # innermost: around the routes' own answers only
     app.add_middleware(SetupGate, fr=fr)
     app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=s.trusted_proxies)
     app.add_middleware(StorageCORS, origins=origins)

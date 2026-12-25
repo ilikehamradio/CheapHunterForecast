@@ -104,3 +104,30 @@ def test_web_files_answer_if_none_match_with_304(service, url):
         assert again.status_code == 304 and not again.content
         assert again.headers["etag"] == tag and again.headers["cache-control"] == cache
     assert c.get(url, headers={"If-None-Match": '"other"'}).status_code == 200
+
+
+def test_large_answers_without_secrets_are_gzipped_and_nothing_else(service, source):
+    from fastapi.testclient import TestClient
+    from chforecast.api import create_app
+    c = TestClient(create_app(service))
+    H = {"Authorization": "Bearer test-token", "Accept-Encoding": "gzip"}
+    start = datetime(2026, 11, 1)
+    for d in range(20):
+        source.add(f"feeder/{d:02d}.jpg", start.replace(day=1 + d, hour=6))
+    service.poll_once()
+    service.work_once()
+    for url in ("/static/app.js", "/static/app.css", "/", "/howto", "/api/v1/visits?from=2026-11-01&to=2026-11-30",
+                "/api/v1/sightings?limit=100", "/web/api/season", "/api/v1/forecast"):
+        r = c.get(url, headers=H)
+        assert r.status_code == 200, url
+        if len(r.content) >= 1024:
+            assert r.headers.get("content-encoding") == "gzip" and "Accept-Encoding" in r.headers["vary"], url
+    # never an answer that may hold a key, token or sign-in code (BREACH), nor pictures or without Accept-Encoding
+    for method, url in (("GET", "/api/v1/status"), ("GET", "/api/v1/share-keys"), ("GET", "/web/api/pairing"),
+                        ("POST", "/api/v1/share-keys"), ("GET", "/static/howto/app-activity.webp"),
+                        ("GET", "/static/favicon.ico")):
+        r = c.request(method, url, headers=H, json={"label": "Friend " * 300, "scopes": ["forecast"]}
+                      if method == "POST" else None)
+        assert "content-encoding" not in r.headers, url
+    r = c.get("/static/app.js", headers={"Accept-Encoding": "identity"})
+    assert "content-encoding" not in r.headers and len(r.content) > 100_000

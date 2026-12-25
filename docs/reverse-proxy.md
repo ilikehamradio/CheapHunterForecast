@@ -22,6 +22,9 @@ If you don't, skip it: `docker compose --profile https up -d` (or the installer,
 - **Keep the server's security headers.** Every answer carries `X-Frame-Options: DENY`,
   `Content-Security-Policy: frame-ancestors 'none'` and `X-Content-Type-Options: nosniff`, so no other site can show
   the server inside its own page. Pass them through; don't strip or override them at the proxy.
+- **Compression is on already.** The server gzips its large answers itself (the forecast, the season page, visits,
+  sightings and the web app's own files) when the browser or app asks for it, and never an answer that can hold a
+  key, token or sign-in code. There's no need to turn on compression at the proxy; if you do, leave the API out.
 - **A subdomain**, such as `forecast.example.com`. Serving under a subpath (`example.com/forecast`) isn't supported.
 - **Leave `/api/` open to the app.** CheapHunter signs in with its own 256-bit token. It can't fill in a single
   sign-on page (Authelia, Authentik) or, by default, a username/password prompt. Protect the dashboard if you like,
