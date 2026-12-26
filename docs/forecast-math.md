@@ -178,7 +178,7 @@ month's:
 minimize  Σ_rows −ω·[ y·ln p + (1 − y)·ln(1 − p) ]  +  (1 / (2C)) · Σ_j w_j²      C = 0.5
 ```
 
-It's solved with Newton's method (up to 50 steps, stopping when no weight moves more than 10⁻⁸). The half-life and C
+It's solved with Newton's method (up to 50 steps, stopping when no weight moves more than 10⁻⁸). A step that would make the fit worse is halved until it doesn't (a rare animal's calibration, starting far off, used to overshoot and never come back); an ordinary fit never needs it. The half-life and C
 were picked by the backtest (half-life tried: none, 14, 21, 28, 42, 56 days; C tried: 0.1, 0.2, 0.5, 1.0).
 
 **Calibration (Platt scaling).** A logistic regression fitted on few, bunched-up visits is often over-sure: on the

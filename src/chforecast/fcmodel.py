@@ -405,7 +405,12 @@ def encode(rows: list[dict], cols: list) -> np.ndarray:
 def fit(X, y, c=0.5, wt=None, iters=50, offset=None):
     """L2-regularized logistic regression (intercept not penalized), Newton's method. With weights wt, each row's
     log loss counts wt times; offset is added to every row's z unweighted. Minimizes sum(wt * logloss) +
-    ||w||^2 / (2c): with wt = 1 and no offset the objective of scikit-learn's LogisticRegression(C=c)."""
+    ||w||^2 / (2c): with wt = 1 and no offset the objective of scikit-learn's LogisticRegression(C=c).
+
+    Each Newton step is halved until it doesn't raise the objective. A full step from a start that is far off (a
+    rare animal the model gave 0.2% an hour that came 5% of the time: almost no curvature, a steep slope) overshot
+    by orders of magnitude, exp() overflowed and the weights never came back in iters steps. Where the full step
+    already lowers the objective, which is every ordinary fit, nothing changes."""
     n, d = X.shape
     off = np.zeros(n) if offset is None else np.asarray(offset, np.float64)
     wt = np.ones(n) if wt is None else np.asarray(wt, np.float64)
@@ -413,12 +418,25 @@ def fit(X, y, c=0.5, wt=None, iters=50, offset=None):
     w = np.zeros(d + 1)
     reg = np.full(d + 1, 1 / c)
     reg[-1] = 0
+
+    def loss(v):
+        z = A @ v + off
+        return float(np.sum(wt * (np.logaddexp(0, z) - y * z)) + 0.5 * np.sum(reg * v * v))
+
+    f = loss(w)
     for _ in range(iters):
-        p = 1 / (1 + np.exp(-(A @ w + off)))
+        p = sigmoid(A @ w + off)
         g = A.T @ (wt * (p - y)) + reg * w
         H = (A * (wt * p * (1 - p))[:, None]).T @ A + np.diag(reg) + 1e-9 * np.eye(d + 1)
         step = np.linalg.solve(H, g)
+        slack = 1e-12 * (1 + abs(f))               # rounding only: at the optimum a full step changes nothing
+        for _half in range(60):
+            f_new = loss(w - step)
+            if f_new <= f + slack:
+                break
+            step = step / 2
         w -= step
+        f = f_new
         if np.abs(step).max() < 1e-8:
             break
     return w[:-1], float(w[-1])
@@ -433,7 +451,9 @@ def recency(times, now: datetime, half_life_days) -> np.ndarray | None:
 
 
 def sigmoid(z):
-    return 1 / (1 + np.exp(-z))
+    """1 / (1 + exp(-z)). Scores beyond +-700 are held there: exp() overflows past 709, and the result is the same
+    to the last digit (0 or 1)."""
+    return 1 / (1 + np.exp(-np.clip(z, -700, 700)))
 
 
 def logit(p):

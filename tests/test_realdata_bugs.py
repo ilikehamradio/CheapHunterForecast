@@ -186,3 +186,98 @@ def test_the_check_says_when_a_location_was_missing(tmp_path):
     con = make_db(tmp_path / "forecast.db", random_season())
     assert selfcheck.run(con, bare(tmp_path))["location_missing"] is True
     assert selfcheck.run(con, bare(tmp_path, lat=33.30, lon=-108.45))["location_missing"] is False
+
+
+# ------------------------------------------------------------------ 5. the fit ran away on a rare animal
+def _old_fit(X, y, c=0.5, wt=None, iters=50, offset=None):
+    """The fit as it was (plain Newton steps), to show normal inputs give the same answer."""
+    n, d = X.shape
+    off = np.zeros(n) if offset is None else np.asarray(offset, np.float64)
+    wt = np.ones(n) if wt is None else np.asarray(wt, np.float64)
+    A = np.hstack([X, np.ones((n, 1))])
+    w = np.zeros(d + 1)
+    reg = np.full(d + 1, 1 / c)
+    reg[-1] = 0
+    for _ in range(iters):
+        p = 1 / (1 + np.exp(-(A @ w + off)))
+        g = A.T @ (wt * (p - y)) + reg * w
+        H = (A * (wt * p * (1 - p))[:, None]).T @ A + np.diag(reg) + 1e-9 * np.eye(d + 1)
+        step = np.linalg.solve(H, g)
+        w -= step
+        if np.abs(step).max() < 1e-8:
+            break
+    return w[:-1], float(w[-1])
+
+
+def _rare(seed, n=900, k=45, lo=-7.2, hi=-5.5):
+    """A rare animal (a bird that shows up in bursts): the model said about 0.2% an hour and 5% happened."""
+    rng = np.random.default_rng(seed)
+    y = np.zeros(n)
+    y[rng.choice(n, k, replace=False)] = 1
+    return M.sigmoid(rng.uniform(lo, hi, n)), y
+
+
+def _loss(z, y, a, b, prior):
+    t = a + b * z
+    return float(np.sum(np.logaddexp(0, t) - y * t) + (b - 1) ** 2 / (2 * prior))
+
+
+@pytest.mark.parametrize("seed", range(8))
+def test_the_calibration_of_a_rare_animal_doesnt_run_away(seed):
+    """Newton's first step from a chance 25 times too low overshot, exp() overflowed (numpy's "overflow encountered
+    in exp", seen for birds only) and the calibration came out as a = -6e11: every chance 0. Each step is now
+    halved until it doesn't make the fit worse."""
+    p, y = _rare(seed)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        cal = M.platt(p, y, prior=0.02)
+        said = M.calibrate(p, cal)
+    assert abs(cal["a"]) < 50 and abs(cal["b"]) < 50, cal
+    assert said.mean() == pytest.approx(y.mean(), abs=1e-3)          # the intercept is free: said = seen on average
+    z = M.logit(p)                                                   # and it's the best fit: no nearby one is better
+    best = _loss(z, y, cal["a"], cal["b"], 0.02)
+    for da, db_ in ((.01, 0), (-.01, 0), (0, .01), (0, -.01)):
+        assert _loss(z, y, cal["a"] + da, cal["b"] + db_, 0.02) >= best - 1e-6
+
+
+def test_the_fit_is_the_same_on_ordinary_inputs():
+    rng = np.random.default_rng(0)
+    for trial in range(60):
+        n, d = int(rng.integers(200, 1500)), int(rng.integers(2, 25))
+        X = np.zeros((n, d))
+        X[np.arange(n), rng.integers(0, d, n)] = 1
+        y = (rng.random(n) < M.sigmoid(-2 + X @ rng.normal(0, 1, d))).astype(float)
+        wt = None if trial % 2 else 0.5 ** (rng.random(n) * 3)
+        w0, b0 = _old_fit(X, y, 0.5, wt)
+        w1, b1 = M.fit(X, y, 0.5, wt)
+        assert np.allclose(w0, w1, rtol=0, atol=1e-9) and b0 == pytest.approx(b1, abs=1e-9)
+        p = M.sigmoid(X @ w1 + b1)
+        for prior in (None, 0.02):
+            z = M.logit(p)
+            old = _old_fit(z[:, None], y, c=100.0 if prior is None else prior, offset=None if prior is None else z)
+            new = M.platt(p, y, prior=prior)
+            assert new == {"a": round(old[1], 5), "b": round((0 if prior is None else 1) + float(old[0][0]), 5)}
+
+
+@pytest.mark.parametrize("z", [[-1e6, -800.0, -710.0, 0.0, 710.0, 800.0, 1e6], [float("-inf"), float("inf")]])
+def test_sigmoid_takes_huge_scores_without_a_warning(z):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        p = M.sigmoid(np.array(z))
+    assert np.all((p >= 0) & (p <= 1)) and p[0] < 1e-300 and p[-1] == 1.0
+    assert M.sigmoid(np.array([-3.0, 0.0, 2.5])).tolist() == (1 / (1 + np.exp(-np.array([-3.0, 0.0, 2.5])))).tolist()
+
+
+@pytest.mark.parametrize("case", ["all_zero", "all_one", "one_row", "separable", "huge_offset", "zero_weights"])
+def test_the_fit_on_junk_never_warns_or_returns_nan(case):
+    rng = np.random.default_rng(2)
+    n = 1 if case == "one_row" else 300
+    X = rng.integers(0, 2, (n, 3)).astype(float)
+    y = {"all_zero": np.zeros(n), "all_one": np.ones(n), "one_row": np.ones(n), "separable": X[:, 0].copy(),
+         "huge_offset": (rng.random(n) < 0.1).astype(float), "zero_weights": (rng.random(n) < 0.3).astype(float)}[case]
+    off = np.full(n, -900.0) if case == "huge_offset" else None
+    wt = np.zeros(n) if case == "zero_weights" else None
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        w, b = M.fit(X, y, 0.5, wt, offset=off)
+    assert np.all(np.isfinite(w)) and np.isfinite(b)
