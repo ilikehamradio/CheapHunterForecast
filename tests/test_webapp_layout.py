@@ -229,7 +229,7 @@ def test_best_sit_shows_its_chance_as_the_headline_with_how_it_compares_under_it
     # why instead ("Needs more weeks of photos", "Not reliable enough yet"), never a number. The card's own code is run with made-up stand-ins.
     import json
     body = re.search(r"top\.map\(\(\[p, i, x, w\], k\) => \{\n(.*?)\n  \}\)\.join", APP, re.S).group(1)
-    helpers = re.search(r"^const pctOk = .*?\nconst noPctLabel = .*?\n};\n", APP, re.S | re.M).group(0)
+    helpers = re.search(r"^const pctOk = .*?\nconst chanceCol = .*?\n};\n", APP, re.S | re.M).group(0)
     js = r"""
 globalThis.window = globalThis; require(PLAIN); const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"), fmtDay = () => "Fri Dec 25",
@@ -237,6 +237,7 @@ const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(
   wxText = () => "29°F · clear · breezy", dropHour = () => false, u2 = 0.3,
   timesUsual = (p, u, m) => Math.pow(p / u, (m && m.ratio_power) || 1),
   DAY = 24 * H, today = () => Date.UTC(2026, 11, 25), dow = t => (new Date(t).getUTCDay() + 6) % 7;
+const nameOf = g => ({deer_all: "All deer", buck: "Buck", any: "Any animal"})[g] || g; let animal = "deer_all";
 HELPERS
 const card = (multi, p, w, m) => ((p, i, x, k, w) => {
 BODY
@@ -250,41 +251,41 @@ console.log(JSON.stringify([card(false, 0.92, null, {}), card(true, 0.034, null,
   card(false, 0.31, {pct: 31, p: 0.31, ratio: 2.4}, on), card(false, 0.31, {pct: null, p: null, ratio: 2.4}, off),
   card(false, 0.31, {pct: 31, p: 0.31, ratio: 2.4}, off), card(false, 0.31, {pct: null, p: null, ratio: 2.4}, checking),
   card(false, 0.31, {pct: null, p: null, ratio: 2.4}, shaky), card(false, 0.31, {pct: null, p: null, ratio: 2.4}, oldsrv),
-  card(false, 0.31, {pct: null, p: null, ratio: 2.4, pct_low: 15, pct_high: 43}, shaky),
   (F = {self_check: {pending: true}}, card(false, 0.31, {pct: null, p: null, ratio: 2.4}, {show_pct: false}))]));""".replace("BODY", body).replace("HELPERS", helpers).replace("PLAIN", json.dumps(str(WEB / "plain.js")))
-    one, two, top, near, srv, gated, stale, checking, shaky, oldsrv, ranged, pending = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
-    chance = '<span class="chance"><b>92%</b><span class="vh"> chance of a visit</span><span class="rt">3 times better than usual</span></span>'
-    assert chance in one and one.count("%") == 1            # one headline %, the words right under it, nothing else
-    assert one.index('<span class="when">') < one.index(chance) < one.index('<span class="wx">') < one.index('<span class="see">')
+    one, two, top, near, srv, gated, stale, checking, shaky, oldsrv, pending = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    # compact card: the text column (when, how it compares with usual, weather, See ...) then the % in its own column on
+    # the right (the card's last part), so the card is short
+    chance = '<span class="chance"><b>92%</b><span class="vh"> chance of a visit</span></span><span class="go" aria-hidden="true">›</span></button>'
+    assert one.endswith(chance) and one.count("%") == 1      # one headline %, nothing else
+    assert (one.index('<span class="when">') < one.index('<span class="rt">3 times better than usual</span>') < one.index('<span class="wx">')
+            < one.index('<span class="see vh">') < one.index('<span class="chance">'))
     assert '<span class="wx">29°F · clear · breezy</span>' in one
     assert '<span class="rank">1</span>' in one and "×" not in one   # plain words, no "×3.1" (F4)
     assert "<b>3%</b>" in two and "Much worse than usual" in two
     # a near-certain sit still reads as a rough guess: never "100%" (display only; the model value is unchanged)
     assert "<b>99%</b>" in top and "100%" not in top and "<b>99%</b>" in near
-    assert '<span class="when">Fri Dec 25 · <span>6am–8am</span></span>' in one   # the times never split at the dash
+    assert '<span class="when">Fri Dec 25 · <span>6–8am</span></span>' in one   # short, and never split at the dash
     assert '<span class="where">Clear &lt;Creek&gt;</span>' in two and "where" not in one
     # the server's window: its own pct and its ratio ("2 times better than usual" from 2.4), not worked out from p
-    assert '<b>31%</b><span class="vh"> chance of a visit</span><span class="rt">2 times better than usual</span>' in srv
+    assert '<b>31%</b><span class="vh"> chance of a visit</span></span>' in srv and '<span class="rt">2 times better than usual</span>' in srv
     # no % yet: the real reason where the % goes (pct_reason), the words still under it; never a stale number
     for c in (gated, stale):
-        assert '<span class="chance"><b class="nodata">More weeks needed</b><span class="vh"> for a percentage.</span><span class="rt">2 times better than usual</span></span>' in c
+        assert '<span class="chance"><b class="nodata">More weeks needed</b><span class="vh"> for a percentage.</span></span>' in c and '<span class="rt">2 times better than usual</span>' in c
         assert "%" not in c
-    # activity swings week to week: the server's honest range where the % goes, the comparison words under it
-    assert '<b class="range">about 15–43%</b><span class="vh"> chance of a visit</span><span class="rt">2 times better than usual</span>' in ranged
-    assert "Not reliable" not in ranged
     # checked and found off: says so, never "not enough data" (an older server's note is read the same way)
     for c in (shaky, oldsrv):
         assert '<b class="nodata">Not reliable yet</b><span class="vh"> for a percentage.</span>' in c
         assert "Not enough data" not in c and "%" not in c
     # while the server's first check is still running (self_check.pending, or its "Checking…" note): "Checking…"
     for c in (checking, pending):
-        assert '<b class="nodata">Checking…</b><span class="vh"> for a percentage.</span><span class="rt">2 times better than usual</span>' in c
+        assert '<b class="nodata">Checking…</b><span class="vh"> for a percentage.</span></span>' in c and '<span class="rt">2 times better than usual</span>' in c
         assert "Not enough data" not in c and "%" not in c
     assert ".sit .sbody{flex:1;min-width:0;overflow-wrap:anywhere}" in CSS and ".sit .when span{white-space:nowrap}" in CSS
-    # the % is the biggest text on the card, a little smaller on a narrow phone; the words under it are bold
-    assert ".sit .chance>*{display:block}" in CSS and re.search(r"\.sit \.chance b\{font-size:30px;font-weight:800", CSS)
+    # the % is the biggest text on the card, in its own right column, vertically centered, a little smaller on a narrow
+    # phone; the no-% reason is small text there (two short lines at most), never a headline
+    assert ".sit .chance{flex:none;align-self:center;max-width:6.5em;text-align:right}" in CSS and re.search(r"\.sit \.chance b\{font-size:30px;font-weight:800", CSS)
     assert re.search(r"@media \(max-width:400px\)\{[^\n]*\.sit \.chance b\{font-size:28px\}", CSS)
-    assert ".sit .chance b.nodata{font-size:20px;" in CSS
+    assert ".sit .chance b.nodata{max-width:6.2em;margin-left:auto;font-size:12px;" in CSS
     # one note under the cards: what the % is, with a usual 2 hours' own chance; or the server's reason there's no %
     # yet (pct_note); then how often it was right, from the server's self-check (accuracy_note)
     # one "usual" number only: the accuracy note's "against N% for a usual sit", none in this sentence
@@ -292,7 +293,7 @@ console.log(JSON.stringify([card(false, 0.92, null, {}), card(true, 0.034, null,
             '        : pctNoteHtml(m))') in APP
     assert "Math.round(100 * u2)" not in APP
     assert "top.some(([p, , , w]) => sitPct(m, p, w))" in APP
-    assert '+ (m.accuracy_note ? " " + esc(m.accuracy_note) : "") + "</p>" + fitNoteHtml() : ""));' in APP
+    assert '+ (m.accuracy_note ? " " + esc(m.accuracy_note) : "")\n' in APP and '.join("")\n      + "</p>" + fitNoteHtml() : ""));' in APP
     # the grid's legend says it only when there are no cards to say it under
     assert "(pctOk(m) || top.length ? \"\" : '<p class=\"note pctnote\">' + pctNoteHtml(m)" in APP
 
@@ -410,6 +411,89 @@ def test_one_cameras_picker_rules_the_whole_page():
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_best_sit_right_column_follows_the_servers_headline_and_never_shows_a_bad_number():
+    # The card's right column (chanceCol) by the server's headline: "pct" a big % with "4 of 12 days" small under it;
+    # "record" a big "4 of 12" with what it counts ("days deer came", the record counts past days the cameras ran, not
+    # the user's sits) and the range small under it only when both ends are sent; "reason" the short reason. Null,
+    # partial, inverted or out-of-range fields fall through, never a wrong number. Each card's record_basis (or
+    # record_reason) goes in the note under the cards, one line per card.
+    import json
+    helpers = re.search(r"^const pctOk = .*?\nconst chanceCol = .*?\n};\n", APP, re.S | re.M).group(0)
+    js = r"""
+const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;"), nameOf = g => ({deer_all: "All deer", buck: "Buck", any: "Any animal", otter: "Otter"})[g] || g;
+let F = null, animal = "deer_all";
+HELPERS
+const on = {show_pct: true}, off = {show_pct: false, pct_reason: "not_reliable"};
+const c = (m, w, g = "deer_all") => chanceCol(m, 0.3, w, g);
+console.log(JSON.stringify({
+  pct: c(on, {headline: "pct", pct: 31, record_hits: 4, record_sits: 12}),
+  pctNoRec: c(on, {headline: "pct", pct: 31, record_hits: null, record_sits: null}),
+  rec: c(off, {headline: "record", pct: null, record_hits: 4, record_sits: 12}),
+  recRange: c(off, {headline: "record", pct: null, record_hits: 4, record_sits: 12, pct_low: 20, pct_high: 55}),
+  recBuck: c(off, {headline: "record", pct: null, record_hits: 0, record_sits: 5}, "buck"),
+  recAny: c(off, {headline: "record", pct: null, record_hits: 2, record_sits: 5}, "any"),
+  recOtter: c(off, {headline: "record", pct: null, record_hits: 2, record_sits: 5}, "otter"),
+  reason: c(off, {headline: "reason", pct: null, record_hits: null, record_sits: null, record_reason: "Only 2 past days…"}),
+  reasonWins: c(on, {headline: "reason", pct: 31, record_hits: 4, record_sits: 12}),
+  bad: [[5, 4], [-1, 4], [1.5, 4], [1, 0], [null, 4], [4, null], ["4", "12"], [NaN, 12], [1, Infinity]].map(([h, s]) =>
+    c(off, {headline: "record", pct: null, record_hits: h, record_sits: s, pct_low: 20, pct_high: 55})),
+  badRange: [[55, 20], [30, 30], [-5, 40], [20, 140], [null, 55], [20, null], [undefined, undefined], ["20", "55"]].map(([lo, hi]) =>
+    c(off, {headline: "record", pct: null, record_hits: 4, record_sits: 12, pct_low: lo, pct_high: hi})),
+  noHeadline: c(on, {pct: 31, record_hits: 4, record_sits: 12}),
+  rangeOnly: c(off, {pct: null, pct_low: 15, pct_high: 43}),
+  rangeReason: c(off, {headline: "reason", pct: null, pct_low: 15, pct_high: 43}),
+  rangeFrac: c(off, {pct: null, pct_low: 15.3333, pct_high: 43.5}),
+  wide: c(off, {headline: "record", pct: null, record_hits: 100, record_sits: 365}),
+  recToPct: c(on, {headline: "record", pct: 40, record_hits: null, record_sits: null}),
+  pctToRec: c(on, {headline: "pct", pct: 150, record_hits: 4, record_sits: 12}),
+  oldP: c(on, {p: 0.49}),
+  wideK: [chanceWide(off, 0.3, {pct: null, pct_low: 15, pct_high: 43}), chanceWide(on, 0.3, {headline: "pct", pct: 99, record_hits: 120, record_sits: 365}),
+    chanceWide(on, 0.3, {headline: "pct", pct: 31, record_hits: 4, record_sits: 12}), chanceWide(off, 0.3, {headline: "reason", record_hits: 120, record_sits: 365})],
+  notes: [{record_basis: {a: 1}, record_reason: "Only 2 past days"}, {record_basis: 42}, {record_basis: "  Seen on 4  "}, null].map(recNote),
+  reasonEsc: c({show_pct: false, pct_reason: "not_reliable"}, {headline: "reason"}),
+  junkNoRec: [[43, 15], [-5, 150], [0, 100], [0, 40], [20, 100], [20, 20], [20.4, 20.2], [NaN, 40], [10, Infinity], ["15", "43"]].map(([lo, hi]) =>
+    c(off, {pct: null, pct_low: lo, pct_high: hi})),
+  oldNone: c(off, {pct: null}),
+  nothing: c(off, null),
+}));""".replace("HELPERS", helpers)
+    o = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert o["pct"] == '<b>31%</b><span class="vh"> chance of a visit</span><span class="small wrap"><span class="nw">seen 4 of 12</span> <span class="nw">past days</span></span>'
+    assert o["pctNoRec"] == '<b>31%</b><span class="vh"> chance of a visit</span>'
+    assert o["rec"] == '<b class="rec">4 of 12</b><span class="cap">days deer came</span>'
+    # F2: a record supplied (headline record) never reads "Not reliable yet", even when the animal's pct_reason says so
+    for k in ("rec", "recRange", "recBuck", "recAny", "recOtter"):
+        assert "Not reliable" not in o[k] and "nodata" not in o[k]
+    assert o["recRange"] == '<b class="rec">4 of 12</b><span class="cap">days deer came</span><span class="small">about 20–55%</span>'
+    assert '<b class="rec">0 of 5</b><span class="cap">days a buck came</span>' == o["recBuck"]
+    assert "days an animal came" in o["recAny"] and "days an otter came" in o["recOtter"]
+    assert o["reason"] == '<b class="nodata">Not reliable yet</b><span class="vh"> for a percentage.</span>'
+    assert "31%" not in o["reasonWins"] and "4 of 12" not in o["reasonWins"]
+    for b in o["bad"]:   # a bad record: the one rule falls to the (good) range, big with "rough chance" (M1), never a reason too
+        assert b == '<b class="rec">20–55%</b><span class="cap">rough chance</span>'
+    # M1/M4: a range with no record leads the right column; never a reason and a number together; "reason" means no number
+    assert o["rangeOnly"] == '<b class="rec">15–43%</b><span class="cap">rough chance</span>'
+    assert "%" not in o["rangeReason"] and "nodata" in o["rangeReason"]
+    assert "15–44%" in o["rangeFrac"]            # whole percents
+    assert o["wide"].startswith('<b class="rec wide">100 of 365</b>')     # L1: a wider column, a step smaller
+    assert ".sit .chance.wide{max-width:7.6em}" in CSS and ".sit .chance b.rec.wide{font-size:18px}" in CSS
+    assert '(chanceWide(m, p, w) ? " wide" : "")' in APP
+    assert ".sit .chance .small.wrap{white-space:normal}.sit .chance .small .nw{white-space:nowrap}" in CSS
+    assert o["recToPct"].startswith("<b>40%</b>") and o["pctToRec"].startswith('<b class="rec">4 of 12</b>')   # L2/L4
+    assert o["oldP"].startswith("<b>49%</b>")   # L5: a window without pct, from p, the same as the app
+    assert "THE RULE" in APP
+    assert o["wideK"] == [True, True, False, False]   # a range headline and a three-digit record get the wider column
+    assert o["notes"] == ["Only 2 past days", "", "Seen on 4", ""]   # L6: never "[object Object]"
+    for b in o["junkNoRec"]:                     # junk ranges are never shown as sent
+        assert b == '<b class="nodata">Not reliable yet</b><span class="vh"> for a percentage.</span>'
+    for b in o["badRange"]:
+        assert b == '<b class="rec">4 of 12</b><span class="cap">days deer came</span>'
+    assert o["noHeadline"].startswith("<b>31%</b>")          # an older server without headline: its % as before
+    assert "nodata" in o["oldNone"] and "nodata" in o["nothing"]
+    # each card's record in full, or why it has none, in the note under the cards
+    assert "const t = w && \"record_period\" in w ? (recPeriod(w) ? \"\" : recNote(w)) : recNote(w);" in APP
+    assert ".sit .chance b.rec{font-size:22px;white-space:nowrap}" in CSS and ".sitnote .recnote{display:block;margin-top:var(--s1)}" in CSS
+
+
 def test_best_sit_cards_are_buttons_that_show_the_sit_in_the_grid():
     # F7: each best-sit card is a real button (keyboard and screen readers get it for free) with a visible link
     # ("See this morning ›"); clicking picks that property's grid, outlines its two hours, gives the first one the
@@ -420,8 +504,8 @@ console.log(JSON.stringify([0, 4, 6, 10, 11, 14, 15, 19, 20, 23].map(h => window
     out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
     assert out == ["See these hours ›", "See this morning ›", "See this morning ›", "See this morning ›", "See this afternoon ›",
                    "See this afternoon ›", "See this evening ›", "See this evening ›", "See these hours ›", "See these hours ›"]
-    assert '\'<button type="button" class="sit \' + cls + \'" data-sit="\' + k + \'">' in APP and '"</span></span></button>";' in APP
-    assert '<span class="see">\' + esc(window.chfPlain.sitLink(h, ' in APP   # and the sit's day (test_qa2_decisions)
+    assert '\'<button type="button" class="sit \' + cls + \'" data-sit="\' + k + \'">' in APP and "+ '</span><span class=\"go\" aria-hidden=\"true\">›</span></button>';" in APP
+    assert '<span class="see vh">\' + esc(window.chfPlain.sitLink(h, ' in APP   # and the sit's day (test_qa2_decisions)
     assert '$("best").querySelectorAll("[data-sit]").forEach(b => b.onclick = () => { const [, i, x] = top[+b.dataset.sit]; goSit(x.c.pid, i); });' in APP
     go = APP[APP.index("function goSit"):APP.index("function weekBind")]
     assert "if (pid !== null) weekProp = pid;" in go and "weekGo = i; renderWeek();" in go
@@ -545,3 +629,43 @@ console.log(JSON.stringify({febDays: opts(a, "rut_peak_d") - 1, febSel: [sel(a, 
     assert got == {"febDays": 29, "febSel": ["2", "29"], "novSel": ["11", "10"], "emptyDisabled": True,
                    "clearHidden": True, "months": 13, "noLoc": "Location needed", "checking": "Checking…"}
     assert 'type="text" id="set-\' + k + \'" name="\' + k + \'" class="num" maxlength="5" placeholder="MM-DD"' not in APP
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_best_sit_card_reads_the_same_as_the_phone_app_for_the_same_payloads():
+    # tests/fixtures/sit-card-cases.json is kept identical in the app repo, whose card test reads the same lines from
+    # its BestSitCard. Last 4 weeks big with the season small, the season fallback, a %, a range, reasons, old servers.
+    import json
+    cases = json.loads((Path(__file__).parent / "fixtures" / "sit-card-cases.json").read_text())["cases"]
+    helpers = re.search(r"^const pctOk = .*?\nconst chanceCol = .*?\n};\n", APP, re.S | re.M).group(0)
+    js = r"""
+const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;"), nameOf = g => ({deer_all: "All deer"})[g] || g;
+let F = null, animal = "deer_all";
+HELPERS
+const cases = CASES;
+const lines = h => { h = h.replace(/<span class="vh">.*?<\/span>/g, ""); let o; do { o = h; h = h.replace(/<span class="nw">([^<]*)<\/span>/g, "$1"); } while (h !== o);
+  return [...h.matchAll(/<(b|span)[^>]*>(.*?)<\/\1>/g)].map(x => x[2].replace(/&amp;/g, "&").replace(/\s+/g, " ").trim()); };
+console.log(JSON.stringify(cases.map(c => lines(chanceCol(c.m, c.w.p, c.w, "deer_all")))));""".replace("HELPERS", helpers).replace("CASES", json.dumps(cases))
+    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    for c, got in zip(cases, out):
+        assert got == c["lines"], (c["name"], got)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_last_four_weeks_note_is_said_once_and_never_as_a_chance():
+    import json
+    helpers = re.search(r"^const pctOk = .*?\nconst chanceCol = .*?\n};\n", APP, re.S | re.M).group(0)
+    js = r"""
+const esc = s => String(s), nameOf = g => g; let F = null;
+HELPERS
+const r = (t, x = {}) => Object.assign({record_period: "recent", record_through: t, record_hits: 14, record_sits: 28}, x);
+console.log(JSON.stringify([recentNote([r("2026-12-19")]), recentNote([r("2026-12-19"), r("2026-12-12")]), recentNote([r("2026-02-30")]),
+  recentNote([r(42)]), recentNote([{record_period: "season", record_hits: 4, record_sits: 12}]), recentNote([r("2026-12-19", {record_hits: null})]),
+  recentNote([{record_hits: 4, record_sits: 12}]), recentNote([])]));""".replace("HELPERS", helpers)
+    o = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert o[0] == ("The day counts are what your cameras saw in the last 4 weeks, through Dec 19, not the chance for next week: "
+                    "a week has often turned out about 2 days higher or lower.")   # the app's recentNote, word for word
+    assert "through Dec 12–Dec 19," in o[1] and "4 weeks, not the chance" in o[2] and "through" not in o[3]
+    assert o[4:] == ["", "", "", ""]
+    assert not re.search(r"\d+%|chance of", o[0])
+    assert "+ (recentNote(top.map(t => t[3])) ? '<span class=\"recnote recent\">' + esc(recentNote(top.map(t => t[3]))) + \"</span>\" : \"\")" in APP

@@ -116,19 +116,29 @@ button{font:inherit;cursor:pointer;color:var(--text-primary);background:var(--ch
 /* each card is a button (F7): the whole card shows that sit in the grid; "See this morning ›" says so */
 button.sit{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer;margin:0}
 button.sit:hover{box-shadow:0 0 0 1px var(--link)}button.sit:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+/* a press shows: the card darkens a little (the whole card is the button) */
+button.sit:active{background:var(--chip);box-shadow:0 0 0 2px var(--link)}
 .sit .sbody>span{display:block}
-.sit .sbody>.see{display:inline-block;margin-top:var(--s2);padding:5px 12px;border-radius:6px;background:var(--btn-primary);color:#fff;font-size:14px;font-weight:700}
+.sit .sbody>.see{display:inline-block;margin-top:var(--s2);padding:4px 10px;border-radius:6px;background:var(--btn-primary);color:#fff;font-size:14px;font-weight:700}
 button.sit:hover .see{text-decoration:underline}
+/* B: the whole card is the tap target; a › at the far right says so ("See … ›" stays for screen readers) */
+.sit .go{flex:none;align-self:center;font-size:26px;line-height:1;color:var(--text-secondary)}.sit .sbody>.see.vh{position:absolute;padding:0;margin:0}
 .sit .rank{font-size:26px;font-weight:800;color:var(--text-secondary);line-height:1}
 .sit .when{font-size:17px;font-weight:700}.sit .rt{margin:2px 0}.sit .wx{font-size:13px;color:var(--text-secondary)}
 .sit .sbody{flex:1;min-width:0;overflow-wrap:anywhere}
 .sit .when span{white-space:nowrap}
-.sit .chance{margin:4px 0 2px}.sit .chance>*{display:block}
+/* the chance: its own column on the card's right, vertically centered; a long name wraps in the left column, never
+   under it; "Not enough data yet" wraps to two short lines there */
+.sit .chance{flex:none;align-self:center;max-width:6.5em;text-align:right}.sit .chance b{display:block}
 .sit .chance b{font-size:30px;font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums}
-.sit .chance .rt{margin:0;font-weight:600}
-.sit .chance b.range{font-size:20px;font-weight:700;line-height:1.2;white-space:nowrap}
-.sit .chance b.nodata{font-size:20px;font-weight:700;line-height:1.2;color:var(--text-secondary)}
-@media (max-width:400px){.sit{gap:10px;padding:12px}.sit .chance b{font-size:28px}}
+.sit .sbody>.rt{font-weight:600}
+/* the past record as the headline ("4 of 12"), what it counts ("days deer came") and the small line under a headline
+   ("4 of 12 days", "about 20–55%"), all inside the right column; each card's record in full in the note */
+.sit .chance b.rec{font-size:22px;white-space:nowrap}.sit .chance .cap,.sit .chance .small{display:block;font-size:12px;font-weight:600;line-height:1.2;color:var(--text-secondary)}.sit .chance .small{margin-top:var(--s1);white-space:nowrap}
+.sitnote .recnote{display:block;margin-top:var(--s1)}
+.sit .chance.wide{max-width:7.6em}.sit .chance .small.wrap{white-space:normal}.sit .chance .small .nw{white-space:nowrap}.sit .chance b.rec.wide{font-size:18px}
+.sit .chance b.nodata{max-width:6.2em;margin-left:auto;font-size:12px;font-weight:600;line-height:1.25;color:var(--text-secondary)}
+@media (max-width:400px){.sit{gap:8px;padding:10px 12px}.sit .rank{font-size:22px}.sit .chance b{font-size:28px}.sit .chance b.rec{font-size:20px}.sit .when{font-size:16px}.sit .sbody>.see{font-size:13px}}
 .sit.r5,.sit.r4{border-left-color:var(--up)}.sit.r2,.sit.r1{border-left-color:var(--down)}
 .tag{font-size:12px;padding:2px 8px;border-radius:999px;background:var(--chip);white-space:nowrap}
 .tag.r5,.tag.r4{color:var(--up);font-weight:700}.tag.r1,.tag.r2{color:var(--down)}

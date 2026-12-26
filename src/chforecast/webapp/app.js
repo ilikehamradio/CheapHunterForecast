@@ -221,11 +221,19 @@ const hourP = (x, m) => x.p != null ? x.p : x.ratio != null && m.usual ? m.usual
 const pctOk = m => m.show_pct !== false;
 // a best sit's percentage as shown, or "" for none: the server's own pct for its window (null while its check hasn't
 // found the percentages reliable); an older server's windows-less sits: the chance worked out here, capped at 99
-const sitPct = (m, p, w) => !pctOk(m) ? "" : w ? (w.pct != null ? String(w.pct) : "") : String(Math.min(99, Math.max(1, Math.round(100 * p))));
-// the server's honest range when one % isn't reliable (activity swings week to week): "about 15–43%"
-const sitRange = w => w && w.pct_low != null && w.pct_high != null ? "about " + w.pct_low + "–" + w.pct_high + "%" : "";
+const pctWhole = n => typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 99 ? String(n) : "";
+const sitPct = (m, p, w) => {
+  if (!pctOk(m)) return "";
+  // only a whole 1..99 from the server is a percentage (never "150%", "-3%", "53.7%", "0%" or text); junk means none
+  if (w && w.pct !== undefined) return pctWhole(w.pct);
+  // an older server without pct (and windows-less sits): from p (0..1), capped at 1..99, the same as the app
+  const q = w ? w.p : p;
+  return typeof q === "number" && q >= 0 && q <= 1 ? String(Math.min(99, Math.max(1, Math.round(100 * q)))) : "";
+};
 // the server's first check against the photos is still running (a % may come in a minute), not "too little data"
 const pctPending = m => !!(F && F.self_check && F.self_check.pending) || /^Checking/.test((m && m.pct_note) || "");
+// a sit's two hours, short: "7–9am" ("11am–1pm" across noon), so the day and time fit one line on a phone
+const sitHours = h => { const a = ampm(h), b = ampm((h + 2) % 24); return a.slice(-2) === b.slice(-2) ? a.slice(0, -2) + "–" + b : a + "–" + b; };
 const NO_PCT = "No percentage yet. The comparison with usual still holds.";
 // why a card has no %, in a few words: the server's pct_reason (older servers: from the note)
 const noPctLabel = (m, w) => {
@@ -235,6 +243,56 @@ const noPctLabel = (m, w) => {
   const r = w && w.pct_reason ? w.pct_reason : m && m.pct_reason === "no_location" ? "no_location" : (F && F.self_check && F.self_check.pending) ? "checking" : (m && m.pct_reason) || (pctPending(m) ? "checking" : /reliable/.test((m && m.pct_note) || "") ? "not_reliable" : "more_weeks");
   // part: the forecast passed its check, and a % is shown for all the cameras together only (the note says so)
   return r === "no_location" ? "Location needed" : r === "checking" ? "Checking…" : r === "part" ? "All cameras only" : r === "not_reliable" ? "Not reliable yet" : "More weeks needed";
+};
+// a sit's past record when it makes sense (whole numbers, 0 <= hits <= days, at least one day), else "": "4 of 12".
+// It counts past DAYS the cameras ran through those hours this season, not the user's own sits
+const sitRecord = w => w && Number.isInteger(w.record_hits) && Number.isInteger(w.record_sits) && w.record_sits > 0 && w.record_sits <= 9999 && w.record_hits >= 0 && w.record_hits <= w.record_sits ? w.record_hits + " of " + w.record_sits : "";
+// the server's honest range, only when it sends both ends (whole percents, 1..99, low under high; "0–100" says nothing): [lo, hi] or null
+const rangeOf = w => { if (!w || !Number.isFinite(w.pct_low) || !Number.isFinite(w.pct_high)) return null;
+  const lo = Math.round(w.pct_low), hi = Math.round(w.pct_high); return lo >= 1 && hi <= 99 && lo < hi ? [lo, hi] : null; };
+const sitRange = w => { const r = rangeOf(w); return r ? "about " + r[0] + "–" + r[1] + "%" : ""; };
+// what a sit's record counts (newer servers): "recent" the last 4 weeks, "season" the whole season, else null
+const recPeriod = w => w && (w.record_period === "recent" || w.record_period === "season") ? w.record_period : null;
+// the whole-season count, small under a last-4-weeks record ("36 of 85 this season"), when it makes sense; else ""
+// (not when it's the same days as the big number: a season no longer than 4 weeks would say it twice)
+const seasonLine = w => recPeriod(w) === "recent" && !(w.season_hits === w.record_hits && w.season_sits === w.record_sits) && Number.isInteger(w.season_hits) && Number.isInteger(w.season_sits) && w.season_sits > 0 && w.season_sits <= 9999 && w.season_hits >= 0 && w.season_hits <= w.season_sits ? w.season_hits + " of " + w.season_sits : "";
+const THRU_MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+// "Dec 19" from the server's YYYY-MM-DD, or "" for anything that isn't a real date
+const thruLabel = d => { const x = typeof d === "string" && /^(\d{4})-(\d{2})-(\d{2})$/.exec(d); if (!x) return "";
+  const t = new Date(+x[1], +x[2] - 1, +x[3]); return t.getMonth() === +x[2] - 1 && t.getDate() === +x[3] ? THRU_MON[t.getMonth()] + " " + t.getDate() : ""; };
+// the one plain note under the cards when any leads with the last 4 weeks (the app's recentNote, word for word). Tests
+// on real photos found every simple count misses the next week by about 2 days of 7: never worded as a chance
+const recentNote = ws => { const r = ws.filter(w => recPeriod(w) === "recent" && sitRecord(w)); if (!r.length) return "";
+  const d = [...new Set(r.map(w => w.record_through).filter(thruLabel))].sort();
+  const thru = !d.length ? "" : d.length === 1 ? ", through " + thruLabel(d[0]) : ", through " + thruLabel(d[0]) + "–" + thruLabel(d[d.length - 1]);
+  return "The day counts are what your cameras saw in the last 4 weeks" + thru + ", not the chance for next week: a week has often turned out about 2 days higher or lower."; };
+// a sit's past record in full, or why it has none, for the note under the cards: text only
+const recNote = w => { for (const t of [w && w.record_basis, w && w.record_reason]) if (typeof t === "string" && t.trim()) return t.trim(); return ""; };
+// what the record counts, under it: "days deer came", "days a buck came", "days an animal came"
+const recWho = g => { const n = String(nameOf(g) || "").toLowerCase();
+  return g === "any" ? "days an animal came" : /deer/.test(g + " " + n) ? "days deer came" : "days " + (/^[aeiou]/.test(n) ? "an " : "a ") + n + " came"; };
+// a card's right column. THE RULE (the same in the app's BestSitCard, and in docs/api.md): the card follows the
+// server's `headline`. "reason" shows the reason. "record" tries the record, then the %, then the range; "pct" (and an
+// older server's none or an unknown kind) tries the %, then the record, then the range. A kind whose numbers are
+// unusable falls through to the next; nothing usable left shows the reason. A reason and a number never share the column.
+// pct: a big % with "seen 4 of 12 past days" small under it; record: a big "4 of 12" with what it counts and the range
+// small under it; range: a big "15–43%" with "rough chance"; reason: the short reason. Everything shown is escaped.
+const chanceKind = (m, p, w) => {
+  const ok = {pct: !!sitPct(m, p, w), record: !!sitRecord(w), range: !!rangeOf(w)}, hd = w && w.headline;
+  return hd === "reason" ? "reason" : (hd === "record" ? ["record", "pct", "range"] : ["pct", "record", "range"]).find(k => ok[k]) || "reason";
+};
+// a wider column for a three-digit record and for a range headline, so neither spills into the gap
+const chanceWide = (m, p, w) => { const k = chanceKind(m, p, w); return k === "range" || (k !== "reason" && !!sitRecord(w) && (w.record_sits >= 100 || (!!seasonLine(w) && w.season_sits >= 100))); };
+const chanceCol = (m, p, w, g) => {
+  const pc = sitPct(m, p, w), rec = sitRecord(w), rg = rangeOf(w), kind = chanceKind(m, p, w);
+  if (kind === "pct") return "<b>" + esc(pc) + '%</b><span class="vh"> chance of a visit</span>' + (rec ? '<span class="small wrap"><span class="nw">seen ' + esc(rec) + '</span> <span class="nw">past days</span></span>' : "");
+  // newer servers: the last 4 weeks big with the season small under it (the range gives way to it: three short lines at
+  // most), or the season big with "this season" in the caption, never called 4 weeks
+  if (kind === "record") { const sl = seasonLine(w);
+    return '<b class="rec' + (w.record_sits >= 100 ? " wide" : "") + '">' + esc(rec) + '</b><span class="cap">' + esc(recWho(g)) + (recPeriod(w) === "season" ? " this season" : "") + "</span>"
+      + (sl ? '<span class="small wrap season"><span class="nw">' + esc(sl) + '</span> <span class="nw">this season</span></span>' : rg ? '<span class="small">' + esc(sitRange(w)) + "</span>" : ""); }
+  if (kind === "range") return '<b class="rec">' + rg[0] + "–" + rg[1] + '%</b><span class="cap">rough chance</span>';
+  return '<b class="nodata">' + esc(noPctLabel(m, w)) + '</b><span class="vh"> for a percentage.</span>';
 };
 // no location for sun times and weather, in plain words with the way to fix it (the owner: a button to the card;
 // a shared view: who can fix it)
@@ -323,15 +381,12 @@ function renderWeek() {
     const hx = x.hrs[i], fd = x.c.fd, h = new Date(hx.t).getUTCHours(), r = w ? w.ratio : timesUsual(p, u2, m), cls = rate(r)[1];
     // each card is a button (F7): it shows that sit in the grid below (goSit). A <button> holds only inline content,
     // so the card's parts are <span>s (app.css shows them as blocks)
-    return '<button type="button" class="sit ' + cls + '" data-sit="' + k + '"><span class="rank">' + (k + 1) + '</span><span class="sbody">' + (multi ? '<span class="where">' + esc(x.c.name) + "</span>" : "") + '<span class="when">' + fmtDay(hx.t) + " · <span>" + ampm(h) + "–" + ampm((h + 2) % 24) + "</span></span>"
-      // the chance as the headline number, and right under it how it compares with usual, the two as one block. The
-      // server's own pct (calibrated, 1-99) when it shows one; while its check hasn't found the percentages reliable
-      // (show_pct false, pct null) the reason (noPctLabel) instead, never an uncalibrated number
-      + '<span class="chance">' + (sitPct(m, p, w) ? "<b>" + sitPct(m, p, w) + '%</b><span class="vh"> chance of a visit</span>'
-        : sitRange(w) ? '<b class="range">' + sitRange(w) + '</b><span class="vh"> chance of a visit</span>'
-        : '<b class="nodata">' + noPctLabel(m, w) + '</b><span class="vh"> for a percentage.</span>')
+    return '<button type="button" class="sit ' + cls + '" data-sit="' + k + '"><span class="rank">' + (k + 1) + '</span><span class="sbody">' + (multi ? '<span class="where">' + esc(x.c.name) + "</span>" : "") + '<span class="when">' + fmtDay(hx.t) + " · <span>" + sitHours(h) + "</span></span>"
       + '<span class="rt">' + esc(cap(window.chfPlain.oddsWords(r))) + ((dropHour(hx.t, fd) || dropHour(hx.t + H, fd)) ? ' <span class="dnote">▼ feeder drops ' + ampm(dropHour(hx.t, fd) ? h : (h + 1) % 24) + "</span>" : "")
-      + '</span></span><span class="wx">' + esc(wxText(hx.t, x.c.W) || "typical weather") + '</span><span class="see">' + esc(window.chfPlain.sitLink(h, Math.floor((hx.t - today()) / DAY), window.chfPlain.DAYS[dow(hx.t)])) + "</span></span></button>";
+      + '</span><span class="wx">' + esc(wxText(hx.t, x.c.W) || "typical weather") + '</span><span class="see vh">' + esc(window.chfPlain.sitLink(h, Math.floor((hx.t - today()) / DAY), window.chfPlain.DAYS[dow(hx.t)])) + "</span></span>"
+      // the right column, vertically centered, so the card stays short (chanceCol): the %, the past record or the reason
+      + '<span class="chance' + (chanceWide(m, p, w) ? " wide" : "") + '">' + chanceCol(m, p, w, animal)
+      + '</span><span class="go" aria-hidden="true">›</span></button>';
   }).join("") || '<p class="note">No shooting-light hours left this week.</p>') + "</div>"
     // once under the cards (like the app's note): what the % is and what "better than usual" compares it with, or the
     // server's reason there's no % yet (pct_note); then how often it was right, from the server's daily check
@@ -339,7 +394,15 @@ function renderWeek() {
     + (top.length ? '<p class="note sitnote">' + (top.some(([p, , , w]) => sitPct(m, p, w))
         ? "The % is the chance of at least one visit in the 2 hours. “Better than usual” compares it with a usual 2 hours in shooting light. A rough guide, not a promise."
         : pctNoteHtml(m))
-      + (m.accuracy_note ? " " + esc(m.accuracy_note) : "") + "</p>" + fitNoteHtml() : ""));
+      + (m.accuracy_note ? " " + esc(m.accuracy_note) : "")
+      // each card's past record in full (record_basis: "Seen on 4 of the 12 past days your cameras ran 6–8 AM this
+      // season"), or why it has none (record_reason), one line per card, by its number
+      // newer servers (record_period): one plain note, said once, for the cards with a record; the numbered lines only for
+      // the cards without one (why)
+      + (recentNote(top.map(t => t[3])) ? '<span class="recnote recent">' + esc(recentNote(top.map(t => t[3]))) + "</span>" : "")
+      + top.map(([, , , w], k) => { const t = w && "record_period" in w ? (recPeriod(w) ? "" : recNote(w)) : recNote(w);
+        return t ? '<span class="recnote">' + (k + 1) + ". " + esc(t) + "</span>" : ""; }).join("")
+      + "</p>" + fitNoteHtml() : ""));
   $("best").querySelectorAll("[data-sit]").forEach(b => b.onclick = () => { const [, i, x] = top[+b.dataset.sit]; goSit(x.c.pid, i); });
   // the grid: one property at a time. The page's one "Cameras:" picker rules it (F6): on "All" (a selection that spans
   // several properties) the grid has a tab for each; on one property or camera it has a plain heading naming it.

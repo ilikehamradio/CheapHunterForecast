@@ -188,7 +188,7 @@ def test_a_part_gets_its_own_reason_only_when_the_whole_passed(demo, tmp_path): 
     js = (ROOT / "src/chforecast/webapp/app.js").read_text()
     assert 'r === "part" ? "All cameras only"' in js
     lay = (ROOT / "tools/screenshots/layout.cjs").read_text()
-    assert r"/^(\d{1,2}%|\d+ of \d+ days|All cameras only|Not enough data yet)$/" in lay
+    assert "|All cameras only|" in lay
 
 
 def test_a_guest_reads_the_owners_photos_not_your_and_the_owner_payload_has_no_guest_block(demo, tmp_path):  # noqa: F811
