@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import urllib.parse
 import urllib.request
 from datetime import date, datetime, timedelta
@@ -27,15 +28,48 @@ def _get(url, q):
         return json.loads(r.read())["hourly"]
 
 
+def _number(x) -> bool:
+    return x is None or (isinstance(x, (int, float)) and not isinstance(x, bool))
+
+
 def _hourly(h, names) -> dict:
-    """The answer's hourly lists, checked: a list of times and one list as long for each name. Anything else (an
-    error page, an empty answer, lists that don't line up) is a failed fetch, said as one: ValueError."""
+    """The answer's hourly lists, checked before anything is stored: a list of times (plain local times, each
+    once) and one list as long for each name, holding numbers or nothing. Anything else (an error page, an empty
+    answer, lists that don't line up, words where a number belongs, times with an offset) is a failed fetch, said
+    as one: ValueError. A NaN or an infinity is "no value"."""
     if not isinstance(h, dict) or not isinstance(h.get("time"), list) or not h["time"]:
         raise ValueError("the weather service sent no hours")
+    seen = set()
+    for t in h["time"]:
+        try:
+            ok = isinstance(t, str) and datetime.fromisoformat(t).tzinfo is None and t not in seen
+        except ValueError:
+            ok = False
+        if not ok:
+            raise ValueError("the weather service's answer has a time that isn't a plain local time, or has one twice")
+        seen.add(t)
+    out = {"time": h["time"]}
     for k in names:
-        if not isinstance(h.get(k), list) or len(h[k]) != len(h["time"]):
+        if not isinstance(h.get(k), list) or len(h[k]) != len(h["time"]) or not all(_number(x) for x in h[k]):
             raise ValueError(f"the weather service's answer has no usable {k}")
-    return h
+        out[k] = [None if x is None or not math.isfinite(x) else x for x in h[k]]
+    return out
+
+
+def _stored(con, table: str, point: str | None) -> dict[datetime, dict]:
+    """The stored hours at point. A row that isn't usable (a time that isn't a plain local time, a word where a
+    number belongs: an old server's junk, a hand edit) is skipped, never a reason for the forecast to stop."""
+    out = {}
+    for r in con.execute(f"SELECT * FROM {table} WHERE point = ?", (point,)):
+        d = dict(r)
+        try:
+            t = datetime.fromisoformat(d["ts"]) if isinstance(d.get("ts"), str) else None
+        except ValueError:
+            t = None
+        if t is None or t.tzinfo is not None or not all(_number(v) for k, v in d.items() if k not in ("point", "ts", "fetched_at")):
+            continue
+        out[t] = d
+    return out
 
 
 def _latlon(point: str) -> tuple[float, float]:
@@ -113,10 +147,8 @@ def update_forecast(con, s, point: str | None, max_age_hours=3) -> bool:
 
 
 def recorded(con, point: str | None) -> dict[datetime, dict]:
-    return {datetime.fromisoformat(r["ts"]): dict(r)
-            for r in con.execute("SELECT * FROM weather_hourly WHERE point = ?", (point,))}
+    return _stored(con, "weather_hourly", point)
 
 
 def forecast(con, point: str | None) -> dict[datetime, dict]:
-    return {datetime.fromisoformat(r["ts"]): dict(r)
-            for r in con.execute("SELECT * FROM weather_forecast WHERE point = ?", (point,))}
+    return _stored(con, "weather_forecast", point)

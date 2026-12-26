@@ -415,7 +415,9 @@ weights, before calibration.)
   down: no card pull is waited for, and the forecast learns from the cameras running since."). No camera is
   named. A camera moved to another property, or removed with its photos, holds nothing.
 - **A weather fetch that fails is tried again in 10 minutes** (`WEATHER_RETRY`), not at the next hourly rebuild,
-  and an answer without usable hours counts as a failed fetch. Until it works the forecast says so ("No weather
+  and an answer without usable hours counts as a failed fetch: lists that don't line up, a time that isn't a plain
+  local time (words, a number, an offset, the same hour twice) or a word where a number belongs. Nothing from
+  such an answer is stored, and a stored row like that (an older server's, a hand edit) is skipped when read. Until it works the forecast says so ("No weather
   forecast available, so no odds for the coming week: the server couldn’t fetch it and tries again by itself."),
   also with several properties (named when it isn't all of them). A time zone change drops the stored weather
   (its hours were in the old zone's local time) and fetches it again at once.
