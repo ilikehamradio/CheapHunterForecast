@@ -318,3 +318,51 @@ def test_health_says_which_app_build_the_new_pages_are(client, ui):
                                                     "ui_build": "0123456789ab"}
     (ui / "index.html").unlink()                                             # no pages: no build to name
     assert client.get("/api/v1/health").json()["ui_build"] is None
+
+
+# CheapHunter src/server/models.ts, sync.ts, teach.ts, merge.ts and places.ts (the feeder), word for word
+MORE_OWNER_ROUTES = [
+    "GET /web/api/admin/models", "POST /web/api/admin/models/download", "POST /web/api/admin/models/cancel",
+    "POST /web/api/admin/models/check", "GET /web/api/admin/photos/check", "POST /web/api/admin/photos/check",
+    "POST /web/api/admin/photos/check/cancel", "POST /web/api/admin/photos/sync",
+    "GET /web/api/teach", "GET /web/api/teach/next", "GET /web/api/teach/crop/{det_id}", "POST /web/api/teach/label",
+    "DELETE /web/api/teach/label/{det_id}", "POST /web/api/teach/train", "POST /web/api/teach/revert",
+    "GET /web/api/admin/merge", "POST /web/api/admin/merge/check", "POST /web/api/admin/merge/apply",
+    "DELETE /web/api/admin/merge", "GET /api/v1/feeder", "PUT /api/v1/feeder", "PUT /api/v1/admin/update-check",
+    "GET /web/api/config",
+]
+
+
+def test_more_owner_screen_routes_exist_and_are_owner_only(client, service):
+    have = set(api_routes(create_app(service)))
+    share = {"Authorization": "Bearer " + client.post(
+        "/api/v1/share-keys", headers=ADMIN, json={"label": "Buddy", "scopes": ["forecast", "activity"]}).json()["token"]}
+    for r in MORE_OWNER_ROUTES:
+        m, p = r.split(" ", 1)
+        assert (m, p) in have, r
+        assert (m, p) not in access.SHARE_ROUTES and (m, p) not in access.PUBLIC_ROUTES, r
+        path = re.sub(r"\{\w+\}", "1", p)
+        assert client.request(m, path, json={}).status_code == 401, r
+        assert client.request(m, path, json={}, headers=share).status_code == 403, r
+
+
+def test_camera_facing_and_the_feeder_as_the_new_pages_send_them(client):
+    """Cameras in the new pages: facing and width from lists, a pasted location, cleared with nulls; junk refused."""
+    assert client.post("/web/api/login", json={"token": "test-token"}).status_code == 200
+    cams = client.get("/api/v1/cameras").json()
+    if cams:
+        cam = cams[0]["camera"]
+        r = client.patch(f"/api/v1/cameras/{cam}", json={"lat": 33.30012, "lon": -108.45021, "facing": 135, "fov": 50})
+        assert r.status_code == 200 and (r.json()["facing"], r.json()["fov"]) == (135, 50)
+        r = client.patch(f"/api/v1/cameras/{cam}", json={"lat": None, "lon": None, "facing": None, "fov": None})
+        assert r.status_code == 200 and r.json()["facing"] is None and r.json()["lat"] is None
+        for bad in ({"facing": 400}, {"fov": 0}, {"facing": "north"}, {"lat": 95, "lon": 0}):
+            assert client.patch(f"/api/v1/cameras/{cam}", json=bad).status_code == 422, bad
+    f = client.get("/api/v1/feeder?property=1").json()
+    for k in ("enabled", "since", "times", "seconds"):
+        assert k in f, k
+    r = client.put("/api/v1/feeder?property=1", json={"enabled": True, "since": None, "times": ["06:30", "17:00"], "seconds": None})
+    assert r.status_code == 200 and r.json()["times"] == ["06:30", "17:00"]
+    for bad in ({"enabled": True, "seconds": 601}, {"enabled": True, "since": "last week"}, {"enabled": True, "times": ["x"] * 13}):
+        assert client.put("/api/v1/feeder?property=1", json=bad).status_code == 422, bad
+    assert client.put("/api/v1/feeder?property=1", json={"enabled": False}).status_code == 200
