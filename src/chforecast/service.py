@@ -602,7 +602,9 @@ class Service:
             # are updated first: the check runs again when that's done too, _retime)
             self.request_selfcheck(urgent=True)
         if {"season_opener", "rut_peak"} & changed:
-            self.request_selfcheck()          # used only if the check finds they help; it rebuilds the forecast
+            # the forecast's notes and each sit's past record follow the dates now; the check finds out whether
+            # they help the percentages, at once too (not after the queued photos: the owner is looking at it)
+            self.setup_changed()
         if "update_check" in changed:
             self.updates.kick()
         if {"sftp_enabled", "sftp_mode", "sd_import", "source"} & changed:

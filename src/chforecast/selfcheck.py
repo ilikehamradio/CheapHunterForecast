@@ -603,15 +603,25 @@ def outdated(con, m: dict) -> bool:
     return late_photos(con, m) or grown(con, m)
 
 
+def stale(con, m: dict, s) -> bool:
+    """The stored check is about another setup (setup_mark: a location, the time zone, a season date, a camera
+    moved or taken down) or other photos (outdated): it runs again at the loop's next look (due), and until then an
+    animal without a percentage says it's being checked, not "not reliable"."""
+    return outdated(con, m) or m.get("setup") != setup_mark(con, s)
+
+
 def setup_mark(con, s) -> str:
     """A short hash of the settings the check's results depend on: every property's location as used (places), the
-    time zone, the visit gap, which property each camera is on, which cameras watch the same spot and which
-    cameras the owner logged as taken down (fcmodel.taken_down). When it differs from the stored check's, the check
-    runs again (due). A hash, so no location is kept with the check."""
+    time zone, the visit gap, which property each camera is on, which cameras watch the same spot, which cameras
+    the owner logged as taken down (fcmodel.taken_down) and the season dates (the opener, the peak of the rut and
+    each property's own; a date that isn't one counts as none). When it differs from the stored check's, the check
+    runs again (due) and the forecast says it's checking (stale). A hash, so no location is kept with the check."""
+    dates = (M.md_text(getattr(s, "season_opener", None)), M.md_text(getattr(s, "rut_peak", None)),
+             sorted((pid, M.md_text(pl.rut_peak)) for pid, pl in places.places(con, s).items()))
     down = sorted(tuple(r) for r in con.execute("SELECT camera, ts FROM refills WHERE kind = ? AND camera IS NOT NULL",
                                                 (M.TAKEN_DOWN,)))
     raw = repr((sorted(places.locations(con, s).items()), s.tz, s.visit_gap_minutes,
-                sorted(places.camera_props(con).items()), sorted(views.camera_groups(con).items()), down))
+                sorted(places.camera_props(con).items()), sorted(views.camera_groups(con).items()), down, dates))
     return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
 

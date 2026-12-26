@@ -223,7 +223,7 @@ def test_season_date_settings(service, monkeypatch):
     for bad in ("13-01", "11/10", "soon"):
         assert client.put("/web/api/admin/settings", headers=A, json={"rut_peak": bad}).status_code == 422
     asked = []
-    monkeypatch.setattr(service, "request_selfcheck", lambda: asked.append(1))
+    monkeypatch.setattr(service, "request_selfcheck", lambda urgent=False: asked.append(urgent))
     r = client.put("/web/api/admin/settings", headers=A, json={"rut_peak": "11-5", "season_opener": "2026-11-15"})
     assert r.status_code == 200, r.text
     assert (service.settings.rut_peak, service.settings.season_opener) == ("11-05", "11-15") and asked

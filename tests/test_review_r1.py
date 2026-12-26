@@ -263,3 +263,131 @@ def test_junk_in_the_visit_log_doesnt_break_the_forecast(service):
         assert M.taken_down(con, vkey, lp) == set()
         assert M.taken_down(con, {}, {}) == set()
         selfcheck.setup_mark(con, service.settings)            # hashes whatever is there
+
+
+# ------------------------------------------------------------------ F6: a season date change rebuilds and checks at once
+import shutil  # noqa: E402
+
+from chforecast import db, forecast  # noqa: E402
+from chforecast.config import Settings  # noqa: E402
+from tests.test_forecast_accuracy import demo  # noqa: E402,F401  (the module's demo season)
+
+
+@pytest.mark.parametrize("how", ["property", "server rut", "server opener", "reset"])
+def test_a_season_date_change_rebuilds_and_checks_at_once(service, monkeypatch, how):
+    """The reviewer's R1: with photos queued the plain request waited up to an hour and nothing rebuilt the
+    forecast, so "no peak of the rut set ... Enter it in Settings" stayed after the owner entered it."""
+    client = TestClient(create_app(service))
+    if how == "reset":
+        service.update_settings({"rut_peak": "11-10"})
+    calls = calls_of(service, monkeypatch)
+    if how == "property":
+        r = client.patch("/api/v1/properties/1", headers=ADMIN, json={"rut_peak": "11-10"})
+    elif how == "server rut":
+        r = client.put("/web/api/admin/settings", headers=ADMIN, json={"rut_peak": "11-10"})
+    elif how == "server opener":
+        r = client.put("/web/api/admin/settings", headers=ADMIN, json={"season_opener": "11-21"})
+    else:
+        r = client.put("/web/api/admin/settings", headers=ADMIN, json={"rut_peak": ""})
+    assert r.status_code == 200, r.text
+    assert calls == ["forecast", "selfcheck!"], calls
+
+
+def test_the_same_date_again_or_a_junk_date_checks_nothing(service, monkeypatch):
+    client = TestClient(create_app(service))
+    assert client.patch("/api/v1/properties/1", headers=ADMIN, json={"rut_peak": "11-10"}).status_code == 200
+    calls = calls_of(service, monkeypatch)
+    assert client.patch("/api/v1/properties/1", headers=ADMIN, json={"rut_peak": "11-10"}).status_code == 200
+    assert "selfcheck!" not in calls and "selfcheck" not in calls
+    del calls[:]
+    for junk in ("02-30", "13-01", "soon", "11/10", 1110, ["11-10"], "0000-00-00"):
+        r = client.patch("/api/v1/properties/1", headers=ADMIN, json={"rut_peak": junk})
+        assert r.status_code == 422, (junk, r.text)
+        r = client.put("/web/api/admin/settings", headers=ADMIN, json={"rut_peak": junk})
+        assert r.status_code == 422, (junk, r.text)
+    assert calls == []
+
+
+def test_the_rut_note_goes_with_the_date_and_the_check_runs_with_photos_queued(service):
+    """As on the owner's server: no location, defaults, photos still queued (no detector there to drain them)."""
+    t0 = start(40)
+    with service.writer() as con:
+        season(con, "sd", t0, range(39))
+        for i in range(34):
+            con.execute("INSERT INTO photos (path, size, status, camera, queued_at) VALUES (?, 1, 'queued', 'sd', ?)",
+                        (f"sd/q{i}.jpg", t0.strftime(ISO)))
+        selfcheck.save(con, selfcheck.run(con, service.settings))
+        assert not selfcheck.due(con, s=service.settings)
+        note = [n for n in forecast.build(con, service.settings)["notes"] if "peak of the rut" in n]
+        assert note
+    client = TestClient(create_app(service))
+    ran = []
+    real = selfcheck.run
+    assert client.patch("/api/v1/properties/1", headers=ADMIN, json={"rut_peak": "11-10"}).status_code == 200
+    assert service._selfcheck_urgent.is_set() and service._forecast_wanted.is_set()
+    with service.writer() as con:
+        assert selfcheck.due(con, s=service.settings)          # by the stored setup hash too: a restart keeps it
+        f = forecast.build(con, service.settings)
+        assert not [n for n in f["notes"] if "peak of the rut" in n]
+        assert f["self_check"]["pending"]
+    _run_loop_once(service, ran, real)
+    assert ran == [1]                                           # with 34 photos still queued
+    with service.writer() as con:
+        assert not selfcheck.due(con, s=service.settings)
+        assert not forecast.build(con, service.settings)["self_check"].get("pending")
+
+
+def _run_loop_once(service, ran, real, looks=1):
+    """The self-check thread's loop for `looks` looks, without its waits (made-up clock: no sleeping in tests)."""
+    import chforecast.service as S
+    n = [0]
+
+    def run(con, s):
+        ran.append(1)
+        return real(con, s)
+
+    def wait(timeout=None):
+        n[0] += 1
+        if n[0] >= looks:
+            service._stop.set()
+        return False
+    old = (selfcheck.run, service._selfcheck_wake.wait, S.SELFCHECK_DELAY, selfcheck.FIRST_DELAY_S)
+    selfcheck.run, service._selfcheck_wake.wait = run, wait
+    S.SELFCHECK_DELAY = selfcheck.FIRST_DELAY_S = 0
+    try:
+        service._selfcheck_loop()
+    finally:
+        selfcheck.run, service._selfcheck_wake.wait, S.SELFCHECK_DELAY, selfcheck.FIRST_DELAY_S = old
+        service._stop.clear()
+
+
+# ------------------------------------------------------------------ F15: between a setup change and the recheck
+def test_a_forecast_built_before_the_setup_recheck_says_checking(demo, tmp_path):  # noqa: F811
+    """The reviewer's R2."""
+    shutil.copy(demo / "forecast.db", tmp_path / "forecast.db")
+    con = db.connect(tmp_path / "forecast.db")
+    s = Settings(data_dir=tmp_path, tz="America/Denver", lat=33.30, lon=-108.45, weather_enabled=False)
+    m = selfcheck.load(con)
+    m["setup"] = selfcheck.setup_mark(con, s)
+    m["groups"]["deer_all"]["show_pct"] = False             # an animal the stored check found unreliable
+    selfcheck.save(con, m)
+    a = forecast.build(con, s)["animals"]["deer_all"]
+    assert a["pct_reason"] == "not_reliable"                # the check is current: its verdict stands
+    for change in ({"visit_gap_minutes": 45}, {"rut_peak": "11-10"}, {"season_opener": "11-21"}, {"tz": "America/Chicago"},
+                   {"lat": 36.07, "lon": -84.87}):
+        s2 = Settings(**{**dict(data_dir=tmp_path, tz="America/Denver", lat=33.30, lon=-108.45,
+                                weather_enabled=False), **change})
+        assert selfcheck.due(con, s=s2), change             # the check will run again: the setup changed
+        f = forecast.build(con, s2)
+        assert f["animals"]["deer_all"]["pct_reason"] == "checking", change
+        assert f["self_check"]["pending"] and f["self_check"]["eta_minutes"] >= 1
+    # a season date that isn't one is no date: nothing to check again
+    for junk in ("", "02-30", "soon", None):
+        s3 = Settings(data_dir=tmp_path, tz="America/Denver", lat=33.30, lon=-108.45, weather_enabled=False)
+        s3.rut_peak = junk
+        assert selfcheck.setup_mark(con, s3) == m["setup"], junk
+    # a stored check from before the setup hash (or with junk there): it runs again, so the card says checking
+    for junk in (None, "", 7, ["x"]):
+        m2 = dict(m, setup=junk)
+        selfcheck.save(con, m2)
+        assert selfcheck.due(con, s=s) and forecast.build(con, s)["animals"]["deer_all"]["pct_reason"] == "checking"

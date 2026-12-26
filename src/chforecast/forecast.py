@@ -230,7 +230,7 @@ def build(con, s, cameras=None, days=7) -> dict:
     # the self-check hasn't run yet (it's on its way: service._selfcheck_loop), or it ran before most of these photos
     # were in (a new server's first import, an SD card pulled late): it runs again soon, so an animal without a %
     # says "Checking…", not "needs more weeks"; a % it already found reliable stays until then
-    pending = model is None or selfcheck.outdated(con, model)
+    pending = model is None or selfcheck.stale(con, model, s)      # ... or before a setup change (setup_mark)
     if pending:
         eta = selfcheck.eta_minutes(len(rows), len(groups))
         base["self_check"] = {**(base["self_check"] or {"checked_at": None}), "pending": True, "eta_minutes": eta}

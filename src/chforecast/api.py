@@ -679,10 +679,10 @@ def create_app(service) -> FastAPI:
             moved = body.rut_peak is not None and c.execute(
                 "UPDATE properties SET rut_peak = ? WHERE property_id = ? AND rut_peak != ?",
                 (body.rut_peak, property_id, body.rut_peak)).rowcount
-        if {"lat", "lon"} & got:
-            service.setup_changed()       # new sun times and weather: the forecast and its self-check, now
-        elif moved:
-            service.request_selfcheck()       # used only if the check finds it helps; it rebuilds the forecast
+        if {"lat", "lon"} & got or moved:
+            # new sun times and weather, or a new rut stretch (the notes, each sit's past record): the forecast and
+            # its self-check, now
+            service.setup_changed()
         else:
             service.request_forecast()
         return property_out(property_id)
