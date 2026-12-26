@@ -251,21 +251,24 @@ console.log(JSON.stringify([card(false, 0.92, null, {}), card(true, 0.034, null,
   card(false, 0.31, {pct: null, p: null, ratio: 2.4}, shaky), card(false, 0.31, {pct: null, p: null, ratio: 2.4}, oldsrv),
   (F = {self_check: {pending: true}}, card(false, 0.31, {pct: null, p: null, ratio: 2.4}, {show_pct: false}))]));""".replace("BODY", body).replace("HELPERS", helpers).replace("PLAIN", json.dumps(str(WEB / "plain.js")))
     one, two, top, near, srv, gated, stale, checking, shaky, oldsrv, pending = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
-    chance = '<span class="chance"><b>92%</b><span class="vh"> chance of a visit</span><span class="rt">3 times better than usual</span></span>'
-    assert chance in one and one.count("%") == 1            # one headline %, the words right under it, nothing else
-    assert one.index('<span class="when">') < one.index(chance) < one.index('<span class="wx">') < one.index('<span class="see">')
+    # compact card: the text column (when, how it compares with usual, weather, See ...) then the % in its own column on
+    # the right (the card's last part), so the card is short
+    chance = '<span class="chance"><b>92%</b><span class="vh"> chance of a visit</span></span></button>'
+    assert one.endswith(chance) and one.count("%") == 1      # one headline %, nothing else
+    assert (one.index('<span class="when">') < one.index('<span class="rt">3 times better than usual</span>') < one.index('<span class="wx">')
+            < one.index('<span class="see">') < one.index('<span class="chance">'))
     assert '<span class="wx">29°F · clear · breezy</span>' in one
     assert '<span class="rank">1</span>' in one and "×" not in one   # plain words, no "×3.1" (F4)
     assert "<b>3%</b>" in two and "Much worse than usual" in two
     # a near-certain sit still reads as a rough guess: never "100%" (display only; the model value is unchanged)
     assert "<b>99%</b>" in top and "100%" not in top and "<b>99%</b>" in near
-    assert '<span class="when">Fri Dec 25 · <span>6am–8am</span></span>' in one   # the times never split at the dash
+    assert '<span class="when">Fri Dec 25 · <span>6–8am</span></span>' in one   # short, and never split at the dash
     assert '<span class="where">Clear &lt;Creek&gt;</span>' in two and "where" not in one
     # the server's window: its own pct and its ratio ("2 times better than usual" from 2.4), not worked out from p
-    assert '<b>31%</b><span class="vh"> chance of a visit</span><span class="rt">2 times better than usual</span>' in srv
+    assert '<b>31%</b><span class="vh"> chance of a visit</span></span>' in srv and '<span class="rt">2 times better than usual</span>' in srv
     # no % yet: the real reason where the % goes (pct_reason), the words still under it; never a stale number
     for c in (gated, stale):
-        assert '<span class="chance"><b class="nodata">More weeks needed</b><span class="vh"> for a percentage.</span><span class="rt">2 times better than usual</span></span>' in c
+        assert '<span class="chance"><b class="nodata">More weeks needed</b><span class="vh"> for a percentage.</span></span>' in c and '<span class="rt">2 times better than usual</span>' in c
         assert "%" not in c
     # checked and found off: says so, never "not enough data" (an older server's note is read the same way)
     for c in (shaky, oldsrv):
@@ -273,13 +276,14 @@ console.log(JSON.stringify([card(false, 0.92, null, {}), card(true, 0.034, null,
         assert "Not enough data" not in c and "%" not in c
     # while the server's first check is still running (self_check.pending, or its "Checking…" note): "Checking…"
     for c in (checking, pending):
-        assert '<b class="nodata">Checking…</b><span class="vh"> for a percentage.</span><span class="rt">2 times better than usual</span>' in c
+        assert '<b class="nodata">Checking…</b><span class="vh"> for a percentage.</span></span>' in c and '<span class="rt">2 times better than usual</span>' in c
         assert "Not enough data" not in c and "%" not in c
     assert ".sit .sbody{flex:1;min-width:0;overflow-wrap:anywhere}" in CSS and ".sit .when span{white-space:nowrap}" in CSS
-    # the % is the biggest text on the card, a little smaller on a narrow phone; the words under it are bold
-    assert ".sit .chance>*{display:block}" in CSS and re.search(r"\.sit \.chance b\{font-size:30px;font-weight:800", CSS)
+    # the % is the biggest text on the card, in its own right column, vertically centered, a little smaller on a narrow
+    # phone; the no-% reason is small text there (two short lines at most), never a headline
+    assert ".sit .chance{flex:none;align-self:center;max-width:6.5em;text-align:right}" in CSS and re.search(r"\.sit \.chance b\{font-size:30px;font-weight:800", CSS)
     assert re.search(r"@media \(max-width:400px\)\{[^\n]*\.sit \.chance b\{font-size:28px\}", CSS)
-    assert ".sit .chance b.nodata{font-size:20px;" in CSS
+    assert ".sit .chance b.nodata{max-width:6.2em;margin-left:auto;font-size:12px;" in CSS
     # one note under the cards: what the % is, with a usual 2 hours' own chance; or the server's reason there's no %
     # yet (pct_note); then how often it was right, from the server's self-check (accuracy_note)
     # one "usual" number only: the accuracy note's "against N% for a usual sit", none in this sentence
@@ -415,7 +419,7 @@ console.log(JSON.stringify([0, 4, 6, 10, 11, 14, 15, 19, 20, 23].map(h => window
     out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
     assert out == ["See these hours ›", "See this morning ›", "See this morning ›", "See this morning ›", "See this afternoon ›",
                    "See this afternoon ›", "See this evening ›", "See this evening ›", "See these hours ›", "See these hours ›"]
-    assert '\'<button type="button" class="sit \' + cls + \'" data-sit="\' + k + \'">' in APP and '"</span></span></button>";' in APP
+    assert '\'<button type="button" class="sit \' + cls + \'" data-sit="\' + k + \'">' in APP and '+ "</span></button>";' in APP
     assert '<span class="see">\' + esc(window.chfPlain.sitLink(h, ' in APP   # and the sit's day (test_qa2_decisions)
     assert '$("best").querySelectorAll("[data-sit]").forEach(b => b.onclick = () => { const [, i, x] = top[+b.dataset.sit]; goSit(x.c.pid, i); });' in APP
     go = APP[APP.index("function goSit"):APP.index("function weekBind")]

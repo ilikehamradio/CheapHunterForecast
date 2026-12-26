@@ -955,19 +955,21 @@ async function guestChecks(browser, problems, check) {
     if (act && /All (cameras|properties)/.test(await page.locator("#title").textContent())) fail(`${what}: a one-property key's headline says "${await page.locator("#title").textContent()}"`);
     if (!(await page.locator("#gout").isVisible())) fail(`${what}: no Sign out button`);
     if ((await page.locator("#best .sit").count()) < 1) fail(`${what}: no best sits`);
-    // each best sit shows its chance as the headline number ("28%") with "2 times better than usual" right under it,
-    // in one block: the % is the card's biggest text, the words start under it, both inside the card
+    // compact card: the text column (when, "2 times better than usual", weather, See …) on the left, the chance in its
+    // own column on the right, vertically centered: the % big, or the no-% reason as small text (two lines at most)
     const sitBad = await page.evaluate(() => [...document.querySelectorAll("#best .sit")].map((c) => {
-      const r = c.getBoundingClientRect(), rt = c.querySelector(".chance .rt"), pc = c.querySelector(".chance b"), body = c.querySelector(".sbody");
-      if (!rt || !body || !/usual/.test(rt.textContent)) return `no "… than usual" words under the % (${rt && rt.textContent})`;
-      // the server's calibrated % or, while it has none yet, "Not enough data yet" in its place
-      if (!pc || !/^(\d{1,2}%|Not enough data yet)$/.test(pc.textContent)) return `no headline % (${pc && pc.textContent})`;
-      const pr = pc.getBoundingClientRect(), wr = rt.getBoundingClientRect(), when = c.querySelector(".when");
-      if (wr.top < pr.bottom - 1 || wr.top - pr.bottom > 8) return "the words aren't right under the %";
+      const r = c.getBoundingClientRect(), rt = c.querySelector(".sbody > .rt"), pc = c.querySelector(".chance b"), body = c.querySelector(".sbody");
+      if (!rt || !body || !/usual/.test(rt.textContent)) return `no "… than usual" words in the text column (${rt && rt.textContent})`;
+      // the server's calibrated % or, while it has none yet, the reason in its place
+      if (!pc || !/^((about)?\d{1,2}(–\d{1,2})?%|Checking…|More weeks needed|Not reliable yet)$/.test(pc.textContent)) return `no headline % or reason (${pc && pc.textContent})`;
+      const pr = pc.getBoundingClientRect(), b = body.getBoundingClientRect(), when = c.querySelector(".when");
+      if (pr.left < b.right - 0.5) return "the % overlaps the text column";
+      if (Math.abs((pr.top + pr.bottom) / 2 - (r.top + r.bottom) / 2) > 6) return "the % isn't vertically centered";
       if (/%$/.test(pc.textContent) && parseFloat(getComputedStyle(pc).fontSize) <= parseFloat(getComputedStyle(when).fontSize)) return "the % isn't the biggest text";
+      if (!/%$/.test(pc.textContent) && (parseFloat(getComputedStyle(pc).fontSize) > 14 || pr.height > 2.7 * parseFloat(getComputedStyle(pc).fontSize))) return "the no-% reason isn't small text on two lines at most";
       if (pr.right > r.right + 0.5) return "the % sticks out of the card";
-      const b = body.getBoundingClientRect();
       if (b.right > r.right + 0.5 || b.bottom > r.bottom + 0.5) return "the text sticks out of the card";
+      if (r.height < 44) return "the card is under 44 px tall";
       if (c.scrollWidth > c.clientWidth) return "the card scrolls sideways";
       return "";
     }).filter(Boolean));

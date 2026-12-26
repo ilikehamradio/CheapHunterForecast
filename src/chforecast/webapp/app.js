@@ -224,6 +224,8 @@ const pctOk = m => m.show_pct !== false;
 const sitPct = (m, p, w) => !pctOk(m) ? "" : w ? (w.pct != null ? String(w.pct) : "") : String(Math.min(99, Math.max(1, Math.round(100 * p))));
 // the server's first check against the photos is still running (a % may come in a minute), not "too little data"
 const pctPending = m => !!(F && F.self_check && F.self_check.pending) || /^Checking/.test((m && m.pct_note) || "");
+// a sit's two hours, short: "7–9am" ("11am–1pm" across noon), so the day and time fit one line on a phone
+const sitHours = h => { const a = ampm(h), b = ampm((h + 2) % 24); return a.slice(-2) === b.slice(-2) ? a.slice(0, -2) + "–" + b : a + "–" + b; };
 const NO_PCT = "No percentage yet. The comparison with usual still holds.";
 // why a card has no %, in a few words: the server's pct_reason (older servers: from the note)
 const noPctLabel = m => {
@@ -292,13 +294,15 @@ function renderWeek() {
     const hx = x.hrs[i], fd = x.c.fd, h = new Date(hx.t).getUTCHours(), r = w ? w.ratio : timesUsual(p, u2, m), cls = rate(r)[1];
     // each card is a button (F7): it shows that sit in the grid below (goSit). A <button> holds only inline content,
     // so the card's parts are <span>s (app.css shows them as blocks)
-    return '<button type="button" class="sit ' + cls + '" data-sit="' + k + '"><span class="rank">' + (k + 1) + '</span><span class="sbody">' + (multi ? '<span class="where">' + esc(x.c.name) + "</span>" : "") + '<span class="when">' + fmtDay(hx.t) + " · <span>" + ampm(h) + "–" + ampm((h + 2) % 24) + "</span></span>"
-      // the chance as the headline number, and right under it how it compares with usual, the two as one block. The
-      // server's own pct (calibrated, 1-99) when it shows one; while its check hasn't found the percentages reliable
-      // (show_pct false, pct null) the reason (noPctLabel) instead, never an uncalibrated number
-      + '<span class="chance">' + (sitPct(m, p, w) ? "<b>" + sitPct(m, p, w) + '%</b><span class="vh"> chance of a visit</span>' : '<b class="nodata">' + noPctLabel(m) + '</b><span class="vh"> for a percentage.</span>')
+    return '<button type="button" class="sit ' + cls + '" data-sit="' + k + '"><span class="rank">' + (k + 1) + '</span><span class="sbody">' + (multi ? '<span class="where">' + esc(x.c.name) + "</span>" : "") + '<span class="when">' + fmtDay(hx.t) + " · <span>" + sitHours(h) + "</span></span>"
       + '<span class="rt">' + esc(cap(window.chfPlain.oddsWords(r))) + ((dropHour(hx.t, fd) || dropHour(hx.t + H, fd)) ? ' <span class="dnote">▼ feeder drops ' + ampm(dropHour(hx.t, fd) ? h : (h + 1) % 24) + "</span>" : "")
-      + '</span></span><span class="wx">' + esc(wxText(hx.t, x.c.W) || "typical weather") + '</span><span class="see">' + esc(window.chfPlain.sitLink(h, Math.floor((hx.t - today()) / DAY), window.chfPlain.DAYS[dow(hx.t)])) + "</span></span></button>";
+      + '</span><span class="wx">' + esc(wxText(hx.t, x.c.W) || "typical weather") + '</span><span class="see">' + esc(window.chfPlain.sitLink(h, Math.floor((hx.t - today()) / DAY), window.chfPlain.DAYS[dow(hx.t)])) + "</span></span>"
+      // the chance as the headline number, big, in its own column on the card's right (vertically centered), so the
+      // card stays short. The server's own pct (calibrated, 1-99) when it shows one; while its check hasn't found the
+      // percentages reliable (show_pct false, pct null) the reason in a few small words (noPctLabel), two short lines
+      // at most, never an uncalibrated number
+      + '<span class="chance">' + (sitPct(m, p, w) ? "<b>" + sitPct(m, p, w) + '%</b><span class="vh"> chance of a visit</span>' : '<b class="nodata">' + noPctLabel(m) + '</b><span class="vh"> for a percentage.</span>')
+      + "</span></button>";
   }).join("") || '<p class="note">No shooting-light hours left this week.</p>') + "</div>"
     // once under the cards (like the app's note): what the % is and what "better than usual" compares it with, or the
     // server's reason there's no % yet (pct_note); then how often it was right, from the server's daily check
