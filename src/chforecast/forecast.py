@@ -17,7 +17,7 @@ from datetime import datetime, timedelta
 
 import numpy as np
 
-from . import astro, db, fcmodel as M, places, selfcheck, views, weather
+from . import astro, clock, db, fcmodel as M, places, selfcheck, views, weather
 from .fcmodel import (ACTIVE_GAP_H, PHOTOS_SQL, SINCE, TEMP_BANDS, active_hours, group_visits,  # noqa: F401
                       since_bucket, since_people, temp_band)
 from .models import DEER, LABELS
@@ -171,7 +171,7 @@ def update_weather(con, s):
         pt = pls[pid].point if pid in pls else None
         if pt and ts:
             first[pt] = min(first.get(pt, ts), ts)
-    today = datetime.now(s.zone).date()
+    today = clock.now(s.zone).date()
     for pt, ts in first.items():
         weather.update_recorded(con, s, pt, datetime.fromisoformat(ts).date(), today)
         weather.update_forecast(con, s, pt)
@@ -183,7 +183,7 @@ def build(con, s, cameras=None, days=7) -> dict:
     gets its own hourly odds from its own weather and sun times. Photos at different properties are never one
     visit. The model version, its calibration and whether percentages are shown come from the self-check."""
     zone = s.zone
-    now = datetime.now(zone).replace(tzinfo=None, minute=0, second=0, microsecond=0)
+    now = clock.now(zone).replace(tzinfo=None, minute=0, second=0, microsecond=0)
     cp = places.camera_props(con)
     sel = set(cp) if cameras is None else set(cameras) & set(cp)
     # the self-check scores every camera together: a part of them (one camera, one property of several) wasn't

@@ -20,7 +20,7 @@ from datetime import datetime, timedelta, timezone
 
 import numpy as np
 
-from . import db, fcmodel as M, places, views
+from . import clock, db, fcmodel as M, places, views
 
 log = logging.getLogger(__name__)
 
@@ -475,7 +475,7 @@ def run(con, s) -> dict:
     # checked_at: for people (the server's time zone); checked_utc: for due(), which can't trust the process's own
     # clock zone (a Docker container runs in UTC whatever time zone the owner picks in Settings)
     out = {"version": MODEL_VERSION, "checked_at": db.now_local(s.zone),
-           "checked_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"), "groups": {}, "season_dates": dated}
+           "checked_utc": clock.now(timezone.utc).isoformat(timespec="seconds"), "groups": {}, "season_dates": dated}
     out.update(photo_mark(con))
     out["setup"] = setup_mark(con, s)              # locations, time zone, cameras, groups: a change checks again (due)
     if not props:
@@ -651,9 +651,9 @@ def due(con, now: datetime | None = None, s=None) -> bool:
         return True
     try:
         if now is None and m.get("checked_utc"):
-            last, now = datetime.fromisoformat(m["checked_utc"]), datetime.now(timezone.utc)
+            last, now = datetime.fromisoformat(m["checked_utc"]), clock.now(timezone.utc)
         else:           # a check from before v0.1.43 (or a test's own clock): the server's local time
-            last, now = datetime.fromisoformat(m["checked_at"]), now or datetime.now()
+            last, now = datetime.fromisoformat(m["checked_at"]), now or clock.now()
     except (KeyError, ValueError, TypeError):
         return True
     return now - last >= EVERY or now < last

@@ -20,6 +20,27 @@ def jpeg(ts: datetime, color=(90, 120, 60)) -> bytes:
     return buf.getvalue()
 
 
+# The made-up demo season (tools/demo_db.py --fake) is built as if it were this moment, and every test that uses it
+# runs with the forecast's clock pinned to the same moment: what those tests see never depends on the day they run.
+DEMO_NOW = "2026-12-25T21:00"                # in the demo's time zone
+DEMO_TZ = "America/Denver"
+
+
+@pytest.fixture(autouse=True)
+def _demo_clock(request):
+    from chforecast import clock
+    if "demo" not in request.fixturenames:
+        assert clock.pinned() is None        # no test leaves the clock pinned for the next one
+        yield
+        return
+    from zoneinfo import ZoneInfo
+    clock.pin(datetime.fromisoformat(DEMO_NOW).replace(tzinfo=ZoneInfo(DEMO_TZ)))
+    try:
+        yield
+    finally:
+        clock.pin(None)
+
+
 _real_connect = socket.socket.connect
 _real_connect_ex = socket.socket.connect_ex
 

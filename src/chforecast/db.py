@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import datetime, timedelta
+
+from . import clock
 from pathlib import Path
 
 SCHEMA_VERSION = 19
@@ -332,7 +334,7 @@ def parse_ts(ts: str) -> datetime:
 
 
 def now_local(zone) -> str:
-    return datetime.now(zone).replace(tzinfo=None).isoformat(timespec="seconds")
+    return clock.now(zone).replace(tzinfo=None).isoformat(timespec="seconds")
 
 
 FUTURE_SLACK_DAYS = 1      # a photo dated more than this after now has a wrong camera clock (set to 2099, say)
@@ -342,7 +344,7 @@ def future_cutoff(zone=None) -> str:
     """Photo times after this are in the future: a camera clock set wrong. They're kept and listed (status, the
     forecast's notes) but not counted as the newest data, so one 2099 photo can't make every later photo look
     late or the forecast think the cameras stopped. With no zone, a day more covers any time zone."""
-    now = datetime.now(zone).replace(tzinfo=None) if zone else datetime.now()
+    now = clock.now(zone).replace(tzinfo=None) if zone else clock.now()
     return (now + timedelta(days=FUTURE_SLACK_DAYS + (0 if zone else 1))).isoformat(timespec="seconds")
 
 

@@ -9,8 +9,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from chforecast import db, fcmodel as M, forecast, selfcheck
+from chforecast import clock, db, fcmodel as M, forecast, selfcheck
 from chforecast.config import Settings
+from tests.conftest import DEMO_NOW
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -140,7 +141,7 @@ def test_accuracy_note_words():
 @pytest.fixture(scope="module")
 def demo(tmp_path_factory):
     d = tmp_path_factory.mktemp("demo")
-    r = subprocess.run([sys.executable, str(ROOT / "tools" / "demo_db.py"), str(d), "--fake", "--days", "90"],
+    r = subprocess.run([sys.executable, str(ROOT / "tools" / "demo_db.py"), str(d), "--fake", "--days", "90", "--now", DEMO_NOW],
                        capture_output=True, text=True, timeout=600)
     assert r.returncode == 0, r.stderr
     return d
@@ -496,11 +497,11 @@ def test_the_daily_check_ignores_the_process_clock_zone(demo, tmp_path, monkeypa
     con = db.connect(tmp_path / "forecast.db")
     model = selfcheck.load(con)
     assert "checked_utc" in selfcheck.run(con, _settings(tmp_path))
-    ahead = datetime.now(ZoneInfo("Pacific/Kiritimati")).replace(tzinfo=None).isoformat(timespec="seconds")
-    utc = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    ahead = clock.now(ZoneInfo("Pacific/Kiritimati")).replace(tzinfo=None).isoformat(timespec="seconds")
+    utc = clock.now(timezone.utc).isoformat(timespec="seconds")
     selfcheck.save(con, dict(model, checked_at=ahead, checked_utc=utc))
     assert not selfcheck.due(con)
-    day_ago = (datetime.now(timezone.utc) - selfcheck.EVERY - timedelta(minutes=1)).isoformat(timespec="seconds")
+    day_ago = (clock.now(timezone.utc) - selfcheck.EVERY - timedelta(minutes=1)).isoformat(timespec="seconds")
     selfcheck.save(con, dict(model, checked_at=ahead, checked_utc=day_ago))
     assert selfcheck.due(con)
     # junk in the stored check: due (runs again), never a crash
@@ -510,7 +511,7 @@ def test_the_daily_check_ignores_the_process_clock_zone(demo, tmp_path, monkeypa
     # a check stored by v0.1.42 (no checked_utc) still works from checked_at
     m = dict(model)
     m.pop("checked_utc", None)
-    m["checked_at"] = datetime.now().isoformat(timespec="seconds")
+    m["checked_at"] = clock.now().isoformat(timespec="seconds")
     selfcheck.save(con, m)
     assert not selfcheck.due(con)
 

@@ -27,7 +27,7 @@ from PIL import Image, ImageOps
 from pydantic import Field
 
 from .body import Body
-from . import (__version__, access, appsignin, astro, db, devices, forecast, model_download, pairing, photocache, places, views,
+from . import (__version__, access, appsignin, astro, clock, db, devices, forecast, model_download, pairing, photocache, places, views,
                weather)
 from .models import DEER, LABELS, inside_crop
 from .sources import pool
@@ -129,7 +129,7 @@ def season(con, s, cameras=None) -> dict:
     allp = places.places(con, s)
     props = [{"property_id": q.property_id, "name": q.name, "location_set": q.has_location,
               "own_location": q.own_location} for q in allp.values()]
-    today = datetime.now(zone).date()
+    today = clock.now(zone).date()
     base = {"version": __version__, "tz": s.tz, "cameras": cams, "properties": props, "views": vs,
             "feeder": feeders.get(focus.property_id), "feeders": feeders,
             # the coming week at each selected property (sun times, daily weather) for the week grid's tabs
@@ -493,7 +493,7 @@ def router(service, admin, resolve, photos, anyone, signins=None) -> APIRouter:
                           "FROM feeders").fetchone()[0],
                 (s.lat, s.lon),
                 c.execute("SELECT max(fetched_at) FROM weather_forecast").fetchone()[0],
-                datetime.now(s.zone).date())
+                clock.now(s.zone).date())
 
     @r.post("/login")
     def login(body: Login, request: Request, response: Response):
@@ -564,7 +564,7 @@ def router(service, admin, resolve, photos, anyone, signins=None) -> APIRouter:
             if sk not in cache["data"]:
                 cache["data"][sk] = season(c, s, sel)
             full = cache["data"][sk]
-        return full if p.admin else share_season(c, p, full, datetime.now(s.zone).date(), s.visit_gap_minutes)
+        return full if p.admin else share_season(c, p, full, clock.now(s.zone).date(), s.visit_gap_minutes)
 
     def unavailable(px: int) -> Response:
         # 200 with an image body: every browser shows it in the <img>; the header tells scripts and tests apart
