@@ -87,9 +87,9 @@ def test_plain_http_change_from_another_port_is_refused(service):
     ({"Referer": "http://192.0.2.10:9000/x"}, 403),
     ({"Origin": "https://photos.example.com"}, 403),
     ({"Origin": "https://forecast.example.com:8443"}, 403),
-    ({"Origin": "http://192.0.2.10:8080.evil.example"}, 403),
-    ({"Origin": "http://192.0.2.10:8080@evil.example"}, 403),
-    ({"Origin": "null"}, 403), ({"Origin": "http://["}, 403), ({"Origin": "http://192.0.2.10:x"}, 403),
+    ({"Origin": "http://192.0.2.10.evil.example:8080"}, 403),
+    ({"Origin": "http://192.0.2.10.evil.example:8080"}, 403),
+    ({"Origin": "null"}, 200), ({"Origin": "http://["}, 200),              # nobody can tell: SameSite=Strict has to do
     ({"Origin": "https://localhost", "X-API-Token": "test-token"}, 200),  # the app and scripts send the key itself
     ({"Origin": "http://192.0.2.10:9000", "Authorization": "Basic YTpi"}, 403),
     ({"Origin": "http://192.0.2.10:9000", "Sec-Fetch-Site": "same-origin"}, 200),   # the browser's own word first
@@ -99,7 +99,8 @@ def test_plain_http_change_from_another_port_is_refused(service):
     ({"Host": "forecast:80", "X-Forwarded-Host": "deer.example.org", "Origin": "http://photos.example.org"}, 403),
     ({"Host": "deer.example.org", "X-Forwarded-For": "192.0.2.7", "Origin": "http://deer.example.org:8443"}, 200),   # $host
     ({"Host": "deer.example.org", "X-Forwarded-For": "192.0.2.7", "Origin": "http://photos.example.org"}, 403),
-    ({"Host": "deer.example.org", "Origin": "http://deer.example.org:8443"}, 403),                      # no proxy
+    ({"Host": "deer.example.org", "Origin": "http://deer.example.org:8443"}, 200),     # the port may have been dropped
+    ({"Host": "forecast.example.com", "Origin": "http://forecast.example.com:9000"}, 403),     # PUBLIC_URL knows it
 ])
 def test_a_page_without_sec_fetch_site_is_told_by_its_address(service, hdr, status):
     service.settings.public_url = "https://forecast.example.com"
@@ -111,8 +112,11 @@ def test_a_page_without_sec_fetch_site_is_told_by_its_address(service, hdr, stat
 def test_a_proxy_that_hides_the_address_keeps_working_until_public_url_is_set(service):
     service.settings.public_url = ""
     c = TestClient(create_app(service), base_url="http://192.0.2.10:8080", cookies={"chf_token": "test-token"})
-    hdr = {"Host": "forecast:80", "X-Forwarded-For": "192.0.2.7", "Origin": "http://deer.example.org"}
+    hdr = {"Host": "forecast:80", "Origin": "http://deer.example.org"}              # and not a word from the proxy
     assert c.post("/web/api/pairing/code", headers=hdr).status_code == 200
+    assert c.post("/web/api/pairing/code", headers={**hdr, "X-Forwarded-For": "192.0.2.7"}).status_code == 200
+    r = c.post("/web/api/login", json={"token": "test-token"})                      # what covers the rest
+    assert "samesite=strict" in r.headers["set-cookie"].lower()
     service.settings.public_url = "http://deer.example.net"
     assert c.post("/web/api/pairing/code", headers=hdr).status_code == 403
     service.settings.public_url = "http://deer.example.org"

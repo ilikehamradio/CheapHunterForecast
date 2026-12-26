@@ -330,8 +330,8 @@ class SameSiteOnly:
     one-time code itself, are left alone.
 
     Browsers leave Sec-Fetch-Site out on plain http to anything but localhost (a server on the home network), and old
-    ones always do. Then the page's address (Origin, else Referer) must be one of this server's own (own_page). A
-    request with neither header isn't from a browser's page as far as anyone can tell, and goes through.
+    ones always do. Then the page's address (Origin, else Referer) decides, but only when it is certain (own_page): an
+    owner behind a proxy that hides the address must never be locked out.
 
     "Carries its key in a header" is exactly what the sign-in check reads (web.token_of): X-API-Token, or
     Authorization: Bearer with a key after it. Then the cookie isn't used at all, so there is nothing to protect.
@@ -347,7 +347,6 @@ class SameSiteOnly:
     REFUSED = json.dumps({"detail": "This change came from another page, not this server's own: open the server's "
                                     "address in the browser and try again there."}).encode()
 
-    PROXIED = (b"x-forwarded-for", b"x-forwarded-proto", b"x-forwarded-host", b"x-real-ip", b"forwarded", b"via")
 
     def __init__(self, app, settings):
         self.app, self.settings = app, settings
@@ -362,35 +361,37 @@ class SameSiteOnly:
             return None
 
     def own_page(self, h: dict) -> bool:
-        """Whether Origin (or Referer) is an address of this server: the host and port the request came to, the one
-        a reverse proxy says it came to, or PUBLIC_URL. A page can't make a browser send the X-Forwarded headers
-        without asking this server first (CORS), so they're good for this whoever sent them. A proxy that drops the
-        port from Host, or puts its own upstream's name there, with nothing to tell the real one by (no
-        X-Forwarded-Host, no PUBLIC_URL), gets the benefit of the doubt, as before this check."""
-        says = (h.get(b"origin") or h.get(b"referer") or b"").decode("latin-1").strip()
-        if not says:
+        """False only when Origin (or Referer) is certainly not this server's page. The cookies are SameSite=Strict, so
+        no other site gets to use them; what's left is another port or name beside this server. Certain is: the host
+        name the request came to with another port than the one it came to; or, when the server knows its address
+        (PUBLIC_URL, or the X-Forwarded-Host of a proxy), a page that is neither there nor on the host the request
+        came to. Anything else goes through, as before this check: a proxy may put its own upstream's name in Host, or
+        drop the port from it, and say nothing. (A page can't make a browser send X-Forwarded headers without asking
+        this server first, CORS, so they're good for this whoever sent them.)"""
+        def text(k):
+            return h.get(k, b"").decode("latin-1").split(",")[0].strip()
+        says = text(b"origin") or text(b"referer")
+        page = self.address(says) if "://" in says else None
+        port = page and (page[1] or page[2])
+        if not port:
             return True
-        page = self.address(says) if "://" in says else None        # "null" (a sandboxed page) is nobody's
-        if page is None:
-            return False
-        port = page[1] or page[2]
-        public = self.address(self.settings.public_url) if self.settings.public_url else None
-        if public and (page[0], port) == (public[0], public[1] or public[2]):
+
+        def at(addr):
+            """True: the page is there. False: it isn't. None: the same name, and no port to compare."""
+            if page[0] != addr[0]:
+                return False
+            if addr[1] or addr[2]:
+                return port == (addr[1] or addr[2])
+            return True if port in (80, 443) else None
+        came = self.address(text(b"host"))
+        known = [a for a in (self.address(self.settings.public_url or ""), self.address(text(b"x-forwarded-host"))) if a]
+        fits = [at(a) for a in (came, *known) if a]
+        fport = text(b"x-forwarded-port")
+        if True in fits or (fport == str(port) and any(page[0] == a[0] for a in (came, *known) if a)):
             return True
-        proxied = any(k in h for k in self.PROXIED)
-        given = h.get(b"x-forwarded-host", b"").decode("latin-1").split(",")[0].strip()
-        host = self.address(given or h.get(b"host", b"").decode("latin-1"))
-        if host is None:
-            return False
-        fport = h.get(b"x-forwarded-port", b"").decode("latin-1").split(",")[0].strip()
-        if page[0] == host[0]:
-            if host[1] is not None:
-                return port == host[1] or (fport.isdigit() and port == int(fport))
-            if port in (80, 443) or (fport.isdigit() and port == int(fport)):
-                return True
-            return proxied and not fport                             # nginx's $host: the port is left out
-        inside = "." not in host[0] or host[0].replace(".", "").isdigit()       # a container's name, an IP address
-        return proxied and not given and not public and inside
+        if any(page[0] == a[0] and (a[1] or a[2]) for a in (came, *known) if a):
+            return False                     # this server's name, another port
+        return None in fits or not known
 
     def refused(self, scope) -> bool:
         if scope["type"] != "http" or scope["method"].encode() in self.SAFE or scope["path"] in self.OPEN:

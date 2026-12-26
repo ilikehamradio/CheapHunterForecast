@@ -664,9 +664,14 @@ photos with this server's head too (409 without the embedder).
   A change (anything but GET, HEAD and OPTIONS) signed in only by the `chf_token` or `chf_app` cookie must come
   from the server's own page: a browser request whose `Sec-Fetch-Site` is anything but `same-origin` or `none`
   (`same-site`, `cross-site`) gets 403 ("This change came from another page..."). Browsers leave that header out on
-  plain `http://` to a home-network address, and old ones always do: then `Origin` (or `Referer` without it) must
-  be the host and port the request came to (`Host`, or `X-Forwarded-Host` and `X-Forwarded-Port` from a proxy) or
-  `PUBLIC_URL`, else the same 403. A request with none of the three (a script) is let through. A request that carries its key in a header, `X-API-Token: <key>` or
+  plain `http://` to a home-network address, and old ones always do: then `Origin` (or `Referer` without it) is compared
+  with the host and port the request came to (`Host`), and a change gets the same 403 only when the server is certain:
+  its own host name with another port, or, when it knows its address (`PUBLIC_URL`, or a proxy's
+  `X-Forwarded-Host`), a page that is neither there nor on `Host`. When it can't tell (no `PUBLIC_URL`, and a proxy
+  that hides the address or drops the port), the change is let through; the cookies are SameSite=Strict, so other
+  sites are kept out either way. Set `PUBLIC_URL` to the address you open, and pass `Host` on, for the full check. A
+  request with none of the three headers (a script) is let through. A request that carries its key in a header,
+  `X-API-Token: <key>` or
   `Authorization: Bearer <key>`, isn't affected: the cookie isn't used for it. Any other `Authorization` header
   (a proxy's HTTP Basic sign-in, `Bearer` with nothing after it) carries no key, so the cookie signs the request
   in and the check applies. `/web/api/login`, `/web/api/setup/claim` and `/app-signin` aren't affected either:
