@@ -283,7 +283,8 @@ about 11 min)". Photos that never leave the queue aren't waited for.
 own, no default in Settings → Location & time and no camera spot (a property without the first two uses the middle of
 its cameras' spots, else of every camera's). Then there's no sunrise, sunset or weather there, and animals without a
 percentage say `pct_reason: "no_location"`. Which properties: `properties[].location_set`. Coordinates are never
-sent; share keys see the same flag and no locations.
+sent; share keys see the same flag and no locations. No range is sent then either (`show_range: false`, `range`,
+`pct_low` and `pct_high` null), even if the stored check's range held: no numbers next to "set the location".
 
 `weather_off` (newer servers) is `true` when the owner turned **Use the weather forecast** off: a property with a
 location then has no hours for the coming week, and its note says so with where to turn it on ("The weather

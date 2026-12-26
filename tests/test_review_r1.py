@@ -866,3 +866,31 @@ def test_a_broken_stored_range_is_no_range_never_a_crash_or_a_number(demo, tmp_p
         assert not a["show_range"] and a["range"] is None, junk
         assert all(w["pct_low"] is None and w["pct_high"] is None for w in a["windows"]), junk
         assert a["pct_reason"] == "not_reliable" and "Too few checked weeks for a range yet" in a["pct_note"], junk
+
+
+# ------------------------------------------------------------------ no range numbers next to "set the location"
+def test_no_range_numbers_while_a_property_has_no_location(demo, tmp_path):  # noqa: F811
+    con, s = _demo_copy(demo, tmp_path)
+    m = selfcheck.load(con)
+    m["setup"] = selfcheck.setup_mark(con, s)
+    assert m["groups"]["deer_all"]["range"]["ok"]
+    m["groups"]["deer_all"].update(show_pct=False, recent={"weeks": 2, "said": 0.32, "seen": 0.06, "ok": False})
+    selfcheck.save(con, m)
+    a = forecast.build(con, s)["animals"]["deer_all"]
+    assert a["show_range"] and a["range"] and all(w["pct_low"] is not None for w in a["windows"])    # with a location
+    # the location is cleared (or was never saved: defaults, no property location, no camera spots)
+    with con:
+        con.execute("UPDATE properties SET lat = NULL, lon = NULL")
+        con.execute("UPDATE cameras SET lat = NULL, lon = NULL")
+    s2 = Settings(data_dir=tmp_path, tz="America/Denver", weather_enabled=False)
+    for model in (m, {**m, "setup": selfcheck.setup_mark(con, s2)}):         # before and after the recheck
+        selfcheck.save(con, model)
+        f = forecast.build(con, s2)
+        assert f["location_missing"]
+        a = f["animals"]["deer_all"]
+        assert a["pct_reason"] == "no_location" and a["pct_note"] == forecast.PCT_NO_LOCATION
+        assert a["show_range"] is False and a["range"] is None
+        for blk in [a] + [p["animals"]["deer_all"] for p in f["properties"]]:
+            for w in blk["windows"]:
+                assert w["pct_low"] is None and w["pct_high"] is None and w["pct"] is None and w["p"] is None
+                assert w["headline"] in ("record", "reason")

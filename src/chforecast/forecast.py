@@ -328,6 +328,11 @@ def build(con, s, cameras=None, days=7) -> dict:
         # most 40 points wide (selfcheck.range_check); else the past record only
         half = rg["half"] if not show_pct and whole and cal and rg.get("ok") else None
         seen = {f: Counter(r.get(f) for r in rows) for f in cfg["feats"]}
+        if no_loc:
+            # a property in the selection has no location: the card says "set the location", and no range numbers
+            # go next to that (a stored check's range, from before the location was cleared, held with sun times
+            # and weather the forecast no longer has)
+            half = None
         effects = {}
         for f in cfg["feats"]:
             if f not in EFFECT_FEATS:
