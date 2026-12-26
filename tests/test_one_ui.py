@@ -366,3 +366,82 @@ def test_camera_facing_and_the_feeder_as_the_new_pages_send_them(client):
     for bad in ({"enabled": True, "seconds": 601}, {"enabled": True, "since": "last week"}, {"enabled": True, "times": ["x"] * 13}):
         assert client.put("/api/v1/feeder?property=1", json=bad).status_code == 422, bad
     assert client.put("/api/v1/feeder?property=1", json={"enabled": False}).status_code == 200
+
+
+# CheapHunter src/server/photos.ts PHOTO_ROUTES, setup.ts SETUP_ROUTES and species.ts SPECIES_ROUTES, word for word:
+# Photos settings, first-run setup and the species model with its re-check, in the new pages
+LAST_OWNER_ROUTES = [
+    "DELETE /web/api/admin/sftp/password",
+    "DELETE /web/api/admin/sources/remotes/{name}",
+    "GET /api/v1/recheck",
+    "GET /api/v1/recheck/changes",
+    "GET /api/v1/recheck/estimate",
+    "GET /web/api/admin/folders",
+    "GET /web/api/admin/models",
+    "GET /web/api/admin/sources",
+    "GET /web/api/admin/sources/browse",
+    "GET /web/api/admin/sources/plain-warning",
+    "GET /web/api/admin/species",
+    "GET /web/api/admin/storage",
+    "GET /web/api/pairing",
+    "GET /web/api/setup/check-url",
+    "GET /web/api/setup/info",
+    "GET /web/api/setup/status",
+    "GET /web/api/teach/crop/{det_id}",
+    "PATCH /api/v1/properties/{property_id}",
+    "POST /api/v1/recheck/notice/dismiss",
+    "POST /api/v1/recheck/pause",
+    "POST /api/v1/recheck/resume",
+    "POST /api/v1/recheck/undo",
+    "POST /web/api/admin/folders",
+    "POST /web/api/admin/models/classifier",
+    "POST /web/api/admin/models/relabel",
+    "POST /web/api/admin/sdcard/forget",
+    "POST /web/api/admin/sftp/keys",
+    "POST /web/api/admin/sftp/keys/remove",
+    "POST /web/api/admin/sftp/password",
+    "POST /web/api/admin/sources/oauth/cancel",
+    "POST /web/api/admin/sources/oauth/finish",
+    "POST /web/api/admin/sources/oauth/start",
+    "POST /web/api/admin/sources/remotes",
+    "POST /web/api/admin/sources/sftp/hostkey",
+    "POST /web/api/admin/sources/sharelink",
+    "POST /web/api/admin/sources/sharelink/check",
+    "POST /web/api/admin/sources/test",
+    "POST /web/api/admin/sources/use",
+    "POST /web/api/admin/storages",
+    "POST /web/api/admin/storages/{sid}/default",
+    "POST /web/api/admin/storages/{sid}/remove",
+    "POST /web/api/admin/storages/{sid}/start",
+    "POST /web/api/admin/storages/{sid}/stop",
+    "POST /web/api/admin/storage/use-library",
+    "POST /web/api/setup/claim",
+    "POST /web/api/setup/finish",
+    "PUT /web/api/admin/sdcard",
+    "PUT /web/api/admin/settings",
+    "PUT /web/api/admin/sftp",
+]
+SETUP_OPEN = {("GET", "/web/api/setup/status"), ("POST", "/web/api/setup/claim")}     # before there is an owner
+
+
+def test_last_owner_screen_routes_exist_and_are_owner_only(client, service):
+    have = set(api_routes(create_app(service)))
+    share = {"Authorization": "Bearer " + client.post(
+        "/api/v1/share-keys", headers=ADMIN, json={"label": "Buddy", "scopes": ["forecast", "activity"]}).json()["token"]}
+    for r in LAST_OWNER_ROUTES:
+        m, p = r.split(" ", 1)
+        assert (m, p) in have, r
+        if (m, p) in SETUP_OPEN:                 # answered without a key: the next test says what they give away
+            continue
+        assert (m, p) not in access.SHARE_ROUTES and (m, p) not in access.PUBLIC_ROUTES, r
+        path = re.sub(r"\{\w+\}", "1", p)
+        assert client.request(m, path, json={}).status_code == 401, r
+        assert client.request(m, path, json={}, headers=share).status_code == 403, r
+
+
+def test_setup_status_says_nothing_but_whether_there_is_an_owner(client):
+    """What the new setup screen reads before anyone is signed in: no address, key, location or photo count."""
+    st = client.get("/web/api/setup/status").json()
+    assert st["claimed"] is True and set(st) <= {"claimed", "signed_in", "owner", "finished"}
+    assert client.get("/web/api/setup/info").status_code == 401
+    assert client.post("/web/api/setup/claim", json={}).status_code == 409
