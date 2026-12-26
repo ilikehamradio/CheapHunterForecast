@@ -393,6 +393,13 @@ weights, before calibration.)
   container's own clock zone can't make it run early or at every look.
 - **Forecast weather is a forecast.** The model learned from recorded weather and is applied to forecast weather.
   The point is rounded to about 10 km.
+- **A camera that was replaced isn't waited for.** The wait above is for a card that will come in. When cameras
+  that started around or after the busy camera's last photo (from 7 days before it) have since run for at least 14
+  days (`REPLACED_MIN_DAYS`) and take at least half the photos a day it took in its last 4 weeks, its place was
+  clearly taken (a new camera id at the spot, a stolen camera put back): the hours since are watched about as well
+  as before, so they count at once, not after 120 days. A sparse motion-only camera that was there all along, or a
+  new one that takes a few photos a week, never ends the wait. A camera moved to another property, or removed with
+  its photos, holds nothing.
 - **Clock time.** The time block is clock time, which moves against sunrise at the daylight-saving change; the light
   fact follows the sun.
 - **Small samples.** It forecasts from about 12 visit hours, and categories seen for less than a day are noise. Trust

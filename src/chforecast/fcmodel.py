@@ -48,6 +48,7 @@ ACTIVE_GAP_H = 72        # camera hours count as "running" inside stretches with
 MAIN_SHARE = 0.5          # a camera that took at least this share of a property's photos in its last 4 weeks
 PENDING_DAYS = 120       # about a season: within one, a camera that stops is waited for, so taking its hours back
                          # in (and the motion-only cameras' hours alone) never swings the forecast mid-season
+                         # (not one that was clearly replaced: replaced_cameras)
 SIT_K = (0.5, 1.5)       # bounds of the linked-hours factor k
 
 # The model the forecast runs: which facts it uses, how fast old weeks fade (half-life in days, None: never) and
@@ -226,6 +227,40 @@ def main_cameras(Pp, vkey: dict, last_photo: dict, days=28) -> set:
     return out
 
 
+# A waiting main camera whose place was clearly taken isn't waited for: its photos aren't coming (replaced by a new
+# camera id, stolen and put back, swapped for another model). "Clearly": cameras that began around or after its last
+# photo have since run this long and take at least MAIN_SHARE of the photos a day it took, so the hours after it
+# stopped are watched about as well as before and counting them swings nothing. A sparse motion-only camera that was
+# there all along, or a new one that takes a few photos a week, never ends the wait.
+REPLACED_MIN_DAYS = 14
+REPLACED_OVERLAP_DAYS = 7     # the new camera may have gone up this long before the old one's last photo
+
+
+def replaced_cameras(Pp, vkey: dict, last_photo: dict, main: set, days=28) -> set:
+    """The keys in main that stopped and were clearly replaced (see REPLACED_MIN_DAYS)."""
+    if not main:
+        return set()
+    by_key = defaultdict(list)
+    for ts, r in Pp:
+        by_key[vkey.get(r["camera"], r["camera"])].append(ts)
+    out = set()
+    for k in main:
+        t = last_photo[k]
+        new = [j for j, ts in by_key.items() if j != k and ts[0] >= t - timedelta(days=REPLACED_OVERLAP_DAYS)]
+        after = [x for j in new for x in by_key[j] if x > t]
+        if not after:
+            continue
+        span = (max(after) - t).total_seconds() / 86400
+        if span < REPLACED_MIN_DAYS:
+            continue
+        lo = max(by_key[k][0], t - timedelta(days=days))
+        own = sum(1 for x in by_key[k] if x >= lo)
+        own_rate = own / max(1.0, (t - lo).total_seconds() / 86400)
+        if len(after) / span >= MAIN_SHARE * own_rate:
+            out.add(k)
+    return out
+
+
 def visit_runs(csight, labs, gap: timedelta) -> list[tuple[datetime, datetime, list[str]]]:
     """Visits of one animal group at one property: (start, end, cameras) of runs no more than gap apart."""
     out = []
@@ -292,7 +327,8 @@ def gather(con, s, sel: set[str]) -> list[Prop]:
         p.shoot = [astro.shooting_light(h, pl.lat, pl.lon, s.zone) for h in act]
         p.csight = [(t, c, lab) for t, c, lab in sightings if cp[c] == pid]
         p.keyhours = {k: set(v) for k, v in per_cam.items()}
-        p.until = waiting_until(end, last_photo, main_cameras(Pp, vkey, last_photo))
+        main = main_cameras(Pp, vkey, last_photo)
+        p.until = waiting_until(end, last_photo, main - replaced_cameras(Pp, vkey, last_photo, main))
         out.append(p)
     if sh:
         homes = {key: home for key, home in sh.values()}
