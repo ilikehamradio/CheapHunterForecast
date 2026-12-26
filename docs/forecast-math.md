@@ -432,13 +432,23 @@ is sent without its old, uncalibrated percentages.
      happened. The note then says what it said and what happened ("over the last 2 weeks it said about 33% for a
      sit and 5% happened").
 
-   **A range instead.** When only the latest weeks failed, each best sit shows a range: its chance give or take the
+   **A range instead.** When there's no single %, each best sit can show a range: its chance give or take the
    largest miss of any checked week (that week's sits' average said vs what happened), so a week like the worst one
    so far still lands inside, in whole percents 1-99 ("about 15–43%"). It's shown only if it would have held week by
    week (each week's range from the weeks before it only) at least 3 times in 4, over at least 3 tested weeks, and
-   isn't over 60 points wide (give or take 30). Narrower ranges (the 10th to 90th percentile of the misses) held on
+   isn't over 40 points wide (give or take 20). Narrower ranges (the 10th to 90th percentile of the misses) held on
    only 2-3 of 5 weeks of one real season, because the rut's burst is bigger than anything before it. Otherwise the
    note says why there's no range (too wide to help, didn't hold, too few weeks) and the comparison words stay.
+
+   **The past record.** Every best sit also carries its record at its property: of the past days the selection's
+   cameras ran through the sit's clock hours (in the same rut stretch when the property has a peak of the rut; else
+   the whole season so far), on how many a visit started in them ("Seen on 4 of the 12 past days your cameras ran
+   6–8 AM this season"). Photos only: an hour a camera wasn't running, or after a waiting camera's last photo,
+   doesn't count, and nothing is inferred. It takes 3 such days; with fewer it's left out with the reason. The card
+   leads with the % when there is one (the record under it), else with the record (the range under it when there is
+   one), else with the plain reason (`headline`). On one real season the record was there for every sit, and it
+   missed the next week's rate by 22 points on average for any deer (18 for does and bucks): a record, not a
+   promise. Keeping it to the rut stretch didn't make it closer with one season.
 
    A selection of part of the cameras (one camera, or one property of several) gets no percentage: the check
    scores every camera together, not that part alone. Its sits are still ranked.

@@ -396,7 +396,7 @@ def test_no_percentage_says_the_real_reason(demo, tmp_path):
     shutil.copy(demo / "forecast.db", tmp_path / "forecast.db")
     con = db.connect(tmp_path / "forecast.db")
     model = selfcheck.load(con)
-    model["groups"]["deer_all"]["show_pct"] = False          # checked, found off
+    model["groups"]["deer_all"].update(show_pct=False, range=None)   # checked, found off, no honest range
     model["groups"].pop("doe", None)                         # not checked yet: too few weeks
     selfcheck.save(con, model)
     a = forecast.build(con, _settings(tmp_path))["animals"]
@@ -638,3 +638,72 @@ def test_range_half_width_and_coverage_on_junk_and_sparse_weeks():
     assert selfcheck.range_check(tiny) is None                     # weeks with too few sits don't count
     flat = [_fold(d + timedelta(days=7 * i), .2, .2) for i in range(8)]
     assert selfcheck.range_check(flat)["half"] == selfcheck.RANGE_FLOOR and selfcheck.range_check(flat)["ok"]
+
+
+# ------------------------------------------------------------------ a sit's past record
+def _ran(days, start=datetime(2026, 11, 1), hours=range(5, 20)):
+    p = _prop()
+    p.act = [start + timedelta(days=d, hours=h) for d in range(days) for h in hours]
+    p.act_days = sorted({h.date() for h in p.act})
+    return p
+
+
+def test_past_record_counts_real_days_only():
+    p = _ran(10)
+    h0 = datetime(2026, 11, 20, 6)
+    seen = {datetime(2026, 11, d, 7) for d in (2, 5, 9)} | {datetime(2026, 11, 3, 12)}   # noon: another slot
+    r = forecast.past_record(p, seen, h0)
+    assert (r["record_hits"], r["record_sits"], r["record_reason"]) == (3, 10, None)
+    assert r["record_basis"] == "Seen on 3 of the 10 past days your cameras ran 6–8 AM this season."
+    assert forecast.past_record(p, set(), h0)["record_hits"] == 0                # zero visits: 0 of 10, still shown
+    p.act = [h for h in p.act if not (h.day in (4, 6) and h.hour == 7)]          # a camera off for an hour: no sit
+    assert forecast.past_record(p, seen, h0)["record_sits"] == 8
+    p.until = datetime(2026, 11, 5, 23)                                           # waiting camera: later days wait
+    assert forecast.past_record(p, seen, h0)["record_sits"] == 4                  # Nov 1, 2, 3 and 5
+    assert forecast.past_record(p, seen, datetime(2026, 11, 3, 6))["record_sits"] is None   # only past days count
+
+
+def test_past_record_needs_three_sits_and_says_why():
+    r = forecast.past_record(_ran(2), {datetime(2026, 11, 1, 7)}, datetime(2026, 11, 20, 17))
+    assert r["record_sits"] is None and r["record_hits"] is None and r["record_basis"] is None
+    assert r["record_reason"] == "Only 2 past days with your cameras running 5–7 PM this season: a record takes 3."
+    assert forecast.past_record(_prop(), set(), datetime(2026, 11, 20, 6))["record_reason"].startswith("Only 0 past")
+    r = forecast.past_record(_ran(1), set(), datetime(2026, 11, 20, 11))
+    assert r["record_reason"] == "Only 1 past day with your cameras running 11 AM–1 PM this season: a record takes 3."
+
+
+def test_past_record_keeps_to_the_rut_stretch():
+    p = _ran(40, start=datetime(2026, 10, 15))
+    p.dates = {"rut": (11, 15), "opener": None}
+    seen = {datetime(2026, 10, 16, 7), datetime(2026, 11, 14, 7), datetime(2026, 11, 16, 7)}
+    r = forecast.past_record(p, seen, datetime(2026, 11, 20, 6))
+    assert (r["record_hits"], r["record_sits"]) == (2, 12)                       # Nov 8-19: the peak rut so far
+    assert r["record_basis"].endswith("6–8 AM in the peak rut.")
+
+
+def test_every_sit_carries_its_record_and_headline(demo, tmp_path):
+    import shutil
+    shutil.copy(demo / "forecast.db", tmp_path / "forecast.db")
+    con = db.connect(tmp_path / "forecast.db")
+    f = forecast.build(con, _settings(tmp_path))
+    wins = [w for a in f["animals"].values() for w in a["windows"]]
+    assert wins
+    for w in wins:
+        assert {"record_hits", "record_sits", "record_basis", "record_reason", "headline"} <= set(w)
+        assert w["headline"] == ("pct" if w["pct"] is not None else "record" if w["record_sits"] else "reason")
+        if w["record_sits"]:
+            assert 0 <= w["record_hits"] <= w["record_sits"] and w["record_sits"] >= forecast.RECORD_MIN_SITS
+        else:
+            assert w["record_reason"]
+        if w["pct_low"] is not None:
+            assert w["pct_high"] - w["pct_low"] <= 41                             # a range only when narrow
+    cams = sorted(r[0] for r in con.execute("SELECT camera FROM cameras"))
+    one = forecast.build(con, _settings(tmp_path), cameras={cams[0]})            # one camera: its own days only
+    for g, a in one["animals"].items():
+        for w in a["windows"]:
+            assert w["headline"] in ("record", "reason") and w["pct"] is None   # a part selection: no %
+            every = {x["start"]: x for x in f["animals"].get(g, {}).get("windows", [])}.get(w["start"])
+            if w["record_sits"] and every and every["record_sits"]:
+                assert w["record_sits"] <= every["record_sits"]                 # its own days, never more
+    nowhere = forecast.build(con, Settings(data_dir=tmp_path, weather_enabled=False))   # no location, default zone
+    assert all(w["headline"] in ("pct", "record", "reason") for a in nowhere["animals"].values() for w in a["windows"])

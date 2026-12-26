@@ -81,6 +81,41 @@ def range_note(name: str, rg: dict) -> str:
             "is still a rough guide.")
 
 
+RECORD_MIN_SITS = 3
+
+
+def _clock(h0: datetime, width: int) -> str:
+    a, b = h0, h0 + timedelta(hours=width)
+    return f"{a:%-I}–{b:%-I %p}" if a.strftime("%p") == b.strftime("%p") else f"{a:%-I %p}–{b:%-I %p}"
+
+
+def past_record(b, starts: set, h0: datetime, width: int = 2) -> dict:
+    """The sit's past record at its property: of the past days the selection's cameras ran through these clock hours
+    (in the same rut stretch if the property has a peak of the rut), on how many a visit started in them. Photos
+    only: days a camera wasn't running, or after a waiting camera's last photo, don't count."""
+    on = set(b.act)
+    md = b.dates.get("rut")
+    phase = M.rut_bucket(h0.date(), md) if md else None
+    hrs = [h0.hour + i for i in range(width)]
+    sits = hits = 0
+    for d in sorted({h.date() for h in on}):
+        if d >= h0.date() or (phase and M.rut_bucket(d, md) != phase):
+            continue
+        hs = [datetime.combine(d, datetime.min.time()).replace(hour=x) for x in hrs if x < 24]
+        if len(hs) < width or not all(h in on for h in hs) or (b.until is not None and hs[-1] > b.until):
+            continue
+        sits += 1
+        hits += any(h in starts for h in hs)
+    when = f"{_clock(h0, width)} " + ("outside the rut" if phase == "not rut" else f"in the {phase}" if phase
+                                      else "this season")
+    if sits < RECORD_MIN_SITS:
+        return {"record_hits": None, "record_sits": None, "record_basis": None,
+                "record_reason": f"Only {sits} past {'day' if sits == 1 else 'days'} with your cameras running "
+                                 f"{when}: a record takes {RECORD_MIN_SITS}."}
+    return {"record_hits": hits, "record_sits": sits, "record_reason": None,
+            "record_basis": f"Seen on {hits} of the {sits} past days your cameras ran {when}."}
+
+
 def skip_note(name: str, n: int, reason: str) -> str:
     """Why an animal group got no forecast, in plain words (shown in place of the week's odds)."""
     what = name.lower().removeprefix("any ")
@@ -197,6 +232,7 @@ def build(con, s, cameras=None, days=7) -> dict:
             starts = Counter(t.replace(minute=0, second=0)
                              for t in group_visits([t for t, lab in b.sightings if lab in labs], gap))
             ys += [1.0 if starts.get(h) else 0.0 for h in b.act]
+            b.starts = set(starts)
             on = set(b.act)
             runs += [(r, b, on) for r in M.visit_runs(b.csight, set(labs), gap)]
         drop = views.copies([r for r, _, _ in runs], [b.pl.property_id for _, b, _ in runs], shared, gap) if shared else ()
@@ -242,8 +278,9 @@ def build(con, s, cameras=None, days=7) -> dict:
         # the latest weeks were off but the season passed: a range (the largest weekly miss either side), if it held
         # week by week and isn't uselessly wide (selfcheck.range_check); else the comparison words only
         rg = gm["range"] or {}
-        half = (rg["half"] if not show_pct and whole and cal and gm["pooled_ok"] and rg.get("ok")
-                and not (gm["recent"] or {}).get("ok", True) else None)
+        # no single %: the honest range (the largest weekly miss either side), if it held week by week and is at
+        # most 40 points wide (selfcheck.range_check); else the past record only
+        half = rg["half"] if not show_pct and whole and cal and rg.get("ok") else None
         seen = {f: Counter(r.get(f) for r in rows) for f in cfg["feats"]}
         effects = {}
         for f in cfg["feats"]:
@@ -259,6 +296,10 @@ def build(con, s, cameras=None, days=7) -> dict:
             win = windows(b.fut, pf, b.fshoot, k=k, usual_sit=usual_sit, show_pct=show_pct, power=power, half=half)
             for x in win:
                 x.update(property_id=b.pl.property_id, property=b.pl.name)
+                x.update(past_record(b, b.starts, datetime.strptime(x["start"], ISO)))
+                # what the card's right column leads with: the %, else the past record (with the range under it
+                # when there is one), else the plain reason (pct_reason / record_reason)
+                x["headline"] = ("pct" if x["pct"] is not None else "record" if x["record_sits"] else "reason")
             all_windows += win
             win_out = [{k2: v for k2, v in x.items() if k2 != "_p"} for x in win]
             per_prop[i][g] = {"hours": [hour_out(h, float(p), usual, show_pct, power) for h, p in zip(b.fut, pf)],

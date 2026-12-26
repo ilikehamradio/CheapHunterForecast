@@ -24,7 +24,7 @@ from . import db, fcmodel as M
 log = logging.getLogger(__name__)
 
 MODEL_META = "forecast_model"
-MODEL_VERSION = 4               # the model's code version: a stored check from another version is ignored, and a new
+MODEL_VERSION = 5               # the model's code version: a stored check from another version is ignored, and a new
                                 # one runs within seconds of start. Bump it whenever the check or the calibration changes
                                 # (3: v0.1.40's slope pull, chance bound and waiting cameras; 4: the latest weeks' guard)
 WARM_DAYS, STEP_DAYS, HORIZON_DAYS = 28, 7, 7
@@ -50,7 +50,7 @@ RECENT_WEEKS = 2
 # RANGE_MIN_WEEKS weeks with RANGE_MIN_SITS sits each; at least +-RANGE_FLOOR; wider than RANGE_CAP in all: no
 # range, the comparison words only
 RANGE_MIN_WEEKS, RANGE_MIN_SITS = 4, 10
-RANGE_FLOOR, RANGE_CAP = 0.05, 0.60
+RANGE_FLOOR, RANGE_CAP = 0.05, 0.40   # wider than 40 points in all is too wide to help a sit
 RANGE_MIN_COVER = 0.75          # ... and only if, week by week, it held about 80% of the time (3 of 4 weeks at least)
 RATIO_POWER = (0.7, 1.0)        # bounds of the "times better" shrink (ratio_power)
 CAL_HALF_FOLDS = 4              # "recent" calibration: a week's predictions count half after 4 more weeks
