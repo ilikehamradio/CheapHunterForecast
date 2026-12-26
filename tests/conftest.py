@@ -168,3 +168,16 @@ def _hermetic_storage(tmp_path_factory, monkeypatch):
     monkeypatch.setenv("CHF_SDCARD_SOCKET", str(base / "run" / "sdcard.sock"))
     monkeypatch.delenv("DRIVE_LABEL", raising=False)
     monkeypatch.delenv("SFTP_ALLOW_ANY_ADDRESS", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _no_rclone_left_running():
+    """A shared rclone connection (sources/pool.py) a test started and didn't stop is stopped when the test ends.
+    pool._running is one list for the whole process: rclone processes left from earlier tests stayed in it (and
+    running) until pytest exited, so a test that checks it saw other tests' connections, depending on the order."""
+    from chforecast.sources import pool
+    before = set(pool._running)
+    yield
+    for s in list(pool._running):
+        if s not in before and s.running():
+            s.stop()
