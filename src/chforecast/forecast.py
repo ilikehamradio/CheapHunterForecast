@@ -255,17 +255,24 @@ def build(con, s, cameras=None, days=7) -> dict:
     # the self-check hasn't run yet (it's on its way: service._selfcheck_loop), or it ran before most of these photos
     # were in (a new server's first import, an SD card pulled late): it runs again soon, so an animal without a %
     # says "Checking…", not "needs more weeks"; a % it already found reliable stays until then
-    late = model is not None and selfcheck.outdated(con, model)
-    pending = model is None or selfcheck.stale(con, model, s)      # ... or before a setup change (setup_mark)
+    pending = model is None or selfcheck.outdated(con, model)
     if pending:
         eta = selfcheck.eta_minutes(len(rows), len(groups))
         base["self_check"] = {**(base["self_check"] or {"checked_at": None}), "pending": True, "eta_minutes": eta}
     per_prop = [{} for _ in blocks]
     gap = timedelta(minutes=s.visit_gap_minutes)
+    # ... or it ran before a setup change (a location, the time zone, a season date, a camera moved or taken down:
+    # selfcheck.setup_mark): it runs again at once, so that's "Checking…" too, not the old check's "not reliable"
+    late = pending and model is not None
+    moved = model is not None and model.get("setup") != selfcheck.setup_mark(con, s)
+    if moved and not pending:
+        pending = True
+        base["self_check"] = {**(base["self_check"] or {"checked_at": None}), "pending": True,
+                              "eta_minutes": selfcheck.eta_minutes(len(rows), len(groups))}
     # a check that's due only because photos came in waits for the ones still being read (service._selfcheck_loop;
     # one after a setup change, or the first, doesn't): the note says so, with the most it can take
     waiting = 0
-    if pending and late and model.get("setup") == selfcheck.setup_mark(con, s):
+    if late and not moved:
         waiting = con.execute("SELECT count(*) FROM photos WHERE status = 'queued'").fetchone()[0]
     if waiting:
         base["self_check"].update(eta_minutes=selfcheck.wait_minutes(len(rows), len(groups)), waiting_for_photos=waiting)
