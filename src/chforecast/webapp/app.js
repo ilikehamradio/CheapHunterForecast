@@ -253,7 +253,8 @@ const sitRange = w => { const r = rangeOf(w); return r ? "about " + r[0] + "–"
 // what a sit's record counts (newer servers): "recent" the last 4 weeks, "season" the whole season, else null
 const recPeriod = w => w && (w.record_period === "recent" || w.record_period === "season") ? w.record_period : null;
 // the whole-season count, small under a last-4-weeks record ("36 of 85 this season"), when it makes sense; else ""
-const seasonLine = w => recPeriod(w) === "recent" && Number.isInteger(w.season_hits) && Number.isInteger(w.season_sits) && w.season_sits > 0 && w.season_sits <= 9999 && w.season_hits >= 0 && w.season_hits <= w.season_sits ? w.season_hits + " of " + w.season_sits : "";
+// (not when it's the same days as the big number: a season no longer than 4 weeks would say it twice)
+const seasonLine = w => recPeriod(w) === "recent" && !(w.season_hits === w.record_hits && w.season_sits === w.record_sits) && Number.isInteger(w.season_hits) && Number.isInteger(w.season_sits) && w.season_sits > 0 && w.season_sits <= 9999 && w.season_hits >= 0 && w.season_hits <= w.season_sits ? w.season_hits + " of " + w.season_sits : "";
 const THRU_MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 // "Dec 19" from the server's YYYY-MM-DD, or "" for anything that isn't a real date
 const thruLabel = d => { const x = typeof d === "string" && /^(\d{4})-(\d{2})-(\d{2})$/.exec(d); if (!x) return "";
