@@ -46,7 +46,7 @@ so an uptime monitor can check `/` or `/api/v1/health` with either. The token is
 | `GET /web/api/teach/photo/{id}` | admin | (kept for older pages; the viewer's **Wrong animal?** now uses `/api/v1/corrections`) `{"crops": [{det_id, photo_id, ts, camera, guess, guess_prob, deer_prob, label}], "waiting": n}`, that photo's counted animal boxes ready to label (`label` = the one you already gave, or `null`), biggest first, and how many still wait for their fingerprint. 409 until the detector and embedder are installed. Like every Teach route, never a share key's |
 | `GET /api/v1/corrections/choices` | admin | **Wrong animal?**'s picker, in order: `{"choices": [{label, name, group, hint?, more?}], "max_count": 50, "learns", "recheck", "last"}`. `group` is `deer`, `animal`, `none` or `people`; `label` is `buck`, `doe`, `deer`, `fawn`, a species, `none` (Not an animal: first, with a `hint` of what's usually taken for one), `other` (something else), `person` or `vehicle`. Every animal there's a name for is in it, also one unchecked in Animals in your area or one the model has no class for: such a fix counts under its own name and teaches the model nothing. `more: true` marks the less usual ones, all at the end, which a picker can keep behind a "More animals" button; without the mark, or in a client that doesn't know it, list them all. `learns`: the server has an embedder and can learn from fixes; `recheck`: the background re-check's progress (`{below, done, total, changed, reason}` or `null`). 404 on older servers, so a client hides the button or says the server needs an update |
 | `POST /api/v1/corrections/look` | admin | what a fix would change, before it's made; changes nothing: `{"target": T}` (as below) gives `{photos, start, end, boxes, most, labels: [{label, name, boxes}], now, others: [{label, name, most}]}`. `most`: how many at once in one photo; `labels`: what those boxes count as now; `now`: the one label all of it has, so picking it again changes nothing (`null` when they differ or it isn't known: every choice makes sense); `others`: other animals in the same photos, which a fix leaves alone. 404 when there's nothing to fix any more |
-| `POST /api/v1/corrections` | admin | fix what a photo, a visit or a season-log day card shows: `{"target": T, "label": L, "count"?: n}`. `T` is exactly one of `{"photo_id", "det_ids"?, "from"?}`, `{"visit_id", "from"?}`, `{"card": {group, start, end?, cameras}}` or `{"correction_id"}` (the boxes an earlier fix holds: fixing that fix again) (`from` = the animal it shows now, so only those boxes change). `count` (1 to 50): how many at once; the biggest boxes count, the rest are left out. For `none`, the answer also has `same` (as `POST /api/v1/objects/offer` below): older photos that may show the same stump or salt block. 201 with the correction: `{correction_id, made_at, made_by ("web" or "app"), label, name, count, target, photos, photo_ids, boxes, undone, message}`. It counts at once (visits, season log, forecast inputs), wins over every later model run, and `person`/`vehicle` photos are then never served to a share key. The fix and its counts are saved together or not at all. 404 for an unknown photo, visit or fix, or nothing to fix there any more; 422 for an unknown label |
+| `POST /api/v1/corrections` | admin | fix what a photo, a visit or a season-log day card shows: `{"target": T, "label": L, "count"?: n}`. `T` is exactly one of `{"photo_id", "det_ids"?, "from"?}`, `{"visit_id", "from"?}`, `{"card": {group, start, end?, cameras}}` or `{"correction_id"}` (the boxes an earlier fix holds: fixing that fix again) (`from` = the animal it shows now, so only those boxes change; `group` and `from` are a species label, `deer_all` for every kind of deer or `any`, and a label that is itself named `deer_all` or `any` in your species list is written `label:deer_all`, `label:any`, as the season log lists it). `count` (1 to 50): how many at once; the biggest boxes count, the rest are left out. For `none`, the answer also has `same` (as `POST /api/v1/objects/offer` below): older photos that may show the same stump or salt block. 201 with the correction: `{correction_id, made_at, made_by ("web" or "app"), label, name, count, target, photos, photo_ids, boxes, undone, message}`. It counts at once (visits, season log, forecast inputs), wins over every later model run, and `person`/`vehicle` photos are then never served to a share key. The fix and its counts are saved together or not at all. 404 for an unknown photo, visit or fix, or nothing to fix there any more; 422 for an unknown label |
 | `GET /api/v1/corrections?limit=50`, `DELETE /api/v1/corrections/{id}` | admin | the newest fixes; Undo, kept for older clients (the web app now fixes again instead; the boxes go back to what they said before, recounted at once; 404 for an unknown id). Share keys get 403 on every corrections route |
 | `GET /api/v1/objects` | admin | the things in a camera's view the owner said are no animals: `{"cameras": [{camera, name, objects: [{object_id, det_id, photo_id, since, last, marked, left_out, more, night, ended_at}]}]}`. `left_out`: photos left out besides the `marked` ones; `more`: photos that may show it too; `det_id`: a box to show (`GET /web/api/teach/crop/{det_id}`), `null` when its photo is gone. 404 on older servers |
 | `POST /api/v1/objects/offer` | admin | `{"correction_id"}` (right after a correction to `none`) or `{"object_id"}`: the counted boxes that may show the same thing, `{"total", "photos": [{det_id, photo_id, object_id, ts, sure}]}`, at most 60. Show them to the owner before clearing any; preselect only `sure` ones |
@@ -58,7 +58,9 @@ so an uptime monitor can check `/` or `/api/v1/health` with either. The token is
 | `POST /api/v1/recheck/pause`, `POST /api/v1/recheck/resume` | admin | stop the re-check where it is (also across a restart) or carry on; both answer like `GET /api/v1/recheck` |
 | `GET /api/v1/recheck/changes?job=recheck:<id>&limit=100&offset=0` | admin | what a run changed, old against new: `{"total", "items": [{det_id, photo_id, old, old_prob, new, new_prob, now, owner}]}` (`now`: the label today; `owner`: you labeled it since, so an Undo of the run leaves it) |
 | `POST /api/v1/recheck/undo`, `POST /api/v1/recheck/notice/dismiss` | admin | `{"job": "recheck:<id>"}`: put back what a run changed (your own labels stay; 404 for an unknown run), answering `{"photos", ...GET}`; close the switch notice. Share keys get 403 on every re-check route |
-| `GET /api/v1/status` | admin | version, `data_as_of` (the newest photo not dated in the future), `future_photos` (`[{camera, name, photos, newest}]`: cameras with photos dated more than a day ahead, a wrong clock; left out of the forecast) and `future_note` (a plain sentence, or null), queue counts, cameras (with `property_id`, `photos` counted, `copies`: files left out because they hold the same bytes as a photo counted already, and `copies_deletable`: whether some can be deleted here), source health, and `activity` (below) |
+| `GET /api/v1/status` | admin | version, `data_as_of` (the newest photo not dated in the future), `future_photos` (`[{camera, name, photos, newest}]`: cameras with photos dated more than a day ahead, a wrong clock; left out of the forecast), `odd_times` (`{photos, cameras, example, note}`: processed photos with a date no camera has, before 1970 or from 2200 on, left out of the season and the forecast; `null` when there are none or the owner closed the notice), `fixes_to_check` (below) and `future_note` (a plain sentence, or null), queue counts, cameras (with `property_id`, `photos` counted, `copies`: files left out because they hold the same bytes as a photo counted already, and `copies_deletable`: whether some can be deleted here), source health, and `activity` (below) |
+| `POST /api/v1/status/fixes-to-check/seen` | admin | `{"photo_ids": [...]}`: the owner looked at these photos of the status's `fixes_to_check` (`{photos, list: [{photo_id, path}], note}` or `null`: photos fixed with **Wrong animal?** that were read again when their file had changed, or may have), so they go off the list. `{"fixes_to_check"}` with what's left |
+| `POST /api/v1/status/odd-times/seen` | admin | the owner closed the `odd_times` notice: it comes back only if there are more such photos. `{"odd_times": null}` |
 | `GET /api/v1/cameras`, `PATCH /api/v1/cameras/{id}` | admin | `[{camera, name, note, clock, offset_hours, property_id, lat, lon, facing, fov, range_m, view, default}]`; rename, notes, `property_id` (move it), `lat`/`lon`, `facing`, `fov` and `range_m` (below), clock fixes (a clock or offset change works that camera's photo times out again from the stored camera times; no photo is processed again). `PATCH` answers with the camera in the same shape |
 | `GET /api/v1/refills?property=`, `POST /api/v1/refills`, `DELETE /api/v1/refills/{id}` | admin | your own trips to the cameras ("I was at a camera": a card pull, a refill, a check), which count toward "since people were there" in the forecast. `POST` takes `ts` (local time, required), `note`, and optionally `camera` (which camera; the visit is then on that camera's property, 422 if a different `property_id` is sent too, 404 for an unknown camera), `kind` (`card`, `refill`, `check`, `removed`, `other`, or `""`: not said; `removed` means the camera was taken down: it needs `camera`, 422 without, and the forecast stops waiting for that camera's photos, built and checked again at once; deleting the visit undoes it) and `property_id` (default 1, used when no `camera` is sent). Older apps that send only `ts`, `note` and `property_id` still work. `GET` rows are `{refill_id, property_id, ts, note, camera, kind}`; older entries have `camera: null` and `kind: ""`. The forecast counts each visit for its whole property |
 | `GET/PUT /api/v1/feeder?property=` | admin | one property's automatic feeder schedule (default property 1) |
@@ -288,14 +290,16 @@ apply to it) or for an SD card: it uses every camera's newest photos.
 
 ```json
 "days": [
-  {"date": "2026-12-27", "start": "2026-12-27T07:00:00", "end": "2026-12-27T09:00:00",
-   "pct": 24, "margin": 15, "low": 9, "high": 39, "rank": 1,
-   "basis": "Deer came 7–9 AM on 7 of the last 28 days your cameras ran.",
+  {"date": "2026-12-27", "start": "2026-12-27T06:30:00", "end": "2026-12-27T08:30:00",
+   "pct": 43, "margin": 29, "low": 14, "high": 72, "rank": 1,
+   "basis": "Deer came 6:30–8:30 AM on 13 of the last 28 days your cameras ran.",
+   "other": {"start": "2026-12-27T15:00:00", "end": "2026-12-27T17:00:00", "pct": 38, "margin": 28, "low": 10, "high": 66,
+             "basis": "Deer came 3–5 PM on 11 of the last 28 days your cameras ran."},
    "temp": 38, "wind": 6, "sky": "Mostly cloudy", "property_id": 1, "property": "Main property"},
-  {"date": "2026-12-28", "start": "2026-12-28T07:00:00", "end": "2026-12-28T09:00:00",
-   "pct": 24, "margin": 15, "low": 9, "high": 39, "rank": 1,
-   "basis": "Deer came 7–9 AM on 7 of the last 28 days your cameras ran.",
-   "temp": null, "wind": null, "sky": null, "property_id": 1, "property": "Main property"}
+  {"date": "2026-12-28", "start": "2026-12-28T06:30:00", "end": "2026-12-28T08:30:00",
+   "pct": 41, "margin": 28, "low": 13, "high": 69, "rank": 2,
+   "basis": "Deer came 6:30–8:30 AM on 13 of the last 28 days your cameras ran.",
+   "other": null, "temp": null, "wind": null, "sky": null, "property_id": 1, "property": "Main property"}
 ],
 "days_note": "No day really stands out this week.",
 "days_reason": null,
@@ -304,18 +308,25 @@ apply to it) or for an SD card: it uses every camera's newest photos.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `days[]` | list, in date order | The next 7 days with a window left, one entry a day. Today is in it only while a 2-hour window that hasn't started is left in shooting light; otherwise the list starts tomorrow. Can be shorter (the `days` parameter) or empty; never more than one entry a date |
-| `date`, `start`, `end` | date, local times | The day and its best 2 hours, both inside shooting light |
-| `pct` | 1..99 or `null` | The chance, in whole percent, that the cameras see at least one visit start in the 2 hours |
-| `margin` | 1..98 or `null` | "Give or take" this many points: from how far this same method missed on past weeks, meant to hold about 8 times out of 10 |
+| `days[]` | list, in date order | The next 7 days with a window left, one entry a day. Today is in it only while a 2-hour window that hasn't started is left in shooting light; otherwise the list starts tomorrow, and still has 7. Shorter with `days` under 7, and where a day has no 2 hours of light (the far north in winter) |
+| `date`, `start`, `end` | date, local times | The day and its best 2 hours, starting on the hour or the half hour, all of it inside shooting light. Can differ a little from day to day (it follows sunrise and sunset) |
+| `pct` | 1..99 or `null` | The chance, in whole percent, that at least one visit starts in the 2 hours, as your busiest camera would see it (with several cameras, days are scaled to one camera, so adding or losing one doesn't look like more or fewer animals) |
+| `margin` | 1..98 or `null` | "Give or take" this many points: how unsure the chance itself is, from how far this same method missed on past weeks, meant to hold about 8 times out of 10. Not a promise about how many of the 7 days something comes |
 | `low`, `high` | 1..99 or `null` | `pct` less and plus `margin`, kept inside 1 to 99. `pct`, `margin`, `low` and `high` are all numbers or all `null` |
 | `rank` | integer or `null` | 1 = the highest `pct` this week. Days with the same `pct` share a rank. **Best first:** sort by `rank`, then `date`. `null` with `pct` |
-| `basis` | string or `null` | The count behind it, in a plain sentence, to show as sent |
+| `basis` | string or `null` | A plain count of the same 2 hours on the last days the cameras ran, to show as sent. Close to the `pct`, not the same sum (that one weighs recent days more and follows the sun) |
+| `other` | object or `null` | The best window in the other half of the day (the evening when the morning is best, and the other way round): `start`, `end`, `pct`, `margin`, `low`, `high`, `basis`, never a higher `pct` than the day's own. `null` without a %, or when today's other half has passed. For the opened day |
 | `temp`, `wind` | integers or `null` | Forecast over the 2 hours: °F and mph. `null` without weather (the days are sent anyway) |
 | `sky` | string or `null` | `Clear`, `Partly cloudy`, `Mostly cloudy`, `Cloudy`, `Rain` or `Snow` |
-| `days_note` | string or `null` | One plain line for above or under the list, such as "No day really stands out this week." when the days differ by less than the margin |
+| `days_note` | string or `null` | One plain line for above or under the list, such as "No day really stands out this week." when the days differ by less than the margin. Also says when the newest photo is more than 3 days old, and when no location is set (daylight is then 6 AM to 6 PM) |
 | `days_reason` | string or `null` | Why there's no %, in plain words (too few days with cameras running, or photos too old). Every `pct` is then `null` and the windows are only there for their time and weather, so show this once and no number. `null` when the % is there |
 | `days_through` | `YYYY-MM-DD` or `null` | The day of the newest photo used |
+
+Animals with too few visits for the hourly forecast have the same four fields in `skipped{g}` (a low % is an answer
+too). The margin is often most of the % itself: that's how much real weeks swing. Days differ by a few points from weather
+and the moon: a best guess that past weeks haven't proven, so don't word rank 1 as clearly better, and show days with the
+same `rank` as equal. Why it's built this way, and how it did on past weeks:
+[forecast-math.md](forecast-math.md#the-next-7-days-one-line-a-day).
 
 The shooting light is approximate, as everywhere: keep the "check your state's regulations" note on the screen.
 
@@ -744,6 +755,21 @@ photos with this server's head too (409 without the embedder).
   response doesn't include the token; it's in the `chf_token` cookie it sets (HttpOnly, SameSite=Strict, Secure on
   https). A client that keeps that cookie can then read `GET /web/api/pairing` for the pairing payload
   (`url`, `token`, `role`) the same way the setup page does.
+  A change (anything but GET, HEAD and OPTIONS) signed in only by the `chf_token` or `chf_app` cookie must come
+  from the server's own page: a browser request whose `Sec-Fetch-Site` is anything but `same-origin` or `none`
+  (`same-site`, `cross-site`) gets 403 ("This change came from another page..."). Browsers leave that header out on
+  plain `http://` to a home-network address, and old ones always do: then `Origin` (or `Referer` without it) is compared
+  with the host and port the request came to (`Host`), and a change gets the same 403 only when the server is certain:
+  `Origin: null` (a form on a page that hides its address), its own host name with another port, or, when it knows its address (`PUBLIC_URL`, or a proxy's
+  `X-Forwarded-Host`), a page that is neither there nor on `Host`. When it can't tell (no `PUBLIC_URL`, and a proxy
+  that hides the address or drops the port), the change is let through; the cookies are SameSite=Strict, so other
+  sites are kept out either way. Set `PUBLIC_URL` to the address you open, and pass `Host` on, for the full check. A
+  request with none of the three headers (a script) is let through. A request that carries its key in a header,
+  `X-API-Token: <key>` or
+  `Authorization: Bearer <key>`, isn't affected: the cookie isn't used for it. Any other `Authorization` header
+  (a proxy's HTTP Basic sign-in, `Bearer` with nothing after it) carries no key, so the cookie signs the request
+  in and the check applies. `/web/api/login`, `/web/api/setup/claim` and `/app-signin` aren't affected either:
+  their body holds the key or code. `/web/api/logout` is always checked, since it acts on the cookie itself.
 - The code works once: after a claim (or any other way of setting the server up) it is deleted, and the claim route
   answers 409.
 - Wrong codes: 5 from one address or 10 from anywhere within 15 minutes lock the code for 5 minutes (429). The

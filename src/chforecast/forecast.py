@@ -17,10 +17,10 @@ from datetime import datetime, timedelta
 
 import numpy as np
 
-from . import astro, clock, db, fcmodel as M, places, selfcheck, views, weather
+from . import astro, clock, daylist, db, fcmodel as M, places, selfcheck, views, weather
 from .fcmodel import (ACTIVE_GAP_H, PHOTOS_SQL, SINCE, TEMP_BANDS, active_hours, group_visits,  # noqa: F401
                       since_bucket, since_people, temp_band)
-from .models import DEER, LABELS
+from .models import DEER, LABELS, group_key
 
 ISO = "%Y-%m-%dT%H:%M:%S"
 MIN_VISITS = 12          # animal groups with fewer visits get no model
@@ -85,7 +85,8 @@ def group_defs(labels_present) -> dict[str, tuple[str, tuple[str, ...]]]:
     labels_present = set(labels_present)
     groups = dict(GROUPS)
     for lab in sorted(labels_present - set(DEER) - {"none"}):
-        groups[lab] = (LABELS.get(lab, lab), (lab,))
+        # a label named like a built-in group ("deer_all", "any") never takes its place: models.group_key
+        groups[group_key(lab)] = (LABELS.get(lab, lab), (lab,))
     groups["any"] = ("Any animal", tuple(sorted(labels_present - {"none"})))
     return groups
 
@@ -228,7 +229,7 @@ def build(con, s, cameras=None, days=7) -> dict:
     future = [r for r in db.future_photos(con, zone) if r["camera"] in sel]
     if future:
         base["notes"].append(db.future_note(future))
-    last = con.execute("SELECT max(ts) FROM photos WHERE status = 'done' AND ts IS NOT NULL AND ts <= ? AND camera IN "
+    last = con.execute("SELECT max(ts) FROM photos WHERE status = 'done' AND " + db.TS_OK + " AND ts <= ? AND camera IN "
                        "(%s)" % ",".join("?" * len(sel)), [db.future_cutoff(zone), *sorted(sel)]).fetchone()[0] \
         if sel else None
     if not last:
@@ -356,6 +357,15 @@ def build(con, s, cameras=None, days=7) -> dict:
         base["self_check"].update(eta_minutes=selfcheck.wait_minutes(len(rows), len(groups)), waiting_for_photos=waiting)
     checking = checking_note(base["self_check"]["eta_minutes"], waiting) if pending else None
     encoded = {}
+    # the next 7 days, one line a day (daylist.py): from every camera's newest photos, whatever the check says
+    vkey = views.counting_keys(con, sel)
+    local = clock.now(zone).replace(tzinfo=None)
+    down = M.taken_down(con, vkey, {k: max(hs) for b in blocks for k, hs in b.keyhours.items() if hs},
+                        db.future_cutoff(zone))
+    for b in blocks:
+        b.sun = daylist.Sun(b.act[0].date(), (b.act[-1].date() - b.act[0].date()).days + 1, b.pl, zone)
+        b.sun_ahead = daylist.Sun(local.date(), daylist.DAYS + 1, b.pl, zone)
+        b.cond, b.cond_ahead = daylist.conditions(b.sun, b.rec), daylist.conditions(b.sun_ahead, b.fc, b.rec)
     for g, (name, labs) in groups.items():
         ys, n_all, n_late = [], 0, 0
         runs = []                     # every property's visits, for the combined counts (copies dropped)
@@ -366,6 +376,7 @@ def build(con, s, cameras=None, days=7) -> dict:
             b.starts = set(starts)
             on = set(b.act)
             runs += [(r, b, on) for r in M.visit_runs(b.csight, set(labs), gap)]
+        next_days = [day_list(b, labs, gap, vkey, down, local, g, name) for b in blocks]
         drop = views.copies([r for r, _, _ in runs], [b.pl.property_id for _, b, _ in runs], shared, gap) if shared else ()
         for i, ((st, _, _), b, on) in enumerate(runs):
             h = st.replace(minute=0, second=0)
@@ -376,7 +387,8 @@ def build(con, s, cameras=None, days=7) -> dict:
         n = int(y.sum())
         if n < MIN_VISITS or n == len(y):
             reason = "few_visits" if n < MIN_VISITS else "every_hour"
-            base["skipped"][g] = {"name": name, "n_visits": n, "reason": reason, "note": skip_note(name, n, reason)}
+            base["skipped"][g] = {"name": name, "n_visits": n, "reason": reason, "note": skip_note(name, n, reason),
+                                  **daylist.combine(next_days)}
             continue
         gm = selfcheck.group_model(model, g)
         cfg = gm["config"]
@@ -451,7 +463,7 @@ def build(con, s, cameras=None, days=7) -> dict:
             all_windows += win
             win_out = [{k2: v for k2, v in x.items() if k2 != "_p"} for x in win]
             per_prop[i][g] = {"hours": [hour_out(h, float(p), usual, show_pct, power) for h, p in zip(b.fut, pf)],
-                              "windows": win_out}
+                              "windows": win_out, **next_days[i]}
         acc = gm.get("accuracy")
         base["animals"][g] = {
             "name": name, "n_visits": n, "usual": round(usual, 4),
@@ -499,6 +511,7 @@ def build(con, s, cameras=None, days=7) -> dict:
             # best sits across every property in the selection, each naming its property
             "windows": [{k2: v for k2, v in x.items() if k2 != "_p"}
                         for x in sorted(all_windows, key=lambda x: -x["_p"])[:5]],
+            **daylist.combine(next_days),
         }
     for i, b in enumerate(blocks):
         pl, fc = b.pl, b.fc
@@ -558,6 +571,15 @@ def build(con, s, cameras=None, days=7) -> dict:
                 fit_days=len(set().union(*(b.act_days for b in blocks))),
                 weather_hours_used=sum(p["weather_hours_used"] for p in base["properties"]))
     return base
+
+
+def day_list(b, labs, gap: timedelta, vkey: dict, down: set, local: datetime, g: str, name: str) -> dict:
+    """The next 7 days for one property and animal (daylist.build)."""
+    per_cam = {k: group_visits([t for t, c, lab in b.csight if lab in labs and vkey.get(c, c) == k], gap)
+               for k in b.keyhours} if len(b.keyhours) > 1 else {}
+    t = daylist.Table(b.keyhours, per_cam, group_visits([t for t, lab in b.sightings if lab in labs], gap),
+                      lambda first, n: b.sun, down)
+    return daylist.build(t, b.cond, b.sun_ahead, b.cond_ahead, b.pl, b.fc, local, g, name)
 
 
 def ratio_of(p: float, usual: float, power: float = 1.0) -> float:

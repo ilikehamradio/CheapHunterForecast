@@ -844,7 +844,7 @@ dialog.cpdlg{max-width:min(620px,calc(100vw - 24px));width:100%;box-sizing:borde
 /* the owner's card: the border goes round the photo, its text and the button, which sits at the bottom of every card in a row */
 .shotbox{display:flex;flex-direction:column;min-width:0;background:var(--surface-1);border:1px solid var(--border);border-radius:8px;overflow:hidden}
 .shotbox>.shot{flex:1 1 auto;border:0;border-radius:0}.shotbox>.shot:focus-visible{outline-offset:-3px}
-.shotbox .fixbtn{align-self:flex-start;max-width:calc(100% - 14px);margin:5px 7px 8px}
+.shotbox .fixbtn{align-self:flex-start;max-width:calc(100% - 14px);margin:8px 7px}
 .shotbox .fixfail{margin:0;padding:0 7px 8px}
 .shotbox.fixing{outline:3px solid var(--link);outline-offset:2px}
 .shotbox.saving .fixspin{position:absolute;top:6px;right:6px;width:16px;height:16px;color:#fff;filter:drop-shadow(0 0 2px #000)}

@@ -16,7 +16,7 @@ disclaimers: none
 4. To remove such copies, press **Delete copies** next to that count, look at the list, then **Delete … copies** and
    confirm. One file of each photo stays, and no count changes.
 
-![The Cameras list: each camera with its property, folder, number of photos, newest photo and clock setting](../images/web-cameras.webp)
+![The Cameras list: each camera with its property, folder, number of photos, newest photo and clock setting; Trail has 12 copies, with a Delete copies button](../images/web-cameras.webp)
 
 - With a property or camera picked at the top, the list shows only those cameras. Press **Show all … cameras** to
   see every one. A picked property whose cameras haven't sent anything yet says so, with a button back to all of

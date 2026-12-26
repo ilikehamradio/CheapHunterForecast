@@ -74,6 +74,9 @@ def waiting_for_camera(con) -> dict:
     return {"total": sum(x["photos"] for x in out), "storages": out}
 
 
+NOT_HERE = "not in the photo source yet"     # error of a photo that waits for its file to turn up (merge.py)
+
+
 def queue_entries(con, entries, s: Settings, retry_failed: bool = False, sid: int = 1) -> int:
     """ingest's work on a listing of storage sid (entries: path and size), inside the caller's transaction. A photo
     is its storage, path and size: the same listing twice queues nothing new. Folders the owner unchecked
@@ -85,14 +88,18 @@ def queue_entries(con, entries, s: Settings, retry_failed: bool = False, sid: in
     if main_waits(con, sid):
         skip = skip | {TOP}
     now = db.now_local(s.zone)
-    new, again = [], []
+    new, again, listed = [], [], set()
     for e in entries:
         if skip and camera_of(e.path) in skip:
             continue
+        listed.add(e.path)
         if known.get(e.path) != e.size:
             new.append(e)
         elif e.path in failed:
             again.append(e.path)
+    # a photo kept only for the owner's label (merge.py), and now it's here
+    again += [p for p, in con.execute("SELECT path FROM photos WHERE source_id = ? AND status = 'error' AND error = ?",
+                                      (sid, NOT_HERE)) if p in listed and p not in failed]
     con.executemany("UPDATE photos SET status = 'queued', attempts = 0, error = NULL, queued_at = ? "
                     "WHERE source_id = ? AND path = ? AND status = 'error'", [(now, sid, p) for p in again])
     seen, rows = set(), []               # cameras there for sure; the new photos, written in one go at the end
@@ -103,6 +110,7 @@ def queue_entries(con, entries, s: Settings, retry_failed: bool = False, sid: in
             remove_photo(con, pid, s)
             con.execute("UPDATE photos SET size = ?, status = 'queued', attempts = 0, error = NULL, "
                         "processed_at = NULL, queued_at = ? WHERE photo_id = ?", (e.size, now, pid))
+            forget_labels(con, pid, changed=True)      # another file: what the owner said was about the old one
         else:
             cam = camera_for(e.path, fmap)
             if cam not in seen:
@@ -238,6 +246,7 @@ def process_one(con, source, detector, classifier, s: Settings) -> bool:
             with con:
                 claim(con, pid)
                 remove_photo(con, pid, s)         # a photo processed again: its old results go now
+                hand_over_labels(con, pid, dup[0], s, sha)
                 con.execute("UPDATE photos SET status = 'duplicate', cam_time = ?, processed_at = ? WHERE photo_id = ?",
                             (facts.cam_time.strftime(ISO), db.now_local(s.zone), pid))
                 keep_hash(con, pid, row["size"], sha)
@@ -270,7 +279,8 @@ def process_one(con, source, detector, classifier, s: Settings) -> bool:
                 r["det_id"] = did
                 if vec is not None:
                     con.execute("INSERT INTO embeddings (det_id, vec) VALUES (?, ?)", (did, pack(vec)))
-            fixes = relink_labels(con, pid, rows)  # the owner's labels from before, on the same boxes again
+            # the owner's labels from before, on the same boxes again
+            fixes = relink_labels(con, pid, rows, same_file=same_file(con, pid, sha))
             for r in rows:
                 r["fix"] = fixes.get(r["det_id"])
             persons = sum(1 for d in dets if d.cat == "person" and d.conf >= PERSON_CONF)
@@ -310,34 +320,101 @@ def process_one(con, source, detector, classifier, s: Settings) -> bool:
 
 
 RELINK_IOU = 0.5      # a box found again after the photo is processed again: overlaps the labeled box this much
+RELINK_SURE = 0.8     # the same when nobody knows whether the file is still the one the owner labeled
 
 
-def relink_labels(con, pid, rows) -> dict:
-    """The owner's labels of photo pid whose box went when it was processed again (user_labels.det_id NULL, the box
-    kept in x, y, w, h), put back on the new box that overlaps it most (IoU RELINK_IOU and up). Returns {det_id:
-    counted label} for the new boxes."""
+def same_file(con, pid, sha: str | None) -> bool | None:
+    """Whether photo pid's file, now with fingerprint sha, is the one its results and labels are from: True, False, or
+    None when that isn't known (no fingerprint of one of them)."""
+    r = con.execute("SELECT h.sha256 FROM photo_hashes h JOIN photos p USING (photo_id) WHERE photo_id = ? AND "
+                    "h.size = p.size", (pid,)).fetchone()
+    return None if r is None or not sha else r[0] == sha
+
+
+def _to_check(con, pid) -> None:
+    ids = db.fixes_to_check(con)
+    if pid not in ids:
+        db.set_fixes_to_check(con, [*ids, pid])
+
+
+def forget_labels(con, pid, changed: bool = False) -> None:
+    """Photo pid is another file now: the owner's labels without a box don't count on it any more (they stay as
+    examples to learn from), and the photo goes on the list to look at. A person or vehicle the owner saw keeps the
+    photo from share keys (web.shown_photos), but goes on no box. changed: it's another file for sure, so a box cleared
+    on it (statics.py) isn't cleared on the new one either. In the caller's transaction."""
+    if changed:
+        con.execute("UPDATE static_looks SET photo_id = NULL WHERE photo_id = ? AND label_id IS NULL", (pid,))
+    lost = con.execute("SELECT counted FROM user_labels WHERE photo_id = ? AND det_id IS NULL", (pid,)).fetchall()
+    if any(r[0] is not None for r in lost):
+        _to_check(con, pid)
+    con.execute("UPDATE user_labels SET photo_id = CASE WHEN counted IN ('person', 'vehicle') THEN photo_id END, "
+                "x = NULL, y = NULL, w = NULL, h = NULL WHERE photo_id = ? AND det_id IS NULL", (pid,))
+
+
+def relink_labels(con, pid, rows, same_file: bool | None, job: str = "reprocess") -> dict:
+    """The owner's labels of photo pid whose box went when its boxes were replaced (user_labels.det_id NULL, the box
+    kept in x, y, w, h). Every path that replaces a photo's boxes calls this (process_one, merge.py), in the caller's
+    transaction. same_file (the function above) says how far they go:
+    - True: back on the new box that overlaps the old one most (IoU RELINK_IOU and up); an animal named where no box
+      was found this time gets its box back (added to rows).
+    - None, not known: only onto a box that is clearly the same (RELINK_SURE); the others don't count any more, and
+      the photo goes on the list for the owner to look at (db.fixes_notice).
+    - False, another file: none of them (forget_labels).
+    Returns {det_id: counted label} for the new boxes."""
+    if same_file is False:
+        forget_labels(con, pid, changed=True)
+        return {}
     lost = con.execute("SELECT label_id, x, y, w, h, counted FROM user_labels WHERE photo_id = ? AND det_id IS NULL "
-                       "AND x IS NOT NULL", (pid,)).fetchall()
+                       "AND x IS NOT NULL ORDER BY label_id DESC", (pid,)).fetchall()       # the newest word first
     taken, out = set(), {}
     for u in lost:
-        best, bi = None, RELINK_IOU
+        best, bi = None, RELINK_IOU if same_file else RELINK_SURE
         for r in rows:
             if r["cat"] != "animal" or r["det_id"] in taken:
                 continue
             v = iou((u["x"], u["y"], u["w"], u["h"]), (r["x"], r["y"], r["w"], r["h"]))
             if v >= bi:
                 best, bi = r, v
+        if (best is None and same_file and u["counted"] not in (None, "none", *NOT_ANIMAL_FIXES)
+                and not any(iou((u["x"], u["y"], u["w"], u["h"]), (r["x"], r["y"], r["w"], r["h"])) >= RELINK_IOU
+                            for r in rows if r["det_id"] in taken)):
+            best = {"cat": "animal", "conf": 1.0, "x": u["x"], "y": u["y"], "w": u["w"], "h": u["h"], "flag": None,
+                    "label": u["counted"], "label_prob": 1.0, "label_source": "user", "alt_label": None, "alt_prob": None}
+            best["det_id"] = con.execute("INSERT INTO detections (photo_id, cat, conf, x, y, w, h) VALUES "
+                                         "(?, 'animal', 1.0, ?, ?, ?, ?)", (pid, u["x"], u["y"], u["w"], u["h"])).lastrowid
+            rows.append(best)
         if best is not None:
             taken.add(best["det_id"])
             con.execute("UPDATE user_labels SET det_id = ? WHERE label_id = ?", (best["det_id"], u["label_id"]))
             if u["counted"] is not None:
                 from . import labelhist
-                labelhist.mark_user(con, best["det_id"], u["counted"], "reprocess")
+                labelhist.mark_user(con, best["det_id"], u["counted"], job)
     if taken:
         q = ",".join("?" * len(taken))
         out = {r[0]: r[1] for r in con.execute(f"SELECT det_id, counted FROM user_labels WHERE det_id IN ({q})",
                                                 sorted(taken))}
+    if same_file is None:
+        if any(u["counted"] is not None for u in lost):
+            _to_check(con, pid)
+        forget_labels(con, pid)       # what found no box: a later look can't tell which file it was about
     return out
+
+
+def hand_over_labels(con, pid, kept, s: Settings, sha: str) -> None:
+    """Photo pid (its file's fingerprint: sha) turned out to be a copy of kept: what the owner said about pid counts on
+    kept, unless the owner labeled kept too. In the caller's transaction."""
+    if con.execute("SELECT 1 FROM user_labels WHERE photo_id = ?", (pid,)).fetchone() is None:
+        return
+    mine, theirs = same_file(con, pid, sha), same_file(con, kept, sha)
+    if mine is False:
+        return forget_labels(con, pid, changed=True)
+    if con.execute("SELECT 1 FROM user_labels WHERE photo_id = ?", (kept,)).fetchone():
+        return
+    from . import recount
+    con.execute("UPDATE user_labels SET photo_id = ? WHERE photo_id = ?", (kept, pid))
+    relink_labels(con, kept, [dict(r) for r in con.execute("SELECT * FROM detections WHERE photo_id = ?", (kept,))],
+                  same_file=True if mine and theirs else None)
+    recount.recount_labels(con, s, [kept])
 
 
 def iou(a, b) -> float:
@@ -428,7 +505,7 @@ def redo_failed(con, row, s: Settings):
                                           "AND visit_id IS NOT NULL", (pid,))}
         con.execute("DELETE FROM sightings WHERE photo_id = ?", (pid,))
         regroup(con, vids, s)
-        if row["ts"]:                         # its sightings again, from the stored boxes (as retime_camera does)
+        if db.usable_ts(row["ts"]):           # its sightings again, from the stored boxes (as retime_camera does)
             rows = con.execute(DET_SELECT + " WHERE d.photo_id = ? ORDER BY d.det_id", (pid,)).fetchall()
             add_sightings(con, pid, db.parse_ts(row["ts"]), row["camera"], bool(row["ir"]),
                           labeled_from_rows(rows, s), s)
@@ -488,7 +565,7 @@ def labeled_from_rows(rows, s: Settings) -> list:
             lab = None if fix in NOT_ANIMAL_FIXES else (fix, 1.0, "user")
         elif r["cat"] == "animal" and r["conf"] >= s.min_animal_conf and r["label"] is not None and not r["flag"]:
             label, prob = models.counted_label(r["conf"], r["label"], r["label_prob"], r["alt_label"], r["alt_prob"])
-            lab = (label, prob, r["label_source"])
+            lab = (label, prob or 0.0, r["label_source"] or "model")     # an odd old row: counted, never an error
         out.append((d, lab))
     return out
 
@@ -566,7 +643,7 @@ def sighting_values(labeled, contain: float | None = models.CONTAIN) -> list[tup
         label, prob, src = lab
         counts[label] += 1
         score = prob * d.conf
-        if score > best.get(label, (0,))[0]:
+        if label not in best or score > best[label][0]:
             best[label] = (score, prob, src)
     return [(lab, n, best[lab][1], best[lab][0], best[lab][2]) for lab, n in sorted(counts.items())]
 
@@ -636,7 +713,7 @@ def burst_members(con, camera: str, ts: str) -> list[tuple[int, str]]:
     t = db.parse_ts(ts)
     span = timedelta(minutes=30)
     while True:
-        rows = con.execute("SELECT DISTINCT photo_id, ts FROM sightings WHERE camera = ? AND ts >= ? AND ts <= ? "
+        rows = con.execute("SELECT DISTINCT photo_id, ts FROM sightings WHERE camera = ? AND ts >= ? AND ts <= ? AND " + db.TS_OK + " "
                            "ORDER BY ts, photo_id", (camera, (t - span).strftime(ISO), (t + span).strftime(ISO))
                            ).fetchall()
         times = [db.parse_ts(r[1]) for r in rows]
@@ -699,12 +776,12 @@ def settle_around(con, s: Settings, pairs) -> int:
     change its main species). Inside the caller's transaction. Returns how many photos changed."""
     n = 0
     gap = timedelta(seconds=BURST_SECONDS)
-    for cam, ts in sorted({(c, t) for c, t in pairs if c and t}):
+    for cam, ts in sorted({(c, t) for c, t in pairs if c and db.usable_ts(t)}):
         t = db.parse_ts(ts)
         lo, hi = (t - gap).strftime(ISO), (t + gap).strftime(ISO)
-        near = [con.execute("SELECT max(ts) FROM sightings WHERE camera = ? AND ts >= ? AND ts <= ?",
+        near = [con.execute("SELECT max(ts) FROM sightings WHERE camera = ? AND ts >= ? AND ts <= ? AND " + db.TS_OK,
                             (cam, lo, ts)).fetchone()[0],
-                con.execute("SELECT min(ts) FROM sightings WHERE camera = ? AND ts > ? AND ts <= ?",
+                con.execute("SELECT min(ts) FROM sightings WHERE camera = ? AND ts > ? AND ts <= ? AND " + db.TS_OK,
                             (cam, ts, hi)).fetchone()[0]]
         for x in near:
             if x:
@@ -764,7 +841,7 @@ def rebuild_visits(con, vids, props, s: Settings, all_of_them: bool = False) -> 
         con.execute(f"DELETE FROM visits WHERE visit_id IN ({q})", part)
     for prop in sorted(props):
         times = [db.parse_ts(r[0]) for r in con.execute(
-            "SELECT DISTINCT ts FROM sightings WHERE visit_id IS NULL AND camera IN "
+            "SELECT DISTINCT ts FROM sightings WHERE visit_id IS NULL AND " + db.TS_OK + " AND camera IN "
             "(SELECT camera FROM cameras WHERE property_id = ?) ORDER BY ts", (prop,))]
         runs = []
         for t in times:
@@ -904,7 +981,7 @@ def _retime_batch(con, camera: str, cam, rows, s: Settings, stats: dict) -> None
         dets.setdefault(r["photo_id"], []).append(r)
     for x in rows:
         r = now.get(x["photo_id"])
-        if r is None or r["status"] != "done" or not r["cam_time"]:
+        if r is None or r["status"] != "done" or not db.usable_ts(r["cam_time"]):
             continue
         ts = astro.corrected_time(db.parse_ts(r["cam_time"]), cam["clock"], cam["offset_hours"], s.zone)
         if ts.strftime(ISO) != r["ts"]:
@@ -949,7 +1026,7 @@ def relight(con, s: Settings, cameras=None):
     cp = places.camera_props(con)
     q = "SELECT s.sighting_id, s.ts, s.camera, p.ir FROM sightings s JOIN photos p USING (photo_id)"
     for r in con.execute(q).fetchall():
-        if cameras is not None and r["camera"] not in cameras:
+        if not db.usable_ts(r["ts"]) or cameras is not None and r["camera"] not in cameras:
             continue
         pl = pls.get(cp.get(r["camera"], places.DEFAULT_PROPERTY)) or pls[places.DEFAULT_PROPERTY]
         con.execute("UPDATE sightings SET light = ? WHERE sighting_id = ?",

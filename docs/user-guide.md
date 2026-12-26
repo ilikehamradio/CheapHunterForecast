@@ -685,7 +685,7 @@ last person the cameras saw, or a trip you logged. These are patterns from your 
 4. To remove such copies, press **Delete copies** next to that count, look at the list, then **Delete … copies** and
    confirm. One file of each photo stays, and no count changes.
 
-![The Cameras list: each camera with its property, folder, number of photos, newest photo and clock setting](images/web-cameras.webp)
+![The Cameras list: each camera with its property, folder, number of photos, newest photo and clock setting; Trail has 12 copies, with a Delete copies button](images/web-cameras.webp)
 
 - With a property or camera picked at the top, the list shows only those cameras. Press **Show all … cameras** to
   see every one. A picked property whose cameras haven't sent anything yet says so, with a button back to all of
@@ -848,7 +848,7 @@ Every photo comes through your server: the browser never links to your photo sto
 
 ![A season-log day card with its Wrong animal? picker open under it: What is it really?, It says: Probably doe, a line saying what this changes, a wide Not an animal button, big buttons for Buck, Doe (now), Deer (not sure if buck or doe), Fawn, Turkey, Raccoon, Coyote, Squirrel, Rabbit and More animals, How many at once? and Close](images/web-fix-animal.webp)
 
-![After a tap: the picker is gone and the card shows Doe, with a Checked by you badge, and Wrong animal? under it](images/web-fix-animal-saved.webp)
+![After a tap: the picker is gone and the card shows Fawn (spotted), with a Checked by you badge and the Wrong animal? button](images/web-fix-animal-saved.webp)
 
 - On a day card, the fix is for that animal in the whole visit, every photo in it. A visit of several photos also
   offers **Only this photo**: the one on the card. In the photo viewer it's always that one photo.
@@ -866,7 +866,8 @@ Every photo comes through your server: the browser never links to your photo sto
   also [trains itself](#train-it-on-your-labels-or-go-back-to-the-starter) again, and keeps the new training unless it does
   worse on photos it didn't train on.
 - **Your answer always wins.** Training, checking again, or new models never change a photo you fixed. Only
-  a new fix does.
+  a new fix does. The one exception: if the photo's file itself is replaced by another one under the same name, your
+  answer was about the old photo and isn't put on the new one. The page then says which photos to look at.
 - **Person** and **Vehicle** photos are never shown to a share key, and they count as people at the camera (the
   forecast's "since people were there").
 - Fixes are for the owner only: a share key, even one with photos, has no **Wrong animal?** button, and the server
@@ -1913,6 +1914,10 @@ Trail cameras are often wrong about the time, and that shifts every visit.
 - To check a camera's clock: take a photo of your phone's clock with it, and compare the time on the photo.
 - Photos dated in the future (a camera whose date was never set, or set to 2099) are left out of the forecast
   until the date is right, and named in the forecast's notes in the Cheap Hunter app.
+- Photos dated before 1970, or in 2200 or later, have a date no camera has: the date in the file is broken. A new one
+  isn't processed ("no time in EXIF or file name"). Ones a server processed before it had this rule are left out of
+  the season and the forecast, and a notice at the top of the page says once how many, from which cameras, and where
+  one of them is in your photo folder. Nothing is deleted.
 - Photo times update in seconds; photos aren't processed again. Visits, dawn, day, dusk and night and the forecast
   follow. The Photo source card shows the progress.
 - New cameras start with **Clock for new cameras** in [Location & time](#set-the-location-time-zone-and-weather).
@@ -3008,7 +3013,16 @@ yet. Photos this server hasn't found yet are skipped, unless you check **Also ad
 found yet** (only if your photo source really holds the very same files). Cameras and properties are added only if
 this server doesn't have them; yours are never renamed or moved. Running it twice changes nothing the second time.
 *No photos match*: this server hasn't found the photos yet, they're processed here already, or the file is from
-other photos. From a terminal: `chforecast merge-results FILE`.
+other photos. *this file has values a CheapHunter Forecast server never writes*: the file was edited by hand or is
+damaged (for example, text where a camera's facing should be a number, or a photo time that isn't a time), so
+nothing was brought in. The message names what is wrong, such as *a photo's camera time*. Use an unchanged backup
+from the other server. Bringing in results is all or nothing: if anything stops it, the message says *nothing was
+brought in* and this server's data is exactly as it was, so check the file again and bring it in once more. If the
+server itself stops halfway (a power cut), it takes the half back by itself when it starts again. You can go on using
+the server meanwhile: visits you log and other changes are saved as usual, the photos turn up as processed bit by
+bit, and their animals are counted once all of it is in. A photo
+stamped with a year no camera has (before 1970, or 2200 and later) is left for this server to read itself. From a
+terminal: `chforecast merge-results FILE`.
 
 ![Bringing in the results: 600 of 1,812 photos, with a progress bar](images/settings-merge-progress.webp)
 

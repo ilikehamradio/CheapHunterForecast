@@ -99,7 +99,7 @@ def remember(con, s: Settings) -> list[int]:
     marks = {r["label_id"]: r for r in con.execute(
         "SELECT u.label_id, u.photo_id, u.vec, u.x, u.y, u.w, u.h, p.camera, p.ts, p.ir FROM user_labels u "
         "JOIN photos p ON p.photo_id = u.photo_id WHERE u.counted = 'none' AND p.camera IS NOT NULL "
-        "AND p.ts IS NOT NULL ORDER BY u.label_id")}
+        f"AND {db.TS_OK} ORDER BY u.label_id")}
     known = {r[0] for r in con.execute("SELECT label_id FROM static_looks WHERE label_id IS NOT NULL")}
     # a label without its photo (deleted from the storage) still says what the thing looks like
     taken_back = [i for i in known if i not in marks and not con.execute(
@@ -164,7 +164,7 @@ def _near(con, camera: str, looks: list, after: int | None = None, ids=None, pla
     big = max(k["w"] * k["h"] for k in looks) / place
     q = ("SELECT d.*, p.ts, p.ir "
          "FROM photos p JOIN detections d ON d.photo_id = p.photo_id WHERE p.camera = ? AND p.status = 'done' "
-         "AND p.ts IS NOT NULL AND d.cat = 'animal' AND d.label IS NOT NULL AND d.x < ? AND d.x + d.w > ? AND d.y < ? "
+         f"AND {db.TS_OK} AND d.cat = 'animal' AND d.label IS NOT NULL AND d.x < ? AND d.x + d.w > ? AND d.y < ? "
          "AND d.y + d.h > ? AND d.w * d.h BETWEEN ? AND ?")
     args = [camera, x1, x0, y1, y0, small, big]
     if after is not None:
@@ -253,7 +253,7 @@ def hidden(con, photo_ids=None) -> set[int]:
             c = _best(r, v, [k for k in seen if k["after_photo"] < r["photo_id"]], AUTO_PLACE)
             if c >= _bars(v, r)[0] and c > _like_animal(r, v, animals[cam]):
                 same.append(r)
-        out |= {r["det_id"] for r in _not_stale(same, [k["ts"] for k in looks if k["ts"]])
+        out |= {r["det_id"] for r in _not_stale(same, [k["ts"] for k in looks if db.usable_ts(k["ts"])])
                 if want is None or r["photo_id"] in want}
     return out
 
@@ -344,7 +344,7 @@ def clear(con, s: Settings, object_id: int, det_ids) -> dict:
         rows = con.execute(
             "SELECT d.det_id, d.photo_id, d.x, d.y, d.w, d.h, p.ts, p.ir, e.vec FROM detections d JOIN photos p USING "
             "(photo_id) JOIN embeddings e USING (det_id) WHERE d.cat = 'animal' AND p.status = 'done' AND p.camera = ? "
-            f"AND d.flag IS NULL AND p.ts IS NOT NULL AND d.det_id IN ({','.join('?' * len(ids))}) AND NOT EXISTS "
+            f"AND d.flag IS NULL AND {db.TS_OK} AND d.det_id IN ({','.join('?' * len(ids))}) AND NOT EXISTS "
             "(SELECT 1 FROM user_labels u WHERE u.det_id = d.det_id AND u.counted IS NOT NULL)", (o[0], *ids)).fetchall()
         places = [_box(r) for r in con.execute("SELECT x, y, w, h FROM static_looks WHERE object_id = ?", (object_id,))]
         rows = [r for r in rows if _ok_box(_box(r)) and any(_iou(b, _box(r)) >= OFFER_PLACE for b in places)]
@@ -460,7 +460,7 @@ def listing(con, s: Settings) -> list[dict]:
         show = next(((k["photo_id"], d[0]) for k in reversed(marks) if k["photo_id"] is not None for d in [con.execute(
             "SELECT det_id FROM user_labels WHERE label_id = ? AND det_id IS NOT NULL", (k["label_id"],)).fetchone()] if d),
             (None, None))
-        times = [k["ts"] for k in looks if k["ts"]] + [r["ts"] for r in boxes.values()]
+        times = [k["ts"] for k in looks if db.usable_ts(k["ts"])] + [r["ts"] for r in boxes.values()]
         cams[k0["camera"]].append({
             "object_id": oid, "photo_id": show[0], "det_id": show[1], "since": min(times, default=None),
             "last": max(times, default=None), "marked": len({k["photo_id"] for k in marks}),

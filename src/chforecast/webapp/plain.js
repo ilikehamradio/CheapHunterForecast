@@ -124,31 +124,40 @@ function dayCaption(o) {
 // log, groups: the season data's (S.log, S.groups); DEER_KINDS: the kinds of deer; d: "YYYY-MM-DD".
 function dayUnits(log, groups, DEER_KINDS, d) {
   const on = g => onDay(log, g, d), out = [];
-  const kinds = DEER_KINDS.filter(g => log[g]), deer = log.deer_all ? on("deer_all") : null;
+  const kinds = DEER_KINDS.filter(g => own(log, g)), deer = own(log, "deer_all") ? on("deer_all") : null;
   if (deer) deer.forEach(v => {
     const cams = new Set(v[3].split(",")), inside = k => k[0] >= v[0] && k[0] <= v[1] && k[3].split(",").some(c => cams.has(c));
     // a kind's visit starts inside it: on its day, or a later one when it runs past midnight
-    const near = g => v[1].slice(0, 10) === d ? on(g) : log[g];
+    const near = g => v[1].slice(0, 10) === d ? on(g) : own(log, g);
     const ks = kinds.filter(g => near(g).some(inside));
     out.push(ks.length === 1 ? [near(ks[0]).find(inside), ks[0], ks] : [v, "deer_all", ks]);
   });
   groups.filter(g => g !== "deer_all" && !(deer && DEER_KINDS.includes(g))).forEach(g => on(g).forEach(v => out.push([v, g, DEER_KINDS.includes(g) ? [g] : null])));
   return out.sort((a, b) => a[0][0] < b[0][0] ? -1 : 1);
 }
+// A species label can be any text, "constructor", "toString" and "__proto__" included (a server takes its labels from
+// its species list as they are), and every plain object answers to those names with something that isn't the page's
+// own. So nothing keyed by a label is ever read off a plain object:
+//   own(o, k):  o's own value for k, or undefined: for an object as it came from the server (JSON);
+//   bare(o):    a copy of o with nothing inherited, so o[k] is safe from then on: the page makes one of each
+//               label-keyed object it gets (app.js: keyed) and starts its own tallies from bare();
+//   and a Map where the page builds an index itself (dayIndex below).
+const own = (o, k) => o != null && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined;
+const bare = o => { const out = Object.create(null); if (o) for (const k of Object.keys(o)) Object.defineProperty(out, k, {value: o[k], writable: true, enumerable: true, configurable: true}); return out; };
 // Each group's visits by day, built once per season log (the page gets a new log with each load): a whole season's
 // range or calendar looks a day up instead of reading every visit again for each day. A list changed in place
 // (another list, or another length) is indexed again.
 const DAYIX = new WeakMap();
 function dayIndex(log) {
   const had = DAYIX.get(log), keys = Object.keys(log);
-  if (had && had.lists.length === keys.length && had.lists.every(([g, vs, n]) => log[g] === vs && vs.length === n)) return had.days;
+  if (had && had.lists.length === keys.length && had.lists.every(([g, vs, n]) => own(log, g) === vs && vs.length === n)) return had.days;
   const days = new Map();
-  for (const g of keys) for (const v of log[g] || []) { const d = v[0].slice(0, 10); let r = days.get(d); if (!r) days.set(d, r = {}); (r[g] = r[g] || []).push(v); }
-  DAYIX.set(log, {lists: keys.map(g => [g, log[g], (log[g] || []).length]), days});
+  for (const g of keys) for (const v of own(log, g) || []) { const d = v[0].slice(0, 10); let r = days.get(d); if (!r) days.set(d, r = new Map()); if (!r.has(g)) r.set(g, []); r.get(g).push(v); }
+  DAYIX.set(log, {lists: keys.map(g => [g, own(log, g), (own(log, g) || []).length]), days});
   return days;
 }
 // a group's visits starting on day d, oldest first
-const onDay = (log, g, d) => { const r = dayIndex(log).get(d); return (r && r[g]) || []; };
+const onDay = (log, g, d) => { const r = dayIndex(log).get(d); return (r && r.get(g)) || []; };
 // The Season log's ranges next to its calendar (the app's the same). It always opens on "14" (Last 14 days); the
 // others are a click away, and a link can name one (?range=30, ?range=season, ?range=custom&from=…&to=…).
 const RANGES = [["7", "Last 7 days"], ["14", "Last 14 days"], ["30", "Last 30 days"], ["season", "Whole season"], ["custom", "Custom"]];
@@ -335,5 +344,5 @@ const perDayShort = x => { const v = Number(x) || 0; return v <= 0 ? "" : v >= 1
 const animalNoun = name => String(name || "").replace(/\s*\(.*\)$/, "").replace(/^(Any|All) /i, "").toLowerCase();
 const animalNouns = w => /(deer|elk|moose|sheep)$/.test(w) ? w : /(s|x|z|ch|sh)$/.test(w) ? w + "es" : /[^aeiou]y$/.test(w) ? w.slice(0, -1) + "ies" : w + "s";
 root.chfPlain = {animalNoun, animalNouns, pairingText, US_ZONES, zoneOptions, urlMessage, dayCaption, dayUnits, onDay, RANGE, CAL, showIfHidden, GUIDE, copyText, selectText, copyButton, footer, heroArt, heroLine,
-  oddsWords, oddsLead, weatherWords, hourSpan, saveKeyFile, printKey, keyText, sitLink, DAYS, perDay, perDayShort};
+  oddsWords, oddsLead, weatherWords, hourSpan, saveKeyFile, printKey, keyText, sitLink, DAYS, perDay, perDayShort, own, bare};
 })(typeof window !== "undefined" ? window : globalThis);

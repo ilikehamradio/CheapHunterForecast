@@ -15,6 +15,8 @@ What it does:
    animal photos in [demo-photos/](demo-photos/README.md) (trail-cam photos by the project author, CC BY 4.0,
    people-free, info bar cropped off, no metadata; see [docs/media.md](../../docs/media.md)); the other photos are
    tiny solid-color files. No archive, no network, no other real data.
+   Twelve of Trail's photos get a second copy, for the Cameras table's copies (its button reads **Delete copies** in
+   the shot; on this read-only demo it says Show copies).
 2. Adds two made-up share keys, and placeholder model files (onnxruntime's tiny sample model) so the Server card
    reads "installed". The placeholders only load: every demo photo is already processed, so they never run.
 3. Starts the server on `127.0.0.1:8765` with fake settings only: `PUBLIC_URL=https://forecast.example.com`, a

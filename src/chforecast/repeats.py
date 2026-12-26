@@ -69,7 +69,7 @@ def _near(con, want: set, window: float) -> list:
     for i in range(0, len(ids), 500):
         part = ids[i:i + 500]
         for cam, lo, hi in con.execute(
-                f"SELECT camera, min(ts), max(ts) FROM photos WHERE status = 'done' AND ts IS NOT NULL "
+                f"SELECT camera, min(ts), max(ts) FROM photos WHERE status = 'done' AND {db.TS_OK} "
                 f"AND photo_id IN ({','.join('?' * len(part))}) GROUP BY camera", part):
             a, b = span.get(cam, (lo, hi))
             span[cam] = (min(a, lo), max(b, hi))
@@ -81,7 +81,7 @@ def _near(con, want: set, window: float) -> list:
         # a DST hour; the bisect there takes the exact window from what's read
         lo = (db.parse_ts(lo) - w - timedelta(hours=1, seconds=1)).isoformat()
         hi = (db.parse_ts(hi) + w + timedelta(hours=1, seconds=1)).isoformat()
-        out += con.execute("SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND ts IS NOT NULL "
+        out += con.execute("SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND " + db.TS_OK + " "
                            "AND camera IS ? AND ts BETWEEN ? AND ? ORDER BY ts, photo_id", (cam, lo, hi)).fetchall()
     return out
 
@@ -110,7 +110,7 @@ def find(con, s: Settings, photo_ids=None) -> set[int]:
     window = WINDOW_HOURS * 3600
     boxes = defaultdict(list)
     if want is None:
-        photos = con.execute("SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND ts IS NOT NULL "
+        photos = con.execute("SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND " + db.TS_OK + " "
                              "ORDER BY camera, ts, photo_id").fetchall()
         for r in con.execute("SELECT photo_id, det_id, x, y, w, h, conf, label FROM detections WHERE cat = 'animal'"):
             boxes[r[0]].append(r)
