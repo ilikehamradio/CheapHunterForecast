@@ -235,6 +235,8 @@ def build(con, s, cameras=None, days=7) -> dict:
     # a located part of the cameras, while another property (not named here: a shared view may not see it) has no
     # location: "pick All cameras" would only lead to "Location needed"
     part_note = PCT_NOTE_PART_LOC if (model or {}).get("location_missing") and not no_loc else PCT_NOTE_PART
+    if not whole and base["self_check"]:      # the check's cutoff belongs to cameras outside this selection too
+        base["self_check"] = {**base["self_check"], "checked_through": None, "hours_left_out": 0}
     base["location_missing"] = bool(no_loc)      # which ones: properties[].location_set
     for b in blocks:
         b.fut = sorted(h for h in b.fc if now <= h < now + timedelta(days=days))

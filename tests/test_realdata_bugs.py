@@ -832,3 +832,21 @@ def test_the_web_app_shows_the_naming_note_with_the_fix_button():
     from pathlib import Path
     js = (Path(forecast.__file__).parent / "webapp" / "app.js").read_text()
     assert '/^No location for /.test(m.pct_note) ? esc(m.pct_note) + \' <a class="btn bannerbtn" href="#settings/location">Set the location</a>\' : locFixHtml()' in js
+
+
+def test_a_scoped_view_gets_no_cutoff_from_cameras_outside_it(tmp_path):
+    """R2-4: self_check.checked_through is the whole server's; a selection the check didn't score as such (one
+    camera, a share key's cameras) gets null and 0, as its own fit_through says."""
+    con = make_db(tmp_path / "forecast.db", two_cameras())
+    s = bare(tmp_path, lat=33.30, lon=-108.45)
+    selfcheck.save(con, selfcheck.run(con, s))
+    cut = SD_LAST.replace(minute=0).strftime(ISO)
+    assert forecast.build(con, s)["self_check"]["checked_through"] == cut           # every camera: its own cutoff
+    for cams in (["cell"], ["sd"]):
+        f = forecast.build(con, s, cameras=cams)
+        assert f["self_check"]["checked_through"] is None and f["self_check"]["hours_left_out"] == 0
+        assert SD_LAST.strftime("%Y-%m-%dT%H") not in json.dumps(f["self_check"])
+    assert forecast.build(con, s, cameras=["cell"])["fit_through"] is None
+    with con:                                                                       # no check stored yet: no crash
+        con.execute("DELETE FROM meta WHERE key = ?", (selfcheck.MODEL_META,))
+    assert forecast.build(con, s, cameras=["cell"])["self_check"]["pending"]

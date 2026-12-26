@@ -282,7 +282,7 @@ Per animal (`animals{g}`, and per property in `properties[].animals{g}` for `hou
 
 At the top level, `self_check` is `{checked_at, checked_through, hours_left_out, groups{g: {show_pct,
 checked_hours, accuracy, bss}}}`: `checked_through` is the latest hour the check scored (`null` from a check stored
-before the field existed) and `hours_left_out` the running hours after a waiting camera's last photo it left out. Before the
+before the field existed) and `hours_left_out` the running hours after a waiting camera's last photo it left out. Both are the whole server's, so they're sent only with the selection the check scored (every camera, or every camera of the properties that have a location); any other selection (one camera, a share key's cameras) gets `null` and 0, and its own `fit_through`. Before the
 first check (a new server, or the first start after an upgrade; it runs within seconds) it's `{checked_at: null,
 pending: true, eta_minutes}`, and every animal has `show_pct: false` with a `pct_note` that says "Checking the forecast
 against your photos… (about N min)". A forecast stored by an older version is sent the same way until it's rebuilt,
