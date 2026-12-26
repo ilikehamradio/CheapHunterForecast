@@ -121,7 +121,7 @@ function stepLocation() {
 function rutLine() {
   const r = INFO.rut; if (!r) return "";
   const what = r.label.charAt(0).toUpperCase() + r.label.slice(1);
-  return '<div class="rutline srut"><span><b>Rut peak for your spot.</b> ' + esc(what) + ". " + (r.peak ? "Fine-tune it" : "Enter it") + " in Settings → Cameras &amp; properties. Check your state’s regulations.</span>"
+  return '<div class="rutline srut"><span><b>Rut peak.</b> ' + esc(what) + ". " + (r.peak ? "Change it" : "Enter it") + " in Settings → Cameras &amp; properties. Check your state’s regulations.</span>"
     + (r.peak_text ? '<b class="rutdate">' + esc(r.peak_text) + "</b>" : "") + "</div>";
 }
 

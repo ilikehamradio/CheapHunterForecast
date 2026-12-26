@@ -24,12 +24,13 @@ nowhere. It's an **estimate** for a whole state, so adjust it to what you see on
 - **Reset to typical** puts the state's date back. It shows once the date is your own; click it, then **Save**.
 - **"Enter yours":** some places have no typical date. In the Deep South and Texas (Florida, Alabama, Georgia,
   Mississippi, Louisiana, Arkansas, North Carolina, Texas) the rut is months apart from one county to the next, so
-  one state date would mislead: the note gives the range and names the state wildlife agency's map to look your
-  county up on. Arizona and southwestern New Mexico (Coues deer), Alaska, Hawaii and spots outside the US and
+  one state date would mislead: the note gives the range, and **Where to look** links to the state wildlife
+  agency's map to look your county up on. Arizona and southwestern New Mexico (Coues deer), Alaska, Hawaii and spots outside the US and
   Canada have none either. Pick the Month and Day yourself.
 - **"Rough estimate":** the date rests on little, and the note says why. Most states have no published statewide
   date, so theirs is a rule of thumb for that part of the country (mid-November in the North). Tennessee's Nov 24
-  comes from one Middle Tennessee study, and the rut can differ by region. Canada borrows the northern states'
+  comes from one Middle Tennessee study (16 deer, one season): the state publishes no statewide date, and the rut
+  can differ by region. Canada borrows the northern states'
   date. Fine-tune it for your spot. Plain "estimate" (Pennsylvania, Virginia, South Carolina) is a date the state's
   own wildlife agency published.
 - **"No date yet":** a property with no location of its own has no typical date (the server's location or its

@@ -169,29 +169,30 @@ def row(**kw):
 def test_labels_say_estimate_and_name_the_state():
     i = rut.info(row(rut_peak="11-24", rut_source="preset", rut_preset="11-24", rut_region="TN"))
     assert (i["peak_text"], i["label"], i["advice"]) == ("Nov 24", "typical for Tennessee, rough estimate",
-                                                       "From one Middle Tennessee study (16 deer, one season): Tennessee "
-                                                       "publishes no statewide date, and the rut can differ by region. "
-                                                       "Fine-tune it for your spot.")
+                                                       "Rough estimate from one Middle Tennessee study. Change it "
+                                                       "to match what you see.")
     assert i["from"] == "University of Tennessee study" and i["problem"] is None
 
 
 @pytest.mark.parametrize("code,where", [("TX", "tpwd.texas.gov"), ("AL", "outdooralabama.com"), ("MS", "mdwfp.com"),
                                         ("GA", "georgiawildlife.com"), ("FL", "myfwc.com"), ("NC", "ncwildlife.gov"),
-                                        ("AR", "agfc.com")])
+                                        ("AR", "agfc.com"), ("LA", "wlf.louisiana.gov")])
 def test_a_state_whose_rut_spans_months_has_no_date_and_says_where_to_look(code, where):
     d = rut.describe(code)
     assert d["value"] is None
     i = rut.info(row(rut_region=code))
-    assert i["label"] == "enter yours" and i["advice"].startswith(f"No typical date for {d['region_name']}. The rut in ")
-    assert where in i["advice"] and i["advice"].endswith("enter your date.")
-    assert "confidence" not in i["advice"].lower()
+    assert i["label"] == "enter yours" and i["advice"].startswith(
+        (f"No typical date for {d['region_name']}. Look up your ", f"The rut in {d['region_name']} runs from "))
+    assert i["advice"].endswith(" and enter it here.") and len(i["advice"]) <= 150      # short on a phone
+    assert where in i["from_url"] and i["from"]             # the card links to where to look
+    assert "confidence" not in i["advice"].lower() and "built-in" not in i["advice"]
 
 
 def test_south_carolina_keeps_its_agencys_statewide_date_and_peak_window():
     d = rut.describe("SC")
     i = rut.info(row(rut_peak=d["value"], rut_source="preset", rut_preset=d["value"], rut_region="SC"))
     assert (d["value"], d["varies"], i["label"]) == ("10-30", None, "typical for South Carolina, estimate")
-    assert i["advice"] == "The state's average. Peak breeding there runs from Oct 6 to Nov 16."
+    assert i["advice"] == "The state’s average; peak breeding runs Oct 6 to Nov 16. Change it to match what you see."
     assert "county" not in json.dumps(rut.table()["regions"]["SC"]) + rut.table()["sources"]["scdnr"]["detail"]
 
 
@@ -204,31 +205,34 @@ def test_only_a_date_its_states_own_agency_published_is_a_plain_estimate(code):
     own = rut.info(row(rut_peak="10-01", rut_source="manual", rut_preset=d["value"], rut_region=code))
     if code in ("PA", "VA", "SC"):
         assert d["confidence"] == "medium" and i["label"] == f"typical for {d['region_name']}, estimate"
-        assert own["advice"].endswith(", an estimate.")
+        assert own["advice"].endswith(", an estimate.") and i["advice"].endswith("Change it to match what you see.")
     else:
         assert d["confidence"] == "rough" and i["label"] == f"typical for {d['region_name']}, rough estimate"
-        assert i["advice"].endswith("Fine-tune it for your spot.") and len(i["advice"]) > 40
+        assert i["advice"].startswith("Rough estimate") and i["advice"].endswith(" Change it to match what you see.")
+        assert len(i["advice"]) <= 125, i["advice"]         # one or two short lines
         assert own["advice"] == f"Typical for {d['region_name']}: {rut.pretty(d['value'])}, a rough estimate."
     assert (i["advice"] or "").count("rule of thumb") <= 1 and (i["advice"] or "").count("Borrowed") <= 1
 
 
 def test_canada_is_a_rough_estimate_borrowed_from_the_northern_states():
     i = rut.info(row(rut_peak="11-12", rut_source="preset", rut_preset="11-12", rut_region="ON"))
-    assert i["label"] == "typical for Ontario, rough estimate" and "no Canadian source" in i["advice"]
+    assert i["label"] == "typical for Ontario, rough estimate"
+    assert i["advice"] == "Rough estimate borrowed from the northern United States. Change it to match what you see."
 
 
 def test_louisiana_reads_enter_yours_with_where_to_look():
     i = rut.info(row(rut_region="LA"))
     assert i["peak"] is None and i["label"] == "enter yours"
-    assert i["advice"].startswith("No typical date for Louisiana. ") and "enter your date" in i["advice"]
+    assert i["advice"] == ("No typical date for Louisiana. Look up your parish on the state’s Deer Breeding Periods map "
+                           "and enter it here.")
 
 
 def test_no_location_and_outside_the_table_are_named():
     i = rut.info(row(lat=None, lon=None))
     assert i["label"] == "no date yet"
-    assert i["advice"] == "Set this property's location to get a typical date, or enter your own."
+    assert i["advice"] == "Set this property’s location to get a typical date, or enter your own."
     i = rut.info(row())
-    assert i["label"] == "enter yours" and "outside the built-in table" in i["advice"]
+    assert i["label"] == "enter yours" and "No typical date outside the United States and Canada." in i["advice"]
 
 
 def test_a_manual_date_says_so_and_shows_the_typical_one():
@@ -256,7 +260,7 @@ def test_a_new_property_gets_its_states_date(client):
     assert (g["peak_text"], g["label"], g["region_name"]) == (None, "enter yours", "southwestern New Mexico")
     assert "Coues" in g["advice"]
     v = add(client, "Piedmont", **VA)["rut"]
-    assert (v["peak_text"], v["label"], v["advice"]) == ("Nov 16", "typical for Virginia, estimate", None)
+    assert (v["peak_text"], v["label"], v["advice"]) == ("Nov 16", "typical for Virginia, estimate", "Change it to match what you see.")
 
 
 @pytest.mark.parametrize("body,says", [
@@ -291,7 +295,7 @@ def test_a_location_cant_be_taken_away_or_set_to_the_ocean(client):
 
 def test_a_point_at_sea_or_abroad_is_saved_and_reads_enter_yours(client):
     p = add(client, "Boat", lat=35.0, lon=-50.0)
-    assert p["rut_peak"] == "" and p["rut"]["label"] == "enter yours" and "outside the built-in table" in p["rut"]["advice"]
+    assert p["rut_peak"] == "" and p["rut"]["label"] == "enter yours" and "No typical date outside the United States and Canada." in p["rut"]["advice"]
     p = add(client, "Abroad", lat=51.5, lon=-0.1)
     assert p["rut_peak"] == "" and p["rut"]["peak"] is None
     # the owner enters their own; Reset then clears it (there's no typical date to go back to)
@@ -308,7 +312,7 @@ def test_louisiana_and_arkansas_through_the_api(client):
     r = client.patch(f"/api/v1/properties/{la['property_id']}", headers=H, json={"rut_peak": "12-10"}).json()
     assert r["rut"]["peak_text"] == "Dec 10" and r["rut"]["label"] == "your own date"
     ar = add(client, "Delta", lat=34.8, lon=-92.3)
-    assert ar["rut_peak"] == "" and ar["rut"]["label"] == "enter yours" and "agfc.com" in ar["rut"]["advice"]
+    assert ar["rut_peak"] == "" and ar["rut"]["label"] == "enter yours" and "agfc.com" in ar["rut"]["from_url"]
     fl = add(client, "Panhandle", lat=30.6, lon=-86.5)       # no October date for a February rut
     assert fl["rut_peak"] == "" and "February in the panhandle" in fl["rut"]["advice"]
 
@@ -350,7 +354,7 @@ def test_moving_across_states_changes_a_typical_date_but_keeps_the_owners(client
     r = client.patch(url, headers=H, json={"lat": 31.0, "lon": -92.0}).json()          # to Louisiana: no date there
     assert r["rut_peak"] == "" and r["rut"]["label"] == "enter yours"
     r = client.patch(url, headers=H, json={"lat": 35.0, "lon": -50.0}).json()          # out to sea
-    assert r["rut_peak"] == "" and "outside the built-in table" in r["rut"]["advice"]
+    assert r["rut_peak"] == "" and "No typical date outside the United States and Canada." in r["rut"]["advice"]
     r = client.patch(url, headers=H, json=TN).json()
     assert r["rut_peak"] == "11-24"
     # the owner's own date survives a move; the typical one behind Reset follows the new spot
@@ -406,7 +410,7 @@ def test_a_property_without_its_own_location_gets_no_typical_date_from_the_serve
     c = TestClient(create_app(svc))
     p = c.get("/api/v1/properties", headers=H).json()[0]
     assert p["lat"] is None and p["rut_peak"] == "" and p["rut"]["label"] == "no date yet"
-    assert p["rut"]["advice"] == "Set this property's location to get a typical date, or enter your own."
+    assert p["rut"]["advice"] == "Set this property’s location to get a typical date, or enter your own."
     assert c.put("/web/api/admin/settings", headers=H, json={"lat": 37.5, "lon": -78.6}).status_code == 200
     assert c.get("/api/v1/properties", headers=H).json()[0]["rut_peak"] == ""
     r = c.patch("/api/v1/properties/1", headers=H, json={"rut_peak": "10-30"}).json()
@@ -420,7 +424,7 @@ def test_no_location_anywhere_says_location_needed(client):
     """The user's real setup once: no server location, no property location. No date, and the reason is named."""
     p = client.get("/api/v1/properties", headers=H).json()[0]
     assert p["lat"] is None and p["rut_peak"] == "" and p["rut"]["label"] == "no date yet"
-    assert "Set this property's location to get a typical date" in p["rut"]["advice"] and p["rut"]["fallback"] == ""
+    assert "Set this property’s location to get a typical date" in p["rut"]["advice"] and p["rut"]["fallback"] == ""
     # the owner can still enter a date, and the server-wide one is offered as what's used until then
     client.put("/web/api/admin/settings", headers=H, json={"rut_peak": "11-10"})
     assert client.get("/api/v1/properties", headers=H).json()[0]["rut"]["fallback"] == "11-10"
@@ -529,7 +533,7 @@ def test_a_missing_or_corrupt_built_in_file_is_said_plainly(client, monkeypatch,
     # the date already stored stays; a move doesn't wipe it; the card says what's wrong and what to do
     r = client.patch(f"/api/v1/properties/{pid}", headers=H, json={"lat": 37.5, "lon": -78.6})
     assert r.status_code == 200 and r.json()["rut_peak"] == "11-24"
-    assert r.json()["rut"]["problem"].startswith("The server's built-in rut date table couldn't be read")
+    assert r.json()["rut"]["problem"].startswith("The server’s list of typical rut dates couldn’t be read.")
     new = add(client, "Later", **TN)
     assert new["rut_peak"] == "" and new["rut"]["label"] == "enter yours" and new["rut"]["advice"] == rut.TABLE_PROBLEM
     # the owner's own date still works
@@ -599,9 +603,9 @@ def test_the_property_card_shows_the_date_on_the_right_with_month_and_day_picker
     js = "const esc = s => String(s == null ? '' : s);\n" + _js(
         "const MONTHS", "const monthDays", "function mdDays", "const RUT_MON", "const rutText", "const rutLabel",
         "const rutCap", "const NO_RUT", "const propRut", "const rutSum", "function rutRow") + """
-const tn = {rut: {peak: "11-24", peak_text: "Nov 24", preset: "11-24", preset_text: "Nov 24", source: "preset", label: "typical for Tennessee, rough estimate", confidence: "rough", region_name: "Tennessee", from: "University of Tennessee study", advice: null, fallback: ""}};
+const tn = {rut: {peak: "11-24", peak_text: "Nov 24", preset: "11-24", preset_text: "Nov 24", source: "preset", label: "typical for Tennessee, rough estimate", confidence: "rough", region_name: "Tennessee", from: "University of Tennessee study", from_url: "https://example.org/s", advice: null, fallback: ""}};
 const own = {rut: {...tn.rut, peak: "02-29", peak_text: "Feb 29", source: "manual", label: "your own date"}};
-const la = {rut: {peak: null, peak_text: null, preset: null, preset_text: null, source: "", label: "enter yours", region_name: "Louisiana", advice: "No typical date for Louisiana. Look it up.", fallback: "11-10"}};
+const la = {rut: {peak: null, peak_text: null, preset: null, preset_text: null, source: "", label: "enter yours", region_name: "Louisiana", from: "Louisiana Wildlife and Fisheries", from_url: "https://example.org/l", advice: "No typical date for Louisiana. Look it up.", fallback: "11-10"}};
 const opts = (h, n) => (h.split('name="' + n + '"')[1].split("</select>")[0].match(/<option value="\\d+"/g) || []).length;
 const sel = (h, n) => ((h.split('name="' + n + '"')[1].split("</select>")[0].match(/value="(\\d*)" selected/) || [])[1]) || "";
 const a = rutRow(tn), b = rutRow(own), c = rutRow(la), d = rutRow({});
@@ -612,13 +616,14 @@ console.log(JSON.stringify({
   ownLabel: b.includes(">Your own date<"), noTyped: !/type="text"|placeholder="MM|pattern=/.test(a + b + c),
   laNone: c.includes('<b class="rutdate">None yet</b>') && c.includes(">Enter yours<") && c.includes("No typical date for Louisiana"),
   laDayOff: /name="rut_d"[^>]* disabled/.test(c), laClear: /data-rutreset hidden>Clear the date/.test(c),
-  laFallback: c.includes("server-wide Peak of the rut (Nov 10"), regs: [a, b, c, d].every(x => x.includes("check your state’s regulations") && x.includes("estimate")),
+  laFallback: c.includes("server-wide Peak of the rut (Nov 10"), regs: [a, b, c, d].every(x => x.includes("Check your state’s regulations.")), short: !/Peak breeding here|not a rule/.test(a + b + c + d),
+  links: [a.includes('Source: <a href="https://example.org/s"'), b.includes("Source:"), /Where to look: <a href="https:\/\/example.org\/l"/.test(c)],
   old: d.includes(">No date yet<"), sum: [rutSum(tn.rut), rutSum(la.rut)], text: [rutText("01-07"), rutText("junk"), rutText("")],
   label: [rutLabel(tn.rut, "11-24"), rutLabel(tn.rut, "11-16"), rutLabel(la.rut, "")]}));"""
     got = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
     assert got == {"line": True, "sel": ["11", "24"], "months": 12, "days": 30, "febDays": 29, "resetHidden": True,
                    "resetShown": True, "ownLabel": True, "noTyped": True, "laNone": True, "laDayOff": True,
-                   "laClear": True, "laFallback": True, "regs": True, "old": True,
+                   "laClear": True, "laFallback": True, "regs": True, "short": True, "links": [True, False, True], "old": True,
                    "sum": ["Rut peak: typical for Tennessee, rough estimate", "Rut peak: none, enter yours"],
                    "text": ["Jan 7", "", ""],
                    "label": ["typical for Tennessee, rough estimate", "your own date", "enter yours"]}

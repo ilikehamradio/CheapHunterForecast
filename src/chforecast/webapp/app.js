@@ -1711,8 +1711,8 @@ function rutRow(p) {
     + '<button class="btn" type="button" data-rutreset' + (r.source === "manual" ? "" : " hidden") + ">" + reset + "</button></div>"
     + (r.advice ? '<p class="note rutadvice">' + esc(r.advice) + "</p>" : "")
     + (!r.peak && r.fallback ? '<p class="note">Until you enter one, the forecast uses the server-wide Peak of the rut (' + esc(rutText(r.fallback)) + ", in Location &amp; time).</p>" : "")
-    + '<p class="note">Peak breeding here, the same date every year. ' + (r.from && r.source !== "manual" && r.peak ? "Source: " + (r.from_url ? '<a href="' + esc(r.from_url) + '" target="_blank" rel="noopener noreferrer">' + esc(r.from) + "</a>" : esc(r.from)) + ". " : "")
-    + "It’s an estimate, not a rule: fine-tune it from what you see, and check your state’s regulations.</p></td></tr>";
+    + '<p class="note">' + (r.from && r.source !== "manual" ? (r.peak ? "Source: " : "Where to look: ") + (r.from_url ? '<a href="' + esc(r.from_url) + '" target="_blank" rel="noopener noreferrer">' + esc(r.from) + "</a>" : esc(r.from)) + ". " : "")
+    + "Check your state’s regulations.</p></td></tr>";
 }
 // the form's rut date as picked: "MM-DD", "" (nothing picked) or null (a month without a day yet)
 function rutPicked(f) { const m = f.elements.rut_m.value, d = f.elements.rut_d.value;

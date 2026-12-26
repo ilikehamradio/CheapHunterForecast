@@ -784,7 +784,7 @@ table.visitlog td{vertical-align:middle}
 .rutline{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:0 0 10px}.rutline .rutdate{font-size:18px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .rutline.srut{margin:12px 0;padding:10px 12px;border:1px solid var(--border);border-radius:8px}
 .rutrow .rutpick{margin:0 0 10px}.rutpick select[name="rut_m"]{flex:1 1 7em}.rutpick select[name="rut_d"]{flex:0 0 4.6em}.rutrow p.note{margin:10px 0 0}
-.llrow2{margin:0 0 10px}.llrow2 input.num{flex:1 1 84px;width:auto!important;min-width:0;max-width:160px}#setup .two+.llhint{display:block;margin-top:8px}.propform .llrow2+p,.propform .locneed{margin:0 0 8px}.propform .locneed+p{margin:0 0 8px}
+.llrow2,.propform .row.llrow2{margin:0 0 10px}.llrow2 input.num{flex:1 1 84px;width:auto!important;min-width:0;max-width:160px}#setup .two+.llhint{display:block;margin-top:8px}.propform .llrow2+p,.propform .locneed{margin:0 0 8px}.propform .locneed+p{margin:0 0 8px}
 .llask{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}#newprop .newloc{margin:12px 0 10px}#newprop .llhint{display:block;margin:0 0 12px}
 .fdchips{margin:0 0 6px;align-items:center}.chip.fdt{display:inline-flex;align-items:center;gap:4px;font-size:14px;padding:4px 6px 4px 11px}
 .fdrm{border:0;background:none;padding:2px 6px;min-width:28px;min-height:28px;border-radius:999px}.fdrm:hover{background:var(--border)}

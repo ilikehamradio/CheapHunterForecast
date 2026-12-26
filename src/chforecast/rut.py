@@ -26,8 +26,9 @@ OFFSHORE_KM = 50     # outside every state, Canada and Mexico: the nearest state
 MEDIUM = {"pgc", "vdwr", "scdnr"}  # one statewide date published by the state's own agency, read first-hand
 RULES = {"northern", "upper_south"}   # a rule of thumb, not a date published for that state: a rough estimate
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-TABLE_PROBLEM = ("The server's built-in rut date table couldn't be read, so there's no typical date. Enter your own "
-                 "date, and update or reinstall the server to get the table back.")
+TABLE_PROBLEM = ("The server’s list of typical rut dates couldn’t be read. Enter your own date, and update or "
+                 "reinstall the server to get it back.")
+TUNE = "Change it to match what you see."
 
 log = logging.getLogger(__name__)
 
@@ -297,27 +298,27 @@ def describe(code: str | None) -> dict:
 def _words(peak, source, d, located: bool) -> tuple[str, str | None]:
     """The card's words for a property's rut date: (label, advice)."""
     name = d["region_name"]
-    varies = (f"The rut varies a lot by county in {name} ({pretty(d['varies'][0])} to {pretty(d['varies'][1])}): "
-              "fine-tune it for your spot.") if d["varies"] else None
-    advice = " ".join(x for x in (d["note"], varies) if x) or None
     if peak and source == "manual":
         kind = "a rough estimate" if d["confidence"] == "rough" else "an estimate"
         return "your own date", (f"Typical for {name}: {pretty(d['value'])}, {kind}." if d["value"] else None)
     if peak and source == "preset" and name:
-        if d["confidence"] == "rough":
-            why = None if d["explained"] else f"A rule of thumb for this part of the country, not a date published for {name}."
-            return f"typical for {name}, rough estimate", " ".join(x for x in (why, d["note"], "Fine-tune it for your spot.") if x)
-        return f"typical for {name}, estimate", advice
+        # one short line: why it is rough (its own note, or the rule of thumb), then what to do
+        why = None if d["confidence"] != "rough" or d["explained"] else "Rough estimate from a rule of thumb" + (
+            "." if d["note"] else f", not a date published for {name}.")
+        kind = "rough estimate" if d["confidence"] == "rough" else "estimate"
+        return f"typical for {name}, {kind}", " ".join(x for x in (why, d["note"], TUNE) if x)
     if peak:
         return "estimate", None
     if problem():
         return "enter yours", problem()
     if not located:
-        return "no date yet", "Set this property's location to get a typical date, or enter your own."
+        return "no date yet", "Set this property’s location to get a typical date, or enter your own."
+    if name and (d["note"] or "").startswith("The rut there "):     # months apart inside the state: the range says why
+        return "enter yours", d["note"].replace("The rut there ", f"The rut in {name} ", 1)
     if name:
         return "enter yours", f"No typical date for {name}. " + (d["note"] or "Enter your own date.")
-    return "enter yours", ("This location is outside the built-in table (the United States and Canada), so there's "
-                           "no typical date. Check the location, or enter your own date.")
+    return "enter yours", ("No typical date outside the United States and Canada. Check the location, or enter your "
+                           "own date.")
 
 
 def info(row, located: bool | None = None) -> dict:

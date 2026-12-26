@@ -394,7 +394,7 @@ found from the property's latitude and longitude on your server, with a state ou
 - **Louisiana and Arkansas have no date.** The Louisiana Department of Wildlife and Fisheries publishes a parish
   map ("Deer Breeding Periods", wlf.louisiana.gov), but its site turned our automated request away, so we didn't
   read it. The Arkansas Game and Fish Commission publishes a rut map by zone (agfc.com) that we didn't read
-  first-hand, so no number is stored or credited to it. Both cards say "enter yours" and name the map.
+  first-hand, so no number is stored or credited to it. Both cards say "enter yours" and link to the agency's site under "Where to look" (a plain link: the server requests nothing).
 - **Rules of thumb** fill the states with no published date (most of the North, the Plains and the West): deer north
   of about 36° N breed in a tight mid-November window set by day length, as the Pennsylvania, Virginia, Illinois
   and Wisconsin sources agree. Every state on a rule of thumb says "rough estimate" and that the date
@@ -427,6 +427,8 @@ found from the property's latitude and longitude on your server, with a state ou
 | [Alabama DCNR](https://www.outdooralabama.com/node/3171) | No date stored: Alabama reads "enter yours" and points here | Alabama rut map (2019): mid-November to early February, and weeks apart inside one county. Pointed to only: too wide for one state date. |
 | [Mississippi DWFP](https://www.mdwfp.com/wildlife-hunting/wildlife-species-program/deer-program/deer-breeding-date-map) | No date stored: Mississippi reads "enter yours" and points here | Deer Breeding Date Map (mean conception, mid-December to early February). Pointed to only: too wide for one state date. |
 | [Texas Parks and Wildlife](https://tpwd.texas.gov/huntwild/hunt/planning/rut_whitetailed_deer/) | No date stored: Texas reads "enter yours" and points here | The Rut in White-tailed Deer (1996 study of 2,436 does): regional peaks from late September on the upper coast to late December in South Texas. Pointed to only: too wide for one state date. |
+| [Arkansas Game and Fish Commission](https://www.agfc.com/) | No date stored: Arkansas reads "enter yours" and points here | Publishes a rut map by zone. Pointed to only: not read first-hand, so no number is stored or credited to it. |
+| [Louisiana Wildlife and Fisheries](https://www.wlf.louisiana.gov/) | No date stored: Louisiana reads "enter yours" and points here | Publishes a parish map, Deer Breeding Periods. Pointed to only: its site turned our automated request away, so it was not read and no number is stored. |
 | [University of Tennessee study](https://trace.tennessee.edu/entities/publication/fc99392a-66c3-4c88-bb26-0350c0be94aa) | Tennessee | Basinger 2013 (M.S. thesis): 16 does collected by the Tennessee Wildlife Resources Agency in Middle Tennessee after the 2010 rut; mean conception Nov 24, peak Nov 18 to Dec 6. One place and one season. |
 
 Checked in December 2026 (Tennessee: December 26, 2026).
