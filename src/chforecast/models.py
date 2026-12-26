@@ -621,6 +621,23 @@ LABELS = {
     "none": "Not an animal (false trigger)",
 }
 DEER = ("buck", "doe", "fawn", "deer")
+# The Season log's groups are named by their label ("buck", "turkey"), except the two that aren't one animal:
+# "deer_all" (every kind of deer) and "any" (every animal). A species list may name a label anything, "deer_all"
+# included (models.read_head takes it as it is), so a label with a built-in group's name gets a key of its own
+# ("label:deer_all"): the built-in groups always mean what they say, and that animal is still listed, on its own.
+BUILT_IN_GROUPS = ("deer_all", "any")
+LABEL_PREFIX = "label:"
+
+
+def group_key(label: str) -> str:
+    """The Season log group of one label: the label itself, unless that is a built-in group's name (or would read
+    as one of these keys)."""
+    return LABEL_PREFIX + label if label in BUILT_IN_GROUPS or label.startswith(LABEL_PREFIX) else label
+
+
+def group_label(key: str) -> str:
+    """The label a one-label group key stands for (group_key, backwards)."""
+    return key[len(LABEL_PREFIX):] if key.startswith(LABEL_PREFIX) else key
 # never turned off: deer (the point of the forecast; buck, doe and fawn are deer too), "not an animal" (a false
 # trigger has to go somewhere), and the catch-alls a classifier.json may have
 ALWAYS_ON = (*DEER, "none", "animal", "other")

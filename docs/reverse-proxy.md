@@ -91,8 +91,8 @@ CheapHunter normally puts its token in that same header, so the two clash. Pick 
    allow all;
    ```
    The API stays protected by its own token.
-2. **Protect everything.** Keep the Access List on the whole host. The dashboard still works, because it sends the
-   token in `X-API-Token` and leaves `Authorization` to the browser. The CheapHunter app would have to send your
+2. **Protect everything.** Keep the Access List on the whole host. The dashboard still works, because it signs in
+   with a cookie and leaves `Authorization` to the browser. The CheapHunter app would have to send your
    username and password as well, which it doesn't do yet.
 
 The same applies to Authelia or Authentik: add a bypass rule for `^/api/`.

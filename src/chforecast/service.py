@@ -659,7 +659,7 @@ class Service:
                     stats[k] += st[k]
             if s.repeat_filter:                   # repeats are found within hours of each photo: as after new photos
                 around = [(r[0], r[1]) for r in con.execute(
-                    f"SELECT camera, ts FROM photos WHERE status = 'done' AND ts IS NOT NULL AND camera IN ({q})",
+                    f"SELECT camera, ts FROM photos WHERE status = 'done' AND {db.TS_OK} AND camera IN ({q})",
                     list(pending))]
                 if around:
                     recount.recount(con, s, around=around, requeue=False)
@@ -1093,7 +1093,7 @@ class Service:
                 recounted = True
             elif n and self.settings.repeat_filter:   # new photos can make (or unmake) repeats around them
                 around = [(r[0], r[1]) for r in con.execute(
-                    "SELECT camera, ts FROM photos WHERE status = 'done' AND ts IS NOT NULL AND processed_at >= ?",
+                    "SELECT camera, ts FROM photos WHERE status = 'done' AND " + db.TS_OK + " AND processed_at >= ?",
                     (started,))]
                 if around:
                     recount.recount(con, self.settings, around=around)

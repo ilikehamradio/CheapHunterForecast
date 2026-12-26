@@ -310,15 +310,25 @@ def cmd_merge_results(s: Settings, a):
             res = merge.apply(s, staged, add_unseen=a.add_unseen)
     except backup.BackupError as e:
         sys.exit(f"merge failed: {e}")
+    except Exception as e:                  # all or nothing (merge.apply): whatever stopped it, it was rolled back
+        logging.getLogger(__name__).exception("merge failed")
+        sys.exit(f"merge failed ({type(e).__name__}): {merge.NOTHING_MERGED}.")
     con = db.init(s.db_path)
-    st = recount.recount(con, s) if res["merged"] else None
-    con.close()
+    try:
+        st = recount.recount(con, s) if res["merged"] else None
+    except Exception:                       # the results are in for good; only the counting is left
+        logging.getLogger(__name__).exception("recount after the merge failed")
+        st = None
+        print("The results are in, but the visits couldn't be recounted just now. Run `chforecast recount` to "
+              "count them.", file=sys.stderr)
+    finally:
+        con.close()
     print(f"Brought in {res['merged']} photos ({res['boxes']} boxes) and {res['duplicates']} duplicates."
           + (f" {res['needs_models']} need the models here and stay queued." if res["needs_models"] else "")
           + (f" {res['changed_meanwhile']} were processed here meanwhile and kept as they were."
              if res["changed_meanwhile"] else ""))
     if res["cameras_added"]:
-        print("Cameras added: " + ", ".join(res["cameras_added"]))
+        print("Cameras added: " + ", ".join(map(merge.shown, res["cameras_added"])))
     if st:
         print("Visits recounted; the server rebuilds its forecast within a few minutes (or at its next start).")
 

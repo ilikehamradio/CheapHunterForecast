@@ -23,9 +23,16 @@ whether they'll ever show up under that path. --add-unseen (or the checkbox) add
 the poller skips them when it finds them; use it only when the source holds the very same files.
 
 The incoming database is migrated to this version's schema on a private copy first (db.init), so a backup from
-an older version works. The merge is safe while the server runs: short write transactions of a few hundred photos
-each, and the worker never overwrites a photo that was merged while it was reading it (pipeline.process_one claims
-the photo first). Running it twice changes nothing the second time: merged photos aren't queued any more.
+an older version works.
+
+All or nothing: the whole merge is one write transaction (apply). Whatever stops it, a value the up-front check
+(odd_values) didn't know to refuse, a full disk, a bug, the database is rolled back to exactly what it was, and the
+message says nothing was brought in. The check still refuses known-bad files first, in plain words, but the promise
+doesn't rest on it. The server keeps running meanwhile: pages and the API read as before (WAL), and the worker's
+next write waits for the merge to finish (a merge writes about four thousand photos a second; a write waits up to
+30 seconds, db.connect, so past some hundred thousand photos a photo being processed just then is tried again),
+then never overwrites a photo that was merged while it was reading it (pipeline.process_one claims the photo
+first). Running it twice changes nothing the second time: merged photos aren't queued any more.
 """
 from __future__ import annotations
 
@@ -84,6 +91,7 @@ def open_file(s, upload: Path, password: str | None, out: Path) -> int:
                 for table in DROPPED:
                     con.execute(f"DELETE FROM {table}")
                 con.execute("DELETE FROM meta WHERE key != 'schema_version'")
+                _settle_times(con)
             bad = odd_values(con)
             if bad:
                 con.close()
@@ -105,10 +113,14 @@ def open_file(s, upload: Path, password: str | None, out: Path) -> int:
 # camera's facing, a photo time that isn't one, a photo path that leaves the photo folder) is turned down whole,
 # before anything is merged (odd_values), so a merge never stops halfway on it.
 #
-# Names, notes and species labels may be any text: a server takes its labels from the species list in its models
-# folder, as they are (models.read_head: "Mule deer", "deer (buck)", "jabalí"), and names are the owner's own words.
-# What keeps such text harmless is that every page escapes it where it is shown, not this check. Only what no server
-# stores is refused here: text that isn't text, control characters, and absurd lengths.
+# Species labels may be any text at all, of any length: a server takes them from the species list in its models
+# folder as they are (models.read_head sets no limit), so whatever that list can hold a backup can hold. Photo paths
+# and camera ids are file and folder names as the photo source lists them, and a real name can hold a tab or a line
+# break, or (on an object store) an empty folder name ("cams//IMG.JPG"); only a path that leaves the photo folder
+# (absolute, or with a ".." step) is one no source lists. Names and notes are the owner's own words. What keeps such
+# text harmless is that every page escapes it where it is shown, not this check. Only what no server stores is
+# refused here: text that isn't text, and for the fields a server writes itself, control characters and absurd
+# lengths.
 _NUM = "typeof({c}) NOT IN ('integer', 'real')"
 _RANGES = {
     "cameras": {"lat": (-90, 90), "lon": (-180, 180), "facing": (0, 360), "fov": (0, 360), "range_m": (0, 10000),
@@ -121,39 +133,67 @@ _RANGES = {
 # never empty in a server's own database (the merge needs them as they are)
 _NEEDED = {"cameras": ("camera",), "properties": ("name",), "photos": ("path", "size", "status"),
            "detections": ("photo_id", "cat", "conf", "x", "y", "w", "h")}
-# text: column -> (the most characters, whether it may have line breaks). Far above what a server writes.
+# a box with a species has its score and where the species came from, always (pipeline.process_one writes the three
+# together, and counting a sighting needs all three: pipeline.sighting_values, sightings.id_source)
+_WITH_LABEL = ("label_prob", "label_source")
+# text: column -> (the most characters or None for any length, the control characters it may hold). Far above what
+# a server writes.
+_NO_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+_LINES = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")       # tab, new line and return allowed
+_FILE_NAME = re.compile(r"\x00")                # a file or folder name: anything a file system takes
+_ANY = None
 _TEXT = {
-    "cameras": {"camera": (300, False), "name": (300, True), "note": (20000, True)},
-    "properties": {"name": (300, True), "note": (20000, True)},
-    "photos": {"path": (4096, False), "status": (40, False), "camera": (300, False), "profile": (200, False),
-               "error": (20000, True), "queued_at": (40, False), "processed_at": (40, False)},
-    "detections": {"label": (100, False), "alt_label": (100, False), "label_source": (100, False),
-                   "label_head": (100, False), "flag": (100, False)},
+    "cameras": {"camera": (4096, _FILE_NAME), "name": (300, _LINES), "note": (20000, _LINES)},
+    "properties": {"name": (300, _LINES), "note": (20000, _LINES)},
+    "photos": {"path": (4096, _FILE_NAME), "status": (40, _NO_CONTROL), "camera": (4096, _FILE_NAME),
+               "profile": (200, _NO_CONTROL), "error": (20000, _LINES), "queued_at": (40, _NO_CONTROL),
+               "processed_at": (40, _NO_CONTROL)},
+    "detections": {"label": (None, _ANY), "alt_label": (None, _ANY), "label_source": (100, _NO_CONTROL),
+                   "label_head": (100, _NO_CONTROL), "flag": (100, _NO_CONTROL)},
 }
-_TIMES = ("ts", "cam_time")                     # photos: NULL or '' (not read), else 'YYYY-MM-DDTHH:MM:SS'
-_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
-_CONTROL_LINES = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")       # tab, new line and return allowed
+# photos: NULL (not read; '' is made NULL in the staged copy, so an empty time is never stored: the recount can't
+# read one), else 'YYYY-MM-DDTHH:MM:SS' in the years a server keeps (db.cam_time_ok). The corrected
+# time (ts) gets room for the camera's clock setting (offset_hours up to 48, an hour of DST).
+_TIMES = {"ts": timedelta(days=4), "cam_time": timedelta(0)}
 _PLAIN_ID = re.compile(r"[A-Za-z0-9 _.-]{1,40}")
-_SPAN = timedelta(days=4)                       # room for a camera's clock correction (offset_hours, an hour of DST)
 
 
-def _odd_text(v, most: int, lines: bool) -> bool:
-    return not isinstance(v, str) or len(v) > most or bool((_CONTROL_LINES if lines else _CONTROL).search(v))
+_A_TIME = "'" + "-".join(("[0-9]" * 4, "[0-9]" * 2, "[0-9]" * 2)) + "T" + ":".join(("[0-9]" * 2,) * 3) + "'"
+_KEPT = {"ts": db.TS_OK, "cam_time": f"cam_time >= '{db.CAM_TIME_MIN.isoformat()}' AND cam_time < "
+                                     f"'{db.CAM_TIME_MAX.isoformat()}'"}
 
 
-def _odd_path(p: str) -> bool:
-    """A photo path no source lists: every one is relative to the photo folder and stays inside it."""
-    return p.startswith("/") or any(part in ("", ".", "..") for part in p.split("/"))
+def _settle_times(con) -> None:
+    """The staged copy's photo times, as this server keeps them. '' for "no time" becomes NULL. A photo stamped
+    with a year no server keeps now (db.cam_time_ok: year 1066 or 9999 from a broken EXIF field, which a server
+    before that rule did process) counts as not processed in the file: it is left for this server to read itself,
+    which ends as it would have without the file ("no time in EXIF or file name"). So a real backup holding one is
+    never called damaged, and such a time never gets in. What isn't a time at all is refused (odd_values)."""
+    for c in _TIMES:
+        if c in {r[1] for r in con.execute("PRAGMA table_info(photos)")}:
+            con.execute(f"UPDATE photos SET {c} = NULL WHERE {c} = ''")
+            con.execute(f"UPDATE photos SET status = 'error', ts = NULL, cam_time = NULL, error = 'its time is in a "
+                        f"year no camera has' WHERE typeof({c}) = 'text' AND {c} GLOB {_A_TIME} AND NOT ({_KEPT[c]})")
 
 
-def _odd_time(v) -> bool:
-    """Not a time as every version has stored it ('YYYY-MM-DDTHH:MM:SS', what db.parse_ts reads), or one so far out
-    that a camera's clock correction can't be worked out for it."""
+def _odd_text(v, most: int | None, banned) -> bool:
+    return not isinstance(v, str) or (most is not None and len(v) > most) or bool(banned and banned.search(v))
+
+
+def _leaves_folder(p: str) -> bool:
+    """A photo path that isn't inside the photo folder: absolute, or with a ".." step. No source lists one (each
+    lists what is under its folder), and none reads one (LocalSource.read, RcloneSource.read)."""
+    return p.startswith("/") or ".." in p.split("/")
+
+
+def _odd_time(v, slack: timedelta = timedelta(0)) -> bool:
+    """Not a time as every version has stored it ('YYYY-MM-DDTHH:MM:SS', what db.parse_ts reads; '' is not one), or
+    one outside the years a server keeps (db.cam_time_ok: the photo reader's own rule)."""
     try:
         t = db.parse_ts(v)
     except (ValueError, TypeError):
         return True
-    return t.isoformat() != v or not datetime.min + _SPAN <= t <= datetime.max - _SPAN
+    return t.isoformat() != v or not db.cam_time_ok(t, slack)
 
 
 def odd_values(con) -> str | None:
@@ -167,6 +207,13 @@ def odd_values(con) -> str | None:
             r = con.execute(f"SELECT rowid FROM {table} WHERE {c} IS NULL LIMIT 1").fetchone()
             if r:
                 return _where(con, table, r[0], c)
+    r = con.execute("SELECT rowid FROM photos WHERE path = '' LIMIT 1").fetchone()
+    if r:
+        return _where(con, "photos", r[0], "path", "path (it is empty)")
+    for c in _WITH_LABEL:
+        r = con.execute(f"SELECT rowid FROM detections WHERE label IS NOT NULL AND {c} IS NULL LIMIT 1").fetchone()
+        if r:
+            return _where(con, "detections", r[0], c)
     for table, ranges in _RANGES.items():
         for c, (lo, hi) in ranges.items():
             if c not in have[table]:
@@ -187,45 +234,46 @@ def odd_values(con) -> str | None:
     if r:
         return "a box's stored features"
     for table, texts in _TEXT.items():
-        for c, (most, lines) in texts.items():
+        for c, (most, banned) in texts.items():
             if c not in have[table]:
                 continue
             r = con.execute(f"SELECT rowid FROM {table} WHERE {c} IS NOT NULL AND typeof({c}) != 'text' "
                             "LIMIT 1").fetchone()
             if r:
                 return _where(con, table, r[0], c)
-            if _first_odd(con, table, c, lambda v: _odd_text(v, most, lines)
-                          or (table == "photos" and c == "path" and _odd_path(v))):
+            if _first_odd(con, table, c, lambda v: _odd_text(v, most, banned)):
                 return _where(con, table, None, c)
-    for c in _TIMES:
+    if _first_odd(con, "photos", "path", _leaves_folder):
+        return _where(con, "photos", None, "path", "path (it must stay inside the photo folder)")
+    for c, slack in _TIMES.items():
         if c not in have["photos"]:
             continue
         r = con.execute(f"SELECT rowid FROM photos WHERE {c} IS NOT NULL AND typeof({c}) != 'text' LIMIT 1").fetchone()
         if r:
             return _where(con, "photos", r[0], c)
-        if _first_odd(con, "photos", c, _odd_time, f"{c} != ''"):
+        if _first_odd(con, "photos", c, lambda v: _odd_time(v, slack)):
             return _where(con, "photos", None, c)
     return None
 
 
-def _first_odd(con, table: str, c: str, odd, where: str = "1") -> bool:
+def _first_odd(con, table: str, c: str, odd) -> bool:
     """Whether any text in the column is odd. Text that isn't readable text at all (broken UTF-8) is odd too."""
     try:
-        return any(odd(v) for (v,) in con.execute(f"SELECT DISTINCT {c} FROM {table} WHERE {c} IS NOT NULL "
-                                                  f"AND ({where})"))
+        return any(odd(v) for (v,) in con.execute(f"SELECT DISTINCT {c} FROM {table} WHERE {c} IS NOT NULL"))
     except sqlite3.OperationalError:
         return True
 
 
-_FIELDS = {"ts": "time", "cam_time": "camera time", "path": "path (it must stay inside the photo folder)",
-           "label": "animal label", "alt_label": "second animal label", "vec": "stored features"}
+_FIELDS = {"ts": "time", "cam_time": "camera time", "label": "animal label", "alt_label": "second animal label",
+           "vec": "stored features", "camera": "folder name", "label_prob": "label_prob (the animal label's score)",
+           "label_source": "label_source (where the animal label came from)"}
 _THINGS = {"cameras": "camera", "properties": "property", "photos": "photo", "detections": "box"}
 
 
-def _where(con, table: str, rowid: int | None, col: str) -> str:
+def _where(con, table: str, rowid: int | None, col: str, field: str | None = None) -> str:
     """Where the odd value is, in words. Nothing from the file is repeated, except a camera's id when it is plain
     letters and digits."""
-    field = _FIELDS.get(col, col)
+    field = field or _FIELDS.get(col, col)
     if table == "cameras" and rowid is not None:
         cam = con.execute("SELECT camera FROM cameras WHERE rowid = ?", (rowid,)).fetchone()[0]
         if isinstance(cam, str) and _PLAIN_ID.fullmatch(cam):
@@ -470,52 +518,51 @@ def _merge_photo(con, inc, r, q: str, s, stats: Counter) -> tuple | None:
     return cam, ts
 
 
+NOTHING_MERGED = ("nothing was brought in: this server's data is exactly as it was. Check the file again and bring it "
+                  "in once more; if it stops again, the server's log says where")
+
+
 def apply(s, staged: Path, add_unseen: bool = False, progress=None) -> dict:
-    """Merge the staged file into this server's database. Returns the preview it worked from and what it did.
-    progress(done, total) is called after each batch."""
+    """Merge the staged file into this server's database, all or nothing: one write transaction, committed only
+    once every photo, the cameras and the note of what was done are in. Anything that stops it (MergeError for what
+    the caller should hear in plain words, any other exception as it is) rolls the whole of it back, so the database
+    is exactly what it was. Returns the preview it worked from and what it did. progress(done, total) is called
+    after every BATCH photos."""
     con = db.connect(s.db_path)
     inc = _incoming(staged)
     try:
-        p = plan(con, inc, add_unseen)
         stats = Counter()
-        _immediate(con)
+        _immediate(con)                               # from here on nobody else writes: the plan stays true
         try:
+            p = plan(con, inc, add_unseen)
             cams, props = _add_cameras(con, p, s)
-            con.commit()
-        except Exception:
-            con.rollback()
-            raise
-        work = sorted(p["use"], key=lambda x: (x[0]["ts"] or "", x[1]))
-        total, merged = len(work), []
-        if progress:
-            progress(0, total)
-        for i in range(0, total, BATCH):
-            _immediate(con)
-            try:
-                for r, q in work[i:i + BATCH]:
-                    got = _merge_photo(con, inc, r, q, s, stats)
-                    if got and got[1]:
-                        merged.append(got)
-                con.commit()
-            except Exception:
-                con.rollback()
-                raise
+            work = sorted(p["use"], key=lambda x: (x[0]["ts"] or "", x[1]))
+            total = len(work)
             if progress:
-                progress(min(i + BATCH, total), total)
-        result = {**p["summary"], "merged": stats["photos"], "duplicates": stats["duplicates"],
-                  "boxes": stats["boxes"], "embeddings": stats["embeddings"], "needs_models": stats["needs_models"],
-                  "changed_meanwhile": stats["changed_meanwhile"], "cameras_added": cams, "properties_added": props,
-                  "at": db.now_local(s.zone)}
-        with con:
+                progress(0, total)
+            for i, (r, q) in enumerate(work, 1):
+                _merge_photo(con, inc, r, q, s, stats)
+                if progress and (i % BATCH == 0 or i == total):
+                    progress(i, total)
+            result = {**p["summary"], "merged": stats["photos"], "duplicates": stats["duplicates"],
+                      "boxes": stats["boxes"], "embeddings": stats["embeddings"],
+                      "needs_models": stats["needs_models"], "changed_meanwhile": stats["changed_meanwhile"],
+                      "cameras_added": cams, "properties_added": props, "at": db.now_local(s.zone)}
             db.set_meta(con, "counts_changed_at", db.now_local(s.zone))
             db.set_meta(con, "last_merge", json.dumps(result))
+            if not con.in_transaction:                # a step committed on its own: the promise would be broken
+                raise RuntimeError("the merge's transaction was ended before the merge was")
+            con.commit()
+        except BaseException:
+            con.rollback()
+            raise
         log.info("merge: %d photos brought in (%d duplicates), %d boxes; %d already here, %d not found here",
                  result["merged"], result["duplicates"], result["boxes"], result["already"], result["unseen"])
+        photocache.clear(s.data_dir)                  # thumbnails of the photos that changed are rebuilt on demand
         return result
     finally:
         inc.close()
         con.close()
-        photocache.clear(s.data_dir)        # even after a partial merge: thumbnails are rebuilt on demand
 
 
 # --------------------------------------------------------------------------- the web app's staged file
@@ -529,13 +576,19 @@ def clear_staged(s) -> None:
             p.unlink(missing_ok=True)
 
 
+def shown(text) -> str:
+    """Text from a file as one line of a terminal shows it: a line break, a tab or an escape code in a camera's name
+    is written out ("creek\\nnorth"), never acted on. For display only: what is stored stays as it is."""
+    return "".join(ch if ch.isprintable() else ch.encode("unicode_escape").decode() for ch in str(text))
+
+
 def describe(summary: dict) -> str:
-    """The preview in plain words (the CLI's; the web app words its own)."""
+    """The preview in plain words (the CLI's; the web app words its own). Each name on one line (shown)."""
     lines = [f"{summary['match']} photos match and will get their results from the file."]
     if summary.get("path_change"):
         pc = summary["path_change"]
         lines.append(("This server's paths start with " if pc["kind"] == "add" else "The file's paths start with ")
-                     + f"'{pc['folder']}/' and the other's don't: matched with that in mind.")
+                     + f"'{shown(pc['folder'])}/' and the other's don't: matched with that in mind.")
     for k, text in (("already", "are processed here already (skipped)"),
                     ("different", "have a different size here (a different file: skipped)"),
                     ("not_processed", "weren't processed in the file either (skipped)")):
@@ -546,9 +599,10 @@ def describe(summary: dict) -> str:
                      + ("they'll be added as processed." if summary["add_unseen"] else
                         "skipped (--add-unseen adds them as processed)."))
     if summary["cameras_to_add"]:
-        lines.append("Cameras to add: " + ", ".join(f"{c['name']} ({c['id']})" for c in summary["cameras_to_add"]))
+        lines.append("Cameras to add: " + ", ".join(f"{shown(c['name'])} ({shown(c['id'])})"
+                                                   for c in summary["cameras_to_add"]))
     if summary["properties_to_add"]:
-        lines.append("Properties to add: " + ", ".join(summary["properties_to_add"]))
+        lines.append("Properties to add: " + ", ".join(map(shown, summary["properties_to_add"])))
     if summary["camera_locations_to_fill"]:
-        lines.append("Camera locations to fill in (none set here yet): " + ", ".join(summary["camera_locations_to_fill"]))
+        lines.append("Camera locations to fill in (none set here yet): " + ", ".join(map(shown, summary["camera_locations_to_fill"])))
     return "\n".join(lines)

@@ -28,7 +28,7 @@ from pydantic import BaseModel, Field
 
 from . import (__version__, access, appsignin, astro, db, devices, forecast, model_download, pairing, photocache, places, views,
                weather)
-from .models import DEER, LABELS, inside_crop
+from .models import DEER, LABELS, group_key, inside_crop
 from .sources import pool
 
 COOKIE = "chf_token"
@@ -62,11 +62,15 @@ def request_token(request: Request) -> str:
 
 
 # --------------------------------------------------------------------------- season statistics
+DAYS_AHEAD = 366        # how far past today the season's day table goes (a camera set a year ahead still fits)
+
+
 def group_defs(labels_present: set[str]) -> dict[str, tuple[str, tuple[str, ...]]]:
     g = {"deer_all": ("All deer", DEER), "buck": ("Buck", ("buck",)), "doe": ("Doe", ("doe",)),
          "fawn": (LABELS["fawn"], ("fawn",)), "deer": (LABELS["deer"], ("deer",))}
     for lab in sorted(labels_present - set(DEER) - {"none"}):
-        g[lab] = (LABELS.get(lab, lab.title()), (lab,))
+        # a label named like a built-in group ("deer_all", "any") never takes its place: models.group_key
+        g[group_key(lab)] = (LABELS.get(lab, lab.title()), (lab,))
     return {k: v for k, v in g.items() if set(v[1]) & labels_present}
 
 
@@ -121,7 +125,9 @@ def season(con, s, cameras=None) -> dict:
     # the first property the forecast has hours for (one with photos): a camera that never sent a photo, on a
     # property without a location, mustn't leave the week grid without weather
     focus = places.place_of(con, s, (places.photo_properties(con, sel) or pids)[0])
-    photos = [r for r in con.execute(forecast.PHOTOS_SQL) if r["camera"] in sel]
+    # a photo time that can't be used (empty, not a time, a year no camera has: data from before the checks that
+    # keep those out, db.usable_ts) is left out of the report, never an error page
+    photos = [r for r in con.execute(forecast.PHOTOS_SQL) if r["camera"] in sel and db.usable_ts(r["ts"])]
     cams = [dict(r) for r in con.execute("SELECT camera, name, note, clock, offset_hours, property_id, lat, lon, "
                                          "facing, fov, range_m FROM cameras ORDER BY name")]
     vs = views.summary(con)        # which cameras watch the same spot (the owner's only: share_season leaves it out)
@@ -196,7 +202,8 @@ def season(con, s, cameras=None) -> dict:
 
     sightings = [r for r in con.execute("SELECT s.photo_id, s.ts, s.camera, s.label, s.count, s.confidence, "
                                         "s.score, s.id_source, s.light, p.temp_f FROM sightings s "
-                                        "JOIN photos p USING (photo_id) ORDER BY s.ts") if r["camera"] in sel]
+                                        "JOIN photos p USING (photo_id) ORDER BY s.ts")
+                 if r["camera"] in sel and db.usable_ts(r["ts"])]
     present = {r["label"] for r in sightings}
     defs = group_defs(present)
     gap = timedelta(minutes=s.visit_gap_minutes)
@@ -255,7 +262,12 @@ def season(con, s, cameras=None) -> dict:
     n_visits = len(log_of(set(present)))
     base["tiles"].update(visits=n_visits, camera_days=len(cov),
                          **{g: len(logs.get(g, [])) for g in ("deer_all", "buck", "doe")})
-    base["days"] = day_info(con, s, cov, first, max(last, today) + timedelta(days=7), focus)
+    # the day table runs a week past the newest photo, and never more than DAYS_AHEAD past today: a camera whose
+    # clock is years ahead doesn't make the answer years long (its visits stay in the log; those days just have no
+    # weather or sun times, which the pages take as "not known")
+    ahead = today + timedelta(days=DAYS_AHEAD)
+    base["days"] = day_info(con, s, cov, first if first <= ahead else today, min(max(last, today), ahead)
+                            + timedelta(days=7), focus)
     return base
 
 

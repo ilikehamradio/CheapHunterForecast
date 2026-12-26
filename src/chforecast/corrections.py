@@ -69,7 +69,7 @@ def group_labels(group: str | None) -> tuple[str, ...] | None:
     """The labels a Season log group covers ("deer_all": every deer kind); None: any animal."""
     if not group or group == "any":
         return None
-    return DEER if group == "deer_all" else (group,)
+    return DEER if group == "deer_all" else (models.group_label(group),)
 
 
 # --------------------------------------------------------------------------- what a correction covers
@@ -266,7 +266,7 @@ def recount_around(con, s: Settings, photo_ids) -> dict:
     for i in range(0, len(ids), 500):
         part = ids[i:i + 500]
         around += [(r[0], r[1]) for r in con.execute(
-            f"SELECT camera, ts FROM photos WHERE photo_id IN ({','.join('?' * len(part))}) AND ts IS NOT NULL", part)]
+            f"SELECT camera, ts FROM photos WHERE photo_id IN ({','.join('?' * len(part))}) AND {db.TS_OK}", part)]
     if not around:
         return {}
     return recount.recount(con, s, around=around, requeue=False)

@@ -32,7 +32,7 @@ def _chunks(seq, n):
 def _targets(con, around) -> list:
     """Done photos to recount: all, or those within the repeat window of any (camera, ts) in around."""
     if around is None:
-        return con.execute("SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND ts IS NOT NULL "
+        return con.execute("SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND " + db.TS_OK + " "
                            "ORDER BY ts, photo_id").fetchall()
     win = timedelta(hours=repeats.WINDOW_HOURS)
     spans = defaultdict(list)
@@ -45,7 +45,7 @@ def _targets(con, around) -> list:
             spans[cam].append([lo, hi])
     # each span read by itself (index photos_camera), not every photo of the season filtered here
     rows = [r for cam, v in spans.items() for lo, hi in v for r in con.execute(
-        "SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND ts IS NOT NULL AND camera IS ? "
+        "SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND " + db.TS_OK + " AND camera IS ? "
         "AND ts BETWEEN ? AND ?", (cam, lo, hi))]
     return sorted(rows, key=lambda r: (r["ts"], r["photo_id"]))
 

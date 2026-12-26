@@ -54,7 +54,7 @@ let animal = "deer_all", night = store.get("night") === "1", selDay = null;   //
 // day with a visit); dayMode is what its photos show: "all" animals (the All pill), "one" (the animal picker's),
 // "all" again with each day opened (and at first), "one" once the animal picker or a chip is used.
 let dayPicked = false, dayMode = "all";
-const galleryShown = {};
+const galleryShown = chfPlain.bare();          // by animal group (a label: never a plain object, see plain.js)
 
 // "now" in the server's time zone, as wall-clock UTC millis
 function nowT() {
@@ -699,7 +699,7 @@ function seeDay(d, focus) {
 }
 function renderRange() {
   const tIso = iso(today()), sp = rangeSpanNow(), days = RANGE.daysBetween(sp.from, sp.to), photos = can("photos");
-  const units = [], per = {}; let deer = 0;
+  const units = [], per = chfPlain.bare(); let deer = 0;
   for (const d of days) {
     const u = dayUnits(d); if (!u.length) continue;
     units.push([d, u]); deer += u.filter(x => x[2]).length;
@@ -830,7 +830,7 @@ async function refreshQuiet() {
   try {
     const [s, st] = await Promise.all([api("web/api/season" + (q ? "?" + q : "")), api("api/v1/status")]);
     if (seq !== quietSeq || GUEST) return;
-    S = s; S.cameras = byName(S.cameras); S.properties = byName(S.properties); ST = st;
+    S = keyed(s); S.cameras = byName(S.cameras); S.properties = byName(S.properties); ST = st;
   } catch (e) { /* the next load gets it */ }
 }
 // A redraw of a gallery keeps the cards that didn't change (the same node, its photo already there: no "Loading…"
@@ -1072,7 +1072,7 @@ function gallery(g, title, minProb, step) {
     + (ok.length > shown ? '<p class="note">Newest ' + shown + " of " + ok.length + ' shown. <button type="button" class="btn more" data-more="' + esc(g) + '" data-step="' + step + '">Show more</button></p>' : "")
     + (skipped ? '<p class="note">' + skipped + " visit" + (skipped > 1 ? "s" : "") + " left out: the computer wasn’t sure " + (skipped > 1 ? "they were " + esc(nouns(nounOf(g))) : "it was a " + esc(nounOf(g))) + "." + (GUEST ? "" : '<span class="teachlink"' + (TEACH_SHOWN ? "" : " hidden") + '> Check them in <a href="#teach">Teach</a>.</span>') + "</p>" : "") + "</div>";
 }
-const galleryLists = {};
+const galleryLists = chfPlain.bare();
 function bindGalleries(root) {
   root.querySelectorAll("[data-gal]").forEach(el => {
     const list = [], g = el.dataset.gal; el.querySelectorAll("a.shot").forEach(a => { list.push({pid: +a.dataset.pid, cap: a.querySelector("span").textContent, t: a.dataset.t, g}); });
@@ -2873,7 +2873,13 @@ function quietDraw(draw) {
 function renderFoot() {
   morph($("foot"), window.chfPlain.footer(GUEST ? "CheapHunter Forecast · a read-only shared view" : "CheapHunter Forecast " + esc(S.version) + " · runs on your own server", "#method"));   // plain.js: attribution and tip jar
 }
-function prepForecast(f) { f._hours = {}; (f.hours || []).forEach(h => f._hours[h.ts.slice(0, 13)] = h); return f; }
+// The season's and the forecast's objects that are keyed by an animal group, which is a species label and can be any
+// text ("constructor", "__proto__"): each becomes one with nothing inherited (chfPlain.bare), so S.names[g], S.log[g],
+// S.tod[g], F.animals[g], F.skipped[g] and each property's animals give the server's value or undefined, never
+// something every object has.
+function keyed(s) { for (const k of ["names", "log", "tod"]) s[k] = chfPlain.bare(s[k]); return s; }
+function prepForecast(f) { for (const o of [f, ...(f.properties || [])]) for (const k of ["animals", "skipped"]) if (o[k]) o[k] = chfPlain.bare(o[k]);
+  f._hours = {}; (f.hours || []).forEach(h => f._hours[h.ts.slice(0, 13)] = h); return f; }
 // the Teach tab stays hidden until there's something in it: an animal found (with its fingerprint), a label or a
 // trained correction. #teach typed or bookmarked shows it anyway. Once shown it stays for the session.
 let TEACH_SHOWN = false;
@@ -2941,7 +2947,7 @@ async function reload(o) {
   catch (err) { // a remembered selection whose camera or property is gone: back to everything
     if (SEL && /^no (camera|property)/.test(err.message)) { setSel(null); return reload(); } throw err; }
   if (o.quiet && seq !== RELOADS) return;   // a newer load is on its way: that one draws
-  if (s) { S = s; S.cameras = byName(S.cameras); S.properties = byName(S.properties); S_AT = {data: st.data_as_of, done: st.queue.done}; }
+  if (s) { S = keyed(s); S.cameras = byName(S.cameras); S.properties = byName(S.properties); S_AT = {data: st.data_as_of, done: st.queue.done}; }
   if (f) { F = prepForecast(f); F_AT = st.forecast_built_at; }
   ST = st; LOADED_AT = new Date();
   if (!CFG) CFG = await api("web/api/config");
@@ -3054,7 +3060,7 @@ async function guestReload(q) {
   let s, f;
   try { [s, f] = await Promise.all([api("web/api/season" + (q ? "?" + q : "")), can("forecast") ? api("api/v1/forecast?days=8" + (q ? "&" + q : "")) : Promise.resolve(null)]); }
   catch (err) { if (SEL && (err.status === 403 || err.status === 404)) { setSel(null); return guestReload(""); } throw err; }   // a camera the key no longer has
-  S = s; S.cameras = byName(S.cameras); S.properties = byName(S.properties); F = f ? prepForecast(f) : null;
+  S = keyed(s); S.cameras = byName(S.cameras); S.properties = byName(S.properties); F = f ? prepForecast(f) : null;
   renderReport();
 }
 async function startGuest(g) {

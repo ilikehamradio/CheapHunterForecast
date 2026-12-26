@@ -6,7 +6,7 @@ and compare as strings.
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 SCHEMA_VERSION = 18
@@ -328,6 +328,35 @@ def parse_ts(ts: str) -> datetime:
             and ts[11:13] != "24"):          # fromisoformat reads T24:00 as the next midnight; strptime refuses it
         return datetime.fromisoformat(ts)
     return datetime.strptime(ts, "%Y-%m-%dT%H:%M:%S")
+
+
+# The camera times a server keeps (photos.cam_time): 1970 through 2199. A camera that was never set stamps 2000 or
+# 1970, and a clock set wrong lands within a few years of now; anything outside is a broken EXIF field, not a time.
+# Years under 1000 don't even survive being stored (strftime drops their leading zeros, and parse_ts then can't read
+# them), and years near 9999 overflow as soon as a week is added. One rule for the reader of a photo
+# (extract.read_photo) and for results brought in from another server (merge.odd_values), so they can't disagree.
+CAM_TIME_MIN, CAM_TIME_MAX = datetime(1970, 1, 1), datetime(2200, 1, 1)
+
+
+def cam_time_ok(t: datetime, slack: timedelta = timedelta(0)) -> bool:
+    """Whether t is a camera time a server keeps. slack: room for a corrected time (photos.ts: the camera's clock
+    setting moves it by hours)."""
+    return CAM_TIME_MIN - slack <= t < CAM_TIME_MAX + slack
+
+
+# the same in SQL, for the recount and the repeat filter: only photos whose time can be used (no NULL, no '', no
+# year a server doesn't keep). Stored times sort as text, so this is a plain range on photos.ts.
+TS_OK = "ts BETWEEN '1969-12-28' AND '2200-01-05'"
+
+
+def usable_ts(ts) -> bool:
+    """Whether a stored photo time can be used: text parse_ts reads, in the years a server keeps (a few days of room
+    for a clock correction). For readers of data that may be older than the checks that keep such values out: they
+    leave such a photo out instead of failing on it."""
+    try:
+        return cam_time_ok(parse_ts(ts), timedelta(days=4))
+    except (ValueError, TypeError):
+        return False
 
 
 def now_local(zone) -> str:

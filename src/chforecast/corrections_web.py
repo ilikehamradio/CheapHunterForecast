@@ -15,11 +15,12 @@ from pydantic import BaseModel, Field, model_validator
 
 from . import corrections, recheck, teach
 
+GROUP_MAX = 1000        # a Season log group is a species label, and a species list may hold long ones
 TS = r"^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$"
 
 
 class Card(BaseModel):
-    group: str = Field(..., max_length=40)
+    group: str = Field(..., max_length=GROUP_MAX)
     start: str = Field(..., pattern=TS)
     end: Optional[str] = Field(None, pattern=TS)
     cameras: list[str] = Field(default_factory=list, max_length=50)
@@ -30,7 +31,7 @@ class Target(BaseModel):
     det_ids: Optional[list[int]] = Field(None, max_length=200)
     visit_id: Optional[int] = None
     card: Optional[Card] = None
-    from_: Optional[str] = Field(None, alias="from", max_length=40)
+    from_: Optional[str] = Field(None, alias="from", max_length=GROUP_MAX)
 
     model_config = {"populate_by_name": True}
 

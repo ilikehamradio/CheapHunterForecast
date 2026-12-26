@@ -134,7 +134,7 @@ def test_f41_cameras_and_properties_in_natural_order():
     assert out == ["cam9", "cam10", "cam18", "cam27"]
     # every place the season data is taken in sorts it: reload, the shared view, and the quiet refresh after a fix
     assert APP.count("S.cameras = byName(S.cameras); S.properties = byName(S.properties);") == 3
-    assert APP.count("S = s;") == 3
+    assert APP.count("S = keyed(s);") == 3
 
 
 def test_f40_api_errors_in_plain_words(service):

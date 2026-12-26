@@ -34,7 +34,10 @@ this server doesn't have them; yours are never renamed or moved. Running it twic
 other photos. *this file has values a CheapHunter Forecast server never writes*: the file was edited by hand or is
 damaged (for example, text where a camera's facing should be a number, or a photo time that isn't a time), so
 nothing was brought in. The message names what is wrong, such as *a photo's camera time*. Use an unchanged backup
-from the other server. From a terminal: `chforecast merge-results FILE`.
+from the other server. Bringing in results is all or nothing: if anything stops it, the message says *nothing was
+brought in* and this server's data is exactly as it was, so check the file again and bring it in once more. A photo
+stamped with a year no camera has (before 1970, or 2200 and later) is left for this server to read itself. From a
+terminal: `chforecast merge-results FILE`.
 
 ![Bringing in the results: 600 of 1,812 photos, with a progress bar](../images/settings-merge-progress.webp)
 

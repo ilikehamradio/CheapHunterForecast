@@ -159,18 +159,17 @@ def test_which_header_carries_a_key_is_decided_in_one_place():
     assert 'h.get(b"authorization") or' not in src and "web.token_of(" in src
 
 
-# --------------------------------------------------------------------------- merge: markup in a merged file
+# --------------------------------------------------------------------------- merge: text where a number goes
 @pytest.mark.parametrize("table,sql", [
     ("cameras", f"UPDATE cameras SET facing = '{XSS}'"),
     ("cameras", f"UPDATE cameras SET lat = '{XSS}'"),
     ("cameras", f"UPDATE cameras SET offset_hours = '{XSS}'"),
     ("cameras", "UPDATE cameras SET clock = '<img src=x>'"),
     ("properties", f"UPDATE properties SET lat = '{XSS}'"),
-    ("detections", "UPDATE detections SET label = 'deer' || char(10) || '<b>'"),
     ("detections", "UPDATE detections SET cat = '<b>'"),
     ("photos", f"UPDATE photos SET temp_f = '{XSS}'"),
 ])
-def test_a_merged_file_with_markup_in_it_is_turned_down(tmp_path, table, sql):
+def test_a_merged_file_with_text_where_a_number_or_a_fixed_word_goes_is_turned_down(tmp_path, table, sql):
     _, f = processed_backup(tmp_path, photos_of(), extra=lambda con: con.execute(sql))
     sv = server(tmp_path, "mine", photos_of())
     with pytest.raises(merge.MergeError) as e:
@@ -309,23 +308,20 @@ ODD = [
     ("UPDATE photos SET cam_time = '2026-10-03T24:00:00'", "camera time"),
     ("UPDATE photos SET cam_time = '2026-10-03T06:00:60'", "camera time"),
     ("UPDATE photos SET cam_time = '2026-1-3T6:0:0'", "camera time"),
-    ("UPDATE photos SET cam_time = '0000-01-01T00:00:00'", "camera time"),
-    ("UPDATE photos SET cam_time = '0001-01-01T00:00:00'", "camera time"),                # a clock fix would overflow
-    ("UPDATE photos SET cam_time = '9999-12-31T23:59:59'", "camera time"),
     ("UPDATE photos SET cam_time = '٢٠٢٦-10-03T06:00:00'", "camera time"),
     ("UPDATE photos SET ts = 20261003060000", "time"),
     ("UPDATE photos SET ts = 1.5", "time"),
     ("UPDATE photos SET cam_time = x'00ff'", "camera time"),
     ("UPDATE photos SET cam_time = CAST(x'ff' AS TEXT)", "camera time"),                  # not readable text at all
-    # paths: a source lists only paths inside the photo folder
+    # paths: a source lists only paths inside the photo folder (a path with an empty or "." step, a line break in
+    # a name, a label of any length or with any character in it: those merge now, see test_sec_review2.py)
+    ("UPDATE photos SET path = 'a/../b.jpg' WHERE photo_id = 1", "path"),
+    ("UPDATE photos SET path = 'a' || char(0) || 'b.jpg' WHERE photo_id = 1", "path"),
     ("UPDATE photos SET path = '../../etc/passwd' WHERE photo_id = 1", "path"),
     ("UPDATE photos SET path = '/etc/passwd' WHERE photo_id = 1", "path"),
     ("UPDATE photos SET path = 'cams/../../x.jpg' WHERE photo_id = 1", "path"),
     ("UPDATE photos SET path = '..' WHERE photo_id = 1", "path"),
-    ("UPDATE photos SET path = 'a//b.jpg' WHERE photo_id = 1", "path"),
-    ("UPDATE photos SET path = './a.jpg' WHERE photo_id = 1", "path"),
     ("UPDATE photos SET path = '' WHERE photo_id = 1", "path"),
-    ("UPDATE photos SET path = 'a' || char(10) || 'b.jpg' WHERE photo_id = 1", "path"),
     ("UPDATE photos SET path = x'612e6a7067' WHERE photo_id = 1", "path"),
     # the wrong kind of value where the merge copies it as it is
     ("UPDATE photos SET size = 'big'", "size"),
@@ -334,12 +330,7 @@ ODD = [
     ("UPDATE photos SET profile = x'00ff'", "profile"),
     ("UPDATE photos SET processed_at = x'00'", "processed_at"),
     ("UPDATE detections SET label = x'6465'", "animal label"),
-    ("UPDATE detections SET label = 'deer' || char(0) || 'x'", "animal label"),
-    ("UPDATE detections SET label = 'deer' || char(27) || '[2J'", "animal label"),
-    ("UPDATE detections SET label = 'deer' || char(133)", "animal label"),
     ("UPDATE detections SET label = CAST(x'ff' AS TEXT)", "animal label"),
-    ("UPDATE detections SET label = '" + "x" * 101 + "'", "animal label"),
-    ("UPDATE detections SET alt_label = 'a' || char(13) || 'b'", "second animal label"),
     ("UPDATE detections SET flag = x'01'", "flag"),
     ("UPDATE detections SET label_source = 'm' || char(10)", "label_source"),
     ("UPDATE detections SET label_head = '" + "h" * 101 + "'", "label_head"),

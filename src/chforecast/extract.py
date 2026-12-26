@@ -15,7 +15,7 @@ import threading
 
 from PIL import Image, ImageFile, ImageOps
 
-from . import profiles
+from . import db, profiles
 
 
 @dataclass
@@ -136,6 +136,8 @@ def read_photo(data: bytes, filename: str) -> PhotoFacts:
         cam_time = datetime(2000 + int(d[:2]), int(d[2:4]), int(d[4:]), int(t[:2]), int(t[2:4]), int(t[4:]))
     else:
         cam_time = _exif_time(exif)
+    if cam_time is not None and not db.cam_time_ok(cam_time):
+        cam_time = None                   # year 1 or 9999 in a broken EXIF field: no time, as when there is none
     im, damaged = _decode_half(data)
     temp = None
     if prof.temp_box:

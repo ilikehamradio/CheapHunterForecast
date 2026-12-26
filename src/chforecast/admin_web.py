@@ -593,19 +593,23 @@ def router(service, admin) -> APIRouter:
 
         def run():
             try:
-                res = merge.apply(s, staged, add_unseen=body.add_unseen, progress=progress)
-                service.ensure_embedder()                  # vectors from another embedder: kept apart
-                if res["merged"]:
-                    service.request_recount()          # repeat flags at this server's settings, then the forecast
-                else:
-                    service.request_forecast()
-                job.update(state="done", summary=res)
-            except Exception as e:                     # plain words only: never a path or a secret
-                log.exception("merge failed")
-                job.update(state="failed", error="couldn't bring the results in" + (
-                    f": {e}" if isinstance(e, backup.BackupError) else ": the database was busy or damaged") +
-                    ". What was brought in before this stays; checking the file again and running it once more "
-                    "finishes the rest.")
+                try:
+                    res = merge.apply(s, staged, add_unseen=body.add_unseen, progress=progress)
+                except Exception as e:                 # plain words only: never a path or a secret
+                    # all or nothing (merge.apply): whatever stopped it, the database was rolled back
+                    log.exception("merge failed")
+                    job.update(state="failed", error="Couldn't bring the results in" + (
+                        f": {e}" if isinstance(e, backup.BackupError) else "") + f". So {merge.NOTHING_MERGED}.")
+                    return
+                job.update(state="done", summary=res)  # the results are in for good, whatever the follow-ups do
+                try:
+                    service.ensure_embedder()          # vectors from another embedder: kept apart
+                    if res["merged"]:
+                        service.request_recount()      # repeat flags at this server's settings, then the forecast
+                    else:
+                        service.request_forecast()
+                except Exception:                      # logged; the results stay
+                    log.exception("after the merge: the recount couldn't be asked for")
             finally:
                 jl.end()
                 staged.unlink(missing_ok=True)
