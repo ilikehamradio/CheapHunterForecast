@@ -7,11 +7,11 @@ color-scheme:light;--btn-primary:#1b6acb;--surface-1:#ffffff;--page:#f9f9f9;--te
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;
 --surface-1:#191919;--page:#0b0b0b;--text-primary:#efefef;--text-secondary:#a8a8a8;--grid:#303030;--axis:#474747;
 --border:rgba(255,255,255,.12);--series-1:#338ced;--series-2:#e76624;--link:#6aabf1;--up:#ff7a6b;--down:#6aabf1;
---chip:#262626;--q0:#202020;--q1:#3a7ad6;--q2:#7cc4ea;--q3:#e9c53c;--q4:#ee7a2e;--q5:#d63a2a;--mark:#efefef}}
+--chip:#262626;--q0:#202020;--q1:#3572cc;--q2:#7cc4ea;--q3:#e9c53c;--q4:#ee7a2e;--q5:#d63a2a;--mark:#efefef}}
 :root[data-theme="dark"]{color-scheme:dark;
 --surface-1:#191919;--page:#0b0b0b;--text-primary:#efefef;--text-secondary:#a8a8a8;--grid:#303030;--axis:#474747;
 --border:rgba(255,255,255,.12);--series-1:#338ced;--series-2:#e76624;--link:#6aabf1;--up:#ff7a6b;--down:#6aabf1;
---chip:#262626;--q0:#202020;--q1:#3a7ad6;--q2:#7cc4ea;--q3:#e9c53c;--q4:#ee7a2e;--q5:#d63a2a;--mark:#efefef}
+--chip:#262626;--q0:#202020;--q1:#3572cc;--q2:#7cc4ea;--q3:#e9c53c;--q4:#ee7a2e;--q5:#d63a2a;--mark:#efefef}
 *{box-sizing:border-box}
 html,body{background:var(--page)}body{margin:0;color:var(--text-primary);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
 .viz-root{background:var(--page);color:var(--text-primary);min-height:100vh;padding:24px clamp(12px,3vw,40px) 60px;max-width:1500px;margin:0 auto}
@@ -609,6 +609,8 @@ display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;g
 .hero>:not(.hero-art){position:relative;min-width:0}
 .hero-text{flex:1 1 340px}
 .hero h1{font-size:30px;letter-spacing:-.01em;line-height:1.15;color:var(--h-text);text-shadow:0 1px 0 rgba(255,255,255,.18)}
+/* room for the Theme button at the title's top right: it sits over the header, and with large text it covered the title */
+.hero h1::before{content:"";float:right;width:3.3em;height:1.1em}
 .hero .hero-view{margin:4px 0 0;font-size:17px;font-weight:600;color:var(--h-text);overflow-wrap:anywhere}
 .hero .hero-view:empty{display:none}
 .hero .sub{margin:4px 0 0;font-size:13.5px;color:var(--h-sub);display:flex;flex-wrap:wrap;column-gap:.45em}
