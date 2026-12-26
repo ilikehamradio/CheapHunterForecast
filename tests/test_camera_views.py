@@ -136,6 +136,84 @@ def test_set_view_refuses_bad_choices(tmp_path):
         views.set_view(con, "a", "sideways")
 
 
+def hand(con):
+    return [(g.cameras, g.how) for g in views.groups(con)]
+
+
+FAR = [("a", 0, 0, 0), ("b", 900, 0, 0), ("c", 1800, 0, 0), ("d", 2700, 0, 0), ("e", 3600, 0, 0)]
+
+
+@pytest.mark.parametrize("n", [2, 3, 4])
+def test_set_group_takes_any_number_and_is_the_same_from_every_member(tmp_path, n):
+    con = db.init(tmp_path / "v.db")
+    seed(con, FAR)
+    want = list("abcd")[:n]
+    for me in want:                                     # saved again from each one's form: nothing changes
+        with con:
+            views.set_group(con, me, [c for c in want if c != me])
+        assert hand(con) == [(want, "hand")]
+
+
+def test_set_group_brings_the_other_group_along_and_unchecking_takes_only_that_camera_out(tmp_path):
+    con = db.init(tmp_path / "v.db")
+    seed(con, FAR)
+    with con:
+        views.set_group(con, "a", ["b"])
+        views.set_group(con, "c", ["d"])
+        views.set_group(con, "a", ["b", "c"])           # c brings d
+    assert hand(con) == [(["a", "b", "c", "d"], "hand")]
+    with con:
+        views.set_group(con, "a", ["c", "d"])           # b unchecked
+    assert hand(con) == [(["a", "c", "d"], "hand")]
+    assert dict(con.execute("SELECT camera, view_group FROM cameras"))["b"] is None
+
+
+def test_the_middle_of_a_chain_can_leave_and_the_ends_stay_together(tmp_path):
+    chain = [("a", 0, 0, 0), ("b", 12, 0, 0), ("c", 24, 0, 0)]                # a-b and b-c overlap, a-c don't
+    for how in ("unchecked", "own"):
+        con = db.init(tmp_path / f"{how}.db")
+        seed(con, chain)
+        assert hand(con) == [(["a", "b", "c"], "map")]
+        assert views.overlap(*[c for c in views._rows(con) if c.camera != "b"]) < views.MIN_OVERLAP
+        with con:
+            views.set_group(con, "a", ["c"]) if how == "unchecked" else views.set_view(con, "b", "own")
+        assert hand(con) == [(["a", "c"], "hand")], how
+
+
+def test_a_deleted_camera_leaves_the_group(tmp_path):
+    con = db.init(tmp_path / "v.db")
+    seed(con, [("a", 0, 0, 0), ("b", 4, 0, 0), *FAR[2:4]])
+    with con:
+        views.set_group(con, "a", ["c", "d"])           # b was with a on the map: unchecked
+        con.execute("DELETE FROM cameras WHERE camera = 'd'")
+    assert hand(con) == [(["a", "c"], "hand")]
+    with con:
+        con.execute("DELETE FROM cameras WHERE camera = 'c'")
+    assert hand(con) == [(["a", "b"], "map")]            # a alone in its group: back to the map
+    assert views.summary(con)["cameras"]["a"]["view"] == "auto"
+
+
+def test_an_older_single_pick_shows_and_grows(tmp_path):
+    con = db.init(tmp_path / "v.db")
+    seed(con, FAR)
+    with con:
+        con.execute("UPDATE cameras SET view_group = 3 WHERE camera IN ('a', 'b')")     # as an older server stored it
+        views.set_group(con, "b", ["a", "e"])
+    assert hand(con) == [(["a", "b", "e"], "hand")]
+    with con:
+        views.set_view(con, "c", "same", "e")            # an older app's single pick
+    assert hand(con) == [(["a", "b", "c", "e"], "hand")]
+
+
+def test_set_group_refuses_bad_choices(tmp_path):
+    con = db.init(tmp_path / "v.db")
+    seed(con, FAR)
+    for bad, err in ((["nope"], LookupError), ([], ValueError), (["a"], ValueError), (["a", "b"], ValueError)):
+        with pytest.raises(err):
+            views.set_group(con, "a", bad)
+    assert hand(con) == []
+
+
 def test_camera_groups_gives_every_camera_a_key(tmp_path):
     con = db.init(tmp_path / "v.db")
     seed(con, [("a", 0, 0, 0), ("b", 300, 0, 0)])
@@ -212,6 +290,22 @@ def test_groups_across_properties_from_the_map_and_by_hand(cams):
     season = client.get("/web/api/season", headers=ADMIN).json()       # the web app's Cameras card reads this
     assert [g["cameras"] for g in season["views"]["groups"]] == [["north", "south"]]
     assert {c["camera"]: c["view"] for c in season["cameras"]}["creek"] == "own"
+
+
+def test_view_put_takes_a_list_and_rebuilds_once_in_the_background(cams, service, monkeypatch):
+    client, _ = cams
+    asked = []
+    monkeypatch.setattr(service, "setup_changed", lambda: asked.append(1))
+    url = "/api/v1/cameras/creek/view"
+    r = client.put(url, headers=ADMIN, json={"view": "same", "with": ["north", "south"]})
+    assert r.status_code == 200 and [g["cameras"] for g in r.json()["groups"]] == [["creek", "north", "south"]]
+    assert asked == [1]
+    assert client.put(url, headers=ADMIN, json={"view": "same", "with": ["north", "south"]}).status_code == 200
+    assert asked == [1]                                                         # nothing changed: nothing rebuilt
+    for bad, code in (([], 422), (["creek"], 422), (["nope"], 404), ([1], 422), ({"a": 1}, 422)):
+        assert client.put(url, headers=ADMIN, json={"view": "same", "with": bad}).status_code == code, bad
+    assert client.put(url, headers=ADMIN, json={"view": "own"}).status_code == 200
+    assert [g["cameras"] for g in client.get("/api/v1/camera-views", headers=ADMIN).json()["groups"]] == [["north", "south"]]
 
 
 def test_view_put_errors(cams):

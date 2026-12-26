@@ -1510,11 +1510,14 @@ const camSummary = (c, many) => [c.name || c.camera, many ? propName(c.property_
 // how far it sees, or set by hand with "Same spot as" (which always wins). Their sightings count as one visit.
 const VIEWS = () => S.views || {groups: [], cameras: {}, default_range_m: 30};
 const viewGroupOf = cam => { const v = VIEWS(), i = (v.cameras[cam] || {}).group; return i == null ? null : v.groups[i]; };
-// the select's value now: auto, own, or same:<another camera in its group set by hand>
-function viewValue(c) {
-  const v = (VIEWS().cameras[c.camera] || {}).view || "auto", g = viewGroupOf(c.camera);
-  if (v === "hand" && g) return "same:" + g.cameras.find(x => x !== c.camera);
-  return v === "own" ? "own" : "auto";
+// what's picked now: auto, own or same (a group set by hand), and the other cameras of its group, however it was made
+const viewValue = c => ({hand: "same", own: "own"})[(VIEWS().cameras[c.camera] || {}).view] || "auto";
+const viewMates = c => ((viewGroupOf(c.camera) || {}).cameras || []).filter(x => x !== c.camera);
+// the cameras that come along with the checked ones: they're in a group of their own with one of them now
+function viewJoins(c, checked) {
+  const mine = viewMates(c), out = new Set();
+  checked.forEach(x => { if (!mine.includes(x)) ((viewGroupOf(x) || {}).cameras || []).forEach(y => { if (y !== c.camera && !checked.includes(y)) out.add(y); }); });
+  return [...out];
 }
 // what the map says about it, in words, under the select
 function viewNote(c) {
@@ -1524,12 +1527,23 @@ function viewNote(c) {
   if (!st.placed) return "Give it a location and a facing, and the server works out which cameras see the same ground.";
   return others.length ? "From the map: its view overlaps " + others.join(", ") + "." : "From the map: no other camera’s view overlaps it.";
 }
-function viewSelect(c) {
-  const val = viewValue(c), opt = (v, l) => '<option value="' + esc(v) + '"' + (v === val ? " selected" : "") + ">" + esc(l) + "</option>";
-  const others = S.cameras.filter(x => x.camera !== c.camera);
-  return '<select name="view" aria-describedby="vn-' + esc(c.camera) + '">' + opt("auto", "Work it out from the map") + opt("own", "No other camera (count it on its own)")
-    + (others.length ? '<optgroup label="The same spot as">' + others.map(x => opt("same:" + x.camera, x.name || x.camera)).join("") + "</optgroup>" : "") + "</select>"
-    + '<br><small class="note" id="vn-' + esc(c.camera) + '">' + esc(viewNote(c)) + "</small>";
+function viewSelect(c, many) {
+  const val = viewValue(c), mates = viewMates(c);
+  const opt = (v, l) => '<label class="ck"><input type="radio" name="view" value="' + v + '"' + (v === val ? " checked" : "") + "> <span>" + l + "</span></label>";
+  return '<div class="samespot" role="radiogroup" aria-label="Same spot as">' + opt("auto", "Work it out from the map") + opt("own", "No other camera (count it on its own)") + opt("same", "These cameras:")
+    + '<div class="spotcams" role="group" aria-label="These cameras"' + (val === "same" ? "" : " hidden") + ">"
+    + S.cameras.filter(x => x.camera !== c.camera).map(x => '<label class="ck"><input type="checkbox" name="with" value="' + esc(x.camera) + '"' + (mates.includes(x.camera) ? " checked" : "") + "> <span>"
+      + esc(x.name || x.camera) + (many && x.property_id !== c.property_id ? ' <small class="note">' + esc(propName(x.property_id)) + "</small>" : "") + "</span></label>").join("") + "</div></div>"
+    + '<small class="note spotjoin" aria-live="polite"></small><small class="note">' + esc(viewNote(c)) + "</small>";
+}
+const viewChecked = f => [...f.querySelectorAll('[name="with"]:checked')].map(x => x.value);
+// These cameras: their list shows only with that choice, and a line says who else joins
+function drawSpot(f) {
+  const c = S.cameras.find(x => x.camera === f.dataset.cam), box = f.querySelector(".spotcams");
+  if (!c || !box) return;
+  const same = f.elements.view.value === "same", joins = same ? viewJoins(c, viewChecked(f)) : [];
+  box.hidden = !same;
+  f.querySelector(".spotjoin").textContent = joins.length ? "Joins too: " + joins.map(camName).join(", ") + " (in a group with a camera you checked)." : "";
 }
 // the groups at the top of the card, in plain words
 function viewGroupsHtml() {
@@ -1557,7 +1571,7 @@ function camCards() {
       + '<tr><td>Location</td><td><input class="num" type="number" name="lat" data-ll="lat" step="any" min="-90" max="90" placeholder="lat" aria-label="Latitude" value="' + (c.lat == null ? "" : c.lat) + '"> <input class="num" type="number" name="lon" data-ll="lon" step="any" min="-180" max="180" placeholder="lon" aria-label="Longitude" value="' + (c.lon == null ? "" : c.lon) + '"> <small class="note">optional; filled from photo GPS</small><br>' + window.chfLatLon.hint() + "</td></tr>"
       + '<tr><td>Facing</td><td>' + window.chfFacing.html(c.facing, c.fov) + "</td></tr>"
       + '<tr><td>Sees up to</td><td><input class="num" type="number" name="range_m" min="3" max="150" step="1" inputmode="numeric" placeholder="' + VIEWS().default_range_m + '" aria-label="How far it sees, in meters" value="' + (c.range_m == null ? "" : c.range_m) + '"> meters <small class="note">how far it notices animals (trigger and flash); blank: ' + VIEWS().default_range_m + " m</small></td></tr>"
-      + (S.cameras.length > 1 ? '<tr><td>Same spot as</td><td>' + viewSelect(c) + "</td></tr>" : "") + "</table>"
+      + (S.cameras.length > 1 ? '<tr><td>Same spot as</td><td>' + viewSelect(c, many) + "</td></tr>" : "") + "</table>"
       + '<details class="camtime"' + (store.get("allsec") === "1" ? " open" : "") + '><summary>Photo times wrong?</summary><p class="note">Set the camera’s clock and offset. Changing them updates its photo times in seconds; photos aren’t processed again.</p><table class="form">'
       + '<tr><td>Clock</td><td><select name="clock">' + ["local", "always_dst", "always_std"].map(k => '<option value="' + k + '"' + (k === c.clock ? " selected" : "") + ">" + clockName(k) + "</option>").join("") + "</select></td></tr>"
       + '<tr><td>Offset</td><td><input class="num" type="number" name="offset_hours" step="0.25" min="-24" max="24" value="' + (c.offset_hours || 0) + '"> hours</td></tr></table></details>'
@@ -1727,6 +1741,7 @@ let UPCARD = null;
 function drawUpcard() { UPCARD = window.chfUpload.render($("upcard"), {onDone: () => { loadServer(); if (FOLDERS && FOLDERS.refresh) FOLDERS.refresh(); }}); }
 function bindCamCards() {
   document.querySelectorAll("details.camrow").forEach(d => d.ontoggle = () => { if (d.open) CAM_OPEN.add(d.dataset.cam); else CAM_OPEN.delete(d.dataset.cam); });
+  document.querySelectorAll("form.camform").forEach(f => { f.addEventListener("input", e => { if (e.target.name === "view" || e.target.name === "with") drawSpot(f); }); });
   document.querySelectorAll("form.camform").forEach(f => f.onsubmit = async e => { e.preventDefault(); const c = S.cameras.find(x => x.camera === f.dataset.cam), msg = f.querySelector(".msg");
     const body = {name: f.elements.name.value.trim(), note: f.elements.note.value.trim(), clock: f.elements.clock.value, offset_hours: parseFloat(f.elements.offset_hours.value) || 0};
     const lat = num(f.elements.lat.value), lon = num(f.elements.lon.value);
@@ -1740,7 +1755,12 @@ function bindCamCards() {
     if (range !== null && !(Number.isInteger(range) && range >= 3 && range <= 150)) { msg.className = "msg err"; msg.textContent = "How far it sees is a whole number of meters from 3 to 150, or leave it blank"; return; }
     if (range !== (c.range_m == null ? null : c.range_m)) body.range_m = range;
     if (f.elements.default.checked !== !!c.default) body.default = f.elements.default.checked;
-    const vsel = f.elements.view, view = vsel && vsel.value !== viewValue(c) ? vsel.value : null;
+    let view = null;                                   // only a change is sent: {view, with: every camera of the group}
+    if (f.elements.view) {
+      const v = f.elements.view.value, on = viewChecked(f), mates = viewMates(c);
+      if (v === "same" && !on.length) { msg.className = "msg err"; msg.textContent = "Check at least one camera under Same spot as, or pick another choice"; return; }
+      if (v !== viewValue(c) || (v === "same" && on.slice().sort().join("\n") !== mates.slice().sort().join("\n"))) view = v === "same" ? {view: v, with: on} : {view: v};
+    }
     if (f.elements.property_id && +f.elements.property_id.value !== c.property_id) body.property_id = +f.elements.property_id.value;
     msg.textContent = "";
     // the task is done: the row folds at once with the new name and a small spinner until the server has it. If
@@ -1751,8 +1771,7 @@ function bindCamCards() {
     if (d && !(S.cameras.length === 1 || store.get("allsec") === "1")) { d.open = false; CAM_OPEN.delete(c.camera); head.focus({preventScroll: true}); }
     const done = rowSpin(head);
     try { await api("api/v1/cameras/" + encodeURIComponent(c.camera), {method: "PATCH", body, ok: view ? null : "Camera saved"});
-      if (view) S.views = await api("api/v1/cameras/" + encodeURIComponent(c.camera) + "/view", {method: "PUT", ok: "Camera saved",
-        body: view.startsWith("same:") ? {view: "same", with: view.slice(5)} : {view}}); }
+      if (view) S.views = await api("api/v1/cameras/" + encodeURIComponent(c.camera) + "/view", {method: "PUT", ok: "Camera saved", body: view}); }
     catch (err) { done(); if (b) b.textContent = was; if (d) { d.open = true; CAM_OPEN.add(c.camera); } oops(err); return; }
     const regroup = view || ["lat", "lon", "facing", "fov", "range_m"].some(k => k in body);   // the same-spot groups may change
     if (body.default) S.cameras.forEach(x => { x.default = x === c; });

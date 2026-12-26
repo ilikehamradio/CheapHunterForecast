@@ -98,10 +98,13 @@ class CameraPatch(Body):
 
 
 class CameraView(Body):
-    """The owner's "Same view as…" for one camera: auto (worked out from the map), own (on its own) or same (watches
-    the same spot as the camera in `with`, and whatever that one is grouped with)."""
+    """The owner's "Same spot as" for one camera: auto (worked out from the map), own (on its own) or same: the same
+    spot as the cameras in `with`, a list with the whole group (views.set_group), or one camera's id, as older apps
+    send it (that camera and whatever it's grouped with: views.set_view)."""
     view: str = Field(..., pattern="^(auto|own|same)$")
-    with_: str | None = Field(None, alias="with", min_length=1, max_length=200)
+    with_: Annotated[str, StringConstraints(min_length=1, max_length=200)] | Annotated[list[
+        Annotated[str, StringConstraints(min_length=1, max_length=200)]], Field(min_length=1, max_length=500)] | None \
+        = Field(None, alias="with")
 
 
 class Refill(Body):
@@ -905,7 +908,8 @@ def create_app(service) -> FastAPI:
         return out
 
     # ---------------------------------------------------------------- cameras, refills, feeders (admin)
-    CAM_COLS = "camera, name, note, clock, offset_hours, property_id, lat, lon, facing, fov, range_m, view_group, is_default"
+    CAM_COLS = "camera, name, note, clock, offset_hours, property_id, lat, lon, facing, fov, range_m, " \
+               + views.VIEW_SQL + ", is_default"
 
     def regroup_views():
         """Cameras that watch the same spot count as one (views.py): the forecast is built again, and its self-check
@@ -935,7 +939,10 @@ def create_app(service) -> FastAPI:
         with service.writer() as c:
             before = views.camera_groups(c)
             try:
-                views.set_view(c, camera, body.view, body.with_)
+                if body.view == "same" and isinstance(body.with_, list):
+                    views.set_group(c, camera, body.with_)
+                else:
+                    views.set_view(c, camera, body.view, body.with_ if isinstance(body.with_, str) else None)
             except LookupError as e:
                 raise HTTPException(404, "no such camera" + (f": {e.args[0]}" if e.args and e.args[0] != camera else ""))
             except ValueError as e:

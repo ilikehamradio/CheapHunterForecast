@@ -1981,14 +1981,17 @@ forecast.
 The server works out which cameras' view cones overlap, and the top of the **Cameras** card lists them, for
 example "Creek crossing and Meadow (from the map)".
 
-**By hand.** Open the camera in **Settings → Cameras & properties → Cameras**, pick in **Same spot as**, and click
+**By hand.** Open the camera in **Settings → Cameras & properties → Cameras**, pick under **Same spot as**, and click
 **Save**:
 
 - **Work it out from the map:** the server decides (the starting setting).
 - **No other camera:** counted on its own, whatever the map says.
-- **The same spot as** *a camera*: they watch the same spot, with whatever that camera is grouped with now.
+- **These cameras:** check every camera that covers the same area, one or more. They all become one group with this
+  camera, and each one's form shows the same group. Clear a check to take that camera out; the others stay together.
+  A camera that's in another group already brings that group along: a line says which cameras join too, before you
+  save. Cameras on another property can be checked as well (each property keeps its own forecast).
 
-![The Cameras card: the cameras that watch the same spot listed at the top, and a camera open with Same spot as set to another camera](images/settings-camera-views.webp)
+![The Cameras card: the cameras that watch the same spot listed at the top, and a camera open with Same spot as: These cameras, one of them checked](images/settings-camera-views.webp)
 
 - A setting by hand always wins over the map. Under the box, a line says what's set now and why.
 - The forecast and its self-check are worked out again after a change; the Season log follows at once.

@@ -101,9 +101,14 @@ def overlap(a: Cam, b: Cam) -> float:
     return hit / len(pts)
 
 
+# view_group as it counts: a camera left alone in its hand group (the others were deleted) is back on the map
+VIEW_SQL = ("(CASE WHEN view_group > 0 AND NOT EXISTS (SELECT 1 FROM cameras o WHERE o.view_group = cameras.view_group "
+            "AND o.camera != cameras.camera) THEN NULL ELSE view_group END) AS view_group")
+
+
 def _rows(con) -> list[Cam]:
     return [Cam(r[0], r[1], r[2], r[3], r[4], r[5], r[6]) for r in con.execute(
-        "SELECT camera, lat, lon, facing, fov, range_m, view_group FROM cameras ORDER BY camera")]
+        f"SELECT camera, lat, lon, facing, fov, range_m, {VIEW_SQL} FROM cameras ORDER BY camera")]
 
 
 def groups_of(cams: list[Cam], names: dict[str, str] | None = None) -> list[Group]:
@@ -189,6 +194,32 @@ def sentence(names: list[str]) -> str:
     return both + " watch the same spot"
 
 
+def _next_group(con) -> int:
+    return (con.execute("SELECT max(view_group) FROM cameras").fetchone()[0] or 0) + 1
+
+
+def set_group(con, camera: str, others: list[str]) -> None:
+    """The owner's "These cameras": camera and the others watch the same spot, all of them set by hand in one write.
+    One of them that's in another group brings its whole group along. A camera of this camera's group that isn't
+    among them leaves, back to the map; the rest stay together, however they were linked. Raises LookupError for a
+    camera that isn't there, ValueError for a list that isn't another camera."""
+    cams = _rows(con)
+    known = {c.camera for c in cams}
+    for c in (camera, *others):
+        if c not in known:
+            raise LookupError(c)
+    if not set(others) - {camera} or camera in others:
+        raise ValueError("pick one or more other cameras")
+    member = {c: g.cameras for g in groups_of(cams) for c in g.cameras}
+    mine = set(member.get(camera, [camera]))
+    want = {camera}
+    for c in others:
+        want.update([c] if c in mine else member.get(c, [c]))
+    gid = _next_group(con)
+    con.executemany("UPDATE cameras SET view_group = ? WHERE camera = ?", [(gid, c) for c in sorted(want)])
+    con.executemany("UPDATE cameras SET view_group = NULL WHERE camera = ?", [(c,) for c in sorted(mine - want)])
+
+
 def set_view(con, camera: str, view: str, with_camera: str | None = None) -> None:
     """The owner's "Same view as…": view 'auto' (from the map), 'own' (on its own) or 'same' (with with_camera, and
     whatever that camera is grouped with now). A hand group left with one camera goes back to the map. Raises
@@ -197,10 +228,16 @@ def set_view(con, camera: str, view: str, with_camera: str | None = None) -> Non
     if camera not in cams:
         raise LookupError(camera)
     old = cams[camera].view_group
+    mates = next((g.cameras for g in groups_of(list(cams.values())) if camera in g.cameras), [])
+    rest = [c for c in mates if c != camera]
     if view == "auto":
         con.execute("UPDATE cameras SET view_group = NULL WHERE camera = ?", (camera,))
     elif view == "own":
         con.execute("UPDATE cameras SET view_group = ? WHERE camera = ?", (OWN, camera))
+        # it linked the others on the map (a chain): they stay the one group they were
+        if old is None and len(rest) > 1 and not any(set(rest) <= set(g.cameras) for g in groups(con)):
+            gid = _next_group(con)
+            con.executemany("UPDATE cameras SET view_group = ? WHERE camera = ?", [(gid, c) for c in rest])
     elif view == "same":
         if not with_camera or with_camera not in cams:
             raise LookupError(with_camera or "")
@@ -210,7 +247,7 @@ def set_view(con, camera: str, view: str, with_camera: str | None = None) -> Non
         if other.view_group not in (None, OWN):
             gid = other.view_group
         else:
-            gid = (con.execute("SELECT max(view_group) FROM cameras").fetchone()[0] or 0) + 1
+            gid = _next_group(con)
             # whatever the other camera watches with now, from the map, comes along: what Settings showed stays
             mates = next((g.cameras for g in groups_of(list(cams.values())) if with_camera in g.cameras
                           and g.how == "map"), [with_camera])

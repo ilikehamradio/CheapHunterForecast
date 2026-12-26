@@ -135,10 +135,13 @@ count once, in a view's combined numbers, even across properties; every property
 - `GET /api/v1/camera-views`: `{default_range_m, min_overlap, groups: [{cameras, names, how ("map" | "hand"), overlap,
   text}], cameras: {id: {view, group (index in groups or null), placed (has a location and facing), range_m}}}`. The
   admin's `GET /web/api/season` has the same object as `views`.
-- `PUT /api/v1/cameras/{id}/view` with `{"view": "auto"}`, `{"view": "own"}` or `{"view": "same", "with": "other id"}`
-  ("the same spot as" that camera, and whatever it's grouped with now). Answers with the `camera-views` object. `404`
-  for an unknown camera (either one), `422` for anything else (a camera with itself). A group set by hand left with one
-  camera goes back to the map.
+- `PUT /api/v1/cameras/{id}/view` with `{"view": "auto"}`, `{"view": "own"}` or `{"view": "same", "with": ["id", ...]}`:
+  the list is the whole group besides this camera, set in one write. A listed camera that's in another group brings
+  that group along; one of this camera's group that isn't listed leaves (back to `auto`), and the rest stay together.
+  `"with": "id"` (one camera, not a list) still works as before: this camera joins that one and whatever it's grouped
+  with now. Answers with the `camera-views` object; the forecast is built again in the background. `404` for an unknown
+  camera, `422` for anything else (an empty list, a camera with itself). A group set by hand left with one camera goes
+  back to the map.
 
 ```json
 GET /api/v1/camera-views
