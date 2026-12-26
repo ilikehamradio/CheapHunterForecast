@@ -6,6 +6,10 @@ and compare as strings.
 from __future__ import annotations
 
 import sqlite3
+import threading
+import time
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -109,6 +113,7 @@ CREATE TABLE IF NOT EXISTS sightings (       -- one row per photo x species
 );
 CREATE INDEX IF NOT EXISTS sightings_ts ON sightings(ts);
 CREATE INDEX IF NOT EXISTS sightings_visit ON sightings(visit_id);
+CREATE INDEX IF NOT EXISTS sightings_photo ON sightings(photo_id);   -- counting photos again reads and rewrites theirs
 CREATE INDEX IF NOT EXISTS sightings_label_ts ON sightings(label, ts);
 CREATE TABLE IF NOT EXISTS weather_hourly (  -- Open-Meteo, recorded
     point     TEXT NOT NULL,                 -- 'lat,lon' rounded to 0.1 degree (weather.point)
@@ -366,13 +371,133 @@ def future_note(rows: list[dict]) -> str | None:
             "properties > Cameras > Photo times wrong?")
 
 
+# --------------------------------------------------------------------------- one writer at a time
+# SQLite lets one connection write at a time; the others wait, looking again at most every 100 ms. A job that writes
+# batch after batch (a recount, a relabel, a merge) frees the lock only for an instant between batches, so a write that
+# waits could miss every one of those instants and give up ("database is locked") although no batch takes long. So:
+# - every connection counts the writes waiting for the lock (Connection, _Gate), and a batch job (BEGIN IMMEDIATE)
+#   lets them go first; now and then it also rests long enough for another process (the CLI) to get its turn;
+# - a web request waits REQUEST_WAIT for the lock, then answers "busy, try again" (is_busy, api.py); everything else
+#   (the background jobs, and what has to be finished once a request's first change is saved: patient()) waits
+#   BACKGROUND_WAIT, so a long job never costs a photo its results.
+REQUEST_WAIT = 15        # seconds; less than the 20 s after which the CheapHunter app stops waiting for an answer
+BACKGROUND_WAIT = 900
+DEFAULT_WAIT = 120       # a connection of its own (the CLI, a merge)
+GIVE_WAY_MAX = 10.0      # a batch job lets waiting writes go first for at most this long
+REST_EVERY, REST = 2.0, 0.12    # a batch job's rest for other processes: longer than SQLite's 100 ms between looks
+IN_REQUEST: ContextVar[bool] = ContextVar("chf_in_request", default=False)     # set for each web request (api.py)
+BATCH_BEGIN = "BEGIN IMMEDIATE"
+FIRST_BEGIN = "BEGIN IMMEDIATE TRANSACTION"    # the same to SQLite; not a batch job's: it doesn't let others go first
+_WRITES = ("INSERT", "UPDATE", "DELETE", "REPLACE", "BEGIN")
+
+
+class _Gate:
+    def __init__(self):
+        self.waiting: set[object] = set()      # one mark per write; adding and dropping one needs no lock of its own
+        self.rested = 0.0
+
+
+_gates: dict[str, _Gate] = {}
+_gates_lock = threading.Lock()
+
+
+class Connection(sqlite3.Connection):
+    """A connection that counts its writes while they wait for the lock, so batch jobs let them go first."""
+    gate: _Gate | None = None
+    wait: float | None = None          # its busy timeout, in seconds (wait_for)
+
+    def _run(self, call, sql, args):
+        if self.gate is None or self.in_transaction or not sql.lstrip()[:7].upper().startswith(_WRITES):
+            return call(sql, *args)
+        if sql == BATCH_BEGIN:
+            self._give_way()
+        me = object()
+        self.gate.waiting.add(me)
+        try:
+            return call(sql, *args)
+        finally:
+            self.gate.waiting.discard(me)
+
+    def execute(self, sql, *args):
+        return self._run(super().execute, sql, args)
+
+    def executemany(self, sql, *args):
+        return self._run(super().executemany, sql, args)
+
+    def _give_way(self):
+        g, start = self.gate, time.monotonic()
+        while g.waiting and time.monotonic() - start < GIVE_WAY_MAX:
+            time.sleep(0.005)
+        now = time.monotonic()
+        if now - g.rested >= REST_EVERY:
+            first, g.rested = g.rested == 0.0, now
+            if not first:
+                time.sleep(REST)
+                g.rested = time.monotonic()
+
+    def wait_for(self, seconds: float) -> None:
+        """How long a write waits for the lock before it gives up (is_busy)."""
+        if seconds != self.wait:
+            super().execute(f"PRAGMA busy_timeout = {int(seconds * 1000)}")
+            self.wait = seconds
+
+
+def is_busy(e: BaseException) -> bool:
+    """A write (or, rarely, a read) that gave up waiting for the database's lock. Nothing of it was saved."""
+    return isinstance(e, sqlite3.OperationalError) and ("locked" in str(e) or "busy" in str(e))
+
+
+@contextmanager
+def patient():
+    """What has to be finished now that the request's first change is saved: waits as long as a background job."""
+    t = IN_REQUEST.set(False)
+    try:
+        yield
+    finally:
+        IN_REQUEST.reset(t)
+
+
+@contextmanager
+def transaction(con):
+    """All or nothing: takes the write lock first, so a busy database is found out before anything is changed.
+    Inside another transaction() it's part of that one."""
+    if con.in_transaction:
+        yield con
+        return
+    con.execute(FIRST_BEGIN)
+    try:
+        yield con
+        con.commit()
+    except BaseException:
+        con.rollback()
+        raise
+
+
+@contextmanager
+def no_wait(con):
+    """For writes that may be skipped (a "last used" time, a cached answer): if the database is busy, they are."""
+    was = con.wait if getattr(con, "wait", None) is not None else DEFAULT_WAIT
+    con.wait_for(0)
+    try:
+        with con:
+            yield con
+    except sqlite3.OperationalError as e:
+        if not is_busy(e):
+            raise
+    finally:
+        con.wait_for(was)
+
+
 def connect(path: Path | str) -> sqlite3.Connection:
-    con = sqlite3.connect(path, timeout=30, check_same_thread=False)
+    con = sqlite3.connect(path, timeout=DEFAULT_WAIT, check_same_thread=False, factory=Connection)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA journal_mode = WAL")
     con.execute("PRAGMA synchronous = NORMAL")
     con.execute("PRAGMA foreign_keys = ON")
-    con.execute("PRAGMA busy_timeout = 30000")
+    con.wait_for(DEFAULT_WAIT)
+    key = str(Path(path).resolve())
+    with _gates_lock:
+        con.gate = _gates.setdefault(key, _Gate())
     return con
 
 

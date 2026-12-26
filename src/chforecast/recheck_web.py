@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import Field
 
 from .body import Body
-from . import labelhist, models, recheck, switch, teach
+from . import db, labelhist, models, recheck, switch, teach
 
 
 class JobIn(Body):
@@ -79,7 +79,8 @@ def router(service, admin) -> APIRouter:
             raise HTTPException(404, "no such re-check")
         photos = labelhist.undo_job(con, body.job, s.zone)
         if photos:
-            teach.recount_photos(con, s, photos)
+            with db.patient():                   # the labels are back: their counts always follow
+                teach.recount_photos(service.reader(), s, photos)
             service.request_forecast()
         return {"photos": len(photos), **out()}
 

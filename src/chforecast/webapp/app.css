@@ -800,11 +800,16 @@ table.visitlog td{vertical-align:middle}
 .fixhead{display:flex;align-items:center;justify-content:space-between;gap:8px}.fixhead h4{margin:0;font-size:16px}
 .fixhead .fixx{flex:none;min-height:40px}
 .fixpanel .fixwas{margin:4px 0 0;overflow-wrap:anywhere}
+.fixpanel .fixscope{margin:12px 0 0;font-size:15px;line-height:1.4;overflow-wrap:anywhere}.fixpanel .fixscope span{color:var(--text-secondary)}
+.fixscope .spinner,.fixbtn .spinner{display:inline-block;width:12px;height:12px;vertical-align:-1px;margin-right:6px}.fixbtn .spinner{margin:0 0 0 6px}
+.fixfail{margin:8px 0 0;font-size:13px;line-height:1.4;overflow-wrap:anywhere}.fixfail p{margin:0 0 8px;color:var(--up);font-weight:600}
+.lightbox .fixfail{background:var(--surface-1);border-radius:10px;padding:12px}.lightbox .fixfail button{position:static;width:auto;height:auto;font-size:15px;padding:8px 14px;background:var(--chip);color:var(--text-primary);border:1px solid var(--border);border-radius:10px}
+.atonce{font-style:normal}
 .fixgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(132px,calc(50% - 4px)),1fr));gap:8px;margin:10px 0}
 .fixgrid .fixpick{min-height:48px;font-size:16px;white-space:normal;overflow-wrap:anywhere;padding:8px 10px}
 .fixgrid .fixpick.deer{border-width:2px}.fixgrid .fixpick[disabled]{opacity:.55;cursor:default}
 .fixgrid .fixpick small{font-weight:400}
-.fixcount{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:4px 0}.fixcount select{min-height:40px}
+.fixcount{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:4px 0}.fixcount select{min-height:40px;margin-left:6px}
 .fixwhich{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:8px 0 0}.fixwhich .lbl{font-size:13px;color:var(--text-secondary);width:100%}.fixwhich .chip{min-height:40px;font-size:15px}
 .lightbox.fixing{overflow-y:auto;justify-content:flex-start;padding-top:56px}.lightbox.fixing img{max-height:38vh}
 .lightbox .fixpanel{position:static;text-align:left;color:var(--text-primary);max-width:560px;width:100%;margin:0 auto}

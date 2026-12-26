@@ -67,6 +67,7 @@ async function main() {
   const rare = '#photos [data-gal]:not([data-gal="buck"])';
   await clipShot("web-photos", rare, d.locator(rare + " [data-more]").first());
   // the photo viewer: a busy day in the season log, then its first photo
+  await d.locator('#logview [data-view="calendar"]').click();        // the season log opens on the last 14 days
   await d.locator("#cal td.cd .cn").last().click();
   await d.locator("#daycard img").first().waitFor();
   await d.locator("#daycard img").first().click();

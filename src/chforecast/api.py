@@ -11,8 +11,10 @@ app's photo routes are under /web/api; a share key reaches them only with the op
 from __future__ import annotations
 
 import json
+import logging
 import re
 import secrets
+import sqlite3
 from collections import defaultdict
 from datetime import datetime, timedelta
 from urllib.parse import parse_qs
@@ -31,6 +33,7 @@ from . import (API_VERSION, __version__, access, admin_web, appsignin, db, devic
                places, recheck_web, setup_web, storage_web, teach_web, upload_web, views, web, corrections_web)
 from .pipeline import queue_counts
 
+log = logging.getLogger(__name__)
 ISO_RE = r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$"
 NOT_A_DATE = "that isn't a date: use YYYY-MM-DD, or YYYY-MM-DDTHH:MM"
 
@@ -277,6 +280,36 @@ class SecurityHeaders:
         return await self.app(scope, receive, send_with)
 
 
+class MarkRequest:
+    """Marks what runs for a web request (db.IN_REQUEST): its writes wait REQUEST_WAIT for the database, not as long as
+    a background job, so the page or the app hears "busy" while it still listens."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        t = db.IN_REQUEST.set(True)
+        try:
+            return await self.app(scope, receive, send)
+        finally:
+            db.IN_REQUEST.reset(t)
+
+
+def busy_answer(service, request: Request) -> JSONResponse:
+    """A write that couldn't get its turn at the database in time: nothing of it was saved, so it can be sent again
+    as it is. Says what the server is busy with when that's known. X-Busy tells it from the "not set up yet" 503."""
+    jobs = [j["label"] for j in service.jobs.list() if j.get("label")]
+    if not jobs and service.hub.active() is not None:
+        jobs = ["Bringing in photos"]
+    doing = f' with "{jobs[0]}"' if jobs else " saving other work"
+    what = "" if request.method in ("GET", "HEAD") else "Not saved, and nothing was changed: "
+    text = what + f"the server is busy{doing}. Try again in a minute."
+    return JSONResponse({"detail": text[0].upper() + text[1:], "busy": True}, 503,
+                        headers={"Retry-After": "5", "X-Busy": "1", "Cache-Control": "no-store"})
+
+
 class HeadAsGet:
     """HEAD answers as GET does, without the body (uptime monitors often check a page with HEAD, which FastAPI's GET
     routes answer with 405). The request goes through every check as the GET it stands for: the same sign-in, share
@@ -456,6 +489,7 @@ def create_app(service) -> FastAPI:
     app.add_middleware(SetupGate, fr=fr)
     app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=s.trusted_proxies)
     app.add_middleware(StorageCORS, origins=origins)
+    app.add_middleware(MarkRequest)
     app.add_middleware(PeerRecorder)
     app.add_middleware(BodyLimit)
     app.add_middleware(SecurityHeaders)     # on every answer, errors and the setup gate's included
@@ -478,7 +512,7 @@ def create_app(service) -> FastAPI:
             now = db.now_local(s.zone)
             last = service.reader().execute("SELECT last_used_at FROM devices WHERE device_id = ?", (dev,)).fetchone()
             if last is not None and devices.needs_touch(last[0], now):
-                with service.writer() as c:
+                with db.no_wait(service.reader()) as c:
                     c.execute("UPDATE devices SET last_used_at = ? WHERE device_id = ?", (now, dev))
             return access.Principal("admin", device=dev)
         p = access.lookup(service.reader(), tok)
@@ -487,7 +521,7 @@ def create_app(service) -> FastAPI:
             last = service.reader().execute("SELECT last_used_at FROM share_keys WHERE key_id = ?",
                                             (p.key_id,)).fetchone()
             if last is not None and access.needs_touch(last[0], now):
-                with service.writer() as c:
+                with db.no_wait(service.reader()) as c:
                     c.execute("UPDATE share_keys SET last_used_at = ? WHERE key_id = ?", (now, p.key_id))
         return p
 
@@ -1069,13 +1103,13 @@ def create_app(service) -> FastAPI:
         device's own admin key. No token needed. Wrong codes are limited for the whole server (429 past that)."""
         no_store = {"Cache-Control": "no-store"}
         try:
-            ok = codes.redeem(body.code)
-        except devices.RateLimited as e:
-            raise HTTPException(429, str(e), headers={"Retry-After": str(int(e.wait) + 1), **no_store})
-        if not ok:
-            raise HTTPException(400, devices.BAD_CODE, headers=no_store)
-        try:
-            with service.writer() as c:
+            with db.transaction(service.reader()) as c:   # the lock first: a busy database never uses up the code
+                try:
+                    ok = codes.redeem(body.code)
+                except devices.RateLimited as e:
+                    raise HTTPException(429, str(e), headers={"Retry-After": str(int(e.wait) + 1), **no_store})
+                if not ok:
+                    raise HTTPException(400, devices.BAD_CODE, headers=no_store)
                 dev, token = devices.create(c, devices.device_label(body.name or "CheapHunter app",
                                                                     request.headers.get("user-agent", "")),
                                             db.now_local(s.zone))
@@ -1114,6 +1148,13 @@ def create_app(service) -> FastAPI:
     app.include_router(admin_web.router(service, admin))
     app.add_exception_handler(admin_web.RequestValidationError, admin_web.validation_handler)
     app.add_exception_handler(OverflowError, admin_web.overflow_handler)
+
+    async def database_busy(request: Request, exc: sqlite3.OperationalError):
+        if not db.is_busy(exc):
+            raise exc
+        log.warning("%s %s: the database was busy, answered try again", request.method, request.url.path)
+        return busy_answer(service, request)
+    app.add_exception_handler(sqlite3.OperationalError, database_busy)
     app.include_router(teach_web.router(service, admin))
     app.include_router(corrections_web.router(service, admin))
     app.include_router(recheck_web.router(service, admin))
