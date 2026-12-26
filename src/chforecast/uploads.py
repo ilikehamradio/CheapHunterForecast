@@ -16,7 +16,7 @@ Where the photos go is the photo source itself, so they're read and checked like
 - anything else (a folder mounted read-only, a read-only Google Drive or OneDrive sign-in, a shared link): uploads
   are refused with a plain reason. Photos are never put somewhere else instead.
 
-Before the first write to a storage (an upload, or tidy.py moving loose photos), the owner must accept WRITE_WARNING (versioned, like the share-photos warning
+Before the first write to a storage (an upload, tidy.py moving loose photos, copies.py deleting exact copies), the owner must accept WRITE_WARNING (versioned, like the share-photos warning
 in access.py): the server refuses to write until that storage's acceptance of this version is recorded
 (write_acks). Uploads never overwrite or delete anything: a name that's taken gets a new one (IMG_0001~2.JPG), and a
 photo that's already there (the same content, uploaded or read from any storage before, or the same name and size
@@ -59,19 +59,21 @@ MAX_NAME = 100
 # Accepted once per storage, before the server first writes to it: an upload, or moving loose photos at the top into
 # a folder (tidy.py). The web app and the CheapHunter app show it word for word. Bump the version when a point changes
 # in substance: every storage must be accepted again. (2: moving loose photos, which deletes each original after
-# its copy is checked.)
-WRITE_WARNING_VERSION = 2
+# its copy is checked. 3: deleting exact copies of photos, copies.py.)
+WRITE_WARNING_VERSION = 3
 WRITE_WARNING = {
     "version": WRITE_WARNING_VERSION,
     "title": "Read this first: the server will write to your storage",
     "points": [
-        "Uploading photos, and moving loose photos into a folder when you ask for it, write to your storage "
-        "({where}). Until now the server only read from it.",
+        "Uploading photos, moving loose photos into a folder and deleting copies, each only when you ask for it, "
+        "write to your storage ({where}). Otherwise the server only reads from it.",
         "Moving photos (and trail-cam videos) copies each one, checks the copy, then deletes the original. So the "
         "login needs to be able to delete there. Uploads only add files.",
+        "Deleting copies removes a file only when another file in the same storage holds exactly the same bytes, "
+        "compared right then. A deleted copy can't be brought back.",
         "Giving the server write access means a bug, a wrong setting or a server someone broke into could change "
-        "or delete files there. The server is built never to overwrite anything, and to delete only a photo it has "
-        "just copied and checked, but software can fail.",
+        "or delete files there. The server is built never to overwrite anything, and to delete only a file whose "
+        "exact copy it has just checked, but software can fail.",
         "Keep your own backup of everything in this storage, and check it now and then.",
         "Use a login that can read, write and delete only in this folder, share or bucket, never your main "
         "account. If you're unsure, give the server a separate folder or bucket of its own, and make a backup "
@@ -252,6 +254,7 @@ SHORT_LIBRARY = {
     "points": [
         "Uploaded photos are saved in {where}, in a folder for each camera. Nothing there is ever overwritten.",
         "Moving loose photos into a folder copies each one, checks the copy, then deletes the original.",
+        "Deleting copies removes a file only when another file there holds exactly the same bytes.",
         "Keep the SD card, or your own copy, until you've seen the photos here: software can fail.",
     ],
 }

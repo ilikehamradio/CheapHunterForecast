@@ -134,7 +134,7 @@ function render(el, opts) {
     if (!t.ok && t.fix && t.fix.kind === "use_library") { drawFix(t.fix); return; }
     if (!t.ok) { el.innerHTML = h + storeHtml() + '<p class="banner bad upprob">' + esc(t.problem) + "</p>"; bindStore(); return; }
     h += storeHtml();
-    h += '<p class="upwhere">Saved to <b>' + esc(t.where) + "</b>, in a folder for each camera. Nothing there is ever overwritten or deleted.</p>";
+    h += '<p class="upwhere">Saved to <b>' + esc(t.where) + "</b>, in a folder for each camera. Uploading never overwrites or deletes anything there.</p>";
     if (t.becomes_source) h += '<p class="note">Nothing is set up to hold photos yet, so they’re kept on this server, and the server reads photos from there from now on.</p>';
     if (INFO.connections && INFO.connections.length > 1) h += '<label class="f" for="upconn">Save with</label><select id="upconn">'
       + INFO.connections.map(c => '<option value="' + esc(c.name) + '"' + (c.name === t.connection ? " selected" : "") + ">" + esc(c.label) + (c.detail ? " · " + esc(c.detail) : "") + (c.name === t.source_connection ? " (the photo source’s own)" : "") + "</option>").join("") + "</select>"

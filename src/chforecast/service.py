@@ -13,7 +13,7 @@ from contextlib import contextmanager, nullcontext
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import (corrections, statics, db, folders, forecast, forward, hashfill, imports, model_download, models, photocache, photocheck, photosync, places, rut,
+from . import (copies, corrections, statics, db, folders, forecast, forward, hashfill, imports, model_download, models, photocache, photocheck, photosync, places, rut,
                pipeline, progress, recheck, recount, reroot, sdcard, selfcheck, settings_store, sftp, sharelink, storage, storages,
                switch, teach,
                tidy,
@@ -121,6 +121,7 @@ class Service:
         self.forward = forward.Forwarder(self)            # imports on their way to the default storage
         self.folders = folders.Overview(self)             # Settings → Photos → Folders & cameras
         self.tidy = tidy.Tidy(self)                       # loose photos at the top moved into a folder (tidy.py)
+        self.copies = copies.Copies(self)                 # exact copies of photos, deleted when the owner asks
         # Check for new versions (opt-in, updates.py): nothing is contacted while the setting is off
         self.updates = updates.UpdateChecker(lambda: self.settings.update_check, self.reader, self.writer,
                                               lambda: self.settings.zone)
@@ -1350,6 +1351,7 @@ class Service:
         self.hasher.start()                           # carries on with the photos not fingerprinted yet
         self.updates.start()                          # waits, and asks nothing, while Check for new versions is off
         self.start_storage()
+        self.copies.recover_soon()                    # a copy a restart left under its passing name
         try:
             self.tidy.resume_all()                    # a move of loose photos that a restart cut short goes on
         except Exception:

@@ -566,13 +566,14 @@ chforecast recount [--no-requeue]
   model weather. The shooting light shown (sunrise−30 min to sunset+30 min) is an approximation. Neither is legal
   advice; your state's official rules govern.
 - **Giving the server write access is your choice.** Upload photos saves photos into your storage, and moving loose
-  photos into a folder (only when you say yes) copies each one, checks the copy and deletes the original, so the
+  photos into a folder (only when you say yes) copies each one, checks the copy and deletes the original,
+  and Delete copies (only when you ask and confirm) deletes files that are exact copies of counted photos, so the
   server needs to write there. A bug, a wrong setting or a server someone broke into could then change or delete files.
   Keep your own backup, use a separate folder or share for uploads if you're unsure, and remember you alone are
   responsible for your storage, data and backups; the software comes with no warranty (sections 15 and 16 of the
   license) and its authors aren't responsible for lost or damaged files. The server asks you to accept this before
-  it first writes to a storage, records when, never overwrites anything, and deletes only an original it has just
-  copied and checked when you move loose photos. See
+  it first writes to a storage, records when, never overwrites anything, and deletes only a file whose exact copy it
+  has just checked. See
   [Giving the server write access](docs/write-access.md).
 - **Public share links are your choice.** If your photo source is a public share link, anyone who has the link
   (and its password, if it has one) can see those photos, including any locations, people or property in them and

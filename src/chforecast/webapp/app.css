@@ -783,7 +783,13 @@ table.visitlog td{vertical-align:middle}
 .todlist{padding-left:20px;margin:0}.todlist li{margin:0 0 var(--s2);line-height:1.5}
 @media (max-width:600px){.patwide{display:none}div.phonecards{display:grid;gap:var(--s3)}ul.phonecards{display:block}}
 /* the Cameras table: photos left out as copies of photos counted already (app.js copiesNote) */
-.copies{color:#8a5a00}
+.copies{color:#8a5a00}.copiesbtn{margin:4px 0 2px;white-space:nowrap}
+/* its dialog (copies.js): the same cards as the things that aren't animals */
+dialog.cpdlg{max-width:min(620px,calc(100vw - 24px));width:100%;box-sizing:border-box;max-height:calc(100dvh - 24px);overflow:auto}
+.cpdlg .samegrid{grid-template-columns:repeat(auto-fill,minmax(min(170px,calc(50% - 4px)),1fr))}.cppic{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:var(--chip)}
+.cpbig{display:block;width:100%;max-height:70dvh;object-fit:contain}
+.cpdlg .samecap b{color:var(--text-primary);font-weight:600}.cpfiles{margin:6px 0;padding-left:20px;font-size:13px;overflow-wrap:anywhere}
+.cpdlg .cpacts{position:sticky;bottom:-16px;background:var(--surface-1);padding:10px 0 14px;margin-bottom:-14px;flex-wrap:wrap}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .copies{color:#e9b45c}}:root[data-theme="dark"] .copies{color:#e9b45c}
 /* can't reach the server (app.js netBanner): the words, and Try now at the end */
 .banner.netban{display:flex;align-items:center;gap:var(--s3);flex-wrap:wrap}.netban .nettext{flex:1 1 240px}

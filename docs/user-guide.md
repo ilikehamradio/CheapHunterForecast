@@ -698,12 +698,21 @@ last person the cameras saw, or a trip you logged. These are patterns from your 
 3. A camera at **0** that says "all 294 files are copies of photos already counted" isn't broken: the same photos
    are on the server twice (the same card in two folders, say), and each photo counts once. Folders & cameras in
    Settings says the same on the folder's row.
+4. To remove such copies, press **Delete copies** next to that count, look at the list, then **Delete … copies** and
+   confirm. One file of each photo stays, and no count changes.
 
 ![The Cameras list: each camera with its property, folder, number of photos, newest photo and clock setting](images/web-cameras.webp)
 
 - With a property or camera picked at the top, the list shows only those cameras. Press **Show all … cameras** to
   see every one. A picked property whose cameras haven't sent anything yet says so, with a button back to all of
   them.
+- Deleting copies is final: there's no undo. The server deletes a file only when another file in the same storage,
+  the photo it counted, holds exactly the same bytes. It reads and compares both right before.
+- Copies in another storage stay, since they may be your backup. So does a photo that only has the same time and
+  size: it "looks alike, but isn't the same file".
+- **Show copies** instead of **Delete copies**: the server can only read there (a shared link, Google Drive, OneDrive,
+  a folder or login that's read-only), or nothing there is safe to delete. The list names the files, so you can
+  delete them yourself.
 - To rename a camera or fix its clock, see [rename a camera](#give-a-camera-a-friendly-name) and
   [fix a camera's clock](#fix-a-cameras-clock-daylight-saving-or-wrong-time).
 - No new photos from any camera? [Check that photos are being read](#check-that-the-server-is-reading-your-photos).

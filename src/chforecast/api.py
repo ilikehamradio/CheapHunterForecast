@@ -628,6 +628,9 @@ def create_app(service) -> FastAPI:
             "max(CASE WHEN p.status = 'done' THEN p.ts END) AS last_photo "
             "FROM cameras c LEFT JOIN photos p ON p.camera = c.camera AND p.status IN ('done', 'duplicate') "
             "GROUP BY c.camera")]
+        can = service.copies.cameras_deletable(c) if any(x["copies"] for x in cams) else set()
+        for x in cams:
+            x["copies_deletable"] = x["camera"] in can      # exact copies on a storage the server can write to
         # weather works when every property with cameras has its own location or the server default to fall back on
         # (admin only, so every property is in scope and its name may be listed)
         missing = places.missing_locations(c, s)

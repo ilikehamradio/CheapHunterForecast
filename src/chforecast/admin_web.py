@@ -287,6 +287,11 @@ class TidyResume(Body):
     warning: dict | None = None
 
 
+class CopiesDelete(Body):
+    ids: list[int] = Field(min_length=1, max_length=20)      # a few at a time: the page shows how far it is
+    warning: dict | None = None
+
+
 class PhotoSync(Body):
     cameras: dict[str, str] = Field(default_factory=dict, max_length=5000)   # folder -> camera id, or "+new"
     remove_all: bool = False
@@ -1042,6 +1047,17 @@ def router(service, admin) -> APIRouter:
         """Leave them where they are: the offer isn't shown by itself again (the box keeps a way back to it)."""
         service.tidy.dismiss(sid, True)
         return {"ok": True, "overview": service.folders.get()}
+
+    # ---------------------------------------------------------------- exact copies of photos (copies.py)
+    @r.get("/copies")
+    def copies_list(camera: str):
+        """The camera's files that are copies of photos already counted: which can be deleted, and why not the rest."""
+        return tidy_call(service.copies.listing, camera)
+
+    @r.post("/copies/delete")
+    def copies_delete(body: CopiesDelete):
+        """The owner's explicit yes: delete these copies, each compared byte for byte right before."""
+        return tidy_call(service.copies.delete, body.ids, body.warning)
 
     @r.post("/storages/note/seen")
     def storage_note_seen():

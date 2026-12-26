@@ -224,6 +224,10 @@ class LocalStore:
     def delete(self, rel: str) -> None:
         self._p(rel).unlink()
 
+    def move(self, rel: str, to: str) -> None:
+        """Rename inside the storage. to: a name nobody has (the caller makes it up)."""
+        os.rename(self._p(rel), self._p(to))
+
     def rmdir(self, rel: str) -> None:
         try:
             self._p(rel).rmdir()              # only an empty folder
@@ -320,6 +324,9 @@ class RcloneStore:
 
     def delete(self, rel: str) -> None:
         self.run("deletefile", *uploads.connect.NET_FLAGS, self._r(rel))
+
+    def move(self, rel: str, to: str) -> None:
+        self.run("moveto", *uploads.connect.NET_FLAGS, self._r(rel), self._r(to), timeout=1800)
 
     def rmdir(self, rel: str) -> None:
         try:

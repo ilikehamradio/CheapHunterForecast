@@ -1207,7 +1207,8 @@ function renderGalleries() {
 // photos left out because they're the same file as a photo counted already (an SD card imported twice, a cloud copy
 // of the same folder): said next to the count, so a camera at 0 doesn't look broken
 const copiesNote = c => !c.copies ? "" : ' <span class="copies">· ' + (c.photos ? "plus " + c.copies.toLocaleString() + " file" + (c.copies === 1 ? " that is a copy" : "s that are copies")
-  : "all " + c.copies.toLocaleString() + " file" + (c.copies === 1 ? " is a copy" : "s are copies")) + " of photos already counted</span>";
+  : "all " + c.copies.toLocaleString() + " file" + (c.copies === 1 ? " is a copy" : "s are copies")) + " of photos already counted</span>"
+  + ' <button type="button" class="btn copiesbtn" data-copies="' + esc(c.camera) + '">' + (c.copies_deletable ? "Delete copies" : "Show copies") + "</button>";
 // a property or cameras picked (not everything): what the page says when they have sent nothing yet, and the way back
 const picked = () => !!(S.selection && !S.selection.all);
 // its "Show all properties" button goes back to the whole page (the one camera picker at the top is still the only one)
@@ -1229,6 +1230,7 @@ function renderCameras() {
     + (picked() && every.length > cams.length ? '<p class="note">Showing the ' + cams.length + " camera" + (cams.length === 1 ? "" : "s") + " picked above. "
       + '<button type="button" class="btn" id="camsall">Show all ' + every.length + " cameras</button></p>"
       : picked() && CAMS_ALL ? '<p class="note"><button type="button" class="btn" id="camsall">Show only the cameras picked above</button></p>' : ""));
+  $("cameras").querySelectorAll("[data-copies]").forEach(b => b.onclick = () => window.chfCopies.open(b.dataset.copies, camName(b.dataset.copies), {btn: b, onDone: () => look().then(renderCameras)}));
   if ($("camsall")) $("camsall").onclick = () => { CAMS_ALL = !CAMS_ALL; renderCameras(); };
 }
 // "17:00" -> "5:00 PM"

@@ -1,21 +1,24 @@
 # Giving the server write access
 
-Normally the server only **reads** your photo storage. Two features **write** to it: **Upload photos** (the web
-app and the CheapHunter app) saves the photos you upload into your storage, in a folder for each camera; and
+Normally the server only **reads** your photo storage. Three features **write** to it: **Upload photos** (the web
+app and the CheapHunter app) saves the photos you upload into your storage, in a folder for each camera;
 **moving loose photos into a folder** ([Loose photos at the top](install/tidy/README.md)), only when you say yes,
 copies each loose photo and trail-cam video at the top of a storage into a new or existing camera folder, checks
-the copy, then deletes the original. Read this before you use it. The web app and the app show the same warning, and the server refuses to save
+the copy, then deletes the original; and **deleting copies** ([how](howto/check-your-cameras-list.md)), only when
+you ask and confirm, removes files that are exact copies of photos already counted. Read this before you use it. The web app and the app show the same warning, and the server refuses to save
 anything into a storage until you've accepted it there (it records when, and asks again if the warning changes).
 
 ## The warning, in full
 
-- Uploading photos, and moving loose photos into a folder when you ask for it, write to your storage. Until now the
-  server only read from it.
+- Uploading photos, moving loose photos into a folder and deleting copies, each only when you ask for it, write to
+  your storage. Otherwise the server only reads from it.
 - Moving photos (and trail-cam videos) copies each one, checks the copy, then deletes the original. So the login
   needs to be able to delete there. Uploads only add files.
+- Deleting copies removes a file only when another file in the same storage holds exactly the same bytes, compared
+  right then. A deleted copy can't be brought back.
 - Giving the server write access means a bug, a wrong setting or a server someone broke into could change or
-  delete files there. The server is built never to overwrite anything, and to delete only a photo it has just
-  copied and checked, but software can fail.
+  delete files there. The server is built never to overwrite anything, and to delete only a file whose exact
+  copy it has just checked, but software can fail.
 - Keep your own backup of everything in this storage, and check it now and then.
 - Use a login that can read, write and delete only in this folder, share or bucket, never your main account. If
   you're unsure, give the server a separate folder or bucket of its own, and make a backup first.
@@ -47,6 +50,10 @@ anything into a storage until you've accepted it there (it records when, and ask
   (a crash, a restart, the storage saying no or being full), every photo is in one place or the other, and it picks up where it
   stopped. A login that can write but not delete stops it at the first photo and says why: give it delete in that folder
   (moving files needs it), or leave the photos where they are.
+- Deleting copies (only after your yes) reads both files again, compares every byte, renames the copy for a moment to
+  make sure the two names aren't one file, compares once more, and only then deletes it. The counted photo always
+  stays. If it stops partway, the copy gets its name back. Copies in another storage, and photos that only have the
+  same time and size, are never deleted.
 - It writes with its own short-lived connection per photo, never through the read-only connection it reads photos
   with.
 - If your storage says no (a read-only login, a full disk), the upload stops and says so in plain words. Photos
