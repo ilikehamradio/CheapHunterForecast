@@ -6,7 +6,7 @@ and compare as strings.
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 SCHEMA_VERSION = 18
@@ -332,6 +332,37 @@ def parse_ts(ts: str) -> datetime:
 
 def now_local(zone) -> str:
     return datetime.now(zone).replace(tzinfo=None).isoformat(timespec="seconds")
+
+
+FUTURE_SLACK_DAYS = 1      # a photo dated more than this after now has a wrong camera clock (set to 2099, say)
+
+
+def future_cutoff(zone=None) -> str:
+    """Photo times after this are in the future: a camera clock set wrong. They're kept and listed (status, the
+    forecast's notes) but not counted as the newest data, so one 2099 photo can't make every later photo look
+    late or the forecast think the cameras stopped. With no zone, a day more covers any time zone."""
+    now = datetime.now(zone).replace(tzinfo=None) if zone else datetime.now()
+    return (now + timedelta(days=FUTURE_SLACK_DAYS + (0 if zone else 1))).isoformat(timespec="seconds")
+
+
+def future_photos(con, zone) -> list[dict]:
+    """Cameras with photos dated in the future, for a plain note naming the camera and the fix."""
+    return [dict(r) for r in con.execute(
+        "SELECT p.camera, coalesce(c.name, p.camera) AS name, count(*) AS photos, max(p.ts) AS newest "
+        "FROM photos p LEFT JOIN cameras c ON c.camera = p.camera WHERE p.status = 'done' AND p.ts > ? "
+        "GROUP BY p.camera ORDER BY p.camera", (future_cutoff(zone),))]
+
+
+def future_note(rows: list[dict]) -> str | None:
+    if not rows:
+        return None
+    n = sum(r["photos"] for r in rows)
+    names = ", ".join(r["name"] for r in rows[:3]) + (" and others" if len(rows) > 3 else "")
+    newest = max(r["newest"] for r in rows)[:10]
+    return (f"{n} photo{'s' if n != 1 else ''} from {names} {'are' if n != 1 else 'is'} dated in the future "
+            f"(as late as {newest}): that camera's clock is wrong. They're left out of the forecast. Set the date "
+            "and time on the camera; to move the photos it already took, use Offset in Settings > Cameras & "
+            "properties > Cameras > Photo times wrong?")
 
 
 def connect(path: Path | str) -> sqlite3.Connection:

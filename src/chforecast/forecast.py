@@ -103,8 +103,12 @@ def build(con, s, cameras=None, days=7) -> dict:
             "notes": ["Forecast only. Shooting hours shown are approximate (sunrise-30 min to sunset+30 min): "
                       "check your state's regulations."],
             "self_check": selfcheck.summary(model)}
-    last = con.execute("SELECT max(ts) FROM photos WHERE status = 'done' AND ts IS NOT NULL AND camera IN (%s)"
-                       % ",".join("?" * len(sel)), sorted(sel)).fetchone()[0] if sel else None
+    future = [r for r in db.future_photos(con, zone) if r["camera"] in sel]
+    if future:
+        base["notes"].append(db.future_note(future))
+    last = con.execute("SELECT max(ts) FROM photos WHERE status = 'done' AND ts IS NOT NULL AND ts <= ? AND camera IN "
+                       "(%s)" % ",".join("?" * len(sel)), [db.future_cutoff(zone), *sorted(sel)]).fetchone()[0] \
+        if sel else None
     if not last:
         base["status"] = "no_data"
         return base

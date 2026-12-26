@@ -13,8 +13,9 @@ import secrets
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import Field
 
+from .body import Body
 from . import __version__, appsignin, db, devices, firstrun, hardware, model_download, pairing, settings_store, web
 from .connect import source_text
 
@@ -35,7 +36,7 @@ WHY = {
 }
 
 
-class Claim(BaseModel):
+class Claim(Body):
     code: str | None = Field(None, max_length=40)
 
 

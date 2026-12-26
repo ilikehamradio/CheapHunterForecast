@@ -11,21 +11,22 @@ from __future__ import annotations
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, Field, model_validator
+from pydantic import Field, model_validator
 
+from .body import Body
 from . import corrections, recheck, teach
 
 TS = r"^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$"
 
 
-class Card(BaseModel):
+class Card(Body):
     group: str = Field(..., max_length=40)
     start: str = Field(..., pattern=TS)
     end: Optional[str] = Field(None, pattern=TS)
     cameras: list[str] = Field(default_factory=list, max_length=50)
 
 
-class Target(BaseModel):
+class Target(Body):
     photo_id: Optional[int] = None
     det_ids: Optional[list[int]] = Field(None, max_length=200)
     visit_id: Optional[int] = None
@@ -41,7 +42,7 @@ class Target(BaseModel):
         return self
 
 
-class CorrectionIn(BaseModel):
+class CorrectionIn(Body):
     target: Target
     label: str = Field(..., max_length=32)
     count: Optional[int] = Field(None, ge=1, le=corrections.MAX_COUNT)

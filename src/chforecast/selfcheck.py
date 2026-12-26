@@ -478,7 +478,8 @@ def eta_minutes(rows: int, groups: int) -> int:
 
 def photo_mark(con) -> dict:
     """What the check saw: the newest photo row and the newest photo time (late_photos compares with them)."""
-    r = con.execute("SELECT max(photo_id), max(ts) FROM photos WHERE status = 'done' AND ts IS NOT NULL").fetchone()
+    r = con.execute("SELECT max(photo_id), max(ts) FROM photos WHERE status = 'done' AND ts IS NOT NULL AND ts <= ?",
+                    (db.future_cutoff(),)).fetchone()
     return {"photo_max_id": r[0], "photo_max_ts": r[1]}
 
 

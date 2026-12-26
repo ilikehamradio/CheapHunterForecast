@@ -17,15 +17,16 @@ import hashlib
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import Field
 
+from .body import Body
 from . import uploads
 from .uploads import Refused
 
 CHUNK = 1 << 20                           # written and hashed this much at a time, off the event loop
 
 
-class Begin(BaseModel):
+class Begin(Body):
     camera: str = Field(..., min_length=1, max_length=255)   # a camera there (any folder name), or a new one (64)
     files: int = Field(..., ge=1)
     bytes: int = Field(0, ge=0)
@@ -33,11 +34,11 @@ class Begin(BaseModel):
     storage: int | None = None           # Save to: a storage id (GET's "choices"); none: the default storage
 
 
-class Have(BaseModel):
+class Have(Body):
     files: list[tuple[str, int]] = Field(..., max_length=uploads.MAX_FILES)   # [name, size] of each photo
 
 
-class Connection(BaseModel):
+class Connection(Body):
     name: str = Field("", max_length=40)
 
 
