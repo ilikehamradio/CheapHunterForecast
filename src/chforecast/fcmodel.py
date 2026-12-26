@@ -228,7 +228,7 @@ def cutoff_note(p: "Prop") -> str | None:
     if p.until is None:
         return None
     _, n = left_out(p)
-    return (f"Checked through {p.until:%b} {p.until.day}, when one camera's photos stop (likely a card not pulled "
+    return (f"Checked through {p.until:%b} {p.until.day}, when one camera’s photos stop (likely a card not pulled "
             f"yet). Newer photos from {n} camera{'' if n == 1 else 's'} count after the next card pull.")
 
 

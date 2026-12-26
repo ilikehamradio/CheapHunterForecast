@@ -487,7 +487,7 @@ is sent without its old, uncalibrated percentages.
    "Checked against your last N weeks of photos: the sits it rated best had a deer visit X% of the time, against Y%
    for a usual sit." (N = the replayed weeks, X = `best_hit`, Y = `all_hit`.) When newer photos were left out (a
    card not pulled yet) the weeks aren't your last ones, so it reads "Checked against N weeks of your photos,
-   through Nov 9: ..." with the day the check ends.
+   ..." without "your last"; the cutoff sentence after it has the day.
 
 The **calibration error** (ECE) bins the said chances (0–5%, 5–10%, 10–20%, 20–30%, 30–50%, 50–100%) and averages the
 gap between said and seen, weighted by each bin's size:

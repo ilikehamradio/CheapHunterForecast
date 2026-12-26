@@ -241,7 +241,7 @@ other cameras ran after it don't count yet:
 | `fit_through` | `"YYYY-MM-DDTHH:00:00"` or `null` | The hour the forecast learns from and is checked through (the earliest such cutoff among the selection's properties). `null`: nothing waits, every running hour through `data_as_of` counts |
 | `fit_hours_left_out` | integer | Running hours after the cutoff, left out for now (0: none). `fit_hours` still counts every running hour, so the hours used are `fit_hours - fit_hours_left_out` |
 | `cameras_left_out` | integer | Cameras whose newer photos wait (cameras that watch the same spot count once) |
-| `fit_note` | string or `null` | The same in plain words, to show as sent: "Checked through Nov 9, when one camera's photos stop (likely a card not pulled yet). Newer photos from 1 camera count after the next card pull." With several properties in the selection each sentence starts with the property's name. Also in `notes[]` |
+| `fit_note` | string or `null` | The same in plain words, to show as sent: "Checked through Nov 9, when one camera’s photos stop (likely a card not pulled yet). Newer photos from 1 camera count after the next card pull." With several properties in the selection each sentence starts with the property's name. Also in `notes[]` |
 
 Each of `properties[]` has its own `fit_through`, `fit_hours_left_out` and `cameras_left_out`. These are dates and
 counts only: no camera is named and no location is sent, for share keys too. Before the first build: `{"status": "building", "animals": {}, "hours": [],
@@ -277,7 +277,7 @@ Per animal (`animals{g}`, and per property in `properties[].animals{g}` for `hou
 | `ratio_power` | 0.7..1 | The self-check's shrink of "times better" |
 | `calibrated` | bool | A Platt calibration from the self-check is applied |
 | `accuracy` | object or `null` | From the self-check's replay: `weeks`, `best_hit` (how often its best fifth of sits had a visit), `all_hit` (every sit), `sits`, `top_hit`, `top_sits` |
-| `accuracy_note` | string or `null` | "How often it was right", to show under the best sits: "Checked against your last 9 weeks of photos: the sits it rated best had a deer visit 35% of the time, against 21% for a usual sit." When the check left newer photos out (`hours_left_out` above 0) and ended before the newest photo's day it starts "Checked against 9 weeks of your photos, through Nov 9:" instead. `null` while `show_pct` is false |
+| `accuracy_note` | string or `null` | "How often it was right", to show under the best sits: "Checked against your last 9 weeks of photos: the sits it rated best had a deer visit 35% of the time, against 21% for a usual sit." When the check left newer photos out (`hours_left_out` above 0) and ended before the newest photo's day it starts "Checked against 9 weeks of your photos:" instead (not "your last"; `fit_note`, shown right after it, has the day). `null` while `show_pct` is false |
 | `model` | object | `version`, `feats`, `half_life_days`, `c`, `checked_at` |
 
 At the top level, `self_check` is `{checked_at, checked_through, hours_left_out, groups{g: {show_pct,

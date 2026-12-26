@@ -518,7 +518,7 @@ def test_the_cutoff_and_the_hours_left_out_are_in_the_payload(tmp_path):
     pr, = f["properties"]
     assert (pr["fit_through"], pr["fit_hours_left_out"], pr["cameras_left_out"]) == (cut.strftime(ISO), len(left), 1)
     assert f["self_check"]["checked_through"] == cut.strftime(ISO) and f["self_check"]["hours_left_out"] == len(left)
-    note = "Checked through Nov 9, when one camera's photos stop (likely a card not pulled yet). Newer photos from 1 camera count after the next card pull."
+    note = "Checked through Nov 9, when one camera’s photos stop (likely a card not pulled yet). Newer photos from 1 camera count after the next card pull."
     assert f["fit_note"] == note
     assert f"{pr['name']}: {note}" in f["notes"]
     assert not any("as of" in n.lower() for n in f["notes"])
@@ -539,16 +539,16 @@ def test_nothing_is_left_out_when_every_camera_reports(tmp_path):
     assert not any("card pull" in n for n in f["notes"])
 
 
-def test_the_accuracy_note_says_through_when_newer_photos_wait():
+def test_the_accuracy_note_drops_your_last_when_newer_photos_wait():
     acc = {"weeks": 6, "best_hit": 0.31, "all_hit": 0.21}
     assert selfcheck.accuracy_note(acc, "Any deer") == (
         "Checked against your last 6 weeks of photos: the sits it rated best had a deer visit 31% of the time, "
         "against 21% for a usual sit.")
     assert selfcheck.accuracy_note(acc, "Any deer", through="2026-11-09T07:00:00") == (
-        "Checked against 6 weeks of your photos, through Nov 9: the sits it rated best had a deer visit 31% of the "
+        "Checked against 6 weeks of your photos: the sits it rated best had a deer visit 31% of the "
         "time, against 21% for a usual sit.")
-    for junk in ("", None, "Feb 30", 12, "2026-13-40T00:00:00"):     # a junk date: the plain wording, never a crash
-        assert selfcheck.accuracy_note(acc, "Any deer", through=junk).startswith("Checked against your last 6 weeks")
+    for none in ("", None, 0):                                       # nothing left out: the usual wording
+        assert selfcheck.accuracy_note(acc, "Any deer", through=none).startswith("Checked against your last 6 weeks")
 
 
 def test_the_forecast_words_the_accuracy_with_the_cutoff(tmp_path):
@@ -559,7 +559,7 @@ def test_the_forecast_words_the_accuracy_with_the_cutoff(tmp_path):
              setup=selfcheck.setup_mark(con, s), **selfcheck.photo_mark(con))
     selfcheck.save(con, m)
     a = forecast.build(con, s)["animals"]["deer_all"]
-    assert a["show_pct"] and a["accuracy_note"].startswith("Checked against 6 weeks of your photos, through Nov 9:")
+    assert a["show_pct"] and a["accuracy_note"].startswith("Checked against 6 weeks of your photos:")
     last = lambda: forecast.build(con, s)["animals"]["deer_all"]["accuracy_note"].startswith("Checked against your last 6 weeks")
     # the check ran to the newest day at another property: "your last" is still true (fit_note names who waits)
     m.update(checked_through=forecast.build(con, s)["data_as_of"])

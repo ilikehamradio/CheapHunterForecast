@@ -417,19 +417,14 @@ def group_model(model: dict | None, g: str) -> dict:
 
 def accuracy_note(acc: dict | None, name: str, through=None) -> str | None:
     """'How often it was right', in plain words (proposed wording): the sits the forecast rated best (its top fifth)
-    against every sit, over the weeks the self-check checked. through: the last hour it checked, when newer photos
-    were left out (a camera's card not pulled yet): the weeks then aren't "your last" ones, and the note says the
-    day they end."""
+    against every sit, over the weeks the self-check checked. through (anything true): newer photos were left out
+    (a camera's card not pulled yet), so the weeks aren't "your last" ones and the note doesn't say so. The day
+    they end is in the sentence shown right after it (fcmodel.cutoff_note), not here too."""
     if not acc or not acc.get("weeks") or acc.get("best_hit") is None or not acc.get("all_hit"):
         return None
     what = name.lower().removeprefix("any ")
     art = "an" if what[:1] in "aeiou" else "a"
-    try:
-        day = db.parse_ts(through) if through else None
-    except (ValueError, TypeError):
-        day = None
-    weeks = (f"{acc['weeks']} weeks of your photos, through {day:%b} {day.day}" if day
-             else f"your last {acc['weeks']} weeks of photos")
+    weeks = f"{acc['weeks']} weeks of your photos" if through else f"your last {acc['weeks']} weeks of photos"
     return (f"Checked against {weeks}: the sits it rated best had {art} {what} "
             f"visit {round(100 * acc['best_hit'])}% of the time, against {round(100 * acc['all_hit'])}% for a "
             "usual sit.")
