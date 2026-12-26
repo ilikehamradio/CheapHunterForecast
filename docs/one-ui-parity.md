@@ -4,6 +4,9 @@ The server is moving to one web UI: the CheapHunter app itself, served by the se
 `/next/` (`src/chforecast/nextui.py`). The usual web pages at `/` keep working, unchanged, until every row below is
 **Done** and checked side by side. Then `/next/` becomes `/` and the old pages are retired.
 
+Look rules for every ported screen (approved by the user): the four-tab bar; a card's headline number (%, range,
+count, "N times better") in a right-hand column, never a line of its own; text and controls never touch.
+
 How the new pages are built and kept safe:
 
 - **One codebase, two shells.** The forecast screens are the phone app's own views (CheapHunter `src/views`). The
@@ -30,15 +33,15 @@ Status: **Done** (works in `/next/`, tested), **Linked** (the row opens the usua
 |---|---|---|---|---|
 | 1 | Sign in (access key, pairing code, share message) | login form | **Done** | One box; the server says which kind it was; plain errors (wrong key, too many tries, offline) |
 | 2 | Guest (share key) view | `guest.js` | **Done** | Key kept in its own slot, sent with no cookies; Season log and Patterns only with the activity scope; Sign out |
-| 3 | This week: best sits, week grid, cameras picker, log a visit | report top | **Done** | The app's Forecast screen |
+| 3 | This week: best sits, week grid, cameras picker, log a visit | report top | **Done** | The app's Forecast screen; best sits are the app's BestSitCard in the chosen look (whole card one button, ›, the % in the right column) |
 | 4 | Season log: calendar, day card, ranges, photos, Wrong animal? | `#log` | **Done** | The app's Season log screen; photos same-origin |
-| 5 | Patterns: totals, when to expect what, time of day, what moves the odds | `#patterns` | **Done** | New screen, one card per animal |
+| 5 | Patterns: totals, when to expect what, time of day, what moves the odds | `#patterns` | **Done** | New screen, one card per animal; each card's number (visits, busiest hour) in a right-hand column |
 | 6 | Share keys (create, edit, revoke, photos opt-in warning) | Settings › Sharing | **Done** | The app's Share screen (reached from Settings › Sharing & access for now) |
 | 7 | Upload photos | upload dialog | **Done** | The app's Upload screen |
 | 8 | Storage view and imports | Settings › Photos | **Done** (view) | The app's Storage screen; Tidy, SFTP and SD card are row 15 |
 | 9 | Needs a look (no location, photos waiting for a camera, new version) | banners | **Done** | Settings tab, each with the one place to fix it |
 | 10 | Settings: Connect your phone | Settings | Linked | |
-| 11 | Settings: Status, Updates | Settings | Linked | |
+| 11 | Settings: Status, Updates | Settings | **Done** (Status) / Linked (Updates on/off) | Read-only rows, the number or state on the right, each problem opening its fix |
 | 12 | Settings: Location & time | Settings | Linked | Being reworked on `fix/location-missing`; port after it lands |
 | 13 | Settings: Animals | Settings | Linked | |
 | 14 | Settings: Cameras & properties (names, places, facing) | Settings | Linked | Reconcile `facing.js` with the app's facing editor first |
