@@ -15,7 +15,7 @@ from datetime import datetime, timedelta
 from . import clock
 from pathlib import Path
 
-SCHEMA_VERSION = 20
+SCHEMA_VERSION = 21
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -48,7 +48,8 @@ CREATE TABLE IF NOT EXISTS cameras (
     facing       INTEGER,                    -- the way it faces: whole degrees clockwise from true north (0-359)
     fov          INTEGER,                    -- how wide it sees: field of view in whole degrees (1-360); both NULL: unknown
     range_m      INTEGER,                    -- how far it sees, in meters (views.py); NULL: views.DEFAULT_RANGE_M
-    view_group   INTEGER                     -- "same view" set by hand (views.py): NULL from the map; 0 on its own
+    view_group   INTEGER,                    -- "same view" set by hand (views.py): NULL from the map; 0 on its own
+    is_default   INTEGER NOT NULL DEFAULT 0  -- 1: the owner's camera for new uploads; at most one (init: cameras_default)
 );
 CREATE TABLE IF NOT EXISTS photos (
     photo_id     INTEGER PRIMARY KEY,
@@ -811,13 +812,20 @@ def _migrate_19_to_20(con):
         rut.apply(con, pid)
 
 
+def _migrate_20_to_21(con):
+    """One camera can be the default for new uploads (is_default); none is yet. Safe to run again."""
+    if "cameras" in _tables(con) and "is_default" not in _columns(con, "cameras"):
+        con.execute("ALTER TABLE cameras ADD COLUMN is_default INTEGER NOT NULL DEFAULT 0")
+
+
 PRE7 = "pre7"
 MIGRATIONS = {1: _migrate_1_to_2, 2: _migrate_2_to_3, 3: _migrate_3_to_4, 4: _migrate_4_to_5, 5: _migrate_5_to_6,
               6: _migrate_6_to_7, 7: _migrate_7_to_8, 8: _migrate_8_to_9,
               9: _migrate_9_to_10, 10: _migrate_10_to_11, 11: _migrate_11_to_12,
               12: _migrate_12_to_13, 13: _migrate_13_to_14, 14: _migrate_14_to_15,
               15: _migrate_15_to_16, 16: _migrate_16_to_17, 17: _migrate_17_to_18,
-              18: _migrate_18_to_19, 19: _migrate_19_to_20}
+              18: _migrate_18_to_19, 19: _migrate_19_to_20,
+              20: _migrate_20_to_21}
 
 
 def init(path: Path | str) -> sqlite3.Connection:
@@ -838,6 +846,8 @@ def init(path: Path | str) -> sqlite3.Connection:
             MIGRATIONS[version](con)
             version += 1
         con.executescript(SCHEMA)
+        if "is_default" in _columns(con, "cameras"):
+            con.execute("CREATE UNIQUE INDEX IF NOT EXISTS cameras_default ON cameras(is_default) WHERE is_default = 1")
         con.execute("INSERT INTO meta VALUES ('schema_version', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                     (str(SCHEMA_VERSION),))
         con.execute("INSERT OR IGNORE INTO properties (property_id, name, created_at) VALUES (1, 'Main property', ?)",

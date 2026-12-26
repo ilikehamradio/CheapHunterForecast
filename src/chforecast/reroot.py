@@ -163,6 +163,8 @@ def apply(con, s, kind: str, prefix: str, listing: dict[str, int], sid: int = 1)
                 continue
             con.execute("UPDATE card_cameras SET camera = ? WHERE camera = ?", (next(iter(outflow[old])), old))
         con.execute("DELETE FROM cameras WHERE camera = ?", (old,))
+        if cams[old]["is_default"] and len(outflow[old]) == 1:     # the same camera under its new folder
+            con.execute("UPDATE cameras SET is_default = 1 WHERE camera = ?", (next(iter(outflow[old])),))
         removed.append(old)
     _share_keys(con, feeders, set(added), set(removed))
     con.execute("DELETE FROM folder_cameras WHERE source_id = ?", (sid,))   # another level now: cameras follow

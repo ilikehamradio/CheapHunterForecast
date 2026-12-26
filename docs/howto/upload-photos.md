@@ -10,7 +10,8 @@ disclaimers: file-moves, as-is
 ---
 1. Open **Settings → Photos → Upload photos** (or **Upload photos** on the Photos tab).
 2. Click **Choose photos**, or **Choose a folder** for a whole SD card's folder (or drag them in).
-3. Pick the **camera** they're from.
+3. Pick the **camera** they're from. Your default camera is picked already, if you
+   [set one](rename-a-camera.md); you can still pick another for this upload.
 4. Click **Upload … photos**.
 5. The first time for a storage, read the warning, check **I've read this…** and press **Upload**. Photos kept on
    this server itself get a short notice (**Photos are saved on this server**), with the full warning under

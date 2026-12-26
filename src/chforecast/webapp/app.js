@@ -1225,7 +1225,7 @@ function renderCameras() {
   const cams = byName((picked() && !CAMS_ALL ? every.filter(c => inSel.has(c.camera)) : every).map(c => ({...c, name: (S.cameras.find(x => x.camera === c.camera) || c).name})));
   morph($("cameras"), '<h2>Cameras</h2><p class="note">One folder per camera in the photo source. Rename them, ' + (manyProps() ? "move them to another property, " : "") + 'add notes or fix their clocks in <a href="#settings/cameras">Settings</a>.</p>'
     + '<div class="scroll"><table class="summary"><thead><tr><th>Camera</th>' + (manyProps() ? "<th>Property</th>" : "") + '<th>Folder</th><th>Photos</th><th>Newest photo</th><th>Clock</th><th>Note</th></tr></thead><tbody>'
-    + cams.map(c => { const k = S.cameras.find(x => x.camera === c.camera) || c; return "<tr><td>" + esc(k.name) + "</td>" + (manyProps() ? "<td>" + esc(propName(k.property_id)) + "</td>" : "") + "<td><code>" + esc(c.camera) + "</code></td><td>" + (c.photos != null ? c.photos.toLocaleString() : "") + copiesNote(c) + "</td><td>" + (c.last_photo ? esc(longTime(c.last_photo)) : "") + "</td><td>" + esc(clockName(k.clock)) + (k.offset_hours ? " " + (k.offset_hours > 0 ? "+" : "") + k.offset_hours + " h" : "") + "</td><td>" + esc(k.note || "") + "</td></tr>"; }).join("")
+    + cams.map(c => { const k = S.cameras.find(x => x.camera === c.camera) || c; return "<tr><td>" + esc(k.name) + defTag(k) + "</td>" + (manyProps() ? "<td>" + esc(propName(k.property_id)) + "</td>" : "") + "<td><code>" + esc(c.camera) + "</code></td><td>" + (c.photos != null ? c.photos.toLocaleString() : "") + copiesNote(c) + "</td><td>" + (c.last_photo ? esc(longTime(c.last_photo)) : "") + "</td><td>" + esc(clockName(k.clock)) + (k.offset_hours ? " " + (k.offset_hours > 0 ? "+" : "") + k.offset_hours + " h" : "") + "</td><td>" + esc(k.note || "") + "</td></tr>"; }).join("")
     + "</tbody></table></div>"
     + (picked() && every.length > cams.length ? '<p class="note">Showing the ' + cams.length + " camera" + (cams.length === 1 ? "" : "s") + " picked above. "
       + '<button type="button" class="btn" id="camsall">Show all ' + every.length + " cameras</button></p>"
@@ -1504,6 +1504,7 @@ function camsInPlace() {
   CAM_ORDER = out.map(c => c.camera);
   return out;
 }
+const defTag = c => c.default ? ' <span class="tag">Default</span>' : "";   // the camera for new uploads
 const camSummary = (c, many) => [c.name || c.camera, many ? propName(c.property_id) : "", c.facing == null || c.facing === "" ? "" : window.chfFacing.word(c.facing)].filter(Boolean).join(" · ");
 // Which cameras watch the same spot (views.py): worked out from each camera's location, facing, field of view and
 // how far it sees, or set by hand with "Same spot as" (which always wins). Their sightings count as one visit.
@@ -1540,16 +1541,19 @@ function viewGroupsHtml() {
       return "<li>" + esc(ns.length === 2 ? ns.join(" and ") : ns.slice(0, -1).join(", ") + " and " + ns[ns.length - 1]) + ' <small class="note">' + (g.how === "hand" ? "set by hand" : "from the map") + "</small></li>"; }).join("") + "</ul></div>";
 }
 function camCards() {
+  const dflt = S.cameras.find(c => c.default);
   const fd = S.feeder || {}, many = manyProps(), allOpen = S.cameras.length === 1 || store.get("allsec") === "1";
   const cams = '<p class="note">Open a camera to change its name, note, location or facing. Names and notes change instantly.'
       + (many ? " Moving a camera to another property regroups its visits there and uses that property’s location for sun times and weather." : "") + "</p>"
       + viewGroupsHtml()
-    + camsInPlace().map(c => '<details class="camrow" data-cam="' + esc(c.camera) + '"' + (allOpen || CAM_OPEN.has(c.camera) ? " open" : "") + "><summary><b>" + esc(camSummary(c, many)) + "</b>"
+    + camsInPlace().map(c => '<details class="camrow" data-cam="' + esc(c.camera) + '"' + (allOpen || CAM_OPEN.has(c.camera) ? " open" : "") + "><summary><b>" + esc(camSummary(c, many)) + "</b>" + defTag(c)
       + (c.name && c.name !== c.camera ? ' <span class="note">(' + esc(c.camera) + ")</span>" : "") + "</summary>"
       + '<form class="camform" data-unsaved data-cam="' + esc(c.camera) + '">'
       + '<table class="form"><tr><td>Name</td><td><input type="text" name="name" maxlength="80" required value="' + esc(c.name) + '"></td></tr>'
       + (many ? '<tr><td>Property</td><td><select name="property_id">' + propOpts(c.property_id) + "</select></td></tr>" : "")
       + '<tr><td>Note</td><td><input type="text" name="note" maxlength="500" value="' + esc(c.note || "") + '"></td></tr>'
+      + '<tr><td>Default camera</td><td><label class="ck camdef"><input type="checkbox" name="default"' + (c.default ? " checked" : "") + "> Use this camera for new uploads</label>"
+      + (dflt && dflt !== c ? '<br><small class="note">Now: ' + esc(dflt.name || dflt.camera) + "</small>" : "") + "</td></tr>"
       + '<tr><td>Location</td><td><input class="num" type="number" name="lat" data-ll="lat" step="any" min="-90" max="90" placeholder="lat" aria-label="Latitude" value="' + (c.lat == null ? "" : c.lat) + '"> <input class="num" type="number" name="lon" data-ll="lon" step="any" min="-180" max="180" placeholder="lon" aria-label="Longitude" value="' + (c.lon == null ? "" : c.lon) + '"> <small class="note">optional; filled from photo GPS</small><br>' + window.chfLatLon.hint() + "</td></tr>"
       + '<tr><td>Facing</td><td>' + window.chfFacing.html(c.facing, c.fov) + "</td></tr>"
       + '<tr><td>Sees up to</td><td><input class="num" type="number" name="range_m" min="3" max="150" step="1" inputmode="numeric" placeholder="' + VIEWS().default_range_m + '" aria-label="How far it sees, in meters" value="' + (c.range_m == null ? "" : c.range_m) + '"> meters <small class="note">how far it notices animals (trigger and flash); blank: ' + VIEWS().default_range_m + " m</small></td></tr>"
@@ -1694,7 +1698,7 @@ function renderSettings() {
     onChange: () => { loadSources(); loadServer(); }});
   window.chfSame.settings($("samecard"), {openPhoto: openBox});
   window.chfBackup.render($("bkcard"));
-  window.chfUpload.render($("upcard"), {onDone: () => { loadServer(); if (FOLDERS && FOLDERS.refresh) FOLDERS.refresh(); }});
+  drawUpcard();
   const hereEl = $("sethere");
   window.chfStorage.render({drive: $("stcard"), sftp: $("sfcard"), sd: $("sdcard")}, {onImported: () => { loadServer(); }, importsFor: d => storeLoaded(d, hereEl)});
   window.chfModels.render($("mdcard"), {settings: true, onChange: d => { if (ST && d.detector_installed !== ST.detector_installed) { ST.detector_installed = d.detector_installed; renderBanners(); loadServer(); } }});
@@ -1703,7 +1707,7 @@ function renderSettings() {
 // after a save (or the minute's check found new photos): only what comes from the season is drawn again, each card
 // in place, so the owner stays where they were (keep.js keeps the card on screen, the focus and what was typed)
 let SHARE_SIG = "";
-const shareSig = () => JSON.stringify([S.cameras.map(c => [c.camera, c.name, c.property_id]), S.properties.map(p => [p.property_id, p.name])]);
+const shareSig = () => JSON.stringify([S.cameras.map(c => [c.camera, c.name, c.property_id, !!c.default]), S.properties.map(p => [p.property_id, p.name])]);
 // parts: only these cards ("cams": Cameras, Feeder and Visits, from the season; "props", "refills", "server");
 // default all of them
 function refreshSettings(parts) {
@@ -1716,9 +1720,11 @@ function refreshSettings(parts) {
   if (sig !== SHARE_SIG) {   // cameras or properties renamed, added or removed: the cards that list them
     SHARE_SIG = sig;
     if (SK) drawShare();
-    window.chfUpload.render($("upcard"), {onDone: () => { loadServer(); if (FOLDERS && FOLDERS.refresh) FOLDERS.refresh(); }});
+    if (!UPCARD || UPCARD.idle()) drawUpcard();   // an upload being put together or sent is left as it is
   }
 }
+let UPCARD = null;
+function drawUpcard() { UPCARD = window.chfUpload.render($("upcard"), {onDone: () => { loadServer(); if (FOLDERS && FOLDERS.refresh) FOLDERS.refresh(); }}); }
 function bindCamCards() {
   document.querySelectorAll("details.camrow").forEach(d => d.ontoggle = () => { if (d.open) CAM_OPEN.add(d.dataset.cam); else CAM_OPEN.delete(d.dataset.cam); });
   document.querySelectorAll("form.camform").forEach(f => f.onsubmit = async e => { e.preventDefault(); const c = S.cameras.find(x => x.camera === f.dataset.cam), msg = f.querySelector(".msg");
@@ -1733,6 +1739,7 @@ function bindCamCards() {
     const rv = f.elements.range_m.value.trim(), range = rv === "" ? null : Number(rv);
     if (range !== null && !(Number.isInteger(range) && range >= 3 && range <= 150)) { msg.className = "msg err"; msg.textContent = "How far it sees is a whole number of meters from 3 to 150, or leave it blank"; return; }
     if (range !== (c.range_m == null ? null : c.range_m)) body.range_m = range;
+    if (f.elements.default.checked !== !!c.default) body.default = f.elements.default.checked;
     const vsel = f.elements.view, view = vsel && vsel.value !== viewValue(c) ? vsel.value : null;
     if (f.elements.property_id && +f.elements.property_id.value !== c.property_id) body.property_id = +f.elements.property_id.value;
     msg.textContent = "";
@@ -1748,6 +1755,7 @@ function bindCamCards() {
         body: view.startsWith("same:") ? {view: "same", with: view.slice(5)} : {view}}); }
     catch (err) { done(); if (b) b.textContent = was; if (d) { d.open = true; CAM_OPEN.add(c.camera); } oops(err); return; }
     const regroup = view || ["lat", "lon", "facing", "fov", "range_m"].some(k => k in body);   // the same-spot groups may change
+    if (body.default) S.cameras.forEach(x => { x.default = x === c; });
     done(); Object.assign(c, body); afterSave({parts: ["cams", "props"], forecast: fc || regroup}); });
   const ff = $("feederform"), feederPid = () => ff.elements.property ? +ff.elements.property.value : 1, U = window.chfUnsaved;
   // another property's feeder: its values become the ones the form is drawn with. keep: leave the fields the owner

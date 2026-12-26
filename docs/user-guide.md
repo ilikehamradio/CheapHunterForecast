@@ -1549,7 +1549,8 @@ Remember to cancel the login or key in the service itself too.
 
 1. Open **Settings → Photos → Upload photos** (or **Upload photos** on the Photos tab).
 2. Click **Choose photos**, or **Choose a folder** for a whole SD card's folder (or drag them in).
-3. Pick the **camera** they're from.
+3. Pick the **camera** they're from. Your default camera is picked already, if you
+   [set one](#give-a-camera-a-friendly-name); you can still pick another for this upload.
 4. Click **Upload … photos**.
 5. The first time for a storage, read the warning, check **I've read this…** and press **Upload**. Photos kept on
    this server itself get a short notice (**Photos are saved on this server**), with the full warning under
@@ -1875,6 +1876,11 @@ Every camera folder becomes a camera by itself: there's nothing to add.
    the camera opens again with what you typed and a message says why.
 
 ![The Cameras card: each camera with its folder id, name, property, note, clock setting, offset, optional location, facing and field of view, and a Save button](images/settings-cameras.webp)
+
+**Default camera.** Check **Use this camera for new uploads** and click **Save**: Upload photos, here and in the
+CheapHunter app, starts with that camera. Only one camera can be the default, so checking another one moves it there;
+clear the box for none. The camera has a small **Default** tag in this card and in the Cameras table. With one
+camera, Upload photos always starts with it.
 
 Notes and locations are never shown to share keys.
 

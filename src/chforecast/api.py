@@ -88,6 +88,8 @@ class CameraPatch(Body):
     fov: StrictInt | None = Field(None, ge=1, le=360)
     # how far it sees, in meters (for which cameras watch the same spot, views.py); null: the default (30 m)
     range_m: StrictInt | None = Field(None, ge=views.MIN_RANGE_M, le=views.MAX_RANGE_M)
+    # true: the camera new uploads start with (the one before it stops being it); false: it isn't
+    default: StrictBool | None = None
 
     @field_validator("facing")
     @classmethod
@@ -700,12 +702,12 @@ def create_app(service) -> FastAPI:
         c = con()
         allowed = p.allowed(c)
         cams = defaultdict(list)
-        for r in c.execute("SELECT camera, property_id, name, lat, lon, facing, fov, range_m, view_group FROM cameras "
+        for r in c.execute("SELECT camera, property_id, name, lat, lon, facing, fov, range_m, is_default FROM cameras "
                            "ORDER BY name"):
             if allowed is None or r["camera"] in allowed:
                 cams[r["property_id"]].append({"camera": r["camera"], "name": r["name"],
                                                **({k: r[k] for k in ("lat", "lon", "facing", "fov", "range_m")}
-                                                  if p.admin else {})})
+                                                  | {"default": bool(r["is_default"])} if p.admin else {})})
         out = []
         for pl in places.places(c, s).values():
             if not p.admin and not cams.get(pl.property_id):
@@ -903,7 +905,7 @@ def create_app(service) -> FastAPI:
         return out
 
     # ---------------------------------------------------------------- cameras, refills, feeders (admin)
-    CAM_COLS = "camera, name, note, clock, offset_hours, property_id, lat, lon, facing, fov, range_m, view_group"
+    CAM_COLS = "camera, name, note, clock, offset_hours, property_id, lat, lon, facing, fov, range_m, view_group, is_default"
 
     def regroup_views():
         """Cameras that watch the same spot count as one (views.py): the forecast is built again, and its self-check
@@ -913,6 +915,7 @@ def create_app(service) -> FastAPI:
     def cam_out(r) -> dict:
         d = dict(r)
         g = d.pop("view_group")
+        d["default"] = bool(d.pop("is_default"))
         d["view"] = "auto" if g is None else "own" if g == views.OWN else "hand"
         return d
 
@@ -944,7 +947,8 @@ def create_app(service) -> FastAPI:
 
     @app.patch(v1 + "/cameras/{camera}", dependencies=[Depends(admin)])
     def patch_camera(camera: str, body: CameraPatch):
-        changes = body.model_dump(exclude_none=True, exclude={"property_id", "lat", "lon", "facing", "fov", "range_m"})
+        changes = body.model_dump(exclude_none=True, exclude={"property_id", "lat", "lon", "facing", "fov", "range_m",
+                                                                   "default"})
         got = body.model_fields_set
         with service.writer() as c:
             cur = c.execute("SELECT name, clock, offset_hours FROM cameras WHERE camera = ?", (camera,)).fetchone()
@@ -968,6 +972,10 @@ def create_app(service) -> FastAPI:
             for k in ("facing", "fov", "range_m"):   # null clears; the view groups follow (views.py)
                 if k in got:
                     c.execute(f"UPDATE cameras SET {k} = ? WHERE camera = ?", (getattr(body, k), camera))
+            if body.default is not None:
+                if body.default:
+                    c.execute("UPDATE cameras SET is_default = 0 WHERE is_default = 1 AND camera != ?", (camera,))
+                c.execute("UPDATE cameras SET is_default = ? WHERE camera = ?", (int(body.default), camera))
             if statics.view_changed(was, c.execute(
                     "SELECT lat, lon, facing, fov FROM cameras WHERE camera = ?", (camera,)).fetchone()):
                 statics.end_camera(c, s, camera)      # what stood in its view before isn't there now

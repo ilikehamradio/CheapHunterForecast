@@ -118,9 +118,10 @@ def season(con, s, cameras=None) -> dict:
     focus = places.place_of(con, s, (places.photo_properties(con, sel) or pids)[0])
     photos = [r for r in con.execute(forecast.PHOTOS_SQL) if r["camera"] in sel]
     cams = [dict(r) for r in con.execute("SELECT camera, name, note, clock, offset_hours, property_id, lat, lon, "
-                                         "facing, fov, range_m FROM cameras ORDER BY name")]
+                                         "facing, fov, range_m, is_default FROM cameras ORDER BY name")]
     vs = views.summary(con)        # which cameras watch the same spot (the owner's only: share_season leaves it out)
     for c in cams:
+        c["default"] = bool(c.pop("is_default"))
         c["view"] = vs["cameras"][c["camera"]]["view"]
     feeders = {r["property_id"]: {"property_id": r["property_id"], "enabled": bool(r["enabled"]), "since": r["since"],
                                   "times": json.loads(r["times"]), "seconds": r["seconds"]}
@@ -485,7 +486,7 @@ def router(service, admin, resolve, photos, anyone, signins=None) -> APIRouter:
                 tuple(c.execute("SELECT count(*), max(labeled_at) FROM user_labels").fetchone()),
                 c.execute("SELECT group_concat(camera || name || note || clock || offset_hours || property_id || '|' "
                           "|| ifnull(lat, '') || ',' || ifnull(lon, '') || ',' || ifnull(facing, '') || ',' "
-                          "|| ifnull(fov, '') || ',' || ifnull(range_m, '') || ',' || ifnull(view_group, '')) "
+                          "|| ifnull(fov, '') || ',' || ifnull(range_m, '') || ',' || ifnull(view_group, '') || ',' || is_default) "
                           "FROM cameras").fetchone()[0],
                 c.execute("SELECT group_concat(property_id || name || ifnull(lat, '') || ifnull(lon, '')) "
                           "FROM properties").fetchone()[0],

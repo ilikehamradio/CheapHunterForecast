@@ -97,7 +97,7 @@ function render(el, opts) {
   opts = opts || {};
   // Save to (several storages): the camera's own storage when it can take uploads, else the default storage, until
   // the owner picks one (STORE: a storage id, null for the default)
-  let INFO = null, files = [], skipped = {not_photo: 0, too_big: 0}, run = null, STORE = null, PICKED = false, CAM = null;
+  let INFO = null, files = [], skipped = {not_photo: 0, too_big: 0}, run = null, STORE = null, PICKED = false, CAM = null, TOUCHED = false;
   el.innerHTML = '<p class="spin">Loading…</p>';
   async function load() {
     try { INFO = await api("api/v1/admin/uploads" + (STORE != null ? "?storage=" + STORE : "")); } catch (e) { TOAST.loadFailed(el, e, load); return; }
@@ -124,9 +124,11 @@ function render(el, opts) {
     if (next !== cur) { STORE = next; CAM = cam; load(); }
   }
   function camOptions() {
-    const last = CAM || (() => { try { return localStorage.getItem("chf-upload-camera") || ""; } catch (e) { return ""; } })();
-    return INFO.cameras.map(c => '<option value="' + esc(c.camera) + '"' + (c.camera === last ? " selected" : "") + ">" + esc(c.name) + (c.name !== c.camera ? " (" + esc(c.camera) + ")" : "") + "</option>").join("")
-      + '<option value="">New camera…</option>';
+    // the camera picked here already, else the owner's default camera, else the only one; else they pick
+    const cs = INFO.cameras, def = cs.find(c => c.default) || (cs.length === 1 ? cs[0] : null), at = cs.find(c => c.camera === CAM) || cs.find(c => CAM && c.name === CAM),
+      last = at ? at.camera : CAM != null ? CAM : def ? def.camera : null;
+    return (last == null && cs.length ? '<option value="" data-none disabled selected>Pick a camera…</option>' : "") + cs.map(c => '<option value="' + esc(c.camera) + '"' + (c.camera === last ? " selected" : "") + ">" + esc(c.name) + (c.name !== c.camera ? " (" + esc(c.camera) + ")" : "") + "</option>").join("")
+      + '<option value="" data-new' + (last === "" || (last && !cs.some(c => c.camera === last)) ? " selected" : "") + ">New camera…</option>";
   }
   function draw() {
     const t = INFO.target, L = INFO.limits;
@@ -149,8 +151,10 @@ function render(el, opts) {
       + '<div id="uppick"></div><div id="uprun" aria-live="polite"></div><p class="msg" id="upmsg"></p>';
     el.innerHTML = h;
     const cam = el.querySelector("#upcam"), nw = el.querySelector("#upnew");
-    const showNew = () => { nw.hidden = cam.value !== ""; if (!nw.hidden) nw.focus(); };
-    cam.onchange = () => { showNew(); if (cam.value) followCamera(cam.value); }; if (!INFO.cameras.length) { nw.hidden = false; }
+    const isNew = () => { const o = cam.selectedOptions[0]; return !!o && "new" in o.dataset; };
+    const showNew = () => { nw.hidden = !isNew(); if (!nw.hidden) nw.focus(); };
+    if (isNew()) { nw.hidden = false; nw.value = CAM || ""; }
+    cam.onchange = () => { TOUCHED = true; CAM = cam.value; showNew(); if (cam.value) followCamera(cam.value); }; if (!INFO.cameras.length) { nw.hidden = false; }
     bindStore();
     if (!PICKED && STORE == null && cam.value && INFO.choices && INFO.choices.camera_storage[cam.value] != null
         && INFO.choices.camera_storage[cam.value] !== INFO.choices.default) followCamera(cam.value);
@@ -257,7 +261,7 @@ function render(el, opts) {
   }
   function camera() {
     const cam = el.querySelector("#upcam"), nw = el.querySelector("#upnew");
-    return (cam.value || nw.value).trim();
+    return (cam.value || (nw.hidden ? "" : nw.value)).trim();
   }
   async function begin(camName, list, warning) {
     const body = {camera: camName, files: list.length, bytes: list.reduce((a, f) => a + f.size, 0)};
@@ -280,7 +284,7 @@ function render(el, opts) {
       TOAST.err("Nothing was uploaded: " + e.message); return;
     }
     INFO.accepted = true;
-    try { localStorage.setItem("chf-upload-camera", camName); } catch (e) { /* private mode */ }
+    CAM = camName;                        // the next photos picked here start with it too
     const list = files.slice(), was = skipped; files = []; skipped = {not_photo: 0, too_big: 0};
     run = {id: imp.id, ids: [imp.id], camera: camName, list, todo: list, next: 0, active: new Map(), done: 0, bytes: 0, total: list.reduce((a, f) => a + f.size, 0),
       counts: {added: 0, already: 0, not_photo: was.not_photo, too_big: was.too_big, failed: 0}, failed: [], stop: false, fatal: null, xhrs: new Set(),
@@ -409,11 +413,11 @@ function render(el, opts) {
     if (again.length && !r.fatal) h += '<div class="row"><button class="btn primary" type="button" id="upagain">' + (again.length === 1 ? "Try it again" : "Try those " + again.length.toLocaleString() + " again") + "</button></div>";
     box.innerHTML = h + "</div>";
     const b = box.querySelector("#upagain");
-    if (b) b.onclick = () => { const cam = el.querySelector("#upcam"); if ([...cam.options].some(o => o.value === r.camera)) cam.value = r.camera; else { cam.value = ""; const nw = el.querySelector("#upnew"); nw.hidden = false; nw.value = r.camera; }
+    if (b) b.onclick = () => { const cam = el.querySelector("#upcam"); if ([...cam.options].some(o => o.value === r.camera)) cam.value = r.camera; else { cam.querySelector("[data-new]").selected = true; const nw = el.querySelector("#upnew"); nw.hidden = false; nw.value = r.camera; }
       skipped = {not_photo: 0, too_big: 0}; files = again; drawPick(); };
   }
   load();
-  return {reload: load, busy: () => !!run};
+  return {reload: load, busy: () => !!run, idle: () => !run && !files.length && !TOUCHED && !(el.querySelector("#uprun") || {}).innerHTML};
 }
 
 // the Photos tab's button: the same uploader in a dialog

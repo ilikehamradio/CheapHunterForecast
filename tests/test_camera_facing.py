@@ -14,7 +14,7 @@ from tests.test_share_guard import ADMIN, client, keys_in, world  # noqa: F401  
 from tests.test_properties import two_properties
 
 CAM_KEYS = {"camera", "name", "note", "clock", "offset_hours", "property_id", "lat", "lon", "facing", "fov", "range_m",
-            "view"}
+            "view", "default"}
 
 
 # --------------------------------------------------------------------------- the schema 14 upgrade
@@ -212,7 +212,7 @@ def test_admin_shapes(cams):
         assert set(c) == CAM_KEYS and c["facing"] is None and c["fov"] is None
     for p in client.get("/api/v1/properties", headers=ADMIN).json():
         for c in p["cameras"]:
-            assert set(c) == {"camera", "name", "lat", "lon", "facing", "fov", "range_m"}
+            assert set(c) == {"camera", "name", "lat", "lon", "facing", "fov", "range_m", "default"}
             assert c["facing"] is None and c["fov"] is None
     for c in client.get("/web/api/season", headers=ADMIN).json()["cameras"]:
         assert "facing" in c and "fov" in c
@@ -224,7 +224,7 @@ def test_admin_shapes(cams):
     assert got == (33.3, -108.45, 270, 48, pid)
     props = client.get("/api/v1/properties", headers=ADMIN).json()
     pc = {c["camera"]: c for p in props for c in p["cameras"]}
-    assert all(set(c) == {"camera", "name", "lat", "lon", "facing", "fov", "range_m"} for c in pc.values())
+    assert all(set(c) == {"camera", "name", "lat", "lon", "facing", "fov", "range_m", "default"} for c in pc.values())
     assert tuple(pc["creek"][k] for k in ("lat", "lon", "facing", "fov")) == (33.3, -108.45, 270, 48)
     assert pc["north"]["facing"] is None and pc["north"]["fov"] is None
     season = client.get("/web/api/season", headers=ADMIN).json()       # the web app's Cameras card reads this
