@@ -688,6 +688,7 @@ def create_app(service) -> FastAPI:
         missing = places.missing_locations(c, s)
         return {"version": __version__, "api_version": API_VERSION, "data_as_of": last,
                 "future_photos": future, "future_note": db.future_note(future),
+                "odd_times": service.odd_notice(),
                 "forecast_built_at": fc["built_at"] if fc else None,
                 "queue": {"pending": q.get("queued", 0), "done": q.get("done", 0), "errors": q.get("error", 0),
                           "duplicates": q.get("duplicate", 0)},
@@ -696,6 +697,14 @@ def create_app(service) -> FastAPI:
                 "waiting_for_camera": pipeline.waiting_for_camera(c),
                 "fingerprints": hashfill.progress(c, service.storages.skip()),
                 "activity": service.activity_status(q)}
+
+    @app.post(v1 + "/status/odd-times/seen", dependencies=[Depends(admin)])
+    def odd_times_seen():
+        """The owner closed the notice about photos with a date no camera has: said again only if there are more."""
+        with service.writer() as c:
+            odd = db.odd_photos(c)
+            db.set_meta(c, db.ODD_SEEN_META, odd["photos"] if odd else 0)
+        return {"odd_times": service.odd_notice()}
 
     # ---------------------------------------------------------------- camera selections
     def csv(v: str | None) -> list[str]:

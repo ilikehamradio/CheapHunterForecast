@@ -40,7 +40,7 @@ SEASON_FEATS = ("rut", "opener")
 # persons: the detector's, or a box the owner said is a person ("Wrong animal?", corrections.py)
 PHOTOS_SQL = ("SELECT ts, camera, temp_f, ir, persons + EXISTS (SELECT 1 FROM user_labels u WHERE u.photo_id = "
               "photos.photo_id AND u.counted = 'person') AS persons FROM photos WHERE status = 'done' "
-              "AND ts IS NOT NULL ORDER BY ts")
+              "AND " + db.TS_OK + " ORDER BY ts")
 ACTIVE_GAP_H = 72        # camera hours count as "running" inside stretches with photos at least every 72 h
 # a camera whose photos stop more than ACTIVE_GAP_H before the property's last photo, but less than PENDING_DAYS,
 # is "waiting": most likely an SD card not pulled yet. The property's hours after its last photo are left out of the
@@ -312,7 +312,7 @@ def gather(con, s, sel: set[str]) -> list[Prop]:
     cut = db.future_cutoff(s.zone)        # photos dated in the future (a wrong camera clock) aren't history
     photos = [(db.parse_ts(r["ts"]), r) for r in con.execute(PHOTOS_SQL) if r["camera"] in sel and r["ts"] <= cut]
     sightings = [(db.parse_ts(r["ts"]), r["camera"], r["label"])
-                 for r in con.execute("SELECT ts, camera, label FROM sightings") if r["camera"] in sel
+                 for r in con.execute("SELECT ts, camera, label FROM sightings WHERE " + db.TS_OK) if r["camera"] in sel
                  and r["ts"] <= cut]
     refills = defaultdict(list)
     for ts, pid in con.execute("SELECT ts, property_id FROM refills"):

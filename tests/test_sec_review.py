@@ -14,7 +14,7 @@ from chforecast import access, api, cli, devices, merge, pairing, web
 from chforecast.api import create_app
 from chforecast.sources import RcloneSource
 from tests.conftest import FakeSource
-from tests.test_merge import A, PW, T0, check, counts, dump, old_backup, photos_of, processed_backup, server, stage
+from tests.test_merge import A, PW, T0, bring_in, check, counts, dump, old_backup, photos_of, processed_backup, server, stage
 from tests.test_merge import client as merge_client, me, quick_kdf  # noqa: F401  (fixtures)
 from tests.test_share_guard import ADMIN, url, world  # noqa: F401  (the fixture)
 
@@ -283,7 +283,7 @@ def test_a_card_dumped_weeks_late_with_unicode_names_merges(tmp_path):
     _, f = processed_backup(tmp_path, src, extra=extra)
     sv = server(tmp_path, "mine", FakeSource())                     # this server hasn't found them yet
     p = stage(sv.settings, f, PW)
-    res = merge.apply(sv.settings, p, add_unseen=True)
+    res = bring_in(sv.settings, p, add_unseen=True)
     assert res["merged"] == 6 and len(res["cameras_added"]) == 1
     con = sv.reader()
     assert con.execute("SELECT name FROM cameras WHERE camera = ?", res["cameras_added"]).fetchone()[0] \
@@ -452,7 +452,7 @@ def hostile_server(tmp_path, label):
         con.execute("UPDATE cameras SET name = ?, note = ?", (label, label))
     _, f = processed_backup(tmp_path, photos_of(), extra=extra)
     sv = server(tmp_path, "mine", FakeSource())
-    assert merge.apply(sv.settings, stage(sv.settings, f, PW), add_unseen=True)["merged"] == 6
+    assert bring_in(sv.settings, stage(sv.settings, f, PW), add_unseen=True)["merged"] == 6
     return sv
 
 
@@ -489,7 +489,7 @@ def test_the_web_app_puts_a_hostile_label_into_its_pages_only_escaped():
     app = (WEB / "app.js").read_text()
 
     def const(name):
-        m = re.search(r"^const " + re.escape(name) + r" = .*;$", app, re.M)
+        m = re.search(r"^const " + re.escape(name) + r" = .*;(\s*//.*)?$", app, re.M)
         assert m, name
         return m.group(0)
     picker = app[app.index("function picker() {"):app.index("\n}\n", app.index("function picker() {")) + 3]
@@ -497,14 +497,14 @@ def test_the_web_app_puts_a_hostile_label_into_its_pages_only_escaped():
             + "const HOSTILE = %s;\n" % json.dumps(HOSTILE)
             + "let animal = HOSTILE[0]; const F = null, S = {names: {}};\n"
             + "const groupsAll = () => ['buck', 'deer_all', ...HOSTILE];\n"
-            + "\n".join(const(n) for n in ("esc", "nameOf", "nounOf", "nouns", "atOnce", "sureText")) + "\n" + picker)
+            + "\n".join(const(n) for n in ("esc", "nameOf", "nounOf", "nouns", "atOnce", "atOnceHtml", "sureText")) + "\n" + picker)
     out = subprocess.run(["node", "-e", defs + "\nconsole.log(JSON.stringify({picker: picker(), "
-                          "once: HOSTILE.map(g => atOnce(3, g)), esc: HOSTILE.map(esc)}));"],
+                          "once: HOSTILE.map(g => atOnceHtml(3, g)), esc: HOSTILE.map(esc)}));"],
                          capture_output=True, text=True, check=True).stdout
     got = json.loads(out)
     for html in [got["picker"], *got["once"]]:
         # what's left once the page's own tags are taken out holds no tag, and no attribute was broken out of
-        assert not re.search(r"<(?!/?(div|button|select|option)\b)", html), html
+        assert not re.search(r"<(?!/?(div|button|select|option|i)\b)", html), html
         for tag in re.findall(r"<[^>]*>", html):
             assert re.fullmatch(r'</?[a-z]+(\s+[a-z-]+(="[^"<>]*")?)*\s*>', tag), tag
         assert "onerror=alert(1)>" not in html and 'onfocus="alert' not in html
@@ -525,7 +525,7 @@ def test_every_page_script_escapes_labels_and_names_where_it_builds_markup():
         assert raw not in app, raw
     fix = (WEB / "fixanimal.js").read_text()
     assert "data-label=\"' + esc(c.label)" in fix and "data-kind=\"' + esc(k.label)" in fix
-    assert "[data-kind=\"' + CSS.escape(k || \"\")" in fix           # a label with a quote can't break the lookup
+    assert "[data-kind=\"' + CSS.escape(o.kind || \"\")" in fix           # a label with a quote can't break the lookup
     guest = (WEB / "guest.js").read_text()
     assert "innerHTML" not in guest or "esc(" in guest
 

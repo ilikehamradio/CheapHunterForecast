@@ -289,7 +289,6 @@ def cmd_merge_results(s: Settings, a):
     """Bring in the photo-processing results of another server's backup (merge.py): only photos this server has
     in its list, at the same path and size, that aren't processed here yet. Its settings, tokens, share keys and
     sign-ins are never used. Safe while the server runs; it rebuilds its forecast when it notices."""
-    import tempfile
     from pathlib import Path
     from . import merge
     src = Path(a.archive)
@@ -298,7 +297,7 @@ def cmd_merge_results(s: Settings, a):
     db.init(s.db_path).close()
     try:
         pw = read_password(a, new=False) if backup.is_encrypted(src) else None
-        with tempfile.TemporaryDirectory(dir=s.data_dir, prefix=".merge-") as tmp:
+        with merge.workdir(s) as tmp:
             staged = Path(tmp) / "incoming.db"
             version = merge.open_file(s, src, pw, staged)
             summary = merge.preview(s, staged, add_unseen=a.add_unseen)

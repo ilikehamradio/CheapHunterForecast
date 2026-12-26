@@ -559,7 +559,7 @@ def router(service, admin) -> APIRouter:
     # ---------------------------------------------------------------- results from another server (merge.py)
     job = {"state": "idle", "id": None, "done": 0, "total": 0, "summary": None, "error": None, "preview": None}
     job_lock = threading.Lock()
-    merge.clear_staged(s)                              # a file checked before a restart: check it again
+    merge.clear_leftovers(s)                           # a file checked before a restart: check it again
 
     def job_out():
         return {k: job[k] for k in ("state", "done", "total", "summary", "error", "preview")} | {"id": job["id"]}
@@ -649,10 +649,12 @@ def router(service, admin) -> APIRouter:
                 try:
                     res = merge.apply(s, staged, add_unseen=body.add_unseen, progress=progress)
                 except Exception as e:                 # plain words only: never a path or a secret
-                    # all or nothing (merge.apply): whatever stopped it, the database was rolled back
+                    # all or nothing (merge.apply): whatever stopped it, it was taken back
                     log.exception("merge failed")
                     job.update(state="failed", error="Couldn't bring the results in" + (
-                        f": {e}" if isinstance(e, backup.BackupError) else "") + f". So {merge.NOTHING_MERGED}.")
+                        f": {e}" if isinstance(e, backup.BackupError) else "") + (
+                        "." if isinstance(e, merge.NotTakenBack) else f". So {merge.NOTHING_MERGED}."))
+                    service.request_forecast()         # one built meanwhile saw some of it; also wakes the worker
                     return
                 job.update(state="done", summary=res)  # the results are in for good, whatever the follow-ups do
                 try:

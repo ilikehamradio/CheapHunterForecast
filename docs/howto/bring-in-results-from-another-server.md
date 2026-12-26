@@ -35,7 +35,10 @@ other photos. *this file has values a CheapHunter Forecast server never writes*:
 damaged (for example, text where a camera's facing should be a number, or a photo time that isn't a time), so
 nothing was brought in. The message names what is wrong, such as *a photo's camera time*. Use an unchanged backup
 from the other server. Bringing in results is all or nothing: if anything stops it, the message says *nothing was
-brought in* and this server's data is exactly as it was, so check the file again and bring it in once more. A photo
+brought in* and this server's data is exactly as it was, so check the file again and bring it in once more. If the
+server itself stops halfway (a power cut), it takes the half back by itself when it starts again. You can go on using
+the server meanwhile: visits you log and other changes are saved as usual, the photos turn up as processed bit by
+bit, and their animals are counted once all of it is in. A photo
 stamped with a year no camera has (before 1970, or 2200 and later) is left for this server to read itself. From a
 terminal: `chforecast merge-results FILE`.
 

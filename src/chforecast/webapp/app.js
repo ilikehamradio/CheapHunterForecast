@@ -867,6 +867,8 @@ const sureText = (p, w) => (p >= 0.9 ? "Very likely " : p >= 0.6 ? "Probably " :
 // FIXV: what each card is about, by its key: its time, its cameras AND its animal. A doe and turkeys in the same photo
 // are two cards with the same time and camera, and each one's "Wrong animal?" is about its own animal only.
 const FIXV = {}, fixKey = (v, g, ks) => [v[0], v[1], v[3], ks && ks.length > 1 ? ks.join("+") : g].join("|");
+// a caption's HTML as the plain text it shows (the viewer sets it as text, so nothing may be escaped in it)
+const textOf = h => h.replace(/<[^>]+>/g, " ").replace(/&(amp|lt|gt|quot|#39);/g, (m, k) => ({amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'"}[k]));
 function shotHtml(v, cap, list, g, ks) {
   const badge = checked(v[6]) ? '<em class="badge ok">Checked by you</em>'
     : '<em class="badge guess" title="The computer’s guess: ' + Math.round(100 * v[5]) + '% sure">' + esc(sureText(v[5], nounOf(g))) + "</em>";
@@ -874,7 +876,7 @@ function shotHtml(v, cap, list, g, ks) {
   const fix = GUEST || v[4] == null ? "" : '<button type="button" class="linkbtn fixbtn" aria-expanded="false" data-fix="' + esc(key) + '">Wrong animal?</button>';
   const box = inner => GUEST ? inner : '<div class="shotbox" data-fixkey="' + esc(key) + '">' + inner + fix + "</div>";
   if (v[4] == null) return box('<div class="shot nophoto">' + badge + "<span>" + cap + "</span></div>");
-  list.push({pid: v[4], cap: cap.replace(/<[^>]+>/g, " "), t: v[0], g, k: key});
+  list.push({pid: v[4], cap: textOf(cap), t: v[0], g, k: key});
   return box('<a class="shot" href="' + full(v[4]) + '" data-pid="' + v[4] + '" data-t="' + esc(v[0]) + '" data-i="' + (list.length - 1) + '">' + frameHtml(thumb(v[4])) + badge + "<span>" + cap + "</span></a>");
 }
 // "Wrong animal?" on a card: the picker under it, for this animal's boxes in the whole visit or only the photo shown
@@ -3108,6 +3110,7 @@ function renderBanners() {
   if (ST && ST.imports_waiting && ST.imports_waiting.problem) b.push(["bad", ST.imports_waiting.problem]);
   const risk = ST && ST.photos_at_risk;   // photos kept inside the container itself: lost on the next update (storage.py)
   if (risk && store.get("photos-at-risk-ok") !== "1") b.push(["bad", null, null, null, null, '<span id="riskban"><b>' + esc(risk.message) + "</b> " + esc(risk.fix) + ': <a href="howto#' + esc(risk.howto) + '">' + esc(risk.howto_title) + '</a></span> <button class="btn" type="button" id="riskok">I understand</button>']);
+  if (ST && ST.odd_times) b.push(["", null, null, null, null, '<span id="oddban">' + esc(ST.odd_times.note) + '</span> <button class="btn" type="button" id="oddok">OK</button>']);
   if (ST && ST.default_note) b.push(["", ST.default_note.message, null, null, ["Open Folders & cameras", "#settings/photos"]]);
   if (pu) b.push(["bad", pu.message.replace(/ Set it in Settings → Photos → Photo source\.?$/, "") + (pu.detail ? " Why: " + pu.detail : ""), null, null, ["Open Photo source", "#settings/photos"]]);
   else if (ST && ST.source_problem) b.push(["bad", ST.source_problem.message, null, null, ["Open Photo source", "#settings/photos"]]);
@@ -3125,6 +3128,7 @@ function renderBanners() {
     + (html || (lines ? lines.map(l => '<div class="jobline">' + esc(l.text) + thin(l.pct, l.text) + "</div>").join("") : esc(t) + act(a) + thin(pct, "Photos done this run"))) + "</div>").join(""));
   $("banners").insertAdjacentHTML("beforeend", window.chfUpdates.banner(ST));   // a newer version (opt-in, the owner only: never the shared view, above)
   window.chfUpdates.bindBanner($("banners"), ST, renderBanners);
+  if ($("oddok")) $("oddok").onclick = async () => { try { await api("api/v1/status/odd-times/seen", {method: "POST", body: {}, btn: $("oddok"), ok: null}); if (ST) ST.odd_times = null; renderBanners(); } catch (e) { /* toasted */ } };
   if ($("riskok")) $("riskok").onclick = () => { store.set("photos-at-risk-ok", "1"); renderBanners(); };   // this browser only: Settings → Storage still says it
 }
 function renderReport() {

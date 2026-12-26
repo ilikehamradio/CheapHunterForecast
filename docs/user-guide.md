@@ -1855,6 +1855,10 @@ Trail cameras are often wrong about the time, and that shifts every visit.
 - To check a camera's clock: take a photo of your phone's clock with it, and compare the time on the photo.
 - Photos dated in the future (a camera whose date was never set, or set to 2099) are left out of the forecast
   until the date is right, and named in the forecast's notes in the Cheap Hunter app.
+- Photos dated before 1970, or in 2200 or later, have a date no camera has: the date in the file is broken. A new one
+  isn't processed ("no time in EXIF or file name"). Ones a server processed before it had this rule are left out of
+  the season and the forecast, and a notice at the top of the page says once how many, from which cameras, and where
+  one of them is in your photo folder. Nothing is deleted.
 - Photo times update in seconds; photos aren't processed again. Visits, dawn, day, dusk and night and the forecast
   follow. The Photo source card shows the progress.
 - New cameras start with **Clock for new cameras** in [Location & time](#set-the-location-time-zone-and-weather).
@@ -2948,7 +2952,10 @@ other photos. *this file has values a CheapHunter Forecast server never writes*:
 damaged (for example, text where a camera's facing should be a number, or a photo time that isn't a time), so
 nothing was brought in. The message names what is wrong, such as *a photo's camera time*. Use an unchanged backup
 from the other server. Bringing in results is all or nothing: if anything stops it, the message says *nothing was
-brought in* and this server's data is exactly as it was, so check the file again and bring it in once more. A photo
+brought in* and this server's data is exactly as it was, so check the file again and bring it in once more. If the
+server itself stops halfway (a power cut), it takes the half back by itself when it starts again. You can go on using
+the server meanwhile: visits you log and other changes are saved as usual, the photos turn up as processed bit by
+bit, and their animals are counted once all of it is in. A photo
 stamped with a year no camera has (before 1970, or 2200 and later) is left for this server to read itself. From a
 terminal: `chforecast merge-results FILE`.
 

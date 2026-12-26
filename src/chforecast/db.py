@@ -320,6 +320,11 @@ CREATE TABLE IF NOT EXISTS tidy_files (     -- one photo of a tidy job: copied, 
     error  TEXT,
     PRIMARY KEY (job_id, src)
 );
+CREATE TABLE IF NOT EXISTS merge_undo (      -- while results are brought in: how to take each step back (merge.py)
+    seq  INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL,                      -- start, camera, property, fill, photo
+    data TEXT NOT NULL                       -- JSON
+);
 CREATE TABLE IF NOT EXISTS settings (        -- server settings changed in the web app; override .env (settings_store.py)
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL                      -- JSON
@@ -355,17 +360,20 @@ def cam_time_ok(t: datetime, slack: timedelta = timedelta(0)) -> bool:
     return CAM_TIME_MIN - slack <= t < CAM_TIME_MAX + slack
 
 
-# the same in SQL, for the recount and the repeat filter: only photos whose time can be used (no NULL, no '', no
-# year a server doesn't keep). Stored times sort as text, so this is a plain range on photos.ts.
-TS_OK = "ts BETWEEN '1969-12-28' AND '2200-01-05'"
+# A stored photo time that can be used (photos.ts, sightings.ts): 'YYYY-MM-DDTHH:MM:SS' exactly, a day the calendar
+# has, in the years above with TS_SLACK of room for a clock correction. One rule in two forms that answer the same for
+# any value: TS_OK in SQL (the recount, the repeat filter, the forecast) and usable_ts in Python.
+TS_SLACK = timedelta(days=4)
+TS_YEARS = f"ts >= '{(CAM_TIME_MIN - TS_SLACK).isoformat()}' AND ts < '{(CAM_TIME_MAX + TS_SLACK).isoformat()}'"
+TS_OK = f"({TS_YEARS} AND strftime('%Y-%m-%dT%H:%M:%S', ts) IS ts)"
 
 
 def usable_ts(ts) -> bool:
-    """Whether a stored photo time can be used: text parse_ts reads, in the years a server keeps (a few days of room
-    for a clock correction). For readers of data that may be older than the checks that keep such values out: they
-    leave such a photo out instead of failing on it."""
+    """Whether a stored photo time can be used (TS_OK, the same rule in SQL). For readers of data that may be older
+    than the checks that keep such values out: they leave such a photo out instead of failing on it."""
     try:
-        return cam_time_ok(parse_ts(ts), timedelta(days=4))
+        t = parse_ts(ts)
+        return t.isoformat() == ts and cam_time_ok(t, TS_SLACK)
     except (ValueError, TypeError):
         return False
 
@@ -402,6 +410,38 @@ def future_photos(con, zone) -> list[dict]:
         "SELECT p.camera, coalesce(c.name, p.camera) AS name, count(*) AS photos, max(p.ts) AS newest "
         "FROM photos p LEFT JOIN cameras c ON c.camera = p.camera WHERE p.status = 'done' AND p.ts > ? "
         "GROUP BY p.camera ORDER BY p.camera", (future_cutoff(zone),))]
+
+
+ODD_SEEN_META = "odd_times_seen"      # how many the owner has been told about (closed the notice)
+
+
+def odd_photos(con) -> dict | None:
+    """Processed photos whose stored time can't be used (TS_OK): a year no camera has, from before this server left
+    such photos out. {"photos", "cameras": [names], "example": a path, "note"}, or None when there are none."""
+    rows = con.execute(
+        "SELECT coalesce(c.name, p.camera, '') AS name, count(*) AS photos, min(p.path) AS path FROM "
+        f"(SELECT camera, path, ts FROM photos WHERE status = 'done' AND ts IS NOT NULL AND NOT {TS_OK}) p "
+        "LEFT JOIN cameras c ON c.camera = p.camera GROUP BY p.camera ORDER BY p.camera").fetchall()
+    if not rows:
+        return None
+    n, names = sum(r["photos"] for r in rows), [r["name"] for r in rows if r["name"]]
+    where = " from " + ", ".join(names[:3]) + (" and others" if len(names) > 3 else "") if names else ""
+    one = n == 1
+    return {"photos": n, "cameras": names, "example": rows[0]["path"], "note": (
+        f"{n:,} photo{'' if one else 's'}{where} {'has' if one else 'have'} a date no camera has (before 1970, or 2200 "
+        f"and later), so {'it is' if one else 'they are'} left out of the season and the forecast. Nothing was "
+        f"deleted: look in your photo folder, {'at' if one else 'for example at'} {rows[0]['path']}, and check the "
+        "date on that camera.")}
+
+
+def odd_notice(con) -> dict | None:
+    """odd_photos until the owner closes the notice; again only if there are more of them later."""
+    odd = odd_photos(con)
+    try:
+        seen = int(get_meta(con, ODD_SEEN_META) or 0)
+    except ValueError:
+        seen = 0
+    return odd if odd and odd["photos"] > seen else None
 
 
 def future_note(rows: list[dict]) -> str | None:

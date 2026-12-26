@@ -3,6 +3,7 @@ that would stop it is refused up front or merges whole; pages and the recount co
 database already; a species label named like something every JavaScript object has, or like a built-in group,
 breaks nothing; and a real server's unchanged backup is never called damaged."""
 import json
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -18,7 +19,7 @@ from chforecast.config import Settings
 from chforecast.service import Service
 from chforecast.sources import LocalSource
 from tests.conftest import FakeClassifier, FakeDetector, FakeSource, jpeg
-from tests.test_merge import A, PW, T0, check, counts, old_backup, photos_of, pick_top, processed_backup, server, stage
+from tests.test_merge import A, PW, T0, bring_in, check, counts, old_backup, photos_of, pick_top, processed_backup, server, stage
 from tests.test_merge import client as merge_client, me, quick_kdf, wait_done  # noqa: F401  (fixtures)
 
 WEB = Path(api.__file__).parent / "webapp"
@@ -92,9 +93,8 @@ STOPS = {
     "fourth photo": (merge, "_merge_photo", lambda: nth(merge._merge_photo, 4)),
     "last photo": (merge, "_merge_photo", lambda: nth(merge._merge_photo, 12)),
     "after the last photo": (merge, "_merge_photo", lambda: after_n(merge._merge_photo, 12)),
-    "sightings of the third": (pipeline, "add_sightings", lambda: nth(pipeline.add_sightings, 3, TypeError)),
-    "sightings written, then stopped": (pipeline, "add_sightings",
-                                        lambda: after(pipeline.add_sightings, sqlite3.IntegrityError)),
+    "the note of how to undo the third": (merge, "_note_photo", lambda: nth(merge._note_photo, 3, TypeError)),
+    "noted, then stopped": (merge, "_note_photo", lambda: after(merge._note_photo, sqlite3.IntegrityError)),
     "a photo's old results": (pipeline, "needs_models", lambda: nth(pipeline.needs_models, 9, sqlite3.OperationalError)),
     "the note of what was done": (db, "set_meta", lambda: nth(db.set_meta, 2)),
     "Ctrl-C in the middle": (merge, "_merge_photo", lambda: nth(merge._merge_photo, 7, KeyboardInterrupt)),
@@ -132,7 +132,7 @@ def test_a_merge_that_is_stopped_anywhere_leaves_the_database_exactly_as_it_was(
     pages_work(sv)
 
 
-def test_a_merge_is_one_transaction_other_readers_see_nothing_until_it_is_whole(tmp_path):
+def test_animals_are_counted_only_once_everything_is_in(tmp_path):
     _, f = processed_backup(tmp_path, photos_of())
     sv = server(tmp_path, "mine", photos_of())
     sv.poll_once()
@@ -140,10 +140,15 @@ def test_a_merge_is_one_transaction_other_readers_see_nothing_until_it_is_whole(
     seen = []
     merge.apply(sv.settings, stage(sv.settings, f, PW),
                 progress=lambda done, total: seen.append(dict(other.execute(
-                    "SELECT status, count(*) FROM photos GROUP BY status").fetchall())))
+                    "SELECT 'seen', count(*) FROM sightings UNION SELECT 'notes', count(*) > 0 FROM merge_undo").fetchall())))
+    assert seen and all(x == {"seen": 0, "notes": 1} for x in seen)       # not even after the last photo
+    assert counts(sv.reader()) == {"done": 6} and not merge.unfinished(other)
+    # a server stopped right here counts them at its next start
+    assert db.get_meta(other, "count_rules") is None
+    recount.recount(other, sv.settings)
+    assert other.execute("SELECT count(*) FROM sightings").fetchone()[0] == 6
+    assert db.get_meta(other, "count_rules") == str(recount.RULES_VERSION)
     other.close()
-    assert seen and all(x == {"queued": 6} for x in seen)          # even after the last photo: not committed yet
-    assert counts(sv.reader()) == {"done": 6}
 
 
 def test_the_web_app_says_nothing_was_brought_in_and_it_is_true(merge_client, me, tmp_path, monkeypatch):  # noqa: F811
@@ -308,7 +313,7 @@ def test_the_rule_for_camera_times_is_one_rule():
     con = sqlite3.connect(":memory:")                              # and the SQL form says the same
     for v in ("1970-01-01T00:00:00", "1969-12-28T00:00:00", "2200-01-04T23:59:59", "", None, "1-01-05T00:00:00",
               "0999-06-01T12:00:00", "9999-12-27T23:59:59", "1969-12-27T23:59:59", "2200-01-05T00:00:00"):
-        assert bool(con.execute(f"SELECT {db.TS_OK.replace('ts', '?1')}", (v,)).fetchone()[0]) == db.usable_ts(v), v
+        assert bool(con.execute(f"SELECT {re.sub(r"\bts\b", "?1", db.TS_OK)}", (v,)).fetchone()[0]) == db.usable_ts(v), v
 
 
 def test_a_photo_stamped_with_a_year_no_camera_has_fails_plainly_and_the_rest_are_processed(service, source):
@@ -449,7 +454,7 @@ def test_a_label_named_like_a_built_in_group_does_not_replace_it(tmp_path, label
         con.execute("UPDATE detections SET label = ? WHERE det_id = (SELECT max(det_id) FROM detections)", (label,))
     _, f = processed_backup(tmp_path, photos_of(), extra=one_box)
     sv = server(tmp_path, "me", FakeSource())
-    assert merge.apply(sv.settings, stage(sv.settings, f, PW), add_unseen=True)["merged"] == 6
+    assert bring_in(sv.settings, stage(sv.settings, f, PW), add_unseen=True)["merged"] == 6
     season = TestClient(create_app(sv)).get("/web/api/season", headers=A).json()
     does = sum(v[2] for v in season["log"]["doe"])
     assert season["names"]["deer_all"] == "All deer" and season["names"]["any"] == "Any animal"

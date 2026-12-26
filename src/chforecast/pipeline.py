@@ -428,7 +428,7 @@ def redo_failed(con, row, s: Settings):
                                           "AND visit_id IS NOT NULL", (pid,))}
         con.execute("DELETE FROM sightings WHERE photo_id = ?", (pid,))
         regroup(con, vids, s)
-        if row["ts"]:                         # its sightings again, from the stored boxes (as retime_camera does)
+        if db.usable_ts(row["ts"]):           # its sightings again, from the stored boxes (as retime_camera does)
             rows = con.execute(DET_SELECT + " WHERE d.photo_id = ? ORDER BY d.det_id", (pid,)).fetchall()
             add_sightings(con, pid, db.parse_ts(row["ts"]), row["camera"], bool(row["ir"]),
                           labeled_from_rows(rows, s), s)
@@ -488,7 +488,7 @@ def labeled_from_rows(rows, s: Settings) -> list:
             lab = None if fix in NOT_ANIMAL_FIXES else (fix, 1.0, "user")
         elif r["cat"] == "animal" and r["conf"] >= s.min_animal_conf and r["label"] is not None and not r["flag"]:
             label, prob = models.counted_label(r["conf"], r["label"], r["label_prob"], r["alt_label"], r["alt_prob"])
-            lab = (label, prob, r["label_source"])
+            lab = (label, prob or 0.0, r["label_source"] or "model")     # an odd old row: counted, never an error
         out.append((d, lab))
     return out
 
@@ -566,7 +566,7 @@ def sighting_values(labeled, contain: float | None = models.CONTAIN) -> list[tup
         label, prob, src = lab
         counts[label] += 1
         score = prob * d.conf
-        if score > best.get(label, (0,))[0]:
+        if label not in best or score > best[label][0]:
             best[label] = (score, prob, src)
     return [(lab, n, best[lab][1], best[lab][0], best[lab][2]) for lab, n in sorted(counts.items())]
 
@@ -636,7 +636,7 @@ def burst_members(con, camera: str, ts: str) -> list[tuple[int, str]]:
     t = db.parse_ts(ts)
     span = timedelta(minutes=30)
     while True:
-        rows = con.execute("SELECT DISTINCT photo_id, ts FROM sightings WHERE camera = ? AND ts >= ? AND ts <= ? "
+        rows = con.execute("SELECT DISTINCT photo_id, ts FROM sightings WHERE camera = ? AND ts >= ? AND ts <= ? AND " + db.TS_OK + " "
                            "ORDER BY ts, photo_id", (camera, (t - span).strftime(ISO), (t + span).strftime(ISO))
                            ).fetchall()
         times = [db.parse_ts(r[1]) for r in rows]
@@ -699,12 +699,12 @@ def settle_around(con, s: Settings, pairs) -> int:
     change its main species). Inside the caller's transaction. Returns how many photos changed."""
     n = 0
     gap = timedelta(seconds=BURST_SECONDS)
-    for cam, ts in sorted({(c, t) for c, t in pairs if c and t}):
+    for cam, ts in sorted({(c, t) for c, t in pairs if c and db.usable_ts(t)}):
         t = db.parse_ts(ts)
         lo, hi = (t - gap).strftime(ISO), (t + gap).strftime(ISO)
-        near = [con.execute("SELECT max(ts) FROM sightings WHERE camera = ? AND ts >= ? AND ts <= ?",
+        near = [con.execute("SELECT max(ts) FROM sightings WHERE camera = ? AND ts >= ? AND ts <= ? AND " + db.TS_OK,
                             (cam, lo, ts)).fetchone()[0],
-                con.execute("SELECT min(ts) FROM sightings WHERE camera = ? AND ts > ? AND ts <= ?",
+                con.execute("SELECT min(ts) FROM sightings WHERE camera = ? AND ts > ? AND ts <= ? AND " + db.TS_OK,
                             (cam, ts, hi)).fetchone()[0]]
         for x in near:
             if x:
@@ -764,7 +764,7 @@ def rebuild_visits(con, vids, props, s: Settings, all_of_them: bool = False) -> 
         con.execute(f"DELETE FROM visits WHERE visit_id IN ({q})", part)
     for prop in sorted(props):
         times = [db.parse_ts(r[0]) for r in con.execute(
-            "SELECT DISTINCT ts FROM sightings WHERE visit_id IS NULL AND camera IN "
+            "SELECT DISTINCT ts FROM sightings WHERE visit_id IS NULL AND " + db.TS_OK + " AND camera IN "
             "(SELECT camera FROM cameras WHERE property_id = ?) ORDER BY ts", (prop,))]
         runs = []
         for t in times:
@@ -904,7 +904,7 @@ def _retime_batch(con, camera: str, cam, rows, s: Settings, stats: dict) -> None
         dets.setdefault(r["photo_id"], []).append(r)
     for x in rows:
         r = now.get(x["photo_id"])
-        if r is None or r["status"] != "done" or not r["cam_time"]:
+        if r is None or r["status"] != "done" or not db.usable_ts(r["cam_time"]):
             continue
         ts = astro.corrected_time(db.parse_ts(r["cam_time"]), cam["clock"], cam["offset_hours"], s.zone)
         if ts.strftime(ISO) != r["ts"]:
@@ -949,7 +949,7 @@ def relight(con, s: Settings, cameras=None):
     cp = places.camera_props(con)
     q = "SELECT s.sighting_id, s.ts, s.camera, p.ir FROM sightings s JOIN photos p USING (photo_id)"
     for r in con.execute(q).fetchall():
-        if cameras is not None and r["camera"] not in cameras:
+        if not db.usable_ts(r["ts"]) or cameras is not None and r["camera"] not in cameras:
             continue
         pl = pls.get(cp.get(r["camera"], places.DEFAULT_PROPERTY)) or pls[places.DEFAULT_PROPERTY]
         con.execute("UPDATE sightings SET light = ? WHERE sighting_id = ?",
