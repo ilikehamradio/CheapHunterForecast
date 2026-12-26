@@ -250,6 +250,20 @@ const sitRecord = w => w && Number.isInteger(w.record_hits) && Number.isInteger(
 const rangeOf = w => { if (!w || !Number.isFinite(w.pct_low) || !Number.isFinite(w.pct_high)) return null;
   const lo = Math.round(w.pct_low), hi = Math.round(w.pct_high); return lo >= 1 && hi <= 99 && lo < hi ? [lo, hi] : null; };
 const sitRange = w => { const r = rangeOf(w); return r ? "about " + r[0] + "–" + r[1] + "%" : ""; };
+// what a sit's record counts (newer servers): "recent" the last 4 weeks, "season" the whole season, else null
+const recPeriod = w => w && (w.record_period === "recent" || w.record_period === "season") ? w.record_period : null;
+// the whole-season count, small under a last-4-weeks record ("36 of 85 this season"), when it makes sense; else ""
+const seasonLine = w => recPeriod(w) === "recent" && Number.isInteger(w.season_hits) && Number.isInteger(w.season_sits) && w.season_sits > 0 && w.season_sits <= 9999 && w.season_hits >= 0 && w.season_hits <= w.season_sits ? w.season_hits + " of " + w.season_sits : "";
+const THRU_MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+// "Dec 19" from the server's YYYY-MM-DD, or "" for anything that isn't a real date
+const thruLabel = d => { const x = typeof d === "string" && /^(\d{4})-(\d{2})-(\d{2})$/.exec(d); if (!x) return "";
+  const t = new Date(+x[1], +x[2] - 1, +x[3]); return t.getMonth() === +x[2] - 1 && t.getDate() === +x[3] ? THRU_MON[t.getMonth()] + " " + t.getDate() : ""; };
+// the one plain note under the cards when any leads with the last 4 weeks (the app's recentNote, word for word). Tests
+// on real photos found every simple count misses the next week by about 2 days of 7: never worded as a chance
+const recentNote = ws => { const r = ws.filter(w => recPeriod(w) === "recent" && sitRecord(w)); if (!r.length) return "";
+  const d = [...new Set(r.map(w => w.record_through).filter(thruLabel))].sort();
+  const thru = !d.length ? "" : d.length === 1 ? ", through " + thruLabel(d[0]) : ", through " + thruLabel(d[0]) + "–" + thruLabel(d[d.length - 1]);
+  return "The day counts are what your cameras saw in the last 4 weeks" + thru + ", not the chance for next week: a week has often turned out about 2 days higher or lower."; };
 // a sit's past record in full, or why it has none, for the note under the cards: text only
 const recNote = w => { for (const t of [w && w.record_basis, w && w.record_reason]) if (typeof t === "string" && t.trim()) return t.trim(); return ""; };
 // what the record counts, under it: "days deer came", "days a buck came", "days an animal came"
@@ -266,11 +280,15 @@ const chanceKind = (m, p, w) => {
   return hd === "reason" ? "reason" : (hd === "record" ? ["record", "pct", "range"] : ["pct", "record", "range"]).find(k => ok[k]) || "reason";
 };
 // a wider column for a three-digit record and for a range headline, so neither spills into the gap
-const chanceWide = (m, p, w) => { const k = chanceKind(m, p, w); return k === "range" || (k !== "reason" && !!sitRecord(w) && w.record_sits >= 100); };
+const chanceWide = (m, p, w) => { const k = chanceKind(m, p, w); return k === "range" || (k !== "reason" && !!sitRecord(w) && (w.record_sits >= 100 || (!!seasonLine(w) && w.season_sits >= 100))); };
 const chanceCol = (m, p, w, g) => {
   const pc = sitPct(m, p, w), rec = sitRecord(w), rg = rangeOf(w), kind = chanceKind(m, p, w);
   if (kind === "pct") return "<b>" + esc(pc) + '%</b><span class="vh"> chance of a visit</span>' + (rec ? '<span class="small wrap"><span class="nw">seen ' + esc(rec) + '</span> <span class="nw">past days</span></span>' : "");
-  if (kind === "record") return '<b class="rec' + (w.record_sits >= 100 ? " wide" : "") + '">' + esc(rec) + '</b><span class="cap">' + esc(recWho(g)) + "</span>" + (rg ? '<span class="small">' + esc(sitRange(w)) + "</span>" : "");
+  // newer servers: the last 4 weeks big with the season small under it (the range gives way to it: three short lines at
+  // most), or the season big with "this season" in the caption, never called 4 weeks
+  if (kind === "record") { const sl = seasonLine(w);
+    return '<b class="rec' + (w.record_sits >= 100 ? " wide" : "") + '">' + esc(rec) + '</b><span class="cap">' + esc(recWho(g)) + (recPeriod(w) === "season" ? " this season" : "") + "</span>"
+      + (sl ? '<span class="small wrap season"><span class="nw">' + esc(sl) + '</span> <span class="nw">this season</span></span>' : rg ? '<span class="small">' + esc(sitRange(w)) + "</span>" : ""); }
   if (kind === "range") return '<b class="rec">' + rg[0] + "–" + rg[1] + '%</b><span class="cap">rough chance</span>';
   return '<b class="nodata">' + esc(noPctLabel(m, w)) + '</b><span class="vh"> for a percentage.</span>';
 };
@@ -377,7 +395,11 @@ function renderWeek() {
       + (m.accuracy_note ? " " + esc(m.accuracy_note) : "")
       // each card's past record in full (record_basis: "Seen on 4 of the 12 past days your cameras ran 6–8 AM this
       // season"), or why it has none (record_reason), one line per card, by its number
-      + top.map(([, , , w], k) => recNote(w) ? '<span class="recnote">' + (k + 1) + ". " + esc(recNote(w)) + "</span>" : "").join("")
+      // newer servers (record_period): one plain note, said once, for the cards with a record; the numbered lines only for
+      // the cards without one (why)
+      + (recentNote(top.map(t => t[3])) ? '<span class="recnote recent">' + esc(recentNote(top.map(t => t[3]))) + "</span>" : "")
+      + top.map(([, , , w], k) => { const t = w && "record_period" in w ? (recPeriod(w) ? "" : recNote(w)) : recNote(w);
+        return t ? '<span class="recnote">' + (k + 1) + ". " + esc(t) + "</span>" : ""; }).join("")
       + "</p>" + fitNoteHtml() : ""));
   $("best").querySelectorAll("[data-sit]").forEach(b => b.onclick = () => { const [, i, x] = top[+b.dataset.sit]; goSit(x.c.pid, i); });
   // the grid: one property at a time. The page's one "Cameras:" picker rules it (F6): on "All" (a selection that spans

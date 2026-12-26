@@ -498,18 +498,21 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
      nothing is certain), once the server has checked its forecast against a few weeks of your own photos and found
      it close to what happened. Under it in small text, its past record, such as *seen 4 of 12 past days* (how often it
      came before, not the working behind the percent);
-   - **a past record**, such as **4 of 12** with *days deer came* under it: on 4 of the 12 past days this season
-     your cameras were running in those same hours, deer came. It counts days your cameras ran, not your own sits.
-     When the server has an honest range it adds it in small text, such as *about 20–55%*;
+   - **a past record**, such as **14 of 28** with *days deer came* under it: on 14 of the last 28 days your
+     cameras were running in those same hours, deer came, with the whole season in small print (*36 of 85 this
+     season*). It counts days your cameras ran, not your own sits, and it's what they saw, not your odds for next
+     week. Early in the season, with too few recent days, the card counts the whole season instead and says so
+     (*days deer came this season*). An older server shows the season count only. When there's no season line and
+     the server has an honest range, it adds that in small text, such as *about 20–55%*;
    - **a rough range**, such as **15–43%** with *rough chance* under it, when one percent isn't reliable yet but a
      range is and there's no past record; the note under the cards says why;
    - **a short reason** when there's none of these: **More weeks needed**, **Not reliable yet** (the check found its
      percentages off) or **Checking…** (for about a minute while the server first checks).
 
    The note under the cards says what the percent is and what it's compared with (a usual 2 hours in shooting
-   light), then each card's past record in full, by its number (*1. Seen on 4 of the 12 past days your cameras ran
-   6–8 AM this season*), or why it has none (*Only 2 past days with your cameras running 5–7 PM this season: a
-   record takes 3.*).
+   light), and, once, that the day counts are what your cameras saw in the last 4 weeks (through which day), not
+   the chance for next week: a week has often turned out about 2 days higher or lower. A card without a record
+   says why by its number (*Only 2 past days with your cameras running 5–7 PM this season: a record takes 3.*).
 4. Read **how often it was right**, at the end of that note: *Checked against your last 9 weeks of photos: the sits
    it rated best had a deer visit 35% of the time, against 21% for a usual sit.* The server checks its forecast
    against your own photos once a day; the note shows once there's enough checked data.

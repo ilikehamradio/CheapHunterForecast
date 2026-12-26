@@ -490,7 +490,7 @@ console.log(JSON.stringify({
     assert o["noHeadline"].startswith("<b>31%</b>")          # an older server without headline: its % as before
     assert "nodata" in o["oldNone"] and "nodata" in o["nothing"]
     # each card's record in full, or why it has none, in the note under the cards
-    assert "top.map(([, , , w], k) => recNote(w) ? '<span class=\"recnote\">' + (k + 1) + \". \" + esc(recNote(w))" in APP
+    assert "const t = w && \"record_period\" in w ? (recPeriod(w) ? \"\" : recNote(w)) : recNote(w);" in APP
     assert ".sit .chance b.rec{font-size:22px;white-space:nowrap}" in CSS and ".sitnote .recnote{display:block;margin-top:var(--s1)}" in CSS
 
 
@@ -629,3 +629,43 @@ console.log(JSON.stringify({febDays: opts(a, "rut_peak_d") - 1, febSel: [sel(a, 
     assert got == {"febDays": 29, "febSel": ["2", "29"], "novSel": ["11", "10"], "emptyDisabled": True,
                    "clearHidden": True, "months": 13, "noLoc": "Location needed", "checking": "Checking…"}
     assert 'type="text" id="set-\' + k + \'" name="\' + k + \'" class="num" maxlength="5" placeholder="MM-DD"' not in APP
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_best_sit_card_reads_the_same_as_the_phone_app_for_the_same_payloads():
+    # tests/fixtures/sit-card-cases.json is kept identical in the app repo, whose card test reads the same lines from
+    # its BestSitCard. Last 4 weeks big with the season small, the season fallback, a %, a range, reasons, old servers.
+    import json
+    cases = json.loads((Path(__file__).parent / "fixtures" / "sit-card-cases.json").read_text())["cases"]
+    helpers = re.search(r"^const pctOk = .*?\nconst chanceCol = .*?\n};\n", APP, re.S | re.M).group(0)
+    js = r"""
+const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;"), nameOf = g => ({deer_all: "All deer"})[g] || g;
+let F = null, animal = "deer_all";
+HELPERS
+const cases = CASES;
+const lines = h => { h = h.replace(/<span class="vh">.*?<\/span>/g, ""); let o; do { o = h; h = h.replace(/<span class="nw">([^<]*)<\/span>/g, "$1"); } while (h !== o);
+  return [...h.matchAll(/<(b|span)[^>]*>(.*?)<\/\1>/g)].map(x => x[2].replace(/&amp;/g, "&").replace(/\s+/g, " ").trim()); };
+console.log(JSON.stringify(cases.map(c => lines(chanceCol(c.m, c.w.p, c.w, "deer_all")))));""".replace("HELPERS", helpers).replace("CASES", json.dumps(cases))
+    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    for c, got in zip(cases, out):
+        assert got == c["lines"], (c["name"], got)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_last_four_weeks_note_is_said_once_and_never_as_a_chance():
+    import json
+    helpers = re.search(r"^const pctOk = .*?\nconst chanceCol = .*?\n};\n", APP, re.S | re.M).group(0)
+    js = r"""
+const esc = s => String(s), nameOf = g => g; let F = null;
+HELPERS
+const r = (t, x = {}) => Object.assign({record_period: "recent", record_through: t, record_hits: 14, record_sits: 28}, x);
+console.log(JSON.stringify([recentNote([r("2026-12-19")]), recentNote([r("2026-12-19"), r("2026-12-12")]), recentNote([r("2026-02-30")]),
+  recentNote([r(42)]), recentNote([{record_period: "season", record_hits: 4, record_sits: 12}]), recentNote([r("2026-12-19", {record_hits: null})]),
+  recentNote([{record_hits: 4, record_sits: 12}]), recentNote([])]));""".replace("HELPERS", helpers)
+    o = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert o[0] == ("The day counts are what your cameras saw in the last 4 weeks, through Dec 19, not the chance for next week: "
+                    "a week has often turned out about 2 days higher or lower.")   # the app's recentNote, word for word
+    assert "through Dec 12–Dec 19," in o[1] and "4 weeks, not the chance" in o[2] and "through" not in o[3]
+    assert o[4:] == ["", "", "", ""]
+    assert not re.search(r"\d+%|chance of", o[0])
+    assert "+ (recentNote(top.map(t => t[3])) ? '<span class=\"recnote recent\">' + esc(recentNote(top.map(t => t[3]))) + \"</span>\" : \"\")" in APP
