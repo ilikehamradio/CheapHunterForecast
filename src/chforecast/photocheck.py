@@ -141,6 +141,8 @@ class Checker:
             sid = service.storages.default if sid is None else sid
             source = service.source_for(sid)
             spec = service.spec_for(sid)
+            if getattr(service, "copies", None) is not None:
+                service.copies.recover(sid)        # a copy still under its passing name gets its own back first
             listed_at = db.now_local(s.zone)
             self._list_mono = time.monotonic()     # a move of loose photos after this makes the listing stale (tidy)
             with db.connect(s.db_path) as c0:      # photos added from here on are newer than the listing

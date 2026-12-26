@@ -15,7 +15,7 @@ function card(x) {
 }
 function html(o, name) {
   const n = o.items.length;
-  return "<h3 id=\"cpdlgh\">Copies from " + esc(name) + "</h3>"
+  return "<h3 id=\"cpdlgh\">Copies from " + esc(name) + "</h3>" + (o.waiting || []).map(w => '<p class="banner bad">' + esc(w) + "</p>").join("")
     + (n ? '<p class="note">Each file is the same photo as one that stays, byte for byte. It’s compared once more right before it goes.</p><div class="samegrid">' + o.items.map(card).join("") + "</div>" : "")
     + (o.more ? '<p class="note">' + copies(o.more) + " more after these.</p>" : "")
     + o.read_only.map(r => "<p>" + esc(r.message) + "</p>" + list(r.files.map(f => "<li>" + esc(f) + "</li>"))).join("")

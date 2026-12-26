@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from chforecast import copies, db, storage, tidy, uploads
+from chforecast import copies, storage, tidy, uploads
 from chforecast.config import Settings
 from tests.conftest import jpeg
 from tests.test_tidy import ACK, ADMIN, HAS_RCLONE, T0, lib_settings, make, put, q
@@ -157,7 +157,7 @@ def test_one_file_under_two_names(lib, how):
         (root / "creek").symlink_to(root / "_real")
     r = delete(client, [pid]).json()
     assert not r["deleted"] and len(r["skipped"]) == 1, r
-    assert p.exists() and k.exists() and db.get_meta(svc.reader(), copies.ASIDE) is None
+    assert p.exists() and k.exists() and not svc.copies.pending(svc.reader())
 
 
 class Aliased(copies.LocalStore):
@@ -178,7 +178,7 @@ def test_a_storage_that_hides_that_two_names_are_one_file(lib, monkeypatch):
     with pytest.raises(copies.Skip, match="one and the same"):
         svc.copies.delete_one(st, 1, pid)
     assert (root / keep).is_file() and not list(root.rglob("*.chf-copy"))
-    assert db.get_meta(svc.reader(), copies.ASIDE) is None
+    assert not svc.copies.pending(svc.reader())
 
 
 def test_two_storages_on_the_same_folder_never_lose_the_file(lib):
@@ -267,7 +267,7 @@ def test_a_crash_halfway(lib, monkeypatch, when):
     assert not (root / path).exists() and (root / keep).is_file()
     svc2, client2 = make(svc.settings)                                       # the server starts again
     svc2.copies.recover()
-    assert db.get_meta(svc2.reader(), copies.ASIDE) is None and not list(root.rglob("*.chf-copy"))
+    assert not svc2.copies.pending(svc2.reader()) and not list(root.rglob("*.chf-copy"))
     assert (root / path).is_file() == (when == "renamed")
     assert cam(client2)["copies"] == (3 if when == "renamed" else 2)
     assert [q(svc2, x) for x in COUNTS] == before
