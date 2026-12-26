@@ -16,7 +16,7 @@ const crop = det => "web/api/teach/crop/" + det;
 function tile(x, on, canOpen) {
   return '<div class="sametile"><button type="button" class="samepick" data-det="' + x.det_id + '" aria-pressed="' + !!on + '" aria-label="' + esc(when(x.ts, true)) + '">'
     + '<img src="' + crop(x.det_id) + '" alt="" loading="lazy"><span class="sametick" aria-hidden="true">✓</span></button>'
-    + '<div class="samecap"><span>' + esc(when(x.ts, true)) + "</span>" + (canOpen ? '<button type="button" class="linkbtn sameopen" data-pid="' + x.photo_id + '">Whole photo</button>' : "") + "</div></div>";
+    + '<div class="samecap"><span>' + esc(when(x.ts, true)) + "</span>" + (canOpen ? '<button type="button" class="btn sameopen" data-pid="' + x.photo_id + '">Whole photo</button>' : "") + "</div></div>";
 }
 // st: {list, total, all (every one shown), picked (Set of det ids)}
 function html(st, canOpen) {

@@ -874,14 +874,16 @@ table.visitlog td{vertical-align:middle}
 .samehead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.samehead h4{margin:0;font-size:16px}.samehead .samex{flex:none}
 .samepanel .note{margin:8px 0 0}.samemaybe{margin:14px 0 0;font-size:14px}
 .samegrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(132px,calc(50% - 4px)),1fr));gap:12px 8px;margin:10px 0 0}
-.sametile{min-width:0}
-.samepanel .samepick{position:relative;display:block;width:100%;height:auto;padding:0;border:3px solid transparent;border-radius:8px;overflow:hidden;background:var(--chip);cursor:pointer;aspect-ratio:1}
+/* a card: the photo, its words, and its action as a button inside the border, at the bottom (copies.js too) */
+.sametile{display:flex;flex-direction:column;min-width:0;background:var(--surface-1);border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.sametile:has(.samepick[aria-pressed="true"]){border-color:var(--link);box-shadow:0 0 0 2px var(--link)}
+.samepanel .samepick{position:relative;display:block;width:100%;height:auto;padding:0;border:0;border-radius:0;overflow:hidden;background:var(--chip);cursor:pointer;aspect-ratio:1}
+.samepanel .samepick:focus-visible{outline-offset:-3px}
 .samepanel .samepick img{display:block;width:100%;height:100%;max-height:none;object-fit:cover}
-.samepick[aria-pressed="true"]{border-color:var(--link)}
 .sametick{position:absolute;top:6px;right:6px;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:16px;font-weight:700;background:rgba(0,0,0,.45);color:transparent;border:2px solid #fff}
 .samepick[aria-pressed="true"] .sametick{background:var(--btn-primary);color:#fff}
 .samepick.bad{opacity:.5;cursor:default}
-.samecap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 8px;margin-top:4px;font-size:12px;color:var(--text-secondary)}.samecap .linkbtn{font-size:12px}
+.samecap{display:flex;flex-direction:column;flex:1;align-items:flex-start;justify-content:space-between;gap:6px;padding:6px 7px 8px;font-size:13px;color:var(--text-secondary);overflow-wrap:anywhere}
 .sameacts{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;margin-top:14px}
 .lightbox .samepanel{max-width:560px;width:100%;margin:10px auto 0}
 .sameacts .samego{margin-left:auto}

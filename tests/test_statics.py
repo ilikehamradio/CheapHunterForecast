@@ -541,7 +541,7 @@ def test_only_photos_on_the_screen_are_picked_and_nothing_is_cleared_unseen():
           "const bad = s.listHtml([{camera: 'a', name: '<b>x</b>', objects: [{object_id: 1, det_id: null, since: null, last: null, marked: 1, left_out: 0, more: 1, night: true, ended_at: null}]}]);"
           "console.log(JSON.stringify([few, all, bad, s.listHtml([])]))")
     few, every, bad, empty = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
-    assert few.count("samepick") == 6 and "Show all 9" in few and "Clear 2 photos" in few and "Not sure" not in few
+    assert few.count("samepick") == 6 and few.count(chr(34) + "btn sameopen") == 6 and "linkbtn" not in few and "Show all 9" in few and "Clear 2 photos" in few and "Not sure" not in few
     assert every.count("samepick") == 9 and "Not sure about these" in every and "Pick photos to clear" in every
     assert "disabled" in every and "sameopen" not in every
     assert "<b>x</b>" not in bad and "1 photo may show it too. See it" in bad and "<img" not in bad and "null" not in bad
