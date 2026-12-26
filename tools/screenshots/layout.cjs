@@ -2416,7 +2416,7 @@ async function main() {
         await check(page, "sftp fingerprint", cards);
       }
       if (k === "webdav") {
-        await page.fill('#kform [name="url"]', "http://192.168.1.20/photos/");
+        await page.fill('#kform [name="url"]', "http://192.0.2.20/photos/");
         await page.locator('#kform [name="url"]').press("Tab");
         await page.locator("#plainbox:not([hidden])").waitFor();
         await check(page, "http plain warning", cards);
@@ -2514,7 +2514,7 @@ async function main() {
       ...(setupState ? { storageState: setupState } : {}) });
     await sctx.route("**/*", (r) => (r.request().url().startsWith(setupBase) ? r.continue() : r.abort()));
     await sctx.route("**/web/api/setup/info", async (r) => {      // an example home address, not this computer's
-      const res = await r.fetch(), j = await res.json(); j.home_addresses = ["192.168.1.50"]; await r.fulfill({ response: res, json: j }); });
+      const res = await r.fetch(), j = await res.json(); j.home_addresses = ["192.168.50.50"]; await r.fulfill({ response: res, json: j }); });
     const sp = await sctx.newPage();
     if (!setupState) {
       await sp.goto(`${setupBase}/setup?code=${code}`);

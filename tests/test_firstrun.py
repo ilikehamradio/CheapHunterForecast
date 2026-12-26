@@ -19,7 +19,7 @@ from tests.conftest import FakeClassifier, FakeDetector, api_routes
 
 # what a container on a Docker bridge network sees: its own network, and the host as gateway
 DOCKER = firstrun.NetInfo(hops=[ipaddress.ip_network("172.18.0.0/16")], gateways={ipaddress.ip_address("172.18.0.1")})
-LAN = ("192.168.1.20", 50000)
+LAN = ("192.168.50.20", 50000)
 OPEN = {("GET", "/api/v1/health"), ("GET", "/setup"), ("GET", "/web/api/setup/status"),
         ("POST", "/web/api/setup/claim"), ("GET", "/static/{name}"),
         ("GET", "/favicon.ico"),          # a plain icon, no data
@@ -192,10 +192,10 @@ def verdict(peer, xff=None, extra=None, trusted=firstrun.DEFAULT_TRUSTED, net=DO
 
 @pytest.mark.parametrize("peer,xff,extra,ok,why", [
     # a browser on the home network, straight to the published port (Docker keeps its address)
-    ("192.168.1.20", None, None, True, "direct"),
+    ("192.168.50.20", None, None, True, "direct"),
     ("10.0.0.5", None, None, True, "direct"),
     ("fd12:3456::20", None, None, True, "direct"),
-    ("::ffff:192.168.1.20", None, None, True, "direct"),
+    ("::ffff:192.168.50.20", None, None, True, "direct"),
     # the internet, straight in
     ("203.0.113.9", None, None, False, "internet"),
     ("2001:db8::1", None, None, False, "internet"),
@@ -205,26 +205,26 @@ def verdict(peer, xff=None, extra=None, trusted=firstrun.DEFAULT_TRUSTED, net=DO
     # Docker's userland proxy (IPv6 or localhost to a published port) connects from the gateway on anyone's behalf,
     # without X-Forwarded-For: never home, even with a header the visitor may have written themselves
     ("172.18.0.1", None, None, False, "gateway"),
-    ("172.18.0.1", "192.168.1.20", None, False, "gateway"),
+    ("172.18.0.1", "192.168.50.20", None, False, "gateway"),
     # a program on the server itself
     ("127.0.0.1", None, None, False, "local"),
     ("::1", None, None, False, "local"),
     # a reverse proxy in Docker (NPM, Caddy, Traefik) adds X-Forwarded-For: its client decides
-    ("172.18.0.5", "192.168.1.20", None, True, "proxied"),
+    ("172.18.0.5", "192.168.50.20", None, True, "proxied"),
     ("172.18.0.5", "203.0.113.9", None, False, "internet"),
     # a visitor's own forged header ahead of the proxy's: the proxy appends the real address, which wins
-    ("172.18.0.5", "192.168.1.20, 203.0.113.9", None, False, "internet"),
+    ("172.18.0.5", "192.168.50.20, 203.0.113.9", None, False, "internet"),
     # tunnels (cloudflared, Tailscale Funnel, ngrok) connect from a private address and pass the real client on
     ("172.18.0.7", "198.51.100.23", {"cf-connecting-ip": "198.51.100.23"}, False, "internet"),
     ("127.0.0.1", "198.51.100.23", None, False, "internet"),
-    ("172.18.0.7", "192.168.1.20", {"cf-connecting-ip": "198.51.100.23"}, False, "internet"),
+    ("172.18.0.7", "192.168.50.20", {"cf-connecting-ip": "198.51.100.23"}, False, "internet"),
     # a tunnel or container that doesn't say who's behind it: not home
     ("172.18.0.7", None, None, False, "hop-no-xff"),
-    ("172.18.0.7", None, {"forwarded": "for=192.168.1.20"}, False, "proxy-no-xff"),
-    ("172.18.0.7", None, {"x-real-ip": "192.168.1.20"}, False, "proxy-no-xff"),
+    ("172.18.0.7", None, {"forwarded": "for=192.168.50.20"}, False, "proxy-no-xff"),
+    ("172.18.0.7", None, {"x-real-ip": "192.168.50.20"}, False, "proxy-no-xff"),
     # a proxy on the LAN that's in TRUSTED_PROXIES
-    ("192.168.1.2", "192.168.1.20", None, True, "proxied"),
-    ("192.168.1.2", "203.0.113.9", None, False, "internet"),
+    ("192.168.50.2", "192.168.50.20", None, True, "proxied"),
+    ("192.168.50.2", "203.0.113.9", None, False, "internet"),
     ("172.18.0.5", "100.64.1.1", None, False, "internet"),
     ("garbage", None, None, False, "unknown"),
 ])
@@ -234,7 +234,7 @@ def test_lan_verdicts(peer, xff, extra, ok, why):
 
 def test_untrusted_proxy_headers_dont_count():
     # TRUSTED_PROXIES=127.0.0.1 (an older .env): NPM's container isn't trusted, so its header can't be read
-    assert verdict("172.18.0.5", "192.168.1.20", trusted="127.0.0.1") == (False, "untrusted-proxy")
+    assert verdict("172.18.0.5", "192.168.50.20", trusted="127.0.0.1") == (False, "untrusted-proxy")
     assert verdict("172.18.0.5", None, trusted="127.0.0.1") == (False, "hop-no-xff")
 
 
@@ -245,8 +245,8 @@ def test_lan_claim_through_the_whole_app(svc):
     st = npm.get("/web/api/setup/status", headers={"X-Forwarded-For": "203.0.113.9"}).json()
     assert st["home_network"] is False and "internet" in st["why"]
     gw = client(app, ("172.18.0.1", 1))
-    assert gw.post("/web/api/setup/claim", json={}, headers={"X-Forwarded-For": "192.168.1.20"}).status_code == 403
-    r = npm.post("/web/api/setup/claim", json={}, headers={"X-Forwarded-For": "192.168.1.20",
+    assert gw.post("/web/api/setup/claim", json={}, headers={"X-Forwarded-For": "192.168.50.20"}).status_code == 403
+    r = npm.post("/web/api/setup/claim", json={}, headers={"X-Forwarded-For": "192.168.50.20",
                                                            "X-Forwarded-Proto": "https"})
     assert r.status_code == 200 and "secure" in r.headers["set-cookie"].lower()
 
@@ -267,16 +267,16 @@ def test_read_netinfo_bridge_and_host(tmp_path):
     assert set(map(str, n.hops)) == {"172.18.0.0/16", "172.20.0.0/16"}
     assert {str(g) for g in n.gateways} == {"172.18.0.1", "172.20.0.1"}
     # host networking: the LAN isn't a hop (its browsers are people), docker0 is; the router is a gateway
-    host = proc("wlan0\t00000000\t0101A8C0\t0003\t0\t0\t600\t00000000\t0\t0\t0\n"
+    host = proc("wlan0\t00000000\t0132A8C0\t0003\t0\t0\t600\t00000000\t0\t0\t0\n"
                 "docker0\t000011AC\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0\n"
-                "wlan0\t0001A8C0\t00000000\t0001\t0\t0\t600\t00FFFFFF\t0\t0\t0\n",
+                "wlan0\t0032A8C0\t00000000\t0001\t0\t0\t600\t00FFFFFF\t0\t0\t0\n",
                 "fd000000000000000000000000000000 40 00000000000000000000000000000000 00 "
                 "00000000000000000000000000000000 00000100 00000002 00000000 00000001    wlan0\n")
     n = firstrun.read_netinfo(host, in_container=True)
     assert set(map(str, n.hops)) == {"172.17.0.0/16"}
-    assert ipaddress.ip_address("192.168.1.1") in n.gateways
-    assert firstrun.lan_verdict("192.168.1.20", "192.168.1.20", {}, True, n) == (True, "direct")
-    assert firstrun.lan_verdict("192.168.1.1", "192.168.1.1", {}, True, n) == (False, "gateway")   # NAT loopback
+    assert ipaddress.ip_address("192.168.50.1") in n.gateways
+    assert firstrun.lan_verdict("192.168.50.20", "192.168.50.20", {}, True, n) == (True, "direct")
+    assert firstrun.lan_verdict("192.168.50.1", "192.168.50.1", {}, True, n) == (False, "gateway")   # NAT loopback
 
 
 # --------------------------------------------------------------------------- installs from before setup existed
@@ -330,8 +330,8 @@ def test_setup_link_command(cli_env, capsys):
     out = capsys.readouterr().out
     code = firstrun.read_code(cli_env.data_dir)
     assert f"https://forecast.example.com/setup?code={code}" in out and "scan" in out
-    cli.main(["setup-link", "--base", "http://192.168.1.50", "--no-qr"])
-    assert f"http://192.168.1.50/setup?code={code}" in capsys.readouterr().out
+    cli.main(["setup-link", "--base", "http://192.168.50.50", "--no-qr"])
+    assert f"http://192.168.50.50/setup?code={code}" in capsys.readouterr().out
     cli.main(["setup-link", "--code-only"])
     assert capsys.readouterr().out.strip() == code
     pairing.rotate_token(cli_env)
@@ -428,10 +428,10 @@ def test_models_dir_from_env_is_what_the_wizard_and_loader_use(tmp_path, monkeyp
 def test_setup_info_lists_this_computers_home_addresses(svc, monkeypatch):
     """The address step's "Only at home" address when the wizard is open on the server itself (localhost)."""
     from chforecast import pairing
-    monkeypatch.setattr(pairing, "lan_addresses", lambda: ["192.168.1.50"])
+    monkeypatch.setattr(pairing, "lan_addresses", lambda: ["192.168.50.50"])
     c = client(app_for(svc))
     assert c.post("/web/api/setup/claim", json={}).status_code == 200        # home network
-    assert c.get("/web/api/setup/info").json()["home_addresses"] == ["192.168.1.50"]
+    assert c.get("/web/api/setup/info").json()["home_addresses"] == ["192.168.50.50"]
 
 
 def test_setup_wizard_points_cloud_users_to_the_guide():

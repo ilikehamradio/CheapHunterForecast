@@ -352,7 +352,7 @@ def test_unclaimed_server_cant_download_until_claimed(tmp_path, source, server, 
                      weather_enabled=False)
     sv = own_service(fresh, source, server)
     sv.firstrun = firstrun.FirstRun(fresh, net=firstrun.NetInfo())
-    c = TestClient(create_app(sv), client=("192.168.1.20", 50000))
+    c = TestClient(create_app(sv), client=("192.168.50.20", 50000))
     r = c.post("/web/api/admin/models/download", json={})
     assert r.status_code == 503 and r.json().get("setup_required")
     assert sv.downloader.job["state"] == "idle" and server.log == []

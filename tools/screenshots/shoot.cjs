@@ -403,7 +403,7 @@ async function main() {
   await chooser();
   await page.click('[data-prov="webdav"]');
   await page.locator("#kform").waitFor();
-  await page.fill('#kform [name="url"]', "http://192.168.1.20/photos/");
+  await page.fill('#kform [name="url"]', "http://192.0.2.20/photos/");
   await page.locator('#kform [name="url"]').press("Tab");
   await page.locator("#plainbox:not([hidden])").waitFor();
   await shot("settings-cloud-http-plain", page.locator("#srcwizard .card"));

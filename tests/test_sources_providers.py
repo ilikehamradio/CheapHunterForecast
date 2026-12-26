@@ -19,7 +19,7 @@ SECRET = "S3cret-never-shown-42"
 KEY = "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAAfakefakefake\n-----END OPENSSH PRIVATE KEY-----"
 FP = "SHA256:fakefingerprintAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 HOSTKEY = {"algorithm": "ssh-ed25519", "key_type": "ssh-ed25519", "blob": "AAAAC3NzaC1lZDI1NTE5AAAAIFAKE",
-           "fingerprint": FP, "addresses": ["192.168.1.20"]}
+           "fingerprint": FP, "addresses": ["192.0.2.20"]}
 
 FAKE = r'''#!{python}
 import base64, configparser, json, os, sys
@@ -169,11 +169,11 @@ def test_each_provider_makes_this_rclone_remote(client, service, fake, provider,
 
 def test_remote_list_shows_where_not_secrets(client, fake):
     add(client, "nextcloud", {"url": "https://cloud.example.com/remote.php/dav/files/h/", "user": "h", "pass": PW})
-    add(client, "smb", {"host": "192.168.1.20", "user": "cam", "pass": PW, "port": "4455"})
+    add(client, "smb", {"host": "192.0.2.20", "user": "cam", "pass": PW, "port": "4455"})
     rem = {r["name"]: r for r in client.get("/web/api/admin/sources", headers=A).json()["remotes"]}
     assert rem["nextcloud"]["label"] == "Nextcloud"
     assert rem["nextcloud"]["detail"] == "https://cloud.example.com/remote.php/dav/files/h/"
-    assert rem["smb"]["detail"] == "cam@192.168.1.20:4455"
+    assert rem["smb"]["detail"] == "cam@192.0.2.20:4455"
 
 
 # ---------------------------------------------------------------- SFTP: confirmed trust on first use
@@ -189,7 +189,7 @@ def test_sftp_password_with_confirmed_host_key(client, service, fake):
                                "known_hosts_file", "${RCLONE_CONFIG_DIR}/ssh/sftp.known_hosts",
                                "host_key_algorithms", "ssh-ed25519"]]
     kh = service.settings.data_dir / "rclone" / "ssh" / "sftp.known_hosts"
-    assert kh.read_text() == ("[nas.example.lan]:2222,[192.168.1.20]:2222 ssh-ed25519 "
+    assert kh.read_text() == ("[nas.example.lan]:2222,[192.0.2.20]:2222 ssh-ed25519 "
                               "AAAAC3NzaC1lZDI1NTE5AAAAIFAKE\n")
     assert oct(kh.stat().st_mode & 0o777) == "0o600" and oct(kh.parent.stat().st_mode & 0o777) == "0o700"
 

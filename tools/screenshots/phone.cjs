@@ -2,12 +2,12 @@
 // Run through shoot.sh with CHEAPHUNTER_APP set:
 //   node phone.cjs APP_URL SERVER_URL ADMIN_TOKEN OUT_DIR PROFILE_DIR
 // A fresh, throwaway Chromium profile at a phone-sized viewport; only APP_URL and SERVER_URL (both local) are reachable.
-// The app is paired by hand with the example address http://192.168.1.50 (as in the guides): every request to it is
+// The app is paired by hand with the example address http://192.0.2.50 (as in the guides): every request to it is
 // answered by Playwright from SERVER_URL, so the browser never contacts that address.
 const { chromium } = require("playwright");
 
 const [app, server, token, out, profile] = process.argv.slice(2);
-const SHOWN = "http://192.168.1.50";
+const SHOWN = "http://192.0.2.50";
 
 async function main() {
   const ctx = await chromium.launchPersistentContext(profile, {

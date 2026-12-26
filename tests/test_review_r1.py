@@ -1002,3 +1002,22 @@ def test_a_banner_or_note_button_keeps_a_gap_from_the_words_when_it_wraps():
     css = (ROOT / "src/chforecast/webapp/app.css").read_text()
     assert ".banner .bannerbtn{margin:8px 0 2px 8px;padding:3px 10px;font-size:13px" in css      # the size as before
     assert ".note .bannerbtn{margin:8px 0 2px 8px}" in css
+
+
+# ------------------------------------------------------------------ safety: a common home network is never an example
+def test_no_script_or_fixture_names_the_192_168_1_network():
+    """Scripts and tests must never be able to send anything to a real home network (the most common home range is
+    the one named below). An address a script opens is 192.0.2.x (TEST-NET-1, never routed) or a .example or
+    .invalid name; a value that only has to look private (a header, a list on a page, a classifier's input) is another private range."""
+    bad = "192.168." + "1."
+    skip = {".webp", ".png", ".jpg", ".jpeg", ".gif", ".ico", ".pt", ".onnx", ".zip", ".gz", ".db"}
+    hits = []
+    for top in ("tests", "tools"):
+        for p in sorted((ROOT / top).rglob("*")):
+            if p.is_file() and p.suffix.lower() not in skip and "__pycache__" not in p.parts and "node_modules" not in p.parts:
+                try:
+                    text = p.read_text()
+                except (UnicodeDecodeError, OSError):
+                    continue
+                hits += [f"{p.relative_to(ROOT)}:{i}" for i, line in enumerate(text.splitlines(), 1) if bad in line]
+    assert not hits, hits
