@@ -55,6 +55,25 @@ echo "==> Demo data in $WORK"
 "$PY" "$ROOT/tools/demo_db.py" "$WORK/data" --fake --photos "$ROOT/tools/screenshots/demo-photos" \
     --lat 33.30 --lon -108.45 --tz America/Denver 2>&1 | tail -1
 
+# A few made-up copies of Trail's photos (the same bytes, in a second folder), so the Cameras table shows Delete copies
+"$PY" - "$WORK/data" <<'COPIES'
+import hashlib, pathlib, shutil, sqlite3, sys
+data = pathlib.Path(sys.argv[1])
+con = sqlite3.connect(data / "forecast.db")
+rows = con.execute("SELECT photo_id, path, camera, ts, cam_time, source_id FROM photos WHERE camera = 'trail' AND status = 'done' ORDER BY ts DESC LIMIT 12").fetchall()
+for pid, path, cam, ts, cam_time, sid in rows:
+    f = data / "photos" / path
+    to = f"{cam}/second card/{f.name}"
+    (data / "photos" / to).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(f, data / "photos" / to)
+    size, sha = f.stat().st_size, hashlib.sha256(f.read_bytes()).hexdigest()
+    con.execute("UPDATE photos SET size = ? WHERE photo_id = ?", (size, pid))
+    new = con.execute("INSERT INTO photos (source_id, path, size, status, camera, ts, cam_time, queued_at, processed_at) VALUES (?, ?, ?, 'duplicate', ?, ?, ?, '', '')",
+                      (sid, to, size, cam, ts, cam_time)).lastrowid
+    con.executemany("INSERT OR REPLACE INTO photo_hashes VALUES (?, ?, ?)", [(pid, size, sha), (new, size, sha)])
+con.commit()
+COPIES
+
 # Placeholder models so the Server card reads "installed". They only load: every demo photo is already processed,
 # so neither ever runs. (onnxruntime's own tiny sample model stands in for both ONNX files.)
 SAMPLE=$("$PY" -c 'import onnxruntime, pathlib; print(pathlib.Path(onnxruntime.__file__).parent / "datasets" / "sigmoid.onnx")')
