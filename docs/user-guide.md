@@ -1913,13 +1913,16 @@ you did. It has the same form.
    Arizona, Pacific, Alaska, Hawaii) are at the top of the list; every other zone is under **All time zones**.
 3. **Where your cameras are**: the latitude and longitude for sunrise, sunset and weather, used by properties
    without their own location. Press **📍 Use my location** to fill both from this device (it shows on a secure
-   https:// page or on the server itself), or type them ([how to find them](#find-and-paste-your-latitude-and-longitude)).
+   https:// page or on the server itself, and in the CheapHunter app's Server settings after it asks), or type or
+   paste them ([how to find them](#find-and-paste-your-latitude-and-longitude)). **This one is needed:** without a location
+   there's no sunrise, sunset, weather or week forecast, and the forecast shows a red banner with **Set the location**.
+   No location here but your cameras have spots on the map? The card says "Using your cameras' location".
 4. **Clock for new cameras**: the clock setting new cameras start with ([camera clocks](#fix-a-cameras-clock-daylight-saving-or-wrong-time)).
 5. **Use the weather forecast**: leave it checked. Without weather there's no week forecast.
 6. Optional: **Deer season opens** and **Peak of the rut** ([add your season dates](#add-your-season-dates)).
-7. Click **Save**.
+Each change saves by itself, with one green "saved" note: there's no Save button on this card.
 
-![The Location and time zone card: time zone, where your cameras are with a Use my location button, clock for new cameras, use the weather forecast, and a Save button](images/settings-location-time.webp)
+![The Location and time zone card: time zone, where your cameras are with a Use my location button, clock for new cameras, use the weather forecast, and the season dates as Month and Day pickers](images/settings-location-time.webp)
 
 - The location is rounded to about 10 km before any weather request. Only that, the time zone and a date range
   are sent to Open-Meteo.
@@ -1946,17 +1949,18 @@ Settings here are saved on the server and apply right away, overriding `.env` (w
 *Settings → Location & time: optionally enter the day deer season opens and the peak of the rut where you hunt. The forecast uses them only if its check against your photos finds they help.*
 
 1. Open **Settings → Location & time**.
-2. **Deer season opens (optional)**: the month and day, like **11-15**.
-3. **Peak of the rut (optional)**: the month and day the rut peaks where you hunt, like **11-10**. Your state wildlife
-   agency often publishes it. Not sure? Leave it empty.
-4. Click **Save**.
+2. **Deer season opens (optional)**: pick the month, then the day.
+3. **Peak of the rut (optional)**: pick the month, then the day the rut peaks where you hunt. Your state wildlife
+   agency often publishes it. Not sure? Leave it **Not set**.
 
-![The Location and time zone card with the optional Deer season opens and Peak of the rut boxes under Use the weather forecast](images/settings-location-time.webp)
+Each pick saves by itself (a green "saved" note shows); there's no Save button on this card.
+
+![The Location and time zone card with the optional Deer season opens and Peak of the rut pickers under Use the weather forecast](images/settings-location-time.webp)
 
 - The dates repeat every year: only the month and day count.
 - Within a few minutes the server checks its forecast again against your own photos, with and without the dates. It
   uses them only if the forecast comes out clearly better. A date that doesn't fit your photos is simply not used.
-- To stop using a date, empty its box and click **Save**.
+- To stop using a date, tap its **Clear** button.
 - The dates only shape the odds. They don't tell you when you may hunt: **check your state's regulations**.
 
 <details>

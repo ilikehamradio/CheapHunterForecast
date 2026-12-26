@@ -496,7 +496,7 @@ chforecast recount [--no-requeue]
   your own server. In the CheapHunter app's Server settings the app asks first ("Use this phone's location?"), and
   only your server's own page can ask; the answer isn't kept after the screen closes.
 - **Set a location.** Without one (Settings → Location & time, a property's own, or camera spots) the forecast has
-  no sunrise, sunset, weather or percentages, and says so in a banner with a button to fix it.
+  no sunrise, sunset, weather or week forecast, and says so in a banner with a button to fix it.
 - The CheapHunter API never serves photos. The browser web app's own routes (`/web/api/...`, admin token or its
   sign-in cookie only) do, so you can look at your photos on your own server. The CheapHunter Android app's Season log
   uses the same photo routes, with its key in a header. They allow no other websites (no CORS), on purpose, so the
