@@ -667,7 +667,7 @@ photos with this server's head too (409 without the embedder).
   (`same-site`, `cross-site`) gets 403 ("This change came from another page..."). Browsers leave that header out on
   plain `http://` to a home-network address, and old ones always do: then `Origin` (or `Referer` without it) is compared
   with the host and port the request came to (`Host`), and a change gets the same 403 only when the server is certain:
-  its own host name with another port, or, when it knows its address (`PUBLIC_URL`, or a proxy's
+  `Origin: null` (a form on a page that hides its address), its own host name with another port, or, when it knows its address (`PUBLIC_URL`, or a proxy's
   `X-Forwarded-Host`), a page that is neither there nor on `Host`. When it can't tell (no `PUBLIC_URL`, and a proxy
   that hides the address or drops the port), the change is let through; the cookies are SameSite=Strict, so other
   sites are kept out either way. Set `PUBLIC_URL` to the address you open, and pass `Host` on, for the full check. A

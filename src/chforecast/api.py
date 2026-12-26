@@ -369,12 +369,17 @@ class SameSiteOnly:
         no other site gets to use them; what's left is another port or name beside this server. Certain is: the host
         name the request came to with another port than the one it came to; or, when the server knows its address
         (PUBLIC_URL, or the X-Forwarded-Host of a proxy), a page that is neither there nor on the host the request
-        came to. Anything else goes through, as before this check: a proxy may put its own upstream's name in Host, or
+        came to. So is Origin "null": what a browser sends for a form on a page that hides where it is. This server's
+        pages (the installed one, a shared view and the app's Server settings screen too) save with fetch or
+        XMLHttpRequest, which name the page; the app's one form goes to /app-signin (OPEN).
+        Anything else goes through, as before this check: a proxy may put its own upstream's name in Host, or
         drop the port from it, and say nothing. (A page can't make a browser send X-Forwarded headers without asking
         this server first, CORS, so they're good for this whoever sent them.)"""
         def text(k):
             return h.get(k, b"").decode("latin-1").split(",")[0].strip()
         says = text(b"origin") or text(b"referer")
+        if says.lower() == "null":
+            return False
         page = self.address(says) if "://" in says else None
         port = page and (page[1] or page[2])
         if not port:

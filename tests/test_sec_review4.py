@@ -89,7 +89,9 @@ def test_plain_http_change_from_another_port_is_refused(service):
     ({"Origin": "https://forecast.example.com:8443"}, 403),
     ({"Origin": "http://192.0.2.10.evil.example:8080"}, 403),
     ({"Origin": "http://192.0.2.10.evil.example:8080"}, 403),
-    ({"Origin": "null"}, 200), ({"Origin": "http://["}, 200),              # nobody can tell: SameSite=Strict has to do
+    ({"Origin": "null"}, 403), ({"Origin": "null", "Referer": "http://192.0.2.10:8080/"}, 403),
+    ({"Origin": "null", "X-API-Token": "test-token"}, 200),               # no cookie stands in for the key
+    ({"Origin": "http://["}, 200),                                        # nobody can tell: SameSite=Strict has to do
     ({"Origin": "https://localhost", "X-API-Token": "test-token"}, 200),  # the app and scripts send the key itself
     ({"Origin": "http://192.0.2.10:9000", "Authorization": "Basic YTpi"}, 403),
     ({"Origin": "http://192.0.2.10:9000", "Sec-Fetch-Site": "same-origin"}, 200),   # the browser's own word first
