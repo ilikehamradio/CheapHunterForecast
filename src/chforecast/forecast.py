@@ -138,9 +138,13 @@ def build(con, s, cameras=None, days=7) -> dict:
 
     labels_present = {lab for b in blocks for _, lab in b.sightings}
     groups = group_defs(labels_present)
-    if model is None:                 # the self-check hasn't run yet: it's on its way (service._selfcheck_loop)
+    # the self-check hasn't run yet (it's on its way: service._selfcheck_loop), or it ran before most of these photos
+    # were in (a new server's first import, an SD card pulled late): it runs again soon, so an animal without a %
+    # says "Checking…", not "needs more weeks"; a % it already found reliable stays until then
+    pending = model is None or selfcheck.outdated(con, model)
+    if pending:
         eta = selfcheck.eta_minutes(len(rows), len(groups))
-        base["self_check"] = {"checked_at": None, "pending": True, "eta_minutes": eta}
+        base["self_check"] = {**(base["self_check"] or {"checked_at": None}), "pending": True, "eta_minutes": eta}
     per_prop = [{} for _ in blocks]
     gap = timedelta(minutes=s.visit_gap_minutes)
     encoded = {}
@@ -219,10 +223,10 @@ def build(con, s, cameras=None, days=7) -> dict:
             # works a sit out as 1 - (1 - p1)(1 - sit_k p2), and "times better" as that over usual_sit
             "usual_sit": round(usual_sit, 4), "sit_k": round(k, 3), "ratio_power": round(power, 3),
             "calibrated": bool(cal), "show_pct": show_pct,
-            "pct_note": (None if show_pct else PCT_CHECKING.format(n=base["self_check"]["eta_minutes"]) if model is None
+            "pct_note": (None if show_pct else PCT_CHECKING.format(n=base["self_check"]["eta_minutes"]) if pending
                          else PCT_NOTE_OFF if cal and gm["checked_hours"] else PCT_NOTE),
             # why there's no % in a word, for the cards: checking, more_weeks or not_reliable (None: it's shown)
-            "pct_reason": (None if show_pct else "checking" if model is None
+            "pct_reason": (None if show_pct else "checking" if pending
                            else "not_reliable" if cal and gm["checked_hours"] else "more_weeks"),
             # "how often it was right": only once the self-check found the percentages reliable (enough checked weeks)
             "accuracy": acc, "accuracy_note": selfcheck.accuracy_note(acc, name) if show_pct else None,
