@@ -130,7 +130,7 @@ CREATE TABLE IF NOT EXISTS refills (       -- the owner's own trips to the camer
     ts          TEXT NOT NULL,
     note        TEXT NOT NULL DEFAULT '',
     camera      TEXT,                        -- which camera; NULL: not said (older entries: the whole property)
-    kind        TEXT NOT NULL DEFAULT ''     -- what was done: card, refill, check, other; '': not said
+    kind        TEXT NOT NULL DEFAULT ''     -- what was done: card, refill, check, removed, other; '': not said
 );
 CREATE TABLE IF NOT EXISTS feeders (         -- automatic feeder schedule, one per property
     property_id INTEGER PRIMARY KEY,

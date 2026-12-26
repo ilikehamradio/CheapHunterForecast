@@ -15,8 +15,8 @@ missed.
 2. **Which camera?** Pick the camera you were at. When the page shows one camera (the **Cameras:** picker at the
    top), it's picked for you. Went round several cameras? Pick **Several cameras** (with several properties: at
    which property).
-3. **What did you do?** Optional: **Pulled the card**, **Filled the feeder**, **Checked the camera** or
-   **Something else**.
+3. **What did you do?** Optional: **Pulled the card**, **Filled the feeder**, **Checked the camera**, **Took the
+   camera down** or **Something else**.
 4. **When?** **Just now** is picked. Pick **This morning** (8 AM today) or **Yesterday** (this time yesterday), or
    change the date and time in the box.
 5. Optional: a note, like "new batteries".
@@ -32,5 +32,9 @@ you did. It has the same form.
 
 - The day gets a **people** tag in the [season log](look-back-at-the-season-log.md), and the forecast learns how visits
   change in the hours and days after people were there. A trip counts for the camera's whole property.
+- **Took the camera down** is for a camera that's no longer out (taken in for the year, broken, stolen). The
+  forecast waits for a busy camera's photos when they stop, in case its card just hasn't been pulled yet; this
+  tells it they aren't coming, so it stops waiting at once and learns from your other cameras. It needs the camera
+  picked, not **Several cameras**. If the camera goes back out, its new photos count as usual.
 - Logged the wrong one? In **Visits to the spot**, click **Delete** on its row: it goes at once, with no question.
 - The CheapHunter app asks the same on its Forecast page: **Activity → I was at a camera**.

@@ -399,7 +399,9 @@ weights, before calibration.)
   clearly taken (a new camera id at the spot, a stolen camera put back): the hours since are watched about as well
   as before, so they count at once, not after 120 days. A sparse motion-only camera that was there all along, or a
   new one that takes a few photos a week, never ends the wait. A camera moved to another property, or removed with
-  its photos, holds nothing.
+  its photos, holds nothing. And the owner can say a camera is gone: a logged visit **Took the camera down** for it
+  (`kind: removed`), at or after its last photo (or up to 72 h before), ends the wait at once; photos it takes
+  later count as usual.
 - **Clock time.** The time block is clock time, which moves against sunrise at the daylight-saving change; the light
   fact follows the sun.
 - **Small samples.** It forecasts from about 12 visit hours, and categories seen for less than a day are noise. Trust

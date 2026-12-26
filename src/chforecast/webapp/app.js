@@ -1471,7 +1471,8 @@ function camCards() {
 // Settings → Visits to the spot both use this form and send it to api/v1/refills: which camera (or a whole property),
 // what you did, when (Just now is picked, with This morning and Yesterday; the box is filled in and stays for other
 // times) and a note. The CheapHunter app's "I was at a camera" asks the same.
-const VISIT_KINDS = [["card", "Pulled the card"], ["refill", "Filled the feeder"], ["check", "Checked the camera"], ["other", "Something else"]];
+// "removed": the camera is no longer out, so the forecast stops waiting for its photos (it needs the camera picked)
+const VISIT_KINDS = [["card", "Pulled the card"], ["refill", "Filled the feeder"], ["check", "Checked the camera"], ["removed", "Took the camera down"], ["other", "Something else"]];
 const visitKind = k => (VISIT_KINDS.find(x => x[0] === k) || [k, ""])[1];
 const isoMin = t => new Date(t).toISOString().slice(0, 16);
 // the quick times, in the server's time zone: This morning (8 AM today) only once it's past 8 AM
@@ -1519,6 +1520,7 @@ function bindVisitForm(f, after, cancel) {
     if (picked && picked.value === "now") ts.value = isoMin(nowT());    // the form may have been open a while
     if (ts.value > isoMin(nowT() + 3600e3)) { msg.textContent = "That’s in the future: pick when you were there."; ts.focus(); return; }
     const kind = f.querySelector('input[name="kind"]:checked');
+    if (kind && kind.value === "removed" && !where.startsWith("c:")) { msg.textContent = "Pick the camera you took down."; f.elements.where.focus(); return; }
     const body = {ts: ts.value.length === 16 ? ts.value + ":00" : ts.value, note: f.elements.note.value.trim(), kind: kind ? kind.value : ""};
     if (where.startsWith("c:")) body.camera = where.slice(2); else body.property_id = +where.slice(2);
     msg.textContent = "";

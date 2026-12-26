@@ -27,7 +27,7 @@ from typing import Annotated
 from pydantic import Field, StrictBool, StrictInt, StringConstraints, field_validator
 
 from .body import Body
-from . import (API_VERSION, __version__, access, admin_web, appsignin, db, devices, firstrun, forecast, hashfill, pairing, pipeline,
+from . import (API_VERSION, __version__, access, admin_web, appsignin, db, devices, fcmodel, firstrun, forecast, hashfill, pairing, pipeline,
                places, recheck_web, setup_web, storage_web, teach_web, upload_web, views, web, corrections_web)
 from .pipeline import queue_counts
 
@@ -105,8 +105,9 @@ class Refill(Body):
     note: str = Field("", max_length=200)
     property_id: int = 1
     camera: str | None = Field(None, min_length=1, max_length=200)
-    # what was done: pulled the card, filled the feeder, checked the camera, something else; "": not said
-    kind: str = Field("", pattern="^(|card|refill|check|other)$")
+    # what was done: pulled the card, filled the feeder, checked the camera, took the camera down (removed: the
+    # forecast stops waiting for its photos, fcmodel.taken_down; needs the camera), something else; "": not said
+    kind: str = Field("", pattern="^(|card|refill|check|removed|other)$")
 
     _date = field_validator("ts")(real_date)
 
@@ -902,6 +903,8 @@ def create_app(service) -> FastAPI:
     @app.post(v1 + "/refills", dependencies=[Depends(admin)], status_code=201)
     def add_refill(body: Refill):
         pid = body.property_id
+        if body.kind == fcmodel.TAKEN_DOWN and body.camera is None:
+            raise HTTPException(422, "pick the camera you took down")
         with service.writer() as c:
             if body.camera is not None:
                 row = c.execute("SELECT property_id FROM cameras WHERE camera = ?", (body.camera,)).fetchone()
@@ -913,15 +916,22 @@ def create_app(service) -> FastAPI:
             need_property(c, pid)
             rid = c.execute("INSERT INTO refills (property_id, ts, note, camera, kind) VALUES (?, ?, ?, ?, ?)",
                             (pid, body.ts, body.note, body.camera, body.kind)).lastrowid
-        service.request_forecast()
+        if body.kind == fcmodel.TAKEN_DOWN:
+            service.setup_changed()       # the forecast no longer waits for that camera: built and checked again now
+        else:
+            service.request_forecast()
         return {"refill_id": rid, "property_id": pid, "ts": body.ts, "note": body.note, "camera": body.camera,
                 "kind": body.kind}
 
     @app.delete(v1 + "/refills/{refill_id}", dependencies=[Depends(admin)], status_code=204)
     def del_refill(refill_id: int):
         with service.writer() as c:
+            row = c.execute("SELECT kind FROM refills WHERE refill_id = ?", (refill_id,)).fetchone()
             c.execute("DELETE FROM refills WHERE refill_id = ?", (refill_id,))
-        service.request_forecast()
+        if row and row[0] == fcmodel.TAKEN_DOWN:
+            service.setup_changed()       # that camera is waited for again
+        else:
+            service.request_forecast()
 
     @app.get(v1 + "/feeder", dependencies=[Depends(admin)])
     def get_feeder(property: int = Query(places.DEFAULT_PROPERTY)):

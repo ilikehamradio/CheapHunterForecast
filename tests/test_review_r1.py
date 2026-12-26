@@ -157,3 +157,109 @@ def test_replaced_cameras_on_junk():
                 + [(t + timedelta(days=20, hours=6 * i), {"camera": "b"}) for i in range(160)], key=lambda x: x[0])
     last = {"g": Pp[-1][0]}
     assert M.replaced_cameras(Pp, {"a": "g", "b": "g"}, last, {"g"}) == set()
+
+
+# ------------------------------------------------------------------ F4: the owner can say a camera is gone
+from fastapi.testclient import TestClient  # noqa: E402
+
+from chforecast import selfcheck  # noqa: E402
+from chforecast.api import create_app  # noqa: E402
+
+ADMIN = {"Authorization": "Bearer test-token"}
+
+
+def calls_of(service, monkeypatch):
+    calls = []
+    monkeypatch.setattr(service, "request_forecast", lambda *a, **k: calls.append("forecast"))
+    monkeypatch.setattr(service, "request_selfcheck",
+                        lambda urgent=False: calls.append("selfcheck!" if urgent else "selfcheck"))
+    return calls
+
+
+def _sd_and_cell(service, ago=60):
+    t0 = start(ago)
+    with service.writer() as con:
+        season(con, "sd", t0, range(30), hours=(5, 6, 7, 17, 18, 19))
+        season(con, "cell", t0, range(0, ago - 1, 2), hours=(12,))
+    return t0 + timedelta(days=29, hours=19)                 # the busy camera's last photo
+
+
+def test_took_the_camera_down_ends_the_wait_at_once_and_deleting_it_brings_the_wait_back(service, monkeypatch):
+    last = _sd_and_cell(service)
+    client = TestClient(create_app(service))
+    assert until(service, {"sd", "cell"}) == last
+    with service.writer() as con:
+        mark = selfcheck.setup_mark(con, service.settings)
+    calls = calls_of(service, monkeypatch)
+    r = client.post("/api/v1/refills", headers=ADMIN,
+                    json={"ts": (last + timedelta(hours=1)).strftime(ISO), "camera": "sd", "kind": "removed"})
+    assert r.status_code == 201, r.text
+    assert calls == ["forecast", "selfcheck!"]               # built and checked again now, not at the daily check
+    assert until(service, {"sd", "cell"}) is None
+    with service.writer() as con:
+        assert selfcheck.setup_mark(con, service.settings) != mark     # a stored check knows it's about the old hours
+    del calls[:]
+    assert client.delete(f"/api/v1/refills/{r.json()['refill_id']}", headers=ADMIN).status_code == 204
+    assert calls == ["forecast", "selfcheck!"]
+    assert until(service, {"sd", "cell"}) == last
+    with service.writer() as con:
+        assert selfcheck.setup_mark(con, service.settings) == mark
+
+
+def test_took_it_down_needs_the_camera_and_other_visits_change_nothing(service, monkeypatch):
+    last = _sd_and_cell(service)
+    client = TestClient(create_app(service))
+    calls = calls_of(service, monkeypatch)
+    ts = (last + timedelta(hours=1)).strftime(ISO)
+    r = client.post("/api/v1/refills", headers=ADMIN, json={"ts": ts, "kind": "removed"})
+    assert r.status_code == 422 and "pick the camera you took down" in r.text
+    r = client.post("/api/v1/refills", headers=ADMIN, json={"ts": ts, "kind": "removed", "camera": "nope"})
+    assert r.status_code == 404
+    for junk in ("gone", "REMOVED", "removed ", 7, None, ["removed"]):
+        assert client.post("/api/v1/refills", headers=ADMIN,
+                           json={"ts": ts, "camera": "sd", "kind": junk}).status_code == 422, junk
+    assert calls == []
+    # a card pull, a check, another camera taken down: the busy camera is still waited for
+    for body in ({"camera": "sd", "kind": "card"}, {"camera": "sd", "kind": "check"}, {"camera": "sd"},
+                 {"camera": "cell", "kind": "removed"}):
+        assert client.post("/api/v1/refills", headers=ADMIN, json={"ts": ts, **body}).status_code == 201
+    assert until(service, {"sd", "cell"}) == last
+
+
+@pytest.mark.parametrize("when, ends", [
+    (timedelta(days=-30), False),          # taken down a month before its last photo: it went back out since
+    (timedelta(hours=-80), False),
+    (timedelta(hours=-48), True),          # the time logged is rarely to the minute
+    (timedelta(0), True),
+    (timedelta(days=20), True),
+])
+def test_took_it_down_counts_only_from_about_its_last_photo(service, when, ends):
+    last = _sd_and_cell(service)
+    with service.writer() as con:
+        con.execute("INSERT INTO refills (property_id, ts, camera, kind) VALUES (1, ?, 'sd', 'removed')",
+                    ((last + when).strftime(ISO),))
+    assert (until(service, {"sd", "cell"}) is None) == ends
+
+
+def test_a_camera_taken_down_that_goes_back_out_is_waited_for_again(service):
+    last = _sd_and_cell(service, ago=90)
+    with service.writer() as con:
+        con.execute("INSERT INTO refills (property_id, ts, camera, kind) VALUES (1, ?, 'sd', 'removed')",
+                    (last.strftime(ISO),))
+    assert until(service, {"sd", "cell"}) is None
+    with service.writer() as con:                              # back out 10 days later, a card pulled 20 days on
+        season(con, "sd", last + timedelta(days=10), range(20), hours=(5, 6, 7, 17, 18, 19))
+    got = until(service, {"sd", "cell"})
+    assert got is not None and got > last + timedelta(days=28)
+
+
+def test_junk_in_the_visit_log_doesnt_break_the_forecast(service):
+    last = _sd_and_cell(service)
+    with service.writer() as con:
+        for ts, cam in (("", "sd"), ("not a date", "sd"), ("2026-02-30T10:00:00", "sd"), ("9999-12-31T23:59:59", "ghost"),
+                        ("2026-11-01T10:00:00+05:00", "ghost")):
+            con.execute("INSERT INTO refills (property_id, ts, camera, kind) VALUES (99, ?, ?, 'removed')", (ts, cam))
+        vkey, lp = {}, {"sd": last}
+        assert M.taken_down(con, vkey, lp) == set()
+        assert M.taken_down(con, {}, {}) == set()
+        selfcheck.setup_mark(con, service.settings)            # hashes whatever is there

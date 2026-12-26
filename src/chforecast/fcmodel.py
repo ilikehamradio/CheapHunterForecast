@@ -261,6 +261,26 @@ def replaced_cameras(Pp, vkey: dict, last_photo: dict, main: set, days=28) -> se
     return out
 
 
+TAKEN_DOWN = "removed"     # a logged visit of this kind (refills.kind) with a camera: the owner took it down
+
+
+def taken_down(con, vkey: dict, last_photo: dict) -> set:
+    """The keys whose camera the owner logged as taken down ("I was at a camera" → Took the camera down) at or
+    after its last photo (or up to ACTIVE_GAP_H before it: the time logged is rarely to the minute). Its photos
+    aren't coming, so it isn't waited for. Photos it takes later (it went back out) end that: it waits like any
+    other camera again."""
+    out = set()
+    for ts, cam in con.execute("SELECT ts, camera FROM refills WHERE kind = ? AND camera IS NOT NULL", (TAKEN_DOWN,)):
+        k = vkey.get(cam, cam)
+        try:
+            t = datetime.fromisoformat(ts).replace(tzinfo=None)
+        except (TypeError, ValueError):
+            continue
+        if k in last_photo and t >= last_photo[k] - timedelta(hours=ACTIVE_GAP_H):
+            out.add(k)
+    return out
+
+
 def visit_runs(csight, labs, gap: timedelta) -> list[tuple[datetime, datetime, list[str]]]:
     """Visits of one animal group at one property: (start, end, cameras) of runs no more than gap apart."""
     out = []
@@ -328,7 +348,8 @@ def gather(con, s, sel: set[str]) -> list[Prop]:
         p.csight = [(t, c, lab) for t, c, lab in sightings if cp[c] == pid]
         p.keyhours = {k: set(v) for k, v in per_cam.items()}
         main = main_cameras(Pp, vkey, last_photo)
-        p.until = waiting_until(end, last_photo, main - replaced_cameras(Pp, vkey, last_photo, main))
+        gone = replaced_cameras(Pp, vkey, last_photo, main) | taken_down(con, vkey, last_photo)
+        p.until = waiting_until(end, last_photo, main - gone)
         out.append(p)
     if sh:
         homes = {key: home for key, home in sh.values()}
