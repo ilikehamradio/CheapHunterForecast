@@ -281,3 +281,104 @@ def test_the_fit_on_junk_never_warns_or_returns_nan(case):
         warnings.simplefilter("error")
         w, b = M.fit(X, y, 0.5, wt, offset=off)
     assert np.all(np.isfinite(w)) and np.isfinite(b)
+
+
+# ------------------------------------------------------------------ 4. the daily check and the clocks
+ZONES = ["UTC", "America/Chicago", "Europe/Berlin", "Asia/Tokyo", "Pacific/Kiritimati", "Pacific/Pago_Pago"]
+
+
+@pytest.fixture
+def process_zone():
+    """Sets the zone of the process's own clock (a Docker container runs in UTC; a bare install in the host's)."""
+    old = os.environ.get("TZ")
+
+    def set_(name):
+        os.environ["TZ"] = name
+        time.tzset()
+    yield set_
+    if old is None:
+        os.environ.pop("TZ", None)
+    else:
+        os.environ["TZ"] = old
+    time.tzset()
+
+
+def _stored(con, s, **kw):
+    m = {"version": selfcheck.MODEL_VERSION, "groups": {}, "setup": selfcheck.setup_mark(con, s), **selfcheck.photo_mark(con)}
+    m.update(kw)
+    selfcheck.save(con, m)
+
+
+def _utc(ago: timedelta) -> str:
+    return (datetime.now(timezone.utc) - ago).isoformat(timespec="seconds")
+
+
+def _local(zone, ago: timedelta) -> str:
+    return (datetime.now(ZoneInfo(zone)) - ago).replace(tzinfo=None).isoformat(timespec="seconds")
+
+
+@pytest.mark.parametrize("proc", ["UTC", "America/Chicago", "Asia/Tokyo"])
+@pytest.mark.parametrize("tz", ZONES)
+def test_the_check_is_due_a_day_after_it_ran_in_any_zone(tmp_path, process_zone, proc, tz):
+    con = make_db(tmp_path / "forecast.db", random_season(days=3))
+    s = bare(tmp_path, tz=tz)
+    process_zone(proc)
+    selfcheck.save(con, selfcheck.run(con, s))                 # as the server stores it
+    m = selfcheck.load(con)
+    assert m["checked_utc"].endswith("+00:00") and m["checked_at"] == _local(tz, timedelta(0))[:16] + m["checked_at"][16:]
+    assert not selfcheck.due(con, s=s)                         # not at every 10-minute look (east of UTC it was)
+    for ago, due in ((timedelta(hours=18, minutes=5), False), (timedelta(hours=23, minutes=55), False),
+                     (timedelta(hours=24, minutes=1), True), (timedelta(days=9), True)):
+        _stored(con, s, checked_at=_local(tz, ago), checked_utc=_utc(ago))
+        assert selfcheck.due(con, s=s) is due, (proc, tz, ago)
+
+
+@pytest.mark.parametrize("proc", ["UTC", "Asia/Tokyo"])
+@pytest.mark.parametrize("tz", ZONES)
+def test_a_check_stored_without_utc_is_read_in_the_owners_zone(tmp_path, process_zone, proc, tz):
+    """Checks stored before checked_utc existed have only checked_at, in the owner's zone. Read against the
+    process's clock it was due after 18 h in America/Chicago and at every look east of UTC."""
+    con = make_db(tmp_path / "forecast.db", random_season(days=3))
+    s = bare(tmp_path, tz=tz)
+    process_zone(proc)
+    for ago, due in ((timedelta(minutes=1), False), (timedelta(hours=18, minutes=5), False),
+                     (timedelta(hours=23, minutes=55), False), (timedelta(hours=24, minutes=1), True)):
+        _stored(con, s, checked_at=_local(tz, ago))
+        assert selfcheck.due(con, s=s) is due, (proc, tz, ago)
+
+
+def test_an_old_check_across_the_clock_change_counts_real_hours(tmp_path, process_zone):
+    con = make_db(tmp_path / "forecast.db", random_season(days=3))
+    s = bare(tmp_path, tz="America/Chicago")
+    process_zone("UTC")
+    _stored(con, s, checked_at="2026-10-31T12:00:00")           # noon CDT = 17:00 UTC; the clocks go back that night
+    at = lambda hh, mm: datetime(2026, 11, 1, hh, mm, tzinfo=timezone.utc)
+    assert not selfcheck.due(con, at(16, 59), s=s)              # 10:59 CST: 23 h 59 min later, not 22 h 59
+    assert selfcheck.due(con, at(17, 0), s=s)
+    _stored(con, s, checked_at="2026-03-07T12:00:00")           # and forward in spring: noon CST = 18:00 UTC
+    assert not selfcheck.due(con, datetime(2026, 3, 8, 17, 59, tzinfo=timezone.utc), s=s)
+    assert selfcheck.due(con, datetime(2026, 3, 8, 18, 0, tzinfo=timezone.utc), s=s)
+
+
+@pytest.mark.parametrize("kw", [
+    {"checked_utc": "not a date", "checked_at": "Feb 30"}, {"checked_utc": 12}, {"checked_utc": None, "checked_at": None},
+    {}, {"checked_at": ""}, {"checked_at": "2026-02-30T10:00:00"}, {"checked_utc": ["x"]},
+    {"checked_utc": "2099-01-01T00:00:00+00:00"},              # a check "from the future" (the clock was set back)
+])
+def test_junk_check_times_run_the_check_again_without_a_crash(tmp_path, kw):
+    con = make_db(tmp_path / "forecast.db", random_season(days=3))
+    s = bare(tmp_path)
+    _stored(con, s, **kw)
+    assert selfcheck.due(con, s=s) is True
+    assert selfcheck.due(con) is True
+
+
+def test_a_utc_time_stored_without_its_zone_is_still_utc(tmp_path, process_zone):
+    con = make_db(tmp_path / "forecast.db", random_season(days=3))
+    s = bare(tmp_path, tz="Asia/Tokyo")
+    process_zone("Asia/Tokyo")
+    naive = datetime.now(timezone.utc).replace(tzinfo=None)
+    _stored(con, s, checked_utc=(naive - timedelta(hours=2)).isoformat(timespec="seconds"), checked_at="junk")
+    assert not selfcheck.due(con, s=s)
+    _stored(con, s, checked_utc=(naive - timedelta(hours=25)).isoformat(timespec="seconds"), checked_at="junk")
+    assert selfcheck.due(con, s=s)

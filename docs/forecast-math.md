@@ -390,7 +390,9 @@ weights, before calibration.)
   found reliable stays. A whole recount (the minimum animal confidence, the repeat filter, a merge, Recount) or new
   labels (which animals live there, a new species model) run it again too, once the counts are done. The day is
   counted in UTC (`checked_utc`), so the server's time zone setting and the
-  container's own clock zone can't make it run early or at every look.
+  container's own clock zone can't make it run early or at every look, and a clock change doesn't stretch or
+  shrink it. A check stored before `checked_utc` existed has only `checked_at` (the wall clock in the time zone
+  picked in Settings): it's read in that zone, not the container's.
 - **Forecast weather is a forecast.** The model learned from recorded weather and is applied to forecast weather.
   The point is rounded to about 10 km.
 - **Clock time.** The time block is clock time, which moves against sunrise at the daylight-saving change; the light

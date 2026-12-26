@@ -617,9 +617,27 @@ def setup_mark(con, s) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
 
+def last_run(m: dict, s=None) -> datetime:
+    """When the stored check ran, as a UTC time. checked_utc if it has one (a time without a zone there is UTC).
+    A check stored before checked_utc existed has only checked_at, the wall clock in the owner's time zone (s.zone):
+    read in that zone, not the process's (a Docker container runs in UTC whatever zone is picked in Settings, so a
+    Chicago check looked 6 hours older than it was, and one east of UTC looked like the future). Without settings:
+    the process's zone. Raises ValueError, TypeError or KeyError for junk."""
+    if m.get("checked_utc"):
+        t = datetime.fromisoformat(m["checked_utc"])
+        return t.replace(tzinfo=timezone.utc) if t.tzinfo is None else t.astimezone(timezone.utc)
+    t = datetime.fromisoformat(m["checked_at"])
+    if t.tzinfo is None and s is not None:
+        t = t.replace(tzinfo=s.zone)
+    return t.astimezone(timezone.utc)          # no zone still: the process's own
+
+
 def due(con, now: datetime | None = None, s=None) -> bool:
     """The check should run again: none yet, an SD card pulled late, a changed setup since it ran (with s: a new
-    location, time zone, visit gap, camera move or view group, setup_mark), or a day since it ran."""
+    location, time zone, visit gap, camera move or view group, setup_mark), or a day since it ran. The day is
+    counted in UTC on both sides (last_run), so neither the process's zone, the owner's, nor a clock change
+    stretches or shrinks it. now: a UTC or zoned time to count from (default: the clock); a time without a zone is
+    a test's own clock, on the same wall clock as checked_at."""
     m = load(con)
     if m is None:
         return True
@@ -628,13 +646,13 @@ def due(con, now: datetime | None = None, s=None) -> bool:
     if s is not None and m.get("setup") != setup_mark(con, s):
         return True
     try:
-        if now is None and m.get("checked_utc"):
-            last, now = datetime.fromisoformat(m["checked_utc"]), datetime.now(timezone.utc)
-        else:           # a check from before v0.1.43 (or a test's own clock): the server's local time
-            last, now = datetime.fromisoformat(m["checked_at"]), now or datetime.now()
-    except (KeyError, ValueError, TypeError):
+        if now is not None and now.tzinfo is None:
+            last = datetime.fromisoformat(m["checked_at"])
+        else:
+            last, now = last_run(m, s), now or datetime.now(timezone.utc)
+        return now - last >= EVERY or now < last
+    except (KeyError, ValueError, TypeError, OverflowError, OSError):
         return True
-    return now - last >= EVERY or now < last
 
 
 def summary(model: dict | None) -> dict | None:
