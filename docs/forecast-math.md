@@ -10,7 +10,7 @@ formula, a worked example with made-up numbers, what the model assumes, and how 
 > for shooting hours, baiting, trail cameras and seasons. See [the disclaimers](disclaimers.md).
 
 The code is in `src/chforecast/fcmodel.py` (the model's pieces), `src/chforecast/forecast.py` (the coming week),
-`src/chforecast/selfcheck.py` (the self-check against your photos), `src/chforecast/astro.py` (sun, shooting light),
+`src/chforecast/selfcheck.py` (the self-check against your photos), `src/chforecast/daylist.py` (the next 7 days, one line a day), `src/chforecast/astro.py` (sun, shooting light),
 `src/chforecast/pipeline.py` (photos to sightings and visits) and `src/chforecast/webapp/app.js` and `plain.js` (the
 words and colors). The CheapHunter app uses the same formulas (`src/lib/forecastServer.ts`, `plainWords.ts`).
 
@@ -22,11 +22,12 @@ words and colors). The CheapHunter app uses the same formulas (`src/lib/forecast
 4. [What the model knows about each hour](#what-the-model-knows-about-each-hour)
 5. [The model](#the-model)
 6. [From the model to the screens](#from-the-model-to-the-screens)
-7. [A worked example](#a-worked-example)
-8. [What it assumes, and its limits](#what-it-assumes-and-its-limits)
-9. [The self-check: when a percentage is shown](#the-self-check-when-a-percentage-is-shown)
-10. [How well it does](#how-well-it-does)
-11. [Research behind the choices](#research-behind-the-choices)
+7. [The next 7 days, one line a day](#the-next-7-days-one-line-a-day)
+8. [A worked example](#a-worked-example)
+9. [What it assumes, and its limits](#what-it-assumes-and-its-limits)
+10. [The self-check: when a percentage is shown](#the-self-check-when-a-percentage-is-shown)
+11. [How well it does](#how-well-it-does)
+12. [Research behind the choices](#research-behind-the-choices)
 
 ## The short version
 
@@ -51,6 +52,8 @@ In plain words:
    forecast against what your cameras saw. Percentages are shown only for animals where they came out close to what
    happened. Elsewhere the server sends no percentage (`p: null`) and the screens say why: "More weeks needed",
    or "Not reliable yet" when the check found them off.
+10. The **next 7 days** list is separate and simpler: a % and a "give or take" for the best 2 hours of every day,
+    counted from the days your cameras ran. It doesn't wait for the self-check.
 
 ## From photos to visits
 
@@ -314,6 +317,78 @@ x_v is an odds ratio against the fact's average category. For small chances it's
 
 **Visits a day.** Season: all visits over the calendar days with a camera running. Last 2 weeks: the same over the
 last 14 such days.
+
+## The next 7 days, one line a day
+
+For each day, the 2 hours in shooting light with the best chance, that chance in %, and a margin ("28%, give or take
+36"). It doesn't use the hourly model or the self-check, and it waits for nothing: every camera's newest photos
+count at once, also while an SD card is still out there. From 10 days with a camera running through the hours there's
+always a % and a margin; with fewer, or when the newest photo is more than 28 days old, a plain reason.
+
+**The chance.** For a 2-hour window w (any clock hour can start one), over the last 120 days before the newest photo:
+
+```
+ω(d)  = 0.5 ^ (days ago / 28)                        a day 4 weeks old counts half
+m     = Σ ω·y / Σ ω                                  over all daytime windows (6 AM to 7 PM)
+chance(w) = (Σ ω(d)·y(d,w) + 15·m) / (Σ ω(d) + 15)   y = 1 if a visit started in the 2 hours that day
+```
+
+A day counts only when a camera ran through both hours; a day no camera ran is no day, not a "no deer" day. The 15 pretend
+days at the average window's rate keep a few lucky days from becoming 90%, and keep the best of many windows from
+looking better than it is. Between the newest photo and the day asked about the counts go on aging, so a list from
+old photos leans more on the average.
+
+**Several cameras.** A day with three cameras has more chances of a photo than a day with one, and a slow camera's quiet
+day isn't a day without deer. So each camera gets a share: its visits over the busiest camera's, counted only in the
+windows both ran, with 15 pretend visits on each side (so a few days together prove little), between 0.25 and 1.5. On a day whose
+running cameras add up to E, the chance of a visit is taken as 1 − e^(−a·E); the a that fits the days best (with the
+same weights and the same 15 days) gives the % for **one camera like your busiest**: 1 − e^(−a). Cameras on the same
+spot are one camera; one logged as taken down isn't the yardstick. So a second camera doesn't double the %, and a
+slower camera left on its own doesn't fake a drop. What this can't do: two cameras that never ran at the same time can't be
+compared. They count the same, and if one spot really is slower, the % drifts toward it over the next weeks.
+
+**No day adjustment.** Weather, the moon and the hourly model don't move a day up or down. Days with the same best
+window get the same %, on purpose (see the numbers below): the list says "No day really stands out this week." when the
+days differ by less than the margin. What does change a day: which hours are in shooting light, and, today, which are left.
+
+**The margin.** The same method is replayed on your past weeks: for every second day D, the list for the next 7 days is
+worked out from the days before D only, and its average % is compared with how often a visit really came in those windows (weeks with
+at least 5 countable days). The misses, in units of p(1 − p) so that small chances get small margins, give
+
+```
+size   = (weeks · mean(miss² / (p(1 − p))) + 4 · 0.4) / (weeks + 4) · (1 + 0.7 / (weeks + 4))²
+margin = 1.28 · √(size · p(1 − p))
+```
+
+So a server with few weeks starts from what a real season showed (0.4; chance alone over 7 days would be 0.14) and moves to
+its own misses. It covers the luck of 7 days **and** the swings from week to week, and is meant to hold the coming
+week's real share about 8 times out of 10. When the newest photo is some days old, the replay leaves the same gap.
+% and margin are kept inside 1–99.
+
+**How it did on one real season** (the season described [below](#how-well-it-does), walking forward day by day; miss = the
+week's average % against the share that came; the brackets are 80% ranges from resampling whole weeks). For any deer, 60 starting days:
+
+| Method | Too high by | Average miss | Truth inside the margin |
+|---|---|---|---|
+| **This list** | 8 points (−2 to +18) | 26 points (21–31) | 78% |
+| Last 4 weeks' count | 12 (−1 to +26) | 32 (27–38) | 70% |
+| Season's count | 19 (+8 to +29) | 28 (21–35) | 73% |
+| The hourly model's %, same windows | 11 (+2 to +20) | 24 (19–28) | 87% |
+
+(The margin is this list's in every row.) Over the season's last 4 weeks (21 starting days): too high by 10 points, average miss 21, inside
+81%. Does: miss 26, inside 81%; bucks: miss 30, inside 72% (the rut's swings). The differences between the methods are mostly within the
+ranges, so this isn't proof that one is best; the half-life (7 days to none) and the pull (5 or 15) hardly changed the
+scores either, so the half-life is the hourly model's and nothing was fine-tuned. The starting size 0.4 comes from this same season.
+
+**Could a day be told from another?** Taking the two days a week that a fact rated best, against that week's average, any
+deer: the hourly model +4 points (−4 to +12), colder than the day before +8 (+2 to +13), rising pressure +3 (−4 to +11), less wind
+−1, the moon (nearer to full) +10 (+4 to +15). Added to the % as a correction learned from earlier weeks only, the hourly model changed
+nothing, colder days and pressure made the scores slightly worse, and the moon made them slightly better (Brier 0.004). Three months hold
+only three moons, eight facts were tried, and it would have moved a day by about 4 points against a margin of 40, so it
+isn't used. The [collar studies](#research-behind-the-choices) found little there either.
+
+The honest summary: the best window is worth knowing (a visit came in it on 44% of days, against 33% in an average
+daylight window), the % is a rough level, and the days of one week can't be ranked from one season of photos.
 
 ## A worked example
 

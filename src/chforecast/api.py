@@ -30,7 +30,7 @@ from typing import Annotated
 from pydantic import BeforeValidator, Field, StrictBool, StrictInt, StringConstraints, field_validator
 
 from .body import Body
-from . import (API_VERSION, __version__, access, admin_web, appsignin, db, devices, fcmodel, firstrun, forecast, hashfill, pairing, pipeline, rut,
+from . import (API_VERSION, __version__, access, admin_web, appsignin, daylist, db, devices, fcmodel, firstrun, forecast, hashfill, pairing, pipeline, rut,
                places, recheck_web, setup_web, statics, statics_web, storage_web, teach_web, upload_web, views, web, corrections_web)
 from .pipeline import queue_counts
 
@@ -691,6 +691,9 @@ def create_app(service) -> FastAPI:
                 for a in blk["animals"].values():
                     a["hours"] = [h for h in a.get("hours", []) if h["ts"] < cut]
                     a["windows"] = [w for w in a["windows"] if w["start"] < cut]
+        for blk in [fc, *fc.get("properties", []), {"animals": fc.get("skipped") or {}}]:
+            for a in blk["animals"].values():
+                daylist.trim(a, days)
         if animal:
             if animal not in fc["animals"]:
                 raise HTTPException(404, f"no forecast for {animal}: pick {words(sorted(fc['animals']))}")
