@@ -23,7 +23,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 from typing import Annotated
 
-from pydantic import BaseModel, Field, StrictInt, StringConstraints, field_validator
+from pydantic import BaseModel, Field, StrictBool, StrictInt, StringConstraints, field_validator
 
 from . import (API_VERSION, __version__, access, admin_web, appsignin, db, devices, firstrun, forecast, hashfill, pairing, pipeline,
                places, recheck_web, setup_web, storage_web, teach_web, upload_web, views, web, corrections_web)
@@ -133,9 +133,10 @@ class Feeder(BaseModel):
 
 
 class PhotosAck(BaseModel):
-    """The owner accepts access.PHOTOS_DISCLAIMER, once for the server: needed before any key gets photos."""
-    accept: bool = False
-    version: int = 0
+    """The owner accepts access.PHOTOS_DISCLAIMER, once for the server: needed before any key gets photos. Strict
+    types: consent is a JSON true, never a string or 1 coerced into one."""
+    accept: StrictBool = False
+    version: StrictInt = 0
 
 
 class UpdateCheck(BaseModel):
