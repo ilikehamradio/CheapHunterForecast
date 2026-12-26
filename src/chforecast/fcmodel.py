@@ -188,7 +188,6 @@ class Prop:
     ncam: dict[datetime, int]                 # cameras running in each of them
     rec: dict                                 # recorded weather by hour
     fc: dict                                  # forecast weather by hour
-    cam_temp: dict
     people: list[datetime]
     sightings: list[tuple[datetime, str]]
     auto: datetime | None                     # an automatic feeder's start
@@ -269,10 +268,6 @@ def gather(con, s, sel: set[str]) -> list[Prop]:
         act = sorted(ncam)
         if not act:
             continue
-        cam_temp = defaultdict(list)
-        for t, r in Pp:
-            if r["temp_f"] is not None:
-                cam_temp[t.replace(minute=0, second=0)].append(r["temp_f"])
         trips, last = [], None
         for t, r in Pp:
             if r["persons"]:
@@ -286,7 +281,7 @@ def gather(con, s, sel: set[str]) -> list[Prop]:
         end, last_photo = Pp[-1][0], {vkey.get(r["camera"], r["camera"]): t for t, r in Pp}
         cams_now = sum(1 for k in keys if end - last_photo[k] <= timedelta(hours=ACTIVE_GAP_H)) or 1
         p = Prop(pl, cams, act, dict(ncam), weather.recorded(con, pl.point), weather.forecast(con, pl.point),
-                 cam_temp, people, [(t, lab) for t, c, lab in sightings if cp[c] == pid], auto, cams_now)
+                 people, [(t, lab) for t, c, lab in sightings if cp[c] == pid], auto, cams_now)
         p.dates = dates
         p.rows = [attrs(p, h, s.zone, dates) for h in act]
         p.shoot = [astro.shooting_light(h, pl.lat, pl.lon, s.zone) for h in act]
@@ -316,13 +311,13 @@ def season_dates(s, pl=None) -> dict:
     return {"rut": rut, "opener": month_day(getattr(s, "season_opener", None))}
 
 
-def _temp(p: Prop, h: datetime, wx: dict, fallback: bool):
+def _temp(h: datetime, wx: dict):
+    """The hour's air temperature from the stored weather, or None: unknown, the same for every hour without it.
+    Never the camera's own thermometer: a camera only reads it when it takes a photo, so "temperature known" would
+    mean "something walked by this hour" and hand the model the answer (with no location saved, or no weather
+    stored for the hour, it once did: the self-check then passed on photos where nothing predicted anything)."""
     w = wx.get(h)
-    if w and w.get("temp_f") is not None:
-        return w["temp_f"]
-    if fallback and p.cam_temp.get(h):
-        return float(np.median(p.cam_temp[h]))
-    return None
+    return w["temp_f"] if w and w.get("temp_f") is not None else None
 
 
 def _tanom(p: Prop, h: datetime, t, wx: dict):
@@ -360,7 +355,7 @@ def attrs(p: Prop, h: datetime, zone, dates: dict, future: bool = False, shoot: 
     cameras running now, "since people" as future_since() guesses it from what's known up to known_until)."""
     pl = p.pl
     wx = p.fc if future else p.rec
-    t = _temp(p, h, wx, fallback=not future)
+    t = _temp(h, wx)
     return {"block": f"{(h.hour // 2) * 2:02d}",
             "light": astro.light(h + timedelta(minutes=30), pl.lat, pl.lon, zone, not (6 <= h.hour < 18)),
             "temp": temp_band(t), "moon": astro.moon_bucket(h.date()),

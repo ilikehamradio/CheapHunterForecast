@@ -286,13 +286,15 @@ def build(con, s, cameras=None, days=7) -> dict:
                      else float(M.sit_p(usual, usual, k)))
         usual, usual_sit = max(usual, 1e-4), max(usual_sit, 1e-4)
         power = float(gm.get("ratio_power") or 1.0)
-        show_pct = bool(gm["show_pct"] and cal and whole)
+        # never with a property that has no location (no sun times or weather): the check can't vouch for it,
+        # even one stored before the location was cleared
+        show_pct = bool(gm["show_pct"] and cal and whole and not no_loc)
         # the latest weeks were off but the season passed: a range (the largest weekly miss either side), if it held
         # week by week and isn't uselessly wide (selfcheck.range_check); else the comparison words only
         rg = gm["range"] or {}
         # no single %: the honest range (the largest weekly miss either side), if it held week by week and is at
         # most 40 points wide (selfcheck.range_check); else the past record only
-        half = rg["half"] if not show_pct and whole and cal and rg.get("ok") else None
+        half = rg["half"] if not show_pct and whole and cal and rg.get("ok") and not no_loc else None
         seen = {f: Counter(r.get(f) for r in rows) for f in cfg["feats"]}
         effects = {}
         for f in cfg["feats"]:

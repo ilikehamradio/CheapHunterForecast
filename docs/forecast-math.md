@@ -131,7 +131,7 @@ Each fact is a category. Each category is a 0/1 column (one-hot encoding).
 |---|---|---|
 | Time block | 00, 02, 04 ... 22 (12 blocks) | The hour of the clock, in 2-hour blocks: block = 2 × ⌊hour / 2⌋ |
 | Light | Dawn, Day, Dusk, Night | At the middle of the hour (h + 30 min): Dawn if within 1 h of sunrise, Dusk if within 1 h of sunset, else Day or Night. Sun times: the NOAA approximation for the property's location. Without a location: Night outside 06:00–18:00 |
-| Temperature | below 30°F, 30s, 40s, 50s, 60s, 70s, 80°F+ | Open-Meteo hourly air temperature at the property's point (rounded to 0.1°). For past hours, recorded weather; for the coming week, the forecast. With no weather for a past hour, the median of the cameras' own temperature stamps in that hour |
+| Temperature | below 30°F, 30s, 40s, 50s, 60s, 70s, 80°F+ | Open-Meteo hourly air temperature at the property's point (rounded to 0.1°). For past hours, recorded weather; for the coming week, the forecast. With no weather stored for an hour (no location, weather off, a failed fetch) the temperature is unknown, the same for every such hour. The camera's own temperature stamp is never used: a camera reads it only when it takes a photo, so "temperature known" would mean "something walked by this hour" and give the model the answer |
 | Since people | under 12 h, 12–48 h, 2–5 days, 5+ days | Hours from the start of the last trip (people seen or logged) that began **before this hour started**, to the start of the hour. A person later in the same hour doesn't count for it: the forecast can't know that at the start of the hour, and counting it made a person who came after the deer look like the cause |
 | Property | one per property | Only with more than one property in the selection: each property's own baseline (a busy spot and a quiet one no longer share one) |
 | Rut (optional) | pre-rut (21 to 8 days before the peak), peak rut (7 before to 7 after), post-rut (8 to 21 after), not rut | Days from the nearest peak of the rut: the property's own date (`rut_peak`), else the server-wide "Peak of the rut" in Settings. A property with neither gets no rut stretch, and the forecast's notes say so. Only if the self-check finds it helps |
@@ -296,7 +296,7 @@ r_day = (Σ p_cal(h) / (u · n)) ^ β      over the day's n shooting-light hours
 still sent, so the sits are still ranked and the grid still colored; the screens say why instead of a number
 (`pct_reason`: "Location needed", "Checking…", "More weeks needed" or "Not reliable yet"). "Location needed"
 comes first: with no location (none of the property's own, no default in Location & time, no camera spot to fall
-back on) light falls back to a fixed 6 am to 6 pm and there's no weather, so the check can't pass. The check runs
+back on) light falls back to a fixed 6 am to 6 pm and there's no weather, so the check never shows a percentage for it, whatever its scores (and the forecast shows none while a location is missing, even with an older check stored). The check runs
 again at once when a location, the time zone, the visit gap, a camera's property or a view group changes, and at its
 next look when its stored setup (a hash, `setup`) no longer matches. (Older CheapHunter apps skip hours and sits without a number, so they show the forecast for those animals
 again once the self-check passes.) Where a number is needed for drawing, the web app works it back from the ratio:
@@ -403,7 +403,7 @@ weights, before calibration.)
 
 Once a day (and soon after you change the season dates), at low priority, the server checks its own forecast against
 your photos (`selfcheck.py`). It waits while photos are being processed. The **first** check (a new server, or the
-first start after an upgrade that changed the check, its `MODEL_VERSION`, now 4) starts 15 seconds after the server does and doesn't wait: on a year of photos from 40
+first start after an upgrade that changed the check, its `MODEL_VERSION`, now 6) starts 15 seconds after the server does and doesn't wait: on a year of photos from 40
 cameras at 3 properties (85,600 photos) it took about 33 seconds. Until it's done, the forecast has no percentages
 (the note says "Checking the forecast against your photos… (about N min)"), and a forecast stored by an older version
 is sent without its old, uncalibrated percentages.
@@ -428,7 +428,8 @@ is sent without its old, uncalibrated percentages.
      percentages, a fixed seed). On one season's few hundred sits that bound is 7-12 points; on a long history it
      falls below 8 and the fixed limits apply;
    - with the final calibration, the same holds over every replayed week;
-   - the forecast beat a flat rate (Brier skill above 0).
+   - the forecast beat a flat rate (Brier skill above 0);
+   - every property with photos has a location to use (its own, the default, or its cameras' spots);
    - each of the latest 2 checked weeks came close on its own: its sits' average said chance within 8 points of
      what happened, or within 2 standard errors of that week's average if that's wider. Over a season a burst of
      visits (the rut) and the quiet weeks after it can average out, but the coming week is like the latest weeks:

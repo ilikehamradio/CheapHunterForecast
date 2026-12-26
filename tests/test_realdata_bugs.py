@@ -1,0 +1,188 @@
+"""Bugs found by running a release on a real database, rebuilt here with made-up data only:
+
+1. no location saved: the camera's own thermometer (known only for hours with a photo) told the model the answer;
+2. a steady camera whose photos all come after the busy camera's last one counted for nothing, without a word;
+3. a location change checks the forecast again at once (default, property, cleared);
+4. the daily check compares UTC with UTC, whatever zone the process or the owner is in;
+5. a huge score overflowed exp() in the fit.
+"""
+import json
+import os
+import time
+import warnings
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+import numpy as np
+import pytest
+
+from chforecast import db, fcmodel as M, forecast, selfcheck
+from chforecast.config import Settings
+
+ISO = "%Y-%m-%dT%H:%M:%S"
+START = datetime(2026, 9, 20)              # 70 days to Nov 29: the US clock change (Nov 1) is inside
+DAYS = 70
+
+
+def bare(d, **kw):
+    """Settings as an owner who never opened Location & time leaves them (the default time zone, no location)."""
+    return Settings(data_dir=d, weather_enabled=False, **kw)
+
+
+def make_db(path, photos, cams=None):
+    """A database from made-up photos: (camera, time, label or None, camera temperature or None)."""
+    con = db.init(path)
+    now = "2026-12-01T00:00:00"
+    with con:
+        for c in sorted(cams or {p[0] for p in photos}):
+            con.execute("INSERT OR IGNORE INTO cameras (camera, name, created_at) VALUES (?, ?, ?)", (c, c, now))
+        for n, (cam, t, label, temp) in enumerate(photos):
+            ts = t.strftime(ISO)
+            pid = con.execute("INSERT INTO photos (path, size, status, camera, ts, temp_f, ir, queued_at) VALUES "
+                              "(?, 1, 'done', ?, ?, ?, 0, ?)", (f"{cam}/{n}.jpg", cam, ts, temp, now)).lastrowid
+            if label:
+                con.execute("INSERT INTO sightings (photo_id, ts, camera, label, count, confidence, score, id_source, "
+                            "light, moon) VALUES (?, ?, ?, ?, 1, 0.9, 0.9, 'model', 'day', 'new')",
+                            (pid, ts, cam, label))
+    return con
+
+
+def random_season(seed=7, rate=0.10, temp=True, cam="cam1", days=DAYS, start=START):
+    """A motion camera: a photo only when something walks by. Deer come at random hours (nothing predicts them),
+    and now and then the wind sets it off. Every photo carries the camera's own temperature."""
+    rng = np.random.default_rng(seed)
+    out = []
+    for h in range(days * 24):
+        t = start + timedelta(hours=h, minutes=int(rng.integers(0, 60)))
+        u = rng.random()
+        if u < rate:
+            out.append((cam, t, "doe", int(40 + 20 * rng.random()) if temp else None))
+        elif u < rate + 0.01:
+            out.append((cam, t, None, int(40 + 20 * rng.random()) if temp else None))
+    return out
+
+
+def all_cams(con):
+    return {r[0] for r in con.execute("SELECT camera FROM cameras")}
+
+
+# ------------------------------------------------------------------ 1. the camera's thermometer told the answer
+def test_random_deer_hours_with_no_location_never_earn_a_percentage(tmp_path):
+    con = make_db(tmp_path / "forecast.db", random_season())
+    s = bare(tmp_path)
+    assert not s.has_location
+    model = selfcheck.run(con, s)
+    assert model["groups"], "enough visits for a check"
+    for g, gm in model["groups"].items():
+        assert not gm["show_pct"], (g, gm["scores"])
+        # nothing predicts a random hour: about a coin toss, not the 0.83-0.94 the thermometer gave
+        assert gm["scores"]["auc"] < 0.65, (g, gm["scores"])
+    selfcheck.save(con, model)
+    f = forecast.build(con, s)
+    for a in f["animals"].values():
+        assert not a["show_pct"] and a["accuracy_note"] is None and a["pct_reason"] == "no_location"
+
+
+def test_random_deer_hours_with_a_location_but_no_stored_weather_neither(tmp_path):
+    """The same leak with a location saved and the weather never fetched (or switched off): every hour's
+    temperature came from the camera, so only hours with a photo had one."""
+    con = make_db(tmp_path / "forecast.db", random_season(seed=11))
+    model = selfcheck.run(con, bare(tmp_path, lat=33.30, lon=-108.45))
+    assert model["groups"]
+    for g, gm in model["groups"].items():
+        assert not gm["show_pct"] and gm["scores"]["auc"] < 0.65, (g, gm["scores"])
+
+
+def test_a_photo_in_an_hour_tells_the_model_nothing_about_that_hour(tmp_path):
+    """Every fact the model can use (the default ones and the ones kept for backtests) is the same for an hour
+    whether or not the camera took a photo in it. Only "since people" may change, and only for later hours."""
+    base = random_season(seed=3)
+    taken = {t.replace(minute=0, second=0) for _, t, _, _ in base}
+    h = next(START + timedelta(days=30, hours=k) for k in range(48) if START + timedelta(days=30, hours=k) not in taken)
+    a = make_db(tmp_path / "a.db", base)
+    b = make_db(tmp_path / "b.db", base + [("cam1", h + timedelta(minutes=20), "doe", 55)])
+    for s in (bare(tmp_path), bare(tmp_path, lat=33.30, lon=-108.45)):
+        pa, = M.gather(a, s, {"cam1"})
+        pb, = M.gather(b, s, {"cam1"})
+        assert h in pa.act and pa.act == pb.act
+        assert pa.rows == pb.rows
+        assert all(r["temp"] is None and r["tanom"] is None for r in pb.rows)     # no weather stored: unknown, always
+
+
+def test_stored_weather_is_used_and_missing_hours_stay_unknown(tmp_path):
+    con = make_db(tmp_path / "forecast.db", random_season(seed=5))
+    s = bare(tmp_path, lat=33.30, lon=-108.45)
+    point = "33.3,-108.5"
+    cols = [r[1] for r in con.execute("PRAGMA table_info(weather_hourly)")]
+    assert {"point", "ts", "temp_f"} <= set(cols)
+    with con:        # weather for the first 10 days only; one hour's temperature missing (a null from the provider)
+        for k in range(240):
+            con.execute("INSERT INTO weather_hourly (point, ts, temp_f) VALUES (?, ?, ?)",
+                        (point, (START + timedelta(hours=k)).strftime(ISO), None if k == 5 else 45.0))
+    p, = M.gather(con, s, {"cam1"})
+    assert p.pl.point == point
+    by = dict(zip(p.act, p.rows))
+    known = [h for h in p.act if h < START + timedelta(hours=240) and h != START + timedelta(hours=5)]
+    assert known and all(by[h]["temp"] == "40s" for h in known)
+    assert by[START + timedelta(hours=5)]["temp"] is None
+    assert all(by[h]["temp"] is None for h in p.act if h >= START + timedelta(hours=240))
+
+
+@pytest.mark.parametrize("photos", [
+    [],                                                                        # no photos at all
+    [("cam1", START, "doe", None)],                                            # one photo, no thermometer
+    [("cam1", datetime(2099, 1, 1, 6), "doe", 50)],                            # only a photo dated in the future
+    random_season(temp=False, days=10),                                        # a first week, null temperatures
+])
+def test_sparse_and_junk_seasons_with_no_location_dont_crash_or_show_a_percentage(tmp_path, photos):
+    con = make_db(tmp_path / "forecast.db", photos, cams={"cam1"})
+    s = bare(tmp_path)
+    model = selfcheck.run(con, s)
+    assert json.loads(json.dumps(model, default=selfcheck._jsonable))["version"] == selfcheck.MODEL_VERSION
+    assert not any(g["show_pct"] for g in model["groups"].values())
+    selfcheck.save(con, model)
+    f = forecast.build(con, s)
+    assert f["status"] in ("no_data", "not_enough_visits", "ok")
+    assert not any(a["show_pct"] for a in f["animals"].values())
+
+
+def _passed(version=None):
+    """A stored check that says the percentages are reliable (as the thermometer once made it say)."""
+    g = {"config": M.DEFAULT, "cal": {"a": 0.0, "b": 1.0}, "show_pct": True, "checked_hours": 900, "pooled_ok": True,
+         "accuracy": {"weeks": 6, "best_hit": 0.9, "all_hit": 0.2, "sits": 200},
+         "range": {"half": 0.05, "weeks": 6, "tested_weeks": 4, "held": 4, "coverage": 1.0, "ok": True},
+         "recent": {"weeks": 2, "said": 0.2, "seen": 0.2, "ok": True}}
+    return {"version": version or selfcheck.MODEL_VERSION, "checked_at": "2026-12-01T00:00:00",
+            "checked_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "groups": {"deer_all": dict(g), "doe": dict(g), "any": dict(g)}}
+
+
+def test_an_upgrade_drops_the_check_that_passed_on_the_thermometer(tmp_path):
+    con = make_db(tmp_path / "forecast.db", random_season())
+    s = bare(tmp_path)
+    assert selfcheck.MODEL_VERSION >= 6
+    selfcheck.save(con, _passed(version=5))                 # as the release before stored it
+    assert selfcheck.load(con) is None and selfcheck.due(con, s=s)       # ignored, and checked again at once
+    f = forecast.build(con, s)
+    assert f["self_check"]["pending"]
+    for a in f["animals"].values():
+        assert not a["show_pct"] and a["accuracy_note"] is None and a["pct_reason"] == "no_location"
+        assert all(w["p"] is None and w["pct"] is None for w in a["windows"])
+
+
+def test_a_stored_pass_shows_nothing_while_a_location_is_missing(tmp_path):
+    """The check passed with a location; the owner then cleared it. Until the check has run again (at once, but
+    it takes a moment) the stored pass must not show a percentage or a range."""
+    con = make_db(tmp_path / "forecast.db", random_season())
+    selfcheck.save(con, _passed())
+    f = forecast.build(con, bare(tmp_path))
+    assert f["location_missing"] and f["animals"]
+    for a in f["animals"].values():
+        assert not a["show_pct"] and not a["show_range"] and a["range"] is None and a["accuracy_note"] is None
+        assert a["pct_reason"] == "no_location" and a["pct_note"] == forecast.PCT_NO_LOCATION
+
+
+def test_the_check_says_when_a_location_was_missing(tmp_path):
+    con = make_db(tmp_path / "forecast.db", random_season())
+    assert selfcheck.run(con, bare(tmp_path))["location_missing"] is True
+    assert selfcheck.run(con, bare(tmp_path, lat=33.30, lon=-108.45))["location_missing"] is False

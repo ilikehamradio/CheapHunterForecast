@@ -25,9 +25,10 @@ from . import db, fcmodel as M, places, views
 log = logging.getLogger(__name__)
 
 MODEL_META = "forecast_model"
-MODEL_VERSION = 5               # the model's code version: a stored check from another version is ignored, and a new
+MODEL_VERSION = 6               # the model's code version: a stored check from another version is ignored, and a new
                                 # one runs within seconds of start. Bump it whenever the check or the calibration changes
-                                # (3: v0.1.40's slope pull, chance bound and waiting cameras; 4: the latest weeks' guard)
+                                # (3: v0.1.40's slope pull, chance bound and waiting cameras; 4: the latest weeks' guard;
+                                # 6: the camera's thermometer is out of the model, no % without a location)
 WARM_DAYS, STEP_DAYS, HORIZON_DAYS = 28, 7, 7
 MAX_FOLDS = 26                  # the last half year of weeks is enough, and keeps a check to minutes
 MARGIN = 0.005                  # a challenger must cut the Brier score by 0.5% (and not raise the log loss)
@@ -469,6 +470,10 @@ def run(con, s) -> dict:
     out["setup"] = setup_mark(con, s)              # locations, time zone, cameras, groups: a change checks again (due)
     if not props:
         return out
+    # a property with no location to use has no sun times or weather: its percentages can't be checked, so none
+    # is shown, whatever the scores say (the forecast names the cause: forecast.PCT_NO_LOCATION)
+    located = all(p.pl.has_location for p in props)
+    out["location_missing"] = not located
     flat = flatten(props, groups, gap)
     cuts = folds(flat[0])
     for g, (_name, _labs) in groups.items():
@@ -507,7 +512,7 @@ def run(con, s) -> dict:
                       and sh["ece"] <= sh["max_ece"] and (sh["sits"]["ece"] or 0) <= sh["sits"]["max_ece"]
                       and check["hour_ece"] <= check["max_hour_ece"]
                       and (check["sit_ece"] or 0) <= check["max_sit_ece"])
-        show = pooled and recent is not None and recent["ok"]
+        show = pooled and recent is not None and recent["ok"] and located
         sw = best_e.get("sits") or {}
         out["groups"][g] = {
             "config": best_c, "cal": cal, "show_pct": show, "ratio_power": best_e.get("ratio_power", 1.0),
