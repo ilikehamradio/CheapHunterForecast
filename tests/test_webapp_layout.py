@@ -169,9 +169,10 @@ def test_settings_forms_say_when_changes_arent_saved():
     # "Not saved yet" above it, leaving Settings asks); the feeder's property picker only picks what's shown
     page = (WEB / "index.html").read_text()
     assert page.index("static/unsaved.js") < page.index("static/app.js")
-    for form in ('<form class="camform" data-unsaved', '<form class="propform" data-unsaved', '<form id="feederform" data-unsaved',
-                 '<form id="setform" data-group="loc" data-unsaved'):
+    for form in ('<form class="camform" data-unsaved', '<form class="propform" data-unsaved', '<form id="feederform" data-unsaved'):
         assert form in APP, form
+    # Location & time saves each change by itself (one save model on the card): nothing to leave unsaved there
+    assert '<form id="setform" data-group="loc">' in APP and 'bindLocForm($("setform"), v)' in APP
     assert 'name="property" data-nodirty' in APP
     assert "window.chfUnsaved.pending($(\"setgrid\"))" in APP and "history.replaceState(null, \"\", LAST_HASH)" in APP
     assert "form[data-unsaved] .btn.pending{box-shadow" in CSS
@@ -288,12 +289,12 @@ console.log(JSON.stringify([card(false, 0.92, null, {}), card(true, 0.034, null,
     # yet (pct_note); then how often it was right, from the server's self-check (accuracy_note)
     # one "usual" number only: the accuracy note's "against N% for a usual sit", none in this sentence
     assert ('"The % is the chance of at least one visit in the 2 hours. “Better than usual” compares it with a usual 2 hours in shooting light. A rough guide, not a promise."\n'
-            '        : esc(m.pct_note || NO_PCT))') in APP
+            '        : pctNoteHtml(m))') in APP
     assert "Math.round(100 * u2)" not in APP
     assert "top.some(([p, , , w]) => sitPct(m, p, w))" in APP
     assert '+ (m.accuracy_note ? " " + esc(m.accuracy_note) : "") + "</p>" : ""));' in APP
     # the grid's legend says it only when there are no cards to say it under
-    assert "(pctOk(m) || top.length ? \"\" : '<p class=\"note pctnote\">' + esc(m.pct_note || NO_PCT)" in APP
+    assert "(pctOk(m) || top.length ? \"\" : '<p class=\"note pctnote\">' + pctNoteHtml(m)" in APP
 
 
 def test_tab_bar_has_no_cold_hot_key():
@@ -340,7 +341,7 @@ def test_week_grid_numbers_bubble_keys_and_phone_hours():
     assert "weektip" not in APP and "weektip" not in INDEX and "td.title" not in APP and '"×" + r.toFixed(1)' not in APP
     assert "Red</b> = best time to sit." in APP and """<b>Blue</b> = slow. ' + (pctOk(m) ? "Numbers = chance of a visit that hour. " : "")""" in APP
     # no percentage yet (the server's self-check, p: null): no numbers, and a note under the legend says why
-    assert "(pctOk(m) || top.length ? \"\" : '<p class=\"note pctnote\">' + esc(m.pct_note ||" in APP
+    assert "(pctOk(m) || top.length ? \"\" : '<p class=\"note pctnote\">' + pctNoteHtml(m)" in APP
     assert "×2 or more" not in APP and "<b>cold</b>" not in APP
     leg = APP[APP.index('morph($("weeklegend"), (DROPS'):]
     assert leg[:leg.index("\n}\n")].count('class="lrow"') == 2   # the feeder drop (when there is one) and the plain line
@@ -521,3 +522,26 @@ def test_week_grid_on_a_touch_screen_opens_a_day_as_big_hour_blocks():
     # the blocks read the grid's own colors and words (qs, words) and say "not enough data" without a chance
     assert '"not enough data"' in APP and "q = qs[i] || 0" in APP
     assert "if (pctOk(m)) return" in APP and "\" times usual\"" in APP   # a % only once the self-check passed
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_season_dates_are_month_and_day_pickers_and_no_location_says_so():
+    """No typed "MM-DD": Month then Day selects (Feb has 29, never 30), a saved date loads into them, Not set clears.
+    No location: the card's label is "Location needed", never "Not reliable yet"."""
+    import json
+    src = "\n".join(re.search(r"^" + re.escape(k) + r".*$", APP, re.M).group(0)
+                    for k in ("const MONTHS", "const monthDays", "function mdDays"))
+    picker = re.search(r"^function mdPicker.*?\n}\n", APP, re.S | re.M).group(0)
+    label = re.search(r"^const noPctLabel = .*?\n};\n", APP, re.S | re.M).group(0)
+    js = src + "\n" + picker + "\nlet F = {self_check: {pending: true}};\n" + label + """
+const opts = (html, name) => (html.split('name="' + name + '"')[1].split("</select>")[0].match(/<option /g) || []).length;
+const sel = (html, name) => ((html.split('name="' + name + '"')[1].split("</select>")[0].match(/value="(\\d*)" selected/) || [])[1]) || "";
+const a = mdPicker("rut_peak", "02-29"), b = mdPicker("season_opener", ""), c = mdPicker("rut_peak", "11-10");
+console.log(JSON.stringify({febDays: opts(a, "rut_peak_d") - 1, febSel: [sel(a, "rut_peak_m"), sel(a, "rut_peak_d")],
+  novSel: [sel(c, "rut_peak_m"), sel(c, "rut_peak_d")], emptyDisabled: /name="season_opener_d" aria-label="Day" disabled/.test(b),
+  clearHidden: /data-md="season_opener" hidden/.test(b), months: opts(b, "season_opener_m"),
+  noLoc: noPctLabel({pct_reason: "no_location"}), checking: noPctLabel({pct_reason: "more_weeks"})}));"""
+    got = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert got == {"febDays": 29, "febSel": ["2", "29"], "novSel": ["11", "10"], "emptyDisabled": True,
+                   "clearHidden": True, "months": 13, "noLoc": "Location needed", "checking": "Checking…"}
+    assert 'type="text" id="set-\' + k + \'" name="\' + k + \'" class="num" maxlength="5" placeholder="MM-DD"' not in APP

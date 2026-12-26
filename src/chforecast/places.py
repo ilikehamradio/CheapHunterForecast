@@ -1,8 +1,11 @@
 """Properties (hunting locations) and the cameras on them, and camera selections.
 
 Every camera belongs to one property; property 1 always exists and is where new cameras land. A property's
-location (lat/lon) drives its weather and sun times; without one it uses the server's LAT/LON. A selection is a
-set of camera ids: every forecast and statistic is for one selection, which can span properties.
+location (lat/lon) drives its weather and sun times; without one it uses the server's LAT/LON, and with neither, the
+middle of its cameras' spots (or of every camera's, when none of its own has one), so a server whose owner set camera
+spots but never the default location still gets sun times and weather. A selection is a set of camera ids: every
+forecast and statistic is for one selection, which can span properties. Camera spots are admin-only: nothing here
+ever goes into a share key's answer but a property's name and whether it has a location.
 """
 from __future__ import annotations
 
@@ -17,7 +20,8 @@ class Place:
     name: str
     lat: float | None
     lon: float | None
-    own_location: bool                   # False: borrowed from the server's LAT/LON
+    own_location: bool                   # False: borrowed from the server's LAT/LON or the cameras' spots
+    source: str | None = None            # "own", "default" (the server's LAT/LON), "cameras" or None (no location)
     rut_peak: str = ""                   # this property's peak of the rut ("MM-DD"); "": the server-wide setting
 
     @property
@@ -30,13 +34,47 @@ class Place:
         return f"{round(self.lat, 1)},{round(self.lon, 1)}" if self.has_location else None
 
 
+def camera_centers(con) -> tuple[dict[int, tuple[float, float]], tuple[float, float] | None]:
+    """The middle of the camera spots that are set: per property, and of every camera (None: no camera has one)."""
+    per: dict[int, list] = {}
+    for pid, lat, lon in con.execute("SELECT property_id, lat, lon FROM cameras WHERE lat IS NOT NULL AND lon IS NOT NULL"):
+        per.setdefault(pid, []).append((lat, lon))
+    mid = lambda pts: (sum(a for a, _ in pts) / len(pts), sum(b for _, b in pts) / len(pts))
+    every = [x for pts in per.values() for x in pts]
+    return {pid: mid(pts) for pid, pts in per.items()}, (mid(every) if every else None)
+
+
+def default_location(con, s) -> tuple[float | None, float | None, str | None]:
+    """The location a property without its own uses: the server's LAT/LON ("default"), else the middle of every
+    camera spot ("cameras"), else none. For the Location & time card (admin only)."""
+    if s.has_location:
+        return s.lat, s.lon, "default"
+    _, every = camera_centers(con)
+    return (*every, "cameras") if every else (None, None, None)
+
+
 def places(con, s) -> dict[int, Place]:
     out = {}
+    centers = None
     for r in con.execute("SELECT property_id, name, lat, lon, rut_peak FROM properties ORDER BY property_id"):
         own = r["lat"] is not None and r["lon"] is not None
-        lat, lon = (r["lat"], r["lon"]) if own else (s.lat, s.lon)
-        out[r["property_id"]] = Place(r["property_id"], r["name"], lat, lon, own, r["rut_peak"] or "")
+        if own:
+            lat, lon, src = r["lat"], r["lon"], "own"
+        elif s.has_location:
+            lat, lon, src = s.lat, s.lon, "default"
+        else:
+            if centers is None:
+                centers = camera_centers(con)
+            c = centers[0].get(r["property_id"]) or centers[1]
+            lat, lon, src = (*c, "cameras") if c else (None, None, None)
+        out[r["property_id"]] = Place(r["property_id"], r["name"], lat, lon, own, src, r["rut_peak"] or "")
     return out
+
+
+def locations(con, s) -> dict[int, tuple]:
+    """Every property's location as used (lat, lon, rounded to ~100 m): to see which ones a change moved."""
+    return {pid: (None if p.lat is None else round(p.lat, 3), None if p.lon is None else round(p.lon, 3))
+            for pid, p in places(con, s).items()}
 
 
 def place_of(con, s, property_id: int) -> Place:
@@ -95,8 +133,8 @@ def photo_properties(con, cameras=None) -> list[int]:
 
 
 def missing_locations(con, s, cameras=None) -> list[str]:
-    """Names of the properties in scope that have no location of their own and no server default to fall back on,
-    so no weather or sun times. In scope: the properties with photos from the cameras given (every camera when
+    """Names of the properties in scope that have no location of their own, no server default and no camera spot to
+    fall back on, so no weather or sun times. In scope: the properties with photos from the cameras given (every camera when
     None); with none yet, those with any of the cameras; with none, the default property. Empty: weather works."""
     cp = camera_props(con)
     pids = (set(photo_properties(con, cameras)) or {q for c, q in cp.items() if cameras is None or c in cameras}

@@ -255,7 +255,7 @@ Per animal (`animals{g}`, and per property in `properties[].animals{g}` for `hou
 | `pct_note` | string or `null` | Why there's no percentage, in plain words ("Needs more weeks of photos for a percentage: …", "Not reliable enough yet on your photos: …", "Checking the forecast…"); `null` when `show_pct` |
 | `show_range` | bool | One % isn't reliable but a range is (it held week by week and is at most 40 points wide): the windows carry `pct_low`/`pct_high`, and `pct_note` explains it. `pct_reason` stays `not_reliable` for older apps |
 | `range` | object or `null` | With `show_range`: `half_pts` (give or take, in points), `weeks` and `held` (how many checked weeks a range that wide held) |
-| `pct_reason` | string or `null` | The same in a word, for a card: `checking`, `more_weeks` or `not_reliable`; `null` when `show_pct` |
+| `pct_reason` | string or `null` | The same in a word, for a card: `no_location` (no location for sunrise, sunset and weather: the owner sets it in Settings → Location & time; it comes first, before `checking`), `checking`, `more_weeks` or `not_reliable`; `null` when `show_pct` |
 | `usual` | 0..1 | How often a usual hour in shooting light had a visit (recency-weighted) |
 | `usual_sit` | 0..1 | The same for a usual 2-hour sit |
 | `sit_k` | 0.5..1.5 | How the two hours of a sit are linked |
@@ -270,6 +270,12 @@ first check (a new server, or the first start after an upgrade; it runs within s
 pending: true, eta_minutes}`, and every animal has `show_pct: false` with a `pct_note` that says "Checking the forecast
 against your photos… (about N min)". A forecast stored by an older version is sent the same way until it's rebuilt,
 so its uncalibrated percentages are never shown.
+
+`location_missing` (newer servers) is `true` when some property in the selection has no location to use: none of its
+own, no default in Settings → Location & time and no camera spot (a property without the first two uses the middle of
+its cameras' spots, else of every camera's). Then there's no sunrise, sunset or weather there, and animals without a
+percentage say `pct_reason: "no_location"`. Which properties: `properties[].location_set`. Coordinates are never
+sent; share keys see the same flag and no locations.
 
 **`p: null`.** While the self-check hasn't found an animal's percentages reliable (`show_pct: false`, for example on a
 new server, before about 4 weeks of photos, or for an animal whose percentages didn't come close to what happened),
@@ -492,7 +498,7 @@ page (`appsignin.py`):
 | `DELETE /api/v1/pair` | A device key removes itself (the app disconnecting): 204. With the admin key nothing happens. |
 | `GET /web/api/devices`, `DELETE /web/api/devices/{id}` | Admin. The added devices (`device_id`, `label`, `created_at`, `last_used_at`, `this`; never the key) and `code_left` (seconds the waiting code still works). Remove one: it stops working at once, its Server settings sessions too. |
 | `DELETE /api/v1/admin/web-signin` | Ends every app session and any unused code: `{"ended": n}`. The app calls it when the screen closes, when it disconnects and when it connects with another key. |
-| `POST /app-signin` | No token. Form body `code=...` (never a query string). A good code: 303 to `./#settings` (no code in it) and an httpOnly, SameSite=Strict cookie `chf_app` (Secure over https) holding a new session id, kept on the server only as a hash, for at most an hour. Anything else: 400 with a short "sign-in has expired" page. |
+| `POST /app-signin` | No token. Form body `code=...` (never a query string), optionally `&section=location` (a plain lowercase word: the Settings section to open; anything else is ignored). A good code: 303 to `./#settings` or `./#settings/<section>` (no code in it) and an httpOnly, SameSite=Strict cookie `chf_app` (Secure over https) holding a new session id, kept on the server only as a hash, for at most an hour. Anything else: 400 with a short "sign-in has expired" page. |
 
 An app session is the admin for the web app and the API it calls, with two exceptions: `GET /web/api/pairing` sends
 no token and no QR code (`{"token": null, "svg": null, "in_app": true, ...}`), and `POST /web/api/pairing/rotate` is

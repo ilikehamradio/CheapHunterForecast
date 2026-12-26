@@ -641,6 +641,9 @@ goes to the previous step.
 
 ### Step 1 of 7: where are your cameras?
 
+**Needed for the forecast:** sunrise, sunset, shooting light and the weather all come from this location. Without it
+there's no forecast for the coming week.
+
 <img src="images/setup-location.webp" width="300" alt="Step 1 of 7, Where are your cameras: a Use my location button, latitude 33.30 and longitude -108.45, Save and continue, Skip for now">
 
 1. Tap **Use my location** if you're near your cameras. Your browser asks for permission: allow it. (The button
@@ -651,8 +654,10 @@ goes to the previous step.
    into either box: both fill.
 3. Tap **Save and continue**.
 
-Not sure yet? **Skip for now**: there's no weather or sunrise and sunset until it's set, in **Settings → Location &
-time**. Each property can have its own location later. For the weather, the server sends Open-Meteo only this point
+Not sure yet? **Skip for now** works, but set it soon in **Settings → Location & time**: until then there's no
+weather, no sunrise or sunset and no week forecast, and a red banner at the top of the forecast says so with a **Set the
+location** button. (If your cameras already have spots on the map, the server uses the middle of them meanwhile, and
+the Location card says "Using your cameras' location".) Each property can have its own location later. For the weather, the server sends Open-Meteo only this point
 rounded to about 10 km, the time zone and a date range ([weather data by Open-Meteo.com](https://open-meteo.com/),
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), free for non-commercial use:
 [data sources](data-sources.md#open-meteo-weather)).
@@ -1105,7 +1110,7 @@ stored (photos with boxes that were never classified at the new value go through
 detections** (default on) leaves out static objects the camera keeps mistaking for animals, like a bucket or a
 stump. Every setting is explained in the [user guide](user-guide.md) ([detection and counting](howto/change-how-photos-are-counted.md)).
 
-![The Location and time zone card: time zone, default latitude and longitude, clock for new cameras and fetch weather, and a Save button](images/settings-location-time.webp)
+![The Location and time zone card: time zone, default latitude and longitude, clock for new cameras, use the weather forecast, and the season dates as Month and Day pickers; each change saves by itself](images/settings-location-time.webp)
 
 ## 5. Pair the CheapHunter app
 

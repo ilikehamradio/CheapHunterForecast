@@ -25,7 +25,7 @@ from starlette.background import BackgroundTask
 from pydantic import Field, field_validator
 
 from .body import Body
-from . import backup, db, fcmodel, firstrun, folders, hostkey, merge, model_download, models, pairing, photocheck, \
+from . import backup, db, fcmodel, firstrun, folders, hostkey, merge, model_download, models, pairing, photocheck, places, \
     providers, reroot, settings_store, sharelink, species, storages, tidy
 from .connect import OAUTH, REVOKE, ConnectError, Rclone, browse_local, check_name, choices, clean_path, link_name, \
     source_problem, source_text
@@ -293,7 +293,12 @@ def router(service, admin) -> APIRouter:
     def settings_out():
         env = service.env_settings
         over = settings_store.load(service.reader())
+        lat, lon, src = places.default_location(service.reader(), s)
         return {"values": settings_store.snapshot(s), "env": settings_store.snapshot(env),
+                # the location properties without their own use (admin only): the one saved here, else the middle
+                # of the camera spots ("cameras": the Location card says so), else none
+                "location_used": {"source": src, "lat": None if lat is None else round(lat, 2),
+                                  "lon": None if lon is None else round(lon, 2)},
                 "overridden": sorted(over), "env_names": settings_store.EDITABLE, "tz": s.tz,
                 "warnings": {"public_url": pairing.url_warning(s.public_url), "env": env.env_problems},
                 "recount": {"pending": service.recount_pending,
@@ -332,6 +337,10 @@ def router(service, admin) -> APIRouter:
             need_link_ack(changes["source"])
         if ("lat" in changes) != ("lon" in changes) or (changes.get("lat") is None) != (changes.get("lon") is None):
             raise HTTPException(422, "Give both the latitude and the longitude, or leave both empty.")
+        if changes.get("lat") == 0 and changes.get("lon") == 0:
+            # what an empty GPS or a blank form gives: in the ocean, never a hunting spot
+            raise HTTPException(422, "0, 0 is in the ocean, not where your cameras are. Type your spot's numbers, "
+                                     "or press and hold it in a maps app to copy them.")
         if "tz" in changes and not changes["tz"]:
             raise HTTPException(422, "choose a time zone")
         if changes.get("source"):

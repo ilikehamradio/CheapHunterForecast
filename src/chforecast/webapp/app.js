@@ -229,9 +229,17 @@ const pctPending = m => !!(F && F.self_check && F.self_check.pending) || /^Check
 const NO_PCT = "No percentage yet. The comparison with usual still holds.";
 // why a card has no %, in a few words: the server's pct_reason (older servers: from the note)
 const noPctLabel = m => {
-  const r = (F && F.self_check && F.self_check.pending) ? "checking" : (m && m.pct_reason) || (pctPending(m) ? "checking" : /reliable/.test((m && m.pct_note) || "") ? "not_reliable" : "more_weeks");
-  return r === "checking" ? "Checking…" : r === "not_reliable" ? "Not reliable yet" : "More weeks needed";
+  // no location: the real cause, before "Checking…" (the check can't pass without one)
+  const r = m && m.pct_reason === "no_location" ? "no_location" : (F && F.self_check && F.self_check.pending) ? "checking" : (m && m.pct_reason) || (pctPending(m) ? "checking" : /reliable/.test((m && m.pct_note) || "") ? "not_reliable" : "more_weeks");
+  return r === "no_location" ? "Location needed" : r === "checking" ? "Checking…" : r === "not_reliable" ? "Not reliable yet" : "More weeks needed";
 };
+// no location for sun times and weather, in plain words with the way to fix it (the owner: a button to the card;
+// a shared view: who can fix it)
+const LOC_FIX = "Set your cameras’ location in Settings → Location & time for sunrise, sunset and weather.";
+const locFixHtml = () => GUEST ? "The owner hasn’t set the cameras’ location yet, so there are no sunrise, sunset or weather times."
+  : esc(LOC_FIX) + ' <a class="btn bannerbtn" href="#settings/location">Set the location</a>';
+// the reason there's no % under the cards and the grid
+const pctNoteHtml = m => m && m.pct_reason === "no_location" ? locFixHtml() : esc((m && m.pct_note) || NO_PCT);
 // "times better than usual" of a chance p against usual, shrunk as the server's self-check found (ratio_power)
 const timesUsual = (p, u, m) => Math.pow(p / u, (m && m.ratio_power) || 1);
 function weekHours(c, m) {
@@ -279,7 +287,8 @@ function renderWeek() {
     morph($("best"), '<p class="note">' + (!m ? (F && F.skipped && F.skipped[animal] ? esc(F.skipped[animal].note) + " " + esc(FORECAST_NEEDS)
         : !S.first ? "No forecast yet: it needs photos first. " + esc(FORECAST_NEEDS)
         : (animal === "any" ? "No forecast yet." : "No forecast for " + esc(nameOf(animal).toLowerCase()) + " yet.") + " The season log below still shows every visit. " + esc(FORECAST_NEEDS))
-      : "No weather forecast yet, so no odds for the coming week" + (GUEST ? "." : " (set the default location under Settings → Location &amp; time and keep “Use the weather forecast” checked).")) + "</p>");
+      : F && F.location_missing ? "No odds for the coming week yet: no location is set. " + locFixHtml()
+      : "No weather forecast yet, so no odds for the coming week" + (GUEST ? "." : " (keep “Use the weather forecast” checked in Settings → Location &amp; time).")) + "</p>");
     weekCtx = null; renderWeekDay();
     morph($("weektabs"), ""); morph($("weekgrid"), ""); morph($("weeklegend"), ""); $("weekgrid").closest(".card").hidden = true; return;
   }
@@ -309,7 +318,7 @@ function renderWeek() {
     // against your own photos (accuracy_note)
     + (top.length ? '<p class="note sitnote">' + (top.some(([p, , , w]) => sitPct(m, p, w))
         ? "The % is the chance of at least one visit in the 2 hours. “Better than usual” compares it with a usual 2 hours in shooting light. A rough guide, not a promise."
-        : esc(m.pct_note || NO_PCT))
+        : pctNoteHtml(m))
       + (m.accuracy_note ? " " + esc(m.accuracy_note) : "") + "</p>" : ""));
   $("best").querySelectorAll("[data-sit]").forEach(b => b.onclick = () => { const [, i, x] = top[+b.dataset.sit]; goSit(x.c.pid, i); });
   // the grid: one property at a time. The page's one "Cameras:" picker rules it (F6): on "All" (a selection that spans
@@ -368,7 +377,7 @@ function renderWeek() {
     + '<div class="lrow"><span><i class="sw hq5"></i><b>Red</b> = best time to sit. <i class="sw hq1"></i><b>Blue</b> = slow. ' + (pctOk(m) ? "Numbers = chance of a visit that hour. " : "") + "Boxed = best sits. Faded = outside shooting light. "
     + (TOUCH() ? "Tap a day to see its hours." : "Click a square for details.") + "</span></div>"
     // the reason there's no % yet, here only when there are no best-sit cards to say it under (their note does)
-    + (pctOk(m) || top.length ? "" : '<p class="note pctnote">' + esc(m.pct_note || NO_PCT) + "</p>"));
+    + (pctOk(m) || top.length ? "" : '<p class="note pctnote">' + pctNoteHtml(m) + "</p>"));
 }
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 let weekAll = false, weekScroll = false;   // a phone: all 24 hours (for the visit only); scroll to the first daylight hour once drawn
@@ -2277,8 +2286,8 @@ const SET_FIELDS = [
   ["camera_clock", "Clock for new cameras", "clock", ""],
   ["weather_enabled", "Use the weather forecast", "bool", "Makes the forecast much better. Needs internet; sends only a rough location (about 10 km) to Open-Meteo."],
   // optional season dates (month-day): the forecast uses them only if its own check finds they help (selfcheck.py)
-  ["season_opener", "Deer season opens (optional)", "md", "Month and day, like 11-15. Leave it empty if you’re not sure. Check your state’s regulations."],
-  ["rut_peak", "Peak of the rut (optional)", "md", "Month and day the rut peaks where you hunt, like 11-10. Your state wildlife agency often publishes it. The forecast uses these dates only if its check against your photos finds they help."],
+  ["season_opener", "Deer season opens (optional)", "md", "Pick the month, then the day. Leave it Not set if you’re not sure. Check your state’s regulations."],
+  ["rut_peak", "Peak of the rut (optional)", "md", "When the rut peaks where you hunt. Your state wildlife agency often publishes it. The forecast uses these dates only if its check against your photos finds they help."],
   // Expert (shown folded): how hard photos are read from a connected photo source (a NAS, cloud storage)
   // both numbers: 0 = automatic (U5); turning background thumbnails off is its own switch
   ["photo_reads", "Photos read at once", "number", "From a connected photo source, over one shared connection; everything that reads photos shares this limit. The rest wait their turn: pages first, then new photos, then background thumbnails. 0 = automatic (2 for SFTP, 4 for the others). Lower it for a slow NAS.", true],
@@ -2310,6 +2319,67 @@ function savedText(keys) {
 // the server's address messages, in plain words with a link to the setup guide (plain.js)
 const urlMsg = s => window.chfPlain.urlMessage(s);
 let ZONES = [];
+// a season date as two big selects, Month then Day (no typed format), and a one-tap Clear. Saved as "MM-DD" or "".
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const monthDays = m => [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1] || 31;   // Feb 29: the date recurs every year
+function mdDays(m, d) { return '<option value="">Day</option>' + (m ? Array.from({length: monthDays(m)}, (_, i) => '<option value="' + (i + 1) + '"' + (i + 1 === d ? " selected" : "") + ">" + (i + 1) + "</option>").join("") : ""); }
+function mdPicker(k, val) {
+  const mm = /^(\d{1,2})-(\d{1,2})$/.exec(val || ""), m = mm ? +mm[1] : 0, d = mm ? +mm[2] : 0;
+  return '<div class="mdrow"><select name="' + k + '_m" id="set-' + k + '" aria-label="Month"><option value="">Not set</option>'
+    + MONTHS.map((n, i) => '<option value="' + (i + 1) + '"' + (i + 1 === m ? " selected" : "") + ">" + n + "</option>").join("") + "</select>"
+    + '<select name="' + k + '_d" aria-label="Day"' + (m ? "" : " disabled") + ">" + mdDays(m, d) + "</select>"
+    + '<button class="btn mdclear" type="button" data-md="' + k + '"' + (m ? "" : " hidden") + ">Clear</button></div>";
+}
+// what properties without their own location use, under the boxes: the cameras' spots, or nothing (say how to fix)
+function locUsed(u) {
+  const el = $("locused"); if (!el) return;
+  const src = u && u.source;
+  el.className = src ? "note" : "err";
+  el.textContent = src === "cameras" ? "Using your cameras’ location (about " + u.lat + ", " + u.lon + "), from their spots on the map. Type numbers here to use another spot."
+    : src ? "" : "No location yet: the forecast has no sunrise, sunset, weather or week forecast until you set it. Type the numbers, or press and hold your spot in a maps app to copy them and paste them here.";
+  el.hidden = src === "default";
+}
+// Location & time: every change saves by itself, one at a time (a double tap or a quick second change waits for the
+// first; nothing is sent twice), with one toast. The card isn't drawn again after a save, so typing goes on.
+function bindLocForm(f, v) {
+  const cur = {...v}; let chain = Promise.resolve();
+  const hint = () => f.querySelector(".llhint");
+  const llMsg = (text, bad) => { const h = hint(); if (h) { h.className = (bad ? "err" : "note") + " llhint"; h.textContent = text; } };
+  const save = body => (chain = chain.then(async () => {
+      // compared when its turn comes: a second identical change (a double tap, paste then blur) sends nothing
+      if (!Object.keys(body).some(k => JSON.stringify(body[k]) !== JSON.stringify(cur[k]))) return;
+      try { const r = await api("web/api/admin/settings", {method: "PUT", body, ok: savedText(Object.keys(body))});
+        Object.assign(cur, r.values); locUsed(r.location_used); CFG = await api("web/api/config"); afterSave({forecast: true}); }
+      catch (err) { oops(err); }
+    }));
+  const md = k => { const m = f.elements[k + "_m"].value, d = f.elements[k + "_d"].value;
+    return m ? (d ? String(m).padStart(2, "0") + "-" + String(d).padStart(2, "0") : null) : ""; };
+  const ll = () => {
+    const a = f.elements.lat.value.trim(), o = f.elements.lon.value.trim();
+    if (!a && !o) { llMsg(window.chfLatLon.HINT || "", false); return save({lat: null, lon: null}); }
+    if (!a || !o) { llMsg("Fill in both boxes, or paste “lat, lon” from a maps app into one.", true); return; }
+    const lat = Number(a), lon = Number(o);
+    if (!isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) { llMsg("Latitude goes from -90 to 90 and longitude from -180 to 180. Check the numbers.", true); return; }
+    if (lat === 0 && lon === 0) { llMsg("0, 0 is in the ocean, not where your cameras are. Type your spot’s numbers.", true); return; }
+    llMsg(window.chfLatLon.HINT || "", false);
+    return save({lat, lon});
+  };
+  f.onsubmit = e => { e.preventDefault(); ll(); };   // Enter in a box saves it, once
+  // both boxes filled at once (a pasted "lat, lon", Use my location: not typing) save straight away
+  f.addEventListener("input", e => { if (!e.isTrusted && e.target.name === "lon") ll(); });
+  f.addEventListener("change", e => {
+    const el = e.target, k = el.name || "";
+    if (k === "lat" || k === "lon") ll();
+    else if (/_m$/.test(k)) { const base = k.slice(0, -2), d = f.elements[base + "_d"], keep = +d.value, m = +el.value;
+      d.innerHTML = mdDays(m, Math.min(keep, monthDays(m))); d.disabled = !m; f.querySelector('[data-md="' + base + '"]').hidden = !m;
+      const x = md(base); if (x !== null) save({[base]: x}); else d.focus(); }
+    else if (/_d$/.test(k)) { const base = k.slice(0, -2), x = md(base); if (x !== null) save({[base]: x}); }
+    else if (el.type === "checkbox") save({[k]: el.checked});
+    else if (k) save({[k]: el.value});
+  });
+  f.querySelectorAll(".mdclear").forEach(b => b.onclick = () => { const k = b.dataset.md;
+    f.elements[k + "_m"].value = ""; f.elements[k + "_d"].innerHTML = mdDays(0); f.elements[k + "_d"].disabled = true; b.hidden = true; save({[k]: ""}); });
+}
 async function loadAdminSettings() {
   let r;
   try { r = await api("web/api/admin/settings"); if (!ZONES.length) ZONES = await api("web/api/admin/timezones"); } catch (err) { ["config", "config-addr", "config-det"].forEach(id => TOAST.loadFailed($(id), err, loadAdminSettings)); return; }
@@ -2325,22 +2395,26 @@ async function loadAdminSettings() {
     + "</td></tr>";
   const input = ([k, , type]) => type === "bool" ? '<input type="checkbox" class="bigck" id="set-' + k + '" name="' + k + '"' + (v[k] ? " checked" : "") + ">"
     : type === "ll" ? '<div class="llrow">' + llBox("lat") + llBox("lon") + "</div>" + (geo ? '<button class="btn" type="button" id="setgeo">📍 Use my location</button>' : "") + window.chfLatLon.hint()
+      + '<p class="note" id="locused" aria-live="polite"></p>'
     : type === "tz" ? '<select id="set-' + k + '" name="' + k + '">' + window.chfPlain.zoneOptions(ZONES.includes(v[k]) ? ZONES : [v[k], ...ZONES], v[k], esc) + "</select>"
     : type === "clock" ? '<select id="set-' + k + '" name="' + k + '">' + ["local", "always_dst", "always_std"].map(c => '<option value="' + c + '"' + (c === v[k] ? " selected" : "") + ">" + clockName(c) + "</option>").join("") + "</select>"
-    : type === "md" ? '<input type="text" id="set-' + k + '" name="' + k + '" class="num" maxlength="5" placeholder="MM-DD" pattern="\\d{1,2}-\\d{1,2}" value="' + esc(v[k] || "") + '">'
+    : type === "md" ? mdPicker(k, v[k])
     : '<input type="' + type + '" id="set-' + k + '" name="' + k + '"' + (type === "number" ? ' step="any" class="num"' : "") + ' value="' + esc(v[k] == null ? "" : v[k]) + '">';
   // three forms, each in its own section: Location & time, Sharing & access (the address), Advanced (detection)
   // the time zone first: it's what people come here for
   const rows = (g, expert) => SET_FIELDS.filter(f => f[0] !== "lon" && (SET_GROUP[f[0]] || "det") === g && !f[4] === !expert).sort((a, b) => (b[0] === "tz") - (a[0] === "tz")).map(setRow).join("");
   const save = '<div class="row"><button class="btn primary" type="submit">Save</button><span class="msg"></span></div></form>';
-  morph($("config"), '<form id="setform" data-group="loc" data-unsaved><p class="note">Saved on the server and applied right away.</p><table class="form">' + rows("loc") + "</table>" + save);
+  // Location & time saves each change by itself (one toast each): no Save button, nothing left "not saved"
+  morph($("config"), '<form id="setform" data-group="loc"><p class="note">Each change saves by itself and applies right away.</p><table class="form">' + rows("loc") + "</table></form>");
+  locUsed(r.location_used);
   morph($("config-addr"), '<form id="setform-addr" data-group="addr"><table class="form">' + rows("addr") + "</table>" + save);
   morph($("config-det"), '<form id="setform-det" data-group="det"><table class="form">' + rows("det") + "</table>"
     + '<details class="expert"><summary>Expert settings</summary><table class="form">' + rows("det", true) + "</table></details>" + save
     + '<h4>Recount</h4><p class="note">Works out sightings and visits again from the boxes already stored, at the settings above. No models needed; the server keeps running. It happens by itself when you change the confidence or the repeat filter.</p>'
     + '<div class="row"><button class="btn" type="button" id="recount"' + (r.recount && r.recount.pending ? " disabled" : "") + ">Recount now</button>"
     + '<span class="note" id="recountmsg">' + esc(recountText(r.recount)) + "</span></div>");
-  ["setform", "setform-addr", "setform-det"].forEach(id => { const f = $(id);
+  bindLocForm($("setform"), v);
+  ["setform-addr", "setform-det"].forEach(id => { const f = $(id);
   f.onsubmit = async e => { e.preventDefault(); const msg = f.querySelector(".msg"), body = {};
     for (const [k, , type] of SET_FIELDS) {
       if ((SET_GROUP[k] || "det") !== f.dataset.group) continue;
@@ -2362,7 +2436,7 @@ async function loadAdminSettings() {
     b.disabled = true; b.textContent = "Finding you…";
     navigator.geolocation.getCurrentPosition(p => { done(); f.elements.lat.value = Math.round(p.coords.latitude * 100) / 100; f.elements.lon.value = Math.round(p.coords.longitude * 100) / 100;
       for (const x of [f.elements.lat, f.elements.lon]) x.dispatchEvent(new Event("input", {bubbles: true})); },
-      e => { done(); if (h) { h.className = "err llhint"; h.textContent = e.code === 1 ? "Location access was turned down. Type the numbers instead, or allow location for this page." : "Couldn’t get your location. Type the numbers instead."; } },
+      e => { done(); if (h) { h.className = "err llhint"; h.textContent = e.code === 1 ? "Location access was turned down. Type the numbers, or press and hold your spot in a maps app to copy them and paste them here." : "Couldn’t get your location. Type the numbers, or press and hold your spot in a maps app to copy them."; } },
       {enableHighAccuracy: false, timeout: 15000, maximumAge: 600000}); };
   $("recount").onclick = async () => { try { const x = await api("web/api/admin/recount", {method: "POST", body: {}, btn: $("recount"), ok: "Recount queued"});
     $("recount").disabled = true; $("recountmsg").textContent = recountText(x.recount); } catch (err) { /* toasted */ } };
@@ -2840,9 +2914,10 @@ function renderBanners() {
   if (pu) b.push(["bad", pu.message.replace(/ Set it in Settings → Photos → Photo source\.?$/, "") + (pu.detail ? " Why: " + pu.detail : ""), null, null, ["Open Photo source", "#settings/photos"]]);
   else if (ST && ST.source_problem) b.push(["bad", ST.source_problem.message, null, null, ["Open Photo source", "#settings/photos"]]);
   else if (ST && ST.last_poll_error && !(ST.share_link && !ST.share_link.ok)) b.push(["bad", "Can’t read the photo source: " + ST.last_poll_error, null, null, ["Open Photo source", "#settings/photos"]]);
-  if (S && !S.location_set) { const nl = S.properties_without_location || [];   // the selected properties with no location of their own and no default
-    b.push(["", (nl.length ? "No location for " + nl.join(", ") : "No location set") + ", so there are no sun times, dawn/dusk or weather there. Set "
-      + (nl.length === 1 ? "its" : "one") + " in Settings → Cameras & properties → Properties, or a default for every property in Settings → Location & time.", null, null, ["Set the location", "#settings/location"]]); }
+  // the selected properties with no location of their own, no default and no camera spot: named first, at the top
+  if (S && !S.location_set) { const nl = S.properties_without_location || [], all = !nl.length || nl.length === propsWithCams().length;
+    b.unshift(["bad", (all ? "No location set: " : "No location for " + nl.join(", ") + ": ") + LOC_FIX.replace(/^Set/, "set")
+      + " Until then there’s no forecast for the coming week.", null, null, ["Set the location", "#settings/location"]]); }
   const thin = (pct, label) => pct == null ? "" : '<div class="pbar thin" role="progressbar" aria-label="' + esc(label) + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + Math.max(pct, 1) + '%"></i></div>';
   const act = a => a ? ' <a class="btn bannerbtn" href="' + a[1] + '">' + esc(a[0]) + "</a>" : "";   // the place that fixes it, one click away
   morph($("banners"), start + b.map(([c, t, pct, lines, a, html]) => '<div class="banner ' + c + '">'
