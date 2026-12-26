@@ -6,9 +6,10 @@ from __future__ import annotations
 import json
 import logging
 import os
+import sys
 import threading
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -28,6 +29,7 @@ SELFCHECK_DELAY = 120          # s after start before the forecast's self-check 
 SELFCHECK_WAKE = 600           # s between its looks; it runs once a day (selfcheck.EVERY) or when asked, and it's
                                # woken whenever the forecast is built again (new photos, a setting)
 SELFCHECK_QUEUE_LOOK = 20      # s between its looks while it waits for photos that are being read
+WORK_RETRY = 60                # s after the worker stopped on an unexpected error before it goes on
 SPECIES_META = "species_off_applied"          # the species mask the stored labels were made with
 RETIME_META = "retime_pending"                 # cameras whose photo times wait to be worked out again (JSON)
 
@@ -294,6 +296,7 @@ class Service:
         con = getattr(self._local, "con", None)
         if con is None:
             con = self._local.con = db.connect(self.settings.db_path)
+        con.wait_for(db.REQUEST_WAIT if db.IN_REQUEST.get() else db.BACKGROUND_WAIT)
         return con
 
     @contextmanager
@@ -421,8 +424,7 @@ class Service:
         """After the owner's labels changed ("Wrong animal?", Undo, the Teach page): update the lookalikes, train
         again when it's due, and re-check the stored photos, on the re-check thread (_recheck_loop), soon. The
         counts of the photos fixed are already up to date (corrections.apply)."""
-        self._refresh_examples()
-        self._learn_wanted.set()
+        self._learn_wanted.set()                 # the lookalikes too (_learn): the answer to a fix waits for nothing
         self._recheck_wake.set()
         self.request_forecast()
 
@@ -431,6 +433,7 @@ class Service:
 
     def _learn(self, con):
         clf = self.classifier
+        self._refresh_examples()
         res = {"trained": False, "why": "no species model"}
         if teach.has_embedder(clf):
             try:
@@ -548,7 +551,8 @@ class Service:
             with self.writer() as con:
                 settings_store.save(con, changes)
             settings_store.apply(self.settings, changes)
-            self._after_settings(old)
+            with db.patient():                   # it's saved: what follows from it is always finished too
+                self._after_settings(old)
 
     def change_source(self, spec: str, remap: bool = False) -> dict | None:
         """Switch the photo source. With remap, the new folder must be one level above or below the current one:
@@ -569,7 +573,8 @@ class Service:
                          result["cameras_added"], result["cameras_removed"])
             self._keep_queue = remap             # re-mapped: the queued photos moved with the rest
             try:
-                self.update_settings({"source": spec})
+                with db.patient() if remap else nullcontext():    # the photos have moved already
+                    self.update_settings({"source": spec})
             finally:
                 self._keep_queue = False
         if result and result["moved"]:
@@ -583,7 +588,8 @@ class Service:
             with self.writer() as con:
                 settings_store.reset(con, key)
             setattr(self.settings, key, getattr(self.env_settings, key))
-            self._after_settings(old)
+            with db.patient():
+                self._after_settings(old)
 
     def _after_settings(self, old: dict):
         s = self.settings
@@ -692,13 +698,16 @@ class Service:
     def _retime_safely(self, con) -> bool:
         try:
             return self._retime(con)
-        except Exception:
+        except Exception as e:
             log.exception("updating photo times failed")
+            if db.is_busy(e):
+                self._retime_wanted.set()         # done again from the start at the next look
             return False
 
     def _retime(self, con) -> bool:
-        """Do the pending photo-time updates (request_retime), a camera per short transaction, then the repeat
-        flags around them, like after new photos. Returns True if anything was done."""
+        """Do the pending photo-time updates (request_retime), some of a camera's photos per short transaction (one
+        cut short is done again from the start, with the same result), then the repeat flags around them, like after
+        new photos. Returns True if anything was done."""
         if not self._retime_wanted.is_set():
             return False
         self._retime_wanted.clear()
@@ -715,7 +724,8 @@ class Service:
             for cam, n in pending.items():
                 recount._immediate(con)
                 try:
-                    st = pipeline.retime_camera(con, cam, s, on_photo=lambda i: job.update(done + i))
+                    st = pipeline.retime_camera(con, cam, s, on_photo=lambda i: job.update(done + i),
+                                                between=lambda: recount._immediate(con))
                     now = json.loads(db.get_meta(con, RETIME_META) or "{}")
                     if now.get(cam) == n:              # not asked again meanwhile
                         now.pop(cam)
@@ -762,12 +772,12 @@ class Service:
                "version": sharelink.DISCLAIMER_VERSION, "source": f"rclone:{name}:", "kind": kind, "host": host}
         old = self.link_ack(name) or {}
         ack["kind"], ack["host"] = kind or old.get("kind", ""), host or old.get("host", "")
-        with self.writer() as con:
+        with db.patient(), self.writer() as con:      # the connection it belongs to is saved already
             db.set_meta(con, "share_link_ack:" + name, json.dumps(ack))
         return ack
 
     def forget_link(self, name: str):
-        with self.writer() as con:
+        with db.patient(), self.writer() as con:
             con.execute("DELETE FROM meta WHERE key = ?", ("share_link_ack:" + name,))
 
     def link_status(self) -> dict | None:
@@ -861,6 +871,10 @@ class Service:
     def storages_changed(self, why: str = "", reopen: set[int] | None = None) -> dict | None:
         """After storages were added, stopped, started, removed or the default picked: settle the default (a
         note when it moved by itself), open what's read now, and look for photos."""
+        with db.patient():                       # the change itself is saved
+            return self._storages_changed(why, reopen)
+
+    def _storages_changed(self, why: str, reopen: set[int] | None) -> dict | None:
         with self.writer() as con:
             note = storages.settle(con, self.can_write, self.storage_labels(), why)
             dsid = storages.default_id(con)
@@ -1173,8 +1187,10 @@ class Service:
                     (started,))]
                 if around:
                     recount.recount(con, self.settings, around=around)
-        except Exception:
+        except Exception as e:
             log.exception("recount failed")
+            if db.is_busy(e):
+                self._recount_wanted.set()        # some may be counted already: the rest at the next look
         if recounted and pipeline.queue_counts(con).get("queued"):
             self._wake.set()                          # photos that need the models again
         changed_at = db.get_meta(con, "counts_changed_at")     # also set by `chforecast recount` in another process
@@ -1249,14 +1265,22 @@ class Service:
     def _poll_loop(self):
         pool.priority.set(pool.DETECT)
         while not self._stop.is_set():
-            self.poll_once()
+            try:
+                self.poll_once()
+            except Exception:                    # the loop goes on: photos are looked for again next time
+                log.exception("looking for photos failed")
             self._poll_now.wait(self.settings.poll_minutes * 60)   # or sooner, when the source changes
             self._poll_now.clear()
 
     def _work_loop(self):
         pool.priority.set(pool.DETECT)                # its photo reads queue after the pages' (sources/pool.py)
         while not self._stop.is_set():
-            self.work_once()
+            try:
+                self.work_once()
+            except Exception:                    # the loop goes on: the photos are still queued
+                log.exception("processing photos failed, tried again in a minute")
+                self._stop.wait(WORK_RETRY)
+                continue
             # without a detector, look for model files more often (copied in by hand, or by the CLI)
             self._wake.wait(timeout=300 if self.detector is not None else 20)
             self._wake.clear()
@@ -1277,6 +1301,9 @@ class Service:
         return False
 
     def start(self):
+        # a page's request reads and writes in hundreds of tiny database steps, and after each one waits for its turn
+        # with the background threads: 0.5 ms at most instead of Python's 5, so a busy server still answers at once
+        sys.setswitchinterval(min(sys.getswitchinterval(), 0.0005))
         con = self.reader()
         if db.get_meta(con, "count_rules") != str(recount.RULES_VERSION):
             self.request_recount()                    # first start after an upgrade that changed the rules

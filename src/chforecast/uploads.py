@@ -741,7 +741,7 @@ class Uploads:
         """Into the detector's queue at once (ingest would find it at the next look, as the same path and size)."""
         s = self.s
         now = db.now_local(s.zone)
-        with self.service.writer() as con:
+        with db.patient(), self.service.writer() as con:     # the photo is in the storage already
             read_as = pipeline.camera_for(rel, pipeline.folder_map(con, sid))
             if read_as != cam and cam != "main":
                 log.warning("upload: %s isn't read as camera %s", rel, cam)

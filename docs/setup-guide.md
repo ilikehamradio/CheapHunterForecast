@@ -656,7 +656,9 @@ rut date for your area all come from this location. Without it there's no foreca
 
 Not sure of the exact spot? A rough one is fine (the town nearest your cameras will do), and you can change it later
 in **Settings → Location & time**. It's saved for your first property too, and the last step shows that property's
-typical rut date, an estimate you can fine-tune in **Settings → Cameras & properties**. Each further property gets its own location when you add it. For the weather, the server sends Open-Meteo only this point
+typical rut date, an estimate you can fine-tune in **Settings → Cameras & properties**. Each further property gets its own location when you add it. (A server set up earlier with no location uses the
+middle of your cameras' spots, set on the map or filled in from your photos' GPS tags, and that point is
+what goes to the weather service.) For the weather, the server sends Open-Meteo only this point
 rounded to about 10 km, the time zone and a date range ([weather data by Open-Meteo.com](https://open-meteo.com/),
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), free for non-commercial use:
 [data sources](data-sources.md#open-meteo-weather)).

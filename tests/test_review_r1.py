@@ -319,7 +319,7 @@ def test_the_rut_note_goes_with_the_date_and_the_check_runs_with_photos_queued(s
                         (f"sd/q{i}.jpg", t0.strftime(ISO)))
         selfcheck.save(con, selfcheck.run(con, service.settings))
         assert not selfcheck.due(con, s=service.settings)
-        note = [n for n in forecast.build(con, service.settings)["notes"] if "rut date" in n or "peak of the rut" in n]
+        note = [n for n in forecast.build(con, service.settings)["notes"] if "rut date" in n]
         assert note
     client = TestClient(create_app(service))
     ran = []
@@ -329,7 +329,7 @@ def test_the_rut_note_goes_with_the_date_and_the_check_runs_with_photos_queued(s
     with service.writer() as con:
         assert selfcheck.due(con, s=service.settings)          # by the stored setup hash too: a restart keeps it
         f = forecast.build(con, service.settings)
-        assert not [n for n in f["notes"] if "peak of the rut" in n]
+        assert not [n for n in f["notes"] if "rut date" in n]
         assert f["self_check"]["pending"]
     _run_loop_once(service, ran, real)
     assert ran == [1]                                           # with 34 photos still queued
@@ -378,10 +378,13 @@ def test_a_forecast_built_before_the_setup_recheck_says_checking(demo, tmp_path)
                    {"lat": 36.07, "lon": -84.87}):
         s2 = Settings(**{**dict(data_dir=tmp_path, tz="America/Denver", lat=33.30, lon=-108.45,
                                 weather_enabled=False), **change})
+        if "lat" in change:                                 # each property has a spot of its own: that's what moves
+            con.execute("UPDATE properties SET lat = ?, lon = ?", (change["lat"], change["lon"]))
         assert selfcheck.due(con, s=s2), change             # the check will run again: the setup changed
         f = forecast.build(con, s2)
         assert f["animals"]["deer_all"]["pct_reason"] == "checking", change
         assert f["self_check"]["pending"] and f["self_check"]["eta_minutes"] >= 1
+        con.rollback()
     # a season date that isn't one is no date: nothing to check again
     for junk in ("", "02-30", "soon", None):
         s3 = Settings(data_dir=tmp_path, tz="America/Denver", lat=33.30, lon=-108.45, weather_enabled=False)
@@ -700,10 +703,11 @@ def test_zero_zero_is_refused_for_a_property_and_a_camera(service):
         assert con.execute("SELECT count(*) FROM properties").fetchone()[0] == 1
         assert con.execute("SELECT lat, lon FROM properties").fetchone()[:] == (None, None)
         assert con.execute("SELECT lat, lon FROM cameras").fetchone()[:] == (None, None)
-    # on the equator or the prime meridian alone is a real place; clearing still works
+    # on the equator or the prime meridian alone is a real place; a property's location can't be cleared (a camera's can)
     assert client.patch("/api/v1/properties/1", headers=ADMIN, json={"lat": 0, "lon": 33.3}).status_code == 200
     assert client.patch("/api/v1/cameras/sd", headers=ADMIN, json={"lat": 51.5, "lon": 0}).status_code == 200
-    assert client.patch("/api/v1/properties/1", headers=ADMIN, json={"lat": None, "lon": None}).status_code == 200
+    assert client.patch("/api/v1/properties/1", headers=ADMIN, json={"lat": None, "lon": None}).status_code == 422
+    assert client.patch("/api/v1/cameras/sd", headers=ADMIN, json={"lat": None, "lon": None}).status_code == 200
 
 
 # ------------------------------------------------------------------ F18: a part of the cameras while a check is pending
@@ -750,7 +754,7 @@ def _two_properties(service):
 
 
 def rut_notes(f):
-    return [n for n in f["notes"] if "peak of the rut" in n]
+    return [n for n in f["notes"] if "rut date" in n or "peak of the rut" in n]
 
 
 def test_the_rut_note_is_said_once_and_names_properties_only_when_they_differ(service):
@@ -984,8 +988,11 @@ def test_a_number_out_of_range_is_said_in_plain_words(service):
     with service.writer() as con:
         add_photo(con, "sd", datetime(2026, 11, 1, 6))
     client = TestClient(create_app(service))
-    for url, body in (("/api/v1/properties/1", {"lat": 91, "lon": 0}), ("/api/v1/properties/1", {"lat": 10, "lon": -181}),
-                      ("/api/v1/cameras/sd", {"lat": -200, "lon": 500}), ("/api/v1/cameras/sd", {"lat": 1e308, "lon": 1})):
+    for body, says in (({"lat": 91, "lon": 0}, "lat: a latitude is between -90 and 90"),
+                       ({"lat": 10, "lon": -181}, "lon: a longitude is between -180 and 180")):
+        r = client.patch("/api/v1/properties/1", headers=ADMIN, json=body)
+        assert r.status_code == 422 and r.json()["detail"] == says, r.text
+    for url, body in (("/api/v1/cameras/sd", {"lat": -200, "lon": 500}), ("/api/v1/cameras/sd", {"lat": 1e308, "lon": 1})):
         r = client.patch(url, headers=ADMIN, json=body)
         assert r.status_code == 422, r.text
         d = r.json()["detail"]

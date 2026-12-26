@@ -665,7 +665,7 @@ def get(con, s, cameras=None) -> dict | None:
     if latest(con) is None:
         return None
     payload = build(con, s, cameras)
-    with con:
+    with db.no_wait(con):                    # only kept to answer faster next time: never waits, never fails a read
         _store(con, key, payload)
     return payload
 

@@ -33,6 +33,9 @@ disclaimers: none
     load says **Couldn't load this: the server isn't answering**, with **Try again**.
 12. **Version X.Y.Z is out (you have …).** Only if you turned on Check for new versions: [update when it suits
     you](update-the-server.md), or press ✕ to hide it until the next version.
+13. **Not saved, and nothing was changed: the server is busy with "…". Try again in a minute.** A long job (bringing
+    in results, counting everything again) had the database. The page tried a few times first. What you typed or
+    picked is still there: save it again. A **Wrong animal?** fix has **Try again** right under its photo.
 
 ![The page banner: photos waiting, about how long is left and the speed, with a thin progress bar](../images/web-banner-progress.webp)
 

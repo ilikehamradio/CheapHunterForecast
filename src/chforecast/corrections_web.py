@@ -2,6 +2,7 @@
 card shows. Admin token only: share keys get 403 on every route (they can't correct, list or undo).
 
     GET    /api/v1/corrections/choices   the picker (and whether the server can learn: has a species model)
+    POST   /api/v1/corrections/look      what one would change: {target}; changes nothing
     POST   /api/v1/corrections           make one: {target, label, count?}; 201 with the correction
     GET    /api/v1/corrections           the newest ones (?limit=)
     DELETE /api/v1/corrections/{id}      Undo
@@ -31,21 +32,33 @@ class Target(Body):
     det_ids: Optional[list[int]] = Field(None, max_length=200)
     visit_id: Optional[int] = None
     card: Optional[Card] = None
+    correction_id: Optional[int] = None
     from_: Optional[str] = Field(None, alias="from", max_length=40)
 
     model_config = {"populate_by_name": True}
 
     @model_validator(mode="after")
     def one(self):
-        if sum(x is not None for x in (self.photo_id, self.visit_id, self.card)) != 1:
-            raise ValueError("say one of photo_id, visit_id or card")
+        if sum(x is not None for x in (self.photo_id, self.visit_id, self.card, self.correction_id)) != 1:
+            raise ValueError("say one of photo_id, visit_id, card or correction_id")
         return self
+
+
+class LookIn(Body):
+    target: Target
 
 
 class CorrectionIn(Body):
     target: Target
     label: str = Field(..., max_length=32)
     count: Optional[int] = Field(None, ge=1, le=corrections.MAX_COUNT)
+
+
+def as_target(t: Target) -> dict:
+    out = t.model_dump(by_alias=True, exclude_none=True)
+    if "card" in out:
+        out["card"] = {k: v for k, v in out["card"].items() if v is not None}
+    return out
 
 
 def router(service, admin) -> APIRouter:
@@ -66,13 +79,20 @@ def router(service, admin) -> APIRouter:
     def get_list(limit: int = 50, p=Depends(admin)):
         return {"corrections": corrections.listing(service.reader(), limit), **learning()}
 
+    @r.post("/look")
+    def look(body: LookIn, p=Depends(admin)):
+        """What a fix of this target would change, shown in the picker. Changes nothing (a POST only for its body)."""
+        try:
+            return corrections.look(service.reader(), s, as_target(body.target))
+        except LookupError as e:
+            raise HTTPException(404, str(e))
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+
     @r.post("", status_code=201)
     def post(body: CorrectionIn, request: Request, p=Depends(admin)):
-        target = body.target.model_dump(by_alias=True, exclude_none=True)
-        if "card" in target:
-            target["card"] = {k: v for k, v in target["card"].items() if v is not None}
         try:
-            out = corrections.apply(service.reader(), s, service.classifier, target, body.label, body.count,
+            out = corrections.apply(service.reader(), s, service.classifier, as_target(body.target), body.label, body.count,
                                     by="app" if getattr(p, "app", False) or request.headers.get("authorization")
                                     else "web")
         except LookupError as e:

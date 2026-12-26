@@ -10,6 +10,8 @@ whole model run (undo_job) can be put back.
 """
 from __future__ import annotations
 
+import json
+
 from . import db
 
 OWNER = "owner"           # label_model of a box the owner labeled
@@ -44,6 +46,21 @@ def mark_user(con, det_id: int, counted: str, job: str, zone=None) -> bool:
     con.execute("UPDATE detections SET label = ?, label_prob = 1.0, label_source = 'user', label_model = ? "
                 "WHERE det_id = ?", (counted, OWNER, det_id))
     return True
+
+
+def mark_users(con, labels: dict[int, str], job: str, zone=None) -> None:
+    """mark_user for many boxes ({det_id: counted}) in two statements: a long visit has hundreds of boxes, and each
+    statement takes its turn with whatever else the server is working on."""
+    js, now = json.dumps([[d, c] for d, c in labels.items()]), db.now_local(zone)
+    con.execute("INSERT INTO label_history (det_id, photo_id, job, old_label, old_prob, old_source, old_alt, old_alt_prob, "
+                "old_head, old_model, new_label, new_prob, new_source, new_model, changed_at) SELECT d.det_id, "
+                "d.photo_id, ?, d.label, d.label_prob, d.label_source, d.alt_label, d.alt_prob, d.label_head, "
+                "d.label_model, json_extract(j.value, '$[1]'), 1.0, 'user', ?, ? FROM json_each(?) j JOIN detections d "
+                "ON d.det_id = json_extract(j.value, '$[0]') WHERE NOT (COALESCE(d.label_source, '') = 'user' AND "
+                "COALESCE(d.label, '') = json_extract(j.value, '$[1]')) ORDER BY j.key", (job, OWNER, now, js))
+    con.execute("UPDATE detections SET label = json_extract(j.value, '$[1]'), label_prob = 1.0, label_source = 'user', "
+                "label_model = ? FROM json_each(?) j WHERE det_id = json_extract(j.value, '$[0]') AND NOT ("
+                "COALESCE(label_source, '') = 'user' AND COALESCE(label, '') = json_extract(j.value, '$[1]'))", (OWNER, js))
 
 
 def unmark(con, det_id: int, job: str, zone=None, fallback: tuple | None = None) -> bool:

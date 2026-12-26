@@ -937,6 +937,8 @@ def router(service, admin) -> APIRouter:
         except HTTPException:
             raise
         except Exception as e:
+            if db.is_busy(e):
+                raise                            # "busy, try again" (api.busy_handler), not a problem with the folder
             fail(Exception(str(e)[:500]))
         return {"ok": True, "remap": result, "current": s.source}
 

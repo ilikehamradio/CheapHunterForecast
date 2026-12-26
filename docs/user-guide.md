@@ -828,23 +828,35 @@ Every photo comes through your server: the browser never links to your photo sto
 1. Find the photo: in a **Season log** day, in **Photos**, or opened [full size](#look-at-a-photo-full-size).
 2. Click **Wrong animal?** under it. A picker opens right under the photo, in the page (not a pop-up). A visit
    shown without a photo has no **Wrong animal?**: there's nothing to judge the animal from.
-3. Tap what it really is: **Buck**, **Doe**, **Deer (not sure if buck or doe)**, **Fawn**, **Raccoon**, **Turkey**,
-   **Coyote**, another animal, **No animal** (leaves, a shadow, the feeder), **Something else**, **Person** or
-   **Vehicle**. The one it says now is grayed out.
-4. More than one at once? Set **How many at once?** first (two does, not one).
+3. Tap what it really is. A stump, a salt block, a branch or a shadow? **Not an animal**, the wide button at the top.
+   Else **Buck**, **Doe**, **Deer (not sure if buck or doe)**, **Fawn**, **Turkey**, **Raccoon**, **Coyote**,
+   **Squirrel** or **Rabbit**. **More animals** opens the rest right there: every other animal, **Something else**,
+   **Person** and **Vehicle**. The line above the buttons says exactly what changes: the animal in **this photo only**, or in
+   **the whole visit**, with how many photos that is. A button is grayed out (**now**) only when all of that is that
+   animal already.
+4. More than one at once? Set **How many at once?** first (two does, not one). Only the number was wrong? Change it,
+   then tap the same animal again.
 5. That's it: the picker closes by itself and the card shows the new animal at once, with **Checked by you** (a small
    spinner on the card until the server has saved it). It counts as that in the season log, the visits and the
    forecast. Picked the wrong one? Click **Wrong animal?** again and tap the right one, as often as you like.
-   If the save fails, the card goes back to what it showed and a short message says why.
+   If the server is busy with a long job, the page keeps trying for a bit. If the save still fails, the card goes back
+   to what it showed and says **Not saved**, why, and has **Try again**, which sends the same choice.
    **✕ Close** on the open picker leaves the photo as it is.
 
-![A season-log day card with its Wrong animal? picker open under it: What is it really?, It says: Probably doe, big buttons for Buck, Doe (now), Deer (not sure if buck or doe), Fawn, Raccoon, Turkey, Coyote and other animals, No animal, Something else, Person and Vehicle, How many at once? and Close](images/web-fix-animal.webp)
+![A season-log day card with its Wrong animal? picker open under it: What is it really?, It says: Probably doe, a line saying what this changes, a wide Not an animal button, big buttons for Buck, Doe (now), Deer (not sure if buck or doe), Fawn, Turkey, Raccoon, Coyote, Squirrel, Rabbit and More animals, How many at once? and Close](images/web-fix-animal.webp)
 
 ![After a tap: the picker is gone and the card shows Doe, with a Checked by you badge, and Wrong animal? under it](images/web-fix-animal-saved.webp)
 
-- On a day card, the fix is for that whole visit (every photo in it). In the photo viewer it's for that one photo.
+- On a day card, the fix is for that animal in the whole visit, every photo in it. A visit of several photos also
+  offers **Only this photo**: the one on the card. In the photo viewer it's always that one photo.
+- **Two animals in one photo** (turkeys, and a bird it took for a doe) are two cards. Each card's **Wrong animal?** is
+  for its own animal, and the picker names the others in the photo, which it leaves alone. So on the **Doe** card, tap
+  **Turkey**, and that bird counts with the others.
 - A **Buck + Doe** card (a buck and a doe that came together) asks **Which one is wrong?** first: **Buck**, **Doe**,
-  or **The whole visit**. Picking Buck changes only the buck in that visit.
+  or **All of them**. Picking Buck changes only the buck in that visit.
+- **Every animal is there**, also one you unchecked in [Animals in your
+  area](#choose-the-animals-that-live-where-your-cameras-are) or one the server can't tell apart yet (a dog, a cat). It counts under its
+  own name, and nothing changes it back. The server still never picks an unchecked animal by itself.
 - **The server learns from it.** Photos that look a lot like the one you fixed follow your answer, and the server
   checks your photos again in the background (a line at the top of the page, **Checking your photos again with
   what you taught it**, shows how far it got). After every few fixes it
@@ -3460,6 +3472,9 @@ sources](data-sources.md). The full privacy notes: [Privacy in the README](../RE
     load says **Couldn't load this: the server isn't answering**, with **Try again**.
 12. **Version X.Y.Z is out (you have …).** Only if you turned on Check for new versions: [update when it suits
     you](#update-the-server-to-a-new-version), or press ✕ to hide it until the next version.
+13. **Not saved, and nothing was changed: the server is busy with "…". Try again in a minute.** A long job (bringing
+    in results, counting everything again) had the database. The page tried a few times first. What you typed or
+    picked is still there: save it again. A **Wrong animal?** fix has **Try again** right under its photo.
 
 ![The page banner: photos waiting, about how long is left and the speed, with a thin progress bar](images/web-banner-progress.webp)
 

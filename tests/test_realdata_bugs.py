@@ -418,7 +418,7 @@ def test_setting_moving_and_clearing_a_location_each_ask_for_the_check_at_once(c
     self-check is asked for as urgent (it doesn't wait for queued photos)."""
     assert not service.settings.has_location
     calls = _calls(service, monkeypatch)
-    for body in (HERE, {"lat": 33.45, "lon": -108.45}, GONE):          # set, move, clear
+    for body in (HERE, {"lat": 33.45, "lon": -108.45}, *([GONE] if what == "default" else [])):   # set, move, clear (a property's can't be)
         calls.clear()
         service._selfcheck_urgent.clear()
         service._selfcheck_wanted.clear()
@@ -428,8 +428,8 @@ def test_setting_moving_and_clearing_a_location_each_ask_for_the_check_at_once(c
         assert service._selfcheck_urgent.is_set() and service._selfcheck_wanted.is_set()
 
 
-@pytest.mark.parametrize("what", ["default", "property"])
-@pytest.mark.parametrize("body", [HERE, GONE], ids=["set", "clear"])
+@pytest.mark.parametrize("what,body", [("default", HERE), ("default", GONE), ("property", HERE)],
+                         ids=["set-default", "clear-default", "set-property"])
 def test_the_check_really_runs_after_a_location_change_with_photos_queued(client, service, monkeypatch, what, body):
     import threading
     from chforecast import pipeline, service as svc_mod

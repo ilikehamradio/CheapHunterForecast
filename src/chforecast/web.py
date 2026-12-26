@@ -502,13 +502,13 @@ def router(service, admin, resolve, photos, anyone, signins=None) -> APIRouter:
         if p is None and devices.looks_like_code(tok):
             # a pairing code (Add another device): this browser gets its own device key, in the cookie only
             try:
-                ok = service.pair_codes.redeem(tok)
-            except devices.RateLimited as e:
-                raise HTTPException(429, str(e), headers={"Retry-After": str(int(e.wait) + 1)})
-            if not ok:
-                raise HTTPException(400, devices.BAD_CODE)   # 400: the sign-in page shows these words
-            try:
-                with service.writer() as c:
+                with db.transaction(service.reader()) as c:   # the lock first: a busy database never uses up the code
+                    try:
+                        ok = service.pair_codes.redeem(tok)
+                    except devices.RateLimited as e:
+                        raise HTTPException(429, str(e), headers={"Retry-After": str(int(e.wait) + 1)})
+                    if not ok:
+                        raise HTTPException(400, devices.BAD_CODE)   # 400: the sign-in page shows these words
                     _, tok = devices.create(c, devices.device_label("Browser", request.headers.get("user-agent", "")),
                                             db.now_local(s.zone))
             except devices.TooMany as e:

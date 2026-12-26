@@ -31,7 +31,7 @@ function api(path, opts) {
   if (GUEST) return guestGet(path, opts);
   return window.chfToast.send(path, {...opts, onResponse: r => {
     if (r.status === 401) { showLogin(); const e = new Error("signed out"); e.toasted = true; throw e; }
-    if (r.status === 503 && !path.startsWith("web/api/setup")) { location.href = "setup"; const e = new Error("setup not finished"); e.toasted = true; throw e; }
+    if (r.status === 503 && !TOAST.isBusy(r) && !path.startsWith("web/api/setup")) { location.href = "setup"; const e = new Error("setup not finished"); e.toasted = true; throw e; }
   }});
 }
 async function guestGet(path, opts) {
@@ -824,7 +824,7 @@ function renderRange() {
     h += byD.map(([d, xs]) => { const t = pt(d + "T00:00"), nm = fmtDay(t) + (d === tIso ? " (today)" : "");
       return '<section class="rday"><div class="rdayhead"><h4>' + esc(nm) + '</h4><button type="button" class="linkbtn" data-see="' + d + '" aria-label="See ' + esc(nm) + ' on the calendar">See this day</button></div>'
         + '<div class="gallery">' + xs.map(([v, g, ks]) => { const st = pt(v[0]), en = pt(v[1]), cams = v[3].split(",").map(camName).join(" + ");
-          const cap = (g1 === "all" ? "<b>" + esc(ks && ks.length > 1 ? ks.map(nameOf).join(" + ") : g === "deer_all" ? "Deer" : nameOf(g)) + "</b> · " : "") + clock(st) + (en - st >= 60e3 ? "–" + clock(en) : "") + atOnce(v[2], g) + "<br><small>" + esc(cams) + "</small>";
+          const cap = (g1 === "all" ? "<b>" + esc(ks && ks.length > 1 ? ks.map(nameOf).join(" + ") : g === "deer_all" ? "Deer" : nameOf(g)) + "</b> · " : "") + clock(st) + (en - st >= 60e3 ? "–" + clock(en) : "") + atOnceHtml(v[2], g) + "<br><small>" + esc(cams) + "</small>";
           return shotHtml(v, cap, lst, g, ks); }).join("") + "</div></section>"; }).join("");
     if (list.length > shown.length) h += '<div class="more" id="rangemore"><button type="button" class="btn">Show ' + Math.min(RPAGE, list.length - shown.length) + " more (" + (list.length - shown.length) + " left)</button></div>";
     setKeeping($("rangecard"), h); bindRange(lst); return;
@@ -860,67 +860,75 @@ function renderNoMonth(m, withData, R, go) {
 const nounOf = g => chfPlain.animalNoun(nameOf(g));
 const nouns = w => chfPlain.animalNouns(w);
 const atOnce = (n, g) => n > 1 ? " · " + n + " " + nouns(nounOf(g)) + " at once" : "";
+const atOnceHtml = (n, g) => '<i class="atonce">' + esc(atOnce(n, g)) + "</i>";    // its own piece: a fix changes it in place
 const sureText = (p, w) => (p >= 0.9 ? "Very likely " : p >= 0.6 ? "Probably " : "Maybe ") + w;
 // a card: the photo (or the visit as text), and for the owner "Wrong animal?" under it (fixanimal.js). A card with no
 // photo has nothing to judge the animal from, so it gets no "Wrong animal?" (the same rule as the Android app's cards)
-const FIXV = {};
+// FIXV: what each card is about, by its key: its time, its cameras AND its animal. A doe and turkeys in the same photo
+// are two cards with the same time and camera, and each one's "Wrong animal?" is about its own animal only.
+const FIXV = {}, fixKey = (v, g, ks) => [v[0], v[1], v[3], ks && ks.length > 1 ? ks.join("+") : g].join("|");
 function shotHtml(v, cap, list, g, ks) {
   const badge = checked(v[6]) ? '<em class="badge ok">Checked by you</em>'
     : '<em class="badge guess" title="The computer’s guess: ' + Math.round(100 * v[5]) + '% sure">' + esc(sureText(v[5], nounOf(g))) + "</em>";
-  const key = v[0] + "|" + v[3]; FIXV[key] = {v, g, ks};
+  const key = fixKey(v, g, ks); FIXV[key] = {v, g, ks};
   const fix = GUEST || v[4] == null ? "" : '<button type="button" class="linkbtn fixbtn" aria-expanded="false" data-fix="' + esc(key) + '">Wrong animal?</button>';
   const box = inner => GUEST ? inner : '<div class="shotbox" data-fixkey="' + esc(key) + '">' + inner + fix + "</div>";
   if (v[4] == null) return box('<div class="shot nophoto">' + badge + "<span>" + cap + "</span></div>");
-  list.push({pid: v[4], cap: cap.replace(/<[^>]+>/g, " "), t: v[0], g});
+  list.push({pid: v[4], cap: cap.replace(/<[^>]+>/g, " "), t: v[0], g, k: key});
   return box('<a class="shot" href="' + full(v[4]) + '" data-pid="' + v[4] + '" data-t="' + esc(v[0]) + '" data-i="' + (list.length - 1) + '">' + frameHtml(thumb(v[4])) + badge + "<span>" + cap + "</span></a>");
 }
-// "Wrong animal?" on a card: the picker under it. A tap on an animal closes it, and the card (each copy of it: the day
+// "Wrong animal?" on a card: the picker under it, for this animal's boxes in the whole visit or only the photo shown
+// (fixanimal.js asks the server what that covers). A tap on an animal closes it, and the card (each copy of it: the day
 // card and a gallery) shows the new animal at once with a small spinner until the server says it's saved; if that
-// fails it goes back (fixanimal.js says why). Nothing else is drawn again: the page's data is fetched quietly
-// after (refreshQuiet), and the counts follow on the next redraw, which keeps every card that didn't change.
+// fails it goes back, and the card says what wasn't saved, with Try again. Nothing else is drawn again: the page's data
+// is fetched quietly after (refreshQuiet), and the counts follow on the next redraw, which keeps every card that
+// didn't change.
 function bindFix(root) {
   root.querySelectorAll(".fixbtn[data-fix]").forEach(b => b.onclick = () => {
     const x = FIXV[b.dataset.fix]; if (!x) return; const [v, g, ks] = [x.v, x.g, x.ks], st = pt(v[0]);
-    const was = (checked(v[6]) ? "Checked by you: " + nounOf(g) : sureText(v[5], nounOf(g))) + " · " + clock(st) + atOnce(v[2], g);
-    const o = {target: {card: {group: g, start: v[0], end: v[1], cameras: v[3].split(",")}},
+    const was = (checked(v[6]) ? "Checked by you: " + nounOf(g) : sureText(v[5], nounOf(g))) + " · " + clock(st);
+    // a card just fixed: exactly what that fix changed, not everything that counts as that animal beside it
+    const visit = x.cid ? {correction_id: x.cid} : {card: {group: g, start: v[0], end: v[1], cameras: v[3].split(",")}};
+    const o = {target: visit, photo: x.cid || v[4] == null ? null : {photo_id: v[4], from: g},
       from: g === "deer_all" ? null : g, was, most: v[2], what: "This visit", key: b.dataset.fix,
-      kinds: ks && ks.length > 1 ? ks.map(k => ({label: k, name: nameOf(k)})) : null};
+      kinds: !x.cid && ks && ks.length > 1 ? ks.map(k => ({label: k, name: nameOf(k)})) : null};
     o.onPick = (label, name, count) => {
-      const kind = o.kind, before = {v, g, ks};
-      // the card is what was picked now, so "Wrong animal?" again right after finds its boxes as that animal
-      FIXV[b.dataset.fix] = {v: Object.assign(v.slice(), {6: "user", 2: count || v[2]}),
+      const kind = o.kind, before = FIXV[b.dataset.fix], most = count || (o.look ? o.look.most : v[2]);
+      FIXV[b.dataset.fix] = {v: Object.assign(v.slice(), {6: "user", 2: most}),
         g: kind ? g : label, ks: kind && ks ? ks.map(k => k === kind ? label : k) : null};
-      const pid = v[4], wasG = FIXG[pid]; if (pid != null && !kind) FIXG[pid] = label;
-      const card = pickedOnCards('.shotbox[data-fixkey="' + CSS.escape(b.dataset.fix) + '"]', kind ? null : name);
-      o.onSaved = () => { card.done(); refreshQuiet(); };
-      return () => { FIXV[b.dataset.fix] = before; if (pid != null) FIXG[pid] = wasG; card.back(); };
+      const card = pickedOnCards('.shotbox[data-fixkey="' + CSS.escape(b.dataset.fix) + '"]', kind ? null : name, kind ? null : [most, label, name]);
+      o.onSaved = r => { if (!kind && r && r.correction_id) FIXV[b.dataset.fix].cid = r.correction_id; card.done(); refreshQuiet(); };
+      return () => { FIXV[b.dataset.fix] = before; card.back(); };
     };
     window.chfFix.forCard(b.closest(".shotbox"), o);
   });
 }
-// the cards matching sel show the new animal (name; null: leave the name, one kind of a mixed visit changed) and a
-// spinner: {done() (saved: the spinner goes), back() (not saved: as it was)}
-function pickedOnCards(sel, name) {
+// the cards matching sel show the new animal (name; null: leave the name, one kind of a mixed visit changed), how many
+// at once ([most, label, name]) and a spinner: {done() (saved: the spinner goes), back() (not saved: as it was)}
+function pickedOnCards(sel, name, many) {
   const undo = [], boxes = [...document.querySelectorAll(sel)];
   boxes.forEach(box => {
-    const badge = box.querySelector(".badge"), bold = box.querySelector(".shot span b"), shot = box.querySelector(".shot");
-    const was = {badge: badge && badge.outerHTML, bold: bold && bold.textContent};
-    if (badge) { badge.className = "badge ok"; badge.removeAttribute("title"); badge.textContent = "Checked by you"; }
+    const badge = box.querySelector(".badge"), bold = box.querySelector(".shot span b"), shot = box.querySelector(".shot"), at = box.querySelector(".atonce"), btn = box.querySelector(".fixbtn");
+    const was = {badge: badge && badge.outerHTML, bold: bold && bold.textContent, at: at && at.textContent};
+    // a list of one animal's visits has no name on its cards: the badge says the new one
+    if (badge) { badge.className = "badge ok"; badge.removeAttribute("title"); badge.textContent = name && !bold ? "Now: " + name : "Checked by you"; }
     if (bold && name) bold.textContent = name;
-    box.classList.add("saving"); box.setAttribute("aria-busy", "true");
+    if (at && many) at.textContent = many[0] > 1 && !["none", "person", "vehicle"].includes(many[1]) ? " · " + many[0] + " " + nouns(chfPlain.animalNoun(many[2])) + " at once" : "";
+    box.classList.add("saving"); box.setAttribute("aria-busy", "true"); if (btn) btn.disabled = true;
     if (shot) { const sp = document.createElement("i"); sp.className = "spinner fixspin"; sp.setAttribute("aria-hidden", "true"); shot.appendChild(sp); }
     undo.push(() => {
       if (badge && was.badge && badge.isConnected) badge.outerHTML = was.badge;
       if (bold && was.bold != null) bold.textContent = was.bold;
+      if (at && was.at != null) at.textContent = was.at;
     });
   });
-  const done = () => boxes.forEach(box => { box.classList.remove("saving"); box.removeAttribute("aria-busy"); box.querySelectorAll(".fixspin").forEach(s => s.remove()); });
+  const done = () => boxes.forEach(box => { box.classList.remove("saving"); box.removeAttribute("aria-busy"); box.querySelectorAll(".fixspin").forEach(s => s.remove());
+    const btn = box.querySelector(".fixbtn"); if (btn) btn.disabled = false; });
   return {done, back: () => { done(); undo.forEach(f => f()); }};
 }
 // the page's data again, without drawing anything: a later redraw (another day, animal or month, new photos) shows
 // the fixed counts. The newest call wins.
 let quietSeq = 0;
-const FIXG = {};    // photo id -> what it was fixed to on its card since the page was drawn (for the viewer's fix)
 async function refreshQuiet() {
   const seq = ++quietSeq, q = selQuery();
   try {
@@ -1071,7 +1079,7 @@ function renderDay(d, byDay, pdays, start, month) {
   const list = [];
   if (shown.length) h += '<div class="gallery">' + shown.map(([v, g, ks]) => { const st = pt(v[0]), en = pt(v[1]);
     const cams = v[3].split(",").map(camName).join(" + ");
-    const cap = (g ? "<b>" + esc(ks && ks.length > 1 ? ks.map(nameOf).join(" + ") : g === "deer_all" ? "Deer" : nameOf(g)) + "</b> · " : "") + clock(st) + (en - st >= 60e3 ? "–" + clock(en) : "") + atOnce(v[2], g || animal) + "<br><small>" + esc(cams) + "</small>";
+    const cap = (g ? "<b>" + esc(ks && ks.length > 1 ? ks.map(nameOf).join(" + ") : g === "deer_all" ? "Deer" : nameOf(g)) + "</b> · " : "") + clock(st) + (en - st >= 60e3 ? "–" + clock(en) : "") + atOnceHtml(v[2], g || animal) + "<br><small>" + esc(cams) + "</small>";
     return shotHtml(v, cap, list, g || animal, ks); }).join("") + "</div>";
   setKeeping($("daycard"), h); $("daycard").querySelectorAll("[data-a]").forEach(b => b.onclick = () => setAnimal(b.dataset.a));
   $("daycard").querySelectorAll("[data-all]").forEach(b => b.onclick = () => { dayMode = "all"; renderLog(); }); bindShots($("daycard"), list);
@@ -1162,7 +1170,7 @@ function gallery(g, title, minProb, step) {
   if (!ok.length) return "";
   const shown = galleryShown[g] || step, list = [];
   const items = ok.slice(0, shown).map(v => { const st = pt(v[0]);
-    return shotHtml(v, fmtDay(st) + " · " + clock(st) + (v[7] != null ? " · " + v[7] + "°F" : "") + atOnce(v[2], g), list, g); }).join("");
+    return shotHtml(v, fmtDay(st) + " · " + clock(st) + (v[7] != null ? " · " + v[7] + "°F" : "") + atOnceHtml(v[2], g), list, g); }).join("");
   const skipped = all.length - ok.length;
   return '<div data-gal="' + g + '"><h4 class="gal">' + esc(title) + '</h4><div class="gallery">' + items + "</div>"
     + (ok.length > shown ? '<p class="note">Newest ' + shown + " of " + ok.length + ' shown. <button type="button" class="btn more" data-more="' + g + '" data-step="' + step + '">Show more</button></p>' : "")
@@ -1171,7 +1179,7 @@ function gallery(g, title, minProb, step) {
 const galleryLists = {};
 function bindGalleries(root) {
   root.querySelectorAll("[data-gal]").forEach(el => {
-    const list = [], g = el.dataset.gal; el.querySelectorAll("a.shot").forEach(a => { list.push({pid: +a.dataset.pid, cap: a.querySelector("span").textContent, t: a.dataset.t, g}); });
+    const list = [], g = el.dataset.gal; el.querySelectorAll("a.shot").forEach(a => { list.push({pid: +a.dataset.pid, cap: a.querySelector("span").textContent, t: a.dataset.t, g, k: (a.closest("[data-fixkey]") || {dataset: {}}).dataset.fixkey}); });
     el.querySelectorAll("a.shot").forEach((a, i) => a.onclick = e => { e.preventDefault(); openBox(list, i); }); });
   guestFrames(root); bindFix(root);
   root.querySelectorAll("[data-more]").forEach(b => b.onclick = () => { const g = b.dataset.more; galleryShown[g] = (galleryShown[g] || +b.dataset.step) + 4 * +b.dataset.step; renderGalleries(); });
@@ -1296,24 +1304,33 @@ if ($("lbday")) $("lbday").onclick = () => {
 // the cards with this photo behind it change at once (pickedOnCards), and nothing is drawn again
 if ($("lbwrong")) $("lbwrong").onclick = () => {
   if (!BOX) return; const x = BOX.list[BOX.i];
-  if (FIXG[x.pid]) { x.g = FIXG[x.pid]; delete FIXG[x.pid]; }    // fixed on its card meanwhile
+  const f = x.k && FIXV[x.k];                                     // its card, maybe fixed since the page was drawn
+  if (f && f.cid && f.cid !== x.cid) { x.g = f.g; x.cid = f.cid; }
   if (window.chfFix.isOpen() && !$("lbmsg").hidden) { window.chfFix.close(); boxMsg(""); return; }
+  if (x.saving) return;                                           // the fix before is on its way
   $("lightbox").classList.add("fixing");
   let saved = () => {};
-  window.chfFix.inside($("lbmsg"), {target: {photo_id: x.pid, from: x.g && x.g !== "deer_all" ? x.g : undefined},
-    from: x.g && x.g !== "deer_all" ? x.g : null, was: x.cap, what: "This photo", key: null, onClose: () => boxMsg(""),
-    onPick: (label, name) => {
-      const g = x.g, card = pickedOnCards('.shotbox:has(a.shot[data-pid="' + x.pid + '"])', name);
-      x.g = label; boxNote("Saving: it counts as " + name.toLowerCase() + "…", true);
-      saved = () => { card.done(); if (BOX && BOX.list[BOX.i] === x) boxNote("It counts as " + name.toLowerCase() + " now."); refreshQuiet(); };
-      return () => { x.g = g; card.back(); if (BOX && BOX.list[BOX.i] === x) boxMsg(""); };
-    }, onSaved: () => saved()});
+  window.chfFix.inside($("lbmsg"), {target: x.cid ? {correction_id: x.cid} : {photo_id: x.pid, from: x.g || undefined},
+    from: x.g && x.g !== "deer_all" ? x.g : null, was: x.was || x.cap.replace(AT_ONCE, ""), what: "This photo", key: null, onClose: () => boxMsg(""),
+    here: () => BOX && BOX.list[BOX.i] === x, home: () => x.k ? document.querySelector('.shotbox[data-fixkey="' + CSS.escape(x.k) + '"]') : null,
+    onPick: (label, name, count) => {
+      const old = {g: x.g, cid: x.cid, was: x.was, cap: x.cap}, sel = x.k ? '.shotbox[data-fixkey="' + CSS.escape(x.k) + '"]' : '.shotbox:has(a.shot[data-pid="' + x.pid + '"])';
+      const card = pickedOnCards(sel, name, [count || 1, label, name]), here = () => BOX && BOX.list[BOX.i] === x;
+      x.g = label; x.cid = null; x.saving = true; x.was = "Checked by you: " + name.toLowerCase();
+      x.cap = x.cap.trim().replace(AT_ONCE, ""); if (old.g && x.cap.startsWith((old.g === "deer_all" ? "Deer" : nameOf(old.g)) + " ")) x.cap = name + x.cap.slice((old.g === "deer_all" ? "Deer" : nameOf(old.g)).length);
+      if (here()) boxCap(); boxNote("Saving: it counts as " + name.toLowerCase() + "…", true);
+      saved = r => { x.saving = false; if (r && r.correction_id) { x.cid = r.correction_id; const f = x.k && FIXV[x.k]; if (f) FIXV[x.k] = {v: Object.assign(f.v.slice(), {6: "user", 2: count || 1}), g: label, ks: null, cid: r.correction_id}; }
+        card.done(); if (here()) boxNote("It counts as " + name.toLowerCase() + " now."); refreshQuiet(); };
+      return () => { x.saving = false; Object.assign(x, old); card.back(); if (here()) { boxCap(); boxMsg(""); } };
+    }, onSaved: r => saved(r)});
 };
+const AT_ONCE = / · \d+ [^·]*? at once/;     // the most in one photo of the visit: not about this photo
+const boxCap = () => { const x = BOX.list[BOX.i]; $("lightbox").querySelector(".cap").textContent = x.cap + "  (" + (BOX.i + 1) + " of " + BOX.list.length + ")"; };
 // a link in the viewer's message (Settings → Advanced) goes there: the viewer closes first
 $("lbmsg").onclick = e => { if (e.target.closest("a[href]")) closeBox(false); };
 function showBox() {
   const x = BOX.list[BOX.i], lb = $("lightbox"), url = full(x.pid), seq = ++boxSeq;
-  lb.querySelector(".cap").textContent = x.cap + "  (" + (BOX.i + 1) + " of " + BOX.list.length + ")";
+  boxCap();
   lb.querySelector(".prev").hidden = BOX.i === 0; lb.querySelector(".next").hidden = BOX.i === BOX.list.length - 1;
   lb.classList.remove("bad"); boxActs();
   if (lbImg().dataset.url === url) { boxBusy(false); return; }
