@@ -259,11 +259,15 @@ const recWho = g => { const n = String(nameOf(g) || "").toLowerCase();
 // unusable falls through to the next; nothing usable left shows the reason. A reason and a number never share the column.
 // pct: a big % with "seen 4 of 12 past days" small under it; record: a big "4 of 12" with what it counts and the range
 // small under it; range: a big "15–43%" with "rough chance"; reason: the short reason. Everything shown is escaped.
+const chanceKind = (m, p, w) => {
+  const ok = {pct: !!sitPct(m, p, w), record: !!sitRecord(w), range: !!rangeOf(w)}, hd = w && w.headline;
+  return hd === "reason" ? "reason" : (hd === "record" ? ["record", "pct", "range"] : ["pct", "record", "range"]).find(k => ok[k]) || "reason";
+};
+// a wider column for a three-digit record and for a range headline, so neither spills into the gap
+const chanceWide = (m, p, w) => { const k = chanceKind(m, p, w); return k === "range" || (k !== "reason" && !!sitRecord(w) && w.record_sits >= 100); };
 const chanceCol = (m, p, w, g) => {
-  const pc = sitPct(m, p, w), rec = sitRecord(w), rg = rangeOf(w), hd = w && w.headline;
-  const ok = {pct: !!pc, record: !!rec, range: !!rg};
-  const kind = hd === "reason" ? "reason" : (hd === "record" ? ["record", "pct", "range"] : ["pct", "record", "range"]).find(k => ok[k]) || "reason";
-  if (kind === "pct") return "<b>" + esc(pc) + '%</b><span class="vh"> chance of a visit</span>' + (rec ? '<span class="small">seen ' + esc(rec) + " past days</span>" : "");
+  const pc = sitPct(m, p, w), rec = sitRecord(w), rg = rangeOf(w), kind = chanceKind(m, p, w);
+  if (kind === "pct") return "<b>" + esc(pc) + '%</b><span class="vh"> chance of a visit</span>' + (rec ? '<span class="small wrap"><span class="nw">seen ' + esc(rec) + '</span> <span class="nw">past days</span></span>' : "");
   if (kind === "record") return '<b class="rec' + (w.record_sits >= 100 ? " wide" : "") + '">' + esc(rec) + '</b><span class="cap">' + esc(recWho(g)) + "</span>" + (rg ? '<span class="small">' + esc(sitRange(w)) + "</span>" : "");
   if (kind === "range") return '<b class="rec">' + rg[0] + "–" + rg[1] + '%</b><span class="cap">rough chance</span>';
   return '<b class="nodata">' + esc(noPctLabel(m)) + '</b><span class="vh"> for a percentage.</span>';
@@ -342,7 +346,7 @@ function renderWeek() {
       + '<span class="rt">' + esc(cap(window.chfPlain.oddsWords(r))) + ((dropHour(hx.t, fd) || dropHour(hx.t + H, fd)) ? ' <span class="dnote">▼ feeder drops ' + ampm(dropHour(hx.t, fd) ? h : (h + 1) % 24) + "</span>" : "")
       + '</span><span class="wx">' + esc(wxText(hx.t, x.c.W) || "typical weather") + '</span><span class="see vh">' + esc(window.chfPlain.sitLink(h, Math.floor((hx.t - today()) / DAY), window.chfPlain.DAYS[dow(hx.t)])) + "</span></span>"
       // the right column, vertically centered, so the card stays short (chanceCol): the %, the past record or the reason
-      + '<span class="chance' + (/<b class="rec wide"/.test(chanceCol(m, p, w, animal)) ? " wide" : "") + '">' + chanceCol(m, p, w, animal)
+      + '<span class="chance' + (chanceWide(m, p, w) ? " wide" : "") + '">' + chanceCol(m, p, w, animal)
       + '</span><span class="go" aria-hidden="true">›</span></button>';
   }).join("") || '<p class="note">No shooting-light hours left this week.</p>') + "</div>"
     // once under the cards (like the app's note): what the % is and what "better than usual" compares it with, or the
