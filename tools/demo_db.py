@@ -5,6 +5,9 @@ web UI has something to show. Needs nothing but this repo:
 
     .venv/bin/python tools/demo_db.py /path/to/demo-data --fake [--photos tools/screenshots/demo-photos]
 
+--now 2026-11-20T09:00 builds it as if it were that moment (in the demo's time zone) instead of today: the tests use
+it, with the forecast's clock (chforecast.clock) pinned to the same moment, so they never depend on the day they run.
+
 With --photos, every made-up sighting shows a real trail-camera photo of that animal from the folder instead (by day
 or by infrared at night, as the made-up photo's hour asks), with the photo's own boxes. The folder holds the photos
 and photos.json (file, label, ir, boxes); see tools/screenshots/demo-photos/README.md.
@@ -42,7 +45,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from chforecast import astro, db, forecast, pipeline, places, recount, selfcheck  # noqa: E402
+from chforecast import astro, clock as fclock, db, forecast, pipeline, places, recount, rut, selfcheck  # noqa: E402
 from chforecast.config import Settings  # noqa: E402
 from chforecast.sources import camera_of as _folder_of, default_camera  # noqa: E402
 
@@ -73,7 +76,18 @@ def main():
     ap.add_argument("--days", type=int, default=60, help="--fake: days of photos")
     ap.add_argument("--photos", type=Path, help="--fake: a folder of real animal photos with photos.json, shown "
                     "for the made-up sightings (tools/screenshots/demo-photos)")
+    ap.add_argument("--now", help="build as if it were this moment (2026-11-20T09:00, in the demo's time zone, or "
+                    "with its own offset) instead of the computer's clock: the tests use it so the made-up season "
+                    "doesn't change with the day they run. Default: now")
     a = ap.parse_args()
+    if a.now:
+        try:
+            moment = datetime.fromisoformat(a.now)
+        except ValueError:
+            ap.error(f"--now: {a.now!r} isn't a date and time like 2026-11-20T09:00")
+        if moment.tzinfo is None:
+            moment = moment.replace(tzinfo=Settings(data_dir=a.data_dir, tz=a.tz or DEMO_TZ).zone)
+        fclock.pin(moment)
     if a.fake:
         return fake(a)
     if a.archive is None:
@@ -150,7 +164,7 @@ def main():
             con.execute("UPDATE feeders SET enabled = 1, since = ?, times = ?, seconds = ? WHERE property_id = 1",
                         (af.get("since"), json.dumps(af["times"]), af.get("seconds")))
         # made-up forecast weather for the next 8 days: a daily temperature swing and a front midweek
-        start = datetime.now(s.zone).replace(tzinfo=None, minute=0, second=0, microsecond=0)
+        start = fclock.now(s.zone).replace(tzinfo=None, minute=0, second=0, microsecond=0)
         fc = []
         for i in range(8 * 24):
             h = start + timedelta(hours=i)
@@ -187,13 +201,14 @@ def find_ref(a, name: str) -> Path | None:
 # --------------------------------------------------------------------------- --fake
 # (name, lat/lon offset from --lat/--lon or None for the default location, cameras: id -> (name, busyness))
 FAKE_PROPS = [
-    ("West Fork", None, {"water": ("Water hole", 1.0), "trail": ("Trail", 0.5)}),
+    ("West Fork", (0.0, 0.0), {"water": ("Water hole", 1.0), "trail": ("Trail", 0.5)}),
     ("Clear Creek", (0.02, 0.03), {"creek": ("Creek crossing", 0.7), "meadow": ("Meadow", 0.6)}),
-    ("North ridge", None, {"ridge": ("Ridge", 0.4)}),
+    ("North ridge", (0.01, -0.01), {"ridge": ("Ridge", 0.4)}),
 ]
-# made-up camera spots inside the Gila Wilderness (lat, lon, facing): creek and meadow look at the same crossing
-DEMO_PLACES = {"creek": (33.3201, -108.4198, 135), "meadow": (33.32002, -108.41968, 170),
-               "water": (33.3012, -108.4511, 40), "trail": (33.3015, -108.4505, 300)}
+# made-up camera spots, as offsets from the demo location (--lat/--lon; by default inside the Gila Wilderness) with
+# the way each faces: creek and meadow look at the same crossing
+DEMO_PLACES = {"creek": (0.0201, 0.0302, 135), "meadow": (0.02002, 0.03032, 170),
+               "water": (0.0012, -0.0011, 40), "trail": (0.0015, -0.0005, 300)}
 FAKE_ANIMALS = [("doe", 1.0, (190, 150, 90)), ("buck", 0.35, (120, 90, 60)), ("turkey", 0.3, (60, 60, 70)),
                 ("raccoon", 0.25, (110, 110, 110)), ("coyote", 0.08, (170, 140, 110))]
 
@@ -265,7 +280,7 @@ def fake(a):
     con = db.init(s.db_path)
     real = DemoPhotos(a.photos, a.data_dir / "demo-photo-cache") if a.photos else None
     now = db.now_local(s.zone)
-    today = datetime.now(s.zone).replace(tzinfo=None, minute=0, second=0, microsecond=0)
+    today = fclock.now(s.zone).replace(tzinfo=None, minute=0, second=0, microsecond=0)
     start = (today - timedelta(days=a.days)).replace(hour=0)
     n_photos = n_sight = 0
     with con:
@@ -279,12 +294,14 @@ def fake(a):
                                   (pname, *loc, now)).lastrowid
                 con.execute("INSERT OR IGNORE INTO feeders (property_id) VALUES (?)", (pid,))
             pl = places.place_of(con, s, pid)
+            rut.apply(con, pid)      # its typical rut date, from its own location
             for cam, (cname, busy) in cams.items():
                 con.execute("INSERT INTO cameras (camera, property_id, name, created_at) VALUES (?, ?, ?, ?)",
                             (cam, pid, cname, now))
-                if cam in DEMO_PLACES:  # made-up spots (Gila NM) for the Cameras card: creek and meadow see one spot
+                if cam in DEMO_PLACES:  # made-up spots for the Cameras card: creek and meadow see one spot
+                    dlat, dlon, facing = DEMO_PLACES[cam]
                     con.execute("UPDATE cameras SET lat = ?, lon = ?, facing = ?, fov = 50 WHERE camera = ?",
-                                (*DEMO_PLACES[cam], cam))
+                                (round(a.lat + dlat, 5), round(a.lon + dlon, 5), facing, cam))
                 (photos_dir / cam).mkdir(parents=True, exist_ok=True)
                 gaps = {start + timedelta(days=rnd.randrange(a.days)) for _ in range(2)} if cam == "ridge" else set()
                 for d in range(a.days + 1):

@@ -33,31 +33,35 @@ log = logging.getLogger(__name__)
 ISO = pipeline.ISO
 
 OTHER = "other"              # "Something else": an animal, not one of the list
-NOT_ANIMAL = "none"          # "No animal": a false trigger (wind, sun, a branch)
+NOT_ANIMAL = "none"          # "Not an animal": a false trigger (a stump, wind, a branch)
 PEOPLE = ("person", "vehicle")
 EXTRA = "extra"              # a box left over when the owner said fewer were there at once
 MAX_COUNT = 50
 MAX_PHOTOS = 2000            # one correction covers at most this many photos (a day card, a long visit)
 AUTO_TRAIN_EVERY = 5         # owner labels since the last training before training again by itself
-NAMES = {**LABELS, "deer": "Deer (not sure if buck or doe)", OTHER: "Something else", NOT_ANIMAL: "No animal",
+NAMES = {**LABELS, "deer": "Deer (not sure if buck or doe)", OTHER: "Something else", NOT_ANIMAL: "Not an animal",
          "person": "Person", "vehicle": "Vehicle"}
 TRAINS_AS = {OTHER: training.NOT_DEER}   # what each pick trains as, if not itself
 
 
-COMMON = ("raccoon", "turkey", "coyote")   # the usual mix-ups, right after the deer
+HINT = "stump, salt block, branch"         # what the server most often takes for an animal
+COMMON = ("turkey", "raccoon", "coyote", "squirrel", "rabbit")   # the usual ones, right after the deer
 
 
 def choices(classifier) -> list[dict]:
-    """The picker: buck, doe, deer (not sure), fawn, then the species this server can tell apart (turned-off ones
-    left out; raccoon, turkey and coyote first), then No animal, Something else, Person, Vehicle."""
-    # no species model yet (animals are "animal", unclassified): the usual species, so a fix still counts right
-    classes = list(getattr(classifier, "classes", None) or []) or [c for c in LABELS if c not in ("animal", OTHER)]
-    off = set(getattr(classifier, "species_off", []) or [])
-    species = sorted((c for c in classes if c not in DEER and c not in ("none", "animal", OTHER) and c not in off),
+    """The picker: Not an animal first (with what's usually taken for one), then buck, doe, deer (not sure), fawn and the
+    usual others (COMMON); then, marked "more" (a picker may keep them behind a "More animals" button; one that doesn't
+    know the mark lists them all), every other animal there's a name for, the model's own classes, Something else,
+    Person and Vehicle. Whether the model can tell an animal apart, or it's unchecked in Animals in your area, doesn't matter here: that's about what the server spots
+    by itself, and a person looking at the photo knows what it is."""
+    classes = dict.fromkeys([*LABELS, *(getattr(classifier, "classes", None) or [])])
+    species = sorted((c for c in classes if c not in DEER and c not in ("none", "animal", OTHER)),
                      key=lambda c: (c not in COMMON, COMMON.index(c) if c in COMMON else 0, NAMES.get(c, c)))
-    picks = ["buck", "doe", "deer", "fawn", *species, NOT_ANIMAL, OTHER, *PEOPLE]
+    picks = [NOT_ANIMAL, "buck", "doe", "deer", "fawn", *species, OTHER, *PEOPLE]
     return [{"label": c, "name": NAMES.get(c, c.title()),
-             "group": "deer" if c in DEER else "people" if c in PEOPLE else "none" if c == NOT_ANIMAL else "animal"}
+             "group": "deer" if c in DEER else "people" if c in PEOPLE else "none" if c == NOT_ANIMAL else "animal",
+             **({"hint": HINT} if c == NOT_ANIMAL else {}),
+             **({} if c in (NOT_ANIMAL, *DEER, *COMMON) else {"more": True})}
             for c in picks]
 
 
@@ -73,6 +77,9 @@ def group_labels(group: str | None) -> tuple[str, ...] | None:
 
 
 # --------------------------------------------------------------------------- what a correction covers
+CHANGED = "nothing to fix there any more: the photos or their animals changed meanwhile, so load the page again"
+
+
 def _counted_boxes(con, s: Settings, pids, labels) -> dict:
     """{photo id: [box row, ...]} the boxes that count as an animal in these photos (labels: only those counted as
     one of them), with the label each counts as (row "now")."""
@@ -103,14 +110,23 @@ def _animal_boxes(con, s: Settings, pid) -> list:
 
 def resolve(con, s: Settings, target: dict) -> dict:
     """{photo id: [box rows]} a correction's target covers. target: {"photo_id", "det_ids"?, "from"?} (a photo; from:
-    the Season log group it was opened from), {"visit_id", "from"?} (a visit, all its photos), or {"card": {"group",
-    "start", "end", "cameras"}} (a Season log day card: that animal's photos on those cameras in that time).
-    LookupError when there's nothing to fix."""
+    the Season log group it was opened from), {"visit_id", "from"?} (a visit, all its photos), {"card": {"group",
+    "start", "end", "cameras"}} (a Season log day card: that animal's photos on those cameras in that time), or
+    {"correction_id"} (the boxes an earlier fix still holds: fixing that fix again, and nothing else that has come to
+    count as the same animal beside it). LookupError when there's nothing to fix."""
     labels = group_labels(target.get("from"))
+    if target.get("correction_id") is not None:
+        out = defaultdict(list)
+        for r in con.execute(pipeline.DET_SELECT + " JOIN photos p ON p.photo_id = d.photo_id WHERE p.status = 'done' "
+                             "AND u.correction_id = ? ORDER BY d.det_id", (int(target["correction_id"]),)):
+            out[r["photo_id"]].append({**dict(r), "now": pipeline.fix_of(r), "now_prob": 1.0})
+        if not out:
+            raise LookupError(CHANGED)
+        return dict(out)
     if target.get("photo_id") is not None:
         pid = int(target["photo_id"])
         if not con.execute("SELECT 1 FROM photos WHERE photo_id = ? AND status = 'done'", (pid,)).fetchone():
-            raise LookupError("no such photo")
+            raise LookupError("this photo isn't on the server any more, or it's being read again")
         boxes = _counted_boxes(con, s, [pid], labels).get(pid, [])
         if not boxes and labels is not None:
             boxes = _counted_boxes(con, s, [pid], None).get(pid, [])
@@ -137,13 +153,52 @@ def resolve(con, s: Settings, target: dict) -> dict:
             where.append(f"label IN ({','.join('?' * len(labels))})"); args += list(labels)
         pids = [r[0] for r in con.execute(f"SELECT DISTINCT photo_id FROM sightings WHERE {' AND '.join(where)}", args)]
     else:
-        raise ValueError("say which photo, visit or day card to fix")
+        raise ValueError("say which photo, visit, day card or fix to change")
     if len(pids) > MAX_PHOTOS:
         raise ValueError(f"that covers {len(pids)} photos: fix them a photo or a day at a time")
     out = {p: b for p, b in _counted_boxes(con, s, sorted(pids), labels).items() if b}
     if not out:
-        raise LookupError("nothing to fix there: it may have changed meanwhile, so load the page again")
+        raise LookupError(CHANGED)
     return out
+
+
+def look(con, s: Settings, target: dict) -> dict:
+    """What a correction of target would change, for the picker, before anything is picked: {"photos", "start", "end",
+    "boxes", "most" (at once in one photo), "labels" ([{label, name, boxes}], what those boxes count as now, most
+    first), "now" (the one label all of it has now, in the boxes and in the counts: picking it would change nothing;
+    else null), "others" (the other animals in the same photos, which stay as they are)}. Reads only."""
+    boxes = resolve(con, s, target)
+    pids = sorted(boxes)
+    labels, others, most = defaultdict(int), defaultdict(int), 1
+    mine = {b["det_id"] for bs in boxes.values() for b in bs}
+    counts, when = defaultdict(set), []
+    for i in range(0, len(pids), 500):
+        part = pids[i:i + 500]
+        q = ",".join("?" * len(part))
+        for r in con.execute(f"SELECT photo_id, label FROM sightings WHERE photo_id IN ({q})", part):
+            counts[r[0]].add(r[1])
+        when += [r[0] for r in con.execute(f"SELECT ts FROM photos WHERE photo_id IN ({q}) AND ts IS NOT NULL", part)]
+    for bs in _counted_boxes(con, s, pids, None).values():
+        here = defaultdict(int)
+        for b in bs:
+            if b["det_id"] not in mine:
+                here[b["now"]] += 1
+        for lab, n in here.items():
+            others[lab] = max(others[lab], n)              # the most at once, like "most"
+    settled = True
+    for pid, bs in boxes.items():
+        for b in bs:
+            labels[b["now"] or ""] += 1
+            # a burst's frame can count as its main animal although its own box says another (pipeline.fold_burst)
+            if b["now"] and b["now"] not in (NOT_ANIMAL, EXTRA, *PEOPLE) and b["now"] not in counts[pid]:
+                settled = False
+        most = max(most, sum(b["now"] != EXTRA for b in bs))
+    kinds = {k for k in labels if k != EXTRA}
+    named = lambda d, key: [{"label": k or None, "name": NAMES.get(k, k.title()) if k else "Not sure", key: n}  # noqa: E731
+                            for k, n in sorted(d.items(), key=lambda x: (-x[1], x[0])) if k != EXTRA]
+    return {"photos": len(pids), "start": min(when) if when else None, "end": max(when) if when else None,
+            "boxes": sum(map(len, boxes.values())), "most": most, "labels": named(labels, "boxes"),
+            "now": next(iter(kinds)) or None if settled and len(kinds) == 1 else None, "others": named(others, "most")}
 
 
 # --------------------------------------------------------------------------- making and undoing one
@@ -155,21 +210,30 @@ def apply(con, s: Settings, classifier, target: dict, label: str, count: int | N
           by: str = "web") -> dict:
     """Make a correction: every box the target covers counts as label (count: at most that many at once in each
     photo, the biggest boxes; the rest count as not a separate animal). Then the photos around them are counted
-    again. Returns the correction as list() has it. ValueError / LookupError: nothing was changed."""
+    again. All of it, counts included, is one transaction: a busy database (db.is_busy) or a failure on the way leaves
+    everything as it was. Returns the correction as list() has it. ValueError / LookupError: nothing was changed."""
     if not valid(label, classifier):
         raise ValueError(f"unknown animal {label!r}")
     if count is not None and not (1 <= int(count) <= MAX_COUNT):
         raise ValueError(f"how many at once: 1 to {MAX_COUNT}")
     animal = label not in (NOT_ANIMAL, *PEOPLE)
     count = int(count) if count is not None and animal else None
+    with db.transaction(con):
+        cid = _apply(con, s, target, label, count, by)
+    return get(con, cid)
+
+
+def _apply(con, s: Settings, target: dict, label: str, count: int | None, by: str) -> int:
     boxes = resolve(con, s, target)
     now = db.now_local(s.zone)
     trains = TRAINS_AS.get(label, label)
     prev, rows = [], []
     for pid, bs in boxes.items():
         keep = sorted(bs, key=lambda b: (-_area(b), b["det_id"]))
+        some = any(b["now"] != EXTRA for b in bs)
         for i, b in enumerate(keep):
-            extra = count is not None and i >= count
+            # how many isn't said: a box an earlier fix left out as not a separate animal stays left out
+            extra = i >= count if count is not None else some and b["now"] == EXTRA
             rows.append((b, EXTRA if extra else label, EXTRA if extra else trains))
     det_ids = [b["det_id"] for b, _, _ in rows]
     q = ",".join("?" * len(det_ids))
@@ -183,33 +247,32 @@ def apply(con, s: Settings, classifier, target: dict, label: str, count: int | N
             prev.append(o)
         else:
             prev.append({"det_id": d, "none": True})
-    vecs = {r[0]: r[1] for r in con.execute(f"SELECT det_id, vec FROM embeddings WHERE det_id IN ({q})", det_ids)}
     photos = sorted(boxes)
-    with con:
-        cid = con.execute("INSERT INTO corrections (made_at, made_by, label, count, target, photos, prev) "
-                          "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                          (now, by, label, count, json.dumps(target), json.dumps(photos), json.dumps(prev))).lastrowid
-        for b, counted, trains_as in rows:
-            con.execute(
-                "INSERT INTO user_labels (det_id, photo_id, label, vec, labeled_at, counted, correction_id, x, y, w, h, "
-                "model_label, model_prob) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(det_id) DO UPDATE "
-                "SET label = excluded.label, vec = excluded.vec, labeled_at = excluded.labeled_at, "
-                "counted = excluded.counted, correction_id = excluded.correction_id",
-                (b["det_id"], b["photo_id"], trains_as, vecs.get(b["det_id"], b""), now, counted, cid,
-                 b["x"], b["y"], b["w"], b["h"], b["label"], b["label_prob"]))
-            labelhist.mark_user(con, b["det_id"], counted, f"correction:{cid}", s.zone)
+    cid = con.execute("INSERT INTO corrections (made_at, made_by, label, count, target, photos, prev) "
+                      "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                      (now, by, label, count, json.dumps(target), json.dumps(photos), json.dumps(prev))).lastrowid
+    # one statement each, however many boxes (labelhist.mark_users)
+    con.execute("INSERT INTO user_labels (det_id, photo_id, label, vec, labeled_at, counted, correction_id, x, y, w, h, "
+                "model_label, model_prob) SELECT d.det_id, d.photo_id, json_extract(j.value, '$[2]'), COALESCE(e.vec, X''), "
+                "?, json_extract(j.value, '$[1]'), ?, d.x, d.y, d.w, d.h, d.label, d.label_prob FROM json_each(?) j "
+                "JOIN detections d ON d.det_id = json_extract(j.value, '$[0]') LEFT JOIN embeddings e ON "
+                "e.det_id = d.det_id WHERE true ON CONFLICT(det_id) DO UPDATE SET label = excluded.label, "
+                "vec = excluded.vec, labeled_at = excluded.labeled_at, counted = excluded.counted, "
+                "correction_id = excluded.correction_id",
+                (now, cid, json.dumps([[b["det_id"], counted, trains_as] for b, counted, trains_as in rows])))
+    labelhist.mark_users(con, {b["det_id"]: counted for b, counted, _ in rows}, f"correction:{cid}", s.zone)
     recount_around(con, s, photos)
     log.info("correction %s: %d boxes in %d photos are now %s", cid, len(rows), len(photos), label)
-    return get(con, cid)
+    return cid
 
 
 def undo(con, s: Settings, cid: int) -> dict:
     """Put back what correction cid replaced, on the boxes it still holds (a later correction of the same box
     stays). LookupError: no such correction, or it was undone already."""
-    r = con.execute("SELECT * FROM corrections WHERE correction_id = ?", (cid,)).fetchone()
-    if r is None or r["undone_at"]:
-        raise LookupError("no such correction, or it was undone already")
-    with con:
+    with db.transaction(con):
+        r = con.execute("SELECT * FROM corrections WHERE correction_id = ?", (cid,)).fetchone()
+        if r is None or r["undone_at"]:
+            raise LookupError("no such correction, or it was undone already")
         for p in json.loads(r["prev"]):
             mine = con.execute("SELECT 1 FROM user_labels WHERE det_id = ? AND correction_id = ?",
                                (p["det_id"], cid)).fetchone()
@@ -228,7 +291,7 @@ def undo(con, s: Settings, cid: int) -> dict:
                              p["counted"], p["correction_id"], p["x"], p["y"], p["w"], p["h"], p["model_label"],
                              p["model_prob"]))
         con.execute("UPDATE corrections SET undone_at = ? WHERE correction_id = ?", (db.now_local(s.zone), cid))
-    recount_around(con, s, json.loads(r["photos"]))
+        recount_around(con, s, json.loads(r["photos"]))
     return get(con, cid)
 
 
@@ -260,16 +323,12 @@ def listing(con, limit: int = 50) -> list[dict]:
 
 
 def recount_around(con, s: Settings, photo_ids) -> dict:
-    """Count these photos again, and the photos of their bursts and repeat windows (recount.recount around)."""
-    ids = list(photo_ids)
-    around = []
-    for i in range(0, len(ids), 500):
-        part = ids[i:i + 500]
-        around += [(r[0], r[1]) for r in con.execute(
-            f"SELECT camera, ts FROM photos WHERE photo_id IN ({','.join('?' * len(part))}) AND ts IS NOT NULL", part)]
-    if not around:
-        return {}
-    return recount.recount(con, s, around=around, requeue=False)
+    """Count these photos again after their labels changed, with the rest of their bursts and visits
+    (recount.recount_labels), in the caller's transaction or one of its own."""
+    with db.transaction(con):
+        n = recount.recount_labels(con, s, photo_ids)
+        db.set_meta(con, "counts_changed_at", db.now_local(s.zone))
+    return {"photos": len(photo_ids), "changed": n}
 
 
 # --------------------------------------------------------------------------- learning

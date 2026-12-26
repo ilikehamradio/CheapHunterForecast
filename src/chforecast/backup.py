@@ -465,7 +465,7 @@ def stage(s, upload: Path, password: str | None = None) -> dict:
     tp = pairing.token_path(s.data_dir)
     current = s.api_token or (tp.read_text().strip() if tp.exists() else "")
     return {"files": sorted(n for n in names if n != INFO_NAME),
-            "token_changes": bool(token) and not s.api_token and not secrets.compare_digest(token, current),
+            "token_changes": bool(token) and not s.api_token and not secrets.compare_digest(str(token).encode("utf-8", "surrogateescape"), current.encode()),
             "env_token": bool(s.api_token)}
 
 

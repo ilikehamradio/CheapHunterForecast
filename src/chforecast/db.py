@@ -6,10 +6,16 @@ and compare as strings.
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime
+import threading
+import time
+from contextlib import contextmanager
+from contextvars import ContextVar
+from datetime import datetime, timedelta
+
+from . import clock
 from pathlib import Path
 
-SCHEMA_VERSION = 18
+SCHEMA_VERSION = 20
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -22,7 +28,11 @@ CREATE TABLE IF NOT EXISTS properties (   -- hunting locations; each camera belo
     note         TEXT NOT NULL DEFAULT '',
     lat          REAL,                       -- NULL: use the server's LAT/LON
     lon          REAL,
-    created_at   TEXT NOT NULL
+    created_at   TEXT NOT NULL,
+    rut_peak     TEXT NOT NULL DEFAULT '',   -- "MM-DD" peak of the rut here; '': the server's "Peak of the rut"
+    rut_source   TEXT NOT NULL DEFAULT '',   -- preset (rut.py's table, from the location) | manual (set by the owner) | ''
+    rut_preset   TEXT NOT NULL DEFAULT '',   -- the table's typical date for its location ("Reset to typical"); '': none
+    rut_region   TEXT NOT NULL DEFAULT ''    -- the table's region it was for (a state or province code); '': none
 );
 CREATE TABLE IF NOT EXISTS cameras (
     camera       TEXT PRIMARY KEY,           -- id: the photo's top folder in the source, or 'main' (or as folder_cameras says)
@@ -108,6 +118,7 @@ CREATE TABLE IF NOT EXISTS sightings (       -- one row per photo x species
 );
 CREATE INDEX IF NOT EXISTS sightings_ts ON sightings(ts);
 CREATE INDEX IF NOT EXISTS sightings_visit ON sightings(visit_id);
+CREATE INDEX IF NOT EXISTS sightings_photo ON sightings(photo_id);   -- counting photos again reads and rewrites theirs
 CREATE INDEX IF NOT EXISTS sightings_label_ts ON sightings(label, ts);
 CREATE TABLE IF NOT EXISTS weather_hourly (  -- Open-Meteo, recorded
     point     TEXT NOT NULL,                 -- 'lat,lon' rounded to 0.1 degree (weather.point)
@@ -129,7 +140,7 @@ CREATE TABLE IF NOT EXISTS refills (       -- the owner's own trips to the camer
     ts          TEXT NOT NULL,
     note        TEXT NOT NULL DEFAULT '',
     camera      TEXT,                        -- which camera; NULL: not said (older entries: the whole property)
-    kind        TEXT NOT NULL DEFAULT ''     -- what was done: card, refill, check, other; '': not said
+    kind        TEXT NOT NULL DEFAULT ''     -- what was done: card, refill, check, removed, other; '': not said
 );
 CREATE TABLE IF NOT EXISTS feeders (         -- automatic feeder schedule, one per property
     property_id INTEGER PRIMARY KEY,
@@ -331,16 +342,178 @@ def parse_ts(ts: str) -> datetime:
 
 
 def now_local(zone) -> str:
-    return datetime.now(zone).replace(tzinfo=None).isoformat(timespec="seconds")
+    return clock.now(zone).replace(tzinfo=None).isoformat(timespec="seconds")
+
+
+def visit_time(ts) -> datetime | None:
+    """A stored visit time (refills.ts) as a plain local time, or None when it isn't one: "", words, Feb 30, a
+    number, a year the calendar can't hold. A time with an offset loses the offset (the wall time is kept)."""
+    if not isinstance(ts, str):
+        return None
+    try:
+        return datetime.fromisoformat(ts).replace(tzinfo=None)
+    except (ValueError, OverflowError):
+        return None
+
+
+FUTURE_SLACK_DAYS = 1      # a photo dated more than this after now has a wrong camera clock (set to 2099, say)
+
+
+def future_cutoff(zone=None) -> str:
+    """Photo times after this are in the future: a camera clock set wrong. They're kept and listed (status, the
+    forecast's notes) but not counted as the newest data, so one 2099 photo can't make every later photo look
+    late or the forecast think the cameras stopped. With no zone, a day more covers any time zone."""
+    now = clock.now(zone).replace(tzinfo=None) if zone else clock.now()
+    return (now + timedelta(days=FUTURE_SLACK_DAYS + (0 if zone else 1))).isoformat(timespec="seconds")
+
+
+def future_photos(con, zone) -> list[dict]:
+    """Cameras with photos dated in the future, for a plain note naming the camera and the fix."""
+    return [dict(r) for r in con.execute(
+        "SELECT p.camera, coalesce(c.name, p.camera) AS name, count(*) AS photos, max(p.ts) AS newest "
+        "FROM photos p LEFT JOIN cameras c ON c.camera = p.camera WHERE p.status = 'done' AND p.ts > ? "
+        "GROUP BY p.camera ORDER BY p.camera", (future_cutoff(zone),))]
+
+
+def future_note(rows: list[dict]) -> str | None:
+    if not rows:
+        return None
+    n = sum(r["photos"] for r in rows)
+    names = ", ".join(r["name"] for r in rows[:3]) + (" and others" if len(rows) > 3 else "")
+    newest = max(r["newest"] for r in rows)[:10]
+    return (f"{n} photo{'s' if n != 1 else ''} from {names} {'are' if n != 1 else 'is'} dated in the future "
+            f"(as late as {newest}): that camera's clock is wrong. They're left out of the forecast. Set the date "
+            "and time on the camera; to move the photos it already took, use Offset in Settings > Cameras & "
+            "properties > Cameras > Photo times wrong?")
+
+
+# --------------------------------------------------------------------------- one writer at a time
+# SQLite lets one connection write at a time; the others wait, looking again at most every 100 ms. A job that writes
+# batch after batch (a recount, a relabel, a merge) frees the lock only for an instant between batches, so a write that
+# waits could miss every one of those instants and give up ("database is locked") although no batch takes long. So:
+# - every connection counts the writes waiting for the lock (Connection, _Gate), and a batch job (BEGIN IMMEDIATE)
+#   lets them go first; now and then it also rests long enough for another process (the CLI) to get its turn;
+# - a web request waits REQUEST_WAIT for the lock, then answers "busy, try again" (is_busy, api.py); everything else
+#   (the background jobs, and what has to be finished once a request's first change is saved: patient()) waits
+#   BACKGROUND_WAIT, so a long job never costs a photo its results.
+REQUEST_WAIT = 15        # seconds; less than the 20 s after which the CheapHunter app stops waiting for an answer
+BACKGROUND_WAIT = 900
+DEFAULT_WAIT = 120       # a connection of its own (the CLI, a merge)
+GIVE_WAY_MAX = 10.0      # a batch job lets waiting writes go first for at most this long
+REST_EVERY, REST = 2.0, 0.12    # a batch job's rest for other processes: longer than SQLite's 100 ms between looks
+IN_REQUEST: ContextVar[bool] = ContextVar("chf_in_request", default=False)     # set for each web request (api.py)
+BATCH_BEGIN = "BEGIN IMMEDIATE"
+FIRST_BEGIN = "BEGIN IMMEDIATE TRANSACTION"    # the same to SQLite; not a batch job's: it doesn't let others go first
+_WRITES = ("INSERT", "UPDATE", "DELETE", "REPLACE", "BEGIN")
+
+
+class _Gate:
+    def __init__(self):
+        self.waiting: set[object] = set()      # one mark per write; adding and dropping one needs no lock of its own
+        self.rested = 0.0
+
+
+_gates: dict[str, _Gate] = {}
+_gates_lock = threading.Lock()
+
+
+class Connection(sqlite3.Connection):
+    """A connection that counts its writes while they wait for the lock, so batch jobs let them go first."""
+    gate: _Gate | None = None
+    wait: float | None = None          # its busy timeout, in seconds (wait_for)
+
+    def _run(self, call, sql, args):
+        if self.gate is None or self.in_transaction or not sql.lstrip()[:7].upper().startswith(_WRITES):
+            return call(sql, *args)
+        if sql == BATCH_BEGIN:
+            self._give_way()
+        me = object()
+        self.gate.waiting.add(me)
+        try:
+            return call(sql, *args)
+        finally:
+            self.gate.waiting.discard(me)
+
+    def execute(self, sql, *args):
+        return self._run(super().execute, sql, args)
+
+    def executemany(self, sql, *args):
+        return self._run(super().executemany, sql, args)
+
+    def _give_way(self):
+        g, start = self.gate, time.monotonic()
+        while g.waiting and time.monotonic() - start < GIVE_WAY_MAX:
+            time.sleep(0.005)
+        now = time.monotonic()
+        if now - g.rested >= REST_EVERY:
+            first, g.rested = g.rested == 0.0, now
+            if not first:
+                time.sleep(REST)
+                g.rested = time.monotonic()
+
+    def wait_for(self, seconds: float) -> None:
+        """How long a write waits for the lock before it gives up (is_busy)."""
+        if seconds != self.wait:
+            super().execute(f"PRAGMA busy_timeout = {int(seconds * 1000)}")
+            self.wait = seconds
+
+
+def is_busy(e: BaseException) -> bool:
+    """A write (or, rarely, a read) that gave up waiting for the database's lock. Nothing of it was saved."""
+    return isinstance(e, sqlite3.OperationalError) and ("locked" in str(e) or "busy" in str(e))
+
+
+@contextmanager
+def patient():
+    """What has to be finished now that the request's first change is saved: waits as long as a background job."""
+    t = IN_REQUEST.set(False)
+    try:
+        yield
+    finally:
+        IN_REQUEST.reset(t)
+
+
+@contextmanager
+def transaction(con):
+    """All or nothing: takes the write lock first, so a busy database is found out before anything is changed.
+    Inside another transaction() it's part of that one."""
+    if con.in_transaction:
+        yield con
+        return
+    con.execute(FIRST_BEGIN)
+    try:
+        yield con
+        con.commit()
+    except BaseException:
+        con.rollback()
+        raise
+
+
+@contextmanager
+def no_wait(con):
+    """For writes that may be skipped (a "last used" time, a cached answer): if the database is busy, they are."""
+    was = con.wait if getattr(con, "wait", None) is not None else DEFAULT_WAIT
+    con.wait_for(0)
+    try:
+        with con:
+            yield con
+    except sqlite3.OperationalError as e:
+        if not is_busy(e):
+            raise
+    finally:
+        con.wait_for(was)
 
 
 def connect(path: Path | str) -> sqlite3.Connection:
-    con = sqlite3.connect(path, timeout=30, check_same_thread=False)
+    con = sqlite3.connect(path, timeout=DEFAULT_WAIT, check_same_thread=False, factory=Connection)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA journal_mode = WAL")
     con.execute("PRAGMA synchronous = NORMAL")
     con.execute("PRAGMA foreign_keys = ON")
-    con.execute("PRAGMA busy_timeout = 30000")
+    con.wait_for(DEFAULT_WAIT)
+    key = str(Path(path).resolve())
+    with _gates_lock:
+        con.gate = _gates.setdefault(key, _Gate())
     return con
 
 
@@ -587,12 +760,41 @@ def _migrate_17_to_18(con):
             con.execute(f"ALTER TABLE cameras ADD COLUMN {col} INTEGER")
 
 
+def _migrate_18_to_19(con):
+    """Each property gets its own peak of the rut (rut_peak, "MM-DD"), '' meaning the server-wide setting. Safe to
+    run again."""
+    if "properties" in _tables(con) and "rut_peak" not in _columns(con, "properties"):
+        con.execute("ALTER TABLE properties ADD COLUMN rut_peak TEXT NOT NULL DEFAULT ''")
+
+
+def _migrate_19_to_20(con):
+    """Each property's typical rut date from its location (rut.py): where its date came from, the table's value for
+    "Reset to typical" and its region. A date already set by hand stays, marked manual; a property with its own
+    location and no date gets the table's. Safe to run again."""
+    if "properties" not in _tables(con):
+        return
+    for col in ("rut_source", "rut_preset", "rut_region"):
+        if col not in _columns(con, "properties"):
+            con.execute(f"ALTER TABLE properties ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
+    if "rut_peak" not in _columns(con, "properties"):     # skipped 18 -> 19 in an odd copy
+        con.execute("ALTER TABLE properties ADD COLUMN rut_peak TEXT NOT NULL DEFAULT ''")
+    from . import rut
+    for pid, old in con.execute("SELECT property_id, rut_peak FROM properties WHERE rut_peak != ''").fetchall():
+        md = rut.loose_md(old)           # a readable date written loosely ("11-5") stays, tidied; junk goes
+        if md and md != old:
+            con.execute("UPDATE properties SET rut_peak = ? WHERE property_id = ?", (md, pid))
+    con.execute("UPDATE properties SET rut_source = 'manual' WHERE rut_peak != '' AND rut_source = ''")
+    for (pid,) in con.execute("SELECT property_id FROM properties").fetchall():
+        rut.apply(con, pid)
+
+
 PRE7 = "pre7"
 MIGRATIONS = {1: _migrate_1_to_2, 2: _migrate_2_to_3, 3: _migrate_3_to_4, 4: _migrate_4_to_5, 5: _migrate_5_to_6,
               6: _migrate_6_to_7, 7: _migrate_7_to_8, 8: _migrate_8_to_9,
               9: _migrate_9_to_10, 10: _migrate_10_to_11, 11: _migrate_11_to_12,
               12: _migrate_12_to_13, 13: _migrate_13_to_14, 14: _migrate_14_to_15,
-              15: _migrate_15_to_16, 16: _migrate_16_to_17, 17: _migrate_17_to_18}
+              15: _migrate_15_to_16, 16: _migrate_16_to_17, 17: _migrate_17_to_18,
+              18: _migrate_18_to_19, 19: _migrate_19_to_20}
 
 
 def init(path: Path | str) -> sqlite3.Connection:

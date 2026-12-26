@@ -104,7 +104,7 @@ def test_camera_and_property_forms_close_after_a_save():
     assert "if (d) { d.open = true; CAM_OPEN.add(c.camera); } oops(err); return; }" in cam
     assert "await reload()" not in cam and "head.focus({preventScroll: true})" in cam
     k = APP.index('box.querySelectorAll("form.propform").forEach(f => {')
-    prop = APP[k:k + 1800]
+    prop = APP[k:k + 3200]
     assert prop.index("PROP_OPEN = null; drawProps('.proprow[data-id=\"' + id + '\"] [data-propedit]')") < prop.index('ok: "Property saved"')
     assert "PROP_OPEN = id; drawProps(" in prop
 

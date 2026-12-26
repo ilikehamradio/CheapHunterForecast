@@ -31,7 +31,7 @@ function api(path, opts) {
   if (GUEST) return guestGet(path, opts);
   return window.chfToast.send(path, {...opts, onResponse: r => {
     if (r.status === 401) { showLogin(); const e = new Error("signed out"); e.toasted = true; throw e; }
-    if (r.status === 503 && !path.startsWith("web/api/setup")) { location.href = "setup"; const e = new Error("setup not finished"); e.toasted = true; throw e; }
+    if (r.status === 503 && !TOAST.isBusy(r) && !path.startsWith("web/api/setup")) { location.href = "setup"; const e = new Error("setup not finished"); e.toasted = true; throw e; }
   }});
 }
 async function guestGet(path, opts) {
@@ -221,15 +221,100 @@ const hourP = (x, m) => x.p != null ? x.p : x.ratio != null && m.usual ? m.usual
 const pctOk = m => m.show_pct !== false;
 // a best sit's percentage as shown, or "" for none: the server's own pct for its window (null while its check hasn't
 // found the percentages reliable); an older server's windows-less sits: the chance worked out here, capped at 99
-const sitPct = (m, p, w) => !pctOk(m) ? "" : w ? (w.pct != null ? String(w.pct) : "") : String(Math.min(99, Math.max(1, Math.round(100 * p))));
+const pctWhole = n => typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 99 ? String(n) : "";
+const sitPct = (m, p, w) => {
+  if (!pctOk(m)) return "";
+  // only a whole 1..99 from the server is a percentage (never "150%", "-3%", "53.7%", "0%" or text); junk means none
+  if (w && w.pct !== undefined) return pctWhole(w.pct);
+  // an older server without pct (and windows-less sits): from p (0..1), capped at 1..99, the same as the app
+  const q = w ? w.p : p;
+  return typeof q === "number" && q >= 0 && q <= 1 ? String(Math.min(99, Math.max(1, Math.round(100 * q)))) : "";
+};
 // the server's first check against the photos is still running (a % may come in a minute), not "too little data"
 const pctPending = m => !!(F && F.self_check && F.self_check.pending) || /^Checking/.test((m && m.pct_note) || "");
-const NO_PCT = "No percentage yet. The comparison with usual still holds.";
+// a sit's two hours, short: "7–9am" ("11am–1pm" across noon), so the day and time fit one line on a phone
+const sitHours = h => { const a = ampm(h), b = ampm((h + 2) % 24); return a.slice(-2) === b.slice(-2) ? a.slice(0, -2) + "–" + b : a + "–" + b; };
+const NO_PCT = "No % yet. The comparison with usual still holds.";
 // why a card has no %, in a few words: the server's pct_reason (older servers: from the note)
-const noPctLabel = m => {
-  const r = (F && F.self_check && F.self_check.pending) ? "checking" : (m && m.pct_reason) || (pctPending(m) ? "checking" : /reliable/.test((m && m.pct_note) || "") ? "not_reliable" : "more_weeks");
-  return r === "checking" ? "Checking…" : r === "not_reliable" ? "Not reliable yet" : "More weeks needed";
+const noPctLabel = (m, w) => {
+  // no location: the real cause, before "Checking…" (the check can't pass without one). The card's own reason when
+  // the server sends one (w.pct_reason): with several properties, only a card at a property that has no location
+  // says "Location needed"
+  const r = w && w.pct_reason ? w.pct_reason : m && m.pct_reason === "no_location" ? "no_location" : (F && F.self_check && F.self_check.pending) ? "checking" : (m && m.pct_reason) || (pctPending(m) ? "checking" : /reliable/.test((m && m.pct_note) || "") ? "not_reliable" : "more_weeks");
+  // part: the forecast passed its check, and a % is shown for all the cameras together only (the note says so)
+  return r === "no_location" ? "Location needed" : r === "checking" ? "Checking…" : r === "part" ? "All cameras only" : r === "not_reliable" ? "Not reliable yet" : "More weeks needed";
 };
+// a sit's past record when it makes sense (whole numbers, 0 <= hits <= days, at least one day), else "": "4 of 12".
+// It counts past DAYS the cameras ran through those hours this season, not the user's own sits
+const sitRecord = w => w && Number.isInteger(w.record_hits) && Number.isInteger(w.record_sits) && w.record_sits > 0 && w.record_sits <= 9999 && w.record_hits >= 0 && w.record_hits <= w.record_sits ? w.record_hits + " of " + w.record_sits : "";
+// the server's honest range, only when it sends both ends (whole percents, 1..99, low under high; "0–100" says nothing): [lo, hi] or null
+const rangeOf = w => { if (!w || !Number.isFinite(w.pct_low) || !Number.isFinite(w.pct_high)) return null;
+  const lo = Math.round(w.pct_low), hi = Math.round(w.pct_high); return lo >= 1 && hi <= 99 && lo < hi ? [lo, hi] : null; };
+const sitRange = w => { const r = rangeOf(w); return r ? "about " + r[0] + "–" + r[1] + "%" : ""; };
+// what a sit's record counts (newer servers): "recent" the last 4 weeks, "season" the whole season, else null
+const recPeriod = w => w && (w.record_period === "recent" || w.record_period === "season") ? w.record_period : null;
+// the whole-season count, small under a last-4-weeks record ("36 of 85 this season"), when it makes sense; else ""
+// (not when it's the same days as the big number: a season no longer than 4 weeks would say it twice)
+const seasonLine = w => recPeriod(w) === "recent" && !(w.season_hits === w.record_hits && w.season_sits === w.record_sits) && Number.isInteger(w.season_hits) && Number.isInteger(w.season_sits) && w.season_sits > 0 && w.season_sits <= 9999 && w.season_hits >= 0 && w.season_hits <= w.season_sits ? w.season_hits + " of " + w.season_sits : "";
+const THRU_MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+// "Dec 19" from the server's YYYY-MM-DD, or "" for anything that isn't a real date
+const thruLabel = d => { const x = typeof d === "string" && /^(\d{4})-(\d{2})-(\d{2})$/.exec(d); if (!x) return "";
+  const t = new Date(+x[1], +x[2] - 1, +x[3]); return t.getMonth() === +x[2] - 1 && t.getDate() === +x[3] ? THRU_MON[t.getMonth()] + " " + t.getDate() : ""; };
+// the one plain note under the cards when any leads with the last 4 weeks (the app's recentNote, word for word). Tests
+// on real photos found every simple count misses the next week by about 2 days of 7: never worded as a chance
+const recentNote = ws => { const r = ws.filter(w => recPeriod(w) === "recent" && sitRecord(w)); if (!r.length) return "";
+  const d = [...new Set(r.map(w => w.record_through).filter(thruLabel))].sort();
+  const thru = !d.length ? "" : d.length === 1 ? ", through " + thruLabel(d[0]) : ", through " + thruLabel(d[0]) + "–" + thruLabel(d[d.length - 1]);
+  return "Day counts are what your cameras saw in the last 4 weeks" + thru + ", not next week’s odds."; };
+// a sit's past record in full, or why it has none, for the note under the cards: text only
+const recNote = w => { for (const t of [w && w.record_basis, w && w.record_reason]) if (typeof t === "string" && t.trim()) return t.trim(); return ""; };
+// what the record counts, under it: "days deer came", "days a buck came", "days an animal came"
+const recWho = g => { const n = String(nameOf(g) || "").toLowerCase();
+  return g === "any" ? "days an animal came" : /deer/.test(g + " " + n) ? "days deer came" : "days " + (/^[aeiou]/.test(n) ? "an " : "a ") + n + " came"; };
+// a card's right column. THE RULE (the same in the app's BestSitCard, and in docs/api.md): the card follows the
+// server's `headline`. "reason" shows the reason. "record" tries the record, then the %, then the range; "pct" (and an
+// older server's none or an unknown kind) tries the %, then the record, then the range. A kind whose numbers are
+// unusable falls through to the next; nothing usable left shows the reason. A reason and a number never share the column.
+// pct: a big % with "seen 4 of 12 past days" small under it; record: a big "4 of 12" with what it counts and the range
+// small under it; range: a big "15–43%" with "rough chance"; reason: the short reason. Everything shown is escaped.
+const chanceKind = (m, p, w) => {
+  const ok = {pct: !!sitPct(m, p, w), record: !!sitRecord(w), range: !!rangeOf(w)}, hd = w && w.headline;
+  return hd === "reason" ? "reason" : (hd === "record" ? ["record", "pct", "range"] : ["pct", "record", "range"]).find(k => ok[k]) || "reason";
+};
+// a wider column for a three-digit record and for a range headline, so neither spills into the gap
+const chanceWide = (m, p, w) => { const k = chanceKind(m, p, w); return k === "range" || (k !== "reason" && !!sitRecord(w) && (w.record_sits >= 100 || (!!seasonLine(w) && w.season_sits >= 100))); };
+const chanceCol = (m, p, w, g) => {
+  const pc = sitPct(m, p, w), rec = sitRecord(w), rg = rangeOf(w), kind = chanceKind(m, p, w);
+  if (kind === "pct") return "<b>" + esc(pc) + '%</b><span class="vh"> chance of a visit</span>' + (rec ? '<span class="small wrap"><span class="nw">seen ' + esc(rec) + '</span> <span class="nw">past days</span></span>' : "");
+  // newer servers: the last 4 weeks big with the season small under it (the range gives way to it: three short lines at
+  // most), or the season big with "this season" in the caption, never called 4 weeks
+  if (kind === "record") { const sl = seasonLine(w);
+    return '<b class="rec' + (w.record_sits >= 100 ? " wide" : "") + '">' + esc(rec) + '</b><span class="cap">' + esc(recWho(g)) + (recPeriod(w) === "season" ? " this season" : "") + "</span>"
+      + (sl ? '<span class="small wrap season"><span class="nw">' + esc(sl) + '</span> <span class="nw">this season</span></span>' : rg ? '<span class="small">' + esc(sitRange(w)) + "</span>" : ""); }
+  if (kind === "range") return '<b class="rec">' + rg[0] + "–" + rg[1] + '%</b><span class="cap">rough chance</span>';
+  return '<b class="nodata">' + esc(noPctLabel(m, w)) + '</b><span class="vh"> for a percentage.</span>';
+};
+// no location for sun times and weather, in plain words with the way to fix it (the owner: a button to the card;
+// a shared view: who can fix it)
+const LOC_FIX = "Set your cameras’ location in Settings → Location & time for sunrise, sunset and weather.";
+const locFixHtml = () => GUEST ? "The owner hasn’t set the cameras’ location yet, so there are no sunrise, sunset or weather times."
+  : esc(LOC_FIX) + ' <a class="btn bannerbtn" href="#settings/location">Set the location</a>';
+// the reason there's no % under the cards and the grid
+// (several properties and only some without a location: the server's note names them, and the owner gets the button)
+// The owner already has it at the top of the page (the banner names the properties and has the button): said once,
+// so here it's only why there's no % (and, from the server's note, where one can be seen meanwhile)
+const locBanner = () => !GUEST && !!S && !S.location_set;
+const pctNoteHtml = m => m && m.pct_reason === "no_location"
+  ? (locBanner() ? esc("No % until " + (/^No location for /.test(m.pct_note || "") ? "that location is" : "the location is") + " set"
+      + ((/; (pick .+? so far)/.exec(m.pct_note || "") || [])[1] ? "; " + /; (pick .+? so far)/.exec(m.pct_note)[1] : "") + ".")
+    : !GUEST && m.pct_note && /^No location for /.test(m.pct_note) ? esc(m.pct_note) + ' <a class="btn bannerbtn" href="#settings/location">Set the location</a>' : locFixHtml())
+  : esc((m && m.pct_note) || NO_PCT);
+// a camera's card hasn't been pulled: the day the forecast is checked through and whose newer photos wait, in the
+// server's words (fit_note; none when every camera's photos are in)
+// For the owner, what to do when that card will never come (fit_hint; a shared view doesn't get it), with the way
+// to the visit log
+const fitNoteHtml = () => F && F.fit_note ? '<p class="note fitnote">' + esc(F.fit_note)
+  + (!GUEST && F.fit_hint ? " " + esc(F.fit_hint) + ' <a class="btn bannerbtn" href="#settings/cameras">Log it</a>' : "") + "</p>" : "";
 // "times better than usual" of a chance p against usual, shrunk as the server's self-check found (ratio_power)
 const timesUsual = (p, u, m) => Math.pow(p / u, (m && m.ratio_power) || 1);
 function weekHours(c, m) {
@@ -277,7 +362,11 @@ function renderWeek() {
     morph($("best"), '<p class="note">' + (!m ? (F && F.skipped && F.skipped[animal] ? esc(F.skipped[animal].note) + " " + esc(FORECAST_NEEDS)
         : !S.first ? "No forecast yet: it needs photos first. " + esc(FORECAST_NEEDS)
         : (animal === "any" ? "No forecast yet." : "No forecast for " + esc(nameOf(animal).toLowerCase()) + " yet.") + " The season log below still shows every visit. " + esc(FORECAST_NEEDS))
-      : "No weather forecast yet, so no odds for the coming week" + (GUEST ? "." : " (set the default location under Settings → Location &amp; time and keep “Use the weather forecast” checked).")) + "</p>");
+      : F && F.location_missing ? "No odds for the coming week yet: no location is set. " + locFixHtml()
+      // the owner turned it off (the server says so: weather_off), not a fetch that failed: named, with the fix
+      : F && F.weather_off ? (GUEST ? "The owner turned the weather forecast off, so there are no odds for the coming week."
+        : 'The weather forecast is turned off, so there are no odds for the coming week. <a class="btn bannerbtn" href="#settings/location">Turn it on</a>')
+      : "No weather forecast yet, so no odds for the coming week" + (GUEST ? "." : " (keep “Use the weather forecast” checked in Settings → Location &amp; time).")) + "</p>");
     weekCtx = null; renderWeekDay();
     morph($("weektabs"), ""); morph($("weekgrid"), ""); morph($("weeklegend"), ""); $("weekgrid").closest(".card").hidden = true; return;
   }
@@ -292,21 +381,28 @@ function renderWeek() {
     const hx = x.hrs[i], fd = x.c.fd, h = new Date(hx.t).getUTCHours(), r = w ? w.ratio : timesUsual(p, u2, m), cls = rate(r)[1];
     // each card is a button (F7): it shows that sit in the grid below (goSit). A <button> holds only inline content,
     // so the card's parts are <span>s (app.css shows them as blocks)
-    return '<button type="button" class="sit ' + cls + '" data-sit="' + k + '"><span class="rank">' + (k + 1) + '</span><span class="sbody">' + (multi ? '<span class="where">' + esc(x.c.name) + "</span>" : "") + '<span class="when">' + fmtDay(hx.t) + " · <span>" + ampm(h) + "–" + ampm((h + 2) % 24) + "</span></span>"
-      // the chance as the headline number, and right under it how it compares with usual, the two as one block. The
-      // server's own pct (calibrated, 1-99) when it shows one; while its check hasn't found the percentages reliable
-      // (show_pct false, pct null) the reason (noPctLabel) instead, never an uncalibrated number
-      + '<span class="chance">' + (sitPct(m, p, w) ? "<b>" + sitPct(m, p, w) + '%</b><span class="vh"> chance of a visit</span>' : '<b class="nodata">' + noPctLabel(m) + '</b><span class="vh"> for a percentage.</span>')
+    return '<button type="button" class="sit ' + cls + '" data-sit="' + k + '"><span class="rank">' + (k + 1) + '</span><span class="sbody">' + (multi ? '<span class="where">' + esc(x.c.name) + "</span>" : "") + '<span class="when">' + fmtDay(hx.t) + " · <span>" + sitHours(h) + "</span></span>"
       + '<span class="rt">' + esc(cap(window.chfPlain.oddsWords(r))) + ((dropHour(hx.t, fd) || dropHour(hx.t + H, fd)) ? ' <span class="dnote">▼ feeder drops ' + ampm(dropHour(hx.t, fd) ? h : (h + 1) % 24) + "</span>" : "")
-      + '</span></span><span class="wx">' + esc(wxText(hx.t, x.c.W) || "typical weather") + '</span><span class="see">' + esc(window.chfPlain.sitLink(h, Math.floor((hx.t - today()) / DAY), window.chfPlain.DAYS[dow(hx.t)])) + "</span></span></button>";
+      + '</span><span class="wx">' + esc(wxText(hx.t, x.c.W) || "typical weather") + '</span><span class="see vh">' + esc(window.chfPlain.sitLink(h, Math.floor((hx.t - today()) / DAY), window.chfPlain.DAYS[dow(hx.t)])) + "</span></span>"
+      // the right column, vertically centered, so the card stays short (chanceCol): the %, the past record or the reason
+      + '<span class="chance' + (chanceWide(m, p, w) ? " wide" : "") + '">' + chanceCol(m, p, w, animal)
+      + '</span><span class="go" aria-hidden="true">›</span></button>';
   }).join("") || '<p class="note">No shooting-light hours left this week.</p>') + "</div>"
     // once under the cards (like the app's note): what the % is and what "better than usual" compares it with, or the
     // server's reason there's no % yet (pct_note); then how often it was right, from the server's daily check
     // against your own photos (accuracy_note)
     + (top.length ? '<p class="note sitnote">' + (top.some(([p, , , w]) => sitPct(m, p, w))
-        ? "The % is the chance of at least one visit in the 2 hours. “Better than usual” compares it with a usual 2 hours in shooting light. A rough guide, not a promise."
-        : esc(m.pct_note || NO_PCT))
-      + (m.accuracy_note ? " " + esc(m.accuracy_note) : "") + "</p>" : ""));
+        ? "The % is the chance of at least one visit in the 2 hours: a rough guide, not a promise."
+        : pctNoteHtml(m))
+      + (m.accuracy_note ? " " + esc(m.accuracy_note) : "")
+      // each card's past record in full (record_basis: "Seen on 4 of the 12 past days your cameras ran 6–8 AM this
+      // season"), or why it has none (record_reason), one line per card, by its number
+      // newer servers (record_period): one plain note, said once, for the cards with a record; the numbered lines only for
+      // the cards without one (why)
+      + (recentNote(top.map(t => t[3])) ? '<span class="recnote recent">' + esc(recentNote(top.map(t => t[3]))) + "</span>" : "")
+      + top.map(([, , , w], k) => { const t = w && "record_period" in w ? (recPeriod(w) ? "" : recNote(w)) : recNote(w);
+        return t ? '<span class="recnote">' + (k + 1) + ". " + esc(t) + "</span>" : ""; }).join("")
+      + "</p>" + fitNoteHtml() : ""));
   $("best").querySelectorAll("[data-sit]").forEach(b => b.onclick = () => { const [, i, x] = top[+b.dataset.sit]; goSit(x.c.pid, i); });
   // the grid: one property at a time. The page's one "Cameras:" picker rules it (F6): on "All" (a selection that spans
   // several properties) the grid has a tab for each; on one property or camera it has a plain heading naming it.
@@ -364,7 +460,7 @@ function renderWeek() {
     + '<div class="lrow"><span><i class="sw hq5"></i><b>Red</b> = best time to sit. <i class="sw hq1"></i><b>Blue</b> = slow. ' + (pctOk(m) ? "Numbers = chance of a visit that hour. " : "") + "Boxed = best sits. Faded = outside shooting light. "
     + (TOUCH() ? "Tap a day to see its hours." : "Click a square for details.") + "</span></div>"
     // the reason there's no % yet, here only when there are no best-sit cards to say it under (their note does)
-    + (pctOk(m) || top.length ? "" : '<p class="note pctnote">' + esc(m.pct_note || NO_PCT) + "</p>"));
+    + (pctOk(m) || top.length ? "" : '<p class="note pctnote">' + pctNoteHtml(m) + "</p>"));
 }
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 let weekAll = false, weekScroll = false;   // a phone: all 24 hours (for the visit only); scroll to the first daylight hour once drawn
@@ -728,7 +824,7 @@ function renderRange() {
     h += byD.map(([d, xs]) => { const t = pt(d + "T00:00"), nm = fmtDay(t) + (d === tIso ? " (today)" : "");
       return '<section class="rday"><div class="rdayhead"><h4>' + esc(nm) + '</h4><button type="button" class="linkbtn" data-see="' + d + '" aria-label="See ' + esc(nm) + ' on the calendar">See this day</button></div>'
         + '<div class="gallery">' + xs.map(([v, g, ks]) => { const st = pt(v[0]), en = pt(v[1]), cams = v[3].split(",").map(camName).join(" + ");
-          const cap = (g1 === "all" ? "<b>" + esc(ks && ks.length > 1 ? ks.map(nameOf).join(" + ") : g === "deer_all" ? "Deer" : nameOf(g)) + "</b> · " : "") + clock(st) + (en - st >= 60e3 ? "–" + clock(en) : "") + atOnce(v[2], g) + "<br><small>" + esc(cams) + "</small>";
+          const cap = (g1 === "all" ? "<b>" + esc(ks && ks.length > 1 ? ks.map(nameOf).join(" + ") : g === "deer_all" ? "Deer" : nameOf(g)) + "</b> · " : "") + clock(st) + (en - st >= 60e3 ? "–" + clock(en) : "") + atOnceHtml(v[2], g) + "<br><small>" + esc(cams) + "</small>";
           return shotHtml(v, cap, lst, g, ks); }).join("") + "</div></section>"; }).join("");
     if (list.length > shown.length) h += '<div class="more" id="rangemore"><button type="button" class="btn">Show ' + Math.min(RPAGE, list.length - shown.length) + " more (" + (list.length - shown.length) + " left)</button></div>";
     setKeeping($("rangecard"), h); bindRange(lst); return;
@@ -764,67 +860,75 @@ function renderNoMonth(m, withData, R, go) {
 const nounOf = g => chfPlain.animalNoun(nameOf(g));
 const nouns = w => chfPlain.animalNouns(w);
 const atOnce = (n, g) => n > 1 ? " · " + n + " " + nouns(nounOf(g)) + " at once" : "";
+const atOnceHtml = (n, g) => '<i class="atonce">' + esc(atOnce(n, g)) + "</i>";    // its own piece: a fix changes it in place
 const sureText = (p, w) => (p >= 0.9 ? "Very likely " : p >= 0.6 ? "Probably " : "Maybe ") + w;
 // a card: the photo (or the visit as text), and for the owner "Wrong animal?" under it (fixanimal.js). A card with no
 // photo has nothing to judge the animal from, so it gets no "Wrong animal?" (the same rule as the Android app's cards)
-const FIXV = {};
+// FIXV: what each card is about, by its key: its time, its cameras AND its animal. A doe and turkeys in the same photo
+// are two cards with the same time and camera, and each one's "Wrong animal?" is about its own animal only.
+const FIXV = {}, fixKey = (v, g, ks) => [v[0], v[1], v[3], ks && ks.length > 1 ? ks.join("+") : g].join("|");
 function shotHtml(v, cap, list, g, ks) {
   const badge = checked(v[6]) ? '<em class="badge ok">Checked by you</em>'
     : '<em class="badge guess" title="The computer’s guess: ' + Math.round(100 * v[5]) + '% sure">' + esc(sureText(v[5], nounOf(g))) + "</em>";
-  const key = v[0] + "|" + v[3]; FIXV[key] = {v, g, ks};
+  const key = fixKey(v, g, ks); FIXV[key] = {v, g, ks};
   const fix = GUEST || v[4] == null ? "" : '<button type="button" class="linkbtn fixbtn" aria-expanded="false" data-fix="' + esc(key) + '">Wrong animal?</button>';
   const box = inner => GUEST ? inner : '<div class="shotbox" data-fixkey="' + esc(key) + '">' + inner + fix + "</div>";
   if (v[4] == null) return box('<div class="shot nophoto">' + badge + "<span>" + cap + "</span></div>");
-  list.push({pid: v[4], cap: cap.replace(/<[^>]+>/g, " "), t: v[0], g});
+  list.push({pid: v[4], cap: cap.replace(/<[^>]+>/g, " "), t: v[0], g, k: key});
   return box('<a class="shot" href="' + full(v[4]) + '" data-pid="' + v[4] + '" data-t="' + esc(v[0]) + '" data-i="' + (list.length - 1) + '">' + frameHtml(thumb(v[4])) + badge + "<span>" + cap + "</span></a>");
 }
-// "Wrong animal?" on a card: the picker under it. A tap on an animal closes it, and the card (each copy of it: the day
+// "Wrong animal?" on a card: the picker under it, for this animal's boxes in the whole visit or only the photo shown
+// (fixanimal.js asks the server what that covers). A tap on an animal closes it, and the card (each copy of it: the day
 // card and a gallery) shows the new animal at once with a small spinner until the server says it's saved; if that
-// fails it goes back (fixanimal.js says why). Nothing else is drawn again: the page's data is fetched quietly
-// after (refreshQuiet), and the counts follow on the next redraw, which keeps every card that didn't change.
+// fails it goes back, and the card says what wasn't saved, with Try again. Nothing else is drawn again: the page's data
+// is fetched quietly after (refreshQuiet), and the counts follow on the next redraw, which keeps every card that
+// didn't change.
 function bindFix(root) {
   root.querySelectorAll(".fixbtn[data-fix]").forEach(b => b.onclick = () => {
     const x = FIXV[b.dataset.fix]; if (!x) return; const [v, g, ks] = [x.v, x.g, x.ks], st = pt(v[0]);
-    const was = (checked(v[6]) ? "Checked by you: " + nounOf(g) : sureText(v[5], nounOf(g))) + " · " + clock(st) + atOnce(v[2], g);
-    const o = {target: {card: {group: g, start: v[0], end: v[1], cameras: v[3].split(",")}},
+    const was = (checked(v[6]) ? "Checked by you: " + nounOf(g) : sureText(v[5], nounOf(g))) + " · " + clock(st);
+    // a card just fixed: exactly what that fix changed, not everything that counts as that animal beside it
+    const visit = x.cid ? {correction_id: x.cid} : {card: {group: g, start: v[0], end: v[1], cameras: v[3].split(",")}};
+    const o = {target: visit, photo: x.cid || v[4] == null ? null : {photo_id: v[4], from: g},
       from: g === "deer_all" ? null : g, was, most: v[2], what: "This visit", key: b.dataset.fix,
-      kinds: ks && ks.length > 1 ? ks.map(k => ({label: k, name: nameOf(k)})) : null};
+      kinds: !x.cid && ks && ks.length > 1 ? ks.map(k => ({label: k, name: nameOf(k)})) : null};
     o.onPick = (label, name, count) => {
-      const kind = o.kind, before = {v, g, ks};
-      // the card is what was picked now, so "Wrong animal?" again right after finds its boxes as that animal
-      FIXV[b.dataset.fix] = {v: Object.assign(v.slice(), {6: "user", 2: count || v[2]}),
+      const kind = o.kind, before = FIXV[b.dataset.fix], most = count || (o.look ? o.look.most : v[2]);
+      FIXV[b.dataset.fix] = {v: Object.assign(v.slice(), {6: "user", 2: most}),
         g: kind ? g : label, ks: kind && ks ? ks.map(k => k === kind ? label : k) : null};
-      const pid = v[4], wasG = FIXG[pid]; if (pid != null && !kind) FIXG[pid] = label;
-      const card = pickedOnCards('.shotbox[data-fixkey="' + CSS.escape(b.dataset.fix) + '"]', kind ? null : name);
-      o.onSaved = () => { card.done(); refreshQuiet(); };
-      return () => { FIXV[b.dataset.fix] = before; if (pid != null) FIXG[pid] = wasG; card.back(); };
+      const card = pickedOnCards('.shotbox[data-fixkey="' + CSS.escape(b.dataset.fix) + '"]', kind ? null : name, kind ? null : [most, label, name]);
+      o.onSaved = r => { if (!kind && r && r.correction_id) FIXV[b.dataset.fix].cid = r.correction_id; card.done(); refreshQuiet(); };
+      return () => { FIXV[b.dataset.fix] = before; card.back(); };
     };
     window.chfFix.forCard(b.closest(".shotbox"), o);
   });
 }
-// the cards matching sel show the new animal (name; null: leave the name, one kind of a mixed visit changed) and a
-// spinner: {done() (saved: the spinner goes), back() (not saved: as it was)}
-function pickedOnCards(sel, name) {
+// the cards matching sel show the new animal (name; null: leave the name, one kind of a mixed visit changed), how many
+// at once ([most, label, name]) and a spinner: {done() (saved: the spinner goes), back() (not saved: as it was)}
+function pickedOnCards(sel, name, many) {
   const undo = [], boxes = [...document.querySelectorAll(sel)];
   boxes.forEach(box => {
-    const badge = box.querySelector(".badge"), bold = box.querySelector(".shot span b"), shot = box.querySelector(".shot");
-    const was = {badge: badge && badge.outerHTML, bold: bold && bold.textContent};
-    if (badge) { badge.className = "badge ok"; badge.removeAttribute("title"); badge.textContent = "Checked by you"; }
+    const badge = box.querySelector(".badge"), bold = box.querySelector(".shot span b"), shot = box.querySelector(".shot"), at = box.querySelector(".atonce"), btn = box.querySelector(".fixbtn");
+    const was = {badge: badge && badge.outerHTML, bold: bold && bold.textContent, at: at && at.textContent};
+    // a list of one animal's visits has no name on its cards: the badge says the new one
+    if (badge) { badge.className = "badge ok"; badge.removeAttribute("title"); badge.textContent = name && !bold ? "Now: " + name : "Checked by you"; }
     if (bold && name) bold.textContent = name;
-    box.classList.add("saving"); box.setAttribute("aria-busy", "true");
+    if (at && many) at.textContent = many[0] > 1 && !["none", "person", "vehicle"].includes(many[1]) ? " · " + many[0] + " " + nouns(chfPlain.animalNoun(many[2])) + " at once" : "";
+    box.classList.add("saving"); box.setAttribute("aria-busy", "true"); if (btn) btn.disabled = true;
     if (shot) { const sp = document.createElement("i"); sp.className = "spinner fixspin"; sp.setAttribute("aria-hidden", "true"); shot.appendChild(sp); }
     undo.push(() => {
       if (badge && was.badge && badge.isConnected) badge.outerHTML = was.badge;
       if (bold && was.bold != null) bold.textContent = was.bold;
+      if (at && was.at != null) at.textContent = was.at;
     });
   });
-  const done = () => boxes.forEach(box => { box.classList.remove("saving"); box.removeAttribute("aria-busy"); box.querySelectorAll(".fixspin").forEach(s => s.remove()); });
+  const done = () => boxes.forEach(box => { box.classList.remove("saving"); box.removeAttribute("aria-busy"); box.querySelectorAll(".fixspin").forEach(s => s.remove());
+    const btn = box.querySelector(".fixbtn"); if (btn) btn.disabled = false; });
   return {done, back: () => { done(); undo.forEach(f => f()); }};
 }
 // the page's data again, without drawing anything: a later redraw (another day, animal or month, new photos) shows
 // the fixed counts. The newest call wins.
 let quietSeq = 0;
-const FIXG = {};    // photo id -> what it was fixed to on its card since the page was drawn (for the viewer's fix)
 async function refreshQuiet() {
   const seq = ++quietSeq, q = selQuery();
   try {
@@ -975,7 +1079,7 @@ function renderDay(d, byDay, pdays, start, month) {
   const list = [];
   if (shown.length) h += '<div class="gallery">' + shown.map(([v, g, ks]) => { const st = pt(v[0]), en = pt(v[1]);
     const cams = v[3].split(",").map(camName).join(" + ");
-    const cap = (g ? "<b>" + esc(ks && ks.length > 1 ? ks.map(nameOf).join(" + ") : g === "deer_all" ? "Deer" : nameOf(g)) + "</b> · " : "") + clock(st) + (en - st >= 60e3 ? "–" + clock(en) : "") + atOnce(v[2], g || animal) + "<br><small>" + esc(cams) + "</small>";
+    const cap = (g ? "<b>" + esc(ks && ks.length > 1 ? ks.map(nameOf).join(" + ") : g === "deer_all" ? "Deer" : nameOf(g)) + "</b> · " : "") + clock(st) + (en - st >= 60e3 ? "–" + clock(en) : "") + atOnceHtml(v[2], g || animal) + "<br><small>" + esc(cams) + "</small>";
     return shotHtml(v, cap, list, g || animal, ks); }).join("") + "</div>";
   setKeeping($("daycard"), h); $("daycard").querySelectorAll("[data-a]").forEach(b => b.onclick = () => setAnimal(b.dataset.a));
   $("daycard").querySelectorAll("[data-all]").forEach(b => b.onclick = () => { dayMode = "all"; renderLog(); }); bindShots($("daycard"), list);
@@ -1049,7 +1153,7 @@ function renderPatterns() {
     + tile(T.photos, "photos") + tile(T.visits, "animal visits (one per stop-by)") + tile(T.camera_days, "days the cameras were on")
     + (T.deer_all ? tile(T.deer_all, "deer visits") : "") + (T.buck ? tile(T.buck, "buck visits") : "") + (T.doe ? tile(T.doe, "doe visits") : "") + "</div>");
   if (S.summary.length) {
-    h += '<section><h3>When to expect what</h3><p class="note">“Best” is the time, light, temperature and moon with the most visits for the hours the cameras actually ran in it, so a condition doesn’t win just by being common. Conditions the cameras saw for less than a day are left out. Patterns from your own photos, not a promise.</p>'
+    h += '<section><h3>When to expect what</h3><p class="note">“Best” is the time, light, temperature and moon with the most visits for the hours the cameras actually ran in it, so a condition doesn’t win just by being common. Conditions the cameras saw for less than a day are left out. Patterns from your own photos, not a promise.' + (S.temp_note ? " " + esc(S.temp_note) : "") + "</p>"
       + '<div class="scroll patwide"><table class="summary"><thead><tr><th>Animal</th><th>Visits</th><th>How often</th><th>Most in one photo</th><th>Best time</th><th>Light</th><th>Temperature</th><th>Moon</th><th>Last seen</th></tr></thead><tbody>'
       + S.summary.map(r => "<tr><td>" + esc(r.name) + "</td><td>" + r.visits + "</td><td>" + esc(window.chfPlain.perDay(r.per_day)) + "</td><td>" + r.most + "</td><td>" + window.chfPlain.hourSpan(r.best_2h[0], 2) + "</td><td>" + esc(r.best_light || "–") + "</td><td>" + esc(r.best_temp || "–") + "</td><td>" + esc(r.best_moon || "–") + "</td><td>" + esc(longTime(r.last)) + "</td></tr>").join("")
       + "</tbody></table></div>" + summaryCards() + "</section>";
@@ -1066,7 +1170,7 @@ function gallery(g, title, minProb, step) {
   if (!ok.length) return "";
   const shown = galleryShown[g] || step, list = [];
   const items = ok.slice(0, shown).map(v => { const st = pt(v[0]);
-    return shotHtml(v, fmtDay(st) + " · " + clock(st) + (v[7] != null ? " · " + v[7] + "°F" : "") + atOnce(v[2], g), list, g); }).join("");
+    return shotHtml(v, fmtDay(st) + " · " + clock(st) + (v[7] != null ? " · " + v[7] + "°F" : "") + atOnceHtml(v[2], g), list, g); }).join("");
   const skipped = all.length - ok.length;
   return '<div data-gal="' + g + '"><h4 class="gal">' + esc(title) + '</h4><div class="gallery">' + items + "</div>"
     + (ok.length > shown ? '<p class="note">Newest ' + shown + " of " + ok.length + ' shown. <button type="button" class="btn more" data-more="' + g + '" data-step="' + step + '">Show more</button></p>' : "")
@@ -1075,7 +1179,7 @@ function gallery(g, title, minProb, step) {
 const galleryLists = {};
 function bindGalleries(root) {
   root.querySelectorAll("[data-gal]").forEach(el => {
-    const list = [], g = el.dataset.gal; el.querySelectorAll("a.shot").forEach(a => { list.push({pid: +a.dataset.pid, cap: a.querySelector("span").textContent, t: a.dataset.t, g}); });
+    const list = [], g = el.dataset.gal; el.querySelectorAll("a.shot").forEach(a => { list.push({pid: +a.dataset.pid, cap: a.querySelector("span").textContent, t: a.dataset.t, g, k: (a.closest("[data-fixkey]") || {dataset: {}}).dataset.fixkey}); });
     el.querySelectorAll("a.shot").forEach((a, i) => a.onclick = e => { e.preventDefault(); openBox(list, i); }); });
   guestFrames(root); bindFix(root);
   root.querySelectorAll("[data-more]").forEach(b => b.onclick = () => { const g = b.dataset.more; galleryShown[g] = (galleryShown[g] || +b.dataset.step) + 4 * +b.dataset.step; renderGalleries(); });
@@ -1130,13 +1234,14 @@ const clockName = c => ({local: "follows daylight saving", always_dst: "stays on
 function renderMethod() {
   const gap = CFG ? CFG.visit_gap_minutes : S.visit_gap_minutes || 10;
   morph($("method"), '<h2>How it works</h2><ul class="method">'
-    + "<li>“This week” runs a model fitted on every hour the selected cameras ran" + (F && F.fit_hours ? " (" + F.fit_hours.toLocaleString() + " hours over " + F.fit_days + " days)" : "") + ". It weighs time of day, light, air temperature, how long since people were at the spot (people the camera saw, plus visits you log; in the coming week your own sit counts) and, with more than one, the property; recent weeks count more. Once a day the server checks it against your own photos: percentages are shown only where they came out close to what happened. The page leads with “better/worse than usual” because the percentages are still rough.</li>"
+    + "<li>“This week” runs a model fitted on every hour the selected cameras ran" + (F && F.fit_hours ? " (" + (F.fit_hours - (F.fit_hours_left_out || 0)).toLocaleString() + " hours" + (F.fit_hours_left_out ? "" : " over " + F.fit_days + " days") + ")" : "") + ". " + (F && F.fit_note ? esc(F.fit_note) + " " : "") + "It weighs time of day, light, air temperature, how long since people were at the spot (people the camera saw, plus visits you log; in the coming week your own sit counts) and, with more than one, the property; recent weeks count more. Once a day the server checks it against your own photos: percentages are shown only where they came out close to what happened. The page leads with “better/worse than usual” because the percentages are still rough.</li>"
     + "<li>The season log shows only what the cameras recorded.</li>"
     + "<li>Each photo’s time comes from EXIF or the file name, corrected for each camera’s clock setting" + (GUEST ? "" : " (Settings → Cameras &amp; properties)") + ".</li>"
     + "<li>Animals are found with MegaDetector, and each animal box is labeled by the species classifier; “checked” photos were confirmed by eye.</li>"
     + "<li>A visit is a run of photos of the same animal no more than " + gap + " minutes apart. “Most in one photo” is the most of that animal in one frame, a minimum head count.</li>"
     + "<li>Light: " + (S.location_set ? (manyProps() ? "sunrise/sunset ±1 h at each property’s location (the default location for properties without one)." : "sunrise/sunset ±1 h for the configured location.") : "day/night from the camera’s IR mode; set your location" + (GUEST ? "" : " (Settings → Location &amp; time)") + " to split out dawn and dusk.") + " Moon phase is computed from the date.</li>"
     + '<li>Weather is hourly model data from <a href="https://open-meteo.com/" rel="noopener">Open-Meteo</a> (CC BY 4.0), fetched by this server for a point rounded to ~10 km.</li>'
+    + '<li>Each property’s rut date is a typical date for its state or province, from a table built into this server (dates published by state wildlife agencies; <a href="howto#fine-tune-the-rut-date">sources and how to fine-tune it</a>). Nothing is looked up online. It’s an estimate: check your state’s regulations.</li>'
     + "<li>Rates divide visits by the camera time spent in each condition. With a few months of data, differences of a few tenths are noise.</li>"
     + "<li>Forecast only: this server never sends live alerts. Check your state’s rules on trail cameras, baiting and shooting hours.</li>"
     + (GUEST ? "<li>This is a read-only view someone shared with you. Forecasts and shooting times are estimates, not legal advice: follow your state’s laws on hunting, trail cameras and sharing game sightings.</li></ul>"
@@ -1199,24 +1304,33 @@ if ($("lbday")) $("lbday").onclick = () => {
 // the cards with this photo behind it change at once (pickedOnCards), and nothing is drawn again
 if ($("lbwrong")) $("lbwrong").onclick = () => {
   if (!BOX) return; const x = BOX.list[BOX.i];
-  if (FIXG[x.pid]) { x.g = FIXG[x.pid]; delete FIXG[x.pid]; }    // fixed on its card meanwhile
+  const f = x.k && FIXV[x.k];                                     // its card, maybe fixed since the page was drawn
+  if (f && f.cid && f.cid !== x.cid) { x.g = f.g; x.cid = f.cid; }
   if (window.chfFix.isOpen() && !$("lbmsg").hidden) { window.chfFix.close(); boxMsg(""); return; }
+  if (x.saving) return;                                           // the fix before is on its way
   $("lightbox").classList.add("fixing");
   let saved = () => {};
-  window.chfFix.inside($("lbmsg"), {target: {photo_id: x.pid, from: x.g && x.g !== "deer_all" ? x.g : undefined},
-    from: x.g && x.g !== "deer_all" ? x.g : null, was: x.cap, what: "This photo", key: null, onClose: () => boxMsg(""),
-    onPick: (label, name) => {
-      const g = x.g, card = pickedOnCards('.shotbox:has(a.shot[data-pid="' + x.pid + '"])', name);
-      x.g = label; boxNote("Saving: it counts as " + name.toLowerCase() + "…", true);
-      saved = () => { card.done(); if (BOX && BOX.list[BOX.i] === x) boxNote("It counts as " + name.toLowerCase() + " now."); refreshQuiet(); };
-      return () => { x.g = g; card.back(); if (BOX && BOX.list[BOX.i] === x) boxMsg(""); };
-    }, onSaved: () => saved()});
+  window.chfFix.inside($("lbmsg"), {target: x.cid ? {correction_id: x.cid} : {photo_id: x.pid, from: x.g || undefined},
+    from: x.g && x.g !== "deer_all" ? x.g : null, was: x.was || x.cap.replace(AT_ONCE, ""), what: "This photo", key: null, onClose: () => boxMsg(""),
+    here: () => BOX && BOX.list[BOX.i] === x, home: () => x.k ? document.querySelector('.shotbox[data-fixkey="' + CSS.escape(x.k) + '"]') : null,
+    onPick: (label, name, count) => {
+      const old = {g: x.g, cid: x.cid, was: x.was, cap: x.cap}, sel = x.k ? '.shotbox[data-fixkey="' + CSS.escape(x.k) + '"]' : '.shotbox:has(a.shot[data-pid="' + x.pid + '"])';
+      const card = pickedOnCards(sel, name, [count || 1, label, name]), here = () => BOX && BOX.list[BOX.i] === x;
+      x.g = label; x.cid = null; x.saving = true; x.was = "Checked by you: " + name.toLowerCase();
+      x.cap = x.cap.trim().replace(AT_ONCE, ""); if (old.g && x.cap.startsWith((old.g === "deer_all" ? "Deer" : nameOf(old.g)) + " ")) x.cap = name + x.cap.slice((old.g === "deer_all" ? "Deer" : nameOf(old.g)).length);
+      if (here()) boxCap(); boxNote("Saving: it counts as " + name.toLowerCase() + "…", true);
+      saved = r => { x.saving = false; if (r && r.correction_id) { x.cid = r.correction_id; const f = x.k && FIXV[x.k]; if (f) FIXV[x.k] = {v: Object.assign(f.v.slice(), {6: "user", 2: count || 1}), g: label, ks: null, cid: r.correction_id}; }
+        card.done(); if (here()) boxNote("It counts as " + name.toLowerCase() + " now."); refreshQuiet(); };
+      return () => { x.saving = false; Object.assign(x, old); card.back(); if (here()) { boxCap(); boxMsg(""); } };
+    }, onSaved: r => saved(r)});
 };
+const AT_ONCE = / · \d+ [^·]*? at once/;     // the most in one photo of the visit: not about this photo
+const boxCap = () => { const x = BOX.list[BOX.i]; $("lightbox").querySelector(".cap").textContent = x.cap + "  (" + (BOX.i + 1) + " of " + BOX.list.length + ")"; };
 // a link in the viewer's message (Settings → Advanced) goes there: the viewer closes first
 $("lbmsg").onclick = e => { if (e.target.closest("a[href]")) closeBox(false); };
 function showBox() {
   const x = BOX.list[BOX.i], lb = $("lightbox"), url = full(x.pid), seq = ++boxSeq;
-  lb.querySelector(".cap").textContent = x.cap + "  (" + (BOX.i + 1) + " of " + BOX.list.length + ")";
+  boxCap();
   lb.querySelector(".prev").hidden = BOX.i === 0; lb.querySelector(".next").hidden = BOX.i === BOX.list.length - 1;
   lb.classList.remove("bad"); boxActs();
   if (lbImg().dataset.url === url) { boxBusy(false); return; }
@@ -1458,7 +1572,8 @@ function camCards() {
 // Settings → Visits to the spot both use this form and send it to api/v1/refills: which camera (or a whole property),
 // what you did, when (Just now is picked, with This morning and Yesterday; the box is filled in and stays for other
 // times) and a note. The CheapHunter app's "I was at a camera" asks the same.
-const VISIT_KINDS = [["card", "Pulled the card"], ["refill", "Filled the feeder"], ["check", "Checked the camera"], ["other", "Something else"]];
+// "removed": the camera is no longer out, so the forecast stops waiting for its photos (it needs the camera picked)
+const VISIT_KINDS = [["card", "Pulled the card"], ["refill", "Filled the feeder"], ["check", "Checked the camera"], ["removed", "Took the camera down"], ["other", "Something else"]];
 const visitKind = k => (VISIT_KINDS.find(x => x[0] === k) || [k, ""])[1];
 const isoMin = t => new Date(t).toISOString().slice(0, 16);
 // the quick times, in the server's time zone: This morning (8 AM today) only once it's past 8 AM
@@ -1506,6 +1621,7 @@ function bindVisitForm(f, after, cancel) {
     if (picked && picked.value === "now") ts.value = isoMin(nowT());    // the form may have been open a while
     if (ts.value > isoMin(nowT() + 3600e3)) { msg.textContent = "That’s in the future: pick when you were there."; ts.focus(); return; }
     const kind = f.querySelector('input[name="kind"]:checked');
+    if (kind && kind.value === "removed" && !where.startsWith("c:")) { msg.textContent = "Pick the camera you took down."; f.elements.where.focus(); return; }
     const body = {ts: ts.value.length === 16 ? ts.value + ":00" : ts.value, note: f.elements.note.value.trim(), kind: kind ? kind.value : ""};
     if (where.startsWith("c:")) body.camera = where.slice(2); else body.property_id = +where.slice(2);
     msg.textContent = "";
@@ -1674,7 +1790,63 @@ const PROP_FIND_MIN = 5;
 let PROPS = [], PROP_OPEN = null, PROP_FIND = "";   // the last list; the open row (a property_id or "new"); the search
 let PROP_FOCUS = null;   // where the focus goes once the list is drawn again after an add or a delete (their button is gone)
 const camCount = n => n + (n === 1 ? " camera" : " cameras");
-const propSum = p => camCount(p.cameras.length) + " · " + (p.lat == null ? "default location" : "own location") + (p.default ? " · new cameras start here" : "");
+const propSum = p => camCount(p.cameras.length) + (p.default ? " · new cameras start here" : "");
+// Each property's rut date (the server's rut block: a typical date for its state or province, from the table built
+// into the server, or the owner's own). Picked with Month and Day selects (no typed format, no impossible days: the
+// Location & time card's MONTHS, monthDays and mdDays) and saved with the property's one Save button.
+const RUT_MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const rutText = md => { const m = /^(\d\d)-(\d\d)$/.exec(md || ""); return m ? RUT_MON[+m[1] - 1] + " " + +m[2] : ""; };
+// what the line says for a date picked in the form (md), before it's saved: the typical one, or the owner's own
+const rutLabel = (r, md) => !md ? r.label : md === r.preset && r.region_name ? "typical for " + r.region_name + ", " + (r.confidence === "rough" ? "rough " : "") + "estimate" : "your own date";
+const rutCap = t => t.charAt(0).toUpperCase() + t.slice(1);
+const NO_RUT = {peak: null, peak_text: null, preset: null, preset_text: null, source: "", label: "no date yet", advice: null, region_name: null};
+const propRut = p => p.rut || NO_RUT;   // (a server from before the rut table sends none)
+// the list's line under the name; the date itself sits in the right-hand column
+const rutSum = r => "Rut peak: " + (r.peak || r.label === "no date yet" ? "" : "none, ") + r.label;
+function rutRow(p) {
+  const r = propRut(p), mm = /^(\d\d)-(\d\d)$/.exec(r.peak || ""), m = mm ? +mm[1] : 0, d = mm ? +mm[2] : 0;
+  const reset = r.preset ? "Reset to typical (" + esc(r.preset_text) + ")" : "Clear the date";
+  return '<tr class="rutrow"><td>Rut peak</td><td><div class="rutline"><span class="rutwhat">' + esc(rutCap(rutLabel(r, r.peak))) + '</span><b class="rutdate">' + esc(r.peak_text || "None yet") + "</b></div>"
+    + '<div class="mdrow rutpick"><select name="rut_m" aria-label="Month of the rut peak">' + (m ? "" : '<option value="">Month</option>')
+    + MONTHS.map((n, i) => '<option value="' + (i + 1) + '"' + (i + 1 === m ? " selected" : "") + ">" + n + "</option>").join("") + "</select>"
+    + '<select name="rut_d" aria-label="Day of the rut peak"' + (m ? "" : " disabled") + ">" + mdDays(m, d) + "</select>"
+    + '<button class="btn" type="button" data-rutreset' + (r.source === "manual" ? "" : " hidden") + ">" + reset + "</button></div>"
+    + (r.advice ? '<p class="note rutadvice">' + esc(r.advice) + "</p>" : "")
+    + (!r.peak && r.fallback ? '<p class="note">Until you enter one, the forecast uses the server-wide Peak of the rut (' + esc(rutText(r.fallback)) + ", in Location &amp; time).</p>" : "")
+    + '<p class="note">' + (r.from && r.source !== "manual" ? (r.peak ? "Source: " : "Where to look: ") + (r.from_url ? '<a href="' + esc(r.from_url) + '" target="_blank" rel="noopener noreferrer">' + esc(r.from) + "</a>" : esc(r.from)) + ". " : "")
+    + "Check your state’s regulations.</p></td></tr>";
+}
+// the form's rut date as picked: "MM-DD", "" (nothing picked) or null (a month without a day yet)
+function rutPicked(f) { const m = f.elements.rut_m.value, d = f.elements.rut_d.value;
+  return !m ? "" : d ? String(m).padStart(2, "0") + "-" + String(d).padStart(2, "0") : null; }
+function bindRut(f, p) {
+  const r = propRut(p), ms = f.elements.rut_m, ds = f.elements.rut_d, rb = f.querySelector("[data-rutreset]");
+  const show = () => { const md = rutPicked(f);
+    f.querySelector(".rutdate").textContent = md ? rutText(md) : "None yet";
+    f.querySelector(".rutwhat").textContent = rutCap(md ? rutLabel(r, md) : md === null ? "pick the day" : r.preset || !r.peak ? r.label : "enter yours");
+    rb.hidden = r.preset ? md === r.preset : !md; };
+  const setTo = md => { const mm = /^(\d\d)-(\d\d)$/.exec(md || ""), m = mm ? +mm[1] : 0;
+    if (!m && !ms.querySelector('option[value=""]')) ms.insertAdjacentHTML("afterbegin", '<option value="">Month</option>');
+    ms.value = m || ""; ds.innerHTML = mdDays(m, m ? +mm[2] : 0); ds.disabled = !m; };
+  ms.onchange = () => { const m = +ms.value, keep = +ds.value; delete f.dataset.rutreset;
+    ds.innerHTML = mdDays(m, keep ? Math.min(keep, monthDays(m)) : 0); ds.disabled = !m; show(); };
+  ds.onchange = () => { delete f.dataset.rutreset; show(); };
+  // back to the typical date (or to none where there isn't one): saved with the form's Save, like everything on it
+  rb.onclick = () => { setTo(r.preset); f.dataset.rutreset = "1"; show(); ms.dispatchEvent(new Event("input", {bubbles: true})); f.querySelector("[type=submit]").focus(); };
+}
+// 📍 Use my location in a property's form (a secure page only): fills both boxes, rounded to about 1 km
+const GEO_OK = () => window.isSecureContext && !!navigator.geolocation;
+function bindGeo(f, msg) {
+  const b = f.querySelector("[data-geo]"); if (!b) return;
+  b.onclick = () => { const done = () => { b.disabled = false; b.textContent = "📍 Use my location"; };
+    b.disabled = true; b.textContent = "Finding you…";
+    navigator.geolocation.getCurrentPosition(pos => { done(); f.elements.lat.value = Math.round(pos.coords.latitude * 100) / 100; f.elements.lon.value = Math.round(pos.coords.longitude * 100) / 100;
+      for (const x of [f.elements.lat, f.elements.lon]) x.dispatchEvent(new Event("input", {bubbles: true})); },
+      e => { done(); msg.className = "msg err"; msg.textContent = e.code === 1 ? "Location access was turned down. Type the numbers, or press and hold your spot in a maps app to copy them and paste them here." : "Couldn’t get your location. Type the numbers, or press and hold your spot in a maps app to copy them."; },
+      {enableHighAccuracy: false, timeout: 15000, maximumAge: 600000}); };
+}
+// why every property needs its location, in the words used everywhere it's asked for
+const LOC_WHY = "Needed for sunrise, sunset, weather and the rut date. A rough spot is fine.";
 async function loadProps() {
   PROPS = await api("api/v1/properties");
   if (PROP_OPEN !== null && PROP_OPEN !== "new" && !PROPS.some(p => p.property_id === PROP_OPEN)) PROP_OPEN = null;
@@ -1683,26 +1855,30 @@ async function loadProps() {
 }
 function drawProps(focus) {
   const ps = PROPS, box = $("props");
-  const loc = p => '<input class="num" type="number" name="lat" data-ll="lat" step="any" min="-90" max="90" placeholder="lat" aria-label="Latitude" value="' + (p && p.lat != null ? p.lat : "") + '"> '
-    + '<input class="num" type="number" name="lon" data-ll="lon" step="any" min="-180" max="180" placeholder="lon" aria-label="Longitude" value="' + (p && p.lon != null ? p.lon : "") + '">';
+  const loc = p => '<input class="num" type="number" name="lat" data-ll="lat" step="any" min="-90" max="90" placeholder="Latitude" aria-label="Latitude" value="' + (p && p.lat != null ? p.lat : "") + '"> '
+    + '<input class="num" type="number" name="lon" data-ll="lon" step="any" min="-180" max="180" placeholder="Longitude" aria-label="Longitude" value="' + (p && p.lon != null ? p.lon : "") + '">';
+  const geoBtn = GEO_OK() ? '<button class="btn" type="button" data-geo>📍 Use my location</button>' : "";
   const form = p => '<form class="propform" data-unsaved data-id="' + p.property_id + '"><table class="form"><tr><td>Name</td><td><input type="text" name="name" maxlength="80" required value="' + esc(p.name) + '"></td></tr>'
     + '<tr><td>Note</td><td><input type="text" name="note" maxlength="500" value="' + esc(p.note || "") + '"></td></tr>'
-    + "<tr><td>Location</td><td>" + loc(p) + (p.lat == null ? ' <small class="note">default location</small>' : "") + "<br>" + window.chfLatLon.hint() + "</td></tr>"
+    + '<tr><td>Location</td><td><div class="row llrow2">' + loc(p) + geoBtn + "</div>" + (p.lat == null ? '<p class="err locneed">Location needed: add where this property is. You can save other changes without it.</p>' : "")
+    + '<p class="note">' + LOC_WHY + "</p>" + window.chfLatLon.hint() + "</td></tr>" + rutRow(p)
     + '<tr><td>Cameras</td><td class="note">' + (p.cameras.length ? byName(p.cameras).map(c => esc(c.name)).join(", ") : "none: move cameras here in the Cameras card") + "</td></tr></table>"
     + '<div class="row"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" data-propclose>Close</button>' + (p.default ? '<span class="note">The first property can’t be deleted.</span>'
       : p.delete_blocked ? '<button class="btn danger" type="button" data-delprop disabled aria-describedby="delwhy' + p.property_id + '">Delete</button><span class="note" id="delwhy' + p.property_id + '">Can’t delete it yet: ' + esc(p.delete_blocked) + ".</span>"
       : '<button class="btn danger" type="button" data-delprop>Delete</button>') + '<span class="msg"></span></div></form>';
   const row = p => { const open = PROP_OPEN === p.property_id, id = p.property_id;
-    return '<div class="skrow proprow' + (open ? " open" : "") + '" data-id="' + id + '" data-find="' + esc((p.name + " " + (p.note || "")).toLowerCase()) + '"><div class="prophead"><span class="propwho" id="prh' + id + '"><span class="skname">' + esc(p.name) + '</span><span class="sksum">' + esc(propSum(p)) + "</span></span>"
+    return '<div class="skrow proprow' + (open ? " open" : "") + '" data-id="' + id + '" data-find="' + esc((p.name + " " + (p.note || "")).toLowerCase()) + '"><div class="prophead"><span class="propwho" id="prh' + id + '"><span class="skname">' + esc(p.name) + '</span><span class="sksum">' + esc(propSum(p)) + (p.lat == null ? ' · <span class="err">location needed</span>' : "") + '</span><span class="sksum">' + esc(rutSum(propRut(p))) + "</span></span>"
+      + (propRut(p).peak_text ? '<b class="proprut">' + esc(propRut(p).peak_text) + "</b>" : "")
       + '<button class="btn" type="button" data-propedit aria-expanded="' + open + '" aria-controls="prb' + id + '" aria-describedby="prh' + id + '">' + (open ? "Close" : "Edit") + "</button></div>"
       + (open ? '<div class="skbody" id="prb' + id + '" role="region" aria-labelledby="prh' + id + '">' + form(p) + "</div>" : "") + "</div>"; };
-  box.innerHTML = '<p class="note">Group cameras by where they are. Each property has its own location (for weather and sun times), feeder and visit log; visits never span properties. Leave the location empty to use the default location (Location &amp; time). New cameras start on the first property. A property is only your own label, note and location: don’t enter landowners’ names, addresses or other details about people.</p>'
+  box.innerHTML = '<p class="note">Group cameras by where they are. Each property has its own location (needed: sunrise, sunset, weather and its typical rut date come from it), feeder and visit log; visits never span properties. New cameras start on the first property. A property is only your own label, note and location: don’t enter landowners’ names, addresses or other details about people.</p>'
     + (ps.length > PROP_FIND_MIN ? '<div class="row"><input type="search" id="propfind" class="propfind" placeholder="Find a property" aria-label="Find a property" aria-controls="proplist" value="' + esc(PROP_FIND) + '">'
       + '<span class="note" id="propfound" role="status"></span></div>' : "")
     + '<div class="sklist proplist" id="proplist">' + byName(ps).map(row).join("")
     + '<p class="note" id="propnone" hidden>No property matches. <button class="linkbtn" type="button" id="propclear">Show all</button></p>'
-    + (PROP_OPEN === "new" ? '<div class="skrow open new"><div class="skbody" role="region" aria-labelledby="newproph"><form id="newprop"><h4 id="newproph">Add a property</h4><div class="row"><input type="text" name="name" maxlength="80" required placeholder="Name, e.g. River farm" aria-label="Name">' + loc(null)
-      + '<button class="btn primary" type="submit">Add</button><button class="btn" type="button" id="newpropcancel">Cancel</button><span class="msg"></span></div>' + window.chfLatLon.hint() + "</form></div></div>" : "")
+    + (PROP_OPEN === "new" ? '<div class="skrow open new"><div class="skbody" role="region" aria-labelledby="newproph"><form id="newprop"><h4 id="newproph">Add a property</h4><div class="row"><input type="text" name="name" maxlength="80" required placeholder="Name, e.g. River farm" aria-label="Name"></div>'
+      + '<p class="newloc"><b>Its location</b> <span class="note">' + LOC_WHY + '</span></p><div class="row llrow2">' + loc(null) + geoBtn + "</div>" + window.chfLatLon.hint()
+      + '<div class="row"><button class="btn primary" type="submit">Add</button><button class="btn" type="button" id="newpropcancel">Cancel</button><span class="msg" role="alert"></span></div></form></div></div>' : "")
     + "</div>" + (PROP_OPEN === "new" ? "" : '<div class="row"><button class="btn" type="button" id="addprop">+ Add a property</button></div>');
   // an open form with changes not saved asks before it's closed (or another one opened)
   const leaveOk = () => { const f = box.querySelector("form.propform, #newprop");
@@ -1723,15 +1899,35 @@ function drawProps(focus) {
   if (find) find.oninput = () => { PROP_FIND = find.value; filter(); };
   $("propclear").onclick = () => { PROP_FIND = ""; if (find) find.value = ""; filter(); if (find) find.focus(); };
   filter();
-  const latlon = (f, msg) => { const lat = num(f.elements.lat.value), lon = num(f.elements.lon.value);
-    if ((lat === null) !== (lon === null)) { msg.className = "msg err"; msg.textContent = "Give both latitude and longitude, or neither"; return null; } return {lat, lon}; };
+  // optional: a property from before locations were required can still save its other fields (the red line stays)
+  const latlon = (f, msg, optional) => { let lat = num(f.elements.lat.value), lon = num(f.elements.lon.value);
+    // both numbers typed into one box ("36.07, -84.87"): split them, as a paste does
+    const one = (lat === null) !== (lon === null) && window.chfLatLon.parse(f.elements.lat.value.trim() || f.elements.lon.value.trim());
+    if (one && one.typed) { f.elements.lat.value = lat = one.typed.lat; f.elements.lon.value = lon = one.typed.lon; }
+    if (one && one.lat != null) { f.elements.lat.value = lat = one.lat; f.elements.lon.value = lon = one.lon; }
+    if (optional && lat === null && lon === null) return {};
+    const bad = lat === null && lon === null ? "Add the location: sunrise, sunset, the weather and the rut date come from it. Type the numbers, or paste “lat, lon” from a maps app."
+      : lat === null || lon === null ? "Fill in both boxes: latitude and longitude."
+      : !isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180 ? "Latitude goes from -90 to 90 and longitude from -180 to 180. Check the numbers."
+      : lat === 0 && lon === 0 ? "0, 0 is in the ocean, not a hunting spot. Type your spot’s numbers." : "";
+    if (bad) { msg.className = "msg err"; msg.textContent = bad; (lat === null ? f.elements.lat : f.elements.lon).focus(); return null; }
+    // swapped numbers or a lost minus sign (a spot outside the US and Canada that would be inside when fixed): ask first
+    if (!window.chfLatLon.confirmSpot(f.elements.lat, f.elements.lon)) { msg.className = "msg err"; msg.textContent = "Check the location above first."; return null; }
+    return {lat, lon}; };
   box.querySelectorAll("form.propform").forEach(f => {
-    f.onsubmit = async e => { e.preventDefault(); const msg = f.querySelector(".msg"), ll = latlon(f, msg); if (!ll) return; msg.textContent = "";
+    const P = PROPS.find(x => x.property_id === +f.dataset.id) || {};
+    bindRut(f, P); bindGeo(f, f.querySelector(".msg"));
+    f.onsubmit = async e => { e.preventDefault(); const msg = f.querySelector(".msg"), ll = latlon(f, msg, P.lat == null); if (!ll) return; msg.textContent = "";
+      const md = rutPicked(f), r0 = propRut(P);
+      if (md === null) { msg.className = "msg err"; msg.textContent = "Pick the day of the rut peak too."; f.elements.rut_d.focus(); return; }
+      // the rut date goes only when it was changed here: Reset to typical, or a date of the owner's own
+      const rut = f.dataset.rutreset ? {rut_reset: true} : md && md !== r0.peak ? {rut_peak: md} : {};
       // the task is done: the form closes at once, its row showing the new name with a small spinner until the
       // server has it. If it says no, the form opens again as typed, and the toast says why.
-      const id = +f.dataset.id, body = {name: f.elements.name.value.trim(), note: f.elements.note.value.trim(), ...ll};
+      const id = +f.dataset.id, body = {name: f.elements.name.value.trim(), note: f.elements.note.value.trim(), ...ll, ...rut};
       const p = PROPS.find(x => x.property_id === id), was = p && Object.assign({}, p), typed = {name: f.elements.name.value, note: f.elements.note.value, lat: f.elements.lat.value, lon: f.elements.lon.value};
-      if (p) Object.assign(p, body);
+      if (p) { Object.assign(p, {name: body.name, note: body.note, ...ll});   // shown at once; the server's answer follows
+        if (md) p.rut = {...r0, peak: md, peak_text: rutText(md), label: rutLabel(r0, md), source: md === r0.preset ? "preset" : "manual"}; }
       PROP_OPEN = null; drawProps('.proprow[data-id="' + id + '"] [data-propedit]');
       const done = rowSpin(box.querySelector('.proprow[data-id="' + id + '"] .skname'));
       try { await api("api/v1/properties/" + id, {method: "PATCH", body, ok: "Property saved"}); }
@@ -1746,6 +1942,7 @@ function drawProps(focus) {
       try { await api("api/v1/properties/" + f.dataset.id, {method: "DELETE", ok: "Property deleted"}); }
       catch (err) { row.hidden = false; oops(err); return; }
       PROP_OPEN = null; PROP_FOCUS = "#addprop"; afterSave({parts: ["cams", "props", "refills"], forecast: true}); }; });
+  if ($("newprop")) bindGeo($("newprop"), $("newprop").querySelector(".msg"));
   if ($("newprop")) $("newprop").onsubmit = async e => { e.preventDefault(); const f = e.target, msg = f.querySelector(".msg"), ll = latlon(f, msg); if (!ll) return; msg.textContent = "";
     // the new property opens, so its note and cameras are one step away, with the focus on its Close
     try { const p = await api("api/v1/properties", {method: "POST", body: {name: f.elements.name.value.trim(), ...ll}, btn: sub(e), ok: "Property added"});
@@ -2271,10 +2468,10 @@ const SET_FIELDS = [
   ["min_animal_conf", "Minimum animal confidence", "number", "Detections below this are ignored. Changing it recounts every photo from the stored detections; lowering it below the old value also reprocesses photos with boxes that were never classified."],
   ["repeat_filter", "Ignore repeat detections", "bool", "Don’t count static objects the camera keeps mistaking for animals (a bucket, a stump). Their boxes are kept, just not counted."],
   ["camera_clock", "Clock for new cameras", "clock", ""],
-  ["weather_enabled", "Use the weather forecast", "bool", "Makes the forecast much better. Needs internet; sends only a rough location (about 10 km) to Open-Meteo."],
+  ["weather_enabled", "Use the weather forecast", "bool", "Makes the forecast much better. Needs internet; sends only a rough location (about 10 km) to Open-Meteo: the one above, or with none saved the middle of your camera spots."],
   // optional season dates (month-day): the forecast uses them only if its own check finds they help (selfcheck.py)
-  ["season_opener", "Deer season opens (optional)", "md", "Month and day, like 11-15. Leave it empty if you’re not sure. Check your state’s regulations."],
-  ["rut_peak", "Peak of the rut (optional)", "md", "Month and day the rut peaks where you hunt, like 11-10. Your state wildlife agency often publishes it. The forecast uses these dates only if its check against your photos finds they help."],
+  ["season_opener", "Deer season opens (optional)", "md", "Pick the month, then the day. Leave it Not set if you’re not sure. Check your state’s regulations."],
+  ["rut_peak", "Peak of the rut (optional)", "md", "Only a fallback: each property has its own rut date, filled in from its location (Cameras & properties → Properties). This one is used only for a property with none. The forecast uses these dates only if its check against your photos finds they help."],
   // Expert (shown folded): how hard photos are read from a connected photo source (a NAS, cloud storage)
   // both numbers: 0 = automatic (U5); turning background thumbnails off is its own switch
   ["photo_reads", "Photos read at once", "number", "From a connected photo source, over one shared connection; everything that reads photos shares this limit. The rest wait their turn: pages first, then new photos, then background thumbnails. 0 = automatic (2 for SFTP, 4 for the others). Lower it for a slow NAS.", true],
@@ -2306,6 +2503,81 @@ function savedText(keys) {
 // the server's address messages, in plain words with a link to the setup guide (plain.js)
 const urlMsg = s => window.chfPlain.urlMessage(s);
 let ZONES = [];
+// a season date as two big selects, Month then Day (no typed format), and a one-tap Clear. Saved as "MM-DD" or "".
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const monthDays = m => [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1] || 31;   // Feb 29: the date recurs every year
+function mdDays(m, d) { return '<option value="">Day</option>' + (m ? Array.from({length: monthDays(m)}, (_, i) => '<option value="' + (i + 1) + '"' + (i + 1 === d ? " selected" : "") + ">" + (i + 1) + "</option>").join("") : ""); }
+function mdPicker(k, val) {
+  const mm = /^(\d{1,2})-(\d{1,2})$/.exec(val || ""), m = mm ? +mm[1] : 0, d = mm ? +mm[2] : 0;
+  return '<div class="mdrow"><select name="' + k + '_m" id="set-' + k + '" aria-label="Month"><option value="">Not set</option>'
+    + MONTHS.map((n, i) => '<option value="' + (i + 1) + '"' + (i + 1 === m ? " selected" : "") + ">" + n + "</option>").join("") + "</select>"
+    + '<select name="' + k + '_d" aria-label="Day"' + (m ? "" : " disabled") + ">" + mdDays(m, d) + "</select>"
+    + '<button class="btn mdclear" type="button" data-md="' + k + '"' + (m ? "" : " hidden") + ">Clear</button></div>";
+}
+// what properties without their own location use, under the boxes: the cameras' spots, or nothing (say how to fix)
+function locUsed(u) {
+  const el = $("locused"); if (!el) return;
+  const src = u && u.source;
+  el.className = src ? "note" : "err";
+  el.textContent = src === "cameras" ? "Using your cameras’ location (about " + u.lat + ", " + u.lon + "), from their spots on the map or their photos’ GPS tags. Rounded to about 10 km, it’s what goes to the weather service. Type numbers here to use another spot."
+    : src ? "" : "No location yet: the forecast has no sunrise, sunset, weather or week forecast until you set it. Type the numbers, or press and hold your spot in a maps app to copy them and paste them here.";
+  el.hidden = src === "default";
+}
+// Location & time: every change saves by itself, one at a time (a double tap or a quick second change waits for the
+// first; nothing is sent twice), with one toast. The card isn't drawn again after a save, so typing goes on.
+function bindLocForm(f, v) {
+  const cur = {...v}; let chain = Promise.resolve();
+  const hint = () => f.querySelector(".llhint");
+  const llMsg = (text, bad) => { const h = hint(); if (h) { h.className = (bad ? "err" : "note") + " llhint"; h.textContent = text; } };
+  const save = body => (chain = chain.then(async () => {
+      // compared when its turn comes: a second identical change (a double tap, paste then blur) sends nothing
+      if (!Object.keys(body).some(k => JSON.stringify(body[k]) !== JSON.stringify(cur[k]))) return;
+      try { const r = await api("web/api/admin/settings", {method: "PUT", body, ok: savedText(Object.keys(body))});
+        Object.assign(cur, r.values); locUsed(r.location_used); CFG = await api("web/api/config"); afterSave({forecast: true}); }
+      catch (err) { oops(err); }
+    }));
+  const md = k => { const m = f.elements[k + "_m"].value, d = f.elements[k + "_d"].value;
+    return m ? (d ? String(m).padStart(2, "0") + "-" + String(d).padStart(2, "0") : null) : ""; };
+  // typing: still on the way to the other box (one filled, the other not yet): no error until the pair is left
+  const ll = typing => {
+    const a = f.elements.lat.value.trim(), o = f.elements.lon.value.trim();
+    if (!a && !o) { llMsg(window.chfLatLon.HINT || "", false); return save({lat: null, lon: null}); }
+    if (!a || !o) { if (typing) llMsg(window.chfLatLon.HINT || "", false); else llMsg("Fill in both boxes, or paste “lat, lon” from a maps app into one.", true); return; }
+    const lat = Number(a), lon = Number(o);
+    if (!isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) { llMsg("Latitude goes from -90 to 90 and longitude from -180 to 180. Check the numbers.", true); return; }
+    if (lat === 0 && lon === 0) { llMsg("0, 0 is in the ocean, not where your cameras are. Type your spot’s numbers.", true); return; }
+    llMsg(window.chfLatLon.HINT || "", false);
+    return save({lat, lon});
+  };
+  f.onsubmit = e => { e.preventDefault(); ll(); };   // Enter in a box saves it, once
+  // both boxes filled at once (a pasted "lat, lon", Use my location: not typing) save straight away
+  // one handler of each kind, set (not added): the card is drawn again when another Settings card is saved and
+  // keeps its form, so added listeners piled up and each later change was sent once per draw
+  f.oninput = e => { if (!e.isTrusted && e.target.name === "lon") ll(); };
+  // leaving the pair with one box still empty (nothing typed in it, so no change event): now it's said
+  f.onfocusout = e => {
+    const k = e.target.name || "", to = e.relatedTarget && e.relatedTarget.name;
+    if ((k === "lat" || k === "lon") && to !== "lat" && to !== "lon" && !f.elements.lat.value.trim() !== !f.elements.lon.value.trim()) ll();
+  };
+  f.onchange = e => {
+    const el = e.target, k = el.name || "";
+    if (k === "lat" || k === "lon") {
+      // one box typed and the focus moved to the other (Tab, a tap): not "Fill in both boxes" yet. Where the
+      // focus went is known only after this event
+      const other = f.elements[k === "lat" ? "lon" : "lat"];
+      if (el.value.trim() && !other.value.trim()) setTimeout(() => ll(document.activeElement === other), 0);
+      else ll();
+    }
+    else if (/_m$/.test(k)) { const base = k.slice(0, -2), d = f.elements[base + "_d"], keep = +d.value, m = +el.value;
+      d.innerHTML = mdDays(m, Math.min(keep, monthDays(m))); d.disabled = !m; f.querySelector('[data-md="' + base + '"]').hidden = !m;
+      const x = md(base); if (x !== null) save({[base]: x}); else d.focus(); }
+    else if (/_d$/.test(k)) { const base = k.slice(0, -2), x = md(base); if (x !== null) save({[base]: x}); }
+    else if (el.type === "checkbox") save({[k]: el.checked});
+    else if (k) save({[k]: el.value});
+  };
+  f.querySelectorAll(".mdclear").forEach(b => b.onclick = () => { const k = b.dataset.md;
+    f.elements[k + "_m"].value = ""; f.elements[k + "_d"].innerHTML = mdDays(0); f.elements[k + "_d"].disabled = true; b.hidden = true; save({[k]: ""}); });
+}
 async function loadAdminSettings() {
   let r;
   try { r = await api("web/api/admin/settings"); if (!ZONES.length) ZONES = await api("web/api/admin/timezones"); } catch (err) { ["config", "config-addr", "config-det"].forEach(id => TOAST.loadFailed($(id), err, loadAdminSettings)); return; }
@@ -2321,22 +2593,26 @@ async function loadAdminSettings() {
     + "</td></tr>";
   const input = ([k, , type]) => type === "bool" ? '<input type="checkbox" class="bigck" id="set-' + k + '" name="' + k + '"' + (v[k] ? " checked" : "") + ">"
     : type === "ll" ? '<div class="llrow">' + llBox("lat") + llBox("lon") + "</div>" + (geo ? '<button class="btn" type="button" id="setgeo">📍 Use my location</button>' : "") + window.chfLatLon.hint()
+      + '<p class="note" id="locused" aria-live="polite"></p>'
     : type === "tz" ? '<select id="set-' + k + '" name="' + k + '">' + window.chfPlain.zoneOptions(ZONES.includes(v[k]) ? ZONES : [v[k], ...ZONES], v[k], esc) + "</select>"
     : type === "clock" ? '<select id="set-' + k + '" name="' + k + '">' + ["local", "always_dst", "always_std"].map(c => '<option value="' + c + '"' + (c === v[k] ? " selected" : "") + ">" + clockName(c) + "</option>").join("") + "</select>"
-    : type === "md" ? '<input type="text" id="set-' + k + '" name="' + k + '" class="num" maxlength="5" placeholder="MM-DD" pattern="\\d{1,2}-\\d{1,2}" value="' + esc(v[k] || "") + '">'
+    : type === "md" ? mdPicker(k, v[k])
     : '<input type="' + type + '" id="set-' + k + '" name="' + k + '"' + (type === "number" ? ' step="any" class="num"' : "") + ' value="' + esc(v[k] == null ? "" : v[k]) + '">';
   // three forms, each in its own section: Location & time, Sharing & access (the address), Advanced (detection)
   // the time zone first: it's what people come here for
   const rows = (g, expert) => SET_FIELDS.filter(f => f[0] !== "lon" && (SET_GROUP[f[0]] || "det") === g && !f[4] === !expert).sort((a, b) => (b[0] === "tz") - (a[0] === "tz")).map(setRow).join("");
   const save = '<div class="row"><button class="btn primary" type="submit">Save</button><span class="msg"></span></div></form>';
-  morph($("config"), '<form id="setform" data-group="loc" data-unsaved><p class="note">Saved on the server and applied right away.</p><table class="form">' + rows("loc") + "</table>" + save);
+  // Location & time saves each change by itself (one toast each): no Save button, nothing left "not saved"
+  morph($("config"), '<form id="setform" data-group="loc"><p class="note">Each change saves by itself and applies right away.</p><table class="form">' + rows("loc") + "</table></form>");
+  locUsed(r.location_used);
   morph($("config-addr"), '<form id="setform-addr" data-group="addr"><table class="form">' + rows("addr") + "</table>" + save);
   morph($("config-det"), '<form id="setform-det" data-group="det"><table class="form">' + rows("det") + "</table>"
     + '<details class="expert"><summary>Expert settings</summary><table class="form">' + rows("det", true) + "</table></details>" + save
     + '<h4>Recount</h4><p class="note">Works out sightings and visits again from the boxes already stored, at the settings above. No models needed; the server keeps running. It happens by itself when you change the confidence or the repeat filter.</p>'
     + '<div class="row"><button class="btn" type="button" id="recount"' + (r.recount && r.recount.pending ? " disabled" : "") + ">Recount now</button>"
     + '<span class="note" id="recountmsg">' + esc(recountText(r.recount)) + "</span></div>");
-  ["setform", "setform-addr", "setform-det"].forEach(id => { const f = $(id);
+  bindLocForm($("setform"), v);
+  ["setform-addr", "setform-det"].forEach(id => { const f = $(id);
   f.onsubmit = async e => { e.preventDefault(); const msg = f.querySelector(".msg"), body = {};
     for (const [k, , type] of SET_FIELDS) {
       if ((SET_GROUP[k] || "det") !== f.dataset.group) continue;
@@ -2358,7 +2634,7 @@ async function loadAdminSettings() {
     b.disabled = true; b.textContent = "Finding you…";
     navigator.geolocation.getCurrentPosition(p => { done(); f.elements.lat.value = Math.round(p.coords.latitude * 100) / 100; f.elements.lon.value = Math.round(p.coords.longitude * 100) / 100;
       for (const x of [f.elements.lat, f.elements.lon]) x.dispatchEvent(new Event("input", {bubbles: true})); },
-      e => { done(); if (h) { h.className = "err llhint"; h.textContent = e.code === 1 ? "Location access was turned down. Type the numbers instead, or allow location for this page." : "Couldn’t get your location. Type the numbers instead."; } },
+      e => { done(); if (h) { h.className = "err llhint"; h.textContent = e.code === 1 ? "Location access was turned down. Type the numbers, or press and hold your spot in a maps app to copy them and paste them here." : "Couldn’t get your location. Type the numbers, or press and hold your spot in a maps app to copy them."; } },
       {enableHighAccuracy: false, timeout: 15000, maximumAge: 600000}); };
   $("recount").onclick = async () => { try { const x = await api("web/api/admin/recount", {method: "POST", body: {}, btn: $("recount"), ok: "Recount queued"});
     $("recount").disabled = true; $("recountmsg").textContent = recountText(x.recount); } catch (err) { /* toasted */ } };
@@ -2836,9 +3112,13 @@ function renderBanners() {
   if (pu) b.push(["bad", pu.message.replace(/ Set it in Settings → Photos → Photo source\.?$/, "") + (pu.detail ? " Why: " + pu.detail : ""), null, null, ["Open Photo source", "#settings/photos"]]);
   else if (ST && ST.source_problem) b.push(["bad", ST.source_problem.message, null, null, ["Open Photo source", "#settings/photos"]]);
   else if (ST && ST.last_poll_error && !(ST.share_link && !ST.share_link.ok)) b.push(["bad", "Can’t read the photo source: " + ST.last_poll_error, null, null, ["Open Photo source", "#settings/photos"]]);
-  if (S && !S.location_set) { const nl = S.properties_without_location || [];   // the selected properties with no location of their own and no default
-    b.push(["", (nl.length ? "No location for " + nl.join(", ") : "No location set") + ", so there are no sun times, dawn/dusk or weather there. Set "
-      + (nl.length === 1 ? "its" : "one") + " in Settings → Cameras & properties → Properties, or a default for every property in Settings → Location & time.", null, null, ["Set the location", "#settings/location"]]); }
+  // the selected properties with no location of their own, no default and no camera spot: named first, at the top
+  if (S && !S.location_set) { const nl = S.properties_without_location || [], all = !nl.length || nl.length === propsWithCams().length;
+    // named as the server's note names them ("A and B"); with some properties located there IS a forecast for
+    // those, so "no forecast" is said for the others only
+    const named = nl.length < 2 ? nl.join("") : nl.slice(0, -1).join(", ") + " and " + nl[nl.length - 1];
+    b.unshift(["bad", (all ? "No location set: " : "No location for " + named + ": ") + LOC_FIX.replace(/^Set/, "set")
+      + " Until then there’s no forecast for the coming week" + (all ? "." : " there."), null, null, ["Set the location", "#settings/location"]]); }
   const thin = (pct, label) => pct == null ? "" : '<div class="pbar thin" role="progressbar" aria-label="' + esc(label) + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + Math.max(pct, 1) + '%"></i></div>';
   const act = a => a ? ' <a class="btn bannerbtn" href="' + a[1] + '">' + esc(a[0]) + "</a>" : "";   // the place that fixes it, one click away
   morph($("banners"), start + b.map(([c, t, pct, lines, a, html]) => '<div class="banner ' + c + '">'

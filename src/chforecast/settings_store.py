@@ -41,8 +41,62 @@ EDITABLE = {
 }
 
 
+_CHOICES = {"camera_clock": ("local", "always_dst", "always_std"), "sftp_mode": ("upload", "readwrite")}
+_RANGES = {"lat": (-90, 90), "lon": (-180, 180), "poll_minutes": (1, 1440), "visit_gap_minutes": (1, 180),
+           "min_animal_conf": (0.05, 0.95), "recheck_below": (0.3, 1.0), "photo_reads": (0, 16),
+           "thumb_warmup_mb_s": (0, 100)}
+_DEFAULTS = Settings()
+
+
+def problem(k: str, v) -> str | None:
+    """Why a saved value can't be used (an older server, a database edited by hand, a bad restore), or None."""
+    if k in ("lat", "lon") and v is None:
+        return None
+    want = type(getattr(_DEFAULTS, k))
+    if want is bool:
+        ok = isinstance(v, bool)
+    elif want in (int, float):
+        ok = isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and abs(v) != float("inf") \
+            and (want is float or float(v).is_integer())
+    elif want is list:
+        ok = isinstance(v, list) and all(isinstance(x, str) for x in v)
+    elif k in ("lat", "lon"):
+        ok = isinstance(v, (int, float)) and not isinstance(v, bool) and v == v
+    else:
+        ok = isinstance(v, str)
+    if not ok:
+        return f"{v!r} isn't a {'list' if want is list else 'yes/no' if want is bool else 'number' if want in (int, float) or k in ('lat', 'lon') else 'text'}"
+    if k in _RANGES and not _RANGES[k][0] <= v <= _RANGES[k][1]:
+        return f"{v!r} is outside {_RANGES[k][0]} to {_RANGES[k][1]}"
+    if k in _CHOICES and v not in _CHOICES[k]:
+        return f"{v!r} isn't one of {', '.join(_CHOICES[k])}"
+    if k == "tz":
+        from .firstrun import zones
+        if v not in zones():
+            return f"{v!r} isn't a time zone this server knows"
+    return None
+
+
 def load(con) -> dict:
-    out = {r[0]: json.loads(r[1]) for r in con.execute("SELECT key, value FROM settings") if r[0] in EDITABLE}
+    out = {}
+    for k, raw in con.execute("SELECT key, value FROM settings"):
+        if k not in EDITABLE:
+            continue
+        try:
+            v = json.loads(raw)
+        except (TypeError, ValueError):
+            v, why = None, "it isn't readable"
+        else:
+            why = problem(k, v)
+        if why:
+            # never crash or run on a value that makes no sense: the .env (or built-in) value is used until it's
+            # set again in Settings
+            log.warning("the saved setting %s can't be used (%s): using %s's value instead; set it again in "
+                        "Settings", k, why, EDITABLE[k])
+            continue
+        if k in ("poll_minutes", "visit_gap_minutes", "photo_reads"):
+            v = int(v)
+        out[k] = v
     # on older servers a speed of 0 turned background thumbnails off; now 0 is automatic and the switch is its own
     # (a speed saved since then always comes with the switch, service.update_settings)
     if out.get("thumb_warmup_mb_s") == 0 and "thumb_warmup" not in out:

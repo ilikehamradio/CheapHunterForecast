@@ -298,6 +298,9 @@ def test_a_property_whose_only_camera_is_grouped_keeps_its_own_forecast(client, 
 def test_a_group_change_rebuilds_the_forecast_and_self_check(cams, service, monkeypatch):
     client, _ = cams
     calls = []
+    # a saved default location: the camera spots don't move the property's location (that case: test_location.py)
+    monkeypatch.setattr(service.settings, "lat", 33.30)
+    monkeypatch.setattr(service.settings, "lon", -108.45)
     monkeypatch.setattr(service, "request_forecast", lambda *a, **k: calls.append("forecast"))
     monkeypatch.setattr(service, "request_selfcheck", lambda *a, **k: calls.append("selfcheck"))
     assert client.patch("/api/v1/cameras/creek", headers=ADMIN, json={"facing": 45}).status_code == 200

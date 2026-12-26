@@ -168,7 +168,7 @@ def add_label(con, det_id: int, label: str, zone) -> None:
                     "JOIN embeddings e USING (det_id) WHERE d.det_id = ? AND d.cat = 'animal'", (det_id,)).fetchone()
     if r is None:
         raise LookupError("no such box, or it has no embedding yet")
-    with con:
+    with db.transaction(con):
         con.execute("INSERT INTO user_labels (det_id, photo_id, label, vec, labeled_at, counted, correction_id, "
                     "x, y, w, h, model_label, model_prob) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?) "
                     "ON CONFLICT(det_id) DO UPDATE SET label = excluded.label, labeled_at = excluded.labeled_at, "
@@ -184,14 +184,14 @@ def add_label(con, det_id: int, label: str, zone) -> None:
 
 def undo_label(con, det_id: int, zone=None) -> bool:
     """The owner's label on a box is gone: the model's label from before comes back (labelhist.unmark)."""
-    with con:
+    with db.transaction(con):
         u = con.execute("SELECT model_label, model_prob FROM user_labels WHERE det_id = ?", (det_id,)).fetchone()
         labelhist.unmark(con, det_id, "teach", zone, tuple(u) if u else None)
         return con.execute("DELETE FROM user_labels WHERE det_id = ?", (det_id,)).rowcount > 0
 
 
 def clear_labels(con, zone=None) -> int:
-    with con:
+    with db.transaction(con):
         for u in con.execute("SELECT det_id, model_label, model_prob FROM user_labels WHERE det_id IS NOT NULL").fetchall():
             labelhist.unmark(con, u["det_id"], "teach", zone, (u["model_label"], u["model_prob"]))
         return con.execute("DELETE FROM user_labels").rowcount
@@ -208,13 +208,16 @@ def progress(con, classifier, s: Settings) -> dict:
     n = counts(con)
     need = training.RECOMMEND_PER_CLASS
     trained = trained_info(s)
+    classes = list(classifier.head()[0])
     return {"counts": n, "labelled": sum(v for k, v in n.items() if k != SKIP),
             "recommend_per_class": need, "min_per_class": training.MIN_PER_CLASS,
             "good_per_class": training.GOOD_PER_CLASS,
             "ready": n.get("buck", 0) >= need and n.get("doe", 0) >= need,
             "good": n.get("buck", 0) >= training.GOOD_PER_CLASS and n.get("doe", 0) >= training.GOOD_PER_CLASS,
             "model": models.EMBEDDERS.get(models.embedder_of(classifier) or "", {}).get("name"),
-            "can_train": len([k for k, v in n.items() if k != SKIP and v >= training.MIN_PER_CLASS]) >= 2,
+            # kinds the model has a class for (training leaves the others out: training.usable)
+            "can_train": len([k for k, v in n.items() if k != SKIP and v >= training.MIN_PER_CLASS
+                              and training.allowed_set(k, classes) is not None]) >= 2,
             "head": getattr(classifier, "kind", None), "classes": list(classifier.head()[0]),
             "species_off": list(getattr(classifier, "species_off", [])),
             "embedded": con.execute("SELECT count(*) FROM embeddings").fetchone()[0],

@@ -22,10 +22,11 @@ def test_no_undo_or_done_step_after_a_fix():
 
 
 def test_the_picker_closes_and_the_card_changes_before_the_server_answers():
-    save = body(FIX, "async function save(")
-    assert save.index("close();") < save.index("o.onPick") < save.index('send("api/v1/corrections"')
-    # a failed save puts the card back
-    assert re.search(r"catch \(e\) \{ if \(typeof back === \"function\"\) back\(\);", save)
+    save, put = body(FIX, "async function save("), body(FIX, "async function put(")
+    assert save.index("close();") < save.index("put(o, card,")
+    assert put.index("o.onPick") < put.index('send("api/v1/corrections"')
+    # a failed save puts the card back, and says so with the choice kept
+    assert re.search(r"catch \(e\) \{ if \(typeof back === \"function\"\) back\(\); failed\(o, card, p, e\);", put)
 
 
 def test_a_fix_draws_nothing_again():

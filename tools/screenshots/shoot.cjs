@@ -266,6 +266,8 @@ async function main() {
   await card("Properties").locator("form.propform").waitFor();
   await page.evaluate(() => { document.activeElement.blur(); window.scrollTo(0, 0); });
   await shot("settings-properties", card("Properties"));
+  // the open property by itself: its Rut peak line (the typical date for its location, on the right) and pickers
+  await shot("settings-property-rut", card("Properties").locator(".proprow.open"));
   // the cameras folded, as the owner sees them, with the first one open and its Photo times wrong? open
   await page.evaluate(() => document.querySelectorAll("details.camrow").forEach((d, i) => { d.open = i === 0; }));
   await shot("settings-cameras", card("Cameras"));
@@ -403,7 +405,7 @@ async function main() {
   await chooser();
   await page.click('[data-prov="webdav"]');
   await page.locator("#kform").waitFor();
-  await page.fill('#kform [name="url"]', "http://192.168.1.20/photos/");
+  await page.fill('#kform [name="url"]', "http://192.0.2.20/photos/");
   await page.locator('#kform [name="url"]').press("Tab");
   await page.locator("#plainbox:not([hidden])").waitFor();
   await shot("settings-cloud-http-plain", page.locator("#srcwizard .card"));

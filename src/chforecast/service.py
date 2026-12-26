@@ -6,13 +6,14 @@ from __future__ import annotations
 import json
 import logging
 import os
+import sys
 import threading
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import (corrections, db, folders, forecast, forward, hashfill, imports, model_download, models, photocache, photocheck, photosync,
+from . import (corrections, db, folders, forecast, forward, hashfill, imports, model_download, models, photocache, photocheck, photosync, places, rut,
                pipeline, progress, recheck, recount, reroot, sdcard, selfcheck, settings_store, sftp, sharelink, storage, storages,
                switch, teach,
                tidy,
@@ -23,9 +24,12 @@ from .sources import open_source, pool, root_relation
 
 log = logging.getLogger(__name__)
 FORECAST_EVERY = timedelta(hours=1)
+WEATHER_RETRY = timedelta(minutes=10)     # the next rebuild after a weather fetch that failed (forecast.update_weather)
 SELFCHECK_DELAY = 120          # s after start before the forecast's self-check first looks (selfcheck.py)
-SELFCHECK_WAKE = 600           # s between its looks; it runs once a day (selfcheck.EVERY) or when asked
-SELFCHECK_MAX_WAITS = 6        # looks it waits for queued photos before it runs anyway
+SELFCHECK_WAKE = 600           # s between its looks; it runs once a day (selfcheck.EVERY) or when asked, and it's
+                               # woken whenever the forecast is built again (new photos, a setting)
+SELFCHECK_QUEUE_LOOK = 20      # s between its looks while it waits for photos that are being read
+WORK_RETRY = 60                # s after the worker stopped on an unexpected error before it goes on
 SPECIES_META = "species_off_applied"          # the species mask the stored labels were made with
 RETIME_META = "retime_pending"                 # cameras whose photo times wait to be worked out again (JSON)
 
@@ -43,6 +47,9 @@ class Service:
             if fixed["moved"]:
                 log.info("folders: %d photos of a folder copy joined its camera (cameras removed: %s)",
                          fixed["moved"], ", ".join(fixed["cameras_removed"]) or "none")
+            # each property's typical rut date for where it is (rut.py): after an upgrade or a newer table. The
+            # first self-check scores the new dates.
+            rut.apply_all(con)
         dsid = storages.default_id(con)
         if dsid is not None:                          # the default storage is "the photo source" (storages.py)
             settings.source = storages.get(con, dsid)["spec"]
@@ -79,6 +86,8 @@ class Service:
         self._recheck_wake = threading.Event()
         self._selfcheck_wanted = threading.Event()    # check the forecast again now (selfcheck.py): season dates changed
         self._selfcheck_wake = threading.Event()
+        self._selfcheck_urgent = threading.Event()    # a setup change (location, time zone…): don't wait for the queue
+        self._selfcheck_waiting = {"since": None, "queued": None, "ran": None}   # _selfcheck_hold's own notes
         self.last_learn: dict | None = None
         # the next poll also tries again the photos that failed: at start, after the source changes and when it
         # answers again (they may have failed only because it couldn't be read)
@@ -287,6 +296,7 @@ class Service:
         con = getattr(self._local, "con", None)
         if con is None:
             con = self._local.con = db.connect(self.settings.db_path)
+        con.wait_for(db.REQUEST_WAIT if db.IN_REQUEST.get() else db.BACKGROUND_WAIT)
         return con
 
     @contextmanager
@@ -304,41 +314,99 @@ class Service:
         self._forecast_wanted.set()
         self._wake.set()
 
-    def request_selfcheck(self):
-        """Check the forecast against the stored photos again (selfcheck.py) on its own thread, soon."""
+    def request_selfcheck(self, urgent: bool = False):
+        """Check the forecast against the stored photos again (selfcheck.py) on its own thread, soon. urgent: a
+        setup change that makes the stored check wrong (a location, the time zone, the visit gap, a camera moved):
+        it runs at once, without waiting for queued photos first."""
+        if urgent:
+            self._selfcheck_urgent.set()
         self._selfcheck_wanted.set()
         self._selfcheck_wake.set()
 
+    def setup_changed(self):
+        """Something sun times or hour buckets depend on changed: build the forecast again now, and check it
+        against the photos again at once (it rebuilds the forecast with what it finds)."""
+        self.request_forecast()
+        self.request_selfcheck(urgent=True)
+
+    def relight_moved(self, con, before: dict) -> bool:
+        """After a location change: work out dawn/day/dusk/night again for the cameras of every property whose
+        location as used moved (places.locations, taken before the change). True if any moved."""
+        after = places.locations(con, self.settings)
+        moved = {pid for pid in after if after[pid] != before.get(pid)}
+        if moved:
+            cams = [c for c, pid in places.camera_props(con).items() if pid in moved]
+            pipeline.relight(con, self.settings, cams)
+        return bool(moved)
+
+    def _selfcheck_hold(self, con, now: float) -> bool:
+        """A check that's wanted waits for photos still being read, so a card that's coming in is checked once, not
+        after every photo. Only while that's worth it, and never longer than the forecast says
+        (selfcheck.QUEUE_WAIT_S, forecast.PCT_WAITING): the queue must be getting shorter (photos that stay
+        queued, with no detection models or a storage that's away, aren't waited for), for QUEUE_WAIT_S at most; and
+        while photos are queued, a check runs QUEUE_WAIT_S after the one before at the earliest, so a slow import
+        isn't checked again after every few photos. now: time.monotonic()."""
+        queued = pipeline.queue_counts(con).get("queued") or 0
+        w = self._selfcheck_waiting
+        if not queued:
+            w.update(since=None, queued=None)
+            return False
+        if w["since"] is None:                         # the first look with photos queued: see if they move
+            w.update(since=now, queued=queued)
+            return True
+        moving, w["queued"] = queued < w["queued"], queued
+        if now - w["since"] >= selfcheck.QUEUE_WAIT_S:
+            return False
+        return moving or (w["ran"] is not None and now - w["ran"] < selfcheck.QUEUE_WAIT_S)
+
     def _selfcheck_loop(self):
-        """The forecast's self-check (selfcheck.py), at low priority: once a day, and when asked. It backtests the
-        forecast on the stored photos, keeps a new model setup only if it scores better, and decides whether
-        percentages are reliable enough to show; then the forecast is built again with what it found. While photos
-        are queued it waits for them (up to SELFCHECK_MAX_WAITS looks), except the first check."""
+        """The forecast's self-check (selfcheck.py), at low priority: once a day, when asked, and when the photos or
+        the setup it checked changed (selfcheck.due). It backtests the forecast on the stored photos, keeps a new
+        model setup only if it scores better, and decides whether percentages are reliable enough to show; then
+        the forecast is built again with what it found. While photos are being read it waits for them, but never
+        longer than the forecast says (_selfcheck_hold); the first check and one after a setup change don't wait."""
         try:
             os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 10)     # this thread only (Linux)
         except (AttributeError, OSError):
             pass
         # the first check (a new server, or the first start after an upgrade: no model of this version yet) runs
-        # within seconds and doesn't wait for queued photos, so the percentages come back within minutes
-        first = selfcheck.load(self.reader()) is None
-        if self._stop.wait(selfcheck.FIRST_DELAY_S if first else SELFCHECK_DELAY):
-            return
-        waits = 0
+        # within seconds and doesn't wait for queued photos, so the percentages come back within minutes. So does
+        # one that's already due at start (the forecast says "Checking…" for it). Others let the server start up
+        # first; a setup change in that time is served at once, not after the wait
+        try:
+            soon = selfcheck.due(self.reader(), s=self.settings)
+        except Exception:
+            soon = True
+        deadline = time.monotonic() + (selfcheck.FIRST_DELAY_S if soon else SELFCHECK_DELAY)
+        while not self._stop.is_set() and not self._selfcheck_urgent.is_set():
+            left = deadline - time.monotonic()
+            if left <= 0:
+                break
+            self._selfcheck_wake.wait(timeout=left)
+            self._selfcheck_wake.clear()
         while not self._stop.is_set():
+            timeout = SELFCHECK_WAKE
             try:
                 con = self.reader()
-                if self._selfcheck_wanted.is_set() or selfcheck.due(con):
-                    first = selfcheck.load(con) is None
-                    if not first and pipeline.queue_counts(con).get("queued") and waits < SELFCHECK_MAX_WAITS:
-                        waits += 1
+                if self._selfcheck_wanted.is_set() or selfcheck.due(con, s=self.settings):
+                    m = selfcheck.load(con)
+                    # no check yet, a request that can't wait, or a setup the stored check isn't about (also after
+                    # a restart, when the request itself is gone): now, whatever is queued
+                    now = m is None or self._selfcheck_urgent.is_set() \
+                        or m.get("setup") != selfcheck.setup_mark(con, self.settings)
+                    if not now and self._selfcheck_hold(con, time.monotonic()):
+                        timeout = SELFCHECK_QUEUE_LOOK
                     else:
-                        waits = 0
                         self._selfcheck_wanted.clear()
+                        self._selfcheck_urgent.clear()
                         selfcheck.save(con, selfcheck.run(con, self.settings))
+                        self._selfcheck_waiting.update(since=None, queued=None, ran=time.monotonic())
                         self.request_forecast()
+                else:
+                    self._selfcheck_waiting.update(since=None, queued=None)
             except Exception:
                 log.exception("forecast self-check failed")
-            self._selfcheck_wake.wait(timeout=SELFCHECK_WAKE)
+            self._selfcheck_wake.wait(timeout=timeout)
             self._selfcheck_wake.clear()
 
     def request_recount(self):
@@ -356,8 +424,7 @@ class Service:
         """After the owner's labels changed ("Wrong animal?", Undo, the Teach page): update the lookalikes, train
         again when it's due, and re-check the stored photos, on the re-check thread (_recheck_loop), soon. The
         counts of the photos fixed are already up to date (corrections.apply)."""
-        self._refresh_examples()
-        self._learn_wanted.set()
+        self._learn_wanted.set()                 # the lookalikes too (_learn): the answer to a fix waits for nothing
         self._recheck_wake.set()
         self.request_forecast()
 
@@ -366,6 +433,7 @@ class Service:
 
     def _learn(self, con):
         clf = self.classifier
+        self._refresh_examples()
         res = {"trained": False, "why": "no species model"}
         if teach.has_embedder(clf):
             try:
@@ -483,7 +551,8 @@ class Service:
             with self.writer() as con:
                 settings_store.save(con, changes)
             settings_store.apply(self.settings, changes)
-            self._after_settings(old)
+            with db.patient():                   # it's saved: what follows from it is always finished too
+                self._after_settings(old)
 
     def change_source(self, spec: str, remap: bool = False) -> dict | None:
         """Switch the photo source. With remap, the new folder must be one level above or below the current one:
@@ -504,7 +573,8 @@ class Service:
                          result["cameras_added"], result["cameras_removed"])
             self._keep_queue = remap             # re-mapped: the queued photos moved with the rest
             try:
-                self.update_settings({"source": spec})
+                with db.patient() if remap else nullcontext():    # the photos have moved already
+                    self.update_settings({"source": spec})
             finally:
                 self._keep_queue = False
         if result and result["moved"]:
@@ -518,7 +588,8 @@ class Service:
             with self.writer() as con:
                 settings_store.reset(con, key)
             setattr(self.settings, key, getattr(self.env_settings, key))
-            self._after_settings(old)
+            with db.patient():
+                self._after_settings(old)
 
     def _after_settings(self, old: dict):
         s = self.settings
@@ -573,8 +644,14 @@ class Service:
             self.request_recount()           # rebuilds the forecast when done
         if {"lat", "lon", "weather_enabled", "visit_gap_minutes", "tz"} & changed:
             self.request_forecast()
+        if {"lat", "lon", "visit_gap_minutes", "tz"} & changed:
+            # sun times or hour buckets moved: the stored check is about the old ones (a time zone's photo times
+            # are updated first: the check runs again when that's done too, _retime)
+            self.request_selfcheck(urgent=True)
         if {"season_opener", "rut_peak"} & changed:
-            self.request_selfcheck()          # used only if the check finds they help; it rebuilds the forecast
+            # the forecast's notes and each sit's past record follow the dates now; the check finds out whether
+            # they help the percentages, at once too (not after the queued photos: the owner is looking at it)
+            self.setup_changed()
         if "update_check" in changed:
             self.updates.kick()
         if {"sftp_enabled", "sftp_mode", "sd_import", "source"} & changed:
@@ -621,13 +698,16 @@ class Service:
     def _retime_safely(self, con) -> bool:
         try:
             return self._retime(con)
-        except Exception:
+        except Exception as e:
             log.exception("updating photo times failed")
+            if db.is_busy(e):
+                self._retime_wanted.set()         # done again from the start at the next look
             return False
 
     def _retime(self, con) -> bool:
-        """Do the pending photo-time updates (request_retime), a camera per short transaction, then the repeat
-        flags around them, like after new photos. Returns True if anything was done."""
+        """Do the pending photo-time updates (request_retime), some of a camera's photos per short transaction (one
+        cut short is done again from the start, with the same result), then the repeat flags around them, like after
+        new photos. Returns True if anything was done."""
         if not self._retime_wanted.is_set():
             return False
         self._retime_wanted.clear()
@@ -644,7 +724,8 @@ class Service:
             for cam, n in pending.items():
                 recount._immediate(con)
                 try:
-                    st = pipeline.retime_camera(con, cam, s, on_photo=lambda i: job.update(done + i))
+                    st = pipeline.retime_camera(con, cam, s, on_photo=lambda i: job.update(done + i),
+                                                between=lambda: recount._immediate(con))
                     now = json.loads(db.get_meta(con, RETIME_META) or "{}")
                     if now.get(cam) == n:              # not asked again meanwhile
                         now.pop(cam)
@@ -670,6 +751,8 @@ class Service:
         if stats["requeued"]:
             log.warning("photo times: %d photos had no stored camera time and are read again", stats["requeued"])
         log.info("photo times updated for %s: %s", ", ".join(pending), stats)
+        if stats["changed"]:
+            self.request_selfcheck(urgent=True)   # the hours the check looked at moved
         return True
 
     def reset_camera(self, con, camera: str):
@@ -689,12 +772,12 @@ class Service:
                "version": sharelink.DISCLAIMER_VERSION, "source": f"rclone:{name}:", "kind": kind, "host": host}
         old = self.link_ack(name) or {}
         ack["kind"], ack["host"] = kind or old.get("kind", ""), host or old.get("host", "")
-        with self.writer() as con:
+        with db.patient(), self.writer() as con:      # the connection it belongs to is saved already
             db.set_meta(con, "share_link_ack:" + name, json.dumps(ack))
         return ack
 
     def forget_link(self, name: str):
-        with self.writer() as con:
+        with db.patient(), self.writer() as con:
             con.execute("DELETE FROM meta WHERE key = ?", ("share_link_ack:" + name,))
 
     def link_status(self) -> dict | None:
@@ -788,6 +871,10 @@ class Service:
     def storages_changed(self, why: str = "", reopen: set[int] | None = None) -> dict | None:
         """After storages were added, stopped, started, removed or the default picked: settle the default (a
         note when it moved by itself), open what's read now, and look for photos."""
+        with db.patient():                       # the change itself is saved
+            return self._storages_changed(why, reopen)
+
+    def _storages_changed(self, why: str, reopen: set[int] | None) -> dict | None:
         with self.writer() as con:
             note = storages.settle(con, self.can_write, self.storage_labels(), why)
             dsid = storages.default_id(con)
@@ -1091,19 +1178,25 @@ class Service:
                 self._recount_wanted.clear()
                 recount.recount(con, self.settings)
                 recounted = True
+                # every count may have changed (min_animal_conf, repeat_filter, a merge, Recount): the stored check
+                # scored the old ones, so it runs again on the new ones
+                self.request_selfcheck()
             elif n and self.settings.repeat_filter:   # new photos can make (or unmake) repeats around them
                 around = [(r[0], r[1]) for r in con.execute(
                     "SELECT camera, ts FROM photos WHERE status = 'done' AND ts IS NOT NULL AND processed_at >= ?",
                     (started,))]
                 if around:
                     recount.recount(con, self.settings, around=around)
-        except Exception:
+        except Exception as e:
             log.exception("recount failed")
+            if db.is_busy(e):
+                self._recount_wanted.set()        # some may be counted already: the rest at the next look
         if recounted and pipeline.queue_counts(con).get("queued"):
             self._wake.set()                          # photos that need the models again
         changed_at = db.get_meta(con, "counts_changed_at")     # also set by `chforecast recount` in another process
         stale = changed_at is not None and self._forecast_stamp is not None and changed_at > self._forecast_stamp
-        due = self.last_forecast_at is None or datetime.now() - self.last_forecast_at >= FORECAST_EVERY
+        every = WEATHER_RETRY if db.get_meta(con, forecast.WEATHER_FAILED_META) else FORECAST_EVERY
+        due = self.last_forecast_at is None or datetime.now() - self.last_forecast_at >= every
         if n or due or stale or recounted or self._forecast_wanted.is_set():
             self._forecast_wanted.clear()
             try:
@@ -1112,6 +1205,9 @@ class Service:
                 log.exception("forecast rebuild failed")
             self.last_forecast_at = datetime.now()
             self._forecast_stamp = db.now_local(self.settings.zone)
+            # new photos or a changed setting may have made the stored self-check out of date (the forecast then
+            # says "Checking…"): have its loop look now, not at its next look up to 10 minutes away
+            self._selfcheck_wake.set()
         return n
 
     def _apply_head(self, con) -> bool:
@@ -1145,6 +1241,8 @@ class Service:
                                     "photos_recounted": rc["changed"]}
             log.info("reclassify: %s", self.last_reclassify)
             changed = True
+            if rc["changed"]:
+                self.request_selfcheck()          # new labels (species_off, a new head): checked on them again
         job = None
         try:
             while (not self._stop.is_set() and pipeline.next_queued(con, self.storages.skip()) is None
@@ -1167,14 +1265,22 @@ class Service:
     def _poll_loop(self):
         pool.priority.set(pool.DETECT)
         while not self._stop.is_set():
-            self.poll_once()
+            try:
+                self.poll_once()
+            except Exception:                    # the loop goes on: photos are looked for again next time
+                log.exception("looking for photos failed")
             self._poll_now.wait(self.settings.poll_minutes * 60)   # or sooner, when the source changes
             self._poll_now.clear()
 
     def _work_loop(self):
         pool.priority.set(pool.DETECT)                # its photo reads queue after the pages' (sources/pool.py)
         while not self._stop.is_set():
-            self.work_once()
+            try:
+                self.work_once()
+            except Exception:                    # the loop goes on: the photos are still queued
+                log.exception("processing photos failed, tried again in a minute")
+                self._stop.wait(WORK_RETRY)
+                continue
             # without a detector, look for model files more often (copied in by hand, or by the CLI)
             self._wake.wait(timeout=300 if self.detector is not None else 20)
             self._wake.clear()
@@ -1195,6 +1301,9 @@ class Service:
         return False
 
     def start(self):
+        # a page's request reads and writes in hundreds of tiny database steps, and after each one waits for its turn
+        # with the background threads: 0.5 ms at most instead of Python's 5, so a busy server still answers at once
+        sys.setswitchinterval(min(sys.getswitchinterval(), 0.0005))
         con = self.reader()
         if db.get_meta(con, "count_rules") != str(recount.RULES_VERSION):
             self.request_recount()                    # first start after an upgrade that changed the rules

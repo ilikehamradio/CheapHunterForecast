@@ -83,13 +83,13 @@ const round2 = x => Math.round(x * 100) / 100;
 function stepLocation() {
   const geo = window.isSecureContext && navigator.geolocation;
   page("location", "Where are your cameras?",
-    "<p>Used for sunrise and sunset times and the weather forecast. A rough spot is fine: it’s rounded to about 1 km on this device, and to about 10 km before any weather request. It only goes to your own server.</p>"
-    + (geo ? '<p><button class="btn" type="button" id="sgeo">📍 Use my location</button></p>'
-      : '<p class="note">“Use my location” only works on a secure (https://) page or on the server itself. Type the numbers instead: in a map app, press and hold the spot to see them.</p>')
+    "<p><b>Needed for the forecast:</b> sunrise and sunset, shooting-light hours, the weather and the typical rut date for your area all come from it. Without it there’s no forecast for the coming week. A rough spot is fine: it’s rounded to about 1 km on this device, and to about 10 km before any weather request. It only goes to your own server.</p>"
+    + (geo ? '<p><button class="btn" type="button" id="sgeo">📍 Use my location</button></p>' : "")
+    + '<p class="note"><b>' + (geo ? "Not at the cameras?" : "How to find the two numbers:") + '</b> Open a maps app, press and hold your hunting spot, and copy the two numbers it shows (like 36.07, -84.87). Paste them into either box below: both fill in.</p>'
     + '<div class="two"><div><label class="f" for="slat">Latitude</label><input id="slat" data-ll="lat" type="text" inputmode="text" placeholder="e.g. 33.30" value="' + (INFO.lat == null ? "" : INFO.lat) + '"></div>'
     + '<div><label class="f" for="slon">Longitude</label><input id="slon" data-ll="lon" type="text" inputmode="text" placeholder="e.g. -108.45" value="' + (INFO.lon == null ? "" : INFO.lon) + '"></div></div>' + window.chfLatLon.hint()
-    + '<p class="note">Different properties can get their own locations later, in Settings.</p>',
-    backBtn() + '<button class="btn primary" type="button" id="snext">Save and continue</button><button class="skip" type="button" id="sskip">Skip for now</button>'
+    + '<p class="note">It’s saved for your first property too. Hunt more than one place? Each property gets its own location in Settings.</p>',
+    backBtn() + '<button class="btn primary" type="button" id="snext">Save and continue</button>'
     + '<button class="skip" type="button" id="srestore">Moving from another server? Restore a backup instead</button>', true);
   bindBack();
   $("srestore").onclick = stepRestore;
@@ -98,17 +98,31 @@ function stepLocation() {
       e => { $("sgeo").disabled = false; $("sgeo").textContent = "📍 Use my location"; err(e.code === 1 ? "Location access was turned down. Type the numbers instead, or allow location for this page." : "Couldn’t get your location. Type the numbers instead."); },
       {enableHighAccuracy: false, timeout: 15000, maximumAge: 600000}); };
   $("snext").onclick = async () => {
+    // both numbers typed or pasted into one box ("36.07, -84.87"): split them, as a paste does
+    const one = !$("slat").value.trim() !== !$("slon").value.trim() && window.chfLatLon.parse($("slat").value.trim() || $("slon").value.trim());
+    if (one && one.typed) { $("slat").value = one.typed.lat; $("slon").value = one.typed.lon; }
+    if (one && one.lat != null) { $("slat").value = one.lat; $("slon").value = one.lon; }
     const a = $("slat").value.trim().replace(",", "."), o = $("slon").value.trim().replace(",", ".");
-    if (!a && !o) { skipLocation(); return; }
+    // no skipping: every property needs a location (said with the reason, and how to get the numbers)
+    if (!a && !o) { err("Add your location to go on: sunrise, sunset, the weather and the rut date come from it. Type the numbers, or press and hold your hunting spot in a maps app to copy them and paste them here."); $("slat").focus(); return; }
     const lat = Number(a), lon = Number(o);
     if (!a || !o || !isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) { err("Give both numbers: latitude between -90 and 90, longitude between -180 and 180."); return; }
-    try { await api("web/api/admin/settings", {method: "PUT", body: {lat: round2(lat), lon: round2(lon)}, btn: $("snext"), ok: null}); INFO.lat = round2(lat); INFO.lon = round2(lon); next(); } catch (e) { err(e.message); }
+    if (lat === 0 && lon === 0) { err("0, 0 is in the ocean, not where your cameras are. Type your spot’s numbers, or press and hold it in a maps app to copy them."); return; }
+    // swapped numbers or a lost minus sign: ask first ("Did you mean …?" under the boxes), never save it silently
+    if (!window.chfLatLon.confirmSpot($("slat"), $("slon"))) { err("Check the location above first."); return; }
+    err("");
+    // the server's location, and the first property's own (its typical rut date comes back with it: shown at the end)
+    try { await api("web/api/admin/settings", {method: "PUT", body: {lat: round2(lat), lon: round2(lon)}, btn: $("snext"), ok: null});
+      const p = await api("api/v1/properties/1", {method: "PATCH", body: {lat: round2(lat), lon: round2(lon)}, btn: $("snext"), ok: null});
+      INFO.lat = round2(lat); INFO.lon = round2(lon); INFO.rut = p && p.rut; next(); } catch (e) { err(e.message); }
   };
-  $("sskip").onclick = skipLocation;
 }
-function skipLocation() {
-  if (INFO.lat == null && !confirm("Without a location there’s no weather and no sunrise or sunset times in the forecast. You can add it later in Settings. Skip it?")) return;
-  next();
+// the first property's rut date on the last step: the words on the left, the date in the right-hand column
+function rutLine() {
+  const r = INFO.rut; if (!r) return "";
+  const what = r.label.charAt(0).toUpperCase() + r.label.slice(1);
+  return '<div class="rutline srut"><span><b>Rut peak.</b> ' + esc(what) + ". " + (r.peak ? "Change it" : "Enter it") + " in Settings → Cameras &amp; properties. Check your state’s regulations.</span>"
+    + (r.peak_text ? '<b class="rutdate">' + esc(r.peak_text) + "</b>" : "") + "</div>";
 }
 
 // ------------------------------------------------------------------ instead of the steps: restore a backup
@@ -294,7 +308,9 @@ function stepModels() {
 async function stepDone() {
   let p; try { p = await api("web/api/pairing"); } catch (e) { p = {error: e.message}; }
   page("done", "You’re all set",
-    "<p>Your server is set up, and this browser is signed in.</p>"
+    "<p>Your server is set up, and this browser is signed in.</p>" + rutLine()
+    // skipped the location: said once more here, with the way back (the forecast's banner says it too)
+    + (INFO.lat == null ? '<p class="banner bad" id="snoloc"><b>No location yet:</b> the forecast has no sunrise, sunset, weather or week forecast until you set where your cameras are. <button class="btn" type="button" id="sgoloc">Set the location</button></p>' : "")
     + "<h3>Connect your phone</h3>"
     + (p.warning ? '<p class="banner' + (window.chfPlain.urlMessage(p.warning).bad ? " bad" : "") + '">' + window.chfPlain.urlMessage(p.warning).html + "</p>" : "")
     + (p.svg ? '<div class="qr">' + p.svg + '</div><p class="note">Open CheapHunter on your phone, tap <b>Forecast</b>, then <b>Scan the code</b>.</p>'
@@ -308,6 +324,7 @@ async function stepDone() {
       + '<label class="saved"><input type="checkbox" id="ssaved"> I saved my key somewhere safe</label>' : "")
     + '<p class="note">Forecasts are a guide, not a promise, and not legal advice: check your state’s regulations on seasons, legal shooting hours, baiting and trail cameras.</p>',
     '<button class="btn primary" type="button" id="snext">Open my forecast</button>');
+  if ($("sgoloc")) $("sgoloc").onclick = () => go("location");
   const tok = p.token || "";
   const showTok = on => { $("stok").textContent = on ? tok : "••••••••••••••••"; $("sshow").textContent = on ? "Hide" : "Show"; return $("stok"); };
   $("sshow").onclick = () => showTok($("stok").textContent !== tok);

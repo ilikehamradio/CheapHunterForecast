@@ -11,22 +11,24 @@ Nothing leaves the server, and it reads only what the forecast reads.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import math
 from collections import Counter
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import numpy as np
 
-from . import db, fcmodel as M
+from . import clock, db, fcmodel as M, places, views
 
 log = logging.getLogger(__name__)
 
 MODEL_META = "forecast_model"
-MODEL_VERSION = 3               # the model's code version: a stored check from another version is ignored, and a new
+MODEL_VERSION = 6               # the model's code version: a stored check from another version is ignored, and a new
                                 # one runs within seconds of start. Bump it whenever the check or the calibration changes
-                                # (3: v0.1.40's slope pull, chance bound and waiting cameras)
+                                # (3: v0.1.40's slope pull, chance bound and waiting cameras; 4: the latest weeks' guard;
+                                # 6: the camera's thermometer is out of the model, no % without a location, the fit's damped steps)
 WARM_DAYS, STEP_DAYS, HORIZON_DAYS = 28, 7, 7
 MAX_FOLDS = 26                  # the last half year of weeks is enough, and keeps a check to minutes
 MARGIN = 0.005                  # a challenger must cut the Brier score by 0.5% (and not raise the log loss)
@@ -40,6 +42,18 @@ CAL_BINS = (0, .05, .1, .2, .3, .5, 1.01)
 MAX_HOUR_ECE, MAX_SIT_ECE = 0.06, 0.08
 SIT_BINS = (0, .1, .2, .3, .4, .6, 1.01)
 CHANCE_DRAWS, CHANCE_Q = 400, 95
+# ... and only if each of the latest RECENT_WEEKS checked weeks came close too: the sits' average said chance within
+# MAX_SIT_ECE of what happened, or within 2 standard errors of that week's average if that's wider. Pooled over a season, a burst of visits
+# (the rut) and the quiet weeks after it can average out; the coming week is like the latest weeks, not the average
+RECENT_WEEKS = 2
+# When the latest weeks were off, a range instead of one %: the sit's chance plus or minus the largest miss of any
+# checked week (its sits' average said vs what happened), so a week like the worst one so far still lands inside.
+# Narrower quantile ranges missed the rut on a real season (2-3 of 5 weeks inside); this one held 4 of 5. It needs
+# RANGE_MIN_WEEKS weeks with RANGE_MIN_SITS sits each; at least +-RANGE_FLOOR; wider than RANGE_CAP in all: no
+# range, the comparison words only
+RANGE_MIN_WEEKS, RANGE_MIN_SITS = 4, 10
+RANGE_FLOOR, RANGE_CAP = 0.05, 0.40   # wider than 40 points in all is too wide to help a sit
+RANGE_MIN_COVER = 0.75          # ... and only if, week by week, it held about 80% of the time (3 of 4 weeks at least)
 RATIO_POWER = (0.7, 1.0)        # bounds of the "times better" shrink (ratio_power)
 CAL_HALF_FOLDS = 4              # "recent" calibration: a week's predictions count half after 4 more weeks
 CAL_PRIOR = 0.02                # "shrunk" calibration: L2 strength 1 / (2 * 0.02) = 25 on (b - 1)
@@ -47,6 +61,7 @@ CAL_PRIOR = 0.02                # "shrunk" calibration: L2 strength 1 / (2 * 0.0
 # stretch) can't stretch or squash every percentage; on a real season it came closer on later weeks than plain Platt
 CAL_MODE = "shrunk"
 EVERY = timedelta(days=1)
+GROW_MIN = 200                  # new photos since the check that make it out of date by themselves (grown)
 
 
 # ------------------------------------------------------------------ the backtest
@@ -180,6 +195,53 @@ def chance_ece(p, edges=CAL_BINS, draws=CHANCE_DRAWS, q=CHANCE_Q) -> float:
 def limit(fixed: float, p, edges=CAL_BINS) -> float:
     """The calibration error allowed on predictions p: fixed, or the chance bound if that is higher."""
     return max(fixed, chance_ece(p, edges))
+
+
+def recent_check(fl, weeks=RECENT_WEEKS) -> dict | None:
+    """The latest checked weeks' sits (out of sample, calibrated from earlier weeks only), week by week: said and seen
+    on average, the tolerance (MAX_SIT_ECE, or 2 standard errors of that week's average if wider) and whether every
+    one of them came close. Over the whole run they're the said and seen of the weeks together."""
+    last = [f for f in fl if len(f["pw"])][-weeks:]
+    if not last:
+        return None
+    each = []
+    for f in last:
+        said, seen = float(f["pw"].mean()), float(f["yw"].mean())
+        tol = max(MAX_SIT_ECE, 2 * math.sqrt(float(np.sum(f["pw"] * (1 - f["pw"])))) / len(f["pw"]))
+        each.append({"week": f["cut"].strftime("%Y-%m-%d"), "sits": int(len(f["pw"])), "said": round(said, 4),
+                     "seen": round(seen, 4), "tol": round(tol, 4), "ok": abs(said - seen) <= tol})
+    pw = np.concatenate([f["pw"] for f in last])
+    yw = np.concatenate([f["yw"] for f in last])
+    return {"weeks": len(last), "sits": int(len(pw)), "said": round(float(pw.mean()), 4),
+            "seen": round(float(yw.mean()), 4), "each": each, "ok": all(x["ok"] for x in each)}
+
+
+def week_errors(fl) -> list[float]:
+    """Each checked week's sits, out of sample: how far what happened was from what was said (seen - said, on
+    average over the week's sits), oldest first. Weeks with fewer than RANGE_MIN_SITS sits are left out."""
+    return [float(f["yw"].mean() - f["pw"].mean()) for f in fl if len(f["pw"]) >= RANGE_MIN_SITS]
+
+
+def spread(errs) -> float | None:
+    """The range's half-width from the week errors errs: the largest miss, at least RANGE_FLOOR. None with fewer
+    than RANGE_MIN_WEEKS weeks."""
+    if len(errs) < RANGE_MIN_WEEKS:
+        return None
+    return max(RANGE_FLOOR, max(abs(e) for e in errs))
+
+
+def range_check(fl) -> dict | None:
+    """The range for the coming weeks (from every checked week) and how honest it was, rolling: each week's range
+    from the weeks before it only, and whether that week landed inside (coverage)."""
+    errs = week_errors(fl)
+    d = spread(errs)
+    if d is None:
+        return None
+    hits = [abs(e) <= w for n, e in enumerate(errs) if (w := spread(errs[:n])) is not None]
+    cover = sum(hits) / len(hits) if hits else None
+    return {"half": round(d, 4), "weeks": len(errs), "tested_weeks": len(hits), "held": int(sum(hits)),
+            "coverage": None if cover is None else round(cover, 3),
+            "ok": 2 * d <= RANGE_CAP and len(hits) >= 3 and cover >= RANGE_MIN_COVER}
 
 
 def evaluate(flat, g: str, cfg: dict, cuts, min_visits: int, calibrated=True, linked=True, sit_cal=False,
@@ -349,17 +411,34 @@ def group_model(model: dict | None, g: str) -> dict:
     gm = (model or {}).get("groups", {}).get(g) or {}
     return {"config": gm.get("config") or M.DEFAULT, "cal": gm.get("cal"), "show_pct": bool(gm.get("show_pct")),
             "ratio_power": gm.get("ratio_power") or 1.0,
-            "accuracy": gm.get("accuracy"), "checked_hours": gm.get("checked_hours", 0)}
+            "accuracy": gm.get("accuracy"), "checked_hours": gm.get("checked_hours", 0), "recent": gm.get("recent"),
+            "range": _stored_range(gm.get("range")), "pooled_ok": bool(gm.get("pooled_ok"))}
 
 
-def accuracy_note(acc: dict | None, name: str) -> str | None:
+def _stored_range(rg) -> dict | None:
+    """A stored range as range_check() writes it, or None: one a hand edit or an old backup left broken (no width,
+    words where numbers go) is no range, never a crash or a made-up number on a card."""
+    def num(v):
+        return type(v) in (int, float) and math.isfinite(v)
+    if not (isinstance(rg, dict) and num(rg.get("half")) and 0 < rg["half"] < 1
+            and all(type(rg.get(k)) is int and rg[k] >= 0 for k in ("tested_weeks", "held"))):
+        return None
+    return rg
+
+
+def accuracy_note(acc: dict | None, name: str, through=None, guest=False) -> str | None:
     """'How often it was right', in plain words (proposed wording): the sits the forecast rated best (its top fifth)
-    against every sit, over the weeks the self-check checked."""
+    against every sit, over the weeks the self-check checked. through (anything true): newer photos were left out
+    (a camera's card not pulled yet), so the weeks aren't "your last" ones and the note doesn't say so. The day
+    they end is in the sentence shown right after it (fcmodel.cutoff_note), not here too."""
     if not acc or not acc.get("weeks") or acc.get("best_hit") is None or not acc.get("all_hit"):
         return None
     what = name.lower().removeprefix("any ")
     art = "an" if what[:1] in "aeiou" else "a"
-    return (f"Checked against your last {acc['weeks']} weeks of photos: the sits it rated best had {art} {what} "
+    whose = "the owner’s" if guest else "your"         # a share key reads it too: the photos aren't the guest's
+    weeks = (f"{acc['weeks']} weeks of {whose} photos" if through
+             else f"{whose} last {acc['weeks']} weeks of photos")
+    return (f"Checked against {weeks}: the sits it rated best had {art} {what} "
             f"visit {round(100 * acc['best_hit'])}% of the time, against {round(100 * acc['all_hit'])}% for a "
             "usual sit.")
 
@@ -398,12 +477,30 @@ def run(con, s) -> dict:
     groups = forecast.group_defs(labels)
     gap = timedelta(minutes=s.visit_gap_minutes)
     old = load(con) or {}
-    dated = any(v is not None for v in M.season_dates(s).values())
-    out = {"version": MODEL_VERSION, "checked_at": db.now_local(s.zone), "groups": {}, "season_dates": dated}
+    dated = any(v is not None for p in props for v in p.dates.values())
+    # checked_at: for people (the server's time zone); checked_utc: for due(), which can't trust the process's own
+    # clock zone (a Docker container runs in UTC whatever time zone the owner picks in Settings)
+    out = {"version": MODEL_VERSION, "checked_at": db.now_local(s.zone),
+           "checked_utc": clock.now(timezone.utc).isoformat(timespec="seconds"), "groups": {}, "season_dates": dated}
     out.update(photo_mark(con))
+    out["setup"] = setup_mark(con, s)              # locations, time zone, cameras, groups: a change checks again (due)
     if not props:
         return out
+    # a property with no location to use has no sun times or weather: its percentages can't be checked. It's left
+    # out of the check, so it doesn't take the percentages away from the properties that have one: the check
+    # scores those together (checked_props), and the forecast shows a % for exactly that selection. With no
+    # located property at all the scores are still worked out, but nothing is shown (forecast.PCT_NO_LOCATION)
+    have = [p for p in props if p.pl.has_location]
+    located = bool(have)
+    out["location_missing"] = len(have) < len(props)
+    out["checked_props"] = sorted(p.pl.property_id for p in have)
+    props = have or props
     flat = flatten(props, groups, gap)
+    # what it checked: the latest hour (a camera whose card hasn't been pulled holds its property's later hours
+    # back, Prop.until), and the running hours and cameras left out for now. The forecast says so in plain words
+    left = [M.left_out(p) for p in props]
+    out.update(checked_through=flat[0][-1].strftime("%Y-%m-%dT%H:%M:%S") if flat[0] else None,
+               hours_left_out=int(sum(h for h, _ in left)), cameras_left_out=int(sum(c for _, c in left)))
     cuts = folds(flat[0])
     for g, (_name, _labs) in groups.items():
         if int(flat[4][g].sum()) < forecast.MIN_VISITS:
@@ -436,16 +533,20 @@ def run(con, s) -> dict:
         sh = best_e.get("shown") or {}
         # and it beat a flat "usual" rate (Brier skill above 0): a percentage that ranks hours worse than saying the
         # same number every hour isn't worth showing
-        show = bool(cal and sh.get("weeks", 0) >= MIN_SHOWN_WEEKS and (best_e["hourly"].get("bss") or 0) > 0
-                    and sh["ece"] <= sh["max_ece"] and (sh["sits"]["ece"] or 0) <= sh["sits"]["max_ece"]
-                    and check["hour_ece"] <= check["max_hour_ece"] and (check["sit_ece"] or 0) <= check["max_sit_ece"])
+        recent = recent_check(best_e["fl"])
+        pooled = bool(cal and sh.get("weeks", 0) >= MIN_SHOWN_WEEKS and (best_e["hourly"].get("bss") or 0) > 0
+                      and sh["ece"] <= sh["max_ece"] and (sh["sits"]["ece"] or 0) <= sh["sits"]["max_ece"]
+                      and check["hour_ece"] <= check["max_hour_ece"]
+                      and (check["sit_ece"] or 0) <= check["max_sit_ece"])
+        show = pooled and recent is not None and recent["ok"] and located
         sw = best_e.get("sits") or {}
         out["groups"][g] = {
             "config": best_c, "cal": cal, "show_pct": show, "ratio_power": best_e.get("ratio_power", 1.0),
             "checked_hours": int(len(yy)), "checked_visits": int(yy.sum()),
             "weeks": best_e["folds"],
             "scores": best_e["hourly"], "calibration": best_e["calibration"], "ece": best_e["ece"],
-            "sits": sw, "ratio": best_e.get("ratio", []), "check": check,
+            "sits": sw, "ratio": best_e.get("ratio", []), "check": check, "recent": recent,
+            "range": range_check(best_e["fl"]), "pooled_ok": pooled,
             "shown": best_e.get("shown"),
             "accuracy": {"weeks": best_e["folds"], "best_hit": sw.get("top20"), "all_hit": sw.get("seen"),
                          "sits": sw.get("n"), "top_hit": (sw.get("top") or {}).get("hit"),
@@ -468,6 +569,7 @@ def _jsonable(x):
 
 
 FIRST_DELAY_S = 15            # the server's first check (no model yet) starts this soon after start
+QUEUE_WAIT_S = 600            # a check waits this long at most for photos that are being read (service._selfcheck_hold)
 SECONDS_PER_ROW_GROUP = 2e-4  # measured: ~33 s for 26k property-hours x 7 animals (85k photos, a year), at nice 10
 
 
@@ -476,33 +578,123 @@ def eta_minutes(rows: int, groups: int) -> int:
     return max(1, math.ceil((FIRST_DELAY_S + SECONDS_PER_ROW_GROUP * rows * max(1, groups)) / 60))
 
 
+def wait_minutes(rows: int, groups: int) -> int:
+    """The most a check that waits for photos being read takes to be done, in whole minutes: the wait, then the
+    run."""
+    return math.ceil(QUEUE_WAIT_S / 60) + eta_minutes(rows, groups)
+
+
 def photo_mark(con) -> dict:
-    """What the check saw: the newest photo row and the newest photo time (late_photos compares with them)."""
-    r = con.execute("SELECT max(photo_id), max(ts) FROM photos WHERE status = 'done' AND ts IS NOT NULL").fetchone()
-    return {"photo_max_id": r[0], "photo_max_ts": r[1]}
+    """What the check saw: the newest photo row, the newest photo time and how many photos were done (late_photos
+    and grown compare with them). The count catches photos that keep an older row id: queued before the check but
+    processed after it (the worker goes by path, not row), queued again, or brought in by a merge. Photos dated in
+    the future (a camera clock never set) are left out, so one 2099 photo isn't the newest photo and doesn't make
+    the check run again and again."""
+    r = con.execute("SELECT max(photo_id), max(ts), count(*) FROM photos WHERE status = 'done' AND ts IS NOT NULL "
+                    "AND ts <= ?",
+                    (db.future_cutoff(),)).fetchone()
+    return {"photo_max_id": r[0], "photo_max_ts": r[1], "photo_count": r[2]}
+
+
+def _counts(con, m: dict) -> tuple[int, int]:
+    """Photos done now (not those dated in the future), and those of them taken no later than the check's newest
+    photo."""
+    r = con.execute("SELECT count(*), coalesce(sum(ts <= ?), 0) FROM photos WHERE status = 'done' AND ts IS NOT NULL "
+                    "AND ts <= ?", (m.get("photo_max_ts") or "", db.future_cutoff())).fetchone()
+    return r[0], r[1]
+
+
+def _count_of(m: dict) -> int | None:
+    n = m.get("photo_count")
+    return n if type(n) is int and n >= 0 else None       # absent (a check before v0.1.43) or junk: by row id
 
 
 def late_photos(con, m: dict) -> bool:
     """Photos added since the check that were taken before its newest photo: an SD card pulled late (or any import
     of older photos). They change the hours already checked, so the check runs again."""
-    if not m.get("photo_max_id") or not m.get("photo_max_ts"):
+    if not m.get("photo_max_ts"):
+        return False
+    n = _count_of(m)
+    if n is not None and _counts(con, m)[1] > n:
+        return True
+    # by row too: the count alone misses a late card after anything took counted photos away since the check (a
+    # duplicate found, a camera reset, photos queued again), when fewer are left than it saw
+    mx = m.get("photo_max_id")
+    if type(mx) is not int or mx <= 0:
         return False
     return con.execute("SELECT 1 FROM photos WHERE status = 'done' AND photo_id > ? AND ts IS NOT NULL AND ts < ? "
-                       "LIMIT 1", (m["photo_max_id"], m["photo_max_ts"])).fetchone() is not None
+                       "LIMIT 1", (mx, m["photo_max_ts"])).fetchone() is not None
 
 
-def due(con, now: datetime | None = None) -> bool:
+def grown(con, m: dict) -> bool:
+    """At least as many photos done since the check as it saw (and GROW_MIN or more): the first import on a new
+    server (its first check ran on no photos at all), or a big batch of newer photos. The check is out of date."""
+    n = _count_of(m)
+    if n is not None:
+        return _counts(con, m)[0] - n >= max(GROW_MIN, n)
+    mx = m.get("photo_max_id") or 0
+    before, after = con.execute("SELECT coalesce(sum(photo_id <= ?), 0), coalesce(sum(photo_id > ?), 0) FROM photos "
+                                "WHERE status = 'done' AND ts IS NOT NULL", (mx, mx)).fetchone()
+    return after >= max(GROW_MIN, before)
+
+
+def outdated(con, m: dict) -> bool:
+    """The stored check no longer fits the photos: an SD card pulled late (late_photos) or many new ones (grown).
+    The forecast then says it's checking, not "needs more weeks", and the check runs again soon (due)."""
+    return late_photos(con, m) or grown(con, m)
+
+
+def setup_mark(con, s) -> str:
+    """A short hash of the settings the check's results depend on: every property's location as used (places), the
+    time zone, the visit gap, which property each camera is on, which cameras watch the same spot, which cameras
+    the owner logged as taken down (fcmodel.taken_down) and the season dates (the opener, the peak of the rut and
+    each property's own; a date that isn't one counts as none). When it differs from the stored check's, the check
+    runs again (due) and the forecast says it's checking (forecast.build). A hash, so no location is kept with the check."""
+    dates = (M.md_text(getattr(s, "season_opener", None)), M.md_text(getattr(s, "rut_peak", None)),
+             sorted((pid, M.md_text(pl.rut_peak)) for pid, pl in places.places(con, s).items()))
+    down = sorted(tuple(r) for r in con.execute("SELECT camera, ts FROM refills WHERE kind = ? AND camera IS NOT NULL",
+                                                (M.TAKEN_DOWN,)))
+    raw = repr((sorted(places.locations(con, s).items()), s.tz, s.visit_gap_minutes,
+                sorted(places.camera_props(con).items()), sorted(views.camera_groups(con).items()), down, dates))
+    return hashlib.sha256(raw.encode()).hexdigest()[:16]
+
+
+def last_run(m: dict, s=None) -> datetime:
+    """When the stored check ran, as a UTC time. checked_utc if it has one (a time without a zone there is UTC).
+    A check stored before checked_utc existed has only checked_at, the wall clock in the owner's time zone (s.zone):
+    read in that zone, not the process's (a Docker container runs in UTC whatever zone is picked in Settings, so a
+    Chicago check looked 6 hours older than it was, and one east of UTC looked like the future). Without settings:
+    the process's zone. Raises ValueError, TypeError or KeyError for junk."""
+    if m.get("checked_utc"):
+        t = datetime.fromisoformat(m["checked_utc"])
+        return t.replace(tzinfo=timezone.utc) if t.tzinfo is None else t.astimezone(timezone.utc)
+    t = datetime.fromisoformat(m["checked_at"])
+    if t.tzinfo is None and s is not None:
+        t = t.replace(tzinfo=s.zone)
+    return t.astimezone(timezone.utc)          # no zone still: the process's own
+
+
+def due(con, now: datetime | None = None, s=None) -> bool:
+    """The check should run again: none yet, an SD card pulled late, a changed setup since it ran (with s: a new
+    location, time zone, visit gap, camera move or view group, setup_mark), or a day since it ran. The day is
+    counted in UTC on both sides (last_run), so neither the process's zone, the owner's, nor a clock change
+    stretches or shrinks it. now: a UTC or zoned time to count from (default: the clock); a time without a zone is
+    a test's own clock, on the same wall clock as checked_at."""
     m = load(con)
     if m is None:
         return True
-    if late_photos(con, m):
+    if outdated(con, m):
+        return True
+    if s is not None and m.get("setup") != setup_mark(con, s):
         return True
     try:
-        last = datetime.fromisoformat(m["checked_at"])
-    except (KeyError, ValueError):
+        if now is not None and now.tzinfo is None:
+            last = datetime.fromisoformat(m["checked_at"])
+        else:
+            last, now = last_run(m, s), now or clock.now(timezone.utc)
+        return now - last >= EVERY or now < last
+    except (KeyError, ValueError, TypeError, OverflowError, OSError):
         return True
-    now = now or datetime.now()
-    return now - last >= EVERY or now < last
 
 
 def summary(model: dict | None) -> dict | None:
@@ -510,6 +702,8 @@ def summary(model: dict | None) -> dict | None:
     if not model:
         return None
     return {"checked_at": model.get("checked_at"),
+            # the latest hour it checked, and the running hours after a waiting camera's last photo it left out
+            "checked_through": model.get("checked_through"), "hours_left_out": model.get("hours_left_out") or 0,
             "groups": {g: {"show_pct": v.get("show_pct"), "checked_hours": v.get("checked_hours"),
                            "accuracy": v.get("accuracy"), "bss": (v.get("scores") or {}).get("bss")}
                        for g, v in model.get("groups", {}).items()}}

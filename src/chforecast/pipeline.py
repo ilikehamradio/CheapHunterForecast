@@ -95,6 +95,7 @@ def queue_entries(con, entries, s: Settings, retry_failed: bool = False, sid: in
             again.append(e.path)
     con.executemany("UPDATE photos SET status = 'queued', attempts = 0, error = NULL, queued_at = ? "
                     "WHERE source_id = ? AND path = ? AND status = 'error'", [(now, sid, p) for p in again])
+    seen, rows = set(), []               # cameras there for sure; the new photos, written in one go at the end
     for e in new:
         if e.path in known:              # changed file: reprocess from scratch
             pid = con.execute("SELECT photo_id FROM photos WHERE source_id = ? AND path = ?",
@@ -104,9 +105,12 @@ def queue_entries(con, entries, s: Settings, retry_failed: bool = False, sid: in
                         "processed_at = NULL, queued_at = ? WHERE photo_id = ?", (e.size, now, pid))
         else:
             cam = camera_for(e.path, fmap)
-            ensure_camera(con, cam, s)
-            con.execute("INSERT INTO photos (source_id, path, size, status, camera, queued_at) "
-                        "VALUES (?, ?, ?, 'queued', ?, ?)", (sid, e.path, e.size, cam, now))
+            if cam not in seen:
+                ensure_camera(con, cam, s)
+                seen.add(cam)
+            rows.append((sid, e.path, e.size, cam, now))
+    con.executemany("INSERT INTO photos (source_id, path, size, status, camera, queued_at) "
+                    "VALUES (?, ?, ?, 'queued', ?, ?)", rows)
     if again:
         log.info("ingest: %d photos that failed before are tried again", len(again))
     return len(new) + len(again)
@@ -275,15 +279,25 @@ def process_one(con, source, detector, classifier, s: Settings) -> bool:
                         (facts.profile, facts.cam_time.strftime(ISO), ts.strftime(ISO), facts.temp_f,
                          int(facts.ir), persons, DAMAGED if facts.damaged else None, db.now_local(s.zone), pid))
             keep_hash(con, pid, row["size"], sha)
-            if facts.gps:                     # fill in where the camera is, unless someone set it already
-                con.execute("UPDATE cameras SET lat = ?, lon = ? WHERE camera = ? AND lat IS NULL",
-                            (*facts.gps, row["camera"]))
+            if facts.gps and con.execute("SELECT 1 FROM cameras WHERE camera = ? AND lat IS NULL",
+                                         (row["camera"],)).fetchone():
+                # fill in where the camera is, unless someone set it already; a property with no location of its
+                # own (and no server default) uses its cameras' spots, so its sightings' light is worked out again
+                # (the self-check sees the new location by itself: selfcheck.setup_mark)
+                before = places.locations(con, s)
+                con.execute("UPDATE cameras SET lat = ?, lon = ? WHERE camera = ?", (*facts.gps, row["camera"]))
+                after = places.locations(con, s)
+                moved = {q for q in after if after[q] != before.get(q)}
+                if moved:
+                    relight(con, s, [c for c, q in places.camera_props(con).items() if q in moved])
             add_sightings(con, pid, ts, row["camera"], bool(facts.ir), labeled_from_rows(rows, s), s)
         return True
     except NotQueued:                         # results came in meanwhile (merge.py): keep those
         log.info("photo %s: got its results meanwhile, skipped", row["path"])
         return True
     except Exception as e:                    # bad file, network hiccup: retry a few times, then give up
+        if db.is_busy(e):                     # not the photo's fault: it stays queued, and this isn't counted as a try
+            raise
         log.warning("photo %s: %s", row["path"], e)
         if row["processed_at"] is not None:   # processed before and queued again: it never fails, see redo_failed
             redo_failed(con, row, s)
@@ -715,17 +729,67 @@ def add_sightings(con, pid, ts: datetime, camera, ir, labeled, s: Settings, cont
 
 def insert_sightings(con, pid, ts: datetime, camera, ir, vals, s: Settings):
     """Write a photo's sighting values and put them into a visit."""
-    if not vals:
-        return
-    pid_ = places.property_of_camera(con, camera)
-    pl = places.place_of(con, s, pid_)
+    if vals:
+        assign_visit(con, ts, s, write_sightings(con, pid, ts, camera, ir, vals, s))
+
+
+def write_sightings(con, pid, ts: datetime, camera, ir, vals, s: Settings, spots: dict | None = None) -> int:
+    """Write a photo's sighting values, not in a visit yet (assign_visit, rebuild_visits). Returns its property.
+    spots: {camera: (property, place)}, kept between the photos of one job (looked up and filled in here)."""
+    spots = {} if spots is None else spots
+    if camera not in spots:
+        p = places.property_of_camera(con, camera)
+        spots[camera] = p, places.place_of(con, s, p)
+    pid_, pl = spots[camera]
     lt = astro.light(ts, pl.lat, pl.lon, s.zone, ir)
     moon = astro.moon_phase(ts.date())
     con.executemany(
         "INSERT INTO sightings (photo_id, ts, camera, label, count, confidence, score, id_source, light, moon) "
         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [(pid, ts.strftime(ISO), camera, lab, n, conf, score, src, lt, moon) for lab, n, conf, score, src in vals])
-    assign_visit(con, ts, s, pid_)
+    return pid_
+
+
+def rebuild_visits(con, vids, props, s: Settings, all_of_them: bool = False) -> None:
+    """Put the sightings of these visits, and those not in a visit yet on these properties, into visits again: runs no
+    more than the visit gap apart, joined with the visits they touch. The same visits as assign_visit makes one
+    sighting time after another, but each is worked out once. all_of_them: these properties have no other visits, so
+    none is looked for."""
+    gap = timedelta(minutes=s.visit_gap_minutes)
+    vids, props = set(vids), set(props)
+    for part in [sorted(vids)[i:i + 500] for i in range(0, len(vids), 500)]:
+        q = ",".join("?" * len(part))
+        props |= {r[0] for r in con.execute(f"SELECT DISTINCT property_id FROM visits WHERE visit_id IN ({q})", part)}
+        con.execute(f"UPDATE sightings SET visit_id = NULL WHERE visit_id IN ({q})", part)
+        con.execute(f"DELETE FROM visits WHERE visit_id IN ({q})", part)
+    for prop in sorted(props):
+        times = [db.parse_ts(r[0]) for r in con.execute(
+            "SELECT DISTINCT ts FROM sightings WHERE visit_id IS NULL AND camera IN "
+            "(SELECT camera FROM cameras WHERE property_id = ?) ORDER BY ts", (prop,))]
+        runs = []
+        for t in times:
+            if runs and t - runs[-1][1] <= gap:
+                runs[-1][1] = t
+            else:
+                runs.append([t, t])
+        for a, b in runs:
+            hits = [] if all_of_them else [r[0] for r in con.execute(
+                "SELECT visit_id FROM visits WHERE property_id = ? AND start_ts <= ? AND end_ts >= ? ORDER BY visit_id",
+                (prop, (b + gap).strftime(ISO), (a - gap).strftime(ISO)))]
+            if hits:
+                keep = hits[0]
+                for other in hits[1:]:
+                    con.execute("UPDATE sightings SET visit_id = ? WHERE visit_id = ?", (keep, other))
+                    con.execute("DELETE FROM visits WHERE visit_id = ?", (other,))
+            else:
+                keep = con.execute("INSERT INTO visits (property_id, start_ts, end_ts, photos, animals_max, bucks, does, "
+                                   "cameras) VALUES (?, ?, ?, 0, '{}', 0, 0, '')",
+                                   (prop, a.strftime(ISO), b.strftime(ISO))).lastrowid
+            # +visit_id: found by time, not through every sighting that waits for its visit
+            con.execute("UPDATE sightings SET visit_id = ? WHERE +visit_id IS NULL AND ts BETWEEN ? AND ? AND camera IN "
+                        "(SELECT camera FROM cameras WHERE property_id = ?)",
+                        (keep, a.strftime(ISO), b.strftime(ISO), prop))
+            refresh_visit(con, keep)
 
 
 def assign_visit(con, ts: datetime, s: Settings, property_id: int):
@@ -743,7 +807,7 @@ def assign_visit(con, ts: datetime, s: Settings, property_id: int):
     else:
         keep = con.execute("INSERT INTO visits (property_id, start_ts, end_ts, photos, animals_max, bucks, does, "
                            "cameras) VALUES (?, ?, ?, 0, '{}', 0, 0, '')", (property_id, t, t)).lastrowid
-    con.execute("UPDATE sightings SET visit_id = ? WHERE visit_id IS NULL AND ts = ? "
+    con.execute("UPDATE sightings SET visit_id = ? WHERE +visit_id IS NULL AND ts = ? "
                 "AND camera IN (SELECT camera FROM cameras WHERE property_id = ?)", (keep, t, property_id))
     refresh_visit(con, keep)
 
@@ -788,12 +852,17 @@ def reset_camera(con, camera: str, s: Settings):
     regroup(con, vids, s)
 
 
-def retime_camera(con, camera: str, s: Settings, on_photo=None) -> dict:
+RETIME_BATCH = 25         # photos per write transaction (retime_camera's between)
+
+
+def retime_camera(con, camera: str, s: Settings, on_photo=None, between=None) -> dict:
     """Work out one camera's photo times again from the stored camera times (photos.cam_time), the way
     process_one does, after its clock setting or the time zone changed; then rebuild its sightings and visits from
     the stored detections. The same result as processing its photos again, without reading or detecting anything.
     Done photos without a stored cam_time are put back in the queue (they need reading anyway). Runs in the
-    caller's transaction; on_photo(n) is told how many photos are done so far. Returns
+    caller's transaction; on_photo(n) is told how many photos are done so far. between: called after every
+    RETIME_BATCH photos to end that transaction and begin another, so other writes get their turn (a season on one
+    camera takes minutes); cut short, it can be run again from the start with the same result. Returns
     {"photos", "changed", "requeued"}."""
     cam = con.execute("SELECT clock, offset_hours FROM cameras WHERE camera = ?", (camera,)).fetchone()
     rows = con.execute("SELECT photo_id, cam_time, ts, ir FROM photos WHERE camera = ? AND status = 'done' "
@@ -805,39 +874,49 @@ def retime_camera(con, camera: str, s: Settings, on_photo=None) -> dict:
     for pid in missing:
         requeue(con, pid)
     stats["requeued"] = len(missing)
-    vids = {r[0] for r in con.execute("SELECT DISTINCT visit_id FROM sightings WHERE camera = ? "
-                                      "AND visit_id IS NOT NULL", (camera,))}
-    con.execute("DELETE FROM sightings WHERE camera = ?", (camera,))
-    regroup(con, vids, s)
-    dets: dict = {}
-    for r in con.execute(DET_SELECT + " JOIN photos p ON p.photo_id = d.photo_id WHERE p.camera = ? "
-                         "AND p.status = 'done' ORDER BY d.det_id", (camera,)):
-        dets.setdefault(r["photo_id"], []).append(r)
-    for i, r in enumerate(rows, 1):
-        if r["cam_time"]:
-            ts = astro.corrected_time(db.parse_ts(r["cam_time"]), cam["clock"], cam["offset_hours"],
-                                      s.zone)
-            if ts.strftime(ISO) != r["ts"]:
-                con.execute("UPDATE photos SET ts = ? WHERE photo_id = ?", (ts.strftime(ISO), r["photo_id"]))
-                stats["changed"] += 1
-            add_sightings(con, r["photo_id"], ts, camera, bool(r["ir"]),
-                          labeled_from_rows(dets.get(r["photo_id"], []), s), s)
-        if on_photo and (i % 200 == 0 or i == len(rows)):
-            on_photo(i)
+    for i in range(0, len(rows), RETIME_BATCH):
+        if i and between:
+            between()
+        _retime_batch(con, camera, cam, rows[i:i + RETIME_BATCH], s, stats)
+        if on_photo:
+            on_photo(min(i + RETIME_BATCH, len(rows)))
     return stats
+
+
+def _retime_batch(con, camera: str, cam, rows, s: Settings, stats: dict) -> None:
+    """Some of a camera's photos, in the caller's transaction: their sightings go and come back at the right times. The
+    photos are read again first: since the batch before, the owner may have fixed, moved or removed some."""
+    q = ",".join("?" * len(rows))
+    now = {r["photo_id"]: r for r in con.execute(
+        f"SELECT photo_id, status, cam_time, ts, ir FROM photos WHERE camera = ? AND photo_id IN ({q})",
+        (camera, *(r["photo_id"] for r in rows)))}
+    if not now:
+        return
+    ids, q = list(now), ",".join("?" * len(now))
+    vids = {r[0] for r in con.execute(f"SELECT DISTINCT visit_id FROM sightings WHERE photo_id IN ({q}) "
+                                      "AND visit_id IS NOT NULL", ids)}
+    spots = sighting_spots(con, f"photo_id IN ({q})", ids)
+    con.execute(f"DELETE FROM sightings WHERE photo_id IN ({q})", ids)
+    regroup(con, vids, s)
+    settle_around(con, s, spots)
+    dets: dict = {}
+    for r in con.execute(DET_SELECT + f" WHERE d.photo_id IN ({q}) ORDER BY d.det_id", ids):
+        dets.setdefault(r["photo_id"], []).append(r)
+    for x in rows:
+        r = now.get(x["photo_id"])
+        if r is None or r["status"] != "done" or not r["cam_time"]:
+            continue
+        ts = astro.corrected_time(db.parse_ts(r["cam_time"]), cam["clock"], cam["offset_hours"], s.zone)
+        if ts.strftime(ISO) != r["ts"]:
+            con.execute("UPDATE photos SET ts = ? WHERE photo_id = ?", (ts.strftime(ISO), r["photo_id"]))
+            stats["changed"] += 1
+        add_sightings(con, r["photo_id"], ts, camera, bool(r["ir"]), labeled_from_rows(dets.get(r["photo_id"], []), s), s)
 
 
 def regroup(con, vids, s: Settings):
     """Rebuild the given visits from their remaining sightings (a visit may shrink, split or vanish)."""
-    for vid in vids:
-        r = con.execute("SELECT property_id FROM visits WHERE visit_id = ?", (vid,)).fetchone()
-        if r is None:
-            continue
-        ts_list = sorted({r[0] for r in con.execute("SELECT ts FROM sightings WHERE visit_id = ?", (vid,))})
-        con.execute("UPDATE sightings SET visit_id = NULL WHERE visit_id = ?", (vid,))
-        con.execute("DELETE FROM visits WHERE visit_id = ?", (vid,))
-        for t in ts_list:
-            assign_visit(con, db.parse_ts(t), s, r[0])
+    if vids:
+        rebuild_visits(con, vids, (), s)
 
 
 def regroup_property(con, property_id: int, s: Settings):
@@ -845,11 +924,7 @@ def regroup_property(con, property_id: int, s: Settings):
     con.execute("UPDATE sightings SET visit_id = NULL WHERE visit_id IN "
                 "(SELECT visit_id FROM visits WHERE property_id = ?)", (property_id,))
     con.execute("DELETE FROM visits WHERE property_id = ?", (property_id,))
-    ts_list = [r[0] for r in con.execute(
-        "SELECT DISTINCT ts FROM sightings WHERE visit_id IS NULL AND camera IN "
-        "(SELECT camera FROM cameras WHERE property_id = ?) ORDER BY ts", (property_id,))]
-    for t in ts_list:
-        assign_visit(con, db.parse_ts(t), s, property_id)
+    rebuild_visits(con, (), (property_id,), s, all_of_them=True)
 
 
 def regroup_all(con, s: Settings):

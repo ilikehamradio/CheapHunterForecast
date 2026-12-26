@@ -189,3 +189,13 @@ def test_codes_and_sessions_are_never_logged(client, caplog):
         assert secret not in caplog.text
         for rec in caplog.records:
             assert secret not in str(rec.args) and secret not in rec.getMessage()
+
+
+@pytest.mark.parametrize("section,where", [("location", "./#settings/location"), ("", "./#settings"),
+                                           ("../evil", "./#settings"), ("a" * 40, "./#settings"),
+                                           ("Location", "./#settings"), ("x%23y", "./#settings")])
+def test_the_app_can_open_one_settings_section(client, section, where):
+    """The app's "Set the location" opens Settings → Location & time; anything but a plain word opens the start."""
+    r = client.post("/app-signin", content="code=" + mint(client) + "&section=" + section, follow_redirects=False,
+                    headers={"Content-Type": "application/x-www-form-urlencoded"})
+    assert r.status_code == 303 and r.headers["location"] == where
