@@ -238,3 +238,21 @@ def test_the_banner_button_is_on_its_own_line_on_a_phone():
     """R4-8."""
     css = (ROOT / "src/chforecast/webapp/app.css").read_text()
     assert "@media (max-width:520px){.banner .bannerbtn{display:table;margin:8px 0 2px}}" in css
+
+
+def test_every_camera_with_one_property_unlocated_never_says_all_cameras_only(demo, tmp_path):  # noqa: F811
+    """A mixed selection can be every camera: "part" (All cameras only) would be false there."""
+    from chforecast import selfcheck
+    con, s = _copy(demo, tmp_path)
+    s.weather_enabled = False
+    with con:
+        pid = con.execute("SELECT property_id FROM cameras GROUP BY property_id ORDER BY count(*) LIMIT 1").fetchone()[0]
+        con.execute("UPDATE cameras SET lat = NULL, lon = NULL")
+        con.execute("UPDATE properties SET lat = 33.30, lon = -108.45")
+        con.execute("UPDATE properties SET lat = NULL, lon = NULL WHERE property_id = ?", (pid,))
+    selfcheck.save(con, selfcheck.run(con, s))
+    f = forecast.build(con, s)
+    assert f["location_missing"]
+    for a in f["animals"].values():
+        assert a["pct_reason"] == "no_location"
+        assert all(w["pct_reason"] != "part" for w in a["windows"])

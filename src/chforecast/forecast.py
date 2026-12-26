@@ -437,7 +437,9 @@ def build(con, s, cameras=None, days=7) -> dict:
         show_pct = bool(gm["show_pct"] and cal and whole and not no_loc)
         # the check passed for this animal, and this selection isn't what it checked (a part of the cameras, or
         # with a property the check left out): no % here by design, and the reason says that, not "not reliable"
-        part_only = bool(gm["show_pct"] and cal and not show_pct)
+        # (not with a property that has no location in it: that selection can be every camera, and its cards say
+        # "Location needed" or what they'd say without it)
+        part_only = bool(gm["show_pct"] and cal and not show_pct and not no_loc)
         # the latest weeks were off but the season passed: a range (the largest weekly miss either side), if it held
         # week by week and isn't uselessly wide (selfcheck.range_check); else the comparison words only
         rg = gm["range"] or {}
@@ -506,7 +508,7 @@ def build(con, s, cameras=None, days=7) -> dict:
             # property picked alone, a share key for one property): it gets no % by design, which isn't "not
             # reliable"
             "pct_reason": (None if show_pct else "no_location" if no_loc else "checking" if pending
-                           else "part" if part_only and not no_loc
+                           else "part" if part_only
                            else "not_reliable" if cal and gm["checked_hours"] else "more_weeks"),
             # "how often it was right": only once the self-check found the percentages reliable (enough checked weeks)
             # (with a cutoff said right under it, the weeks aren't "your last": the day is said once, there)
