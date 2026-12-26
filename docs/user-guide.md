@@ -1934,6 +1934,10 @@ Each change saves by itself, with one green "saved" note: there's no Save button
 
 - The location is rounded to about 10 km before any weather request. Only that, the time zone and a date range
   are sent to Open-Meteo.
+- No location saved? The server uses the middle of your camera spots instead (spots you set on the map, or filled
+  in from your photos' GPS tags), and the card says **Using your cameras' location**. That middle point, rounded
+  to about 10 km, is then what goes to Open-Meteo. Only you (the admin) see it. To send nothing, uncheck **Use
+  the weather forecast**.
 - Changing the time zone fetches the weather again and updates photo times in seconds; photos aren't processed again.
 
 <details>
@@ -3294,7 +3298,9 @@ Every command and option: [Commands in the README](../README.md#commands).
 1. **Your photos and data stay on your server** and in your own storage. No analytics, no telemetry, no account.
 2. **Your photo storages**: listed and read with a login, key or read-only sign-in you can cancel. Written only
    when you upload, import or move photos, after you accept a warning.
-3. **Open-Meteo** for weather: only coordinates rounded to about 10 km, the time zone and a date range.
+3. **Open-Meteo** for weather: only coordinates rounded to about 10 km, the time zone and a date range. With no
+   location saved, that point is the middle of your camera spots (set on the map, or filled in from your photos'
+   GPS tags), rounded the same way.
 4. **GitHub**, only when you press **Download models**: an anonymous download with nothing about you or your photos.
 5. **A share link's host**, only if you paste one and accept its warning.
 6. **GitHub**, once a day, only if you turn on **Check for new versions** (off by default): it asks for the newest
@@ -3499,7 +3505,8 @@ lands. The feeder feature is for record keeping only. Check your state's rules b
 Photos, detections, visits, settings and your Teach labels stay on your server and in your own storage. There's no
 analytics, no telemetry and no account with this project. The server contacts only what its features need: your
 photo storages (to list and read photos, with a login, key or read-only sign-in you can cancel), Open-Meteo for
-weather (only coordinates rounded to about 10 km, the time zone and a date range), and this project's GitHub
+weather (only coordinates rounded to about 10 km, the time zone and a date range; with no location saved, the
+middle of your camera spots, set on the map or filled in from photo GPS tags, rounded the same way), and this project's GitHub
 release when you press **Download models**. Everything it contacts is listed in
 [Outside services and data sources](https://github.com/ilikehamradio/CheapHunterForecast/blob/master/docs/data-sources.md).
 

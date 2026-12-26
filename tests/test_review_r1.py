@@ -788,3 +788,61 @@ def test_a_share_key_doesnt_get_the_owners_rut_note(service):
     assert forecast.for_guest(old)["notes"] == ["Forecast only."]
     for junk in ({}, {"notes": None}, {"notes": []}):
         forecast.for_guest(junk)
+
+
+# ------------------------------------------------------------------ F9: the privacy wording matches what is sent
+def test_with_no_location_saved_the_camera_spots_middle_is_the_weather_point_rounded(service):
+    """What goes to the weather service when the owner never saved a location: the middle of the camera spots (a
+    spot can come from a photo's GPS tag), rounded to 0.1 degree like any other. Made-up spots near the demo
+    location."""
+    from chforecast import places, weather
+    with service.writer() as con:
+        add_photo(con, "a", datetime(2026, 11, 1, 6))
+        add_photo(con, "b", datetime(2026, 11, 1, 7))
+        assert places.places(con, service.settings)[1].point is None        # no spots, no location: nothing to send
+        con.execute("UPDATE cameras SET lat = 33.3123, lon = -108.4467 WHERE camera = 'a'")
+        con.execute("UPDATE cameras SET lat = 33.2877, lon = -108.4533 WHERE camera = 'b'")
+        pl = places.places(con, service.settings)[1]
+        assert pl.source == "cameras" and pl.point == "33.3,-108.5"         # one decimal: about 10 km
+        sent = []
+        service.settings.weather_enabled = True
+        orig = weather._get
+        weather._get = lambda url, q: sent.append((url, q)) or {"time": []}
+        try:
+            weather.update_forecast(con, service.settings, pl.point)
+            weather.update_recorded(con, service.settings, pl.point, datetime(2026, 11, 1).date(),
+                                    datetime(2026, 11, 3).date())
+        finally:
+            weather._get = orig
+        assert sent and all((q["latitude"], q["longitude"]) == (33.3, -108.5) for _, q in sent)
+        for _, q in sent:                                                    # and nothing else about the server
+            assert set(q) <= {"latitude", "longitude", "timezone", "hourly", "forecast_days", "past_days",
+                              "start_date", "end_date", "temperature_unit", "wind_speed_unit", "precipitation_unit"}
+        # weather off: nothing is sent, whatever the spots are
+        service.settings.weather_enabled = False
+        del sent[:]
+        weather._get = lambda url, q: sent.append(q) or {"time": []}
+        try:
+            weather.update_forecast(con, service.settings, pl.point)
+            weather.update_recorded(con, service.settings, pl.point, datetime(2026, 11, 1).date(),
+                                    datetime(2026, 11, 3).date())
+        finally:
+            weather._get = orig
+        assert sent == []
+
+
+def test_the_privacy_wording_says_camera_spots_can_be_the_weather_location():
+    for path, needles in {
+        "README.md": ("the server uses the middle of your camera spots instead", "GPS tag", "Use the weather forecast"),
+        "docs/data-sources.md": ("With neither saved, the middle of that property's camera spots", "GPS tag (EXIF)",
+                                 "rounded to 0.1°", "a share key\n  never sees a location"),
+        "docs/howto/see-what-the-server-contacts.md": ("the middle of your camera spots", "GPS tags"),
+        "docs/howto/set-the-location-and-time-zone.md": ("Using your cameras' location", "GPS tags", "about 10 km"),
+        "docs/setup-guide.md": ("filled in from your photos' GPS tags", "what goes to the weather service"),
+        "docs/disclaimers.md": ("middle of your camera spots",),
+        "src/chforecast/webapp/app.js": ("or their photos’ GPS tags. Rounded to about 10 km, it’s what goes to the "
+                                         "weather service", "or with none saved the middle of your camera spots"),
+    }.items():
+        text = (ROOT / path).read_text()
+        for n in needles:
+            assert n in text, (path, n)

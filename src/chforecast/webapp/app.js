@@ -2289,7 +2289,7 @@ const SET_FIELDS = [
   ["min_animal_conf", "Minimum animal confidence", "number", "Detections below this are ignored. Changing it recounts every photo from the stored detections; lowering it below the old value also reprocesses photos with boxes that were never classified."],
   ["repeat_filter", "Ignore repeat detections", "bool", "Don’t count static objects the camera keeps mistaking for animals (a bucket, a stump). Their boxes are kept, just not counted."],
   ["camera_clock", "Clock for new cameras", "clock", ""],
-  ["weather_enabled", "Use the weather forecast", "bool", "Makes the forecast much better. Needs internet; sends only a rough location (about 10 km) to Open-Meteo."],
+  ["weather_enabled", "Use the weather forecast", "bool", "Makes the forecast much better. Needs internet; sends only a rough location (about 10 km) to Open-Meteo: the one above, or with none saved the middle of your camera spots."],
   // optional season dates (month-day): the forecast uses them only if its own check finds they help (selfcheck.py)
   ["season_opener", "Deer season opens (optional)", "md", "Pick the month, then the day. Leave it Not set if you’re not sure. Check your state’s regulations."],
   ["rut_peak", "Peak of the rut (optional)", "md", "When the rut peaks where you hunt. Your state wildlife agency often publishes it. The forecast uses these dates only if its check against your photos finds they help."],
@@ -2340,7 +2340,7 @@ function locUsed(u) {
   const el = $("locused"); if (!el) return;
   const src = u && u.source;
   el.className = src ? "note" : "err";
-  el.textContent = src === "cameras" ? "Using your cameras’ location (about " + u.lat + ", " + u.lon + "), from their spots on the map. Type numbers here to use another spot."
+  el.textContent = src === "cameras" ? "Using your cameras’ location (about " + u.lat + ", " + u.lon + "), from their spots on the map or their photos’ GPS tags. Rounded to about 10 km, it’s what goes to the weather service. Type numbers here to use another spot."
     : src ? "" : "No location yet: the forecast has no sunrise, sunset, weather or week forecast until you set it. Type the numbers, or press and hold your spot in a maps app to copy them and paste them here.";
   el.hidden = src === "default";
 }

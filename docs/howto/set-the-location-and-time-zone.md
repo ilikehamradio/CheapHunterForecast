@@ -26,6 +26,10 @@ Each change saves by itself, with one green "saved" note: there's no Save button
 
 - The location is rounded to about 10 km before any weather request. Only that, the time zone and a date range
   are sent to Open-Meteo.
+- No location saved? The server uses the middle of your camera spots instead (spots you set on the map, or filled
+  in from your photos' GPS tags), and the card says **Using your cameras' location**. That middle point, rounded
+  to about 10 km, is then what goes to Open-Meteo. Only you (the admin) see it. To send nothing, uncheck **Use
+  the weather forecast**.
 - Changing the time zone fetches the weather again and updates photo times in seconds; photos aren't processed again.
 
 <details>
