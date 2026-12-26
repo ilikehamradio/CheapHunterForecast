@@ -16,7 +16,8 @@ The recorded hash only makes the list. Right before a file goes, for each pair (
    server can see them (a folder on this server).
 
 The passing name is recorded first (meta ASIDE), so a crash in between is put right at the next start (recover).
-Deleting is final: no storage here has a trash the server could use. Same write permission and warning as uploads.
+Deleting is final: no storage here has a trash the server could use. Same write permission and
+warning as uploads (accepted once); that a delete is final is asked every time (copies.js askHtml).
 """
 from __future__ import annotations
 

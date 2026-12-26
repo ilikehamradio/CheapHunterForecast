@@ -89,6 +89,21 @@ def test_exact_copies_go_and_nothing_else_changes(lib):
     assert not list(svc.tidy.tmp_dir().iterdir())
 
 
+def test_uploads_and_deletes_go_on_with_the_acceptance_from_before(lib):
+    """An owner who accepted the write warning on an older server (version 2) isn't asked again."""
+    svc, client, root = lib
+    with svc.writer() as w:
+        w.execute("INSERT INTO write_acks (target, version, accepted_at) VALUES (?, 2, '2026-12-01T00:00:00Z')",
+                  (svc.uploads.target().key,))
+    data = jpeg(T0 + timedelta(days=9), color=(9, 99, 199))
+    r = client.post("/api/v1/admin/uploads", headers=ADMIN, json={"camera": "creek", "files": 1, "bytes": len(data)})
+    assert r.status_code == 201, r.text
+    r = client.put(f"/api/v1/admin/uploads/{r.json()['id']}/files?name=NEW.JPG", headers=ADMIN, content=data)
+    assert r.json()["result"] == "added", r.text
+    o = listing(client)
+    assert o["warning"] is None and delete(client, [o["items"][0]["id"]], None).json()["deleted"]
+
+
 def test_only_the_owner(lib):
     svc, client, _ = lib
     assert client.get("/web/api/admin/copies?camera=creek").status_code == 401
@@ -313,4 +328,5 @@ def test_the_page_says_what_goes_and_what_stays():
     full, none, ask = json.loads(subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True).stdout)
     assert "Delete <b>1 (1).JPG</b>" in full and "Keep <b>1.JPG</b>" in full and "Delete 1 copy…" in full
     assert "a/&lt;b&gt;.JPG" in full and copies.LOOKS_ALIKE.split(",")[0] in full and "cpgo" not in none
-    assert "Delete 5 copies from your photo storage?" in ask and "The other copy of each photo stays" in ask
+    assert "Delete 5 copies from your photo storage?" in ask and "The other copy of each photo stays" in ask and "no undo" in ask
+    assert "btn danger cpgo" in full and "btn danger cpyes" in ask

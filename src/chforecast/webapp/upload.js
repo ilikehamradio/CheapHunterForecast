@@ -68,7 +68,7 @@ function confirmWrite(w, opts) {
       : '<div class="banner bad disclaimer">' + list(w.points);
     d.innerHTML = '<h3 id="wrdlgh">' + esc(w.short ? w.short.title : w.title) + "</h3>" + (opts.lead ? '<p class="wrlead">' + opts.lead + "</p>" : "")
       + body + '<label class="accept"><input type="checkbox" name="accept"> ' + esc(w.accept) + "</label></div>"
-      + '<div class="row"><button class="btn" type="button" value="cancel">Cancel</button><button class="btn primary" type="button" value="on" disabled>' + esc(opts.go || "Upload") + "</button></div>";
+      + '<div class="row"><button class="btn" type="button" value="cancel">Cancel</button><button class="btn ' + (opts.danger ? "danger" : "primary") + '" type="button" value="on" disabled>' + esc(opts.go || "Upload") + "</button></div>";
     let ok = false;
     const tick = d.querySelector("[name=accept]"), on = d.querySelector('button[value="on"]');
     tick.onchange = () => { on.disabled = !tick.checked; };

@@ -10,15 +10,13 @@ anything into a storage until you've accepted it there (it records when, and ask
 
 ## The warning, in full
 
-- Uploading photos, moving loose photos into a folder and deleting copies, each only when you ask for it, write to
-  your storage. Otherwise the server only reads from it.
+- Uploading photos, and moving loose photos into a folder when you ask for it, write to your storage. Until now the
+  server only read from it.
 - Moving photos (and trail-cam videos) copies each one, checks the copy, then deletes the original. So the login
   needs to be able to delete there. Uploads only add files.
-- Deleting copies removes a file only when another file in the same storage holds exactly the same bytes, compared
-  right then. A deleted copy can't be brought back.
 - Giving the server write access means a bug, a wrong setting or a server someone broke into could change or
-  delete files there. The server is built never to overwrite anything, and to delete only a file whose exact
-  copy it has just checked, but software can fail.
+  delete files there. The server is built never to overwrite anything, and to delete only a photo it has just
+  copied and checked, but software can fail.
 - Keep your own backup of everything in this storage, and check it now and then.
 - Use a login that can read, write and delete only in this folder, share or bucket, never your main account. If
   you're unsure, give the server a separate folder or bucket of its own, and make a backup first.
@@ -26,6 +24,9 @@ anything into a storage until you've accepted it there (it records when, and ask
 - CheapHunter Forecast is provided as is, with **NO WARRANTY**, under the GPL-3.0-or-later license
   ([LICENSE](../LICENSE), sections 15 and 16: no warranty, no liability). Its authors aren't responsible for lost,
   changed or damaged files.
+
+Deleting copies asks by itself, every time: "Delete 5 copies from your photo storage? The other copy of each photo
+stays. Deleting is final: there's no undo. Software can fail, so keep your own backup."
 
 ## What we recommend
 

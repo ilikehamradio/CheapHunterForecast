@@ -21,9 +21,9 @@ function html(o, name) {
     + o.read_only.map(r => "<p>" + esc(r.message) + "</p>" + list(r.files.map(f => "<li>" + esc(f) + "</li>"))).join("")
     + (o.stays.length ? "<p><b>These stay</b></p>" + list(o.stays.map(s => "<li>" + esc(s.path) + "<br><small class=\"note\">" + esc(s.reason) + "</small></li>")) : "")
     + (o.total ? "" : '<p class="note">No copies here any more.</p>')
-    + '<div class="row cpacts"><button type="button" class="btn cpclose">Close</button>' + (n ? '<button type="button" class="btn primary cpgo">Delete ' + copies(n) + "…</button>" : "") + "</div>";
+    + '<div class="row cpacts"><button type="button" class="btn cpclose">Close</button>' + (n ? '<button type="button" class="btn danger cpgo">Delete ' + copies(n) + "…</button>" : "") + "</div>";
 }
-const askHtml = n => '<h3 id="cpdlgh">Delete ' + copies(n) + " from your photo storage?</h3><p>The other copy of each photo stays. Deleting is final: there’s no undo.</p>"
+const askHtml = n => '<h3 id="cpdlgh">Delete ' + copies(n) + " from your photo storage?</h3><p>The other copy of each photo stays. Deleting is final: there’s no undo. Software can fail, so keep your own backup.</p>"
   + '<div class="row"><button type="button" class="btn cpback">Cancel</button><button type="button" class="btn danger cpyes">Delete ' + copies(n) + "</button></div>";
 function doneHtml(gone, skipped, problem) {
   return '<h3 id="cpdlgh">' + (gone ? copies(gone) + " deleted" : "Nothing was deleted") + "</h3>" + (problem ? '<p class="banner bad">' + esc(problem) + "</p>" : "")
@@ -61,7 +61,7 @@ async function open(cam, name, opts) {
     let warning = null, gone = 0, problem = null;
     const ids = o.items.map(x => x.id), skipped = [];
     if (o.warning) {
-      if (!await window.chfUpload.confirmWrite(o.warning, {go: "Delete " + copies(ids.length)})) { show(); return; }
+      if (!await window.chfUpload.confirmWrite(o.warning, {go: "Delete " + copies(ids.length), danger: true})) { show(); return; }
       warning = {accept: true, version: o.warning.version};
     }
     busy = changed = true;
