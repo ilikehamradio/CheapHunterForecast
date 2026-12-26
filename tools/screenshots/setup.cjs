@@ -17,8 +17,8 @@ async function context(browser, size, extra) {
   // this computer's own (the demo server runs on 127.0.0.1, so the wizard would show what it finds for itself)
   await ctx.route("**/web/api/setup/info", async (r) => {
     const res = await r.fetch(), j = await res.json();
-    j.home_addresses = ["192.168.1.50"];
-    if (!j.public_url) j.public_url = "http://192.168.1.50:8911";
+    j.home_addresses = ["192.168.50.50"];
+    if (!j.public_url) j.public_url = "http://192.168.50.50:8911";
     await r.fulfill({ response: res, json: j });
   });
   return ctx;
@@ -48,7 +48,7 @@ async function main() {
 
   // From the home network, no code: the demo server sits on 127.0.0.1, so pretend to be a proxy passing on a
   // home-network client (127.0.0.1 is a trusted proxy by default). Only looked at, never pressed.
-  let ctx = await context(browser, PHONE, { extraHTTPHeaders: { "X-Forwarded-For": "192.168.1.20" } });
+  let ctx = await context(browser, PHONE, { extraHTTPHeaders: { "X-Forwarded-For": "192.168.50.20" } });
   let page = await ctx.newPage();
   await page.goto(base + "/");
   await page.locator("#setup:not([hidden]) #sclaim").waitFor();

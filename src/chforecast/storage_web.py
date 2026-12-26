@@ -10,12 +10,14 @@ import asyncio
 import errno
 import json
 import tempfile
+from contextlib import nullcontext
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import Field
 
-from . import hardware, imports, sftp, storage, uploads
+from .body import Body
+from . import db, hardware, imports, sftp, storage, uploads
 
 WARNING = ("Home network only. Don't forward this port on your router or expose it to the internet: the inbox is "
            "for your phone and computer at home. The server also refuses connections from outside your home "
@@ -28,29 +30,29 @@ LIBRARY_PROBLEM = ("The server couldn't make its own photo folder ({why}), so no
                    "again. Settings → Photos → Keep photos on this server shows the drive.")
 
 
-class CameraPick(BaseModel):
+class CameraPick(Body):
     camera: str = Field(..., min_length=1, max_length=64)
     remember: bool = True
 
 
-class SftpPatch(BaseModel):
+class SftpPatch(Body):
     enabled: bool | None = None
     mode: str | None = Field(None, pattern="^(upload|readwrite)$")
 
 
-class KeyAdd(BaseModel):
+class KeyAdd(Body):
     key: str = Field(..., max_length=16384)
 
 
-class KeyRemove(BaseModel):
+class KeyRemove(Body):
     fingerprint: str = Field(..., max_length=200)
 
 
-class SdPatch(BaseModel):
+class SdPatch(Body):
     enabled: bool
 
 
-class CardForget(BaseModel):
+class CardForget(Body):
     card_key: str = Field(..., max_length=200)
 
 
@@ -182,9 +184,12 @@ def router(service, admin) -> APIRouter:
         if body.enabled is not None:
             changes["sftp_enabled"] = body.enabled
             if body.enabled and not service.inbox.login.summary()["user"]:
+                with db.transaction(service.reader()):
+                    pass                                       # busy? said before a password is made, not after
                 pw = service.inbox.login.set_password()        # first time: a password to show once
         if changes:
-            service.update_settings(changes)
+            with db.patient() if pw else nullcontext():        # it's shown only once: never lost to a busy database
+                service.update_settings(changes)
         out = sftp_out(pw)
         if s.sftp_enabled and service.started and not out["running"]:
             out["error"] = out["error"] or "The SFTP inbox didn't start."

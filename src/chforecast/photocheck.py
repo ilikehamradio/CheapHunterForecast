@@ -265,7 +265,7 @@ class Checker:
                 if tidy is not None and tidy.touched(sid, getattr(self, "_list_mono", 0.0)):
                     raise photosync.SyncError("photos were moved inside this storage since it was checked (Folders "
                                               "& cameras): check the storage again first")
-                with service.writer() as con:
+                with db.patient(), service.writer() as con:
                     result = photosync.apply(con, service.settings, listing, listed_at, mapping, remove_all,
                                              max_id=max_id, sid=sid)
         except photosync.SyncError as e:

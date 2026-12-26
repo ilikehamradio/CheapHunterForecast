@@ -13,12 +13,13 @@ app. Admin token only: share keys get 403 on every route.
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import Field
 
-from . import labelhist, models, recheck, switch, teach
+from .body import Body
+from . import db, labelhist, models, recheck, switch, teach
 
 
-class JobIn(BaseModel):
+class JobIn(Body):
     job: str = Field(..., pattern=r"^recheck:\d{1,24}$")
 
 
@@ -78,7 +79,8 @@ def router(service, admin) -> APIRouter:
             raise HTTPException(404, "no such re-check")
         photos = labelhist.undo_job(con, body.job, s.zone)
         if photos:
-            teach.recount_photos(con, s, photos)
+            with db.patient():                   # the labels are back: their counts always follow
+                teach.recount_photos(service.reader(), s, photos)
             service.request_forecast()
         return {"photos": len(photos), **out()}
 

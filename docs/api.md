@@ -38,25 +38,26 @@ so an uptime monitor can check `/` or `/api/v1/health` with either. The token is
 |---|---|---|
 | `GET /api/v1/whoami` | any key | `{"role": "admin"}` or `{"role": "share", "key_id", "label", "scopes", "properties", "cameras"}` (`null` = no limit), so a client can show the right screens |
 | `GET /api/v1/properties` | any key | `[{"property_id", "name", "cameras": [{"camera", "name"}]}]`, only what the key can see (a share key sees a property only if it can see one of its cameras). The admin also gets `note`, `lat`, `lon`, `default` and each camera's `lat`, `lon`, `facing` and `fov` |
-| `POST /api/v1/properties`, `PATCH/DELETE /api/v1/properties/{id}` | admin | add `{name, note?, lat?, lon?}` (lat and lon together or neither), rename or relocate (both `null`: back to the default location), delete (refused for the first property, one with cameras, or one a share key uses) |
+| `POST /api/v1/properties`, `PATCH/DELETE /api/v1/properties/{id}` | admin | add `{name, note?, lat, lon}` (**lat and lon are required**: sun times, weather and the typical rut date come from them; `0, 0` is refused), rename or relocate (a location can't be removed: `null` is a 422), set `rut_peak` (`"11-15"`: the owner's own peak of the rut) or `rut_reset: true` (back to the typical date for its location; `rut_peak: ""` does the same), delete (refused for the first property, one with cameras, or one a share key uses) |
 | `GET /api/v1/forecast?days=7&animal=buck&cameras=&properties=` | admin, `forecast` | hourly chance per animal, hot/cold heat, best sit windows, weather, for a camera selection (see below) |
 | `GET /api/v1/visits`, `/api/v1/sightings` | admin, `activity` | history, filter with `from`, `to`, `cameras`, `properties`, `label` (`camera=` still works); visits carry `property_id`. With `photos` (and for the admin) each also carries `photo_id`: the photo this caller may open, or `null` (a key without `photos` gets no `photo_id` field at all) |
 | `GET /web/api/season?cameras=&properties=` | any key | the season statistics behind the web page (week, season log, patterns, photos). The admin gets all of it. A share key gets only its own cameras and their properties (naming any other camera or property, even one that doesn't exist, is 403), and never notes, clocks, offsets, camera or property locations, the server version or when people were at the camera (`people` is always `[]`). Without `activity` it gets only what the week needs (`week`, sun times and daily weather from today, feeder times); with `activity` also `log`, `summary`, `tod`, `tiles`, `first`, `last` and the past `days`. Each visit's photo id is `null` unless the key has `photos` and may open that photo (its cameras, no person or vehicle); how it was labeled says only `checked` or `model` |
 | `GET /web/api/photos/{id}/thumb`, `GET /web/api/photos/{id}` | admin, `photos` | a thumbnail (360 px, cropped to the animal) or the photo (up to 1600 px) as a JPEG, re-encoded with no EXIF, GPS or other hidden details. A share key gets only photos of cameras it can see with no person or vehicle spotted in them, sent `Cache-Control: no-store`; any other id is 403 with no data. No CORS, on purpose: the CheapHunter Android app and this server's own page load them, other websites (such as the CheapHunter web app) can't |
 | `GET /web/api/teach/photo/{id}` | admin | (kept for older pages; the viewer's **Wrong animal?** now uses `/api/v1/corrections`) `{"crops": [{det_id, photo_id, ts, camera, guess, guess_prob, deer_prob, label}], "waiting": n}`, that photo's counted animal boxes ready to label (`label` = the one you already gave, or `null`), biggest first, and how many still wait for their fingerprint. 409 until the detector and embedder are installed. Like every Teach route, never a share key's |
-| `GET /api/v1/corrections/choices` | admin | **Wrong animal?**'s picker, in order: `{"choices": [{label, name, group}], "max_count": 50, "learns", "recheck", "last"}`. `group` is `deer`, `animal`, `none` or `people`; `label` is `buck`, `doe`, `deer`, `fawn`, a species, `none` (no animal), `other` (something else), `person` or `vehicle`. Animals unchecked in Animals in your area are left out. `learns`: the server has an embedder and can learn from fixes; `recheck`: the background re-check's progress (`{below, done, total, changed, reason}` or `null`). 404 on older servers, so a client hides the button or says the server needs an update |
-| `POST /api/v1/corrections` | admin | fix what a photo, a visit or a season-log day card shows: `{"target": T, "label": L, "count"?: n}`. `T` is exactly one of `{"photo_id", "det_ids"?, "from"?}`, `{"visit_id", "from"?}` or `{"card": {group, start, end?, cameras}}` (`from` = the animal it shows now, so only those boxes change; `group` and `from` are a species label, `deer_all` for every kind of deer or `any`, and a label that is itself named `deer_all` or `any` in your species list is written `label:deer_all`, `label:any`, as the season log lists it). `count` (1 to 50): how many at once; the biggest boxes count, the rest are left out. 201 with the correction: `{correction_id, made_at, made_by ("web" or "app"), label, name, count, target, photos, photo_ids, boxes, undone, message}`. It counts at once (visits, season log, forecast inputs), wins over every later model run, and `person`/`vehicle` photos are then never served to a share key. 404 for an unknown photo or visit, 422 for an unknown label or nothing to fix |
+| `GET /api/v1/corrections/choices` | admin | **Wrong animal?**'s picker, in order: `{"choices": [{label, name, group, hint?, more?}], "max_count": 50, "learns", "recheck", "last"}`. `group` is `deer`, `animal`, `none` or `people`; `label` is `buck`, `doe`, `deer`, `fawn`, a species, `none` (Not an animal: first, with a `hint` of what's usually taken for one), `other` (something else), `person` or `vehicle`. Every animal there's a name for is in it, also one unchecked in Animals in your area or one the model has no class for: such a fix counts under its own name and teaches the model nothing. `more: true` marks the less usual ones, all at the end, which a picker can keep behind a "More animals" button; without the mark, or in a client that doesn't know it, list them all. `learns`: the server has an embedder and can learn from fixes; `recheck`: the background re-check's progress (`{below, done, total, changed, reason}` or `null`). 404 on older servers, so a client hides the button or says the server needs an update |
+| `POST /api/v1/corrections/look` | admin | what a fix would change, before it's made; changes nothing: `{"target": T}` (as below) gives `{photos, start, end, boxes, most, labels: [{label, name, boxes}], now, others: [{label, name, most}]}`. `most`: how many at once in one photo; `labels`: what those boxes count as now; `now`: the one label all of it has, so picking it again changes nothing (`null` when they differ or it isn't known: every choice makes sense); `others`: other animals in the same photos, which a fix leaves alone. 404 when there's nothing to fix any more |
+| `POST /api/v1/corrections` | admin | fix what a photo, a visit or a season-log day card shows: `{"target": T, "label": L, "count"?: n}`. `T` is exactly one of `{"photo_id", "det_ids"?, "from"?}`, `{"visit_id", "from"?}`, `{"card": {group, start, end?, cameras}}` or `{"correction_id"}` (the boxes an earlier fix holds: fixing that fix again) (`from` = the animal it shows now, so only those boxes change; `group` and `from` are a species label, `deer_all` for every kind of deer or `any`, and a label that is itself named `deer_all` or `any` in your species list is written `label:deer_all`, `label:any`, as the season log lists it). `count` (1 to 50): how many at once; the biggest boxes count, the rest are left out. 201 with the correction: `{correction_id, made_at, made_by ("web" or "app"), label, name, count, target, photos, photo_ids, boxes, undone, message}`. It counts at once (visits, season log, forecast inputs), wins over every later model run, and `person`/`vehicle` photos are then never served to a share key. The fix and its counts are saved together or not at all. 404 for an unknown photo, visit or fix, or nothing to fix there any more; 422 for an unknown label |
 | `GET /api/v1/corrections?limit=50`, `DELETE /api/v1/corrections/{id}` | admin | the newest fixes; Undo, kept for older clients (the web app now fixes again instead; the boxes go back to what they said before, recounted at once; 404 for an unknown id). Share keys get 403 on every corrections route |
 | `GET /api/v1/recheck` | admin | the background re-check of unsure photos (after **Wrong animal?** fixes, or after the server moved to a better animal model): `{"job", "notice", "below", "model", "learns", "runs"}`. `job` is `null` or `{job ("recheck:<id>"), embed (true: every unsure photo is read again with the new model, not only re-sorted), phase ("owner": your labeled boxes first, then "below"), below, done, total (boxes), photos_total, changed, failed, paused, minutes_left (an estimate, embed jobs only), started_at}`. `notice`: `{from, to, name, from_name, at}` after a model switch, until closed. `below`: the threshold setting (`recheck_below`, photos under it are checked). `model`: `{id, name}` of the image model in use. `runs`: the newest runs that changed labels, `[{job, boxes, photos, at, undone}]`. 404 on older servers |
 | `GET /api/v1/recheck/estimate?below=0.6` | admin | how many a re-check at this threshold (0.3 to 1) would read: `{"boxes", "photos", "owner", "below", "minutes", "if_switched"?}` (`owner`: your own labeled boxes, read again first and never relabeled; `minutes`: an estimate) (`if_switched`: nothing running, so it's what a switch to a new model would read) |
 | `POST /api/v1/recheck/pause`, `POST /api/v1/recheck/resume` | admin | stop the re-check where it is (also across a restart) or carry on; both answer like `GET /api/v1/recheck` |
 | `GET /api/v1/recheck/changes?job=recheck:<id>&limit=100&offset=0` | admin | what a run changed, old against new: `{"total", "items": [{det_id, photo_id, old, old_prob, new, new_prob, now, owner}]}` (`now`: the label today; `owner`: you labeled it since, so an Undo of the run leaves it) |
 | `POST /api/v1/recheck/undo`, `POST /api/v1/recheck/notice/dismiss` | admin | `{"job": "recheck:<id>"}`: put back what a run changed (your own labels stay; 404 for an unknown run), answering `{"photos", ...GET}`; close the switch notice. Share keys get 403 on every re-check route |
-| `GET /api/v1/status` | admin | version, `data_as_of`, queue counts, cameras (with `property_id`, `photos` counted and `copies`: files left out because they hold the same bytes as a photo counted already), source health, and `activity` (below) |
+| `GET /api/v1/status` | admin | version, `data_as_of` (the newest photo not dated in the future), `future_photos` (`[{camera, name, photos, newest}]`: cameras with photos dated more than a day ahead, a wrong clock; left out of the forecast) and `future_note` (a plain sentence, or null), queue counts, cameras (with `property_id`, `photos` counted and `copies`: files left out because they hold the same bytes as a photo counted already), source health, and `activity` (below) |
 | `GET /api/v1/cameras`, `PATCH /api/v1/cameras/{id}` | admin | `[{camera, name, note, clock, offset_hours, property_id, lat, lon, facing, fov, range_m, view}]`; rename, notes, `property_id` (move it), `lat`/`lon`, `facing`, `fov` and `range_m` (below), clock fixes (a clock or offset change works that camera's photo times out again from the stored camera times; no photo is processed again). `PATCH` answers with the camera in the same shape |
-| `GET /api/v1/refills?property=`, `POST/DELETE /api/v1/refills` | admin | your own trips to the cameras ("I was at a camera": a card pull, a refill, a check), which count toward "since people were there" in the forecast. `POST` takes `ts` (local time, required), `note`, and optionally `camera` (which camera; the visit is then on that camera's property, 422 if a different `property_id` is sent too, 404 for an unknown camera), `kind` (`card`, `refill`, `check`, `other`, or `""`: not said) and `property_id` (default 1, used when no `camera` is sent). Older apps that send only `ts`, `note` and `property_id` still work. `GET` rows are `{refill_id, property_id, ts, note, camera, kind}`; older entries have `camera: null` and `kind: ""`. The forecast counts each visit for its whole property |
+| `GET /api/v1/refills?property=`, `POST/DELETE /api/v1/refills` | admin | your own trips to the cameras ("I was at a camera": a card pull, a refill, a check), which count toward "since people were there" in the forecast. `POST` takes `ts` (local time, required), `note`, and optionally `camera` (which camera; the visit is then on that camera's property, 422 if a different `property_id` is sent too, 404 for an unknown camera), `kind` (`card`, `refill`, `check`, `removed`, `other`, or `""`: not said; `removed` means the camera was taken down: it needs `camera`, 422 without, and the forecast stops waiting for that camera's photos, built and checked again at once; deleting the visit undoes it) and `property_id` (default 1, used when no `camera` is sent). Older apps that send only `ts`, `note` and `property_id` still work. `GET` rows are `{refill_id, property_id, ts, note, camera, kind}`; older entries have `camera: null` and `kind: ""`. The forecast counts each visit for its whole property |
 | `GET/PUT /api/v1/feeder?property=` | admin | one property's automatic feeder schedule (default property 1) |
-| `GET/POST /api/v1/share-keys`, `PATCH/DELETE /api/v1/share-keys/{id}`, `POST /api/v1/share-keys/{id}/revoke`, `/restore`, `/rotate`, `POST /api/v1/share-keys/sharing-note` | admin | list, make, edit and delete share keys (`sharing-note`: accept the photos note once for the server), with optional `properties` and `cameras` limits. Turning on `photos` needs the server's one acceptance of the photos note, or `"photos_ack": {"accept": true, "version": N}` in the same request (422 without either; see below). `revoke` cuts a key off at once but keeps it listed (`revoked_at` set) until `restore` (the same key works again) or `DELETE`. `rotate` gives a key a new secret with the same label and access, and the old secret stops working at once (409 for a revoked key). The key itself is only in the `POST /share-keys` and `rotate` responses; only its hash is stored |
+| `GET/POST /api/v1/share-keys`, `PATCH/DELETE /api/v1/share-keys/{id}`, `POST /api/v1/share-keys/{id}/revoke`, `/restore`, `/rotate`, `POST /api/v1/share-keys/sharing-note` | admin | list, make, edit and delete share keys (`sharing-note`: accept the photos note once for the server), with optional `properties` and `cameras` limits. Turning on `photos` needs the server's one acceptance of the photos note, or `"photos_ack": {"accept": true, "version": N}` in the same request (422 without either, and for a string or number in place of the JSON `true` or a whole-number version; see below). `revoke` cuts a key off at once but keeps it listed (`revoked_at` set) until `restore` (the same key works again) or `DELETE`. `rotate` gives a key a new secret with the same label and access, and the old secret stops working at once (409 for a revoked key). The key itself is only in the `POST /share-keys` and `rotate` responses; only its hash is stored |
 
 ### A camera's facing and field of view
 
@@ -86,9 +87,24 @@ GET /api/v1/cameras
 
 GET /api/v1/properties (admin)
 [{"property_id": 2, "name": "Clear Creek", "cameras": [{"camera": "creek", "name": "Creek crossing", "lat": null,
-  "lon": null, "facing": 135, "fov": 50}], "note": "", "lat": null, "lon": null, "default": false,
-  "delete_blocked": "move this property's cameras to another property first"}]
+  "lon": null, "facing": 135, "fov": 50}], "note": "", "lat": 36.07, "lon": -84.87, "rut_peak": "11-24",
+  "rut": {"peak": "11-24", "peak_text": "Nov 24", "source": "preset", "preset": "11-24", "preset_text": "Nov 24",
+          "region": "TN", "region_name": "Tennessee", "from": "University of Tennessee study",
+          "from_url": "https://...", "confidence": "rough", "varies": null, "note": "...", "label": "typical for Tennessee, rough estimate",
+          "advice": "...", "problem": null, "fallback": ""},
+  "default": false, "delete_blocked": "move this property's cameras to another property first"}]
 ```
+
+`rut` (admin only) is the property's rut date for the Properties card. `source`: `preset` (the typical date for its
+state or province, from the table built into the server, see [data sources](data-sources.md#rut-dates-built-into-the-server)),
+`manual` (the owner's own) or `""` (none). `preset` is the typical date behind **Reset to typical** (`null`: none
+for that place, such as Louisiana or Florida, a location outside the US and Canada, or a property with no location
+of its own: nothing is borrowed from the server's location or the cameras' spots). `label` and `advice` are the
+card's plain words ("typical for Virginia, estimate", "typical for Tennessee, rough estimate", "your own date",
+"enter yours", "no date yet"); `varies` is no longer used (always `null`); `fallback` is
+the server-wide `RUT_PEAK`, used while the property has no date. Adding or moving a property looks its typical date
+up again; the owner's own date is kept. A changed date runs the forecast's self-check again at once, and the
+forecast's `self_check.pending` is true until it has run. Share keys never get `rut`, `lat` or `lon`.
 
 ### Cameras that watch the same spot (admin)
 
@@ -229,7 +245,22 @@ visit started in every running hour, nothing to compare), and `note` says so in 
 the selection. Each animal's `windows` are the best five sits across **all** selected properties, each with
 `property_id` and `property` (its name). Also included: `selection{all, cameras, properties}` and
 `properties[{property_id, name, location_set, cameras, fit_hours, fit_days, weather_hours_used, notes, hours,
-animals{g: {hours, windows}}}]`. Before the first build: `{"status": "building", "animals": {}, "hours": [],
+animals{g: {hours, windows}}}]`.
+
+**What the forecast is checked through** (newer servers; absent on older ones and when `status` is `no_data`).
+`data_as_of` is the newest photo, but when a property's busy camera hasn't sent photos for more than 72 hours
+(most often an SD card not pulled yet) the fit and the self-check stop at that camera's last photo, so the hours
+other cameras ran after it don't count yet:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `fit_through` | `"YYYY-MM-DDTHH:00:00"` or `null` | The hour the forecast learns from and is checked through (the earliest such cutoff among the selection's properties). `null`: nothing waits, every running hour through `data_as_of` counts |
+| `fit_hours_left_out` | integer | Running hours after the cutoff, left out for now (0: none). `fit_hours` still counts every running hour, so the hours used are `fit_hours - fit_hours_left_out` |
+| `cameras_left_out` | integer | Cameras whose newer photos wait (cameras that watch the same spot count once) |
+| `fit_note` | string or `null` | The same in plain words, to show as sent: "Checked through Nov 9, when one camera’s photos stop. Newer photos from 1 camera count after its next card pull." With several properties in the selection each sentence starts with the property's name. Also in `notes[]` |
+
+Each of `properties[]` has its own `fit_through`, `fit_hours_left_out` and `cameras_left_out`. These are dates and
+counts only: no camera is named and no location is sent, for share keys too. Before the first build: `{"status": "building", "animals": {}, "hours": [],
 "properties": []}`.
 
 **Percentages and the self-check** (added; older clients ignore the new fields). The web app and the CheapHunter
@@ -243,26 +274,84 @@ Per animal (`animals{g}`, and per property in `properties[].animals{g}` for `hou
 | `windows[].start`, `.end` | local time | The sit |
 | `windows[].p` | 0..1 or `null` | Calibrated chance of at least one visit in the 2 hours (the hours linked by `sit_k`); `null` while `show_pct` is false |
 | `windows[].pct` | 1..99 or `null` | `p` as the whole percent to show; `null` with `p` |
+| `windows[].pct_low`, `.pct_high` | 1..99 or `null` | With `show_range`: the honest range to show instead ("about 15–43%"); else `null` |
+| `windows[].record_hits`, `.record_sits` | int or `null` | The headline record at the sit's property: a visit started in the sit's clock hours on `record_hits` of the `record_sits` past days the selection's cameras ran through them. Which days: `record_period`. Photos only. Both `null` when there's no record (`record_reason`) |
+| `windows[].record_period` | `"recent"`, `"season"` or `null` | What the headline counts. `recent`: the last 4 weeks, i.e. the 28 days ending at `record_through` (at least 7 countable days, and that day within 28 days of the sit). `season`: the whole season so far, used when the recent days are too few; at least 3 days. `null`: no record. Word the number from this, never call a `season` count "the last 4 weeks" |
+| `windows[].record_through` | `YYYY-MM-DD` or `null` | The last day the headline counts. Not always yesterday: a camera whose card hasn't been pulled ends it at its last photo (later days aren't counted as "no visit"), and so does the day the cameras stopped |
+| `windows[].record_basis` | string or `null` | The headline in words, to show as sent: "Seen on 2 of the 28 days your cameras ran 6–8 AM in the 4 weeks through Dec 19." or "Seen on 4 of the 12 past days your cameras ran 6–8 AM this season, through Nov 12." |
+| `windows[].season_hits`, `.season_sits` | int or `null` | The whole-season count (the same as the headline when `record_period` is `season`), for the small print. Both `null` with fewer than 3 countable days |
+| `windows[].season_basis` | string or `null` | The season count in words: "This season: 48 of 110 days." Every countable day this season, whether or not the property has a rut date |
+| `windows[].record_reason` | string or `null` | Why there's no record ("Only 2 past days with your cameras running 5–7 PM this season: a record takes 3."); set exactly when `record_period` is `null` |
+| `windows[].headline` | `pct`, `record` or `reason` | What the card leads with. **The rule (web app and phone app alike):** the card follows `headline`. `reason` shows the plain reason (`pct_note` / `record_reason`) and no number. `record` tries the record ("4 of 12", with `pct_low`–`pct_high` small under it when sent), then the %, then the range; `pct` (and an older server's none, or an unknown kind) tries the % ("seen 4 of 12 past days" small under it), then the record, then the range. A range alone leads big ("15–43%", "rough chance"). A kind whose numbers are unusable (a % that isn't a whole 1..99, a record with more hits than days or over 9999 days, a range outside 1..99 or not low under high) falls through to the next; nothing usable left shows the reason. A reason and a number never share the column. With `record_period` `recent` the record line is the last 4 weeks ("14 of 28", the animal's caption) with `season_hits` of `season_sits` small under it ("36 of 85 this season"; the range gives way to it, three short lines at most); `season` puts "this season" in the caption and no second line; one plain note under the cards says once that the counts are what the cameras saw through `record_through`, not next week’s odds |
 | `windows[].ratio` | number | Times a usual 2-hour sit: (P / `usual_sit`) ^ `ratio_power`. Always sent; it ranks the sits when `p` is `null` |
 | `windows[].property_id`, `.property` | | The sit's property (top-level `windows` only) |
 | `hours[]` | list | `ts`, `p` (calibrated hourly chance, or `null` like the windows), `ratio` (times a usual hour, shrunk the same way), `q` (color band 1-5, the web's cut points), `heat` (`cold` for q 1-2, `usual`, `warm`, `hot`, for older apps) |
 | `show_pct` | bool | The self-check found the percentages reliable; false: every `p` and `pct` is `null` |
-| `pct_note` | string or `null` | Why there's no percentage, in plain words ("Needs more weeks of photos for a percentage: …", "Not reliable enough yet on your photos: …", "Checking the forecast…"); `null` when `show_pct` |
-| `pct_reason` | string or `null` | The same in a word, for a card: `checking`, `more_weeks` or `not_reliable`; `null` when `show_pct` |
+| `pct_note` | string or `null` | Why there's no percentage, in plain words ("No % yet: checking it takes a few more weeks of your photos.", "No % yet: on your photos, the forecast’s percentages were too far off.", "Checking the forecast…"); `null` when `show_pct`. With several properties and only some without a location it names them ("No location for Back forty: set it in Settings → Location & time …") and, when the located ones were checked, says which to pick to see their percentages (the check leaves a property without a location out and scores the others together). A selection of part of the located cameras, while a property outside it has no location, is told so without that property's name |
+| `show_range` | bool | One % isn't reliable but a range is (it held week by week and is at most 40 points wide): the windows carry `pct_low`/`pct_high`, and `pct_note` explains it. `pct_reason` stays `not_reliable` for older apps |
+| `range` | object or `null` | With `show_range`: `half_pts` (give or take, in points), `weeks` and `held` (how many checked weeks a range that wide held) |
+| `pct_reason` | string or `null` | The same in a word, for a card: `no_location` (no location for sunrise, sunset and weather: the owner sets it in Settings → Location & time; it comes first, before `checking`), `checking`, `more_weeks` or `not_reliable`; `null` when `show_pct` `part`: the check passed and a % is shown for all the cameras together only; this selection is a part of them (a camera or a property picked alone, a share key for one property), which gets no % by design. Say that (the web app: "All cameras only"), not "not reliable" |
 | `usual` | 0..1 | How often a usual hour in shooting light had a visit (recency-weighted) |
 | `usual_sit` | 0..1 | The same for a usual 2-hour sit |
 | `sit_k` | 0.5..1.5 | How the two hours of a sit are linked |
 | `ratio_power` | 0.7..1 | The self-check's shrink of "times better" |
 | `calibrated` | bool | A Platt calibration from the self-check is applied |
 | `accuracy` | object or `null` | From the self-check's replay: `weeks`, `best_hit` (how often its best fifth of sits had a visit), `all_hit` (every sit), `sits`, `top_hit`, `top_sits` |
-| `accuracy_note` | string or `null` | "How often it was right", to show under the best sits: "Checked against your last 9 weeks of photos: the sits it rated best had a deer visit 35% of the time, against 21% for a usual sit." `null` while `show_pct` is false |
+| `accuracy_note` | string or `null` | "How often it was right", to show under the best sits: "Checked against your last 9 weeks of photos: the sits it rated best had a deer visit 35% of the time, against 21% for a usual sit." When the check left newer photos out (`hours_left_out` above 0) and ended before the newest photo's day it starts "Checked against 9 weeks of your photos:" instead (not "your last"; `fit_note`, shown right after it, has the day). `null` while `show_pct` is false |
 | `model` | object | `version`, `feats`, `half_life_days`, `c`, `checked_at` |
 
-At the top level, `self_check` is `{checked_at, groups{g: {show_pct, checked_hours, accuracy, bss}}}`. Before the
+At the top level, `self_check` is `{checked_at, checked_through, hours_left_out, groups{g: {show_pct,
+checked_hours, accuracy, bss}}}`: `checked_through` is the latest hour the check scored (`null` from a check stored
+before the field existed) and `hours_left_out` the running hours after a waiting camera's last photo it left out. Both are the whole server's, so they're sent only with the selection the check scored (every camera, or every camera of the properties that have a location); any other selection (one camera, a share key's cameras) gets `null` and 0, and its own `fit_through`. Before the
 first check (a new server, or the first start after an upgrade; it runs within seconds) it's `{checked_at: null,
 pending: true, eta_minutes}`, and every animal has `show_pct: false` with a `pct_note` that says "Checking the forecast
 against your photos… (about N min)". A forecast stored by an older version is sent the same way until it's rebuilt,
 so its uncalibrated percentages are never shown.
+
+`pending: true` is also there (with the last `checked_at` and `groups`) whenever the stored check is out of date:
+after a setup change (a location, the time zone, a season date, a camera moved or logged as taken down) and after
+photos came in that it didn't see (an SD card pulled late, a first import). The check then starts within seconds.
+Only when it's due because of new photos and more are still being read does it wait for those first, 10 minutes
+at most: then `waiting_for_photos` is how many are queued, `eta_minutes` is the most it can take (the wait and the
+run), and the note says "Checking the forecast against your photos once 34 photos still being read are in (within
+about 11 min)". Photos that never leave the queue aren't waited for.
+
+`location_missing` (newer servers) is `true` when some property in the selection has no location to use: none of its
+own, no default in Settings → Location & time and no camera spot (a property without the first two uses the middle of
+its cameras' spots, else of every camera's). Then there's no sunrise, sunset or weather there, and animals without a
+percentage say `pct_reason: "no_location"`. Which properties: `properties[].location_set`. Coordinates are never
+sent; share keys see the same flag and no locations. No range is sent then either (`show_range: false`, `range`,
+`pct_low` and `pct_high` null), even if the stored check's range held: no numbers next to "set the location".
+
+`weather_off` (newer servers) is `true` when the owner turned **Use the weather forecast** off: a property with a
+location then has no hours for the coming week, and its note says so with where to turn it on ("The weather
+forecast is turned off, so there are no odds for the coming week: turn on Use the weather forecast in Settings →
+Location & time."), not that a fetch failed. With the weather on and nothing fetched the note is "No weather
+forecast available, so no odds for the coming week: the server couldn't fetch it and tries again by itself."
+
+`notes` are said once each. The owner's to-do note about the peak of the rut ("No rut date, so the
+forecast leaves the rut out. Enter one in Settings → Cameras & properties → Properties if you know it.", or naming the properties
+without one when others have it) goes to the admin only, never to a share key. While a check is pending
+`pct_reason` is `checking` whatever the selection (the stored verdict isn't this setup's). A selection of part of
+the cameras then gets a checking note that doesn't promise it a percentage of its own; afterwards it gets the note
+that percentages are checked on all cameras together.
+
+Each window also carries its own `pct_reason` (string or `null`, the same words): with several properties in the
+selection, only a window at a property that has no location says `no_location`; the others carry the reason they
+would have without it. A card should prefer the window's.
+
+`fit_hint` (string or `null`, top level, admin only): beside `fit_note`, what the owner can do when that card will
+never come: "Took that camera down? Log it and the check catches up." Show it with a way to the visit log.
+A share key always gets `null`, and its notes never send it to Settings or mention properties outside its view:
+the reason stays, in words for someone who can't fix it.
+
+`POST /api/v1/refills` with a `ts` after now (more than a day ahead) answers 422, whatever the kind: "That date
+is in the future. A visit is logged once it has happened: check the year." (for `kind: "removed"`: "That date is
+in the future, so the camera can’t have been taken down then. Check the year.")
+
+What a share key gets is worded for someone who can't change the server: "the owner’s last 9 weeks of photos",
+not "your". The texts to swap are marked where the server writes them, never found by their words, so a property
+named "Settings Creek" keeps its notes.
 
 **`p: null`.** While the self-check hasn't found an animal's percentages reliable (`show_pct: false`, for example on a
 new server, before about 4 weeks of photos, or for an animal whose percentages didn't come close to what happened),
@@ -485,7 +574,7 @@ page (`appsignin.py`):
 | `DELETE /api/v1/pair` | A device key removes itself (the app disconnecting): 204. With the admin key nothing happens. |
 | `GET /web/api/devices`, `DELETE /web/api/devices/{id}` | Admin. The added devices (`device_id`, `label`, `created_at`, `last_used_at`, `this`; never the key) and `code_left` (seconds the waiting code still works). Remove one: it stops working at once, its Server settings sessions too. |
 | `DELETE /api/v1/admin/web-signin` | Ends every app session and any unused code: `{"ended": n}`. The app calls it when the screen closes, when it disconnects and when it connects with another key. |
-| `POST /app-signin` | No token. Form body `code=...` (never a query string). A good code: 303 to `./#settings` (no code in it) and an httpOnly, SameSite=Strict cookie `chf_app` (Secure over https) holding a new session id, kept on the server only as a hash, for at most an hour. Anything else: 400 with a short "sign-in has expired" page. |
+| `POST /app-signin` | No token. Form body `code=...` (never a query string), optionally `&section=location` (a plain lowercase word: the Settings section to open; anything else is ignored). A good code: 303 to `./#settings` or `./#settings/<section>` (no code in it) and an httpOnly, SameSite=Strict cookie `chf_app` (Secure over https) holding a new session id, kept on the server only as a hash, for at most an hour. Anything else: 400 with a short "sign-in has expired" page. |
 
 An app session is the admin for the web app and the API it calls, with two exceptions: `GET /web/api/pairing` sends
 no token and no QR code (`{"token": null, "svg": null, "in_app": true, ...}`), and `POST /web/api/pairing/rotate` is
@@ -531,6 +620,11 @@ address, photo source, model status), `GET /web/api/setup/check-url?url=` (`{pro
 "last_reclassify"}`); it is saved with `PUT /web/api/admin/settings` `{"species_off": ["bear", ...]}` (deer, buck,
 doe, fawn and `none` give 422), after which the server relabels the stored boxes and recounts. Admin only: share
 keys get 403.
+
+**A busy database.** Any route that changes something can also answer **503** with `{"detail": "Not saved, and nothing
+was changed: the server is busy with \"Bringing in results\". Try again in a minute.", "busy": true}`, `X-Busy: 1` and
+`Retry-After`: another job kept the database for the 15 seconds a request waits. Nothing of the request was saved, so
+the same request can be sent again as it is. (Without `setup_required`, it has nothing to do with setup.)
 
 **Detection models** (admin only; share keys get 403, and an unclaimed server answers 503 as above):
 `GET /web/api/admin/models` gives `{"release", "total_size", "source", "hosts", "installed", "files": [{"name",

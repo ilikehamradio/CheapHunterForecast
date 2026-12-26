@@ -706,7 +706,7 @@ def test_wrong_animal_only_on_cards_with_a_photo():
     import subprocess
     web = Path(__file__).resolve().parents[1] / "src" / "chforecast" / "webapp"
     js = (web / "app.js").read_text()
-    src = js[js.index("const FIXV = {};"):js.index("// \"Wrong animal?\" on a card: the picker under it")]
+    src = js[js.index("const FIXV = {}"):js.index("// \"Wrong animal?\" on a card: the picker under it")]
     stubs = ("const esc = s => String(s); const checked = s => s === 'checked'; const sureText = (p, w) => 'Probably ' + w;"
              " const nounOf = g => g; const full = id => '/p/' + id; const thumb = id => '/t/' + id;"
              " const frameHtml = s => '<img src=\"' + s + '\">';")

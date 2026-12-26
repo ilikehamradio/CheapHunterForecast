@@ -81,6 +81,7 @@ def test_saved_settings_win_over_env_like_the_server(saved, monkeypatch):
     monkeypatch.setenv("PUBLIC_URL", "https://env.example.com")
     monkeypatch.setenv("TZ", "America/New_York")
     monkeypatch.setenv("LAT", "40.5")
+    monkeypatch.setenv("LON", "-108.45")         # both: half a location is no location (config.from_env)
     s = settings_store.load_settings()
     assert (s.public_url, s.tz, s.lat) == (SAVED_URL, SAVED_TZ, 40.5)    # saved wins; unsaved keys from .env
     svc = Service(Settings.from_env(), detector=FakeDetector(), classifier=FakeClassifier(), source=FakeSource())

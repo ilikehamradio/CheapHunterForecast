@@ -11,10 +11,11 @@ disclaimers: forecast-limits, regs
 1. Click **This week** and scroll to the grid below the best sits.
 2. Read the colors: **red** is the best time to sit, orange is good, yellow is about usual, **blue** is slow. The
    numbers in the orange and red squares are the chance of a visit that hour (such as **25** for about 25%). No
-   numbers and a note saying **Needs more weeks of photos** or **Not reliable enough yet**? The server shows a chance only once it has checked its forecast
+   numbers and a note saying **No % yet**? The server shows a chance only once it has checked its forecast
    against a few weeks of your own photos and found the chances close to what happened. The colors still work.
-   Just updated the server? The note says **Checking the forecast against your photos…** for about a minute; the
-   numbers come back by themselves.
+   Just updated the server, changed a setting or brought in an SD card? The note says **Checking the forecast
+   against your photos…** for about a minute; the numbers come back by themselves. While a card's photos are
+   still being read it says how many it's waiting for, and the most that can take.
 3. On a phone or tablet, **tap a day** (anywhere on its row, marked **›**). That day opens in the grid's place as big
    hour blocks, three to a row: each shows the hour, its word (**quiet**, **usual**, **busy** or **best**, in the
    grid's colors) and the chance, such as **24%** (before the server has checked its percentages: how it compares
@@ -29,7 +30,7 @@ disclaimers: forecast-limits, regs
 6. Optional: check **show night hours** to rate the hours outside shooting light too.
 7. On **All properties** (in **Cameras:** at the top), the tabs above the grid switch between the properties. On one
    property or camera, the grid has a heading naming it instead: change **Cameras:** to see another place.
-8. Clicked a best sit's **See … ›** link (such as **See tomorrow morning ›**)? Its two hours are outlined and the first one's details are open
+8. Clicked a best sit's card? Its two hours are outlined and the first one's details are open
    (on a phone, in that day's hour blocks).
 
 ![The week grid with tabs for each property, one square per hour, numbers in the best hours, the best sits outlined](../images/web-best-sits-and-week.webp)

@@ -45,7 +45,10 @@ ACTIVE_GAP_H = 72        # camera hours count as "running" inside stretches with
 # a camera whose photos stop more than ACTIVE_GAP_H before the property's last photo, but less than PENDING_DAYS,
 # is "waiting": most likely an SD card not pulled yet. The property's hours after its last photo are left out of the
 # fit and the self-check (Prop.until) until its photos arrive; silent for longer, it counts as removed
-PENDING_DAYS = 42
+MAIN_SHARE = 0.5          # a camera that took at least this share of a property's photos in its last 4 weeks
+PENDING_DAYS = 120       # about a season: within one, a camera that stops is waited for, so taking its hours back
+                         # in (and the motion-only cameras' hours alone) never swings the forecast mid-season
+                         # (a newer camera never ends that by itself: only the owner knows the card is gone)
 SIT_K = (0.5, 1.5)       # bounds of the linked-hours factor k
 
 # The model the forecast runs: which facts it uses, how fast old weeks fade (half-life in days, None: never) and
@@ -186,7 +189,6 @@ class Prop:
     ncam: dict[datetime, int]                 # cameras running in each of them
     rec: dict                                 # recorded weather by hour
     fc: dict                                  # forecast weather by hour
-    cam_temp: dict
     people: list[datetime]
     sightings: list[tuple[datetime, str]]
     auto: datetime | None                     # an automatic feeder's start
@@ -194,20 +196,97 @@ class Prop:
     rows: list[dict] = field(default_factory=list)
     shoot: list[bool] = field(default_factory=list)
     csight: list[tuple[datetime, str, str]] = field(default_factory=list)   # the sightings with their camera
+    dates: dict = field(default_factory=dict)     # its season dates (season_dates)
     keyhours: dict = field(default_factory=dict)  # running hours of each camera, or same-spot group (views.py)
     # hours that only copy another property's: run only by cameras watching the same spot as that property's
     # cameras, while those ran too. Its own forecast keeps them; a view's combined numbers count them once
     dup_hours: set = field(default_factory=set)
     # the fit and the self-check use the hours up to this one only: a camera's photos haven't arrived yet (None: all)
     until: datetime | None = None
+    # busy cameras that stopped within PENDING_DAYS and aren't waited for, with why: (last photo, "taken_down"),
+    # oldest first. The forecast says so (gone_note); no card pull is coming for them
+    gone: list = field(default_factory=list)
 
 
-def waiting_until(end: datetime, last_photo: dict) -> datetime | None:
+def waiting_until(end: datetime, last_photo: dict, main: set | None = None) -> datetime | None:
     """The hour of the earliest last photo among cameras that are waiting (PENDING_DAYS): the property's hours after
-    it would count as watched by the other cameras only, with the waiting camera's visits still on its card."""
-    pend = [t for t in last_photo.values()
-            if timedelta(hours=ACTIVE_GAP_H) < end - t <= timedelta(days=PENDING_DAYS)]
+    it would count as watched by the other cameras only, with the waiting camera's visits still on its card. Only a
+    main camera waits (main: the keys that took most of the property's photos before they stopped, MAIN_SHARE): a
+    sparse motion-only camera that goes quiet for weeks leaves the busy camera's hours as they are."""
+    pend = [t for k, t in last_photo.items()
+            if timedelta(hours=ACTIVE_GAP_H) < end - t <= timedelta(days=PENDING_DAYS) and (main is None or k in main)]
     return min(pend).replace(minute=0, second=0, microsecond=0) if pend else None
+
+
+def left_out(p: "Prop") -> tuple[int, int]:
+    """What a waiting camera keeps out of the fit and the self-check at property p: the running hours after its last
+    photo (Prop.until), and how many cameras (a same-spot group counts once) ran in them. (0, 0): nothing waits."""
+    if p.until is None:
+        return 0, 0
+    return (sum(h > p.until for h in p.act),
+            sum(any(h > p.until for h in hs) for hs in p.keyhours.values()))
+
+
+def cutoff_note(p: "Prop") -> str | None:
+    """The cutoff in plain words: the day the forecast is checked through, and whose photos wait. None: no cutoff."""
+    if p.until is None:
+        return None
+    _, n = left_out(p)
+    return (f"Checked through {p.until:%b} {p.until.day}, when one camera’s photos stop. Newer photos from {n} "
+            f"camera{'' if n == 1 else 's'} count after its next card pull.")
+
+
+def main_cameras(Pp, vkey: dict, last_photo: dict, days=28) -> set:
+    """The keys that took at least MAIN_SHARE of the property's photos in the 4 weeks before their own last photo."""
+    out = set()
+    for k, t in last_photo.items():
+        lo = t - timedelta(days=days)
+        win = [vkey.get(r["camera"], r["camera"]) for ts, r in Pp if lo <= ts <= t]
+        if win and win.count(k) >= MAIN_SHARE * len(win):
+            out.add(k)
+    return out
+
+
+TAKEN_DOWN = "removed"     # a logged visit of this kind (refills.kind) with a camera: the owner took it down
+
+
+def taken_down(con, vkey: dict, last_photo: dict, cut: str | None = None) -> set:
+    """The keys whose camera the owner logged as taken down ("I was at a camera" → Took the camera down) at or
+    after its last photo (or up to ACTIVE_GAP_H before it: the time logged is rarely to the minute). Its photos
+    aren't coming, so it isn't waited for. Photos it takes later (it went back out) end that: it waits like any
+    other camera again. A visit dated after cut (db.future_cutoff: a typo'd year) hasn't happened and ends nothing.
+    This, deleting the camera and PENDING_DAYS are the only things that end a wait: a newer camera never does by
+    itself, however busy it is (an SD-card camera and a cellular one put up after its last photo is a common
+    setup, and the card is still out there)."""
+    out = set()
+    latest = datetime.fromisoformat(cut) if cut else None
+    for ts, cam in con.execute("SELECT ts, camera FROM refills WHERE kind = ? AND camera IS NOT NULL", (TAKEN_DOWN,)):
+        k = vkey.get(cam, cam)
+        try:
+            t = datetime.fromisoformat(ts).replace(tzinfo=None)
+        except (TypeError, ValueError):
+            continue
+        if latest is not None and t > latest:
+            continue
+        if k in last_photo and t >= last_photo[k] - timedelta(hours=ACTIVE_GAP_H):
+            out.add(k)
+    return out
+
+
+def gone_note(p: "Prop") -> str | None:
+    """What's true for a busy camera that stopped and isn't waited for (Prop.gone), in plain words: the day its
+    photos stop and why nothing is held back for it. No camera is named. None: no such camera."""
+    if not p.gone:
+        return None
+    t, n = p.gone[0][0], len(p.gone)
+    cams = "One camera’s photos stop" if n == 1 else f"{n} cameras’ photos stop, the first"
+    return (f"{cams} on {t:%b} {t.day}, and {'it was' if n == 1 else 'they were'} logged as taken down: no card "
+            "pull is waited for, and the forecast learns from the cameras running since.")
+
+
+# for the owner, beside a cutoff: a wait ends only when the card comes in, when the camera is logged as taken down
+# (or deleted), or after PENDING_DAYS. Never guessed from a newer camera, so it's said what to do
+WAIT_HINT = "Took that camera down? Log it and the check catches up."
 
 
 def visit_runs(csight, labs, gap: timedelta) -> list[tuple[datetime, datetime, list[str]]]:
@@ -230,17 +309,21 @@ def gather(con, s, sel: set[str]) -> list[Prop]:
     # properties the copies are marked (dup_hours), never taken away from a property's own forecast
     vkey = views.counting_keys(con, sel)
     sh = views.shared(con, sel)
-    photos = [(db.parse_ts(r["ts"]), r) for r in con.execute(PHOTOS_SQL) if r["camera"] in sel]
+    cut = db.future_cutoff(s.zone)        # photos dated in the future (a wrong camera clock) aren't history
+    photos = [(db.parse_ts(r["ts"]), r) for r in con.execute(PHOTOS_SQL) if r["camera"] in sel and r["ts"] <= cut]
     sightings = [(db.parse_ts(r["ts"]), r["camera"], r["label"])
-                 for r in con.execute("SELECT ts, camera, label FROM sightings") if r["camera"] in sel]
+                 for r in con.execute("SELECT ts, camera, label FROM sightings") if r["camera"] in sel
+                 and r["ts"] <= cut]
     refills = defaultdict(list)
     for ts, pid in con.execute("SELECT ts, property_id FROM refills"):
-        refills[pid].append(datetime.fromisoformat(ts))
+        t = db.visit_time(ts)             # a junk stored time (a hand edit, an odd restore) is skipped, not fatal
+        if t is not None:
+            refills[pid].append(t)
     feeders = {r["property_id"]: r for r in con.execute("SELECT property_id, enabled, since FROM feeders")}
-    dates = season_dates(s)
     out = []
     for pid in sorted({cp[c] for c in sel}):
         pl = pls[pid]
+        dates = season_dates(s, pl)
         Pp = [(t, r) for t, r in photos if cp[r["camera"]] == pid]
         cams = sorted({r["camera"] for _, r in Pp})
         keys = sorted({vkey.get(c, c) for c in cams})
@@ -251,10 +334,6 @@ def gather(con, s, sel: set[str]) -> list[Prop]:
         act = sorted(ncam)
         if not act:
             continue
-        cam_temp = defaultdict(list)
-        for t, r in Pp:
-            if r["temp_f"] is not None:
-                cam_temp[t.replace(minute=0, second=0)].append(r["temp_f"])
         trips, last = [], None
         for t, r in Pp:
             if r["persons"]:
@@ -268,12 +347,18 @@ def gather(con, s, sel: set[str]) -> list[Prop]:
         end, last_photo = Pp[-1][0], {vkey.get(r["camera"], r["camera"]): t for t, r in Pp}
         cams_now = sum(1 for k in keys if end - last_photo[k] <= timedelta(hours=ACTIVE_GAP_H)) or 1
         p = Prop(pl, cams, act, dict(ncam), weather.recorded(con, pl.point), weather.forecast(con, pl.point),
-                 cam_temp, people, [(t, lab) for t, c, lab in sightings if cp[c] == pid], auto, cams_now)
+                 people, [(t, lab) for t, c, lab in sightings if cp[c] == pid], auto, cams_now)
+        p.dates = dates
         p.rows = [attrs(p, h, s.zone, dates) for h in act]
         p.shoot = [astro.shooting_light(h, pl.lat, pl.lon, s.zone) for h in act]
         p.csight = [(t, c, lab) for t, c, lab in sightings if cp[c] == pid]
         p.keyhours = {k: set(v) for k, v in per_cam.items()}
-        p.until = waiting_until(end, last_photo)
+        main = main_cameras(Pp, vkey, last_photo)
+        down = taken_down(con, vkey, last_photo, cut)
+        p.until = waiting_until(end, last_photo, main - down)
+        # the ones that would have been waited for: said in plain words (gone_note), never "after the next card pull"
+        p.gone = sorted((last_photo[k], "taken_down") for k in main & down
+                        if timedelta(hours=ACTIVE_GAP_H) < end - last_photo[k] <= timedelta(days=PENDING_DAYS))
         out.append(p)
     if sh:
         homes = {key: home for key, home in sh.values()}
@@ -290,17 +375,20 @@ def gather(con, s, sel: set[str]) -> list[Prop]:
     return out
 
 
-def season_dates(s) -> dict:
-    return {"rut": month_day(getattr(s, "rut_peak", None)), "opener": month_day(getattr(s, "season_opener", None))}
+def season_dates(s, pl=None) -> dict:
+    """The season dates for a property: its own peak of the rut, else the server-wide one (a date that isn't one
+    counts as none: that property gets no rut stretch), and the server's season opener."""
+    rut = month_day(getattr(pl, "rut_peak", None)) or month_day(getattr(s, "rut_peak", None))
+    return {"rut": rut, "opener": month_day(getattr(s, "season_opener", None))}
 
 
-def _temp(p: Prop, h: datetime, wx: dict, fallback: bool):
+def _temp(h: datetime, wx: dict):
+    """The hour's air temperature from the stored weather, or None: unknown, the same for every hour without it.
+    Never the camera's own thermometer: a camera only reads it when it takes a photo, so "temperature known" would
+    mean "something walked by this hour" and hand the model the answer (with no location saved, or no weather
+    stored for the hour, it once did: the self-check then passed on photos where nothing predicted anything)."""
     w = wx.get(h)
-    if w and w.get("temp_f") is not None:
-        return w["temp_f"]
-    if fallback and p.cam_temp.get(h):
-        return float(np.median(p.cam_temp[h]))
-    return None
+    return w["temp_f"] if w and w.get("temp_f") is not None else None
 
 
 def _tanom(p: Prop, h: datetime, t, wx: dict):
@@ -338,7 +426,7 @@ def attrs(p: Prop, h: datetime, zone, dates: dict, future: bool = False, shoot: 
     cameras running now, "since people" as future_since() guesses it from what's known up to known_until)."""
     pl = p.pl
     wx = p.fc if future else p.rec
-    t = _temp(p, h, wx, fallback=not future)
+    t = _temp(h, wx)
     return {"block": f"{(h.hour // 2) * 2:02d}",
             "light": astro.light(h + timedelta(minutes=30), pl.lat, pl.lon, zone, not (6 <= h.hour < 18)),
             "temp": temp_band(t), "moon": astro.moon_bucket(h.date()),
@@ -388,7 +476,12 @@ def encode(rows: list[dict], cols: list) -> np.ndarray:
 def fit(X, y, c=0.5, wt=None, iters=50, offset=None):
     """L2-regularized logistic regression (intercept not penalized), Newton's method. With weights wt, each row's
     log loss counts wt times; offset is added to every row's z unweighted. Minimizes sum(wt * logloss) +
-    ||w||^2 / (2c): with wt = 1 and no offset the objective of scikit-learn's LogisticRegression(C=c)."""
+    ||w||^2 / (2c): with wt = 1 and no offset the objective of scikit-learn's LogisticRegression(C=c).
+
+    Each Newton step is halved until it doesn't raise the objective. A full step from a start that is far off (a
+    rare animal the model gave 0.2% an hour that came 5% of the time: almost no curvature, a steep slope) overshot
+    by orders of magnitude, exp() overflowed and the weights never came back in iters steps. Where the full step
+    already lowers the objective, which is every ordinary fit, nothing changes."""
     n, d = X.shape
     off = np.zeros(n) if offset is None else np.asarray(offset, np.float64)
     wt = np.ones(n) if wt is None else np.asarray(wt, np.float64)
@@ -396,12 +489,25 @@ def fit(X, y, c=0.5, wt=None, iters=50, offset=None):
     w = np.zeros(d + 1)
     reg = np.full(d + 1, 1 / c)
     reg[-1] = 0
+
+    def loss(v):
+        z = A @ v + off
+        return float(np.sum(wt * (np.logaddexp(0, z) - y * z)) + 0.5 * np.sum(reg * v * v))
+
+    f = loss(w)
     for _ in range(iters):
-        p = 1 / (1 + np.exp(-(A @ w + off)))
+        p = sigmoid(A @ w + off)
         g = A.T @ (wt * (p - y)) + reg * w
         H = (A * (wt * p * (1 - p))[:, None]).T @ A + np.diag(reg) + 1e-9 * np.eye(d + 1)
         step = np.linalg.solve(H, g)
+        slack = 1e-12 * (1 + abs(f))               # rounding only: at the optimum a full step changes nothing
+        for _half in range(60):
+            f_new = loss(w - step)
+            if f_new <= f + slack:
+                break
+            step = step / 2
         w -= step
+        f = f_new
         if np.abs(step).max() < 1e-8:
             break
     return w[:-1], float(w[-1])
@@ -416,7 +522,9 @@ def recency(times, now: datetime, half_life_days) -> np.ndarray | None:
 
 
 def sigmoid(z):
-    return 1 / (1 + np.exp(-z))
+    """1 / (1 + exp(-z)). Scores beyond +-700 are held there: exp() overflows past 709, and the result is the same
+    to the last digit (0 or 1)."""
+    return 1 / (1 + np.exp(-np.clip(z, -700, 700)))
 
 
 def logit(p):

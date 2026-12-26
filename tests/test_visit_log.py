@@ -26,7 +26,7 @@ def test_older_app_posting_the_old_fields_still_works(client):
     row = client.get("/api/v1/refills", headers=H).json()[0]
     assert (row["camera"], row["kind"], row["note"], row["property_id"]) == (None, "", "50 lb", 1)
     # the app before A11 sent ts and note with property_id
-    pid = client.post("/api/v1/properties", headers=H, json={"name": "River farm"}).json()["property_id"]
+    pid = client.post("/api/v1/properties", headers=H, json={"name": "River farm", "lat": 36.07, "lon": -84.87}).json()["property_id"]
     r = client.post("/api/v1/refills", headers=H, json={"ts": "2026-11-03T08:00:00", "note": "", "property_id": pid})
     assert r.status_code == 201 and r.json()["property_id"] == pid
 

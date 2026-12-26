@@ -1,0 +1,257 @@
+{
+  "_about": "The same made-up window payloads and the right column both best-sit cards (web app.js chanceCol, phone app BestSitCard) must show. Kept identical in both repos. big/caption/small: the column's lines, top to bottom; reason cards have only big.",
+  "cases": [
+    {
+      "name": "recent with season",
+      "m": {
+        "show_pct": false,
+        "pct_reason": "not_reliable"
+      },
+      "w": {
+        "headline": "record",
+        "pct": null,
+        "p": null,
+        "record_hits": 14,
+        "record_sits": 28,
+        "record_period": "recent",
+        "record_through": "2026-12-19",
+        "season_hits": 36,
+        "season_sits": 85,
+        "pct_low": 20,
+        "pct_high": 55
+      },
+      "lines": [
+        "14 of 28",
+        "days deer came",
+        "36 of 85 this season"
+      ]
+    },
+    {
+      "name": "season fallback",
+      "m": {
+        "show_pct": false,
+        "pct_reason": "more_weeks"
+      },
+      "w": {
+        "headline": "record",
+        "pct": null,
+        "p": null,
+        "record_hits": 4,
+        "record_sits": 12,
+        "record_period": "season",
+        "season_hits": 4,
+        "season_sits": 12
+      },
+      "lines": [
+        "4 of 12",
+        "days deer came this season"
+      ]
+    },
+    {
+      "name": "recent, season the same days",
+      "m": {
+        "show_pct": false,
+        "pct_reason": "more_weeks"
+      },
+      "w": {
+        "headline": "record",
+        "pct": null,
+        "p": null,
+        "record_hits": 5,
+        "record_sits": 7,
+        "record_period": "recent",
+        "season_hits": 5,
+        "season_sits": 7,
+        "pct_low": 20,
+        "pct_high": 55
+      },
+      "lines": [
+        "5 of 7",
+        "days deer came",
+        "about 20–55%"
+      ]
+    },
+    {
+      "name": "recent, no season count, range",
+      "m": {
+        "show_pct": false,
+        "pct_reason": "not_reliable"
+      },
+      "w": {
+        "headline": "record",
+        "pct": null,
+        "p": null,
+        "record_hits": 9,
+        "record_sits": 26,
+        "record_period": "recent",
+        "season_hits": null,
+        "season_sits": null,
+        "pct_low": 20,
+        "pct_high": 55
+      },
+      "lines": [
+        "9 of 26",
+        "days deer came",
+        "about 20–55%"
+      ]
+    },
+    {
+      "name": "% leads",
+      "m": {
+        "show_pct": true,
+        "pct_reason": null
+      },
+      "w": {
+        "headline": "pct",
+        "pct": 31,
+        "p": 0.31,
+        "record_hits": 14,
+        "record_sits": 28,
+        "record_period": "recent",
+        "season_hits": 36,
+        "season_sits": 85
+      },
+      "lines": [
+        "31%",
+        "seen 14 of 28 past days"
+      ]
+    },
+    {
+      "name": "three digits",
+      "m": {
+        "show_pct": false,
+        "pct_reason": "not_reliable"
+      },
+      "w": {
+        "headline": "record",
+        "pct": null,
+        "p": null,
+        "record_hits": 20,
+        "record_sits": 28,
+        "record_period": "recent",
+        "season_hits": 120,
+        "season_sits": 365
+      },
+      "lines": [
+        "20 of 28",
+        "days deer came",
+        "120 of 365 this season"
+      ]
+    },
+    {
+      "name": "range alone",
+      "m": {
+        "show_pct": false,
+        "pct_reason": "not_reliable"
+      },
+      "w": {
+        "headline": null,
+        "pct": null,
+        "p": null,
+        "record_hits": null,
+        "record_sits": null,
+        "pct_low": 15,
+        "pct_high": 43
+      },
+      "lines": [
+        "15–43%",
+        "rough chance"
+      ]
+    },
+    {
+      "name": "reason",
+      "m": {
+        "show_pct": false,
+        "pct_reason": "more_weeks"
+      },
+      "w": {
+        "headline": "reason",
+        "pct": null,
+        "p": null,
+        "record_hits": null,
+        "record_sits": null,
+        "record_period": null,
+        "record_reason": "Only 2 past days."
+      },
+      "lines": [
+        "More weeks needed"
+      ]
+    },
+    {
+      "name": "per-window no_location",
+      "m": {
+        "show_pct": false,
+        "pct_reason": "not_reliable"
+      },
+      "w": {
+        "headline": "reason",
+        "pct": null,
+        "p": null,
+        "pct_reason": "no_location"
+      },
+      "lines": [
+        "Location needed"
+      ]
+    },
+    {
+      "name": "junk season and period",
+      "m": {
+        "show_pct": false,
+        "pct_reason": "not_reliable"
+      },
+      "w": {
+        "headline": "record",
+        "pct": null,
+        "p": null,
+        "record_hits": 3,
+        "record_sits": 9,
+        "record_period": "banana",
+        "season_hits": 90,
+        "season_sits": 85
+      },
+      "lines": [
+        "3 of 9",
+        "days deer came"
+      ]
+    },
+    {
+      "name": "v0.1.42 server, %",
+      "m": {
+        "show_pct": true
+      },
+      "w": {
+        "pct": 40,
+        "p": 0.4
+      },
+      "lines": [
+        "40%"
+      ]
+    },
+    {
+      "name": "v0.1.42 server, no %",
+      "m": {
+        "show_pct": false,
+        "pct_reason": "not_reliable"
+      },
+      "w": {
+        "pct": null,
+        "p": null
+      },
+      "lines": [
+        "Not reliable yet"
+      ]
+    },
+    {
+      "name": "window without pct, p only",
+      "m": {
+        "show_pct": true
+      },
+      "w": {
+        "p": 0.49
+      },
+      "lines": [
+        "49%"
+      ]
+    }
+  ]
+}

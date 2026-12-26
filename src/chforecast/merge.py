@@ -47,7 +47,7 @@ from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import astro, backup, db, photocache, pipeline, switch
+from . import astro, backup, db, fcmodel, photocache, pipeline, rut, switch
 from .sources import camera_name
 
 log = logging.getLogger(__name__)
@@ -423,9 +423,15 @@ def _add_cameras(con, p: dict, s):
             if ip is not None and ip["property_id"] != 1:
                 key = ip["name"].strip().lower()
                 if key not in local_props:
+                    peak = fcmodel.md_text(ip["rut_peak"] if "rut_peak" in ip.keys() else "")
+                    # a date the owner set there stays theirs; a typical one is looked up again here (rut.apply)
+                    manual = peak and (ip["rut_source"] if "rut_source" in ip.keys() else "manual") == "manual"
                     local_props[key] = con.execute(
-                        "INSERT INTO properties (name, note, lat, lon, created_at) VALUES (?, ?, ?, ?, ?)",
-                        (ip["name"], ip["note"] or "", ip["lat"], ip["lon"], now)).lastrowid
+                        "INSERT INTO properties (name, note, lat, lon, created_at, rut_peak, rut_source) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        (ip["name"], ip["note"] or "", ip["lat"], ip["lon"], now, peak if manual else "",
+                         "manual" if manual else "")).lastrowid
+                    rut.apply(con, local_props[key])
                     con.execute("INSERT OR IGNORE INTO feeders (property_id) VALUES (?)", (local_props[key],))
                     added_props.append(ip["name"])
                 prop = local_props[key]

@@ -71,6 +71,7 @@ your state's regulations.
 - **[Cameras and properties](#cameras-and-properties)**
   - [Add a property (a place your cameras are)](#add-a-property-a-place-your-cameras-are)
   - [Rename, change or delete a property](#rename-change-or-delete-a-property)
+  - [Fine-tune a property's rut date](#fine-tune-a-propertys-rut-date)
   - [Find and paste your latitude and longitude](#find-and-paste-your-latitude-and-longitude)
   - [Give a camera a friendly name](#give-a-camera-a-friendly-name)
   - [Move a camera to another property](#move-a-camera-to-another-property)
@@ -204,7 +205,8 @@ installed yet? Start with the [step-by-step setup](install/start.md).
 1. Open the setup link in a browser. The setup code is filled in for you: click **Continue**. On the same home
    network as the server you don't need the code: click **Set up this server**.
 2. **Where are your cameras?** Click **📍 Use my location**, or type or paste the latitude and longitude. Click
-   **Save and continue** (or **Skip for now**).
+   **Save and continue**. This step can't be skipped: sunrise, sunset, the weather and the typical rut date all
+   come from it. It's saved for your first property too.
 3. **Your time zone:** type a city and pick it.
 4. **Where will your phone use it?** Pick **Only at home, on my Wi-Fi** (picked for you, with your server's home
    address filled in) or **Anywhere (I have a web address)** and type your `https://` address. Not sure? Pick
@@ -486,29 +488,55 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
 
 1. Choose the [cameras](#choose-which-properties-and-cameras-to-look-at) and the [animal](#choose-the-animal-the-page-is-about).
 2. Click **This week**.
-3. Read the **Best sits**. Each one shows:
+3. Read the **Best sits**. On the left, each card shows:
+   - the day and its 2 hours, such as *Thu Dec 31 · 7–9am*,
    - the property (when your selection covers several),
-   - in big numbers, the rough chance of at least one visit in those 2 hours, such as **45%**. It never shows more
-     than 99%: nothing is certain,
-   - right under it, how that compares with a usual stretch of shooting light, in words: *3 times better than usual*,
+   - how that compares with a usual stretch of shooting light, in words: *3 times better than usual*,
      *better than usual*, *about usual*, down to *much worse than usual*,
    - the forecast weather in a few words, such as *27°F · cloudy · light wind*.
 
-   The note under the cards says what the percent is and what it's compared with: a usual 2 hours in shooting light
-   (the "how often it was right" note gives a usual sit's chance in percent). Until the server has checked its forecast against a few weeks of your own
-   photos and found its percentages close to what happened, a card says why where the percent goes: **More weeks needed**, or **Not reliable yet** when the
-   check found its percentages off (**Checking…** for about a minute while the server first checks), and the note says why; "better than usual" still shows.
-4. Read **how often it was right**, at the end of that note: *Checked against your last 9 weeks of photos: the sits
+   On the right, in its own column, one of these:
+   - **a percent**, such as **45%**: the rough chance of at least one visit in those 2 hours (never more than 99%:
+     nothing is certain), once the server has checked its forecast against a few weeks of your own photos and found
+     it close to what happened. Under it in small text, its past record, such as *seen 4 of 12 past days* (how often it
+     came before, not the working behind the percent);
+   - **a past record**, such as **14 of 28** with *days deer came* under it: on 14 of the last 28 days your
+     cameras were running in those same hours, deer came, with the whole season in small print (*36 of 85 this
+     season*). It counts days your cameras ran, not your own sits, and it's what they saw, not your odds for next
+     week. Early in the season, with too few recent days, the card counts the whole season instead and says so
+     (*days deer came this season*). An older server shows the season count only. When there's no season line and
+     the server has an honest range, it adds that in small text, such as *about 20–55%*;
+   - **a rough range**, such as **15–43%** with *rough chance* under it, when one percent isn't reliable yet but a
+     range is and there's no past record; the note under the cards says why;
+   - **a short reason** when there's none of these: **More weeks needed**, **Not reliable yet** (the check found its
+     percentages off) or **Checking…** (for about a minute while the server first checks).
+
+   The short notes under the cards:
+   - **with a percent**, what it means: the chance of at least one visit in the 2 hours. **Better than usual**
+     compares it with a usual 2 hours in shooting light;
+   - **with no percent, why** (*No % yet: on your photos, the forecast's percentages were too far off.*). The server
+     replays the past weeks as if each were the coming week, and shows percentages only for animals where they came
+     out close to what happened. It checks again once a day, so they can appear later. Better or worse than usual
+     still works as a rough guide. One camera or property picked on its own never gets a percent: the check covers
+     all your cameras together;
+   - **what the day counts are** (*Day counts are what your cameras saw in the last 4 weeks, through Dec 26, not next
+     week's odds.*): a week has often turned out about 2 days higher or lower;
+   - **a card without a record** says why by its number (*Only 2 past days with your cameras running 5–7 PM this
+     season: a record takes 3.*).
+4. Read **how often it was right**, after what the percent means: *Checked against your last 9 weeks of photos: the sits
    it rated best had a deer visit 35% of the time, against 21% for a usual sit.* The server checks its forecast
    against your own photos once a day; the note shows once there's enough checked data.
+   If a camera's card hasn't been pulled for a while, a line under it says the day the forecast is checked
+   through (*Checked through Nov 9, when one camera's photos stop. Newer photos from 1 camera count after its next card
+   pull.*). Usually its card just hasn't been pulled yet: pull it and the newer photos count. Took that camera down for
+   good? Press **Log it**.
 
-![This week: the note that the odds are a guide and not legal advice, the three best sits with date, time, each one's chance of a visit as a big percent with how it compares with usual right under it, the weather, and the week grid](images/web-best-sits-and-week.webp)
+![This week: the note that the odds are a guide and not legal advice, the three best sits, each with its date, time, how it compares with usual and the weather on the left, and its chance or past record in a column on the right, and the week grid](images/web-best-sits-and-week.webp)
 
 - It's a rough guide, not a promise.
 - The math behind the chance and "times better than usual": [how the forecast's odds are worked out](forecast-math.md).
 - No best sits? See [why there's no forecast yet](#find-out-why-theres-no-forecast-or-no-best-sits).
-- Click a card (or its **See this morning ›**, **See tomorrow evening ›**, **See Saturday morning ›**: the link names
-  the sit's day) to see that sit in the grid: it switches to
+- Click a card (the whole card is one button; the **›** on its right says so) to see that sit in the grid: it switches to
   that property, outlines the two hours and opens the first hour's details. Tap **✕** to close them.
 - For every hour, see [the week grid](#read-the-hour-by-hour-week-grid).
 
@@ -527,10 +555,11 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
 1. Click **This week** and scroll to the grid below the best sits.
 2. Read the colors: **red** is the best time to sit, orange is good, yellow is about usual, **blue** is slow. The
    numbers in the orange and red squares are the chance of a visit that hour (such as **25** for about 25%). No
-   numbers and a note saying **Needs more weeks of photos** or **Not reliable enough yet**? The server shows a chance only once it has checked its forecast
+   numbers and a note saying **No % yet**? The server shows a chance only once it has checked its forecast
    against a few weeks of your own photos and found the chances close to what happened. The colors still work.
-   Just updated the server? The note says **Checking the forecast against your photos…** for about a minute; the
-   numbers come back by themselves.
+   Just updated the server, changed a setting or brought in an SD card? The note says **Checking the forecast
+   against your photos…** for about a minute; the numbers come back by themselves. While a card's photos are
+   still being read it says how many it's waiting for, and the most that can take.
 3. On a phone or tablet, **tap a day** (anywhere on its row, marked **›**). That day opens in the grid's place as big
    hour blocks, three to a row: each shows the hour, its word (**quiet**, **usual**, **busy** or **best**, in the
    grid's colors) and the chance, such as **24%** (before the server has checked its percentages: how it compares
@@ -545,7 +574,7 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
 6. Optional: check **show night hours** to rate the hours outside shooting light too.
 7. On **All properties** (in **Cameras:** at the top), the tabs above the grid switch between the properties. On one
    property or camera, the grid has a heading naming it instead: change **Cameras:** to see another place.
-8. Clicked a best sit's **See … ›** link (such as **See tomorrow morning ›**)? Its two hours are outlined and the first one's details are open
+8. Clicked a best sit's card? Its two hours are outlined and the first one's details are open
    (on a phone, in that day's hour blocks).
 
 ![The week grid with tabs for each property, one square per hour, numbers in the best hours, the best sits outlined](images/web-best-sits-and-week.webp)
@@ -598,6 +627,8 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
 3. **When to expect what:** per animal, the visits, how often it comes ("about 3 visits a day", "about 1 visit every
    4 days"), the most in one photo, its best time
    (the best 2 hours, like "5–7 PM"), and the light, temperature and moon with the most visits.
+   The temperature comes from the weather for your location, not the camera's own reading; with no weather stored
+   the column shows a dash and the note above the table says why.
 4. **Time of day:** when each animal shows up most, by hour, bucks and does included. Bold is its best hour. Point
    at a square to read it in words, like "about 1 visit every 3 days". Every screen says how often animals come the
    same way, in visits a day, counted as the season log counts visits.
@@ -806,23 +837,35 @@ Every photo comes through your server: the browser never links to your photo sto
 1. Find the photo: in a **Season log** day, in **Photos**, or opened [full size](#look-at-a-photo-full-size).
 2. Click **Wrong animal?** under it. A picker opens right under the photo, in the page (not a pop-up). A visit
    shown without a photo has no **Wrong animal?**: there's nothing to judge the animal from.
-3. Tap what it really is: **Buck**, **Doe**, **Deer (not sure if buck or doe)**, **Fawn**, **Raccoon**, **Turkey**,
-   **Coyote**, another animal, **No animal** (leaves, a shadow, the feeder), **Something else**, **Person** or
-   **Vehicle**. The one it says now is grayed out.
-4. More than one at once? Set **How many at once?** first (two does, not one).
+3. Tap what it really is. A stump, a salt block, a branch or a shadow? **Not an animal**, the wide button at the top.
+   Else **Buck**, **Doe**, **Deer (not sure if buck or doe)**, **Fawn**, **Turkey**, **Raccoon**, **Coyote**,
+   **Squirrel** or **Rabbit**. **More animals** opens the rest right there: every other animal, **Something else**,
+   **Person** and **Vehicle**. The line above the buttons says exactly what changes: the animal in **this photo only**, or in
+   **the whole visit**, with how many photos that is. A button is grayed out (**now**) only when all of that is that
+   animal already.
+4. More than one at once? Set **How many at once?** first (two does, not one). Only the number was wrong? Change it,
+   then tap the same animal again.
 5. That's it: the picker closes by itself and the card shows the new animal at once, with **Checked by you** (a small
    spinner on the card until the server has saved it). It counts as that in the season log, the visits and the
    forecast. Picked the wrong one? Click **Wrong animal?** again and tap the right one, as often as you like.
-   If the save fails, the card goes back to what it showed and a short message says why.
+   If the server is busy with a long job, the page keeps trying for a bit. If the save still fails, the card goes back
+   to what it showed and says **Not saved**, why, and has **Try again**, which sends the same choice.
    **✕ Close** on the open picker leaves the photo as it is.
 
-![A season-log day card with its Wrong animal? picker open under it: What is it really?, It says: Probably doe, big buttons for Buck, Doe (now), Deer (not sure if buck or doe), Fawn, Raccoon, Turkey, Coyote and other animals, No animal, Something else, Person and Vehicle, How many at once? and Close](images/web-fix-animal.webp)
+![A season-log day card with its Wrong animal? picker open under it: What is it really?, It says: Probably doe, a line saying what this changes, a wide Not an animal button, big buttons for Buck, Doe (now), Deer (not sure if buck or doe), Fawn, Turkey, Raccoon, Coyote, Squirrel, Rabbit and More animals, How many at once? and Close](images/web-fix-animal.webp)
 
 ![After a tap: the picker is gone and the card shows Doe, with a Checked by you badge, and Wrong animal? under it](images/web-fix-animal-saved.webp)
 
-- On a day card, the fix is for that whole visit (every photo in it). In the photo viewer it's for that one photo.
+- On a day card, the fix is for that animal in the whole visit, every photo in it. A visit of several photos also
+  offers **Only this photo**: the one on the card. In the photo viewer it's always that one photo.
+- **Two animals in one photo** (turkeys, and a bird it took for a doe) are two cards. Each card's **Wrong animal?** is
+  for its own animal, and the picker names the others in the photo, which it leaves alone. So on the **Doe** card, tap
+  **Turkey**, and that bird counts with the others.
 - A **Buck + Doe** card (a buck and a doe that came together) asks **Which one is wrong?** first: **Buck**, **Doe**,
-  or **The whole visit**. Picking Buck changes only the buck in that visit.
+  or **All of them**. Picking Buck changes only the buck in that visit.
+- **Every animal is there**, also one you unchecked in [Animals in your
+  area](#choose-the-animals-that-live-where-your-cameras-are) or one the server can't tell apart yet (a dog, a cat). It counts under its
+  own name, and nothing changes it back. The server still never picks an unchecked animal by itself.
 - **The server learns from it.** Photos that look a lot like the one you fixed follow your answer, and the server
   checks your photos again in the background (a line at the top of the page, **Checking your photos again with
   what you taught it**, shows how far it got). After every few fixes it
@@ -1625,19 +1668,21 @@ format you pick. Details: [The photo drive](setup-guide.md#the-photo-drive).
 
 ### Add a property (a place your cameras are)
 
-*Settings → Cameras & properties → Properties → + Add a property: type a name, optionally its location, and click Add.*
+*Settings → Cameras & properties → Properties → + Add a property: type a name and its location, and click Add. Its typical rut date is filled in from the location.*
 
-A **property** groups cameras by where they are. Each has its own name, note, optional location (for weather and
-sun times), feeder and trip log. With only one place you can ignore properties: everything starts on the first one.
+A **property** groups cameras by where they are. Each has its own name, note, location, rut date, feeder and trip log. With only one place you can ignore properties: everything starts on the first one.
 
 1. Open **Settings → Cameras & properties**. **Properties** is the first card: one line per property.
 2. Click **+ Add a property** at the end of the list, and type a name, like "River farm".
-3. Optional: type or paste its latitude and longitude ([how to find them](#find-and-paste-your-latitude-and-longitude)).
-   Leave both empty to use the default location.
-4. Click **Add**. The new property opens, so you can add a note right away; **Close** folds it back into the list.
+3. **Its location** is needed: sunrise, sunset, the weather and the typical rut date all come from it. Type or
+   paste its latitude and longitude ([how to find them](#find-and-paste-your-latitude-and-longitude)), or tap **📍 Use my
+   location** if you're standing there (the button shows on a secure https:// page). A rough spot is fine.
+4. Click **Add**. The new property opens with its **Rut peak** already filled in where there is a typical date,
+   such as "Typical for Tennessee,
+   rough estimate" and **Nov 24** ([fine-tune it](#fine-tune-a-propertys-rut-date)); **Close** folds it back into the list.
 5. [Move cameras onto it](#move-a-camera-to-another-property): new cameras always land on the first property.
 
-![The Properties card: a short list, one line per property with its cameras and location and an Edit button, one property open with its Name, Note, Location, Cameras, Save, Close and Delete, and + Add a property at the end](images/settings-properties.webp)
+![The Properties card: a short list, one line per property with its cameras, its rut date on the right and an Edit button, one property open with its Name, Note, Location, Rut peak, Cameras, Save, Close and Delete, and + Add a property at the end](images/settings-properties.webp)
 
 A property is only your own label, note and location. Don't type landowners' names or addresses: the server doesn't
 need them and never looks anything up about land or landowners.
@@ -1653,10 +1698,11 @@ need them and never looks anything up about land or landowners.
 *Click Edit on the property's line, change it and click Save, or click Delete and confirm. Many properties? Type in Find a property.*
 
 1. Open **Settings → Cameras & properties → Properties**. Each property is one line: its name, how many cameras
-   and whether it has its own location.
+   and its rut date. A property from before locations were required says **location needed**: open it and add one (you can
+   still rename it or set its rut date without).
 2. Many properties? Type part of the name in **Find a property** (it shows up past five properties).
 3. Click **Edit** on its line. Just that property opens; the others stay folded.
-4. **Rename it, add a note or change its location:** change the fields and click **Save**. The form closes at once
+4. **Rename it, add a note, change its location or [fine-tune its rut date](#fine-tune-a-propertys-rut-date):** change the fields and click **Save**. A location can be changed but not removed; moving a property to another state brings that state's typical rut date, unless you set your own. The form closes at once
    and the property's line shows the change (a small spinner shows while the server saves it). If the server can't
    save it, the form opens again with what you typed and a message says why.
 5. **Delete it:** click **Delete** in the open property and confirm.
@@ -1675,6 +1721,62 @@ need them and never looks anything up about land or landowners.
 
 [Back to contents](#contents)
 
+### Fine-tune a property's rut date
+
+*Settings → Cameras & properties → Properties → Edit: the Rut peak line shows the typical date for your state. Pick another Month and Day and click Save, or Reset to typical.*
+
+Every property gets a **rut peak** by itself: the typical date of peak breeding for its state or province, looked up
+from the property's location in a table built into your server. Nothing is looked up online and the location goes
+nowhere. It's an **estimate** for a whole state, so adjust it to what you see on your own ground.
+
+1. Open **Settings → Cameras & properties → Properties**. Each property's line shows its rut date on the right.
+2. Click **Edit** on the property. The **Rut peak** line says where the date came from, such as "Typical for
+   Tennessee, rough estimate", with the date on the right.
+3. Pick another **Month** and **Day**. The line changes to "Your own date".
+4. Click **Save**. The forecast is checked against your photos again with the new date; it says **Checking…**
+   for a minute or so until that's done.
+
+![A property open for editing: the Rut peak line reads Typical for Tennessee, rough estimate, with Nov 24 on the right, and Month and Day pickers under it](images/settings-property-rut.webp)
+
+- **Reset to typical** puts the state's date back. It shows once the date is your own; click it, then **Save**.
+- **"Enter yours":** some places have no typical date. In the Deep South and Texas (Florida, Alabama, Georgia,
+  Mississippi, Louisiana, Arkansas, North Carolina, Texas) the rut is months apart from one county to the next, so
+  one state date would mislead: the note gives the range, and **Where to look** links to the state wildlife
+  agency's map to look your county up on. Arizona and southwestern New Mexico (Coues deer), Alaska, Hawaii and spots outside the US and
+  Canada have none either. Pick the Month and Day yourself.
+- **"Rough estimate":** the date rests on little, and the note says why. Most states have no published statewide
+  date, so theirs is a rule of thumb for that part of the country (mid-November in the North). Tennessee's Nov 24
+  comes from one Middle Tennessee study (16 deer, one season): the state publishes no statewide date, and the rut
+  can differ by region. Canada borrows the northern states'
+  date. Fine-tune it for your spot. Plain "estimate" (Pennsylvania, Virginia, South Carolina) is a date the state's
+  own wildlife agency published.
+- **"No date yet":** a property with no location of its own has no typical date (the server's location or its
+  cameras' spots aren't used: they may be in another state). Add its location in the same form, or just enter
+  your own date.
+- **Moved the property?** A typical date follows the new location. A date you set yourself stays.
+- The date repeats every year: only the month and day count. It only shapes the odds, and only if the forecast's
+  check against your photos finds it helps. It doesn't tell you when you may hunt: **check your state's
+  regulations**.
+
+<details>
+<summary>More detail</summary>
+
+The date is the peak of **breeding** (conception), as state wildlife agencies publish it. Around it the forecast
+tells three stretches apart: pre-rut (3 to 1 weeks before), peak rut (a week either side) and post-rut (1 to 3 weeks
+after); see [how the forecast's odds are worked out](forecast-math.md#what-the-model-knows-about-each-hour). The
+sources of every date are listed in [data sources](data-sources.md#rut-dates-built-into-the-server). Within about
+a mile of a state or national border the neighbor may be named: the dates there are nearly always the same. The
+server-wide **Peak of the rut** in Location & time is used only for a property with no date of its own.
+
+</details>
+
+> **Good to know**
+>
+> - **Check your state's regulations:** Seasons, bag limits, legal shooting hours, baiting and trail-camera rules are your state's to set: check them; shooting light here is an estimate. [More](#check-your-states-regulations)
+> - **The forecast is a guide, not a promise:** The odds are estimates from your own photos and the weather, a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
+
+[Back to contents](#contents)
+
 ### Find and paste your latitude and longitude
 
 *Press and hold the spot in your phone's map app, copy the two numbers, and paste them into either box.*
@@ -1690,7 +1792,9 @@ need them and never looks anything up about land or landowners.
 - It takes `33.30, -108.45`, `33.30 -108.45`, `33.3° N, 108.45° W`, `33°18'00.0"N 108°27'00.0"W`, a `geo:` link or a
   map link with the spot in it.
 - Works for properties, camera locations, the default location and the setup wizard.
-- If the numbers look swapped (longitude first), nothing is filled and the box says so: latitude comes first.
+- If the numbers look swapped (longitude first) or a minus sign is missing, the spot lands outside the United
+  States and Canada and the box asks **Did you mean 36.07, -84.87?** Tap **Use** to take it, or **Keep** if you
+  really hunt there. A paste that can't be read changes nothing and says so.
 
 > **Good to know**
 >
@@ -1749,6 +1853,8 @@ Trail cameras are often wrong about the time, and that shifts every visit.
 ![The Cameras card with one camera open: name, note, location and facing, and Photo times wrong? open with its Clock setting and Offset](images/settings-cameras.webp)
 
 - To check a camera's clock: take a photo of your phone's clock with it, and compare the time on the photo.
+- Photos dated in the future (a camera whose date was never set, or set to 2099) are left out of the forecast
+  until the date is right, and named in the forecast's notes in the Cheap Hunter app.
 - Photo times update in seconds; photos aren't processed again. Visits, dawn, day, dusk and night and the forecast
   follow. The Photo source card shows the progress.
 - New cameras start with **Clock for new cameras** in [Location & time](#set-the-location-time-zone-and-weather).
@@ -1880,8 +1986,8 @@ missed.
 2. **Which camera?** Pick the camera you were at. When the page shows one camera (the **Cameras:** picker at the
    top), it's picked for you. Went round several cameras? Pick **Several cameras** (with several properties: at
    which property).
-3. **What did you do?** Optional: **Pulled the card**, **Filled the feeder**, **Checked the camera** or
-   **Something else**.
+3. **What did you do?** Optional: **Pulled the card**, **Filled the feeder**, **Checked the camera**, **Took the
+   camera down** or **Something else**.
 4. **When?** **Just now** is picked. Pick **This morning** (8 AM today) or **Yesterday** (this time yesterday), or
    change the date and time in the box.
 5. Optional: a note, like "new batteries".
@@ -1897,6 +2003,14 @@ you did. It has the same form.
 
 - The day gets a **people** tag in the [season log](#look-back-at-what-your-cameras-saw-season-log), and the forecast learns how visits
   change in the hours and days after people were there. A trip counts for the camera's whole property.
+- **Took the camera down** is for a camera that's no longer out (taken in for the year, broken, stolen). The
+  forecast waits for a busy camera's photos when they stop, in case its card just hasn't been pulled yet; this
+  tells it they aren't coming, so it stops waiting at once and learns from your other cameras. It needs the camera
+  picked, not **Several cameras**. If the camera goes back out, its new photos count as usual.
+- A new camera never ends that wait by itself, however busy it is: only you know whether the old card is still
+  out there. When the forecast is waiting, the note under the best sits says so and adds **Took that camera down?
+  Log it and the check catches up**, with a **Log it** button that brings you here. A date in the future
+  isn't taken for **Took the camera down**: check the year.
 - Logged the wrong one? In **Visits to the spot**, click **Delete** on its row: it goes at once, with no question.
 - The CheapHunter app asks the same on its Forecast page: **Activity → I was at a camera**.
 
@@ -1913,16 +2027,24 @@ you did. It has the same form.
    Arizona, Pacific, Alaska, Hawaii) are at the top of the list; every other zone is under **All time zones**.
 3. **Where your cameras are**: the latitude and longitude for sunrise, sunset and weather, used by properties
    without their own location. Press **📍 Use my location** to fill both from this device (it shows on a secure
-   https:// page or on the server itself), or type them ([how to find them](#find-and-paste-your-latitude-and-longitude)).
+   https:// page or on the server itself, and in the CheapHunter app's Server settings after it asks), or type or
+   paste them ([how to find them](#find-and-paste-your-latitude-and-longitude)). **This one is needed:** without a location
+   there's no sunrise, sunset, weather or week forecast, and the forecast shows a red banner with **Set the location**.
+   No location here but your cameras have spots on the map? The card says "Using your cameras' location".
 4. **Clock for new cameras**: the clock setting new cameras start with ([camera clocks](#fix-a-cameras-clock-daylight-saving-or-wrong-time)).
 5. **Use the weather forecast**: leave it checked. Without weather there's no week forecast.
-6. Optional: **Deer season opens** and **Peak of the rut** ([add your season dates](#add-your-season-dates)).
-7. Click **Save**.
+6. Optional: **Deer season opens** ([add your season dates](#add-your-season-dates)). **Peak of the rut** here
+   is only a fallback: each property has [its own rut date](#fine-tune-a-propertys-rut-date).
+Each change saves by itself, with one green "saved" note: there's no Save button on this card.
 
-![The Location and time zone card: time zone, where your cameras are with a Use my location button, clock for new cameras, use the weather forecast, and a Save button](images/settings-location-time.webp)
+![The Location and time zone card: time zone, where your cameras are with a Use my location button, clock for new cameras, use the weather forecast, and the season dates as Month and Day pickers](images/settings-location-time.webp)
 
 - The location is rounded to about 10 km before any weather request. Only that, the time zone and a date range
   are sent to Open-Meteo.
+- No location saved? The server uses the middle of your camera spots instead (spots you set on the map, or filled
+  in from your photos' GPS tags), and the card says **Using your cameras' location**. That middle point, rounded
+  to about 10 km, is then what goes to Open-Meteo. Only you (the admin) see it. To send nothing, uncheck **Use
+  the weather forecast**.
 - Changing the time zone fetches the weather again and updates photo times in seconds; photos aren't processed again.
 
 <details>
@@ -1943,20 +2065,24 @@ Settings here are saved on the server and apply right away, overriding `.env` (w
 
 ### Add your season dates
 
-*Settings → Location & time: optionally enter the day deer season opens and the peak of the rut where you hunt. The forecast uses them only if its check against your photos finds they help.*
+*Settings → Location & time: optionally enter the day deer season opens. Each property's rut date is set on the property itself; the Peak of the rut here is only a fallback. The forecast uses them only if its check against your photos finds they help.*
 
 1. Open **Settings → Location & time**.
-2. **Deer season opens (optional)**: the month and day, like **11-15**.
-3. **Peak of the rut (optional)**: the month and day the rut peaks where you hunt, like **11-10**. Your state wildlife
-   agency often publishes it. Not sure? Leave it empty.
-4. Click **Save**.
+2. **Deer season opens (optional)**: pick the month, then the day.
+3. **Peak of the rut (optional)** is only a fallback. Every property has its own rut date, filled in from its
+   location ([fine-tune the rut date](#fine-tune-a-propertys-rut-date)), and this one is used only for a property that
+   has none. Most people leave it **Not set**.
 
-![The Location and time zone card with the optional Deer season opens and Peak of the rut boxes under Use the weather forecast](images/settings-location-time.webp)
+Each pick saves by itself (a green "saved" note shows); there's no Save button on this card.
+
+![The Location and time zone card with the optional Deer season opens and Peak of the rut pickers under Use the weather forecast](images/settings-location-time.webp)
 
 - The dates repeat every year: only the month and day count.
-- Within a few minutes the server checks its forecast again against your own photos, with and without the dates. It
-  uses them only if the forecast comes out clearly better. A date that doesn't fit your photos is simply not used.
-- To stop using a date, empty its box and click **Save**.
+- As soon as you save a date, the server builds the forecast again and checks it against your own photos, with and
+  without the dates (seconds on a small server, a few minutes on a big one, even while new photos are still being
+  read). It uses them only if the forecast comes out clearly better. A date that doesn't fit your photos is simply
+  not used.
+- To stop using a date, tap its **Clear** button.
 - The dates only shape the odds. They don't tell you when you may hunt: **check your state's regulations**.
 
 <details>
@@ -2426,13 +2552,13 @@ this is the way to add a device from your phone).
 2. At the top, **Cameras:** picks what the forecast is for: **All properties**, one property or one camera; the whole
    screen follows it. **Animal** picks the animal, e.g. **Any deer**. Each shows only when there's more than one to
    choose from.
-3. Read the best sits: each card shows the day, the 2-hour window, the rough chance of a visit in big numbers
-   (such as **28%**), how much better than usual that is right under it (such as **2 times better than usual**) and the
-   weather. **See this morning ›** (or **See tomorrow evening ›**, **See Saturday
-   morning ›**: it names the sit's day) jumps to those hours in
+3. Read the best sits: on the left each card shows the day and its 2-hour window on one line, how much better than
+   usual it is (such as **2 times better than usual**) and the weather; on the right, the rough chance of a visit in
+   big numbers (such as **28%**), or, until the server trusts its percentages, the past record (such as **14 of 28**,
+   *days deer came*: in the last 4 weeks, with the whole season small under it) or a short reason. The whole card is one button (the **›** says so): tap it to jump to those hours in
    the coming week below.
 
-![The app's Forecast screen with the Water hole camera chosen under Cameras: the best sits for any deer at that camera, each with its chance of a visit as a big percent, how much better than usual right under it, the weather and a See … button that names the day, such as See tomorrow morning](images/app-forecast-camera.webp)
+![The app's Forecast screen with the Water hole camera chosen under Cameras: the best sits for any deer at that camera, each with how much better than usual and the weather on the left, and on the right how many of the last 28 days deer came, with the season small under it, and a ›](images/app-forecast-camera.webp)
 
 - The forecast is text only. Photos show only on the Season log of the Android app
   ([the season log in the app](#see-the-last-14-days-any-range-and-the-season-log-in-the-app)).
@@ -2527,7 +2653,7 @@ To change or revoke it later, tap the key under **Your share keys**
 3. Tap **Link to forecast camera** and pick the camera.
 4. The spot now shows that camera's chances and next best sit, with buttons to open its forecast or season log.
 
-![The app's Forecast screen for one camera: the best sits, each with its chance of a visit as a big percent and how much better than usual it is, and the next 7 days](images/app-forecast-camera.webp)
+![The app's Forecast screen for one camera: the best sits, each with how much better than usual it is on the left and how many of the last 28 days deer came on the right](images/app-forecast-camera.webp)
 
 - Only cameras your key may see are offered.
 - Any spot (a camera, stand or blind) can have a facing and field of view, drawn as a cone on the map.
@@ -3207,7 +3333,7 @@ Download the newest release's `docker-compose.yml` (put its version in `VERSION`
 
 ```sh
 cd /opt/cheaphunter-forecast
-VERSION=v0.1.42      # the newest version on the Releases page
+VERSION=v0.1.43      # the newest version on the Releases page
 sudo curl -fsSLO https://github.com/ilikehamradio/CheapHunterForecast/releases/download/$VERSION/docker-compose.yml
 sudo docker compose pull && sudo docker compose up -d
 ```
@@ -3285,7 +3411,9 @@ Every command and option: [Commands in the README](../README.md#commands).
 1. **Your photos and data stay on your server** and in your own storage. No analytics, no telemetry, no account.
 2. **Your photo storages**: listed and read with a login, key or read-only sign-in you can cancel. Written only
    when you upload, import or move photos, after you accept a warning.
-3. **Open-Meteo** for weather: only coordinates rounded to about 10 km, the time zone and a date range.
+3. **Open-Meteo** for weather: only coordinates rounded to about 10 km, the time zone and a date range. With no
+   location saved, that point is the middle of your camera spots (set on the map, or filled in from your photos'
+   GPS tags), rounded the same way.
 4. **GitHub**, only when you press **Download models**: an anonymous download with nothing about you or your photos.
 5. **A share link's host**, only if you paste one and accept its warning.
 6. **GitHub**, once a day, only if you turn on **Check for new versions** (off by default): it asks for the newest
@@ -3359,6 +3487,9 @@ sources](data-sources.md). The full privacy notes: [Privacy in the README](../RE
     load says **Couldn't load this: the server isn't answering**, with **Try again**.
 12. **Version X.Y.Z is out (you have …).** Only if you turned on Check for new versions: [update when it suits
     you](#update-the-server-to-a-new-version), or press ✕ to hide it until the next version.
+13. **Not saved, and nothing was changed: the server is busy with "…". Try again in a minute.** A long job (bringing
+    in results, counting everything again) had the database. The page tried a few times first. What you typed or
+    picked is still there: save it again. A **Wrong animal?** fix has **Try again** right under its photo.
 
 ![The page banner: photos waiting, about how long is left and the speed, with a thin progress bar](images/web-banner-progress.webp)
 
@@ -3490,7 +3621,8 @@ lands. The feeder feature is for record keeping only. Check your state's rules b
 Photos, detections, visits, settings and your Teach labels stay on your server and in your own storage. There's no
 analytics, no telemetry and no account with this project. The server contacts only what its features need: your
 photo storages (to list and read photos, with a login, key or read-only sign-in you can cancel), Open-Meteo for
-weather (only coordinates rounded to about 10 km, the time zone and a date range), and this project's GitHub
+weather (only coordinates rounded to about 10 km, the time zone and a date range; with no location saved, the
+middle of your camera spots, set on the map or filled in from photo GPS tags, rounded the same way), and this project's GitHub
 release when you press **Download models**. Everything it contacts is listed in
 [Outside services and data sources](https://github.com/ilikehamradio/CheapHunterForecast/blob/master/docs/data-sources.md).
 

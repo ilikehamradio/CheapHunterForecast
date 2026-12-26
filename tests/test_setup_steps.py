@@ -58,10 +58,10 @@ def _url_defs() -> str:
 @needs_node
 def test_only_at_home_fills_in_the_home_address():
     cases = {
-        "lan_page": ({"public_url": None}, "http://192.168.1.50:8911", []),
+        "lan_page": ({"public_url": None}, "http://192.168.50.50:8911", []),
         "dot_local": ({"public_url": None}, "http://forecast.local:8911", []),
         "saved_home": ({"public_url": "http://10.0.0.5:8911"}, "http://127.0.0.1:8911", []),
-        "loopback_found": ({"public_url": None}, "http://127.0.0.1:8911", ["192.168.1.50"]),
+        "loopback_found": ({"public_url": None}, "http://127.0.0.1:8911", ["192.168.50.50"]),
         "loopback_none": ({"public_url": None}, "http://localhost:8911", []),
         "saved_web": ({"public_url": "https://forecast.example.com"}, "https://forecast.example.com", []),
     }
@@ -72,8 +72,8 @@ def test_only_at_home_fills_in_the_home_address():
                 % json.dumps(u)) + "var INFO = %s;\n" % json.dumps({**info, "home_addresses": found}) + _url_defs()
         r = subprocess.run(["node", "-e", defs + "\nconsole.log(JSON.stringify(homeGuess()));"], capture_output=True, text=True, check=True)
         out[k] = json.loads(r.stdout)
-    assert out == {"lan_page": "http://192.168.1.50:8911", "dot_local": "http://forecast.local:8911",
-                   "saved_home": "http://10.0.0.5:8911", "loopback_found": "http://192.168.1.50:8911",
+    assert out == {"lan_page": "http://192.168.50.50:8911", "dot_local": "http://forecast.local:8911",
+                   "saved_home": "http://10.0.0.5:8911", "loopback_found": "http://192.168.50.50:8911",
                    "loopback_none": "", "saved_web": ""}
 
 
@@ -112,10 +112,10 @@ def test_done_step_waits_until_the_key_is_saved():
 @needs_node
 def test_key_file_has_the_key_the_address_and_one_plain_line():
     i = PLAIN.index("const KEY_TIP"); j = PLAIN.index("function saveKeyFile")
-    r = subprocess.run(["node", "-e", PLAIN[i:j] + "console.log(JSON.stringify(keyText('chf_example', 'http://192.168.1.50:8911')));"],
+    r = subprocess.run(["node", "-e", PLAIN[i:j] + "console.log(JSON.stringify(keyText('chf_example', 'http://192.168.50.50:8911')));"],
                        capture_output=True, text=True, check=True)
     t = json.loads(r.stdout)
-    assert "Key: chf_example\n" in t and "Server: http://192.168.1.50:8911\n" in t
+    assert "Key: chf_example\n" in t and "Server: http://192.168.50.50:8911\n" in t
     assert t.count("\n\n") == 2 and "don't share it" in t
     assert 'a.download = "cheaphunter-forecast-admin-key.txt"' in PLAIN and "URL.revokeObjectURL" in PLAIN
 

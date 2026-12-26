@@ -96,7 +96,7 @@ def test_blank_names_are_refused_and_names_are_trimmed(client, service, source):
     cams = {c["camera"]: c["name"] for c in client.get("/api/v1/cameras", headers=H).json()}
     assert cams["feeder"].strip()
     assert client.patch("/api/v1/cameras/feeder", headers=H, json={"name": "  Creek  "}).json()["name"] == "Creek"
-    assert client.post("/api/v1/properties", headers=H, json={"name": " River farm "}).json()["name"] == "River farm"
+    assert client.post("/api/v1/properties", headers=H, json={"name": " River farm ", "lat": 36.07, "lon": -84.87}).json()["name"] == "River farm"
     key = client.post("/api/v1/share-keys", headers=H, json={"label": " Buddy ", "scopes": ["forecast"]}).json()
     assert key["label"] == "Buddy"
     k = key["key_id"]

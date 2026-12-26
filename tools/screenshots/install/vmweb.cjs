@@ -1,6 +1,6 @@
 // Browser shots of a server running in a throwaway VM, for the install guides.
 //   node vmweb.cjs ORIGIN REAL OUT_DIR SCRIPT
-// ORIGIN is the address the guide shows (e.g. http://192.168.1.50); REAL is where the VM's port is forwarded on
+// ORIGIN is the address the guide shows (e.g. http://192.0.2.50); REAL is where the VM's port is forwarded on
 // this computer (e.g. http://127.0.0.1:18082). Every request the page makes to ORIGIN is fetched from REAL by
 // Playwright itself, and everything else is refused, so the browser never opens a connection to ORIGIN or to any
 // other address. SCRIPT is a list of steps, one per line:

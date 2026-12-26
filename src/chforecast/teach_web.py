@@ -4,12 +4,13 @@ leave this server except to the admin's own browser.
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import BaseModel, Field
+from pydantic import Field
 
-from . import corrections, teach
+from .body import Body
+from . import corrections, db, teach
 
 
-class LabelIn(BaseModel):
+class LabelIn(Body):
     det_id: int
     label: str = Field(..., max_length=32)
 
@@ -28,11 +29,10 @@ def router(service, admin) -> APIRouter:
             fn()
 
     def changed(det_id, pid=None):
-        """A label counts at once (pipeline.labeled_from_rows): the photo is counted again, the lookalikes follow."""
+        """A label counts at once (pipeline.labeled_from_rows): the photo is counted again, in the same transaction."""
         pid = pid if pid is not None else photo_of(det_id)
         if pid is not None:
             corrections.recount_around(service.reader(), s, [pid])
-        corrections_learn()
 
     def clf():
         c = service.classifier
@@ -73,25 +73,29 @@ def router(service, admin) -> APIRouter:
         if not teach.valid_label(body.label, c.head()[0]):
             raise HTTPException(422, f"unknown label {body.label!r}")
         try:
-            teach.add_label(service.reader(), body.det_id, body.label, s.zone)
+            with db.transaction(service.reader()) as con:       # the label and its counts, or neither
+                teach.add_label(con, body.det_id, body.label, s.zone)
+                changed(body.det_id)
         except LookupError as e:
             raise HTTPException(404, str(e))
-        changed(body.det_id)
+        corrections_learn()
         return state()
 
     @r.delete("/label/{det_id}")
     def undo(det_id: int):
         pid = photo_of(det_id)
-        teach.undo_label(service.reader(), det_id, s.zone)
-        changed(det_id, pid)
+        with db.transaction(service.reader()) as con:
+            teach.undo_label(con, det_id, s.zone)
+            changed(det_id, pid)
+        corrections_learn()
         return state()
 
     @r.delete("/labels")
     def clear():
-        c = service.reader()
-        pids = [x[0] for x in c.execute("SELECT DISTINCT photo_id FROM user_labels WHERE photo_id IS NOT NULL")]
-        teach.clear_labels(c, s.zone)
-        corrections.recount_around(c, s, pids)
+        with db.transaction(service.reader()) as c:
+            pids = [x[0] for x in c.execute("SELECT DISTINCT photo_id FROM user_labels WHERE photo_id IS NOT NULL")]
+            teach.clear_labels(c, s.zone)
+            corrections.recount_around(c, s, pids)
         corrections_learn()
         return state()
 

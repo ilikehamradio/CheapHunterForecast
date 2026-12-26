@@ -112,9 +112,13 @@ def test_share_keys_and_no_key_get_nothing(client):
 def test_choices_are_the_picker(client):
     r = client.get("/api/v1/corrections/choices", headers=A).json()
     labels = [c["label"] for c in r["choices"]]
-    assert labels[:4] == ["buck", "doe", "deer", "fawn"] and "raccoon" in labels
-    assert labels[4] == "raccoon" and labels[-4:] == ["none", "other", "person", "vehicle"] and r["learns"]
-    assert next(c for c in r["choices"] if c["label"] == "none")["name"] == "No animal"
+    assert labels[:5] == ["none", "buck", "doe", "deer", "fawn"] and labels[5:10] == ["turkey", "raccoon", "coyote", "squirrel", "rabbit"]
+    assert labels[-3:] == ["other", "person", "vehicle"] and r["learns"] and len(labels) == len(set(labels))
+    assert r["choices"][0] == {"label": "none", "name": "Not an animal", "group": "none",
+                               "hint": "stump, salt block, branch"}
+    # the usual ones first; the rest, all at the end, are marked for a "More animals" button
+    assert [c["label"] for c in r["choices"] if not c.get("more")] == labels[:10]
+    assert {"other", "person", "vehicle", "bear", "dog"} <= {c["label"] for c in r["choices"] if c.get("more")}
 
 
 def test_photo_fix_counts_at_once_and_undo_puts_it_back(client, svc):
@@ -185,7 +189,7 @@ def test_visit_fix_and_no_animal(client, svc):
     vid = con.execute("SELECT visit_id FROM sightings WHERE photo_id = ?", (pid,)).fetchone()[0]
     c = client.post("/api/v1/corrections", headers=A, json={"target": {"visit_id": vid, "from": "raccoon"},
                                                             "label": "none"}).json()
-    assert c["photos"] == 1 and c["name"] == "No animal"
+    assert c["photos"] == 1 and c["name"] == "Not an animal"
     assert not con.execute("SELECT 1 FROM sightings WHERE photo_id = ?", (pid,)).fetchone()   # not counted at all
     assert counted(svc) == {"raccoon": 15, "doe": 3}
 
@@ -366,8 +370,8 @@ def test_a_correction_survives_retrain_recheck_backfill_and_reprocessing(client,
 
 def test_choices_without_a_species_model_still_list_the_usual_species():
     labels = [c["label"] for c in corrections.choices(models.Unclassified())]
-    assert labels[:7] == ["buck", "doe", "deer", "fawn", "raccoon", "turkey", "coyote"] and "bear" in labels
-    assert labels[-4:] == ["none", "other", "person", "vehicle"]
+    assert labels[:8] == ["none", "buck", "doe", "deer", "fawn", "turkey", "raccoon", "coyote"] and "bear" in labels
+    assert labels[-3:] == ["other", "person", "vehicle"]
 
 
 def test_buck_and_doe_card_fixes_one_kind_or_the_whole_visit(client, svc):

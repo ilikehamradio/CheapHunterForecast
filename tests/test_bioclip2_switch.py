@@ -308,7 +308,7 @@ def test_schema_17_marks_stored_vectors_as_bioclip(tmp_path):
     assert con.execute("SELECT value FROM meta WHERE key = 'embedder'").fetchone()[0] == "bioclip"
     con.close()
     c2 = db.init(tmp_path / "g.db")
-    assert db.get_meta(c2, "schema_version") == str(db.SCHEMA_VERSION) == "18"
+    assert db.get_meta(c2, "schema_version") == str(db.SCHEMA_VERSION)
     assert {"embeddings_stash", "label_vec_stash"} <= {r[0] for r in c2.execute(
         "SELECT name FROM sqlite_master WHERE type = 'table'")}
 

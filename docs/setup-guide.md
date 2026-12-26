@@ -218,7 +218,7 @@ route itself.)
    `.env.example` as `env.example`, because release files can't start with a dot):
 
    ```sh
-   VERSION=v0.1.42
+   VERSION=v0.1.43
    sudo mkdir -p /opt/cheaphunter-forecast && cd /opt/cheaphunter-forecast
    sudo curl -fsSLO https://github.com/ilikehamradio/CheapHunterForecast/releases/download/$VERSION/docker-compose.yml
    sudo curl -fsSL -o .env.example https://github.com/ilikehamradio/CheapHunterForecast/releases/download/$VERSION/env.example
@@ -297,7 +297,7 @@ section, with ready-made stacks, is next: [Portainer (stacks)](#portainer-stacks
 ```yaml
 services:
   forecast:
-    image: ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.42
+    image: ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.43
     restart: unless-stopped
     ports:
       - "80:80"                      # or "8080:80" if port 80 is taken
@@ -364,7 +364,7 @@ photos are.)
 #### Step 1: the image
 
 **Releases published (the normal case).** The stacks below use the published image,
-`ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.42`. Change `0.1.42` to the newest version on the
+`ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.43`. Change `0.1.43` to the newest version on the
 [Releases](https://github.com/ilikehamradio/CheapHunterForecast/releases) page. Portainer downloads it when you
 deploy.
 
@@ -407,7 +407,7 @@ network, so no port is published on the host.
 ```yaml
 services:
   forecast:
-    image: ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.42   # the newest version on the Releases page
+    image: ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.43   # the newest version on the Releases page
     container_name: cheaphunter-forecast     # what your proxy forwards to (you may change it)
     restart: unless-stopped
     volumes:
@@ -450,7 +450,7 @@ host in the stack: the photos live there.
 ```yaml
 services:
   forecast:
-    image: ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.42   # the newest version on the Releases page
+    image: ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.43   # the newest version on the Releases page
     container_name: cheaphunter-forecast     # what your proxy forwards to (you may change it)
     restart: unless-stopped
     volumes:
@@ -482,7 +482,7 @@ For a server on your home network, reached over plain `http://` at its address (
 ```yaml
 services:
   forecast:
-    image: ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.42   # the newest version on the Releases page
+    image: ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.43   # the newest version on the Releases page
     container_name: cheaphunter-forecast
     restart: unless-stopped
     ports:
@@ -583,7 +583,7 @@ Everything the server keeps is in the volume `cheaphunter-forecast-data`, and ph
 
 1. **Stacks → cheaphunter-forecast → Editor.**
 2. Change the version in the `image:` line to the newest on the [Releases](https://github.com/ilikehamradio/CheapHunterForecast/releases)
-   page, e.g. `ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.42`.
+   page, e.g. `ghcr.io/ilikehamradio/cheaphunter-forecast:0.1.43`.
 3. Click **Update the stack**, with **Re-pull image and redeploy** turned on.
 
 With an image you built yourself: on your computer, `cd CheapHunterForecast && git pull`, build and send it again
@@ -641,7 +641,10 @@ goes to the previous step.
 
 ### Step 1 of 7: where are your cameras?
 
-<img src="images/setup-location.webp" width="300" alt="Step 1 of 7, Where are your cameras: a Use my location button, latitude 33.30 and longitude -108.45, Save and continue, Skip for now">
+**Needed for the forecast, and it can't be skipped:** sunrise, sunset, shooting light, the weather and the typical
+rut date for your area all come from this location. Without it there's no forecast for the coming week.
+
+<img src="images/setup-location.webp" width="300" alt="Step 1 of 7, Where are your cameras: a Use my location button, latitude 33.30 and longitude -108.45, Save and continue">
 
 1. Tap **Use my location** if you're near your cameras. Your browser asks for permission: allow it. (The button
    only appears on an `https://` page or on the server itself.) The location is rounded to 2 decimals (about 1 km)
@@ -651,8 +654,11 @@ goes to the previous step.
    into either box: both fill.
 3. Tap **Save and continue**.
 
-Not sure yet? **Skip for now**: there's no weather or sunrise and sunset until it's set, in **Settings → Location &
-time**. Each property can have its own location later. For the weather, the server sends Open-Meteo only this point
+Not sure of the exact spot? A rough one is fine (the town nearest your cameras will do), and you can change it later
+in **Settings → Location & time**. It's saved for your first property too, and the last step shows that property's
+typical rut date, an estimate you can fine-tune in **Settings → Cameras & properties**. Each further property gets its own location when you add it. (A server set up earlier with no location uses the
+middle of your cameras' spots, set on the map or filled in from your photos' GPS tags, and that point is
+what goes to the weather service.) For the weather, the server sends Open-Meteo only this point
 rounded to about 10 km, the time zone and a date range ([weather data by Open-Meteo.com](https://open-meteo.com/),
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), free for non-commercial use:
 [data sources](data-sources.md#open-meteo-weather)).
@@ -1105,7 +1111,7 @@ stored (photos with boxes that were never classified at the new value go through
 detections** (default on) leaves out static objects the camera keeps mistaking for animals, like a bucket or a
 stump. Every setting is explained in the [user guide](user-guide.md) ([detection and counting](howto/change-how-photos-are-counted.md)).
 
-![The Location and time zone card: time zone, default latitude and longitude, clock for new cameras and fetch weather, and a Save button](images/settings-location-time.webp)
+![The Location and time zone card: time zone, default latitude and longitude, clock for new cameras, use the weather forecast, and the season dates as Month and Day pickers; each change saves by itself](images/settings-location-time.webp)
 
 ## 5. Pair the CheapHunter app
 
@@ -1141,7 +1147,7 @@ You need the CheapHunter app on your phone, and a computer (or a second screen) 
    **Status** for the admin key; and under **Test or disconnect**, **Test the connection** and **Disconnect from
    this server**.
 
-   <img src="images/app-forecast.webp" width="320" alt="The app's Forecast screen: the Server button at the top right, the Cameras: picker, the animal choice, and the best sits with dates, times, how much better than usual, the weather, the chance of a visit and a See this morning button"> <img src="images/app-paired.webp" width="320" alt="The app's Forecast server screen when connected: under Connected, server http://192.168.1.50, key Admin (full access to this server) and Connection: Home network only with the date you allowed it; under Server tools, Share with someone, Upload photos, Photos & storage, Server settings, Open web control panel and Check for new versions">
+   <img src="images/app-forecast.webp" width="320" alt="The app's Forecast screen: the Upload and Server buttons at the top right, the Cameras: picker, the animal choice, and the best sits with dates, times, how much better than usual and the weather on the left, the chance of a visit and a › on the right"> <img src="images/app-paired.webp" width="320" alt="The app's Forecast server screen when connected: under Connected, server http://192.168.1.50, key Admin (full access to this server) and Connection: Home network only with the date you allowed it; under Server tools, Share with someone, Upload photos, Photos & storage, Server settings, Open web control panel and Check for new versions">
 
 Using the forecast in the app (cameras, the season log, share keys, offline) is in the
 [user guide](howto/use-the-forecast-in-the-app.md).
@@ -1621,17 +1627,17 @@ By hand, it's the same:
 
 ```sh
 cd /opt/cheaphunter-forecast
-VERSION=v0.1.42      # the newest version on the Releases page
+VERSION=v0.1.43      # the newest version on the Releases page
 sudo curl -fsSLO https://github.com/ilikehamradio/CheapHunterForecast/releases/download/$VERSION/docker-compose.yml
 sudo curl -fsSL -o .env.example https://github.com/ilikehamradio/CheapHunterForecast/releases/download/$VERSION/env.example
 sudo docker compose pull
 sudo docker compose up -d                    # add --profile https with built-in HTTPS
 ```
 
-Each release's `docker-compose.yml` names its exact image version (e.g. `:0.1.42`), so `docker compose pull` on its
+Each release's `docker-compose.yml` names its exact image version (e.g. `:0.1.43`), so `docker compose pull` on its
 own never upgrades you by surprise: it only fetches that same version again. Updating always means a newer
 `docker-compose.yml`, as above. To stay on (or try) another version, set `CHF_IMAGE_TAG` in `.env` to it (e.g.
-`CHF_IMAGE_TAG=0.1.42`); it wins over the version in `docker-compose.yml`, and the installer keeps it on updates
+`CHF_IMAGE_TAG=0.1.43`); it wins over the version in `docker-compose.yml`, and the installer keeps it on updates
 (remove it to follow the releases again). Database changes are applied automatically on start. Make a backup before a big update anyway.
 
 Image tags, for each release `vX.Y.Z`: `X.Y.Z`, `X.Y`, `X` and `latest` (a pre-release such as `vX.Y.Z-rc.1` gets
@@ -1668,7 +1674,7 @@ containers) is listed and needs a yes first. It never opens firewall ports, chan
 | `INSTALL_DIR` | Install folder (default `/opt/cheaphunter-forecast`). It may already hold a `docker-compose.override.yml`. |
 | `TZ`, `LAT`, `LON`, `PHOTO_SOURCE`, `PHOTO_DIR`, `PUBLIC_URL`, `HTTP_PORT`, `BIND_ADDR` | As in `.env`. `PHOTO_DIR` (default `<install folder>/photos`, created if missing) is asked for and used only with a `local:` source; with `rclone:` no host folder is made or mounted |
 | `DOMAIN` | Your domain, `sslip` for `<ip>.sslip.io`, or `none` for no built-in HTTPS |
-| `CHF_REF` | Release tag whose files to install, e.g. `v0.1.42` (default: the installer's own release). Better: run that release's own installer, `.../releases/download/v0.1.42/install.sh` |
+| `CHF_REF` | Release tag whose files to install, e.g. `v0.1.43` (default: the installer's own release). Better: run that release's own installer, `.../releases/download/v0.1.43/install.sh` |
 | `CHF_NONINTERACTIVE=1` | Never prompt (also the case with no terminal) |
 | `CHF_MODELS` | `download` or `skip`: the detection models (about 390 MB from this project's GitHub release) at the end. Asked, default yes; without a terminal and without `CHF_MODELS` they're skipped (press **Download models** in the web app later) |
 
