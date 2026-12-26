@@ -4,12 +4,13 @@ leave this server except to the admin's own browser.
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import BaseModel, Field
+from pydantic import Field
 
+from .body import Body
 from . import corrections, teach
 
 
-class LabelIn(BaseModel):
+class LabelIn(Body):
     det_id: int
     label: str = Field(..., max_length=32)
 

@@ -294,7 +294,11 @@ r_day = (Σ p_cal(h) / (u · n)) ^ β      over the day's n shooting-light hours
 **No percentage yet.** For an animal whose percentages the self-check hasn't found reliable (below), the API sends
 `p: null` and `pct: null` for its hours and best sits, with `show_pct: false` and a `pct_note`. `ratio` and `q` are
 still sent, so the sits are still ranked and the grid still colored; the screens say why instead of a number
-(`pct_reason`: "Checking…", "More weeks needed" or "Not reliable yet"). (Older CheapHunter apps skip hours and sits without a number, so they show the forecast for those animals
+(`pct_reason`: "Location needed", "Checking…", "More weeks needed" or "Not reliable yet"). "Location needed"
+comes first: with no location (none of the property's own, no default in Location & time, no camera spot to fall
+back on) light falls back to a fixed 6 am to 6 pm and there's no weather, so the check can't pass. The check runs
+again at once when a location, the time zone, the visit gap, a camera's property or a view group changes, and at its
+next look when its stored setup (a hash, `setup`) no longer matches. (Older CheapHunter apps skip hours and sits without a number, so they show the forecast for those animals
 again once the self-check passes.) Where a number is needed for drawing, the web app works it back from the ratio:
 p = u · r^(1/β).
 

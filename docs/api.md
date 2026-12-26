@@ -52,7 +52,7 @@ so an uptime monitor can check `/` or `/api/v1/health` with either. The token is
 | `POST /api/v1/recheck/pause`, `POST /api/v1/recheck/resume` | admin | stop the re-check where it is (also across a restart) or carry on; both answer like `GET /api/v1/recheck` |
 | `GET /api/v1/recheck/changes?job=recheck:<id>&limit=100&offset=0` | admin | what a run changed, old against new: `{"total", "items": [{det_id, photo_id, old, old_prob, new, new_prob, now, owner}]}` (`now`: the label today; `owner`: you labeled it since, so an Undo of the run leaves it) |
 | `POST /api/v1/recheck/undo`, `POST /api/v1/recheck/notice/dismiss` | admin | `{"job": "recheck:<id>"}`: put back what a run changed (your own labels stay; 404 for an unknown run), answering `{"photos", ...GET}`; close the switch notice. Share keys get 403 on every re-check route |
-| `GET /api/v1/status` | admin | version, `data_as_of`, queue counts, cameras (with `property_id`, `photos` counted and `copies`: files left out because they hold the same bytes as a photo counted already), source health, and `activity` (below) |
+| `GET /api/v1/status` | admin | version, `data_as_of` (the newest photo not dated in the future), `future_photos` (`[{camera, name, photos, newest}]`: cameras with photos dated more than a day ahead, a wrong clock; left out of the forecast) and `future_note` (a plain sentence, or null), queue counts, cameras (with `property_id`, `photos` counted and `copies`: files left out because they hold the same bytes as a photo counted already), source health, and `activity` (below) |
 | `GET /api/v1/cameras`, `PATCH /api/v1/cameras/{id}` | admin | `[{camera, name, note, clock, offset_hours, property_id, lat, lon, facing, fov, range_m, view}]`; rename, notes, `property_id` (move it), `lat`/`lon`, `facing`, `fov` and `range_m` (below), clock fixes (a clock or offset change works that camera's photo times out again from the stored camera times; no photo is processed again). `PATCH` answers with the camera in the same shape |
 | `GET /api/v1/refills?property=`, `POST/DELETE /api/v1/refills` | admin | your own trips to the cameras ("I was at a camera": a card pull, a refill, a check), which count toward "since people were there" in the forecast. `POST` takes `ts` (local time, required), `note`, and optionally `camera` (which camera; the visit is then on that camera's property, 422 if a different `property_id` is sent too, 404 for an unknown camera), `kind` (`card`, `refill`, `check`, `other`, or `""`: not said) and `property_id` (default 1, used when no `camera` is sent). Older apps that send only `ts`, `note` and `property_id` still work. `GET` rows are `{refill_id, property_id, ts, note, camera, kind}`; older entries have `camera: null` and `kind: ""`. The forecast counts each visit for its whole property |
 | `GET/PUT /api/v1/feeder?property=` | admin | one property's automatic feeder schedule (default property 1) |
@@ -255,7 +255,7 @@ Per animal (`animals{g}`, and per property in `properties[].animals{g}` for `hou
 | `pct_note` | string or `null` | Why there's no percentage, in plain words ("Needs more weeks of photos for a percentage: …", "Not reliable enough yet on your photos: …", "Checking the forecast…"); `null` when `show_pct` |
 | `show_range` | bool | One % isn't reliable but a range is (it held week by week and is at most 40 points wide): the windows carry `pct_low`/`pct_high`, and `pct_note` explains it. `pct_reason` stays `not_reliable` for older apps |
 | `range` | object or `null` | With `show_range`: `half_pts` (give or take, in points), `weeks` and `held` (how many checked weeks a range that wide held) |
-| `pct_reason` | string or `null` | The same in a word, for a card: `checking`, `more_weeks` or `not_reliable`; `null` when `show_pct` |
+| `pct_reason` | string or `null` | The same in a word, for a card: `no_location` (no location for sunrise, sunset and weather: the owner sets it in Settings → Location & time; it comes first, before `checking`), `checking`, `more_weeks` or `not_reliable`; `null` when `show_pct` |
 | `usual` | 0..1 | How often a usual hour in shooting light had a visit (recency-weighted) |
 | `usual_sit` | 0..1 | The same for a usual 2-hour sit |
 | `sit_k` | 0.5..1.5 | How the two hours of a sit are linked |
@@ -270,6 +270,12 @@ first check (a new server, or the first start after an upgrade; it runs within s
 pending: true, eta_minutes}`, and every animal has `show_pct: false` with a `pct_note` that says "Checking the forecast
 against your photos… (about N min)". A forecast stored by an older version is sent the same way until it's rebuilt,
 so its uncalibrated percentages are never shown.
+
+`location_missing` (newer servers) is `true` when some property in the selection has no location to use: none of its
+own, no default in Settings → Location & time and no camera spot (a property without the first two uses the middle of
+its cameras' spots, else of every camera's). Then there's no sunrise, sunset or weather there, and animals without a
+percentage say `pct_reason: "no_location"`. Which properties: `properties[].location_set`. Coordinates are never
+sent; share keys see the same flag and no locations.
 
 **`p: null`.** While the self-check hasn't found an animal's percentages reliable (`show_pct: false`, for example on a
 new server, before about 4 weeks of photos, or for an animal whose percentages didn't come close to what happened),
@@ -492,7 +498,7 @@ page (`appsignin.py`):
 | `DELETE /api/v1/pair` | A device key removes itself (the app disconnecting): 204. With the admin key nothing happens. |
 | `GET /web/api/devices`, `DELETE /web/api/devices/{id}` | Admin. The added devices (`device_id`, `label`, `created_at`, `last_used_at`, `this`; never the key) and `code_left` (seconds the waiting code still works). Remove one: it stops working at once, its Server settings sessions too. |
 | `DELETE /api/v1/admin/web-signin` | Ends every app session and any unused code: `{"ended": n}`. The app calls it when the screen closes, when it disconnects and when it connects with another key. |
-| `POST /app-signin` | No token. Form body `code=...` (never a query string). A good code: 303 to `./#settings` (no code in it) and an httpOnly, SameSite=Strict cookie `chf_app` (Secure over https) holding a new session id, kept on the server only as a hash, for at most an hour. Anything else: 400 with a short "sign-in has expired" page. |
+| `POST /app-signin` | No token. Form body `code=...` (never a query string), optionally `&section=location` (a plain lowercase word: the Settings section to open; anything else is ignored). A good code: 303 to `./#settings` or `./#settings/<section>` (no code in it) and an httpOnly, SameSite=Strict cookie `chf_app` (Secure over https) holding a new session id, kept on the server only as a hash, for at most an hour. Anything else: 400 with a short "sign-in has expired" page. |
 
 An app session is the admin for the web app and the API it calls, with two exceptions: `GET /web/api/pairing` sends
 no token and no QR code (`{"token": null, "svg": null, "in_app": true, ...}`), and `POST /web/api/pairing/rotate` is

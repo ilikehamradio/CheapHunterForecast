@@ -83,9 +83,9 @@ const round2 = x => Math.round(x * 100) / 100;
 function stepLocation() {
   const geo = window.isSecureContext && navigator.geolocation;
   page("location", "Where are your cameras?",
-    "<p>Used for sunrise and sunset times and the weather forecast. A rough spot is fine: it’s rounded to about 1 km on this device, and to about 10 km before any weather request. It only goes to your own server.</p>"
-    + (geo ? '<p><button class="btn" type="button" id="sgeo">📍 Use my location</button></p>'
-      : '<p class="note">“Use my location” only works on a secure (https://) page or on the server itself. Type the numbers instead: in a map app, press and hold the spot to see them.</p>')
+    "<p><b>Needed for the forecast:</b> sunrise and sunset, shooting-light hours and the weather all come from it. Without it there’s no forecast for the coming week. A rough spot is fine: it’s rounded to about 1 km on this device, and to about 10 km before any weather request. It only goes to your own server.</p>"
+    + (geo ? '<p><button class="btn" type="button" id="sgeo">📍 Use my location</button></p>' : "")
+    + '<p class="note">Not at the cameras? In a maps app, press and hold your hunting spot to copy its numbers, then paste them into either box.</p>'
     + '<div class="two"><div><label class="f" for="slat">Latitude</label><input id="slat" data-ll="lat" type="text" inputmode="text" placeholder="e.g. 33.30" value="' + (INFO.lat == null ? "" : INFO.lat) + '"></div>'
     + '<div><label class="f" for="slon">Longitude</label><input id="slon" data-ll="lon" type="text" inputmode="text" placeholder="e.g. -108.45" value="' + (INFO.lon == null ? "" : INFO.lon) + '"></div></div>' + window.chfLatLon.hint()
     + '<p class="note">Different properties can get their own locations later, in Settings.</p>',
@@ -102,12 +102,13 @@ function stepLocation() {
     if (!a && !o) { skipLocation(); return; }
     const lat = Number(a), lon = Number(o);
     if (!a || !o || !isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) { err("Give both numbers: latitude between -90 and 90, longitude between -180 and 180."); return; }
+    if (lat === 0 && lon === 0) { err("0, 0 is in the ocean, not where your cameras are. Type your spot’s numbers, or press and hold it in a maps app to copy them."); return; }
     try { await api("web/api/admin/settings", {method: "PUT", body: {lat: round2(lat), lon: round2(lon)}, btn: $("snext"), ok: null}); INFO.lat = round2(lat); INFO.lon = round2(lon); next(); } catch (e) { err(e.message); }
   };
   $("sskip").onclick = skipLocation;
 }
 function skipLocation() {
-  if (INFO.lat == null && !confirm("Without a location there’s no weather and no sunrise or sunset times in the forecast. You can add it later in Settings. Skip it?")) return;
+  if (INFO.lat == null && !confirm("Without a location the forecast has no weather, no sunrise or sunset times and no week forecast. Set it later in Settings → Location & time (a banner reminds you). Skip it?")) return;
   next();
 }
 
@@ -295,6 +296,8 @@ async function stepDone() {
   let p; try { p = await api("web/api/pairing"); } catch (e) { p = {error: e.message}; }
   page("done", "You’re all set",
     "<p>Your server is set up, and this browser is signed in.</p>"
+    // skipped the location: said once more here, with the way back (the forecast's banner says it too)
+    + (INFO.lat == null ? '<p class="banner bad" id="snoloc"><b>No location yet:</b> the forecast has no sunrise, sunset, weather or week forecast until you set where your cameras are. <button class="btn" type="button" id="sgoloc">Set the location</button></p>' : "")
     + "<h3>Connect your phone</h3>"
     + (p.warning ? '<p class="banner' + (window.chfPlain.urlMessage(p.warning).bad ? " bad" : "") + '">' + window.chfPlain.urlMessage(p.warning).html + "</p>" : "")
     + (p.svg ? '<div class="qr">' + p.svg + '</div><p class="note">Open CheapHunter on your phone, tap <b>Forecast</b>, then <b>Scan the code</b>.</p>'
@@ -308,6 +311,7 @@ async function stepDone() {
       + '<label class="saved"><input type="checkbox" id="ssaved"> I saved my key somewhere safe</label>' : "")
     + '<p class="note">Forecasts are a guide, not a promise, and not legal advice: check your state’s regulations on seasons, legal shooting hours, baiting and trail cameras.</p>',
     '<button class="btn primary" type="button" id="snext">Open my forecast</button>');
+  if ($("sgoloc")) $("sgoloc").onclick = () => go("location");
   const tok = p.token || "";
   const showTok = on => { $("stok").textContent = on ? tok : "••••••••••••••••"; $("sshow").textContent = on ? "Hide" : "Show"; return $("stok"); };
   $("sshow").onclick = () => showTok($("stok").textContent !== tok);

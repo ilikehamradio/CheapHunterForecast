@@ -246,9 +246,11 @@ def gather(con, s, sel: set[str]) -> list[Prop]:
     # properties the copies are marked (dup_hours), never taken away from a property's own forecast
     vkey = views.counting_keys(con, sel)
     sh = views.shared(con, sel)
-    photos = [(db.parse_ts(r["ts"]), r) for r in con.execute(PHOTOS_SQL) if r["camera"] in sel]
+    cut = db.future_cutoff(s.zone)        # photos dated in the future (a wrong camera clock) aren't history
+    photos = [(db.parse_ts(r["ts"]), r) for r in con.execute(PHOTOS_SQL) if r["camera"] in sel and r["ts"] <= cut]
     sightings = [(db.parse_ts(r["ts"]), r["camera"], r["label"])
-                 for r in con.execute("SELECT ts, camera, label FROM sightings") if r["camera"] in sel]
+                 for r in con.execute("SELECT ts, camera, label FROM sightings") if r["camera"] in sel
+                 and r["ts"] <= cut]
     refills = defaultdict(list)
     for ts, pid in con.execute("SELECT ts, property_id FROM refills"):
         refills[pid].append(datetime.fromisoformat(ts))

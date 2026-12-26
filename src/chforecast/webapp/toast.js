@@ -51,8 +51,13 @@ function place(near) {
 // button pressed. Either waits while the pointer is on it or it has the keyboard focus, and goes with its ×.
 function show(kind, text, near) {
   if (!text) return null;
-  const b = host(), t = document.createElement("div"), m = document.createElement("span"), x = document.createElement("button");
-  t.className = "toast " + (kind === "err" ? "err" : "ok");
+  const b = host();
+  // the same words already showing (a double tap, two quick saves): that one stays and starts its time again, so
+  // toasts never stack up identical ones over the page
+  const same = [...b.children].find(x => x.dataset.kind === kind && x.dataset.text === String(text));
+  if (same) { same.again(); place(near); return same; }
+  const t = document.createElement("div"), m = document.createElement("span"), x = document.createElement("button");
+  t.className = "toast " + (kind === "err" ? "err" : "ok"); t.dataset.kind = kind; t.dataset.text = String(text);
   t.setAttribute("role", kind === "err" ? "alert" : "status");
   m.className = "toastmsg"; m.textContent = text;
   x.type = "button"; x.className = "toastx"; x.setAttribute("aria-label", "Close"); x.textContent = "×";
@@ -61,6 +66,7 @@ function show(kind, text, near) {
   const close = () => { clearTimeout(timer); t.remove(); };
   const later = () => { clearTimeout(timer); if (!hover && !focus) timer = setTimeout(close, kind === "err" ? ERR_MS : okMs(text)); };
   x.onclick = close;
+  t.again = later;
   // the timer waits while the pointer is on it or the keyboard focus is in it, and starts again from the top after
   t.onmouseenter = () => { hover = true; clearTimeout(timer); }; t.onmouseleave = () => { hover = false; later(); };
   t.addEventListener("focusin", () => { focus = true; clearTimeout(timer); });

@@ -275,9 +275,17 @@ def process_one(con, source, detector, classifier, s: Settings) -> bool:
                         (facts.profile, facts.cam_time.strftime(ISO), ts.strftime(ISO), facts.temp_f,
                          int(facts.ir), persons, DAMAGED if facts.damaged else None, db.now_local(s.zone), pid))
             keep_hash(con, pid, row["size"], sha)
-            if facts.gps:                     # fill in where the camera is, unless someone set it already
-                con.execute("UPDATE cameras SET lat = ?, lon = ? WHERE camera = ? AND lat IS NULL",
-                            (*facts.gps, row["camera"]))
+            if facts.gps and con.execute("SELECT 1 FROM cameras WHERE camera = ? AND lat IS NULL",
+                                         (row["camera"],)).fetchone():
+                # fill in where the camera is, unless someone set it already; a property with no location of its
+                # own (and no server default) uses its cameras' spots, so its sightings' light is worked out again
+                # (the self-check sees the new location by itself: selfcheck.setup_mark)
+                before = places.locations(con, s)
+                con.execute("UPDATE cameras SET lat = ?, lon = ? WHERE camera = ?", (*facts.gps, row["camera"]))
+                after = places.locations(con, s)
+                moved = {q for q in after if after[q] != before.get(q)}
+                if moved:
+                    relight(con, s, [c for c, q in places.camera_props(con).items() if q in moved])
             add_sightings(con, pid, ts, row["camera"], bool(facts.ir), labeled_from_rows(rows, s), s)
         return True
     except NotQueued:                         # results came in meanwhile (merge.py): keep those

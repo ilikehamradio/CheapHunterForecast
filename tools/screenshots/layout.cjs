@@ -961,7 +961,7 @@ async function guestChecks(browser, problems, check) {
       const r = c.getBoundingClientRect(), rt = c.querySelector(".sbody > .rt"), pc = c.querySelector(".chance b"), body = c.querySelector(".sbody");
       if (!rt || !body || !/usual/.test(rt.textContent)) return `no "… than usual" words in the text column (${rt && rt.textContent})`;
       // the server's calibrated % or, while it has none yet, the reason in its place
-      if (!pc || !/^(\d{1,2}%|\d+ of \d+|Checking…|More weeks needed|Not reliable yet)$/.test(pc.textContent)) return `no headline % or reason (${pc && pc.textContent})`;
+      if (!pc || !/^(\d{1,2}%|\d+ of \d+|Checking…|More weeks needed|Not reliable yet|Location needed)$/.test(pc.textContent)) return `no headline % or reason (${pc && pc.textContent})`;
       const pr = pc.getBoundingClientRect(), b = body.getBoundingClientRect(), when = c.querySelector(".when");
       if (pr.left < b.right - 0.5) return "the % overlaps the text column";
       const col = c.querySelector(".chance").getBoundingClientRect();   // the whole right column (with its small lines)

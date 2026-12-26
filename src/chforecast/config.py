@@ -1,20 +1,67 @@
 """Settings, read from environment variables (see .env.example)."""
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
-def _f(name, default=None):
+log = logging.getLogger(__name__)
+_problems: list[str] = []      # .env values that couldn't be used, collected while from_env reads them
+
+
+def _bad(name, v, what, default):
+    msg = f"{name}={v} in .env {what}: using {'nothing' if default is None else default} instead. Fix it in .env " \
+          "or set it in Settings."
+    log.warning(msg)
+    _problems.append(msg)
+    return default
+
+
+def _f(name, default=None, lo=None, hi=None):
     v = os.environ.get(name)
-    return float(v) if v not in (None, "") else default
+    if v is None or not v.strip():
+        return default
+    try:
+        x = float(v)
+    except ValueError:
+        return _bad(name, v, "isn't a number", default)
+    if x != x or x in (float("inf"), float("-inf")) or (lo is not None and x < lo) or (hi is not None and x > hi):
+        return _bad(name, v, f"isn't between {lo} and {hi}" if lo is not None else "isn't a number", default)
+    return x
 
 
-def _i(name, default):
+def _i(name, default, lo=None, hi=None):
     v = os.environ.get(name)
-    return int(v) if v not in (None, "") else default
+    if v is None or not v.strip():
+        return default
+    try:
+        x = int(v.strip())
+    except ValueError:
+        return _bad(name, v, "isn't a whole number", default)
+    if (lo is not None and x < lo) or (hi is not None and x > hi):
+        return _bad(name, v, f"isn't between {lo} and {hi}", default)
+    return x
+
+
+def _tz(name, default):
+    v = (os.environ.get(name) or "").strip()
+    if not v:
+        return default
+    try:
+        ZoneInfo(v)
+    except (ValueError, ZoneInfoNotFoundError):
+        return _bad(name, v, "isn't a time zone name like America/Chicago", default)
+    return v
+
+
+def _choice(name, default, choices):
+    v = (os.environ.get(name) or "").strip().lower()
+    if not v:
+        return default
+    return v if v in choices else _bad(name, v, f"isn't one of {', '.join(choices)}", default)
 
 
 def _b(name, default):
@@ -74,6 +121,7 @@ class Settings:
     rut_peak: str = ""
     models_dir: Path = field(default=None)  # type: ignore[assignment]
     backup_dir: Path = field(default=None)  # type: ignore[assignment]
+    env_problems: list = field(default_factory=list)   # .env values that couldn't be used (plain sentences)
 
     def __post_init__(self):
         if self.models_dir is None:
@@ -95,19 +143,26 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> "Settings":
+        _problems.clear()
         data = Path(os.environ.get("DATA_DIR", "/data"))
         models = os.environ.get("MODELS_DIR")
+        lat, lon = _f("LAT", None, -90, 90), _f("LON", None, -180, 180)
+        if (lat is None) != (lon is None):     # half a location is no location: say which half is missing
+            gone, have = ("LAT", "LON") if lat is None else ("LON", "LAT")
+            if not (os.environ.get(gone) or "").strip():
+                _bad(have, os.environ.get(have), f"is set but {gone} isn't (give both)", None)
+            lat = lon = None
         return cls(
             data_dir=data,
             source=os.environ.get("PHOTO_SOURCE", "local:/photos"),
-            lat=_f("LAT"), lon=_f("LON"),
-            tz=os.environ.get("TZ") or "America/Denver",
-            poll_minutes=_i("POLL_MINUTES", 5),
-            visit_gap_minutes=_i("VISIT_GAP_MINUTES", 10),
-            min_animal_conf=_f("MIN_ANIMAL_CONF", 0.6),
-            recheck_below=_f("RECHECK_BELOW", 0.6),
+            lat=lat, lon=lon,
+            tz=_tz("TZ", "America/Denver"),
+            poll_minutes=_i("POLL_MINUTES", 5, 1, 1440),
+            visit_gap_minutes=_i("VISIT_GAP_MINUTES", 10, 1, 180),
+            min_animal_conf=_f("MIN_ANIMAL_CONF", 0.6, 0.05, 0.95),
+            recheck_below=_f("RECHECK_BELOW", 0.6, 0.3, 1.0),
             repeat_filter=_b("REPEAT_FILTER", True),
-            camera_clock=os.environ.get("CAMERA_CLOCK", "local"),
+            camera_clock=_choice("CAMERA_CLOCK", "local", ("local", "always_dst", "always_std")),
             weather_enabled=_b("WEATHER_ENABLED", True),
             species_off=_list("SPECIES_OFF"),
             public_url=os.environ.get("PUBLIC_URL", "").strip().rstrip("/"),  # https only for pairing (pairing.py)
@@ -118,15 +173,16 @@ class Settings:
             allowed_origins=os.environ.get("ALLOWED_ORIGINS", ""),
             sftp_enabled=_b("SFTP_ENABLED", False),
             sftp_mode="readwrite" if os.environ.get("SFTP_MODE", "").strip().lower() == "readwrite" else "upload",
-            sftp_port=_i("SFTP_PORT", 2222),
+            sftp_port=_i("SFTP_PORT", 2222, 1, 65535),
             sd_import=_b("SD_IMPORT", False),
             photo_reads=max(0, min(16, _i("PHOTO_READS", 0))),
             # in older setups THUMB_WARMUP_MB_S=0 turned them off: still does when THUMB_WARMUP isn't set
             thumb_warmup=_b("THUMB_WARMUP", os.environ.get("THUMB_WARMUP_MB_S", "").strip() not in ("0", "0.0")),
-            thumb_warmup_mb_s=max(0.0, _f("THUMB_WARMUP_MB_S", 0.0)),
+            thumb_warmup_mb_s=max(0.0, min(100.0, _f("THUMB_WARMUP_MB_S", 0.0) or 0.0)),
             update_check=_b("UPDATE_CHECK", False),
             season_opener=_md("SEASON_OPENER"),
             rut_peak=_md("RUT_PEAK"),
             models_dir=Path(models) if models else data / "models",
             backup_dir=Path(os.environ["BACKUP_DIR"].strip()) if os.environ.get("BACKUP_DIR", "").strip() else None,
+            env_problems=list(_problems),
         )

@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import (corrections, db, folders, forecast, forward, hashfill, imports, model_download, models, photocache, photocheck, photosync,
+from . import (corrections, db, folders, forecast, forward, hashfill, imports, model_download, models, photocache, photocheck, photosync, places,
                pipeline, progress, recheck, recount, reroot, sdcard, selfcheck, settings_store, sftp, sharelink, storage, storages,
                switch, teach,
                tidy,
@@ -79,6 +79,7 @@ class Service:
         self._recheck_wake = threading.Event()
         self._selfcheck_wanted = threading.Event()    # check the forecast again now (selfcheck.py): season dates changed
         self._selfcheck_wake = threading.Event()
+        self._selfcheck_urgent = threading.Event()    # a setup change (location, time zone…): don't wait for the queue
         self.last_learn: dict | None = None
         # the next poll also tries again the photos that failed: at start, after the source changes and when it
         # answers again (they may have failed only because it couldn't be read)
@@ -304,10 +305,30 @@ class Service:
         self._forecast_wanted.set()
         self._wake.set()
 
-    def request_selfcheck(self):
-        """Check the forecast against the stored photos again (selfcheck.py) on its own thread, soon."""
+    def request_selfcheck(self, urgent: bool = False):
+        """Check the forecast against the stored photos again (selfcheck.py) on its own thread, soon. urgent: a
+        setup change that makes the stored check wrong (a location, the time zone, the visit gap, a camera moved):
+        it runs at once, without waiting for queued photos first."""
+        if urgent:
+            self._selfcheck_urgent.set()
         self._selfcheck_wanted.set()
         self._selfcheck_wake.set()
+
+    def setup_changed(self):
+        """Something sun times or hour buckets depend on changed: build the forecast again now, and check it
+        against the photos again at once (it rebuilds the forecast with what it finds)."""
+        self.request_forecast()
+        self.request_selfcheck(urgent=True)
+
+    def relight_moved(self, con, before: dict) -> bool:
+        """After a location change: work out dawn/day/dusk/night again for the cameras of every property whose
+        location as used moved (places.locations, taken before the change). True if any moved."""
+        after = places.locations(con, self.settings)
+        moved = {pid for pid in after if after[pid] != before.get(pid)}
+        if moved:
+            cams = [c for c, pid in places.camera_props(con).items() if pid in moved]
+            pipeline.relight(con, self.settings, cams)
+        return bool(moved)
 
     def _selfcheck_loop(self):
         """The forecast's self-check (selfcheck.py), at low priority: once a day, and when asked. It backtests the
@@ -327,13 +348,16 @@ class Service:
         while not self._stop.is_set():
             try:
                 con = self.reader()
-                if self._selfcheck_wanted.is_set() or selfcheck.due(con):
+                if self._selfcheck_wanted.is_set() or selfcheck.due(con, s=self.settings):
                     first = selfcheck.load(con) is None
-                    if not first and pipeline.queue_counts(con).get("queued") and waits < SELFCHECK_MAX_WAITS:
+                    urgent = self._selfcheck_urgent.is_set()
+                    if (not first and not urgent and pipeline.queue_counts(con).get("queued")
+                            and waits < SELFCHECK_MAX_WAITS):
                         waits += 1
                     else:
                         waits = 0
                         self._selfcheck_wanted.clear()
+                        self._selfcheck_urgent.clear()
                         selfcheck.save(con, selfcheck.run(con, self.settings))
                         self.request_forecast()
             except Exception:
@@ -573,6 +597,10 @@ class Service:
             self.request_recount()           # rebuilds the forecast when done
         if {"lat", "lon", "weather_enabled", "visit_gap_minutes", "tz"} & changed:
             self.request_forecast()
+        if {"lat", "lon", "visit_gap_minutes", "tz"} & changed:
+            # sun times or hour buckets moved: the stored check is about the old ones (a time zone's photo times
+            # are updated first: the check runs again when that's done too, _retime)
+            self.request_selfcheck(urgent=True)
         if {"season_opener", "rut_peak"} & changed:
             self.request_selfcheck()          # used only if the check finds they help; it rebuilds the forecast
         if "update_check" in changed:
@@ -670,6 +698,8 @@ class Service:
         if stats["requeued"]:
             log.warning("photo times: %d photos had no stored camera time and are read again", stats["requeued"])
         log.info("photo times updated for %s: %s", ", ".join(pending), stats)
+        if stats["changed"]:
+            self.request_selfcheck(urgent=True)   # the hours the check looked at moved
         return True
 
     def reset_camera(self, con, camera: str):

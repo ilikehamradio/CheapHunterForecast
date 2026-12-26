@@ -11,6 +11,7 @@ Nothing leaves the server, and it reads only what the forecast reads.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import math
@@ -19,7 +20,7 @@ from datetime import datetime, timedelta, timezone
 
 import numpy as np
 
-from . import db, fcmodel as M
+from . import db, fcmodel as M, places, views
 
 log = logging.getLogger(__name__)
 
@@ -465,6 +466,7 @@ def run(con, s) -> dict:
     out = {"version": MODEL_VERSION, "checked_at": db.now_local(s.zone),
            "checked_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"), "groups": {}, "season_dates": dated}
     out.update(photo_mark(con))
+    out["setup"] = setup_mark(con, s)              # locations, time zone, cameras, groups: a change checks again (due)
     if not props:
         return out
     flat = flatten(props, groups, gap)
@@ -547,16 +549,20 @@ def eta_minutes(rows: int, groups: int) -> int:
 def photo_mark(con) -> dict:
     """What the check saw: the newest photo row, the newest photo time and how many photos were done (late_photos
     and grown compare with them). The count catches photos that keep an older row id: queued before the check but
-    processed after it (the worker goes by path, not row), queued again, or brought in by a merge."""
-    r = con.execute("SELECT max(photo_id), max(ts), count(*) FROM photos WHERE status = 'done' AND ts IS NOT NULL"
-                    ).fetchone()
+    processed after it (the worker goes by path, not row), queued again, or brought in by a merge. Photos dated in
+    the future (a camera clock never set) are left out, so one 2099 photo isn't the newest photo and doesn't make
+    the check run again and again."""
+    r = con.execute("SELECT max(photo_id), max(ts), count(*) FROM photos WHERE status = 'done' AND ts IS NOT NULL "
+                    "AND ts <= ?",
+                    (db.future_cutoff(),)).fetchone()
     return {"photo_max_id": r[0], "photo_max_ts": r[1], "photo_count": r[2]}
 
 
 def _counts(con, m: dict) -> tuple[int, int]:
-    """Photos done now, and those of them taken no later than the check's newest photo."""
-    r = con.execute("SELECT count(*), coalesce(sum(ts <= ?), 0) FROM photos WHERE status = 'done' AND ts IS NOT NULL",
-                    (m.get("photo_max_ts") or "",)).fetchone()
+    """Photos done now (not those dated in the future), and those of them taken no later than the check's newest
+    photo."""
+    r = con.execute("SELECT count(*), coalesce(sum(ts <= ?), 0) FROM photos WHERE status = 'done' AND ts IS NOT NULL "
+                    "AND ts <= ?", (m.get("photo_max_ts") or "", db.future_cutoff())).fetchone()
     return r[0], r[1]
 
 
@@ -597,11 +603,24 @@ def outdated(con, m: dict) -> bool:
     return late_photos(con, m) or grown(con, m)
 
 
-def due(con, now: datetime | None = None) -> bool:
+def setup_mark(con, s) -> str:
+    """A short hash of the settings the check's results depend on: every property's location as used (places), the
+    time zone, the visit gap, which property each camera is on and which cameras watch the same spot. When it
+    differs from the stored check's, the check runs again (due). A hash, so no location is kept with the check."""
+    raw = repr((sorted(places.locations(con, s).items()), s.tz, s.visit_gap_minutes,
+                sorted(places.camera_props(con).items()), sorted(views.camera_groups(con).items())))
+    return hashlib.sha256(raw.encode()).hexdigest()[:16]
+
+
+def due(con, now: datetime | None = None, s=None) -> bool:
+    """The check should run again: none yet, an SD card pulled late, a changed setup since it ran (with s: a new
+    location, time zone, visit gap, camera move or view group, setup_mark), or a day since it ran."""
     m = load(con)
     if m is None:
         return True
     if outdated(con, m):
+        return True
+    if s is not None and m.get("setup") != setup_mark(con, s):
         return True
     try:
         if now is None and m.get("checked_utc"):
