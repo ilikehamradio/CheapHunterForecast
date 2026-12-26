@@ -364,6 +364,7 @@ def settle_moves(con, s, listing: dict[str, int], sid: int = 1, listed_at: str |
         return 0
     if drop:
         con.executemany("UPDATE user_labels SET photo_id = ? WHERE photo_id = ?", relabel)
+        con.executemany("UPDATE static_looks SET photo_id = ? WHERE photo_id = ?", relabel)
         con.execute("CREATE TEMP TABLE IF NOT EXISTS sync_merged (photo_id INTEGER PRIMARY KEY)")
         con.execute("DELETE FROM sync_merged")
         con.executemany("INSERT INTO sync_merged VALUES (?)", [(p,) for p in drop])

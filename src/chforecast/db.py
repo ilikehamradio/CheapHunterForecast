@@ -76,7 +76,8 @@ CREATE TABLE IF NOT EXISTS detections (
     label_model  TEXT,                       -- which model made it, in words: "starter", "custom+trained", ... (+lookalikes)
     alt_label    TEXT,                       -- the classifier's runner-up class (models.counted_label)
     alt_prob     REAL,
-    flag         TEXT                        -- 'repeat': a static false trigger, not counted (repeats.py)
+    flag         TEXT                        -- not counted: 'repeat', a static false trigger (repeats.py), or 'object',
+                                             -- a thing the owner said is no animal (statics.py)
 );
 CREATE INDEX IF NOT EXISTS detections_photo ON detections(photo_id);
 CREATE TABLE IF NOT EXISTS visits (          -- photos of any animal no more than the visit gap apart
@@ -222,6 +223,28 @@ CREATE TABLE IF NOT EXISTS label_history (   -- every change of a box's label, b
 );
 CREATE INDEX IF NOT EXISTS label_history_det ON label_history(det_id);
 CREATE INDEX IF NOT EXISTS label_history_job ON label_history(job);
+CREATE TABLE IF NOT EXISTS static_objects (  -- things in a camera's view that aren't animals: a stump, a salt block (statics.py)
+    object_id   INTEGER PRIMARY KEY,
+    camera      TEXT NOT NULL,
+    made_at     TEXT NOT NULL,
+    ended_at    TEXT,                        -- set: the camera was moved or turned; later photos aren't compared with it
+    ended_photo INTEGER,                     -- the last photo it's compared with, once it has ended
+    removed_at  TEXT                         -- set: the owner removed it (kept, so the marks don't bring it back)
+);
+CREATE TABLE IF NOT EXISTS static_looks (    -- the photos of an object: the boxes the owner marked or cleared
+    look_id     INTEGER PRIMARY KEY,
+    object_id   INTEGER NOT NULL REFERENCES static_objects(object_id) ON DELETE CASCADE,
+    label_id    INTEGER,                     -- the owner's "Not an animal" (user_labels); NULL: cleared from the offer
+    batch       INTEGER,                     -- the boxes cleared together, for Undo
+    photo_id    INTEGER REFERENCES photos(photo_id) ON DELETE SET NULL,
+    after_photo INTEGER NOT NULL,            -- photos added after this one are compared with it by themselves
+    ir          INTEGER NOT NULL DEFAULT 0,  -- by night (infrared) or by day: only compared with the same
+    ts          TEXT,
+    x REAL, y REAL, w REAL, h REAL,
+    vec         BLOB NOT NULL                -- what it looks like (the box's embedding; '' when it had none)
+);
+CREATE INDEX IF NOT EXISTS static_looks_object ON static_looks(object_id);
+CREATE INDEX IF NOT EXISTS static_looks_photo ON static_looks(photo_id);
 CREATE TABLE IF NOT EXISTS imports (         -- SD-card, SFTP and upload imports (imports.py, uploads.py)
     import_id      TEXT PRIMARY KEY,
     source         TEXT NOT NULL,            -- sd | sftp | upload

@@ -832,3 +832,32 @@ table.visitlog td{vertical-align:middle}
 .devlist li{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);padding:6px 0;border-top:1px solid var(--border)}
 .devname{min-width:0;overflow-wrap:anywhere}.devname small{display:block;color:var(--text-secondary)}
 .pairmore .adddev>.row .note{display:none}   /* the fold's own title says it */
+/* things that aren't animals (same.js): the offer under a card, and the list in Settings */
+.samepanel{grid-column:1/-1;min-width:0;list-style:none;background:var(--surface-1);border:2px solid var(--link);border-radius:10px;padding:12px;margin:2px 0 6px;color:var(--text-primary);text-align:left}
+.samehead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.samehead h4{margin:0;font-size:16px}.samehead .samex{flex:none}
+.samepanel .note{margin:8px 0 0}.samemaybe{margin:14px 0 0;font-size:14px}
+.samegrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(132px,calc(50% - 4px)),1fr));gap:12px 8px;margin:10px 0 0}
+.sametile{min-width:0}
+.samepanel .samepick{position:relative;display:block;width:100%;height:auto;padding:0;border:3px solid transparent;border-radius:8px;overflow:hidden;background:var(--chip);cursor:pointer;aspect-ratio:1}
+.samepanel .samepick img{display:block;width:100%;height:100%;max-height:none;object-fit:cover}
+.samepick[aria-pressed="true"]{border-color:var(--link)}
+.sametick{position:absolute;top:6px;right:6px;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:16px;font-weight:700;background:rgba(0,0,0,.45);color:transparent;border:2px solid #fff}
+.samepick[aria-pressed="true"] .sametick{background:var(--btn-primary);color:#fff}
+.samepick.bad{opacity:.5;cursor:default}
+.samecap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 8px;margin-top:4px;font-size:12px;color:var(--text-secondary)}.samecap .linkbtn{font-size:12px}
+.sameacts{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;margin-top:14px}
+.lightbox .samepanel{max-width:560px;width:100%;margin:10px auto 0}
+.sameacts .samego{margin-left:auto}
+.lightbox .samepanel button{position:static;width:auto;height:auto}.lightbox .samepanel .btn{font-size:14px;padding:8px 12px}.lightbox .samepanel .samepick{position:relative;width:100%}
+.lightbox .samepanel .btn:not(.primary){background:var(--chip);color:var(--text-primary);border:1px solid var(--border)}
+.lightbox:has(.samepanel){overflow-y:auto;justify-content:flex-start;padding-top:56px}.lightbox:has(.samepanel) .stage img{max-height:38vh}
+.lightbox .lbmsg:has(.samepanel){max-width:min(560px,100%);width:100%}
+.samecam+.samecam{margin-top:20px}.samecamhead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin-top:12px}
+.samecamhead h4{margin:0;font-size:15px;overflow-wrap:anywhere}
+.samelist{list-style:none;margin:8px 0 0;padding:0}
+.samerow{display:flex;align-items:flex-start;gap:12px;padding:10px 0;border-top:1px solid var(--grid)}
+.samepic{flex:none;width:64px;height:64px;border-radius:8px;overflow:hidden;background:var(--chip)}.samepic img{display:block;width:100%;height:100%;object-fit:cover}
+.sameinfo{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:4px}.sameinfo small,.samenum small{color:var(--text-secondary);font-size:12px}
+.sameinfo .linkbtn{text-align:left;margin-top:4px}
+.samenum{flex:none;text-align:right;display:flex;flex-direction:column;align-items:flex-end}.samenum b{font-size:20px;line-height:1.1}.samenum .btn{margin-top:8px}
+.toast .toastundo{flex:none;color:inherit;font-weight:700;margin-left:4px}

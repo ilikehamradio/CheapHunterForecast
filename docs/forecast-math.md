@@ -58,7 +58,8 @@ In plain words:
    confidence is at least `MIN_ANIMAL_CONF` (0.6 by default). The species classifier labels it (buck, doe, turkey...).
    If the classifier says "none" (not an animal) but the detector is very sure (0.8 or more) and the classifier isn't
    (P(none) < 0.5), the box takes the classifier's runner-up label. Boxes flagged as a repeat detection (the same
-   stump every night) don't count.
+   stump every night) don't count, and neither do boxes of a thing you said is no animal: those you cleared, and in
+   later photos those on the same spot that look the same beyond doubt (a stump, a salt block).
 2. **Your fixes win.** A box you labeled ("Wrong animal?" or Teach) counts as your label, whatever the model, the
    threshold or the repeat filter says. A box you called a person, a vehicle or "not a separate animal" doesn't count
    as an animal; one you called a person counts as people at the spot.

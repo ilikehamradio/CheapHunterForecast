@@ -809,12 +809,15 @@ function bindFix(root) {
         g: kind ? g : label, ks: kind && ks ? ks.map(k => k === kind ? label : k) : null};
       const pid = v[4], wasG = FIXG[pid]; if (pid != null && !kind) FIXG[pid] = label;
       const card = pickedOnCards('.shotbox[data-fixkey="' + CSS.escape(b.dataset.fix) + '"]', kind ? null : name);
-      o.onSaved = () => { card.done(); refreshQuiet(); };
+      o.onSaved = r => { card.done(); refreshQuiet(); sameOffer(r, b.closest(".shotbox")); };
       return () => { FIXV[b.dataset.fix] = before; if (pid != null) FIXG[pid] = wasG; card.back(); };
     };
     window.chfFix.forCard(b.closest(".shotbox"), o);
   });
 }
+// after "Not an animal": more photos of the same stump or salt block, to look at and clear (same.js). here: only while
+// the viewer is still on that photo
+const sameOffer = (r, host, here) => window.chfSame.offer(r, host, here ? {inside: true, here, onCleared: refreshQuiet} : {openPhoto: openBox, onCleared: refreshQuiet});
 // the cards matching sel show the new animal (name; null: leave the name, one kind of a mixed visit changed) and a
 // spinner: {done() (saved: the spinner goes), back() (not saved: as it was)}
 function pickedOnCards(sel, name) {
@@ -1221,9 +1224,9 @@ if ($("lbwrong")) $("lbwrong").onclick = () => {
     onPick: (label, name) => {
       const g = x.g, card = pickedOnCards('.shotbox:has(a.shot[data-pid="' + x.pid + '"])', name);
       x.g = label; boxNote("Saving: it counts as " + name.toLowerCase() + "…", true);
-      saved = () => { card.done(); if (BOX && BOX.list[BOX.i] === x) boxNote("It counts as " + name.toLowerCase() + " now."); refreshQuiet(); };
+      saved = r => { card.done(); if (BOX && BOX.list[BOX.i] === x) { boxNote("It counts as " + name.toLowerCase() + " now."); sameOffer(r, $("lbmsg"), () => BOX && BOX.list[BOX.i] === x); } refreshQuiet(); };
       return () => { x.g = g; card.back(); if (BOX && BOX.list[BOX.i] === x) boxMsg(""); };
-    }, onSaved: () => saved()});
+    }, onSaved: r => saved(r)});
 };
 // a link in the viewer's message (Settings → Advanced) goes there: the viewer closes first
 $("lbmsg").onclick = e => { if (e.target.closest("a[href]")) closeBox(false); };
@@ -1567,6 +1570,7 @@ function renderSettings() {
       + card("Upload photos", '<div id="upcard" class="upcard">' + wait + "</div>") + here)
     + setSection("cameras", "Camera names and clocks, the places they’re at, the feeder and your trips to the spot.",
       card("Properties", '<div id="props">' + wait + "</div>") + card("Cameras", '<div id="camsbox" class="keepbox">' + cams + "</div>")
+      + card("Things that aren’t animals", '<div id="samecard" class="samecard">' + wait + "</div>")
       + card("Feeder", '<div id="feederbox" class="keepbox">' + feeder + "</div>") + card("Visits to the spot", '<div id="refillbox" class="keepbox">' + refills + '</div><div id="refills"></div>'))
     + setSection("location", "The default location and time zone, for sun times and weather.", card("Location and time zone", '<div id="config">' + wait + "</div>"))
     + setSection("animals", "Which animals live where your cameras are.", card("Animals in your area", '<div id="species">' + wait + "</div>"))
@@ -1583,6 +1587,7 @@ function renderSettings() {
   watchLive();
   FOLDERS = window.chfFolders.render($("fccard"), {onAdd: () => { revealSetting($("srccard").closest(".card"), true); chooser(); },
     onChange: () => { loadSources(); loadServer(); }});
+  window.chfSame.settings($("samecard"), {openPhoto: openBox});
   window.chfBackup.render($("bkcard"));
   window.chfUpload.render($("upcard"), {onDone: () => { loadServer(); if (FOLDERS && FOLDERS.refresh) FOLDERS.refresh(); }});
   const hereEl = $("sethere");

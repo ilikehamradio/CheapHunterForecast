@@ -341,8 +341,12 @@ Two more rules decide what counts:
   (same day or night mode, not the same burst of photos) number at least 10, at least half of them have a box on
   the same spot, and those fall on at least 3 different days. A box the detector is 90% or more sure of is never
   marked. An animal is only there during its own visit, even one that beds in the same place, so it isn't caught;
-  animals that come to the same spot every day stand there in only a fraction of the photos. The boxes stay stored
-  and are only left out of the counts.
+  animals that come to the same spot every day stand there in only a fraction of the photos. A thing that's boxed in
+  fewer photos (15% or more) counts as one too, but only if the detector is mostly unsure there and the box looks the
+  same as on two other days (BioCLIP only). The boxes stay stored and are only left out of the counts.
+- **What you say is no animal is remembered.** Pick **No animal** for a stump or a salt block, and the server leaves it
+  out of that camera's new photos when it's beyond doubt, and offers older photos of it for you to clear
+  ([how to](docs/howto/leave-out-a-stump-or-salt-block.md)). An animal standing there still counts.
 
 Sightings and visits are always worked out from the stored boxes, so changing `MIN_ANIMAL_CONF` or `REPEAT_FILTER`
 (in the web app or `.env`) recounts every photo without running the models again (`chforecast recount` does the

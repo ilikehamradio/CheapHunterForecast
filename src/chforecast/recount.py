@@ -15,11 +15,11 @@ import logging
 from collections import defaultdict
 from datetime import timedelta
 
-from . import db, models, pipeline, repeats
+from . import db, models, pipeline, repeats, statics
 from .config import Settings
 
 log = logging.getLogger(__name__)
-RULES_VERSION = 3      # bump when the counting rules change: the service recounts everything once on start
+RULES_VERSION = 4      # bump when the counting rules change: the service recounts everything once on start
 BATCH = 200
 ISO = pipeline.ISO
 
@@ -65,21 +65,23 @@ def recount(con, s: Settings, around=None, requeue: bool = True, contain: float 
     marked = repeats.find(con, s, ids if around is not None else None) if s.repeat_filter else set()
     stats = {"photos": len(ids), "changed": 0, "requeued": 0, "needs_models": 0, "repeat_marked": 0,
              "repeat_set": 0, "repeat_cleared": 0, "copies": 0}
-    # 1. repeat flags (a read above, short writes here)
+    # 1. flags: repeats, and the things the owner said are no animals (a read, then short writes)
     for part in _chunks(ids, 500):
         q = ",".join("?" * len(part))
-        now = {r[0] for r in con.execute(f"SELECT det_id FROM detections WHERE flag = ? AND photo_id IN ({q})",
-                                         (repeats.FLAG, *part))}
+        now = {r[0]: r[1] for r in con.execute(f"SELECT det_id, flag FROM detections WHERE flag IS NOT NULL AND "
+                                               f"photo_id IN ({q})", part)}
         cand = {r[0] for r in con.execute(f"SELECT det_id FROM detections WHERE cat = 'animal' AND photo_id IN ({q})",
                                           part)}
-        new = marked & cand
-        stats["repeat_marked"] += len(new)
-        add, drop = sorted(new - now), sorted(now - new)
-        if add or drop:
+        want = {d: repeats.FLAG for d in marked & cand}
+        want.update((d, statics.FLAG) for d in statics.hidden(con, part) & cand)
+        stats["repeat_marked"] += sum(f == repeats.FLAG for f in want.values())
+        change = [(want.get(d), d) for d in sorted(want.keys() | now.keys()) if want.get(d) != now.get(d)]
+        add = [d for f, d in change if f == repeats.FLAG]
+        drop = [d for f, d in change if now.get(d) == repeats.FLAG]
+        if change:
             _immediate(con)
             try:
-                con.executemany("UPDATE detections SET flag = ? WHERE det_id = ?", [(repeats.FLAG, d) for d in add])
-                con.executemany("UPDATE detections SET flag = NULL WHERE det_id = ?", [(d,) for d in drop])
+                con.executemany("UPDATE detections SET flag = ? WHERE det_id = ?", change)
                 con.commit()
             except Exception:
                 con.rollback()

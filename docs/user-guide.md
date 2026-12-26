@@ -43,6 +43,7 @@ your state's regulations.
   - [Look back at what your cameras saw (season log)](#look-back-at-what-your-cameras-saw-season-log)
   - [Look at a photo full size](#look-at-a-photo-full-size)
   - [Fix a wrong animal](#fix-a-wrong-animal)
+  - [Leave out a stump or a salt block it takes for an animal](#leave-out-a-stump-or-a-salt-block-it-takes-for-an-animal)
   - [See when bucks come by, and every buck photo](#see-when-bucks-come-by-and-every-buck-photo)
   - [See the less common visitors (coyotes, bobcats and more)](#see-the-less-common-visitors-coyotes-bobcats-and-more)
   - [Fix photos that won't show or load slowly](#fix-photos-that-wont-show-or-load-slowly)
@@ -850,6 +851,55 @@ Photos it hasn't fingerprinted yet are checked when the models fill them in.
 
 It learns from what you fix, so a few fixes help with the same camera and the same animal; a different animal or
 a very different spot may need more. Forecasts stay estimates either way.
+
+</details>
+
+> **Good to know**
+>
+> - **Your photos and data stay on your server:** Your photos and data stay on your server; it only contacts your storage, Open-Meteo (rounded coordinates) and GitHub for models. [More](#your-photos-and-data-stay-on-your-server)
+> - **The forecast is a guide, not a promise:** The odds are estimates from your own photos and the weather, a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
+
+[Back to contents](#contents)
+
+### Leave out a stump or a salt block it takes for an animal
+
+*Say Not an animal once and the server remembers that thing on that camera, leaves it out of new photos, and shows you older photos of it to clear.*
+
+1. Under a photo of the stump or salt block, click **Wrong animal?** and pick **No animal**. It's fixed at once.
+2. Older photos of the same thing? They open right under it: **10 more photos may show the same thing. Clear them
+   too?** Each picture shows just that spot. **Whole photo** opens it large.
+3. Photos that are almost certainly the same are picked already. Under **Not sure about these**, tap the ones with no
+   animal. Is there an animal on one that's picked? Tap it to leave it as it is.
+4. Click **Clear**. The photos stop counting as an animal. Changed your mind? Click **Undo** on the green message.
+   **✕ No** leaves them all as they are.
+
+![Under a photo fixed to No animal: 10 more photos may show the same thing, pictures of a stump with check marks, Show all 10 and Clear 6 photos](images/web-same-offer.webp)
+
+**See or remove what it remembers**: **Settings → Cameras & properties → Things that aren't animals** lists them by
+camera, with how many photos are left out.
+
+![The Things that aren't animals card: a stump on the Water hole camera, 9 photos left out, Remove, and I moved this camera](images/settings-same.webp)
+
+- **Remove** forgets a thing, and its photos count again. Your own **No animal** answers stay.
+- **Moved or turned the camera?** Click **I moved this camera**. New photos start fresh; what was left out stays left
+  out. Changing the camera's spot, its facing or its property in Settings does the same by itself.
+- **An animal standing there still counts.** The server leaves a new photo out only when that spot looks just like it
+  does without an animal. When it isn't sure, the photo counts, so now and then you may still see the stump: say **No
+  animal** again, and it knows it better.
+- Day and night photos look different, so say it once for a day photo and once for a night photo.
+- A thing it hasn't seen for 30 days isn't looked for any more.
+
+<details>
+<summary>How it decides</summary>
+
+A new photo is left out when a box is on the same spot, about the same size, at the same time of day or night, and
+its fingerprint (the BioCLIP embedding) is almost the same as in a photo you marked or cleared. On one season of real
+photos, a raccoon right beside a bucket never looked that much like the bucket alone. If you pointed out an animal on
+that spot and the box looks more like that, it counts. Servers that use BioCLIP 2 never leave a photo out by
+themselves this way: they only show you the ones that may match. Boxes without a fingerprint always count.
+
+Nothing is deleted: the photos and their boxes stay, and only the counting changes. It all stays on your server, and
+share keys can't see or change it.
 
 </details>
 
@@ -2984,6 +3034,7 @@ The labels from the old model are replaced when you relabel; a backup made befor
    - **Minimum animal confidence**: how sure the detector must be (default 0.6). Raise it if leaves and shadows
      count as animals; lower it if animals are missed.
    - **Ignore repeat detections**: leaves out a bucket or stump the camera keeps calling an animal (default on).
+     Still see one? [Say so once](#leave-out-a-stump-or-a-salt-block-it-takes-for-an-animal), and the server remembers it.
 3. Click **Save**.
 
 ![The Detection and counting card: check interval, visit gap, minimum animal confidence, ignore repeat detections, the folded expert settings, Save and Recount now](images/settings-detection.webp)

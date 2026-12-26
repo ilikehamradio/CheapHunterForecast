@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import (corrections, db, folders, forecast, forward, hashfill, imports, model_download, models, photocache, photocheck, photosync, places,
+from . import (corrections, statics, db, folders, forecast, forward, hashfill, imports, model_download, models, photocache, photocheck, photosync, places,
                pipeline, progress, recheck, recount, reroot, sdcard, selfcheck, settings_store, sftp, sharelink, storage, storages,
                switch, teach,
                tidy,
@@ -77,6 +77,7 @@ class Service:
         self._retime_wanted = threading.Event()
         self._learn_wanted = threading.Event()        # a correction came in: learn from it (_recheck_loop)
         self._recheck_wake = threading.Event()
+        self._objects_wanted = threading.Event()      # the remembered objects changed (statics.py, _objects_loop)
         self._selfcheck_wanted = threading.Event()    # check the forecast again now (selfcheck.py): season dates changed
         self._selfcheck_wake = threading.Event()
         self._selfcheck_urgent = threading.Event()    # a setup change (location, time zone…): don't wait for the queue
@@ -384,6 +385,34 @@ class Service:
         self._learn_wanted.set()
         self._recheck_wake.set()
         self.request_forecast()
+        self.objects_soon()
+
+    def objects_soon(self):
+        """The owner marked something as no animal, or changed the remembered objects (statics.py): work out what counts
+        again on a thread of its own, soon."""
+        self._objects_wanted.set()
+
+    def objects_now(self) -> int:
+        """What _objects_loop does, here and now. Returns how many photos were counted again."""
+        con = self.reader()
+        statics.remember(con, self.settings)
+        n = statics.settle(con, self.settings, stop=self._stop.is_set)
+        if n:
+            self.request_forecast()
+        return n
+
+    def _objects_loop(self):
+        try:
+            os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 10)   # this thread only (Linux)
+        except (AttributeError, OSError):
+            pass
+        while not self._stop.is_set():
+            self._objects_wanted.clear()
+            try:
+                self.objects_now()
+            except Exception:                         # what's left is kept in the database: again at the next change
+                log.exception("remembered objects")
+            self._objects_wanted.wait(timeout=600)
 
     def recheck_status(self) -> dict | None:
         return recheck.state(self.reader())
@@ -1124,7 +1153,8 @@ class Service:
                 # every count may have changed (min_animal_conf, repeat_filter, a merge, Recount): the stored check
                 # scored the old ones, so it runs again on the new ones
                 self.request_selfcheck()
-            elif n and self.settings.repeat_filter:   # new photos can make (or unmake) repeats around them
+            elif n and (self.settings.repeat_filter or statics.any_remembered(con)):
+                # new photos can make (or unmake) repeats around them, or show a thing the owner said is no animal
                 around = [(r[0], r[1]) for r in con.execute(
                     "SELECT camera, ts FROM photos WHERE status = 'done' AND ts IS NOT NULL AND processed_at >= ?",
                     (started,))]
@@ -1238,7 +1268,7 @@ class Service:
         self.check_species_mask(con)
         self.ensure_embedder()
         for name, fn in (("poller", self._poll_loop), ("worker", self._work_loop), ("recheck", self._recheck_loop),
-                         ("selfcheck", self._selfcheck_loop)):
+                         ("selfcheck", self._selfcheck_loop), ("objects", self._objects_loop)):
             t = threading.Thread(target=fn, name=name, daemon=True)
             t.start()
             self._threads.append(t)
@@ -1286,6 +1316,7 @@ class Service:
         self._wake.set()
         self._poll_now.set()
         self._recheck_wake.set()
+        self._objects_wanted.set()
         self._selfcheck_wake.set()
         deadline = time.monotonic() + timeout
         self.warmer.stop(max(0.0, deadline - time.monotonic()))

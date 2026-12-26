@@ -28,7 +28,7 @@ from pydantic import Field, StrictBool, StrictInt, StringConstraints, field_vali
 
 from .body import Body
 from . import (API_VERSION, __version__, access, admin_web, appsignin, db, devices, firstrun, forecast, hashfill, pairing, pipeline,
-               places, recheck_web, setup_web, storage_web, teach_web, upload_web, views, web, corrections_web)
+               places, recheck_web, setup_web, statics, statics_web, storage_web, teach_web, upload_web, views, web, corrections_web)
 from .pipeline import queue_counts
 
 ISO_RE = r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$"
@@ -856,6 +856,7 @@ def create_app(service) -> FastAPI:
             if cur is None:
                 raise HTTPException(404, "no such camera")
             before = views.camera_groups(c) if {"lat", "lon", "facing", "fov", "range_m"} & got else None
+            was = c.execute("SELECT lat, lon, facing, fov FROM cameras WHERE camera = ?", (camera,)).fetchone()
             # a property without a location of its own (and no server default) uses its cameras' spots
             spots = places.locations(c, s) if {"lat", "lon"} & got else None
             moved = False
@@ -872,11 +873,15 @@ def create_app(service) -> FastAPI:
             for k in ("facing", "fov", "range_m"):   # null clears; the view groups follow (views.py)
                 if k in got:
                     c.execute(f"UPDATE cameras SET {k} = ? WHERE camera = ?", (getattr(body, k), camera))
+            if statics.view_changed(was, c.execute(
+                    "SELECT lat, lon, facing, fov FROM cameras WHERE camera = ?", (camera,)).fetchone()):
+                statics.end_camera(c, s, camera)      # what stood in its view before isn't there now
             regrouped = before is not None and views.camera_groups(c) != before
             if body.property_id is not None:
                 need_property(c, body.property_id)
                 if places.property_of_camera(c, camera) != body.property_id:
                     pipeline.move_camera(c, camera, body.property_id, s)
+                    statics.end_camera(c, s, camera)
                     moved = True              # its hours are fitted with another property's now
             retime = bool({"clock", "offset_hours"} & changes.keys())
             if retime:
@@ -1116,6 +1121,7 @@ def create_app(service) -> FastAPI:
     app.add_exception_handler(OverflowError, admin_web.overflow_handler)
     app.include_router(teach_web.router(service, admin))
     app.include_router(corrections_web.router(service, admin))
+    app.include_router(statics_web.router(service, admin))
     app.include_router(recheck_web.router(service, admin))
     app.include_router(storage_web.router(service, admin))
     app.include_router(upload_web.router(service, admin))

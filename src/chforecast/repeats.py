@@ -13,6 +13,13 @@ day/night mode, outside the box's own burst of photos, so an animal bedded for h
   - there are at least MIN_PHOTOS of them,
   - at least SHARE of them hold an animal box (any stored score) overlapping it by IoU >= IOU,
   - and those photos fall on at least MIN_DAYS different days.
+
+Many static objects are boxed in fewer photos than that: the light has to be right for a stump to look like an animal. A
+box in the same place in WEAK_SHARE of the photos is a repeat too, if the detector was mostly unsure there (the
+median score of those boxes under WEAK_CONF: at a feeder it's sure) and the box looks the same (embeddings alike by
+SAME_LOOK or more, by night SAME_LOOK_NIGHT) as one there on at least LOOK_DAYS other days. All of it is needed: on real photos a raccoon beside a
+bucket repeats in the bucket's place, but doesn't look like it day after day.
+
 Boxes the detector is very sure of (conf >= MAX_CONF) are never marked: a static object rarely scores that high,
 an animal often does. Marked boxes keep their row (detections.flag = 'repeat') and are just not counted.
 """
@@ -34,6 +41,12 @@ SHARE = 0.5
 MIN_PHOTOS = 10
 MIN_DAYS = 3
 MAX_CONF = 0.9
+WEAK_SHARE = 0.15
+WEAK_CONF = 0.5
+SAME_LOOK, SAME_LOOK_NIGHT = 0.93, 0.95      # dark, grainy photos all look more alike
+LOOK_SIZE = 512       # BioCLIP's embeddings only: BioCLIP 2's are all much closer together
+LOOK_IOU = 0.6
+LOOK_DAYS = 2
 
 
 def _iou(boxes: np.ndarray, ref: np.ndarray) -> np.ndarray:
@@ -73,6 +86,22 @@ def _near(con, want: set, window: float) -> list:
     return out
 
 
+def _same_look(con, cache: dict, det: int, others: list, sim: float) -> set[int]:
+    """Which of the others look the same as det, from the stored embeddings (none stored: not one of them)."""
+    need = [d for d in {det, *others} if d not in cache]
+    for i in range(0, len(need), 500):
+        part = need[i:i + 500]
+        cache.update(dict.fromkeys(part))
+        for r in con.execute(f"SELECT det_id, vec FROM embeddings WHERE det_id IN ({','.join('?' * len(part))})", part):
+            v = np.frombuffer(r[1], np.float16).astype(np.float32) if len(r[1]) % 2 == 0 else np.zeros(0)
+            n = float(np.linalg.norm(v))
+            cache[r[0]] = v / n if np.isfinite(n) and n > 0 else None
+    a = cache[det]
+    if a is None or len(a) != LOOK_SIZE:
+        return set()
+    return {d for d in others if (b := cache[d]) is not None and b.shape == a.shape and float(a @ b) >= sim}
+
+
 def find(con, s: Settings, photo_ids=None) -> set[int]:
     """The det_ids of repeat boxes among the classified animal boxes of photo_ids (None: every photo). Reads only;
     the caller writes the flags (recount.recount)."""
@@ -106,15 +135,17 @@ def find(con, s: Settings, photo_ids=None) -> set[int]:
         burst = np.zeros(len(ps), int)
         for i in range(1, len(ps)):
             burst[i] = burst[i - 1] + (t[i] - t[i - 1] > gap)
-        owner, xywh, first = [], [], [0]
+        owner, xywh, conf, det, first, look = [], [], [], [], [0], {}
         for i, p in enumerate(ps):
             for b in boxes.get(p["photo_id"], []):
                 owner.append(i)
                 xywh.append((b["x"], b["y"], b["w"], b["h"]))
+                conf.append(b["conf"])
+                det.append(b["det_id"])
             first.append(len(owner))           # boxes of photo i: first[i]:first[i+1]
         if not owner:
             continue
-        owner_a, xywh_a = np.array(owner), np.array(xywh, float)
+        owner_a, xywh_a, conf_a, det_a = np.array(owner), np.array(xywh, float), np.array(conf, float), np.array(det)
         for i, p in enumerate(ps):
             if want is not None and p["photo_id"] not in want:
                 continue
@@ -129,10 +160,20 @@ def find(con, s: Settings, photo_ids=None) -> set[int]:
             ok = np.zeros(len(ps), bool)
             ok[ref] = True
             sl = slice(first[lo], first[hi])
-            hits = _iou(np.array([(b["x"], b["y"], b["w"], b["h"]) for b in cands], float), xywh_a[sl]) >= IOU
+            near = _iou(np.array([(b["x"], b["y"], b["w"], b["h"]) for b in cands], float), xywh_a[sl])
             own = owner_a[sl]
-            for b, row in zip(cands, hits):
-                hit = np.unique(own[row & ok[own]])
-                if len(hit) >= SHARE * len(ref) and len(set(day[hit].tolist())) >= MIN_DAYS:
+            for b, row in zip(cands, near):
+                there = (row >= IOU) & ok[own]
+                hit = np.unique(own[there])
+                if len(set(day[hit].tolist())) < MIN_DAYS or len(hit) < WEAK_SHARE * len(ref):
+                    continue
+                if len(hit) >= SHARE * len(ref):
                     out.add(b["det_id"])
+                elif np.median(conf_a[sl][there]) < WEAK_CONF:
+                    alike = there & (row >= LOOK_IOU) & (day[own] != day[i])
+                    who = {int(d): int(day[o]) for d, o in zip(det_a[sl][alike], own[alike])}
+                    same = _same_look(con, look, b["det_id"], list(who),
+                                      SAME_LOOK_NIGHT if ir[i] else SAME_LOOK)
+                    if len({who[d] for d in same}) >= LOOK_DAYS:
+                        out.add(b["det_id"])
     return out

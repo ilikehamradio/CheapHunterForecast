@@ -547,9 +547,12 @@ LOOKALIKE_WEIGHT = 0.85
 
 
 def make_examples(vecs, labels, classes):
-    """(matrix [m, d] of L2-normalized rows, [class index per row]) of the labels that are classes, or None."""
+    """(matrix [m, d] of L2-normalized rows, [class index per row]) of the labels that are classes, or None. Not
+    "none" (Not an animal): an animal standing at a stump or a bucket looks as much like it as two photos of the bucket
+    do (up to 0.93 on real photos), so that would hide real animals. statics.py compares those by their place too, and
+    asks the owner."""
     keep = [(np.asarray(v, np.float32), classes.index(lab)) for v, lab in zip(vecs, labels)
-            if lab in classes and v is not None and len(v)]
+            if lab in classes and lab != "none" and v is not None and len(v)]
     if not keep:
         return None
     E = np.stack([v for v, _ in keep])
