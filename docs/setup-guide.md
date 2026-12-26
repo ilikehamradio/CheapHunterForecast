@@ -744,9 +744,11 @@ Photos wait in the queue until the models are in; the server starts using them b
 The page also reminds you: forecasts are a guide, not a promise, and not legal advice. Check your state's regulations
 on seasons, legal shooting hours, baiting and trail cameras.
 
-On a computer it's the same page, centered:
+On a computer it's the same page, centered (the first step, then the last):
 
-![Desktop-size setup page, step 7 of 7: the pairing QR code, the admin token with Show and Copy, Save key as a file, Print it, the I saved my key box, and Open my forecast](images/setup-desktop-done.webp)
+![Desktop-size setup page, step 1 of 7: Where are your cameras, with Use my location, the latitude and longitude boxes, Back, Save and continue and Skip for now](images/setup-desktop-location.webp)
+
+![Desktop-size setup page, step 7 of 7: Connect your phone with the QR code and Copy the message, then Save your admin access key with Show and Copy, Save key as a file, Print it, the I saved my key somewhere safe box, and Open my forecast](images/setup-desktop-done.webp)
 
 **What you'll see next:** a mostly empty report with a notice about the models or the photos waiting. That's
 normal for a new server: see [your first look at a new server](howto/first-look-at-a-new-server.md).
@@ -1080,7 +1082,7 @@ The browser you set the server up with is signed in already. To sign in from ano
 
 3. Paste it in **Paste your key here** and click **Sign in**. The browser remembers it, so you sign in once per browser.
 
-**Lost the token?** On any device that's still signed in, click **Connect your phone** at the top, open **Type the address instead** and click
+**Lost your key?** On any device that's still signed in, click **Connect your phone** at the top, open **Type the address instead** and click
 **Copy** next to **Access key** (or **Show** to see it first). **"Wrong access key"?** Copy it again, without spaces at either end; if someone
 pressed **New access key**, the old one stopped working.
 
@@ -1169,7 +1171,7 @@ Using the forecast in the app (cameras, the season log, share keys, offline) is 
 No QR code? `PUBLIC_URL` isn't set. Set it under **Connect your phone → Change the server's address → Public address** (or in `.env`),
 and the QR code appears.
 
-**New access key** (on the pairing card, or `chforecast pair --rotate`) makes a new admin token: every app and browser
+**New access key** (on the pairing card, or `chforecast pair --rotate`) makes a new admin access key: every app and browser
 using the old one is signed out, so pair again afterward. Share keys keep working. If you set `API_TOKEN` in
 `.env` yourself, change it there instead.
 

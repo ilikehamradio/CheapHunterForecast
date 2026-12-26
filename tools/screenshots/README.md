@@ -31,9 +31,12 @@ What it does:
    (`SHOTS_SETUP_PORT`) that is new and unclaimed: an empty data folder, no admin token, no models, no location or
    address, reading the same made-up photos. It walks the wizard with that server's own setup code at phone size
    (390 px wide, 2x) and desktop size, enters the demo location and the example address `http://192.168.1.50`.
-   On a Raspberry Pi, or with a drive at `/drive`, the wizard asks about an external drive before the photos step:
-   the script skips that question (`setup-storage` comes from `storage.sh`), and it waits as long as the page does
-   (300 s) for a slow photo check, showing what was on screen if the photos step never comes.
+   On a Raspberry Pi, or with a drive at `/drive`, the wizard would ask about an external drive before the photos
+   step and count eight steps. The guides show the seven steps every server has, so the script changes the
+   wizard's info answer inside the browser to "not a Raspberry Pi, no drive" (`setup_steps.cjs`): the shots read
+   "of 7" on any computer, and the run stops if the drive question shows up anyway (`setup-storage` comes from
+   `storage.sh`). It waits as long as the page does (300 s, from the moment the step opens) for a slow photo
+   check, and says what was on screen if the photos step never comes.
    The "home network" shot pretends to come through a proxy from `192.168.1.20` and is only looked at, never
    pressed. The models step is shot as it is (no models: the Download button, never pressed), and
    `setup-models-progress` with made-up download progress that the browser answers itself for the page's model
@@ -59,7 +62,7 @@ server never restarts. `setup-restore` only opens the wizard's restore page.
 The re-check shot (`settings-models-recheck`) shows a made-up check half way after a move to BioCLIP 2 (the notice,
 the progress with Pause, the Expert threshold with its count, and an earlier run under See what changed), answered in
 the browser for `/api/v1/recheck` and its estimate: the demo server has no re-check running and no model runs.
-The update-check shots (`web-banner-update`, `settings-updates`) show a made-up newer version (0.1.30) that the
+The update-check shots (`web-banner-update`, `settings-updates`) show made-up versions ("Version 0.1.30 is out (you have 0.1.29)", the same whatever the real version is) that the
 browser adds to the page's `/api/v1/status` answers itself. The demo server's own Check for new versions stays off,
 so nothing asks GitHub. `app-update-check` is the CheapHunter app's `forecast-update-check` shot (its
 `scripts/dev/guide-screenshots.mjs`, the web build at phone size against this demo server, with the same made-up
@@ -140,7 +143,8 @@ CHEAPHUNTER_APP=/path/to/cheapHunter tools/screenshots/shoot.sh
 This serves that `dist/` with `vite preview` on `127.0.0.1:4173` (it only reads), and `phone.cjs` pairs it with
 the demo server at a phone-sized viewport, typing the example address (`192.168.1.50`) and the key
 under **Type the address** (the key shows only as dots). Every request to that address is answered by Playwright from the demo
-server, inside the browser, so nothing is ever sent to it. The app tries https first, which fails (the browser
+server, inside the browser, so nothing is ever sent to it; and the browser is started with a dead local proxy
+(`127.0.0.1:9`), so a request the script didn't answer fails on this computer and can't leave it either. The app tries https first, which fails (the browser
 refuses it), so its one-time http question appears and is captured too. The demo server
 gets `ALLOWED_ORIGINS=http://127.0.0.1:4173` so the browser build may call it. The app's first-start disclaimer is
 accepted in the throwaway profile.
@@ -188,7 +192,7 @@ made-up address `http://10.0.0.5` (the browser answers it from 127.0.0.1; every 
 "Hunting buddy", opens the Which days animals came notice (canceled) and opens the demo's "Neighbor" key. No key is
 made.
 
-`app-forecast-camera`, `app-forecast-dark`, `app-offline`, `app-activity`, `app-paired`, `app-guest`,
+`app-forecast-camera`, `app-forecast-dark`, `app-offline`, `app-activity`, `app-paired`,
 `app-guest-key`, `app-revoked`, `app-share-paste`, `app-setup-link` and `app-setup-required` were re-taken the same
 way (browser build, 390 x 821, 2x, drawn 12:00 status bar) after the app's Forecast screen got its drop-downs and
 the big "N% chance of a visit": the script's forecast group in a copy of the app repo, with only 127.0.0.1
@@ -206,7 +210,7 @@ is that run's saved-copy shot.
 
 `app-pair`, `app-http-question`, `app-forecast`, `app-forecast-camera`, `app-forecast-dark`, `app-activity`,
 `app-paired`, `app-offline`, `app-update-check`, `app-setup-link`, `app-setup-required`, `app-share-paste`,
-`app-guest`, `app-guest-key` and `app-revoked` were all re-taken together when the app's connect flow changed ("How
+`app-guest-key` and `app-revoked` were all re-taken together when the app's connect flow changed ("How
 do you want to connect?" with Scan the code, Someone sent me a key and Type the address; the Server button; the
 Server screen's Connected, Server tools, Status and Test or disconnect sections; the Cameras: picker). Same kind of
 run: the app's browser build from a copy of its repo, 390 x 821, 2x, a drawn 12:00 status bar, a throwaway browser

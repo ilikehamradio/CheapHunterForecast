@@ -289,7 +289,7 @@ used are listed in `/data/label_heads.json`, which isn't in backups. Whenever th
 `classifier.json`, Teach, Animals in your area), the server relabels its own labels and shows **Updating animal
 labels** in the progress line. Labels from a head it doesn't know (a restored backup or results brought in from
 another server) are kept, never replaced by a different guess from its own head; the card counts those photos and
-offers **Relabel with this server's model** ([user guide](docs/howto/fix-photos-labelled-by-another-model.md)).
+offers **Relabel with this server's model** ([user guide](docs/howto/fix-photos-labeled-by-another-model.md)).
 The model you install is your own data on your own server, and you're responsible for it (its source, training
 data and license).
 
@@ -323,7 +323,7 @@ Nothing counts twice:
   there."). Frames that merely share their time (multi-shot mode) are different photos.
 - **One animal, one label.** Two boxes of different species on one animal (IoU at least 0.4, or the smaller at least
   80% inside the bigger and at least 40% of its area) count as one animal, with the better box's label. On the
-  hand-labelled test archive, real animals of different species never overlapped that much.
+  hand-labeled test archive, real animals of different species never overlapped that much.
 - **A burst is one animal.** A camera's photos at most 60 s apart show the same animals. A species the model saw in
   only some of them, never beside the burst's main animal in one photo, in no more photos than it, and under 75%
   sure and less sure than of the main one, is counted as the main animal. One checked by eye never is.

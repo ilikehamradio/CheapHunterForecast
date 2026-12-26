@@ -4,6 +4,7 @@
 // Fresh, throwaway Chromium contexts that may only reach BASE_URL (a local demo server). Location: the docs' demo
 // spot on public land (tools/screenshots/README.md). Address: an example home-network address.
 const { chromium } = require("playwright");
+const steps = require("./setup_steps.cjs");
 require("./allsec.cjs")(chromium);   // every Settings section on one page (one at a time is checked in layout.cjs)
 
 const [base, code, out, profile, work] = process.argv.slice(2);
@@ -16,7 +17,7 @@ async function context(browser, size, extra) {
   // the address step's "Only at home" address: an example home-network address on the Docker install's port, never
   // this computer's own (the demo server runs on 127.0.0.1, so the wizard would show what it finds for itself)
   await ctx.route("**/web/api/setup/info", async (r) => {
-    const res = await r.fetch(), j = await res.json();
+    const res = await r.fetch(), j = steps.withoutDriveStep(await res.json());   // always the seven steps of the guides
     j.home_addresses = ["192.168.1.50"];
     if (!j.public_url) j.public_url = "http://192.168.1.50:8911";
     await r.fulfill({ response: res, json: j });
@@ -41,25 +42,8 @@ async function main() {
     await page.setViewportSize(vp);
   };
   const settle = (page) => page.waitForLoadState("networkidle").then(() => page.waitForTimeout(300));
-  // After the address step: on a Raspberry Pi, or with a drive at /drive, the wizard first asks about an external
-  // drive ("Use an external drive for photos"); it's skipped here (setup-storage comes from storage.cjs). Then the
-  // photos step, which first says "Looking for photos…" while the server lists the folder: that can take a while
-  // on a busy computer, so the wait allows what the page itself allows (300 s), and a stop says what was on screen.
-  const toPhotos = async (page, ready) => {
-    const drive = page.locator("#setup h2:text-is('Use an external drive for photos')");
-    const photos = page.locator(ready);
-    try {
-      await drive.or(photos).first().waitFor({ timeout: 60000 });
-      if (await drive.isVisible()) {
-        await page.locator("#setup .spin").waitFor({ state: "detached", timeout: 60000 });
-        await page.click("#snext");
-      }
-      await photos.first().waitFor({ timeout: 300000 });
-    } catch (e) {
-      const text = await page.locator("#setup").innerText().catch(() => "");
-      throw new Error(`the photos step didn't show ${ready}. On screen:\n${text}\n${e.message}`);
-    }
-  };
+  // After the address step comes the photos step (never the external-drive question: see setup_steps.cjs)
+  const toPhotos = (page, ready) => steps.toPhotos(page, ready);
   const scrub = (page) => page.evaluate((w) => {   // temporary demo paths as a Docker install shows them
     const it = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n; (n = it.nextNode());) if (n.nodeValue.includes(w)) n.nodeValue = n.nodeValue.split(w + "/setup-models").join("/data/models").split(w + "/data/photos").join("/photos").split(w).join("/data");

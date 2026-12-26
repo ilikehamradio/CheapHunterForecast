@@ -16,7 +16,7 @@ disclaimers: none
 4. **Can't read the photo source: …** A sign-in may have expired, or the folder moved
    ([fix it](fix-cant-read-the-photo-source.md)).
 5. **N photos were labeled by a different species model than this server has.**
-   [Install that model, or relabel](fix-photos-labelled-by-another-model.md).
+   [Install that model, or relabel](fix-photos-labeled-by-another-model.md).
 6. **No location set (or No location for** *a property***), so there are no sun times, dawn/dusk or weather
    there.** [Set the location](set-the-location-and-time-zone.md).
 7. **Your server's address starts with http://, so the connection isn't encrypted …** Fine at home; away from

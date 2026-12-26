@@ -21,7 +21,7 @@ Restoring **replaces everything on this server** with what's in the backup. Your
 ![The confirm box: This replaces everything on this server, what is replaced, that photos aren't touched, that the server restarts by itself, and Replace everything and Cancel](../images/settings-restore-confirm.webp)
 
 - Share keys and the app's pairing come back as they were in the backup.
-- Had your own species model? Install its `classifier.json` too ([why](fix-photos-labelled-by-another-model.md)).
+- Had your own species model? Install its `classifier.json` too ([why](fix-photos-labeled-by-another-model.md)).
 
 <details>
 <summary>If it doesn't work</summary>

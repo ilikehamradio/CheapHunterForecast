@@ -166,6 +166,8 @@ Settings shows one section at a time: **Connect your phone**, **Status**, **Phot
 the list on the left (on a phone, the buttons above it, all in view). The address follows it (`#settings/location`,
 say), so you can bookmark one. Everything in Settings needs the admin access key.
 
+![Settings on a computer: the list of sections on the left, with Connect your phone open beside it](images/settings-overview.webp)
+
 </details>
 
 > **Good to know**
@@ -186,6 +188,8 @@ say), so you can bookmark one. Everything in Settings needs the admin access key
 4. **All how-tos** takes you back to the search.
 
 ![The How to page: a search box with "camra direction" typed and the matching how-tos below it](images/web-howto.webp)
+
+![One how-to opened on the How to page: its title, a one-line summary, the numbered steps and a picture of the screen](images/web-howto-article.webp)
 
 - Tap a picture to open it full screen. Pinch or scroll to zoom in, drag to look around, and tap **✕** to close it.
 - The How to page comes from your own server, so it works without internet.
@@ -315,17 +319,21 @@ compare against, so there's no forecast for that animal.
 
 ### Sign in to the web app
 
-*Open your server's address, pick This is my server, paste your key and click Sign in.*
+*Open your server's address, pick This is my server, paste your key or type a pairing code, and click Sign in.*
 
 The browser you set the server up with is signed in already. On another browser or device:
 
 1. Open your server's address in the browser.
 2. Pick **This is my server** (it's picked already).
-3. Paste the admin access key you saved at the end of setup in **Paste your key here** and click **Sign in**.
+3. Paste the admin access key you saved at the end of setup in **Paste your key here** (or type a pairing code
+   there) and click **Sign in**.
 4. The report opens. The browser remembers it, so you sign in once per browser.
 
-![The sign-in screen: two big choices, This is my server and A friend shared this with me, one box Paste your key here with Sign in, and the links Lost your key? and Help](images/web-sign-in.webp)
+![The sign-in screen: two big choices, This is my server (paste the key you saved at setup, or type a pairing code) and A friend shared this with me, one box Paste your key here with Sign in, and the links Lost your key? and Help](images/web-sign-in.webp)
 
+- No key at hand, but another device is signed in? On that device, open **Connect your phone**, tap **Add another
+  device**, and type the pairing code it shows (like `ABCD-EFGH-JKMN`) in the same box here. This browser gets its
+  own key ([how](#add-a-tablet-or-another-phone-its-own-key)).
 - A friend gave you a **share key** (it starts with `chs_`)? Pick **A friend shared this with me** and paste it in
   the same box: it opens the read-only shared view ([how](#use-a-share-key-someone-gave-you)).
 - It says **Wrong access key**, or you lost it? Click **Lost your key?** under the box, or see
@@ -368,7 +376,7 @@ The browser you set the server up with is signed in already. On another browser 
 2. Click **Copy** next to **Access key** (or **Show** to see it first).
 3. Paste it on the sign-in screen. Check you didn't copy a space at either end.
 
-![The sign-in screen after a wrong access key: the access key box, the Sign in button and the message Wrong access key in red](images/web-sign-in-error.webp)
+![The sign-in screen after a wrong access key: This is my server (paste the key you saved at setup, or type a pairing code), the key box, the Sign in button and the message Wrong access key in red](images/web-sign-in-error.webp)
 
 - Only signed in on your phone's app? You don't need the key to sign in a tablet: use **Add another device**
   ([how](#add-a-tablet-or-another-phone-its-own-key)).
@@ -1250,6 +1258,8 @@ Moved photos to other storage by hand? Use [Sync photos with storage](#make-the-
 <summary>More detail</summary>
 
 ![The page banner with three lines, each with a thin bar: spotting animals, checking storage and bringing in results](images/web-banner-jobs.webp)
+
+![The Photo source card on a server without the models: Waiting for Animal spotting, photos wait until the models are downloaded, with a Go to Download models button](images/settings-photo-source-models.webp)
 
 Other lines you may see: **Rebuilding thumbnails**, **Making thumbnails** (made ahead in the background), **Checking
 storage** and **Syncing photos with storage** ([sync](#make-the-servers-photos-match-your-storage-sync)), **Copying from SD card…** or
@@ -2639,6 +2649,8 @@ and your storage sign-ins) fits in one file. Your photos aren't in it, and neith
 
 ![The Backup and restore card: what's in the file, Protect with a password checked, the password typed twice, the warning This file can unlock your server. Keep it somewhere safe. and Download a backup](images/settings-backup.webp)
 
+![After the download: under the Download a backup button, a green line Saved as forecast-backup-….tar.gz.enc. Copy it off this computer too, e.g. to a USB stick or your cloud storage.](images/settings-backup-downloaded.webp)
+
 - **This file can unlock your server.** With a password it's encrypted (AES-256). Uncheck the password and the
   warning turns red: anyone who gets that file can sign in to your server and your photo storage.
 - Make a new backup after big changes (new cameras, a new storage sign-in, a Teach session) and before an update.
@@ -3051,7 +3063,7 @@ Everything that reads photos shares the connection: pages first, then new photos
    - **Species**: the **built-in species list** or **your own species model**, plus what you taught it (Teach).
    - **Forecast built**: when it was last rebuilt (every hour, and after new photos).
 
-![The Server card: version, photo source, last check, photo counts, animal spotting ready, species from your own species model, forecast built, and a sign-out button](images/settings-server-status.webp)
+![The Server card: version, photo source, last check, photo counts, animal spotting ready, species from the built-in species list, forecast built, and a sign-out button](images/settings-server-status.webp)
 
 From a terminal: `docker compose exec forecast chforecast status`.
 

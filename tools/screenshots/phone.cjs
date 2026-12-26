@@ -8,18 +8,23 @@ const { chromium } = require("playwright");
 
 const [app, server, token, out, profile] = process.argv.slice(2);
 const SHOWN = "http://192.168.1.50";
+// The browser can reach this computer only. The route below answers or stops every request; under it, a dead local
+// proxy (nothing listens on port 9; only 127.0.0.1 goes around it) makes anything the route missed fail
+// on this computer too. So nothing can ever be sent to the example address, or to any other.
+const LAUNCH = {
+  headless: true,
+  proxy: { server: "http://127.0.0.1:9", bypass: "127.0.0.1" },
+  viewport: { width: 390, height: 844 },
+  deviceScaleFactor: 2,
+  isMobile: true,
+  hasTouch: true,
+  colorScheme: "light",
+  timezoneId: "America/Denver",
+  locale: "en-US",
+};
 
 async function main() {
-  const ctx = await chromium.launchPersistentContext(profile, {
-    headless: true,
-    viewport: { width: 390, height: 844 },
-    deviceScaleFactor: 2,
-    isMobile: true,
-    hasTouch: true,
-    colorScheme: "light",
-    timezoneId: "America/Denver",
-    locale: "en-US",
-  });
+  const ctx = await chromium.launchPersistentContext(profile, LAUNCH);
   // Local only. The app tries https first: that request fails here (aborted, as the demo server speaks plain http),
   // which is what brings up the one-time http question. The example address is answered from the demo server, in the
   // browser: nothing is ever sent to it.
@@ -83,4 +88,5 @@ async function steps(page, shot, settle) {
   await shot("app-forecast");
 }
 
-main().catch((e) => { console.error(e); process.exit(1); });
+module.exports = { LAUNCH, SHOWN };
+if (require.main === module) main().catch((e) => { console.error(e); process.exit(1); });

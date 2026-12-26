@@ -28,6 +28,8 @@ disclaimers: none
 
 ![The page banner with three lines, each with a thin bar: spotting animals, checking storage and bringing in results](../images/web-banner-jobs.webp)
 
+![The Photo source card on a server without the models: Waiting for Animal spotting, photos wait until the models are downloaded, with a Go to Download models button](../images/settings-photo-source-models.webp)
+
 Other lines you may see: **Rebuilding thumbnails**, **Making thumbnails** (made ahead in the background), **Checking
 storage** and **Syncing photos with storage** ([sync](sync-photos-with-storage.md)), **Copying from SD card…** or
 **Copying from the SFTP inbox**, **Bringing in results** ([bring in

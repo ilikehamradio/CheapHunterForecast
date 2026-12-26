@@ -19,6 +19,6 @@ disclaimers: none
    - **Species**: the **built-in species list** or **your own species model**, plus what you taught it (Teach).
    - **Forecast built**: when it was last rebuilt (every hour, and after new photos).
 
-![The Server card: version, photo source, last check, photo counts, animal spotting ready, species from your own species model, forecast built, and a sign-out button](../images/settings-server-status.webp)
+![The Server card: version, photo source, last check, photo counts, animal spotting ready, species from the built-in species list, forecast built, and a sign-out button](../images/settings-server-status.webp)
 
 From a terminal: `docker compose exec forecast chforecast status`.

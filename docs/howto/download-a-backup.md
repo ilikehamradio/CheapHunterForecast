@@ -19,6 +19,8 @@ and your storage sign-ins) fits in one file. Your photos aren't in it, and neith
 
 ![The Backup and restore card: what's in the file, Protect with a password checked, the password typed twice, the warning This file can unlock your server. Keep it somewhere safe. and Download a backup](../images/settings-backup.webp)
 
+![After the download: under the Download a backup button, a green line Saved as forecast-backup-….tar.gz.enc. Copy it off this computer too, e.g. to a USB stick or your cloud storage.](../images/settings-backup-downloaded.webp)
+
 - **This file can unlock your server.** With a password it's encrypted (AES-256). Uncheck the password and the
   warning turns red: anyone who gets that file can sign in to your server and your photo storage.
 - Make a new backup after big changes (new cameras, a new storage sign-in, a Teach session) and before an update.

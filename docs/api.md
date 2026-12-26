@@ -2,7 +2,7 @@
 
 The REST API the CheapHunter app (and anything else you write) uses. Back to the [README](../README.md).
 
-The OpenAPI schema is at `/api/openapi.json` (admin token only; there is no built-in docs page, since those load
+The OpenAPI schema is at `GET /api/openapi.json` (admin token only; there is no built-in docs page, since those load
 from an outside CDN). A new server answers almost nothing until it's set up: see
 [First-run setup](#first-run-setup). A request body is at most 16 MB (413 otherwise, before any sign-in check),
 except the routes that stream a file with limits of their own (photo uploads, a backup to restore, a species model,
@@ -26,7 +26,7 @@ so an uptime monitor can check `/` or `/api/v1/health` with either. The token is
   changes something) uses only these same routes, with the key in the header.
 - **Photos are off for every share key** unless the owner turns on the opt-in `photos` scope for that one key
   (it needs `activity` too), after the owner has accepted the short photos note once for the server
-  (`photos_disclaimer` and `photos_accepted` in `GET /share-keys`).
+  (`photos_disclaimer` and `photos_accepted` in `GET /api/v1/share-keys`).
   See [Share keys with photos](#share-keys-with-photos) and the
   [legal review](legal-review-shared-photos.md).
 - **Clients show the state-law notes.** Whenever activity is on screen, or a key is given the `activity` scope, a
@@ -56,7 +56,7 @@ so an uptime monitor can check `/` or `/api/v1/health` with either. The token is
 | `GET /api/v1/cameras`, `PATCH /api/v1/cameras/{id}` | admin | `[{camera, name, note, clock, offset_hours, property_id, lat, lon, facing, fov, range_m, view}]`; rename, notes, `property_id` (move it), `lat`/`lon`, `facing`, `fov` and `range_m` (below), clock fixes (a clock or offset change works that camera's photo times out again from the stored camera times; no photo is processed again). `PATCH` answers with the camera in the same shape |
 | `GET /api/v1/refills?property=`, `POST /api/v1/refills`, `DELETE /api/v1/refills/{id}` | admin | your own trips to the cameras ("I was at a camera": a card pull, a refill, a check), which count toward "since people were there" in the forecast. `POST` takes `ts` (local time, required), `note`, and optionally `camera` (which camera; the visit is then on that camera's property, 422 if a different `property_id` is sent too, 404 for an unknown camera), `kind` (`card`, `refill`, `check`, `other`, or `""`: not said) and `property_id` (default 1, used when no `camera` is sent). Older apps that send only `ts`, `note` and `property_id` still work. `GET` rows are `{refill_id, property_id, ts, note, camera, kind}`; older entries have `camera: null` and `kind: ""`. The forecast counts each visit for its whole property |
 | `GET/PUT /api/v1/feeder?property=` | admin | one property's automatic feeder schedule (default property 1) |
-| `GET/POST /api/v1/share-keys`, `PATCH/DELETE /api/v1/share-keys/{id}`, `POST /api/v1/share-keys/{id}/revoke`, `/restore`, `/rotate`, `POST /api/v1/share-keys/sharing-note` | admin | list, make, edit and delete share keys (`sharing-note`: accept the photos note once for the server), with optional `properties` and `cameras` limits. Turning on `photos` needs the server's one acceptance of the photos note, or `"photos_ack": {"accept": true, "version": N}` in the same request (422 without either; see below). `revoke` cuts a key off at once but keeps it listed (`revoked_at` set) until `restore` (the same key works again) or `DELETE`. `rotate` gives a key a new secret with the same label and access, and the old secret stops working at once (409 for a revoked key). The key itself is only in the `POST /share-keys` and `rotate` responses; only its hash is stored |
+| `GET/POST /api/v1/share-keys`, `PATCH/DELETE /api/v1/share-keys/{id}`, `POST /api/v1/share-keys/{id}/revoke`, `/restore`, `/rotate`, `POST /api/v1/share-keys/sharing-note` | admin | list, make, edit and delete share keys (`sharing-note`: accept the photos note once for the server), with optional `properties` and `cameras` limits. Turning on `photos` needs the server's one acceptance of the photos note, or `"photos_ack": {"accept": true, "version": N}` in the same request (422 without either; see below). `revoke` cuts a key off at once but keeps it listed (`revoked_at` set) until `restore` (the same key works again) or `DELETE`. `rotate` gives a key a new secret with the same label and access, and the old secret stops working at once (409 for a revoked key). The key itself is only in the `POST /api/v1/share-keys` and `rotate` responses; only its hash is stored |
 
 ### A camera's facing and field of view
 
@@ -129,14 +129,14 @@ any response, and can't read or change the groups (`401`/`403`):
 Off by default, for every key, including every key made before this existed (schema 8 adds the acceptance
 columns; old keys have none, so no photos).
 
-- **The note, once per server.** `GET /share-keys` returns `photos_disclaimer` (`version`, `title`, `text`: the
+- **The note, once per server.** `GET /api/v1/share-keys` returns `photos_disclaimer` (`version`, `title`, `text`: the
   short note, `accept`: the box's words, `once`, and `points`: the details shown under *More about this*) and
   `photos_accepted`: `null`, or `{"version", "at", "by"}` (`by` is `owner`, or `key` for an acceptance carried over
-  from an older server's per-key warning). The owner accepts it with `POST /share-keys/sharing-note`
+  from an older server's per-key warning). The owner accepts it with `POST /api/v1/share-keys/sharing-note`
   `{"accept": true, "version": <photos_disclaimer.version>}` (admin only; 422 otherwise; accepting again keeps the
   first record), or by sending the same object as `photos_ack` with the first key that gets photos. Clients show
   `text`, `accept` and `points` word for word.
-- **Turning it on.** `POST /share-keys` or `PATCH /share-keys/{id}` with `photos` in `scopes` (and `activity`, or
+- **Turning it on.** `POST /api/v1/share-keys` or `PATCH /api/v1/share-keys/{id}` with `photos` in `scopes` (and `activity`, or
   422). Before the server's acceptance, the request needs `"photos_ack": {"accept": true, "version": N}`, or the
   server answers 422 and changes nothing; after it, `photos` is a plain scope, on and off, on any key. New keys
   still start without it. `photos_accepted_at` in the key list says when that key got photos.
@@ -284,7 +284,8 @@ to `null` and a `pairing_error` message. With a plain `http://` address the pair
 
 What the server is, its photo drive, the SFTP inbox, SD-card import, and imports as they happen. **Admin token
 only**: a share key gets 403, no or a wrong token 401. These shapes are a contract with the CheapHunter app: they
-don't change without a new API version. Nothing here returns a photo, a location, a password or a key.
+don't change without a new API version. Nothing here returns a photo, a location, a password or a key (one
+exception: a new SFTP inbox password, once, in the answer that makes it; see the web app's cards below).
 
 | Route | |
 |---|---|
@@ -351,6 +352,27 @@ app's own WebView origins, `https://localhost` (Android) and `capacitor://localh
 (never `*`), `Access-Control-Allow-Headers: Authorization`, `Vary: Origin`, and no `Access-Control-Allow-Credentials`
 (the API uses the bearer token, not cookies). Any other origin gets no CORS headers. The token is still required.
 
+**The web app's cards** (Settings → Photos → Keep photos on this server: Storage, SFTP inbox, SD-card import).
+Admin only like the rest; not part of the app's contract, so they may change with the web app.
+
+| Route | |
+|---|---|
+| `GET /web/api/admin/storage` | `{"hardware", "drive", "sftp":Sftp, "sd":Sd, "cameras":[camera ids], "source", "upload_reminder"}`: `hardware` as above; `drive` as above plus `health`, `health_text`, `where_total_bytes`, `where_free_bytes`, `where_low_space`, `library`, `inbox`, `library_source`, `uses_library` and `keeping` (see **Photos in the web app**); `source` is the photo source's spec |
+| `PUT /web/api/admin/sftp` | `{"enabled": bool?, "mode": "upload"\|"readwrite"?}` (either or both; any other `mode` is 422): turn the SFTP inbox on or off, and say whether it's upload-only or can also read and delete inside the inbox. Answers Sftp. Turning it on the first time (no password and no key yet) makes a password and returns it once as `password`. If the inbox is on but didn't start, `error` says why |
+| `POST /web/api/admin/sftp/password` | Make a new password (the old one stops working, and open SFTP connections are closed). Answers Sftp with `password`, shown this once |
+| `DELETE /web/api/admin/sftp/password` | Remove the password, so only keys sign in (open connections are closed). 409 while no key is saved ("add a key first, or there would be no way to sign in"). Answers Sftp |
+| `POST /web/api/admin/sftp/keys` | `{"key": "ssh-ed25519 AAAA… name"}`: add one public key (one line, at most 16,384 characters; ten keys at most; the same key again replaces itself). 400 with the reason for anything that isn't a public key, or an eleventh key. Answers Sftp |
+| `POST /web/api/admin/sftp/keys/remove` | `{"fingerprint": "SHA256:…"}`: remove that key (open connections are closed). 404 "no such key". Answers Sftp |
+| `PUT /web/api/admin/sdcard` | `{"enabled": bool}`: turn SD-card import on or off (the `sd_import` setting). Answers Sd |
+| `POST /web/api/admin/sdcard/forget` | `{"card_key": str}` (from `cards`): forget which camera a card belongs to, so its next insert asks again. 404 "no such card". Answers Sd |
+
+**Sftp:** `{"enabled", "mode", "port", "user": "upload", "has_password", "keys": [{"fingerprint", "type",
+"comment"}], "set_up" (a password or a key exists), "fingerprint" (the server's host key, `SHA256:...`), "running",
+"error", "warning" (the home-network-only note), "folder": "/"}`, and `"password"` only in the answer that made it.
+The password's hash, and the keys themselves, are never returned. **Sd:** `{"enabled", "supported", "reason",
+"cards": [{"card_key", "camera", "label"}]}` (`supported` and `reason` as `auto_import` above; `cards`: the cards
+whose camera is remembered).
+
 ## Storages, folders and cameras (admin only)
 
 The web app's **Folders & cameras** card. The server reads every storage at the same time; a photo is known by its
@@ -374,7 +396,7 @@ plain words (`where`, `name`, `detail`); `GET /web/api/admin/sources` also gives
 | `POST /web/api/admin/storages/{id}/tidy/stop` · `/resume` | Stop after the photo being moved (`{"job", "overview"}`), or go on (`{"warning":…\|null}` → `{"job"}`). A move cut short by a restart goes on by itself |
 | `POST /web/api/admin/storages/{id}/tidy/dismiss` | Leave them where they are: the offer isn't shown by itself again |
 
-Each answers `{..., "overview"}` (as `GET /folders`); 404 for an unknown storage.
+Each answers `{..., "overview"}` (as `GET /web/api/admin/folders`); 404 for an unknown storage.
 
 **Storage:** `{"id", "kind", "short", "where", "name", "detail", "default", "enabled", "state", "last_ok",
 "down_since", "error", "photos", "writable", "folders", "folders_more", "listed", "list_error"}` (and `"spec"` in
@@ -483,7 +505,7 @@ page (`appsignin.py`):
 | Route | What it does |
 |---|---|
 | `POST /api/v1/admin/web-signin` | Admin token **in a header** (`Authorization: Bearer` or `X-API-Token`; not the web app's cookie). Answers `{"code": str, "expires_in": 60, "path": "/app-signin"}` with `Cache-Control: no-store`. The code is random (256 bits), works once, for 60 seconds; only its SHA-256 hash is kept, in memory, and a new code replaces an unused one. At most 10 codes in 10 minutes (then 429 with `Retry-After`). Share keys: 403. |
-| `POST /web/api/pairing/code` | Admin (any admin sign-in, the app's Server settings included). Add another device: `{"code": "XXXX-XXXX-XXXX", "expires_in": 600, "url", "svg"}` with `Cache-Control: no-store`; `svg` is a QR code of `{"v": 1, "kind": "cheaphunter-forecast", "url", "code", "role": "admin"}` (null without a usable `PUBLIC_URL`). 12 characters of Crockford's base32 (60 bits), works once, for 10 minutes; only its hash is kept, in memory; a new code replaces an unused one. At most 10 codes in 10 minutes (429 with `Retry-After`). `DELETE` cancels it. |
+| `POST /web/api/pairing/code` | Admin (any admin sign-in, the app's Server settings included). Add another device: `{"code": "XXXX-XXXX-XXXX", "expires_in": 600, "url", "svg"}` with `Cache-Control: no-store`; `svg` is a QR code of `{"v": 1, "kind": "cheaphunter-forecast", "url", "code", "role": "admin"}` (null without a usable `PUBLIC_URL`). 12 characters of Crockford's base32 (60 bits), works once, for 10 minutes; only its hash is kept, in memory; a new code replaces an unused one. At most 10 codes in 10 minutes (429 with `Retry-After`). `DELETE /web/api/pairing/code` (admin) cancels a waiting code: `{"ok": true}`. |
 | `POST /api/v1/pair/redeem` | No token. Body `{"code": str, "name": str?}` (JSON only). Swaps a pairing code for this device's own admin key: `{"token": "chd_…", "role": "admin", "device_id"}`, `no-store`. Wrong, used or expired: 400. After 10 wrong codes in 10 minutes for the whole server: 429, and the waiting code stops working. 20 devices at most (409). A device key is the admin, but is never shown the admin key and can't change it. The web app's sign-in (`POST /web/api/login`) also takes a pairing code and puts the new device key in its httpOnly cookie. |
 | `DELETE /api/v1/pair` | A device key removes itself (the app disconnecting): 204. With the admin key nothing happens. |
 | `GET /web/api/devices`, `DELETE /web/api/devices/{id}` | Admin. The added devices (`device_id`, `label`, `created_at`, `last_used_at`, `this`; never the key) and `code_left` (seconds the waiting code still works). Remove one: it stops working at once, its Server settings sessions too. |
@@ -614,6 +636,80 @@ photo source that uses it keeps working with the new settings (it's reopened). N
 - Google Drive and OneDrive (`edit: "oauth"`, with `provider`): `POST /web/api/admin/sources/oauth/start`
   `{"provider", "replace": "<name>"}` signs in again beside the saved sign-in; when `oauth/finish` succeeds, the new
   sign-in replaces it (`{"name": "<name>", "changed": true}`). Canceling leaves the saved one.
+
+**Adding and removing a connection** (Settings → Photos → Photo source; admin only, share keys get 403). Every
+failure here is 400 with the reason in plain words, and never quotes a password, key, link or token. Nothing secret
+is returned.
+
+| Route | |
+|---|---|
+| `POST /web/api/admin/sources/remotes` | `{"provider", "name"?, "fields": {...}}`: check the form, save the connection and list its first folder as the test. `{"name", "start", "listing": {"path", "dirs", "jpgs"}}` (`start`: the folder the picker opens in). On failure nothing is kept. A name that's taken, or one kept for share links, is 400 |
+| `DELETE /web/api/admin/sources/remotes/{name}` | Remove a connection with its saved sign-in, password or key: `{"ok": true}`. 409 when it's the photo source's own and still supported ("switch source first"), or when a storage reads from it (remove that in Folders & cameras first) |
+| `GET /web/api/admin/sources/plain-warning?host=&kind=` | How strongly to warn about a plain `http://` address, before a password is sent to it: `{"level": "lan"\|"public", "warning"}` (`lan`: a private or local address). `kind` is kept for older pages and changes nothing. Contacts nothing |
+| `POST /web/api/admin/sources/sftp/hostkey` | `{"host", "port": 22}`: the SFTP server's host key, for the owner to compare before it's trusted: `{"host", "port", "fingerprint": "SHA256:…", "key_type"}`. Only the start of the SSH handshake is made; nothing is signed in to. 400 when the address is wrong, can't be reached or isn't an SSH server |
+| `POST /web/api/admin/sources/sharelink/check` | `{"url"}`: what a pasted share link is, worked out from the link alone (nothing is contacted, and the link is never echoed). A link that can be read: `{"host", "plain", "ok": true, "kind": "nextcloud", "label", "password": true}`. One that can't: `{"host", "plain", "ok": false, "kind": "signin"\|"unsupported"\|"unknown", "service", "offer": {"kind", "key"}\|null, "message"}` (`signin`: sign in to that service instead, `offer` says which). `plain`: the link is `http://`. 400 for something that isn't a whole web link |
+| `POST /web/api/admin/sources/sharelink` | `{"url", "password"?, "plain_ok"?, "accept": true, "disclaimer_version": N}`: connect a public share link, only with the public-link warning accepted in its current version (`disclaimer.version` in `GET /web/api/admin/sources`; 400 otherwise). The acceptance is recorded with the connection. `{"name", "start", "listing", "kind", "label", "host"}`. 400 for an `http://` link without `plain_ok`, a wrong or missing link password, or a link that can't be read |
+| `POST /web/api/admin/sources/sharelink/password` | `{"name", "password"}`: a new password for a saved Nextcloud or ownCloud share link, tested before it's kept: `{"ok": true, "changed": true}`; a blank password changes nothing (`"changed": false`). 400 when `name` isn't a share link, the link has no password, or the password doesn't work (the saved one is kept) |
+| `POST /web/api/admin/sources/sharelink/accept` | `{"name", "accept": true, "disclaimer_version": N}`: accept the public-link warning (again, after a new version) for a saved share link: `{"ok": true, "accepted_at", "version"}`. A photo source paused for it starts reading again. 404 "not a share link"; 400 without `accept` or with another version |
+| `POST /web/api/admin/sources/oauth/finish` | `{"url"}` (at most 4,000 characters): the address the owner's browser landed on after approving the sign-in started with `oauth/start` (`http://localhost:53682/?code=…&state=…`, pasted). `{"step": "done", "name", "provider", "start": ""}`, plus `"changed": true` when it replaced a saved sign-in (`replace`). 400 when no sign-in is waiting, the address isn't that sign-in's, the service said no, or it didn't finish in 60 seconds: start again |
+| `POST /web/api/admin/sources/oauth/cancel` | Stop a sign-in that's waiting; nothing is saved. `{"ok": true}`, also when none was waiting |
+
+## Backup, restore and results from another server (admin only)
+
+The web app's **Backup & restore** card. **Admin only**: share keys get 403. The two uploads (`restore` and
+`merge/check`) take the file itself as the request body, up to 2 GB (413 over that; 400 "choose a backup file" for
+an empty body), and the backup's password, if it has one, base64-encoded in the header `X-Backup-Password`, never in
+the URL. A password is used for that one request and never logged or kept. A backup that needs a password and got
+none, or got the wrong one, is 400 `{"detail", "password": "needed"|"wrong"}`; a file that isn't a backup of this
+server is 400 with the reason.
+
+| Route | |
+|---|---|
+| `POST /web/api/admin/backup` | `{"password": ""}`: a backup as a download (`application/octet-stream`, `Content-Disposition: attachment`, `Cache-Control: no-store`), the same file as `chforecast backup` without the models: `forecast-backup-<date>-<time>.tar.gz`, or `.tar.gz.enc` encrypted with the password. 400 for a password under 8 characters or over 1,024; 500 "couldn't make the backup: …" |
+| `POST /web/api/admin/restore` | Replace everything on this server with an uploaded backup. Needs the header `X-Restore-Confirm: replace-everything` (400 without it). The file is checked completely first; nothing of the running server is touched until it restarts and puts the backup in place. `{"ok": true, "restarting": bool, "files": [names], "token_changes": bool, "env_token": bool}` (`restarting`: the server restarts by itself now; `token_changes`: the backup's admin token replaces this server's; `env_token`: `API_TOKEN` is set, so the token stays). 409 while another restore runs or one waits for the restart |
+| `GET /web/api/admin/merge` | Bringing in results from another server: Merge, `{"state": "idle"\|"running"\|"done"\|"failed", "id", "done", "total", "preview":Preview\|null, "summary":Summary\|null, "error"}`. `idle` with a `preview` is a checked file waiting; `done` and `total` count photos while `running` |
+| `POST /web/api/admin/merge/check` | Upload another server's backup and see what it would bring in. Nothing changes yet. Answers Merge with `id` and `preview`. 409 while a merge runs. A checked file is forgotten when the server restarts |
+| `POST /web/api/admin/merge/apply` | `{"id": "<32 hex characters, from the check>", "add_unseen": false}`: bring the checked file's results in, in the background (poll `GET /web/api/admin/merge`; it's also a `merge` job in the status's `jobs`). `add_unseen` also adds photos this server hasn't found yet, as processed. Answers Merge (`running`). 409 while one runs, or when `id` isn't the checked file's ("check the file again first") |
+| `DELETE /web/api/admin/merge` | Forget the checked file (it's deleted) and the last result. Answers Merge (`idle`). 409 while a merge runs |
+
+**Preview:** `{"photos_in_file", "match" (photos here that are queued or failed, with the same path and size: their results come in), "already" (processed
+here already), "different" (the same path, another size: left alone), "unseen" (not found here yet),
+"not_processed", "add_unseen", "path_change": {"kind", "folder"}|null, "cameras_to_add": [{"id", "name"}],
+"properties_to_add": [names], "camera_locations_to_fill": [camera ids], "schema", "with_unseen":
+{"cameras_to_add", "properties_to_add"}}` (`with_unseen`: what `add_unseen` would add). **Summary:** the preview's
+counts plus `{"merged", "duplicates", "boxes", "embeddings", "needs_models", "changed_meanwhile", "cameras_added",
+"properties_added", "at"}`. A merge never brings in settings, tokens, share keys or sign-ins. If it fails, `error`
+says so in plain words; what was brought in before stays, and checking the file again and applying it finishes the
+rest.
+
+## Teach (admin only)
+
+The web app's **Teach it** page: the owner labels cropped animals, and the server trains a correction on top of its
+species model. **Admin only**: share keys get 403 on every route, and the crops go only to the owner's own browser.
+Every route but the crop image answers 409 until the detector and embedder are installed.
+
+| Route | |
+|---|---|
+| `GET /web/api/teach` | Teach: `{"counts": {label: n}, "labelled" (all but skips), "recommend_per_class": 30, "min_per_class": 3, "good_per_class": 100, "ready", "good", "can_train" (two kinds with at least `min_per_class` labels each), "model" (the image model's name), "head", "classes", "species_off", "embedded", "to_embed", "trained": {…}\|null (the last training: `trained_at`, `labels`, `n`, `summary`, `estimate`…), "other_model": {"boxes", "photos"}, "reclassify_pending", "last_reclassify"}` |
+| `GET /web/api/teach/next?limit=12` | The next crops to label (1 to 48), deer first and the least sure first, one per camera and hour: `{"crops": [{det_id, photo_id, ts, camera, guess, guess_prob, deer_prob}]}` |
+| `GET /web/api/teach/crop/{det_id}` | That box cut out of its photo, as a JPEG (`Cache-Control: private`). 404 "no such box" |
+| `POST /web/api/teach/label` | `{"det_id": n, "label": L}`: `L` is `buck`, `doe`, `fawn`, `deer`, `notdeer` (an animal, not a deer), `none`, `skip`, or one of `classes`. A species or `none` counts at once (the photo is counted again); `notdeer` and `skip` only teach. A second label for the same box replaces the first. Answers Teach. 422 for an unknown label, 404 for a box that doesn't exist or has no fingerprint yet |
+| `DELETE /web/api/teach/label/{det_id}` | Take a label back: the box says what the model said before, and the photo is counted again. Answers Teach (also when the box had no label) |
+| `DELETE /web/api/teach/labels` | Take every label back, the same way. Answers Teach |
+| `POST /web/api/teach/train` | Train on every label, use the result at once, and relabel the stored boxes in the background. Answers Teach plus `"result": {"trained_at", "labels", "n", "base_kind", "estimate", "summary" (how it did on labels it didn't train on, in plain words), "C", "embedder"}`. 400 with fewer than 3 labels each of two kinds |
+| `POST /web/api/teach/revert` | Back to the model as it was before any training (the starter, or your own `classifier.json`); the labels stay, and the stored boxes are relabeled in the background. Answers Teach |
+
+`GET /web/api/teach/photo/{id}` (one photo's boxes, kept for older pages) is in the first table.
+
+## Settings, signing out and thumbnails (the web app)
+
+| Route | Who | |
+|---|---|---|
+| `GET /web/api/admin/settings` | admin | Settings: `{"values": {setting: value}, "env": {setting: value from the environment}, "overridden": [settings saved here], "env_names": {setting: "ENV_NAME"}, "tz", "warnings": {"public_url": str\|null}, "recount": {"pending", "last"}}`. `PUT /web/api/admin/settings` with any of the settings saves them and answers the same |
+| `DELETE /web/api/admin/settings/{key}` | admin | Put one setting back to what the environment (or the default) says, and act on it like any change. Answers Settings. 404 "not an editable setting" for a `key` that isn't in `env_names` |
+| `POST /web/api/logout` | no token | Sign this browser out of the web app: its sign-in cookies are deleted, `{"ok": true}`, also when it wasn't signed in. A browser added with a pairing code has its device key removed from the server too, and an app session (Server settings in the CheapHunter app) is ended. The admin token itself keeps working |
+| `POST /web/api/thumbs/warmup/cancel` | admin | Stop the background thumbnail job (the `thumbnails` job in the status's `jobs`): `{"cancelled": bool}`, false when none was running |
+| `GET /web/api/photos/{id}/info` | admin | One photo's details: `{photo_id, path, camera, cam_time, ts, temp_f, ir, persons, sightings: [{label, count, confidence, id_source}]}`. 404 "no such photo". Never for a share key (403), whatever its scopes |
 
 ## Database
 
