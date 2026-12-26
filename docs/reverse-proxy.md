@@ -24,7 +24,9 @@ If you don't, skip it: `docker compose --profile https up -d` (or the installer,
   own page), `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`. Pass them through; don't strip or
   override them at the proxy. Keep the browser's `Sec-Fetch-Site` request header too: a change made with the web
   app's sign-in cookie is refused unless it comes from the server's own page, so another service on the same domain
-  can't make one for you. A username and password the proxy asks for (HTTP Basic, in `Authorization`) don't change
+  can't make one for you. On plain `http://` browsers leave that header out, and the page's `Origin` is compared with
+  `Host` instead: pass on the `Host` (with its port) the browser used, or `X-Forwarded-Host`, or set `PUBLIC_URL`
+  to the address you open. A username and password the proxy asks for (HTTP Basic, in `Authorization`) don't change
   that: only the server's own key in a header does.
 - **Compression is on already.** The server gzips its large answers itself (the forecast, the season page, visits,
   sightings and the web app's own files) when the browser or app asks for it, and never an answer that can hold a

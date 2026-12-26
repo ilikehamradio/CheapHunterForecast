@@ -18,7 +18,7 @@ import secrets
 import sqlite3
 from collections import defaultdict
 from datetime import datetime, timedelta
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlsplit
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
@@ -327,7 +327,11 @@ class SameSiteOnly:
     photos.example.com) or on another port of the same computer. Browsers say where a request came from
     (Sec-Fetch-Site): a change from anywhere but this page itself is refused with 403. Reads, requests that carry
     their key in a header (the CheapHunter app, scripts) and the sign-in routes, whose body holds the key or a
-    one-time code itself, are left alone. A browser too old to say lets the request through as before.
+    one-time code itself, are left alone.
+
+    Browsers leave Sec-Fetch-Site out on plain http to anything but localhost (a server on the home network), and old
+    ones always do. Then the page's address (Origin, else Referer) must be one of this server's own (own_page). A
+    request with neither header isn't from a browser's page as far as anyone can tell, and goes through.
 
     "Carries its key in a header" is exactly what the sign-in check reads (web.token_of): X-API-Token, or
     Authorization: Bearer with a key after it. Then the cookie isn't used at all, so there is nothing to protect.
@@ -343,8 +347,50 @@ class SameSiteOnly:
     REFUSED = json.dumps({"detail": "This change came from another page, not this server's own: open the server's "
                                     "address in the browser and try again there."}).encode()
 
-    def __init__(self, app):
-        self.app = app
+    PROXIED = (b"x-forwarded-for", b"x-forwarded-proto", b"x-forwarded-host", b"x-real-ip", b"forwarded", b"via")
+
+    def __init__(self, app, settings):
+        self.app, self.settings = app, settings
+
+    @staticmethod
+    def address(url: str) -> tuple | None:
+        """(host, port as written or None, the scheme's port) of a web address or a Host header; None: neither."""
+        try:
+            u = urlsplit(url if "://" in url else "//" + url)
+            return (u.hostname.rstrip("."), u.port, {"http": 80, "https": 443}.get(u.scheme)) if u.hostname else None
+        except ValueError:
+            return None
+
+    def own_page(self, h: dict) -> bool:
+        """Whether Origin (or Referer) is an address of this server: the host and port the request came to, the one
+        a reverse proxy says it came to, or PUBLIC_URL. A page can't make a browser send the X-Forwarded headers
+        without asking this server first (CORS), so they're good for this whoever sent them. A proxy that drops the
+        port from Host, or puts its own upstream's name there, with nothing to tell the real one by (no
+        X-Forwarded-Host, no PUBLIC_URL), gets the benefit of the doubt, as before this check."""
+        says = (h.get(b"origin") or h.get(b"referer") or b"").decode("latin-1").strip()
+        if not says:
+            return True
+        page = self.address(says) if "://" in says else None        # "null" (a sandboxed page) is nobody's
+        if page is None:
+            return False
+        port = page[1] or page[2]
+        public = self.address(self.settings.public_url) if self.settings.public_url else None
+        if public and (page[0], port) == (public[0], public[1] or public[2]):
+            return True
+        proxied = any(k in h for k in self.PROXIED)
+        given = h.get(b"x-forwarded-host", b"").decode("latin-1").split(",")[0].strip()
+        host = self.address(given or h.get(b"host", b"").decode("latin-1"))
+        if host is None:
+            return False
+        fport = h.get(b"x-forwarded-port", b"").decode("latin-1").split(",")[0].strip()
+        if page[0] == host[0]:
+            if host[1] is not None:
+                return port == host[1] or (fport.isdigit() and port == int(fport))
+            if port in (80, 443) or (fport.isdigit() and port == int(fport)):
+                return True
+            return proxied and not fport                             # nginx's $host: the port is left out
+        inside = "." not in host[0] or host[0].replace(".", "").isdigit()       # a container's name, an IP address
+        return proxied and not given and not public and inside
 
     def refused(self, scope) -> bool:
         if scope["type"] != "http" or scope["method"].encode() in self.SAFE or scope["path"] in self.OPEN:
@@ -352,7 +398,8 @@ class SameSiteOnly:
         h = {}
         for k, v in scope.get("headers", ()):
             h.setdefault(k.lower(), v)
-        if h.get(b"sec-fetch-site", b"same-origin").strip().lower() in (b"same-origin", b"none"):
+        site = h.get(b"sec-fetch-site")
+        if self.own_page(h) if site is None else site.strip().lower() in (b"same-origin", b"none"):
             return False
         if scope["path"] not in self.COOKIE_ONLY and web.token_of(h.get(b"authorization", b"").decode("latin-1"),
                                                                   h.get(b"x-api-token", b"").decode("latin-1")):
@@ -578,7 +625,7 @@ def create_app(service) -> FastAPI:
     app.add_middleware(MarkRequest)
     app.add_middleware(PeerRecorder)
     app.add_middleware(BodyLimit)
-    app.add_middleware(SameSiteOnly)        # a cookie-signed change only from this server's own page
+    app.add_middleware(SameSiteOnly, settings=s)        # a cookie-signed change only from this server's own page
     app.add_middleware(SecurityHeaders)     # on every answer, errors and the setup gate's included
     app.add_middleware(HeadAsGet)           # outermost: a HEAD is checked and answered as its GET, minus the body
 
