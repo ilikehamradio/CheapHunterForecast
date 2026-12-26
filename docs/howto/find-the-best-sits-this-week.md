@@ -31,7 +31,6 @@ disclaimers: forecast-limits, regs, not-legal-advice
 - It's a rough guide, not a promise.
 - The math behind the chance and "times better than usual": [how the forecast's odds are worked out](../forecast-math.md).
 - No best sits? See [why there's no forecast yet](why-there-is-no-forecast-yet.md).
-- Click a card (or its **See this morning ›**, **See tomorrow evening ›**, **See Saturday morning ›**: the link names
-  the sit's day) to see that sit in the grid: it switches to
+- Click a card (the whole card is one button; the **›** on its right says so) to see that sit in the grid: it switches to
   that property, outlines the two hours and opens the first hour's details. Tap **✕** to close them.
 - For every hour, see [the week grid](read-the-week-grid.md).

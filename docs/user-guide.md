@@ -507,8 +507,7 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
 - It's a rough guide, not a promise.
 - The math behind the chance and "times better than usual": [how the forecast's odds are worked out](forecast-math.md).
 - No best sits? See [why there's no forecast yet](#find-out-why-theres-no-forecast-or-no-best-sits).
-- Click a card (or its **See this morning ›**, **See tomorrow evening ›**, **See Saturday morning ›**: the link names
-  the sit's day) to see that sit in the grid: it switches to
+- Click a card (the whole card is one button; the **›** on its right says so) to see that sit in the grid: it switches to
   that property, outlines the two hours and opens the first hour's details. Tap **✕** to close them.
 - For every hour, see [the week grid](#read-the-hour-by-hour-week-grid).
 
@@ -545,7 +544,7 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
 6. Optional: check **show night hours** to rate the hours outside shooting light too.
 7. On **All properties** (in **Cameras:** at the top), the tabs above the grid switch between the properties. On one
    property or camera, the grid has a heading naming it instead: change **Cameras:** to see another place.
-8. Clicked a best sit's **See … ›** link (such as **See tomorrow morning ›**)? Its two hours are outlined and the first one's details are open
+8. Clicked a best sit's card? Its two hours are outlined and the first one's details are open
    (on a phone, in that day's hour blocks).
 
 ![The week grid with tabs for each property, one square per hour, numbers in the best hours, the best sits outlined](images/web-best-sits-and-week.webp)
@@ -2426,13 +2425,12 @@ this is the way to add a device from your phone).
 2. At the top, **Cameras:** picks what the forecast is for: **All properties**, one property or one camera; the whole
    screen follows it. **Animal** picks the animal, e.g. **Any deer**. Each shows only when there's more than one to
    choose from.
-3. Read the best sits: each card shows the day, the 2-hour window, the rough chance of a visit in big numbers
-   (such as **28%**), how much better than usual that is right under it (such as **2 times better than usual**) and the
-   weather. **See this morning ›** (or **See tomorrow evening ›**, **See Saturday
-   morning ›**: it names the sit's day) jumps to those hours in
+3. Read the best sits: on the left each card shows the day and its 2-hour window on one line, how much better than
+   usual it is (such as **2 times better than usual**) and the weather; on the right, the rough chance of a visit in
+   big numbers (such as **28%**). The whole card is one button (the **›** says so): tap it to jump to those hours in
    the coming week below.
 
-![The app's Forecast screen with the Water hole camera chosen under Cameras: the best sits for any deer at that camera, each with its chance of a visit as a big percent, how much better than usual right under it, the weather and a See … button that names the day, such as See tomorrow morning](images/app-forecast-camera.webp)
+![The app's Forecast screen with the Water hole camera chosen under Cameras: the best sits for any deer at that camera, each with how much better than usual and the weather on the left, and its chance of a visit as a big percent and a › on the right](images/app-forecast-camera.webp)
 
 - The forecast is text only. Photos show only on the Season log of the Android app
   ([the season log in the app](#see-the-last-14-days-any-range-and-the-season-log-in-the-app)).

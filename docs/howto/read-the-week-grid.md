@@ -29,7 +29,7 @@ disclaimers: forecast-limits, regs
 6. Optional: check **show night hours** to rate the hours outside shooting light too.
 7. On **All properties** (in **Cameras:** at the top), the tabs above the grid switch between the properties. On one
    property or camera, the grid has a heading naming it instead: change **Cameras:** to see another place.
-8. Clicked a best sit's **See … ›** link (such as **See tomorrow morning ›**)? Its two hours are outlined and the first one's details are open
+8. Clicked a best sit's card? Its two hours are outlined and the first one's details are open
    (on a phone, in that day's hour blocks).
 
 ![The week grid with tabs for each property, one square per hour, numbers in the best hours, the best sits outlined](../images/web-best-sits-and-week.webp)

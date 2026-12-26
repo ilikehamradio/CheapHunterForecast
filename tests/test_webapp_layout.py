@@ -253,10 +253,10 @@ console.log(JSON.stringify([card(false, 0.92, null, {}), card(true, 0.034, null,
     one, two, top, near, srv, gated, stale, checking, shaky, oldsrv, pending = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
     # compact card: the text column (when, how it compares with usual, weather, See ...) then the % in its own column on
     # the right (the card's last part), so the card is short
-    chance = '<span class="chance"><b>92%</b><span class="vh"> chance of a visit</span></span></button>'
+    chance = '<span class="chance"><b>92%</b><span class="vh"> chance of a visit</span></span><span class="go" aria-hidden="true">›</span></button>'
     assert one.endswith(chance) and one.count("%") == 1      # one headline %, nothing else
     assert (one.index('<span class="when">') < one.index('<span class="rt">3 times better than usual</span>') < one.index('<span class="wx">')
-            < one.index('<span class="see">') < one.index('<span class="chance">'))
+            < one.index('<span class="see vh">') < one.index('<span class="chance">'))
     assert '<span class="wx">29°F · clear · breezy</span>' in one
     assert '<span class="rank">1</span>' in one and "×" not in one   # plain words, no "×3.1" (F4)
     assert "<b>3%</b>" in two and "Much worse than usual" in two
@@ -419,8 +419,8 @@ console.log(JSON.stringify([0, 4, 6, 10, 11, 14, 15, 19, 20, 23].map(h => window
     out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
     assert out == ["See these hours ›", "See this morning ›", "See this morning ›", "See this morning ›", "See this afternoon ›",
                    "See this afternoon ›", "See this evening ›", "See this evening ›", "See these hours ›", "See these hours ›"]
-    assert '\'<button type="button" class="sit \' + cls + \'" data-sit="\' + k + \'">' in APP and '+ "</span></button>";' in APP
-    assert '<span class="see">\' + esc(window.chfPlain.sitLink(h, ' in APP   # and the sit's day (test_qa2_decisions)
+    assert '\'<button type="button" class="sit \' + cls + \'" data-sit="\' + k + \'">' in APP and "+ '</span><span class=\"go\" aria-hidden=\"true\">›</span></button>';" in APP
+    assert '<span class="see vh">\' + esc(window.chfPlain.sitLink(h, ' in APP   # and the sit's day (test_qa2_decisions)
     assert '$("best").querySelectorAll("[data-sit]").forEach(b => b.onclick = () => { const [, i, x] = top[+b.dataset.sit]; goSit(x.c.pid, i); });' in APP
     go = APP[APP.index("function goSit"):APP.index("function weekBind")]
     assert "if (pid !== null) weekProp = pid;" in go and "weekGo = i; renderWeek();" in go

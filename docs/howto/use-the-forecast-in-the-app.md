@@ -12,13 +12,12 @@ disclaimers: forecast-limits, regs
 2. At the top, **Cameras:** picks what the forecast is for: **All properties**, one property or one camera; the whole
    screen follows it. **Animal** picks the animal, e.g. **Any deer**. Each shows only when there's more than one to
    choose from.
-3. Read the best sits: each card shows the day, the 2-hour window, the rough chance of a visit in big numbers
-   (such as **28%**), how much better than usual that is right under it (such as **2 times better than usual**) and the
-   weather. **See this morning ›** (or **See tomorrow evening ›**, **See Saturday
-   morning ›**: it names the sit's day) jumps to those hours in
+3. Read the best sits: on the left each card shows the day and its 2-hour window on one line, how much better than
+   usual it is (such as **2 times better than usual**) and the weather; on the right, the rough chance of a visit in
+   big numbers (such as **28%**). The whole card is one button (the **›** says so): tap it to jump to those hours in
    the coming week below.
 
-![The app's Forecast screen with the Water hole camera chosen under Cameras: the best sits for any deer at that camera, each with its chance of a visit as a big percent, how much better than usual right under it, the weather and a See … button that names the day, such as See tomorrow morning](../images/app-forecast-camera.webp)
+![The app's Forecast screen with the Water hole camera chosen under Cameras: the best sits for any deer at that camera, each with how much better than usual and the weather on the left, and its chance of a visit as a big percent and a › on the right](../images/app-forecast-camera.webp)
 
 - The forecast is text only. Photos show only on the Season log of the Android app
   ([the season log in the app](see-recent-activity-in-the-app.md)).
