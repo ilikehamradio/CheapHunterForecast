@@ -1,6 +1,6 @@
 ---
 title: Back up your server
-summary: Settings → Backup and restore: leave Protect with a password checked, type a password twice, and click Download a backup.
+summary: Settings → Backup & restore: leave Protect with a password checked, type a password twice, and click Download a backup.
 keywords: backup, download backup, password, encrypted, save settings, export
 synonyms: save everything, back up my settings, make a backup, before update, protect my data, export my data
 section: Backup and moving
@@ -18,6 +18,8 @@ and your storage sign-ins) fits in one file. Your photos aren't in it, and neith
 4. Copy it somewhere safe that isn't the server: a USB stick, another computer, or your cloud storage.
 
 ![The Backup and restore card: what's in the file, Protect with a password checked, the password typed twice, the warning This file can unlock your server. Keep it somewhere safe. and Download a backup](../images/settings-backup.webp)
+
+![After the download: under the Download a backup button, a green line Saved as forecast-backup-….tar.gz.enc. Copy it off this computer too, e.g. to a USB stick or your cloud storage.](../images/settings-backup-downloaded.webp)
 
 - **This file can unlock your server.** With a password it's encrypted (AES-256). Uncheck the password and the
   warning turns red: anyone who gets that file can sign in to your server and your photo storage.

@@ -20,10 +20,10 @@ installed yet? Start with the [step-by-step setup](../install/start.md).
 4. **Where will your phone use it?** Pick **Only at home, on my Wi-Fi** (picked for you, with your server's home
    address filled in) or **Anywhere (I have a web address)** and type your `https://` address. Not sure? Pick
    **Only at home**: you can change it later.
-5. **Your photos:** check the camera folders it found and click **Looks right**. No photos yet? Pick how you'll add
+5. **Your photos:** check that the camera folders it found look right and click **Looks right**. No photos yet? Pick how you'll add
    them: **Upload them from this computer or phone**, **Put the cameras' SD cards into the server**, **Copy them over
    your home network**, or **They're on a NAS or in the cloud**. At the end, **Open my forecast** opens that place.
-6. **Which animals live where your cameras are?** Uncheck the ones that don't.
+6. **Which animals live where your cameras are?** Uncheck the ones that don't, then click **Save and continue**.
 7. **Animal detection:** click **Download models** (about 390 MB, once), or do it later.
 8. **You're all set:** click **Save key as a file** or **Print it** ([how](save-your-admin-token.md)), then click
    **Open my forecast**.
@@ -33,7 +33,8 @@ installed yet? Start with the [step-by-step setup](../install/start.md).
 - Moving from another server? On the first question click **Moving from another server? Restore a backup instead**
   ([how](move-to-a-new-server.md)).
 - On a keyboard, **Enter** in a box moves on to the next step.
-- A Raspberry Pi with a USB drive gets one more question: whether to keep photos on the drive.
+- A Raspberry Pi, or a server with a USB drive plugged in, gets one more question: **Use an external drive for
+  photos**.
 
 <details>
 <summary>More detail</summary>

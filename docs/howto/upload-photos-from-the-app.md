@@ -11,8 +11,10 @@ disclaimers: file-moves
 1. Connect the app with the admin key ([how](pair-your-phone.md)).
 2. In the CheapHunter app, tap **Forecast** on the map's toolbar, **Server** at the top right, then **Upload photos**
    under **Server tools**.
-3. Pick the photos (from the gallery or a card reader) and the camera they're from.
-4. Send them. The app sends one or two at a time and tries again when the signal drops.
+3. Under **Which camera are they from?**, pick the **Camera** (or **New camera…**). Tap **Choose photos (one or
+   many)** and pick them (from the gallery or a card reader).
+4. Tap **Upload … photos** and keep the screen open. The app sends two at a time and tries each again when the
+   signal drops.
 
 ![The Upload photos card when it's done: photos added, and being checked for animals now](../images/settings-upload-done.webp)
 

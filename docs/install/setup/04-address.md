@@ -12,7 +12,7 @@ It asks **Where will your phone use it?**
 
 Not sure? Pick **Only at home**. You can change it later.
 
-<img src="../../images/setup-address.webp" width="320" alt="Step 3 of 7, Where will your phone use it? Only at home, on my Wi-Fi is picked, with Your phone will use http://192.168.1.50:8911 and a Change link; below it Anywhere (I have a web address)">
+<img src="../../images/setup-address.webp" width="320" alt="Step 3 of 7, Where will your phone use it? Only at home, on my Wi-Fi is picked, with the address your phone will use and a Change link; below it Anywhere (I have a web address)">
 
 **What you'll see:** the two choices, and under **Only at home** the address your phone will use. Wrong address? Tap
 **Change** and type the one your phone uses on your Wi-Fi (your router's list of devices shows it).

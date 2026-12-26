@@ -1,6 +1,6 @@
 ---
 title: Restore your server from a backup
-summary: Settings → Backup and restore → Restore from a backup: choose the file, type its password, and confirm Replace everything.
+summary: Settings → Backup & restore → Restore from a backup: choose the file, type its password, and confirm Replace everything.
 keywords: restore, backup file, replace everything, recover, undo, password
 synonyms: put my backup back, recover my server, server broke, restore settings, start over from backup, load backup
 section: Backup and moving

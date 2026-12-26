@@ -22,7 +22,8 @@ disclaimers: http, secrets
   app tap **Forecast**, then **Someone sent me a key**, and paste the whole message. The end of setup has the same
   button.
 - **Rather type it?** Open **Type the address instead**: it shows the address and the access key (**Show**,
-  **Copy**). In the app tap **Forecast**, then **Type the address**.
+  **Copy**). In the app tap **Forecast**, then **Type the address**: type the address, put the key in **Access key or
+  pairing code** and tap **Connect**.
 - The code and the message hold the admin access key: connect only your own phone, and send the message to no one
   else. Give other people a [share key](make-a-share-key.md).
 - No QR code? The server's address isn't set: type it under **Change the server's address** in the same card and

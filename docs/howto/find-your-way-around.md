@@ -32,9 +32,11 @@ Open your server's address in a browser. The tabs along the top take you to each
 
 ![The same report in the dark theme](../images/web-report-dark.webp)
 
-Settings shows one section at a time: **Status**, **Photos**, **Cameras & properties**, **Location & time**,
-**Animals**, **Sharing & access**, **Backup & restore**, **Advanced** and **Help**. Pick one in the list on the left
-(on a phone, the buttons above it, all in view). The address follows it (`#settings/location`, say), so you can
-bookmark one. Everything in Settings needs the admin access key.
+Settings shows one section at a time: **Connect your phone**, **Status**, **Photos**, **Cameras & properties**,
+**Location & time**, **Animals**, **Sharing & access**, **Backup & restore**, **Advanced** and **Help**. Pick one in
+the list on the left (on a phone, the buttons above it, all in view). The address follows it (`#settings/location`,
+say), so you can bookmark one. Everything in Settings needs the admin access key.
+
+![Settings on a computer: the list of sections on the left, with Connect your phone open beside it](../images/settings-overview.webp)
 
 </details>

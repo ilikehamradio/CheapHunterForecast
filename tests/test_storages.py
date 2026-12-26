@@ -266,6 +266,48 @@ def test_a_new_storage_reads_its_folders_ticked(tmp_path):
     assert q(svc, "SELECT source_id, camera FROM photos WHERE path = 'newcam/IMG_0001.JPG'") == [(sid, "newcam")]
 
 
+def test_folders_show_when_the_quick_look_ends_during_the_listing(tmp_path, monkeypatch):
+    """Adding a storage starts a quick look at its top (tidy.py) that, when done, drops the cached folder listing.
+    When it ended just after the card's own listing finished, the card showed the new storage with no folders
+    (and Save then had nothing to tick). Made-up storages; the forget is forced into exactly that moment."""
+    from chforecast import folders
+    a = photos_dir(tmp_path / "a", {"ridge/IMG_0001.JPG": jpeg(TS)})
+    b = photos_dir(tmp_path / "b", {"newcam/IMG_0001.JPG": jpeg(TS, color=(3, 3, 3))})
+    svc, client = make(tmp_path, a)
+    sid = svc.add_storage("local:" + str(b))["id"]
+    real_wait = folders.wait
+
+    def wait_then_forget(fs, timeout=None):
+        out = real_wait(fs, timeout=timeout)
+        svc.folders.forget(sid)                      # the quick look ends right after the listing
+        return out
+    monkeypatch.setattr(folders, "wait", wait_then_forget)
+    st = {x["id"]: x for x in svc.folders.get(fresh=True)["storages"]}
+    assert [(x["folder"], x["read"], x["new"]) for x in st[sid]["folders"]] == [("newcam", True, True)]
+    assert st[sid]["listed"]
+
+
+def test_a_listing_begun_before_a_forget_is_shown_but_not_kept(tmp_path):
+    a = photos_dir(tmp_path / "a", {"ridge/IMG_0001.JPG": jpeg(TS)})
+    svc, client = make(tmp_path, a)
+    src = svc.source_for(1)
+    real_top, calls = src.top, []
+
+    def top():
+        calls.append(1)
+        out = real_top()
+        if len(calls) == 1:
+            svc.folders.forget(1)                    # something changed on the storage while it was listed
+        return out
+    src.top = top
+    first = svc.folders.get()["storages"][0]
+    assert [x["folder"] for x in first["folders"]] == ["ridge"]
+    svc.folders.get()                                # the listing from before the change wasn't reused
+    assert len(calls) == 2
+    svc.folders.get()                                # this one was: within its minute
+    assert len(calls) == 2
+
+
 # --------------------------------------------------------------------------- the same folder on two storages (a copy)
 COPY = {"CreekCam/IMG_0001.JPG": jpeg(TS), "CreekCam/IMG_0002.JPG": jpeg(TS.replace(hour=7), color=(5, 6, 7))}
 
