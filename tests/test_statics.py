@@ -351,6 +351,35 @@ def test_a_photo_processed_again_stays_cleared(svc, shots, client):
 
 
 # ------------------------------------------------------------------------------------ sparse and junk data
+def test_a_photo_that_is_another_file_now_isnt_cleared(svc, shots, client):
+    old = shots.add(T0 - timedelta(days=1), vec=look(0.99))
+    marked(svc, shots, client)
+    o = svc.reader().execute("SELECT object_id FROM static_objects").fetchone()[0]
+    assert client.post(f"/api/v1/objects/{o}/clear", headers=A, json={"det_ids": [old[1]]}).status_code == 201
+    svc.objects_now()
+    assert old[0] not in animals(svc)
+    with svc.reader() as con:
+        pipeline.forget_labels(con, old[0], changed=True)
+    count(svc)
+    assert old[0] in animals(svc)                 # what was cleared was in the old file
+
+
+@pytest.mark.parametrize("ts", ["0000-13-45T99:99:99", "9999-12-31T23:59:59", "junk", "1969-01-01T00:00:00"])
+def test_a_date_no_camera_has_never_stops_the_counting(svc, shots, client, ts):
+    (pid, _), c = marked(svc, shots, client)
+    odd, new = shots.add(T0 + timedelta(days=1), vec=look(0.97)), shots.add(T0 + timedelta(days=2), vec=look(0.97))
+    with svc.reader() as con:
+        con.execute("UPDATE photos SET ts = ? WHERE photo_id = ?", (ts, odd[0]))
+        con.execute("UPDATE static_looks SET ts = ?", (ts,))
+    count(svc)
+    offer(client, correction_id=c["correction_id"])
+    with svc.reader() as con:
+        con.execute("UPDATE static_looks SET ts = ?", (T0.strftime(pipeline.ISO),))
+    count(svc)
+    assert animals(svc) == set()
+    assert dict(svc.reader().execute("SELECT photo_id, flag FROM detections"))[new[0]] == "object"
+
+
 def test_no_look_or_no_size_never_hides_or_offers(svc, shots, client):
     bare = shots.add(T0, vec=None)
     flat = shots.add(T0 + timedelta(hours=3), box=(0.3, 0.4, 0.0, 0.0), vec=look(1))

@@ -327,6 +327,8 @@ class RcloneSource:
     def read(self, path: str) -> bytes:
         """One photo, through the shared connection (pool.py), at most gate.limit at once. A photo the shared
         connection can't answer (newer than its folder listing, or it couldn't start) is read with rclone cat."""
+        if path.startswith("/") or any(x in ("", ".", "..") for x in path.split("/")):
+            raise ValueError(f"path outside the source: {path}")     # as LocalSource: only paths inside its folder
         with self.gate.slot():
             if self.shared:
                 if self._serve is None:

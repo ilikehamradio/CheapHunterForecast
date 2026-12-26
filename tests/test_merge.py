@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from chforecast import access, backup, cli, db, merge, pipeline, settings_store
+from chforecast import access, backup, cli, db, merge, pipeline, recount, settings_store
 from chforecast.api import create_app
 from chforecast.config import Settings
 from chforecast.service import Service
@@ -95,6 +95,15 @@ def dump(path):
         con.close()
 
 
+def bring_in(s, staged, add_unseen=False):
+    """merge.apply, then the whole recount that follows it (service.py, cli.py): the animals are counted there."""
+    res = merge.apply(s, staged, add_unseen=add_unseen)
+    con = db.connect(s.db_path)
+    recount.recount(con, s)
+    con.close()
+    return res
+
+
 def stage(s, f, password=PW):
     p = s.data_dir / ".merge-test.db"
     merge.open_file(s, f, password, p)
@@ -117,7 +126,7 @@ def test_preview_then_apply_brings_in_the_results(tmp_path):
     assert pv["path_change"] is None and pv["cameras_to_add"] == []
     assert pv["camera_locations_to_fill"] == ["main"]
     assert dump(me.settings.db_path) == before                  # the preview changes nothing
-    res = merge.apply(me.settings, staged)
+    res = bring_in(me.settings, staged)
     assert res["merged"] == 12 and res["boxes"] == 12 and res["embeddings"] == 12
     con = me.reader()
     assert counts(con) == {"done": 12}
@@ -218,7 +227,7 @@ def test_a_source_one_folder_up_still_matches(tmp_path, theirs, mine, kind):
     pv = merge.preview(me.settings, staged)
     assert pv["path_change"] == {"kind": kind, "folder": "Archive"} and pv["match"] == 6
     assert "Archive/" in merge.describe(pv)
-    assert merge.apply(me.settings, staged)["merged"] == 6
+    assert bring_in(me.settings, staged)["merged"] == 6
     con = me.reader()
     assert counts(con) == {"done": 6}
     assert con.execute("SELECT count(*) FROM sightings").fetchone()[0] == 6
@@ -318,7 +327,7 @@ def test_merge_while_the_worker_is_processing(tmp_path):
     th = threading.Thread(target=lambda: worked.append(me.work_once()))
     th.start()
     det.started.wait(5)
-    res = merge.apply(me.settings, staged)
+    res = bring_in(me.settings, staged)
     th.join(60)
     assert not th.is_alive()
     con = db.connect(me.settings.db_path)

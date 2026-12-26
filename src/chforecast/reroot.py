@@ -147,7 +147,7 @@ def apply(con, s, kind: str, prefix: str, listing: dict[str, int], sid: int = 1)
         if a is None or (a["clock"], a["offset_hours"]) == (b["clock"], b["offset_hours"]):
             continue
         r = con.execute("SELECT cam_time FROM photos WHERE photo_id = ?", (m["id"],)).fetchone()
-        if r["cam_time"]:
+        if db.usable_ts(r["cam_time"]):
             ts = astro.corrected_time(db.parse_ts(r["cam_time"]), b["clock"], b["offset_hours"],
                                       s.zone).strftime(ISO)
             con.execute("UPDATE photos SET ts = ? WHERE photo_id = ?", (ts, m["id"]))

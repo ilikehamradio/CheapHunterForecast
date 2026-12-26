@@ -73,7 +73,7 @@ def group_labels(group: str | None) -> tuple[str, ...] | None:
     """The labels a Season log group covers ("deer_all": every deer kind); None: any animal."""
     if not group or group == "any":
         return None
-    return DEER if group == "deer_all" else (group,)
+    return DEER if group == "deer_all" else (models.group_label(group),)
 
 
 # --------------------------------------------------------------------------- what a correction covers

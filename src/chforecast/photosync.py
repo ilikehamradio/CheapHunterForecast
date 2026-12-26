@@ -185,7 +185,7 @@ def move_photos(con, s, moves, after: bool = True) -> None:
     con.executemany("UPDATE sightings SET camera = ? WHERE photo_id = ?", [(new, r["photo_id"]) for r, new in moves])
     for r, new in moves:            # on a camera with another clock setting: its time as the worker would work it out
         a, b = cams.get(r["camera"]), cams[new]
-        if not r["cam_time"] or a is None or (a["clock"], a["offset_hours"]) == (b["clock"], b["offset_hours"]):
+        if not db.usable_ts(r["cam_time"]) or a is None or (a["clock"], a["offset_hours"]) == (b["clock"], b["offset_hours"]):
             continue
         ts = astro.corrected_time(db.parse_ts(r["cam_time"]), b["clock"], b["offset_hours"],
                                   s.zone).strftime(pipeline.ISO)

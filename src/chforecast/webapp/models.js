@@ -179,10 +179,10 @@ function render(el, opts) {
 // After the species model changed, the server reads again, in the background, the photos the old model wasn't sure
 // of. Here: how far along it is, Pause / Resume, the threshold (with how many photos it would read, before it
 // starts), and each run's "See what changed" (old against new, each opens the photo) with Undo for the whole run.
-const NAMES = {buck: "Buck", doe: "Doe", fawn: "Fawn", deer: "Deer", turkey: "Turkey", bear: "Black bear", coyote: "Coyote",
+const NAMES = Object.assign(Object.create(null), {buck: "Buck", doe: "Doe", fawn: "Fawn", deer: "Deer", turkey: "Turkey", bear: "Black bear", coyote: "Coyote",
   raccoon: "Raccoon", rabbit: "Rabbit", bird: "Bird", squirrel: "Squirrel", opossum: "Opossum", fox: "Fox", bobcat: "Bobcat",
   hog: "Feral hog", skunk: "Skunk", armadillo: "Armadillo", dog: "Dog", cat: "Cat", elk: "Elk", other: "Other animal",
-  animal: "Animal", none: "Not an animal"};
+  animal: "Animal", none: "Not an animal"});      // read by a label, which can be any text: nothing inherited
 const nm = k => NAMES[k] || String(k || "?");
 const pct = p => p == null ? "" : " (" + Math.round(p * 100) + "% sure)";
 const n = x => (x || 0).toLocaleString();

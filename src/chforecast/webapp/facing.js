@@ -51,7 +51,7 @@ function preview(facing, fov) {
     '<text class="fp-letter' + (t === "N" ? " fp-n" : "") + '" x="' + x + '" y="' + y + '">' + t + "</text>").join("");
   return '<svg class="facing-preview" viewBox="-50 -50 100 100" width="104" height="104" role="img" aria-label="'
     + esc(previewText(facing, fov)) + '">' + '<circle class="fp-ring" r="47"/>' + ticks + letters
-    + '<g class="fp-turn" transform="rotate(' + (facing == null ? 0 : facing) + ')">'
+    + '<g class="fp-turn" transform="rotate(' + (facing == null ? 0 : esc(facing)) + ')">'
     + '<path class="fp-cone' + (fov == null ? " typical" : "") + '" d="' + cone(fov == null ? TYPICAL_FOV : fov, 44) + '"/>'
     + '<line class="fp-mid" x1="0" y1="0" x2="0" y2="-40"/><path class="fp-tip" d="M0,-46 L4.5,-38 L-4.5,-38 Z"/></g>'
     + '<circle class="fp-hub" r="3.2"/></svg>';
@@ -61,7 +61,7 @@ function row(kind, value) {
   const k = KINDS[kind], set = value != null, v = set ? value : (kind === "fov" ? TYPICAL_FOV : 0);
   return '<div class="fc-row' + (set ? "" : " unset") + '" data-kind="' + kind + '"><span class="fc-lab">' + k.label + "</span>"
     + '<div class="fc-ctl"><input class="facing-range" type="range" name="' + kind + '_range" min="' + k.min + '" max="' + k.max
-    + '" step="1" value="' + v + '" data-nodirty aria-label="' + esc(k.aria) + '" aria-valuetext="'
+    + '" step="1" value="' + esc(v) + '" data-nodirty aria-label="' + esc(k.aria) + '" aria-valuetext="'
     + esc(set ? v + " degrees, " + word(v, kind) : "not set") + '">'
     + '<span class="facing-num"><input class="num" type="number" name="' + kind + '" min="' + k.min + '" max="' + k.max
     + '" step="1" inputmode="numeric" placeholder="not set" aria-label="' + esc(k.label + " in degrees, " + k.min + " to " + k.max)
