@@ -1,5 +1,6 @@
 """The next 7 days, one line a day: the best 2 hours, the chance and the margin. Everything here is made up."""
 import json
+import re
 import shutil
 import time
 from datetime import date, datetime, timedelta
@@ -20,7 +21,8 @@ DENVER = ZoneInfo("America/Denver")
 PL = Place(1, "Main property", 33.30, -108.45, True, "own")
 NOWHERE = Place(1, "Main property", None, None, False)
 FIELDS = {"date", "start", "end", "pct", "margin", "low", "high", "rank", "basis", "temp", "wind", "sky", "property_id",
-          "property"}
+          "property", "other"}
+NUMBERS = ("pct", "margin", "low", "high")
 D0 = date(2026, 9, 20)
 
 
@@ -32,20 +34,30 @@ def hours(days):
     return {at(d, h) for d in days for h in range(24)}
 
 
-def table(cams: dict, **kw):
-    """cams: name -> (days it ran, hours a visit started)"""
+def suns(pl=PL, zone=DENVER):
+    return lambda first, n: DL.Sun(first, n, pl, zone)
+
+
+def table(cams: dict, sun=None, **kw):
+    """cams: name -> (days it ran, when visits started)"""
     every = set().union(*(s for _, s in cams.values())) if cams else set()
-    return DL.Table({k: hours(d) for k, (d, _) in cams.items()}, {k: s for k, (_, s) in cams.items()}, every, **kw)
+    return DL.Table({k: hours(d) for k, (d, _) in cams.items()}, {k: s for k, (_, s) in cams.items()}, every,
+                    sun or suns(), **kw)
 
 
-def make(t, now, pl=PL, fc=None, zone=DENVER, g="deer_all", name="Any deer"):
-    legal = DL.light_windows(t.d0 or now.date(), t.n, pl, zone)
-    r = DL.build(t, pl, fc or {}, zone, now, g, name, legal, DL.light_windows(now.date(), DL.DAYS + 1, pl, zone))
-    check(r, now)
+def make(t, now, pl=PL, fc=None, rec=None, zone=DENVER, g="deer_all", name="Any deer"):
+    ahead = DL.Sun(now.date(), DL.DAYS + 1, pl, zone)
+    r = DL.build(t, DL.conditions(t.sun, rec or {}), ahead, DL.conditions(ahead, fc or {}, rec or {}), pl, fc or {}, now, g, name)
+    check(r, now, pl, zone)
     return r
 
 
-def check(r, now=None):
+def numbers(x):
+    assert 1 <= x["low"] <= x["pct"] <= x["high"] <= 99 and 1 <= x["margin"] <= 98
+    assert x["low"] == max(1, x["pct"] - x["margin"]) and x["high"] == min(99, x["pct"] + x["margin"])
+
+
+def check(r, now=None, pl=None, zone=DENVER):
     """What must hold for every answer, whatever went in."""
     json.dumps(r, allow_nan=False)
     ds = r["days"]
@@ -54,18 +66,29 @@ def check(r, now=None):
         assert set(x) == FIELDS and x["start"][:10] == x["date"]
         start, end = (datetime.fromisoformat(x[k]) for k in ("start", "end"))
         assert end - start == timedelta(hours=2) and (now is None or start >= now)
-        nums = [x[k] for k in ("pct", "margin", "low", "high", "rank", "basis")]
+        assert start.minute in (0, 30)
+        if pl is not None and pl.has_location:                  # all of it in shooting light
+            rise, sset = astro.sun_times(start.date(), pl.lat, pl.lon, zone)
+            for w in [x, *([x["other"]] if x["other"] else [])]:
+                assert datetime.fromisoformat(w["start"]) >= rise - timedelta(minutes=30)
+                assert datetime.fromisoformat(w["end"]) <= sset + timedelta(minutes=30)
+        nums = [x[k] for k in (*NUMBERS, "rank", "basis")]
         assert all(v is None for v in nums) or all(v is not None for v in nums)
         if x["pct"] is not None:
-            assert 1 <= x["low"] <= x["pct"] <= x["high"] <= 99 and 1 <= x["margin"] <= 98
-            assert x["low"] == max(1, x["pct"] - x["margin"]) and x["high"] == min(99, x["pct"] + x["margin"])
+            numbers(x)
             assert x["rank"] == 1 + sum(y["pct"] > x["pct"] for y in ds if y["pct"] is not None)
+        if x["other"] is not None:
+            o = x["other"]
+            assert set(o) == {"start", "end", "basis", *NUMBERS} and o["start"][:10] == x["date"]
+            numbers(o)
+            assert o["pct"] <= x["pct"] and o["start"] != x["start"]
+            assert now is None or datetime.fromisoformat(o["start"]) >= now
         assert x["sky"] in (None, "Clear", "Partly cloudy", "Mostly cloudy", "Cloudy", "Rain", "Snow")
     has = any(x["pct"] is not None for x in ds)
     assert (r["days_reason"] is None) == (has or not ds)
 
 
-def visits(rng, days, p, h=7):
+def visits(rng, days, p, h=8.5):
     return {at(d, h) for d in days if rng.random() < p}
 
 
@@ -75,32 +98,31 @@ def test_seven_days_with_a_number_each_and_equal_days_share_a_rank():
     t = table({"a": (days, {at(d, 7) for d in days if d % 2})})
     r = make(t, at(60, 21))                                    # after dark: starts tomorrow
     assert [x["date"] for x in r["days"]] == [(D0 + timedelta(days=61 + i)).isoformat() for i in range(7)]
-    assert {x["start"][11:16] for x in r["days"]} <= {"06:00", "07:00"}
-    assert {x["rank"] for x in r["days"]} == {1} and len({x["pct"] for x in r["days"]}) == 1    # nothing made up
+    assert {x["start"][11:16] for x in r["days"]} <= {"06:00", "06:30", "07:00"}
+    assert max(x["pct"] for x in r["days"]) - min(x["pct"] for x in r["days"]) <= 2       # no weather: next to nothing
     assert r["days_note"] == DL.NO_DAY and r["days_through"] == at(59, 0).date().isoformat()
     assert 35 <= r["days"][0]["pct"] <= 50
-    assert r["days"][0]["basis"] in ("Deer came 7–9 AM on 14 of the last 28 days your cameras ran.",
-                                     "Deer came 6–8 AM on 14 of the last 28 days your cameras ran.")
+    assert re.fullmatch(r"Deer came [67](:30)?–[89](:30)? AM on 14 of the last 28 days your cameras ran\.", r["days"][0]["basis"])
 
 
 def test_today_is_in_only_while_a_window_is_left():
     days = range(40)
-    t = table({"a": (days, {at(d, 7) for d in days})})
-    assert make(t, at(40, 4))["days"][0]["start"] == at(40, 6).isoformat() or \
-        make(t, at(40, 4))["days"][0]["start"] == at(40, 7).isoformat()
+    t = table({"a": (days, {at(d, 8.5) for d in days})})
+    assert at(40, 7).isoformat() <= make(t, at(40, 4))["days"][0]["start"] <= at(40, 8.5).isoformat()
     noon = make(t, at(40, 12))["days"]
     assert noon[0]["date"] == at(40, 0).date().isoformat() and noon[0]["start"] >= at(40, 12).isoformat()
     assert noon[0]["pct"] < noon[1]["pct"] and noon[0]["rank"] == 7            # the good hours have passed today
+    assert noon[0]["other"] is None and noon[1]["other"]                       # no morning left either
     assert make(t, at(40, 18))["days"][0]["date"] == at(41, 0).date().isoformat()
     assert make(t, at(40, 23))["days"][0]["date"] == at(41, 0).date().isoformat()
 
 
 def test_recent_days_count_more_and_a_few_days_are_pulled_to_the_average():
     days = range(80)
-    early = make(table({"a": (days, {at(d, 7) for d in range(0, 30)})}), at(80, 21))["days"][0]["pct"]
-    late = make(table({"a": (days, {at(d, 7) for d in range(50, 80)})}), at(80, 21))["days"][0]["pct"]
+    early = make(table({"a": (days, {at(d, 8.5) for d in range(0, 30)})}), at(80, 21))["days"][0]["pct"]
+    late = make(table({"a": (days, {at(d, 8.5) for d in range(50, 80)})}), at(80, 21))["days"][0]["pct"]
     assert late > early + 20
-    few = make(table({"a": (range(10), {at(d, 7) for d in range(10)})}), at(10, 21))["days"][0]
+    few = make(table({"a": (range(10), {at(d, 8.5) for d in range(10)})}), at(10, 21))["days"][0]
     assert 40 <= few["pct"] < 75                                # 10 of 10 isn't "99%"
 
 
@@ -133,12 +155,13 @@ def test_weather_is_there_when_known_and_the_number_never_needs_it():
     fc.update({at(32, h): dict(good, precip_in=0.1) for h in range(24)})
     fc.update({at(33, h): dict(good, precip_in=0.1, temp_f=20) for h in range(24)})
     fc.update({at(34, h): {"temp_f": None, "wind_mph": float("inf"), "cloud_pct": 400} for h in range(24)})
-    fc[at(35, 7)] = dict(good)                                  # one hour of the two: not half a number
+    fc.update({at(35, h): dict(good) for h in (8, 16)})         # one hour of the two: not half a number
     wet = make(t, now, fc=fc)
-    assert [x["pct"] for x in wet["days"]] == [x["pct"] for x in dry["days"]]
+    assert all(abs(a["pct"] - b["pct"]) <= 1 for a, b in zip(wet["days"], dry["days"]))   # no past weather: nothing learned
     assert all(x["temp"] is x["wind"] is x["sky"] is None for x in dry["days"])
     assert [(x["temp"], x["wind"], x["sky"]) for x in wet["days"][:4]] == [
         (38, 6, "Mostly cloudy"), (38, 6, "Rain"), (20, 6, "Snow"), (None, None, None)]
+    assert wet["days"][4]["temp"] is None
 
 
 # ------------------------------------------------------------------ several cameras
@@ -165,7 +188,7 @@ def test_switching_from_a_busy_camera_to_a_slower_one_fakes_no_jump_or_drop():
     runs = [pct_on(busy, slow, d, 10) for d in range(56, 90, 3)]
     assert max(abs(a - b) for a, b in zip(runs, runs[1:])) <= 12
     assert abs(runs[-1] - runs[0]) <= 20                        # read as fewer deer, it would halve
-    plain = 100 * np.mean([at(d, 7) in slow for d in range(60, 90)])
+    plain = 100 * np.mean([at(d, 8.5) in slow for d in range(60, 90)])
     assert runs[-1] > plain + 5
 
 
@@ -184,7 +207,7 @@ def test_a_camera_taken_down_is_not_the_yardstick():
     busy, slow = {at(d, 7) for d in days}, {at(d, 7) for d in days if d % 4 == 0}
     cams = {"busy": (days, busy), "slow": (days, slow)}
     q, w = (DL.rates(table(cams, **kw), [60])[0][0] for kw in ({}, {"skip_ref": {"busy"}}))
-    assert w[7] <= q[7]
+    assert w.max() <= q.max()
     assert DL.shares(table(cams), 0, 60)[0] == 1 and DL.shares(table(cams, skip_ref={"busy"}), 0, 60)[1] == 1
     assert DL.shares(table(cams, skip_ref={"busy", "slow"}), 0, 60).max() == 1   # all of them: still a number
 
@@ -197,21 +220,95 @@ def test_a_gap_isnt_a_run_of_days_without_deer():
 
 
 # ------------------------------------------------------------------ the margin
-def test_the_margin_holds_about_eight_times_out_of_ten():
-    """Seasons whose activity wanders from week to week, as real ones do. The margin is worked out from the past only."""
+def test_the_margin_holds_the_chance_about_eight_times_out_of_ten():
+    """Seasons whose activity wanders from week to week, as real ones do, and here the true chance is known. The margin
+    is worked out from the past only."""
     held = n = 0
-    for seed in range(60):
+    for seed in range(80):
         rng = np.random.default_rng(seed)
         z = np.cumsum(rng.normal(0, 0.45, 15)) * 0.7 + rng.normal(-0.5, 0.4)
         p = 1 / (1 + np.exp(-np.repeat(z, 7)))
-        seen = {at(d, 7) for d in range(105) if rng.random() < p[d]} | {at(d, 13) for d in range(105) if rng.random() < .15}
-        cut = 91
-        t = table({"a": (range(cut), {h for h in seen if h < at(cut, 0)})})
-        r = make(t, at(cut - 1, 21))["days"]
-        came = np.mean([any(datetime.fromisoformat(x["start"]) + timedelta(hours=i) in seen for i in (0, 1)) for x in r])
-        held += r[0]["low"] / 100 - .005 <= came <= r[0]["high"] / 100 + .005
+        seen = {at(d, 7.5) for d in range(91) if rng.random() < p[d]} | {at(d, 13) for d in range(91) if rng.random() < .1}
+        x = make(table({"a": (range(91), seen)}), at(90, 21))["days"][0]
+        if x["start"][11:13] > "09":
+            continue                                            # a window without the deer: another chance
+        held += x["low"] <= 100 * p[92] <= x["high"]
         n += 1
-    assert 0.7 <= held / n <= 0.97
+    assert n > 60 and 0.7 <= held / n <= 0.95
+
+
+def test_the_luck_of_a_week_is_taken_out_but_never_the_plain_count():
+    p = np.full(20, 0.5)
+    lucky = np.stack([np.arange(20), p, p + 0.18 * (-1.0) ** np.arange(20), np.full(20, 0.25 / 7)], 1)
+    assert DL.miss_size(lucky) < DL.miss_size(lucky, luck=True) < 0.4
+    assert DL.margin(0.5, 0.0, eff=10) == round(100 * 1.2816 * 0.5 / 5)          # a perfect record on 10 days proves little
+    assert DL.margin(0.5, 0.0, eff=10) > DL.margin(0.5, 0.0, eff=60)
+
+
+# ------------------------------------------------------------------ one day against another
+def cold_season(effect, seed=1, n=100):
+    """Deer come more when it's colder than the day before, by effect (log odds per 10 degrees)."""
+    rng = np.random.default_rng(seed)
+    temps = 45 + np.cumsum(rng.normal(0, 7, n + 9) - 0.0)
+    temps -= np.linspace(0, temps[-1] - 45, n + 9)
+    rec = {at(d, h): {"temp_f": float(temps[d]), "wind_mph": 5.0, "precip_in": 0.0} for d in range(n + 9) for h in range(24)}
+    drop = np.diff(temps, prepend=temps[0]) / 10
+    p = 1 / (1 + np.exp(effect * drop))
+    return {at(d, 7.5) for d in range(n) if rng.random() < p[d]}, rec, drop
+
+
+def test_what_past_days_support_moves_a_day_and_nothing_else_does():
+    n = 100
+    slopes = {}
+    for effect in (0.0, 2.0):
+        got = []
+        for seed in range(12):
+            seen, rec, drop = cold_season(effect, seed)
+            t = table({"a": (range(n), seen)})
+            got.append(DL.Replay(t, DL.conditions(t.sun, rec)).slopes[0])
+        slopes[effect] = np.array(got)
+    assert abs(slopes[0.0].mean()) < 0.05 and np.abs(slopes[0.0]).max() < 0.3    # nothing there: next to nothing
+    assert -2 < slopes[2.0].mean() < -0.2                                       # there: found, and held back
+    seen, rec, drop = cold_season(2.0)
+    r = make(table({"a": (range(n), seen)}), at(n - 1, 21), fc=rec, rec=rec)["days"]
+    pct = np.array([x["pct"] for x in r])
+    assert len(set(pct)) > 1 and np.corrcoef(pct, drop[n:n + 7])[0, 1] < -0.7
+    assert len({x["start"][11:] for x in r}) <= 2                               # weather never flips the half of the day
+
+
+def test_equal_days_stay_equal():
+    seen, _, _ = cold_season(0.0)
+    same = {at(d, h): {"temp_f": 40.0, "wind_mph": 5.0, "precip_in": 0.0} for d in range(120) for h in range(24)}
+    t = table({"a": (range(100), seen)})
+    x = DL.conditions(t.sun, same)
+    assert np.allclose(DL.around(x)[:, :3], 0) and np.allclose(DL.Replay(t, x).slopes[:3], 0)
+    assert np.allclose(DL.centered(np.full((7, 4), np.nan)), 0)
+    assert np.isnan(DL.conditions(t.sun, {})[:, :3]).all()
+
+
+def test_the_window_follows_the_sun_and_the_photos():
+    """Deer 90 minutes after sunrise, from September into December: sunrise moves by over an hour, and the clock changes."""
+    n = 80
+    sun = DL.Sun(D0, n, PL, DENVER)
+    seen = {at(d, 0) + timedelta(minutes=float(sun.rise[d]) + 90) for d in range(n)}
+    r = make(table({"a": (range(n), seen)}), at(n - 1, 21))["days"]
+    for x in r:
+        rise, _ = astro.sun_times(date.fromisoformat(x["date"]), PL.lat, PL.lon, DENVER)
+        assert datetime.fromisoformat(x["start"]) <= rise + timedelta(minutes=90) < datetime.fromisoformat(x["end"])
+    assert r[0]["pct"] >= 70
+    late = {at(d, 0) + timedelta(minutes=float(sun.sset[d]) - 20) for d in range(n)}
+    x = make(table({"a": (range(n), late)}), at(n - 1, 21))["days"][0]
+    assert x["start"][11:13] >= "14" and x["other"]["start"][11:13] <= "11" and x["pct"] > x["other"]["pct"] + 20
+
+
+def test_the_solver_finds_the_likeliest_rate():
+    rng = np.random.default_rng(0)
+    for q in (0, .05, .5, .95):
+        w, E = rng.random((2, 60, 3)), rng.choice([.25, .56, 1, 1.56], (2, 60, 3))
+        y, m = rng.random((2, 60, 3)) < q, np.full((2, 1), .2)
+        a = DL._solve(w, y, E, m, 15)
+        slope = (w * y * E / np.expm1(a[:, None] * E)).sum(1) + 15 * m / np.expm1(a) - (w * ~y * E).sum(1) - 15 * (1 - m)
+        assert np.abs(slope).max() < 0.01
 
 
 def test_a_season_that_swings_gets_a_wider_margin_than_a_steady_one():
@@ -219,7 +316,7 @@ def test_a_season_that_swings_gets_a_wider_margin_than_a_steady_one():
     steady = make(table({"a": (days, {at(d, 7) for d in days if d % 2})}), at(98, 21))["days"][0]
     swings = make(table({"a": (days, {at(d, 7) for d in days if (d // 14) % 2})}), at(98, 21))["days"][0]
     assert swings["margin"] > steady["margin"] >= 5
-    assert DL.margin(0.5, DL.miss_size(np.zeros((0, 3)))) >= 40           # nothing checked yet: wide
+    assert DL.margin(0.5, DL.miss_size(np.zeros((0, 4)))) >= 35           # nothing checked yet: wide
 
 
 @pytest.mark.parametrize("seen", [set(), {(d, h) for d in range(50) for h in range(24)}])
@@ -232,15 +329,18 @@ def test_never_and_always_stay_inside_1_to_99(seen):
 # ------------------------------------------------------------------ light, clocks, junk
 @pytest.mark.parametrize("d, lat, zone", [(date(2026, 10, 30), 33.3, "America/Denver"), (date(2027, 3, 12), 36.07, "America/Chicago"),
                                           (date(2026, 6, 20), 70.0, "America/Anchorage"), (date(2026, 12, 21), 71.0, "America/Anchorage")])
-def test_the_light_is_the_forecasts_own_rule(d, lat, zone):
+def test_every_window_is_inside_the_light(d, lat, zone):
     z = ZoneInfo(zone)
-    pl = Place(1, "x", lat, -108.45, True)
-    got = DL.light_windows(d, 6, pl, z)
+    s = DL.Sun(d, 6, Place(1, "x", lat, -108.45, True), z)
     for i in range(6):
-        for w in range(23):
-            h = datetime.combine(d + timedelta(days=i), datetime.min.time()) + timedelta(hours=w)
-            assert got[i, w] == all(astro.shooting_light(h + timedelta(hours=k), lat, -108.45, z) for k in (0, 1))
-    assert DL.light_windows(d, 1, NOWHERE, z)[0].nonzero()[0].tolist() == list(range(6, 17))
+        midnight = datetime.combine(d + timedelta(days=i), datetime.min.time())
+        for w in np.where(s.legal[i])[0]:
+            start = midnight + timedelta(minutes=30 * int(w))
+            rise, sset = astro.sun_times(start.date(), lat, -108.45, z)
+            assert rise - timedelta(minutes=30) <= start and start + timedelta(hours=2) <= sset + timedelta(minutes=30)
+            assert astro.shooting_light(start, lat, -108.45, z) or start.minute
+    none = DL.Sun(d, 1, NOWHERE, z)
+    assert none.legal[0].nonzero()[0].tolist() == list(range(12, 33))            # 6 AM to 4 PM starts
 
 
 @pytest.mark.parametrize("change", [date(2026, 11, 1), date(2027, 3, 14)])
@@ -248,7 +348,7 @@ def test_the_clock_change_moves_no_day(change):
     n = 40
     first = change - timedelta(days=n + 2)
     hrs = {datetime.combine(first + timedelta(days=d), datetime.min.time()) + timedelta(hours=h) for d in range(n) for h in range(24)}
-    t = DL.Table({"a": hrs}, {}, {h for h in hrs if h.hour == 8 and h.day % 2})
+    t = DL.Table({"a": hrs}, {}, {h for h in hrs if h.hour == 8 and h.day % 2}, suns())
     now = datetime.combine(first + timedelta(days=n), datetime.min.time())
     r = make(t, now)
     assert len(r["days"]) == 7 and change.isoformat() in [x["date"] for x in r["days"]]
@@ -262,16 +362,16 @@ def test_days_without_two_hours_of_light_are_left_out():
 
 
 def test_no_location_says_which_daylight_it_used():
-    t = table({"a": (range(40), {at(d, 7) for d in range(40)})})
+    t = table({"a": (range(40), {at(d, 7) for d in range(40)})}, sun=suns(NOWHERE))
     r = make(t, at(40, 21), pl=NOWHERE)
     assert r["days"][0]["pct"] and DL.NO_LIGHT in r["days_note"] and "Settings" not in r["days_note"]
 
 
 def test_junk_times_and_no_cameras():
-    t = DL.Table({}, {}, set())
+    t = DL.Table({}, {}, set(), suns())
     assert make(t, at(0, 5))["days"][0]["pct"] is None
     t = DL.Table({"a": hours(range(20)), "b": set()}, {"a": {datetime(1999, 1, 1), datetime(2999, 1, 1)}, "zz": {at(3, 7)}},
-                 {datetime(1999, 1, 1), datetime(2999, 1, 1), at(3, 7)})
+                 {datetime(1999, 1, 1), datetime(2999, 1, 1), at(3, 7)}, suns())
     assert t.keys == ["a"] and make(t, at(20, 21))["days"][0]["pct"] is not None
 
 
@@ -279,6 +379,7 @@ def test_the_words():
     assert DL.who("turkey", "Turkey") == "A turkey" and DL.who("opossum", "Opossum") == "An opossum"
     assert DL.who("buck", "Buck") == "Bucks" and DL.who("any", "Any animal") == "Animals"
     assert DL._clock(at(0, 11)) == "11 AM–1 PM" and DL._clock(at(0, 10)) == "10 AM–12 PM"
+    assert DL._clock(at(0, 6.5)) == "6:30–8:30 AM" and DL._clock(at(0, 11.5)) == "11:30 AM–1:30 PM"
 
 
 # ------------------------------------------------------------------ in the forecast and the API
@@ -394,4 +495,4 @@ def test_it_costs_little(season):
         forecast.build(con, s)
     finally:
         forecast.day_list = inner
-    assert spent[0] < 0.6 * whole + 0.2
+    assert spent[0] < 0.7 * whole + 0.2

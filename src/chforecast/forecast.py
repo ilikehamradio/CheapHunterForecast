@@ -363,9 +363,9 @@ def build(con, s, cameras=None, days=7) -> dict:
     down = M.taken_down(con, vkey, {k: max(hs) for b in blocks for k, hs in b.keyhours.items() if hs},
                         db.future_cutoff(zone))
     for b in blocks:
-        first = b.act[0].date()
-        b.light_past = daylist.light_windows(first, (b.act[-1].date() - first).days + 1, b.pl, zone)
-        b.light_ahead = daylist.light_windows(local.date(), daylist.DAYS + 1, b.pl, zone)
+        b.sun = daylist.Sun(b.act[0].date(), (b.act[-1].date() - b.act[0].date()).days + 1, b.pl, zone)
+        b.sun_ahead = daylist.Sun(local.date(), daylist.DAYS + 1, b.pl, zone)
+        b.cond, b.cond_ahead = daylist.conditions(b.sun, b.rec), daylist.conditions(b.sun_ahead, b.fc, b.rec)
     for g, (name, labs) in groups.items():
         ys, n_all, n_late = [], 0, 0
         runs = []                     # every property's visits, for the combined counts (copies dropped)
@@ -376,7 +376,7 @@ def build(con, s, cameras=None, days=7) -> dict:
             b.starts = set(starts)
             on = set(b.act)
             runs += [(r, b, on) for r in M.visit_runs(b.csight, set(labs), gap)]
-        next_days = [day_list(b, labs, gap, vkey, down, zone, local, g, name) for b in blocks]
+        next_days = [day_list(b, labs, gap, vkey, down, local, g, name) for b in blocks]
         drop = views.copies([r for r, _, _ in runs], [b.pl.property_id for _, b, _ in runs], shared, gap) if shared else ()
         for i, ((st, _, _), b, on) in enumerate(runs):
             h = st.replace(minute=0, second=0)
@@ -573,14 +573,13 @@ def build(con, s, cameras=None, days=7) -> dict:
     return base
 
 
-def day_list(b, labs, gap: timedelta, vkey: dict, down: set, zone, local: datetime, g: str, name: str) -> dict:
+def day_list(b, labs, gap: timedelta, vkey: dict, down: set, local: datetime, g: str, name: str) -> dict:
     """The next 7 days for one property and animal (daylist.build)."""
-    def hours(times):
-        return {t.replace(minute=0, second=0) for t in group_visits(times, gap)}
-    per_cam = {k: hours([t for t, c, lab in b.csight if lab in labs and vkey.get(c, c) == k]) for k in b.keyhours} \
-        if len(b.keyhours) > 1 else {}
-    t = daylist.Table(b.keyhours, per_cam, b.starts, down)
-    return daylist.build(t, b.pl, b.fc, zone, local, g, name, b.light_past, b.light_ahead)
+    per_cam = {k: group_visits([t for t, c, lab in b.csight if lab in labs and vkey.get(c, c) == k], gap)
+               for k in b.keyhours} if len(b.keyhours) > 1 else {}
+    t = daylist.Table(b.keyhours, per_cam, group_visits([t for t, lab in b.sightings if lab in labs], gap),
+                      lambda first, n: b.sun, down)
+    return daylist.build(t, b.cond, b.sun_ahead, b.cond_ahead, b.pl, b.fc, local, g, name)
 
 
 def ratio_of(p: float, usual: float, power: float = 1.0) -> float:

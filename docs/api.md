@@ -290,14 +290,16 @@ apply to it) or for an SD card: it uses every camera's newest photos.
 
 ```json
 "days": [
-  {"date": "2026-12-27", "start": "2026-12-27T07:00:00", "end": "2026-12-27T09:00:00",
-   "pct": 28, "margin": 36, "low": 1, "high": 64, "rank": 1,
-   "basis": "Deer came 7–9 AM on 8 of the last 28 days your cameras ran.",
+  {"date": "2026-12-27", "start": "2026-12-27T06:30:00", "end": "2026-12-27T08:30:00",
+   "pct": 43, "margin": 29, "low": 14, "high": 72, "rank": 1,
+   "basis": "Deer came 6:30–8:30 AM on 13 of the last 28 days your cameras ran.",
+   "other": {"start": "2026-12-27T15:00:00", "end": "2026-12-27T17:00:00", "pct": 38, "margin": 28, "low": 10, "high": 66,
+             "basis": "Deer came 3–5 PM on 11 of the last 28 days your cameras ran."},
    "temp": 38, "wind": 6, "sky": "Mostly cloudy", "property_id": 1, "property": "Main property"},
-  {"date": "2026-12-28", "start": "2026-12-28T07:00:00", "end": "2026-12-28T09:00:00",
-   "pct": 28, "margin": 36, "low": 1, "high": 64, "rank": 1,
-   "basis": "Deer came 7–9 AM on 8 of the last 28 days your cameras ran.",
-   "temp": null, "wind": null, "sky": null, "property_id": 1, "property": "Main property"}
+  {"date": "2026-12-28", "start": "2026-12-28T06:30:00", "end": "2026-12-28T08:30:00",
+   "pct": 41, "margin": 28, "low": 13, "high": 69, "rank": 2,
+   "basis": "Deer came 6:30–8:30 AM on 13 of the last 28 days your cameras ran.",
+   "other": null, "temp": null, "wind": null, "sky": null, "property_id": 1, "property": "Main property"}
 ],
 "days_note": "No day really stands out this week.",
 "days_reason": null,
@@ -307,12 +309,13 @@ apply to it) or for an SD card: it uses every camera's newest photos.
 | Field | Type | Meaning |
 |---|---|---|
 | `days[]` | list, in date order | The next 7 days with a window left, one entry a day. Today is in it only while a 2-hour window that hasn't started is left in shooting light; otherwise the list starts tomorrow, and still has 7. Shorter with `days` under 7, and where a day has no 2 hours of light (the far north in winter) |
-| `date`, `start`, `end` | date, local times | The day and its best 2 hours, both inside shooting light |
+| `date`, `start`, `end` | date, local times | The day and its best 2 hours, starting on the hour or the half hour, all of it inside shooting light. Can differ a little from day to day (it follows sunrise and sunset) |
 | `pct` | 1..99 or `null` | The chance, in whole percent, that at least one visit starts in the 2 hours, as your busiest camera would see it (with several cameras, days are scaled to one camera, so adding or losing one doesn't look like more or fewer animals) |
-| `margin` | 1..98 or `null` | "Give or take" this many points: from how far this same method missed on past weeks, meant to hold the week's real share about 8 times out of 10 |
+| `margin` | 1..98 or `null` | "Give or take" this many points: how unsure the chance itself is, from how far this same method missed on past weeks, meant to hold about 8 times out of 10. Not a promise about how many of the 7 days something comes |
 | `low`, `high` | 1..99 or `null` | `pct` less and plus `margin`, kept inside 1 to 99. `pct`, `margin`, `low` and `high` are all numbers or all `null` |
 | `rank` | integer or `null` | 1 = the highest `pct` this week. Days with the same `pct` share a rank. **Best first:** sort by `rank`, then `date`. `null` with `pct` |
-| `basis` | string or `null` | The count behind it, in a plain sentence, to show as sent |
+| `basis` | string or `null` | A plain count of the same 2 hours on the last days the cameras ran, to show as sent. Close to the `pct`, not the same sum (that one weighs recent days more and follows the sun) |
+| `other` | object or `null` | The best window in the other half of the day (the evening when the morning is best, and the other way round): `start`, `end`, `pct`, `margin`, `low`, `high`, `basis`, never a higher `pct` than the day's own. `null` without a %, or when today's other half has passed. For the opened day |
 | `temp`, `wind` | integers or `null` | Forecast over the 2 hours: °F and mph. `null` without weather (the days are sent anyway) |
 | `sky` | string or `null` | `Clear`, `Partly cloudy`, `Mostly cloudy`, `Cloudy`, `Rain` or `Snow` |
 | `days_note` | string or `null` | One plain line for above or under the list, such as "No day really stands out this week." when the days differ by less than the margin. Also says when the newest photo is more than 3 days old, and when no location is set (daylight is then 6 AM to 6 PM) |
@@ -320,9 +323,10 @@ apply to it) or for an SD card: it uses every camera's newest photos.
 | `days_through` | `YYYY-MM-DD` or `null` | The day of the newest photo used |
 
 Animals with too few visits for the hourly forecast have the same four fields in `skipped{g}` (a low % is an answer
-too). With a % the margin is often as wide as the % itself: that's how much real weeks swing. Say it as sent ("28%, give or
-take 36"), and don't present days with the same `rank` as better or worse. Why it's built this way, and how it did on past
-weeks: [forecast-math.md](forecast-math.md#the-next-7-days-one-line-a-day).
+too). The margin is often most of the % itself: that's how much real weeks swing. Days differ by a few points from weather
+and the moon: a best guess that past weeks haven't proven, so don't word rank 1 as clearly better, and show days with the
+same `rank` as equal. Why it's built this way, and how it did on past weeks:
+[forecast-math.md](forecast-math.md#the-next-7-days-one-line-a-day).
 
 The shooting light is approximate, as everywhere: keep the "check your state's regulations" note on the screen.
 

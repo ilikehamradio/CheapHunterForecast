@@ -1,10 +1,11 @@
 """The next 7 days, one line a day: the best 2 hours in shooting light, the chance in % and a margin of error.
 
 Kept simple on purpose (docs/forecast-math.md, "The next 7 days"): the chance is how often a visit started in those
-2 hours on the days the cameras ran, recent days counting more, pulled toward the average of all the day's windows
-when days are few. The margin is how far this same method missed on past weeks. Weather, moon and the hourly model
-don't move a day: on a real season none of them helped by more than one season can prove, so days with the same best
-window get the same number. Every camera's newest photos count at once; nothing waits for an SD card or the self-check.
+2 hours, counted from sunrise or sunset, on the days the cameras ran, recent days counting more, pulled toward the
+average of all windows when days are few. Weather and the moon move a day by what past days support and no more: each
+slope is pulled toward zero by its own uncertainty. The margin is how far this same method missed on past weeks,
+less the luck of seven yes-or-no days. Every camera's newest photos count at once; nothing waits for an SD card or
+the self-check.
 """
 from __future__ import annotations
 
@@ -16,23 +17,33 @@ from . import astro, fcmodel as M
 
 ISO = "%Y-%m-%dT%H:%M:%S"
 DAYS = 7                  # the list covers this many days
-WIDTH = 2                 # hours in a window
+WIDTH = 120               # minutes in a window
+STEP = 30                 # a window starts on the hour or the half hour
 HALF_LIFE = 28            # days: a day 4 weeks old counts half (the hourly model's half-life too)
 LOOKBACK = 120            # days: older days don't count (fcmodel.PENDING_DAYS: about a season)
 PULL = 15                 # the average of all windows weighs as much as this many days
 MIN_DAYS = 10             # countable days a window takes before it gets a %
 STALE_DAYS = 28           # with nothing newer than this, last season's rate isn't next week's
 BASIS_DAYS = 28           # the count in words: the last days that count, this many at most
+# past days are lined up by the sun: a morning window by its start after sunrise, an evening one by its start before
+# sunset, in STEPs (a window is morning when its middle is before the middle of the day)
+MORNING, EVENING = np.arange(-1, 14) * STEP, np.arange(3, 18) * STEP
+SLOTS = len(MORNING) + len(EVENING)
 # the margin: 80% of misses, from their mean square (Z80; T80 widens it while the misses are few, as Student's t does),
-# in units of p(1 - p). Until a server has many weeks of its
-# own misses, MISS0 (a real season's, about 2.5 times what chance alone gives over 7 days) weighs as much as MISS_WEEKS
+# in units of p(1 - p) and without the luck of a week's yes-or-no days. Until a server has many weeks of its own
+# misses, MISS0 (a real season's) weighs as much as MISS_WEEKS
 Z80, T80 = 1.2816, 0.7
-MISS0, MISS_WEEKS = 0.4, 4
+MISS0, MISS_WEEKS = 0.25, 4
 MISS_P = (0.02, 0.98)
 TEST_STEP = 2             # days between the past weeks it's checked on
 MIN_TEST_DAYS = 5         # of a past week's 7 days that must be countable for its miss to count
 # several cameras: how many hits each side starts with before its own days say otherwise, and the bounds
 SHARE_PULL, SHARE = 15, (0.25, 1.5)
+# what may move a day against the rest of its week, each in a typical week's spread: degrees F warmer than the day
+# before, mph of wind, rain, the moon's fullness. SLOPE_SD: how big such an effect is expected to be before looking
+# (in log odds: about 4 points at 50%); the fewer days there are, the more a slope is held to 0
+UNITS = (10.0, 6.0, 0.4, 0.25)
+SLOPE_SD = 0.15
 NO_DAY = "No day really stands out this week."
 NO_LIGHT = "No location is set, so daylight is taken as 6 AM to 6 PM."
 # how the count in words names an animal; another label is "A turkey came ..."
@@ -40,37 +51,72 @@ WHO = {"deer_all": "Deer", "deer": "Deer", "doe": "Does", "buck": "Bucks", "fawn
        "other": "Other animals", "animal": "Animals", "bird": "Birds"}
 
 
-class Table:
-    """One property's history for one animal, as arrays over (camera, day, first hour of the window)."""
+class Sun:
+    """n days from first at one place: sunrise, sunset, which windows are in shooting light and the slot of each."""
 
-    def __init__(self, keyhours: dict, starts: dict, any_starts: set, skip_ref=()):
-        """keyhours: running hours by camera (or same-spot group); starts: hours a visit started, by camera;
-        any_starts: the same with every camera together (one deer past two cameras is one visit); skip_ref: cameras
-        logged as taken down, not used as the yardstick."""
+    def __init__(self, first: date, n: int, pl, zone):
+        self.first, self.n, self.located = first, n, pl.has_location
+        rise, sset = np.full(n, 390.0), np.full(n, 1050.0)         # no location: light from 6 AM to 6 PM
+        for i in range(n if pl.has_location else 0):
+            d = first + timedelta(days=i)
+            midnight = datetime(d.year, d.month, d.day)
+            rise[i], sset[i] = ((x - midnight).total_seconds() / 60 for x in astro.sun_times(d, pl.lat, pl.lon, zone))
+        self.rise, self.sset = rise, sset
+        start = np.arange(0, 1440 - WIDTH + 1, STEP)               # windows by the clock
+        self.am = start + WIDTH / 2 < ((rise + sset) / 2)[:, None]
+        # all of the 2 hours between sunrise - 30 min and sunset + 30 min (astro.shooting_light's limits)
+        self.legal = (start >= rise[:, None] - 30) & (start + WIDTH <= sset[:, None] + 30)
+        near = lambda x, slots: np.clip(np.round(x / STEP) - slots[0] / STEP, 0, len(slots) - 1).astype(int)
+        self.slot = np.where(self.am, near(start - rise[:, None], MORNING),
+                             len(MORNING) + near(sset[:, None] - start, EVENING))
+        # the slots' own start on each day, in minutes
+        self.at = np.concatenate([rise[:, None] + MORNING, sset[:, None] - EVENING], 1)
+
+
+class Table:
+    """One property's history for one animal, as arrays over (camera, day, window): windows by the sun (Sun.at) for
+    the rates, windows by the clock for what really happened in a window that was picked."""
+
+    def __init__(self, keyhours: dict, visits: dict, any_visits, sun_of, skip_ref=()):
+        """keyhours: running hours by camera (or same-spot group); visits: when visits started, by camera; any_visits:
+        the same with every camera together (one deer past two cameras is one visit); sun_of(first, n): the Sun for
+        those days; skip_ref: cameras logged as taken down, not used as the yardstick."""
         self.keys = [k for k in sorted(keyhours) if keyhours[k]]
         self.skip = [k in skip_ref for k in self.keys]
-        every = [h for k in self.keys for h in keyhours[k]]
-        self.d0 = min(every).date() if every else None
-        n = (max(every).date() - self.d0).days + 1 if every else 0
-        run = np.zeros((len(self.keys), n, 24), bool)
-        hit = np.zeros_like(run)
-        both = np.zeros((n, 24), bool)
-        at = lambda h: ((h.date() - self.d0).days, h.hour)
+        ends = [f(keyhours[k]) for k in self.keys for f in (min, max)]
+        self.d0 = min(ends).date() if ends else None
+        self.n = n = (max(ends).date() - self.d0).days + 1 if ends else 0
+        self.sun = sun_of(self.d0 or date(2000, 1, 1), n)
+        on = np.zeros((len(self.keys), n, 25), np.int32)
         for i, k in enumerate(self.keys):
-            for h in keyhours[k]:
-                run[(i, *at(h))] = True
-            for h in starts.get(k, ()):
-                if h in keyhours[k]:
-                    hit[(i, *at(h))] = True
-        for h in any_starts:
-            if self.d0 and 0 <= (h.date() - self.d0).days < n:
-                both[at(h)] = True
-        # a day counts for a camera only when it ran through both hours
-        self.run = run[:, :, :-1] & run[:, :, 1:]
-        self.hit = (hit[:, :, :-1] | hit[:, :, 1:]) & self.run
-        self.ran = self.run.any(0)
-        self.y = (both[:, :-1] | both[:, 1:]) & self.ran
-        self.n = n
+            o = np.array([((h.date() - self.d0).days, h.hour) for h in keyhours[k]])
+            on[i, o[:, 0], o[:, 1] + 1] = 1
+        on = on.cumsum(2)
+        clock = np.broadcast_to(np.arange(0, 1440 - WIDTH + 1, STEP, dtype=float), (n, self.sun.legal.shape[1]))
+        self.run, self.hit, self.y = self._fill(on, visits, any_visits, self.sun.at)
+        self.crun, _, self.cy = self._fill(on, {}, any_visits, clock)
+        self.ran, self.cran = self.run.any(0), self.crun.any(0)
+
+    def _fill(self, on, visits, any_visits, at):
+        """run, hit [camera, day, window] and y [day, window] for windows starting at minute at[day, window]."""
+        a, b = np.floor(at / 60).astype(int), np.floor((at + WIDTH - 1) / 60).astype(int)
+        inside = (a >= 0) & (b < 24)
+        a, b = np.clip(a, 0, 23), np.clip(b, 0, 23)
+        day = np.arange(self.n)[:, None]
+        # a day counts for a camera only when it ran through every hour the window touches
+        run = ((on[:, day, b + 1] - on[:, day, a]) == b - a + 1) & inside
+        hit = np.zeros(run.shape, bool)
+        for i, k in enumerate(self.keys):
+            hit[i] = self._hits(visits.get(k, ()), at) & run[i]
+        return run, hit, self._hits(any_visits, at) & run.any(0)
+
+    def _hits(self, times, at) -> np.ndarray:
+        out = np.zeros(at.shape, bool)
+        e = [((x.date() - self.d0).days, x.hour * 60 + x.minute + x.second / 60) for x in times] if self.n else []
+        e = np.array([x for x in e if 0 <= x[0] < self.n]).reshape(-1, 2)
+        d = e[:, 0].astype(int)
+        np.logical_or.at(out, d, (at[d] <= e[:, 1:]) & (e[:, 1:] < at[d] + WIDTH))
+        return out
 
 
 def shares(t: Table, lo: int, hi: int) -> np.ndarray:
@@ -79,7 +125,7 @@ def shares(t: Table, lo: int, hi: int) -> np.ndarray:
     aren't read as fewer deer. Cameras that never ran together can't be compared: they count the same."""
     if len(t.keys) < 2:
         return np.ones(len(t.keys))
-    run, hit = t.run[:, lo:hi, ::WIDTH], t.hit[:, lo:hi, ::WIDTH]
+    run, hit = t.run[:, lo:hi, ::4], t.hit[:, lo:hi, ::4]   # windows that don't overlap
     total = hit.sum((1, 2)) + 1e-6 * run.sum((1, 2))
     if not all(t.skip):
         total = np.where(t.skip, -1, total)
@@ -91,116 +137,193 @@ def shares(t: Table, lo: int, hi: int) -> np.ndarray:
     return e
 
 
-def rates(t: Table, uptos, gap: int = 0, cols=None) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
-    """For each day number in uptos, from the days before it only: every window's chance of a visit at the busiest
-    camera [upto, window], how many days it could be counted on, and what each camera counts for (shares; None: a day
-    is a day). gap: days without photos between then and the first day asked about: they age the counts. cols: only
-    these windows are wanted (the rest stay 0)."""
+def rates(t: Table, uptos, gap: int = 0):
+    """For each day number in uptos, from the days before it only: every slot's chance of a visit at the busiest
+    camera [upto, slot], how many days it could be counted on, how many equal days the weighted ones are worth, and
+    what each camera counts for (shares; None: a day is a day). gap: days without photos between then and the first
+    day asked about: they age the counts."""
     uptos = np.asarray(uptos)
     age = uptos[:, None] - 1 - np.arange(t.n)[None, :]                # [upto, day]
     use = (age >= 0) & (age < LOOKBACK)
-    cnt = use.astype(np.int64) @ t.ran.astype(np.int64)
-    q = np.zeros((len(uptos), 23))
-    if not t.n or not len(uptos):
-        return q, cnt, None
+    ran = t.ran.astype(np.float64)
+    cnt = np.rint(use @ ran).astype(int)
     w = np.where(use, 0.5 ** ((np.maximum(age, 0) + gap) / HALF_LIFE), 0.0)
+    n = w @ ran
+    eff = np.divide(n ** 2, w ** 2 @ ran, out=np.zeros_like(n), where=n > 0)
     share = None
     if len(t.keys) > 1:
-        share = np.array([shares(t, max(0, u - LOOKBACK), u) for u in uptos])
+        share = np.array([shares(t, max(0, u - LOOKBACK), u) for u in uptos]).reshape(len(uptos), -1)
         if (t.run.sum(0) <= 1).all() and (share == 1).all():
             share = None
-    day = slice(6, 18)                                    # the pull is toward daytime windows, not the night's
     if share is None:
-        n, hits = w @ t.ran, w @ t.y
-        seen = n[:, day].sum(1)
-        m = np.divide(hits[:, day].sum(1), seen, out=np.zeros(len(uptos)), where=seen > 0)[:, None]
-        return (hits + PULL * m) / (n + PULL), cnt, None
+        hits, seen = w @ t.y, n[:, ::4].sum(1)
+        m = np.divide(hits[:, ::4].sum(1), seen, out=np.zeros(len(uptos)), where=seen > 0)[:, None]
+        return (hits + PULL * m) / (n + PULL), cnt, eff, None
     # several cameras: a visit's chance on a day whose cameras add up to E is 1 - exp(-a E); the a that fits the days
     # best, plus PULL pretend days at the average with one camera
-    cols = np.arange(23) if cols is None else cols
-    wt = w[:, :, None] * t.ran                            # [upto, day, window]
+    wt = w[:, :, None] * t.ran                                        # [upto, day, slot]
     E = np.einsum("uc,cdw->udw", share, t.run)
-    flat = lambda x: x[:, :, day].reshape(len(uptos), -1, 1)
+    flat = lambda x: x[:, :, ::4].reshape(len(uptos), -1, 1)          # windows that don't overlap
     m = 1 - np.exp(-_solve(flat(wt), flat(np.broadcast_to(t.y, wt.shape)), flat(E), 0.0, 0))
-    q[:, cols] = 1 - np.exp(-_solve(wt[:, :, cols], t.y[None][:, :, cols], E[:, :, cols], m, PULL))
-    return q, cnt, share
+    return 1 - np.exp(-_solve(wt, t.y[None], E, m, PULL)), cnt, eff, share
 
 
 def _solve(w, y, E, m, pull) -> np.ndarray:
-    """The rate a that makes the days (axis 1) most likely, for each upto and window. Bisection to 0.0001: the slope
-    falls as a grows."""
-    lo, hi = np.full((w.shape[0], w.shape[2]), 1e-6), np.full((w.shape[0], w.shape[2]), 8.0)
-    yes, no = w * y * E, (w * ~y * E).sum(1) + pull * (1 - m)
-    for _ in range(17):
-        a = (lo + hi) / 2
-        up = (yes / np.expm1(np.maximum(a[:, None] * E, 1e-9))).sum(1) + pull * m / np.expm1(a) > no
-        lo, hi = np.where(up, a, lo), np.where(up, hi, a)
-    return (lo + hi) / 2
+    """The rate a that makes the days (axis 1) most likely, for each upto and window: where
+    sum(w y E / (e^(aE) - 1)) + pull m / (e^a - 1) = sum(w (1 - y) E) + pull (1 - m). The left side falls and bends
+    up, so Newton's steps from a start that is too low (1 / (e^x - 1) >= 1 / x - 1 / 2) only climb to it."""
+    yes, no = w * y, (w * ~y * E).sum(1) + pull * (1 - m)
+    hits = yes.sum(1) + pull * m
+    a = np.divide(hits, no + ((yes * E).sum(1) + pull * m) / 2, out=np.zeros_like(hits), where=hits > 0)
+    on = np.where(yes > 0, E, 1.0)
+    for _ in range(4):
+        a = np.clip(a, 1e-6, 8.0)
+        e, e1 = np.expm1(a[:, None] * on), np.expm1(a)
+        r, r1 = yes * on / e, pull * m / e1
+        a = a + (r.sum(1) + r1 - no) / ((r * on * (1 + 1 / e)).sum(1) + r1 * (1 + 1 / e1) + 1e-12)
+    return np.clip(a, 1e-6, 8.0)
 
 
-def misses(t: Table, legal: np.ndarray, gap: int = 0, step: int = TEST_STEP) -> np.ndarray:
-    """Walking forward (every step days): what this method said for each past week's best windows, from the days
-    before it only, and how often a visit came. Rows of (day number, said, seen). legal[d, w]: day d's windows in
-    shooting light. gap: the days between the newest photo and the week asked about, so a forecast from old photos is
-    checked at the same distance. Several cameras: what was said is worked out for the cameras that ran each day."""
-    uptos = np.arange(max(MIN_DAYS, t.n - LOOKBACK), t.n - gap - MIN_TEST_DAYS + 1, step)
-    if not len(uptos):
-        return np.zeros((0, 3))
-    q, cnt, share = rates(t, uptos, gap, np.where(legal.any(0))[0])
-    out = []
-    for i, D in enumerate(uptos):
-        ds = np.arange(D + gap, min(D + gap + DAYS, t.n))
-        ok = legal[ds] & (cnt[i] >= MIN_DAYS)
-        best = np.where(ok, q[i], -1.0).argmax(1)
-        use = ok[np.arange(len(ds)), best] & t.ran[ds, best]
-        if use.sum() < MIN_TEST_DAYS:
-            continue
-        ds, best = ds[use], best[use]
-        p = q[i][best]
-        if share is not None:
-            p = 1 - (1 - p) ** (share[i] @ t.run[:, ds, best])
-        out.append((D, p.mean(), t.y[ds, best].mean()))
-    return np.array(out, np.float64).reshape(-1, 3)
+def _logit(p):
+    p = np.clip(p, 0.005, 0.995)
+    return np.log(p / (1 - p))
 
 
-def miss_size(m: np.ndarray) -> float:
-    """How far this method misses: the mean square miss in units of p(1 - p), with MISS0 weighing as much as MISS_WEEKS weeks. The weeks overlap
-    (one starts every TEST_STEP days), so they count as the weeks they cover. Few weeks widen it (T80)."""
-    if not len(m):
-        return MISS0 * (1 + T80 / MISS_WEEKS) ** 2
-    p = np.clip(m[:, 1], *MISS_P)
-    z = (m[:, 1] - m[:, 2]) ** 2 / (p * (1 - p))
-    n = len(m) * TEST_STEP / DAYS
-    size = (n * z.mean() + MISS_WEEKS * MISS0) / (n + MISS_WEEKS)
+def _expit(z):
+    return 1 / (1 + np.exp(-z))
+
+
+def conditions(sun: Sun, *weather: dict) -> np.ndarray:
+    """[day, fact]: what may tell one day of a week from another, in UNITS; NaN: not known. The average of an hour after
+    sunrise and an hour before sunset: one value a day, so weather never flips a day between morning and evening (on a
+    real season that did harm). weather: stored hours, the first that has one counts."""
+    def of(h, key):
+        for wx in weather:
+            v = (wx.get(h) or {}).get(key)
+            if v is not None and abs(v) < 1e4:
+                return v
+        return float("nan")
+    out = np.full((sun.n, 2, len(UNITS)), np.nan)
+    for i in range(sun.n):
+        day = sun.first + timedelta(days=i)
+        moon = (1 - np.cos(2 * np.pi * astro.moon_age(day) / astro.SYNODIC)) / 2
+        for k, m in enumerate((sun.rise[i] + 60, sun.sset[i] - 60)):
+            h = (datetime(day.year, day.month, day.day) + timedelta(minutes=float(m))).replace(minute=0, second=0, microsecond=0)
+            rain = of(h, "precip_in")
+            out[i, k] = (of(h, "temp_f") - of(h - timedelta(days=1), "temp_f"), of(h, "wind_mph"),
+                         rain if rain != rain else float(rain >= 0.01), moon)
+    known = np.isfinite(out)
+    n = known.sum(1)
+    return np.where(n > 0, np.where(known, out, 0).sum(1) / np.maximum(n, 1), np.nan) / UNITS
+
+
+def centered(x: np.ndarray) -> np.ndarray:
+    """A week's facts less the week's average ([day, ..., fact]); not known: 0, an average day."""
+    known = np.isfinite(x)
+    n = known.sum(0)
+    mean = np.divide(np.where(known, x, 0).sum(0), n, out=np.zeros(x.shape[1:]), where=n > 0)
+    return np.where(known, x - mean, 0.0)
+
+
+def around(x: np.ndarray) -> np.ndarray:
+    """Each past day's facts less the average of the week around it (3 days either side): what the slopes learn from,
+    so that a season's slow change isn't taken for the weather's doing. Not known: 0."""
+    known = np.isfinite(x)
+    zero = np.zeros((1, *x.shape[1:]))
+    total = np.concatenate([zero, np.where(known, x, 0).cumsum(0)])
+    count = np.concatenate([zero, known.cumsum(0)])
+    i = np.arange(len(x))
+    a, b = np.maximum(i - 3, 0), np.minimum(i + 4, len(x))
+    n = count[b] - count[a]
+    return np.where(known, x, 0) - np.where(known, np.divide(total[b] - total[a], n, out=np.zeros_like(n), where=n > 0), 0)
+
+
+def pick(p: np.ndarray, ok: np.ndarray, am: np.ndarray):
+    """The best window of each morning and each evening: (window, its chance, there is one), each [..., half]. p: the
+    windows' chances, ok: the ones to pick from, am: the morning ones. A tie: the earlier."""
+    good = np.stack([ok & am, ok & ~am], -2)
+    w = np.where(good, p[..., None, :], -1.0).argmax(-1)
+    return w, np.take_along_axis(p, w, -1), good.any(-1)
+
+
+class Replay:
+    """This method on past weeks: for every step-th day, the list for the 7 days after it from the days before it
+    only. weeks: rows of (day number, said, seen, the luck in seen: its variance if said were exactly right). slopes:
+    what each fact is worth (log odds per UNITS), learned from how each day's two windows turned out."""
+
+    def __init__(self, t: Table, x: np.ndarray, gap: int = 0, step: int = TEST_STEP, adjust: bool = True):
+        k = len(UNITS)
+        self.slope_a, self.slope_b = np.eye(k) / SLOPE_SD ** 2, np.zeros(k)
+        self.weeks, self.days = np.zeros((0, 4)), []
+        uptos = np.arange(max(MIN_DAYS, t.n - LOOKBACK), t.n - gap, step)
+        if not len(uptos):
+            return
+        q, cnt, _, share = rates(t, uptos, gap)
+        u, sun = np.arange(len(uptos))[:, None], t.sun
+        ds = uptos[:, None] + gap + np.arange(DAYS)                    # [week, day]
+        there = ds < t.n
+        ds = np.minimum(ds, t.n - 1)
+        slot = sun.slot[ds]
+        ok = sun.legal[ds] & there[:, :, None] & (cnt[u[:, :, None], slot] >= MIN_DAYS)
+        w, p, any_ = pick(q[u[:, :, None], slot], ok, sun.am[ds])      # [week, day, half]
+        dh = ds[:, :, None]
+        ran, y = t.cran[dh, w] & any_, t.cy[dh, w].astype(np.float64)
+        E = 1.0 if share is None else np.einsum("uc,cudh->udh", share, t.crun[:, dh, w])
+        # the slopes: each day's two windows once (from the last list made before it), against the days around it
+        z, flat = around(x)[ds[:, :step]], 1 - (1 - p[:, :step]) ** (E if share is None else E[:, :step])
+        use = ran[:, :step]
+        A = np.einsum("udh,udi,udj->uij", use * flat * (1 - flat), z, z).cumsum(0)
+        B = np.einsum("udh,udi->ui", use * (y[:, :step] - flat), z).cumsum(0)
+        late = -(-(gap + step) // step)                                # the lists whose days are over by then
+        a, b = np.repeat(self.slope_a[None], len(uptos), 0), np.zeros((len(uptos), k))
+        a[late:] += A[:-late]
+        b[late:] += B[:-late]
+        self.slope_a, self.slope_b = self.slope_a + A[-1], B[-1]
+        if adjust:
+            beta = np.linalg.solve(a, b[:, :, None])[:, :, 0]
+            week = np.where(there[:, :, None], x[ds], np.nan).swapaxes(0, 1)
+            p = _expit(_logit(p) + np.einsum("dui,ui->ud", centered(week), beta)[:, :, None])
+        best = np.where(any_, p, -1.0).argmax(-1)[:, :, None]          # the morning's or the evening's
+        at = lambda v: np.take_along_axis(np.broadcast_to(v, p.shape), best, -1)[:, :, 0]
+        said, ran, y = 1 - (1 - at(p)) ** at(E), at(ran), at(y)
+        n = ran.sum(1)
+        keep = n >= MIN_TEST_DAYS
+        mean = lambda v: (v * ran).sum(1)[keep] / n[keep]
+        self.weeks = np.stack([uptos[keep], mean(said), mean(y), mean(said * (1 - said)) / n[keep]], 1)
+        self.days = [(uptos[i], [(ds[i, j], said[i, j], y[i, j]) for j in np.where(ran[i])[0]]) for i in np.where(keep)[0]] \
+            if step == 1 else []                                       # for the backtest's tables only
+
+    @property
+    def slopes(self) -> np.ndarray:
+        """One step of the usual logistic fit from "no effect", each slope held to 0 by SLOPE_SD."""
+        return np.linalg.solve(self.slope_a, self.slope_b)
+
+
+def miss_size(weeks: np.ndarray, luck: bool = False, step: int = TEST_STEP) -> float:
+    """How far the chance itself is off: the mean square miss in units of p(1 - p), less the luck of the week's few
+    yes-or-no days (luck: with it, for the backtest's tables). MISS0 weighs as much as MISS_WEEKS weeks. The weeks
+    overlap (one starts every TEST_STEP days), so they count as the weeks they cover. Few weeks widen it (T80)."""
+    n, base = len(weeks) * step / DAYS, MISS0 + (1 / DAYS if luck else 0)
+    mean = 0.0
+    if len(weeks):
+        p = np.clip(weeks[:, 1], *MISS_P)
+        mean = float((((weeks[:, 1] - weeks[:, 2]) ** 2 - (0 if luck else weeks[:, 3])) / (p * (1 - p))).mean())
+    size = (n * max(0.0, mean) + MISS_WEEKS * base) / (n + MISS_WEEKS)
     return float(size * (1 + T80 / (n + MISS_WEEKS)) ** 2)
 
 
-def margin(p: float, size: float) -> int:
-    """Points either side of p that hold the coming week's real share about 8 times out of 10."""
+def margin(p: float, size: float, eff: float = np.inf) -> int:
+    """Points either side of p that hold the real chance about 8 times out of 10. eff: the days behind the count: never
+    narrower than what that many days alone can tell."""
     p = min(MISS_P[1], max(MISS_P[0], p))
+    size = max(size, 1 / (eff + PULL))
     return max(1, min(98, round(100 * Z80 * (size * p * (1 - p)) ** 0.5)))
 
 
-def light_windows(first: date, n: int, pl, zone) -> np.ndarray:
-    """[day, first hour]: both hours of the window in shooting light (astro.shooting_light), n days from first."""
-    out = np.zeros((n, 23), bool)
-    half, hour = timedelta(minutes=30), np.arange(24)
-    for i in range(n):
-        d = first + timedelta(days=i)
-        if pl.has_location:
-            rise, sset = astro.sun_times(d, pl.lat, pl.lon, zone)
-            noon = datetime(d.year, d.month, d.day)
-            mid = hour + 0.5
-            ok = (mid >= (rise - half - noon).total_seconds() / 3600) & (mid <= (sset + half - noon).total_seconds() / 3600)
-        else:
-            ok = (hour >= 6) & (hour < 18)
-        out[i] = ok[:-1] & ok[1:]
-    return out
-
-
-def _clock(h: datetime) -> str:
-    a, b = h, h + timedelta(hours=WIDTH)
-    return f"{a:%-I}–{b:%-I %p}" if a.strftime("%p") == b.strftime("%p") else f"{a:%-I %p}–{b:%-I %p}"
+def _clock(a: datetime) -> str:
+    b = a + timedelta(minutes=WIDTH)
+    f = lambda x: f"{x:%-I:%M}" if x.minute else f"{x:%-I}"
+    return f"{f(a)}–{f(b)} {b:%p}" if a.strftime("%p") == b.strftime("%p") else f"{f(a)} {a:%p}–{f(b)} {b:%p}"
 
 
 def who(g: str, name: str) -> str:
@@ -209,15 +332,15 @@ def who(g: str, name: str) -> str:
 
 
 def basis(t: Table, w: int, start: datetime, g: str, name: str) -> str:
-    """The count behind a window, in words: the last BASIS_DAYS days the cameras ran through it."""
-    ds = np.where(t.ran[:, w])[0][-BASIS_DAYS:]
-    return f"{who(g, name)} came {_clock(start)} on {int(t.y[ds, w].sum())} of the last {len(ds)} days your cameras ran."
+    """A plain count at the window's own clock time: the last BASIS_DAYS days the cameras ran through it."""
+    ds = np.where(t.cran[:, w])[0][-BASIS_DAYS:]
+    return f"{who(g, name)} came {_clock(start)} on {int(t.cy[ds, w].sum())} of the last {len(ds)} days your cameras ran."
 
 
 def _mean(fc: dict, start: datetime, key: str, lo: float, hi: float):
     """The two hours' average of a forecast value; None unless both hours have a sensible one."""
-    v = [(fc.get(start + timedelta(hours=i)) or {}).get(key) for i in range(WIDTH)]
-    return sum(v) / WIDTH if all(x is not None and lo <= x <= hi for x in v) else None
+    v = [(fc.get(start.replace(minute=0) + timedelta(hours=i)) or {}).get(key) for i in range(2)]
+    return sum(v) / 2 if all(x is not None and lo <= x <= hi for x in v) else None
 
 
 def sky(cloud, rain, temp) -> str | None:
@@ -256,45 +379,58 @@ def finish(days: list[dict], reason: str | None, through: date | None, first: da
             "days_through": through.isoformat() if through else None}
 
 
-def build(t: Table, pl, fc: dict, zone, now: datetime, g: str, name: str, legal: np.ndarray, ahead: np.ndarray) -> dict:
-    """The list for one property and animal. now: the local time. legal: light_windows() of t's days; ahead: the same
-    of today and the DAYS days after it (one more than the list: today can have nothing left)."""
+def _numbers(p: float, size: float, eff: float) -> dict:
+    m, pct = margin(p, size, eff), max(1, min(99, round(100 * p)))
+    return {"pct": pct, "margin": m, "low": max(1, pct - m), "high": min(99, pct + m)}
+
+
+def build(t: Table, x: np.ndarray, ahead: Sun, ahead_x: np.ndarray, pl, fc: dict, now: datetime, g: str, name: str) -> dict:
+    """The list for one property and animal. x: conditions() of t's days; ahead, ahead_x: the Sun and the conditions of
+    today and the DAYS days after it (one more than the list: today can have nothing left). now: the local time."""
     today = now.date()
-    ahead = ahead.copy()
-    ahead[0] &= np.array([datetime.combine(today, time(w)) >= now for w in range(23)])
-    first = 0 if ahead[0].any() else 1
+    start_of = lambda i, w: datetime.combine(today, time()) + timedelta(days=i, minutes=w * STEP)
+    ok = ahead.legal.copy()
+    ok[0] &= np.array([start_of(0, w) >= now for w in range(ok.shape[1])])
+    first = 0 if ok[0].any() else 1
     through = t.d0 + timedelta(days=t.n - 1) if t.n else None
     gap = max(0, (today + timedelta(days=first) - through).days - 1) if through else 0
-    (q,), (cnt,), _ = rates(t, [t.n], gap)
+    (q,), (cnt,), (eff,), _ = rates(t, [t.n], gap)
     stale = through is None or (today - through).days > STALE_DAYS
-    enough = cnt >= MIN_DAYS
-    size = None
+    enough = np.zeros_like(ok) if stale else ok & (cnt[ahead.slot] >= MIN_DAYS)
     reason, days = None, []
+    if enough[first:first + DAYS].any():
+        past = Replay(t, x, gap)
+        size = miss_size(past.weeks)
+        move = centered(ahead_x[first:first + DAYS]) @ past.slopes
     for i in range(first, first + DAYS):
-        ws = np.where(ahead[i])[0]
-        if not len(ws):                                   # no 2 hours of light that day (far north in winter)
+        if not ok[i].any():                               # no 2 hours of light that day (far north in winter)
             continue
-        good = [w for w in ws if enough[w]] if not stale else []
-        w = int(max(good or ws, key=lambda w: q[w]))      # a tie: the earlier window
-        start = datetime.combine(today + timedelta(days=i), time(w))
-        x = {"date": start.date().isoformat(), "start": start.strftime(ISO),
-             "end": (start + timedelta(hours=WIDTH)).strftime(ISO), "pct": None, "margin": None, "low": None,
-             "high": None, "rank": None, "basis": None, **weather_of(fc, start),
-             "property_id": pl.property_id, "property": pl.name}
+        good = bool(enough[i].any())
+        halves = []                                       # (chance, window), the morning's and the evening's best
+        for w, p, there in zip(*pick(q[ahead.slot[i]], (enough if good else ok)[i], ahead.am[i])):
+            if there:
+                halves.append((float(_expit(_logit(p) + move[i - first])) if good else float(p), int(w)))
+        halves.sort(key=lambda h: -h[0])
+        p, w = halves[0]
+        start = start_of(i, w)
+        span = lambda s: {"start": s.strftime(ISO), "end": (s + timedelta(minutes=WIDTH)).strftime(ISO)}
+        e = {"date": start.date().isoformat(), **span(start), "pct": None, "margin": None, "low": None, "high": None,
+             "rank": None, "basis": None, "other": None, **weather_of(fc, start), "property_id": pl.property_id,
+             "property": pl.name}
         if good:
-            if size is None:
-                size = miss_size(misses(t, legal, gap))
-            m = margin(float(q[w]), size)
-            pct = max(1, min(99, round(100 * float(q[w]))))
-            x.update(pct=pct, margin=m, low=max(1, pct - m), high=min(99, pct + m), basis=basis(t, w, start, g, name))
+            e.update(_numbers(p, size, eff[ahead.slot[i, w]]), basis=basis(t, w, start, g, name))
+            if len(halves) > 1:
+                p2, w2 = halves[1]
+                e["other"] = {**span(start_of(i, w2)), **_numbers(p2, size, eff[ahead.slot[i, w2]]),
+                              "basis": basis(t, w2, start_of(i, w2), g, name)}
         elif stale:
             reason = (f"No %: the newest photo is from {through:%b} {through.day}, too long ago to say much about "
                       "this week.") if through else "No % yet: no photos."
         else:
-            n = int(cnt[ws].max())
+            n = int(cnt[ahead.slot[i]][ok[i]].max())
             reason = (f"No % yet: the cameras have run through these hours on {n} {'day' if n == 1 else 'days'} so far. "
                       f"It takes {MIN_DAYS}.")
-        days.append(x)
+        days.append(e)
     return finish(days, reason, through, today + timedelta(days=first), pl.has_location)
 
 
