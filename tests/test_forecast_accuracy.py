@@ -459,22 +459,24 @@ def test_a_few_new_photos_dont_make_the_check_out_of_date(demo, tmp_path):
     n = con.execute("SELECT count(*) FROM photos WHERE status = 'done' AND ts IS NOT NULL").fetchone()[0]
     assert n > selfcheck.GROW_MIN
     # pretend the check saw only the oldest few photos: everything since is a batch far bigger than what it saw
-    few = con.execute("SELECT photo_id, ts FROM photos WHERE status = 'done' AND ts IS NOT NULL ORDER BY photo_id "
+    few = con.execute("SELECT photo_id, ts FROM photos WHERE status = 'done' AND ts IS NOT NULL ORDER BY ts, photo_id "
                       "LIMIT 1 OFFSET 20").fetchone()
+    early = dict(model, photo_max_id=few[0], photo_max_ts=few[1], photo_count=21)
     assert not selfcheck.grown(con, model)
-    assert selfcheck.grown(con, dict(model, photo_max_id=few[0], photo_max_ts=few[1]))
+    assert selfcheck.grown(con, early)
+    # the same from a check stored before v0.1.43 (no count: by row id)
+    old = {k: v for k, v in early.items() if k != "photo_count"}
+    assert selfcheck.grown(con, dict(old, photo_max_id=min(r[0] for r in con.execute(
+        "SELECT photo_id FROM photos WHERE status = 'done' ORDER BY photo_id LIMIT 21"))))
     # nearly everything checked: a handful newer is not out of date
-    top = con.execute("SELECT photo_id, ts FROM photos WHERE status = 'done' AND ts IS NOT NULL ORDER BY photo_id "
-                      "DESC LIMIT 1 OFFSET 10").fetchone()
-    assert not selfcheck.grown(con, dict(model, photo_max_id=top[0], photo_max_ts=db.parse_ts(model["photo_max_ts"])
-                                         .strftime("%Y-%m-%dT%H:%M:%S")))
+    assert not selfcheck.grown(con, dict(model, photo_count=n - 10))
     # an empty server's check, then fewer than GROW_MIN photos: not out of date by growth (a first week is honestly
     # "more weeks needed")
     con2 = db.init(tmp_path / "small.db")
     _empty_first_check(con2, s.zone)
     assert not selfcheck.grown(con2, selfcheck.load(con2))
     # a check that was out of date but showed a %: the % stays until the check runs again
-    selfcheck.save(con, dict(model, photo_max_id=few[0], photo_max_ts=few[1]))
+    selfcheck.save(con, early)
     f = forecast.build(con, s)
     assert f["self_check"]["pending"] and f["animals"]["deer_all"]["show_pct"]
 
@@ -507,3 +509,33 @@ def test_the_daily_check_ignores_the_process_clock_zone(demo, tmp_path, monkeypa
     m["checked_at"] = datetime.now().isoformat(timespec="seconds")
     selfcheck.save(con, m)
     assert not selfcheck.due(con)
+
+
+def test_photos_done_after_the_check_with_older_row_ids_check_again(demo, tmp_path):
+    """The worker takes queued photos by path, not by row, and a merge or a requeue finishes photos that keep their
+    old rows: photos queued before the check and done after it had row ids below the check's newest, so the row id
+    test never saw them (an SD card's older photos, models installed after the first check). The check now keeps
+    how many photos it saw."""
+    import shutil
+    shutil.copy(demo / "forecast.db", tmp_path / "forecast.db")
+    con = db.connect(tmp_path / "forecast.db")
+    s = _settings(tmp_path)
+    ids = [r[0] for r in con.execute("SELECT photo_id FROM photos WHERE status = 'done' AND ts IS NOT NULL "
+                                     "ORDER BY ts LIMIT 30")]
+    q = ",".join("?" * len(ids))
+    with con:
+        con.execute(f"UPDATE photos SET status = 'queued' WHERE photo_id IN ({q})", ids)
+    model = selfcheck.run(con, s)
+    selfcheck.save(con, model)
+    assert model["photo_count"] > 0 and not selfcheck.due(con)
+    with con:       # processed now: old photos, old rows
+        con.execute(f"UPDATE photos SET status = 'done' WHERE photo_id IN ({q})", ids)
+    assert max(ids) < model["photo_max_id"]
+    assert selfcheck.late_photos(con, model) and selfcheck.due(con)
+    # junk or a missing count (a check before v0.1.43): the row id test, as before, never a crash
+    for bad in (None, -1, "12", 1.5):
+        m = dict(model, photo_count=bad)
+        assert selfcheck.late_photos(con, m) is False and selfcheck.grown(con, m) is False
+    # a count that is right, and nothing new: not out of date
+    selfcheck.save(con, selfcheck.run(con, s))
+    assert not selfcheck.outdated(con, selfcheck.load(con)) and not selfcheck.due(con)

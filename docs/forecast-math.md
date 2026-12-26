@@ -373,7 +373,9 @@ weights, before calibration.)
   counts as taken down. A motion-only camera counts the quiet hours between two photos up to 72 h apart as watched
   with no visit, and nothing after its last photo. When photos come in that were taken before the check's newest
   photo (a card pulled late), the check runs again within about 10 minutes of them being processed, not the next day.
-  So does a batch of new photos at least as big as what it checked (and 200 or more, `GROW_MIN`): a new server's
+  The check keeps how many photos it saw, so this works for photos that keep an older row too (queued before the
+  check and processed after it, queued again, or brought in by a merge). So does a batch of new photos at least as
+  big as what it checked (and 200 or more, `GROW_MIN`): a new server's
   first check runs on no photos at all, and its first import would otherwise wait a day with every card saying
   "More weeks needed". Until it has run, animals without a percentage say "Checking…"; a percentage the last check
   found reliable stays. The day is counted in UTC (`checked_utc`), so the server's time zone setting and the

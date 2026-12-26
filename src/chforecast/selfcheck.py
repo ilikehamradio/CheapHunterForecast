@@ -481,15 +481,35 @@ def eta_minutes(rows: int, groups: int) -> int:
 
 
 def photo_mark(con) -> dict:
-    """What the check saw: the newest photo row and the newest photo time (late_photos compares with them)."""
-    r = con.execute("SELECT max(photo_id), max(ts) FROM photos WHERE status = 'done' AND ts IS NOT NULL").fetchone()
-    return {"photo_max_id": r[0], "photo_max_ts": r[1]}
+    """What the check saw: the newest photo row, the newest photo time and how many photos were done (late_photos
+    and grown compare with them). The count catches photos that keep an older row id: queued before the check but
+    processed after it (the worker goes by path, not row), queued again, or brought in by a merge."""
+    r = con.execute("SELECT max(photo_id), max(ts), count(*) FROM photos WHERE status = 'done' AND ts IS NOT NULL"
+                    ).fetchone()
+    return {"photo_max_id": r[0], "photo_max_ts": r[1], "photo_count": r[2]}
+
+
+def _counts(con, m: dict) -> tuple[int, int]:
+    """Photos done now, and those of them taken no later than the check's newest photo."""
+    r = con.execute("SELECT count(*), coalesce(sum(ts <= ?), 0) FROM photos WHERE status = 'done' AND ts IS NOT NULL",
+                    (m.get("photo_max_ts") or "",)).fetchone()
+    return r[0], r[1]
+
+
+def _count_of(m: dict) -> int | None:
+    n = m.get("photo_count")
+    return n if type(n) is int and n >= 0 else None       # absent (a check before v0.1.43) or junk: by row id
 
 
 def late_photos(con, m: dict) -> bool:
     """Photos added since the check that were taken before its newest photo: an SD card pulled late (or any import
     of older photos). They change the hours already checked, so the check runs again."""
-    if not m.get("photo_max_id") or not m.get("photo_max_ts"):
+    if not m.get("photo_max_ts"):
+        return False
+    n = _count_of(m)
+    if n is not None:
+        return _counts(con, m)[1] > n
+    if not m.get("photo_max_id"):
         return False
     return con.execute("SELECT 1 FROM photos WHERE status = 'done' AND photo_id > ? AND ts IS NOT NULL AND ts < ? "
                        "LIMIT 1", (m["photo_max_id"], m["photo_max_ts"])).fetchone() is not None
@@ -498,6 +518,9 @@ def late_photos(con, m: dict) -> bool:
 def grown(con, m: dict) -> bool:
     """At least as many photos done since the check as it saw (and GROW_MIN or more): the first import on a new
     server (its first check ran on no photos at all), or a big batch of newer photos. The check is out of date."""
+    n = _count_of(m)
+    if n is not None:
+        return _counts(con, m)[0] - n >= max(GROW_MIN, n)
     mx = m.get("photo_max_id") or 0
     before, after = con.execute("SELECT coalesce(sum(photo_id <= ?), 0), coalesce(sum(photo_id > ?), 0) FROM photos "
                                 "WHERE status = 'done' AND ts IS NOT NULL", (mx, mx)).fetchone()
