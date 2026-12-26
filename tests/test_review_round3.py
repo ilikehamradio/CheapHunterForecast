@@ -380,3 +380,9 @@ def test_a_weather_answer_that_is_junk_is_a_failed_fetch_not_a_crash(demo, tmp_p
     assert sum(len(a["windows"]) for a in f["animals"].values()) == 0
     assert db.get_meta(con, forecast.WEATHER_FAILED_META)
     assert [x for x in f["notes"] if "couldn’t fetch" in x]
+
+
+def test_the_log_it_button_sits_on_its_own_line_under_the_cutoff_note():
+    from pathlib import Path
+    css = (Path(__file__).resolve().parent.parent / "src/chforecast/webapp/app.css").read_text()
+    assert ".fitnote .bannerbtn{display:table;margin:8px 0 2px;padding:3px 10px;font-size:13px;text-decoration:none}" in css
