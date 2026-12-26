@@ -279,6 +279,46 @@ Each of `properties[]` has its own `fit_through`, `fit_hours_left_out` and `came
 counts only: no camera is named and no location is sent, for share keys too. Before the first build: `{"status": "building", "animals": {}, "hours": [],
 "properties": []}`.
 
+**The next 7 days, one line a day** (newer servers; absent on older ones). Each animal, at the top level and in
+`properties[].animals{g}`, also has `days`: for each day, the best 2 hours in shooting light, the chance in % and an
+honest margin of error. At the top level a day's window is the best one across the selected properties
+(`property_id` and `property` name it); in `properties[]` it's that property's own. Scoped to a share key's cameras
+exactly like `windows`. This list doesn't wait for the self-check (`show_pct`, `pct_note` and `pct_reason` don't
+apply to it) or for an SD card: it uses every camera's newest photos.
+
+```json
+"days": [
+  {"date": "2026-12-27", "start": "2026-12-27T07:00:00", "end": "2026-12-27T09:00:00",
+   "pct": 24, "margin": 15, "low": 9, "high": 39, "rank": 1,
+   "basis": "Deer came 7–9 AM on 7 of the last 28 days your cameras ran.",
+   "temp": 38, "wind": 6, "sky": "Mostly cloudy", "property_id": 1, "property": "Main property"},
+  {"date": "2026-12-28", "start": "2026-12-28T07:00:00", "end": "2026-12-28T09:00:00",
+   "pct": 24, "margin": 15, "low": 9, "high": 39, "rank": 1,
+   "basis": "Deer came 7–9 AM on 7 of the last 28 days your cameras ran.",
+   "temp": null, "wind": null, "sky": null, "property_id": 1, "property": "Main property"}
+],
+"days_note": "No day really stands out this week.",
+"days_reason": null,
+"days_through": "2026-12-26"
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `days[]` | list, in date order | The next 7 days with a window left, one entry a day. Today is in it only while a 2-hour window that hasn't started is left in shooting light; otherwise the list starts tomorrow. Can be shorter (the `days` parameter) or empty; never more than one entry a date |
+| `date`, `start`, `end` | date, local times | The day and its best 2 hours, both inside shooting light |
+| `pct` | 1..99 or `null` | The chance, in whole percent, that the cameras see at least one visit start in the 2 hours |
+| `margin` | 1..98 or `null` | "Give or take" this many points: from how far this same method missed on past weeks, meant to hold about 8 times out of 10 |
+| `low`, `high` | 1..99 or `null` | `pct` less and plus `margin`, kept inside 1 to 99. `pct`, `margin`, `low` and `high` are all numbers or all `null` |
+| `rank` | integer or `null` | 1 = the highest `pct` this week. Days with the same `pct` share a rank. **Best first:** sort by `rank`, then `date`. `null` with `pct` |
+| `basis` | string or `null` | The count behind it, in a plain sentence, to show as sent |
+| `temp`, `wind` | integers or `null` | Forecast over the 2 hours: °F and mph. `null` without weather (the days are sent anyway) |
+| `sky` | string or `null` | `Clear`, `Partly cloudy`, `Mostly cloudy`, `Cloudy`, `Rain` or `Snow` |
+| `days_note` | string or `null` | One plain line for above or under the list, such as "No day really stands out this week." when the days differ by less than the margin |
+| `days_reason` | string or `null` | Why there's no %, in plain words (too few days with cameras running, or photos too old). Every `pct` is then `null` and the windows are only there for their time and weather, so show this once and no number. `null` when the % is there |
+| `days_through` | `YYYY-MM-DD` or `null` | The day of the newest photo used |
+
+The shooting light is approximate, as everywhere: keep the "check your state's regulations" note on the screen.
+
 **Percentages and the self-check** (added; older clients ignore the new fields). The web app and the CheapHunter
 app both show these values as sent, so they always show the same sits and numbers.
 
