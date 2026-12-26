@@ -45,7 +45,9 @@ ACTIVE_GAP_H = 72        # camera hours count as "running" inside stretches with
 # a camera whose photos stop more than ACTIVE_GAP_H before the property's last photo, but less than PENDING_DAYS,
 # is "waiting": most likely an SD card not pulled yet. The property's hours after its last photo are left out of the
 # fit and the self-check (Prop.until) until its photos arrive; silent for longer, it counts as removed
-PENDING_DAYS = 42
+MAIN_SHARE = 0.5          # a camera that took at least this share of a property's photos in its last 4 weeks
+PENDING_DAYS = 120       # about a season: within one, a camera that stops is waited for, so taking its hours back
+                         # in (and the motion-only cameras' hours alone) never swings the forecast mid-season
 SIT_K = (0.5, 1.5)       # bounds of the linked-hours factor k
 
 # The model the forecast runs: which facts it uses, how fast old weeks fade (half-life in days, None: never) and
@@ -202,12 +204,25 @@ class Prop:
     until: datetime | None = None
 
 
-def waiting_until(end: datetime, last_photo: dict) -> datetime | None:
+def waiting_until(end: datetime, last_photo: dict, main: set | None = None) -> datetime | None:
     """The hour of the earliest last photo among cameras that are waiting (PENDING_DAYS): the property's hours after
-    it would count as watched by the other cameras only, with the waiting camera's visits still on its card."""
-    pend = [t for t in last_photo.values()
-            if timedelta(hours=ACTIVE_GAP_H) < end - t <= timedelta(days=PENDING_DAYS)]
+    it would count as watched by the other cameras only, with the waiting camera's visits still on its card. Only a
+    main camera waits (main: the keys that took most of the property's photos before they stopped, MAIN_SHARE): a
+    sparse motion-only camera that goes quiet for weeks leaves the busy camera's hours as they are."""
+    pend = [t for k, t in last_photo.items()
+            if timedelta(hours=ACTIVE_GAP_H) < end - t <= timedelta(days=PENDING_DAYS) and (main is None or k in main)]
     return min(pend).replace(minute=0, second=0, microsecond=0) if pend else None
+
+
+def main_cameras(Pp, vkey: dict, last_photo: dict, days=28) -> set:
+    """The keys that took at least MAIN_SHARE of the property's photos in the 4 weeks before their own last photo."""
+    out = set()
+    for k, t in last_photo.items():
+        lo = t - timedelta(days=days)
+        win = [vkey.get(r["camera"], r["camera"]) for ts, r in Pp if lo <= ts <= t]
+        if win and win.count(k) >= MAIN_SHARE * len(win):
+            out.add(k)
+    return out
 
 
 def visit_runs(csight, labs, gap: timedelta) -> list[tuple[datetime, datetime, list[str]]]:
@@ -273,7 +288,7 @@ def gather(con, s, sel: set[str]) -> list[Prop]:
         p.shoot = [astro.shooting_light(h, pl.lat, pl.lon, s.zone) for h in act]
         p.csight = [(t, c, lab) for t, c, lab in sightings if cp[c] == pid]
         p.keyhours = {k: set(v) for k, v in per_cam.items()}
-        p.until = waiting_until(end, last_photo)
+        p.until = waiting_until(end, last_photo, main_cameras(Pp, vkey, last_photo))
         out.append(p)
     if sh:
         homes = {key: home for key, home in sh.values()}

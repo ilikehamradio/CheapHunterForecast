@@ -35,6 +35,13 @@ PCT_NOTE = ("Needs more weeks of photos for a percentage: the forecast shows one
 # before the first self-check (a new server, or the first start after an upgrade): it runs in the background soon
 PCT_CHECKING = ("Checking the forecast against your photos… (about {n} min). The percentages show once it's done; "
                 "better or worse than usual already works.")
+# the check passed over the season but its latest weeks were off (a burst of visits, or the quiet after it)
+PCT_NOTE_RECENT = ("Not reliable enough yet on your photos: over the last {w} weeks it said about {said}% for a sit "
+                   "and {seen}% happened, further off than it allows. Better or worse than usual is still a rough "
+                   "guide.")
+# a camera or property picked on its own: the check scores every camera together, not this part alone
+PCT_NOTE_PART = ("Percentages are checked on all your cameras together, not on this selection alone: pick All "
+                 "cameras to see them. Better or worse than usual is still a rough guide.")
 PCT_NOTE_OFF = ("Not reliable enough yet on your photos: when the forecast was checked against them, its percentages "
                 "for this animal were further off than it allows. Better or worse than usual is still a rough guide.")
 
@@ -48,6 +55,12 @@ def group_defs(labels_present) -> dict[str, tuple[str, tuple[str, ...]]]:
         groups[lab] = (LABELS.get(lab, lab), (lab,))
     groups["any"] = ("Any animal", tuple(sorted(labels_present - {"none"})))
     return groups
+
+
+def recent_note(recent: dict) -> str:
+    """Why there's no % when the check's latest weeks were off, with what it said and what happened."""
+    return PCT_NOTE_RECENT.format(w=recent.get("weeks", 2), said=round(100 * recent["said"]),
+                                  seen=round(100 * recent["seen"]))
 
 
 def skip_note(name: str, n: int, reason: str) -> str:
@@ -95,6 +108,9 @@ def build(con, s, cameras=None, days=7) -> dict:
     now = datetime.now(zone).replace(tzinfo=None, minute=0, second=0, microsecond=0)
     cp = places.camera_props(con)
     sel = set(cp) if cameras is None else set(cameras) & set(cp)
+    # the self-check scores every camera together: a part of them (one camera, one property of several) wasn't
+    # checked on its own, so it gets no percentage (its sits are still ranked)
+    whole = sel == set(cp)
     names = {r[0]: r[1] for r in con.execute("SELECT camera, name FROM cameras")}
     model = selfcheck.load(con)
     base = {"built_at": db.now_local(zone), "api_version": 1, "animals": {}, "skipped": {}, "hours": [], "properties": [],
@@ -110,6 +126,11 @@ def build(con, s, cameras=None, days=7) -> dict:
         return base
     base["data_as_of"] = db.parse_ts(last).strftime(ISO)
     blocks = M.gather(con, s, sel)
+    for b in blocks:              # a camera whose photos haven't come in (an SD card not pulled yet)
+        if b.until is not None:
+            base["notes"].append(f"{b.pl.name}: one camera's photos stop on {b.until:%b} {b.until.day}, likely a card not "
+                                 "pulled yet. The forecast learns from the hours up to then and catches up when they "
+                                 "come in.")
     shared = views.shared(con, sel)   # cameras watching the same spot as another property's: count their copies once
     if not blocks:
         base["status"] = "no_data"
@@ -196,7 +217,7 @@ def build(con, s, cameras=None, days=7) -> dict:
                      else float(M.sit_p(usual, usual, k)))
         usual, usual_sit = max(usual, 1e-4), max(usual_sit, 1e-4)
         power = float(gm.get("ratio_power") or 1.0)
-        show_pct = bool(gm["show_pct"] and cal)
+        show_pct = bool(gm["show_pct"] and cal and whole)
         seen = {f: Counter(r.get(f) for r in rows) for f in cfg["feats"]}
         effects = {}
         for f in cfg["feats"]:
@@ -224,6 +245,9 @@ def build(con, s, cameras=None, days=7) -> dict:
             "usual_sit": round(usual_sit, 4), "sit_k": round(k, 3), "ratio_power": round(power, 3),
             "calibrated": bool(cal), "show_pct": show_pct,
             "pct_note": (None if show_pct else PCT_CHECKING.format(n=base["self_check"]["eta_minutes"]) if pending
+                         else PCT_NOTE_PART if gm["show_pct"] and cal and not whole
+                         else recent_note(gm["recent"]) if cal and gm["checked_hours"] and gm["recent"]
+                         and not gm["recent"].get("ok", True)
                          else PCT_NOTE_OFF if cal and gm["checked_hours"] else PCT_NOTE),
             # why there's no % in a word, for the cards: checking, more_weeks or not_reliable (None: it's shown)
             "pct_reason": (None if show_pct else "checking" if pending

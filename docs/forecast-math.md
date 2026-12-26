@@ -367,7 +367,9 @@ weights, before calibration.)
   2 checked weeks before they're used, and the percentages are shown only after they've come close to what happened
   on at least 2 weeks. Until then you get the comparison words only.
 - **Photos that come in late.** A camera whose photos stop more than 72 h before the property's last photo, but less
-  than 6 weeks (`PENDING_DAYS`), is taken to be waiting (most often an SD card that hasn't been pulled yet). The
+  than 120 days (`PENDING_DAYS`, about a season), and that took at least half the property's photos in its last 4
+  weeks (`MAIN_SHARE`: the busy camera, not a sparse motion-only one that goes quiet), is taken to be waiting (most
+  often an SD card that hasn't been pulled yet). The forecast's notes say so ("one camera's photos stop on Dec 12"). The
   property's hours after its last photo would look watched by the other cameras only, with its visits still on the
   card, so they're left out of the fit (weight 0) and the self-check until its photos arrive. Silent for longer, it
   counts as taken down. A motion-only camera counts the quiet hours between two photos up to 72 h apart as watched
@@ -394,7 +396,7 @@ weights, before calibration.)
 
 Once a day (and soon after you change the season dates), at low priority, the server checks its own forecast against
 your photos (`selfcheck.py`). It waits while photos are being processed. The **first** check (a new server, or the
-first start after an upgrade that changed the check, its `MODEL_VERSION`, now 3) starts 15 seconds after the server does and doesn't wait: on a year of photos from 40
+first start after an upgrade that changed the check, its `MODEL_VERSION`, now 4) starts 15 seconds after the server does and doesn't wait: on a year of photos from 40
 cameras at 3 properties (85,600 photos) it took about 33 seconds. Until it's done, the forecast has no percentages
 (the note says "Checking the forecast against your photos… (about N min)"), and a forecast stored by an older version
 is sent without its old, uncalibrated percentages.
@@ -420,6 +422,15 @@ is sent without its old, uncalibrated percentages.
      falls below 8 and the fixed limits apply;
    - with the final calibration, the same holds over every replayed week;
    - the forecast beat a flat rate (Brier skill above 0).
+   - each of the latest 2 checked weeks came close on its own: its sits' average said chance within 8 points of
+     what happened, or within 2 standard errors of that week's average if that's wider. Over a season a burst of
+     visits (the rut) and the quiet weeks after it can average out, but the coming week is like the latest weeks:
+     on one real season, a check that passed on the pooled weeks said 30-44% for the next weeks' sits while 3-14%
+     happened. The note then says what it said and what happened ("over the last 2 weeks it said about 33% for a
+     sit and 5% happened").
+
+   A selection of part of the cameras (one camera, or one property of several) gets no percentage: the check
+   scores every camera together, not that part alone. Its sits are still ranked.
 
    Otherwise `show_pct` is false and the API sends `p: null` (above).
 

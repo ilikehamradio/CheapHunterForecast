@@ -347,8 +347,11 @@ def test_unpulled_card_is_left_out_then_a_late_dump_checks_again(demo, tmp_path)
     shutil.copy(demo / "forecast.db", tmp_path / "forecast.db")
     con = db.connect(tmp_path / "forecast.db")
     s = _settings(tmp_path)
-    pid, cam = con.execute("SELECT c.property_id, min(c.camera) FROM cameras c GROUP BY c.property_id "
-                           "HAVING count(*) > 1 ORDER BY 1 LIMIT 1").fetchone()
+    pid = con.execute("SELECT property_id FROM cameras GROUP BY property_id HAVING count(*) > 1 ORDER BY 1 "
+                      "LIMIT 1").fetchone()[0]
+    # the SD-card camera is the property's busy one (a sparse motion-only camera going quiet isn't waited for)
+    cam = con.execute("SELECT p.camera FROM photos p JOIN cameras c ON c.camera = p.camera WHERE c.property_id = ? "
+                      "GROUP BY p.camera ORDER BY count(*) DESC LIMIT 1", (pid,)).fetchone()[0]
     last = db.parse_ts(con.execute("SELECT max(ts) FROM photos WHERE camera IN (SELECT camera FROM cameras WHERE "
                                    "property_id = ?)", (pid,)).fetchone()[0])
     cut = (last - timedelta(days=21)).strftime("%Y-%m-%dT%H:%M:%S")
@@ -539,3 +542,67 @@ def test_photos_done_after_the_check_with_older_row_ids_check_again(demo, tmp_pa
     # a count that is right, and nothing new: not out of date
     selfcheck.save(con, selfcheck.run(con, s))
     assert not selfcheck.outdated(con, selfcheck.load(con)) and not selfcheck.due(con)
+
+
+# ------------------------------------------------------------------ held-out weeks: the latest weeks, parts, sparse cameras
+def _fold(cut, said, seen, n=40):
+    pw = np.full(n, said)
+    yw = np.zeros(n)
+    yw[: round(seen * n)] = 1
+    return {"cut": cut, "pw": pw, "yw": yw}
+
+
+def test_the_latest_weeks_must_each_come_close():
+    d = datetime(2026, 11, 4)
+    good = [_fold(d, .2, .2), _fold(d + timedelta(days=7), .25, .2), _fold(d + timedelta(days=14), .2, .25)]
+    r = selfcheck.recent_check(good)
+    assert r["ok"] and r["weeks"] == 2 and len(r["each"]) == 2
+    # a rut week then the quiet after it average out (said 32, seen 30), but each was far off: hidden
+    burst = good[:1] + [_fold(d + timedelta(days=7), .3, .55), _fold(d + timedelta(days=14), .34, .05)]
+    r = selfcheck.recent_check(burst)
+    assert not r["ok"] and abs(r["said"] - r["seen"]) < selfcheck.MAX_SIT_ECE
+    assert selfcheck.recent_check([]) is None
+    # a short last week (few sits) gets a wider tolerance: chance alone moves its average a lot
+    short = good[:2] + [_fold(d + timedelta(days=14), .2, .4, n=6)]
+    assert selfcheck.recent_check(short)["ok"]
+
+
+def test_a_sparse_motion_only_camera_going_quiet_doesnt_freeze_the_property():
+    t0 = datetime(2026, 10, 1)
+    busy = [(t0 + timedelta(hours=3 * i), {"camera": "sd"}) for i in range(400)]          # every 3 h for 50 days
+    sparse = [(t0 + timedelta(days=d), {"camera": "cell"}) for d in (1, 5, 9)]           # then silent for weeks
+    Pp = sorted(busy + sparse, key=lambda x: x[0])
+    last = {"sd": busy[-1][0], "cell": sparse[-1][0]}
+    main = M.main_cameras(Pp, {}, last)
+    assert main == {"sd"}
+    assert M.waiting_until(busy[-1][0], last, main) is None              # the SD camera's hours stay in
+    # the SD camera stops (card not pulled) while the cellular one keeps sending: that one waits
+    last2 = {"sd": t0 + timedelta(days=20), "cell": busy[-1][0]}
+    Pp2 = [x for x in busy if x[0] <= last2["sd"]] + [(busy[-1][0] - timedelta(days=d), {"camera": "cell"}) for d in range(10)]
+    Pp2.sort(key=lambda x: x[0])
+    assert M.waiting_until(busy[-1][0], last2, M.main_cameras(Pp2, {}, last2)) == last2["sd"]
+
+
+def test_a_selection_of_part_of_the_cameras_gets_no_percentage(demo, tmp_path):
+    import shutil
+    shutil.copy(demo / "forecast.db", tmp_path / "forecast.db")
+    con = db.connect(tmp_path / "forecast.db")
+    s = _settings(tmp_path)
+    assert forecast.build(con, s)["animals"]["deer_all"]["show_pct"]
+    one = con.execute("SELECT min(camera) FROM cameras").fetchone()[0]
+    a = forecast.build(con, s, cameras=[one])["animals"].get("deer_all")
+    if a:                                                   # enough visits on that camera alone for a forecast
+        assert not a["show_pct"] and a["pct_note"] == forecast.PCT_NOTE_PART and a["pct_reason"] == "not_reliable"
+        assert all(w["p"] is None for w in a["windows"])
+
+
+def test_off_lately_says_what_it_said_and_what_happened(demo, tmp_path):
+    import shutil
+    shutil.copy(demo / "forecast.db", tmp_path / "forecast.db")
+    con = db.connect(tmp_path / "forecast.db")
+    model = selfcheck.load(con)
+    model["groups"]["deer_all"].update(show_pct=False, recent={"weeks": 2, "said": 0.32, "seen": 0.06, "ok": False})
+    selfcheck.save(con, model)
+    a = forecast.build(con, _settings(tmp_path))["animals"]["deer_all"]
+    assert a["pct_reason"] == "not_reliable" and "said about 32% for a sit and 6% happened" in a["pct_note"]
+    assert "Not enough data" not in a["pct_note"]
