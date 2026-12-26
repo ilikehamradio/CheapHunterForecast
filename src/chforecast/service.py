@@ -1091,6 +1091,9 @@ class Service:
                 self._recount_wanted.clear()
                 recount.recount(con, self.settings)
                 recounted = True
+                # every count may have changed (min_animal_conf, repeat_filter, a merge, Recount): the stored check
+                # scored the old ones, so it runs again on the new ones
+                self.request_selfcheck()
             elif n and self.settings.repeat_filter:   # new photos can make (or unmake) repeats around them
                 around = [(r[0], r[1]) for r in con.execute(
                     "SELECT camera, ts FROM photos WHERE status = 'done' AND ts IS NOT NULL AND processed_at >= ?",
@@ -1145,6 +1148,8 @@ class Service:
                                     "photos_recounted": rc["changed"]}
             log.info("reclassify: %s", self.last_reclassify)
             changed = True
+            if rc["changed"]:
+                self.request_selfcheck()          # new labels (species_off, a new head): checked on them again
         job = None
         try:
             while (not self._stop.is_set() and pipeline.next_queued(con, self.storages.skip()) is None

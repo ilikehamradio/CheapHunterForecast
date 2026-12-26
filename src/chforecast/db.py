@@ -9,7 +9,7 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
-SCHEMA_VERSION = 18
+SCHEMA_VERSION = 19
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -22,7 +22,8 @@ CREATE TABLE IF NOT EXISTS properties (   -- hunting locations; each camera belo
     note         TEXT NOT NULL DEFAULT '',
     lat          REAL,                       -- NULL: use the server's LAT/LON
     lon          REAL,
-    created_at   TEXT NOT NULL
+    created_at   TEXT NOT NULL,
+    rut_peak     TEXT NOT NULL DEFAULT ''    -- "MM-DD" peak of the rut here; '': the server's "Peak of the rut"
 );
 CREATE TABLE IF NOT EXISTS cameras (
     camera       TEXT PRIMARY KEY,           -- id: the photo's top folder in the source, or 'main' (or as folder_cameras says)
@@ -587,12 +588,20 @@ def _migrate_17_to_18(con):
             con.execute(f"ALTER TABLE cameras ADD COLUMN {col} INTEGER")
 
 
+def _migrate_18_to_19(con):
+    """Each property gets its own peak of the rut (rut_peak, "MM-DD"), '' meaning the server-wide setting. Safe to
+    run again."""
+    if "properties" in _tables(con) and "rut_peak" not in _columns(con, "properties"):
+        con.execute("ALTER TABLE properties ADD COLUMN rut_peak TEXT NOT NULL DEFAULT ''")
+
+
 PRE7 = "pre7"
 MIGRATIONS = {1: _migrate_1_to_2, 2: _migrate_2_to_3, 3: _migrate_3_to_4, 4: _migrate_4_to_5, 5: _migrate_5_to_6,
               6: _migrate_6_to_7, 7: _migrate_7_to_8, 8: _migrate_8_to_9,
               9: _migrate_9_to_10, 10: _migrate_10_to_11, 11: _migrate_11_to_12,
               12: _migrate_12_to_13, 13: _migrate_13_to_14, 14: _migrate_14_to_15,
-              15: _migrate_15_to_16, 16: _migrate_16_to_17, 17: _migrate_17_to_18}
+              15: _migrate_15_to_16, 16: _migrate_16_to_17, 17: _migrate_17_to_18,
+              18: _migrate_18_to_19}
 
 
 def init(path: Path | str) -> sqlite3.Connection:
