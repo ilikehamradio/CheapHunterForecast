@@ -950,3 +950,16 @@ def test_gone_note_on_old_and_odd_cases(service):
     p.gone = [(datetime(2026, 11, 3), "taken_down"), (datetime(2026, 11, 9), "taken_down")]
     assert "you logged them as taken down" in M.gone_note(p)
     assert M.gone_note(types.SimpleNamespace(gone=[])) is None
+
+
+# ------------------------------------------------------------------ release gate: one change, one request
+def test_the_location_card_binds_its_handlers_once_however_often_it_is_drawn():
+    """The card keeps its form when it is drawn again (after Sharing & access or Advanced is saved): handlers that
+    were added each time sent every later change once per draw (3 identical PUTs after two such saves). They are
+    set, not added."""
+    js = (ROOT / "src/chforecast/webapp/app.js").read_text()
+    a = js.index("function bindLocForm(")
+    body = js[a:js.index("async function loadAdminSettings()", a)]
+    assert "addEventListener" not in body
+    for h in ("f.onsubmit =", "f.oninput =", "f.onchange =", "f.onfocusout ="):
+        assert body.count(h) == 1, h

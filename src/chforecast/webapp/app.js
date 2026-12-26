@@ -2372,13 +2372,15 @@ function bindLocForm(f, v) {
   };
   f.onsubmit = e => { e.preventDefault(); ll(); };   // Enter in a box saves it, once
   // both boxes filled at once (a pasted "lat, lon", Use my location: not typing) save straight away
-  f.addEventListener("input", e => { if (!e.isTrusted && e.target.name === "lon") ll(); });
+  // one handler of each kind, set (not added): the card is drawn again when another Settings card is saved and
+  // keeps its form, so added listeners piled up and each later change was sent once per draw
+  f.oninput = e => { if (!e.isTrusted && e.target.name === "lon") ll(); };
   // leaving the pair with one box still empty (nothing typed in it, so no change event): now it's said
-  f.addEventListener("focusout", e => {
+  f.onfocusout = e => {
     const k = e.target.name || "", to = e.relatedTarget && e.relatedTarget.name;
     if ((k === "lat" || k === "lon") && to !== "lat" && to !== "lon" && !f.elements.lat.value.trim() !== !f.elements.lon.value.trim()) ll();
-  });
-  f.addEventListener("change", e => {
+  };
+  f.onchange = e => {
     const el = e.target, k = el.name || "";
     if (k === "lat" || k === "lon") {
       // one box typed and the focus moved to the other (Tab, a tap): not "Fill in both boxes" yet. Where the
@@ -2393,7 +2395,7 @@ function bindLocForm(f, v) {
     else if (/_d$/.test(k)) { const base = k.slice(0, -2), x = md(base); if (x !== null) save({[base]: x}); }
     else if (el.type === "checkbox") save({[k]: el.checked});
     else if (k) save({[k]: el.value});
-  });
+  };
   f.querySelectorAll(".mdclear").forEach(b => b.onclick = () => { const k = b.dataset.md;
     f.elements[k + "_m"].value = ""; f.elements[k + "_d"].innerHTML = mdDays(0); f.elements[k + "_d"].disabled = true; b.hidden = true; save({[k]: ""}); });
 }
