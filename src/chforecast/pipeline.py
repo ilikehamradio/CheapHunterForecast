@@ -238,6 +238,7 @@ def process_one(con, source, detector, classifier, s: Settings) -> bool:
             with con:
                 claim(con, pid)
                 remove_photo(con, pid, s)         # a photo processed again: its old results go now
+                hand_over_labels(con, pid, dup[0], s)
                 con.execute("UPDATE photos SET status = 'duplicate', cam_time = ?, processed_at = ? WHERE photo_id = ?",
                             (facts.cam_time.strftime(ISO), db.now_local(s.zone), pid))
                 keep_hash(con, pid, row["size"], sha)
@@ -270,7 +271,9 @@ def process_one(con, source, detector, classifier, s: Settings) -> bool:
                 r["det_id"] = did
                 if vec is not None:
                     con.execute("INSERT INTO embeddings (det_id, vec) VALUES (?, ?)", (did, pack(vec)))
-            fixes = relink_labels(con, pid, rows)  # the owner's labels from before, on the same boxes again
+            # the owner's labels from before, on the same boxes again
+            old = con.execute("SELECT sha256 FROM photo_hashes WHERE photo_id = ?", (pid,)).fetchone()
+            fixes = relink_labels(con, pid, rows, same_file=old is None or old[0] == sha)
             for r in rows:
                 r["fix"] = fixes.get(r["det_id"])
             persons = sum(1 for d in dets if d.cat == "person" and d.conf >= PERSON_CONF)
@@ -312,12 +315,14 @@ def process_one(con, source, detector, classifier, s: Settings) -> bool:
 RELINK_IOU = 0.5      # a box found again after the photo is processed again: overlaps the labeled box this much
 
 
-def relink_labels(con, pid, rows) -> dict:
+def relink_labels(con, pid, rows, same_file: bool = True, job: str = "reprocess") -> dict:
     """The owner's labels of photo pid whose box went when it was processed again (user_labels.det_id NULL, the box
-    kept in x, y, w, h), put back on the new box that overlaps it most (IoU RELINK_IOU and up). Returns {det_id:
-    counted label} for the new boxes."""
+    kept in x, y, w, h), put back on the new box that overlaps it most (IoU RELINK_IOU and up). An animal the owner
+    named where no box was found this time gets its box back (added to rows), unless the file is another one now
+    (same_file). Every path that replaces a photo's boxes calls this (process_one, merge.py), in the caller's
+    transaction. Returns {det_id: counted label} for the new boxes."""
     lost = con.execute("SELECT label_id, x, y, w, h, counted FROM user_labels WHERE photo_id = ? AND det_id IS NULL "
-                       "AND x IS NOT NULL", (pid,)).fetchall()
+                       "AND x IS NOT NULL ORDER BY label_id DESC", (pid,)).fetchall()       # the newest word first
     taken, out = set(), {}
     for u in lost:
         best, bi = None, RELINK_IOU
@@ -327,17 +332,37 @@ def relink_labels(con, pid, rows) -> dict:
             v = iou((u["x"], u["y"], u["w"], u["h"]), (r["x"], r["y"], r["w"], r["h"]))
             if v >= bi:
                 best, bi = r, v
+        if (best is None and same_file and u["counted"] not in (None, "none", *NOT_ANIMAL_FIXES)
+                and not any(iou((u["x"], u["y"], u["w"], u["h"]), (r["x"], r["y"], r["w"], r["h"])) >= RELINK_IOU
+                            for r in rows if r["det_id"] in taken)):
+            best = {"cat": "animal", "conf": 1.0, "x": u["x"], "y": u["y"], "w": u["w"], "h": u["h"], "flag": None,
+                    "label": u["counted"], "label_prob": 1.0, "label_source": "user", "alt_label": None, "alt_prob": None}
+            best["det_id"] = con.execute("INSERT INTO detections (photo_id, cat, conf, x, y, w, h) VALUES "
+                                         "(?, 'animal', 1.0, ?, ?, ?, ?)", (pid, u["x"], u["y"], u["w"], u["h"])).lastrowid
+            rows.append(best)
         if best is not None:
             taken.add(best["det_id"])
             con.execute("UPDATE user_labels SET det_id = ? WHERE label_id = ?", (best["det_id"], u["label_id"]))
             if u["counted"] is not None:
                 from . import labelhist
-                labelhist.mark_user(con, best["det_id"], u["counted"], "reprocess")
+                labelhist.mark_user(con, best["det_id"], u["counted"], job)
     if taken:
         q = ",".join("?" * len(taken))
         out = {r[0]: r[1] for r in con.execute(f"SELECT det_id, counted FROM user_labels WHERE det_id IN ({q})",
                                                 sorted(taken))}
     return out
+
+
+def hand_over_labels(con, pid, kept, s: Settings) -> None:
+    """Photo pid turned out to be a copy of kept: what the owner said about pid counts on kept, unless the owner
+    labeled kept too. In the caller's transaction."""
+    if (con.execute("SELECT 1 FROM user_labels WHERE photo_id = ?", (pid,)).fetchone() is None
+            or con.execute("SELECT 1 FROM user_labels WHERE photo_id = ?", (kept,)).fetchone()):
+        return
+    from . import recount
+    con.execute("UPDATE user_labels SET photo_id = ? WHERE photo_id = ?", (kept, pid))
+    relink_labels(con, kept, [dict(r) for r in con.execute("SELECT * FROM detections WHERE photo_id = ?", (kept,))])
+    recount.recount_labels(con, s, [kept])
 
 
 def iou(a, b) -> float:

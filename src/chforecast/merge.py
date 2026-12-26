@@ -524,8 +524,9 @@ def _merge_photo(con, inc, r, q: str, s, stats: Counter) -> tuple | None:
         stats["needs_models"] += 1                     # boxes this server's settings want classified: process here
         return None
     if r["status"] == "duplicate" and loc is not None and con.execute(
-            "SELECT 1 FROM sightings WHERE photo_id = ?", (loc["photo_id"],)).fetchone():
-        stats["needs_models"] += 1                     # it still counts from before: the worker settles it
+            "SELECT 1 FROM sightings WHERE photo_id = ?1 UNION SELECT 1 FROM user_labels WHERE photo_id = ?1",
+            (loc["photo_id"],)).fetchone():
+        stats["needs_models"] += 1                     # it counts from before, or the owner labeled it: the worker settles it
         return None
     processed = r["processed_at"] or db.now_local(s.zone)
     if loc is None:
@@ -570,8 +571,11 @@ def _merge_photo(con, inc, r, q: str, s, stats: Counter) -> tuple | None:
             elif theirs is not None:
                 con.execute("INSERT OR REPLACE INTO embeddings_stash (model, det_id, vec) VALUES (?, ?, ?)",
                             (theirs, did, e["vec"]))
-        rows.append(d)
+        rows.append({**{k: d[k] for k in pipeline.DET_COLS}, "det_id": did})
     stats["boxes"] += len(rows)
+    if loc is not None:                                # the owner's word stays, whatever the file says
+        h = con.execute("SELECT size FROM photo_hashes WHERE photo_id = ?", (pid,)).fetchone()
+        pipeline.relink_labels(con, pid, rows, same_file=h is None or h[0] == loc["size"], job=JOB)
     con.execute("UPDATE photos SET status = 'done', attempts = 0, profile = ?, cam_time = ?, ts = ?, temp_f = ?, "
                 "ir = ?, persons = ?, error = ?, processed_at = ? WHERE photo_id = ?",
                 (r["profile"], r["cam_time"], ts, r["temp_f"], r["ir"], r["persons"] or 0, r["error"], processed,
@@ -591,6 +595,7 @@ DETS = ("det_id", "photo_id", "cat", "conf", "x", "y", "w", "h", "label", "label
         "label_model", "alt_label", "alt_prob", "flag")
 SEEN = ("ts", "camera", "label", "count", "confidence", "score", "id_source", "light", "moon")
 LOCK = ".merge.lock"
+JOB = "merge"               # label_history: the owner's label put on a box that was brought in
 
 
 class NotTakenBack(MergeError):
@@ -634,6 +639,8 @@ def _note_photo(con, pid, added: bool, processed: str) -> None:
                 f"SELECT model, det_id, vec FROM embeddings_stash WHERE {mine}", (pid,))]
             d["labels"] = [list(r) for r in con.execute(f"SELECT label_id, det_id FROM user_labels WHERE {mine}", (pid,))]
         d["seen"] = _seen(con, pid)
+        if con.execute("SELECT 1 FROM user_labels WHERE photo_id = ?", (pid,)).fetchone():
+            d["hist"] = con.execute("SELECT coalesce(max(hist_id), 0) FROM label_history").fetchone()[0]
     _note(con, "photo", d)
 
 
@@ -654,6 +661,8 @@ def _undo_photo(con, d: dict, s) -> None:
                         [(pid, *x) for x in seen])
         pipeline.rebuild_visits(con, (), {pipeline.places.property_of_camera(con, x[1]) for x in seen}, s)
     con.execute("DELETE FROM detections WHERE photo_id = ?", (pid,))
+    if "hist" in d:
+        con.execute("DELETE FROM label_history WHERE hist_id > ? AND job = ? AND photo_id = ?", (d["hist"], JOB, pid))
     if d["added"]:
         con.execute("UPDATE visits SET best_photo_id = NULL WHERE best_photo_id = ?", (pid,))
         con.execute("DELETE FROM photos WHERE photo_id = ?", (pid,))
