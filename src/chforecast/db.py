@@ -641,6 +641,10 @@ def _migrate_19_to_20(con):
     if "rut_peak" not in _columns(con, "properties"):     # skipped 18 -> 19 in an odd copy
         con.execute("ALTER TABLE properties ADD COLUMN rut_peak TEXT NOT NULL DEFAULT ''")
     from . import rut
+    for pid, old in con.execute("SELECT property_id, rut_peak FROM properties WHERE rut_peak != ''").fetchall():
+        md = rut.loose_md(old)           # a readable date written loosely ("11-5") stays, tidied; junk goes
+        if md and md != old:
+            con.execute("UPDATE properties SET rut_peak = ? WHERE property_id = ?", (md, pid))
     con.execute("UPDATE properties SET rut_source = 'manual' WHERE rut_peak != '' AND rut_source = ''")
     for (pid,) in con.execute("SELECT property_id FROM properties").fetchall():
         rut.apply(con, pid)

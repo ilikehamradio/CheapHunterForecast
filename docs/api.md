@@ -86,10 +86,10 @@ GET /api/v1/cameras
 
 GET /api/v1/properties (admin)
 [{"property_id": 2, "name": "Clear Creek", "cameras": [{"camera": "creek", "name": "Creek crossing", "lat": null,
-  "lon": null, "facing": 135, "fov": 50}], "note": "", "lat": 33.32, "lon": -108.42, "rut_peak": "01-10",
-  "rut": {"peak": "01-10", "peak_text": "Jan 10", "source": "preset", "preset": "01-10", "preset_text": "Jan 10",
-          "region": "NM-SW", "region_name": "southwestern New Mexico", "from": "Coues deer rule of thumb",
-          "from_url": null, "confidence": "low", "varies": null, "note": "...", "label": "typical for southwestern New Mexico, estimate",
+  "lon": null, "facing": 135, "fov": 50}], "note": "", "lat": 36.07, "lon": -84.87, "rut_peak": "11-24",
+  "rut": {"peak": "11-24", "peak_text": "Nov 24", "source": "preset", "preset": "11-24", "preset_text": "Nov 24",
+          "region": "TN", "region_name": "Tennessee", "from": "University of Tennessee study",
+          "from_url": "https://...", "confidence": "rough", "varies": null, "note": "...", "label": "typical for Tennessee, rough estimate",
           "advice": "...", "problem": null, "fallback": ""},
   "default": false, "delete_blocked": "move this property's cameras to another property first"}]
 ```
@@ -97,11 +97,13 @@ GET /api/v1/properties (admin)
 `rut` (admin only) is the property's rut date for the Properties card. `source`: `preset` (the typical date for its
 state or province, from the table built into the server, see [data sources](data-sources.md#rut-dates-built-into-the-server)),
 `manual` (the owner's own) or `""` (none). `preset` is the typical date behind **Reset to typical** (`null`: none
-for that place, such as Louisiana, or a location outside the US and Canada). `label` and `advice` are the card's
-plain words ("typical for Tennessee, estimate", "your own date", "enter yours", "location needed"); `varies` is the
-range of dates inside a state that varies a lot by county; `fallback` is the server-wide `RUT_PEAK`, used while the
-property has no date. Adding or moving a property looks its typical date up again; the owner's own date is kept.
-A changed date runs the forecast's self-check again at once. Share keys never get `rut`, `lat` or `lon`.
+for that place, such as Louisiana or Florida, a location outside the US and Canada, or a property with no location
+of its own: nothing is borrowed from the server's location or the cameras' spots). `label` and `advice` are the
+card's plain words ("typical for Virginia, estimate", "typical for Tennessee, rough estimate", "your own date",
+"enter yours", "no date yet"); `varies` is the range of dates inside a state that varies by county; `fallback` is
+the server-wide `RUT_PEAK`, used while the property has no date. Adding or moving a property looks its typical date
+up again; the owner's own date is kept. A changed date runs the forecast's self-check again at once, and the
+forecast's `self_check.pending` is true until it has run. Share keys never get `rut`, `lat` or `lon`.
 
 ### Cameras that watch the same spot (admin)
 

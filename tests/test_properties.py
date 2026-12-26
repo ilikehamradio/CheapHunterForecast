@@ -8,7 +8,7 @@ from chforecast import db, forecast
 from chforecast.api import create_app
 
 H = {"X-API-Token": "test-token"}
-LOC = {"lat": 36.07, "lon": -84.87}      # every property needs a location (a demo spot: its typical rut date is Nov 15)
+LOC = {"lat": 36.07, "lon": -84.87}      # every property needs a location (a demo spot: its typical rut date is Nov 24)
 
 
 @pytest.fixture
@@ -327,7 +327,7 @@ def test_each_property_has_its_own_rut_peak(client, service, source, monkeypatch
     asked = []
     monkeypatch.setattr(service, "request_selfcheck", lambda urgent=False: asked.append(urgent))
     # the first property has no location (and the server none): no date. River farm got its state's typical date
-    assert [p["rut_peak"] for p in client.get("/api/v1/properties", headers=H).json()] == ["", "11-15"]
+    assert [p["rut_peak"] for p in client.get("/api/v1/properties", headers=H).json()] == ["", "11-24"]
     for bad in ("13-01", "11/10", "soon", "2-30"):
         assert client.patch(f"/api/v1/properties/{pid}", headers=H, json={"rut_peak": bad}).status_code == 422
     r = client.patch(f"/api/v1/properties/{pid}", headers=H, json={"rut_peak": "2026-11-5"})
@@ -353,7 +353,7 @@ def test_each_property_has_its_own_rut_peak(client, service, source, monkeypatch
     con.commit()
     assert {b.pl.property_id: b for b in M.gather(con, service.settings, {"creek"})}[pid].dates["rut"] == (11, 20)
     # "" (an older client's "clear"): back to the typical date for where it is
-    assert client.patch(f"/api/v1/properties/{pid}", headers=H, json={"rut_peak": ""}).json()["rut_peak"] == "11-15"
+    assert client.patch(f"/api/v1/properties/{pid}", headers=H, json={"rut_peak": ""}).json()["rut_peak"] == "11-24"
 
 
 def test_schema_18_gets_a_rut_peak_per_property_and_runs_twice(tmp_path):

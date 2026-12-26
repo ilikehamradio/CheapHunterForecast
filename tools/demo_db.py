@@ -191,9 +191,10 @@ FAKE_PROPS = [
     ("Clear Creek", (0.02, 0.03), {"creek": ("Creek crossing", 0.7), "meadow": ("Meadow", 0.6)}),
     ("North ridge", (0.01, -0.01), {"ridge": ("Ridge", 0.4)}),
 ]
-# made-up camera spots inside the Gila Wilderness (lat, lon, facing): creek and meadow look at the same crossing
-DEMO_PLACES = {"creek": (33.3201, -108.4198, 135), "meadow": (33.32002, -108.41968, 170),
-               "water": (33.3012, -108.4511, 40), "trail": (33.3015, -108.4505, 300)}
+# made-up camera spots, as offsets from the demo location (--lat/--lon; by default inside the Gila Wilderness) with
+# the way each faces: creek and meadow look at the same crossing
+DEMO_PLACES = {"creek": (0.0201, 0.0302, 135), "meadow": (0.02002, 0.03032, 170),
+               "water": (0.0012, -0.0011, 40), "trail": (0.0015, -0.0005, 300)}
 FAKE_ANIMALS = [("doe", 1.0, (190, 150, 90)), ("buck", 0.35, (120, 90, 60)), ("turkey", 0.3, (60, 60, 70)),
                 ("raccoon", 0.25, (110, 110, 110)), ("coyote", 0.08, (170, 140, 110))]
 
@@ -279,14 +280,14 @@ def fake(a):
                                   (pname, *loc, now)).lastrowid
                 con.execute("INSERT OR IGNORE INTO feeders (property_id) VALUES (?)", (pid,))
             pl = places.place_of(con, s, pid)
-            # its typical rut date, from the location it uses (its own, else the server's)
-            rut.apply(con, pid, (pl.lat, pl.lon) if pl.has_location else None)
+            rut.apply(con, pid)      # its typical rut date, from its own location
             for cam, (cname, busy) in cams.items():
                 con.execute("INSERT INTO cameras (camera, property_id, name, created_at) VALUES (?, ?, ?, ?)",
                             (cam, pid, cname, now))
-                if cam in DEMO_PLACES:  # made-up spots (Gila NM) for the Cameras card: creek and meadow see one spot
+                if cam in DEMO_PLACES:  # made-up spots for the Cameras card: creek and meadow see one spot
+                    dlat, dlon, facing = DEMO_PLACES[cam]
                     con.execute("UPDATE cameras SET lat = ?, lon = ?, facing = ?, fov = 50 WHERE camera = ?",
-                                (*DEMO_PLACES[cam], cam))
+                                (round(a.lat + dlat, 5), round(a.lon + dlon, 5), facing, cam))
                 (photos_dir / cam).mkdir(parents=True, exist_ok=True)
                 gaps = {start + timedelta(days=rnd.randrange(a.days)) for _ in range(2)} if cam == "ridge" else set()
                 for d in range(a.days + 1):

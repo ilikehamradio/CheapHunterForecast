@@ -85,7 +85,7 @@ function stepLocation() {
   page("location", "Where are your cameras?",
     "<p><b>Needed for the forecast:</b> sunrise and sunset, shooting-light hours, the weather and the typical rut date for your area all come from it. Without it there’s no forecast for the coming week. A rough spot is fine: it’s rounded to about 1 km on this device, and to about 10 km before any weather request. It only goes to your own server.</p>"
     + (geo ? '<p><button class="btn" type="button" id="sgeo">📍 Use my location</button></p>' : "")
-    + '<p class="note">Not at the cameras? In a maps app, press and hold your hunting spot to copy its numbers, then paste them into either box.</p>'
+    + '<p class="note"><b>' + (geo ? "Not at the cameras?" : "How to find the two numbers:") + '</b> Open a maps app, press and hold your hunting spot, and copy the two numbers it shows (like 36.07, -84.87). Paste them into either box below: both fill in.</p>'
     + '<div class="two"><div><label class="f" for="slat">Latitude</label><input id="slat" data-ll="lat" type="text" inputmode="text" placeholder="e.g. 33.30" value="' + (INFO.lat == null ? "" : INFO.lat) + '"></div>'
     + '<div><label class="f" for="slon">Longitude</label><input id="slon" data-ll="lon" type="text" inputmode="text" placeholder="e.g. -108.45" value="' + (INFO.lon == null ? "" : INFO.lon) + '"></div></div>' + window.chfLatLon.hint()
     + '<p class="note">It’s saved for your first property too. Hunt more than one place? Each property gets its own location in Settings.</p>',
@@ -98,6 +98,9 @@ function stepLocation() {
       e => { $("sgeo").disabled = false; $("sgeo").textContent = "📍 Use my location"; err(e.code === 1 ? "Location access was turned down. Type the numbers instead, or allow location for this page." : "Couldn’t get your location. Type the numbers instead."); },
       {enableHighAccuracy: false, timeout: 15000, maximumAge: 600000}); };
   $("snext").onclick = async () => {
+    // both numbers typed or pasted into one box ("36.07, -84.87"): split them, as a paste does
+    const one = !$("slat").value.trim() !== !$("slon").value.trim() && window.chfLatLon.parse($("slat").value.trim() || $("slon").value.trim());
+    if (one && one.lat != null) { $("slat").value = one.lat; $("slon").value = one.lon; }
     const a = $("slat").value.trim().replace(",", "."), o = $("slon").value.trim().replace(",", ".");
     // no skipping: every property needs a location (said with the reason, and how to get the numbers)
     if (!a && !o) { err("Add your location to go on: sunrise, sunset, the weather and the rut date come from it. Type the numbers, or press and hold your hunting spot in a maps app to copy them and paste them here."); $("slat").focus(); return; }

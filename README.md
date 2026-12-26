@@ -614,10 +614,11 @@ This project isn't affiliated with or endorsed by any of the projects or service
   free, non-commercial terms; running it for a business needs an Open-Meteo subscription
   ([data sources](docs/data-sources.md#open-meteo-weather)).
 - **Typical rut dates** come from a small table built into the server: dates published by state wildlife agencies
-  and researchers (Pennsylvania Game Commission, Virginia DWR, Illinois Natural History Survey, NC Wildlife Resources Commission, South Carolina DNR, Georgia DNR, Florida FWC, Alabama DCNR, Mississippi DWFP, Texas Parks and Wildlife, Arkansas Game and Fish Commission), written down as facts, plus rules of thumb where a state publishes none. No agency
-  map or text is copied, nothing is fetched, and every date is an estimate you can fine-tune. The state outline
-  that finds a property's state is from the US Census Bureau (public domain)
-  ([data sources](docs/data-sources.md#rut-dates-built-into-the-server)).
+  and researchers (Pennsylvania Game Commission, Virginia DWR, Illinois Natural History Survey, South Carolina DNR, University of Tennessee study), written down as
+  facts, plus rules of thumb where a state publishes none. Where a state's own map spans months (the Deep South,
+  Texas), there is no date: you enter yours. No agency map or text is copied, nothing is fetched, and every date is
+  an estimate you can fine-tune. The state outline that finds a property's state is from the US Census Bureau
+  (public domain) ([data sources](docs/data-sources.md#rut-dates-built-into-the-server)).
 - **rclone** (MIT) connects your own servers and storage (SFTP, SMB, WebDAV, Nextcloud, S3, B2, Google Drive,
   OneDrive). **Caddy** (Apache-2.0) provides the built-in HTTPS, with certificates
   from Let's Encrypt, and **sslip.io** the free host names.

@@ -1697,10 +1697,10 @@ const rutText = md => { const m = /^(\d\d)-(\d\d)$/.exec(md || ""); return m ? R
 // what the line says for a date picked in the form (md), before it's saved: the typical one, or the owner's own
 const rutLabel = (r, md) => !md ? r.label : md === r.preset && r.region_name ? "typical for " + r.region_name + ", " + (r.confidence === "rough" ? "rough " : "") + "estimate" : "your own date";
 const rutCap = t => t.charAt(0).toUpperCase() + t.slice(1);
-const NO_RUT = {peak: null, peak_text: null, preset: null, preset_text: null, source: "", label: "location needed", advice: null, region_name: null};
+const NO_RUT = {peak: null, peak_text: null, preset: null, preset_text: null, source: "", label: "no date yet", advice: null, region_name: null};
 const propRut = p => p.rut || NO_RUT;   // (a server from before the rut table sends none)
 // the list's line under the name; the date itself sits in the right-hand column
-const rutSum = r => "Rut peak: " + (r.peak ? "" : "none, ") + r.label;
+const rutSum = r => "Rut peak: " + (r.peak || r.label === "no date yet" ? "" : "none, ") + r.label;
 function rutRow(p) {
   const r = propRut(p), mm = /^(\d\d)-(\d\d)$/.exec(r.peak || ""), m = mm ? +mm[1] : 0, d = mm ? +mm[2] : 0;
   const reset = r.preset ? "Reset to typical (" + esc(r.preset_text) + ")" : "Clear the date";
@@ -1721,7 +1721,7 @@ function bindRut(f, p) {
   const r = propRut(p), ms = f.elements.rut_m, ds = f.elements.rut_d, rb = f.querySelector("[data-rutreset]");
   const show = () => { const md = rutPicked(f);
     f.querySelector(".rutdate").textContent = md ? rutText(md) : "None yet";
-    f.querySelector(".rutwhat").textContent = rutCap(md ? rutLabel(r, md) : md === null ? "pick the day" : r.preset ? r.label : "enter yours");
+    f.querySelector(".rutwhat").textContent = rutCap(md ? rutLabel(r, md) : md === null ? "pick the day" : r.preset || !r.peak ? r.label : "enter yours");
     rb.hidden = r.preset ? md === r.preset : !md; };
   const setTo = md => { const mm = /^(\d\d)-(\d\d)$/.exec(md || ""), m = mm ? +mm[1] : 0;
     if (!m && !ms.querySelector('option[value=""]')) ms.insertAdjacentHTML("afterbegin", '<option value="">Month</option>');
@@ -1758,7 +1758,7 @@ function drawProps(focus) {
   const geoBtn = GEO_OK() ? '<button class="btn" type="button" data-geo>📍 Use my location</button>' : "";
   const form = p => '<form class="propform" data-unsaved data-id="' + p.property_id + '"><table class="form"><tr><td>Name</td><td><input type="text" name="name" maxlength="80" required value="' + esc(p.name) + '"></td></tr>'
     + '<tr><td>Note</td><td><input type="text" name="note" maxlength="500" value="' + esc(p.note || "") + '"></td></tr>'
-    + '<tr><td>Location</td><td><div class="row llrow2">' + loc(p) + geoBtn + "</div>" + (p.lat == null ? '<p class="err locneed">Location needed: add where this property is.</p>' : "")
+    + '<tr><td>Location</td><td><div class="row llrow2">' + loc(p) + geoBtn + "</div>" + (p.lat == null ? '<p class="err locneed">Location needed: add where this property is. You can save other changes without it.</p>' : "")
     + '<p class="note">' + LOC_WHY + "</p>" + window.chfLatLon.hint() + "</td></tr>" + rutRow(p)
     + '<tr><td>Cameras</td><td class="note">' + (p.cameras.length ? byName(p.cameras).map(c => esc(c.name)).join(", ") : "none: move cameras here in the Cameras card") + "</td></tr></table>"
     + '<div class="row"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" data-propclose>Close</button>' + (p.default ? '<span class="note">The first property can’t be deleted.</span>'
@@ -1797,7 +1797,12 @@ function drawProps(focus) {
   if (find) find.oninput = () => { PROP_FIND = find.value; filter(); };
   $("propclear").onclick = () => { PROP_FIND = ""; if (find) find.value = ""; filter(); if (find) find.focus(); };
   filter();
-  const latlon = (f, msg) => { const lat = num(f.elements.lat.value), lon = num(f.elements.lon.value);
+  // optional: a property from before locations were required can still save its other fields (the red line stays)
+  const latlon = (f, msg, optional) => { let lat = num(f.elements.lat.value), lon = num(f.elements.lon.value);
+    // both numbers typed into one box ("36.07, -84.87"): split them, as a paste does
+    const one = (lat === null) !== (lon === null) && window.chfLatLon.parse(f.elements.lat.value.trim() || f.elements.lon.value.trim());
+    if (one && one.lat != null) { f.elements.lat.value = lat = one.lat; f.elements.lon.value = lon = one.lon; }
+    if (optional && lat === null && lon === null) return {};
     const bad = lat === null && lon === null ? "Add the location: sunrise, sunset, the weather and the rut date come from it. Type the numbers, or paste “lat, lon” from a maps app."
       : lat === null || lon === null ? "Fill in both boxes: latitude and longitude."
       : !isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180 ? "Latitude goes from -90 to 90 and longitude from -180 to 180. Check the numbers."
@@ -1806,7 +1811,7 @@ function drawProps(focus) {
   box.querySelectorAll("form.propform").forEach(f => {
     const P = PROPS.find(x => x.property_id === +f.dataset.id) || {};
     bindRut(f, P); bindGeo(f, f.querySelector(".msg"));
-    f.onsubmit = async e => { e.preventDefault(); const msg = f.querySelector(".msg"), ll = latlon(f, msg); if (!ll) return; msg.textContent = "";
+    f.onsubmit = async e => { e.preventDefault(); const msg = f.querySelector(".msg"), ll = latlon(f, msg, P.lat == null); if (!ll) return; msg.textContent = "";
       const md = rutPicked(f), r0 = propRut(P);
       if (md === null) { msg.className = "msg err"; msg.textContent = "Pick the day of the rut peak too."; f.elements.rut_d.focus(); return; }
       // the rut date goes only when it was changed here: Reset to typical, or a date of the owner's own

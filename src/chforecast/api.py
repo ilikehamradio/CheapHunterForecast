@@ -11,6 +11,7 @@ app's photo routes are under /web/api; a share key reaches them only with the op
 from __future__ import annotations
 
 import json
+import math
 import re
 import secrets
 from collections import defaultdict
@@ -24,7 +25,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 from typing import Annotated
 
-from pydantic import Field, StrictBool, StrictInt, StringConstraints, field_validator
+from pydantic import BeforeValidator, Field, StrictBool, StrictInt, StringConstraints, field_validator
 
 from .body import Body
 from . import (API_VERSION, __version__, access, admin_web, appsignin, db, devices, fcmodel, firstrun, forecast, hashfill, pairing, pipeline, rut,
@@ -111,23 +112,50 @@ class Refill(Body):
     _date = field_validator("ts")(real_date)
 
 
+def _coord(limit: int, what: str):
+    def check(v):
+        if v is None:
+            return None
+        try:
+            v = float(v) if isinstance(v, str) else v
+        except ValueError:
+            v = None
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+            raise ValueError(f"a number, like {'36.07' if limit == 90 else '-84.87'}")
+        if abs(v) > limit:
+            raise ValueError(f"a {what} is between -{limit} and {limit}")
+        return float(v)
+    return check
+
+
+Lat = Annotated[float | None, BeforeValidator(_coord(90, "latitude"))]
+Lon = Annotated[float | None, BeforeValidator(_coord(180, "longitude"))]
+
+
 class PropertyNew(Body):
     name: Name
     note: str = Field("", max_length=500)
     # required: sunrise, sunset, the weather and the typical rut date all come from it (left out: a plain 422)
-    lat: float | None = Field(None, ge=-90, le=90, allow_inf_nan=False)
-    lon: float | None = Field(None, ge=-180, le=180, allow_inf_nan=False)
+    lat: Lat = None
+    lon: Lon = None
 
 
 class PropertyPatch(Body):
     name: Name | None = None
     note: str | None = Field(None, max_length=500)
-    lat: float | None = Field(None, ge=-90, le=90, allow_inf_nan=False)   # a location can't be taken away
-    lon: float | None = Field(None, ge=-180, le=180, allow_inf_nan=False)
+    lat: Lat = None                # a location can't be taken away
+    lon: Lon = None
     # this property's peak of the rut ("11-15"): the owner's own date (rut_source "manual"). rut_reset (or ""): back
     # to the typical date for its location (rut.py); where there's none, no date (the server-wide one is used)
     rut_peak: str | None = Field(None, max_length=10)
-    rut_reset: StrictBool | None = None
+    rut_reset: bool | None = None
+
+    @field_validator("rut_reset", mode="before")
+    @classmethod
+    def _rut_reset(cls, v):
+        if v is not None and not isinstance(v, bool):
+            raise ValueError("send true to go back to the typical date, or leave it out")
+        return v
 
     @field_validator("rut_peak")
     @classmethod
@@ -688,15 +716,13 @@ def create_app(service) -> FastAPI:
                 c.execute("UPDATE properties SET rut_peak = ?, rut_source = 'manual' WHERE property_id = ?",
                           (body.rut_peak, property_id))
             if body.rut_reset or body.rut_peak == "":   # back to the typical date for where it is (none there: no date)
-                pl = places.place_of(c, s, property_id)
                 c.execute("UPDATE properties SET rut_source = '' WHERE property_id = ?", (property_id,))
-                rut.apply(c, property_id, (pl.lat, pl.lon) if pl.has_location else None)
+                rut.apply(c, property_id)
             moved = c.execute("SELECT rut_peak FROM properties WHERE property_id = ?",
                               (property_id,)).fetchone()[0] != before
-        if {"lat", "lon"} & got:
-            service.setup_changed()       # new sun times and weather: the forecast and its self-check, now
-        elif moved:
-            service.request_selfcheck(urgent=True)   # a new rut date: checked again at once; it rebuilds the forecast
+        if {"lat", "lon"} & got or moved:
+            # new sun times and weather, or a new rut date: the forecast now (it says "Checking…") and its self-check
+            service.setup_changed()
         else:
             service.request_forecast()
         return property_out(property_id)
@@ -746,7 +772,7 @@ def create_app(service) -> FastAPI:
     def rut_out(r, pl) -> dict:
         """The property's rut date for the Properties card (rut.info), with the server-wide date it falls back to
         when it has none of its own ("": none either)."""
-        return {**rut.info(r, located=pl.has_location), "fallback": fcmodel.md_text(s.rut_peak)}
+        return {**rut.info(r), "fallback": fcmodel.md_text(s.rut_peak)}
 
     def need_property(c, pid: int):
         if not c.execute("SELECT 1 FROM properties WHERE property_id = ?", (pid,)).fetchone():
@@ -897,8 +923,6 @@ def create_app(service) -> FastAPI:
             if {"lat", "lon"} & got:
                 c.execute("UPDATE cameras SET lat = ?, lon = ? WHERE camera = ?", (*latlon(body.lat, body.lon), camera))
             moved = spots is not None and service.relight_moved(c, spots)
-            if moved:                 # a property that borrows its cameras' spots: its typical rut date follows
-                rut.apply_all(c, s)
             for k in ("facing", "fov", "range_m"):   # null clears; the view groups follow (views.py)
                 if k in got:
                     c.execute(f"UPDATE cameras SET {k} = ? WHERE camera = ?", (getattr(body, k), camera))

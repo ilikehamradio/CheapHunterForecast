@@ -21,6 +21,7 @@ from datetime import date
 from functools import lru_cache
 from importlib import resources
 
+BORDER_KM = 1.5      # this close to the hand-drawn Canada or Mexico line, that line decides, not the rounded state outline
 OFFSHORE_KM = 50     # outside every state, Canada and Mexico: the nearest state up to this far (an island, a bad tap)
 MEDIUM = {"pgc", "vdwr", "inhs"}   # one published statewide date for a state where breeding is tightly timed
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
@@ -75,6 +76,16 @@ def pretty(md: str | None) -> str | None:
     return f"{MONTHS[int(md[:2]) - 1]} {int(md[3:])}" if md else None
 
 
+def loose_md(v) -> str | None:
+    """A date an older copy stored loosely ("11-5", " 11-05 ") as 'MM-DD'; anything else None."""
+    if not isinstance(v, str) or not v.isascii():
+        return None
+    a, sep, b = v.strip().partition("-")
+    if not sep or not (a.isdigit() and b.isdigit()) or len(a) > 2 or len(b) > 2:
+        return None
+    return valid_md(f"{int(a):02d}-{int(b):02d}")
+
+
 def valid_md(v) -> str | None:
     """'MM-DD' if v is a real month and day (Feb 29 allowed: it is used as Feb 28 in other years), else None."""
     if not isinstance(v, str) or len(v) != 5 or v[2] != "-" or not (v.isascii() and (v[:2] + v[3:]).isdigit()):
@@ -126,31 +137,39 @@ def _nearest_state(lat, lon, limit_km) -> str | None:
     return code
 
 
-# Canada: north of a line along the US border, closed far out at sea. Only for points outside every US state, so the
-# line only has to be right to about a mile: it runs along the 49th and 45th parallels and the border rivers, and
-# through the middle of the Great Lakes (flat [lon, lat, ...]).
-CANADA = [-141.0, 84.0, -141.0, 54.0, -133.0, 54.0, -125.5, 48.5, -124.73, 48.5, -124.0, 48.27, -123.2, 48.25,
-          -123.12, 48.42, -123.25, 48.69, -123.0, 48.83, -123.32, 48.995,
-          -95.153, 48.995, -95.153, 49.38, -94.95, 49.37, -94.82, 49.3, -94.69, 49.0, -94.69, 48.83,     # Lake of the Woods
-          -94.6, 48.7, -94.0, 48.62, -93.4, 48.59, -92.95, 48.6, -92.5, 48.4, -92.0, 48.3, -91.5, 48.03,  # Rainy River, the border lakes
+def _near_line(lat, lon, flat, km) -> bool:
+    """Within km of a closed line (flat [lon, lat, ...])."""
+    n = len(flat)
+    return any(_seg_km(lat, lon, flat[i], flat[i + 1], flat[(i + 2) % n], flat[(i + 3) % n]) <= km
+               for i in range(0, n, 2))
+
+
+# Canada: north of a line along the US border, closed far out at sea (west of Haida Gwaii and south of Alaska's
+# panhandle, which is inside it: the state outline wins there). The line runs along the 49th and 45th parallels and
+# the border rivers, and through the middle of the Great Lakes (flat [lon, lat, ...]). It is right to about a mile,
+# closer at the border towns; next to it (BORDER_KM) it decides, since the rounded state outline spills over rivers.
+CANADA = [-141.0, 84.0, -141.0, 54.4, -134.0, 54.4, -134.0, 51.5, -129.5, 49.5, -125.5, 48.5, -124.73, 48.5,
+          -124.0, 48.27, -123.2, 48.25, -123.12, 48.42, -123.25, 48.69, -123.0, 48.83, -123.32, 49.0,
+          -95.153, 49.0, -95.153, 49.38, -94.95, 49.37, -94.82, 49.3, -94.69, 49.0, -94.69, 48.83,     # Lake of the Woods
+          -94.6, 48.7, -94.0, 48.62, -93.47, 48.6, -93.4, 48.608, -92.95, 48.6, -92.5, 48.4, -92.0, 48.3, -91.5, 48.03,  # Rainy River, the border lakes
           -90.8, 48.07, -89.9, 47.98, -89.62, 47.99, -89.34, 47.97, -88.37, 48.3, -84.86, 46.89,          # Lake Superior
           -84.6, 46.5, -84.36, 46.5, -84.12, 46.52, -84.11, 46.25, -83.9, 46.06, -83.6, 46.12,            # St. Marys River
-          -83.47, 46.05, -83.44, 45.9, -82.5, 45.34, -82.12, 43.6, -82.43, 43.0,                          # Lake Huron
+          -83.47, 46.05, -83.44, 45.9, -82.5, 45.34, -82.12, 43.6, -82.4, 43.05, -82.416, 43.0, -82.418, 42.96, -82.47, 42.9,                        # Lake Huron
           -82.485, 42.8, -82.495, 42.72, -82.535, 42.62, -82.58, 42.58, -82.68, 42.52, -82.75, 42.45,     # St. Clair River and lake
           -82.95, 42.34, -83.0, 42.327, -83.045, 42.322, -83.075, 42.312, -83.105, 42.28, -83.13, 42.24,  # Detroit River
           -83.13, 42.03, -83.07, 41.96, -82.76, 41.7, -82.68, 41.675, -82.4, 41.68, -81.25, 42.2,         # Lake Erie
           -80.0, 42.35, -79.0, 42.78, -78.925, 42.87, -78.9, 42.9, -78.93, 42.95, -79.02, 42.99,          # Niagara River
           -79.03, 43.06, -79.065, 43.085, -79.065, 43.26, -79.2, 43.4, -78.7, 43.63, -76.8, 43.63,        # Lake Ontario
           -76.44, 44.1, -76.3, 44.2, -76.0, 44.33, -75.8, 44.43, -75.665, 44.59, -75.5, 44.705,           # St. Lawrence River
-          -75.3, 44.83, -75.0, 44.97, -74.85, 45.005, -74.72, 44.995, -71.5, 44.995,                      # the 45th parallel
+          -75.3, 44.83, -75.0, 44.97, -74.85, 45.005, -74.72, 45.0, -71.5, 45.01,                     # the 45th parallel
           -71.4, 45.22, -71.1, 45.27, -70.85, 45.22, -70.4, 45.72, -70.27, 45.93, -70.3, 46.1,            # the highlands
           -70.07, 46.4, -70.02, 46.7, -69.25, 47.44, -69.05, 47.28, -68.9, 47.17, -68.33, 47.355,         # St. Francis, St. John
           -67.95, 47.19, -67.8, 47.06, -67.8, 45.94, -67.76, 45.82, -67.45, 45.58, -67.47, 45.28,
-          -67.3, 45.185, -67.05, 45.1, -66.97, 44.87, -66.9, 44.6, -67.5, 43.0, -60.0, 40.0,              # St. Croix, the sea
+          -67.34, 45.16, -67.3, 45.185, -67.28, 45.1915, -67.26, 45.19, -67.05, 45.1, -66.97, 44.87, -66.9, 44.6, -67.5, 43.0, -60.0, 40.0,              # St. Croix, the sea
           -50.0, 40.0, -50.0, 84.0]
 # Mexico and the lands south of it: south of a line along the border. Outside the table (no date).
-MEXICO = [-120.0, 32.4, -117.13, 32.54, -114.72, 32.725, -114.82, 32.5, -111.07, 31.34, -108.21, 31.34,
-          -108.21, 31.79, -106.53, 31.79, -106.38, 31.745, -106.0, 31.4, -105.4, 30.86, -104.9, 30.6, -104.7, 30.2,
+MEXICO = [-120.0, 32.4, -117.13, 32.534, -114.72, 32.718, -114.814, 32.494, -111.075, 31.332, -108.21, 31.332,
+          -108.21, 31.784, -106.53, 31.784, -106.505, 31.757, -106.49, 31.745, -106.38, 31.745, -106.0, 31.4, -105.4, 30.86, -104.9, 30.6, -104.7, 30.2,
           -104.4, 29.57, -103.6, 29.16, -103.1, 28.99, -102.85, 29.25, -102.4, 29.77, -101.4, 29.78, -100.9, 29.33,
           -100.5, 28.7, -100.3, 28.25, -99.5, 27.5, -99.45, 27.0, -99.1, 26.4, -98.25, 26.07, -97.5, 25.88,
           -97.15, 25.96, -96.0, 25.96, -96.0, 5.0, -120.0, 5.0]
@@ -159,6 +178,12 @@ OTTAWA = [(-74.38, 45.57), (-74.62, 45.63), (-75.27, 45.58), (-75.70, 45.44), (-
           (-76.68, 45.585), (-76.9, 45.72), (-77.1, 45.85), (-77.5, 46.13), (-77.7, 46.2), (-78.3, 46.27),
           (-78.7, 46.33), (-79.115, 46.72), (-79.3, 47.1), (-79.45, 47.25), (-79.5, 47.4), (-79.517, 47.55)]
 # Labrador (the mainland part of Newfoundland and Labrador), roughly
+# Nova Scotia is south of this line (up the Bay of Fundy, across the isthmus, along Northumberland Strait), and
+# Prince Edward Island north of the second one ([lon, lat] going east)
+FUNDY = [(-66.4, 44.6), (-65.0, 45.3), (-64.5, 45.72), (-64.3, 45.84), (-64.05, 46.0), (-63.78, 46.02),
+         (-63.45, 46.08), (-62.9, 45.93), (-62.4, 45.85), (-61.9, 46.1)]
+STRAIT = [(-64.5, 46.85), (-64.15, 46.42), (-63.78, 46.24), (-63.45, 46.08), (-62.9, 45.93), (-62.4, 45.85),
+          (-61.9, 46.1)]
 LABRADOR = [-57.1, 51.4, -57.1, 52.0, -63.8, 52.0, -65.0, 52.1, -67.4, 52.9, -67.8, 54.0, -67.2, 55.0, -64.8, 56.2,
             -63.7, 58.9, -64.5, 60.0, -60.0, 60.0, -55.0, 53.0, -55.5, 51.4]
 
@@ -173,6 +198,14 @@ def _quebec(lat, lon) -> bool:
         if x2 <= lon <= x1:
             return lat > y1 + (y2 - y1) * (x1 - lon) / (x1 - x2)
     return False
+
+
+def _line_lat(line, lon) -> float | None:
+    """The latitude of a west-to-east line at lon; None outside its ends."""
+    for (x1, y1), (x2, y2) in zip(line, line[1:]):
+        if x1 <= lon <= x2:
+            return y1 + (y2 - y1) * (lon - x1) / (x2 - x1)
+    return None
 
 
 def _canada(lat, lon) -> str | None:
@@ -191,10 +224,13 @@ def _canada(lat, lon) -> str | None:
         return "MB"
     if _inside(lon, lat, [LABRADOR]) or lon > -59.8 and lat > 46.6:
         return "NL"
+    if lon > -62.2 and 47.1 <= lat < 48.1:               # the Magdalen Islands
+        return "QC"
     if lon > -69 and lat < 48.1:
-        if lat < 45.0 and lon > -66.4 or lat < 46.0 and lon > -65.0 or lon > -61 and lat < 47.1:
+        ns, pe = _line_lat(FUNDY, lon), _line_lat(STRAIT, lon)
+        if lon > -61.9 or (lat < ns if ns is not None else lat < 44.6 and lon > -66.5):
             return "NS"
-        if -64.5 < lon < -62 and 45.9 < lat < 47.1:
+        if pe is not None and lat > pe:
             return "PE"
         return "NB"
     return "QC" if _quebec(lat, lon) else "ON"
@@ -203,7 +239,7 @@ def _canada(lat, lon) -> str | None:
 def region_at(lat, lon) -> str | None:
     """The table's region code for a point (a US state, "NM-SW", a province), or None: nowhere in the table (no
     location, an impossible one, 0, 0, at sea, or outside the US and Canada). Within about a mile of a border the
-    neighbor may be named."""
+    neighbor may be named (closer than that at the border towns)."""
     if isinstance(lat, bool) or isinstance(lon, bool):
         return None
     try:
@@ -218,9 +254,13 @@ def region_at(lat, lon) -> str | None:
     x, y = lon * scale, lat * scale
     st = next((s for s, _, (x0, y0, x1, y1), rings in states
                if x0 <= x <= x1 and y0 <= y <= y1 and _inside(x, y, rings)), None)
-    if st is None and _inside(lon, lat, [MEXICO]):
+    mexico, canada = _inside(lon, lat, [MEXICO]), _canada(lat, lon)
+    if st is not None and (mexico and _near_line(lat, lon, MEXICO, BORDER_KM)
+                           or canada and _near_line(lat, lon, CANADA, BORDER_KM)):
+        st = None                                   # on the far bank of a border river the outline rounds off
+    if st is None and mexico:
         return None
-    st = st or _canada(lat, lon) or _nearest_state(lat, lon, OFFSHORE_KM)
+    st = st or canada or _nearest_state(lat, lon, OFFSHORE_KM)
     if st is None:
         return None
     for code, r in table()["regions"].items():      # a part of a state with its own value
@@ -261,14 +301,15 @@ def _words(peak, source, d, located: bool) -> tuple[str, str | None]:
     if peak and source == "manual":
         return "your own date", (f"Typical for {name}: {pretty(d['value'])}, an estimate." if d["value"] else None)
     if peak and source == "preset" and name:
-        return f"typical for {name}, {'rough ' if d['confidence'] == 'rough' else ''}estimate", advice
+        if d["confidence"] == "rough":
+            return f"typical for {name}, rough estimate", " ".join(x for x in (d["note"], "Fine-tune it for your spot.") if x)
+        return f"typical for {name}, estimate", advice
     if peak:
         return "estimate", None
     if problem():
         return "enter yours", problem()
     if not located:
-        return "location needed", ("Add this property's location: sunrise, sunset, the weather and its typical rut "
-                                   "date come from it.")
+        return "no date yet", "Set this property's location to get a typical date, or enter your own."
     if name:
         return "enter yours", f"No typical date for {name}. " + (d["note"] or "Enter your own date.")
     return "enter yours", ("This location is outside the built-in table (the United States and Canada), so there's "
@@ -277,7 +318,7 @@ def _words(peak, source, d, located: bool) -> tuple[str, str | None]:
 
 def info(row, located: bool | None = None) -> dict:
     """What the Properties card shows about a stored property row (rut_peak, rut_source, rut_preset, rut_region).
-    located: whether the property has a location to look up (its own, or the server's); default: its own."""
+    located: whether the property has its own location; default: read from the row."""
     keys = row.keys() if hasattr(row, "keys") else row
     get = (lambda k: row[k] if k in keys else None)
     if located is None:
@@ -292,9 +333,9 @@ def info(row, located: bool | None = None) -> dict:
             "varies": d["varies"], "note": d["note"], "label": label, "advice": advice, "problem": problem()}
 
 
-def apply(con, property_id: int, at: tuple | None = None) -> bool:
-    """Look up a property's typical date from its location (its own; without one, `at`: the (lat, lon) it borrows)
-    and store it: rut_preset and rut_region always; the date itself too unless the owner set one (rut_source
+def apply(con, property_id: int) -> bool:
+    """Look up a property's typical date from its own location (never a borrowed one: the server's, or the middle of
+    its cameras, may be in another state) and store it: rut_preset and rut_region always; the date itself too unless the owner set one (rut_source
     "manual"). True if rut_peak changed (so the forecast's self-check runs again). With the built-in table
     unreadable nothing is touched: the dates already stored stay."""
     r = con.execute("SELECT lat, lon, rut_peak, rut_source FROM properties WHERE property_id = ?",
@@ -302,8 +343,7 @@ def apply(con, property_id: int, at: tuple | None = None) -> bool:
     if r is None or problem():
         return False
     own = r["lat"] is not None and r["lon"] is not None
-    lat, lon = (r["lat"], r["lon"]) if own else (at or (None, None))
-    p = preset(lat, lon) if lat is not None and lon is not None else describe(None)
+    p = preset(r["lat"], r["lon"]) if own else describe(None)
     peak, source = r["rut_peak"] or "", r["rut_source"] or ""
     if source != "manual" or not valid_md(peak):     # (a "manual" date that isn't a date counts as none)
         peak, source = (p["value"], "preset") if p["value"] else ("", "")
@@ -312,11 +352,10 @@ def apply(con, property_id: int, at: tuple | None = None) -> bool:
     return peak != (r["rut_peak"] or "")
 
 
-def apply_all(con, s) -> bool:
-    """Every property's typical date again, from the location it uses (places.py: its own, else the server's): at
-    start-up (an upgrade, a newer table) and when the server's location changes. True if any date changed."""
-    from . import places
+def apply_all(con) -> bool:
+    """Every property's typical date again, from its own location: at start-up (an upgrade, a newer table). True if
+    any date changed."""
     changed = False
-    for pid, pl in places.places(con, s).items():
-        changed |= apply(con, pid, (pl.lat, pl.lon) if pl.has_location else None)
+    for (pid,) in con.execute("SELECT property_id FROM properties").fetchall():
+        changed |= apply(con, pid)
     return changed
