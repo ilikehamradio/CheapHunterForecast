@@ -281,52 +281,60 @@ Each of `properties[]` has its own `fit_through`, `fit_hours_left_out` and `came
 counts only: no camera is named and no location is sent, for share keys too. Before the first build: `{"status": "building", "animals": {}, "hours": [],
 "properties": []}`.
 
-**The next 7 days, one line a day** (newer servers; absent on older ones). Each animal, at the top level and in
-`properties[].animals{g}`, also has `days`: for each day, the best 2 hours in shooting light, the chance in % and an
-honest margin of error. At the top level a day's window is the best one across the selected properties
-(`property_id` and `property` name it); in `properties[]` it's that property's own. Scoped to a share key's cameras
-exactly like `windows`. This list doesn't wait for the self-check (`show_pct`, `pct_note` and `pct_reason` don't
-apply to it) or for an SD card: it uses every camera's newest photos.
+**The odds by time of day** (newer servers; absent on older ones). Each animal, at the top level and in
+`properties[].animals{g}`, also has `odds`: the chance one comes by in the best 2 hours of the morning, of midday and
+of the evening, in shooting light, from what the cameras have seen lately. The same odds stand for the whole coming
+week: no day is said to be better than another, because past weeks don't support it. At the top level each part of the day is the
+best one across the selected properties (`property_id` and `property` name it); in `properties[]` it's that property's
+own. Scoped to a share key's cameras exactly like `windows`. The odds don't wait for the self-check (`show_pct`,
+`pct_note` and `pct_reason` don't apply to them) or for an SD card: they use every camera's newest photos.
 
 ```json
+"odds": {
+  "morning": {"start": "2026-12-27T06:30:00", "end": "2026-12-27T08:30:00", "pct": 41, "low": 14, "high": 68,
+              "hits": 6, "days": 14, "basis": "Deer came 6:30–8:30 AM on 6 of the last 14 days your cameras ran.",
+              "trend": "steady", "before_hits": 11, "before_days": 21, "trend_basis": null,
+              "property_id": 1, "property": "Main property"},
+  "midday": null,
+  "evening": {"start": "2026-12-27T15:00:00", "end": "2026-12-27T17:00:00", "pct": 20, "low": 3, "high": 45,
+              "hits": 1, "days": 14, "basis": "Deer came 3–5 PM on 1 of the last 14 days your cameras ran.",
+              "trend": "down", "before_hits": 12, "before_days": 21,
+              "trend_basis": "1 of the last 14 evenings, 12 of 21 before that.",
+              "property_id": 1, "property": "Main property"}
+},
+"odds_note": "Mornings are clearly better right now.",
+"odds_reason": null,
+"odds_through": "2026-12-26",
 "days": [
-  {"date": "2026-12-27", "start": "2026-12-27T06:30:00", "end": "2026-12-27T08:30:00",
-   "pct": 43, "margin": 29, "low": 14, "high": 72, "rank": 1,
-   "basis": "Deer came 6:30–8:30 AM on 13 of the last 28 days your cameras ran.",
-   "other": {"start": "2026-12-27T15:00:00", "end": "2026-12-27T17:00:00", "pct": 38, "margin": 28, "low": 10, "high": 66,
-             "basis": "Deer came 3–5 PM on 11 of the last 28 days your cameras ran."},
-   "temp": 38, "wind": 6, "sky": "Mostly cloudy", "property_id": 1, "property": "Main property"},
-  {"date": "2026-12-28", "start": "2026-12-28T06:30:00", "end": "2026-12-28T08:30:00",
-   "pct": 41, "margin": 28, "low": 13, "high": 69, "rank": 2,
-   "basis": "Deer came 6:30–8:30 AM on 13 of the last 28 days your cameras ran.",
-   "other": null, "temp": null, "wind": null, "sky": null, "property_id": 1, "property": "Main property"}
-],
-"days_note": "No day really stands out this week.",
-"days_reason": null,
-"days_through": "2026-12-26"
+  {"date": "2026-12-27", "light_start": "2026-12-27T06:47:00", "light_end": "2026-12-27T17:35:00",
+   "temp_low": 31, "temp_high": 46, "wind": 6, "sky": "Mostly cloudy", "flag": null}
+]
 ```
 
 | Field | Type | Meaning |
 |---|---|---|
-| `days[]` | list, in date order | The next 7 days with a window left, one entry a day. Today is in it only while a 2-hour window that hasn't started is left in shooting light; otherwise the list starts tomorrow, and still has 7. Shorter with `days` under 7, and where a day has no 2 hours of light (the far north in winter) |
-| `date`, `start`, `end` | date, local times | The day and its best 2 hours, starting on the hour or the half hour, all of it inside shooting light. Can differ a little from day to day (it follows sunrise and sunset) |
-| `pct` | 1..99 or `null` | The chance, in whole percent, that at least one visit starts in the 2 hours, as your busiest camera would see it (with several cameras, days are scaled to one camera, so adding or losing one doesn't look like more or fewer animals) |
-| `margin` | 1..98 or `null` | "Give or take" this many points: how unsure the chance itself is, from how far this same method missed on past weeks, meant to hold about 8 times out of 10. Not a promise about how many of the 7 days something comes |
-| `low`, `high` | 1..99 or `null` | `pct` less and plus `margin`, kept inside 1 to 99. `pct`, `margin`, `low` and `high` are all numbers or all `null` |
-| `rank` | integer or `null` | 1 = the highest `pct` this week. Days with the same `pct` share a rank. **Best first:** sort by `rank`, then `date`. `null` with `pct` |
-| `basis` | string or `null` | A plain count of the same 2 hours on the last days the cameras ran, to show as sent. Close to the `pct`, not the same sum (that one weighs recent days more and follows the sun) |
-| `other` | object or `null` | The best window in the other half of the day (the evening when the morning is best, and the other way round): `start`, `end`, `pct`, `margin`, `low`, `high`, `basis`, never a higher `pct` than the day's own. `null` without a %, or when today's other half has passed. For the opened day |
-| `temp`, `wind` | integers or `null` | Forecast over the 2 hours: °F and mph. `null` without weather (the days are sent anyway) |
-| `sky` | string or `null` | `Clear`, `Partly cloudy`, `Mostly cloudy`, `Cloudy`, `Rain` or `Snow` |
-| `days_note` | string or `null` | One plain line for above or under the list, such as "No day really stands out this week." when the days differ by less than the margin. Also says when the newest photo is more than 3 days old, and when no location is set (daylight is then 6 AM to 6 PM) |
-| `days_reason` | string or `null` | Why there's no %, in plain words (too few days with cameras running, or photos too old). Every `pct` is then `null` and the windows are only there for their time and weather, so show this once and no number. `null` when the % is there |
-| `days_through` | `YYYY-MM-DD` or `null` | The day of the newest photo used |
+| `odds` | object | Always the three keys `morning`, `midday` and `evening`, each an object or `null`. `null`: under 10 days with a camera running through any 2 hours of that part (or no 2 hours of light there): leave the part out. All three `null`: show `odds_reason` |
+| `start`, `end` | local times | The part's best 2 hours, all inside shooting light, on the next day they haven't started yet. Show the clock time: it's the same all week, give or take a few minutes of sunrise |
+| `pct` | 1..99 | The chance, in whole percent, that at least one visit starts in the 2 hours on a day of the coming week, as one camera would see it: the busiest of the ones running now (with several cameras the days are scaled to one, so adding one doesn't look like more animals) |
+| `low`, `high` | 1..99 | Where the real chance lies about 8 times out of 10. **Not the same distance from `pct`** on both sides when the chance is small. Not a promise about how many days something comes |
+| `hits`, `days` | integers | The plain count: a visit started in these 2 hours on `hits` of the last `days` days a camera ran through them (14 at most, none more than 4 weeks older than the newest photo) |
+| `basis` | string | The same in words, to show as sent |
+| `trend` | `up`, `down`, `steady` or `null` | That count against the days before it. `up` and `down` only when chance alone would rarely do it (and not when a camera change explains it); `steady` means no clear change, not proof of none; `null`: too few days to compare |
+| `before_hits`, `before_days` | integers | The count for the days before those (21 at most) |
+| `trend_basis` | string or `null` | Both counts in words, to show as sent with `up` or `down`; else `null` |
+| `property_id`, `property` | integer, string | Where |
+| `odds_note` | string or `null` | One plain line, such as "Mornings are clearly better right now." or "Morning and evening are about even.", only when the numbers support it. Also says when the newest photo is more than 3 days old, and when no location is set (daylight is then 6 AM to 6 PM) |
+| `odds_reason` | string or `null` | Why there are no odds at all, in plain words (too few days with cameras running, or photos too old). `null` when there are some |
+| `odds_through` | `YYYY-MM-DD` or `null` | The day of the newest photo used |
+| `days[]` | list, in date order | The next 7 days (`days` of them with that parameter), from today while there's shooting light left, else from tomorrow. For the weather and the light only: no %, no rank. The top level has the first property's |
+| `light_start`, `light_end` | local times or `null` | First and last shooting light: 30 minutes before sunrise, 30 after sunset. `null`: no sunrise that day (the far north) |
+| `temp_low`, `temp_high`, `wind` | integers or `null` | Forecast over those hours: °F, and the average wind in mph. `null` without weather |
+| `sky` | string or `null` | `Clear`, `Partly cloudy`, `Mostly cloudy`, `Cloudy`, `Rain` or `Snow` (some in those hours) |
+| `flag` | string or `null` | Room for a day that differs by an amount past weeks have proven. Nothing (weather, moon) has passed that test, so it's always `null` today |
 
-Animals with too few visits for the hourly forecast have the same four fields in `skipped{g}` (a low % is an answer
-too). The margin is often most of the % itself: that's how much real weeks swing. Days differ by a few points from weather
-and the moon: a best guess that past weeks haven't proven, so don't word rank 1 as clearly better, and show days with the
-same `rank` as equal. Why it's built this way, and how it did on past weeks:
-[forecast-math.md](forecast-math.md#the-next-7-days-one-line-a-day).
+Animals with too few visits for the hourly forecast have the same fields in `skipped{g}` (a low % is an answer
+too). Why it's built this way, and how it did on past weeks:
+[forecast-math.md](forecast-math.md#the-odds-by-time-of-day).
 
 The shooting light is approximate, as everywhere: keep the "check your state's regulations" note on the screen.
 
