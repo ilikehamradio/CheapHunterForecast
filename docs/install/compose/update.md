@@ -11,7 +11,7 @@ new version. Your `.env`, settings, photos and results are kept.
 
    ```sh
    cd /opt/cheaphunter-forecast
-   VERSION=v0.1.41      # the newest version on the Releases page
+   VERSION=v0.1.42      # the newest version on the Releases page
    sudo curl -fsSLO https://github.com/ilikehamradio/CheapHunterForecast/releases/download/$VERSION/docker-compose.yml
    sudo curl -fsSL -o .env.example https://github.com/ilikehamradio/CheapHunterForecast/releases/download/$VERSION/env.example
    sudo docker compose pull
