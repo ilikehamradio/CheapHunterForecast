@@ -214,6 +214,24 @@ def waiting_until(end: datetime, last_photo: dict, main: set | None = None) -> d
     return min(pend).replace(minute=0, second=0, microsecond=0) if pend else None
 
 
+def left_out(p: "Prop") -> tuple[int, int]:
+    """What a waiting camera keeps out of the fit and the self-check at property p: the running hours after its last
+    photo (Prop.until), and how many cameras (a same-spot group counts once) ran in them. (0, 0): nothing waits."""
+    if p.until is None:
+        return 0, 0
+    return (sum(h > p.until for h in p.act),
+            sum(any(h > p.until for h in hs) for hs in p.keyhours.values()))
+
+
+def cutoff_note(p: "Prop") -> str | None:
+    """The cutoff in plain words: the day the forecast is checked through, and whose photos wait. None: no cutoff."""
+    if p.until is None:
+        return None
+    _, n = left_out(p)
+    return (f"Checked through {p.until:%b} {p.until.day}, when one camera's photos stop (likely a card not pulled "
+            f"yet). Newer photos from {n} camera{'' if n == 1 else 's'} count after the next card pull.")
+
+
 def main_cameras(Pp, vkey: dict, last_photo: dict, days=28) -> set:
     """The keys that took at least MAIN_SHARE of the property's photos in the 4 weeks before their own last photo."""
     out = set()

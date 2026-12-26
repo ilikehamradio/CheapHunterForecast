@@ -376,7 +376,11 @@ weights, before calibration.)
 - **Photos that come in late.** A camera whose photos stop more than 72 h before the property's last photo, but less
   than 120 days (`PENDING_DAYS`, about a season), and that took at least half the property's photos in its last 4
   weeks (`MAIN_SHARE`: the busy camera, not a sparse motion-only one that goes quiet), is taken to be waiting (most
-  often an SD card that hasn't been pulled yet). The forecast's notes say so ("one camera's photos stop on Dec 12"). The
+  often an SD card that hasn't been pulled yet). The forecast says so in plain words (`fit_note`, also in its notes: "Checked through Dec 12, when one camera's
+  photos stop (likely a card not pulled yet). Newer photos from 1 camera count after the next card pull.") and in
+  fields: `fit_through` (the cutoff; `data_as_of` stays the newest photo), `fit_hours_left_out` and
+  `cameras_left_out`; the self-check stores the latest hour it scored (`checked_through`) and the hours it left
+  out. A camera whose photos all come after the cutoff counts for nothing until the card is pulled. The
   property's hours after its last photo would look watched by the other cameras only, with its visits still on the
   card, so they're left out of the fit (weight 0) and the self-check until its photos arrive. Silent for longer, it
   counts as taken down. A motion-only camera counts the quiet hours between two photos up to 72 h apart as watched
@@ -478,7 +482,9 @@ is sent without its old, uncalibrated percentages.
 5. **The shrink β** and the **accuracy note** come from the same replay: the sits it rated best (its top fifth) and
    how often they had a visit, against every sit. Under the best sits (web and app), once the percentages are shown:
    "Checked against your last N weeks of photos: the sits it rated best had a deer visit X% of the time, against Y%
-   for a usual sit." (N = the replayed weeks, X = `best_hit`, Y = `all_hit`.)
+   for a usual sit." (N = the replayed weeks, X = `best_hit`, Y = `all_hit`.) When newer photos were left out (a
+   card not pulled yet) the weeks aren't your last ones, so it reads "Checked against N weeks of your photos,
+   through Nov 9: ..." with the day the check ends.
 
 The **calibration error** (ECE) bins the said chances (0–5%, 5–10%, 10–20%, 20–30%, 30–50%, 50–100%) and averages the
 gap between said and seen, weighted by each bin's size:

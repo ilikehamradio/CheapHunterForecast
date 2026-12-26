@@ -482,3 +482,195 @@ def test_a_missed_signal_is_caught_by_the_stored_setup(tmp_path):
     assert selfcheck.due(con, s=s1)                                    # ... and lost it
     selfcheck.save(con, selfcheck.run(con, s1))
     assert selfcheck.due(con, s=s0)                                    # the default was cleared
+
+
+# ------------------------------------------------------------------ 2. a steady camera that counted for nothing
+SD_LAST = START + timedelta(days=50, hours=7, minutes=40)        # Nov 9: the SD card hasn't been pulled since
+
+
+def two_cameras(seed=4, cell_from=53, cell_to=DAYS):
+    """The busy SD-card camera's photos stop on day 50 (its card is still in the woods). The cellular camera was
+    put up on day 53 and sends a photo every few hours: every one of its photos is newer than the card's last."""
+    sd = [x for x in random_season(seed=seed, cam="sd") if x[1] < SD_LAST] + [("sd", SD_LAST, "doe", 48)]
+    rng = np.random.default_rng(seed + 1)
+    cell = [("cell", START + timedelta(days=cell_from, hours=5 * k, minutes=int(rng.integers(0, 60))),
+             "doe" if rng.random() < 0.5 else None, None) for k in range(int((cell_to - cell_from) * 24 / 5))]
+    return sd + cell
+
+
+def test_the_cutoff_and_the_hours_left_out_are_in_the_payload(tmp_path):
+    con = make_db(tmp_path / "forecast.db", two_cameras())
+    s = bare(tmp_path, lat=33.30, lon=-108.45)
+    p, = M.gather(con, s, all_cams(con))
+    cut = SD_LAST.replace(minute=0)
+    assert p.until == cut
+    left = [h for h in p.act if h > cut]
+    assert len(left) > 300 and M.left_out(p) == (len(left), 1)       # the cellular camera's every hour
+    model = selfcheck.run(con, s)
+    assert model["checked_through"] == cut.strftime(ISO)
+    assert model["hours_left_out"] == len(left) and model["cameras_left_out"] == 1
+    assert all(g["checked_hours"] <= len(p.act) - len(left) for g in model["groups"].values())
+    selfcheck.save(con, model)
+    f = forecast.build(con, s)
+    assert f["data_as_of"] > f["fit_through"] == cut.strftime(ISO)   # the newest photo is later than what counts
+    assert f["fit_hours_left_out"] == len(left) and f["cameras_left_out"] == 1
+    assert f["fit_hours"] == len(p.act)                              # still every running hour, as before
+    pr, = f["properties"]
+    assert (pr["fit_through"], pr["fit_hours_left_out"], pr["cameras_left_out"]) == (cut.strftime(ISO), len(left), 1)
+    assert f["self_check"]["checked_through"] == cut.strftime(ISO) and f["self_check"]["hours_left_out"] == len(left)
+    note = "Checked through Nov 9, when one camera's photos stop (likely a card not pulled yet). Newer photos from 1 camera count after the next card pull."
+    assert f["fit_note"] == note
+    assert f"{pr['name']}: {note}" in f["notes"]
+    assert not any("as of" in n.lower() for n in f["notes"])
+    assert json.dumps(f)                                             # plain JSON all the way down
+
+
+def test_nothing_is_left_out_when_every_camera_reports(tmp_path):
+    con = make_db(tmp_path / "forecast.db", random_season())
+    s = bare(tmp_path, lat=33.30, lon=-108.45)
+    model = selfcheck.run(con, s)
+    assert model["hours_left_out"] == 0 and model["cameras_left_out"] == 0
+    last = max(M.gather(con, s, {"cam1"})[0].act)
+    assert model["checked_through"] == last.strftime(ISO)
+    selfcheck.save(con, model)
+    f = forecast.build(con, s)
+    assert f["fit_through"] is None and f["fit_hours_left_out"] == 0 and f["cameras_left_out"] == 0
+    assert f["fit_note"] is None and f["properties"][0]["fit_through"] is None
+    assert not any("card pull" in n for n in f["notes"])
+
+
+def test_the_accuracy_note_says_through_when_newer_photos_wait():
+    acc = {"weeks": 6, "best_hit": 0.31, "all_hit": 0.21}
+    assert selfcheck.accuracy_note(acc, "Any deer") == (
+        "Checked against your last 6 weeks of photos: the sits it rated best had a deer visit 31% of the time, "
+        "against 21% for a usual sit.")
+    assert selfcheck.accuracy_note(acc, "Any deer", through="2026-11-09T07:00:00") == (
+        "Checked against 6 weeks of your photos, through Nov 9: the sits it rated best had a deer visit 31% of the "
+        "time, against 21% for a usual sit.")
+    for junk in ("", None, "Feb 30", 12, "2026-13-40T00:00:00"):     # a junk date: the plain wording, never a crash
+        assert selfcheck.accuracy_note(acc, "Any deer", through=junk).startswith("Checked against your last 6 weeks")
+
+
+def test_the_forecast_words_the_accuracy_with_the_cutoff(tmp_path):
+    con = make_db(tmp_path / "forecast.db", two_cameras())
+    s = bare(tmp_path, lat=33.30, lon=-108.45)
+    m = _passed()
+    m.update(checked_through=SD_LAST.replace(minute=0).strftime(ISO), hours_left_out=400, cameras_left_out=1,
+             setup=selfcheck.setup_mark(con, s), **selfcheck.photo_mark(con))
+    selfcheck.save(con, m)
+    a = forecast.build(con, s)["animals"]["deer_all"]
+    assert a["show_pct"] and a["accuracy_note"].startswith("Checked against 6 weeks of your photos, through Nov 9:")
+    m.update(hours_left_out=0, cameras_left_out=0)
+    selfcheck.save(con, m)
+    assert forecast.build(con, s)["animals"]["deer_all"]["accuracy_note"].startswith("Checked against your last 6 weeks")
+
+
+@pytest.mark.parametrize("n_cell", [1, 3])
+def test_several_cameras_left_out_are_counted(tmp_path, n_cell):
+    ph = two_cameras()
+    for k in range(1, n_cell):
+        ph += [(f"cell{k}", t + timedelta(minutes=1), lab, temp) for c, t, lab, temp in two_cameras() if c == "cell"]
+    con = make_db(tmp_path / "forecast.db", ph)
+    f = forecast.build(con, bare(tmp_path, lat=33.30, lon=-108.45))
+    assert f["cameras_left_out"] == n_cell
+    assert ("Newer photos from 1 camera count" if n_cell == 1 else f"Newer photos from {n_cell} cameras count") in f["fit_note"]
+
+
+def test_a_selection_without_the_waiting_camera_has_no_cutoff(tmp_path):
+    """Picking the steady camera on its own: its hours all count for its own forecast (no card to wait for)."""
+    con = make_db(tmp_path / "forecast.db", two_cameras())
+    f = forecast.build(con, bare(tmp_path, lat=33.30, lon=-108.45), cameras=["cell"])
+    assert f["fit_through"] is None and f["fit_hours_left_out"] == 0 and f["fit_note"] is None
+
+
+def test_two_properties_name_the_one_that_waits(tmp_path):
+    ph = two_cameras() + random_season(seed=9, cam="far")
+    con = make_db(tmp_path / "forecast.db", ph)
+    with con:
+        con.execute("INSERT INTO properties (property_id, name, created_at) VALUES (2, 'Back forty', '2026-01-01T00:00:00')")
+        con.execute("UPDATE cameras SET property_id = 2 WHERE camera = 'far'")
+    s = bare(tmp_path, lat=33.30, lon=-108.45)
+    f = forecast.build(con, s)
+    by = {p["property_id"]: p for p in f["properties"]}
+    assert by[2]["fit_through"] is None and by[2]["fit_hours_left_out"] == 0
+    assert by[1]["fit_through"] == f["fit_through"] and by[1]["fit_hours_left_out"] == f["fit_hours_left_out"] > 0
+    assert f["fit_note"].startswith(by[1]["name"] + ": Checked through Nov 9")
+    model = selfcheck.run(con, s)                 # the check went on at the other property: its latest hour
+    assert model["checked_through"] > f["fit_through"] and model["hours_left_out"] == f["fit_hours_left_out"]
+
+
+def test_a_share_key_sees_counts_and_dates_only(tmp_path):
+    """Hunting-law rule: nothing about where a camera is. The new fields are a date, two counts and a sentence."""
+    con = make_db(tmp_path / "forecast.db", two_cameras())
+    with con:
+        con.execute("UPDATE cameras SET lat = 33.3123, lon = -108.4567")
+    f = forecast.build(con, bare(tmp_path))
+    blob = json.dumps({k: f[k] for k in ("fit_through", "fit_hours_left_out", "cameras_left_out", "fit_note", "notes")})
+    assert "33.3" not in blob and "108.4" not in blob and "sd" not in f["fit_note"] and "cell" not in f["fit_note"]
+
+
+def test_a_future_dated_photo_doesnt_move_the_cutoff(tmp_path):
+    con = make_db(tmp_path / "forecast.db", two_cameras() + [("cell", datetime(2099, 1, 1, 6), "doe", None)])
+    f = forecast.build(con, bare(tmp_path, lat=33.30, lon=-108.45))
+    assert f["fit_through"] == SD_LAST.replace(minute=0).strftime(ISO) and f["data_as_of"] < "2027"
+
+
+# ------------------------------------------------------------------ the reviewer's failing tests (R3, R7, R8), adopted
+def _add(con, camera, ts, temp=None, n=[0]):
+    n[0] += 1
+    t = ts.strftime(ISO)
+    con.execute("INSERT OR IGNORE INTO cameras (camera, name, created_at) VALUES (?, ?, ?)", (camera, camera, t))
+    return con.execute("INSERT INTO photos (path, size, status, camera, cam_time, ts, temp_f, queued_at, processed_at) "
+                       "VALUES (?, 1, 'done', ?, ?, ?, ?, ?, ?)", (f"{camera}/r{n[0]}.jpg", camera, t, t, temp, t, t)).lastrowid
+
+
+def test_a_camera_with_a_future_clock_doesnt_make_a_fresh_check_outdated(service):
+    """R3: a camera whose clock is a year ahead, with as many photos as the rest, is left out of what the check saw
+    and of what has grown since, so a fresh check isn't out of date at once (and "Checking…" for good)."""
+    now = datetime.now().replace(microsecond=0)
+    with service.writer() as con:
+        for i in range(250):
+            _add(con, "good", now - timedelta(days=30, minutes=7 * i))
+            _add(con, "wrongclock", now + timedelta(days=400, minutes=7 * i))
+        s = service.settings
+        fresh = {"version": selfcheck.MODEL_VERSION, "checked_at": db.now_local(s.zone), "checked_utc": _utc(timedelta(0)),
+                 "groups": {}, "setup": selfcheck.setup_mark(con, s), **selfcheck.photo_mark(con)}
+        assert fresh["photo_count"] == 250 and fresh["photo_max_ts"] < (now + timedelta(days=2)).strftime(ISO)
+        assert not selfcheck.outdated(con, fresh) and not selfcheck.grown(con, fresh) and not selfcheck.late_photos(con, fresh)
+        selfcheck.save(con, fresh)
+        assert not selfcheck.due(con, s=s)
+        for i in range(300):                                # more wrong-clock photos arrive: still not "grown"
+            _add(con, "wrongclock", now + timedelta(days=500, minutes=7 * i))
+        assert not selfcheck.outdated(con, fresh) and not selfcheck.due(con, s=s)
+        real = selfcheck.run(con, s)                        # and the real check stores the same marks
+        assert real["photo_count"] == 250 and not selfcheck.outdated(con, real)
+
+
+def test_camera_temperature_alone_doesnt_tell_the_model_which_hours_had_photos(service):
+    """R7: a photo at 6 and at 18 every day, each with the camera's temperature, and no location."""
+    t0 = datetime.now().replace(minute=0, second=0, microsecond=0) - timedelta(days=40)
+    with service.writer() as con:
+        for d in range(38):
+            for h in (6, 18):
+                _add(con, "cam", t0 + timedelta(days=d, hours=h, minutes=5), temp=41)
+        p = M.gather(con, service.settings, {"cam"})[0]
+    assert not p.rec and len(p.act) > 800
+    assert not hasattr(p, "cam_temp")
+    assert not any(r["temp"] is not None or r["tanom"] is not None for r in p.rows)
+
+
+def test_the_waiting_cutoff_is_in_the_payload(service):
+    """R8: the cutoff is a field, not only a sentence, next to data_as_of (still the newest photo)."""
+    t0 = datetime.now().replace(minute=0, second=0, microsecond=0) - timedelta(days=60)
+    with service.writer() as con:
+        for d in range(30):                                            # the busy SD-card camera: stops 30 days ago
+            for h in (5, 6, 7, 17, 18, 19):
+                _add(con, "sd", t0 + timedelta(days=d, hours=h))
+        for d in range(0, 59, 2):                                      # the steady motion camera: still going
+            _add(con, "cell", t0 + timedelta(days=d, hours=12))
+        p = M.gather(con, service.settings, {"sd", "cell"})[0]
+        assert p.until is not None
+        f = forecast.build(con, service.settings)
+    assert f["fit_through"] == p.until.strftime(ISO) < f["data_as_of"]
+    assert f["fit_hours_left_out"] == sum(h > p.until for h in p.act) > 0 and f["cameras_left_out"] == 1
+    assert f["fit_note"].startswith("Checked through ") and "1 camera count after the next card pull" in f["fit_note"]

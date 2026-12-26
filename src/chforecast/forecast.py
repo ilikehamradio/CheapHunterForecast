@@ -188,11 +188,18 @@ def build(con, s, cameras=None, days=7) -> dict:
         return base
     base["data_as_of"] = db.parse_ts(last).strftime(ISO)
     blocks = M.gather(con, s, sel)
-    for b in blocks:              # a camera whose photos haven't come in (an SD card not pulled yet)
-        if b.until is not None:
-            base["notes"].append(f"{b.pl.name}: one camera's photos stop on {b.until:%b} {b.until.day}, likely a card not "
-                                 "pulled yet. The forecast learns from the hours up to then and catches up when they "
-                                 "come in.")
+    # a camera whose photos haven't come in (an SD card not pulled yet): the fit and the self-check stop at its last
+    # photo, so the newest photo (data_as_of) isn't what the forecast is checked through. Said in the payload
+    # (fit_through, the hours and cameras left out) and in plain words; dates and counts only, never a camera's spot
+    waiting = [b for b in blocks if b.until is not None]
+    left = {b.pl.property_id: M.left_out(b) for b in blocks}
+    base.update(fit_through=min(b.until for b in waiting).strftime(ISO) if waiting else None,
+                # like fit_hours: an hour only copied from another property (same-spot cameras) counts once
+                fit_hours_left_out=sum(1 for b in waiting for h in b.act if h > b.until and h not in b.dup_hours),
+                cameras_left_out=sum(c for _, c in left.values()),
+                fit_note=" ".join((f"{b.pl.name}: " if len(blocks) > 1 else "") + M.cutoff_note(b)
+                                  for b in waiting) or None)
+    base["notes"] += [f"{b.pl.name}: {M.cutoff_note(b)}" for b in waiting]
     for b in blocks:              # no peak of the rut for this property (or one that isn't a date): no rut stretch
         if b.dates.get("rut") is None:
             base["notes"].append(f"{b.pl.name}: no peak of the rut set, so the forecast leaves the rut out. Enter it "
@@ -231,6 +238,8 @@ def build(con, s, cameras=None, days=7) -> dict:
     # were in (a new server's first import, an SD card pulled late): it runs again soon, so an animal without a %
     # says "Checking…", not "needs more weeks"; a % it already found reliable stays until then
     pending = model is None or selfcheck.outdated(con, model)
+    # the check left newer photos out (a card not pulled yet): its note says the day its weeks end
+    checked_to = (model or {}).get("checked_through") if (model or {}).get("hours_left_out") else None
     if pending:
         eta = selfcheck.eta_minutes(len(rows), len(groups))
         base["self_check"] = {**(base["self_check"] or {"checked_at": None}), "pending": True, "eta_minutes": eta}
@@ -342,7 +351,7 @@ def build(con, s, cameras=None, days=7) -> dict:
             "pct_reason": (None if show_pct else "no_location" if no_loc else "checking" if pending
                            else "not_reliable" if cal and gm["checked_hours"] else "more_weeks"),
             # "how often it was right": only once the self-check found the percentages reliable (enough checked weeks)
-            "accuracy": acc, "accuracy_note": selfcheck.accuracy_note(acc, name) if show_pct else None,
+            "accuracy": acc, "accuracy_note": selfcheck.accuracy_note(acc, name, checked_to) if show_pct else None,
             "model": {"version": selfcheck.MODEL_VERSION, "feats": [f for f in cfg["feats"] if f != "prop" or
                                                                     len(set(props)) > 1],
                       "half_life_days": cfg.get("half_life_days"), "c": cfg.get("c", C),
@@ -369,6 +378,8 @@ def build(con, s, cameras=None, days=7) -> dict:
             "property_id": pl.property_id, "name": pl.name, "location_set": pl.has_location,
             "cameras": [{"camera": c, "name": names.get(c, c)} for c in b.cams],
             "fit_hours": len(b.act), "fit_days": len(b.act_days),
+            "fit_through": b.until.strftime(ISO) if b.until is not None else None,
+            "fit_hours_left_out": left[pl.property_id][0], "cameras_left_out": left[pl.property_id][1],
             "weather_hours_used": len(set(b.act) & set(b.rec)), "notes": notes,
             "hours": [{"ts": h.strftime(ISO), "light": r["light"], "shooting_light": sh,
                        "temp_f": fc[h].get("temp_f"), "wind_mph": fc[h].get("wind_mph"),

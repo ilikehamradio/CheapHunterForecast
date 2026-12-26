@@ -229,7 +229,22 @@ visit started in every running hour, nothing to compare), and `note` says so in 
 the selection. Each animal's `windows` are the best five sits across **all** selected properties, each with
 `property_id` and `property` (its name). Also included: `selection{all, cameras, properties}` and
 `properties[{property_id, name, location_set, cameras, fit_hours, fit_days, weather_hours_used, notes, hours,
-animals{g: {hours, windows}}}]`. Before the first build: `{"status": "building", "animals": {}, "hours": [],
+animals{g: {hours, windows}}}]`.
+
+**What the forecast is checked through** (newer servers; absent on older ones and when `status` is `no_data`).
+`data_as_of` is the newest photo, but when a property's busy camera hasn't sent photos for more than 72 hours
+(most often an SD card not pulled yet) the fit and the self-check stop at that camera's last photo, so the hours
+other cameras ran after it don't count yet:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `fit_through` | `"YYYY-MM-DDTHH:00:00"` or `null` | The hour the forecast learns from and is checked through (the earliest such cutoff among the selection's properties). `null`: nothing waits, every running hour through `data_as_of` counts |
+| `fit_hours_left_out` | integer | Running hours after the cutoff, left out for now (0: none). `fit_hours` still counts every running hour, so the hours used are `fit_hours - fit_hours_left_out` |
+| `cameras_left_out` | integer | Cameras whose newer photos wait (cameras that watch the same spot count once) |
+| `fit_note` | string or `null` | The same in plain words, to show as sent: "Checked through Nov 9, when one camera's photos stop (likely a card not pulled yet). Newer photos from 1 camera count after the next card pull." With several properties in the selection each sentence starts with the property's name. Also in `notes[]` |
+
+Each of `properties[]` has its own `fit_through`, `fit_hours_left_out` and `cameras_left_out`. These are dates and
+counts only: no camera is named and no location is sent, for share keys too. Before the first build: `{"status": "building", "animals": {}, "hours": [],
 "properties": []}`.
 
 **Percentages and the self-check** (added; older clients ignore the new fields). The web app and the CheapHunter
@@ -262,10 +277,12 @@ Per animal (`animals{g}`, and per property in `properties[].animals{g}` for `hou
 | `ratio_power` | 0.7..1 | The self-check's shrink of "times better" |
 | `calibrated` | bool | A Platt calibration from the self-check is applied |
 | `accuracy` | object or `null` | From the self-check's replay: `weeks`, `best_hit` (how often its best fifth of sits had a visit), `all_hit` (every sit), `sits`, `top_hit`, `top_sits` |
-| `accuracy_note` | string or `null` | "How often it was right", to show under the best sits: "Checked against your last 9 weeks of photos: the sits it rated best had a deer visit 35% of the time, against 21% for a usual sit." `null` while `show_pct` is false |
+| `accuracy_note` | string or `null` | "How often it was right", to show under the best sits: "Checked against your last 9 weeks of photos: the sits it rated best had a deer visit 35% of the time, against 21% for a usual sit." When the check left newer photos out (`hours_left_out` above 0) it starts "Checked against 9 weeks of your photos, through Nov 9:" instead. `null` while `show_pct` is false |
 | `model` | object | `version`, `feats`, `half_life_days`, `c`, `checked_at` |
 
-At the top level, `self_check` is `{checked_at, groups{g: {show_pct, checked_hours, accuracy, bss}}}`. Before the
+At the top level, `self_check` is `{checked_at, checked_through, hours_left_out, groups{g: {show_pct,
+checked_hours, accuracy, bss}}}`: `checked_through` is the latest hour the check scored (`null` from a check stored
+before the field existed) and `hours_left_out` the running hours after a waiting camera's last photo it left out. Before the
 first check (a new server, or the first start after an upgrade; it runs within seconds) it's `{checked_at: null,
 pending: true, eta_minutes}`, and every animal has `show_pct: false` with a `pct_note` that says "Checking the forecast
 against your photos… (about N min)". A forecast stored by an older version is sent the same way until it's rebuilt,

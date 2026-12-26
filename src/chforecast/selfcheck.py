@@ -415,14 +415,22 @@ def group_model(model: dict | None, g: str) -> dict:
             "range": gm.get("range"), "pooled_ok": bool(gm.get("pooled_ok"))}
 
 
-def accuracy_note(acc: dict | None, name: str) -> str | None:
+def accuracy_note(acc: dict | None, name: str, through=None) -> str | None:
     """'How often it was right', in plain words (proposed wording): the sits the forecast rated best (its top fifth)
-    against every sit, over the weeks the self-check checked."""
+    against every sit, over the weeks the self-check checked. through: the last hour it checked, when newer photos
+    were left out (a camera's card not pulled yet): the weeks then aren't "your last" ones, and the note says the
+    day they end."""
     if not acc or not acc.get("weeks") or acc.get("best_hit") is None or not acc.get("all_hit"):
         return None
     what = name.lower().removeprefix("any ")
     art = "an" if what[:1] in "aeiou" else "a"
-    return (f"Checked against your last {acc['weeks']} weeks of photos: the sits it rated best had {art} {what} "
+    try:
+        day = db.parse_ts(through) if through else None
+    except (ValueError, TypeError):
+        day = None
+    weeks = (f"{acc['weeks']} weeks of your photos, through {day:%b} {day.day}" if day
+             else f"your last {acc['weeks']} weeks of photos")
+    return (f"Checked against {weeks}: the sits it rated best had {art} {what} "
             f"visit {round(100 * acc['best_hit'])}% of the time, against {round(100 * acc['all_hit'])}% for a "
             "usual sit.")
 
@@ -475,6 +483,11 @@ def run(con, s) -> dict:
     located = all(p.pl.has_location for p in props)
     out["location_missing"] = not located
     flat = flatten(props, groups, gap)
+    # what it checked: the latest hour (a camera whose card hasn't been pulled holds its property's later hours
+    # back, Prop.until), and the running hours and cameras left out for now. The forecast says so in plain words
+    left = [M.left_out(p) for p in props]
+    out.update(checked_through=flat[0][-1].strftime("%Y-%m-%dT%H:%M:%S") if flat[0] else None,
+               hours_left_out=int(sum(h for h, _ in left)), cameras_left_out=int(sum(c for _, c in left)))
     cuts = folds(flat[0])
     for g, (_name, _labs) in groups.items():
         if int(flat[4][g].sum()) < forecast.MIN_VISITS:
@@ -660,6 +673,8 @@ def summary(model: dict | None) -> dict | None:
     if not model:
         return None
     return {"checked_at": model.get("checked_at"),
+            # the latest hour it checked, and the running hours after a waiting camera's last photo it left out
+            "checked_through": model.get("checked_through"), "hours_left_out": model.get("hours_left_out") or 0,
             "groups": {g: {"show_pct": v.get("show_pct"), "checked_hours": v.get("checked_hours"),
                            "accuracy": v.get("accuracy"), "bss": (v.get("scores") or {}).get("bss")}
                        for g, v in model.get("groups", {}).items()}}
