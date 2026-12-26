@@ -31,6 +31,9 @@ What it does:
    (`SHOTS_SETUP_PORT`) that is new and unclaimed: an empty data folder, no admin token, no models, no location or
    address, reading the same made-up photos. It walks the wizard with that server's own setup code at phone size
    (390 px wide, 2x) and desktop size, enters the demo location and the example address `http://192.168.1.50`.
+   On a Raspberry Pi, or with a drive at `/drive`, the wizard asks about an external drive before the photos step:
+   the script skips that question (`setup-storage` comes from `storage.sh`), and it waits as long as the page does
+   (300 s) for a slow photo check, showing what was on screen if the photos step never comes.
    The "home network" shot pretends to come through a proxy from `192.168.1.20` and is only looked at, never
    pressed. The models step is shot as it is (no models: the Download button, never pressed), and
    `setup-models-progress` with made-up download progress that the browser answers itself for the page's model
@@ -215,6 +218,10 @@ key; `app-setup-link` from the pasted, made-up `https://forecast.example.com/set
 (nothing asks GitHub). The "Hunting buddy" key (forecast, all cameras) was made on the throwaway demo server through
 its admin API, its message (the web app's own wording, with the example address) pasted in a second fresh profile;
 the box shows only the start of the message, never the key. It was then revoked for `app-revoked`.
+
+`app-paired` was re-taken when the Server screen's rows were renamed (Server settings in a browser): the app's own
+`scripts/dev/guide-screenshots.mjs` forecast group (its `forecast-paired` shot) with `SHOTS_VIEW=390x821` and
+`SHOTS_WIDTH=780`, against this repo's `--fake` demo server on 127.0.0.1; that script draws a 7:30 status bar.
 
 ## Requirements
 

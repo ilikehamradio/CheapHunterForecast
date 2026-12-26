@@ -1,6 +1,6 @@
 ---
 title: Bring in results from another server (skip reprocessing)
-summary: Settings → Backup and restore → Bring in results from another server: pick that server's backup, Check the file, then Bring in the results.
+summary: Settings → Backup & restore → Bring in results from another server: pick that server's backup, Check the file, then Bring in the results.
 keywords: merge, bring in results, other server, reprocess, results only, skip processing
 synonyms: don't want to process all photos again, copy results, merge servers, reuse old results, import detections
 section: Backup and moving

@@ -228,7 +228,7 @@ only `docker compose down -v` deletes them.
 **Keep the data volume on a local disk**, not on a NAS share mounted over SMB/CIFS or NFS: SQLite's locking and WAL
 mode aren't reliable on network filesystems and the database can be corrupted. Photos on a NAS are fine.
 
-**Back up** from the web app: **Settings → Backup and restore → Download a backup** saves one file (optionally
+**Back up** from the web app: **Settings → Backup & restore → Download a backup** saves one file (optionally
 password-protected, AES-256) with the database (a consistent snapshot, SQLite's online backup API), the admin access key
 and cloud sign-ins; **Restore from a backup** puts one back and restarts the server by itself. Photos, models,
 thumbnails and `.env` aren't included. The same backups work from the terminal (`chforecast backup` and
@@ -388,10 +388,10 @@ Settings: Location & time, Sharing & access and Advanced), which overrides the e
 | `BACKUP_DIR` | `/data/backups` | Default folder for `chforecast backup` |
 | `DOMAIN` | none | Your domain or `<ip-with-dashes>.sslip.io`, for the built-in HTTPS (`--profile https`) |
 | `DRIVE` | none | `photo-drive`: use the USB drive named `DRIVE_LABEL` (default `CHFPHOTOS`) for the photo library (Docker Compose). `DRIVE_FS`: `exfat` (default), `vfat`, `ntfs3` or `ext4`; `DRIVE_OPTIONS`: its mount options |
-| `SFTP_ENABLED`, `SFTP_MODE` | `false`, `upload` | The built-in SFTP inbox (user `upload`), and whether it's upload-only or `readwrite` inside the inbox. Usually set in Settings → Photos → SFTP inbox |
+| `SFTP_ENABLED`, `SFTP_MODE` | `false`, `upload` | The built-in SFTP inbox (user `upload`), and whether it's upload-only or `readwrite` inside the inbox. Usually set in Settings → Photos → Keep photos on this server → SFTP inbox |
 | `SFTP_PORT`, `SFTP_BIND_ADDR` | `2222`, `0.0.0.0` | Host port and address for the SFTP inbox (Docker Compose). Home network only: never forward it |
 | `SFTP_ALLOW_ANY_ADDRESS` | `false` | Accept SFTP sign-ins from outside the home network's private addresses |
-| `SD_IMPORT` | `false` | Copy camera SD cards by themselves (needs `--profile sdcard`). Usually set in Settings → Photos → SD-card import |
+| `SD_IMPORT` | `false` | Copy camera SD cards by themselves (needs `--profile sdcard`). Usually set in Settings → Photos → Keep photos on this server → SD-card import |
 
 ## Development / running the tests
 
@@ -416,8 +416,9 @@ Run them in the container: `docker compose exec forecast chforecast ...`
 
 ```
 chforecast serve             run the API, poller and worker (what the container runs)
-chforecast setup-link [--base URL]
-                             show the first-run setup link and a QR code of it; exits 3 if set up already
+chforecast setup-link [--base URL] [--no-qr] [--code-only]
+                             show the first-run setup link and a QR code of it (--code-only: just the code);
+                             exits 3 if set up already
 chforecast pair [--rotate]   show the admin token, and the pairing QR code once PUBLIC_URL is set; --rotate issues a new admin token
                              (on a new server, --rotate also skips the browser setup)
 chforecast share [list]      list read-only share keys
@@ -442,10 +443,13 @@ chforecast restore FILE [--force] [--password-file FILE]
 chforecast merge-results FILE [--password-file FILE] [--dry-run] [--add-unseen]
                              bring in only the photo results (boxes, species, times) of another server's backup
                              for photos this server has at the same path and size and hasn't processed yet;
-                             never its settings, tokens, share keys or sign-ins; safe while the server runs
+                             never its settings, tokens, share keys or sign-ins; safe while the server runs;
+                             --add-unseen also adds photos this server hasn't found yet, as processed (only if
+                             its source holds the very same files)
 chforecast models [status|download|check] [--replace] [--json]
                              the detection models: status (exit 2: not installed), download what's missing from
-                             the GitHub release models-v1 (SHA-256 checked; resumes), check: hash the files
+                             the GitHub releases models-v1 and models-v2 (SHA-256 checked; resumes), check: hash
+                             the files
 chforecast recount [--no-requeue]
                              work out sightings and visits again from the stored boxes at the current settings
                              (safe while the server runs; it rebuilds the forecast when it notices). Photos that
@@ -494,8 +498,9 @@ chforecast recount [--no-requeue]
 - First-run setup contacts nothing outside your server. "Use my location" asks your browser (which may use its
   maker's location service), rounds the position to 2 decimals (about 1 km) on your device, and sends it only to
   your own server.
-- The CheapHunter API never serves photos. The browser web app's own routes (`/web/api/...`, admin token or its
-  sign-in cookie only) do, so you can look at your photos on your own server. The CheapHunter Android app's Season log
+- The CheapHunter API (`/api/v1`) never serves photos. The web app's own photo routes (`/web/api/photos/...`, for
+  the admin token or its sign-in cookie, and for a share key only as below) do, so you can look at your photos on
+  your own server. The CheapHunter Android app's Season log
   uses the same photo routes, with its key in a header. They allow no other websites (no CORS), on purpose, so the
   CheapHunter web app (iPhone, or any browser) shows no photos; on an iPhone, open this server's web page in Safari.
   A share key never reaches photos

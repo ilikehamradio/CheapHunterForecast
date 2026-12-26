@@ -1,6 +1,6 @@
 ---
 title: Back up your server
-summary: Settings → Backup and restore: leave Protect with a password checked, type a password twice, and click Download a backup.
+summary: Settings → Backup & restore: leave Protect with a password checked, type a password twice, and click Download a backup.
 keywords: backup, download backup, password, encrypted, save settings, export
 synonyms: save everything, back up my settings, make a backup, before update, protect my data, export my data
 section: Backup and moving

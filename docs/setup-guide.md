@@ -534,7 +534,7 @@ http://YOUR-SERVER-ADDRESS/setup?code=7KQ-M3X-9TD
 Put your server's address in place of `YOUR-SERVER-ADDRESS`: `https://forecast.example.com/setup?code=7KQ-M3X-9TD`
 behind NPM, or `http://192.168.1.50/setup?code=7KQ-M3X-9TD` with Stack 3. Open it and follow
 [First run](#first-run-set-it-up-in-the-browser). From a device on your home network the setup page may not even
-ask for the code. In the photos step, a cloud user sees "No photos found in the photo folder yet": that's the empty
+ask for the code. In the photos step, a cloud user sees "No photos here yet": that's the empty
 placeholder, and it's expected. Click **Continue**, finish setup, then connect the cloud storage:
 [Photos from cloud storage](#photos-from-cloud-storage).
 
@@ -625,8 +625,8 @@ Pick **one** way in:
 
 **If it asks for a code you don't have:** the server couldn't be sure you're at home (see
 [how the server knows you're at home](#how-the-server-knows-youre-at-home)). Use the setup link from the server's
-log. **"Code locked":** after 5 wrong codes from one address (or 10 from anywhere) the code is locked for 5
-minutes; wait, then use the link instead of typing. The code works once, stops working when setup is done, and isn't
+log. **"Too many wrong codes":** after 5 wrong codes from one address (or 10 from anywhere) the code is locked
+for 5 minutes; wait, then use the link instead of typing. The code works once, stops working when setup is done, and isn't
 your admin token.
 
 **With the CheapHunter app in hand?** In the app, tap **Forecast** on the map's toolbar, then **Scan the code** to scan
@@ -694,9 +694,11 @@ address → Public address**, or tap **Set it later**.
 
 It lists the camera folders in `/photos` and how many photos each holds. If they look right, tap **Looks right**.
 
-- **No folder yet?** It shows how to mount one; tap **Check again** once it's there.
-- **Photos elsewhere** (your NAS, Nextcloud, S3, Google Drive, OneDrive)? This step finds nothing ("No photos found"),
-  which is expected: tap **Continue**, finish setup, then connect your storage: see
+- **No photos yet?** It says "No photos here yet" and asks how you'll add them (upload them, SD cards in the server,
+  copy them over your home network, or a NAS or the cloud): pick one and finish setup, and the page opens where you
+  do it. How to add a folder to Docker is folded under **Advanced**; tap **Check again** once it's there.
+- **Photos elsewhere** (your NAS, Nextcloud, S3, Google Drive, OneDrive)? This step finds nothing, which is
+  expected: tap **Continue** (or the **They're on a NAS or in the cloud** tile), finish setup, then connect your storage: see
   [Photos from cloud storage](#photos-from-cloud-storage) and [sources.md](sources.md).
 
 Each top folder becomes one camera; you can give
@@ -815,7 +817,7 @@ docker compose up -d          # add --profile https with built-in HTTPS
 The folder is mounted read-only at `/photos` inside the container. Photos can live on a NAS share; the server's own
 data volume can't (see [Backups](#backups)). The folder must be readable by the user the server runs as
 (`PUID`/`PGID` in `.env`, set by the installer to your own user). In the web app, **Settings → Photos → Photo source →
-Folder on this server** lets you pick a subfolder and check it. With Portainer, the folder goes in the stack
+On this computer → A folder on this computer** lets you pick a subfolder and check it. With Portainer, the folder goes in the stack
 instead: [Stack 2](#stack-2-a-photo-folder-behind-a-reverse-proxy).
 
 <a id="cloud-storage-from-the-web-app"></a>
@@ -839,7 +841,7 @@ ends with copying an address from the browser's address bar back into the page, 
 **1. Start without a photo folder.** Install with no photo folder: leave `PHOTO_DIR` in `.env` empty (or answer
 the installer's photo question with the default), or use the `no-photos` volume in Portainer
 ([Stack 1](#stack-1-cloud-photos-behind-a-reverse-proxy)). Then `/photos` is an empty placeholder. In the setup
-page's **Your photos** step that shows as "No photos found in the photo folder yet". That's expected: click
+page's **Your photos** step that shows as "No photos here yet". That's expected: click
 **Continue** and finish setup.
 
 **2. Open Settings → Photos → Photo source.** After setup, click **Open my forecast**, then **Settings** at the top. The
@@ -856,7 +858,7 @@ for tech folks**. Click your service.
 
 1. Click the service.
    - **Google Drive:** first make your own free Google OAuth client and paste its **Client ID** and
-     **Client secret** under **Recommended: your own Google sign-in app**. Why: the shared Google sign-in app the server uses
+     **Client secret** under **Advanced: your own Google sign-in app**. Why: the shared Google sign-in app the server uses
      otherwise is being retired and stops working during 2026. Your own client
      takes about ten minutes, costs nothing and is used only by you. Step by step:
      **[Your own Google OAuth client](sources.md#your-own-google-oauth-client)**.
@@ -866,7 +868,7 @@ for tech folks**. Click your service.
    Security → third-party access, or your Microsoft account → Privacy → Apps and services
    ([sources.md](sources.md#google-drive-read-only)).
 
-   ![The Google Drive form: read-only, how to cancel the access, the open "Recommended: your own Google sign-in app" section with Client ID and Client secret fields, and a "Sign in with Google Drive" button](images/settings-cloud-drive-start.webp)
+   ![The Google Drive form: read-only, how to cancel the access, the folded "Advanced: your own Google sign-in app" section (Client ID and Client secret inside), and a "Sign in with Google Drive" button](images/settings-cloud-drive-start.webp)
 
 2. Click **Sign in with ...**, then **Open the ... sign-in page**. It opens the provider's own sign-in page in a new
    tab. Sign in with your own account and approve.
@@ -912,7 +914,8 @@ from anything else (Dropbox, MEGA, public buckets, ...) aren't supported, and th
 click **Use '…' (this folder)**: the button names the folder it will use. The page then shows how the photos will be
 read as cameras, for example "2 cameras found: Creek Stand (10,230 photos) · North Ridge (8,610 photos)" (a big
 cloud folder can take a minute). If everything is inside one more folder, it asks **Did you mean the '…' folder?**
-with a one-click **Use '…' instead**. If the cameras look right, click **Use '…' as photo source**. The server starts
+with a one-click **Use '…' instead**. If the cameras look right, click **Use '…' instead of the default storage**
+(or **Also read '…' (add it as a storage)** to read it beside the storages you have). The server starts
 reading the new photos within a few minutes; the Photo source card shows them coming in.
 
 The connection then appears under **Your connections** in the same card (the service, account or address, and the
@@ -1078,8 +1081,8 @@ The browser you set the server up with is signed in already. To sign in from ano
 3. Paste it in **Paste your key here** and click **Sign in**. The browser remembers it, so you sign in once per browser.
 
 **Lost the token?** On any device that's still signed in, click **Connect your phone** at the top, open **Type the address instead** and click
-**Copy** next to **Access key** (or **Show** to see it first). **"Wrong token"?** Copy it again, without spaces at either end; if someone
-pressed **New token**, the old one stopped working.
+**Copy** next to **Access key** (or **Show** to see it first). **"Wrong access key"?** Copy it again, without spaces at either end; if someone
+pressed **New access key**, the old one stopped working.
 
 This token is the **admin** key: it can do everything. Keep it to yourself; give other people a share key instead
 ([step 6](#6-share-with-someone-optional)). Signing out, and what each part of the web app does, is in the
@@ -1141,7 +1144,7 @@ You need the CheapHunter app on your phone, and a computer (or a second screen) 
    **Status** for the admin key; and under **Test or disconnect**, **Test the connection** and **Disconnect from
    this server**.
 
-   <img src="images/app-forecast.webp" width="320" alt="The app's Forecast screen: the Server button at the top right, the Cameras: picker, the animal choice, and the best sits with dates, times, how much better than usual, the weather, the chance of a visit and a See this morning button"> <img src="images/app-paired.webp" width="320" alt="The app's Forecast server screen when connected: under Connected, server http://192.168.1.50, key Admin (full access to this server) and Connection: Home network only with the date you allowed it; under Server tools, Share with someone, Upload photos, Photos & storage, Server settings, Open web control panel and Check for new versions">
+   <img src="images/app-forecast.webp" width="320" alt="The app's Forecast screen: the Server button at the top right, the Cameras: picker, the animal choice, and the best sits with dates, times, how much better than usual, the weather, the chance of a visit and a See this morning button"> <img src="images/app-paired.webp" width="320" alt="The app's Forecast server screen when connected: under Connected, server http://192.168.1.50, key Admin (full access to this server) and Connection: Home network only with the date you allowed it; under Server tools, Share with someone, Upload photos, Photos & storage, Server settings, Server settings in a browser and Check for new versions">
 
 Using the forecast in the app (cameras, the season log, share keys, offline) is in the
 [user guide](howto/use-the-forecast-in-the-app.md).
@@ -1152,7 +1155,7 @@ Using the forecast in the app (cameras, the season log, share keys, offline) is 
   browser first.
 - *It can't reach the server:* is the phone on the same network (for a home address like `192.168.1.50`), or on
   mobile data for an internet address? Open the same address in the phone's browser to check.
-- *The key isn't accepted:* someone pressed **New token** since the code was shown. Reload the pairing card and
+- *The key isn't accepted:* someone pressed **New access key** since the code was shown. Reload the pairing card and
   scan again.
 
 <details>
@@ -1166,7 +1169,7 @@ Using the forecast in the app (cameras, the season log, share keys, offline) is 
 No QR code? `PUBLIC_URL` isn't set. Set it under **Connect your phone → Change the server's address → Public address** (or in `.env`),
 and the QR code appears.
 
-**New token** (on the pairing card, or `chforecast pair --rotate`) makes a new admin token: every app and browser
+**New access key** (on the pairing card, or `chforecast pair --rotate`) makes a new admin token: every app and browser
 using the old one is signed out, so pair again afterward. Share keys keep working. If you set `API_TOKEN` in
 `.env` yourself, change it there instead.
 
@@ -1262,8 +1265,8 @@ They need the free CheapHunter app on their phone. Nothing else to install, and 
 
 - **Web control panel:** in **Sharing & access**, each key is one row with what it can see and when it was
   last used. Click it to open it (one row is open at a time):
-  - Change the buddy's name, **What can they see?** or **Which places?**, then click **Save** (it turns on once something changed, and
-    says **Saved ✓**).
+  - Change the buddy's name, **What can they see?** or **Which places?**, then click **Save** (it turns on once something changed;
+    **Share key saved** confirms it).
   - **Make a new key for** the name: for a lost key. Confirm, and the new key is shown once with **Copy key**, same
     name and access; the old one stops working at once.
   - **Revoke** cuts it off at once. The row stays, grayed and marked **Revoked**, with **Restore** (the same key
@@ -1329,11 +1332,11 @@ wait on the server and Settings says why. Writing to a storage is your choice: k
 [Giving the server write access](write-access.md).
 If the default storage is the **photo library** at `/drive/CheapHunter/photos` in the container (on the external
 drive if there is one, else on the server's own disk, the `cheaphunter-internal-storage` volume), they go there:
-**Settings → Photos → Storage → Read photos from the drive** (or "from here") makes it a storage and the default.
+**Settings → Photos → Keep photos on this server → Storage → Read photos from the drive** (or "from here") makes it a storage and the default.
 
 ### The photo drive
 
-**Settings → Photos → Storage** shows the drive's name and format, how much space is free, and whether it's healthy. "Read-only"
+**Settings → Photos → Keep photos on this server → Storage** shows the drive's name and format, how much space is free, and whether it's healthy. "Read-only"
 or "Not responding" means the drive had a problem: unplug it, check it on a computer, plug it back in, and restart
 the server. Under 2 GB or 5 % free you get a warning: move old photos off it, or use a bigger drive.
 
@@ -1351,7 +1354,7 @@ system card; it's small, and keeping it there means the server still starts if t
 
 ### SFTP inbox: copy from your phone or computer
 
-**Settings → Photos → SFTP inbox → Turn on the SFTP inbox.** The first time, it shows a strong password **once**: press
+**Settings → Photos → Keep photos on this server → SFTP inbox → Turn on the SFTP inbox.** The first time, it shows a strong password **once**: press
 **Copy** and save it in your SFTP app (or a password manager). Then connect with any SFTP app:
 
 | | |
@@ -1392,7 +1395,7 @@ The inbox's login and host key are in backups, so a restored server keeps its fi
 Put a trail camera's SD card (in a USB card reader, or the computer's own slot) into the server, and it copies the
 new photos and videos to the photo library by itself. It needs the **SD-card add-on**, started with the `sdcard`
 profile (`docker compose --profile sdcard up -d`; Portainer: `COMPOSE_PROFILES=sdcard`), then
-**Settings → Photos → SD-card import → Copy camera SD cards by themselves**.
+**Settings → Photos → Keep photos on this server → SD-card import → Copy camera SD cards by themselves**.
 
 ![Settings, SD-card import](images/settings-sdcard.webp)
 
@@ -1448,7 +1451,7 @@ web app, no commands needed.
 It's safe while the server runs: the database is copied with SQLite's online backup API, which gives a consistent
 snapshot even while new photos are being processed.
 
-1. Sign in to the web app and open **Settings → Backup and restore**.
+1. Sign in to the web app and open **Settings → Backup & restore**.
 2. Leave **Protect with a password** checked and type a password (at least 8 characters) twice. Keep it in a
    password manager: without it the backup can't be opened.
 3. Click **Download a backup**. Your browser saves `forecast-backup-YYYYMMDD-HHMMSS.tar.gz.enc`.
@@ -1472,7 +1475,7 @@ a USB stick or in cloud storage. Without one, treat it like a password.
 Restoring replaces everything on the server with the backup: on the same machine after a problem, or on a new one.
 
 1. On a new machine, install as usual first ([1. Install the server](#1-install-the-server)), with your saved `.env` if you had one.
-2. Sign in to the web app and open **Settings → Backup and restore**. (A brand-new server: see
+2. Sign in to the web app and open **Settings → Backup & restore**. (A brand-new server: see
    [Move to a new server](#move-to-a-new-server) below instead.)
 3. Under **Restore from a backup**, choose the backup file, and type its password if it has one.
 4. Click **Restore from a backup…**, read **This replaces everything on this server**, and click **Replace
@@ -1793,10 +1796,10 @@ Look at the logs first: `docker compose logs -f forecast` (Ctrl+C to stop watchi
 | `error while mounting volume ... invalid argument` or `unknown filesystem type` | `DRIVE_FS` doesn't match the drive's format (exfat, vfat, ntfs3, ext4), or for ext4 `DRIVE_OPTIONS=noatime` is missing. Fix `.env`, run `docker volume rm cheaphunter-photo-drive`, then `docker compose up -d`. |
 | The server won't start with the drive: `failed to copy file info ... lchown ... operation not permitted` | Your `docker-compose.yml` is from v0.1.8 or older: get the current one, or change both `${DRIVE:-internal-storage}:/drive` lines to end in `:/drive:nocopy`. Then `docker compose up -d` again. |
 | Storage says "Read-only" or "Not responding" | The drive had an error. Stop the server, check the drive on a computer, plug it back in, start again. |
-| SFTP app: "connection refused" | The inbox is off (Settings → Photos → SFTP inbox), the port is wrong (2222), or your device isn't on the home network. |
+| SFTP app: "connection refused" | The inbox is off (Settings → Photos → Keep photos on this server → SFTP inbox), the port is wrong (2222), or your device isn't on the home network. |
 | SFTP app: "permission denied" when copying | Upload-only mode: files can't be replaced, read back or deleted. Upload under a new name, or switch to "Read and write". |
 | SD-card import: "The SD-card add-on isn't running" | Start with `docker compose --profile sdcard up -d` (Portainer: `COMPOSE_PROFILES=sdcard`). `docker compose logs sdcard` shows why it stopped. |
-| A card is put in and nothing happens | Turn on **Settings → Photos → SD-card import**. The card must be FAT32 or exFAT; a card the computer opened by itself (a desktop) is left alone. |
+| A card is put in and nothing happens | Turn on **Settings → Photos → Keep photos on this server → SD-card import**. The card must be FAT32 or exFAT; a card the computer opened by itself (a desktop) is left alone. |
 | Forgot the admin token | `docker compose exec forecast chforecast pair` shows it (or `docker compose exec forecast cat /data/api_token`). |
 
 More for proxies: [reverse-proxy.md](reverse-proxy.md#troubleshooting). For cloud storage:

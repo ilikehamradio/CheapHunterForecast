@@ -63,11 +63,14 @@ async function steps(page, shot, settle) {
   await settle();
   await shot("app-pair");
 
-  // Type the address, so the key shows only as dots (no prefix: the app tries https first, then asks about http)
+  // Type the address, so the key shows only as dots (no prefix: the app tries https first, then asks about http).
+  // The key box is "Access key or pairing code" (it also takes a code from the server's Add another device); it's
+  // found by its type, so a reworded label doesn't stop the run.
   await choices.locator('[data-test="connect-type"]').click();
-  await page.getByLabel("Server address").fill(SHOWN.replace("http://", ""));
-  await page.getByLabel("Access key", { exact: true }).fill(token);
-  await page.locator('[data-test="step-type"]').filter({ visible: true }).getByRole("button", { name: "Connect", exact: true }).click();
+  const typed = page.locator('[data-test="step-type"]').filter({ visible: true });
+  await typed.locator('input[type="url"]').fill(SHOWN.replace("http://", ""));
+  await typed.locator('input[type="password"]').fill(token);
+  await typed.getByRole("button", { name: "Connect", exact: true }).click();
   const alert = page.locator("ion-alert");
   await alert.waitFor({ state: "visible", timeout: 30000 });
   await settle(600);

@@ -26,15 +26,16 @@ disclaimers: none
 <details>
 <summary>More detail</summary>
 
-![The page banner with three lines, each with a thin bar: spotting animals, checking photo links and bringing in results](../images/web-banner-jobs.webp)
+![The page banner with three lines, each with a thin bar: spotting animals, checking storage and bringing in results](../images/web-banner-jobs.webp)
 
-Other lines you may see: **Rebuilding thumbnails**, **Making thumbnails** (made ahead in the background),
-**Checking storage** and **Syncing photos with storage** ([sync](sync-photos-with-storage.md)), **Copying from SD
-card…** or **Copying from the SFTP inbox**, **Bringing in results** ([bring in results](bring-in-results-from-another-server.md)),
-**Updating animal labels**, and **Checking your photos again with what you taught it** (after you
-[fix a wrong animal](fix-a-wrong-animal.md)). The time left is a rough guess from the last few minutes; at the start it says
-**working out time left…**. The server looks for new photos every 5 minutes by default
-([change it](change-how-photos-are-counted.md)). A photo already done never turns failed because its file can't be
-read: it keeps its results.
+Other lines you may see: **Rebuilding thumbnails**, **Making thumbnails** (made ahead in the background), **Checking
+storage** and **Syncing photos with storage** ([sync](sync-photos-with-storage.md)), **Copying from SD card…** or
+**Copying from the SFTP inbox**, **Bringing in results** ([bring in
+results](bring-in-results-from-another-server.md)), **Updating animal labels**, **Updating photo times** (after a
+[clock fix](fix-a-camera-clock.md)), and **Checking your photos again with what you taught it** (after you [fix a
+wrong animal](fix-a-wrong-animal.md)). The time left is a rough guess from the last few minutes; at the start it says
+**working out time left…**. The server looks for new photos every 5 minutes by default ([change
+it](change-how-photos-are-counted.md)). A photo already done never turns failed because its file can't be read: it
+keeps its results.
 
 </details>

@@ -23,6 +23,6 @@ disclaimers: forecast-limits, regs
 - The forecast is text only. Photos show only on the Season log of the Android app
   ([the season log in the app](see-recent-activity-in-the-app.md)).
 - With a share key, it shows only what that key allows. A key limited to one property sees only that
-  property's cameras under **Cameras:**, and no server tools, visit logging or web control panel link.
+  property's cameras under **Cameras:**, and no server tools or visit logging.
 
 ![The same screen in the dark theme](../images/app-forecast-dark.webp)

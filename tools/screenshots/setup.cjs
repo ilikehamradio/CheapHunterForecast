@@ -41,6 +41,25 @@ async function main() {
     await page.setViewportSize(vp);
   };
   const settle = (page) => page.waitForLoadState("networkidle").then(() => page.waitForTimeout(300));
+  // After the address step: on a Raspberry Pi, or with a drive at /drive, the wizard first asks about an external
+  // drive ("Use an external drive for photos"); it's skipped here (setup-storage comes from storage.cjs). Then the
+  // photos step, which first says "Looking for photos…" while the server lists the folder: that can take a while
+  // on a busy computer, so the wait allows what the page itself allows (300 s), and a stop says what was on screen.
+  const toPhotos = async (page, ready) => {
+    const drive = page.locator("#setup h2:text-is('Use an external drive for photos')");
+    const photos = page.locator(ready);
+    try {
+      await drive.or(photos).first().waitFor({ timeout: 60000 });
+      if (await drive.isVisible()) {
+        await page.locator("#setup .spin").waitFor({ state: "detached", timeout: 60000 });
+        await page.click("#snext");
+      }
+      await photos.first().waitFor({ timeout: 300000 });
+    } catch (e) {
+      const text = await page.locator("#setup").innerText().catch(() => "");
+      throw new Error(`the photos step didn't show ${ready}. On screen:\n${text}\n${e.message}`);
+    }
+  };
   const scrub = (page) => page.evaluate((w) => {   // temporary demo paths as a Docker install shows them
     const it = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n; (n = it.nextNode());) if (n.nodeValue.includes(w)) n.nodeValue = n.nodeValue.split(w + "/setup-models").join("/data/models").split(w + "/data/photos").join("/photos").split(w).join("/data");
@@ -95,12 +114,12 @@ async function main() {
   await page.route("**/web/api/admin/sources/test", (r) => r.fulfill({ contentType: "application/json",
     body: JSON.stringify({ ok: true, photos: 0, cameras: {} }) }));
   await page.click("#snext");
-  await page.locator("#setup .setupways").waitFor();
+  await toPhotos(page, "#setup .setupways");
   await settle(page);
   await shot(page, "setup-photos-empty");
   await page.unroute("**/web/api/admin/sources/test");
   await page.click("#sagain");
-  await page.locator("#setup .cams").waitFor();
+  await toPhotos(page, "#setup .cams");
   await settle(page);
   await scrub(page);
   await shot(page, "setup-photos");
@@ -158,7 +177,7 @@ async function main() {
   await shot(page, "setup-desktop-location");
   await page.click("#snext");
   for (const step of ["#stz", "#swhere"]) { await page.locator(step).waitFor(); await page.click("#snext"); }
-  await page.locator("#setup .cams, #setup #sagain").first().waitFor();
+  await toPhotos(page, "#setup .cams, #setup #sagain");
   await page.click("#snext");
   await page.locator("#setup .spcheck").waitFor();
   await page.click("#snext");

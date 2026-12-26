@@ -13,7 +13,8 @@ disclaimers: none
 3. In the folder that holds your camera folders, press **Use '…' (this folder)**. The button names the folder
    you're in, not one in the list.
 4. Check how it would be read: "2 cameras found: Creek Stand (10,230 photos) · North Ridge (8,610 photos)".
-5. If it looks right, press **Use '…' as photo source**.
+5. If it looks right, press **Use '…' instead of the default storage**. (**Also read '…' (add it as a storage)**
+   keeps reading your other storages too: see [use several storages](use-several-storages.md).)
 
 ![The folder picker: the path you're in, how many photos and folders it holds, a folder with Open ›, and Use '/photos' (this folder) and Close](../images/settings-folder-picker.webp)
 

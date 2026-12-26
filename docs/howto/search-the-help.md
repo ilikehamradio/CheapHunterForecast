@@ -8,7 +8,7 @@ order: 15
 image: web-howto.webp
 disclaimers: none
 ---
-1. Tap **How to** under the title at the top of the page. It's also on the sign-in page and in **Settings → Help**.
+1. Tap **How to** under the title at the top of the page. It's also in **Settings → Help**, and on the sign-in page as **Help**.
 2. Type what you're trying to do, like "share with my buddy", "camera direction" or "photos not showing". Typos are
    fine.
 3. Tap the how-to you want. It opens with its steps, a picture of the screen and its **Good to know** notes.

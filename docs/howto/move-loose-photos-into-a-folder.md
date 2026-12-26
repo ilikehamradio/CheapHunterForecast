@@ -14,11 +14,13 @@ so they wait unread. The server can move them for you, only with your yes.
 1. **Make a backup** of that storage first.
 2. Open **Settings → Photos → Folders & cameras**. Adding a storage offers it by itself; otherwise press **Look for
    loose photos** in the storage's box.
-3. Pick where they go: a new folder you name (as a camera you pick), or a camera folder you already have.
-4. The first time, read the write warning, check **I've read this…**, and press **Move photos**.
+3. Pick where they go in **Move them into**: **A new folder…** (type its name and pick the **Camera for these
+   photos**), or a camera folder you already have.
+4. Press **Move … photos…** (it counts them). The first time, read the write warning and check **I've read this…**.
+   Press **Move photos**.
 5. Wait for **Done**. It lists anything it couldn't move, with the reason. Press **OK**.
 
-![A storage box: photos and videos found at the top that aren't in a camera folder, Move them into a new folder named Unsorted, the note that each file is copied, checked and then the original deleted, and the Move and Leave them where they are buttons](../images/settings-folders-tidy-offer.webp)
+![A storage box: photos and videos found at the top that aren't in a camera folder, Move them into a new folder named Unsorted, the note that each file is copied, checked and then the original deleted, and the Move … photos… and Leave them where they are buttons](../images/settings-folders-tidy-offer.webp)
 
 - Each file is copied, checked, then the original deleted, so the login needs delete permission there. Nothing is
   ever overwritten, and nothing is lost if it stops partway (**Stop after this photo**).

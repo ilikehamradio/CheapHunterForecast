@@ -9,7 +9,7 @@ except the routes that stream a file with limits of their own (photo uploads, a 
 a database to merge). Errors are `{"detail": "<one line in plain words>"}`: a malformed request is 422 with where
 and what (`"days: should be a whole number"`, `"from: that isn't a date: use YYYY-MM-DD, or YYYY-MM-DDTHH:MM"`),
 never the value sent; the photo-source and backup routes answer 400 instead. Names and labels (cameras, properties,
-share keys) are trimmed and up to 80 characters; a blank one, or only spaces, is 422 (`"name: can't be empty"`). Every route except `/api/v1/health` needs `Authorization: Bearer <token>` (or
+share keys) are trimmed and up to 80 characters; a blank one, or only spaces, is 422 (`"name: can't be empty"`). Every route except `/api/v1/health` (and the pages and sign-in routes that say "no token" below) needs `Authorization: Bearer <token>` (or
 `X-API-Token: <token>`). Every `GET` route also answers `HEAD` the same way (the same status and headers, no body),
 so an uptime monitor can check `/` or `/api/v1/health` with either. The token is one of two kinds:
 
@@ -37,7 +37,7 @@ so an uptime monitor can check `/` or `/api/v1/health` with either. The token is
 | Route | Who | |
 |---|---|---|
 | `GET /api/v1/whoami` | any key | `{"role": "admin"}` or `{"role": "share", "key_id", "label", "scopes", "properties", "cameras"}` (`null` = no limit), so a client can show the right screens |
-| `GET /api/v1/properties` | any key | `[{"property_id", "name", "cameras": [{"camera", "name"}]}]`, only what the key can see (a share key sees a property only if it can see one of its cameras). The admin also gets `note`, `lat`, `lon`, `default` and each camera's `lat`, `lon`, `facing` and `fov` |
+| `GET /api/v1/properties` | any key | `[{"property_id", "name", "cameras": [{"camera", "name"}]}]`, only what the key can see (a share key sees a property only if it can see one of its cameras). The admin also gets `note`, `lat`, `lon`, `default`, `delete_blocked` (why it can't be deleted, or `null`) and each camera's `lat`, `lon`, `facing`, `fov` and `range_m` |
 | `POST /api/v1/properties`, `PATCH/DELETE /api/v1/properties/{id}` | admin | add `{name, note?, lat?, lon?}` (lat and lon together or neither), rename or relocate (both `null`: back to the default location), delete (refused for the first property, one with cameras, or one a share key uses) |
 | `GET /api/v1/forecast?days=7&animal=buck&cameras=&properties=` | admin, `forecast` | hourly chance per animal, hot/cold heat, best sit windows, weather, for a camera selection (see below) |
 | `GET /api/v1/visits`, `/api/v1/sightings` | admin, `activity` | history, filter with `from`, `to`, `cameras`, `properties`, `label` (`camera=` still works); visits carry `property_id`. With `photos` (and for the admin) each also carries `photo_id`: the photo this caller may open, or `null` (a key without `photos` gets no `photo_id` field at all) |
@@ -54,7 +54,7 @@ so an uptime monitor can check `/` or `/api/v1/health` with either. The token is
 | `POST /api/v1/recheck/undo`, `POST /api/v1/recheck/notice/dismiss` | admin | `{"job": "recheck:<id>"}`: put back what a run changed (your own labels stay; 404 for an unknown run), answering `{"photos", ...GET}`; close the switch notice. Share keys get 403 on every re-check route |
 | `GET /api/v1/status` | admin | version, `data_as_of`, queue counts, cameras (with `property_id`, `photos` counted and `copies`: files left out because they hold the same bytes as a photo counted already), source health, and `activity` (below) |
 | `GET /api/v1/cameras`, `PATCH /api/v1/cameras/{id}` | admin | `[{camera, name, note, clock, offset_hours, property_id, lat, lon, facing, fov, range_m, view}]`; rename, notes, `property_id` (move it), `lat`/`lon`, `facing`, `fov` and `range_m` (below), clock fixes (a clock or offset change works that camera's photo times out again from the stored camera times; no photo is processed again). `PATCH` answers with the camera in the same shape |
-| `GET /api/v1/refills?property=`, `POST/DELETE /api/v1/refills` | admin | your own trips to the cameras ("I was at a camera": a card pull, a refill, a check), which count toward "since people were there" in the forecast. `POST` takes `ts` (local time, required), `note`, and optionally `camera` (which camera; the visit is then on that camera's property, 422 if a different `property_id` is sent too, 404 for an unknown camera), `kind` (`card`, `refill`, `check`, `other`, or `""`: not said) and `property_id` (default 1, used when no `camera` is sent). Older apps that send only `ts`, `note` and `property_id` still work. `GET` rows are `{refill_id, property_id, ts, note, camera, kind}`; older entries have `camera: null` and `kind: ""`. The forecast counts each visit for its whole property |
+| `GET /api/v1/refills?property=`, `POST /api/v1/refills`, `DELETE /api/v1/refills/{id}` | admin | your own trips to the cameras ("I was at a camera": a card pull, a refill, a check), which count toward "since people were there" in the forecast. `POST` takes `ts` (local time, required), `note`, and optionally `camera` (which camera; the visit is then on that camera's property, 422 if a different `property_id` is sent too, 404 for an unknown camera), `kind` (`card`, `refill`, `check`, `other`, or `""`: not said) and `property_id` (default 1, used when no `camera` is sent). Older apps that send only `ts`, `note` and `property_id` still work. `GET` rows are `{refill_id, property_id, ts, note, camera, kind}`; older entries have `camera: null` and `kind: ""`. The forecast counts each visit for its whole property |
 | `GET/PUT /api/v1/feeder?property=` | admin | one property's automatic feeder schedule (default property 1) |
 | `GET/POST /api/v1/share-keys`, `PATCH/DELETE /api/v1/share-keys/{id}`, `POST /api/v1/share-keys/{id}/revoke`, `/restore`, `/rotate`, `POST /api/v1/share-keys/sharing-note` | admin | list, make, edit and delete share keys (`sharing-note`: accept the photos note once for the server), with optional `properties` and `cameras` limits. Turning on `photos` needs the server's one acceptance of the photos note, or `"photos_ack": {"accept": true, "version": N}` in the same request (422 without either; see below). `revoke` cuts a key off at once but keeps it listed (`revoked_at` set) until `restore` (the same key works again) or `DELETE`. `rotate` gives a key a new secret with the same label and access, and the old secret stops working at once (409 for a revoked key). The key itself is only in the `POST /share-keys` and `rotate` responses; only its hash is stored |
 
@@ -82,11 +82,11 @@ this server supports them by the keys being there:
 ```json
 GET /api/v1/cameras
 [{"camera": "creek", "name": "Creek crossing", "note": "", "clock": "local", "offset_hours": 0.0, "property_id": 2,
-  "lat": null, "lon": null, "facing": 135, "fov": 50}]
+  "lat": null, "lon": null, "facing": 135, "fov": 50, "range_m": null, "view": "auto"}]
 
 GET /api/v1/properties (admin)
 [{"property_id": 2, "name": "Clear Creek", "cameras": [{"camera": "creek", "name": "Creek crossing", "lat": null,
-  "lon": null, "facing": 135, "fov": 50}], "note": "", "lat": null, "lon": null, "default": false,
+  "lon": null, "facing": 135, "fov": 50, "range_m": null}], "note": "", "lat": null, "lon": null, "default": false,
   "delete_blocked": "move this property's cameras to another property first"}]
 ```
 
@@ -218,7 +218,7 @@ eye is never changed. A recount (`POST /web/api/admin/recount`, the CLI's `chfor
 itself after an update that changes these rules) applies them to photos processed before, from the stored boxes;
 its `last_recount` adds `copies`, the photos it found to be duplicates.
 
-**Forecast response.** The top level keeps its original shape (`status`, `built_at`, `data_as_of`, `hours`,
+**Forecast response.** The top level keeps its original shape (`status`, `api_version`, `built_at`, `data_as_of`, `hours`,
 `animals{g: {name, n_visits, visits, usual, season_per_day, recent_per_day, effects, hours, windows}}`, `notes`,
 `fit_hours`, `fit_days`, `weather_hours_used`; `fit_days` counts calendar days with a camera running, while each
 property's own `fit_days` counts that property's). `n_visits` is the hours with a visit (what the model fits on);
@@ -356,11 +356,12 @@ app's own WebView origins, `https://localhost` (Android) and `capacitor://localh
 The web app's **Folders & cameras** card. The server reads every storage at the same time; a photo is known by its
 storage and its path there. **Admin token only**: a share key gets 403 from every one of these routes (they aren't
 on the share allowlist), no or a wrong token 401. No answer holds a password, key or sign-in: a storage is named in
-plain words (`where`, `name`, `detail`) and the `spec` (`local:/folder` or `rclone:<connection>:<folder>`).
+plain words (`where`, `name`, `detail`); `GET /web/api/admin/sources` also gives each one's `spec` (`local:/folder` or
+`rclone:<connection>:<folder>`).
 
 | Route | |
 |---|---|
-| `GET /web/api/admin/folders?fresh=false` | `{"storages":[Storage], "cameras":[{camera, name, property, photos, sd_card}], "show_default":bool, "default":id, "default_note":Note\|null, "imports_waiting":Waiting\|null, "library":{spec, added}}`. Top folders are listed at most once a minute (`fresh=true` lists again). The top of a storage (folder `"/"`, `"top":true`: loose photos, dated folders and a memory card's DCIM/100MEDIA folders there; a real folder named `main` is a camera folder like any other) has no row when it holds no photos now, and `"waiting":true` (with `camera` null, `read` false) while its photos wait for the owner to pick their camera. Each storage's top waits for its own pick |
+| `GET /web/api/admin/folders?fresh=false` | `{"storages":[Storage], "cameras":[{camera, name, property, photos, sd_card}], "show_default":bool, "default":id, "default_note":Note\|null, "imports_waiting":Waiting\|null, "fingerprints":{…}, "library":{spec, added}}` (`fingerprints` as in `GET /api/v1/status`). Top folders are listed at most once a minute (`fresh=true` lists again). The top of a storage (folder `"/"`, `"top":true`: loose photos, dated folders and a memory card's DCIM/100MEDIA folders there; a real folder named `main` is a camera folder like any other) has no row when it holds no photos now, and `"waiting":true` (with `camera` null, `read` false) while its photos wait for the owner to pick their camera. Each storage's top waits for its own pick |
 | `POST /web/api/admin/folders` | `{"folders":[{"storage":id, "folder":"creek", "read":true, "camera":"water"\|null, "new_name":"Back forty"\|null}]}`: check or uncheck folders and pick each one's camera (`camera` null: the one named like the folder; `new_name`: a new camera with that name). Photos already here move to the camera picked and keep their results. `{"moved", "cameras_added", "cameras_removed", "read_on", "read_off", "overview"}`; 409 with the reason for an unknown storage, folder or camera, or for the top of a storage checked with no camera; 503 "Not saved: …" when a sync or a storage change keeps it from starting within 30 s (nothing changed) |
 | `POST /web/api/admin/storages` | `{"source":"rclone:nas:trailcam", "default":false}`: read one more storage too; its folders start read. Tested first (422 like `sources/test`) |
 | `POST /web/api/admin/storages/{id}/stop` · `/start` | Stop reading a storage (its photos stay), or read it again. 409 for the only one read |
@@ -376,13 +377,15 @@ plain words (`where`, `name`, `detail`) and the `spec` (`local:/folder` or `rclo
 Each answers `{..., "overview"}` (as `GET /folders`); 404 for an unknown storage.
 
 **Storage:** `{"id", "kind", "short", "where", "name", "detail", "default", "enabled", "state", "last_ok",
-"down_since", "error", "photos", "writable", "spec", "folders", "folders_more", "listed", "list_error"}`. `kind` is
+"down_since", "error", "photos", "writable", "folders", "folders_more", "listed", "list_error"}` (and `"spec"` in
+`GET /web/api/admin/sources`). `kind` is
 `library`, `local`, `smb`, `sftp`, `webdav`, `nextcloud`, `owncloud`, `s3`, `b2`, `drive`, `onedrive` or `link`;
 `short` is the name in front of each folder (`NAS`, `NAS 2`), `where` the box's heading (`On your NAS (SMB)`);
 `state` is `ok`, `waiting` (not read yet), `down` (not answering since `down_since`, `error` in plain words),
 `paused` or `stopped`; `writable` whether imports and uploads can go there. Each folder:
-`{"folder", "name", "place", "photos", "read", "camera", "camera_exists", "new_camera_name", "in_storage", "new"}`
-(`place` like `NAS › creek`; `in_storage` false for a folder that's only in the database now). Each storage also has
+`{"folder", "top", "name", "place", "photos", "copies", "read", "camera", "camera_exists", "waiting",
+"new_camera_name", "in_storage", "new"}` (`place` like `NAS › creek`; `copies`: files left out as the same bytes as a
+photo counted already; `in_storage` false for a folder that's only in the database now). Each storage also has
 `"top_there"` (its top holds photos now) and `"tidy"` (`{"scan", "scanning", "dismissed", "writable", "problem",
 "accepted", "warning", "default_folder", "job"}`, null for a stopped storage). **Scan:** `{"photos", "videos", "bytes", "loose",
 "dated":[names], "card":[names], "other_files", "first", "last", "cut", "error", "scanned_at"}` (dates by file date).
@@ -518,7 +521,8 @@ A new server is **closed until it's set up**. Until the first setup step is done
 | `GET /setup` | the setup page (the web app); `GET /` redirects here, keeping the query string |
 | `GET /web/api/setup/status` | `{"claimed": false, "home_network": bool, "why": str|null, "locked_seconds": int, "version"}`; once claimed: `{"claimed": true, "signed_in": bool, "owner": bool, "finished": bool|null}` (`owner`: this browser opens the owner's page, with the admin key or the CheapHunter app's session; the web app goes straight to sign-in when it's false) |
 | `POST /web/api/setup/claim` | `{"code": "XXX-XXX-XXX"}`, or `{}` from the home network. 200 `{"ok": true, "how": "code"|"home network"}` makes the admin token, sets the web app's sign-in cookie and opens the server. 403 wrong code (with tries left) or not the home network; 429 locked out (`Retry-After`); 409 already set up |
-| `GET /static/...` | the page's files |
+| `GET /static/...`, `GET /favicon.ico` | the page's files |
+| `GET /howto` | the How-to help pages (no data) |
 
 Everything else, `/api/v1/*` included, returns **503** with
 `{"detail": "This server isn't set up yet. ...", "setup_required": true, "setup_url": "/setup"}`, whatever token
@@ -533,16 +537,16 @@ doe, fawn and `none` give 422), after which the server relabels the stored boxes
 keys get 403.
 
 **Detection models** (admin only; share keys get 403, and an unclaimed server answers 503 as above):
-`GET /web/api/admin/models` gives `{"release", "total_size", "source", "hosts", "installed", "files": [{"name",
-"size", "sha256", "what", "state", "partial"}], "job": {"state", "files": {name: {"done", "total", "state"}},
-"error"}, "detector_installed", "classifier", "models_dir"}`, where a file's `state` is `missing`, `ok` (the
+`GET /web/api/admin/models` gives `{"release", "title", "total_size", "source", "hosts", "installed", "files":
+[{"name", "size", "sha256", "url", "what", "state", "partial"}], "job": {"state", "files": {name: {"done", "total",
+"state"}}, "error"}, "detector_installed", "embedder", "classifier", "labels", "models_dir"}`, where a file's `state` is `missing`, `ok` (the
 release's file), `unchecked` (right size, not hashed yet) or `other` (not the release's: your own export, or
 damaged) and the job's is `idle`, `running`, `done`, `error` or `cancelled`. `POST /web/api/admin/models/download`
 `{"replace": false}` starts the download from the GitHub release in the background (409 if one is running; with
 `replace`, files in state `other` are replaced too); poll `GET /web/api/admin/models` for progress. The server
 loads the files as soon as they're in place, with no restart. `POST /web/api/admin/models/check` hashes the files
 (a few seconds) and answers the same; `POST /web/api/admin/models/cancel` stops a download (the partial file is
-kept, so the next one resumes). `labels` in the answer is `{"head", "classified", "own_model", "own_model_backup",
+kept, so the next one resumes). `labels` in the answer is `{"head", "classified", "own_model", "own_model_error", "own_model_backup",
 "other_model": {"boxes", "photos"}, "relabel_pending", "relabel_chosen", "max_bytes", "last_reclassify"}`:
 `other_model` counts the labels made by a species head this server has never used (a restored or merged database),
 which are kept as they are. `POST /web/api/admin/models/classifier` with a `classifier.json` as the request body
@@ -613,11 +617,12 @@ photo source that uses it keeps working with the new settings (it's reopened). N
 
 ## Database
 
-Schema version 2 (properties) is applied on start. An existing version-1 database is migrated in
-place: every camera, visit and refill goes to property 1 ("Main property", renamed freely), the single feeder
+The database is brought up to the current schema (version 18) on start, one step at a time, in place. The
+version-2 step (properties) migrates a version-1 database: every camera, visit and refill goes to property 1 ("Main property", renamed freely), the single feeder
 row becomes property 1's feeder, and the weather cache is dropped and refetched per location on the next forecast
 rebuild (needs network access and `WEATHER_ENABLED`).
 
-The CheapHunter API never serves photos. The browser web app's own routes (`/web/api/...`, admin token or its sign-in
-cookie only) do, so you can look at your photos on your own server.
+The `/api/v1` routes never serve photos. The web app's own photo routes (`/web/api/photos/...`) do, so you can look
+at your photos on your own server: for the admin (the token or the web app's sign-in cookie), and for a share key only
+with the opt-in `photos` scope ([Share keys with photos](#share-keys-with-photos)).
 
