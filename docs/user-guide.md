@@ -710,7 +710,7 @@ last person the cameras saw, or a trip you logged. These are patterns from your 
 4. To remove such copies, press **Delete copies** next to that count, look at the list, then **Delete … copies** and
    confirm. One file of each photo stays, and no count changes.
 
-![The Cameras list: each camera with its property, folder, number of photos, newest photo and clock setting](images/web-cameras.webp)
+![The Cameras list: each camera with its property, folder, number of photos, newest photo and clock setting; Trail has 12 copies, with a Delete copies button](images/web-cameras.webp)
 
 - With a property or camera picked at the top, the list shows only those cameras. Press **Show all … cameras** to
   see every one. A picked property whose cameras haven't sent anything yet says so, with a button back to all of
@@ -873,7 +873,7 @@ Every photo comes through your server: the browser never links to your photo sto
 
 ![A season-log day card with its Wrong animal? picker open under it: What is it really?, It says: Probably doe, a line saying what this changes, a wide Not an animal button, big buttons for Buck, Doe (now), Deer (not sure if buck or doe), Fawn, Turkey, Raccoon, Coyote, Squirrel, Rabbit and More animals, How many at once? and Close](images/web-fix-animal.webp)
 
-![After a tap: the picker is gone and the card shows Doe, with a Checked by you badge, and Wrong animal? under it](images/web-fix-animal-saved.webp)
+![After a tap: the picker is gone and the card shows Fawn (spotted), with a Checked by you badge and the Wrong animal? button](images/web-fix-animal-saved.webp)
 
 - On a day card, the fix is for that animal in the whole visit, every photo in it. A visit of several photos also
   offers **Only this photo**: the one on the card. In the photo viewer it's always that one photo.
