@@ -683,3 +683,13 @@ def test_the_waiting_cutoff_is_in_the_payload(service):
     assert f["fit_through"] == p.until.strftime(ISO) < f["data_as_of"]
     assert f["fit_hours_left_out"] == sum(h > p.until for h in p.act) > 0 and f["cameras_left_out"] == 1
     assert f["fit_note"].startswith("Checked through ") and "1 camera count after the next card pull" in f["fit_note"]
+
+
+def test_the_web_app_shows_the_cutoff_in_the_servers_words():
+    """Under the best sits and in How it works: fit_note as sent (escaped), and the hours actually used."""
+    from pathlib import Path
+    js = (Path(forecast.__file__).parent / "webapp" / "app.js").read_text()
+    assert "const fitNoteHtml = () => F && F.fit_note ? '<p class=\"note fitnote\">' + esc(F.fit_note) + \"</p>\" : \"\";" in js
+    assert '+ "</p>" + fitNoteHtml() : ""));' in js
+    assert "(F.fit_hours - (F.fit_hours_left_out || 0)).toLocaleString()" in js
+    assert '(F && F.fit_note ? esc(F.fit_note) + " " : "")' in js

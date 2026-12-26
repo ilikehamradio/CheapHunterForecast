@@ -502,6 +502,9 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
 4. Read **how often it was right**, at the end of that note: *Checked against your last 9 weeks of photos: the sits
    it rated best had a deer visit 35% of the time, against 21% for a usual sit.* The server checks its forecast
    against your own photos once a day; the note shows once there's enough checked data.
+   If a camera's card hasn't been pulled for a while, a line under it says the day the forecast is checked
+   through (*Checked through Nov 9 … Newer photos from 1 camera count after the next card pull.*): pull that card
+   and the newer photos count.
 
 ![This week: the note that the odds are a guide and not legal advice, the three best sits with date, time, each one's chance of a visit as a big percent with how it compares with usual right under it, the weather, and the week grid](images/web-best-sits-and-week.webp)
 

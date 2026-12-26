@@ -292,7 +292,7 @@ console.log(JSON.stringify([card(false, 0.92, null, {}), card(true, 0.034, null,
             '        : pctNoteHtml(m))') in APP
     assert "Math.round(100 * u2)" not in APP
     assert "top.some(([p, , , w]) => sitPct(m, p, w))" in APP
-    assert '+ (m.accuracy_note ? " " + esc(m.accuracy_note) : "") + "</p>" : ""));' in APP
+    assert '+ (m.accuracy_note ? " " + esc(m.accuracy_note) : "") + "</p>" + fitNoteHtml() : ""));' in APP
     # the grid's legend says it only when there are no cards to say it under
     assert "(pctOk(m) || top.length ? \"\" : '<p class=\"note pctnote\">' + pctNoteHtml(m)" in APP
 

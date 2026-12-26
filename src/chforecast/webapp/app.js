@@ -240,6 +240,9 @@ const locFixHtml = () => GUEST ? "The owner hasn’t set the cameras’ location
   : esc(LOC_FIX) + ' <a class="btn bannerbtn" href="#settings/location">Set the location</a>';
 // the reason there's no % under the cards and the grid
 const pctNoteHtml = m => m && m.pct_reason === "no_location" ? locFixHtml() : esc((m && m.pct_note) || NO_PCT);
+// a camera's card hasn't been pulled: the day the forecast is checked through and whose newer photos wait, in the
+// server's words (fit_note; none when every camera's photos are in)
+const fitNoteHtml = () => F && F.fit_note ? '<p class="note fitnote">' + esc(F.fit_note) + "</p>" : "";
 // "times better than usual" of a chance p against usual, shrunk as the server's self-check found (ratio_power)
 const timesUsual = (p, u, m) => Math.pow(p / u, (m && m.ratio_power) || 1);
 function weekHours(c, m) {
@@ -319,7 +322,7 @@ function renderWeek() {
     + (top.length ? '<p class="note sitnote">' + (top.some(([p, , , w]) => sitPct(m, p, w))
         ? "The % is the chance of at least one visit in the 2 hours. “Better than usual” compares it with a usual 2 hours in shooting light. A rough guide, not a promise."
         : pctNoteHtml(m))
-      + (m.accuracy_note ? " " + esc(m.accuracy_note) : "") + "</p>" : ""));
+      + (m.accuracy_note ? " " + esc(m.accuracy_note) : "") + "</p>" + fitNoteHtml() : ""));
   $("best").querySelectorAll("[data-sit]").forEach(b => b.onclick = () => { const [, i, x] = top[+b.dataset.sit]; goSit(x.c.pid, i); });
   // the grid: one property at a time. The page's one "Cameras:" picker rules it (F6): on "All" (a selection that spans
   // several properties) the grid has a tab for each; on one property or camera it has a plain heading naming it.
@@ -1143,7 +1146,7 @@ const clockName = c => ({local: "follows daylight saving", always_dst: "stays on
 function renderMethod() {
   const gap = CFG ? CFG.visit_gap_minutes : S.visit_gap_minutes || 10;
   morph($("method"), '<h2>How it works</h2><ul class="method">'
-    + "<li>“This week” runs a model fitted on every hour the selected cameras ran" + (F && F.fit_hours ? " (" + F.fit_hours.toLocaleString() + " hours over " + F.fit_days + " days)" : "") + ". It weighs time of day, light, air temperature, how long since people were at the spot (people the camera saw, plus visits you log; in the coming week your own sit counts) and, with more than one, the property; recent weeks count more. Once a day the server checks it against your own photos: percentages are shown only where they came out close to what happened. The page leads with “better/worse than usual” because the percentages are still rough.</li>"
+    + "<li>“This week” runs a model fitted on every hour the selected cameras ran" + (F && F.fit_hours ? " (" + (F.fit_hours - (F.fit_hours_left_out || 0)).toLocaleString() + " hours" + (F.fit_hours_left_out ? "" : " over " + F.fit_days + " days") + ")" : "") + ". " + (F && F.fit_note ? esc(F.fit_note) + " " : "") + "It weighs time of day, light, air temperature, how long since people were at the spot (people the camera saw, plus visits you log; in the coming week your own sit counts) and, with more than one, the property; recent weeks count more. Once a day the server checks it against your own photos: percentages are shown only where they came out close to what happened. The page leads with “better/worse than usual” because the percentages are still rough.</li>"
     + "<li>The season log shows only what the cameras recorded.</li>"
     + "<li>Each photo’s time comes from EXIF or the file name, corrected for each camera’s clock setting" + (GUEST ? "" : " (Settings → Cameras &amp; properties)") + ".</li>"
     + "<li>Animals are found with MegaDetector, and each animal box is labeled by the species classifier; “checked” photos were confirmed by eye.</li>"
