@@ -277,7 +277,7 @@ Per animal (`animals{g}`, and per property in `properties[].animals{g}` for `hou
 | `ratio_power` | 0.7..1 | The self-check's shrink of "times better" |
 | `calibrated` | bool | A Platt calibration from the self-check is applied |
 | `accuracy` | object or `null` | From the self-check's replay: `weeks`, `best_hit` (how often its best fifth of sits had a visit), `all_hit` (every sit), `sits`, `top_hit`, `top_sits` |
-| `accuracy_note` | string or `null` | "How often it was right", to show under the best sits: "Checked against your last 9 weeks of photos: the sits it rated best had a deer visit 35% of the time, against 21% for a usual sit." When the check left newer photos out (`hours_left_out` above 0) it starts "Checked against 9 weeks of your photos, through Nov 9:" instead. `null` while `show_pct` is false |
+| `accuracy_note` | string or `null` | "How often it was right", to show under the best sits: "Checked against your last 9 weeks of photos: the sits it rated best had a deer visit 35% of the time, against 21% for a usual sit." When the check left newer photos out (`hours_left_out` above 0) and ended before the newest photo's day it starts "Checked against 9 weeks of your photos, through Nov 9:" instead. `null` while `show_pct` is false |
 | `model` | object | `version`, `feats`, `half_life_days`, `c`, `checked_at` |
 
 At the top level, `self_check` is `{checked_at, checked_through, hours_left_out, groups{g: {show_pct,

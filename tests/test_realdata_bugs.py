@@ -560,9 +560,18 @@ def test_the_forecast_words_the_accuracy_with_the_cutoff(tmp_path):
     selfcheck.save(con, m)
     a = forecast.build(con, s)["animals"]["deer_all"]
     assert a["show_pct"] and a["accuracy_note"].startswith("Checked against 6 weeks of your photos, through Nov 9:")
-    m.update(hours_left_out=0, cameras_left_out=0)
+    last = lambda: forecast.build(con, s)["animals"]["deer_all"]["accuracy_note"].startswith("Checked against your last 6 weeks")
+    # the check ran to the newest day at another property: "your last" is still true (fit_note names who waits)
+    m.update(checked_through=forecast.build(con, s)["data_as_of"])
     selfcheck.save(con, m)
-    assert forecast.build(con, s)["animals"]["deer_all"]["accuracy_note"].startswith("Checked against your last 6 weeks")
+    assert last()
+    for junk in (12, None, "", ["x"]):                       # a junk date stored: the plain wording
+        m.update(checked_through=junk)
+        selfcheck.save(con, m)
+        assert last()
+    m.update(checked_through=SD_LAST.strftime(ISO), hours_left_out=0, cameras_left_out=0)
+    selfcheck.save(con, m)
+    assert last()
 
 
 @pytest.mark.parametrize("n_cell", [1, 3])

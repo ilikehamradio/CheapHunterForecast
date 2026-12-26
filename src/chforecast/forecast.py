@@ -238,8 +238,12 @@ def build(con, s, cameras=None, days=7) -> dict:
     # were in (a new server's first import, an SD card pulled late): it runs again soon, so an animal without a %
     # says "Checking…", not "needs more weeks"; a % it already found reliable stays until then
     pending = model is None or selfcheck.outdated(con, model)
-    # the check left newer photos out (a card not pulled yet): its note says the day its weeks end
+    # the check left newer photos out (a card not pulled yet) and ended before the newest photo's day: its note
+    # says the day its weeks end. (With several properties it can run to the newest day at another one: then the
+    # weeks are still "your last", and fit_note names the property that waits)
     checked_to = (model or {}).get("checked_through") if (model or {}).get("hours_left_out") else None
+    if not isinstance(checked_to, str) or checked_to[:10] >= base["data_as_of"][:10]:
+        checked_to = None
     if pending:
         eta = selfcheck.eta_minutes(len(rows), len(groups))
         base["self_check"] = {**(base["self_check"] or {"checked_at": None}), "pending": True, "eta_minutes": eta}
