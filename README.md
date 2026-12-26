@@ -216,7 +216,9 @@ REST API (/api/v1, bearer token) + web app ─► CheapHunter
   (elsewhere the card says why, "More weeks needed" or "Not reliable yet", and the API sends
   `p: null`). Photos that come in late (an SD card pulled weeks later) are waited for and trigger a new check, and so
   does a batch at least as big as what was checked (a new server's first import): until then the cards say
-  "Checking…", not "More weeks needed". Every formula:
+  "Checking…", not "More weeks needed". The check starts within seconds of the photos being in, or of a setting
+  that changes the results; while a card is still being read it waits for it, 10 minutes at most, and the note
+  says how many photos it's waiting for. Every formula:
   [How the forecast's odds are worked out](docs/forecast-math.md).
 - **Always current.** SQLite runs in WAL mode, so the API reads while the worker writes. Every response reflects the
   last processed photo.

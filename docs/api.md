@@ -271,6 +271,14 @@ pending: true, eta_minutes}`, and every animal has `show_pct: false` with a `pct
 against your photos… (about N min)". A forecast stored by an older version is sent the same way until it's rebuilt,
 so its uncalibrated percentages are never shown.
 
+`pending: true` is also there (with the last `checked_at` and `groups`) whenever the stored check is out of date:
+after a setup change (a location, the time zone, a season date, a camera moved or logged as taken down) and after
+photos came in that it didn't see (an SD card pulled late, a first import). The check then starts within seconds.
+Only when it's due because of new photos and more are still being read does it wait for those first, 10 minutes
+at most: then `waiting_for_photos` is how many are queued, `eta_minutes` is the most it can take (the wait and the
+run), and the note says "Checking the forecast against your photos once 34 photos still being read are in (within
+about 11 min)". Photos that never leave the queue aren't waited for.
+
 `location_missing` (newer servers) is `true` when some property in the selection has no location to use: none of its
 own, no default in Settings → Location & time and no camera spot (a property without the first two uses the middle of
 its cameras' spots, else of every camera's). Then there's no sunrise, sunset or weather there, and animals without a

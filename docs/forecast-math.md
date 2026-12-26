@@ -381,7 +381,7 @@ weights, before calibration.)
   card, so they're left out of the fit (weight 0) and the self-check until its photos arrive. Silent for longer, it
   counts as taken down. A motion-only camera counts the quiet hours between two photos up to 72 h apart as watched
   with no visit, and nothing after its last photo. When photos come in that were taken before the check's newest
-  photo (a card pulled late), the check runs again within about 10 minutes of them being processed, not the next day.
+  photo (a card pulled late), the check runs again as soon as they're processed, not the next day.
   The check keeps how many photos it saw, so this works for photos that keep an older row too (queued before the
   check and processed after it, queued again, or brought in by a merge). So does a batch of new photos at least as
   big as what it checked (and 200 or more, `GROW_MIN`): a new server's
@@ -416,6 +416,18 @@ first start after an upgrade that changed the check, its `MODEL_VERSION`, now 4)
 cameras at 3 properties (85,600 photos) it took about 33 seconds. Until it's done, the forecast has no percentages
 (the note says "Checking the forecast against your photos… (about N min)"), and a forecast stored by an older version
 is sent without its old, uncalibrated percentages.
+
+**When it runs, and what it waits for.** Its loop looks every 10 minutes, and at once whenever the forecast is built
+again (new photos, a setting, a logged visit). A check that's due because of a setup change (a location, the time
+zone, the visit gap, a season date, a camera moved or logged as taken down; the stored check keeps a hash of them)
+runs at once, whatever is queued, also after a restart. One that's due because of photos (a late card, a batch as
+big as what it checked, the daily one) waits while photos are still being read, so a card is checked once and not
+after every photo, but only while the queue is getting shorter and for 10 minutes at most (`QUEUE_WAIT_S`); while
+photos stay queued, checks are at least 10 minutes apart. Photos that never leave the queue (no detection models,
+a storage that's away) hold it for one 20-second look. The forecast's note says which: "Checking… (about 1 min)",
+or "Checking the forecast against your photos once 34 photos still being read are in (within about 11 min)". After
+a restart, a check that's already due starts 15 seconds in; otherwise the loop first looks after 2 minutes, or at
+once for a setup change.
 
 1. **Replay.** For each animal it walks the stored history week by week (rolling origin): train on everything before
    a date (at least 28 days), forecast the next 7 days the way the real forecast would (your sit counts in shooting

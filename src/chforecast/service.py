@@ -24,8 +24,9 @@ from .sources import open_source, pool, root_relation
 log = logging.getLogger(__name__)
 FORECAST_EVERY = timedelta(hours=1)
 SELFCHECK_DELAY = 120          # s after start before the forecast's self-check first looks (selfcheck.py)
-SELFCHECK_WAKE = 600           # s between its looks; it runs once a day (selfcheck.EVERY) or when asked
-SELFCHECK_MAX_WAITS = 6        # looks it waits for queued photos before it runs anyway
+SELFCHECK_WAKE = 600           # s between its looks; it runs once a day (selfcheck.EVERY) or when asked, and it's
+                               # woken whenever the forecast is built again (new photos, a setting)
+SELFCHECK_QUEUE_LOOK = 20      # s between its looks while it waits for photos that are being read
 SPECIES_META = "species_off_applied"          # the species mask the stored labels were made with
 RETIME_META = "retime_pending"                 # cameras whose photo times wait to be worked out again (JSON)
 
@@ -80,6 +81,7 @@ class Service:
         self._selfcheck_wanted = threading.Event()    # check the forecast again now (selfcheck.py): season dates changed
         self._selfcheck_wake = threading.Event()
         self._selfcheck_urgent = threading.Event()    # a setup change (location, time zone…): don't wait for the queue
+        self._selfcheck_waiting = {"since": None, "queued": None, "ran": None}   # _selfcheck_hold's own notes
         self.last_learn: dict | None = None
         # the next poll also tries again the photos that failed: at start, after the source changes and when it
         # answers again (they may have failed only because it couldn't be read)
@@ -330,39 +332,74 @@ class Service:
             pipeline.relight(con, self.settings, cams)
         return bool(moved)
 
+    def _selfcheck_hold(self, con, now: float) -> bool:
+        """A check that's wanted waits for photos still being read, so a card that's coming in is checked once, not
+        after every photo. Only while that's worth it, and never longer than the forecast says
+        (selfcheck.QUEUE_WAIT_S, forecast.PCT_WAITING): the queue must be getting shorter (photos that stay
+        queued, with no detection models or a storage that's away, aren't waited for), for QUEUE_WAIT_S at most; and
+        while photos are queued, a check runs QUEUE_WAIT_S after the one before at the earliest, so a slow import
+        isn't checked again after every few photos. now: time.monotonic()."""
+        queued = pipeline.queue_counts(con).get("queued") or 0
+        w = self._selfcheck_waiting
+        if not queued:
+            w.update(since=None, queued=None)
+            return False
+        if w["since"] is None:                         # the first look with photos queued: see if they move
+            w.update(since=now, queued=queued)
+            return True
+        moving, w["queued"] = queued < w["queued"], queued
+        if now - w["since"] >= selfcheck.QUEUE_WAIT_S:
+            return False
+        return moving or (w["ran"] is not None and now - w["ran"] < selfcheck.QUEUE_WAIT_S)
+
     def _selfcheck_loop(self):
-        """The forecast's self-check (selfcheck.py), at low priority: once a day, and when asked. It backtests the
-        forecast on the stored photos, keeps a new model setup only if it scores better, and decides whether
-        percentages are reliable enough to show; then the forecast is built again with what it found. While photos
-        are queued it waits for them (up to SELFCHECK_MAX_WAITS looks), except the first check."""
+        """The forecast's self-check (selfcheck.py), at low priority: once a day, when asked, and when the photos or
+        the setup it checked changed (selfcheck.due). It backtests the forecast on the stored photos, keeps a new
+        model setup only if it scores better, and decides whether percentages are reliable enough to show; then
+        the forecast is built again with what it found. While photos are being read it waits for them, but never
+        longer than the forecast says (_selfcheck_hold); the first check and one after a setup change don't wait."""
         try:
             os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 10)     # this thread only (Linux)
         except (AttributeError, OSError):
             pass
         # the first check (a new server, or the first start after an upgrade: no model of this version yet) runs
-        # within seconds and doesn't wait for queued photos, so the percentages come back within minutes
-        first = selfcheck.load(self.reader()) is None
-        if self._stop.wait(selfcheck.FIRST_DELAY_S if first else SELFCHECK_DELAY):
-            return
-        waits = 0
+        # within seconds and doesn't wait for queued photos, so the percentages come back within minutes. So does
+        # one that's already due at start (the forecast says "Checking…" for it). Others let the server start up
+        # first; a setup change in that time is served at once, not after the wait
+        try:
+            soon = selfcheck.due(self.reader(), s=self.settings)
+        except Exception:
+            soon = True
+        deadline = time.monotonic() + (selfcheck.FIRST_DELAY_S if soon else SELFCHECK_DELAY)
+        while not self._stop.is_set() and not self._selfcheck_urgent.is_set():
+            left = deadline - time.monotonic()
+            if left <= 0:
+                break
+            self._selfcheck_wake.wait(timeout=left)
+            self._selfcheck_wake.clear()
         while not self._stop.is_set():
+            timeout = SELFCHECK_WAKE
             try:
                 con = self.reader()
                 if self._selfcheck_wanted.is_set() or selfcheck.due(con, s=self.settings):
-                    first = selfcheck.load(con) is None
-                    urgent = self._selfcheck_urgent.is_set()
-                    if (not first and not urgent and pipeline.queue_counts(con).get("queued")
-                            and waits < SELFCHECK_MAX_WAITS):
-                        waits += 1
+                    m = selfcheck.load(con)
+                    # no check yet, a request that can't wait, or a setup the stored check isn't about (also after
+                    # a restart, when the request itself is gone): now, whatever is queued
+                    now = m is None or self._selfcheck_urgent.is_set() \
+                        or m.get("setup") != selfcheck.setup_mark(con, self.settings)
+                    if not now and self._selfcheck_hold(con, time.monotonic()):
+                        timeout = SELFCHECK_QUEUE_LOOK
                     else:
-                        waits = 0
                         self._selfcheck_wanted.clear()
                         self._selfcheck_urgent.clear()
                         selfcheck.save(con, selfcheck.run(con, self.settings))
+                        self._selfcheck_waiting.update(since=None, queued=None, ran=time.monotonic())
                         self.request_forecast()
+                else:
+                    self._selfcheck_waiting.update(since=None, queued=None)
             except Exception:
                 log.exception("forecast self-check failed")
-            self._selfcheck_wake.wait(timeout=SELFCHECK_WAKE)
+            self._selfcheck_wake.wait(timeout=timeout)
             self._selfcheck_wake.clear()
 
     def request_recount(self):
@@ -1147,6 +1184,9 @@ class Service:
                 log.exception("forecast rebuild failed")
             self.last_forecast_at = datetime.now()
             self._forecast_stamp = db.now_local(self.settings.zone)
+            # new photos or a changed setting may have made the stored self-check out of date (the forecast then
+            # says "Checking…"): have its loop look now, not at its next look up to 10 minutes away
+            self._selfcheck_wake.set()
         return n
 
     def _apply_head(self, con) -> bool:

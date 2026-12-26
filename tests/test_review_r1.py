@@ -391,3 +391,204 @@ def test_a_forecast_built_before_the_setup_recheck_says_checking(demo, tmp_path)
         m2 = dict(m, setup=junk)
         selfcheck.save(con, m2)
         assert selfcheck.due(con, s=s) and forecast.build(con, s)["animals"]["deer_all"]["pct_reason"] == "checking"
+
+
+# ------------------------------------------------------------------ F7, F21: the check runs when it says it will
+import types  # noqa: E402
+
+import chforecast.service as S  # noqa: E402
+from chforecast import pipeline  # noqa: E402
+
+
+class Loop:
+    """The self-check thread's loop on a made-up clock: every wait moves the clock on by its timeout and calls
+    step(look number) (to change the queue, ask for a check, …). No sleeping, no thread."""
+
+    def __init__(self, service, monkeypatch, queue, step=None, looks=40, delays=True, first_wake=None, cap=None):
+        self.t, self.ran, self.waits, self.queue, self.n = 1000.0, [], [], queue, 0
+        monkeypatch.setattr(S, "time", types.SimpleNamespace(monotonic=lambda: self.t))
+        monkeypatch.setattr(pipeline, "queue_counts", lambda con: {"queued": self.queue})
+        if not delays:
+            monkeypatch.setattr(S, "SELFCHECK_DELAY", 0)
+            monkeypatch.setattr(selfcheck, "FIRST_DELAY_S", 0)
+        real = selfcheck.run
+
+        def run(con, s):
+            self.ran.append(self.t - 1000.0)
+            return real(con, s)
+
+        def wait(timeout=None):
+            if self.n == 0 and first_wake is not None:      # something wakes it before its first wait is over
+                timeout = first_wake
+            if cap is not None:        # the worker builds the forecast again after each batch, which wakes the loop
+                timeout = min(timeout, cap)
+            self.waits.append(timeout)
+            self.t += timeout
+            self.n += 1
+            if step:
+                step(self)
+            if self.n >= looks:
+                service._stop.set()
+            return False
+        monkeypatch.setattr(selfcheck, "run", run)
+        monkeypatch.setattr(service._selfcheck_wake, "wait", wait)
+        monkeypatch.setattr(service, "request_forecast", lambda: None)
+        self.service = service
+
+    def go(self):
+        try:
+            self.service._selfcheck_loop()
+        finally:
+            self.service._stop.clear()
+        return self
+
+
+def checked(service, days=40):
+    """A server with a season of photos and a check that's up to date."""
+    t0 = start(days)
+    with service.writer() as con:
+        season(con, "sd", t0, range(days - 1))
+        selfcheck.save(con, selfcheck.run(con, service.settings))
+        assert not selfcheck.due(con, s=service.settings)
+    return t0
+
+
+def late_card(service, t0, n=30):
+    with service.writer() as con:                      # an SD card pulled late: photos older than the newest one
+        for i in range(n):
+            add_photo(con, "sd", t0 + timedelta(days=i % 20, hours=13, minutes=i))
+        assert selfcheck.due(con, s=service.settings)
+
+
+def test_a_late_card_is_checked_within_seconds_when_nothing_is_queued(service, monkeypatch):
+    t0 = checked(service)
+    late_card(service, t0)
+    lp = Loop(service, monkeypatch, queue=0, looks=3, delays=False).go()
+    assert lp.ran == [0.0]
+    with service.writer() as con:
+        assert not selfcheck.due(con, s=service.settings)
+
+
+def test_photos_that_stay_queued_hold_the_check_for_one_short_look_only(service, monkeypatch):
+    """The reviewer's walk: 34 photos that never leave the queue (no detection models there). Before: the check
+    waited 6 looks of 10 minutes, every time, while the card said "about 1 min"."""
+    t0 = checked(service)
+    late_card(service, t0)
+    lp = Loop(service, monkeypatch, queue=34, looks=4, delays=False).go()
+    assert lp.ran == [S.SELFCHECK_QUEUE_LOOK], lp.ran
+    assert lp.waits[0] == S.SELFCHECK_QUEUE_LOOK and lp.waits[1] == S.SELFCHECK_WAKE
+
+
+def test_a_card_being_read_is_waited_for_then_checked_as_soon_as_its_in(service, monkeypatch):
+    t0 = checked(service)
+    late_card(service, t0)
+
+    def step(lp):
+        lp.queue = max(0, lp.queue - 100)             # the worker reads 100 photos between looks
+    lp = Loop(service, monkeypatch, queue=450, step=step, looks=12, delays=False).go()
+    assert lp.ran == [5 * S.SELFCHECK_QUEUE_LOOK], lp.ran          # the look after the last photo was read
+
+
+def test_a_long_import_is_checked_every_ten_minutes_never_later_than_the_note_says(service, monkeypatch):
+    t0 = checked(service)
+    late_card(service, t0)
+
+    def step(lp):
+        lp.queue -= 1                                  # a slow box: the queue never empties in this test
+        late_card(service, t0, n=1)                    # and more of the card keeps landing
+    lp = Loop(service, monkeypatch, queue=100000, step=step, looks=100, delays=False, cap=20).go()
+    assert lp.ran and lp.ran[0] <= selfcheck.QUEUE_WAIT_S + S.SELFCHECK_QUEUE_LOOK, lp.ran
+    gaps = [b - a for a, b in zip(lp.ran, lp.ran[1:])]
+    assert len(gaps) >= 2 and all(g >= selfcheck.QUEUE_WAIT_S for g in gaps), lp.ran      # not after every few photos
+    assert all(g <= selfcheck.QUEUE_WAIT_S + 2 * S.SELFCHECK_QUEUE_LOOK for g in gaps), lp.ran
+
+
+def test_a_stalled_queue_right_after_a_check_still_runs_within_the_wait(service, monkeypatch):
+    t0 = checked(service)
+    late_card(service, t0)
+
+    def step(lp):
+        if lp.n == 3:
+            late_card(service, t0, n=5)                # another batch lands just after the check ran
+    lp = Loop(service, monkeypatch, queue=34, step=step, looks=60, delays=False, cap=20).go()
+    landed = 3 * 20
+    assert len(lp.ran) == 2 and lp.ran[0] == 20 and lp.ran[1] - landed <= selfcheck.QUEUE_WAIT_S, lp.ran
+
+
+def test_the_note_says_what_the_check_waits_for(service):
+    """Never "about 1 min" when it waits for photos: the count, and the most it can take."""
+    t0 = checked(service)
+    with service.writer() as con:
+        f = forecast.build(con, service.settings)
+        assert not f["self_check"].get("pending") and "waiting_for_photos" not in f["self_check"]
+    late_card(service, t0)
+    with service.writer() as con:
+        f = forecast.build(con, service.settings)
+        assert f["self_check"]["pending"] and "waiting_for_photos" not in f["self_check"]
+        assert f["self_check"]["eta_minutes"] == 1                      # nothing queued: it starts at once
+        for queued, words in ((1, "once 1 photo still being read is in"), (34, "once 34 photos still being read are in"),
+                              (5030, "once 5,030 photos still being read are in")):
+            con.execute("DELETE FROM photos WHERE status = 'queued'")
+            for i in range(queued):
+                con.execute("INSERT INTO photos (path, size, status, camera, queued_at) VALUES (?, 1, 'queued', 'sd', ?)",
+                            (f"sd/q{i}.jpg", t0.strftime(ISO)))
+            f = forecast.build(con, service.settings)
+            sc = f["self_check"]
+            assert sc["pending"] and sc["waiting_for_photos"] == queued and sc["eta_minutes"] == 11
+            assert forecast.checking_note(sc["eta_minutes"], queued) == (
+                f"Checking the forecast against your photos {words} (within about 11 min). The percentages show "
+                "once it's done; better or worse than usual already works.")
+        # after a setup change the check doesn't wait for them: the plain note
+        service.settings.visit_gap_minutes += 5
+        sc = forecast.build(con, service.settings)["self_check"]
+        assert sc["pending"] and "waiting_for_photos" not in sc and sc["eta_minutes"] == 1
+    assert forecast.checking_note(1, 0) == forecast.PCT_CHECKING.format(n=1)
+    assert forecast.checking_note(3, -5) == forecast.PCT_CHECKING.format(n=3)       # junk: the plain note
+
+
+def test_the_waiting_note_reaches_an_animal_without_a_percentage(demo, tmp_path):  # noqa: F811
+    shutil.copy(demo / "forecast.db", tmp_path / "forecast.db")
+    con = db.connect(tmp_path / "forecast.db")
+    s = Settings(data_dir=tmp_path, tz="America/Denver", lat=33.30, lon=-108.45, weather_enabled=False)
+    m = selfcheck.load(con)
+    m["setup"] = selfcheck.setup_mark(con, s)
+    m["groups"]["deer_all"].update(show_pct=False, range=None)
+    m["photo_count"] = max(0, m["photo_count"] - 50)        # 50 photos came in since, older than the newest one
+    selfcheck.save(con, m)
+    with con:
+        cam = con.execute("SELECT min(camera) FROM cameras").fetchone()[0]
+        for i in range(34):
+            con.execute("INSERT INTO photos (path, size, status, camera, queued_at) VALUES (?, 1, 'queued', ?, ?)",
+                        (f"{cam}/q{i}.jpg", cam, "2026-01-01T00:00:00"))
+    a = forecast.build(con, s)["animals"]["deer_all"]
+    assert a["pct_reason"] == "checking" and "once 34 photos still being read are in (within about" in a["pct_note"]
+    assert "about 1 min" not in a["pct_note"]
+
+
+def test_the_first_wait_after_a_restart_ends_for_a_setup_change(service, monkeypatch):
+    """F21: the first 120 s after a restart were a plain wait."""
+    checked(service)
+    seen = []
+
+    def step(lp):
+        seen.append(lp.t - 1000.0)
+        if lp.n == 1:
+            service.request_selfcheck(urgent=True)     # a location saved 30 s after the restart
+    lp = Loop(service, monkeypatch, queue=500, step=step, looks=3, first_wake=30).go()
+    assert lp.ran == [30.0], lp.ran                     # at once, with 500 photos queued
+
+
+def test_a_check_already_due_at_start_runs_within_seconds_not_after_two_minutes(service, monkeypatch):
+    t0 = checked(service)
+    late_card(service, t0)                              # the server was stopped before the check could run again
+    lp = Loop(service, monkeypatch, queue=0, looks=3).go()
+    assert lp.ran == [selfcheck.FIRST_DELAY_S], lp.ran
+    checked_again = Loop(service, monkeypatch, queue=0, looks=2).go()
+    assert checked_again.ran == [] and checked_again.waits[0] == S.SELFCHECK_DELAY     # nothing due: the usual wait
+
+
+def test_a_rebuilt_forecast_wakes_the_check(service):
+    service._selfcheck_wake.clear()
+    service.request_forecast()
+    service.work_once()
+    assert service._selfcheck_wake.is_set()

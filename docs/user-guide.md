@@ -530,8 +530,9 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
    numbers in the orange and red squares are the chance of a visit that hour (such as **25** for about 25%). No
    numbers and a note saying **Needs more weeks of photos** or **Not reliable enough yet**? The server shows a chance only once it has checked its forecast
    against a few weeks of your own photos and found the chances close to what happened. The colors still work.
-   Just updated the server? The note says **Checking the forecast against your photos…** for about a minute; the
-   numbers come back by themselves.
+   Just updated the server, changed a setting or brought in an SD card? The note says **Checking the forecast
+   against your photos…** for about a minute; the numbers come back by themselves. While a card's photos are
+   still being read it says how many it's waiting for, and the most that can take.
 3. On a phone or tablet, **tap a day** (anywhere on its row, marked **›**). That day opens in the grid's place as big
    hour blocks, three to a row: each shows the hour, its word (**quiet**, **usual**, **busy** or **best**, in the
    grid's colors) and the chance, such as **24%** (before the server has checked its percentages: how it compares

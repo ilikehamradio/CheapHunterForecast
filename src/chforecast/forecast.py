@@ -35,6 +35,18 @@ PCT_NOTE = ("Needs more weeks of photos for a percentage: the forecast shows one
 # before the first self-check (a new server, or the first start after an upgrade): it runs in the background soon
 PCT_CHECKING = ("Checking the forecast against your photos… (about {n} min). The percentages show once it's done; "
                 "better or worse than usual already works.")
+# the check is due because photos came in (an SD card pulled late, a first import) and more are still being read: it
+# waits for those first, selfcheck.QUEUE_WAIT_S at most (service._selfcheck_hold), so "about 1 min" would be wrong
+PCT_WAITING = ("Checking the forecast against your photos once {photos} still being read {are} in (within about "
+               "{n} min). The percentages show once it's done; better or worse than usual already works.")
+
+
+def checking_note(eta: int, queued: int = 0) -> str:
+    """What the check is waiting for and about how long, in plain words. queued: photos it waits for first (0: none)."""
+    if queued <= 0:
+        return PCT_CHECKING.format(n=eta)
+    return PCT_WAITING.format(photos="1 photo" if queued == 1 else f"{queued:,} photos",
+                              are="is" if queued == 1 else "are", n=eta)
 # the check passed over the season but its latest weeks were off (a burst of visits, or the quiet after it)
 PCT_NOTE_RECENT = ("Not reliable enough yet on your photos: over the last {w} weeks it said about {said}% for a sit "
                    "and {seen}% happened, further off than it allows. Better or worse than usual is still a rough "
@@ -230,12 +242,21 @@ def build(con, s, cameras=None, days=7) -> dict:
     # the self-check hasn't run yet (it's on its way: service._selfcheck_loop), or it ran before most of these photos
     # were in (a new server's first import, an SD card pulled late): it runs again soon, so an animal without a %
     # says "Checking…", not "needs more weeks"; a % it already found reliable stays until then
+    late = model is not None and selfcheck.outdated(con, model)
     pending = model is None or selfcheck.stale(con, model, s)      # ... or before a setup change (setup_mark)
     if pending:
         eta = selfcheck.eta_minutes(len(rows), len(groups))
         base["self_check"] = {**(base["self_check"] or {"checked_at": None}), "pending": True, "eta_minutes": eta}
     per_prop = [{} for _ in blocks]
     gap = timedelta(minutes=s.visit_gap_minutes)
+    # a check that's due only because photos came in waits for the ones still being read (service._selfcheck_loop;
+    # one after a setup change, or the first, doesn't): the note says so, with the most it can take
+    waiting = 0
+    if pending and late and model.get("setup") == selfcheck.setup_mark(con, s):
+        waiting = con.execute("SELECT count(*) FROM photos WHERE status = 'queued'").fetchone()[0]
+    if waiting:
+        base["self_check"].update(eta_minutes=selfcheck.wait_minutes(len(rows), len(groups)), waiting_for_photos=waiting)
+    checking = checking_note(base["self_check"]["eta_minutes"], waiting) if pending else None
     encoded = {}
     for g, (name, labs) in groups.items():
         ys, n_all, n_late = [], 0, 0
@@ -330,7 +351,7 @@ def build(con, s, cameras=None, days=7) -> dict:
             # no location comes first: it's the real cause, and the fix is one setting away
             "pct_note": (None if show_pct else PCT_NO_LOCATION if no_loc
                          else range_note(name, rg) if half is not None
-                         else PCT_CHECKING.format(n=base["self_check"]["eta_minutes"]) if pending
+                         else checking if pending
                          else PCT_NOTE_PART if cal and gm["checked_hours"] and not whole
                          else recent_note(gm["recent"], rg) if cal and gm["checked_hours"] and gm["recent"]
                          and not gm["recent"].get("ok", True)

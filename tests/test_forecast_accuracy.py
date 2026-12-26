@@ -282,9 +282,10 @@ def test_later_checks_wait_for_queued_photos(service, monkeypatch):
     import threading
     from chforecast import pipeline, service as svc_mod
     with service.writer() as con:
-        selfcheck.save(con, {"version": selfcheck.MODEL_VERSION, "checked_at": "2000-01-01T00:00:00", "groups": {}})
-    monkeypatch.setattr(svc_mod, "SELFCHECK_DELAY", 0)
-    monkeypatch.setattr(svc_mod, "SELFCHECK_WAKE", 0.05)
+        selfcheck.save(con, {"version": selfcheck.MODEL_VERSION, "checked_at": "2000-01-01T00:00:00", "groups": {},
+                             "setup": selfcheck.setup_mark(con, service.settings)})
+    monkeypatch.setattr(selfcheck, "FIRST_DELAY_S", 0)
+    monkeypatch.setattr(svc_mod, "SELFCHECK_QUEUE_LOOK", 0.4)
     monkeypatch.setattr(pipeline, "queue_counts", lambda con: {"queued": 500})
     calls = []
     monkeypatch.setattr(selfcheck, "run", lambda con, s: calls.append(1) or {"version": selfcheck.MODEL_VERSION,
@@ -294,7 +295,7 @@ def test_later_checks_wait_for_queued_photos(service, monkeypatch):
     import time
     time.sleep(0.15)
     assert not calls                                                  # waiting for the photos
-    t.join(2)                                                         # it runs anyway after SELFCHECK_MAX_WAITS looks
+    t.join(2)                                    # it runs anyway at its next look: the queue isn't getting shorter
     service._stop.set()
     service._selfcheck_wake.set()
     t.join(5)

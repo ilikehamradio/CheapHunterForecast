@@ -538,12 +538,19 @@ def _jsonable(x):
 
 
 FIRST_DELAY_S = 15            # the server's first check (no model yet) starts this soon after start
+QUEUE_WAIT_S = 600            # a check waits this long at most for photos that are being read (service._selfcheck_hold)
 SECONDS_PER_ROW_GROUP = 2e-4  # measured: ~33 s for 26k property-hours x 7 animals (85k photos, a year), at nice 10
 
 
 def eta_minutes(rows: int, groups: int) -> int:
     """About how long the first check takes, in whole minutes (at least 1)."""
     return max(1, math.ceil((FIRST_DELAY_S + SECONDS_PER_ROW_GROUP * rows * max(1, groups)) / 60))
+
+
+def wait_minutes(rows: int, groups: int) -> int:
+    """The most a check that waits for photos being read takes to be done, in whole minutes: the wait, then the
+    run."""
+    return math.ceil(QUEUE_WAIT_S / 60) + eta_minutes(rows, groups)
 
 
 def photo_mark(con) -> dict:
