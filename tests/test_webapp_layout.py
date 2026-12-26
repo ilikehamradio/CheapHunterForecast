@@ -440,6 +440,11 @@ console.log(JSON.stringify({
   badRange: [[55, 20], [30, 30], [-5, 40], [20, 140], [null, 55], [20, null], [undefined, undefined], ["20", "55"]].map(([lo, hi]) =>
     c(off, {headline: "record", pct: null, record_hits: 4, record_sits: 12, pct_low: lo, pct_high: hi})),
   noHeadline: c(on, {pct: 31, record_hits: 4, record_sits: 12}),
+  rangeOnly: c(off, {pct: null, pct_low: 15, pct_high: 43}),
+  rangeReason: c(off, {headline: "reason", pct: null, pct_low: 15, pct_high: 43}),
+  rangeFrac: c(off, {pct: null, pct_low: 15.3333, pct_high: 43.5}),
+  junkNoRec: [[43, 15], [-5, 150], [20, 20], [20.4, 20.2], [NaN, 40], [10, Infinity], ["15", "43"]].map(([lo, hi]) =>
+    c(off, {pct: null, pct_low: lo, pct_high: hi})),
   oldNone: c(off, {pct: null}),
   nothing: c(off, null),
 }));""".replace("HELPERS", helpers)
@@ -455,7 +460,13 @@ console.log(JSON.stringify({
     assert "days an animal came" in o["recAny"] and "days an otter came" in o["recOtter"]
     assert o["reason"] == '<b class="nodata">Not reliable yet</b><span class="vh"> for a percentage.</span>'
     assert "31%" not in o["reasonWins"] and "4 of 12" not in o["reasonWins"]
-    for b in o["bad"]:
+    for b in o["bad"]:   # a bad record: the reason, with the (good) range small under it in the right column (M4)
+        assert b == '<b class="nodata">Not reliable yet</b><span class="vh"> for a percentage.</span><span class="small">about 20–55%</span>'
+    # M4: a range with no record sits small under the reason in the right column; the "reason" headline means no number
+    assert o["rangeOnly"] == '<b class="nodata">Not reliable yet</b><span class="vh"> for a percentage.</span><span class="small">about 15–43%</span>'
+    assert "about" not in o["rangeReason"]
+    assert "about 15–44%" in o["rangeFrac"]      # L1: whole percents
+    for b in o["junkNoRec"]:                     # L1: junk ranges are never shown as sent
         assert b == '<b class="nodata">Not reliable yet</b><span class="vh"> for a percentage.</span>'
     for b in o["badRange"]:
         assert b == '<b class="rec">4 of 12</b><span class="cap">days deer came</span>'

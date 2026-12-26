@@ -236,8 +236,9 @@ const noPctLabel = m => {
 // a sit's past record when it makes sense (whole numbers, 0 <= hits <= days, at least one day), else "": "4 of 12".
 // It counts past DAYS the cameras ran through those hours this season, not the user's own sits
 const sitRecord = w => w && Number.isInteger(w.record_hits) && Number.isInteger(w.record_sits) && w.record_sits > 0 && w.record_hits >= 0 && w.record_hits <= w.record_sits ? w.record_hits + " of " + w.record_sits : "";
-// the server's honest range, only when it sends both ends (0-100, low under high): "about 20–55%"
-const sitRange = w => w && Number.isFinite(w.pct_low) && Number.isFinite(w.pct_high) && w.pct_low >= 0 && w.pct_high <= 100 && w.pct_low < w.pct_high ? "about " + w.pct_low + "–" + w.pct_high + "%" : "";
+// the server's honest range, only when it sends both ends (whole percents, 0-100, low under high): "about 20–55%"
+const sitRange = w => { if (!w || !Number.isFinite(w.pct_low) || !Number.isFinite(w.pct_high)) return "";
+  const lo = Math.round(w.pct_low), hi = Math.round(w.pct_high); return lo >= 0 && hi <= 100 && lo < hi ? "about " + lo + "–" + hi + "%" : ""; };
 // what the record counts, under it: "days deer came", "days a buck came", "days an animal came"
 const recWho = g => { const n = String(nameOf(g) || "").toLowerCase();
   return g === "any" ? "days an animal came" : /deer/.test(g + " " + n) ? "days deer came" : "days " + (/^[aeiou]/.test(n) ? "an " : "a ") + n + " came"; };
@@ -248,7 +249,8 @@ const chanceCol = (m, p, w, g) => {
   const pc = sitPct(m, p, w), rec = sitRecord(w), rg = sitRange(w), hd = w && w.headline;
   if (pc && hd !== "record" && hd !== "reason") return "<b>" + pc + '%</b><span class="vh"> chance of a visit</span>' + (rec ? '<span class="small">' + rec + " days</span>" : "");
   if (rec && hd !== "reason") return '<b class="rec">' + rec + '</b><span class="cap">' + esc(recWho(g)) + "</span>" + (rg ? '<span class="small">' + rg + "</span>" : "");
-  return '<b class="nodata">' + noPctLabel(m) + '</b><span class="vh"> for a percentage.</span>';
+  // a range with no record (and no "reason" headline): small under the reason, in this column
+  return '<b class="nodata">' + noPctLabel(m) + '</b><span class="vh"> for a percentage.</span>' + (rg && hd !== "reason" ? '<span class="small">' + rg + "</span>" : "");
 };
 // no location for sun times and weather, in plain words with the way to fix it (the owner: a button to the card;
 // a shared view: who can fix it)
