@@ -13,7 +13,7 @@ from contextlib import contextmanager, nullcontext
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import (copies, corrections, statics, db, folders, forecast, forward, hashfill, imports, model_download, models, photocache, photocheck, photosync, places, rut,
+from . import (copies, corrections, statics, db, folders, forecast, forward, hashfill, imports, merge, model_download, models, photocache, photocheck, photosync, places, rut,
                pipeline, progress, recheck, recount, reroot, sdcard, selfcheck, settings_store, sftp, sharelink, storage, storages,
                switch, teach,
                tidy,
@@ -80,6 +80,7 @@ class Service:
         self._wake = threading.Event()
         self._forecast_wanted = threading.Event()
         self._recount_wanted = threading.Event()
+        self._odd = None                              # (what it was looked up for, odd_notice)
         self._reclassify_wanted = threading.Event()
         self._retime_wanted = threading.Event()
         self._learn_wanted = threading.Event()        # a correction came in: learn from it (_recheck_loop)
@@ -568,6 +569,14 @@ class Service:
     def reclassify_pending(self) -> bool:
         return self._reclassify_wanted.is_set()
 
+    def odd_notice(self) -> dict | None:
+        """db.odd_notice, looked up again only when the counts changed (the page asks for the status often)."""
+        con = self.reader()
+        key = db.get_meta(con, "counts_changed_at"), db.get_meta(con, db.ODD_SEEN_META)
+        if self._odd is None or self._odd[0] != key:
+            self._odd = key, db.odd_notice(con)
+        return self._odd[1]
+
     @property
     def recount_pending(self) -> bool:
         return self._recount_wanted.is_set()
@@ -770,7 +779,7 @@ class Service:
                     stats[k] += st[k]
             if s.repeat_filter:                   # repeats are found within hours of each photo: as after new photos
                 around = [(r[0], r[1]) for r in con.execute(
-                    f"SELECT camera, ts FROM photos WHERE status = 'done' AND ts IS NOT NULL AND camera IN ({q})",
+                    f"SELECT camera, ts FROM photos WHERE status = 'done' AND {db.TS_OK} AND camera IN ({q})",
                     list(pending))]
                 if around:
                     recount.recount(con, s, around=around, requeue=False)
@@ -1183,6 +1192,11 @@ class Service:
         n = 0
         self.maybe_reload_models()
         con = self.reader()
+        try:
+            if merge.recover(self.settings, con):   # a merge cut short by a crash: taken back before anything else
+                self.request_recount()
+        except Exception:
+            log.exception("a merge that was cut short couldn't be taken back yet")
         started = db.now_local(self.settings.zone)
         retimed = self._retime_safely(con)          # before the queue: a time zone or clock change is quick
         if self.detector is not None and any(not getattr(x, "paused", False) for _, x in self.storages.items()):
@@ -1215,7 +1229,7 @@ class Service:
             elif n and (self.settings.repeat_filter or statics.any_remembered(con)):
                 # new photos can make (or unmake) repeats around them, or show a thing the owner said is no animal
                 around = [(r[0], r[1]) for r in con.execute(
-                    "SELECT camera, ts FROM photos WHERE status = 'done' AND ts IS NOT NULL AND processed_at >= ?",
+                    "SELECT camera, ts FROM photos WHERE status = 'done' AND " + db.TS_OK + " AND processed_at >= ?",
                     (started,))]
                 if around:
                     recount.recount(con, self.settings, around=around)

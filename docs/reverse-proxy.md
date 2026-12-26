@@ -19,9 +19,15 @@ If you don't, skip it: `docker compose --profile https up -d` (or the installer,
   `http://` still pairs, with a warning (the token travels unencrypted; the app asks before using http). The warning
   is stronger for anything but a private or local IP such as `http://192.168.1.5`. The pairing QR
   code is built from it, not from what the container sees.
-- **Keep the server's security headers.** Every answer carries `X-Frame-Options: DENY`,
-  `Content-Security-Policy: frame-ancestors 'none'` and `X-Content-Type-Options: nosniff`, so no other site can show
-  the server inside its own page. Pass them through; don't strip or override them at the proxy.
+- **Keep the server's security headers.** Every answer carries `X-Frame-Options: DENY`, a
+  `Content-Security-Policy` (scripts only from the server's own files, no other site may show the server inside its
+  own page), `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`. Pass them through; don't strip or
+  override them at the proxy. Keep the browser's `Sec-Fetch-Site` request header too: a change made with the web
+  app's sign-in cookie is refused unless it comes from the server's own page, so another service on the same domain
+  can't make one for you. On plain `http://` browsers leave that header out, and the page's `Origin` is compared with
+  `Host` instead: pass on the `Host` (with its port) the browser used, or `X-Forwarded-Host`, and set `PUBLIC_URL`
+  to the address you open. Without them the server can't always tell, and then lets the change through. A username and password the proxy asks for (HTTP Basic, in `Authorization`) don't change
+  that: only the server's own key in a header does.
 - **Compression is on already.** The server gzips its large answers itself (the forecast, the season page, visits,
   sightings and the web app's own files) when the browser or app asks for it, and never an answer that can hold a
   key, token or sign-in code. There's no need to turn on compression at the proxy; if you do, leave the API out.
@@ -87,8 +93,8 @@ CheapHunter normally puts its token in that same header, so the two clash. Pick 
    allow all;
    ```
    The API stays protected by its own token.
-2. **Protect everything.** Keep the Access List on the whole host. The dashboard still works, because it sends the
-   token in `X-API-Token` and leaves `Authorization` to the browser. The CheapHunter app would have to send your
+2. **Protect everything.** Keep the Access List on the whole host. The dashboard still works, because it signs in
+   with a cookie and leaves `Authorization` to the browser. The CheapHunter app would have to send your
    username and password as well, which it doesn't do yet.
 
 The same applies to Authelia or Authentik: add a bypass rule for `^/api/`.

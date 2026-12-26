@@ -18,7 +18,7 @@ import secrets
 import sqlite3
 from collections import defaultdict
 from datetime import datetime, timedelta
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlsplit
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
@@ -67,6 +67,10 @@ def words(items) -> str:
 # A name or label people see: spaces around it are dropped, and a blank one (or only spaces) is refused, so no
 # camera, property or share key shows up as an empty chip or cell
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+
+
+class FixesSeen(Body):
+    photo_ids: list[StrictInt] = Field(..., max_length=db.FIXES_MOST)
 
 
 class Redeem(Body):
@@ -297,10 +301,18 @@ class SecurityHeaders:
     """Every response: no other site may show this server inside its own page (X-Frame-Options and CSP
     frame-ancestors, against clickjacking), and browsers take each file as the type it's sent as (nosniff). Nothing
     here frames the server: the CheapHunter app opens /app-signin as a page of its own (a WebView screen or a new
-    tab), never in a frame. A header a route set itself is kept."""
+    tab), never in a frame. A header a route set itself is kept.
 
-    HEADERS = ((b"x-frame-options", b"DENY"), (b"content-security-policy", b"frame-ancestors 'none'"),
-               (b"x-content-type-options", b"nosniff"))
+    The Content-Security-Policy also lets a page run scripts only from this server's own files (no inline script, no
+    eval, nothing from another site), so text that got into a page as markup can't run as a script. Images come from
+    here or from blob: (the shared view's photos); styles may be inline (style="" in the pages). No page is sent a
+    referrer."""
+
+    CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; "
+           "connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; "
+           "frame-ancestors 'none'")
+    HEADERS = ((b"x-frame-options", b"DENY"), (b"content-security-policy", CSP.encode()),
+               (b"x-content-type-options", b"nosniff"), (b"referrer-policy", b"no-referrer"))
 
     def __init__(self, app):
         self.app = app
@@ -315,6 +327,105 @@ class SecurityHeaders:
                 msg["headers"] = [*msg.get("headers", ()), *((k, v) for k, v in self.HEADERS if k not in have)]
             await send(msg)
         return await self.app(scope, receive, send_with)
+
+
+class SameSiteOnly:
+    """A change made with the web app's sign-in cookie (the admin's, or the app's Server settings session) must come
+    from this server's own page. The cookies are SameSite=Strict, which keeps other sites out, but not other
+    addresses on the same site: another service on the same domain (forecast.example.com and
+    photos.example.com) or on another port of the same computer. Browsers say where a request came from
+    (Sec-Fetch-Site): a change from anywhere but this page itself is refused with 403. Reads, requests that carry
+    their key in a header (the CheapHunter app, scripts) and the sign-in routes, whose body holds the key or a
+    one-time code itself, are left alone.
+
+    Browsers leave Sec-Fetch-Site out on plain http to anything but localhost (a server on the home network), and old
+    ones always do. Then the page's address (Origin, else Referer) decides, but only when it is certain (own_page): an
+    owner behind a proxy that hides the address must never be locked out.
+
+    "Carries its key in a header" is exactly what the sign-in check reads (web.token_of): X-API-Token, or
+    Authorization: Bearer with a key after it. Then the cookie isn't used at all, so there is nothing to protect.
+    Any other Authorization header carries no key and the cookie still signs the request in: a proxy's HTTP Basic
+    sign-in (docs/reverse-proxy.md, "Protect everything"), which the browser adds to every request, other sites'
+    too, must not switch this check off. Signing out acts on the cookie whatever key is sent, so it is always
+    checked."""
+
+    SAFE = (b"GET", b"HEAD", b"OPTIONS")
+    COOKIES = (web.COOKIE.encode(), appsignin.COOKIE.encode())
+    OPEN = ("/web/api/login", "/app-signin", "/web/api/setup/claim")
+    COOKIE_ONLY = ("/web/api/logout",)       # reads the cookie itself, even when a key came in a header
+    REFUSED = json.dumps({"detail": "This change came from another page, not this server's own: open the server's "
+                                    "address in the browser and try again there."}).encode()
+
+
+    def __init__(self, app, settings):
+        self.app, self.settings = app, settings
+
+    @staticmethod
+    def address(url: str) -> tuple | None:
+        """(host, port as written or None, the scheme's port) of a web address or a Host header; None: neither."""
+        try:
+            u = urlsplit(url if "://" in url else "//" + url)
+            return (u.hostname.rstrip("."), u.port, {"http": 80, "https": 443}.get(u.scheme)) if u.hostname else None
+        except ValueError:
+            return None
+
+    def own_page(self, h: dict) -> bool:
+        """False only when Origin (or Referer) is certainly not this server's page. The cookies are SameSite=Strict, so
+        no other site gets to use them; what's left is another port or name beside this server. Certain is: the host
+        name the request came to with another port than the one it came to; or, when the server knows its address
+        (PUBLIC_URL, or the X-Forwarded-Host of a proxy), a page that is neither there nor on the host the request
+        came to. So is Origin "null": what a browser sends for a form on a page that hides where it is. This server's
+        pages (the installed one, a shared view and the app's Server settings screen too) save with fetch or
+        XMLHttpRequest, which name the page; the app's one form goes to /app-signin (OPEN).
+        Anything else goes through, as before this check: a proxy may put its own upstream's name in Host, or
+        drop the port from it, and say nothing. (A page can't make a browser send X-Forwarded headers without asking
+        this server first, CORS, so they're good for this whoever sent them.)"""
+        def text(k):
+            return h.get(k, b"").decode("latin-1").split(",")[0].strip()
+        says = text(b"origin") or text(b"referer")
+        if says.lower() == "null":
+            return False
+        page = self.address(says) if "://" in says else None
+        port = page and (page[1] or page[2])
+        if not port:
+            return True
+
+        def at(addr):
+            """True: the page is there. False: it isn't. None: the same name, and no port to compare."""
+            if page[0] != addr[0]:
+                return False
+            if addr[1] or addr[2]:
+                return port == (addr[1] or addr[2])
+            return True if port in (80, 443) else None
+        came = self.address(text(b"host"))
+        known = [a for a in (self.address(self.settings.public_url or ""), self.address(text(b"x-forwarded-host"))) if a]
+        fits = [at(a) for a in (came, *known) if a]
+        fport = text(b"x-forwarded-port")
+        if True in fits or (fport == str(port) and any(page[0] == a[0] for a in (came, *known) if a)):
+            return True
+        if any(page[0] == a[0] and (a[1] or a[2]) for a in (came, *known) if a):
+            return False                     # this server's name, another port
+        return None in fits or not known
+
+    def refused(self, scope) -> bool:
+        if scope["type"] != "http" or scope["method"].encode() in self.SAFE or scope["path"] in self.OPEN:
+            return False
+        h = {}
+        for k, v in scope.get("headers", ()):
+            h.setdefault(k.lower(), v)
+        site = h.get(b"sec-fetch-site")
+        if self.own_page(h) if site is None else site.strip().lower() in (b"same-origin", b"none"):
+            return False
+        if scope["path"] not in self.COOKIE_ONLY and web.token_of(h.get(b"authorization", b"").decode("latin-1"),
+                                                                  h.get(b"x-api-token", b"").decode("latin-1")):
+            return False                     # the key itself was sent: no cookie stands in for it
+        return any(c.strip().split(b"=", 1)[0].strip() in self.COOKIES
+                   for c in h.get(b"cookie", b"").split(b";"))
+
+    async def __call__(self, scope, receive, send):
+        if self.refused(scope):
+            return await _send(send, 403, self.REFUSED, [(b"content-type", b"application/json")])
+        return await self.app(scope, receive, send)
 
 
 class MarkRequest:
@@ -529,6 +640,7 @@ def create_app(service) -> FastAPI:
     app.add_middleware(MarkRequest)
     app.add_middleware(PeerRecorder)
     app.add_middleware(BodyLimit)
+    app.add_middleware(SameSiteOnly, settings=s)        # a cookie-signed change only from this server's own page
     app.add_middleware(SecurityHeaders)     # on every answer, errors and the setup gate's included
     app.add_middleware(HeadAsGet)           # outermost: a HEAD is checked and answered as its GET, minus the body
 
@@ -641,6 +753,7 @@ def create_app(service) -> FastAPI:
         missing = places.missing_locations(c, s)
         return {"version": __version__, "api_version": API_VERSION, "data_as_of": last,
                 "future_photos": future, "future_note": db.future_note(future),
+                "odd_times": service.odd_notice(), "fixes_to_check": db.fixes_notice(c),
                 "forecast_built_at": fc["built_at"] if fc else None,
                 "queue": {"pending": q.get("queued", 0), "done": q.get("done", 0), "errors": q.get("error", 0),
                           "duplicates": q.get("duplicate", 0)},
@@ -649,6 +762,21 @@ def create_app(service) -> FastAPI:
                 "waiting_for_camera": pipeline.waiting_for_camera(c),
                 "fingerprints": hashfill.progress(c, service.storages.skip()),
                 "activity": service.activity_status(q)}
+
+    @app.post(v1 + "/status/fixes-to-check/seen", dependencies=[Depends(admin)])
+    def fixes_seen(body: FixesSeen):
+        """The owner looked at these photos (db.fixes_notice): off the list. Ones that came since stay on it."""
+        with service.writer() as c:
+            db.set_fixes_to_check(c, [x for x in db.fixes_to_check(c) if x not in set(body.photo_ids)])
+            return {"fixes_to_check": db.fixes_notice(c)}
+
+    @app.post(v1 + "/status/odd-times/seen", dependencies=[Depends(admin)])
+    def odd_times_seen():
+        """The owner closed the notice about photos with a date no camera has: said again only if there are more."""
+        with service.writer() as c:
+            odd = db.odd_photos(c)
+            db.set_meta(c, db.ODD_SEEN_META, odd["photos"] if odd else 0)
+        return {"odd_times": service.odd_notice()}
 
     # ---------------------------------------------------------------- camera selections
     def csv(v: str | None) -> list[str]:
@@ -662,10 +790,10 @@ def create_app(service) -> FastAPI:
             raise HTTPException(422, "properties are numbers, comma-separated")
         try:
             return places.resolve(con(), csv(cameras), props, p.allowed(con()))
-        except LookupError as e:
-            raise HTTPException(404, str(e))
-        except PermissionError as e:
-            raise HTTPException(403, str(e))
+        except (LookupError, PermissionError) as e:
+            if p.limited:   # a key learns nothing about cameras it can't see, not even whether they exist (web.py too)
+                raise HTTPException(403, "this share key can't see that camera or property") from None
+            raise HTTPException(404 if isinstance(e, LookupError) else 403, str(e)) from None
 
     SEL_DOC = {"cameras": Query(None, description="camera ids, comma-separated"),
                "properties": Query(None, description="property ids, comma-separated; adds all their cameras")}

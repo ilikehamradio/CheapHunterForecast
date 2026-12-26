@@ -33,11 +33,11 @@ def _chunks(seq, n):
 def _targets(con, around) -> list:
     """Done photos to recount: all, or those within the repeat window of any (camera, ts) in around."""
     if around is None:
-        return con.execute("SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND ts IS NOT NULL "
+        return con.execute("SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND " + db.TS_OK + " "
                            "ORDER BY ts, photo_id").fetchall()
     win = timedelta(hours=repeats.WINDOW_HOURS)
     spans = defaultdict(list)
-    for cam, ts in sorted(set(around)):
+    for cam, ts in sorted({x for x in around if db.usable_ts(x[1])}, key=lambda x: (x[0] or "", x[1])):
         t = db.parse_ts(ts)
         lo, hi = (t - win).strftime(ISO), (t + win).strftime(ISO)
         if spans[cam] and lo <= spans[cam][-1][1]:
@@ -46,7 +46,7 @@ def _targets(con, around) -> list:
             spans[cam].append([lo, hi])
     # each span read by itself (index photos_camera), not every photo of the season filtered here
     rows = [r for cam, v in spans.items() for lo, hi in v for r in con.execute(
-        "SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND ts IS NOT NULL AND camera IS ? "
+        "SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND " + db.TS_OK + " AND camera IS ? "
         "AND ts BETWEEN ? AND ?", (cam, lo, hi))]
     return sorted(rows, key=lambda r: (r["ts"], r["photo_id"]))
 
@@ -127,7 +127,7 @@ def recount_labels(con, s: Settings, photo_ids, contain: float | None = models.C
     gap = timedelta(seconds=pipeline.BURST_SECONDS)
     spots = defaultdict(set)
     for part in _chunks(ids, 500):
-        for r in con.execute(f"SELECT photo_id, camera, ts FROM photos WHERE status = 'done' AND ts IS NOT NULL AND "
+        for r in con.execute(f"SELECT photo_id, camera, ts FROM photos WHERE status = 'done' AND {db.TS_OK} AND "
                              f"photo_id IN ({','.join('?' * len(part))})", part):
             spots[r["camera"]].add(r["ts"])
     for cam, times in spots.items():
@@ -172,8 +172,8 @@ def _run_of(con, camera, ts: str, gap) -> list:
     t, span = db.parse_ts(ts), timedelta(minutes=30)
     while True:
         lo, hi = t - span, t + span
-        rows = con.execute("SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND camera IS ? AND ts "
-                           "BETWEEN ? AND ? ORDER BY ts, photo_id", (camera, lo.strftime(ISO), hi.strftime(ISO))).fetchall()
+        rows = con.execute("SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND " + db.TS_OK + " AND "
+                           "camera IS ? AND ts BETWEEN ? AND ? ORDER BY ts, photo_id", (camera, lo.strftime(ISO), hi.strftime(ISO))).fetchall()
         times = [db.parse_ts(r["ts"]) for r in rows]
         a = b = next((i for i, x in enumerate(times) if x == t), None)
         if a is None:
@@ -222,7 +222,7 @@ def _wanted(con, s: Settings, targets, contain) -> dict:
 def _recount_batch(con, s: Settings, part: list, requeue: bool, contain, stats: dict, wanted: dict | None = None):
     q = ",".join("?" * len(part))
     photos = {r["photo_id"]: r for r in con.execute(
-        f"SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND photo_id IN ({q})", part)}
+        f"SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND {db.TS_OK} AND photo_id IN ({q})", part)}
     dets, have = defaultdict(list), defaultdict(list)
     for r in con.execute(pipeline.DET_SELECT + f" WHERE d.photo_id IN ({q}) ORDER BY d.det_id", part):
         dets[r["photo_id"]].append(r)

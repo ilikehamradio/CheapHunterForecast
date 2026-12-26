@@ -402,7 +402,7 @@ async function photoChecks(browser, problems) {
     await lb.locator("#lbwrong").click();
     await lb.locator(".fixpanel .fixpick").first().waitFor({ timeout: 10000 }).catch(() => fail("Wrong animal? opened no picker in the viewer"));
     if (await lb.locator(".fixpanel").count()) {
-      const small = await lb.locator(".fixpanel .fixpick").evaluateAll(bs => bs.filter(b => b.getBoundingClientRect().height < 44).length);
+      const small = await lb.locator(".fixpanel .fixpick").evaluateAll(bs => bs.filter(b => b.checkVisibility() && b.getBoundingClientRect().height < 44).length);
       if (small) fail(`${small} Wrong animal? buttons are under 44 px tall`);
       await lb.locator(".fixpanel .fixx").click();
       if (await lb.locator(".fixpanel").count()) fail("Close left the Wrong animal? picker open");
@@ -1431,7 +1431,7 @@ async function uploadChecks(browser, problems, check) {
       j.target = { ok: true, kind: "remote", key: "rclone:nas:Trailcams", where: "Your own server (SFTP) · nas.example.lan · folder " + LONG.slice(0, 60), problem: null,
         becomes_source: false, connection: "nas", source_connection: "nas" };
       j.connections = [{ name: "nas", label: "Your own server (SFTP)", detail: "nas.example.lan" }, { name: "nas2", label: "Your own server (SMB)", detail: LONG.slice(0, 50) }];
-      j.cameras = [{ camera: "North feeder", name: "North feeder" }, { camera: "creek", name: LONG.slice(0, 70) }];
+      j.cameras = [{ camera: "North feeder", name: "North feeder", default: true }, { camera: "creek", name: LONG.slice(0, 70) }];
       j.accepted = false; j.reminder = j.reminder || "";
       r.fulfill({ response: res, json: j });
     });
@@ -2313,7 +2313,7 @@ async function mediumBugChecks(browser, problems) {
       problems.push(`${width} px, Patterns: a What moves the odds chip doesn't end in the forecast's own words (oddsWords) and its size, like (+40%)`);
     // F21: a camera at 0 says its files are copies of photos already counted
     const cell = ((await page.locator("#cameras tbody tr").first().locator("td:has(.copies)").textContent().catch(() => "")) || "").trim();
-    if (!/^0 · all [\d,]+ files? (is a copy|are copies) of photos already counted$/.test(cell)) problems.push(`${width} px, Cameras: a camera at 0 doesn't say why (${cell || "nothing"})`);
+    if (!/^0 · all [\d,]+ files? (is a copy|are copies) of photos already counted( Show copies| Delete copies)?$/.test(cell)) problems.push(`${width} px, Cameras: a camera at 0 doesn't say why (${cell || "nothing"})`);
     await ctx.close();
   }
   // F31: the server stops answering: a banner with Try now, Settings cards say so with Try again (no "Loading…" for

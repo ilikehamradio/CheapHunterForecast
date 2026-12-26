@@ -20,7 +20,7 @@ import numpy as np
 from . import astro, clock, daylist, db, fcmodel as M, places, selfcheck, views, weather
 from .fcmodel import (ACTIVE_GAP_H, PHOTOS_SQL, SINCE, TEMP_BANDS, active_hours, group_visits,  # noqa: F401
                       since_bucket, since_people, temp_band)
-from .models import DEER, LABELS
+from .models import DEER, LABELS, group_key
 
 ISO = "%Y-%m-%dT%H:%M:%S"
 MIN_VISITS = 12          # animal groups with fewer visits get no model
@@ -85,7 +85,8 @@ def group_defs(labels_present) -> dict[str, tuple[str, tuple[str, ...]]]:
     labels_present = set(labels_present)
     groups = dict(GROUPS)
     for lab in sorted(labels_present - set(DEER) - {"none"}):
-        groups[lab] = (LABELS.get(lab, lab), (lab,))
+        # a label named like a built-in group ("deer_all", "any") never takes its place: models.group_key
+        groups[group_key(lab)] = (LABELS.get(lab, lab), (lab,))
     groups["any"] = ("Any animal", tuple(sorted(labels_present - {"none"})))
     return groups
 
@@ -228,7 +229,7 @@ def build(con, s, cameras=None, days=7) -> dict:
     future = [r for r in db.future_photos(con, zone) if r["camera"] in sel]
     if future:
         base["notes"].append(db.future_note(future))
-    last = con.execute("SELECT max(ts) FROM photos WHERE status = 'done' AND ts IS NOT NULL AND ts <= ? AND camera IN "
+    last = con.execute("SELECT max(ts) FROM photos WHERE status = 'done' AND " + db.TS_OK + " AND ts <= ? AND camera IN "
                        "(%s)" % ",".join("?" * len(sel)), [db.future_cutoff(zone), *sorted(sel)]).fetchone()[0] \
         if sel else None
     if not last:

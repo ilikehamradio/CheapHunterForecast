@@ -6,7 +6,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 // through the toast helper (toast.js): a label, train or revert that fails toasts why
 const call = (path, opts) => window.chfToast.send(path, opts);
-const NAMES = {buck: "Buck", doe: "Doe", fawn: "Fawn", deer: "Deer, can’t tell", notdeer: "Not a deer", none: "Not an animal", skip: "Skip"};
+const NAMES = Object.assign(Object.create(null), {buck: "Buck", doe: "Doe", fawn: "Fawn", deer: "Deer, can’t tell", notdeer: "Not a deer", none: "Not an animal", skip: "Skip"});   // read by a label: nothing inherited
 const plural = (n, w) => n + " " + w + (n === 1 ? "" : (w.endsWith("s") ? "es" : "s"));
 let T = null, queue = [], cur = null, last = [], busy = false, root = null;
 // the photo viewer's "Wrong animal?" (app.js): that photo's animals come first, under a note naming the photo with a
