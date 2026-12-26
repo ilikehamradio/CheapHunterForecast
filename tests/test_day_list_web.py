@@ -22,6 +22,9 @@ console.log(JSON.stringify({
   wide: L([day(27, {pct: 28, margin: 36, basis: null})])[0].opened,
   junk: ["24", 0, 100, -3, 24.5, null, {}, true].map(pct => L([day(27, {pct})])[0]).map(r => [r.pct, r.margin, r.rank, r.opened]),
   margins: ["15", 0, 99, 2.5, null].map(margin => L([day(27, {margin})])[0].margin),
+  other: [{start: "2026-12-27T15:30:00", end: "2026-12-27T17:30:00", pct: 5, margin: 8}, null, "x", {}, {start: "2026-12-27T15:30:00", end: "2026-12-27T17:30:00", pct: "5", margin: 8},
+    {start: "2026-12-28T15:30:00", end: "2026-12-28T17:30:00", pct: 5, margin: 8}, {start: "2026-12-27T15:30:00", end: null, pct: 5, margin: 8}].map(other => L([day(27, {other})])[0].other),
+  morning: L([day(27, {start: "2026-12-27T15:00:00", end: "2026-12-27T17:00:00", other: {start: "2026-12-27T06:30:00", end: "2026-12-27T08:30:00", pct: 5, margin: 8}})])[0].other,
   days: L([null, "x", {}, day(28, {date: "2026-12-29"}), day(26), {...day(27), start: "2026-02-30T07:00:00"}, day(31), day(30), day(30, {pct: 90}), day(29, {end: null}), day(27),
     ...[1, 2, 3, 4].map(d => ({...day(27), date: "2027-01-0" + d, start: "2027-01-0" + d + "T07:00:00", end: "x"}))]).map(r => r.date.slice(5) + " " + r.pct),
   ranks: [i => [4, 1, null, 1, 3][i], () => "x"].map(f => D.inOrder(L([20, 35, null, 35, 28].map((pct, i) => day(27 + i, {pct, rank: f(i)}))), "best").map(r => [r.date.slice(8), r.rank])),
@@ -40,6 +43,7 @@ def test_the_days_are_checked_and_said_in_plain_words():
     assert one["opened"].startswith("35%, give or take 15%. That means somewhere from 20% to 50%. Deer came")
     assert o["wide"] == "28%, give or take 36%. That means somewhere from 1% to 64%."   # as sent, the ends inside 1 to 99
     assert o["junk"] == [[None, "", None, ""]] * 8 and o["margins"] == [""] * 5
+    assert o["other"] == ["Evening, 3:30–5:30 PM: 5%, give or take 8%"] + [""] * 6 and o["morning"] == "Morning, 6:30–8:30 AM: 5%, give or take 8%"
     assert o["days"] == ["12-27 24", "12-29 24", "12-30 24", "12-31 24", "01-01 24", "01-02 24", "01-03 24"]
     assert o["ranks"] == [[["28", 1], ["30", 1], ["31", 3], ["27", 4], ["29", None]]] * 2
     assert o["by"].index("25%") < o["by"].index("35%") and "dlrank" not in o["by"] and "West &lt;Fork&gt;" in o["by"]

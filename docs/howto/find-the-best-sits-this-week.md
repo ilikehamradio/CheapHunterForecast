@@ -17,9 +17,11 @@ disclaimers: forecast-limits, regs, not-legal-advice
      from how far the same count missed on past weeks of your own photos. A big margin is normal: animals don't keep a
      schedule.
 4. Pick the order: **By day** (the days in order) or **Best first** (the highest chance on top, numbered; days with
-   the same % share a number). This browser remembers it.
+   the same % share a number). The days are often only a few points apart: number 1 is a best guess, not a clear
+   winner. This browser remembers it.
 5. Click a day to see it in the grid: it switches to that property, outlines the best 2 hours, and shows the count
-   behind the % (*Deer came 7–9 AM on 8 of the last 28 days your cameras ran.*). Tap **✕** to close it. The last day may not
+   behind the % (*Deer came 7–9 AM on 8 of the last 28 days your cameras ran.*) and the best 2 hours in
+   the other half of the day (*Evening, 3:30–5:30 PM: 5%, give or take 8%*). Tap **✕** to close it. The last day may not
    have its hours yet: then those words open right under its row.
 
 Other words you may see there:

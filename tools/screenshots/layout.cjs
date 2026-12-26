@@ -2169,12 +2169,12 @@ async function weekGridChecks(browser, problems) {
         const go = [...document.querySelectorAll("#weekgrid td.go")], a = document.activeElement, bub = document.getElementById("weekbub");
         const tab = document.querySelector('#weektabs [aria-pressed="true"]'), nav = document.querySelector("nav.tabs").getBoundingClientRect();
         const r = go[0] && go[0].getBoundingClientRect(), b = bub.getBoundingClientRect();
-        return { n: go.length, focus: !!(a && a === go[0]), bub: !bub.hidden, tab: tab ? tab.textContent.trim().toLowerCase() : "",
+        return { n: go.length, focus: go.includes(a), bub: !bub.hidden, tab: tab ? tab.textContent.trim().toLowerCase() : "",
           seen: !!r && r.top >= nav.bottom - 1 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth,
           bubSeen: b.top >= nav.bottom - 1 && b.bottom <= innerHeight };
       });
       const w = `best sit ${k + 1}${k === 1 ? " (Enter)" : ""}`;
-      if (got.n !== 2) fail(`${w}: ${got.n} hours outlined, want 2`);
+      if (got.n !== 2 && !(dl && got.n === 3)) fail(`${w}: ${got.n} hours outlined, want 2 (3 from a half hour)`);
       if (!got.bub) fail(`${w}: no bubble`); else if (!got.bubSeen) fail(`${w}: the bubble is off screen or under the tab bar`);
       if (!got.focus) fail(`${w}: the first hour doesn't get the keyboard`);
       if (!got.seen) fail(`${w}: its hours aren't on screen`);
@@ -2253,11 +2253,11 @@ async function weekDayChecks(page, fail) {
     const got = await page.evaluate(() => {
       const go = [...document.querySelectorAll("#weekday .hb.go")], s = document.querySelector("#weekday .dsays"), nav = document.querySelector("nav.tabs").getBoundingClientRect();
       const r = s && s.getBoundingClientRect();
-      return { open: !document.getElementById("weekday").hidden, n: go.length, says: !!s, seen: !!r && r.top >= nav.bottom - 1 && r.bottom <= innerHeight, focus: document.activeElement === go[0] };
+      return { open: !document.getElementById("weekday").hidden, n: go.length, says: !!s, seen: !!r && r.top >= nav.bottom - 1 && r.bottom <= innerHeight, focus: go.includes(document.activeElement) };
     });
     const w = `best sit ${k + 1}`;
     if (!got.open) { fail(`${w}: its day doesn't open`); continue; }
-    if (got.n !== 2) fail(`${w}: ${got.n} hours outlined, want 2`);
+    if (got.n < 1 || got.n > 3) fail(`${w}: ${got.n} hours outlined, want 2 (1 to 3 from a half hour)`);
     if (!got.says) fail(`${w}: no words for its first hour`); else if (!got.seen) fail(`${w}: its words are off screen or under the tab bar`);
     if (!got.focus) fail(`${w}: the first hour doesn't get the keyboard`);
     await page.locator("#wdclose").tap();

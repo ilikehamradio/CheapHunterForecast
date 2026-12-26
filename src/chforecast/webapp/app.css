@@ -157,6 +157,7 @@ button.sit:hover .see{text-decoration:underline}
 .dlchance{flex:none;max-width:45%;text-align:right}.dlchance>b{display:block;font-size:28px;font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums}
 .dlmargin{display:block;margin-top:2px;font-size:12px}.dlgo{flex:none;font-size:24px;line-height:1}.dlgo.down{transform:rotate(90deg)}.dlgo.up{transform:rotate(-90deg)}
 .dltold{margin:var(--s2) 0 0;padding:0 14px 12px;font-size:14px;overflow-wrap:anywhere}
+.dlother{display:block;margin-top:var(--s2)}.wkdaybox .dbasis+.dbasis{margin-top:var(--s2)}
 .daysfoot span{display:block;text-wrap:pretty}
 @media (hover:none){.dayorder{display:flex}.dayorder button{flex:1;min-height:44px}}
 @media (max-width:400px){.dl{gap:6px;padding:10px}.dlwhen{font-size:15px}.dltold{padding:0 10px 12px}}

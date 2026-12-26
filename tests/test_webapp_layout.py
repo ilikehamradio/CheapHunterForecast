@@ -510,8 +510,8 @@ console.log(JSON.stringify([0, 4, 6, 10, 11, 14, 15, 19, 20, 23].map(h => window
     go = APP[APP.index("function goSit"):APP.index("function weekBind")]
     assert "if (pid !== null) weekProp = pid;" in go and "weekGo = i; renderWeek();" in go
     assert "const go = weekGo; weekGo = null;" in APP and "if (go !== null && weekShow) weekShow(go);" in APP   # once, even on an early return
-    show = APP[APP.index("weekShow = i => {"):APP.index("close(false);   // a new drawing")]
-    assert 'x.classList.toggle("go", +x.dataset.i >= i && +x.dataset.i < i + weekGoN)' in show and "weekGoN = n || 2;" in go
+    show = APP[APP.index("weekShow = i0 => {"):APP.index("close(false);   // a new drawing")]
+    assert 'x.classList.toggle("go", +x.dataset.i >= i0 && +x.dataset.i < i0 + weekGoN)' in show and "weekGoN = n || 2;" in go
     assert "td.focus({preventScroll: true})" in show and "open(i);" in show and "prefers-reduced-motion: reduce" in show
     assert "button.sit{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer;margin:0}" in CSS
     assert "button.sit:focus-visible{outline:3px solid var(--link)" in CSS and ".sit .sbody>span{display:block}" in CSS

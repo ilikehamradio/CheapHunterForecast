@@ -30,6 +30,14 @@ function weather(d) {
 }
 // what the % and its margin mean, for the opened day: "35%, give or take 15%. That means somewhere from 20% to 50%."
 const spelled = (p, m) => m === null ? "" : p + "%, give or take " + m + "%. That means somewhere from " + Math.max(1, p - m) + "% to " + Math.min(99, p + m) + "%.";
+// the best window in the other half of the day, for the opened day: "Evening, 3:30–5:30 PM: 5%, give or take 8%"; ""
+// when it isn't a real window of the same day with a real % and margin, or is already over
+function otherLine(o, start, now) {
+  if (!o || typeof o !== "object") return "";
+  const a = at(o.start), b = at(o.end), p = whole(o.pct, 1, 99), m = whole(o.margin, 1, 98);
+  if (a === null || b === null || p === null || m === null || a === start || b <= a || b - a > 4 * H || isoDay(a) !== isoDay(start) || b <= now) return "";
+  return (a > start ? "Evening, " : "Morning, ") + times(a, b) + ": " + p + "%, give or take " + m + "%";
+}
 // the days to show, in date order: real ones only, one a date, 7 at most, none whose 2 hours are over.
 // null: this server doesn't send `days` (an older one), so the cards show
 function lines(raw, now) {
@@ -46,7 +54,7 @@ function lines(raw, now) {
     const pct = whole(d.pct, 1, 99), mar = whole(d.margin, 1, 98);
     sent.set(date, pct === null ? null : whole(d.rank, 1, 99));
     by.set(date, {date, start, end, day: dayName(start), time: times(start, end), weather: weather(d), pct, margin: pct === null || mar === null ? "" : "give or take " + mar + "%",
-      rank: null, opened: pct === null ? "" : [spelled(pct, mar), sentence(d.basis)].filter(Boolean).join(" "), pid: whole(d.property_id, 0, Number.MAX_SAFE_INTEGER), property: sentence(d.property, 120)});
+      rank: null, opened: pct === null ? "" : [spelled(pct, mar), sentence(d.basis)].filter(Boolean).join(" "), other: pct === null ? "" : otherLine(d.other, start, now), pid: whole(d.property_id, 0, Number.MAX_SAFE_INTEGER), property: sentence(d.property, 120)});
   }
   const out = [...by.values()].sort((a, b) => a.start - b.start).slice(0, 7);
   // the server's own ranks; worked out here from the % when one is missing, or the best day is already over
@@ -78,7 +86,7 @@ function html(m, rows, order, name, multi, flat, told) {
       + (r.weather ? '<span class="dlsub">' + esc(r.weather) + "</span>" : "") + (multi && r.property ? '<span class="dlsub">' + esc(r.property) + "</span>" : "") + "</span>"
       + '<span class="dlchance">' + (r.pct !== null ? "<b>" + r.pct + '%</b><span class="vh"> chance</span>' + (r.margin ? '<span class="dlmargin">' + r.margin + "</span>" : "") : '<span class="dlmargin">no %</span>')
       + '</span><span class="dlgo' + (flat.has(r.date) ? told === r.date ? " up" : " down" : "") + '" aria-hidden="true">›</span></button>'
-      + (told === r.date && flat.has(r.date) ? '<p class="dltold" role="status">' + esc((r.opened ? r.opened + " " : "") + "Its hour by hour isn’t in yet.") + "</p>" : "") + "</li>").join("") + "</ul>"
+      + (told === r.date && flat.has(r.date) ? '<p class="dltold" role="status">' + esc((r.opened ? r.opened + " " : "") + "Its hour by hour isn’t in yet.") + (r.other ? '<span class="dlother">' + esc(r.other) + "</span>" : "") + "</p>" : "") + "</li>").join("") + "</ul>"
     + '<p class="note daysfoot"><span>' + esc(means(name)) + "</span>" + (thru ? "<span>" + esc(thru) + "</span>" : "") + "</p>";
 }
 root.chfDays = {lines, inOrder, reason, through, means, html, sentence};

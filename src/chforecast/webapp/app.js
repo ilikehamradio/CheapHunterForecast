@@ -358,13 +358,13 @@ function daySits(rows, weeks) {
     const x = weeks.find(y => y.c.pid === null || r.pid === null || y.c.pid === r.pid), i = x ? x.hrs.findIndex(h => h.t === Math.floor(r.start / H) * H) : -1;
     return i < 0 ? [] : [[0, i, x, null, Math.min(x.hrs.length - i, Math.ceil(r.end / H) - Math.floor(r.start / H)), r]]; });
 }
-// what a day's % and margin mean, and the count behind it, at the property the grid shows ("" without a %): with several
+// what a day's % and margin mean, and the count behind it, at the property the grid shows (a line), then its other half's best window: [] without a %: with several
 // properties its own days, else the list's
 function dayBasis(m, pid, multi, date) {
   const D = window.chfDays, b = multi && F && F.properties ? F.properties.find(p => p.property_id === pid) : null, own = b && b.animals && b.animals[animal] && b.animals[animal].days;
-  const all = D.lines(m && m.days, nowT()); if (!all || D.reason(m, all)) return "";
+  const all = D.lines(m && m.days, nowT()); if (!all || D.reason(m, all)) return [];
   const r = (own && D.lines(own, nowT()) || all).find(x => x.date === date);
-  return r && r.pct !== null && (own || !multi || r.pid === null || r.pid === pid) ? r.opened : "";
+  return r && r.pct !== null && (own || !multi || r.pid === null || r.pid === pid) ? [r.opened, r.other].filter(Boolean) : [];
 }
 const dayOrder = () => store.get("dayorder") === "best" ? "best" : "day";
 // the list itself, drawn again by its own switch without touching the grid (an opened day stays open)
@@ -488,7 +488,7 @@ function renderWeek() {
   else if (go !== null && weekShow) weekShow(go);   // a best-sit card was clicked: its hours, outlined, with the bubble open
   else renderWeekDay();
   morph($("weeklegend"), (DROPS(fd).length ? '<div class="lrow"><i class="dmark">▼</i> feeder drop (' + dropTxt(fd) + ")</div>" : "")
-    + '<div class="lrow"><span><i class="sw hq5"></i><b>Red</b> = best time to sit. <i class="sw hq1"></i><b>Blue</b> = slow. ' + (pctOk(m) ? "Numbers = chance of a visit that hour. " : "") + "Boxed = " + (rows ? "the day’s best 2 hours" : "best sits") + ". Faded = outside shooting light. "
+    + '<div class="lrow"><span><i class="sw hq5"></i><b>Red</b> = best time to sit. <i class="sw hq1"></i><b>Blue</b> = slow. ' + (pctOk(m) ? "Numbers = chance of a visit that hour. " : "") + "Boxed = " + (rows ? "around the day’s best 2 hours" : "best sits") + ". Faded = outside shooting light. "
     + (TOUCH() ? "Tap a day to see its hours." : "Click a square for details.") + "</span></div>"
     // the reason there's no % yet, here only when there are no best-sit cards to say it under (their note does)
     // the day list says its own reason; a camera's card not in yet is about these colors, so it's said here
@@ -505,8 +505,10 @@ function hourWords(x, d, h, q, u, isBest, c, fd, m, rows) {
   const live = x.ok || night, wx = wxText(x.t, c.W, ", ");
   const r = timesUsual(x.p, u, m);
   return [when, (live ? P.oddsLead(q, r) : cap(P.oddsWords(r))) + (m && !pctOk(m) ? "." : ", about " + Math.max(1, Math.min(99, Math.round(100 * x.p))) + "%."),
-    (wx ? cap(wx) + "." : "") + (live ? "" : " Outside shooting light.") + (isBest ? rows ? " The day’s best 2 hours. " + (TOUCH() ? "" : dayBasis(m, c.pid, c.pid !== null, iso(x.t))) : " One of this week’s best sits." : "")
-    + (dropHour(x.t, fd) ? " The feeder drops this hour." : "")].map(s => s.trim()).filter(Boolean);
+    (wx ? cap(wx) + "." : "") + (live ? "" : " Outside shooting light.") + (isBest ? rows ? " Part of the day’s best 2 hours." : " One of this week’s best sits." : "")
+    + (dropHour(x.t, fd) ? " The feeder drops this hour." : ""),
+    // a touch screen says these at the top of the opened day instead
+    ...(isBest && rows && !TOUCH() ? dayBasis(m, c.pid, c.pid !== null, iso(x.t)) : [])].map(s => s.trim()).filter(Boolean);
 }
 // the week grid's bubble and keys: a tap, a click or Enter opens one square's words in a small bubble beside it (one
 // at a time, ✕ or Esc closes it, nothing else does); arrow keys move between the squares (one Tab stop for the grid)
@@ -517,6 +519,8 @@ function goSit(pid, i, n) {
   weekGoN = n || 2;
   weekGo = i; renderWeek();
 }
+// which of a picked sit's hours opens: the first in shooting light (6:30–8:30 starts in an hour that's partly dark)
+const goPick = i => { for (let k = i; k < i + weekGoN; k++) if (weekCtx && weekCtx.hrs[k] && weekCtx.hrs[k].ok) return k; return i; };
 function weekBind(words, lo) {
   const grid = $("weekgrid"), sc = grid.parentElement, bub = $("weekbub"), card = grid.closest(".card");
   const cells = [...grid.querySelectorAll("td[data-i]")], at = i => cells[i];
@@ -547,9 +551,9 @@ function weekBind(words, lo) {
   const focusCell = (td, show) => { cells.forEach(x => x.tabIndex = -1); td.tabIndex = 0; td.focus(); if (show) open(+td.dataset.i); };
   // a best sit picked (goSit): outline its two hours, give the first one the keyboard and its bubble, and bring it on
   // screen (after fit() below has set the grid's own sideways scroll)
-  weekShow = i => {
-    const td = at(i); if (!td) return;
-    cells.forEach(x => x.classList.toggle("go", +x.dataset.i >= i && +x.dataset.i < i + weekGoN));
+  weekShow = i0 => {
+    const i = goPick(i0), td = at(i); if (!td) return;
+    cells.forEach(x => x.classList.toggle("go", +x.dataset.i >= i0 && +x.dataset.i < i0 + weekGoN));
     cells.forEach(x => x.tabIndex = -1); td.tabIndex = 0; td.focus({preventScroll: true});
     requestAnimationFrame(() => {
       const calm = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -630,9 +634,10 @@ function closeWeekDay(fromBack) {
 }
 window.addEventListener("popstate", () => { if (weekDay !== null) closeWeekDay(true); else weekPushed = false; });
 // a best-sit card clicked on a touch screen: its day, its two hours outlined, the first one's words open, on screen
-function weekDayGo(i) {
+function weekDayGo(i0) {
+  const i = goPick(i0);
   weekNight = weekNight || !(weekCtx.hrs[i].ok || night);
-  weekDayPick = i; weekCtx.go = [...Array(weekGoN).keys()].map(k => i + k);
+  weekDayPick = i; weekCtx.go = [...Array(weekGoN).keys()].map(k => i0 + k);
   openWeekDay(Math.floor(i / 24)); weekDayPick = i; renderWeekDay();
   const b = document.querySelector('#weekday [data-hb="' + i + '"]'); if (!b) return;
   b.focus({preventScroll: true});
@@ -661,7 +666,7 @@ function renderWeekDay() {
     + '</h3><button type="button" class="btn dclose" id="wdclose" aria-label="Close, back to the 7 days">✕ Close</button></div>'
     + '<div class="dnav"><button type="button" class="btn" id="wdprev"' + (prev ? ' aria-label="Day before: ' + esc(prev) + '">‹ ' + esc(prev) : ' disabled>‹ Prev') + "</button>"
     + '<button type="button" class="btn" id="wdnext"' + (next ? ' aria-label="Day after: ' + esc(next) + '">' + esc(next) + " ›" : " disabled>Next ›") + "</button></div>"
-    + (basis ? '<p class="note dbasis">' + esc(basis) + "</p>" : "")
+    + basis.map(t => '<p class="note dbasis">' + esc(t) + "</p>").join("")
     + (lit.length && dark.length ? '<h4 class="dsub">Shooting light</h4>' : "") + rows(lit)
     + (dark.length && lit.length && !weekNight ? '<button type="button" class="btn dnight" aria-expanded="false">Show ' + dark.length + " hours outside shooting light ▾</button>" : "")
     + (dark.length && (weekNight || !lit.length) ? (lit.length ? '<h4 class="dsub">Outside shooting light</h4>' : "") + rows(dark)
