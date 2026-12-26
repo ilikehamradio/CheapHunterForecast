@@ -132,10 +132,12 @@ button.sit:hover .see{text-decoration:underline}
 .sit .chance{flex:none;align-self:center;max-width:6.5em;text-align:right}.sit .chance b{display:block}
 .sit .chance b{font-size:30px;font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums}
 .sit .sbody>.rt{font-weight:600}
-/* a range ("about 15–43%"): "about" small on top, the range a little smaller than a single % so it fits at 320 px */
-.sit .chance b.range{font-size:22px;white-space:nowrap}.sit .chance .about{display:block;font-size:12px;font-weight:600;line-height:1.2;color:var(--text-secondary)}
+/* the past record as the headline ("4 of 12"), what it counts ("days deer came") and the small line under a headline
+   ("4 of 12 days", "about 20–55%"), all inside the right column; each card's record in full in the note */
+.sit .chance b.rec{font-size:22px;white-space:nowrap}.sit .chance .cap,.sit .chance .small{display:block;font-size:12px;font-weight:600;line-height:1.2;color:var(--text-secondary)}.sit .chance .small{margin-top:var(--s1);white-space:nowrap}
+.sitnote .recnote{display:block;margin-top:var(--s1)}
 .sit .chance b.nodata{max-width:6.2em;margin-left:auto;font-size:12px;font-weight:600;line-height:1.25;color:var(--text-secondary)}
-@media (max-width:400px){.sit{gap:8px;padding:10px 12px}.sit .rank{font-size:22px}.sit .chance b{font-size:28px}.sit .chance b.range{font-size:20px}.sit .when{font-size:16px}.sit .sbody>.see{font-size:13px}}
+@media (max-width:400px){.sit{gap:8px;padding:10px 12px}.sit .rank{font-size:22px}.sit .chance b{font-size:28px}.sit .chance b.rec{font-size:20px}.sit .when{font-size:16px}.sit .sbody>.see{font-size:13px}}
 .sit.r5,.sit.r4{border-left-color:var(--up)}.sit.r2,.sit.r1{border-left-color:var(--down)}
 .tag{font-size:12px;padding:2px 8px;border-radius:999px;background:var(--chip);white-space:nowrap}
 .tag.r5,.tag.r4{color:var(--up);font-weight:700}.tag.r1,.tag.r2{color:var(--down)}

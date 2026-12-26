@@ -14,7 +14,8 @@ disclaimers: forecast-limits, regs
    choose from.
 3. Read the best sits: on the left each card shows the day and its 2-hour window on one line, how much better than
    usual it is (such as **2 times better than usual**) and the weather; on the right, the rough chance of a visit in
-   big numbers (such as **28%**). The whole card is one button (the **›** says so): tap it to jump to those hours in
+   big numbers (such as **28%**), or, until the server trusts its percentages, the past record (such as **4 of 12**,
+   *days deer came*: of the past days your cameras ran in those hours) or a short reason. The whole card is one button (the **›** says so): tap it to jump to those hours in
    the coming week below.
 
 ![The app's Forecast screen with the Water hole camera chosen under Cameras: the best sits for any deer at that camera, each with how much better than usual and the weather on the left, and its chance of a visit as a big percent and a › on the right](../images/app-forecast-camera.webp)

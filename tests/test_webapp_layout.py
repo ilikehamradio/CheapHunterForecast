@@ -228,7 +228,7 @@ def test_best_sit_shows_its_chance_as_the_headline_with_how_it_compares_under_it
     # why instead ("Needs more weeks of photos", "Not reliable enough yet"), never a number. The card's own code is run with made-up stand-ins.
     import json
     body = re.search(r"top\.map\(\(\[p, i, x, w\], k\) => \{\n(.*?)\n  \}\)\.join", APP, re.S).group(1)
-    helpers = re.search(r"^const pctOk = .*?\nconst noPctLabel = .*?\n};\n", APP, re.S | re.M).group(0)
+    helpers = re.search(r"^const pctOk = .*?\nconst chanceCol = .*?\n};\n", APP, re.S | re.M).group(0)
     js = r"""
 globalThis.window = globalThis; require(PLAIN); const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"), fmtDay = () => "Fri Dec 25",
@@ -236,6 +236,7 @@ const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(
   wxText = () => "29°F · clear · breezy", dropHour = () => false, u2 = 0.3,
   timesUsual = (p, u, m) => Math.pow(p / u, (m && m.ratio_power) || 1),
   DAY = 24 * H, today = () => Date.UTC(2026, 11, 25), dow = t => (new Date(t).getUTCDay() + 6) % 7;
+const nameOf = g => ({deer_all: "All deer", buck: "Buck", any: "Any animal"})[g] || g; let animal = "deer_all";
 HELPERS
 const card = (multi, p, w, m) => ((p, i, x, k, w) => {
 BODY
@@ -291,7 +292,7 @@ console.log(JSON.stringify([card(false, 0.92, null, {}), card(true, 0.034, null,
             '        : esc(m.pct_note || NO_PCT))') in APP
     assert "Math.round(100 * u2)" not in APP
     assert "top.some(([p, , , w]) => sitPct(m, p, w))" in APP
-    assert '+ (m.accuracy_note ? " " + esc(m.accuracy_note) : "") + "</p>" : ""));' in APP
+    assert '+ (m.accuracy_note ? " " + esc(m.accuracy_note) : "")\n' in APP and '.join("")\n      + "</p>" : ""));' in APP
     # the grid's legend says it only when there are no cards to say it under
     assert "(pctOk(m) || top.length ? \"\" : '<p class=\"note pctnote\">' + esc(m.pct_note || NO_PCT)" in APP
 
@@ -409,6 +410,58 @@ def test_one_cameras_picker_rules_the_whole_page():
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_best_sit_right_column_follows_the_servers_headline_and_never_shows_a_bad_number():
+    # The card's right column (chanceCol) by the server's headline: "pct" a big % with "4 of 12 days" small under it;
+    # "record" a big "4 of 12" with what it counts ("days deer came", the record counts past days the cameras ran, not
+    # the user's sits) and the range small under it only when both ends are sent; "reason" the short reason. Null,
+    # partial, inverted or out-of-range fields fall through, never a wrong number. Each card's record_basis (or
+    # record_reason) goes in the note under the cards, one line per card.
+    import json
+    helpers = re.search(r"^const pctOk = .*?\nconst chanceCol = .*?\n};\n", APP, re.S | re.M).group(0)
+    js = r"""
+const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;"), nameOf = g => ({deer_all: "All deer", buck: "Buck", any: "Any animal", otter: "Otter"})[g] || g;
+let F = null, animal = "deer_all";
+HELPERS
+const on = {show_pct: true}, off = {show_pct: false, pct_reason: "not_reliable"};
+const c = (m, w, g = "deer_all") => chanceCol(m, 0.3, w, g);
+console.log(JSON.stringify({
+  pct: c(on, {headline: "pct", pct: 31, record_hits: 4, record_sits: 12}),
+  pctNoRec: c(on, {headline: "pct", pct: 31, record_hits: null, record_sits: null}),
+  rec: c(off, {headline: "record", pct: null, record_hits: 4, record_sits: 12}),
+  recRange: c(off, {headline: "record", pct: null, record_hits: 4, record_sits: 12, pct_low: 20, pct_high: 55}),
+  recBuck: c(off, {headline: "record", pct: null, record_hits: 0, record_sits: 5}, "buck"),
+  recAny: c(off, {headline: "record", pct: null, record_hits: 2, record_sits: 5}, "any"),
+  recOtter: c(off, {headline: "record", pct: null, record_hits: 2, record_sits: 5}, "otter"),
+  reason: c(off, {headline: "reason", pct: null, record_hits: null, record_sits: null, record_reason: "Only 2 past days…"}),
+  reasonWins: c(on, {headline: "reason", pct: 31, record_hits: 4, record_sits: 12}),
+  bad: [[5, 4], [-1, 4], [1.5, 4], [1, 0], [null, 4], [4, null], ["4", "12"], [NaN, 12], [1, Infinity]].map(([h, s]) =>
+    c(off, {headline: "record", pct: null, record_hits: h, record_sits: s, pct_low: 20, pct_high: 55})),
+  badRange: [[55, 20], [30, 30], [-5, 40], [20, 140], [null, 55], [20, null], [undefined, undefined], ["20", "55"]].map(([lo, hi]) =>
+    c(off, {headline: "record", pct: null, record_hits: 4, record_sits: 12, pct_low: lo, pct_high: hi})),
+  noHeadline: c(on, {pct: 31, record_hits: 4, record_sits: 12}),
+  oldNone: c(off, {pct: null}),
+  nothing: c(off, null),
+}));""".replace("HELPERS", helpers)
+    o = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    assert o["pct"] == '<b>31%</b><span class="vh"> chance of a visit</span><span class="small">4 of 12 days</span>'
+    assert o["pctNoRec"] == '<b>31%</b><span class="vh"> chance of a visit</span>'
+    assert o["rec"] == '<b class="rec">4 of 12</b><span class="cap">days deer came</span>'
+    assert o["recRange"] == '<b class="rec">4 of 12</b><span class="cap">days deer came</span><span class="small">about 20–55%</span>'
+    assert '<b class="rec">0 of 5</b><span class="cap">days a buck came</span>' == o["recBuck"]
+    assert "days an animal came" in o["recAny"] and "days an otter came" in o["recOtter"]
+    assert o["reason"] == '<b class="nodata">Not reliable yet</b><span class="vh"> for a percentage.</span>'
+    assert "31%" not in o["reasonWins"] and "4 of 12" not in o["reasonWins"]
+    for b in o["bad"]:
+        assert b == '<b class="nodata">Not reliable yet</b><span class="vh"> for a percentage.</span>'
+    for b in o["badRange"]:
+        assert b == '<b class="rec">4 of 12</b><span class="cap">days deer came</span>'
+    assert o["noHeadline"].startswith("<b>31%</b>")          # an older server without headline: its % as before
+    assert "nodata" in o["oldNone"] and "nodata" in o["nothing"]
+    # each card's record in full, or why it has none, in the note under the cards
+    assert '(w.record_basis || w.record_reason) ? \'<span class="recnote">\' + (k + 1) + ". " + esc(w.record_basis || w.record_reason)' in APP
+    assert ".sit .chance b.rec{font-size:22px;white-space:nowrap}" in CSS and ".sitnote .recnote{display:block;margin-top:var(--s1)}" in CSS
+
+
 def test_best_sit_cards_are_buttons_that_show_the_sit_in_the_grid():
     # F7: each best-sit card is a real button (keyboard and screen readers get it for free) with a visible link
     # ("See this morning ›"); clicking picks that property's grid, outlines its two hours, gives the first one the
