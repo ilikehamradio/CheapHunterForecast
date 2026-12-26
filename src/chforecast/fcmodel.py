@@ -232,8 +232,8 @@ def cutoff_note(p: "Prop") -> str | None:
     if p.until is None:
         return None
     _, n = left_out(p)
-    return (f"Checked through {p.until:%b} {p.until.day}, when one camera’s photos stop (likely a card not pulled "
-            f"yet). Newer photos from {n} camera{'' if n == 1 else 's'} count after the next card pull.")
+    return (f"Checked through {p.until:%b} {p.until.day}, when one camera’s photos stop. Newer photos from {n} "
+            f"camera{'' if n == 1 else 's'} count after its next card pull.")
 
 
 def main_cameras(Pp, vkey: dict, last_photo: dict, days=28) -> set:
@@ -286,7 +286,7 @@ def gone_note(p: "Prop") -> str | None:
 
 # for the owner, beside a cutoff: a wait ends only when the card comes in, when the camera is logged as taken down
 # (or deleted), or after PENDING_DAYS. Never guessed from a newer camera, so it's said what to do
-WAIT_HINT = "If you took that camera down, log it and the check catches up."
+WAIT_HINT = "Took that camera down? Log it and the check catches up."
 
 
 def visit_runs(csight, labs, gap: timedelta) -> list[tuple[datetime, datetime, list[str]]]:

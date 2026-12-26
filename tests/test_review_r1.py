@@ -76,7 +76,7 @@ def test_a_new_camera_never_ends_the_wait_by_itself_and_the_owner_is_told_what_d
         season(con, "new", t0, range(40, 108))
         f = forecast.build(con, service.settings)
     assert until(service, {"old", "new"}) == t0 + timedelta(days=39, hours=18)
-    assert f["fit_hint"] == "If you took that camera down, log it and the check catches up."
+    assert f["fit_hint"] == "Took that camera down? Log it and the check catches up."
     assert forecast.for_guest(dict(f))["fit_hint"] is None              # a share key isn't given the owner's to-do
     with service.writer() as con:
         con.execute("INSERT INTO refills (ts, note, property_id, camera, kind) VALUES (?, '', 1, 'old', 'removed')",
@@ -540,8 +540,8 @@ def test_the_note_says_what_the_check_waits_for(service):
             sc = f["self_check"]
             assert sc["pending"] and sc["waiting_for_photos"] == queued and sc["eta_minutes"] == 11
             assert forecast.checking_note(sc["eta_minutes"], queued) == (
-                f"Checking the forecast against your photos {words} (within about 11 min). The percentages show "
-                "once it’s done; better or worse than usual already works.")
+                f"Checking the forecast against your photos {words} (within about 11 min). A % shows "
+                "if it passes.")
         # after a setup change the check doesn't wait for them: the plain note
         service.settings.visit_gap_minutes += 5
         sc = forecast.build(con, service.settings)["self_check"]
@@ -724,13 +724,13 @@ def test_a_part_of_the_cameras_isnt_promised_percentages_while_the_check_is_pend
         # round 3 (R3-3): "Checking…" whatever the selection, still without promising a part its own %
         assert not a["show_pct"] and a["pct_reason"] == "checking"
         assert a["pct_note"] == forecast.PCT_CHECKING_PART.format(n=part["self_check"]["eta_minutes"]), a["pct_note"]
-        assert "show once it’s done" not in a["pct_note"] and "pick All" not in a["pct_note"]
+        assert "shows if it passes" not in a["pct_note"] and "pick All" not in a["pct_note"]
     # no stored check at all (a new server): the same for a part, "Checking…" for all of them
     with con:
         db.set_meta(con, selfcheck.MODEL_META, "")
     for a in forecast.build(con, s, cameras=[one])["animals"].values():
         assert a["pct_note"].startswith("Checking the forecast against your photos…") and a["pct_reason"] == "checking"
-        assert "show once it’s done" not in a["pct_note"]
+        assert "shows if it passes" not in a["pct_note"]
     for a in forecast.build(con, s)["animals"].values():
         assert a["pct_reason"] == "checking" and a["pct_note"].startswith("Checking the forecast")
 
@@ -738,8 +738,8 @@ def test_a_part_of_the_cameras_isnt_promised_percentages_while_the_check_is_pend
 # ------------------------------------------------------------------ F19: the no-location note is true as worded
 def test_the_no_location_note_doesnt_say_percentages_cant_be_checked():
     assert "can't be checked" not in forecast.PCT_NO_LOCATION and "can’t be checked" not in forecast.PCT_NO_LOCATION
-    assert forecast.PCT_NO_LOCATION.startswith("Set your cameras’ location in Settings → Location & time")
-    assert "Until then there’s no percentage here" in forecast.PCT_NO_LOCATION
+    assert forecast.PCT_NO_LOCATION == ("No % yet: set your cameras’ location in Settings → Location & time for "
+                                        "sunrise, sunset and weather.")
 
 
 # ------------------------------------------------------------------ F20: the rut note, once, and only for the owner
@@ -876,7 +876,7 @@ def test_a_broken_stored_range_is_no_range_never_a_crash_or_a_number(demo, tmp_p
         a = forecast.build(con, s)["animals"]["deer_all"]
         assert not a["show_range"] and a["range"] is None, junk
         assert all(w["pct_low"] is None and w["pct_high"] is None for w in a["windows"]), junk
-        assert a["pct_reason"] == "not_reliable" and "Too few checked weeks for a range yet" in a["pct_note"], junk
+        assert a["pct_reason"] == "not_reliable" and a["pct_note"].endswith("too far off."), junk
 
 
 # ------------------------------------------------------------------ no range numbers next to "set the location"
@@ -924,7 +924,7 @@ def test_a_gone_camera_is_never_said_to_count_after_the_next_card_pull(service):
     ps, notes = _notes(service)
     last = t0 + timedelta(days=39, hours=18)
     assert ps[0].until == last and ps[0].gone == []                     # waited for until the owner says so
-    assert [n for n in notes if "next card pull" in n]
+    assert [n for n in notes if "its next card pull" in n]
     with service.writer() as con:
         con.execute("INSERT INTO refills (property_id, ts, camera, kind) VALUES (1, ?, 'old', 'removed')",
                     (last.strftime(ISO),))
@@ -933,7 +933,7 @@ def test_a_gone_camera_is_never_said_to_count_after_the_next_card_pull(service):
     assert notes.count(f"Main property: One camera’s photos stop on {last:%b} {last.day}, and it was logged as taken "
                        "down: no card pull is waited for, and the forecast learns from the cameras running "
                        "since.") == 1, notes
-    assert not [n for n in notes if "card not pulled" in n or "next card pull" in n or "catches up" in n], notes
+    assert not [n for n in notes if "card not pulled" in n or "its next card pull" in n or "catches up" in n], notes
 
 
 def test_a_camera_logged_as_taken_down_says_so_and_a_waiting_one_keeps_its_own_note(service):
@@ -949,7 +949,7 @@ def test_a_camera_logged_as_taken_down_says_so_and_a_waiting_one_keeps_its_own_n
     assert ps[0].until is None and ps[0].gone == [(last, "taken_down")]
     assert [n for n in notes if "it was logged as taken down: no card pull is waited for" in n], notes
     assert not [n for n in notes if "you logged" in n]                             # the same words suit a share key
-    assert not [n for n in notes if "card not pulled" in n or "next card pull" in n or "catches up" in n], notes
+    assert not [n for n in notes if "card not pulled" in n or "its next card pull" in n or "catches up" in n], notes
     assert "sd" not in " ".join(notes)                                             # no camera named
 
 

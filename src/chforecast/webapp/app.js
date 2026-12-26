@@ -234,7 +234,7 @@ const sitPct = (m, p, w) => {
 const pctPending = m => !!(F && F.self_check && F.self_check.pending) || /^Checking/.test((m && m.pct_note) || "");
 // a sit's two hours, short: "7–9am" ("11am–1pm" across noon), so the day and time fit one line on a phone
 const sitHours = h => { const a = ampm(h), b = ampm((h + 2) % 24); return a.slice(-2) === b.slice(-2) ? a.slice(0, -2) + "–" + b : a + "–" + b; };
-const NO_PCT = "No percentage yet. The comparison with usual still holds.";
+const NO_PCT = "No % yet. The comparison with usual still holds.";
 // why a card has no %, in a few words: the server's pct_reason (older servers: from the note)
 const noPctLabel = (m, w) => {
   // no location: the real cause, before "Checking…" (the check can't pass without one). The card's own reason when
@@ -265,7 +265,7 @@ const thruLabel = d => { const x = typeof d === "string" && /^(\d{4})-(\d{2})-(\
 const recentNote = ws => { const r = ws.filter(w => recPeriod(w) === "recent" && sitRecord(w)); if (!r.length) return "";
   const d = [...new Set(r.map(w => w.record_through).filter(thruLabel))].sort();
   const thru = !d.length ? "" : d.length === 1 ? ", through " + thruLabel(d[0]) : ", through " + thruLabel(d[0]) + "–" + thruLabel(d[d.length - 1]);
-  return "The day counts are what your cameras saw in the last 4 weeks" + thru + ", not the chance for next week: a week has often turned out about 2 days higher or lower."; };
+  return "Day counts are what your cameras saw in the last 4 weeks" + thru + ", not next week’s odds."; };
 // a sit's past record in full, or why it has none, for the note under the cards: text only
 const recNote = w => { for (const t of [w && w.record_basis, w && w.record_reason]) if (typeof t === "string" && t.trim()) return t.trim(); return ""; };
 // what the record counts, under it: "days deer came", "days a buck came", "days an animal came"
@@ -305,8 +305,8 @@ const locFixHtml = () => GUEST ? "The owner hasn’t set the cameras’ location
 // so here it's only why there's no % (and, from the server's note, where one can be seen meanwhile)
 const locBanner = () => !GUEST && !!S && !S.location_set;
 const pctNoteHtml = m => m && m.pct_reason === "no_location"
-  ? (locBanner() ? esc("No percentage until " + (/^No location for /.test(m.pct_note || "") ? "that location is" : "the location is") + " set"
-      + ((/; (pick .+? so far)/.exec(m.pct_note || "") || [])[1] ? "; " + /; (pick .+? so far)/.exec(m.pct_note)[1] : "") + ". Better or worse than usual is still a rough guide.")
+  ? (locBanner() ? esc("No % until " + (/^No location for /.test(m.pct_note || "") ? "that location is" : "the location is") + " set"
+      + ((/; (pick .+? so far)/.exec(m.pct_note || "") || [])[1] ? "; " + /; (pick .+? so far)/.exec(m.pct_note)[1] : "") + ".")
     : !GUEST && m.pct_note && /^No location for /.test(m.pct_note) ? esc(m.pct_note) + ' <a class="btn bannerbtn" href="#settings/location">Set the location</a>' : locFixHtml())
   : esc((m && m.pct_note) || NO_PCT);
 // a camera's card hasn't been pulled: the day the forecast is checked through and whose newer photos wait, in the
@@ -392,7 +392,7 @@ function renderWeek() {
     // server's reason there's no % yet (pct_note); then how often it was right, from the server's daily check
     // against your own photos (accuracy_note)
     + (top.length ? '<p class="note sitnote">' + (top.some(([p, , , w]) => sitPct(m, p, w))
-        ? "The % is the chance of at least one visit in the 2 hours. “Better than usual” compares it with a usual 2 hours in shooting light. A rough guide, not a promise."
+        ? "The % is the chance of at least one visit in the 2 hours: a rough guide, not a promise."
         : pctNoteHtml(m))
       + (m.accuracy_note ? " " + esc(m.accuracy_note) : "")
       // each card's past record in full (record_basis: "Seen on 4 of the 12 past days your cameras ran 6–8 AM this

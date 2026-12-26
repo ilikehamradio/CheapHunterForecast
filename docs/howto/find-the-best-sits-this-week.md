@@ -33,16 +33,25 @@ disclaimers: forecast-limits, regs, not-legal-advice
    - **a short reason** when there's none of these: **More weeks needed**, **Not reliable yet** (the check found its
      percentages off) or **Checking…** (for about a minute while the server first checks).
 
-   The note under the cards says what the percent is and what it's compared with (a usual 2 hours in shooting
-   light), and, once, that the day counts are what your cameras saw in the last 4 weeks (through which day), not
-   the chance for next week: a week has often turned out about 2 days higher or lower. A card without a record
-   says why by its number (*Only 2 past days with your cameras running 5–7 PM this season: a record takes 3.*).
-4. Read **how often it was right**, at the end of that note: *Checked against your last 9 weeks of photos: the sits
+   The short notes under the cards:
+   - **with a percent**, what it means: the chance of at least one visit in the 2 hours. **Better than usual**
+     compares it with a usual 2 hours in shooting light;
+   - **with no percent, why** (*No % yet: on your photos, the forecast's percentages were too far off.*). The server
+     replays the past weeks as if each were the coming week, and shows percentages only for animals where they came
+     out close to what happened. It checks again once a day, so they can appear later. Better or worse than usual
+     still works as a rough guide. One camera or property picked on its own never gets a percent: the check covers
+     all your cameras together;
+   - **what the day counts are** (*Day counts are what your cameras saw in the last 4 weeks, through Dec 26, not next
+     week's odds.*): a week has often turned out about 2 days higher or lower;
+   - **a card without a record** says why by its number (*Only 2 past days with your cameras running 5–7 PM this
+     season: a record takes 3.*).
+4. Read **how often it was right**, after what the percent means: *Checked against your last 9 weeks of photos: the sits
    it rated best had a deer visit 35% of the time, against 21% for a usual sit.* The server checks its forecast
    against your own photos once a day; the note shows once there's enough checked data.
    If a camera's card hasn't been pulled for a while, a line under it says the day the forecast is checked
-   through (*Checked through Nov 9 … Newer photos from 1 camera count after the next card pull.*): pull that card
-   and the newer photos count.
+   through (*Checked through Nov 9, when one camera's photos stop. Newer photos from 1 camera count after its next card
+   pull.*). Usually its card just hasn't been pulled yet: pull it and the newer photos count. Took that camera down for
+   good? Press **Log it**.
 
 ![This week: the note that the odds are a guide and not legal advice, the three best sits, each with its date, time, how it compares with usual and the weather on the left, and its chance or past record in a column on the right, and the week grid](../images/web-best-sits-and-week.webp)
 

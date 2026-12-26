@@ -335,6 +335,10 @@ appearance set to dark in the script's prefs, `app-offline` the run's saved-copy
 They were re-taken the same way when each best-sit card became one button, with the % in its own column on the
 right and a › (no See … button).
 
+`app-forecast-camera`, `app-forecast-dark` and `app-forecast`, were re-taken when the last 4 weeks became the big number, the notes under the cards got short and
+Upload joined Server in the title bar: the browser build paired with the `--fake` demo server through a small Playwright
+script (`app-forecast-camera` and `app-forecast-dark` at 360 x 758, `app-forecast` at 390 x 844, 2x).
+
 `web-bucks`, `web-photos` and `web-patterns` were re-taken when the Bucks tab was folded into Photos (U3): `web-bucks`
 is now the top of Photos (the "When bucks show up" line and the first row of buck visits) and `web-photos` the less
 common visitors below them, both from `teach.sh`; `web-patterns` (the plain Time of day intro) from `shoot.sh`.

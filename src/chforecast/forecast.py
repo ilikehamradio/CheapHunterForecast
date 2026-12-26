@@ -30,19 +30,17 @@ GROUPS = {"deer_all": ("Any deer", DEER), "doe": ("Doe", ("doe",)), "buck": ("Bu
           "fawn": ("Fawn", ("fawn",)), "deer": (LABELS["deer"], ("deer",))}
 # the facts the web app's and the app's "What moves the odds" cards know how to word
 EFFECT_FEATS = ("block", "light", "temp", "moon", "since")
-PCT_NOTE = ("Needs more weeks of photos for a percentage: the forecast shows one once it has been checked against a "
-            "few weeks of your own photos. Better or worse than usual is still a rough guide.")
+PCT_NOTE = "No % yet: checking it takes a few more weeks of your photos."
 # before the first self-check (a new server, or the first start after an upgrade): it runs in the background soon
-PCT_CHECKING = ("Checking the forecast against your photos… (about {n} min). The percentages show once it’s done; "
-                "better or worse than usual already works.")
+PCT_CHECKING = "Checking the forecast against your photos… (about {n} min). A % shows if it passes."
 # the same while a part of the cameras is picked: said as "Checking…" too (the old check's verdict isn't this
 # setup's), without promising a percentage the part never gets on its own
-PCT_CHECKING_PART = ("Checking the forecast against your photos… (about {n} min). Percentages are checked on all the "
-                     "cameras together, not on this selection alone; better or worse than usual already works.")
+PCT_CHECKING_PART = ("Checking the forecast against your photos… (about {n} min). A % is only for all the cameras "
+                     "together.")
 # the check is due because photos came in (an SD card pulled late, a first import) and more are still being read: it
 # waits for those first, selfcheck.QUEUE_WAIT_S at most (service._selfcheck_hold), so "about 1 min" would be wrong
 PCT_WAITING = ("Checking the forecast against your photos once {photos} still being read {are} in (within about "
-               "{n} min). The percentages show once it’s done; better or worse than usual already works.")
+               "{n} min). A % shows if it passes.")
 
 
 def checking_note(eta: int, queued: int = 0) -> str:
@@ -52,27 +50,22 @@ def checking_note(eta: int, queued: int = 0) -> str:
     return PCT_WAITING.format(photos="1 photo" if queued == 1 else f"{queued:,} photos",
                               are="is" if queued == 1 else "are", n=eta)
 # the check passed over the season but its latest weeks were off (a burst of visits, or the quiet after it)
-PCT_NOTE_RECENT = ("Not reliable enough yet on your photos: over the last {w} weeks it said about {said}% for a sit "
-                   "and {seen}% happened, further off than it allows. Better or worse than usual is still a rough "
-                   "guide.")
+PCT_NOTE_RECENT = ("No % yet: over the last {w} weeks the forecast said about {said}% for a sit and {seen}% happened, "
+                   "too far off.")
 # a camera or property picked on its own: the check scores every camera together, not this part alone
-PCT_NOTE_PART = ("Percentages are checked on all your cameras together, not on this selection alone: pick All "
-                 "cameras to see them. Better or worse than usual is still a rough guide.")
+PCT_NOTE_PART = "No % for this selection alone: it’s checked on all your cameras together. Pick All cameras to see it."
 # no location for a property in the selection (none of its own, no default, no camera spot): sun times fall back to a
 # fixed 6 am to 6 pm and there's no weather, so the percentages can't pass the self-check. Said plainly, not
 # "not reliable": the fix is one setting away (the web app and the app link to it; a shared view words it for guests)
-PCT_NOTE_PART_LOC = ("Percentages are checked on your cameras together, not on this selection alone, and another "
-                     "property has no location yet: set it in Settings → Location & time, or pick every property "
-                     "that has one. Better or worse than usual is still a rough guide.")
-PCT_NO_LOCATION = ("Set your cameras’ location in Settings → Location & time for sunrise, sunset and weather. "
-                   "Until then there’s no percentage here; better or worse than usual is still a rough guide.")
+PCT_NOTE_PART_LOC = ("No % for this selection alone: it’s checked on your cameras together, and another property has "
+                     "no location yet. Set it in Settings → Location & time.")
+PCT_NO_LOCATION = ("No % yet: set your cameras’ location in Settings → Location & time for sunrise, sunset and "
+                   "weather.")
 # what a share key gets instead of the owner's to-dos (for_guest): it can't open Settings, and isn't told about
 # properties outside its view
-GUEST_NO_LOCATION = ("The owner hasn’t set the cameras’ location yet, so there’s no percentage here; better or worse "
-                     "than usual is still a rough guide.")
+GUEST_NO_LOCATION = "No % yet: the owner hasn’t set the cameras’ location."
 GUEST_WEATHER_OFF = "The owner turned the weather forecast off, so there are no odds for the coming week."
-GUEST_PART = ("Percentages are checked on all the owner’s cameras together, not on this selection alone. Better or "
-              "worse than usual is still a rough guide.")
+GUEST_PART = "No % for this selection alone: it’s checked on all the owner’s cameras together."
 # no hours for the coming week at a property that has a location: the weather forecast is turned off (the owner's
 # setting, named with where to turn it on), or it's on and nothing could be fetched
 NO_WEATHER_OFF = ("The weather forecast is turned off, so there are no odds for the coming week: turn on Use the "
@@ -83,8 +76,7 @@ WEATHER_FAILED_META = "weather_fetch_failed"     # when the last weather fetch f
 # the owner's own to-do notes: left out of what a share key gets (for_guest)
 RUT_NOTE = "no rut date, so the forecast leaves the rut out"
 RUT_NOTE_OLD = "no peak of the rut set"          # its words through v0.1.42, in a stored forecast
-PCT_NOTE_OFF = ("Not reliable enough yet on your photos: when the forecast was checked against them, its percentages "
-                "for this animal were further off than it allows. Better or worse than usual is still a rough guide.")
+PCT_NOTE_OFF = "No % yet: on your photos, the forecast’s percentages were too far off."
 
 
 def group_defs(labels_present) -> dict[str, tuple[str, tuple[str, ...]]]:
@@ -102,28 +94,17 @@ def _names(names: list[str]) -> str:
     return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
 
 
-def recent_note(recent: dict, rg: dict | None = None) -> str:
-    """Why there's no % when the check's latest weeks were off, with what it said and what happened, and why there's
-    no range either (too wide to help, it didn't hold, or too few checked weeks)."""
-    note = PCT_NOTE_RECENT.format(w=recent.get("weeks", 2), said=round(100 * recent["said"]),
+def recent_note(recent: dict) -> str:
+    """Why there's no % when the check's latest weeks were off, with what it said and what happened."""
+    return PCT_NOTE_RECENT.format(w=recent.get("weeks", 2), said=round(100 * recent["said"]),
                                   seen=round(100 * recent["seen"]))
-    if not rg:
-        return note + " Too few checked weeks for a range yet."
-    if rg.get("ok"):
-        return note
-    if 2 * rg["half"] > selfcheck.RANGE_CAP:
-        return note + f" A range would be too wide to help (give or take {round(100 * rg['half'])} points)."
-    return note + (f" A range didn’t hold often enough ({rg.get('held', 0)} of the last {rg.get('tested_weeks', 0)} "
-                   "checked weeks).")
 
 
 def range_note(name: str, rg: dict) -> str:
     """Why a sit shows a range: activity swings, and how often a range this wide held."""
     what = name.lower().removeprefix("any ")
-    return (f"A range, not one number: {what} activity swings a lot week to week this season, so each sit shows "
-            f"its chance give or take {round(100 * rg['half'])} points. A range that "
-            f"wide held in {rg['held']} of the last {rg['tested_weeks']} checked weeks. Better or worse than usual "
-            "is still a rough guide.")
+    return (f"A range, not one %: {what} activity swings a lot week to week. A range this wide held in "
+            f"{rg['held']} of the last {rg['tested_weeks']} checked weeks.")
 
 
 RECORD_MIN_SITS = 3        # a record (the season's) takes this many countable days
@@ -315,9 +296,7 @@ def build(con, s, cameras=None, days=7) -> dict:
         {b.pl.property_id for b in blocks if b.pl.has_location} == set(checked) else []
     no_loc_note = PCT_NO_LOCATION if not no_loc or len(no_loc) == len(blocks) else (
         f"No location for {_names(no_loc)}: set {'it' if len(no_loc) == 1 else 'them'} in Settings → Location & time "
-        "for sunrise, sunset and weather. Until then the percentages can’t be checked there"
-        + (f"; pick {_names(seen_at)} alone to see the percentages checked so far" if seen_at else "")
-        + ". Better or worse than usual is still a rough guide.")
+        "to get a %" + (f"; pick {_names(seen_at)} alone to see the percentages checked so far" if seen_at else "") + ".")
     own(no_loc_note, GUEST_NO_LOCATION)
     for t in (PCT_NOTE_PART, PCT_NOTE_PART_LOC):
         own(t, GUEST_PART)
@@ -498,7 +477,7 @@ def build(con, s, cameras=None, days=7) -> dict:
                          else (checking if sel == set(cp) else
                                PCT_CHECKING_PART.format(n=base["self_check"]["eta_minutes"])) if pending
                          else part_note if not whole and cal and gm["checked_hours"]
-                         else recent_note(gm["recent"], rg) if cal and gm["checked_hours"] and gm["recent"]
+                         else recent_note(gm["recent"]) if cal and gm["checked_hours"] and gm["recent"]
                          and not gm["recent"].get("ok", True)
                          else PCT_NOTE_OFF if cal and gm["checked_hours"] else PCT_NOTE),
             # why there's no % in a word, for the cards: no_location (the real cause first: it never passes the

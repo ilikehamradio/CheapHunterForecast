@@ -403,8 +403,8 @@ def test_no_percentage_says_the_real_reason(demo, tmp_path):
     selfcheck.save(con, model)
     a = forecast.build(con, _settings(tmp_path))["animals"]
     assert a["deer_all"]["pct_reason"] == "not_reliable" and a["deer_all"]["pct_note"] == forecast.PCT_NOTE_OFF
-    assert a["deer_all"]["pct_note"].startswith("Not reliable enough yet on your photos")
-    assert a["doe"]["pct_reason"] == "more_weeks" and a["doe"]["pct_note"].startswith("Needs more weeks of photos")
+    assert a["deer_all"]["pct_note"] == "No % yet: on your photos, the forecast’s percentages were too far off."
+    assert a["doe"]["pct_reason"] == "more_weeks" and a["doe"]["pct_note"].startswith("No % yet: checking it takes a few more weeks")
     assert a["buck"]["pct_reason"] is None and a["buck"]["show_pct"]
     assert not any("Not enough data" in (x["pct_note"] or "") for x in a.values())
 
@@ -607,13 +607,13 @@ def test_off_lately_says_what_it_said_and_what_happened(demo, tmp_path):
     model = selfcheck.load(con)
     rg = dict(model["groups"]["deer_all"]["range"])
     assert model["groups"]["deer_all"]["pooled_ok"] and rg["ok"]
-    # too wide to help: no range, the note says so
+    # too wide to help: no range
     model["groups"]["deer_all"].update(show_pct=False, recent={"weeks": 2, "said": 0.32, "seen": 0.06, "ok": False},
                                        range=dict(rg, half=0.38, ok=False))
     selfcheck.save(con, model)
     a = forecast.build(con, _settings(tmp_path))["animals"]["deer_all"]
     assert a["pct_reason"] == "not_reliable" and "said about 32% for a sit and 6% happened" in a["pct_note"]
-    assert "too wide to help (give or take 38 points)" in a["pct_note"] and not a["show_range"]
+    assert a["pct_note"].endswith("too far off.") and not a["show_range"]
     assert all(w["pct_low"] is None and w["pct"] is None for w in a["windows"])
     assert "Not enough data" not in a["pct_note"]
     # a range that held: each sit gets its chance give or take the largest weekly miss, whole percents 1..99
@@ -621,7 +621,7 @@ def test_off_lately_says_what_it_said_and_what_happened(demo, tmp_path):
     selfcheck.save(con, model)
     a = forecast.build(con, _settings(tmp_path))["animals"]["deer_all"]
     assert a["show_range"] and a["range"]["half_pts"] == round(100 * rg["half"]) and a["pct_reason"] == "not_reliable"
-    assert a["pct_note"].startswith("A range, not one number: deer activity swings a lot week to week")
+    assert a["pct_note"].startswith("A range, not one %: deer activity swings a lot week to week")
     for w in a["windows"]:
         assert w["p"] is None and w["pct"] is None and 1 <= w["pct_low"] < w["pct_high"] <= 99
         assert w["pct_high"] - w["pct_low"] <= 2 * a["range"]["half_pts"] + 1

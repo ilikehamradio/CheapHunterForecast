@@ -377,7 +377,7 @@ weights, before calibration.)
   than 120 days (`PENDING_DAYS`, about a season), and that took at least half the property's photos in its last 4
   weeks (`MAIN_SHARE`: the busy camera, not a sparse motion-only one that goes quiet), is taken to be waiting (most
   often an SD card that hasn't been pulled yet). The forecast says so in plain words (`fit_note`, also in its notes: "Checked through Dec 12, when one camera's
-  photos stop (likely a card not pulled yet). Newer photos from 1 camera count after the next card pull.") and in
+  photos stop. Newer photos from 1 camera count after its next card pull.") and in
   fields: `fit_through` (the cutoff; `data_as_of` stays the newest photo), `fit_hours_left_out` and
   `cameras_left_out`; the self-check stores the latest hour it scored (`checked_through`) and the hours it left
   out. A camera whose photos all come after the cutoff counts for nothing until the card is pulled. The
@@ -409,7 +409,7 @@ weights, before calibration.)
   gone). Three things end it: the card's photos come in; the owner logs a visit **Took the camera down** for that
   camera (`kind: removed`), at or after its last photo (or up to 72 h before), or deletes the camera; or 120 days
   pass (`PENDING_DAYS`). So that a camera that really is gone isn't a silent 120-day wait, the forecast says what
-  to do beside the cutoff (`fit_hint`: "If you took that camera down, log it and the check catches up.", with the
+  to do beside the cutoff (`fit_hint`: "Took that camera down? Log it and the check catches up.", with the
   way to the visit log; the owner only, never a share key). A taken-down visit dated after now (a typo'd year)
   is refused when it's entered and never believed if it's stored anyway. Photos the camera takes later count as
   usual, and it's waited for again. For a camera logged as taken down nothing is held back and no note speaks of
@@ -481,16 +481,16 @@ once for a setup change.
      what happened, or within 2 standard errors of that week's average if that's wider. Over a season a burst of
      visits (the rut) and the quiet weeks after it can average out, but the coming week is like the latest weeks:
      on one real season, a check that passed on the pooled weeks said 30-44% for the next weeks' sits while 3-14%
-     happened. The note then says what it said and what happened ("over the last 2 weeks it said about 33% for a
-     sit and 5% happened").
+     happened. The note then says what it said and what happened ("over the last 2 weeks the forecast said about 33%
+     for a sit and 5% happened, too far off").
 
    **A range instead.** When there's no single %, each best sit can show a range: its chance give or take the
    largest miss of any checked week (that week's sits' average said vs what happened), so a week like the worst one
    so far still lands inside, in whole percents 1-99 ("about 15–43%"). It's shown only if it would have held week by
    week (each week's range from the weeks before it only) at least 3 times in 4, over at least 3 tested weeks, and
    isn't over 40 points wide (give or take 20). Narrower ranges (the 10th to 90th percentile of the misses) held on
-   only 2-3 of 5 weeks of one real season, because the rut's burst is bigger than anything before it. Otherwise the
-   note says why there's no range (too wide to help, didn't hold, too few weeks) and the comparison words stay.
+   only 2-3 of 5 weeks of one real season, because the rut's burst is bigger than anything before it. Otherwise
+   (too wide to help, didn't hold, too few weeks) there's no range, and the comparison words stay.
 
    **The past record.** Every best sit also carries its record at its property, from photos only. A past day
    counts when the selection's cameras ran through all of the sit's clock hours; an hour a camera wasn't running
@@ -523,7 +523,7 @@ once for a setup change.
 
    A selection of part of the cameras (one camera, or one property of several) gets no percentage: the check
    scores every camera together, not that part alone. Its sits are still ranked. Its note says so while a check
-   is pending too, never "the percentages show once it's done".
+   is pending too, never that a % shows once it passes.
 
    Otherwise `show_pct` is false and the API sends `p: null` (above).
 
@@ -536,7 +536,7 @@ once for a setup change.
    | Full season | 7.7 / 8 ✓ | 7.5 / 8 ✓ (best fifth of sits had a visit 31% of the time, a usual sit 21%) |
    | Card not pulled for 11 days | 9.4 / 8 ✗ | 7.7 / 8 ✓ |
    | ... 3 weeks | 8.0 / 8 ✗ | 7.6 / 8.6 ✓ |
-   | ... 4½ weeks | 11.3 / 8 ✗ | hourly 6.7 / 6.7 ✗ (by 0.04): "Not reliable enough yet" |
+   | ... 4½ weeks | 11.3 / 8 ✗ | hourly 6.7 / 6.7 ✗ (by 0.04): "Not reliable yet" |
 
    Doe and buck pass in all four, before and after. "Any animal" still fails (sits 13-24 points
    off): its percentages really are off, so they stay hidden.

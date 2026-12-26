@@ -226,7 +226,7 @@ def test_best_sit_shows_its_chance_as_the_headline_with_how_it_compares_under_it
     # ("92%"), with "3 times better than usual" right under it in the same block, so the two read together. Screen
     # readers hear "92% chance of a visit". The server's own windows give the number (pct, calibrated) and the words
     # (ratio); while the server's check hasn't found its percentages reliable (show_pct false, pct null) the card says
-    # why instead ("Needs more weeks of photos", "Not reliable enough yet"), never a number. The card's own code is run with made-up stand-ins.
+    # why instead ("More weeks needed", "Not reliable yet"), never a number. The card's own code is run with made-up stand-ins.
     import json
     body = re.search(r"top\.map\(\(\[p, i, x, w\], k\) => \{\n(.*?)\n  \}\)\.join", APP, re.S).group(1)
     helpers = re.search(r"^const pctOk = .*?\nconst chanceCol = .*?\n};\n", APP, re.S | re.M).group(0)
@@ -244,7 +244,7 @@ BODY
 })(p, 0, {hrs: [{t: Date.UTC(2026, 11, 25, 6)}], c: {name: "Clear <Creek>", fd: null, W: null}}, 0, w);
 let F = null;
 const on = {show_pct: true}, off = {show_pct: false, pct_reason: "more_weeks", pct_note: "Needs more weeks of photos …"},
-  shaky = {show_pct: false, pct_reason: "not_reliable", pct_note: "Not reliable enough yet on your photos: …"},
+  shaky = {show_pct: false, pct_reason: "not_reliable", pct_note: "No % yet: on your photos, the forecast’s percentages were too far off."},
   oldsrv = {show_pct: false, pct_note: "Not enough data yet for a percentage for this animal: … weren't reliable enough."},
   checking = {show_pct: false, pct_note: "Checking the forecast against your photos… (about 1 min)."};
 console.log(JSON.stringify([card(false, 0.92, null, {}), card(true, 0.034, null, {}), card(false, 0.996, null, {}), card(false, 0.994, null, {}),
@@ -289,7 +289,7 @@ console.log(JSON.stringify([card(false, 0.92, null, {}), card(true, 0.034, null,
     # one note under the cards: what the % is, with a usual 2 hours' own chance; or the server's reason there's no %
     # yet (pct_note); then how often it was right, from the server's self-check (accuracy_note)
     # one "usual" number only: the accuracy note's "against N% for a usual sit", none in this sentence
-    assert ('"The % is the chance of at least one visit in the 2 hours. “Better than usual” compares it with a usual 2 hours in shooting light. A rough guide, not a promise."\n'
+    assert ('"The % is the chance of at least one visit in the 2 hours: a rough guide, not a promise."\n'
             '        : pctNoteHtml(m))') in APP
     assert "Math.round(100 * u2)" not in APP
     assert "top.some(([p, , , w]) => sitPct(m, p, w))" in APP
@@ -663,9 +663,8 @@ console.log(JSON.stringify([recentNote([r("2026-12-19")]), recentNote([r("2026-1
   recentNote([r(42)]), recentNote([{record_period: "season", record_hits: 4, record_sits: 12}]), recentNote([r("2026-12-19", {record_hits: null})]),
   recentNote([{record_hits: 4, record_sits: 12}]), recentNote([])]));""".replace("HELPERS", helpers)
     o = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
-    assert o[0] == ("The day counts are what your cameras saw in the last 4 weeks, through Dec 19, not the chance for next week: "
-                    "a week has often turned out about 2 days higher or lower.")   # the app's recentNote, word for word
-    assert "through Dec 12–Dec 19," in o[1] and "4 weeks, not the chance" in o[2] and "through" not in o[3]
+    assert o[0] == "Day counts are what your cameras saw in the last 4 weeks, through Dec 19, not next week’s odds."   # the app's recentNote, word for word
+    assert "through Dec 12–Dec 19," in o[1] and "4 weeks, not next week’s odds" in o[2] and "through" not in o[3]
     assert o[4:] == ["", "", "", ""]
     assert not re.search(r"\d+%|chance of", o[0])
     assert "+ (recentNote(top.map(t => t[3])) ? '<span class=\"recnote recent\">' + esc(recentNote(top.map(t => t[3]))) + \"</span>\" : \"\")" in APP

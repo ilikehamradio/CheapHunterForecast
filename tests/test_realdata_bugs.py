@@ -518,7 +518,7 @@ def test_the_cutoff_and_the_hours_left_out_are_in_the_payload(tmp_path):
     pr, = f["properties"]
     assert (pr["fit_through"], pr["fit_hours_left_out"], pr["cameras_left_out"]) == (cut.strftime(ISO), len(left), 1)
     assert f["self_check"]["checked_through"] == cut.strftime(ISO) and f["self_check"]["hours_left_out"] == len(left)
-    note = "Checked through Nov 9, when one camera’s photos stop (likely a card not pulled yet). Newer photos from 1 camera count after the next card pull."
+    note = "Checked through Nov 9, when one camera’s photos stop. Newer photos from 1 camera count after its next card pull."
     assert f["fit_note"] == note
     assert f"{pr['name']}: {note}" in f["notes"]
     assert not any("as of" in n.lower() for n in f["notes"])
@@ -686,7 +686,7 @@ def test_the_waiting_cutoff_is_in_the_payload(service):
         f = forecast.build(con, service.settings)
     assert f["fit_through"] == p.until.strftime(ISO) < f["data_as_of"]
     assert f["fit_hours_left_out"] == sum(h > p.until for h in p.act) > 0 and f["cameras_left_out"] == 1
-    assert f["fit_note"].startswith("Checked through ") and "1 camera count after the next card pull" in f["fit_note"]
+    assert f["fit_note"].startswith("Checked through ") and "1 camera count after its next card pull" in f["fit_note"]
 
 
 def test_the_web_app_shows_the_cutoff_in_the_servers_words():
@@ -785,9 +785,8 @@ def test_the_located_property_shows_its_percentage_and_the_other_is_named(tmp_pa
     for a in every["animals"].values():
         assert not a["show_pct"] and not a["show_range"] and a["pct_reason"] == "no_location"
         assert a["pct_note"] == (
-            "No location for Back forty: set it in Settings → Location & time for sunrise, sunset and weather. Until "
-            f"then the percentages can’t be checked there; pick {name1} alone to see the percentages checked so far. "
-            "Better or worse than usual is still a rough guide.")
+            "No location for Back forty: set it in Settings → Location & time to get a %; "
+            f"pick {name1} alone to see the percentages checked so far.")
     far = forecast.build(con, s, cameras=["b1"])                       # the one without: the plain single note
     assert all(a["pct_note"] == forecast.PCT_NO_LOCATION and a["pct_reason"] == "no_location" for a in far["animals"].values())
 
