@@ -282,11 +282,19 @@ class SameSiteOnly:
     photos.example.com) or on another port of the same computer. Browsers say where a request came from
     (Sec-Fetch-Site): a change from anywhere but this page itself is refused with 403. Reads, requests that carry
     their key in a header (the CheapHunter app, scripts) and the sign-in routes, whose body holds the key or a
-    one-time code itself, are left alone. A browser too old to say lets the request through as before."""
+    one-time code itself, are left alone. A browser too old to say lets the request through as before.
+
+    "Carries its key in a header" is exactly what the sign-in check reads (web.token_of): X-API-Token, or
+    Authorization: Bearer with a key after it. Then the cookie isn't used at all, so there is nothing to protect.
+    Any other Authorization header carries no key and the cookie still signs the request in: a proxy's HTTP Basic
+    sign-in (docs/reverse-proxy.md, "Protect everything"), which the browser adds to every request, other sites'
+    too, must not switch this check off. Signing out acts on the cookie whatever key is sent, so it is always
+    checked."""
 
     SAFE = (b"GET", b"HEAD", b"OPTIONS")
     COOKIES = (web.COOKIE.encode(), appsignin.COOKIE.encode())
     OPEN = ("/web/api/login", "/app-signin", "/web/api/setup/claim")
+    COOKIE_ONLY = ("/web/api/logout",)       # reads the cookie itself, even when a key came in a header
     REFUSED = json.dumps({"detail": "This change came from another page, not this server's own: open the server's "
                                     "address in the browser and try again there."}).encode()
 
@@ -301,7 +309,8 @@ class SameSiteOnly:
             h.setdefault(k.lower(), v)
         if h.get(b"sec-fetch-site", b"same-origin").strip().lower() in (b"same-origin", b"none"):
             return False
-        if h.get(b"authorization") or h.get(b"x-api-token"):
+        if scope["path"] not in self.COOKIE_ONLY and web.token_of(h.get(b"authorization", b"").decode("latin-1"),
+                                                                  h.get(b"x-api-token", b"").decode("latin-1")):
             return False                     # the key itself was sent: no cookie stands in for it
         return any(c.strip().split(b"=", 1)[0].strip() in self.COOKIES
                    for c in h.get(b"cookie", b"").split(b";"))

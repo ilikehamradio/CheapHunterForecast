@@ -56,7 +56,7 @@ function bind(el, o) {
     if (o.target.card) o.target.card.group = k || o.whole.group;
     else o.target.from = k || o.whole.from || undefined;
     el.innerHTML = html(CHOICES, o); bind(el, o);
-    const again = el.querySelector('.fixwhich [data-kind="' + (k || "") + '"]'); if (again) again.focus();
+    const again = el.querySelector('.fixwhich [data-kind="' + CSS.escape(k || "") + '"]'); if (again) again.focus();
   });
   el.querySelectorAll(".fixpick:not([disabled])").forEach(b => b.onclick = () => save(el, o, b.dataset.label));
 }

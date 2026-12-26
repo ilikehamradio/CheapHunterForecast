@@ -32,10 +32,12 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import shutil
 import sqlite3
 import tempfile
 from collections import Counter
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from . import astro, backup, db, photocache, pipeline, switch
@@ -99,34 +101,81 @@ def open_file(s, upload: Path, password: str | None, out: Path) -> int:
 
 
 # Values merged in as they are (merge copies rows, so the API's own checks never see them) must be ones a server
-# writes: numbers where numbers go, labels of plain words. Anything else (text in a camera's facing, markup in a
-# label) would reach the web app's pages, so a file holding it is turned down whole (odd_values).
+# writes: numbers where numbers go, times it can read, text where text goes. A file holding anything else (text in a
+# camera's facing, a photo time that isn't one, a photo path that leaves the photo folder) is turned down whole,
+# before anything is merged (odd_values), so a merge never stops halfway on it.
+#
+# Names, notes and species labels may be any text: a server takes its labels from the species list in its models
+# folder, as they are (models.read_head: "Mule deer", "deer (buck)", "jabalí"), and names are the owner's own words.
+# What keeps such text harmless is that every page escapes it where it is shown, not this check. Only what no server
+# stores is refused here: text that isn't text, control characters, and absurd lengths.
 _NUM = "typeof({c}) NOT IN ('integer', 'real')"
 _RANGES = {
     "cameras": {"lat": (-90, 90), "lon": (-180, 180), "facing": (0, 360), "fov": (0, 360), "range_m": (0, 10000),
-                "offset_hours": (-48, 48)},
+                "offset_hours": (-48, 48), "name_set": (0, 1)},
     "properties": {"lat": (-90, 90), "lon": (-180, 180)},
-    "photos": {"temp_f": (-200, 300), "ir": (0, 1), "persons": (0, 10000)},
+    "photos": {"size": (0, 2 ** 62), "temp_f": (-200, 300), "ir": (0, 1), "persons": (0, 10000)},
     "detections": {"conf": (0, 1), "x": (-1, 2), "y": (-1, 2), "w": (0, 2), "h": (0, 2), "label_prob": (0, 1),
                    "alt_prob": (0, 1)},
 }
-_WORDS = {"detections": ("label", "alt_label", "label_source", "label_head")}   # [a-z0-9 _.-], at most 64
+# never empty in a server's own database (the merge needs them as they are)
+_NEEDED = {"cameras": ("camera",), "properties": ("name",), "photos": ("path", "size", "status"),
+           "detections": ("photo_id", "cat", "conf", "x", "y", "w", "h")}
+# text: column -> (the most characters, whether it may have line breaks). Far above what a server writes.
+_TEXT = {
+    "cameras": {"camera": (300, False), "name": (300, True), "note": (20000, True)},
+    "properties": {"name": (300, True), "note": (20000, True)},
+    "photos": {"path": (4096, False), "status": (40, False), "camera": (300, False), "profile": (200, False),
+               "error": (20000, True), "queued_at": (40, False), "processed_at": (40, False)},
+    "detections": {"label": (100, False), "alt_label": (100, False), "label_source": (100, False),
+                   "label_head": (100, False), "flag": (100, False)},
+}
+_TIMES = ("ts", "cam_time")                     # photos: NULL or '' (not read), else 'YYYY-MM-DDTHH:MM:SS'
+_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+_CONTROL_LINES = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")       # tab, new line and return allowed
+_PLAIN_ID = re.compile(r"[A-Za-z0-9 _.-]{1,40}")
+_SPAN = timedelta(days=4)                       # room for a camera's clock correction (offset_hours, an hour of DST)
+
+
+def _odd_text(v, most: int, lines: bool) -> bool:
+    return not isinstance(v, str) or len(v) > most or bool((_CONTROL_LINES if lines else _CONTROL).search(v))
+
+
+def _odd_path(p: str) -> bool:
+    """A photo path no source lists: every one is relative to the photo folder and stays inside it."""
+    return p.startswith("/") or any(part in ("", ".", "..") for part in p.split("/"))
+
+
+def _odd_time(v) -> bool:
+    """Not a time as every version has stored it ('YYYY-MM-DDTHH:MM:SS', what db.parse_ts reads), or one so far out
+    that a camera's clock correction can't be worked out for it."""
+    try:
+        t = db.parse_ts(v)
+    except (ValueError, TypeError):
+        return True
+    return t.isoformat() != v or not datetime.min + _SPAN <= t <= datetime.max - _SPAN
 
 
 def odd_values(con) -> str | None:
-    """The first value in a staged file that no server writes, in plain words ("camera 'creek': facing"), or None."""
+    """The first value in a staged file that no server writes, in plain words ("camera 'creek': facing", never the
+    value itself), or None."""
     def cols(table):
         return {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
+    have = {t: cols(t) for t in ("cameras", "properties", "photos", "detections", "embeddings")}
+    for table, needed in _NEEDED.items():
+        for c in needed:
+            r = con.execute(f"SELECT rowid FROM {table} WHERE {c} IS NULL LIMIT 1").fetchone()
+            if r:
+                return _where(con, table, r[0], c)
     for table, ranges in _RANGES.items():
-        have = cols(table)
         for c, (lo, hi) in ranges.items():
-            if c not in have:
+            if c not in have[table]:
                 continue
             r = con.execute(f"SELECT rowid FROM {table} WHERE {c} IS NOT NULL AND ({_NUM.format(c=c)} OR {c} < ? "
                             f"OR {c} > ?) LIMIT 1", (lo, hi)).fetchone()
             if r:
                 return _where(con, table, r[0], c)
-    if "clock" in cols("cameras"):
+    if "clock" in have["cameras"]:
         r = con.execute("SELECT rowid FROM cameras WHERE clock IS NOT NULL AND clock NOT IN "
                         "('local', 'always_dst', 'always_std') LIMIT 1").fetchone()
         if r:
@@ -134,23 +183,54 @@ def odd_values(con) -> str | None:
     r = con.execute("SELECT rowid FROM detections WHERE cat NOT IN ('animal', 'person', 'vehicle') LIMIT 1").fetchone()
     if r:
         return _where(con, "detections", r[0], "cat")
-    for table, words in _WORDS.items():
-        have = cols(table)
-        for c in words:
-            if c not in have:
+    r = con.execute("SELECT rowid FROM embeddings WHERE typeof(vec) != 'blob' LIMIT 1").fetchone()
+    if r:
+        return "a box's stored features"
+    for table, texts in _TEXT.items():
+        for c, (most, lines) in texts.items():
+            if c not in have[table]:
                 continue
-            r = con.execute(f"SELECT rowid FROM {table} WHERE {c} IS NOT NULL AND (typeof({c}) != 'text' "
-                            f"OR length({c}) > 64 OR {c} GLOB '*[^a-z0-9 _.-]*') LIMIT 1").fetchone()
+            r = con.execute(f"SELECT rowid FROM {table} WHERE {c} IS NOT NULL AND typeof({c}) != 'text' "
+                            "LIMIT 1").fetchone()
             if r:
                 return _where(con, table, r[0], c)
+            if _first_odd(con, table, c, lambda v: _odd_text(v, most, lines)
+                          or (table == "photos" and c == "path" and _odd_path(v))):
+                return _where(con, table, None, c)
+    for c in _TIMES:
+        if c not in have["photos"]:
+            continue
+        r = con.execute(f"SELECT rowid FROM photos WHERE {c} IS NOT NULL AND typeof({c}) != 'text' LIMIT 1").fetchone()
+        if r:
+            return _where(con, "photos", r[0], c)
+        if _first_odd(con, "photos", c, _odd_time, f"{c} != ''"):
+            return _where(con, "photos", None, c)
     return None
 
 
-def _where(con, table: str, rowid: int, col: str) -> str:
-    if table == "cameras":
+def _first_odd(con, table: str, c: str, odd, where: str = "1") -> bool:
+    """Whether any text in the column is odd. Text that isn't readable text at all (broken UTF-8) is odd too."""
+    try:
+        return any(odd(v) for (v,) in con.execute(f"SELECT DISTINCT {c} FROM {table} WHERE {c} IS NOT NULL "
+                                                  f"AND ({where})"))
+    except sqlite3.OperationalError:
+        return True
+
+
+_FIELDS = {"ts": "time", "cam_time": "camera time", "path": "path (it must stay inside the photo folder)",
+           "label": "animal label", "alt_label": "second animal label", "vec": "stored features"}
+_THINGS = {"cameras": "camera", "properties": "property", "photos": "photo", "detections": "box"}
+
+
+def _where(con, table: str, rowid: int | None, col: str) -> str:
+    """Where the odd value is, in words. Nothing from the file is repeated, except a camera's id when it is plain
+    letters and digits."""
+    field = _FIELDS.get(col, col)
+    if table == "cameras" and rowid is not None:
         cam = con.execute("SELECT camera FROM cameras WHERE rowid = ?", (rowid,)).fetchone()[0]
-        return f"camera {str(cam)[:40]!r}: {col}"
-    return f"{table.rstrip('s').replace('propertie', 'property')} {rowid}: {col}"
+        if isinstance(cam, str) and _PLAIN_ID.fullmatch(cam):
+            return f"camera {cam!r}: {field}"
+    return f"a {_THINGS[table]}'s {field}"
 
 
 def _incoming(path: Path) -> sqlite3.Connection:

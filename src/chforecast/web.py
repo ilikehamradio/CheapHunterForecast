@@ -46,9 +46,15 @@ class Login(BaseModel):
     token: str = Field(..., max_length=200)
 
 
+def token_of(authorization: str, x_api_token: str) -> str:
+    """The key a request carries in its headers: X-API-Token, else Authorization when it is `Bearer <key>`. Any
+    other Authorization (a proxy's HTTP Basic sign-in, a bare "Bearer") carries no key: '' then, and the sign-in
+    cookie is used. The one place this is decided, for the sign-in check and for api.SameSiteOnly."""
+    return x_api_token or (authorization[7:] if authorization.lower().startswith("bearer ") else "")
+
+
 def header_token(request: Request) -> str:
-    h = request.headers.get("authorization", "")
-    return request.headers.get("x-api-token", "") or (h[7:] if h.lower().startswith("bearer ") else "")
+    return token_of(request.headers.get("authorization", ""), request.headers.get("x-api-token", ""))
 
 
 def request_token(request: Request) -> str:

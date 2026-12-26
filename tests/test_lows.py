@@ -90,6 +90,12 @@ def test_f42_today_card_links_to_location_in_plain_words():
         assert "LAT and LON aren't set" not in (docs / n).read_text(), n
 
 
+# the whole policy, word for word: a change to it is a decision, never a side effect
+CSP_POLICY = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; "
+              "connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; "
+              "frame-ancestors 'none'")
+
+
 def test_f35_every_answer_refuses_framing_and_sniffing(service):
     from fastapi.testclient import TestClient
 
@@ -99,8 +105,9 @@ def test_f35_every_answer_refuses_framing_and_sniffing(service):
                       ("/static/app.js", {}), ("/nope", {})):
         r = c.get(path, headers=hdr)
         assert r.headers["x-frame-options"] == "DENY", path
-        assert "frame-ancestors 'none'" in r.headers["content-security-policy"], path
-        assert "script-src 'self';" in r.headers["content-security-policy"], path
+        assert r.headers["content-security-policy"] == CSP_POLICY, path
+        assert r.headers.get_list("content-security-policy") == [CSP_POLICY], path
+        assert r.headers["referrer-policy"] == "no-referrer", path
         assert r.headers["x-content-type-options"] == "nosniff", path
         assert r.headers.get_list("x-content-type-options") == ["nosniff"], path
 

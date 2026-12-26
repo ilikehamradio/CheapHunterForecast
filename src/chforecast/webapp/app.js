@@ -1066,7 +1066,7 @@ function gallery(g, title, minProb, step) {
   if (!ok.length) return "";
   const shown = galleryShown[g] || step, list = [];
   const items = ok.slice(0, shown).map(v => { const st = pt(v[0]);
-    return shotHtml(v, fmtDay(st) + " · " + clock(st) + (v[7] != null ? " · " + v[7] + "°F" : "") + atOnce(v[2], g), list, g); }).join("");
+    return shotHtml(v, fmtDay(st) + " · " + clock(st) + (v[7] != null ? " · " + esc(v[7]) + "°F" : "") + atOnce(v[2], g), list, g); }).join("");
   const skipped = all.length - ok.length;
   return '<div data-gal="' + esc(g) + '"><h4 class="gal">' + esc(title) + '</h4><div class="gallery">' + items + "</div>"
     + (ok.length > shown ? '<p class="note">Newest ' + shown + " of " + ok.length + ' shown. <button type="button" class="btn more" data-more="' + esc(g) + '" data-step="' + step + '">Show more</button></p>' : "")

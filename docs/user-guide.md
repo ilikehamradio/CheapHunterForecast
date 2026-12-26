@@ -2818,9 +2818,10 @@ yet. Photos this server hasn't found yet are skipped, unless you check **Also ad
 found yet** (only if your photo source really holds the very same files). Cameras and properties are added only if
 this server doesn't have them; yours are never renamed or moved. Running it twice changes nothing the second time.
 *No photos match*: this server hasn't found the photos yet, they're processed here already, or the file is from
-other photos. *This file has values a CheapHunter Forecast server never writes*: the file was edited by hand or is
-damaged (for example, text where a camera's facing should be a number), so nothing was brought in. Use an unchanged
-backup from the other server. From a terminal: `chforecast merge-results FILE`.
+other photos. *this file has values a CheapHunter Forecast server never writes*: the file was edited by hand or is
+damaged (for example, text where a camera's facing should be a number, or a photo time that isn't a time), so
+nothing was brought in. The message names what is wrong, such as *a photo's camera time*. Use an unchanged backup
+from the other server. From a terminal: `chforecast merge-results FILE`.
 
 ![Bringing in the results: 600 of 1,812 photos, with a progress bar](images/settings-merge-progress.webp)
 

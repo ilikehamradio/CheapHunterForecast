@@ -567,9 +567,13 @@ photos with this server's head too (409 without the embedder).
   https). A client that keeps that cookie can then read `GET /web/api/pairing` for the pairing payload
   (`url`, `token`, `role`) the same way the setup page does.
   A change (anything but GET, HEAD and OPTIONS) signed in only by the `chf_token` or `chf_app` cookie must come
-  from the server's own page: a browser request whose `Sec-Fetch-Site` is `same-site` or `cross-site` gets 403
-  ("This change came from another page..."). A request with the key in `Authorization` or `X-API-Token` isn't
-  affected, nor are `/web/api/login`, `/web/api/setup/claim` and `/app-signin`, whose body holds the key or code.
+  from the server's own page: a browser request whose `Sec-Fetch-Site` is anything but `same-origin` or `none`
+  (`same-site`, `cross-site`) gets 403 ("This change came from another page..."). A request without that header
+  (an older browser, a script) is let through. A request that carries its key in a header, `X-API-Token: <key>` or
+  `Authorization: Bearer <key>`, isn't affected: the cookie isn't used for it. Any other `Authorization` header
+  (a proxy's HTTP Basic sign-in, `Bearer` with nothing after it) carries no key, so the cookie signs the request
+  in and the check applies. `/web/api/login`, `/web/api/setup/claim` and `/app-signin` aren't affected either:
+  their body holds the key or code. `/web/api/logout` is always checked, since it acts on the cookie itself.
 - The code works once: after a claim (or any other way of setting the server up) it is deleted, and the claim route
   answers 409.
 - Wrong codes: 5 from one address or 10 from anywhere within 15 minutes lock the code for 5 minutes (429). The
