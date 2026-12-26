@@ -378,7 +378,9 @@ weights, before calibration.)
   big as what it checked (and 200 or more, `GROW_MIN`): a new server's
   first check runs on no photos at all, and its first import would otherwise wait a day with every card saying
   "More weeks needed". Until it has run, animals without a percentage say "Checking…"; a percentage the last check
-  found reliable stays. The day is counted in UTC (`checked_utc`), so the server's time zone setting and the
+  found reliable stays. A whole recount (the minimum animal confidence, the repeat filter, a merge, Recount) or new
+  labels (which animals live there, a new species model) run it again too, once the counts are done. The day is
+  counted in UTC (`checked_utc`), so the server's time zone setting and the
   container's own clock zone can't make it run early or at every look.
 - **Forecast weather is a forecast.** The model learned from recorded weather and is applied to forecast weather.
   The point is rounded to about 10 km.
