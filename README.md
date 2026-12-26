@@ -213,10 +213,12 @@ REST API (/api/v1, bearer token) + web app ─► CheapHunter
 - **The self-check:** once a day (and within seconds of the first start after an upgrade), at low priority, the server replays the past weeks as if each were the coming week
   and scores the forecast against your photos. It calibrates the percentages from that, keeps a new model setup only
   if it scores better, and shows a percentage only for animals where the percentages came out close to what happened
-  (elsewhere the card says why, "More weeks needed" or "Not reliable yet", and the API sends
+  (elsewhere the card says why, "More weeks needed", "Not reliable yet" or, for a part of the cameras, "All cameras only", and the API sends
   `p: null`). Photos that come in late (an SD card pulled weeks later) are waited for and trigger a new check, and so
   does a batch at least as big as what was checked (a new server's first import): until then the cards say
-  "Checking…", not "More weeks needed". Every formula:
+  "Checking…", not "More weeks needed". The check starts within seconds of the photos being in, or of a setting
+  that changes the results; while a card is still being read it waits for it, 10 minutes at most, and the note
+  says how many photos it's waiting for. Every formula:
   [How the forecast's odds are worked out](docs/forecast-math.md).
 - **Always current.** SQLite runs in WAL mode, so the API reads while the worker writes. Every response reflects the
   last processed photo.
@@ -303,7 +305,7 @@ result stay on your server and in your backups ([user guide](docs/howto/teach-it
 
 **Fix a wrong animal.** Under any photo, including a season-log visit's (web and the CheapHunter app, admin only; a
 visit shown without a photo has nothing to judge from, so it has no button), **Wrong animal?** opens a picker with
-big buttons (Buck, Doe, Deer, Raccoon, ..., No animal, Something else, Person, Vehicle). The fix counts at once in the
+big buttons (Not an animal, Buck, Doe, Deer, Turkey, Raccoon and the other usual ones; More animals has the rest, Something else, Person and Vehicle). The fix counts at once in the
 visits, the season log and the forecast; a wrong pick is fixed the same way. Your answer is kept
 apart from the model's (`user_labels`, every change logged in `label_history`), so retraining, re-checks, a model
 change or reprocessing never overwrite it. Fixes are also examples: boxes that look nearly the same (embedding
@@ -344,7 +346,7 @@ Two more rules decide what counts:
   animals that come to the same spot every day stand there in only a fraction of the photos. A thing that's boxed in
   fewer photos (15% or more) counts as one too, but only if the detector is mostly unsure there and the box looks the
   same as on two other days (BioCLIP only). The boxes stay stored and are only left out of the counts.
-- **What you say is no animal is remembered.** Pick **No animal** for a stump or a salt block, and the server leaves it
+- **What you say is no animal is remembered.** Pick **Not an animal** for a stump or a salt block, and the server leaves it
   out of that camera's new photos when it's beyond doubt, and offers older photos of it for you to clear
   ([how to](docs/howto/leave-out-a-stump-or-salt-block.md)). An animal standing there still counts.
 
@@ -367,7 +369,7 @@ Settings: Location & time, Sharing & access and Advanced), which overrides the e
 |---|---|---|
 | `PHOTO_SOURCE` | `local:/photos` | `local:<path>` or `rclone:<remote>:<path>` |
 | `PHOTO_DIR` | empty | Host folder mounted read-only at `/photos`, for `local:/photos` (Docker Compose). An absolute path, or one starting with `./`. Empty (rclone sources): nothing from the host is mounted |
-| `LAT`, `LON` | none | Rough location of your cameras, for weather and sunrise. Rounded to ~10 km before any weather request. |
+| `LAT`, `LON` | none | Rough location of your cameras, for weather and sunrise. Rounded to ~10 km before any weather request. With none saved, the middle of your camera spots (set on the map, or filled from photo GPS tags) is used and sent the same way. |
 | `TZ` | `America/Denver` | Time zone of your cameras. Asked on the setup page (guessed from your browser) and editable in the web app |
 | `POLL_MINUTES` | `5` | How often the source is checked for new photos |
 | `PHOTO_READS` | `0` | Photos read at once from a connected source, over one shared connection (0: automatic, 2 for SFTP and 4 for the others). Pages go first, then the detector, then background thumbnails |
@@ -380,7 +382,7 @@ Settings: Location & time, Sharing & access and Advanced), which overrides the e
 | `WEATHER_ENABLED` | `true` | Fetch weather from Open-Meteo |
 | `UPDATE_CHECK` | `false` | Check for new versions: once a day, ask GitHub's public releases API for the newest version number and show the admin a notice when there's a newer one. Sends nothing about you. Also in Settings → Status → Updates ([data-sources.md](docs/data-sources.md#github-releases-api-update-check)) |
 | `SEASON_OPENER` | none | Optional: the month and day your deer season opens (`11-15`). The forecast uses it only if its daily self-check finds it helps. Also in Settings → Location & time. Check your state's regulations |
-| `RUT_PEAK` | none | Optional: the month and day the rut peaks where you hunt (`11-10`). Used the same way, for every property without its own date |
+| `RUT_PEAK` | none | Optional: the month and day the rut peaks where you hunt (`11-10`). Only a fallback: every property gets its own rut date from its location (Settings → Cameras & properties), and this one is used for a property with none |
 | `SPECIES_OFF` | none | Species that don't live where your cameras are, comma-separated (e.g. `bear,elk,armadillo`): the classifier never picks them. Asked on the setup page and editable in the web app (Settings → Animals). Deer and "not an animal" can't be turned off |
 | `PUBLIC_URL` | none | The address CheapHunter uses to reach this server; goes into the pairing QR code. Use `https://`. Plain `http://` still pairs (the app tries https first and asks before using http) but the web app, `chforecast pair` and the settings warn, more strongly when the host isn't a private/local IP (10.x, 172.16-31.x, 192.168.x, 127.x, 169.254.x, `localhost`, IPv6 `::1`, `fe80::`, `fc00::/7`). No QR code while it's unset |
 | `ALLOWED_ORIGINS` | none | Browser origins (comma-separated) allowed to call `/api/v1` cross-origin (CORS), for a browser build of CheapHunter. Off by default; the phone app doesn't need it. Photos stay out of a browser build: the photo routes never allow other sites. The web app itself stays same-origin |
@@ -471,7 +473,12 @@ chforecast recount [--no-requeue]
   overwriting or deleting;
   or the Nextcloud or ownCloud host of a share link you paste, only after you accept its warning), and
   Open-Meteo for weather, sending only coordinates rounded to about
-  10 km, the time zone and a date range. Only when you press **Download models** (or run
+  10 km, the time zone and a date range. The coordinates are the location you saved (the default one, or a
+  property's own). **If you haven't saved one, the server uses the middle of your camera spots instead**: spots
+  you set on the map, or spots it filled in by itself from the GPS tag in a camera's photos. That middle point,
+  rounded to about 10 km the same way, is then what goes to Open-Meteo, without you having typed a location. Only
+  the admin sees it (Settings → Location & time says "Using your cameras' location"); to send nothing, turn off
+  **Use the weather forecast** there. Only when you press **Download models** (or run
   `chforecast models download`, or say yes in the installer) does it fetch the two model files from this project's
   GitHub release (github.com and GitHub's download storage): an ordinary anonymous HTTPS download with a User-Agent
   naming the server and its version, with nothing about you, your location or your photos. If you turn on
@@ -617,6 +624,12 @@ This project isn't affiliated with or endorsed by any of the projects or service
   ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), fetched directly by your server under Open-Meteo's
   free, non-commercial terms; running it for a business needs an Open-Meteo subscription
   ([data sources](docs/data-sources.md#open-meteo-weather)).
+- **Typical rut dates** come from a small table built into the server: dates published by state wildlife agencies
+  and researchers (Pennsylvania Game Commission, Virginia DWR, Illinois Natural History Survey, South Carolina DNR, University of Tennessee study), written down as
+  facts, plus rules of thumb where a state publishes none. Where a state's own map spans months (the Deep South,
+  Texas), there is no date: you enter yours. No agency map or text is copied, nothing is fetched, and every date is
+  an estimate you can fine-tune. The state outline that finds a property's state is from the US Census Bureau
+  (public domain) ([data sources](docs/data-sources.md#rut-dates-built-into-the-server)).
 - **rclone** (MIT) connects your own servers and storage (SFTP, SMB, WebDAV, Nextcloud, S3, B2, Google Drive,
   OneDrive). **Caddy** (Apache-2.0) provides the built-in HTTPS, with certificates
   from Let's Encrypt, and **sslip.io** the free host names.

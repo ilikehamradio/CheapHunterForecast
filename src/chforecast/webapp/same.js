@@ -97,12 +97,10 @@ async function go(st, opts) {
 }
 // after a fix to "Not an animal" (the answer of POST api/v1/corrections): the offer under host (a card: after it in its
 // gallery; the viewer's message area: in it). Quiet when there's nothing to offer, or the page moved on.
-async function offer(saved, host, opts) {
+function offer(saved, host, opts) {
   opts = opts || {};
-  if (!saved || saved.label !== "none" || !host) return;
-  let r;
-  try { r = await send("api/v1/objects/offer", {method: "POST", body: {correction_id: saved.correction_id}, ok: null,
-    plain: m => "It’s fixed, but older photos of the same thing couldn’t be looked up: " + m}); } catch (e) { return; }
+  const r = saved && saved.same;
+  if (!r || !host) return;
   if (!r.total || !host.isConnected || (opts.here && !opts.here())) return;
   if (window.chfFix && window.chfFix.isOpen()) return;                  // the owner is fixing the next one already
   const el = document.createElement("div");

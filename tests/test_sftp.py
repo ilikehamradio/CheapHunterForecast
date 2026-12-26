@@ -134,7 +134,7 @@ def test_many_failures_from_everywhere_pause_all_logins():
     lo = sftp.Lockout(clock=lambda: 50.0)
     for i in range(sftp.GLOBAL_MAX):
         lo.fail(f"10.0.{i}.1")
-    assert lo.wait("192.168.1.9") > 0
+    assert lo.wait("192.0.2.9") > 0
 
 
 def test_no_shell_no_commands_no_forwarding(inbox):
@@ -248,8 +248,8 @@ def test_bad_keys_are_refused(service):
 
 
 def test_only_home_addresses():
-    for ok in ("192.168.1.20", "10.0.0.3", "172.20.0.1", "127.0.0.1", "::1", "fe80::1", "fd00::5",
-               "::ffff:192.168.1.4"):
+    for ok in ("192.0.2.20", "10.0.0.3", "172.20.0.1", "127.0.0.1", "::1", "fe80::1", "fd00::5",
+               "::ffff:192.0.2.4"):
         assert sftp.home_address(ok), ok
     for no in ("8.8.8.8", "100.64.0.1", "100.100.1.1", "2001:4860::8888", "", "nonsense"):
         assert not sftp.home_address(no), no

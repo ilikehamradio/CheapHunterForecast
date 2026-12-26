@@ -30,8 +30,8 @@ What it does:
 5. For the first-run setup shots (`setup-*.webp`, `setup.cjs`), starts a second server on `127.0.0.1:8766`
    (`SHOTS_SETUP_PORT`) that is new and unclaimed: an empty data folder, no admin token, no models, no location or
    address, reading the same made-up photos. It walks the wizard with that server's own setup code at phone size
-   (390 px wide, 2x) and desktop size, enters the demo location and the example address `http://192.168.1.50`.
-   The "home network" shot pretends to come through a proxy from `192.168.1.20` and is only looked at, never
+   (390 px wide, 2x) and desktop size, enters the demo location and the example address `http://192.0.2.50`.
+   The "home network" shot pretends to come through a proxy from `192.168.50.20` and is only looked at, never
    pressed. The models step is shot as it is (no models: the Download button, never pressed), and
    `setup-models-progress` with made-up download progress that the browser answers itself for the page's model
    status calls: no model is downloaded and GitHub is never contacted. After the last step it opens the new server's
@@ -121,7 +121,7 @@ The "no longer supported" notice (`settings-source-unsupported`) is a made-up an
 page's photo-source call: no Dropbox or Google Drive connection exists and nothing is removed. The cloud-storage
 wizard is only shown in its local states. "Start sign-in" and "Test connection" are never
 pressed, and no provider page is ever opened. The password forms are filled with example values only
-(`cloud.example.com`, `nas.example.lan`, `192.168.1.20`). The SFTP fingerprint step is shown by answering the page's
+(`cloud.example.com`, `nas.example.lan`, `192.0.2.20`). The SFTP fingerprint step is shown by answering the page's
 host-key request inside the browser with an obviously made-up fingerprint, so no SSH server is asked.
 
 ## Phone app shots (optional)
@@ -135,7 +135,7 @@ CHEAPHUNTER_APP=/path/to/cheapHunter tools/screenshots/shoot.sh
 ```
 
 This serves that `dist/` with `vite preview` on `127.0.0.1:4173` (it only reads), and `phone.cjs` pairs it with
-the demo server at a phone-sized viewport, typing the example address (`192.168.1.50`) and the key
+the demo server at a phone-sized viewport, typing the example address (`192.0.2.50`) and the key
 under **Type the address** (the key shows only as dots). Every request to that address is answered by Playwright from the demo
 server, inside the browser, so nothing is ever sent to it. The app tries https first, which fails (the browser
 refuses it), so its one-time http question appears and is captured too. The demo server
@@ -146,7 +146,7 @@ accepted in the throwaway profile.
 other `app-*.webp` images are taken from the Android app on an emulator instead (an
 AOSP system image with no accounts, paired with a `--fake` demo server, the status bar in demo mode, the
 navigation bar cropped off, 780 px wide). The demo server runs in a scratch container on port 80 with no settings,
-claimed through its setup link, and the emulator routes the example address `http://192.168.1.50` to it, so the
+claimed through its setup link, and the emulator routes the example address `http://192.0.2.50` to it, so the
 shots show a plain home-network address without a port. `app-setup-link` and `app-setup-required` show the app's
 first-run explanations: a pasted, made-up `https://forecast.example.com/setup?code=XXX-XXX-XXX` link (never
 opened), and a pairing attempt against the still-unclaimed server. `phone.cjs` overwrites
@@ -155,7 +155,7 @@ opened), and a pairing attempt against the still-unclaimed server. `phone.cjs` o
 The `app-share-*` shots (and the current `app-paired` and `app-guest-key`) come from the same kind of
 emulator: an AOSP image with no accounts, the "tall" display-cutout emulation (so the status bar matches the older
 shots), the status bar in demo mode (12:00, full Wi-Fi and battery), and a `--fake` demo server started with
-`PUBLIC_URL=https://forecast.example.com`, reached through `http://192.168.1.50` (an emulator NAT rule to the host).
+`PUBLIC_URL=https://forecast.example.com`, reached through `http://192.0.2.50` (an emulator NAT rule to the host).
 The debug build's WebView is driven through its DevTools socket, and `adb exec-out screencap` takes the shots,
 cropped above the navigation bar and scaled to 780 px wide. Location permission is refused. The QR codes and the
 share sheet hold keys of that throwaway server only, and the sheet and the paste box show only the start of the
@@ -175,7 +175,7 @@ so they show no keyboard focus ring.
 changed: the CheapHunter app's `scripts/dev/guide-screenshots.mjs` (in a copy of that repo) with a small extra step
 that types "Hunting buddy" and presses Make share key, at a 390 x 821 phone viewport (2x, so 780 x 1642 like the
 emulator shots) with a drawn 12:00 status bar. It pairs with this repo's `--fake` demo server on 127.0.0.1, reached
-as `http://192.168.1.50` (the browser answers that address from the local server; nothing goes to the network). The
+as `http://192.0.2.50` (the browser answers that address from the local server; nothing goes to the network). The
 QR code holds the example address `https://forecast.example.com` and a key of that throwaway server only.
 
 `app-share-make`, `app-share-activity` and `app-share-edit` were re-taken from the app's browser build when its
@@ -207,7 +207,7 @@ is that run's saved-copy shot.
 do you want to connect?" with Scan the code, Someone sent me a key and Type the address; the Server button; the
 Server screen's Connected, Server tools, Status and Test or disconnect sections; the Cameras: picker). Same kind of
 run: the app's browser build from a copy of its repo, 390 x 821, 2x, a drawn 12:00 status bar, a throwaway browser
-profile that could reach only 127.0.0.1, and `http://192.168.1.50` answered in the browser from a local `--fake`
+profile that could reach only 127.0.0.1, and `http://192.0.2.50` answered in the browser from a local `--fake`
 demo server (its event streams answered with an empty one); https to that address is refused, so the app asks its
 one-time http question. `app-setup-required` came from a second, new and unclaimed local demo server, with a made-up
 key; `app-setup-link` from the pasted, made-up `https://forecast.example.com/setup?code=XXX-XXX-XXX` (never opened).
@@ -252,7 +252,7 @@ Run `shoot.sh` once first (it installs Playwright). Its port: `SHOTS_TEACH_PORT`
 each card's layout. It pretends to be a Raspberry Pi with an exFAT drive named CHFPHOTOS through a made-up `/proc`
 tree (`CHF_HOST_ROOT`), and runs the real SD-card helper in its demo mode, where a folder of made-up files plays the
 card: no real drive, card or device is touched. The SFTP password and fingerprint in the pictures are replaced with
-made-up ones, and the address with `192.168.1.50`. Run `shoot.sh` once first (it installs Playwright). Its ports:
+made-up ones, and the address with `192.0.2.50`. Run `shoot.sh` once first (it installs Playwright). Its ports:
 `SHOTS_STORAGE_PORT` (8769), `SHOTS_STORAGE_SETUP_PORT` (8770), `SHOTS_STORAGE_SFTP_PORT` (8771).
 
 ## Layout check
@@ -300,7 +300,7 @@ tools are in [install/](install/):
   terminal window (QR codes as crisp squares). Nothing is retyped or invented.
 - **Browser pictures** (`vmweb.cjs`): a headless Chromium with a fresh profile opens the server, Portainer or Nginx
   Proxy Manager in the VM through its forwarded port on `127.0.0.1`. The address bar shows the example address
-  `http://192.168.1.50`: every request to it is answered by Playwright from the forwarded port, so the browser
+  `http://192.0.2.50`: every request to it is answered by Playwright from the forwarded port, so the browser
   never contacts that address. Guards: the VM must be on `127.0.0.1`, any other request to a `192.168.x.x` address
   stops the run, the browser's proxy is a dead local port and no hostname resolves, and a navigation that wasn't
   intercepted stops the run.
@@ -331,6 +331,13 @@ headline number, with "2 times better than usual" right under it: the same scrip
 390 x 821, 2x, 780 px wide, drawn status bar, the Water hole camera picked; `app-forecast-dark` with the app's
 appearance set to dark in the script's prefs, `app-offline` the run's saved-copy shot), paired with this repo's
 `--fake` demo server on 127.0.0.1 (reached as the example home address, answered in the browser).
+
+They were re-taken the same way when each best-sit card became one button, with the % in its own column on the
+right and a › (no See … button).
+
+`app-forecast-camera`, `app-forecast-dark` and `app-forecast`, were re-taken when the last 4 weeks became the big number, the notes under the cards got short and
+Upload joined Server in the title bar: the browser build paired with the `--fake` demo server through a small Playwright
+script (`app-forecast-camera` and `app-forecast-dark` at 360 x 758, `app-forecast` at 390 x 844, 2x).
 
 `web-bucks`, `web-photos` and `web-patterns` were re-taken when the Bucks tab was folded into Photos (U3): `web-bucks`
 is now the top of Photos (the "When bucks show up" line and the first row of buck visits) and `web-photos` the less

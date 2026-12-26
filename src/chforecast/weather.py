@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import urllib.parse
 import urllib.request
 from datetime import date, datetime, timedelta
@@ -27,20 +28,66 @@ def _get(url, q):
         return json.loads(r.read())["hourly"]
 
 
+def _number(x) -> bool:
+    return x is None or (isinstance(x, (int, float)) and not isinstance(x, bool))
+
+
+def _hourly(h, names) -> dict:
+    """The answer's hourly lists, checked before anything is stored: a list of times (plain local times, each
+    once) and one list as long for each name, holding numbers or nothing. Anything else (an error page, an empty
+    answer, lists that don't line up, words where a number belongs, times with an offset) is a failed fetch, said
+    as one: ValueError. A NaN or an infinity is "no value"."""
+    if not isinstance(h, dict) or not isinstance(h.get("time"), list) or not h["time"]:
+        raise ValueError("the weather service sent no hours")
+    seen = set()
+    for t in h["time"]:
+        try:
+            ok = isinstance(t, str) and datetime.fromisoformat(t).tzinfo is None and t not in seen
+        except ValueError:
+            ok = False
+        if not ok:
+            raise ValueError("the weather service's answer has a time that isn't a plain local time, or has one twice")
+        seen.add(t)
+    out = {"time": h["time"]}
+    for k in names:
+        if not isinstance(h.get(k), list) or len(h[k]) != len(h["time"]) or not all(_number(x) for x in h[k]):
+            raise ValueError(f"the weather service's answer has no usable {k}")
+        out[k] = [None if x is None or not math.isfinite(x) else x for x in h[k]]
+    return out
+
+
+def _stored(con, table: str, point: str | None) -> dict[datetime, dict]:
+    """The stored hours at point. A row that isn't usable (a time that isn't a plain local time, a word where a
+    number belongs: an old server's junk, a hand edit) is skipped, never a reason for the forecast to stop."""
+    out = {}
+    for r in con.execute(f"SELECT * FROM {table} WHERE point = ?", (point,)):
+        d = dict(r)
+        try:
+            t = datetime.fromisoformat(d["ts"]) if isinstance(d.get("ts"), str) else None
+        except ValueError:
+            t = None
+        if t is None or t.tzinfo is not None or not all(_number(v) for k, v in d.items() if k not in ("point", "ts", "fetched_at")):
+            continue
+        out[t] = d
+    return out
+
+
 def _latlon(point: str) -> tuple[float, float]:
     a, b = point.split(",")
     return float(a), float(b)
 
 
-def update_recorded(con, s, point: str | None, first: date, last: date):
-    """Fill weather_hourly at point for first..last. Days already final (from the archive) aren't fetched again."""
+def update_recorded(con, s, point: str | None, first: date, last: date) -> bool:
+    """Fill weather_hourly at point for first..last. Days already final (from the archive) aren't fetched again.
+    False: a fetch failed (the caller tries again sooner than usual)."""
     if not (s.weather_enabled and point):
-        return
+        return True
+    ok = True
     final = {r[0][:10] for r in con.execute("SELECT ts FROM weather_hourly WHERE point = ? AND final = 1", (point,))}
     need = [first + timedelta(d) for d in range((last - first).days + 1)
             if (first + timedelta(d)).isoformat() not in final]
     if not need:
-        return
+        return True
     today = date.today()
     lat, lon = _latlon(point)
     # the archive API lags a few days; recent days come from the forecast API and are refetched later
@@ -50,10 +97,11 @@ def update_recorded(con, s, point: str | None, first: date, last: date):
         if a > b:
             continue
         try:
-            h = _get(url, {"latitude": lat, "longitude": lon, "timezone": s.tz, "start_date": a.isoformat(),
-                           "end_date": b.isoformat(), "hourly": ",".join(REC_VARS), **UNITS})
+            h = _hourly(_get(url, {"latitude": lat, "longitude": lon, "timezone": s.tz, "start_date": a.isoformat(),
+                                   "end_date": b.isoformat(), "hourly": ",".join(REC_VARS), **UNITS}), REC_VARS)
         except Exception as e:
             log.warning("weather: fetch %s %s..%s failed: %s", point, a, b, e)
+            ok = False
             continue
         with con:
             for i, t in enumerate(h["time"]):
@@ -66,23 +114,28 @@ def update_recorded(con, s, point: str | None, first: date, last: date):
                             "wind_mph=excluded.wind_mph, final=excluded.final",
                             (point, t, *(h[k][i] for k in REC_VARS), is_final))
         log.info("weather: recorded %s %s..%s", point, a, b)
+    return ok
 
 
-def update_forecast(con, s, point: str | None, max_age_hours=3):
+def update_forecast(con, s, point: str | None, max_age_hours=3) -> bool:
+    """The 16-day forecast at point, fetched again when the stored one is older than max_age_hours. False: the
+    fetch failed (nothing stored changes, and the caller tries again sooner than usual)."""
     if not (s.weather_enabled and point):
-        return
+        return True
     key = "forecast_wx_fetched:" + point
     last = db.get_meta(con, key)
     if last and datetime.now() - datetime.fromisoformat(last) < timedelta(hours=max_age_hours):
-        return
+        return True
     lat, lon = _latlon(point)
     try:
-        h = _get("https://api.open-meteo.com/v1/forecast",
-                 {"latitude": lat, "longitude": lon, "timezone": s.tz, "hourly": ",".join(FC_VARS),
-                  "forecast_days": 16, "past_days": 1, **UNITS})
+        h = _hourly(_get("https://api.open-meteo.com/v1/forecast",
+                         {"latitude": lat, "longitude": lon, "timezone": s.tz, "hourly": ",".join(FC_VARS),
+                          "forecast_days": 16, "past_days": 1, **UNITS}), FC_VARS)
+        if all(x is None for x in h["temperature_2m"]):
+            raise ValueError("the weather service sent no temperatures")
     except Exception as e:
         log.warning("weather: forecast fetch for %s failed: %s", point, e)
-        return
+        return False
     now = datetime.now().isoformat(timespec="seconds")
     with con:
         con.execute("DELETE FROM weather_forecast WHERE point = ?", (point,))
@@ -90,13 +143,12 @@ def update_forecast(con, s, point: str | None, max_age_hours=3):
                         [(point, t, *(h[k][i] for k in FC_VARS), now) for i, t in enumerate(h["time"])])
         db.set_meta(con, key, now)
     log.info("weather: fetched 16-day forecast for %s", point)
+    return True
 
 
 def recorded(con, point: str | None) -> dict[datetime, dict]:
-    return {datetime.fromisoformat(r["ts"]): dict(r)
-            for r in con.execute("SELECT * FROM weather_hourly WHERE point = ?", (point,))}
+    return _stored(con, "weather_hourly", point)
 
 
 def forecast(con, point: str | None) -> dict[datetime, dict]:
-    return {datetime.fromisoformat(r["ts"]): dict(r)
-            for r in con.execute("SELECT * FROM weather_forecast WHERE point = ?", (point,))}
+    return _stored(con, "weather_forecast", point)

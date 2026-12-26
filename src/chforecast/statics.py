@@ -95,7 +95,7 @@ def _ok_box(b) -> bool:
 def remember(con, s: Settings) -> list[int]:
     """Bring the memory in line with what the owner has marked: every box that counts as "none" by the owner's word is a
     photo of an object; one the owner took back, or fixed to something else, isn't any more, and an object left without
-    any is forgotten. Reads first, writes only what changed. Returns the ids of the objects that got a photo."""
+    any is forgotten. Reads first, writes only what changed, in the caller's transaction if there is one. Returns the ids of the objects that got a photo."""
     marks = {r["label_id"]: r for r in con.execute(
         "SELECT u.label_id, u.photo_id, u.vec, u.x, u.y, u.w, u.h, p.camera, p.ts, p.ir FROM user_labels u "
         "JOIN photos p ON p.photo_id = u.photo_id WHERE u.counted = 'none' AND p.camera IS NOT NULL "
@@ -108,7 +108,7 @@ def remember(con, s: Settings) -> list[int]:
     if not new and not taken_back:
         return []
     got = set()
-    with db_write(con):
+    with db.transaction(con):
         # the page's request and the background thread may both be here: what the other just stored isn't new any more
         known = {r[0] for r in con.execute("SELECT label_id FROM static_looks WHERE label_id IS NOT NULL")}
         new = [r for r in new if r["label_id"] not in known]
@@ -136,21 +136,6 @@ def remember(con, s: Settings) -> list[int]:
             places[r["camera"]].append((oid, box))
             got.add(oid)
     return sorted(got)
-
-
-class db_write:
-    """One short write transaction: takes the lock first, all or nothing."""
-    def __init__(self, con):
-        self.con = con
-
-    def __enter__(self):
-        if self.con.in_transaction:
-            self.con.commit()
-        self.con.execute("BEGIN IMMEDIATE")
-        return self.con
-
-    def __exit__(self, kind, *_):
-        self.con.rollback() if kind else self.con.commit()
 
 
 def _looks(con, camera=None, object_id=None, live_only=False) -> dict:
@@ -355,7 +340,7 @@ def clear(con, s: Settings, object_id: int, det_ids) -> dict:
     o = con.execute("SELECT camera FROM static_objects WHERE object_id = ? AND removed_at IS NULL", (object_id,)).fetchone()
     if o is None:
         raise LookupError("that object isn't remembered any more")
-    with db_write(con):
+    with db.transaction(con):
         rows = con.execute(
             "SELECT d.det_id, d.photo_id, d.x, d.y, d.w, d.h, p.ts, p.ir, e.vec FROM detections d JOIN photos p USING "
             "(photo_id) JOIN embeddings e USING (det_id) WHERE d.cat = 'animal' AND p.status = 'done' AND p.camera = ? "
@@ -376,7 +361,7 @@ def clear(con, s: Settings, object_id: int, det_ids) -> dict:
 
 def undo(con, batch: int) -> int:
     """Take back one clear(): its photos count as before. LookupError: no such one, or taken back already."""
-    with db_write(con):
+    with db.transaction(con):
         n = con.execute("DELETE FROM static_looks WHERE batch = ? AND label_id IS NULL", (batch,)).rowcount
     if not n:
         raise LookupError("that was taken back already")
@@ -385,7 +370,7 @@ def undo(con, batch: int) -> int:
 
 def remove(con, s: Settings, object_id: int) -> None:
     """Forget an object: every box it hid counts again. The owner's own "Not an animal" marks stay as they are."""
-    with db_write(con):
+    with db.transaction(con):
         n = con.execute("UPDATE static_objects SET removed_at = ? WHERE object_id = ? AND removed_at IS NULL",
                         (db.now_local(s.zone), object_id)).rowcount
     if not n:
@@ -398,9 +383,7 @@ def end_camera(con, s: Settings, camera: str) -> int:
     sql = ("UPDATE static_objects SET ended_at = ?, ended_photo = (SELECT COALESCE(max(photo_id), 0) FROM photos) "
            "WHERE camera = ? AND ended_at IS NULL AND removed_at IS NULL")
     args = (db.now_local(s.zone), camera)
-    if con.in_transaction:
-        return con.execute(sql, args).rowcount
-    with db_write(con):
+    with db.transaction(con):
         return con.execute(sql, args).rowcount
 
 
@@ -430,7 +413,7 @@ def settle(con, s: Settings, stop=lambda: False) -> int:
     """Make the boxes' flags what hidden() says, then count the photos that changed again, BATCH photos per
     transaction, so a fix the owner makes meanwhile never waits. The photos still to count are kept in meta with the
     flags, so a restart goes on where it stopped. Returns how many photos were counted again."""
-    from . import corrections             # it counts photos again with recount.py, which reads the flags from here
+    from . import corrections, recount    # recount.py reads the flags from here
     want = hidden(con)
     have = {r[0]: r[1] for r in con.execute("SELECT det_id, photo_id FROM detections WHERE flag = ?", (FLAG,))}
     ids = sorted(want - have.keys())
@@ -444,7 +427,7 @@ def settle(con, s: Settings, stop=lambda: False) -> int:
         if stop():
             return 0
         part = change[i:i + 200]
-        with db_write(con):
+        with recount._write(con):
             con.executemany("UPDATE detections SET flag = ? WHERE det_id = ?", [(FLAG, d) for d in part if d in want])
             con.executemany("UPDATE detections SET flag = NULL WHERE det_id = ? AND flag = ?",
                             [(d, FLAG) for d in part if d not in want])
@@ -454,8 +437,8 @@ def settle(con, s: Settings, stop=lambda: False) -> int:
         part = _pending(con)[:BATCH]
         if not part:
             break
-        corrections.recount_around(con, s, part)
-        with db_write(con):
+        with recount._write(con):             # a batch: the owner's own writes go first (db.py)
+            corrections.recount_around(con, s, part)
             db.set_meta(con, PENDING_META, json.dumps([p for p in _pending(con) if p not in set(part)]))
         n += len(part)
     if n:

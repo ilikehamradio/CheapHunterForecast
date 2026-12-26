@@ -116,19 +116,29 @@ button{font:inherit;cursor:pointer;color:var(--text-primary);background:var(--ch
 /* each card is a button (F7): the whole card shows that sit in the grid; "See this morning ›" says so */
 button.sit{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer;margin:0}
 button.sit:hover{box-shadow:0 0 0 1px var(--link)}button.sit:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+/* a press shows: the card darkens a little (the whole card is the button) */
+button.sit:active{background:var(--chip);box-shadow:0 0 0 2px var(--link)}
 .sit .sbody>span{display:block}
-.sit .sbody>.see{display:inline-block;margin-top:var(--s2);padding:5px 12px;border-radius:6px;background:var(--btn-primary);color:#fff;font-size:14px;font-weight:700}
+.sit .sbody>.see{display:inline-block;margin-top:var(--s2);padding:4px 10px;border-radius:6px;background:var(--btn-primary);color:#fff;font-size:14px;font-weight:700}
 button.sit:hover .see{text-decoration:underline}
+/* B: the whole card is the tap target; a › at the far right says so ("See … ›" stays for screen readers) */
+.sit .go{flex:none;align-self:center;font-size:26px;line-height:1;color:var(--text-secondary)}.sit .sbody>.see.vh{position:absolute;padding:0;margin:0}
 .sit .rank{font-size:26px;font-weight:800;color:var(--text-secondary);line-height:1}
 .sit .when{font-size:17px;font-weight:700}.sit .rt{margin:2px 0}.sit .wx{font-size:13px;color:var(--text-secondary)}
 .sit .sbody{flex:1;min-width:0;overflow-wrap:anywhere}
 .sit .when span{white-space:nowrap}
-.sit .chance{margin:4px 0 2px}.sit .chance>*{display:block}
+/* the chance: its own column on the card's right, vertically centered; a long name wraps in the left column, never
+   under it; "Not enough data yet" wraps to two short lines there */
+.sit .chance{flex:none;align-self:center;max-width:6.5em;text-align:right}.sit .chance b{display:block}
 .sit .chance b{font-size:30px;font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums}
-.sit .chance .rt{margin:0;font-weight:600}
-.sit .chance b.range{font-size:20px;font-weight:700;line-height:1.2;white-space:nowrap}
-.sit .chance b.nodata{font-size:20px;font-weight:700;line-height:1.2;color:var(--text-secondary)}
-@media (max-width:400px){.sit{gap:10px;padding:12px}.sit .chance b{font-size:28px}}
+.sit .sbody>.rt{font-weight:600}
+/* the past record as the headline ("4 of 12"), what it counts ("days deer came") and the small line under a headline
+   ("4 of 12 days", "about 20–55%"), all inside the right column; each card's record in full in the note */
+.sit .chance b.rec{font-size:22px;white-space:nowrap}.sit .chance .cap,.sit .chance .small{display:block;font-size:12px;font-weight:600;line-height:1.2;color:var(--text-secondary)}.sit .chance .small{margin-top:var(--s1);white-space:nowrap}
+.sitnote .recnote{display:block;margin-top:var(--s1)}
+.sit .chance.wide{max-width:7.6em}.sit .chance .small.wrap{white-space:normal}.sit .chance .small .nw{white-space:nowrap}.sit .chance b.rec.wide{font-size:18px}
+.sit .chance b.nodata{max-width:6.2em;margin-left:auto;font-size:12px;font-weight:600;line-height:1.25;color:var(--text-secondary)}
+@media (max-width:400px){.sit{gap:8px;padding:10px 12px}.sit .rank{font-size:22px}.sit .chance b{font-size:28px}.sit .chance b.rec{font-size:20px}.sit .when{font-size:16px}.sit .sbody>.see{font-size:13px}}
 .sit.r5,.sit.r4{border-left-color:var(--up)}.sit.r2,.sit.r1{border-left-color:var(--down)}
 .tag{font-size:12px;padding:2px 8px;border-radius:999px;background:var(--chip);white-space:nowrap}
 .tag.r5,.tag.r4{color:var(--up);font-weight:700}.tag.r1,.tag.r2{color:var(--down)}
@@ -721,7 +731,15 @@ table.form input.facing-range{flex:1 1 160px;width:auto;min-width:120px;max-widt
 /* the How to and User guide links in the banner (help pages: /howto on this server, the guide on GitHub) */
 .hero .helplinks{margin:8px 0 0;font-size:13px;color:var(--h-sub)}.hero .helplinks a{color:var(--h-text);font-weight:600}
 /* the banners' one-click fix, and a new server's Getting started card */
-.banner .bannerbtn{margin-left:8px;padding:3px 10px;font-size:13px;text-decoration:none;display:inline-block;vertical-align:baseline}
+/* a visible gap between the words and the button, beside them or wrapped under them (never touching) */
+.note .bannerbtn{margin:8px 0 2px 8px}
+.banner .bannerbtn{margin:8px 0 2px 8px;padding:3px 10px;font-size:13px;text-decoration:none;display:inline-block;vertical-align:baseline}
+/* a phone: the button on its own line under the words, so the last word never drops down beside it */
+@media (max-width:520px){.banner .bannerbtn{display:table;margin:8px 0 2px}}
+/* the same button at the end of a note under the best sits: on its own line on a phone, so it gets room above */
+.sitnote .bannerbtn{margin:8px 0 0 8px;display:inline-block;text-decoration:none}
+/* the owner's Log it under a cutoff note: on its own line (the note's lines keep an even gap), the banner button's size */
+.fitnote .bannerbtn{display:table;margin:8px 0 2px;padding:3px 10px;font-size:13px;text-decoration:none}
 .startcard{margin:0 0 var(--s4)}.startcard h2{margin:0 0 var(--s2)}.startcard ol{margin:0;padding-left:22px}
 .startcard li{margin:0 0 var(--s3)}.startcard li.done{color:var(--text-secondary)}.startcard .startbtns{margin-top:var(--s2)}
 a.btn{font:600 14px system-ui,sans-serif;color:var(--text-primary);background:var(--chip);border:1px solid var(--border);border-radius:7px;padding:6px 9px;text-decoration:none;display:inline-block}
@@ -779,6 +797,13 @@ table.visitlog td{vertical-align:middle}
 .llrow{display:flex;gap:8px;flex-wrap:wrap}#setgeo{margin:8px 0 2px}
 .mdrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.mdrow select{min-height:44px;font-size:16px;width:auto!important;flex:0 1 auto}.mdrow select[name$="_m"]{flex:1 1 9em;max-width:14em}.mdrow select[name$="_d"]{flex:0 0 5.5em}.mdrow .mdclear{min-height:44px}
 #locused:empty{display:none}
+/* a property's rut date: the words on the left, the date in the right-hand column; then Month and Day and Reset */
+.proprut{font-size:16px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.rutline{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:0 0 10px}.rutline .rutdate{font-size:18px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.rutline.srut{margin:12px 0;padding:10px 12px;border:1px solid var(--border);border-radius:8px}
+.rutrow .rutpick{margin:0 0 10px}.rutpick select[name="rut_m"]{flex:1 1 7em}.rutpick select[name="rut_d"]{flex:0 0 4.6em}.rutrow p.note{margin:10px 0 0}
+.llrow2,.propform .row.llrow2{margin:0 0 10px}.llrow2 input.num{flex:1 1 84px;width:auto!important;min-width:0;max-width:160px}#setup .two+.llhint{display:block;margin-top:8px}.propform .llrow2+p,.propform .locneed{margin:0 0 8px}.propform .locneed+p{margin:0 0 8px}
+.llask{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}#newprop .newloc{margin:12px 0 10px}#newprop .llhint{display:block;margin:0 0 12px}
 .fdchips{margin:0 0 6px;align-items:center}.chip.fdt{display:inline-flex;align-items:center;gap:4px;font-size:14px;padding:4px 6px 4px 11px}
 .fdrm{border:0;background:none;padding:2px 6px;min-width:28px;min-height:28px;border-radius:999px}.fdrm:hover{background:var(--border)}
 #fdnew{width:auto}
@@ -800,11 +825,20 @@ table.visitlog td{vertical-align:middle}
 .fixhead{display:flex;align-items:center;justify-content:space-between;gap:8px}.fixhead h4{margin:0;font-size:16px}
 .fixhead .fixx{flex:none;min-height:40px}
 .fixpanel .fixwas{margin:4px 0 0;overflow-wrap:anywhere}
+.fixpanel .fixscope{margin:12px 0 0;font-size:15px;line-height:1.4;overflow-wrap:anywhere}.fixpanel .fixscope span{color:var(--text-secondary)}
+.fixscope .spinner,.fixbtn .spinner{display:inline-block;width:12px;height:12px;vertical-align:-1px;margin-right:6px}.fixbtn .spinner{margin:0 0 0 6px}
+.fixfail{margin:8px 0 0;font-size:13px;line-height:1.4;overflow-wrap:anywhere}.fixfail p{margin:0 0 8px;color:var(--up);font-weight:600}
+.lightbox .fixfail{background:var(--surface-1);border-radius:10px;padding:12px}.lightbox .fixfail button{position:static;width:auto;height:auto;font-size:15px;padding:8px 14px;background:var(--chip);color:var(--text-primary);border:1px solid var(--border);border-radius:10px}
+.atonce{font-style:normal}
+.fixpanel .fixnone{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 12px;width:100%;margin:12px 0 0;padding:12px;font-size:16px;text-align:left;border-width:2px}
+.fixpanel .fixnone small{font-weight:400}.fixpanel .fixhint{color:var(--text-secondary)}.fixpanel .fixnone[disabled]{opacity:.55;cursor:default}
+.fixpanel .fixnone+.fixgrid{margin-top:16px}
 .fixgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(132px,calc(50% - 4px)),1fr));gap:8px;margin:10px 0}
 .fixgrid .fixpick{min-height:48px;font-size:16px;white-space:normal;overflow-wrap:anywhere;padding:8px 10px}
 .fixgrid .fixpick.deer{border-width:2px}.fixgrid .fixpick[disabled]{opacity:.55;cursor:default}
-.fixgrid .fixpick small{font-weight:400}
-.fixcount{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:4px 0}.fixcount select{min-height:40px}
+.fixgrid .fixpick small{font-weight:400}.fixgrid .fixpick[hidden]{display:none}
+.fixgrid .fixmore{min-height:48px;font-size:16px;padding:8px 10px;color:var(--link)}
+.fixcount{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:4px 0}.fixcount select{min-height:40px;margin-left:6px}
 .fixwhich{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:8px 0 0}.fixwhich .lbl{font-size:13px;color:var(--text-secondary);width:100%}.fixwhich .chip{min-height:40px;font-size:15px}
 .lightbox.fixing{overflow-y:auto;justify-content:flex-start;padding-top:56px}.lightbox.fixing img{max-height:38vh}
 .lightbox .fixpanel{position:static;text-align:left;color:var(--text-primary);max-width:560px;width:100%;margin:0 auto}

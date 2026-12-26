@@ -112,7 +112,7 @@ def everything_said(client, *responses) -> str:
 @pytest.mark.parametrize("url,kind", [
     (NC, "nextcloud"), ("https://example.com/nextcloud/index.php/s/AbCdEf12345", "nextcloud"),
     ("https://cloud.example.com/s/AbCdEf12345?path=%2FCams", "nextcloud"),
-    ("http://192.168.1.20/s/AbCdEf12345", "nextcloud"),
+    ("http://192.0.2.20/s/AbCdEf12345", "nextcloud"),
 ])
 def test_readable_links(url, kind):
     c = sharelink.classify(url)

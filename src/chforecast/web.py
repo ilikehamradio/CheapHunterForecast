@@ -27,7 +27,7 @@ from PIL import Image, ImageOps
 from pydantic import Field
 
 from .body import Body
-from . import (__version__, access, appsignin, astro, db, devices, forecast, model_download, pairing, photocache, places, views,
+from . import (__version__, access, appsignin, astro, clock, db, devices, forecast, model_download, pairing, photocache, places, views,
                weather)
 from .models import DEER, LABELS, inside_crop
 from .sources import pool
@@ -129,7 +129,7 @@ def season(con, s, cameras=None) -> dict:
     allp = places.places(con, s)
     props = [{"property_id": q.property_id, "name": q.name, "location_set": q.has_location,
               "own_location": q.own_location} for q in allp.values()]
-    today = datetime.now(zone).date()
+    today = clock.now(zone).date()
     base = {"version": __version__, "tz": s.tz, "cameras": cams, "properties": props, "views": vs,
             "feeder": feeders.get(focus.property_id), "feeders": feeders,
             # the coming week at each selected property (sun times, daily weather) for the week grid's tabs
@@ -165,23 +165,19 @@ def season(con, s, cameras=None) -> dict:
             if lastp is None or t - lastp >= timedelta(hours=1):
                 people.append(t)
             lastp = t
-    people += [datetime.fromisoformat(r[0]) for r in con.execute("SELECT ts, property_id FROM refills")
-               if r[1] in pids]
+    people += [t for t in (db.visit_time(r[0]) for r in con.execute("SELECT ts, property_id FROM refills")
+                           if r[1] in pids) if t is not None]          # a junk stored time is skipped
     base["people"] = sorted(t.strftime(ISO) for t in people)
 
     # per-hour conditions for "best light / temp / moon"
     rec = weather.recorded(con, focus.point)
-    cam_temp = defaultdict(list)
-    for t, r in P:
-        if r["temp_f"] is not None:
-            cam_temp[t.replace(minute=0, second=0)].append(r["temp_f"])
 
     def hour_temp(h):
+        """The hour's temperature from the stored weather only. Never the camera's own thermometer: it's read only
+        when a photo is taken, so the hours "the cameras ran" at a temperature would be just the hours with a
+        photo, and the band where the wind set the camera off least would win (as in the model: fcmodel._temp)."""
         w = rec.get(h)
-        if w and w.get("temp_f") is not None:
-            return w["temp_f"]
-        v = cam_temp.get(h)
-        return sorted(v)[len(v) // 2] if v else None
+        return w["temp_f"] if w and w.get("temp_f") is not None else None
 
     hour_light = {h: astro.light(h + timedelta(minutes=30), focus.lat, focus.lon, zone, not 6 <= h.hour < 18)
                   for h in act}
@@ -246,6 +242,10 @@ def season(con, s, cameras=None) -> dict:
             "best_2h": [bh, (bh + 2) % 24], "best_light": best(c_light, ex_light, 24, MIN_EXPOSURE_H),
             "best_temp": best(c_temp, ex_temp, 24, MIN_EXPOSURE_H), "best_moon": best(c_moon, ex_moon, 1, 1),
             "last": vs[-1][0]})
+    # no stored weather for any hour the cameras ran: no best temperature, and the reason in plain words
+    base["temp_note"] = (None if ex_temp or not base["summary"] else
+                         "No best temperature: it needs the weather for the hours your cameras ran, and none is "
+                         "stored. Set the location and turn the weather on in Settings → Location & time.")
     # visits of any animal, counted the way the log counts them (cameras that watch the same spot: once)
     n_visits = len(log_of(set(present)))
     base["tiles"].update(visits=n_visits, camera_days=len(cov),
@@ -493,7 +493,7 @@ def router(service, admin, resolve, photos, anyone, signins=None) -> APIRouter:
                           "FROM feeders").fetchone()[0],
                 (s.lat, s.lon),
                 c.execute("SELECT max(fetched_at) FROM weather_forecast").fetchone()[0],
-                datetime.now(s.zone).date())
+                clock.now(s.zone).date())
 
     @r.post("/login")
     def login(body: Login, request: Request, response: Response):
@@ -502,13 +502,13 @@ def router(service, admin, resolve, photos, anyone, signins=None) -> APIRouter:
         if p is None and devices.looks_like_code(tok):
             # a pairing code (Add another device): this browser gets its own device key, in the cookie only
             try:
-                ok = service.pair_codes.redeem(tok)
-            except devices.RateLimited as e:
-                raise HTTPException(429, str(e), headers={"Retry-After": str(int(e.wait) + 1)})
-            if not ok:
-                raise HTTPException(400, devices.BAD_CODE)   # 400: the sign-in page shows these words
-            try:
-                with service.writer() as c:
+                with db.transaction(service.reader()) as c:   # the lock first: a busy database never uses up the code
+                    try:
+                        ok = service.pair_codes.redeem(tok)
+                    except devices.RateLimited as e:
+                        raise HTTPException(429, str(e), headers={"Retry-After": str(int(e.wait) + 1)})
+                    if not ok:
+                        raise HTTPException(400, devices.BAD_CODE)   # 400: the sign-in page shows these words
                     _, tok = devices.create(c, devices.device_label("Browser", request.headers.get("user-agent", "")),
                                             db.now_local(s.zone))
             except devices.TooMany as e:
@@ -564,7 +564,7 @@ def router(service, admin, resolve, photos, anyone, signins=None) -> APIRouter:
             if sk not in cache["data"]:
                 cache["data"][sk] = season(c, s, sel)
             full = cache["data"][sk]
-        return full if p.admin else share_season(c, p, full, datetime.now(s.zone).date(), s.visit_gap_minutes)
+        return full if p.admin else share_season(c, p, full, clock.now(s.zone).date(), s.visit_gap_minutes)
 
     def unavailable(px: int) -> Response:
         # 200 with an image body: every browser shows it in the <img>; the header tells scripts and tests apart

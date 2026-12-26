@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import logging
 from collections import defaultdict
+from contextlib import contextmanager
 from datetime import timedelta
 
 from . import db, models, pipeline, repeats, statics
@@ -20,7 +21,7 @@ from .config import Settings
 
 log = logging.getLogger(__name__)
 RULES_VERSION = 4      # bump when the counting rules change: the service recounts everything once on start
-BATCH = 200
+BATCH = 40             # photos per write transaction: about 0.1 s, so an owner's change in between waits no longer
 ISO = pipeline.ISO
 
 
@@ -48,6 +49,18 @@ def _targets(con, around) -> list:
         "SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND ts IS NOT NULL AND camera IS ? "
         "AND ts BETWEEN ? AND ?", (cam, lo, hi))]
     return sorted(rows, key=lambda r: (r["ts"], r["photo_id"]))
+
+
+@contextmanager
+def _write(con):
+    """One batch's transaction."""
+    _immediate(con)
+    try:
+        yield
+        con.commit()
+    except Exception:
+        con.rollback()
+        raise
 
 
 def _immediate(con):
@@ -79,24 +92,14 @@ def recount(con, s: Settings, around=None, requeue: bool = True, contain: float 
         add = [d for f, d in change if f == repeats.FLAG]
         drop = [d for f, d in change if now.get(d) == repeats.FLAG]
         if change:
-            _immediate(con)
-            try:
+            with _write(con):
                 con.executemany("UPDATE detections SET flag = ? WHERE det_id = ?", change)
-                con.commit()
-            except Exception:
-                con.rollback()
-                raise
             stats["repeat_set"] += len(add)
             stats["repeat_cleared"] += len(drop)
     # 2. the same photo twice (the same bytes under two names, folders or storages) counts once
     if around is None:
-        _immediate(con)
-        try:
+        with _write(con):
             stats["copies"] = pipeline.settle_same_content(con, s)
-            con.commit()
-        except Exception:
-            con.rollback()
-            raise
         if stats["copies"]:
             targets = _targets(con, around)
             ids = [r["photo_id"] for r in targets]
@@ -104,21 +107,84 @@ def recount(con, s: Settings, around=None, requeue: bool = True, contain: float 
     # 3. sightings and visits, a batch of photos per transaction; a burst's frames count as one animal
     want = _wanted(con, s, targets, contain)
     for part in _chunks(ids, batch):
-        _immediate(con)
-        try:
+        with _write(con):
             _recount_batch(con, s, part, requeue, contain, stats, want)
-            con.commit()
-        except Exception:
-            con.rollback()
-            raise
-    if around is None:
-        with con:
+    with db.transaction(con):
+        if around is None:
             db.set_meta(con, "count_rules", RULES_VERSION)
-    with con:
         db.set_meta(con, "counts_changed_at", db.now_local(s.zone))
         db.set_meta(con, "last_recount", json.dumps({"at": db.now_local(s.zone), "full": around is None, **stats}))
     log.info("recount: %s", stats)
     return stats
+
+
+def recount_labels(con, s: Settings, photo_ids, contain: float | None = models.CONTAIN) -> int:
+    """After the owner's label changed on boxes of these photos: their sightings and visits, and those of the bursts
+    they're in, inside the caller's transaction. Nothing else can change: repeat flags look at where boxes are, not at
+    what they're labeled. The same result as recount(around these photos) for a fraction of the work, so a "Wrong
+    animal?" fix is saved at once, counts included. Returns how many photos' counts changed."""
+    ids, near = list(photo_ids), {}
+    gap = timedelta(seconds=pipeline.BURST_SECONDS)
+    spots = defaultdict(set)
+    for part in _chunks(ids, 500):
+        for r in con.execute(f"SELECT photo_id, camera, ts FROM photos WHERE status = 'done' AND ts IS NOT NULL AND "
+                             f"photo_id IN ({','.join('?' * len(part))})", part):
+            spots[r["camera"]].add(r["ts"])
+    for cam, times in spots.items():
+        done = None                              # everything up to here on this camera is read already
+        for ts in sorted(times):
+            if done is not None and ts <= done:
+                continue
+            for r in _run_of(con, cam, ts, gap):
+                near[r["photo_id"]] = r
+                done = max(done or r["ts"], r["ts"])
+    targets = sorted(near.values(), key=lambda r: (r["ts"], r["photo_id"]))
+    want, have = _wanted(con, s, targets, contain), defaultdict(list)
+    for part in _chunks(list(near), 500):
+        for r in con.execute("SELECT photo_id, label, count, confidence, score, id_source FROM sightings WHERE "
+                             f"photo_id IN ({','.join('?' * len(part))})", part):
+            have[r["photo_id"]].append(tuple(r)[1:])
+    changed = [r for r in targets if _key(want.get(r["photo_id"], [])) != _key(have.get(r["photo_id"], []))]
+    mine = set(ids)                              # another photo of the burst that waits for the models: left as it is
+    changed = [r for r in changed if r["photo_id"] in mine or not pipeline.needs_models(con.execute(
+        pipeline.DET_SELECT + " WHERE d.photo_id = ?", (r["photo_id"],)).fetchall(), s)]
+    if not changed:
+        return 0
+    vids = set()
+    for part in _chunks([r["photo_id"] for r in changed], 500):
+        q = ",".join("?" * len(part))
+        vids |= {r[0] for r in con.execute(f"SELECT DISTINCT visit_id FROM sightings WHERE photo_id IN ({q}) AND "
+                                           "visit_id IS NOT NULL", part)}
+        con.execute(f"DELETE FROM sightings WHERE photo_id IN ({q})", part)
+    # the new sightings first, then each visit once: a long visit isn't rebuilt photo by photo
+    props, seen = set(), {}
+    for r in changed:
+        if want.get(r["photo_id"]):
+            props.add(pipeline.write_sightings(con, r["photo_id"], db.parse_ts(r["ts"]), r["camera"], bool(r["ir"]),
+                                               want[r["photo_id"]], s, seen))
+    pipeline.rebuild_visits(con, vids, props, s)
+    return len(changed)
+
+
+def _run_of(con, camera, ts: str, gap) -> list:
+    """The done photos on this camera around ts, each no more than gap after the one before (a burst's photos, and
+    more: photos without an animal don't end this run)."""
+    t, span = db.parse_ts(ts), timedelta(minutes=30)
+    while True:
+        lo, hi = t - span, t + span
+        rows = con.execute("SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND camera IS ? AND ts "
+                           "BETWEEN ? AND ? ORDER BY ts, photo_id", (camera, lo.strftime(ISO), hi.strftime(ISO))).fetchall()
+        times = [db.parse_ts(r["ts"]) for r in rows]
+        a = b = next((i for i, x in enumerate(times) if x == t), None)
+        if a is None:
+            return []
+        while a > 0 and times[a] - times[a - 1] <= gap:
+            a -= 1
+        while b + 1 < len(times) and times[b + 1] - times[b] <= gap:
+            b += 1
+        if (times[a] - lo > gap and hi - times[b] > gap) or span > timedelta(days=2):
+            return rows[a:b + 1]
+        span *= 4                                # it reaches the edge of what was read
 
 
 def _wanted(con, s: Settings, targets, contain) -> dict:

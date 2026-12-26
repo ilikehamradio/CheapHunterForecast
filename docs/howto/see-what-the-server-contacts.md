@@ -11,7 +11,9 @@ disclaimers: privacy, weather-credit, owner-data, people
 1. **Your photos and data stay on your server** and in your own storage. No analytics, no telemetry, no account.
 2. **Your photo storages**: listed and read with a login, key or read-only sign-in you can cancel. Written only
    when you upload, import or move photos, after you accept a warning.
-3. **Open-Meteo** for weather: only coordinates rounded to about 10 km, the time zone and a date range.
+3. **Open-Meteo** for weather: only coordinates rounded to about 10 km, the time zone and a date range. With no
+   location saved, that point is the middle of your camera spots (set on the map, or filled in from your photos'
+   GPS tags), rounded the same way.
 4. **GitHub**, only when you press **Download models**: an anonymous download with nothing about you or your photos.
 5. **A share link's host**, only if you paste one and accept its warning.
 6. **GitHub**, once a day, only if you turn on **Check for new versions** (off by default): it asks for the newest

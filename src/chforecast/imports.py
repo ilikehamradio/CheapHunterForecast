@@ -25,6 +25,8 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
+from . import db
+
 log = logging.getLogger(__name__)
 
 PHOTO_EXT = {".jpg", ".jpeg"}
@@ -411,7 +413,10 @@ class Hub:
                 self._live.pop(imp.id, None)
                 self._rate.pop(imp.id, None)
                 self._last_emit.pop(imp.id, None)
-        if changed_state or imp.state in FINAL:
+        if imp.state in FINAL:
+            with db.patient():                    # how it ended is always kept, however busy the database is
+                self._store(imp)
+        elif changed_state:
             self._store(imp)
         if emit:
             self._emit(self.api(imp))

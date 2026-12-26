@@ -16,7 +16,7 @@ linked terms are what count.
 
 | Service | When | What we send |
 |---|---|---|
-| [Open-Meteo](#open-meteo-weather) | While the server runs, with weather on (`WEATHER_ENABLED=true`, the default) | Coordinates rounded to 0.1° (~10 km), a time zone name, a date range, the weather variables and units, and a User-Agent |
+| [Open-Meteo](#open-meteo-weather) | While the server runs, with weather on (`WEATHER_ENABLED=true`, the default) | Coordinates rounded to 0.1° (~10 km): the location you saved, or with none saved the middle of your camera spots (set on the map or filled from photo GPS tags); a time zone name, a date range, the weather variables and units, and a User-Agent |
 | [Your own server or storage, through rclone](#cloud-storage-through-rclone) | While the server runs, only with an `rclone:` storage (one or several; and once when you check an SFTP server's key) | Your own sign-in token, key or password (read-only by default), and list/read requests for your photo folder; new files only when the owner uses Upload photos, or SD-card and SFTP-inbox photos go to the default storage, after accepting its [warning](write-access.md) |
 | [The Nextcloud or ownCloud host of a share link you paste](#share-links) | Only after you paste a link, check it and check the warning; then while it's the photo source | The link's token and its password (if any) to that host only, and list/read requests for that folder |
 | [GitHub (github.com, its release download host)](#github-and-ghcrio) | Installing and updating | Plain anonymous downloads of `install.sh`, `docker-compose.yml`, `env.example` |
@@ -45,6 +45,10 @@ photos are sent on to your own default storage (above) when that's not this serv
 network at all (`network_mode: none`). Detecting a Raspberry Pi reads the model name the computer reports
 (`/proc/device-tree/model` or `/proc/cpuinfo`), never its serial number, and sends it nowhere. The how-to steps name
 free SFTP apps as examples only; the server doesn't contact them.
+
+**Rut dates add no service.** Each property's typical rut date comes from a table built into the server, looked up
+from the property's location on your server; nothing is requested and the location goes nowhere. See
+[Rut dates](#rut-dates-built-into-the-server) for the sources.
 
 **First-run setup adds no service.** The setup page, its code and its home-network check run entirely on your
 server. "Use my location" asks your own browser for its position (the browser may use its maker's location service
@@ -87,9 +91,18 @@ local routing table, without sending anything.
   name from `TZ` (e.g. `America/Denver`), the start and end dates, the names of the weather variables, the units,
   and the User-Agent `cheaphunter-forecast/<version> (self-hosted)`. Open-Meteo also sees your server's IP address,
   like any web request. Nothing about photos, cameras, properties or you.
+- **Which location:** each property's own location if it has one, else the default one in **Settings → Location &
+  time** (`LAT`, `LON`). **With neither saved, the middle of that property's camera spots** (of every camera's,
+  when none of its own has one; `places.places`). A camera's spot is what the owner set on the map, or what the
+  server filled in by itself from the GPS tag (EXIF) of one of that camera's photos when it had no spot
+  (`pipeline.py`). So a server whose owner never typed a location, but whose photos carry GPS tags or whose
+  cameras are on the map, does send a point to Open-Meteo: that middle point, rounded to 0.1° (about 10 km) like
+  any other, never a camera's own spot and never the unrounded middle. The admin sees which location is used on
+  the Location & time card ("Using your cameras' location (about 33.3, -108.45)", shown to 2 decimals); a share key
+  never sees a location. The date range starts at the first photo's day.
 - **Their logging:** Open-Meteo's terms say its web server logs (which can contain the coordinates asked for) are
   deleted after 90 days and not shared with third parties.
-- **Turn it off:** `WEATHER_ENABLED=false` (or **Settings → Location & time**). The forecast then has no weather.
+- **Turn it off:** `WEATHER_ENABLED=false` (or **Settings → Location & time**). The forecast then has no weather, and nothing is sent, whatever location is saved or worked out from camera spots.
 
 ## Cloud storage, through rclone
 
@@ -351,6 +364,83 @@ Not contacted by your server, listed for completeness. Building the image (`.git
 `compose.dev.yml` on your own machine) downloads the `python:3.12-slim-bookworm` base from Docker Hub, Debian
 packages (Tesseract OCR) from Debian's mirrors, rclone from `downloads.rclone.org`, and the Python packages from
 PyPI. The release workflow pushes the image to ghcr.io and the release files to GitHub.
+
+## Rut dates (built into the server)
+
+Every property gets a **typical peak of the rut** for its state or province. Nothing is fetched for it and nothing
+is sent: the dates are a small table inside the server (`src/chforecast/data/rut_presets.json`), and the state is
+found from the property's latitude and longitude on your server, with a state outline that ships with it
+(`src/chforecast/data/us_states.json.gz`). See `src/chforecast/rut.py`.
+
+- **What the table holds:** one month-and-day per US state and Canadian province (table version 2026-12): the typical
+  peak of **breeding** (conception) for white-tailed deer. No county table, no dates per property, and nothing about
+  any landowner. A property gets a date only from **its own** location: one without a location gets none (never the
+  server's location or its cameras' spots, which may be in another state), and the card says to set the location
+  or enter a date.
+- **Where the dates come from:** state wildlife agencies' own pages and reports and published studies, listed
+  below, each with its link. Only the **dates** were written down by hand, as facts: no agency map, picture, table
+  layout or text is copied or shipped (dates are facts, which copyright doesn't cover; the maps and wording belong
+  to their publishers). No commercial or compiled "rut by state" list is a source, and no number is credited to a
+  publisher we didn't read.
+- **Terms:** nothing is requested at run time, so no rate limit, API key or usage policy applies. Each source is
+  named beside the date in the web app, in the README's Credits and here. Naming an agency or a university doesn't
+  mean it endorses this project.
+- **Tennessee is a rough estimate (Nov 24).** The Tennessee Wildlife Resources Agency publishes no rut or breeding
+  date that we could find (a web search of its site, tn.gov, on December 26, 2026 found none). The date is the mean
+  conception date in a University of Tennessee master's thesis (Basinger 2013, "Rutting behavior and factors
+  influencing vehicle collisions of white-tailed deer in Middle Tennessee", read December 26, 2026 in the
+  university's public repository): 16 does collected by the agency at one site in Middle Tennessee after the 2010
+  rut, conception from Nov 11 to Jan 8, mean Nov 24, peak Nov 18 to Dec 6. All three (the 16 does, the mean and
+  the peak window) are in the thesis PDF under "Timing of Conception", on the page numbered 28 (page 42 of the
+  file); the repository's summary page, which the card links to, doesn't give the dates. One place and one season, so the card
+  says "rough estimate" and that the rut can differ by region. Only those dates were taken; the thesis is its
+  author's copyright and nothing else of it is copied.
+- **No state date where one date would mislead.** Where an agency's own map spans more than about six weeks
+  (Florida, Alabama, Georgia, Mississippi, North Carolina, Texas), the table stores **no date**: the card says
+  "enter yours", gives the range in plain words and names the agency's map to look the county up on. South Carolina
+  keeps a date because its agency publishes a statewide one: the 2022 Deer Harvest Report (Figure 3) gives the
+  average conception date, Oct 30, and peak breeding from Oct 6 to Nov 16. The card says just that.
+- **Louisiana and Arkansas have no date.** The Louisiana Department of Wildlife and Fisheries publishes a parish
+  map ("Deer Breeding Periods", wlf.louisiana.gov), but its site turned our automated request away, so we didn't
+  read it. The Arkansas Game and Fish Commission publishes a rut map by zone (agfc.com) that we didn't read
+  first-hand, so no number is stored or credited to it. Both cards say "enter yours" and link to the agency's site under "Where to look" (a plain link: the server requests nothing).
+- **Rules of thumb** fill the states with no published date (most of the North, the Plains and the West): deer north
+  of about 36° N breed in a tight mid-November window set by day length, as the Pennsylvania, Virginia, Illinois
+  and Wisconsin sources agree. Every state on a rule of thumb says "rough estimate" and that the date
+  isn't one published for that state. Canada has no source of its own here: its provinces borrow that northern date and
+  say "rough estimate" too. Illinois also says "rough estimate": its source file didn't open when the date was
+  re-checked on December 26, 2026 (no answer; not retried or worked around), so the date stands as cited, unread.
+  The USGS page behind the northern rule turns automated clients away and was not re-read either. Arizona and southwestern New Mexico have no date (Coues white-tailed deer breed around
+  January and mule deer earlier; we have no source to credit a date to). Alaska, Hawaii, Puerto Rico, Newfoundland
+  and Labrador and northern Canada have no date.
+- **The state outline** is made from the US Census Bureau's cartographic boundary file of states (1:20,000,000,
+  2023), a work of the US government in the public domain (17 U.S.C. 105). `tools/build_us_states.py` converts it
+  once (standard library only); the server needs no new package for it. The borders with Canada and Mexico and
+  Canada's provinces are rough lines written for this project. Within about a mile of a border the neighbor may be
+  named (the state is shown on the card, so a wrong one is easy to see).
+- **Every date is an estimate**, shown as "typical for <state>, estimate" or "rough estimate", and the owner
+  fine-tunes it. It only shapes the odds, and only if the forecast's check against your own photos finds it helps.
+  It says nothing about when you may hunt: check your state's regulations.
+
+| Source | Used for | What was taken |
+|---|---|---|
+| [Northern rule of thumb](https://pubs.usgs.gov/publication/70269587) | California, Colorado, Connecticut, Idaho, Indiana, Iowa, Kansas, Maine, Massachusetts, Michigan, Minnesota, Montana, Nebraska, Nevada, New Hampshire, New Jersey, New Mexico, New York, North Dakota, Ohio, Oregon, Rhode Island, South Dakota, Utah, Vermont, Washington, Wisconsin, Wyoming, British Columbia, Alberta, Saskatchewan, Manitoba, Ontario, Quebec, New Brunswick, Nova Scotia, Prince Edward Island | Deer north of about 36 degrees N breed in a tight mid-November window, set by day length: Pennsylvania Game Commission (mid-November), Virginia DWR (Nov 16), Illinois Natural History Survey (Green et al. 2017, Nov 10), and the linked USGS and Wisconsin DNR GPS study (2025, Oct 23 to Nov 12). Also used for Canada, which has no source of its own here. |
+| [Upper South rule of thumb](https://dwr.virginia.gov/blog/virginias-deer-with-justin-folks-fawning-dates-are-key-to-rut-timing/) | Delaware, District of Columbia, Kentucky, Maryland, Missouri, Oklahoma, West Virginia | States between the northern band and the Deep South with no published statewide date: mid-November, next to the linked Virginia DWR date (Nov 16) and the northern band. |
+| [Pennsylvania Game Commission](https://www.pa.gov/agencies/pgc/wildlife/discover-pa-wildlife/white-tailed-deer/when-is-the-rut) | Pennsylvania | "When is the rut?": median conception in mid-November. |
+| [Virginia DWR](https://dwr.virginia.gov/blog/virginias-deer-with-justin-folks-fawning-dates-are-key-to-rut-timing/) | Virginia | Peak conception about Nov 16, back-dated from the early-June fawn drop. |
+| [Illinois Natural History Survey](https://wwv.inhs.illinois.edu/files/9714/9012/4498/Reproductive_characteristics_of_female_white-tailed_deer_Odocoileus_virginianus_in_the_Midwestern_USA..pdf) | Illinois | Green et al. 2017: mean conception Nov 10 (3,884 does, 2003-2013), as cited; the file did not open when the date was re-checked (December 26, 2026), so it is a rough estimate. |
+| [NC Wildlife Resources Commission](https://www.ncwildlife.gov/media/4373/download?attachment=) | No date stored: North Carolina reads "enter yours" and points here | Estimated Peak Conception Dates by county, updated 2025 (early October to mid-December). Pointed to only: too wide for one state date. |
+| [South Carolina DNR](https://www.dnr.sc.gov/wildlife/deer/pdf/2022harvest/2022DeerHarvestReport.pdf) | South Carolina | 2022 Deer Harvest Report, Figure 3: average conception date Oct 30 statewide; peak breeding Oct 6 to Nov 16. |
+| [Georgia DNR](https://georgiawildlife.com/rut-map) | No date stored: Georgia reads "enter yours" and points here | Peak Deer Movement rut map by county (mid-October to late December). Pointed to only: too wide for one state date. |
+| [Florida FWC](https://myfwc.com/media/18766/statewide-rut-map.pdf) | No date stored: Florida reads "enter yours" and points here | White-Tailed Deer Breeding Chronology in Florida (2018): from August in the south to February in the panhandle. Pointed to only: too wide for one state date. |
+| [Alabama DCNR](https://www.outdooralabama.com/node/3171) | No date stored: Alabama reads "enter yours" and points here | Alabama rut map (2019): mid-November to early February, and weeks apart inside one county. Pointed to only: too wide for one state date. |
+| [Mississippi DWFP](https://www.mdwfp.com/wildlife-hunting/wildlife-species-program/deer-program/deer-breeding-date-map) | No date stored: Mississippi reads "enter yours" and points here | Deer Breeding Date Map (mean conception, mid-December to early February). Pointed to only: too wide for one state date. |
+| [Texas Parks and Wildlife](https://tpwd.texas.gov/huntwild/hunt/planning/rut_whitetailed_deer/) | No date stored: Texas reads "enter yours" and points here | The Rut in White-tailed Deer (1996 study of 2,436 does): regional peaks from late September on the upper coast to late December in South Texas. Pointed to only: too wide for one state date. |
+| [Arkansas Game and Fish Commission](https://www.agfc.com/) | No date stored: Arkansas reads "enter yours" and points here | Publishes a rut map by zone. Pointed to only: not read first-hand, so no number is stored or credited to it. |
+| [Louisiana Wildlife and Fisheries](https://www.wlf.louisiana.gov/) | No date stored: Louisiana reads "enter yours" and points here | Publishes a parish map, Deer Breeding Periods. Pointed to only: its site turned our automated request away, so it was not read and no number is stored. |
+| [University of Tennessee study](https://trace.tennessee.edu/entities/publication/fc99392a-66c3-4c88-bb26-0350c0be94aa) | Tennessee | Basinger 2013 (M.S. thesis): 16 does collected by the Tennessee Wildlife Resources Agency in Middle Tennessee after the 2010 rut; mean conception Nov 24, peak Nov 18 to Dec 6. One place and one season. |
+
+Checked in December 2026 (Tennessee: December 26, 2026).
 
 ## Keeping this page current
 

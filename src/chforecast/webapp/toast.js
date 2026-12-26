@@ -8,6 +8,7 @@
 const OK_MS = 6000, OK_MAX_MS = 12000, OK_CHARS_PER_S = 15, ERR_MS = 8000, MAX = 4, TIMEOUT = 120e3, GET_TIMEOUT = 60e3;
 // how long a success toast stays: at least 6 s, about 1 s per 15 characters for a long one, at most 12 s
 const okMs = text => Math.min(OK_MAX_MS, Math.max(OK_MS, Math.ceil(String(text).length / OK_CHARS_PER_S) * 1000));
+const BUSY_TRIES = 3, BUSY_PAUSE = 3000;      // a "busy" answer to a change: sent again this many times, this far apart
 const NET = "Couldn’t reach the server. Check your connection, then try again.";
 const SLOW = "Couldn’t reach the server: no answer in time. It may still be working on it, so check again in a minute.";
 const GET_SLOW = "Couldn’t reach the server: no answer in time. Check your connection, then try again.";
@@ -111,6 +112,7 @@ function upload(path, method, headers, data, progress, onXhr) {
 // while it runs, against double clicks), ok (the success toast: text, or a function of the answer; null: the page
 // shows it otherwise), fail (the start of the error toast when the server gives no message), toast: false (the
 // caller shows the error itself), plain (puts the server's message in plainer words: plain(message, error)), response (give back the Response, for a download), progress (upload progress; onXhr gets the request, to abort it),
+// keepalive (a small change goes on being sent when the page is closed right after),
 // timeout (ms; changes give up after 2 minutes unless told otherwise, 0 never), onResponse (sees it first).
 // Toasts only for changes (not GET), so loading a page never toasts.
 async function send(path, opts) {
@@ -120,20 +122,29 @@ async function send(path, opts) {
   const headers = Object.assign(raw ? {"Content-Type": opts.type || "application/octet-stream"} : opts.body !== undefined ? {"Content-Type": "application/json"} : {}, opts.headers || {});
   const body = raw ? opts.raw : opts.body !== undefined ? JSON.stringify(opts.body) : undefined;
   const ms = opts.timeout === undefined ? (change ? TIMEOUT : GET_TIMEOUT) : opts.timeout;
-  const ctl = ms && !opts.progress && window.AbortController ? new AbortController() : null;
-  const timer = ctl ? setTimeout(() => ctl.abort(), ms) : null;
+  let ctl = null, timer = null;
   const had = !!btn && document.activeElement === btn;   // a disabled button loses focus: it gets it back after
   if (btn) btn.disabled = true;
   try {
     let r;
-    try {
+    const ask = async () => { clearTimeout(timer);
+      ctl = ms && !opts.progress && window.AbortController ? new AbortController() : null; timer = ctl ? setTimeout(() => ctl.abort(), ms) : null;
+      try {
       r = opts.progress ? await upload(path, method, headers, body, opts.progress, opts.onXhr)
-        : await fetch(path, {method, credentials: opts.credentials || "same-origin", headers, body, signal: ctl ? ctl.signal : undefined, cache: opts.cache});
+        : await fetch(path, {method, credentials: opts.credentials || "same-origin", headers, body, signal: ctl ? ctl.signal : undefined, cache: opts.cache, keepalive: !!opts.keepalive});
     } catch (e) {
       if (e.aborted) throw failure("Stopped", -1);
       const late = !!(ctl && ctl.signal.aborted);
       if (!late || !change) net(false);     // no answer at all (a slow change may still be running: not "down")
       throw failure(late ? (change ? SLOW : GET_SLOW) : NET, 0);
+    } };
+    await ask();
+    // the server's database was busy with a long job (X-Busy): nothing was saved, so the same change is sent again
+    for (let i = 0; i < BUSY_TRIES && change && !raw && isBusy(r); i++) {
+      net(true);
+      if (i === 0 && opts.toast !== false) ok("The server is busy. Still trying…", btn);
+      await new Promise(done => setTimeout(done, BUSY_PAUSE));
+      await ask();
     }
     net(true);
     if (opts.onResponse) opts.onResponse(r);
@@ -152,6 +163,7 @@ async function send(path, opts) {
       const a = document.activeElement; if (had && !was && btn.isConnected && (!a || a === document.body)) btn.focus({preventScroll: true}); }
   }
 }
+const isBusy = r => r.status === 503 && !!r.headers && r.headers.get("X-Busy") === "1";
 // the submit button of a form's submit event, for btn
 const submitter = e => e.submitter || (e.target && e.target.querySelector && e.target.querySelector("button[type=submit], button:not([type])")) || null;
 
@@ -167,5 +179,5 @@ function loadFailed(el, e, retry) {
   el.replaceChildren(p);
 }
 
-window.chfToast = {send, show, ok, err, submitter, NET, okMs, onNet, reachable: () => reachable, loadFailed};
+window.chfToast = {send, isBusy, show, ok, err, submitter, NET, okMs, onNet, reachable: () => reachable, loadFailed};
 })();

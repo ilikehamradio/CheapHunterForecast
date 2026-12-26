@@ -212,7 +212,7 @@ def test_a_request_made_while_one_runs_is_done_again(service, source):
     from chforecast import pipeline
     real = pipeline.retime_camera
 
-    def meanwhile(con, cam, s, on_photo=None):
+    def meanwhile(con, cam, s, on_photo=None, **kw):
         out = real(con, cam, s, on_photo)
         con.execute("UPDATE cameras SET offset_hours = 2 WHERE camera = ?", (cam,))   # as if saved meanwhile
         service.request_retime(con, [cam])
@@ -241,7 +241,7 @@ def test_status_shows_the_job_while_it_runs(service, source, monkeypatch):
     seen = []
     real = pipeline.retime_camera
 
-    def spy(con, cam, s, on_photo=None):
+    def spy(con, cam, s, on_photo=None, **kw):
         out = real(con, cam, s, on_photo)
         seen.append([j for j in service.activity_status(pipeline.queue_counts(con))["jobs"] if j["kind"] == "retime"])
         return out

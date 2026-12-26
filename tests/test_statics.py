@@ -256,6 +256,20 @@ def test_older_photos_are_offered_cleared_and_put_back(svc, shots, client):
     assert client.delete(f"/api/v1/objects/cleared/{r.json()['batch']}", headers=A).status_code == 404
 
 
+def test_the_fix_itself_remembers_and_offers(svc, shots, client):
+    first, sure, *_ = season(shots)
+    count(svc)
+    t = time.monotonic()
+    c = mark(client, first[0])
+    assert time.monotonic() - t < 1
+    assert c["same"] == offer(client, correction_id=c["correction_id"]) and c["same"]["total"] == 3
+    new = shots.add(T0 + timedelta(days=5), vec=look(0.98))[0]             # known at once: nothing ran in between
+    count(svc)
+    assert new not in animals(svc)
+    r = client.post("/api/v1/corrections", headers=A, json={"target": {"photo_id": sure[0]}, "label": "doe"}).json()
+    assert "same" not in r
+
+
 def test_remove_counts_everything_again_and_stays_removed(svc, shots, client):
     first, sure, *_ = season(shots)
     count(svc)

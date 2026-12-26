@@ -11,8 +11,11 @@ app's photo routes are under /web/api; a share key reaches them only with the op
 from __future__ import annotations
 
 import json
+import math
+import logging
 import re
 import secrets
+import sqlite3
 from collections import defaultdict
 from datetime import datetime, timedelta
 from urllib.parse import parse_qs
@@ -24,13 +27,14 @@ from starlette.middleware.gzip import GZipMiddleware
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 from typing import Annotated
 
-from pydantic import Field, StrictBool, StrictInt, StringConstraints, field_validator
+from pydantic import BeforeValidator, Field, StrictBool, StrictInt, StringConstraints, field_validator
 
 from .body import Body
-from . import (API_VERSION, __version__, access, admin_web, appsignin, db, devices, firstrun, forecast, hashfill, pairing, pipeline,
+from . import (API_VERSION, __version__, access, admin_web, appsignin, db, devices, fcmodel, firstrun, forecast, hashfill, pairing, pipeline, rut,
                places, recheck_web, setup_web, statics, statics_web, storage_web, teach_web, upload_web, views, web, corrections_web)
 from .pipeline import queue_counts
 
+log = logging.getLogger(__name__)
 ISO_RE = r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$"
 NOT_A_DATE = "that isn't a date: use YYYY-MM-DD, or YYYY-MM-DDTHH:MM"
 
@@ -105,26 +109,57 @@ class Refill(Body):
     note: str = Field("", max_length=200)
     property_id: int = 1
     camera: str | None = Field(None, min_length=1, max_length=200)
-    # what was done: pulled the card, filled the feeder, checked the camera, something else; "": not said
-    kind: str = Field("", pattern="^(|card|refill|check|other)$")
+    # what was done: pulled the card, filled the feeder, checked the camera, took the camera down (removed: the
+    # forecast stops waiting for its photos, fcmodel.taken_down; needs the camera), something else; "": not said
+    kind: str = Field("", pattern="^(|card|refill|check|removed|other)$")
 
     _date = field_validator("ts")(real_date)
+
+
+def _coord(limit: int, what: str):
+    def check(v):
+        if v is None:
+            return None
+        try:
+            v = float(v) if isinstance(v, str) else v
+        except ValueError:
+            v = None
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+            raise ValueError(f"a number, like {'36.07' if limit == 90 else '-84.87'}")
+        if abs(v) > limit:
+            raise ValueError(f"a {what} is between -{limit} and {limit}")
+        return float(v)
+    return check
+
+
+Lat = Annotated[float | None, BeforeValidator(_coord(90, "latitude"))]
+Lon = Annotated[float | None, BeforeValidator(_coord(180, "longitude"))]
 
 
 class PropertyNew(Body):
     name: Name
     note: str = Field("", max_length=500)
-    lat: float | None = Field(None, ge=-90, le=90)   # None: use the server's default location
-    lon: float | None = Field(None, ge=-180, le=180)
+    # required: sunrise, sunset, the weather and the typical rut date all come from it (left out: a plain 422)
+    lat: Lat = None
+    lon: Lon = None
 
 
 class PropertyPatch(Body):
     name: Name | None = None
     note: str | None = Field(None, max_length=500)
-    lat: float | None = Field(None, ge=-90, le=90)   # send both as null to go back to the default location
-    lon: float | None = Field(None, ge=-180, le=180)
-    # this property's peak of the rut ("11-15", the same every year); "" goes back to the server-wide setting
+    lat: Lat = None                # a location can't be taken away
+    lon: Lon = None
+    # this property's peak of the rut ("11-15"): the owner's own date (rut_source "manual"). rut_reset (or ""): back
+    # to the typical date for its location (rut.py); where there's none, no date (the server-wide one is used)
     rut_peak: str | None = Field(None, max_length=10)
+    rut_reset: bool | None = None
+
+    @field_validator("rut_reset", mode="before")
+    @classmethod
+    def _rut_reset(cls, v):
+        if v is not None and not isinstance(v, bool):
+            raise ValueError("send true to go back to the typical date, or leave it out")
+        return v
 
     @field_validator("rut_peak")
     @classmethod
@@ -275,6 +310,36 @@ class SecurityHeaders:
                 msg["headers"] = [*msg.get("headers", ()), *((k, v) for k, v in self.HEADERS if k not in have)]
             await send(msg)
         return await self.app(scope, receive, send_with)
+
+
+class MarkRequest:
+    """Marks what runs for a web request (db.IN_REQUEST): its writes wait REQUEST_WAIT for the database, not as long as
+    a background job, so the page or the app hears "busy" while it still listens."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        t = db.IN_REQUEST.set(True)
+        try:
+            return await self.app(scope, receive, send)
+        finally:
+            db.IN_REQUEST.reset(t)
+
+
+def busy_answer(service, request: Request) -> JSONResponse:
+    """A write that couldn't get its turn at the database in time: nothing of it was saved, so it can be sent again
+    as it is. Says what the server is busy with when that's known. X-Busy tells it from the "not set up yet" 503."""
+    jobs = [j["label"] for j in service.jobs.list() if j.get("label")]
+    if not jobs and service.hub.active() is not None:
+        jobs = ["Bringing in photos"]
+    doing = f' with "{jobs[0]}"' if jobs else " saving other work"
+    what = "" if request.method in ("GET", "HEAD") else "Not saved, and nothing was changed: "
+    text = what + f"the server is busy{doing}. Try again in a minute."
+    return JSONResponse({"detail": text[0].upper() + text[1:], "busy": True}, 503,
+                        headers={"Retry-After": "5", "X-Busy": "1", "Cache-Control": "no-store"})
 
 
 class HeadAsGet:
@@ -456,6 +521,7 @@ def create_app(service) -> FastAPI:
     app.add_middleware(SetupGate, fr=fr)
     app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=s.trusted_proxies)
     app.add_middleware(StorageCORS, origins=origins)
+    app.add_middleware(MarkRequest)
     app.add_middleware(PeerRecorder)
     app.add_middleware(BodyLimit)
     app.add_middleware(SecurityHeaders)     # on every answer, errors and the setup gate's included
@@ -478,7 +544,7 @@ def create_app(service) -> FastAPI:
             now = db.now_local(s.zone)
             last = service.reader().execute("SELECT last_used_at FROM devices WHERE device_id = ?", (dev,)).fetchone()
             if last is not None and devices.needs_touch(last[0], now):
-                with service.writer() as c:
+                with db.no_wait(service.reader()) as c:
                     c.execute("UPDATE devices SET last_used_at = ? WHERE device_id = ?", (now, dev))
             return access.Principal("admin", device=dev)
         p = access.lookup(service.reader(), tok)
@@ -487,7 +553,7 @@ def create_app(service) -> FastAPI:
             last = service.reader().execute("SELECT last_used_at FROM share_keys WHERE key_id = ?",
                                             (p.key_id,)).fetchone()
             if last is not None and access.needs_touch(last[0], now):
-                with service.writer() as c:
+                with db.no_wait(service.reader()) as c:
                     c.execute("UPDATE share_keys SET last_used_at = ? WHERE key_id = ?", (now, p.key_id))
         return p
 
@@ -623,7 +689,7 @@ def create_app(service) -> FastAPI:
             fc["animals"] = {animal: fc["animals"][animal]}
             for q in fc.get("properties", []):
                 q["animals"] = {k: v for k, v in q["animals"].items() if k == animal}
-        return fc
+        return forecast.for_owner(fc) if p.admin else forecast.for_guest(fc)
 
     @app.get(v1 + "/properties")
     def get_properties(p: access.Principal = Depends(principal)):
@@ -643,9 +709,9 @@ def create_app(service) -> FastAPI:
                 continue
             d = {"property_id": pl.property_id, "name": pl.name, "cameras": cams.get(pl.property_id, [])}
             if p.admin:
-                r = c.execute("SELECT note, lat, lon, rut_peak FROM properties WHERE property_id = ?",
-                              (pl.property_id,)).fetchone()
-                d.update(note=r["note"], lat=r["lat"], lon=r["lon"], rut_peak=r["rut_peak"],
+                r = c.execute("SELECT note, lat, lon, rut_peak, rut_source, rut_preset, rut_region FROM properties "
+                              "WHERE property_id = ?", (pl.property_id,)).fetchone()
+                d.update(note=r["note"], lat=r["lat"], lon=r["lon"], rut_peak=r["rut_peak"], rut=rut_out(r, pl),
                          default=pl.property_id == places.DEFAULT_PROPERTY)
                 d["delete_blocked"] = why_not_delete(c, pl.property_id)
             out.append(d)
@@ -653,11 +719,13 @@ def create_app(service) -> FastAPI:
 
     @app.post(v1 + "/properties", dependencies=[Depends(admin)], status_code=201)
     def add_property(body: PropertyNew):
-        loc = latlon(body.lat, body.lon)
+        loc = latlon(body.lat, body.lon, required=True)
         with service.writer() as c:
             pid = c.execute("INSERT INTO properties (name, note, lat, lon, created_at) VALUES (?, ?, ?, ?, ?)",
                             (body.name.strip(), body.note, *loc, db.now_local(s.zone))).lastrowid
             c.execute("INSERT OR IGNORE INTO feeders (property_id) VALUES (?)", (pid,))
+            rut.apply(c, pid)                 # its typical rut date, from the table built into the server
+        service.request_forecast()
         return property_out(pid)
 
     @app.patch(v1 + "/properties/{property_id}", dependencies=[Depends(admin)])
@@ -670,18 +738,26 @@ def create_app(service) -> FastAPI:
                 c.execute("UPDATE properties SET name = ? WHERE property_id = ?", (body.name.strip(), property_id))
             if body.note is not None:
                 c.execute("UPDATE properties SET note = ? WHERE property_id = ?", (body.note, property_id))
+            if body.rut_reset and body.rut_peak is not None:
+                raise HTTPException(422, "Send a new rut date or rut_reset, not both.")
+            before = c.execute("SELECT rut_peak FROM properties WHERE property_id = ?", (property_id,)).fetchone()[0]
             if {"lat", "lon"} & got:
                 c.execute("UPDATE properties SET lat = ?, lon = ? WHERE property_id = ?",
-                          (*latlon(body.lat, body.lon), property_id))
+                          (*latlon(body.lat, body.lon, required=True), property_id))
                 cams = [r[0] for r in c.execute("SELECT camera FROM cameras WHERE property_id = ?", (property_id,))]
                 pipeline.relight(c, s, cams)
-            moved = body.rut_peak is not None and c.execute(
-                "UPDATE properties SET rut_peak = ? WHERE property_id = ? AND rut_peak != ?",
-                (body.rut_peak, property_id, body.rut_peak)).rowcount
-        if {"lat", "lon"} & got:
-            service.setup_changed()       # new sun times and weather: the forecast and its self-check, now
-        elif moved:
-            service.request_selfcheck()       # used only if the check finds it helps; it rebuilds the forecast
+                rut.apply(c, property_id)     # the typical date for the new spot (the owner's own date stays)
+            if body.rut_peak:                 # the owner's own date
+                c.execute("UPDATE properties SET rut_peak = ?, rut_source = 'manual' WHERE property_id = ?",
+                          (body.rut_peak, property_id))
+            if body.rut_reset or body.rut_peak == "":   # back to the typical date for where it is (none there: no date)
+                c.execute("UPDATE properties SET rut_source = '' WHERE property_id = ?", (property_id,))
+                rut.apply(c, property_id)
+            moved = c.execute("SELECT rut_peak FROM properties WHERE property_id = ?",
+                              (property_id,)).fetchone()[0] != before
+        if {"lat", "lon"} & got or moved:
+            # new sun times and weather, or a new rut date: the forecast now (it says "Checking…") and its self-check
+            service.setup_changed()
         else:
             service.request_forecast()
         return property_out(property_id)
@@ -699,9 +775,19 @@ def create_app(service) -> FastAPI:
             c.execute("DELETE FROM properties WHERE property_id = ?", (property_id,))
         service.request_forecast()
 
-    def latlon(lat, lon) -> tuple:
+    def latlon(lat, lon, required: bool = False) -> tuple:
+        if required and lat is None and lon is None:
+            raise HTTPException(422, "Every property needs its location: sunrise, sunset, the weather and the "
+                                     "typical rut date come from it. Give its latitude and longitude.")
         if (lat is None) != (lon is None):
-            raise HTTPException(422, "give both latitude and longitude, or neither")
+            raise HTTPException(422, "Give both the latitude and the longitude." if required
+                                else "give both latitude and longitude, or neither")
+        if lat == 0 and lon == 0:
+            # what an empty GPS or a blank form gives (Settings refuses it too)
+            raise HTTPException(422, "0, 0 is in the ocean, not a hunting spot. Give the property's latitude and "
+                                     "longitude." if required else
+                                "0, 0 is in the ocean, not where your cameras are. Type your spot's numbers, "
+                                "or press and hold it in a maps app to copy them.")
         return lat, lon
 
     def why_not_delete(c, pid: int) -> str | None:
@@ -716,9 +802,15 @@ def create_app(service) -> FastAPI:
         return None
 
     def property_out(pid: int) -> dict:
-        r = con().execute("SELECT property_id, name, note, lat, lon, rut_peak FROM properties WHERE property_id = ?",
-                          (pid,)).fetchone()
-        return {**dict(r), "default": pid == places.DEFAULT_PROPERTY}
+        r = con().execute("SELECT property_id, name, note, lat, lon, rut_peak, rut_source, rut_preset, rut_region "
+                          "FROM properties WHERE property_id = ?", (pid,)).fetchone()
+        d = {k: r[k] for k in ("property_id", "name", "note", "lat", "lon", "rut_peak")}
+        return {**d, "rut": rut_out(r, places.place_of(con(), s, pid)), "default": pid == places.DEFAULT_PROPERTY}
+
+    def rut_out(r, pl) -> dict:
+        """The property's rut date for the Properties card (rut.info), with the server-wide date it falls back to
+        when it has none of its own ("": none either)."""
+        return {**rut.info(r), "fallback": fcmodel.md_text(s.rut_peak)}
 
     def need_property(c, pid: int):
         if not c.execute("SELECT 1 FROM properties WHERE property_id = ?", (pid,)).fetchone():
@@ -907,6 +999,15 @@ def create_app(service) -> FastAPI:
     @app.post(v1 + "/refills", dependencies=[Depends(admin)], status_code=201)
     def add_refill(body: Refill):
         pid = body.property_id
+        if body.kind == fcmodel.TAKEN_DOWN and body.camera is None:
+            raise HTTPException(422, "pick the camera you took down")
+        # a visit hasn't happened yet when it's dated after now (a day of slack for clocks and time zones): a
+        # typo'd year would count as "people were just there" for years, and a taken-down one would end the wait
+        # for that camera's card for good (never believed if it's stored anyway: fcmodel.taken_down)
+        if body.ts > db.future_cutoff(service.settings.zone):
+            raise HTTPException(422, "That date is in the future, so the camera can’t have been taken down then. "
+                                     "Check the year." if body.kind == fcmodel.TAKEN_DOWN else
+                                "That date is in the future. A visit is logged once it has happened: check the year.")
         with service.writer() as c:
             if body.camera is not None:
                 row = c.execute("SELECT property_id FROM cameras WHERE camera = ?", (body.camera,)).fetchone()
@@ -918,15 +1019,22 @@ def create_app(service) -> FastAPI:
             need_property(c, pid)
             rid = c.execute("INSERT INTO refills (property_id, ts, note, camera, kind) VALUES (?, ?, ?, ?, ?)",
                             (pid, body.ts, body.note, body.camera, body.kind)).lastrowid
-        service.request_forecast()
+        if body.kind == fcmodel.TAKEN_DOWN:
+            service.setup_changed()       # the forecast no longer waits for that camera: built and checked again now
+        else:
+            service.request_forecast()
         return {"refill_id": rid, "property_id": pid, "ts": body.ts, "note": body.note, "camera": body.camera,
                 "kind": body.kind}
 
     @app.delete(v1 + "/refills/{refill_id}", dependencies=[Depends(admin)], status_code=204)
     def del_refill(refill_id: int):
         with service.writer() as c:
+            row = c.execute("SELECT kind FROM refills WHERE refill_id = ?", (refill_id,)).fetchone()
             c.execute("DELETE FROM refills WHERE refill_id = ?", (refill_id,))
-        service.request_forecast()
+        if row and row[0] == fcmodel.TAKEN_DOWN:
+            service.setup_changed()       # that camera is waited for again
+        else:
+            service.request_forecast()
 
     @app.get(v1 + "/feeder", dependencies=[Depends(admin)])
     def get_feeder(property: int = Query(places.DEFAULT_PROPERTY)):
@@ -1074,13 +1182,13 @@ def create_app(service) -> FastAPI:
         device's own admin key. No token needed. Wrong codes are limited for the whole server (429 past that)."""
         no_store = {"Cache-Control": "no-store"}
         try:
-            ok = codes.redeem(body.code)
-        except devices.RateLimited as e:
-            raise HTTPException(429, str(e), headers={"Retry-After": str(int(e.wait) + 1), **no_store})
-        if not ok:
-            raise HTTPException(400, devices.BAD_CODE, headers=no_store)
-        try:
-            with service.writer() as c:
+            with db.transaction(service.reader()) as c:   # the lock first: a busy database never uses up the code
+                try:
+                    ok = codes.redeem(body.code)
+                except devices.RateLimited as e:
+                    raise HTTPException(429, str(e), headers={"Retry-After": str(int(e.wait) + 1), **no_store})
+                if not ok:
+                    raise HTTPException(400, devices.BAD_CODE, headers=no_store)
                 dev, token = devices.create(c, devices.device_label(body.name or "CheapHunter app",
                                                                     request.headers.get("user-agent", "")),
                                             db.now_local(s.zone))
@@ -1119,6 +1227,13 @@ def create_app(service) -> FastAPI:
     app.include_router(admin_web.router(service, admin))
     app.add_exception_handler(admin_web.RequestValidationError, admin_web.validation_handler)
     app.add_exception_handler(OverflowError, admin_web.overflow_handler)
+
+    async def database_busy(request: Request, exc: sqlite3.OperationalError):
+        if not db.is_busy(exc):
+            raise exc
+        log.warning("%s %s: the database was busy, answered try again", request.method, request.url.path)
+        return busy_answer(service, request)
+    app.add_exception_handler(sqlite3.OperationalError, database_busy)
     app.include_router(teach_web.router(service, admin))
     app.include_router(corrections_web.router(service, admin))
     app.include_router(statics_web.router(service, admin))

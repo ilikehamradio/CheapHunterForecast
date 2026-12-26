@@ -8,6 +8,7 @@ from chforecast import db, forecast
 from chforecast.api import create_app
 
 H = {"X-API-Token": "test-token"}
+LOC = {"lat": 36.07, "lon": -84.87}      # every property needs a location (a demo spot: its typical rut date is Nov 24)
 
 
 @pytest.fixture
@@ -25,7 +26,7 @@ def two_properties(client, service, source, days=20):
         source.add(f"creek/{d:02d}b.jpg", start + timedelta(days=d, hours=17))
     service.poll_once()
     service.work_once()
-    pid = client.post("/api/v1/properties", headers=H, json={"name": "River farm"}).json()["property_id"]
+    pid = client.post("/api/v1/properties", headers=H, json={"name": "River farm", **LOC}).json()["property_id"]
     assert client.patch("/api/v1/cameras/creek", headers=H, json={"property_id": pid}).status_code == 200
     return pid
 
@@ -100,8 +101,11 @@ def test_property_crud_and_camera_location(client, service, source):
     r = client.post("/api/v1/properties", headers=H, json={"name": "Ridge", "lat": 38.5})
     assert r.status_code == 422                                     # both or neither
     pid = client.post("/api/v1/properties", headers=H, json={"name": "Ridge", "lat": 38.5, "lon": -90.4}).json()["property_id"]
+    # a location can't be taken away again: said in plain words, and nothing is saved (not the new name either)
     r = client.patch(f"/api/v1/properties/{pid}", headers=H, json={"name": "North ridge", "lat": None, "lon": None})
-    assert r.json()["name"] == "North ridge" and r.json()["lat"] is None
+    assert r.status_code == 422 and r.json()["detail"].startswith("Every property needs its location: sunrise, sunset")
+    r = client.patch(f"/api/v1/properties/{pid}", headers=H, json={"name": "North ridge"})
+    assert r.json()["name"] == "North ridge" and (r.json()["lat"], r.json()["lon"]) == (38.5, -90.4)
     source.add("stand/a.jpg", datetime(2026, 11, 1, 7))
     service.poll_once()
     service.work_once()
@@ -114,7 +118,7 @@ def test_property_crud_and_camera_location(client, service, source):
 
 
 def test_refills_and_feeders_are_per_property(client):
-    pid = client.post("/api/v1/properties", headers=H, json={"name": "River farm"}).json()["property_id"]
+    pid = client.post("/api/v1/properties", headers=H, json={"name": "River farm", **LOC}).json()["property_id"]
     client.post("/api/v1/refills", headers=H, json={"ts": "2026-11-02T08:00", "property_id": pid})
     client.post("/api/v1/refills", headers=H, json={"ts": "2026-11-03T08:00"})
     assert [r["property_id"] for r in client.get("/api/v1/refills", headers=H, params={"property": pid}).json()] == [pid]
@@ -321,14 +325,15 @@ def test_each_property_has_its_own_rut_peak(client, service, source, monkeypatch
     from chforecast import fcmodel as M
     pid = two_properties(client, service, source)
     asked = []
-    monkeypatch.setattr(service, "request_selfcheck", lambda: asked.append(1))
-    assert [p["rut_peak"] for p in client.get("/api/v1/properties", headers=H).json()] == ["", ""]
+    monkeypatch.setattr(service, "request_selfcheck", lambda urgent=False: asked.append(urgent))
+    # the first property has no location (and the server none): no date. River farm got its state's typical date
+    assert [p["rut_peak"] for p in client.get("/api/v1/properties", headers=H).json()] == ["", "11-24"]
     for bad in ("13-01", "11/10", "soon", "2-30"):
         assert client.patch(f"/api/v1/properties/{pid}", headers=H, json={"rut_peak": bad}).status_code == 422
     r = client.patch(f"/api/v1/properties/{pid}", headers=H, json={"rut_peak": "2026-11-5"})
-    assert r.status_code == 200 and r.json()["rut_peak"] == "11-05" and asked == [1]
+    assert r.status_code == 200 and r.json()["rut_peak"] == "11-05" and asked == [True]   # checked again at once
     assert client.patch(f"/api/v1/properties/{pid}", headers=H, json={"rut_peak": "11-05"}).status_code == 200
-    assert asked == [1]                                   # unchanged: no new check
+    assert asked == [True]                                # unchanged: no new check
     assert client.patch(f"/api/v1/properties/{pid}", headers=H, json={"name": "River farm"}).status_code == 200
     assert client.get("/api/v1/properties", headers=H).json()[1]["rut_peak"] == "11-05"   # kept when not sent
     con = db.connect(service.settings.db_path)
@@ -336,23 +341,26 @@ def test_each_property_has_its_own_rut_peak(client, service, source, monkeypatch
     assert blocks[pid].dates["rut"] == (11, 5) and blocks[1].dates["rut"] is None
     assert blocks[pid].rows[0]["rut"] == "peak rut" and blocks[1].rows[0]["rut"] is None   # no date: no rut stretch
     f = forecast.build(con, service.settings)
-    assert "Main property: no peak of the rut set, so the forecast leaves the rut out. Enter it in Settings if you " \
-           "know it." in f["notes"] and not [n for n in f["notes"] if n.startswith("River farm: no peak")]
+    # the note names the screen that sets it (no dead end)
+    assert "Main property: no rut date, so the forecast leaves the rut out. Enter one in Settings → Cameras & " \
+           "properties → Properties if you know it." in f["notes"]
+    assert not [n for n in f["notes"] if n.startswith("River farm: no rut date")]
     service.settings.rut_peak = "11-20"                   # the server-wide date: the fallback
     blocks = {b.pl.property_id: b for b in M.gather(con, service.settings, {"north", "south", "creek"})}
     assert blocks[pid].dates["rut"] == (11, 5) and blocks[1].dates["rut"] == (11, 20)
-    assert not [n for n in forecast.build(con, service.settings)["notes"] if "no peak of the rut" in n]
+    assert not [n for n in forecast.build(con, service.settings)["notes"] if "no rut date" in n]
     con.execute("UPDATE properties SET rut_peak = 'junk' WHERE property_id = ?", (pid,))   # never a crash
     con.commit()
     assert {b.pl.property_id: b for b in M.gather(con, service.settings, {"creek"})}[pid].dates["rut"] == (11, 20)
-    assert client.patch(f"/api/v1/properties/{pid}", headers=H, json={"rut_peak": ""}).json()["rut_peak"] == ""
+    # "" (an older client's "clear"): back to the typical date for where it is
+    assert client.patch(f"/api/v1/properties/{pid}", headers=H, json={"rut_peak": ""}).json()["rut_peak"] == "11-24"
 
 
 def test_schema_18_gets_a_rut_peak_per_property_and_runs_twice(tmp_path):
     from tests.oldschema import drop_columns
     path = tmp_path / "old.db"
     con = db.init(path)
-    drop_columns(con, "properties", "rut_peak")
+    drop_columns(con, "properties", "rut_peak", "rut_source", "rut_preset", "rut_region")
     with con:
         con.execute("UPDATE meta SET value = '18' WHERE key = 'schema_version'")
     con.close()

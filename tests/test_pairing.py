@@ -11,16 +11,16 @@ HTTPS = "https://forecast.example.com"
 PUBLIC_HTTP = "http://forecast.example.com"
 
 QUIET = [HTTPS, "HTTPS://Forecast.example.com", "https://forecast.example.com:8443/", "https://203.0.113.7",
-         "https://192.168.1.5", "https://deercam.local"]
-LAN = ["http://10.1.2.3:8080", "http://172.16.0.9", "http://172.31.255.1:8080", "http://192.168.1.5:8080",
+         "https://192.168.50.5", "https://deercam.local"]
+LAN = ["http://10.1.2.3:8080", "http://172.16.0.9", "http://172.31.255.1:8080", "http://192.168.50.5:8080",
        "http://169.254.10.1", "http://[fe80::1%25eth0]:8080", "http://[fd12:3456::1]", "http://[fc00::5]",
-       "http://[::ffff:192.168.1.5]", "HTTP://192.168.1.5"]
+       "http://[::ffff:192.168.50.5]", "HTTP://192.168.50.5"]
 PUBLIC = [PUBLIC_HTTP, "http://203.0.113.7:8080", "http://8.8.8.8", "http://172.32.0.1", "http://172.15.0.1",
           "http://100.64.0.1", "http://100.100.1.2:8080", "http://deercam.local:8080", "http://myserver",
-          "http://192.168.1.1.example.com", "http://[2001:db8::1]", "http://[fe00::1]", "http://0.0.0.0:8080",
-          "http://192.168.1.300"]
-INVALID = ["ftp://192.168.1.5", "forecast.example.com", "192.168.1.5", "https://", "http://",
-           "http://192.168.1.5:99999", "http://192.168.1.1@forecast.example.com", "http://user:pw@192.168.1.5"]
+          "http://192.168.50.1.example.com", "http://[2001:db8::1]", "http://[fe00::1]", "http://0.0.0.0:8080",
+          "http://192.168.50.300"]
+INVALID = ["ftp://192.168.50.5", "forecast.example.com", "192.168.50.5", "https://", "http://",
+           "http://192.168.50.5:99999", "http://192.168.50.1@forecast.example.com", "http://user:pw@192.168.50.5"]
 
 
 @pytest.mark.parametrize("url", QUIET)
@@ -67,7 +67,7 @@ def test_lan_addresses_are_private_and_left_out_in_docker(monkeypatch):
 
 @pytest.mark.parametrize("url", PUBLIC)
 def test_other_http_gets_the_strong_warning(url):
-    # lookalikes such as 192.168.1.1.example.com are names, not private IPs
+    # lookalikes such as 192.168.50.1.example.com are names, not private IPs
     assert pairing.url_problem(url) is None and pairing.url_warning(url) == pairing.WARN_PUBLIC
 
 
@@ -83,7 +83,7 @@ def test_warnings_point_to_the_docs():
 
 
 def test_payload_and_qr_for_http_and_https(settings):
-    for url in (HTTPS, "http://192.168.1.5:8080", PUBLIC_HTTP):     # http still pairs
+    for url in (HTTPS, "http://192.168.50.5:8080", PUBLIC_HTTP):     # http still pairs
         settings.public_url = url
         assert pairing.payload(settings)["url"] == url and pairing.qr_text(settings)
     settings.public_url = ""
@@ -97,7 +97,7 @@ def test_web_pairing_card(client, service):
     service.settings.public_url = PUBLIC_HTTP
     r = client.get("/web/api/pairing", headers=H).json()
     assert "<svg" in r["svg"] and r["url"] == PUBLIC_HTTP and r["warning"] == pairing.WARN_PUBLIC
-    service.settings.public_url = "http://192.168.1.5:8080"
+    service.settings.public_url = "http://192.168.50.5:8080"
     assert client.get("/web/api/pairing", headers=H).json()["warning"] == pairing.WARN_LAN
     service.settings.public_url = HTTPS
     r = client.get("/web/api/pairing", headers=H).json()
@@ -120,7 +120,7 @@ def test_admin_settings_accept_http_with_a_warning(client, service):
     r = client.put("/web/api/admin/settings", headers=H, json={"public_url": PUBLIC_HTTP + "/"})
     assert r.status_code == 200 and service.settings.public_url == PUBLIC_HTTP
     assert r.json()["warnings"]["public_url"] == pairing.WARN_PUBLIC
-    r = client.put("/web/api/admin/settings", headers=H, json={"public_url": "http://192.168.1.5:8080"})
+    r = client.put("/web/api/admin/settings", headers=H, json={"public_url": "http://192.168.50.5:8080"})
     assert r.json()["warnings"]["public_url"] == pairing.WARN_LAN
     r = client.put("/web/api/admin/settings", headers=H, json={"public_url": HTTPS})
     assert r.json()["warnings"]["public_url"] is None

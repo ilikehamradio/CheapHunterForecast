@@ -49,14 +49,38 @@ PLAIN_ERRORS = {"int_parsing": "should be a whole number", "int_from_float": "sh
                 "string_type": "should be text"}
 
 
+# a number outside its range: the limit in plain words, not pydantic's "Input should be less than or equal to 90"
+RANGE_ERRORS = {"less_than_equal": "should be {} or less", "greater_than_equal": "should be {} or more",
+                "less_than": "should be less than {}", "greater_than": "should be more than {}"}
+RANGE_KEYS = {"less_than_equal": "le", "greater_than_equal": "ge", "less_than": "lt", "greater_than": "gt"}
+LATLON_RANGE = "Latitude goes from -90 to 90 and longitude from -180 to 180. Check the numbers."
+
+
+def _range_words(e: dict) -> str | None:
+    t = e.get("type")
+    if t == "finite_number":
+        return "should be an ordinary number"
+    if t not in RANGE_ERRORS:
+        return None
+    limit = (e.get("ctx") or {}).get(RANGE_KEYS[t])
+    if limit is None:
+        return "is out of range"
+    if isinstance(limit, float) and limit.is_integer():
+        limit = int(limit)
+    return RANGE_ERRORS[t].format(limit)
+
+
 def plain_errors(errors) -> str:
     """One plain line from pydantic's error list: "days: should be a whole number". Never the value that was sent
     (it could be a password), and each problem once."""
     out = []
     for e in errors:
         where = ".".join(str(x) for x in e.get("loc", ())[1:]) or "body"
-        msg = PLAIN_ERRORS.get(e.get("type"), str(e.get("msg", "invalid")).removeprefix("Value error, "))
+        msg = PLAIN_ERRORS.get(e.get("type")) or _range_words(e) \
+            or str(e.get("msg", "invalid")).removeprefix("Value error, ")
         line = f"{where}: {msg}"
+        if e.get("type") in RANGE_ERRORS and where.rsplit(".", 1)[-1] in ("lat", "lon"):
+            line = LATLON_RANGE          # what to enter, as the web page says it
         if line not in out:
             out.append(line)
     return "; ".join(out)[:500]
@@ -913,6 +937,8 @@ def router(service, admin) -> APIRouter:
         except HTTPException:
             raise
         except Exception as e:
+            if db.is_busy(e):
+                raise                            # "busy, try again" (api.busy_handler), not a problem with the folder
             fail(Exception(str(e)[:500]))
         return {"ok": True, "remap": result, "current": s.source}
 

@@ -126,6 +126,8 @@ def test_set_location_and_the_percentages_come_back(copy):
 
 def test_the_setup_mark_changes_with_what_the_check_depends_on(copy):
     con, d = copy
+    with con:        # two properties that borrow the server's location, as on a server from before it was required
+        con.execute("UPDATE properties SET lat = NULL, lon = NULL WHERE property_id != 2")
     s = bare(d, lat=33.30, lon=-108.45, tz="America/Denver")
     m = selfcheck.setup_mark(con, s)
     assert m == selfcheck.setup_mark(con, s) and len(m) == 16           # a hash: no coordinates kept with the check
@@ -133,6 +135,9 @@ def test_the_setup_mark_changes_with_what_the_check_depends_on(copy):
     assert selfcheck.setup_mark(con, bare(d, lat=33.30, lon=-108.45, tz="America/Chicago")) != m
     assert selfcheck.setup_mark(con, bare(d, lat=33.30, lon=-108.45, tz="America/Denver", visit_gap_minutes=45)) != m
     assert selfcheck.setup_mark(con, bare(d, lat=33.3001, lon=-108.45, tz="America/Denver")) == m   # ~10 m: same
+    with con:        # a property's peak of the rut changed (an upgrade filled it in, the owner fine-tuned it)
+        con.execute("UPDATE properties SET rut_peak = '11-02' WHERE property_id = 2")
+    assert selfcheck.setup_mark(con, s) != m
 
 
 def test_an_old_stored_check_without_a_setup_mark_runs_again(copy):
