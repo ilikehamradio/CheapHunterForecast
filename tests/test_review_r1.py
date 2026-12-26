@@ -894,3 +894,59 @@ def test_no_range_numbers_while_a_property_has_no_location(demo, tmp_path):  # n
             for w in blk["windows"]:
                 assert w["pct_low"] is None and w["pct_high"] is None and w["pct"] is None and w["p"] is None
                 assert w["headline"] in ("record", "reason")
+
+
+# ------------------------------------------------------------------ round 2, R2-3: what's said for a gone camera
+def _notes(service):
+    with service.writer() as con:
+        ps = M.gather(con, service.settings, _cams(service))
+        return ps, forecast.build(con, service.settings)["notes"]
+
+
+def test_a_gone_camera_is_never_said_to_count_after_the_next_card_pull(service):
+    """A replaced or taken-down camera has no card pull coming: nothing is held back, no note says one is, and the
+    note says what's true instead."""
+    t0 = start(110)
+    with service.writer() as con:
+        season(con, "old", t0, range(40))
+        season(con, "new", t0, range(40, 108))
+    ps, notes = _notes(service)
+    assert ps[0].until is None and [w for _, w in ps[0].gone] == ["replaced"]
+    last = t0 + timedelta(days=39, hours=18)
+    assert notes.count(f"Main property: One camera's photos stop on {last:%b} {last.day}, and a newer camera has taken "
+                       "its place since: no card pull is waited for, and the forecast learns from the cameras "
+                       "running since.") == 1, notes
+    assert not [n for n in notes if "card not pulled" in n or "next card pull" in n or "catches up" in n], notes
+
+
+def test_a_camera_logged_as_taken_down_says_so_and_a_waiting_one_keeps_its_own_note(service):
+    last = _sd_and_cell(service)
+    ps, notes = _notes(service)
+    assert ps[0].until == last and ps[0].gone == [] and M.gone_note(ps[0]) is None
+    assert [n for n in notes if "one camera's photos stop" in n.lower()]            # the waiting camera's own note
+    assert not [n for n in notes if "taken down" in n]
+    with service.writer() as con:
+        con.execute("INSERT INTO refills (property_id, ts, camera, kind) VALUES (1, ?, 'sd', 'removed')",
+                    (last.strftime(ISO),))
+    ps, notes = _notes(service)
+    assert ps[0].until is None and ps[0].gone == [(last, "taken_down")]
+    assert [n for n in notes if "you logged it as taken down: no card pull is waited for" in n], notes
+    assert not [n for n in notes if "card not pulled" in n or "next card pull" in n or "catches up" in n], notes
+    assert "sd" not in " ".join(notes)                                             # no camera named
+
+
+def test_gone_note_on_old_and_odd_cases(service):
+    # a camera silent for longer than a season was never waited for: nothing to say
+    t0 = start(200)
+    with service.writer() as con:
+        season(con, "old", t0, range(40))
+        season(con, "new", t0, range(60, 199))
+    ps, notes = _notes(service)
+    assert ps[0].until is None and ps[0].gone == [] and not [n for n in notes if "photos stop" in n]
+    # several, for different reasons, and nothing at all
+    p = types.SimpleNamespace(gone=[(datetime(2026, 11, 3), "replaced"), (datetime(2026, 11, 9), "taken_down")])
+    assert M.gone_note(p) == ("2 cameras' photos stop, the first on Nov 3, and they were taken down or replaced: no "
+                              "card pull is waited for, and the forecast learns from the cameras running since.")
+    p.gone = [(datetime(2026, 11, 3), "taken_down"), (datetime(2026, 11, 9), "taken_down")]
+    assert "you logged them as taken down" in M.gone_note(p)
+    assert M.gone_note(types.SimpleNamespace(gone=[])) is None

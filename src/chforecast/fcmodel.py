@@ -204,6 +204,9 @@ class Prop:
     dup_hours: set = field(default_factory=set)
     # the fit and the self-check use the hours up to this one only: a camera's photos haven't arrived yet (None: all)
     until: datetime | None = None
+    # busy cameras that stopped within PENDING_DAYS and aren't waited for, with why: (last photo, "replaced" or
+    # "taken_down"), oldest first. The forecast says so (gone_note); no card pull is coming for them
+    gone: list = field(default_factory=list)
 
 
 def waiting_until(end: datetime, last_photo: dict, main: set | None = None) -> datetime | None:
@@ -281,6 +284,24 @@ def taken_down(con, vkey: dict, last_photo: dict) -> set:
     return out
 
 
+def gone_note(p: "Prop") -> str | None:
+    """What's true for a busy camera that stopped and isn't waited for (Prop.gone), in plain words: the day its
+    photos stop and why nothing is held back for it. No camera is named. None: no such camera."""
+    if not p.gone:
+        return None
+    t, why = p.gone[0]
+    n = len(p.gone)
+    cams = "One camera's photos stop" if n == 1 else f"{n} cameras' photos stop, the first"
+    if all(w == "taken_down" for _, w in p.gone):
+        because = "you logged it as taken down" if n == 1 else "you logged them as taken down"
+    elif all(w == "replaced" for _, w in p.gone):
+        because = "a newer camera has taken its place since" if n == 1 else "newer cameras have taken their place since"
+    else:
+        because = "they were taken down or replaced"
+    return (f"{cams} on {t:%b} {t.day}, and {because}: no card pull is waited for, and the forecast learns from "
+            "the cameras running since.")
+
+
 def visit_runs(csight, labs, gap: timedelta) -> list[tuple[datetime, datetime, list[str]]]:
     """Visits of one animal group at one property: (start, end, cameras) of runs no more than gap apart."""
     out = []
@@ -348,8 +369,12 @@ def gather(con, s, sel: set[str]) -> list[Prop]:
         p.csight = [(t, c, lab) for t, c, lab in sightings if cp[c] == pid]
         p.keyhours = {k: set(v) for k, v in per_cam.items()}
         main = main_cameras(Pp, vkey, last_photo)
-        gone = replaced_cameras(Pp, vkey, last_photo, main) | taken_down(con, vkey, last_photo)
+        down = taken_down(con, vkey, last_photo)
+        gone = replaced_cameras(Pp, vkey, last_photo, main) | down
         p.until = waiting_until(end, last_photo, main - gone)
+        # the ones that would have been waited for: said in plain words (gone_note), never "after the next card pull"
+        p.gone = sorted((last_photo[k], "taken_down" if k in down else "replaced") for k in main & gone
+                        if timedelta(hours=ACTIVE_GAP_H) < end - last_photo[k] <= timedelta(days=PENDING_DAYS))
         out.append(p)
     if sh:
         homes = {key: home for key, home in sh.values()}

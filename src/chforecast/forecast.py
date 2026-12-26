@@ -215,6 +215,8 @@ def build(con, s, cameras=None, days=7) -> dict:
                                  "come in.")
     for b in blocks:              # no peak of the rut for this property (or one that isn't a date): no rut stretch
         b.no_rut = b.dates.get("rut") is None
+    # a busy camera that stopped and isn't waited for (replaced, or logged as taken down): what's true for it
+    base["notes"] += [f"{b.pl.name}: {M.gone_note(b)}" for b in blocks if b.gone]
     # said once for the selection, not once per property; named only when some properties have a date and others not
     no_rut = [b.pl.name for b in blocks if b.no_rut]
     if no_rut:
