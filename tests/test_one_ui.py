@@ -186,3 +186,78 @@ def test_season_answer_has_what_patterns_reads(client):
     s = client.get("/web/api/season", headers=ADMIN).json()
     for k in ("tiles", "summary", "tod", "groups", "names", "first", "last", "cameras", "properties"):
         assert k in s, k
+
+
+# CheapHunter src/server/admin.ts ADMIN_ROUTES, word for word: the owner's settings screens in the new pages
+ADMIN_ROUTES = [
+    "GET /web/api/admin/species", "GET /web/api/admin/settings", "PUT /web/api/admin/settings",
+    "POST /web/api/admin/recount", "POST /web/api/pairing/code",
+    "DELETE /web/api/pairing/code", "GET /web/api/devices", "DELETE /web/api/devices/{device_id}",
+]
+
+
+def test_admin_screen_routes_exist_and_are_owner_only(client, service):
+    have = set(api_routes(create_app(service)))
+    share = client.post("/api/v1/share-keys", headers=ADMIN,
+                        json={"label": "Buddy", "scopes": ["forecast", "activity"]}).json()["token"]
+    for r in ADMIN_ROUTES:
+        m, p = r.split(" ", 1)
+        assert (m, p) in have, r
+        assert (m, p) not in access.SHARE_ROUTES and (m, p) not in access.PUBLIC_ROUTES, r
+        path = p.replace("{device_id}", "1")
+        # nobody and a guest key: refused before anything is read or changed
+        assert client.request(m, path, json={}).status_code == 401, r
+        assert client.request(m, path, json={}, headers={"Authorization": "Bearer " + share}).status_code == 403, r
+
+
+def test_animals_screen_reads_and_saves_what_the_new_pages_expect(client):
+    """Animals in the new pages: the checklist's shape, a save by the owner's cookie, junk refused in plain words."""
+    assert client.post("/web/api/login", json={"token": "test-token"}).status_code == 200
+    d = client.get("/web/api/admin/species").json()
+    for k in ("species", "always_on", "classified", "reclassify_pending", "last_reclassify"):
+        assert k in d, k
+    assert d["species"] and all({"key", "name", "hint", "on"} <= set(x) for x in d["species"])
+    key = d["species"][0]["key"]
+    assert client.put("/web/api/admin/settings", json={"species_off": [key]}).status_code == 200
+    again = {x["key"]: x["on"] for x in client.get("/web/api/admin/species").json()["species"]}
+    assert again[key] is False and sum(not on for on in again.values()) == 1
+    assert client.put("/web/api/admin/settings", json={"species_off": []}).status_code == 200
+    assert all(x["on"] for x in client.get("/web/api/admin/species").json()["species"])
+    for bad in (["Bad Key!"], ["deer"], "bear", [7], ["x" * 40], ["a"] * 65):
+        r = client.put("/web/api/admin/settings", json={"species_off": bad})
+        assert r.status_code == 422 and isinstance(r.json()["detail"], str), bad
+    assert all(x["on"] for x in client.get("/web/api/admin/species").json()["species"])
+
+
+# CheapHunter src/server/admin.ts ADVANCED_FIELDS: each setting's limits and the ends of its drop-down
+ADVANCED = {"poll_minutes": (1, 1440), "visit_gap_minutes": (1, 180), "min_animal_conf": (0.05, 0.95),
+            "photo_reads": (0, 16), "thumb_warmup_mb_s": (0, 100)}
+
+
+def test_advanced_screen_limits_match_the_server(client):
+    from chforecast.admin_web import SettingsPatch
+    assert client.post("/web/api/login", json={"token": "test-token"}).status_code == 200
+    got = client.get("/web/api/admin/settings").json()
+    assert {"values", "recount"} <= set(got) and {"pending", "last"} <= set(got["recount"])
+    for k in (*ADVANCED, "repeat_filter", "thumb_warmup"):
+        assert k in got["values"], k
+    for k, (lo, hi) in ADVANCED.items():
+        meta = SettingsPatch.model_fields[k].metadata
+        assert next(m.ge for m in meta if hasattr(m, "ge")) == lo, k
+        assert next(m.le for m in meta if hasattr(m, "le")) == hi, k
+        for v in (lo, hi):
+            r = client.put("/web/api/admin/settings", json={k: v})
+            assert r.status_code == 200 and r.json()["values"][k] == v, (k, v)
+        for v in (lo - 1, hi + 1, "abc", None if k != "photo_reads" else -3):
+            if v is None:
+                continue
+            r = client.put("/web/api/admin/settings", json={k: v})
+            assert r.status_code == 422 and isinstance(r.json()["detail"], str), (k, v)
+        assert client.get("/web/api/admin/settings").json()["values"][k] == hi
+    for k in ("repeat_filter", "thumb_warmup"):
+        for v in (False, True):
+            assert client.put("/web/api/admin/settings", json={k: v}).json()["values"][k] is v
+    # a change that recounts says so in the same answer; Recount now does too
+    r = client.put("/web/api/admin/settings", json={"min_animal_conf": 0.3}).json()
+    assert r["recount"]["pending"] is True
+    assert client.post("/web/api/admin/recount", json={}).json()["recount"]["pending"] is True
