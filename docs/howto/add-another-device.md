@@ -16,7 +16,7 @@ this is the way to add a device from your phone).
 2. Tap **Add another device**. A QR code and a code like `ABCD-EFGH-JKMN` appear. It works once, for 10 minutes.
 3. On the other device:
    - **CheapHunter app:** tap **Forecast**, then **Scan the code**. (Or **Type the address**: the server's address,
-     and the code in the key box.)
+     and the code in the **Access key or pairing code** box.)
    - **A browser:** open the server's address, pick **This is my server** and type the code. Dashes and capitals
      don't matter.
 4. The code closes by itself once it's used, and the device shows under **Added devices**.
@@ -26,7 +26,7 @@ this is the way to add a device from your phone).
 - The other device gets **its own key**, never your admin access key. It can do everything the admin can, except
   see or change the admin key.
 - Lost the tablet? Tap **Remove** next to it: it's signed out at once. Signing out of that browser, or
-  **Disconnect** in its app, removes it too.
+  **Disconnect from this server** in its app, removes it too.
 - **New access key** doesn't sign out added devices: remove them one by one.
 - The code ran out or was used? Tap **Add another device** (or **New code**) for a fresh one.
 

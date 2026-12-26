@@ -4,6 +4,7 @@
 // Fresh, throwaway Chromium contexts that may only reach BASE_URL (a local demo server). Location: the docs' demo
 // spot on public land (tools/screenshots/README.md). Address: an example home-network address.
 const { chromium } = require("playwright");
+const steps = require("./setup_steps.cjs");
 require("./allsec.cjs")(chromium);   // every Settings section on one page (one at a time is checked in layout.cjs)
 
 const [base, code, out, profile, work] = process.argv.slice(2);
@@ -16,7 +17,7 @@ async function context(browser, size, extra) {
   // the address step's "Only at home" address: an example home-network address on the Docker install's port, never
   // this computer's own (the demo server runs on 127.0.0.1, so the wizard would show what it finds for itself)
   await ctx.route("**/web/api/setup/info", async (r) => {
-    const res = await r.fetch(), j = await res.json();
+    const res = await r.fetch(), j = steps.withoutDriveStep(await res.json());   // always the seven steps of the guides
     j.home_addresses = ["192.168.50.50"];
     if (!j.public_url) j.public_url = "http://192.168.50.50:8911";
     await r.fulfill({ response: res, json: j });
@@ -41,6 +42,8 @@ async function main() {
     await page.setViewportSize(vp);
   };
   const settle = (page) => page.waitForLoadState("networkidle").then(() => page.waitForTimeout(300));
+  // After the address step comes the photos step (never the external-drive question: see setup_steps.cjs)
+  const toPhotos = (page, ready) => steps.toPhotos(page, ready);
   const scrub = (page) => page.evaluate((w) => {   // temporary demo paths as a Docker install shows them
     const it = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n; (n = it.nextNode());) if (n.nodeValue.includes(w)) n.nodeValue = n.nodeValue.split(w + "/setup-models").join("/data/models").split(w + "/data/photos").join("/photos").split(w).join("/data");
@@ -95,12 +98,12 @@ async function main() {
   await page.route("**/web/api/admin/sources/test", (r) => r.fulfill({ contentType: "application/json",
     body: JSON.stringify({ ok: true, photos: 0, cameras: {} }) }));
   await page.click("#snext");
-  await page.locator("#setup .setupways").waitFor();
+  await toPhotos(page, "#setup .setupways");
   await settle(page);
   await shot(page, "setup-photos-empty");
   await page.unroute("**/web/api/admin/sources/test");
   await page.click("#sagain");
-  await page.locator("#setup .cams").waitFor();
+  await toPhotos(page, "#setup .cams");
   await settle(page);
   await scrub(page);
   await shot(page, "setup-photos");
@@ -158,7 +161,7 @@ async function main() {
   await shot(page, "setup-desktop-location");
   await page.click("#snext");
   for (const step of ["#stz", "#swhere"]) { await page.locator(step).waitFor(); await page.click("#snext"); }
-  await page.locator("#setup .cams, #setup #sagain").first().waitFor();
+  await toPhotos(page, "#setup .cams, #setup #sagain");
   await page.click("#snext");
   await page.locator("#setup .spcheck").waitFor();
   await page.click("#snext");

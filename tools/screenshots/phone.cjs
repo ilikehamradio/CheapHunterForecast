@@ -8,18 +8,23 @@ const { chromium } = require("playwright");
 
 const [app, server, token, out, profile] = process.argv.slice(2);
 const SHOWN = "http://192.0.2.50";
+// The browser can reach this computer only. The route below answers or stops every request; under it, a dead local
+// proxy (nothing listens on port 9; only 127.0.0.1 goes around it) makes anything the route missed fail
+// on this computer too. So nothing can ever be sent to the example address, or to any other.
+const LAUNCH = {
+  headless: true,
+  proxy: { server: "http://127.0.0.1:9", bypass: "127.0.0.1" },
+  viewport: { width: 390, height: 844 },
+  deviceScaleFactor: 2,
+  isMobile: true,
+  hasTouch: true,
+  colorScheme: "light",
+  timezoneId: "America/Denver",
+  locale: "en-US",
+};
 
 async function main() {
-  const ctx = await chromium.launchPersistentContext(profile, {
-    headless: true,
-    viewport: { width: 390, height: 844 },
-    deviceScaleFactor: 2,
-    isMobile: true,
-    hasTouch: true,
-    colorScheme: "light",
-    timezoneId: "America/Denver",
-    locale: "en-US",
-  });
+  const ctx = await chromium.launchPersistentContext(profile, LAUNCH);
   // Local only. The app tries https first: that request fails here (aborted, as the demo server speaks plain http),
   // which is what brings up the one-time http question. The example address is answered from the demo server, in the
   // browser: nothing is ever sent to it.
@@ -63,11 +68,14 @@ async function steps(page, shot, settle) {
   await settle();
   await shot("app-pair");
 
-  // Type the address, so the key shows only as dots (no prefix: the app tries https first, then asks about http)
+  // Type the address, so the key shows only as dots (no prefix: the app tries https first, then asks about http).
+  // The key box is "Access key or pairing code" (it also takes a code from the server's Add another device); it's
+  // found by its type, so a reworded label doesn't stop the run.
   await choices.locator('[data-test="connect-type"]').click();
-  await page.getByLabel("Server address").fill(SHOWN.replace("http://", ""));
-  await page.getByLabel("Access key", { exact: true }).fill(token);
-  await page.locator('[data-test="step-type"]').filter({ visible: true }).getByRole("button", { name: "Connect", exact: true }).click();
+  const typed = page.locator('[data-test="step-type"]').filter({ visible: true });
+  await typed.locator('input[type="url"]').fill(SHOWN.replace("http://", ""));
+  await typed.locator('input[type="password"]').fill(token);
+  await typed.getByRole("button", { name: "Connect", exact: true }).click();
   const alert = page.locator("ion-alert");
   await alert.waitFor({ state: "visible", timeout: 30000 });
   await settle(600);
@@ -80,4 +88,5 @@ async function steps(page, shot, settle) {
   await shot("app-forecast");
 }
 
-main().catch((e) => { console.error(e); process.exit(1); });
+module.exports = { LAUNCH, SHOWN };
+if (require.main === module) main().catch((e) => { console.error(e); process.exit(1); });

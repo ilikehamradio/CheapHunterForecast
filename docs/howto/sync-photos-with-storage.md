@@ -16,8 +16,8 @@ wrong. Nothing changes until you press **Sync now**.
 2. Press **Sync photos with storage** to check first. It lists file names and sizes only (no photo is downloaded)
    and empties the thumbnail cache.
    **Cancel** stops it.
-3. Read the result, for example **18,840 photos in storage: 18,838 already here · 2 here but no longer in
-   storage**. Click a count to see the file names.
+3. Read the result, for example **Storage checked. 18,840 photos in storage: 18,838 already here, 0 new, 0 changed
+   size · 2 here but no longer in storage**. Open **Here but no longer in storage** to see the file names.
 4. Next to each folder, pick its camera: one that's here (to keep its name, property and clock), or **New camera
    "…"**.
 5. Read what **Sync now** will do, press it, and confirm.

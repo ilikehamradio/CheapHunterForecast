@@ -1,6 +1,6 @@
 ---
 title: Restore your server from a backup
-summary: Settings → Backup and restore → Restore from a backup: choose the file, type its password, and confirm Replace everything.
+summary: Settings → Backup & restore → Restore from a backup: choose the file, type its password, and confirm Replace everything.
 keywords: restore, backup file, replace everything, recover, undo, password
 synonyms: put my backup back, recover my server, server broke, restore settings, start over from backup, load backup
 section: Backup and moving
@@ -21,7 +21,7 @@ Restoring **replaces everything on this server** with what's in the backup. Your
 ![The confirm box: This replaces everything on this server, what is replaced, that photos aren't touched, that the server restarts by itself, and Replace everything and Cancel](../images/settings-restore-confirm.webp)
 
 - Share keys and the app's pairing come back as they were in the backup.
-- Had your own species model? Install its `classifier.json` too ([why](fix-photos-labelled-by-another-model.md)).
+- Had your own species model? Install its `classifier.json` too ([why](fix-photos-labeled-by-another-model.md)).
 
 <details>
 <summary>If it doesn't work</summary>

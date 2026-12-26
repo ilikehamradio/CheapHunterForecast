@@ -15,8 +15,8 @@ disclaimers: http, secrets, privacy
    folder: the **How?** link under the form says how.
 4. Click **Test connection**. The server signs in and lists the top folders. If it fails, it says why and keeps
    nothing.
-5. **SFTP:** compare the server's fingerprint with your NAS's, and click **It matches: trust this server** only if
-   it does.
+5. **SFTP:** the first click shows the server's fingerprint. Compare it with your NAS's, check **It matches: trust
+   this server** only if it does, then click **Trust and test connection**.
 6. [Choose the folder](choose-the-photo-folder.md) that holds your camera folders.
 
 ![The SFTP form for a NAS, port 22, a user, and the server's fingerprint to compare, with It matches: trust this server](../images/settings-cloud-sftp-fingerprint.webp)

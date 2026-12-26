@@ -17,8 +17,8 @@ missed.
    which property).
 3. **What did you do?** Optional: **Pulled the card**, **Filled the feeder**, **Checked the camera**, **Took the
    camera down** or **Something else**.
-4. **When?** **Just now** is picked. Pick **This morning** (8 AM today) or **Yesterday** (this time yesterday), or
-   change the date and time in the box.
+4. **When?** **Just now** is picked. Pick **This morning** (8 AM today, offered once it's past 8:30) or **Yesterday**
+   (this time yesterday), or change the date and time in the box.
 5. Optional: a note, like "new batteries".
 6. Click **Save**. The form folds away and the day gets its **people** tag on the calendar, without the page
    drawing itself again; the forecast follows a few seconds later, once the server has worked it out again. Changed your mind? **Cancel** folds it away.

@@ -4,8 +4,8 @@
 
 Did you use **Read photos from the drive** in setup? Then it's done: skip to [pairing the app](../app/README.md).
 
-Otherwise: **Settings → Photos → Storage → Read photos from the drive**. The card shows the drive's name, its free space and
-whether it's healthy.
+Otherwise: **Settings → Photos → Keep photos on this server → Storage → Read photos from the drive**. The card
+shows the drive's name, its free space and whether it's healthy.
 
 <img src="../../images/settings-storage.webp" width="420" alt="Settings, Storage: the drive, its free space and health">
 

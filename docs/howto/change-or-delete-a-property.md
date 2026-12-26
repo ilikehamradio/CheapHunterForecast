@@ -22,6 +22,6 @@ disclaimers: owner-data
 ![The Properties card: a short list with one property open for editing, with Save, Close and Delete](../images/settings-properties.webp)
 
 - You can't delete the first property, one that still has cameras (move them first), or one a share key is
-  limited to. Then **Delete** is grayed out and says why.
+  limited to. Then **Delete** is grayed out and says why (the first property shows a note in its place).
 - **Not saved yet:** a property only changes when you press its **Save**. Until then it says **Not saved yet** and
   its **Save** is ringed. Closing it, opening another one or leaving the page with changes not saved asks first.

@@ -9,8 +9,8 @@ image: settings-share-key-edit.webp
 disclaimers: secrets
 ---
 1. Open **Settings → Sharing & access** and click the buddy's row.
-2. **Change it:** change their name, **What can they see?** or **Which places?**, then click **Save** (it says **Saved ✓**). The
-   key stays the same, so they don't pair again.
+2. **Change it:** change their name, **What can they see?** or **Which places?**, then click **Save** (a note says
+   **Share key saved**). The key stays the same, so they don't pair again.
 3. **Lost the key?** Click **Make a new key for** the name and confirm. The new key is shown once; the old one stops
    working at once.
 4. **Revoke:** cuts the key off at once. Its row stays, grayed and marked **Revoked**, with **Restore** (the same key

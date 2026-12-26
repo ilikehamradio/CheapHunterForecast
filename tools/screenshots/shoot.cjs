@@ -198,11 +198,12 @@ async function main() {
   await scrub();
   await shot("web-banner-jobs", page.locator("#banners"));
   await page.unroute("**/api/v1/status");
-  // Check for new versions: a made-up newer version (0.1.30) that the browser answers itself in the status; the
+  // Check for new versions: made-up versions (0.1.30 is out, you have 0.1.29: the same in every release's pictures) that the browser
+  // answers itself in the status; the
   // demo server's check stays off and GitHub is never asked (every other host is blocked above)
   await page.route("**/api/v1/status", async (r) => {
     const res = await r.fetch(), j = await res.json();
-    r.fulfill({ response: res, json: { ...j, update_check: true, update_available: true, latest_version: "0.1.30",
+    r.fulfill({ response: res, json: { ...j, version: "0.1.29", update_check: true, update_available: true, latest_version: "0.1.30",
       checked_at: "2026-11-02T06:00:00", release_url: "https://github.com/ilikehamradio/CheapHunterForecast/releases/tag/v0.1.30" } });
   });
   await page.reload();
