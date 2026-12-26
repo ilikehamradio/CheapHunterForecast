@@ -663,6 +663,13 @@ def _undo_photo(con, d: dict, s) -> None:
     con.execute("DELETE FROM detections WHERE photo_id = ?", (pid,))
     if "hist" in d:
         con.execute("DELETE FROM label_history WHERE hist_id > ? AND job = ? AND photo_id = ?", (d["hist"], JOB, pid))
+    if d["added"] and con.execute("SELECT 1 FROM user_labels WHERE photo_id = ?", (pid,)).fetchone():
+        # the owner labeled it meanwhile: the photo stays, without results, for that label to come back on once its
+        # file turns up (pipeline.queue_entries) or the results are brought in again
+        con.execute("UPDATE photos SET status = 'error', attempts = 0, error = ?, profile = NULL, cam_time = NULL, "
+                    "ts = NULL, temp_f = NULL, ir = NULL, persons = 0, processed_at = NULL WHERE photo_id = ?",
+                    (pipeline.NOT_HERE, pid))
+        return
     if d["added"]:
         con.execute("UPDATE visits SET best_photo_id = NULL WHERE best_photo_id = ?", (pid,))
         con.execute("DELETE FROM photos WHERE photo_id = ?", (pid,))

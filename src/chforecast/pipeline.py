@@ -74,6 +74,9 @@ def waiting_for_camera(con) -> dict:
     return {"total": sum(x["photos"] for x in out), "storages": out}
 
 
+NOT_HERE = "not in the photo source yet"     # error of a photo that waits for its file to turn up (merge.py)
+
+
 def queue_entries(con, entries, s: Settings, retry_failed: bool = False, sid: int = 1) -> int:
     """ingest's work on a listing of storage sid (entries: path and size), inside the caller's transaction. A photo
     is its storage, path and size: the same listing twice queues nothing new. Folders the owner unchecked
@@ -85,14 +88,18 @@ def queue_entries(con, entries, s: Settings, retry_failed: bool = False, sid: in
     if main_waits(con, sid):
         skip = skip | {TOP}
     now = db.now_local(s.zone)
-    new, again = [], []
+    new, again, listed = [], [], set()
     for e in entries:
         if skip and camera_of(e.path) in skip:
             continue
+        listed.add(e.path)
         if known.get(e.path) != e.size:
             new.append(e)
         elif e.path in failed:
             again.append(e.path)
+    # a photo kept only for the owner's label (merge.py), and now it's here
+    again += [p for p, in con.execute("SELECT path FROM photos WHERE source_id = ? AND status = 'error' AND error = ?",
+                                      (sid, NOT_HERE)) if p in listed and p not in failed]
     con.executemany("UPDATE photos SET status = 'queued', attempts = 0, error = NULL, queued_at = ? "
                     "WHERE source_id = ? AND path = ? AND status = 'error'", [(now, sid, p) for p in again])
     seen, rows = set(), []               # cameras there for sure; the new photos, written in one go at the end
