@@ -292,7 +292,7 @@ console.log(JSON.stringify([card(false, 0.92, null, {}), card(true, 0.034, null,
             '        : pctNoteHtml(m))') in APP
     assert "Math.round(100 * u2)" not in APP
     assert "top.some(([p, , , w]) => sitPct(m, p, w))" in APP
-    assert '+ (m.accuracy_note ? " " + esc(m.accuracy_note) : "") + "</p>" : ""));' in APP
+    assert '+ (m.accuracy_note ? " " + esc(m.accuracy_note) : "") + "</p>" + fitNoteHtml() : ""));' in APP
     # the grid's legend says it only when there are no cards to say it under
     assert "(pctOk(m) || top.length ? \"\" : '<p class=\"note pctnote\">' + pctNoteHtml(m)" in APP
 
@@ -464,7 +464,7 @@ console.log(JSON.stringify({
     for gone in ("visit-hours", "camera days", "Best 2 h", "Most at once", "most at once", "×", "▲", "▼", "Best temp", "Best moon", "Best light"):
         assert gone not in pat, gone
     for said in ('"days the cameras were on"', "<th>Best time</th><th>Light</th><th>Temperature</th><th>Moon</th>",
-                 "<th>Most in one photo</th>", "Estimates, not a promise.", "not a promise.</p>",
+                 "<th>Most in one photo</th>", "Estimates, not a promise.", "not a promise.' + (S.temp_note",
                  "window.chfPlain.hourSpan(r.best_2h[0], 2)", "window.chfPlain.oddsWords(x)"):
         assert said in pat, said
 

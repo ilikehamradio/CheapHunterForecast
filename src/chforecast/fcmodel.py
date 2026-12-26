@@ -189,7 +189,6 @@ class Prop:
     ncam: dict[datetime, int]                 # cameras running in each of them
     rec: dict                                 # recorded weather by hour
     fc: dict                                  # forecast weather by hour
-    cam_temp: dict
     people: list[datetime]
     sightings: list[tuple[datetime, str]]
     auto: datetime | None                     # an automatic feeder's start
@@ -217,6 +216,24 @@ def waiting_until(end: datetime, last_photo: dict, main: set | None = None) -> d
     pend = [t for k, t in last_photo.items()
             if timedelta(hours=ACTIVE_GAP_H) < end - t <= timedelta(days=PENDING_DAYS) and (main is None or k in main)]
     return min(pend).replace(minute=0, second=0, microsecond=0) if pend else None
+
+
+def left_out(p: "Prop") -> tuple[int, int]:
+    """What a waiting camera keeps out of the fit and the self-check at property p: the running hours after its last
+    photo (Prop.until), and how many cameras (a same-spot group counts once) ran in them. (0, 0): nothing waits."""
+    if p.until is None:
+        return 0, 0
+    return (sum(h > p.until for h in p.act),
+            sum(any(h > p.until for h in hs) for hs in p.keyhours.values()))
+
+
+def cutoff_note(p: "Prop") -> str | None:
+    """The cutoff in plain words: the day the forecast is checked through, and whose photos wait. None: no cutoff."""
+    if p.until is None:
+        return None
+    _, n = left_out(p)
+    return (f"Checked through {p.until:%b} {p.until.day}, when one camera’s photos stop (likely a card not pulled "
+            f"yet). Newer photos from {n} camera{'' if n == 1 else 's'} count after the next card pull.")
 
 
 def main_cameras(Pp, vkey: dict, last_photo: dict, days=28) -> set:
@@ -345,10 +362,6 @@ def gather(con, s, sel: set[str]) -> list[Prop]:
         act = sorted(ncam)
         if not act:
             continue
-        cam_temp = defaultdict(list)
-        for t, r in Pp:
-            if r["temp_f"] is not None:
-                cam_temp[t.replace(minute=0, second=0)].append(r["temp_f"])
         trips, last = [], None
         for t, r in Pp:
             if r["persons"]:
@@ -362,7 +375,7 @@ def gather(con, s, sel: set[str]) -> list[Prop]:
         end, last_photo = Pp[-1][0], {vkey.get(r["camera"], r["camera"]): t for t, r in Pp}
         cams_now = sum(1 for k in keys if end - last_photo[k] <= timedelta(hours=ACTIVE_GAP_H)) or 1
         p = Prop(pl, cams, act, dict(ncam), weather.recorded(con, pl.point), weather.forecast(con, pl.point),
-                 cam_temp, people, [(t, lab) for t, c, lab in sightings if cp[c] == pid], auto, cams_now)
+                 people, [(t, lab) for t, c, lab in sightings if cp[c] == pid], auto, cams_now)
         p.dates = dates
         p.rows = [attrs(p, h, s.zone, dates) for h in act]
         p.shoot = [astro.shooting_light(h, pl.lat, pl.lon, s.zone) for h in act]
@@ -398,13 +411,13 @@ def season_dates(s, pl=None) -> dict:
     return {"rut": rut, "opener": month_day(getattr(s, "season_opener", None))}
 
 
-def _temp(p: Prop, h: datetime, wx: dict, fallback: bool):
+def _temp(h: datetime, wx: dict):
+    """The hour's air temperature from the stored weather, or None: unknown, the same for every hour without it.
+    Never the camera's own thermometer: a camera only reads it when it takes a photo, so "temperature known" would
+    mean "something walked by this hour" and hand the model the answer (with no location saved, or no weather
+    stored for the hour, it once did: the self-check then passed on photos where nothing predicted anything)."""
     w = wx.get(h)
-    if w and w.get("temp_f") is not None:
-        return w["temp_f"]
-    if fallback and p.cam_temp.get(h):
-        return float(np.median(p.cam_temp[h]))
-    return None
+    return w["temp_f"] if w and w.get("temp_f") is not None else None
 
 
 def _tanom(p: Prop, h: datetime, t, wx: dict):
@@ -442,7 +455,7 @@ def attrs(p: Prop, h: datetime, zone, dates: dict, future: bool = False, shoot: 
     cameras running now, "since people" as future_since() guesses it from what's known up to known_until)."""
     pl = p.pl
     wx = p.fc if future else p.rec
-    t = _temp(p, h, wx, fallback=not future)
+    t = _temp(h, wx)
     return {"block": f"{(h.hour // 2) * 2:02d}",
             "light": astro.light(h + timedelta(minutes=30), pl.lat, pl.lon, zone, not (6 <= h.hour < 18)),
             "temp": temp_band(t), "moon": astro.moon_bucket(h.date()),
@@ -492,7 +505,12 @@ def encode(rows: list[dict], cols: list) -> np.ndarray:
 def fit(X, y, c=0.5, wt=None, iters=50, offset=None):
     """L2-regularized logistic regression (intercept not penalized), Newton's method. With weights wt, each row's
     log loss counts wt times; offset is added to every row's z unweighted. Minimizes sum(wt * logloss) +
-    ||w||^2 / (2c): with wt = 1 and no offset the objective of scikit-learn's LogisticRegression(C=c)."""
+    ||w||^2 / (2c): with wt = 1 and no offset the objective of scikit-learn's LogisticRegression(C=c).
+
+    Each Newton step is halved until it doesn't raise the objective. A full step from a start that is far off (a
+    rare animal the model gave 0.2% an hour that came 5% of the time: almost no curvature, a steep slope) overshot
+    by orders of magnitude, exp() overflowed and the weights never came back in iters steps. Where the full step
+    already lowers the objective, which is every ordinary fit, nothing changes."""
     n, d = X.shape
     off = np.zeros(n) if offset is None else np.asarray(offset, np.float64)
     wt = np.ones(n) if wt is None else np.asarray(wt, np.float64)
@@ -500,12 +518,25 @@ def fit(X, y, c=0.5, wt=None, iters=50, offset=None):
     w = np.zeros(d + 1)
     reg = np.full(d + 1, 1 / c)
     reg[-1] = 0
+
+    def loss(v):
+        z = A @ v + off
+        return float(np.sum(wt * (np.logaddexp(0, z) - y * z)) + 0.5 * np.sum(reg * v * v))
+
+    f = loss(w)
     for _ in range(iters):
-        p = 1 / (1 + np.exp(-(A @ w + off)))
+        p = sigmoid(A @ w + off)
         g = A.T @ (wt * (p - y)) + reg * w
         H = (A * (wt * p * (1 - p))[:, None]).T @ A + np.diag(reg) + 1e-9 * np.eye(d + 1)
         step = np.linalg.solve(H, g)
+        slack = 1e-12 * (1 + abs(f))               # rounding only: at the optimum a full step changes nothing
+        for _half in range(60):
+            f_new = loss(w - step)
+            if f_new <= f + slack:
+                break
+            step = step / 2
         w -= step
+        f = f_new
         if np.abs(step).max() < 1e-8:
             break
     return w[:-1], float(w[-1])
@@ -520,7 +551,9 @@ def recency(times, now: datetime, half_life_days) -> np.ndarray | None:
 
 
 def sigmoid(z):
-    return 1 / (1 + np.exp(-z))
+    """1 / (1 + exp(-z)). Scores beyond +-700 are held there: exp() overflows past 709, and the result is the same
+    to the last digit (0 or 1)."""
+    return 1 / (1 + np.exp(-np.clip(z, -700, 700)))
 
 
 def logit(p):

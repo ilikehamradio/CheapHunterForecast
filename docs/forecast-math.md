@@ -131,7 +131,7 @@ Each fact is a category. Each category is a 0/1 column (one-hot encoding).
 |---|---|---|
 | Time block | 00, 02, 04 ... 22 (12 blocks) | The hour of the clock, in 2-hour blocks: block = 2 × ⌊hour / 2⌋ |
 | Light | Dawn, Day, Dusk, Night | At the middle of the hour (h + 30 min): Dawn if within 1 h of sunrise, Dusk if within 1 h of sunset, else Day or Night. Sun times: the NOAA approximation for the property's location. Without a location: Night outside 06:00–18:00 |
-| Temperature | below 30°F, 30s, 40s, 50s, 60s, 70s, 80°F+ | Open-Meteo hourly air temperature at the property's point (rounded to 0.1°). For past hours, recorded weather; for the coming week, the forecast. With no weather for a past hour, the median of the cameras' own temperature stamps in that hour |
+| Temperature | below 30°F, 30s, 40s, 50s, 60s, 70s, 80°F+ | Open-Meteo hourly air temperature at the property's point (rounded to 0.1°). For past hours, recorded weather; for the coming week, the forecast. With no weather stored for an hour (no location, weather off, a failed fetch) the temperature is unknown, the same for every such hour. The camera's own temperature stamp is never used: a camera reads it only when it takes a photo, so "temperature known" would mean "something walked by this hour" and give the model the answer |
 | Since people | under 12 h, 12–48 h, 2–5 days, 5+ days | Hours from the start of the last trip (people seen or logged) that began **before this hour started**, to the start of the hour. A person later in the same hour doesn't count for it: the forecast can't know that at the start of the hour, and counting it made a person who came after the deer look like the cause |
 | Property | one per property | Only with more than one property in the selection: each property's own baseline (a busy spot and a quiet one no longer share one) |
 | Rut (optional) | pre-rut (21 to 8 days before the peak), peak rut (7 before to 7 after), post-rut (8 to 21 after), not rut | Days from the nearest peak of the rut: the property's own date (`rut_peak`), else the server-wide "Peak of the rut" in Settings. A property with neither gets no rut stretch, and the forecast's notes say so. Only if the self-check finds it helps |
@@ -178,7 +178,7 @@ month's:
 minimize  Σ_rows −ω·[ y·ln p + (1 − y)·ln(1 − p) ]  +  (1 / (2C)) · Σ_j w_j²      C = 0.5
 ```
 
-It's solved with Newton's method (up to 50 steps, stopping when no weight moves more than 10⁻⁸). The half-life and C
+It's solved with Newton's method (up to 50 steps, stopping when no weight moves more than 10⁻⁸). A step that would make the fit worse is halved until it doesn't (a rare animal's calibration, starting far off, used to overshoot and never come back); an ordinary fit never needs it. The half-life and C
 were picked by the backtest (half-life tried: none, 14, 21, 28, 42, 56 days; C tried: 0.1, 0.2, 0.5, 1.0).
 
 **Calibration (Platt scaling).** A logistic regression fitted on few, bunched-up visits is often over-sure: on the
@@ -296,7 +296,7 @@ r_day = (Σ p_cal(h) / (u · n)) ^ β      over the day's n shooting-light hours
 still sent, so the sits are still ranked and the grid still colored; the screens say why instead of a number
 (`pct_reason`: "Location needed", "Checking…", "More weeks needed" or "Not reliable yet"). "Location needed"
 comes first: with no location (none of the property's own, no default in Location & time, no camera spot to fall
-back on) light falls back to a fixed 6 am to 6 pm and there's no weather, so the check can't pass. The check runs
+back on) light falls back to a fixed 6 am to 6 pm and there's no weather, so the check never shows a percentage for it, whatever its scores (and the forecast shows none while a location is missing, even with an older check stored). The check runs
 again at once when a location, the time zone, the visit gap, a camera's property or a view group changes, and at its
 next look when its stored setup (a hash, `setup`) no longer matches. (Older CheapHunter apps skip hours and sits without a number, so they show the forecast for those animals
 again once the self-check passes.) Where a number is needed for drawing, the web app works it back from the ratio:
@@ -376,7 +376,11 @@ weights, before calibration.)
 - **Photos that come in late.** A camera whose photos stop more than 72 h before the property's last photo, but less
   than 120 days (`PENDING_DAYS`, about a season), and that took at least half the property's photos in its last 4
   weeks (`MAIN_SHARE`: the busy camera, not a sparse motion-only one that goes quiet), is taken to be waiting (most
-  often an SD card that hasn't been pulled yet). The forecast's notes say so ("one camera's photos stop on Dec 12"). The
+  often an SD card that hasn't been pulled yet). The forecast says so in plain words (`fit_note`, also in its notes: "Checked through Dec 12, when one camera's
+  photos stop (likely a card not pulled yet). Newer photos from 1 camera count after the next card pull.") and in
+  fields: `fit_through` (the cutoff; `data_as_of` stays the newest photo), `fit_hours_left_out` and
+  `cameras_left_out`; the self-check stores the latest hour it scored (`checked_through`) and the hours it left
+  out. A camera whose photos all come after the cutoff counts for nothing until the card is pulled. The
   property's hours after its last photo would look watched by the other cameras only, with its visits still on the
   card, so they're left out of the fit (weight 0) and the self-check until its photos arrive. Silent for longer, it
   counts as taken down. A motion-only camera counts the quiet hours between two photos up to 72 h apart as watched
@@ -391,7 +395,9 @@ weights, before calibration.)
   found reliable stays. A whole recount (the minimum animal confidence, the repeat filter, a merge, Recount) or new
   labels (which animals live there, a new species model) run it again too, once the counts are done. The day is
   counted in UTC (`checked_utc`), so the server's time zone setting and the
-  container's own clock zone can't make it run early or at every look.
+  container's own clock zone can't make it run early or at every look, and a clock change doesn't stretch or
+  shrink it. A check stored before `checked_utc` existed has only `checked_at` (the wall clock in the time zone
+  picked in Settings): it's read in that zone, not the container's.
 - **Forecast weather is a forecast.** The model learned from recorded weather and is applied to forecast weather.
   The point is rounded to about 10 km.
 - **A camera that was replaced isn't waited for.** The wait above is for a card that will come in. When cameras
@@ -416,7 +422,7 @@ weights, before calibration.)
 
 Once a day (and soon after you change the season dates), at low priority, the server checks its own forecast against
 your photos (`selfcheck.py`). It waits while photos are being processed. The **first** check (a new server, or the
-first start after an upgrade that changed the check, its `MODEL_VERSION`, now 4) starts 15 seconds after the server does and doesn't wait: on a year of photos from 40
+first start after an upgrade that changed the check, its `MODEL_VERSION`, now 6) starts 15 seconds after the server does and doesn't wait: on a year of photos from 40
 cameras at 3 properties (85,600 photos) it took about 33 seconds. Until it's done, the forecast has no percentages
 (the note says "Checking the forecast against your photos… (about N min)"), and a forecast stored by an older version
 is sent without its old, uncalibrated percentages.
@@ -453,7 +459,11 @@ once for a setup change.
      percentages, a fixed seed). On one season's few hundred sits that bound is 7-12 points; on a long history it
      falls below 8 and the fixed limits apply;
    - with the final calibration, the same holds over every replayed week;
-   - the forecast beat a flat rate (Brier skill above 0).
+   - the forecast beat a flat rate (Brier skill above 0);
+   - the property has a location to use (its own, the default, or its cameras' spots). A property without one
+     is left out of the check, so it doesn't take the percentages away from the others: the check scores the
+     located properties together (`checked_props`), a selection of exactly those shows the %, and a selection
+     with the other one says which property needs a location ("No location for Back forty: ...");
    - each of the latest 2 checked weeks came close on its own: its sits' average said chance within 8 points of
      what happened, or within 2 standard errors of that week's average if that's wider. Over a season a burst of
      visits (the rut) and the quiet weeks after it can average out, but the coming week is like the latest weeks:
@@ -501,7 +511,9 @@ once for a setup change.
 5. **The shrink β** and the **accuracy note** come from the same replay: the sits it rated best (its top fifth) and
    how often they had a visit, against every sit. Under the best sits (web and app), once the percentages are shown:
    "Checked against your last N weeks of photos: the sits it rated best had a deer visit X% of the time, against Y%
-   for a usual sit." (N = the replayed weeks, X = `best_hit`, Y = `all_hit`.)
+   for a usual sit." (N = the replayed weeks, X = `best_hit`, Y = `all_hit`.) When newer photos were left out (a
+   card not pulled yet) the weeks aren't your last ones, so it reads "Checked against N weeks of your photos,
+   ..." without "your last"; the cutoff sentence after it has the day.
 
 The **calibration error** (ECE) bins the said chances (0–5%, 5–10%, 10–20%, 20–30%, 30–50%, 50–100%) and averages the
 gap between said and seen, weighted by each bin's size:

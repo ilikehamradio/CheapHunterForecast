@@ -27,7 +27,7 @@ def test_since_people_ignores_a_visit_later_in_the_same_hour():
 
 
 def _prop(people=(), auto=None):
-    return M.Prop(pl=None, cams=[], act=[], ncam={}, rec={}, fc={}, cam_temp={}, people=list(people), sightings=[],
+    return M.Prop(pl=None, cams=[], act=[], ncam={}, rec={}, fc={}, people=list(people), sightings=[],
                   auto=auto, cams_now=1)
 
 

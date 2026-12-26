@@ -57,6 +57,9 @@ PCT_NOTE_PART = ("Percentages are checked on all your cameras together, not on t
 # no location for a property in the selection (none of its own, no default, no camera spot): sun times fall back to a
 # fixed 6 am to 6 pm and there's no weather, so the percentages can't pass the self-check. Said plainly, not
 # "not reliable": the fix is one setting away (the web app and the app link to it; a shared view words it for guests)
+PCT_NOTE_PART_LOC = ("Percentages are checked on your cameras together, not on this selection alone, and another "
+                     "property has no location yet: set it in Settings → Location & time, or pick every property "
+                     "that has one. Better or worse than usual is still a rough guide.")
 PCT_NO_LOCATION = ("Set your cameras' location in Settings → Location & time for sunrise, sunset and weather. "
                    "Until then there's no percentage here; better or worse than usual is still a rough guide.")
 # no hours for the coming week at a property that has a location: the weather forecast is turned off (the owner's
@@ -80,6 +83,10 @@ def group_defs(labels_present) -> dict[str, tuple[str, tuple[str, ...]]]:
         groups[lab] = (LABELS.get(lab, lab), (lab,))
     groups["any"] = ("Any animal", tuple(sorted(labels_present - {"none"})))
     return groups
+
+
+def _names(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
 
 
 def recent_note(recent: dict, rg: dict | None = None) -> str:
@@ -186,9 +193,6 @@ def build(con, s, cameras=None, days=7) -> dict:
     now = clock.now(zone).replace(tzinfo=None, minute=0, second=0, microsecond=0)
     cp = places.camera_props(con)
     sel = set(cp) if cameras is None else set(cameras) & set(cp)
-    # the self-check scores every camera together: a part of them (one camera, one property of several) wasn't
-    # checked on its own, so it gets no percentage (its sits are still ranked)
-    whole = sel == set(cp)
     names = {r[0]: r[1] for r in con.execute("SELECT camera, name FROM cameras")}
     model = selfcheck.load(con)
     base = {"built_at": db.now_local(zone), "api_version": 1, "animals": {}, "skipped": {}, "hours": [], "properties": [],
@@ -208,11 +212,18 @@ def build(con, s, cameras=None, days=7) -> dict:
         return base
     base["data_as_of"] = db.parse_ts(last).strftime(ISO)
     blocks = M.gather(con, s, sel)
-    for b in blocks:              # a camera whose photos haven't come in (an SD card not pulled yet)
-        if b.until is not None:
-            base["notes"].append(f"{b.pl.name}: one camera's photos stop on {b.until:%b} {b.until.day}, likely a card not "
-                                 "pulled yet. The forecast learns from the hours up to then and catches up when they "
-                                 "come in.")
+    # a camera whose photos haven't come in (an SD card not pulled yet): the fit and the self-check stop at its last
+    # photo, so the newest photo (data_as_of) isn't what the forecast is checked through. Said in the payload
+    # (fit_through, the hours and cameras left out) and in plain words; dates and counts only, never a camera's spot
+    waiting = [b for b in blocks if b.until is not None]
+    left = {b.pl.property_id: M.left_out(b) for b in blocks}
+    base.update(fit_through=min(b.until for b in waiting).strftime(ISO) if waiting else None,
+                # like fit_hours: an hour only copied from another property (same-spot cameras) counts once
+                fit_hours_left_out=sum(1 for b in waiting for h in b.act if h > b.until and h not in b.dup_hours),
+                cameras_left_out=sum(c for _, c in left.values()),
+                fit_note=" ".join((f"{b.pl.name}: " if len(blocks) > 1 else "") + M.cutoff_note(b)
+                                  for b in waiting) or None)
+    base["notes"] += [f"{b.pl.name}: {M.cutoff_note(b)}" for b in waiting]
     for b in blocks:              # no peak of the rut for this property (or one that isn't a date): no rut stretch
         b.no_rut = b.dates.get("rut") is None
     # a busy camera that stopped and isn't waited for (replaced, or logged as taken down): what's true for it
@@ -230,6 +241,29 @@ def build(con, s, cameras=None, days=7) -> dict:
         return base
     # properties in the selection with no location to use: no sun times or weather (places.places)
     no_loc = [b.pl.name for b in blocks if not b.pl.has_location]
+    # the self-check scores every camera of the properties that have a location together (checked_props; a check
+    # stored before that: every camera). A part of them (one camera, one property of several) wasn't checked on
+    # its own, so it gets no percentage (its sits are still ranked); neither does a selection with a property the
+    # check left out
+    checked = (model or {}).get("checked_props")
+    if isinstance(checked, list):
+        whole = ({b.pl.property_id for b in blocks} == set(checked)
+                 and all(c in sel for c, q in cp.items() if q in set(checked)))
+    else:
+        whole = sel == set(cp)
+    # the located properties the check did score, when this selection has more than those: where a % can be seen
+    seen_at = [b.pl.name for b in blocks if b.pl.has_location] if isinstance(checked, list) and no_loc and \
+        {b.pl.property_id for b in blocks if b.pl.has_location} == set(checked) else []
+    no_loc_note = PCT_NO_LOCATION if not no_loc or len(no_loc) == len(blocks) else (
+        f"No location for {_names(no_loc)}: set {'it' if len(no_loc) == 1 else 'them'} in Settings → Location & time "
+        "for sunrise, sunset and weather. Until then the percentages can’t be checked there"
+        + (f"; pick {_names(seen_at)} alone to see the percentages checked so far" if seen_at else "")
+        + ". Better or worse than usual is still a rough guide.")
+    # a located part of the cameras, while another property (not named here: a shared view may not see it) has no
+    # location: "pick All cameras" would only lead to "Location needed"
+    part_note = PCT_NOTE_PART_LOC if (model or {}).get("location_missing") and not no_loc else PCT_NOTE_PART
+    if not whole and base["self_check"]:      # the check's cutoff belongs to cameras outside this selection too
+        base["self_check"] = {**base["self_check"], "checked_through": None, "hours_left_out": 0}
     base["location_missing"] = bool(no_loc)      # which ones: properties[].location_set
     for b in blocks:
         b.fut = sorted(h for h in b.fc if now <= h < now + timedelta(days=days))
@@ -258,6 +292,12 @@ def build(con, s, cameras=None, days=7) -> dict:
     # were in (a new server's first import, an SD card pulled late): it runs again soon, so an animal without a %
     # says "Checking…", not "needs more weeks"; a % it already found reliable stays until then
     pending = model is None or selfcheck.outdated(con, model)
+    # the check left newer photos out (a card not pulled yet) and ended before the newest photo's day: its note
+    # says the day its weeks end. (With several properties it can run to the newest day at another one: then the
+    # weeks are still "your last", and fit_note names the property that waits)
+    checked_to = (model or {}).get("checked_through") if (model or {}).get("hours_left_out") else None
+    if not isinstance(checked_to, str) or checked_to[:10] >= base["data_as_of"][:10]:
+        checked_to = None
     if pending:
         eta = selfcheck.eta_minutes(len(rows), len(groups))
         base["self_check"] = {**(base["self_check"] or {"checked_at": None}), "pending": True, "eta_minutes": eta}
@@ -329,13 +369,15 @@ def build(con, s, cameras=None, days=7) -> dict:
                      else float(M.sit_p(usual, usual, k)))
         usual, usual_sit = max(usual, 1e-4), max(usual_sit, 1e-4)
         power = float(gm.get("ratio_power") or 1.0)
-        show_pct = bool(gm["show_pct"] and cal and whole)
+        # never with a property that has no location (no sun times or weather): the check can't vouch for it,
+        # even one stored before the location was cleared
+        show_pct = bool(gm["show_pct"] and cal and whole and not no_loc)
         # the latest weeks were off but the season passed: a range (the largest weekly miss either side), if it held
         # week by week and isn't uselessly wide (selfcheck.range_check); else the comparison words only
         rg = gm["range"] or {}
         # no single %: the honest range (the largest weekly miss either side), if it held week by week and is at
         # most 40 points wide (selfcheck.range_check); else the past record only
-        half = rg["half"] if not show_pct and whole and cal and rg.get("ok") else None
+        half = rg["half"] if not show_pct and whole and cal and rg.get("ok") and not no_loc else None
         seen = {f: Counter(r.get(f) for r in rows) for f in cfg["feats"]}
         if no_loc:
             # a property in the selection has no location: the card says "set the location", and no range numbers
@@ -376,10 +418,10 @@ def build(con, s, cameras=None, days=7) -> dict:
             "range": ({"half_pts": round(100 * half), "weeks": rg["tested_weeks"], "held": rg["held"]}
                       if half is not None else None),
             # no location comes first: it's the real cause, and the fix is one setting away
-            "pct_note": (None if show_pct else PCT_NO_LOCATION if no_loc
+            "pct_note": (None if show_pct else no_loc_note if no_loc
                          else range_note(name, rg) if half is not None
                          # a part of the cameras never gets a %: not "the percentages show once it's done"
-                         else PCT_NOTE_PART if not whole and (pending or (cal and gm["checked_hours"]))
+                         else part_note if not whole and (pending or (cal and gm["checked_hours"]))
                          else checking if pending
                          else recent_note(gm["recent"], rg) if cal and gm["checked_hours"] and gm["recent"]
                          and not gm["recent"].get("ok", True)
@@ -389,7 +431,7 @@ def build(con, s, cameras=None, days=7) -> dict:
             "pct_reason": (None if show_pct else "no_location" if no_loc else "checking" if pending and whole
                            else "not_reliable" if cal and gm["checked_hours"] else "more_weeks"),
             # "how often it was right": only once the self-check found the percentages reliable (enough checked weeks)
-            "accuracy": acc, "accuracy_note": selfcheck.accuracy_note(acc, name) if show_pct else None,
+            "accuracy": acc, "accuracy_note": selfcheck.accuracy_note(acc, name, checked_to) if show_pct else None,
             "model": {"version": selfcheck.MODEL_VERSION, "feats": [f for f in cfg["feats"] if f != "prop" or
                                                                     len(set(props)) > 1],
                       "half_life_days": cfg.get("half_life_days"), "c": cfg.get("c", C),
@@ -416,6 +458,8 @@ def build(con, s, cameras=None, days=7) -> dict:
             "property_id": pl.property_id, "name": pl.name, "location_set": pl.has_location,
             "cameras": [{"camera": c, "name": names.get(c, c)} for c in b.cams],
             "fit_hours": len(b.act), "fit_days": len(b.act_days),
+            "fit_through": b.until.strftime(ISO) if b.until is not None else None,
+            "fit_hours_left_out": left[pl.property_id][0], "cameras_left_out": left[pl.property_id][1],
             "weather_hours_used": len(set(b.act) & set(b.rec)), "notes": notes,
             "hours": [{"ts": h.strftime(ISO), "light": r["light"], "shooting_light": sh,
                        "temp_f": fc[h].get("temp_f"), "wind_mph": fc[h].get("wind_mph"),

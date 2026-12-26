@@ -25,9 +25,10 @@ from . import clock, db, fcmodel as M, places, views
 log = logging.getLogger(__name__)
 
 MODEL_META = "forecast_model"
-MODEL_VERSION = 5               # the model's code version: a stored check from another version is ignored, and a new
+MODEL_VERSION = 6               # the model's code version: a stored check from another version is ignored, and a new
                                 # one runs within seconds of start. Bump it whenever the check or the calibration changes
-                                # (3: v0.1.40's slope pull, chance bound and waiting cameras; 4: the latest weeks' guard)
+                                # (3: v0.1.40's slope pull, chance bound and waiting cameras; 4: the latest weeks' guard;
+                                # 6: the camera's thermometer is out of the model, no % without a location, the fit's damped steps)
 WARM_DAYS, STEP_DAYS, HORIZON_DAYS = 28, 7, 7
 MAX_FOLDS = 26                  # the last half year of weeks is enough, and keeps a check to minutes
 MARGIN = 0.005                  # a challenger must cut the Brier score by 0.5% (and not raise the log loss)
@@ -425,14 +426,17 @@ def _stored_range(rg) -> dict | None:
     return rg
 
 
-def accuracy_note(acc: dict | None, name: str) -> str | None:
+def accuracy_note(acc: dict | None, name: str, through=None) -> str | None:
     """'How often it was right', in plain words (proposed wording): the sits the forecast rated best (its top fifth)
-    against every sit, over the weeks the self-check checked."""
+    against every sit, over the weeks the self-check checked. through (anything true): newer photos were left out
+    (a camera's card not pulled yet), so the weeks aren't "your last" ones and the note doesn't say so. The day
+    they end is in the sentence shown right after it (fcmodel.cutoff_note), not here too."""
     if not acc or not acc.get("weeks") or acc.get("best_hit") is None or not acc.get("all_hit"):
         return None
     what = name.lower().removeprefix("any ")
     art = "an" if what[:1] in "aeiou" else "a"
-    return (f"Checked against your last {acc['weeks']} weeks of photos: the sits it rated best had {art} {what} "
+    weeks = f"{acc['weeks']} weeks of your photos" if through else f"your last {acc['weeks']} weeks of photos"
+    return (f"Checked against {weeks}: the sits it rated best had {art} {what} "
             f"visit {round(100 * acc['best_hit'])}% of the time, against {round(100 * acc['all_hit'])}% for a "
             "usual sit.")
 
@@ -480,7 +484,21 @@ def run(con, s) -> dict:
     out["setup"] = setup_mark(con, s)              # locations, time zone, cameras, groups: a change checks again (due)
     if not props:
         return out
+    # a property with no location to use has no sun times or weather: its percentages can't be checked. It's left
+    # out of the check, so it doesn't take the percentages away from the properties that have one: the check
+    # scores those together (checked_props), and the forecast shows a % for exactly that selection. With no
+    # located property at all the scores are still worked out, but nothing is shown (forecast.PCT_NO_LOCATION)
+    have = [p for p in props if p.pl.has_location]
+    located = bool(have)
+    out["location_missing"] = len(have) < len(props)
+    out["checked_props"] = sorted(p.pl.property_id for p in have)
+    props = have or props
     flat = flatten(props, groups, gap)
+    # what it checked: the latest hour (a camera whose card hasn't been pulled holds its property's later hours
+    # back, Prop.until), and the running hours and cameras left out for now. The forecast says so in plain words
+    left = [M.left_out(p) for p in props]
+    out.update(checked_through=flat[0][-1].strftime("%Y-%m-%dT%H:%M:%S") if flat[0] else None,
+               hours_left_out=int(sum(h for h, _ in left)), cameras_left_out=int(sum(c for _, c in left)))
     cuts = folds(flat[0])
     for g, (_name, _labs) in groups.items():
         if int(flat[4][g].sum()) < forecast.MIN_VISITS:
@@ -518,7 +536,7 @@ def run(con, s) -> dict:
                       and sh["ece"] <= sh["max_ece"] and (sh["sits"]["ece"] or 0) <= sh["sits"]["max_ece"]
                       and check["hour_ece"] <= check["max_hour_ece"]
                       and (check["sit_ece"] or 0) <= check["max_sit_ece"])
-        show = pooled and recent is not None and recent["ok"]
+        show = pooled and recent is not None and recent["ok"] and located
         sw = best_e.get("sits") or {}
         out["groups"][g] = {
             "config": best_c, "cal": cal, "show_pct": show, "ratio_power": best_e.get("ratio_power", 1.0),
@@ -639,9 +657,27 @@ def setup_mark(con, s) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
 
+def last_run(m: dict, s=None) -> datetime:
+    """When the stored check ran, as a UTC time. checked_utc if it has one (a time without a zone there is UTC).
+    A check stored before checked_utc existed has only checked_at, the wall clock in the owner's time zone (s.zone):
+    read in that zone, not the process's (a Docker container runs in UTC whatever zone is picked in Settings, so a
+    Chicago check looked 6 hours older than it was, and one east of UTC looked like the future). Without settings:
+    the process's zone. Raises ValueError, TypeError or KeyError for junk."""
+    if m.get("checked_utc"):
+        t = datetime.fromisoformat(m["checked_utc"])
+        return t.replace(tzinfo=timezone.utc) if t.tzinfo is None else t.astimezone(timezone.utc)
+    t = datetime.fromisoformat(m["checked_at"])
+    if t.tzinfo is None and s is not None:
+        t = t.replace(tzinfo=s.zone)
+    return t.astimezone(timezone.utc)          # no zone still: the process's own
+
+
 def due(con, now: datetime | None = None, s=None) -> bool:
     """The check should run again: none yet, an SD card pulled late, a changed setup since it ran (with s: a new
-    location, time zone, visit gap, camera move or view group, setup_mark), or a day since it ran."""
+    location, time zone, visit gap, camera move or view group, setup_mark), or a day since it ran. The day is
+    counted in UTC on both sides (last_run), so neither the process's zone, the owner's, nor a clock change
+    stretches or shrinks it. now: a UTC or zoned time to count from (default: the clock); a time without a zone is
+    a test's own clock, on the same wall clock as checked_at."""
     m = load(con)
     if m is None:
         return True
@@ -650,13 +686,13 @@ def due(con, now: datetime | None = None, s=None) -> bool:
     if s is not None and m.get("setup") != setup_mark(con, s):
         return True
     try:
-        if now is None and m.get("checked_utc"):
-            last, now = datetime.fromisoformat(m["checked_utc"]), clock.now(timezone.utc)
-        else:           # a check from before v0.1.43 (or a test's own clock): the server's local time
-            last, now = datetime.fromisoformat(m["checked_at"]), now or clock.now()
-    except (KeyError, ValueError, TypeError):
+        if now is not None and now.tzinfo is None:
+            last = datetime.fromisoformat(m["checked_at"])
+        else:
+            last, now = last_run(m, s), now or clock.now(timezone.utc)
+        return now - last >= EVERY or now < last
+    except (KeyError, ValueError, TypeError, OverflowError, OSError):
         return True
-    return now - last >= EVERY or now < last
 
 
 def summary(model: dict | None) -> dict | None:
@@ -664,6 +700,8 @@ def summary(model: dict | None) -> dict | None:
     if not model:
         return None
     return {"checked_at": model.get("checked_at"),
+            # the latest hour it checked, and the running hours after a waiting camera's last photo it left out
+            "checked_through": model.get("checked_through"), "hours_left_out": model.get("hours_left_out") or 0,
             "groups": {g: {"show_pct": v.get("show_pct"), "checked_hours": v.get("checked_hours"),
                            "accuracy": v.get("accuracy"), "bss": (v.get("scores") or {}).get("bss")}
                        for g, v in model.get("groups", {}).items()}}
