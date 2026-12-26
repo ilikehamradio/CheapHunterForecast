@@ -15,7 +15,9 @@ The recorded hash only makes the list. Right before a file goes, for each pair (
 4. only then the renamed copy is deleted, and its row leaves the database. Links are refused before step 2 where the
    server can see them (a folder on this server).
 
-The passing name is recorded first (meta ASIDE), so a crash in between is put right at the next start (recover).
+The passing name is recorded first (meta ASIDE, one record a file), and the record stays until the file is seen under
+its own name again, or is known to be gone. A crash or a dropped connection in between is put right at the next start,
+the next look at that storage, or the next list (recover); a job stops at the first name it couldn't put back.
 Deleting is final: no storage here has a trash the server could use. Same write permission and
 warning as uploads (accepted once); that a delete is final is asked every time (copies.js askHtml).
 """
@@ -33,7 +35,7 @@ from .tidy import CHUNK, Gone, LocalStore, TidyError, _hash
 
 log = logging.getLogger(__name__)
 
-ASIDE = "copies_aside"           # meta: the copy being deleted now: {sid, path, aside}
+ASIDE = "copies_aside:"          # meta, one a file: renamed for its check: {sid, target, path, aside, kept}
 AT_MOST = 500                    # copies one list shows
 SAME_BYTES = ("FROM photos d JOIN photo_hashes h ON h.photo_id = d.photo_id AND h.size = d.size "
               "JOIN photo_hashes k ON k.sha256 = h.sha256 AND k.photo_id != d.photo_id "
@@ -61,6 +63,16 @@ def same_bytes(a, b) -> bool:
 
 class Skip(Exception):
     """This pair stays as it is, and why (plain words)."""
+
+
+class Waiting(Exception):
+    """A renamed copy couldn't be named back yet."""
+
+
+def waiting_words(j: dict) -> str:
+    return (f"The storage stopped answering while “{j['path']}” was being checked. That file may be named "
+            f"“{PurePosixPath(j['aside']).name}” for now: don't delete it. The server gives it its name back by itself "
+            "when the storage answers. No more copies are deleted there until then.")
 
 
 class Copies:
@@ -127,7 +139,8 @@ class Copies:
             items.append({"id": d["photo_id"], "path": d["path"], "name": name, "size": d["size"],
                           "ts": k["ts"], "kept": {"id": k["photo_id"], "path": k["path"],
                                                   "name": PurePosixPath(k["path"]).name}})
-        return {"camera": camera, "total": len(rows), "items": items[:AT_MOST], "more": max(0, len(items) - AT_MOST),
+        waiting = [waiting_words(j) for _, j in self.pending(con)]
+        return {"camera": camera, "waiting": waiting, "total": len(rows), "items": items[:AT_MOST], "more": max(0, len(items) - AT_MOST),
                 "stays": stays, "read_only": list(read_only.values()), "warning": warning}
 
     # ----------------------------------------------------------- deleting
@@ -142,16 +155,13 @@ class Copies:
             try:
                 if tidy.running() is not None:
                     raise TidyError(409, BUSY)
-                self._recover()
-                if db.get_meta(self.service.reader(), ASIDE) is not None:
-                    raise TidyError(409, "The storage of the last copy doesn't answer now. Try again when it does.")
-                return self._delete(ids, warning)
+                return self._delete(ids, warning, self._recover())
             finally:
                 tidy._starting.release()
         finally:
             self._lock.release()
 
-    def _delete(self, ids, warning) -> dict:
+    def _delete(self, ids, warning, held: dict[int, dict]) -> dict:
         out = {"deleted": [], "skipped": [], "problem": None}
         for pid in dict.fromkeys(ids):
             con = self.service.reader()
@@ -161,6 +171,9 @@ class Copies:
                 out["deleted"].append(pid)            # gone already: a sync, or this list pressed twice
                 continue
             sid, name = d["source_id"], PurePosixPath(d["path"]).name
+            if sid in held:                           # one there still waits for its own name
+                out["problem"] = waiting_words(held[sid])
+                break
             t, store = self._target(sid) if sid in self.service.storages.srcs else (None, None)
             try:
                 if store is None:
@@ -176,11 +189,14 @@ class Copies:
                     raise TidyError(503, "The server is busy changing its photos. Try again in a minute.")
                 try:
                     self.service.tidy._touch(sid)     # a listing made while the copy has its passing name is stale
-                    self.delete_one(store, sid, pid)
+                    self.delete_one(store, sid, pid, t.key)
                 finally:
                     self.service.tidy._touch(sid)
                     lock.release()
                 out["deleted"].append(pid)
+            except Waiting as e:                      # the job stops here: nothing else is renamed or deleted
+                out["problem"] = str(e)
+                break
             except Skip as e:
                 out["skipped"].append({"id": pid, "name": name, "reason": str(e)})
             except (uploads.WriteError, OSError) as e:
@@ -195,7 +211,7 @@ class Copies:
             self.service.folders.forget()
         return out
 
-    def delete_one(self, store, sid: int, pid: int) -> None:
+    def delete_one(self, store, sid: int, pid: int, target: str | None = None) -> None:
         """One copy (see the top of this file). Raises Skip when anything isn't exactly right."""
         con = self.service.reader()
         d = con.execute("SELECT path, status FROM photos WHERE photo_id = ? AND source_id = ?", (pid, sid)).fetchone()
@@ -222,8 +238,10 @@ class Copies:
             if isinstance(store, LocalStore):
                 self._two_files(store, path, keep)
             aside = str(PurePosixPath(path).with_name(f"{PurePosixPath(path).name}.{secrets.token_hex(6)}.chf-copy"))
+            key, j = ASIDE + secrets.token_hex(8), {"sid": sid, "target": target, "path": path, "aside": aside,
+                                                     "kept": keep}
             with self.service.writer() as w:          # recorded before it's renamed
-                db.set_meta(w, ASIDE, json.dumps({"sid": sid, "path": path, "aside": aside}))
+                db.set_meta(w, key, json.dumps(j))
             try:
                 store.move(path, aside)
                 for f, rel in ((b, keep), (a, aside)):
@@ -235,10 +253,17 @@ class Copies:
                 if not same_bytes(a, b) or _hash(b) != sha:
                     raise Skip("The file changed just now, so it stays.")
                 store.delete(aside)
-            except BaseException:
-                self._put_back(store, path, aside)
+            except Exception as e:
+                was = self._put_back(store, key, j)
+                if was == "gone" and not isinstance(e, Skip):
+                    return                            # deleted after all: only the storage's answer got lost
+                if was not in ("back", "gone"):
+                    raise Waiting(waiting_words(j)) from e
                 raise
-            self._drop(pid, sid)
+            except BaseException:                     # the server is being stopped
+                self._put_back(store, key, j)
+                raise
+            self._drop(pid, sid, key)
         finally:
             a.unlink(missing_ok=True)
             b.unlink(missing_ok=True)
@@ -252,65 +277,103 @@ class Copies:
         if os.path.samefile(store._p(path), store._p(keep)):
             raise Skip("The two names are one and the same file, so nothing was deleted.")
 
-    def _drop(self, pid: int, sid: int) -> None:
-        """The copy's file is gone: its row goes too. It counted nowhere, so no visit or count changes."""
+    def _drop(self, pid: int | None, sid: int, key: str | None = None) -> None:
+        """The copy's file is gone: its row goes too (and its record). It counted nowhere, so no visit or count
+        changes."""
         with db.patient(), self.service.writer() as w:
-            photosync.remove_photos(w, self.service.settings, [pid], sid)
-            w.execute("DELETE FROM meta WHERE key = ?", (ASIDE,))
+            if pid is not None:
+                photosync.remove_photos(w, self.service.settings, [pid], sid)
+            if key is not None:
+                w.execute("DELETE FROM meta WHERE key = ?", (key,))
 
-    def _put_back(self, store, path: str, aside: str, last: bool = False) -> None:
-        """The copy gets its own name back. The record stays when the storage doesn't answer, or when neither name is
-        there (it was deleted after all): recover looks again (last)."""
+    # ----------------------------------------------------------- a renamed copy gets its own name back
+    def pending(self, con, sid: int | None = None) -> list[tuple[str, dict]]:
+        """The records of copies renamed for their check and not seen under their own name since."""
+        out = [(r[0], json.loads(r[1])) for r in con.execute(
+            "SELECT key, value FROM meta WHERE key >= ? AND key < ? ORDER BY key", (ASIDE, ASIDE[:-1] + ";"))]
+        return [x for x in out if sid is None or x[1]["sid"] == sid]
+
+    def _put_back(self, store, key: str, j: dict, same_target: bool = True) -> str:
+        """The copy gets its own name back. -> "back" (seen there), "gone" (deleted, seen from the photos beside it),
+        "wait" (the storage doesn't answer or let it) or "unknown" (it answers, but shows neither the file nor any
+        photo beside it, like a drive that isn't mounted). The record stays for the last two."""
+        sid, path, aside = j["sid"], j["path"], j["aside"]
         try:
-            if store.stat(aside) is None:
-                if store.stat(path) is None and not last:
-                    return
-            else:
-                if store.stat(path) is None:
+            if store.stat(aside) is not None:
+                if store.stat(path) is not None:
+                    one, other = store.digest(aside), store.digest(path)
+                    if one is None or other is None:
+                        return "wait"
+                    if one == other:                  # a storage that renames by copying, cut short
+                        store.delete(aside)
+                    else:                             # another file took the name meanwhile: the next free one
+                        path = self._free(store, path)
+                        store.move(aside, path)
+                else:
                     store.move(aside, path)
-                elif store.digest(aside) == store.digest(path):     # a storage that renames by copying, cut short
-                    store.delete(aside)
-            with db.patient(), self.service.writer() as w:
-                w.execute("DELETE FROM meta WHERE key = ?", (ASIDE,))
+                if store.stat(path) is None or store.stat(aside) is not None:
+                    return "wait"
+                self._drop(None, sid, key)
+                return "back"
+            if store.stat(path) is not None:
+                self._drop(None, sid, key)
+                return "back"
+            # neither name: gone only when the storage is really there, and still shows neither after that
+            if not same_target or not self._really_there(store, sid, j["kept"]):
+                return "unknown"
+            if store.stat(aside) is not None or store.stat(path) is not None:
+                return "wait"
+            con = self.service.reader()
+            r = con.execute("SELECT photo_id FROM photos WHERE source_id = ? AND path = ? AND status = 'duplicate'",
+                            (sid, path)).fetchone()
+            self._drop(r[0] if r and store.stat(j["kept"]) is not None else None, sid, key)
+            return "gone"
         except Exception as e:
             log.warning("copies: couldn't put a copy's name back yet (it's tried again): %s", str(e)[:300])
+            return "wait"
 
-    # ----------------------------------------------------------- after a crash
-    def recover(self) -> None:
-        if self._lock.acquire(blocking=False):
+    @staticmethod
+    def _free(store, path: str) -> str:
+        p = PurePosixPath(path)
+        for i in range(2, 1000):
+            c = str(p.with_name(f"{p.stem}~{i}{p.suffix}"))
+            if store.stat(c) is None:
+                return c
+        raise RuntimeError("too many files with the same name")
+
+    def _really_there(self, store, sid: int, kept: str) -> bool:
+        """A photo the server counted in the same camera folder can be seen: the storage is mounted and answers."""
+        top = kept.split("/", 1)[0] + "/" if "/" in kept else ""
+        rows = self.service.reader().execute(
+            "SELECT path FROM photos WHERE source_id = ? AND status = 'done' AND substr(path, 1, ?) = ? "
+            "ORDER BY path != ?, path LIMIT 4", (sid, len(top), top, kept)).fetchall()
+        return any(store.stat(r[0]) is not None for r in rows)
+
+    def recover(self, sid: int | None = None) -> None:
+        """Try the names still waiting (of storage sid): at the start, before each look at a storage and each list."""
+        if self.pending(self.service.reader(), sid) and self._lock.acquire(blocking=False):
             try:
-                self._recover()
+                self._recover(sid)
             finally:
                 self._lock.release()
 
     def recover_soon(self) -> None:
-        if db.get_meta(self.service.reader(), ASIDE) is not None:
+        if self.pending(self.service.reader()):
             threading.Thread(target=self.recover, name="copies-recover", daemon=True).start()
 
-    def _recover(self) -> None:
-        """A server stopped between renaming a copy and deleting it: its name is put back. Stopped right after
-        deleting it: its row goes when the counted photo is there."""
-        raw = db.get_meta(self.service.reader(), ASIDE)
-        if raw is None:
-            return
-        j = json.loads(raw)
-        sid = j["sid"]
-        t, store = self._target(sid) if sid in self.service.storages.srcs else (None, None)
-        if store is None:
-            return                                    # tried again when the storage can be used
-        with self.service.sync_lock():
-            self.service.tidy._touch(sid)
-            try:
-                if store.stat(j["aside"]) is None and store.stat(j["path"]) is None:
-                    con = self.service.reader()
-                    r = con.execute("SELECT photo_id FROM photos WHERE source_id = ? AND path = ? AND status = "
-                                    "'duplicate'", (sid, j["path"])).fetchone()
-                    k = self._kept(con, r[0], sid) if r else None
-                    if k is not None and store.stat(k["path"]) is not None:
-                        self._drop(r[0], sid)
-                        return
-            except Exception as e:
-                log.warning("copies: storage %s doesn't answer yet: %s", sid, str(e)[:200])
-                return
-            self._put_back(store, j["path"], j["aside"], last=True)
-            self.service.tidy._touch(sid)
+    def _recover(self, only: int | None = None) -> dict[int, dict]:
+        """-> the storages where a renamed copy still waits (nothing is deleted there): {sid: its record}."""
+        held = {}
+        for key, j in self.pending(self.service.reader(), only):
+            sid = j["sid"]
+            t, store = self._target(sid) if sid in self.service.storages.srcs else (None, None)
+            if store is None:
+                held[sid] = j
+                continue
+            with self.service.sync_lock():
+                self.service.tidy._touch(sid)
+                was = self._put_back(store, key, j, same_target=j.get("target") in (None, t.key))
+                self.service.tidy._touch(sid)
+            if was == "wait":
+                held[sid] = j
+        return held

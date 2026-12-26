@@ -53,7 +53,9 @@ stays. Deleting is final: there's no undo. Software can fail, so keep your own b
   (moving files needs it), or leave the photos where they are.
 - Deleting copies (only after your yes) reads both files again, compares every byte, renames the copy for a moment to
   make sure the two names aren't one file, compares once more, and only then deletes it. The counted photo always
-  stays. If it stops partway, the copy gets its name back. Copies in another storage, and photos that only have the
+  stays. If it stops partway or the storage stops answering, no more copies are deleted, the
+  page names the file that may be called `….chf-copy` for now, and the server gives it its name back by itself once
+  the storage answers. Copies in another storage, and photos that only have the
   same time and size, are never deleted.
 - It writes with its own short-lived connection per photo, never through the read-only connection it reads photos
   with.

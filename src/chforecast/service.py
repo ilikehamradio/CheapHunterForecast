@@ -1125,6 +1125,7 @@ class Service:
                 was_down = sid in self.storages.down
                 st = self.storage_state.setdefault(sid, {})
                 try:
+                    self.copies.recover(sid)         # a copy renamed for its check when the storage went away
                     # the listing (minutes for a big remote storage) is made without the lock, so Save in Folders
                     # & cameras or Sync never waits for it; only queueing what it found holds the lock
                     listed_at, mono = db.now_local(self.settings.zone), time.monotonic()
