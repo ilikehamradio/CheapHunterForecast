@@ -27,10 +27,11 @@ nowhere. It's an **estimate** for a whole state, so adjust it to what you see on
   one state date would mislead: the note gives the range and names the state wildlife agency's map to look your
   county up on. Arizona and southwestern New Mexico (Coues deer), Alaska, Hawaii and spots outside the US and
   Canada have none either. Pick the Month and Day yourself.
-- **"Rough estimate"** (Tennessee, Canada): the date rests on little. Tennessee publishes no statewide date, so
-  its Nov 24 comes from one Middle Tennessee study, and the rut can differ by region. Canada borrows the northern
-  states' date. Fine-tune it for your spot.
-- **"Varies a lot by county"** (South Carolina): the note gives the range across the state.
+- **"Rough estimate":** the date rests on little, and the note says why. Most states have no published statewide
+  date, so theirs is a rule of thumb for that part of the country (mid-November in the North). Tennessee's Nov 24
+  comes from one Middle Tennessee study, and the rut can differ by region. Canada borrows the northern states'
+  date. Fine-tune it for your spot. Plain "estimate" (Pennsylvania, Virginia, South Carolina) is a date the state's
+  own wildlife agency published.
 - **"No date yet":** a property with no location of its own has no typical date (the server's location or its
   cameras' spots aren't used: they may be in another state). Add its location in the same form, or just enter
   your own date.

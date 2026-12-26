@@ -1801,13 +1801,17 @@ function drawProps(focus) {
   const latlon = (f, msg, optional) => { let lat = num(f.elements.lat.value), lon = num(f.elements.lon.value);
     // both numbers typed into one box ("36.07, -84.87"): split them, as a paste does
     const one = (lat === null) !== (lon === null) && window.chfLatLon.parse(f.elements.lat.value.trim() || f.elements.lon.value.trim());
+    if (one && one.typed) { f.elements.lat.value = lat = one.typed.lat; f.elements.lon.value = lon = one.typed.lon; }
     if (one && one.lat != null) { f.elements.lat.value = lat = one.lat; f.elements.lon.value = lon = one.lon; }
     if (optional && lat === null && lon === null) return {};
     const bad = lat === null && lon === null ? "Add the location: sunrise, sunset, the weather and the rut date come from it. Type the numbers, or paste “lat, lon” from a maps app."
       : lat === null || lon === null ? "Fill in both boxes: latitude and longitude."
       : !isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180 ? "Latitude goes from -90 to 90 and longitude from -180 to 180. Check the numbers."
       : lat === 0 && lon === 0 ? "0, 0 is in the ocean, not a hunting spot. Type your spot’s numbers." : "";
-    if (bad) { msg.className = "msg err"; msg.textContent = bad; (lat === null ? f.elements.lat : f.elements.lon).focus(); return null; } return {lat, lon}; };
+    if (bad) { msg.className = "msg err"; msg.textContent = bad; (lat === null ? f.elements.lat : f.elements.lon).focus(); return null; }
+    // swapped numbers or a lost minus sign (a spot outside the US and Canada that would be inside when fixed): ask first
+    if (!window.chfLatLon.confirmSpot(f.elements.lat, f.elements.lon)) { msg.className = "msg err"; msg.textContent = "Check the location above first."; return null; }
+    return {lat, lon}; };
   box.querySelectorAll("form.propform").forEach(f => {
     const P = PROPS.find(x => x.property_id === +f.dataset.id) || {};
     bindRut(f, P); bindGeo(f, f.querySelector(".msg"));

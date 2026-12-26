@@ -100,7 +100,7 @@ state or province, from the table built into the server, see [data sources](data
 for that place, such as Louisiana or Florida, a location outside the US and Canada, or a property with no location
 of its own: nothing is borrowed from the server's location or the cameras' spots). `label` and `advice` are the
 card's plain words ("typical for Virginia, estimate", "typical for Tennessee, rough estimate", "your own date",
-"enter yours", "no date yet"); `varies` is the range of dates inside a state that varies by county; `fallback` is
+"enter yours", "no date yet"); `varies` is no longer used (always `null`); `fallback` is
 the server-wide `RUT_PEAK`, used while the property has no date. Adding or moving a property looks its typical date
 up again; the owner's own date is kept. A changed date runs the forecast's self-check again at once, and the
 forecast's `self_check.pending` is true until it has run. Share keys never get `rut`, `lat` or `lon`.

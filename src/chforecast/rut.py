@@ -23,7 +23,8 @@ from importlib import resources
 
 BORDER_KM = 1.5      # this close to the hand-drawn Canada or Mexico line, that line decides, not the rounded state outline
 OFFSHORE_KM = 50     # outside every state, Canada and Mexico: the nearest state up to this far (an island, a bad tap)
-MEDIUM = {"pgc", "vdwr", "inhs"}   # one published statewide date for a state where breeding is tightly timed
+MEDIUM = {"pgc", "vdwr", "scdnr"}  # one statewide date published by the state's own agency, read first-hand
+RULES = {"northern", "upper_south"}   # a rule of thumb, not a date published for that state: a rough estimate
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 TABLE_PROBLEM = ("The server's built-in rut date table couldn't be read, so there's no typical date. Enter your own "
                  "date, and update or reinstall the server to get the table back.")
@@ -281,15 +282,16 @@ def describe(code: str | None) -> dict:
     r = table()["regions"].get(code or "")
     if r is None:
         return {"region": None, "region_name": None, "value": None, "src": None, "source": None, "source_url": None,
-                "confidence": None, "varies": None, "note": None}
+                "confidence": None, "varies": None, "note": None, "explained": False}
     src = table()["sources"].get(r.get("src") or "")
     value = valid_md(r.get("value"))
     varies = r.get("varies")
     varies = list(varies) if isinstance(varies, list) and len(varies) == 2 and all(valid_md(v) for v in varies) else None
-    conf = None if value is None else "rough" if r.get("rough") else "medium" if r.get("src") in MEDIUM and not varies else "low"
+    conf = None if value is None else "rough" if r.get("rough") or r.get("src") in RULES else "medium" if r.get("src") in MEDIUM and not varies else "low"
     return {"region": code, "region_name": r["name"], "value": value, "src": r.get("src"),
             "source": src["name"] if src else None, "source_url": (src or {}).get("url"),
-            "confidence": conf, "varies": varies, "note": r.get("note") if isinstance(r.get("note"), str) else None}
+            "confidence": conf, "varies": varies, "note": r.get("note") if isinstance(r.get("note"), str) else None,
+            "explained": bool(r.get("rough"))}     # its own note says why it is rough
 
 
 def _words(peak, source, d, located: bool) -> tuple[str, str | None]:
@@ -299,10 +301,12 @@ def _words(peak, source, d, located: bool) -> tuple[str, str | None]:
               "fine-tune it for your spot.") if d["varies"] else None
     advice = " ".join(x for x in (d["note"], varies) if x) or None
     if peak and source == "manual":
-        return "your own date", (f"Typical for {name}: {pretty(d['value'])}, an estimate." if d["value"] else None)
+        kind = "a rough estimate" if d["confidence"] == "rough" else "an estimate"
+        return "your own date", (f"Typical for {name}: {pretty(d['value'])}, {kind}." if d["value"] else None)
     if peak and source == "preset" and name:
         if d["confidence"] == "rough":
-            return f"typical for {name}, rough estimate", " ".join(x for x in (d["note"], "Fine-tune it for your spot.") if x)
+            why = None if d["explained"] else f"A rule of thumb for this part of the country, not a date published for {name}."
+            return f"typical for {name}, rough estimate", " ".join(x for x in (why, d["note"], "Fine-tune it for your spot.") if x)
         return f"typical for {name}, estimate", advice
     if peak:
         return "estimate", None

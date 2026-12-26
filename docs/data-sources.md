@@ -381,22 +381,27 @@ found from the property's latitude and longitude on your server, with a state ou
   conception date in a University of Tennessee master's thesis (Basinger 2013, "Rutting behavior and factors
   influencing vehicle collisions of white-tailed deer in Middle Tennessee", read December 26, 2026 in the
   university's public repository): 16 does collected by the agency at one site in Middle Tennessee after the 2010
-  rut, conception from Nov 11 to Jan 8, mean Nov 24, peak Nov 18 to Dec 6. One place and one season, so the card
+  rut, conception from Nov 11 to Jan 8, mean Nov 24, peak Nov 18 to Dec 6. All three (the 16 does, the mean and
+  the peak window) are in the thesis PDF under "Timing of Conception", on the page numbered 28 (page 42 of the
+  file); the repository's summary page, which the card links to, doesn't give the dates. One place and one season, so the card
   says "rough estimate" and that the rut can differ by region. Only those dates were taken; the thesis is its
   author's copyright and nothing else of it is copied.
 - **No state date where one date would mislead.** Where an agency's own map spans more than about six weeks
   (Florida, Alabama, Georgia, Mississippi, North Carolina, Texas), the table stores **no date**: the card says
   "enter yours", gives the range in plain words and names the agency's map to look the county up on. South Carolina
-  keeps a date because its agency publishes a statewide average (Oct 30) and its range is about six weeks; the
-  card says it varies by county.
+  keeps a date because its agency publishes a statewide one: the 2022 Deer Harvest Report (Figure 3) gives the
+  average conception date, Oct 30, and peak breeding from Oct 6 to Nov 16. The card says just that.
 - **Louisiana and Arkansas have no date.** The Louisiana Department of Wildlife and Fisheries publishes a parish
   map ("Deer Breeding Periods", wlf.louisiana.gov), but its site turned our automated request away, so we didn't
   read it. The Arkansas Game and Fish Commission publishes a rut map by zone (agfc.com) that we didn't read
   first-hand, so no number is stored or credited to it. Both cards say "enter yours" and name the map.
 - **Rules of thumb** fill the states with no published date (most of the North, the Plains and the West): deer north
   of about 36° N breed in a tight mid-November window set by day length, as the Pennsylvania, Virginia, Illinois
-  and Wisconsin sources agree. Canada has no source of its own here: its provinces borrow that northern date and
-  say "rough estimate". Arizona and southwestern New Mexico have no date (Coues white-tailed deer breed around
+  and Wisconsin sources agree. Every state on a rule of thumb says "rough estimate" and that the date
+  isn't one published for that state. Canada has no source of its own here: its provinces borrow that northern date and
+  say "rough estimate" too. Illinois also says "rough estimate": its source file didn't open when the date was
+  re-checked on December 26, 2026 (no answer; not retried or worked around), so the date stands as cited, unread.
+  The USGS page behind the northern rule turns automated clients away and was not re-read either. Arizona and southwestern New Mexico have no date (Coues white-tailed deer breed around
   January and mule deer earlier; we have no source to credit a date to). Alaska, Hawaii, Puerto Rico, Newfoundland
   and Labrador and northern Canada have no date.
 - **The state outline** is made from the US Census Bureau's cartographic boundary file of states (1:20,000,000,
@@ -414,9 +419,9 @@ found from the property's latitude and longitude on your server, with a state ou
 | [Upper South rule of thumb](https://dwr.virginia.gov/blog/virginias-deer-with-justin-folks-fawning-dates-are-key-to-rut-timing/) | Delaware, District of Columbia, Kentucky, Maryland, Missouri, Oklahoma, West Virginia | States between the northern band and the Deep South with no published statewide date: mid-November, next to the linked Virginia DWR date (Nov 16) and the northern band. |
 | [Pennsylvania Game Commission](https://www.pa.gov/agencies/pgc/wildlife/discover-pa-wildlife/white-tailed-deer/when-is-the-rut) | Pennsylvania | "When is the rut?": median conception in mid-November. |
 | [Virginia DWR](https://dwr.virginia.gov/blog/virginias-deer-with-justin-folks-fawning-dates-are-key-to-rut-timing/) | Virginia | Peak conception about Nov 16, back-dated from the early-June fawn drop. |
-| [Illinois Natural History Survey](https://wwv.inhs.illinois.edu/files/9714/9012/4498/Reproductive_characteristics_of_female_white-tailed_deer_Odocoileus_virginianus_in_the_Midwestern_USA..pdf) | Illinois | Green et al. 2017: mean conception Nov 10 (3,884 does, 2003-2013). |
+| [Illinois Natural History Survey](https://wwv.inhs.illinois.edu/files/9714/9012/4498/Reproductive_characteristics_of_female_white-tailed_deer_Odocoileus_virginianus_in_the_Midwestern_USA..pdf) | Illinois | Green et al. 2017: mean conception Nov 10 (3,884 does, 2003-2013), as cited; the file did not open when the date was re-checked (December 26, 2026), so it is a rough estimate. |
 | [NC Wildlife Resources Commission](https://www.ncwildlife.gov/media/4373/download?attachment=) | No date stored: North Carolina reads "enter yours" and points here | Estimated Peak Conception Dates by county, updated 2025 (early October to mid-December). Pointed to only: too wide for one state date. |
-| [South Carolina DNR](https://www.dnr.sc.gov/wildlife/deer/pdf/2022harvest/2022DeerHarvestReport.pdf) | South Carolina | 2022 Deer Harvest Report: average conception date Oct 30 (historic data); earlier on the coast, later in the mountains. |
+| [South Carolina DNR](https://www.dnr.sc.gov/wildlife/deer/pdf/2022harvest/2022DeerHarvestReport.pdf) | South Carolina | 2022 Deer Harvest Report, Figure 3: average conception date Oct 30 statewide; peak breeding Oct 6 to Nov 16. |
 | [Georgia DNR](https://georgiawildlife.com/rut-map) | No date stored: Georgia reads "enter yours" and points here | Peak Deer Movement rut map by county (mid-October to late December). Pointed to only: too wide for one state date. |
 | [Florida FWC](https://myfwc.com/media/18766/statewide-rut-map.pdf) | No date stored: Florida reads "enter yours" and points here | White-Tailed Deer Breeding Chronology in Florida (2018): from August in the south to February in the panhandle. Pointed to only: too wide for one state date. |
 | [Alabama DCNR](https://www.outdooralabama.com/node/3171) | No date stored: Alabama reads "enter yours" and points here | Alabama rut map (2019): mid-November to early February, and weeks apart inside one county. Pointed to only: too wide for one state date. |

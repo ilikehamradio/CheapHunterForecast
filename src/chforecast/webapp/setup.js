@@ -100,6 +100,7 @@ function stepLocation() {
   $("snext").onclick = async () => {
     // both numbers typed or pasted into one box ("36.07, -84.87"): split them, as a paste does
     const one = !$("slat").value.trim() !== !$("slon").value.trim() && window.chfLatLon.parse($("slat").value.trim() || $("slon").value.trim());
+    if (one && one.typed) { $("slat").value = one.typed.lat; $("slon").value = one.typed.lon; }
     if (one && one.lat != null) { $("slat").value = one.lat; $("slon").value = one.lon; }
     const a = $("slat").value.trim().replace(",", "."), o = $("slon").value.trim().replace(",", ".");
     // no skipping: every property needs a location (said with the reason, and how to get the numbers)
@@ -107,6 +108,9 @@ function stepLocation() {
     const lat = Number(a), lon = Number(o);
     if (!a || !o || !isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) { err("Give both numbers: latitude between -90 and 90, longitude between -180 and 180."); return; }
     if (lat === 0 && lon === 0) { err("0, 0 is in the ocean, not where your cameras are. Type your spot’s numbers, or press and hold it in a maps app to copy them."); return; }
+    // swapped numbers or a lost minus sign: ask first ("Did you mean …?" under the boxes), never save it silently
+    if (!window.chfLatLon.confirmSpot($("slat"), $("slon"))) { err("Check the location above first."); return; }
+    err("");
     // the server's location, and the first property's own (its typical rut date comes back with it: shown at the end)
     try { await api("web/api/admin/settings", {method: "PUT", body: {lat: round2(lat), lon: round2(lon)}, btn: $("snext"), ok: null});
       const p = await api("api/v1/properties/1", {method: "PATCH", body: {lat: round2(lat), lon: round2(lon)}, btn: $("snext"), ok: null});

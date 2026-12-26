@@ -1704,10 +1704,11 @@ nowhere. It's an **estimate** for a whole state, so adjust it to what you see on
   one state date would mislead: the note gives the range and names the state wildlife agency's map to look your
   county up on. Arizona and southwestern New Mexico (Coues deer), Alaska, Hawaii and spots outside the US and
   Canada have none either. Pick the Month and Day yourself.
-- **"Rough estimate"** (Tennessee, Canada): the date rests on little. Tennessee publishes no statewide date, so
-  its Nov 24 comes from one Middle Tennessee study, and the rut can differ by region. Canada borrows the northern
-  states' date. Fine-tune it for your spot.
-- **"Varies a lot by county"** (South Carolina): the note gives the range across the state.
+- **"Rough estimate":** the date rests on little, and the note says why. Most states have no published statewide
+  date, so theirs is a rule of thumb for that part of the country (mid-November in the North). Tennessee's Nov 24
+  comes from one Middle Tennessee study, and the rut can differ by region. Canada borrows the northern states'
+  date. Fine-tune it for your spot. Plain "estimate" (Pennsylvania, Virginia, South Carolina) is a date the state's
+  own wildlife agency published.
 - **"No date yet":** a property with no location of its own has no typical date (the server's location or its
   cameras' spots aren't used: they may be in another state). Add its location in the same form, or just enter
   your own date.
@@ -1750,7 +1751,9 @@ server-wide **Peak of the rut** in Location & time is used only for a property w
 - It takes `33.30, -108.45`, `33.30 -108.45`, `33.3° N, 108.45° W`, `33°18'00.0"N 108°27'00.0"W`, a `geo:` link or a
   map link with the spot in it.
 - Works for properties, camera locations, the default location and the setup wizard.
-- If the numbers look swapped (longitude first), nothing is filled and the box says so: latitude comes first.
+- If the numbers look swapped (longitude first) or a minus sign is missing, the spot lands outside the United
+  States and Canada and the box asks **Did you mean 36.07, -84.87?** Tap **Use** to take it, or **Keep** if you
+  really hunt there. A paste that can't be read changes nothing and says so.
 
 > **Good to know**
 >

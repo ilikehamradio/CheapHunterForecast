@@ -63,11 +63,7 @@ def test_the_table_has_every_state_and_province_and_only_real_dates():
     # no state date where the agency's own range is wider than about six weeks, or where the numbers were second-hand
     for code in ("LA", "AR", "FL", "AL", "GA", "TX", "MS", "NC", "AZ", "NM-SW"):
         assert t["regions"][code]["value"] is None and "enter" in t["regions"][code]["note"].lower(), code
-    for code, r in t["regions"].items():
-        if r.get("varies") and r.get("value"):
-            a, b = (date(2000 + (v < "07"), int(v[:2]), int(v[3:])) for v in r["varies"])
-            v = r["value"]
-            assert (b - a).days <= 46 and a <= date(2000 + (v < "07"), int(v[:2]), int(v[3:])) <= b, code
+    assert not [code for code, r in t["regions"].items() if r.get("varies")]      # no range is stored any more
     # Tennessee: a real Tennessee source, and said to be rough
     tn = t["regions"]["TN"]
     assert (tn["value"], tn["src"], tn.get("rough")) == ("11-24", "utk", True)
@@ -191,11 +187,29 @@ def test_a_state_whose_rut_spans_months_has_no_date_and_says_where_to_look(code,
     assert "confidence" not in i["advice"].lower()
 
 
-def test_south_carolina_keeps_its_agencys_date_and_says_it_varies():
+def test_south_carolina_keeps_its_agencys_statewide_date_and_peak_window():
     d = rut.describe("SC")
     i = rut.info(row(rut_peak=d["value"], rut_source="preset", rut_preset=d["value"], rut_region="SC"))
-    assert d["value"] == "10-30" and i["label"] == "typical for South Carolina, estimate"
-    assert i["advice"] == "The rut varies a lot by county in South Carolina (Oct 16 to Nov 30): fine-tune it for your spot."
+    assert (d["value"], d["varies"], i["label"]) == ("10-30", None, "typical for South Carolina, estimate")
+    assert i["advice"] == "The state's average. Peak breeding there runs from Oct 6 to Nov 16."
+    assert "county" not in json.dumps(rut.table()["regions"]["SC"]) + rut.table()["sources"]["scdnr"]["detail"]
+
+
+@pytest.mark.parametrize("code", sorted(k for k, r in rut.table()["regions"].items() if r.get("value")))
+def test_only_a_date_its_states_own_agency_published_is_a_plain_estimate(code):
+    """A rule of thumb, a borrowed date, one small study or a source that couldn't be re-checked: "rough estimate",
+    with the reason in plain words, on the card and under an owner's own date."""
+    d = rut.describe(code)
+    i = rut.info(row(rut_peak=d["value"], rut_source="preset", rut_preset=d["value"], rut_region=code))
+    own = rut.info(row(rut_peak="10-01", rut_source="manual", rut_preset=d["value"], rut_region=code))
+    if code in ("PA", "VA", "SC"):
+        assert d["confidence"] == "medium" and i["label"] == f"typical for {d['region_name']}, estimate"
+        assert own["advice"].endswith(", an estimate.")
+    else:
+        assert d["confidence"] == "rough" and i["label"] == f"typical for {d['region_name']}, rough estimate"
+        assert i["advice"].endswith("Fine-tune it for your spot.") and len(i["advice"]) > 40
+        assert own["advice"] == f"Typical for {d['region_name']}: {rut.pretty(d['value'])}, a rough estimate."
+    assert (i["advice"] or "").count("rule of thumb") <= 1 and (i["advice"] or "").count("Borrowed") <= 1
 
 
 def test_canada_is_a_rough_estimate_borrowed_from_the_northern_states():
@@ -762,3 +776,38 @@ def test_the_demos_camera_spots_and_rut_dates_follow_the_demo_location(tmp_path)
 def test_both_sides_of_the_border_towns(name, lat, lon, want):
     """Public town centers on each side of a border river or line: the hand-drawn line decides next to it."""
     assert rut.region_at(lat, lon) == want, name
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_swapped_numbers_or_a_lost_minus_sign_are_asked_about_not_saved():
+    """Outside the US and Canada, and inside when swapped or given its minus sign back: "Did you mean ...?". A real
+    spot elsewhere, and any spot inside, goes as typed. Made-up public points."""
+    from chforecast.web import WEB_DIR
+    cases = [[-84.87, 36.07], [36.07, 84.87], [84.87, 36.07], [36.07, -84.87], [51.5, -0.12], [-33.87, 151.21],
+             [48.85, 2.35], [19.5, -155.5], [64.8, -147.7], [0, 0], [-75.5, 40.1], [33.3, 108.45]]
+    texts = ["-84.87, 36.07", "36.07, 84.87", "36,07, -84,87", "36.07, -84.87", "51.5, -0.12"]
+    js = ("globalThis.window = globalThis; require(%s); const L = window.chfLatLon;"
+          "console.log(JSON.stringify([%s.map(c => L.suggest(c[0], c[1])), %s.map(t => L.parse(t))]));"
+          % (json.dumps(str(WEB_DIR / "latlon.js")), json.dumps(cases), json.dumps(texts)))
+    sug, par = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    tn, no = {"lat": 36.07, "lon": -84.87}, None
+    assert sug == [tn, tn, tn, no, no, no, no, no, no, no, {"lat": 40.1, "lon": -75.5}, {"lat": 33.3, "lon": -108.45}]
+    assert par[0] == {"error": "That spot is outside the United States and Canada. Did you mean 36.07, -84.87?",
+                      "suggest": tn, "typed": {"lat": -84.87, "lon": 36.07}}
+    assert par[1]["suggest"] == tn and par[1]["typed"] == {"lat": 36.07, "lon": 84.87}
+    assert par[2] == tn and par[3] == tn                    # decimal commas are read; a good pair goes as it is
+    assert par[4] == {"lat": 51.5, "lon": -0.12}            # a real spot elsewhere is nobody's mistake
+    ll = (WEB_DIR / "latlon.js").read_text()
+    # the question has one tap to take the fix and one to keep the spot on purpose; both forms ask before saving
+    assert 'btn("Use " + g.lat + ", " + g.lon' in ll and 'btn("Keep " + typed.lat + ", " + typed.lon' in ll
+    assert "if (!window.chfLatLon.confirmSpot(f.elements.lat, f.elements.lon))" in APP
+    assert 'if (!window.chfLatLon.confirmSpot($("slat"), $("slon")))' in SETUP
+    # a paste that can't be read says so and changes nothing; the tip line is found above the boxes' own row
+    assert "That isn’t a location we can read, so nothing was changed. Paste two numbers like 36.07, -84.87." in ll
+    assert 'say(pr.box, r.error + " Nothing was changed.", true)' in ll and "function hintOf(box)" in ll
+
+
+def test_the_did_you_mean_answers_sit_on_their_own_line_with_a_gap():
+    from chforecast.web import WEB_DIR
+    assert ".llask{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}" in CSS
+    assert 'row.className = "llask"' in (WEB_DIR / "latlon.js").read_text()
