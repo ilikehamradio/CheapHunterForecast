@@ -123,6 +123,8 @@ async function main() {
   await page.keyboard.press("Escape");
   await page.unroute(/\/web\/api\/photos\/\d+$/);
   await shot("web-patterns", page.locator("#patterns"));
+  // the demo server only reads its photos; the owner's own storage can also be written to, so Delete copies shows
+  await page.evaluate(() => document.querySelectorAll("#cameras .copiesbtn").forEach((b) => { b.textContent = "Delete copies"; }));
   await shot("web-cameras", page.locator("#cameras"));
   await shot("web-method", page.locator("#method"));
   await shot("web-footer", page.locator("#foot"));        // the Open-Meteo credit, the as-is line and the optional tip link

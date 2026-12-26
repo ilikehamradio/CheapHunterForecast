@@ -90,7 +90,8 @@ async function main() {
     await d.screenshot({ path: `${out}/${name}.png`, animations: "disabled", fullPage: true,
       clip: { x, y: top + sy, width: Math.max(card.x + card.width, p.x + p.width) - x + 8, height: p.y + p.height - top + 8 } });
   };
-  const key = await d.locator("#daycard .shotbox").first().getAttribute("data-fixkey");
+  // a card with one animal (a Buck + Doe card first asks which one is wrong)
+  const key = await d.locator("#daycard .shotbox").filter({ hasNotText: "Buck + Doe" }).first().getAttribute("data-fixkey");
   const card = d.locator(`#daycard .shotbox[data-fixkey="${key}"]`);
   const saving = () => d.waitForFunction((k) => !document.querySelector(`.shotbox[data-fixkey="${k}"].saving`), key);
   await d.evaluate(() => { window.__cards = [...document.querySelectorAll(".shotbox")]; });
@@ -103,7 +104,7 @@ async function main() {
   let release; const held = new Promise((r) => { release = r; });
   await d.route("**/api/v1/corrections", async (r) => { if (r.request().method() === "POST") await held; await r.continue(); });
   const doe = d.locator('#daycard .fixpanel .fixpick[data-label="doe"]:not([disabled])');
-  const pick = (await doe.count()) ? doe : d.locator("#daycard .fixpanel .fixpick:not([disabled])").first();
+  const pick = (await doe.count()) ? doe : d.locator('#daycard .fixpanel .fixpick[data-label="fawn"]');
   const label = await pick.getAttribute("data-label"), name = (await pick.textContent()).trim();
   const t0 = Date.now();
   await pick.click();
