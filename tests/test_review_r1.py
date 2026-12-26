@@ -638,3 +638,153 @@ def test_late_photos_by_count_and_by_row_on_odd_marks(service):
                      {"photo_max_ts": None}, {"photo_max_ts": ""}, {"photo_count": None, "photo_max_id": None}):
             assert selfcheck.late_photos(con, {**base, **junk}) is False, junk
         assert selfcheck.late_photos(con, {}) is False
+
+
+# ------------------------------------------------------------------ F14: weather turned off isn't a failed fetch
+def _demo_copy(demo, tmp_path, **kw):  # noqa: F811
+    shutil.copy(demo / "forecast.db", tmp_path / "forecast.db")
+    con = db.connect(tmp_path / "forecast.db")
+    s = Settings(**{**dict(data_dir=tmp_path, tz="America/Denver", lat=33.30, lon=-108.45, weather_enabled=False), **kw})
+    return con, s
+
+
+def test_weather_turned_off_isnt_called_a_failed_fetch(demo, tmp_path):  # noqa: F811
+    """The reviewer's R6."""
+    con, s = _demo_copy(demo, tmp_path)
+    with con:
+        con.execute("DELETE FROM weather_forecast")
+    f = forecast.build(con, s)
+    notes = [n for p in f["properties"] for n in p["notes"]]
+    assert not any("fetch" in n for n in notes), notes
+    assert forecast.NO_WEATHER_OFF in notes and "Settings → Location & time" in forecast.NO_WEATHER_OFF
+    assert f["weather_off"] is True
+    # said once at the top, however many properties there are
+    assert f["notes"].count(forecast.NO_WEATHER_OFF) == 1, f["notes"]
+    # weather on and nothing stored (the server is offline, or the fetch failed): that's what it says
+    s.weather_enabled = True
+    f = forecast.build(con, s)
+    notes = [n for p in f["properties"] for n in p["notes"]]
+    assert forecast.NO_WEATHER in notes and forecast.NO_WEATHER_OFF not in notes and f["weather_off"] is False
+    # no location: that's the cause named, not the weather
+    s2 = Settings(data_dir=tmp_path, tz="America/Denver", weather_enabled=False)
+    with con:
+        con.execute("UPDATE properties SET lat = NULL, lon = NULL")
+        con.execute("UPDATE cameras SET lat = NULL, lon = NULL")
+    f = forecast.build(con, s2)
+    notes = [n for p in f["properties"] for n in p["notes"]]
+    assert f["location_missing"] and not any("weather forecast" in n.lower() for n in notes), notes
+
+
+def test_the_web_app_words_weather_off_with_the_way_to_turn_it_on():
+    js = (ROOT / "src/chforecast/webapp/app.js").read_text()
+    assert 'F.weather_off ? (GUEST ? "The owner turned the weather forecast off' in js
+    assert 'href="#settings/location">Turn it on</a>' in js
+
+
+# ------------------------------------------------------------------ F16: 0, 0 is refused everywhere, like in Settings
+def test_zero_zero_is_refused_for_a_property_and_a_camera(service):
+    with service.writer() as con:
+        add_photo(con, "sd", datetime(2026, 11, 1, 6))
+    client = TestClient(create_app(service))
+    for method, url in (("patch", "/api/v1/properties/1"), ("patch", "/api/v1/cameras/sd"), ("post", "/api/v1/properties")):
+        for zero in ({"lat": 0, "lon": 0}, {"lat": 0.0, "lon": -0.0}):
+            body = {**zero, **({"name": "Back forty"} if method == "post" else {})}
+            r = getattr(client, method)(url, headers=ADMIN, json=body)
+            assert r.status_code == 422 and "0, 0 is in the ocean" in r.text, (url, zero, r.status_code, r.text)
+        for junk in ({"lat": 200, "lon": 0}, {"lat": "abc", "lon": 1}, {"lat": 5}, {"lat": True, "lon": False},
+                     {"lat": None, "lon": 3}, {"lat": float("1e400") if False else 1e308, "lon": 0}):
+            body = {**junk, **({"name": "Back forty"} if method == "post" else {})}
+            assert getattr(client, method)(url, headers=ADMIN, json=body).status_code == 422, (url, junk)
+    with service.writer() as con:
+        assert con.execute("SELECT count(*) FROM properties").fetchone()[0] == 1
+        assert con.execute("SELECT lat, lon FROM properties").fetchone()[:] == (None, None)
+        assert con.execute("SELECT lat, lon FROM cameras").fetchone()[:] == (None, None)
+    # on the equator or the prime meridian alone is a real place; clearing still works
+    assert client.patch("/api/v1/properties/1", headers=ADMIN, json={"lat": 0, "lon": 33.3}).status_code == 200
+    assert client.patch("/api/v1/cameras/sd", headers=ADMIN, json={"lat": 51.5, "lon": 0}).status_code == 200
+    assert client.patch("/api/v1/properties/1", headers=ADMIN, json={"lat": None, "lon": None}).status_code == 200
+
+
+# ------------------------------------------------------------------ F18: a part of the cameras while a check is pending
+def test_a_part_of_the_cameras_isnt_promised_percentages_while_the_check_is_pending(demo, tmp_path):  # noqa: F811
+    con, s = _demo_copy(demo, tmp_path, visit_gap_minutes=45)       # the setup changed: the check is pending
+    assert selfcheck.due(con, s=s)
+    one = con.execute("SELECT camera FROM cameras ORDER BY (SELECT count(*) FROM photos p WHERE p.camera = "
+                      "cameras.camera) DESC LIMIT 1").fetchone()[0]
+    whole = forecast.build(con, s)
+    assert whole["self_check"]["pending"]
+    part = forecast.build(con, s, cameras=[one])
+    assert part["animals"], "the busiest demo camera has enough visits for a forecast"
+    for a in part["animals"].values():
+        assert not a["show_pct"] and a["pct_note"] == forecast.PCT_NOTE_PART, a["pct_note"]
+        assert "show once it's done" not in a["pct_note"] and a["pct_reason"] != "checking"
+    # no stored check at all (a new server): the same for a part, "Checking…" for all of them
+    with con:
+        db.set_meta(con, selfcheck.MODEL_META, "")
+    for a in forecast.build(con, s, cameras=[one])["animals"].values():
+        assert a["pct_note"] == forecast.PCT_NOTE_PART and a["pct_reason"] == "more_weeks"
+    for a in forecast.build(con, s)["animals"].values():
+        assert a["pct_reason"] == "checking" and a["pct_note"].startswith("Checking the forecast")
+
+
+# ------------------------------------------------------------------ F19: the no-location note is true as worded
+def test_the_no_location_note_doesnt_say_percentages_cant_be_checked():
+    assert "can't be checked" not in forecast.PCT_NO_LOCATION
+    assert forecast.PCT_NO_LOCATION.startswith("Set your cameras' location in Settings → Location & time")
+    assert "Until then there's no percentage here" in forecast.PCT_NO_LOCATION
+
+
+# ------------------------------------------------------------------ F20: the rut note, once, and only for the owner
+def _two_properties(service):
+    t0 = start(40)
+    with service.writer() as con:
+        season(con, "sd", t0, range(39))
+        season(con, "north", t0, range(39))
+        pid = con.execute("INSERT INTO properties (name, created_at) VALUES ('Back forty', '2026-01-01T00:00:00')").lastrowid
+        con.execute("UPDATE cameras SET property_id = ? WHERE camera = 'north'", (pid,))
+    return pid
+
+
+def rut_notes(f):
+    return [n for n in f["notes"] if "peak of the rut" in n]
+
+
+def test_the_rut_note_is_said_once_and_names_properties_only_when_they_differ(service):
+    pid = _two_properties(service)
+    with service.writer() as con:
+        f = forecast.build(con, service.settings)
+        assert rut_notes(f) == ["No peak of the rut set, so the forecast leaves the rut out. Enter it in Settings → "
+                                "Location & time if you know it."]
+        con.execute("UPDATE properties SET rut_peak = '11-10' WHERE property_id = 1")
+        f = forecast.build(con, service.settings)
+        assert rut_notes(f) == ["Back forty: no peak of the rut set, so the forecast leaves the rut out there. Enter "
+                                "it in Settings → Location & time if you know it."]
+        con.execute("UPDATE properties SET rut_peak = '11-12' WHERE property_id = ?", (pid,))
+        assert rut_notes(forecast.build(con, service.settings)) == []
+        # a date that isn't one (a hand edit, an old backup) is no date: the note is back, no crash
+        for junk in ("02-30", "soon", "13-45", "  "):
+            con.execute("UPDATE properties SET rut_peak = ?", (junk,))
+            assert len(rut_notes(forecast.build(con, service.settings))) == 1, junk
+    service.settings.rut_peak = "11-08"                   # the server-wide date covers every property
+    with service.writer() as con:
+        assert rut_notes(forecast.build(con, service.settings)) == []
+
+
+def test_a_share_key_doesnt_get_the_owners_rut_note(service):
+    from chforecast import access
+    _two_properties(service)
+    with service.writer() as con:
+        key = access.create(con, "Guest", ["forecast"], "2026-01-01T00:00:00")[1]
+    service.request_forecast()
+    service.work_once()
+    client = TestClient(create_app(service))
+    mine = client.get("/api/v1/forecast", headers=ADMIN).json()
+    theirs = client.get("/api/v1/forecast", headers={"Authorization": f"Bearer {key}"}).json()
+    assert len(rut_notes(mine)) == 1 and rut_notes(theirs) == []
+    assert [n for n in theirs["notes"] if "check your state's regulations" in n]       # the rest stays
+    # a forecast stored by the version before (a note per property) is cleaned for a guest too
+    old = {"notes": ["Forecast only.", "Main property: no peak of the rut set, so the forecast leaves the rut out. "
+                                       "Enter it in Settings if you know it."]}
+    assert forecast.for_guest(old)["notes"] == ["Forecast only."]
+    for junk in ({}, {"notes": None}, {"notes": []}):
+        forecast.for_guest(junk)

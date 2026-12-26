@@ -624,7 +624,7 @@ def create_app(service) -> FastAPI:
             fc["animals"] = {animal: fc["animals"][animal]}
             for q in fc.get("properties", []):
                 q["animals"] = {k: v for k, v in q["animals"].items() if k == animal}
-        return fc
+        return fc if p.admin else forecast.for_guest(fc)
 
     @app.get(v1 + "/properties")
     def get_properties(p: access.Principal = Depends(principal)):
@@ -703,6 +703,10 @@ def create_app(service) -> FastAPI:
     def latlon(lat, lon) -> tuple:
         if (lat is None) != (lon is None):
             raise HTTPException(422, "give both latitude and longitude, or neither")
+        if lat == 0 and lon == 0:
+            # what an empty GPS or a blank form gives (Settings refuses it too): in the ocean, never a hunting spot
+            raise HTTPException(422, "0, 0 is in the ocean, not where your cameras are. Type your spot's numbers, "
+                                     "or press and hold it in a maps app to copy them.")
         return lat, lon
 
     def why_not_delete(c, pid: int) -> str | None:

@@ -38,7 +38,7 @@ so an uptime monitor can check `/` or `/api/v1/health` with either. The token is
 |---|---|---|
 | `GET /api/v1/whoami` | any key | `{"role": "admin"}` or `{"role": "share", "key_id", "label", "scopes", "properties", "cameras"}` (`null` = no limit), so a client can show the right screens |
 | `GET /api/v1/properties` | any key | `[{"property_id", "name", "cameras": [{"camera", "name"}]}]`, only what the key can see (a share key sees a property only if it can see one of its cameras). The admin also gets `note`, `lat`, `lon`, `default` and each camera's `lat`, `lon`, `facing` and `fov` |
-| `POST /api/v1/properties`, `PATCH/DELETE /api/v1/properties/{id}` | admin | add `{name, note?, lat?, lon?}` (lat and lon together or neither), rename or relocate (both `null`: back to the default location), set `rut_peak` (`"11-15"`, this property's peak of the rut; `""`: the server-wide `RUT_PEAK`; a change builds the forecast again and reruns its self-check at once, as a location change does), delete (refused for the first property, one with cameras, or one a share key uses) |
+| `POST /api/v1/properties`, `PATCH/DELETE /api/v1/properties/{id}` | admin | add `{name, note?, lat?, lon?}` (lat and lon together or neither; `0, 0` is refused with a 422, as in Settings and for a camera), rename or relocate (both `null`: back to the default location), set `rut_peak` (`"11-15"`, this property's peak of the rut; `""`: the server-wide `RUT_PEAK`; a change builds the forecast again and reruns its self-check at once, as a location change does), delete (refused for the first property, one with cameras, or one a share key uses) |
 | `GET /api/v1/forecast?days=7&animal=buck&cameras=&properties=` | admin, `forecast` | hourly chance per animal, hot/cold heat, best sit windows, weather, for a camera selection (see below) |
 | `GET /api/v1/visits`, `/api/v1/sightings` | admin, `activity` | history, filter with `from`, `to`, `cameras`, `properties`, `label` (`camera=` still works); visits carry `property_id`. With `photos` (and for the admin) each also carries `photo_id`: the photo this caller may open, or `null` (a key without `photos` gets no `photo_id` field at all) |
 | `GET /web/api/season?cameras=&properties=` | any key | the season statistics behind the web page (week, season log, patterns, photos). The admin gets all of it. A share key gets only its own cameras and their properties (naming any other camera or property, even one that doesn't exist, is 403), and never notes, clocks, offsets, camera or property locations, the server version or when people were at the camera (`people` is always `[]`). Without `activity` it gets only what the week needs (`week`, sun times and daily weather from today, feeder times); with `activity` also `log`, `summary`, `tod`, `tiles`, `first`, `last` and the past `days`. Each visit's photo id is `null` unless the key has `photos` and may open that photo (its cameras, no person or vehicle); how it was labeled says only `checked` or `model` |
@@ -284,6 +284,18 @@ own, no default in Settings → Location & time and no camera spot (a property w
 its cameras' spots, else of every camera's). Then there's no sunrise, sunset or weather there, and animals without a
 percentage say `pct_reason: "no_location"`. Which properties: `properties[].location_set`. Coordinates are never
 sent; share keys see the same flag and no locations.
+
+`weather_off` (newer servers) is `true` when the owner turned **Use the weather forecast** off: a property with a
+location then has no hours for the coming week, and its note says so with where to turn it on ("The weather
+forecast is turned off, so there are no odds for the coming week: turn on Use the weather forecast in Settings →
+Location & time."), not that a fetch failed. With the weather on and nothing fetched the note is "No weather
+forecast available, so no odds for the coming week: the server couldn't fetch it and tries again by itself."
+
+`notes` are said once each. The owner's to-do note about the peak of the rut ("No peak of the rut set, so the
+forecast leaves the rut out. Enter it in Settings → Location & time if you know it.", or naming the properties
+without one when others have it) goes to the admin only, never to a share key. A selection of part of the cameras
+always gets the note that percentages are checked on all cameras together, also while a check is pending
+(`pct_reason` is then never `checking`).
 
 **`p: null`.** While the self-check hasn't found an animal's percentages reliable (`show_pct: false`, for example on a
 new server, before about 4 weeks of photos, or for an animal whose percentages didn't come close to what happened),

@@ -58,7 +58,15 @@ PCT_NOTE_PART = ("Percentages are checked on all your cameras together, not on t
 # fixed 6 am to 6 pm and there's no weather, so the percentages can't pass the self-check. Said plainly, not
 # "not reliable": the fix is one setting away (the web app and the app link to it; a shared view words it for guests)
 PCT_NO_LOCATION = ("Set your cameras' location in Settings → Location & time for sunrise, sunset and weather. "
-                   "Without it the percentages can't be checked; better or worse than usual is still a rough guide.")
+                   "Until then there's no percentage here; better or worse than usual is still a rough guide.")
+# no hours for the coming week at a property that has a location: the weather forecast is turned off (the owner's
+# setting, named with where to turn it on), or it's on and nothing could be fetched
+NO_WEATHER_OFF = ("The weather forecast is turned off, so there are no odds for the coming week: turn on Use the "
+                  "weather forecast in Settings → Location & time.")
+NO_WEATHER = ("No weather forecast available, so no odds for the coming week: the server couldn't fetch it and "
+              "tries again by itself.")
+# the owner's own to-do notes: left out of what a share key gets (for_guest)
+RUT_NOTE = "no peak of the rut set"
 PCT_NOTE_OFF = ("Not reliable enough yet on your photos: when the forecast was checked against them, its percentages "
                 "for this animal were further off than it allows. Better or worse than usual is still a rough guide.")
 
@@ -206,9 +214,14 @@ def build(con, s, cameras=None, days=7) -> dict:
                                  "pulled yet. The forecast learns from the hours up to then and catches up when they "
                                  "come in.")
     for b in blocks:              # no peak of the rut for this property (or one that isn't a date): no rut stretch
-        if b.dates.get("rut") is None:
-            base["notes"].append(f"{b.pl.name}: no peak of the rut set, so the forecast leaves the rut out. Enter it "
-                                 "in Settings if you know it.")
+        b.no_rut = b.dates.get("rut") is None
+    # said once for the selection, not once per property; named only when some properties have a date and others not
+    no_rut = [b.pl.name for b in blocks if b.no_rut]
+    if no_rut:
+        base["notes"].append(("No peak of the rut set" if len(no_rut) == len(blocks)
+                              else f"{', '.join(no_rut)}: {RUT_NOTE}")
+                             + ", so the forecast leaves the rut out" + ("" if len(no_rut) == len(blocks) else " there")
+                             + ". Enter it in Settings → Location & time if you know it.")
     shared = views.shared(con, sel)   # cameras watching the same spot as another property's: count their copies once
     if not blocks:
         base["status"] = "no_data"
@@ -351,14 +364,15 @@ def build(con, s, cameras=None, days=7) -> dict:
             # no location comes first: it's the real cause, and the fix is one setting away
             "pct_note": (None if show_pct else PCT_NO_LOCATION if no_loc
                          else range_note(name, rg) if half is not None
+                         # a part of the cameras never gets a %: not "the percentages show once it's done"
+                         else PCT_NOTE_PART if not whole and (pending or (cal and gm["checked_hours"]))
                          else checking if pending
-                         else PCT_NOTE_PART if cal and gm["checked_hours"] and not whole
                          else recent_note(gm["recent"], rg) if cal and gm["checked_hours"] and gm["recent"]
                          and not gm["recent"].get("ok", True)
                          else PCT_NOTE_OFF if cal and gm["checked_hours"] else PCT_NOTE),
             # why there's no % in a word, for the cards: no_location (the real cause first: it never passes the
             # check without one), checking, more_weeks or not_reliable (None: it's shown)
-            "pct_reason": (None if show_pct else "no_location" if no_loc else "checking" if pending
+            "pct_reason": (None if show_pct else "no_location" if no_loc else "checking" if pending and whole
                            else "not_reliable" if cal and gm["checked_hours"] else "more_weeks"),
             # "how often it was right": only once the self-check found the percentages reliable (enough checked weeks)
             "accuracy": acc, "accuracy_note": selfcheck.accuracy_note(acc, name) if show_pct else None,
@@ -383,7 +397,7 @@ def build(con, s, cameras=None, days=7) -> dict:
             notes.append("No location set, so no sunrise, sunset or weather: set your cameras' location in "
                          "Settings → Location & time.")
         elif not b.fut:
-            notes.append("No weather forecast available (the weather fetch failed).")
+            notes.append(NO_WEATHER if s.weather_enabled else NO_WEATHER_OFF)
         base["properties"].append({
             "property_id": pl.property_id, "name": pl.name, "location_set": pl.has_location,
             "cameras": [{"camera": c, "name": names.get(c, c)} for c in b.cams],
@@ -405,6 +419,9 @@ def build(con, s, cameras=None, days=7) -> dict:
         a["hours"] = first["animals"][g]["hours"]
     base["notes"] += [n for p in base["properties"] for n in p["notes"]
                       if len(base["properties"]) == 1 or not n.startswith(("No weather", "No location"))]
+    base["notes"] = list(dict.fromkeys(base["notes"]))     # the same note from several properties: once
+    # the owner turned the weather forecast off (not a failed fetch): the pages word it, with the way to turn it on
+    base["weather_off"] = not s.weather_enabled
     if no_loc and len(base["properties"]) > 1:   # once for the selection, without naming them (a shared view reads it)
         base["notes"].append(("No location set" if len(no_loc) == len(blocks) else "Some properties have no location")
                              + ", so no sunrise, sunset or weather there: set your cameras' location in "
@@ -506,6 +523,14 @@ def get(con, s, cameras=None) -> dict | None:
 def latest(con) -> dict | None:
     r = con.execute("SELECT payload FROM forecasts WHERE selection = '' ORDER BY forecast_id DESC LIMIT 1").fetchone()
     return without_old_pct(json.loads(r[0])) if r else None
+
+
+def for_guest(f: dict) -> dict:
+    """The forecast as a share key gets it: without the owner's own to-do notes (a setting only the owner can
+    change: the peak of the rut)."""
+    if f.get("notes"):
+        f["notes"] = [n for n in f["notes"] if RUT_NOTE not in n.lower()]
+    return f
 
 
 def without_old_pct(f: dict) -> dict:

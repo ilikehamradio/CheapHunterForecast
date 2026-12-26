@@ -477,7 +477,8 @@ once for a setup change.
    promise. Keeping it to the rut stretch didn't make it closer with one season.
 
    A selection of part of the cameras (one camera, or one property of several) gets no percentage: the check
-   scores every camera together, not that part alone. Its sits are still ranked.
+   scores every camera together, not that part alone. Its sits are still ranked. Its note says so while a check
+   is pending too, never "the percentages show once it's done".
 
    Otherwise `show_pct` is false and the API sends `p: null` (above).
 

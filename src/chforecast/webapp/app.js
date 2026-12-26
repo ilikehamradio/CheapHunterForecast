@@ -288,6 +288,9 @@ function renderWeek() {
         : !S.first ? "No forecast yet: it needs photos first. " + esc(FORECAST_NEEDS)
         : (animal === "any" ? "No forecast yet." : "No forecast for " + esc(nameOf(animal).toLowerCase()) + " yet.") + " The season log below still shows every visit. " + esc(FORECAST_NEEDS))
       : F && F.location_missing ? "No odds for the coming week yet: no location is set. " + locFixHtml()
+      // the owner turned it off (the server says so: weather_off), not a fetch that failed: named, with the fix
+      : F && F.weather_off ? (GUEST ? "The owner turned the weather forecast off, so there are no odds for the coming week."
+        : 'The weather forecast is turned off, so there are no odds for the coming week. <a class="btn bannerbtn" href="#settings/location">Turn it on</a>')
       : "No weather forecast yet, so no odds for the coming week" + (GUEST ? "." : " (keep “Use the weather forecast” checked in Settings → Location &amp; time).")) + "</p>");
     weekCtx = null; renderWeekDay();
     morph($("weektabs"), ""); morph($("weekgrid"), ""); morph($("weeklegend"), ""); $("weekgrid").closest(".card").hidden = true; return;
@@ -2356,10 +2359,11 @@ function bindLocForm(f, v) {
     }));
   const md = k => { const m = f.elements[k + "_m"].value, d = f.elements[k + "_d"].value;
     return m ? (d ? String(m).padStart(2, "0") + "-" + String(d).padStart(2, "0") : null) : ""; };
-  const ll = () => {
+  // typing: still on the way to the other box (one filled, the other not yet): no error until the pair is left
+  const ll = typing => {
     const a = f.elements.lat.value.trim(), o = f.elements.lon.value.trim();
     if (!a && !o) { llMsg(window.chfLatLon.HINT || "", false); return save({lat: null, lon: null}); }
-    if (!a || !o) { llMsg("Fill in both boxes, or paste “lat, lon” from a maps app into one.", true); return; }
+    if (!a || !o) { if (typing) llMsg(window.chfLatLon.HINT || "", false); else llMsg("Fill in both boxes, or paste “lat, lon” from a maps app into one.", true); return; }
     const lat = Number(a), lon = Number(o);
     if (!isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) { llMsg("Latitude goes from -90 to 90 and longitude from -180 to 180. Check the numbers.", true); return; }
     if (lat === 0 && lon === 0) { llMsg("0, 0 is in the ocean, not where your cameras are. Type your spot’s numbers.", true); return; }
@@ -2369,9 +2373,20 @@ function bindLocForm(f, v) {
   f.onsubmit = e => { e.preventDefault(); ll(); };   // Enter in a box saves it, once
   // both boxes filled at once (a pasted "lat, lon", Use my location: not typing) save straight away
   f.addEventListener("input", e => { if (!e.isTrusted && e.target.name === "lon") ll(); });
+  // leaving the pair with one box still empty (nothing typed in it, so no change event): now it's said
+  f.addEventListener("focusout", e => {
+    const k = e.target.name || "", to = e.relatedTarget && e.relatedTarget.name;
+    if ((k === "lat" || k === "lon") && to !== "lat" && to !== "lon" && !f.elements.lat.value.trim() !== !f.elements.lon.value.trim()) ll();
+  });
   f.addEventListener("change", e => {
     const el = e.target, k = el.name || "";
-    if (k === "lat" || k === "lon") ll();
+    if (k === "lat" || k === "lon") {
+      // one box typed and the focus moved to the other (Tab, a tap): not "Fill in both boxes" yet. Where the
+      // focus went is known only after this event
+      const other = f.elements[k === "lat" ? "lon" : "lat"];
+      if (el.value.trim() && !other.value.trim()) setTimeout(() => ll(document.activeElement === other), 0);
+      else ll();
+    }
     else if (/_m$/.test(k)) { const base = k.slice(0, -2), d = f.elements[base + "_d"], keep = +d.value, m = +el.value;
       d.innerHTML = mdDays(m, Math.min(keep, monthDays(m))); d.disabled = !m; f.querySelector('[data-md="' + base + '"]').hidden = !m;
       const x = md(base); if (x !== null) save({[base]: x}); else d.focus(); }
