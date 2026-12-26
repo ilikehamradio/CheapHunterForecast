@@ -311,9 +311,22 @@ forecast available, so no odds for the coming week: the server couldn't fetch it
 
 `notes` are said once each. The owner's to-do note about the peak of the rut ("No peak of the rut set, so the
 forecast leaves the rut out. Enter it in Settings → Location & time if you know it.", or naming the properties
-without one when others have it) goes to the admin only, never to a share key. A selection of part of the cameras
-always gets the note that percentages are checked on all cameras together, also while a check is pending
-(`pct_reason` is then never `checking`).
+without one when others have it) goes to the admin only, never to a share key. While a check is pending
+`pct_reason` is `checking` whatever the selection (the stored verdict isn't this setup's). A selection of part of
+the cameras then gets a checking note that doesn't promise it a percentage of its own; afterwards it gets the note
+that percentages are checked on all cameras together.
+
+Each window also carries its own `pct_reason` (string or `null`, the same words): with several properties in the
+selection, only a window at a property that has no location says `no_location`; the others carry the reason they
+would have without it. A card should prefer the window's.
+
+`fit_hint` (string or `null`, top level, admin only): beside `fit_note`, what the owner can do when that card will
+never come: "If you took that camera down, log it and the check catches up." Show it with a way to the visit log.
+A share key always gets `null`, and its notes never send it to Settings or mention properties outside its view:
+the reason stays, in words for someone who can't fix it.
+
+`POST /api/v1/refills` with `kind: "removed"` and a `ts` after now (more than a day ahead) answers 422: "That date
+is in the future, so the camera can’t have been taken down then. Check the year."
 
 **`p: null`.** While the self-check hasn't found an animal's percentages reliable (`show_pct: false`, for example on a
 new server, before about 4 weeks of photos, or for an animal whose percentages didn't come close to what happened),

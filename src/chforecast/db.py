@@ -337,6 +337,17 @@ def now_local(zone) -> str:
     return clock.now(zone).replace(tzinfo=None).isoformat(timespec="seconds")
 
 
+def visit_time(ts) -> datetime | None:
+    """A stored visit time (refills.ts) as a plain local time, or None when it isn't one: "", words, Feb 30, a
+    number, a year the calendar can't hold. A time with an offset loses the offset (the wall time is kept)."""
+    if not isinstance(ts, str):
+        return None
+    try:
+        return datetime.fromisoformat(ts).replace(tzinfo=None)
+    except (ValueError, OverflowError):
+        return None
+
+
 FUTURE_SLACK_DAYS = 1      # a photo dated more than this after now has a wrong camera clock (set to 2099, say)
 
 

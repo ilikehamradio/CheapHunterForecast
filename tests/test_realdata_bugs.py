@@ -689,7 +689,7 @@ def test_the_web_app_shows_the_cutoff_in_the_servers_words():
     """Under the best sits and in How it works: fit_note as sent (escaped), and the hours actually used."""
     from pathlib import Path
     js = (Path(forecast.__file__).parent / "webapp" / "app.js").read_text()
-    assert "const fitNoteHtml = () => F && F.fit_note ? '<p class=\"note fitnote\">' + esc(F.fit_note) + \"</p>\" : \"\";" in js
+    assert "const fitNoteHtml = () => F && F.fit_note ? '<p class=\"note fitnote\">' + esc(F.fit_note)" in js
     assert '+ "</p>" + fitNoteHtml() : ""));' in js
     assert "(F.fit_hours - (F.fit_hours_left_out || 0)).toLocaleString()" in js
     assert '(F && F.fit_note ? esc(F.fit_note) + " " : "")' in js

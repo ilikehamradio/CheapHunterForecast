@@ -400,18 +400,27 @@ weights, before calibration.)
   picked in Settings): it's read in that zone, not the container's.
 - **Forecast weather is a forecast.** The model learned from recorded weather and is applied to forecast weather.
   The point is rounded to about 10 km.
-- **A camera that was replaced isn't waited for.** The wait above is for a card that will come in. When cameras
-  that started around or after the busy camera's last photo (from 7 days before it) have since run for at least 14
-  days (`REPLACED_MIN_DAYS`) and take at least half the photos a day it took in its last 4 weeks, its place was
-  clearly taken (a new camera id at the spot, a stolen camera put back): the hours since are watched about as well
-  as before, so they count at once, not after 120 days. A sparse motion-only camera that was there all along, or a
-  new one that takes a few photos a week, never ends the wait. A camera moved to another property, or removed with
-  its photos, holds nothing. And the owner can say a camera is gone: a logged visit **Took the camera down** for it
-  (`kind: removed`), at or after its last photo (or up to 72 h before), ends the wait at once; photos it takes
-  later count as usual. For such a camera nothing is held back and no note speaks of a next card pull: the
-  forecast's notes say what's true ("One camera's photos stop on Nov 20, and a newer camera has taken its place
-  since: no card pull is waited for, and the forecast learns from the cameras running since.", or "… and you
-  logged it as taken down: …"). No camera is named.
+- **A newer camera never ends the wait by itself.** The wait above is for a card that will come in, and only
+  the owner knows when it won't. A common setup is an SD-card camera plus a cellular camera put up after the
+  card's last photo: the card is still out there, so however busy the newer camera is and however long it has
+  run, the wait stays (an earlier version guessed "clearly replaced" from a busy newer camera; that guess is
+  gone). Three things end it: the card's photos come in; the owner logs a visit **Took the camera down** for that
+  camera (`kind: removed`), at or after its last photo (or up to 72 h before), or deletes the camera; or 120 days
+  pass (`PENDING_DAYS`). So that a camera that really is gone isn't a silent 120-day wait, the forecast says what
+  to do beside the cutoff (`fit_hint`: "If you took that camera down, log it and the check catches up.", with the
+  way to the visit log; the owner only, never a share key). A taken-down visit dated after now (a typo'd year)
+  is refused when it's entered and never believed if it's stored anyway. Photos the camera takes later count as
+  usual, and it's waited for again. For a camera logged as taken down nothing is held back and no note speaks of
+  a next card pull: the notes say what's true ("One camera’s photos stop on Nov 20, and it was logged as taken
+  down: no card pull is waited for, and the forecast learns from the cameras running since."). No camera is
+  named. A camera moved to another property, or removed with its photos, holds nothing.
+- **A weather fetch that fails is tried again in 10 minutes** (`WEATHER_RETRY`), not at the next hourly rebuild,
+  and an answer without usable hours counts as a failed fetch. Until it works the forecast says so ("No weather
+  forecast available, so no odds for the coming week: the server couldn’t fetch it and tries again by itself."),
+  also with several properties (named when it isn't all of them). A time zone change drops the stored weather
+  (its hours were in the old zone's local time) and fetches it again at once.
+- **A stored visit time that isn't a time** (a hand edit, an odd restore) is skipped: it never stops the forecast,
+  the self-check or the season log.
 - **Clock time.** The time block is clock time, which moves against sunrise at the daylight-saving change; the light
   fact follows the sun.
 - **Small samples.** It forecasts from about 12 visit hours, and categories seen for less than a day are noise. Trust

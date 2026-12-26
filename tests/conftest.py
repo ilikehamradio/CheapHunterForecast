@@ -28,17 +28,24 @@ DEMO_TZ = "America/Denver"
 
 @pytest.fixture(autouse=True)
 def _demo_clock(request):
+    """Pins the clock for a test that uses the demo season. A test that pins it itself and forgets to let it run
+    again fails itself here (at its own teardown), and the clock runs again for the next test either way."""
     from chforecast import clock
-    if "demo" not in request.fixturenames:
-        assert clock.pinned() is None        # no test leaves the clock pinned for the next one
-        yield
+    clock.pin(None)
+    if "demo" in request.fixturenames:
+        from zoneinfo import ZoneInfo
+        clock.pin(datetime.fromisoformat(DEMO_NOW).replace(tzinfo=ZoneInfo(DEMO_TZ)))
+        try:
+            yield
+        finally:
+            clock.pin(None)
         return
-    from zoneinfo import ZoneInfo
-    clock.pin(datetime.fromisoformat(DEMO_NOW).replace(tzinfo=ZoneInfo(DEMO_TZ)))
-    try:
-        yield
-    finally:
-        clock.pin(None)
+    yield
+    left = clock.pinned()
+    clock.pin(None)
+    if left is not None:
+        pytest.fail(f"{request.node.name} left the clock pinned at {left.isoformat()}: call clock.pin(None) when "
+                    "done (or use a fixture that does)", pytrace=False)
 
 
 _real_connect = socket.socket.connect

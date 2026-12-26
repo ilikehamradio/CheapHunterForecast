@@ -48,7 +48,7 @@ ACTIVE_GAP_H = 72        # camera hours count as "running" inside stretches with
 MAIN_SHARE = 0.5          # a camera that took at least this share of a property's photos in its last 4 weeks
 PENDING_DAYS = 120       # about a season: within one, a camera that stops is waited for, so taking its hours back
                          # in (and the motion-only cameras' hours alone) never swings the forecast mid-season
-                         # (not one that was clearly replaced: replaced_cameras)
+                         # (a newer camera never ends that by itself: only the owner knows the card is gone)
 SIT_K = (0.5, 1.5)       # bounds of the linked-hours factor k
 
 # The model the forecast runs: which facts it uses, how fast old weeks fade (half-life in days, None: never) and
@@ -203,8 +203,8 @@ class Prop:
     dup_hours: set = field(default_factory=set)
     # the fit and the self-check use the hours up to this one only: a camera's photos haven't arrived yet (None: all)
     until: datetime | None = None
-    # busy cameras that stopped within PENDING_DAYS and aren't waited for, with why: (last photo, "replaced" or
-    # "taken_down"), oldest first. The forecast says so (gone_note); no card pull is coming for them
+    # busy cameras that stopped within PENDING_DAYS and aren't waited for, with why: (last photo, "taken_down"),
+    # oldest first. The forecast says so (gone_note); no card pull is coming for them
     gone: list = field(default_factory=list)
 
 
@@ -247,54 +247,26 @@ def main_cameras(Pp, vkey: dict, last_photo: dict, days=28) -> set:
     return out
 
 
-# A waiting main camera whose place was clearly taken isn't waited for: its photos aren't coming (replaced by a new
-# camera id, stolen and put back, swapped for another model). "Clearly": cameras that began around or after its last
-# photo have since run this long and take at least MAIN_SHARE of the photos a day it took, so the hours after it
-# stopped are watched about as well as before and counting them swings nothing. A sparse motion-only camera that was
-# there all along, or a new one that takes a few photos a week, never ends the wait.
-REPLACED_MIN_DAYS = 14
-REPLACED_OVERLAP_DAYS = 7     # the new camera may have gone up this long before the old one's last photo
-
-
-def replaced_cameras(Pp, vkey: dict, last_photo: dict, main: set, days=28) -> set:
-    """The keys in main that stopped and were clearly replaced (see REPLACED_MIN_DAYS)."""
-    if not main:
-        return set()
-    by_key = defaultdict(list)
-    for ts, r in Pp:
-        by_key[vkey.get(r["camera"], r["camera"])].append(ts)
-    out = set()
-    for k in main:
-        t = last_photo[k]
-        new = [j for j, ts in by_key.items() if j != k and ts[0] >= t - timedelta(days=REPLACED_OVERLAP_DAYS)]
-        after = [x for j in new for x in by_key[j] if x > t]
-        if not after:
-            continue
-        span = (max(after) - t).total_seconds() / 86400
-        if span < REPLACED_MIN_DAYS:
-            continue
-        lo = max(by_key[k][0], t - timedelta(days=days))
-        own = sum(1 for x in by_key[k] if x >= lo)
-        own_rate = own / max(1.0, (t - lo).total_seconds() / 86400)
-        if len(after) / span >= MAIN_SHARE * own_rate:
-            out.add(k)
-    return out
-
-
 TAKEN_DOWN = "removed"     # a logged visit of this kind (refills.kind) with a camera: the owner took it down
 
 
-def taken_down(con, vkey: dict, last_photo: dict) -> set:
+def taken_down(con, vkey: dict, last_photo: dict, cut: str | None = None) -> set:
     """The keys whose camera the owner logged as taken down ("I was at a camera" → Took the camera down) at or
     after its last photo (or up to ACTIVE_GAP_H before it: the time logged is rarely to the minute). Its photos
     aren't coming, so it isn't waited for. Photos it takes later (it went back out) end that: it waits like any
-    other camera again."""
+    other camera again. A visit dated after cut (db.future_cutoff: a typo'd year) hasn't happened and ends nothing.
+    This, deleting the camera and PENDING_DAYS are the only things that end a wait: a newer camera never does by
+    itself, however busy it is (an SD-card camera and a cellular one put up after its last photo is a common
+    setup, and the card is still out there)."""
     out = set()
+    latest = datetime.fromisoformat(cut) if cut else None
     for ts, cam in con.execute("SELECT ts, camera FROM refills WHERE kind = ? AND camera IS NOT NULL", (TAKEN_DOWN,)):
         k = vkey.get(cam, cam)
         try:
             t = datetime.fromisoformat(ts).replace(tzinfo=None)
         except (TypeError, ValueError):
+            continue
+        if latest is not None and t > latest:
             continue
         if k in last_photo and t >= last_photo[k] - timedelta(hours=ACTIVE_GAP_H):
             out.add(k)
@@ -306,17 +278,15 @@ def gone_note(p: "Prop") -> str | None:
     photos stop and why nothing is held back for it. No camera is named. None: no such camera."""
     if not p.gone:
         return None
-    t, why = p.gone[0]
-    n = len(p.gone)
-    cams = "One camera's photos stop" if n == 1 else f"{n} cameras' photos stop, the first"
-    if all(w == "taken_down" for _, w in p.gone):
-        because = "you logged it as taken down" if n == 1 else "you logged them as taken down"
-    elif all(w == "replaced" for _, w in p.gone):
-        because = "a newer camera has taken its place since" if n == 1 else "newer cameras have taken their place since"
-    else:
-        because = "they were taken down or replaced"
-    return (f"{cams} on {t:%b} {t.day}, and {because}: no card pull is waited for, and the forecast learns from "
-            "the cameras running since.")
+    t, n = p.gone[0][0], len(p.gone)
+    cams = "One camera’s photos stop" if n == 1 else f"{n} cameras’ photos stop, the first"
+    return (f"{cams} on {t:%b} {t.day}, and {'it was' if n == 1 else 'they were'} logged as taken down: no card "
+            "pull is waited for, and the forecast learns from the cameras running since.")
+
+
+# for the owner, beside a cutoff: a wait ends only when the card comes in, when the camera is logged as taken down
+# (or deleted), or after PENDING_DAYS. Never guessed from a newer camera, so it's said what to do
+WAIT_HINT = "If you took that camera down, log it and the check catches up."
 
 
 def visit_runs(csight, labs, gap: timedelta) -> list[tuple[datetime, datetime, list[str]]]:
@@ -346,7 +316,9 @@ def gather(con, s, sel: set[str]) -> list[Prop]:
                  and r["ts"] <= cut]
     refills = defaultdict(list)
     for ts, pid in con.execute("SELECT ts, property_id FROM refills"):
-        refills[pid].append(datetime.fromisoformat(ts))
+        t = db.visit_time(ts)             # a junk stored time (a hand edit, an odd restore) is skipped, not fatal
+        if t is not None:
+            refills[pid].append(t)
     feeders = {r["property_id"]: r for r in con.execute("SELECT property_id, enabled, since FROM feeders")}
     out = []
     for pid in sorted({cp[c] for c in sel}):
@@ -382,11 +354,10 @@ def gather(con, s, sel: set[str]) -> list[Prop]:
         p.csight = [(t, c, lab) for t, c, lab in sightings if cp[c] == pid]
         p.keyhours = {k: set(v) for k, v in per_cam.items()}
         main = main_cameras(Pp, vkey, last_photo)
-        down = taken_down(con, vkey, last_photo)
-        gone = replaced_cameras(Pp, vkey, last_photo, main) | down
-        p.until = waiting_until(end, last_photo, main - gone)
+        down = taken_down(con, vkey, last_photo, cut)
+        p.until = waiting_until(end, last_photo, main - down)
         # the ones that would have been waited for: said in plain words (gone_note), never "after the next card pull"
-        p.gone = sorted((last_photo[k], "taken_down" if k in down else "replaced") for k in main & gone
+        p.gone = sorted((last_photo[k], "taken_down") for k in main & down
                         if timedelta(hours=ACTIVE_GAP_H) < end - last_photo[k] <= timedelta(days=PENDING_DAYS))
         out.append(p)
     if sh:

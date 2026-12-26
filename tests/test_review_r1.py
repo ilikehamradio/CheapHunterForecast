@@ -66,14 +66,23 @@ def until(service, cams):
 
 
 # ------------------------------------------------------------------ F4: a camera that's gone doesn't hold the check
-def test_a_replaced_camera_doesnt_freeze_the_property_for_a_season(service):
-    """The reviewer's R5: the old camera ran 40 days, a new camera id alone for the 68 days since. Before: every
-    hour the new one ran was left out (1,621 of 2,570), for up to 120 days."""
+def test_a_new_camera_never_ends_the_wait_by_itself_and_the_owner_is_told_what_does(service):
+    """Round 3 ruling (R3-1, R3-2): the old camera ran 40 days, a new camera id alone for the 68 days since. A newer
+    camera never ends the wait by itself, however busy (an SD-card camera plus a cellular one put up after its last
+    photo is the owner's own setup). So it waits, the owner is told what to do, and logging it ends the wait."""
     t0 = start(110)
     with service.writer() as con:
         season(con, "old", t0, range(40))
         season(con, "new", t0, range(40, 108))
-    assert until(service, {"old", "new"}) is None
+        f = forecast.build(con, service.settings)
+    assert until(service, {"old", "new"}) == t0 + timedelta(days=39, hours=18)
+    assert f["fit_hint"] == "If you took that camera down, log it and the check catches up."
+    assert forecast.for_guest(dict(f))["fit_hint"] is None              # a share key isn't given the owner's to-do
+    with service.writer() as con:
+        con.execute("INSERT INTO refills (ts, note, property_id, camera, kind) VALUES (?, '', 1, 'old', 'removed')",
+                    ((t0 + timedelta(days=41)).strftime(ISO),))
+        f = forecast.build(con, service.settings)
+    assert until(service, {"old", "new"}) is None and f["fit_hint"] is None and f["fit_note"] is None
 
 
 def test_the_busy_sd_camera_is_still_waited_for_while_a_motion_camera_runs_on(service):
@@ -92,14 +101,15 @@ def test_the_busy_sd_camera_is_still_waited_for_while_a_motion_camera_runs_on(se
 
 
 @pytest.mark.parametrize("case, waits", [
-    ("a new sparse camera", True),              # one photo every other day: it doesn't take the busy one's place
-    ("a new busy camera, 10 days in", True),    # too soon to call
-    ("a new busy camera, 20 days in", False),
-    ("a new camera's one burst", True),         # 200 photos in an hour, then nothing: not a replacement
+    ("a new sparse camera", True),              # one photo every other day
+    ("a new busy camera, 10 days in", True),
+    ("a new busy camera, 20 days in", True),    # round 3 ruling: however busy and however long, it still waits
+    ("a new camera's one burst", True),         # 200 photos in an hour, then nothing
     ("an equally busy camera from the start", True),   # it was always there: the stopped one is still out there
-    ("a new busy camera up a week before", False),     # overlap: put up, then the old one taken down
+    ("a new busy camera up a week before", True),
+    ("a cellular camera up a week after", True),       # the owner's own setup: SD card not pulled, cellular since
 ])
-def test_only_a_clear_replacement_ends_the_wait(service, case, waits):
+def test_a_new_camera_never_ends_the_wait(service, case, waits):
     total = {"a new busy camera, 10 days in": 51, "a new busy camera, 20 days in": 61}.get(case, 80)
     t0 = start(total)
     with service.writer() as con:
@@ -115,6 +125,8 @@ def test_only_a_clear_replacement_ends_the_wait(service, case, waits):
                 add_photo(con, "new", t0 + timedelta(days=45, seconds=15 * i))
         elif case == "an equally busy camera from the start":
             season(con, "twin", t0, range(total - 1))
+        elif case == "a cellular camera up a week after":
+            season(con, "new", t0, range(47, total), hours=(2, 5, 6, 7, 9, 12, 15, 17, 18, 19, 21, 23))
         else:
             season(con, "new", t0, range(34, total - 1))
     got = until(service, _cams(service))
@@ -144,19 +156,8 @@ def test_a_camera_that_was_removed_or_moved_away_holds_nothing(service):
     assert until(service, {"cell"}) is None
 
 
-def test_replaced_cameras_on_junk():
-    t = datetime(2026, 11, 1)
-    assert M.replaced_cameras([], {}, {}, set()) == set()
-    assert M.replaced_cameras([], {}, {}, {"x"} - {"x"}) == set()
-    one = [(t, {"camera": "a"})]                                   # one photo, one camera
-    assert M.replaced_cameras(one, {}, {"a": t}, {"a"}) == set()
-    same = [(t, {"camera": "a"}), (t, {"camera": "b"})]            # two cameras, the same second
-    assert M.replaced_cameras(same, {}, {"a": t, "b": t}, {"a", "b"}) == set()
-    # cameras that watch the same spot count as one key: a twin in the group isn't a replacement
-    Pp = sorted([(t + timedelta(hours=6 * i), {"camera": "a"}) for i in range(80)]
-                + [(t + timedelta(days=20, hours=6 * i), {"camera": "b"}) for i in range(160)], key=lambda x: x[0])
-    last = {"g": Pp[-1][0]}
-    assert M.replaced_cameras(Pp, {"a": "g", "b": "g"}, last, {"g"}) == set()
+def test_the_replaced_guess_is_gone():
+    assert not hasattr(M, "replaced_cameras") and not hasattr(M, "REPLACED_MIN_DAYS")
 
 
 # ------------------------------------------------------------------ F4: the owner can say a camera is gone
@@ -537,7 +538,7 @@ def test_the_note_says_what_the_check_waits_for(service):
             assert sc["pending"] and sc["waiting_for_photos"] == queued and sc["eta_minutes"] == 11
             assert forecast.checking_note(sc["eta_minutes"], queued) == (
                 f"Checking the forecast against your photos {words} (within about 11 min). The percentages show "
-                "once it's done; better or worse than usual already works.")
+                "once it’s done; better or worse than usual already works.")
         # after a setup change the check doesn't wait for them: the plain note
         service.settings.visit_gap_minutes += 5
         sc = forecast.build(con, service.settings)["self_check"]
@@ -716,22 +717,25 @@ def test_a_part_of_the_cameras_isnt_promised_percentages_while_the_check_is_pend
     part = forecast.build(con, s, cameras=[one])
     assert part["animals"], "the busiest demo camera has enough visits for a forecast"
     for a in part["animals"].values():
-        assert not a["show_pct"] and a["pct_note"] == forecast.PCT_NOTE_PART, a["pct_note"]
-        assert "show once it's done" not in a["pct_note"] and a["pct_reason"] != "checking"
+        # round 3 (R3-3): "Checking…" whatever the selection, still without promising a part its own %
+        assert not a["show_pct"] and a["pct_reason"] == "checking"
+        assert a["pct_note"] == forecast.PCT_CHECKING_PART.format(n=part["self_check"]["eta_minutes"]), a["pct_note"]
+        assert "show once it’s done" not in a["pct_note"] and "pick All" not in a["pct_note"]
     # no stored check at all (a new server): the same for a part, "Checking…" for all of them
     with con:
         db.set_meta(con, selfcheck.MODEL_META, "")
     for a in forecast.build(con, s, cameras=[one])["animals"].values():
-        assert a["pct_note"] == forecast.PCT_NOTE_PART and a["pct_reason"] == "more_weeks"
+        assert a["pct_note"].startswith("Checking the forecast against your photos…") and a["pct_reason"] == "checking"
+        assert "show once it’s done" not in a["pct_note"]
     for a in forecast.build(con, s)["animals"].values():
         assert a["pct_reason"] == "checking" and a["pct_note"].startswith("Checking the forecast")
 
 
 # ------------------------------------------------------------------ F19: the no-location note is true as worded
 def test_the_no_location_note_doesnt_say_percentages_cant_be_checked():
-    assert "can't be checked" not in forecast.PCT_NO_LOCATION
-    assert forecast.PCT_NO_LOCATION.startswith("Set your cameras' location in Settings → Location & time")
-    assert "Until then there's no percentage here" in forecast.PCT_NO_LOCATION
+    assert "can't be checked" not in forecast.PCT_NO_LOCATION and "can’t be checked" not in forecast.PCT_NO_LOCATION
+    assert forecast.PCT_NO_LOCATION.startswith("Set your cameras’ location in Settings → Location & time")
+    assert "Until then there’s no percentage here" in forecast.PCT_NO_LOCATION
 
 
 # ------------------------------------------------------------------ F20: the rut note, once, and only for the owner
@@ -904,18 +908,24 @@ def _notes(service):
 
 
 def test_a_gone_camera_is_never_said_to_count_after_the_next_card_pull(service):
-    """A replaced or taken-down camera has no card pull coming: nothing is held back, no note says one is, and the
-    note says what's true instead."""
+    """A camera logged as taken down has no card pull coming: nothing is held back, no note says one is, and the
+    note says what's true instead. (Round 3: only the owner's log makes a camera "gone", never a newer camera.)"""
     t0 = start(110)
     with service.writer() as con:
         season(con, "old", t0, range(40))
         season(con, "new", t0, range(40, 108))
     ps, notes = _notes(service)
-    assert ps[0].until is None and [w for _, w in ps[0].gone] == ["replaced"]
     last = t0 + timedelta(days=39, hours=18)
-    assert notes.count(f"Main property: One camera's photos stop on {last:%b} {last.day}, and a newer camera has taken "
-                       "its place since: no card pull is waited for, and the forecast learns from the cameras "
-                       "running since.") == 1, notes
+    assert ps[0].until == last and ps[0].gone == []                     # waited for until the owner says so
+    assert [n for n in notes if "next card pull" in n]
+    with service.writer() as con:
+        con.execute("INSERT INTO refills (property_id, ts, camera, kind) VALUES (1, ?, 'old', 'removed')",
+                    (last.strftime(ISO),))
+    ps, notes = _notes(service)
+    assert ps[0].until is None and [w for _, w in ps[0].gone] == ["taken_down"]
+    assert notes.count(f"Main property: One camera’s photos stop on {last:%b} {last.day}, and it was logged as taken "
+                       "down: no card pull is waited for, and the forecast learns from the cameras running "
+                       "since.") == 1, notes
     assert not [n for n in notes if "card not pulled" in n or "next card pull" in n or "catches up" in n], notes
 
 
@@ -923,14 +933,15 @@ def test_a_camera_logged_as_taken_down_says_so_and_a_waiting_one_keeps_its_own_n
     last = _sd_and_cell(service)
     ps, notes = _notes(service)
     assert ps[0].until == last and ps[0].gone == [] and M.gone_note(ps[0]) is None
-    assert [n for n in notes if "one camera's photos stop" in n.lower()]            # the waiting camera's own note
+    assert [n for n in notes if "one camera’s photos stop" in n.lower()]            # the waiting camera's own note
     assert not [n for n in notes if "taken down" in n]
     with service.writer() as con:
         con.execute("INSERT INTO refills (property_id, ts, camera, kind) VALUES (1, ?, 'sd', 'removed')",
                     (last.strftime(ISO),))
     ps, notes = _notes(service)
     assert ps[0].until is None and ps[0].gone == [(last, "taken_down")]
-    assert [n for n in notes if "you logged it as taken down: no card pull is waited for" in n], notes
+    assert [n for n in notes if "it was logged as taken down: no card pull is waited for" in n], notes
+    assert not [n for n in notes if "you logged" in n]                             # the same words suit a share key
     assert not [n for n in notes if "card not pulled" in n or "next card pull" in n or "catches up" in n], notes
     assert "sd" not in " ".join(notes)                                             # no camera named
 
@@ -944,11 +955,11 @@ def test_gone_note_on_old_and_odd_cases(service):
     ps, notes = _notes(service)
     assert ps[0].until is None and ps[0].gone == [] and not [n for n in notes if "photos stop" in n]
     # several, for different reasons, and nothing at all
-    p = types.SimpleNamespace(gone=[(datetime(2026, 11, 3), "replaced"), (datetime(2026, 11, 9), "taken_down")])
-    assert M.gone_note(p) == ("2 cameras' photos stop, the first on Nov 3, and they were taken down or replaced: no "
+    p = types.SimpleNamespace(gone=[(datetime(2026, 11, 3), "taken_down"), (datetime(2026, 11, 9), "taken_down")])
+    assert M.gone_note(p) == ("2 cameras’ photos stop, the first on Nov 3, and they were logged as taken down: no "
                               "card pull is waited for, and the forecast learns from the cameras running since.")
     p.gone = [(datetime(2026, 11, 3), "taken_down"), (datetime(2026, 11, 9), "taken_down")]
-    assert "you logged them as taken down" in M.gone_note(p)
+    assert "they were logged as taken down" in M.gone_note(p)
     assert M.gone_note(types.SimpleNamespace(gone=[])) is None
 
 

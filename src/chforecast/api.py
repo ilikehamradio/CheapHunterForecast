@@ -909,6 +909,11 @@ def create_app(service) -> FastAPI:
         pid = body.property_id
         if body.kind == fcmodel.TAKEN_DOWN and body.camera is None:
             raise HTTPException(422, "pick the camera you took down")
+        # a taken-down visit ends the wait for that camera's card: one dated after now (a typo'd year) would end
+        # it for good, so it's turned down here (and never believed if it's stored anyway: fcmodel.taken_down)
+        if body.kind == fcmodel.TAKEN_DOWN and body.ts and body.ts > db.future_cutoff(service.settings.zone):
+            raise HTTPException(422, "That date is in the future, so the camera can’t have been taken down then. "
+                                     "Check the year.")
         with service.writer() as c:
             if body.camera is not None:
                 row = c.execute("SELECT property_id FROM cameras WHERE camera = ?", (body.camera,)).fetchone()

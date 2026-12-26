@@ -23,6 +23,7 @@ from .sources import open_source, pool, root_relation
 
 log = logging.getLogger(__name__)
 FORECAST_EVERY = timedelta(hours=1)
+WEATHER_RETRY = timedelta(minutes=10)     # the next rebuild after a weather fetch that failed (forecast.update_weather)
 SELFCHECK_DELAY = 120          # s after start before the forecast's self-check first looks (selfcheck.py)
 SELFCHECK_WAKE = 600           # s between its looks; it runs once a day (selfcheck.EVERY) or when asked, and it's
                                # woken whenever the forecast is built again (new photos, a setting)
@@ -1175,7 +1176,8 @@ class Service:
             self._wake.set()                          # photos that need the models again
         changed_at = db.get_meta(con, "counts_changed_at")     # also set by `chforecast recount` in another process
         stale = changed_at is not None and self._forecast_stamp is not None and changed_at > self._forecast_stamp
-        due = self.last_forecast_at is None or datetime.now() - self.last_forecast_at >= FORECAST_EVERY
+        every = WEATHER_RETRY if db.get_meta(con, forecast.WEATHER_FAILED_META) else FORECAST_EVERY
+        due = self.last_forecast_at is None or datetime.now() - self.last_forecast_at >= every
         if n or due or stale or recounted or self._forecast_wanted.is_set():
             self._forecast_wanted.clear()
             try:

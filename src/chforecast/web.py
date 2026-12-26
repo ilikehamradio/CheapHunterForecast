@@ -165,8 +165,8 @@ def season(con, s, cameras=None) -> dict:
             if lastp is None or t - lastp >= timedelta(hours=1):
                 people.append(t)
             lastp = t
-    people += [datetime.fromisoformat(r[0]) for r in con.execute("SELECT ts, property_id FROM refills")
-               if r[1] in pids]
+    people += [t for t in (db.visit_time(r[0]) for r in con.execute("SELECT ts, property_id FROM refills")
+                           if r[1] in pids) if t is not None]          # a junk stored time is skipped
     base["people"] = sorted(t.strftime(ISO) for t in people)
 
     # per-hour conditions for "best light / temp / moon"

@@ -228,9 +228,11 @@ const sitRange = w => w && w.pct_low != null && w.pct_high != null ? "about " + 
 const pctPending = m => !!(F && F.self_check && F.self_check.pending) || /^Checking/.test((m && m.pct_note) || "");
 const NO_PCT = "No percentage yet. The comparison with usual still holds.";
 // why a card has no %, in a few words: the server's pct_reason (older servers: from the note)
-const noPctLabel = m => {
-  // no location: the real cause, before "Checking…" (the check can't pass without one)
-  const r = m && m.pct_reason === "no_location" ? "no_location" : (F && F.self_check && F.self_check.pending) ? "checking" : (m && m.pct_reason) || (pctPending(m) ? "checking" : /reliable/.test((m && m.pct_note) || "") ? "not_reliable" : "more_weeks");
+const noPctLabel = (m, w) => {
+  // no location: the real cause, before "Checking…" (the check can't pass without one). The card's own reason when
+  // the server sends one (w.pct_reason): with several properties, only a card at a property that has no location
+  // says "Location needed"
+  const r = w && w.pct_reason ? w.pct_reason : m && m.pct_reason === "no_location" ? "no_location" : (F && F.self_check && F.self_check.pending) ? "checking" : (m && m.pct_reason) || (pctPending(m) ? "checking" : /reliable/.test((m && m.pct_note) || "") ? "not_reliable" : "more_weeks");
   return r === "no_location" ? "Location needed" : r === "checking" ? "Checking…" : r === "not_reliable" ? "Not reliable yet" : "More weeks needed";
 };
 // no location for sun times and weather, in plain words with the way to fix it (the owner: a button to the card;
@@ -240,10 +242,20 @@ const locFixHtml = () => GUEST ? "The owner hasn’t set the cameras’ location
   : esc(LOC_FIX) + ' <a class="btn bannerbtn" href="#settings/location">Set the location</a>';
 // the reason there's no % under the cards and the grid
 // (several properties and only some without a location: the server's note names them, and the owner gets the button)
-const pctNoteHtml = m => m && m.pct_reason === "no_location" ? (!GUEST && m.pct_note && /^No location for /.test(m.pct_note) ? esc(m.pct_note) + ' <a class="btn bannerbtn" href="#settings/location">Set the location</a>' : locFixHtml()) : esc((m && m.pct_note) || NO_PCT);
+// The owner already has it at the top of the page (the banner names the properties and has the button): said once,
+// so here it's only why there's no % (and, from the server's note, where one can be seen meanwhile)
+const locBanner = () => !GUEST && !!S && !S.location_set;
+const pctNoteHtml = m => m && m.pct_reason === "no_location"
+  ? (locBanner() ? esc("No percentage until " + (/^No location for /.test(m.pct_note || "") ? "that location is" : "the location is") + " set"
+      + ((/; (pick .+? so far)/.exec(m.pct_note || "") || [])[1] ? "; " + /; (pick .+? so far)/.exec(m.pct_note)[1] : "") + ". Better or worse than usual is still a rough guide.")
+    : !GUEST && m.pct_note && /^No location for /.test(m.pct_note) ? esc(m.pct_note) + ' <a class="btn bannerbtn" href="#settings/location">Set the location</a>' : locFixHtml())
+  : esc((m && m.pct_note) || NO_PCT);
 // a camera's card hasn't been pulled: the day the forecast is checked through and whose newer photos wait, in the
 // server's words (fit_note; none when every camera's photos are in)
-const fitNoteHtml = () => F && F.fit_note ? '<p class="note fitnote">' + esc(F.fit_note) + "</p>" : "";
+// For the owner, what to do when that card will never come (fit_hint; a shared view doesn't get it), with the way
+// to the visit log
+const fitNoteHtml = () => F && F.fit_note ? '<p class="note fitnote">' + esc(F.fit_note)
+  + (!GUEST && F.fit_hint ? " " + esc(F.fit_hint) + ' <a class="btn bannerbtn" href="#settings/cameras">Log it</a>' : "") + "</p>" : "";
 // "times better than usual" of a chance p against usual, shrunk as the server's self-check found (ratio_power)
 const timesUsual = (p, u, m) => Math.pow(p / u, (m && m.ratio_power) || 1);
 function weekHours(c, m) {
@@ -316,7 +328,7 @@ function renderWeek() {
       // (show_pct false, pct null) the reason (noPctLabel) instead, never an uncalibrated number
       + '<span class="chance">' + (sitPct(m, p, w) ? "<b>" + sitPct(m, p, w) + '%</b><span class="vh"> chance of a visit</span>'
         : sitRange(w) ? '<b class="range">' + sitRange(w) + '</b><span class="vh"> chance of a visit</span>'
-        : '<b class="nodata">' + noPctLabel(m) + '</b><span class="vh"> for a percentage.</span>')
+        : '<b class="nodata">' + noPctLabel(m, w) + '</b><span class="vh"> for a percentage.</span>')
       + '<span class="rt">' + esc(cap(window.chfPlain.oddsWords(r))) + ((dropHour(hx.t, fd) || dropHour(hx.t + H, fd)) ? ' <span class="dnote">▼ feeder drops ' + ampm(dropHour(hx.t, fd) ? h : (h + 1) % 24) + "</span>" : "")
       + '</span></span><span class="wx">' + esc(wxText(hx.t, x.c.W) || "typical weather") + '</span><span class="see">' + esc(window.chfPlain.sitLink(h, Math.floor((hx.t - today()) / DAY), window.chfPlain.DAYS[dow(hx.t)])) + "</span></span></button>";
   }).join("") || '<p class="note">No shooting-light hours left this week.</p>') + "</div>"
@@ -2939,8 +2951,11 @@ function renderBanners() {
   else if (ST && ST.last_poll_error && !(ST.share_link && !ST.share_link.ok)) b.push(["bad", "Can’t read the photo source: " + ST.last_poll_error, null, null, ["Open Photo source", "#settings/photos"]]);
   // the selected properties with no location of their own, no default and no camera spot: named first, at the top
   if (S && !S.location_set) { const nl = S.properties_without_location || [], all = !nl.length || nl.length === propsWithCams().length;
-    b.unshift(["bad", (all ? "No location set: " : "No location for " + nl.join(", ") + ": ") + LOC_FIX.replace(/^Set/, "set")
-      + " Until then there’s no forecast for the coming week.", null, null, ["Set the location", "#settings/location"]]); }
+    // named as the server's note names them ("A and B"); with some properties located there IS a forecast for
+    // those, so "no forecast" is said for the others only
+    const named = nl.length < 2 ? nl.join("") : nl.slice(0, -1).join(", ") + " and " + nl[nl.length - 1];
+    b.unshift(["bad", (all ? "No location set: " : "No location for " + named + ": ") + LOC_FIX.replace(/^Set/, "set")
+      + " Until then there’s no forecast for the coming week" + (all ? "." : " there."), null, null, ["Set the location", "#settings/location"]]); }
   const thin = (pct, label) => pct == null ? "" : '<div class="pbar thin" role="progressbar" aria-label="' + esc(label) + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + Math.max(pct, 1) + '%"></i></div>';
   const act = a => a ? ' <a class="btn bannerbtn" href="' + a[1] + '">' + esc(a[0]) + "</a>" : "";   // the place that fixes it, one click away
   morph($("banners"), start + b.map(([c, t, pct, lines, a, html]) => '<div class="banner ' + c + '">'

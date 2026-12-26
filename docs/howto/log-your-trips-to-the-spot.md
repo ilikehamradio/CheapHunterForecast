@@ -36,5 +36,9 @@ you did. It has the same form.
   forecast waits for a busy camera's photos when they stop, in case its card just hasn't been pulled yet; this
   tells it they aren't coming, so it stops waiting at once and learns from your other cameras. It needs the camera
   picked, not **Several cameras**. If the camera goes back out, its new photos count as usual.
+- A new camera never ends that wait by itself, however busy it is: only you know whether the old card is still
+  out there. When the forecast is waiting, the note under the best sits says so and adds **If you took that camera
+  down, log it and the check catches up**, with a **Log it** button that brings you here. A date in the future
+  isn't taken for **Took the camera down**: check the year.
 - Logged the wrong one? In **Visits to the spot**, click **Delete** on its row: it goes at once, with no question.
 - The CheapHunter app asks the same on its Forecast page: **Activity → I was at a camera**.
