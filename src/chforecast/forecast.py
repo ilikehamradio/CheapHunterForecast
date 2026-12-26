@@ -45,6 +45,9 @@ PCT_NOTE_PART = ("Percentages are checked on all your cameras together, not on t
 # no location for a property in the selection (none of its own, no default, no camera spot): sun times fall back to a
 # fixed 6 am to 6 pm and there's no weather, so the percentages can't pass the self-check. Said plainly, not
 # "not reliable": the fix is one setting away (the web app and the app link to it; a shared view words it for guests)
+PCT_NOTE_PART_LOC = ("Percentages are checked on your cameras together, not on this selection alone, and another "
+                     "property has no location yet: set it in Settings → Location & time, or pick every property "
+                     "that has one. Better or worse than usual is still a rough guide.")
 PCT_NO_LOCATION = ("Set your cameras' location in Settings → Location & time for sunrise, sunset and weather. "
                    "Without it the percentages can't be checked; better or worse than usual is still a rough guide.")
 PCT_NOTE_OFF = ("Not reliable enough yet on your photos: when the forecast was checked against them, its percentages "
@@ -60,6 +63,10 @@ def group_defs(labels_present) -> dict[str, tuple[str, tuple[str, ...]]]:
         groups[lab] = (LABELS.get(lab, lab), (lab,))
     groups["any"] = ("Any animal", tuple(sorted(labels_present - {"none"})))
     return groups
+
+
+def _names(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
 
 
 def recent_note(recent: dict, rg: dict | None = None) -> str:
@@ -166,9 +173,6 @@ def build(con, s, cameras=None, days=7) -> dict:
     now = datetime.now(zone).replace(tzinfo=None, minute=0, second=0, microsecond=0)
     cp = places.camera_props(con)
     sel = set(cp) if cameras is None else set(cameras) & set(cp)
-    # the self-check scores every camera together: a part of them (one camera, one property of several) wasn't
-    # checked on its own, so it gets no percentage (its sits are still ranked)
-    whole = sel == set(cp)
     names = {r[0]: r[1] for r in con.execute("SELECT camera, name FROM cameras")}
     model = selfcheck.load(con)
     base = {"built_at": db.now_local(zone), "api_version": 1, "animals": {}, "skipped": {}, "hours": [], "properties": [],
@@ -210,6 +214,27 @@ def build(con, s, cameras=None, days=7) -> dict:
         return base
     # properties in the selection with no location to use: no sun times or weather (places.places)
     no_loc = [b.pl.name for b in blocks if not b.pl.has_location]
+    # the self-check scores every camera of the properties that have a location together (checked_props; a check
+    # stored before that: every camera). A part of them (one camera, one property of several) wasn't checked on
+    # its own, so it gets no percentage (its sits are still ranked); neither does a selection with a property the
+    # check left out
+    checked = (model or {}).get("checked_props")
+    if isinstance(checked, list):
+        whole = ({b.pl.property_id for b in blocks} == set(checked)
+                 and all(c in sel for c, q in cp.items() if q in set(checked)))
+    else:
+        whole = sel == set(cp)
+    # the located properties the check did score, when this selection has more than those: where a % can be seen
+    seen_at = [b.pl.name for b in blocks if b.pl.has_location] if isinstance(checked, list) and no_loc and \
+        {b.pl.property_id for b in blocks if b.pl.has_location} == set(checked) else []
+    no_loc_note = PCT_NO_LOCATION if not no_loc or len(no_loc) == len(blocks) else (
+        f"No location for {_names(no_loc)}: set it in Settings → Location & time for sunrise, sunset and weather. "
+        "Without it the percentages can't be checked there"
+        + (f"; pick {_names(seen_at)} alone to see the percentages checked so far" if seen_at else "")
+        + ". Better or worse than usual is still a rough guide.")
+    # a located part of the cameras, while another property (not named here: a shared view may not see it) has no
+    # location: "pick All cameras" would only lead to "Location needed"
+    part_note = PCT_NOTE_PART_LOC if (model or {}).get("location_missing") and not no_loc else PCT_NOTE_PART
     base["location_missing"] = bool(no_loc)      # which ones: properties[].location_set
     for b in blocks:
         b.fut = sorted(h for h in b.fc if now <= h < now + timedelta(days=days))
@@ -343,10 +368,10 @@ def build(con, s, cameras=None, days=7) -> dict:
             "range": ({"half_pts": round(100 * half), "weeks": rg["tested_weeks"], "held": rg["held"]}
                       if half is not None else None),
             # no location comes first: it's the real cause, and the fix is one setting away
-            "pct_note": (None if show_pct else PCT_NO_LOCATION if no_loc
+            "pct_note": (None if show_pct else no_loc_note if no_loc
                          else range_note(name, rg) if half is not None
                          else PCT_CHECKING.format(n=base["self_check"]["eta_minutes"]) if pending
-                         else PCT_NOTE_PART if cal and gm["checked_hours"] and not whole
+                         else part_note if cal and gm["checked_hours"] and not whole
                          else recent_note(gm["recent"], rg) if cal and gm["checked_hours"] and gm["recent"]
                          and not gm["recent"].get("ok", True)
                          else PCT_NOTE_OFF if cal and gm["checked_hours"] else PCT_NOTE),

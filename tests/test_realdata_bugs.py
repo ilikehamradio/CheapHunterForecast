@@ -726,3 +726,109 @@ def test_the_patterns_table_says_why_theres_no_temperature():
     from pathlib import Path
     js = (Path(forecast.__file__).parent / "webapp" / "app.js").read_text()
     assert '(S.temp_note ? " " + esc(S.temp_note) : "") + "</p>"' in js
+
+
+def _mixed(tmp_path, third=False):
+    """Property 1 has its own location, "Back forty" has none (no default, no camera spots); third: "Ridge" has one."""
+    ph = random_season(seed=7, cam="a1") + random_season(seed=8, cam="b1") + (random_season(seed=9, cam="c1") if third else [])
+    con = make_db(tmp_path / "forecast.db", ph)
+    with con:
+        con.execute("UPDATE properties SET lat = 33.30, lon = -108.45 WHERE property_id = 1")
+        con.execute("INSERT INTO properties (property_id, name, created_at) VALUES (2, 'Back forty', '2026-01-01T00:00:00')")
+        con.execute("UPDATE cameras SET property_id = 2 WHERE camera = 'b1'")
+        if third:
+            con.execute("INSERT INTO properties (property_id, name, lat, lon, created_at) VALUES (3, 'Ridge', 33.31, -108.45, "
+                        "'2026-01-01T00:00:00')")
+            con.execute("UPDATE cameras SET property_id = 3 WHERE camera = 'c1'")
+    return con
+
+
+def _scores(m):
+    return {g: (v["show_pct"], v["scores"], v["checked_hours"]) for g, v in m["groups"].items()}
+
+
+def test_a_property_without_a_location_is_left_out_of_the_check_not_the_others(tmp_path):
+    """R2-1: the check scores the located property exactly as if the other one weren't there."""
+    con = _mixed(tmp_path)
+    s = bare(tmp_path)
+    m = selfcheck.run(con, s)
+    assert m["location_missing"] is True and m["checked_props"] == [1]
+    (tmp_path / "alone").mkdir()
+    alone = make_db(tmp_path / "alone" / "forecast.db", random_season(seed=7, cam="a1"))
+    with alone:
+        alone.execute("UPDATE properties SET lat = 33.30, lon = -108.45 WHERE property_id = 1")
+    m1 = selfcheck.run(alone, bare(tmp_path / "alone"))
+    assert m1["location_missing"] is False and m1["checked_props"] == [1]
+    assert _scores(m) == _scores(m1)
+    # nothing located at all: scored, never shown
+    with con:
+        con.execute("UPDATE properties SET lat = NULL, lon = NULL")
+    m0 = selfcheck.run(con, s)
+    assert m0["checked_props"] == [] and m0["location_missing"] and not any(g["show_pct"] for g in m0["groups"].values())
+
+
+def test_the_located_property_shows_its_percentage_and_the_other_is_named(tmp_path):
+    con = _mixed(tmp_path)
+    s = bare(tmp_path)
+    selfcheck.save(con, dict(_passed(), checked_props=[1], location_missing=True, setup=selfcheck.setup_mark(con, s),
+                             **selfcheck.photo_mark(con)))
+    own = forecast.build(con, s, cameras=["a1"])                       # the located property on its own
+    assert not own["location_missing"]
+    a = own["animals"]["deer_all"]
+    assert a["show_pct"] and a["pct_reason"] is None and a["pct_note"] is None
+    every = forecast.build(con, s)                                     # All cameras: named, with the way out
+    name1 = next(p["name"] for p in every["properties"] if p["property_id"] == 1)
+    for a in every["animals"].values():
+        assert not a["show_pct"] and not a["show_range"] and a["pct_reason"] == "no_location"
+        assert a["pct_note"] == (
+            "No location for Back forty: set it in Settings → Location & time for sunrise, sunset and weather. Without "
+            f"it the percentages can't be checked there; pick {name1} alone to see the percentages checked so far. "
+            "Better or worse than usual is still a rough guide.")
+    far = forecast.build(con, s, cameras=["b1"])                       # the one without: the plain single note
+    assert all(a["pct_note"] == forecast.PCT_NO_LOCATION and a["pct_reason"] == "no_location" for a in far["animals"].values())
+
+
+def test_the_real_check_never_sends_the_owner_in_a_circle(tmp_path):
+    """With the real check's own result (random hours never pass): looking at the located property alone never
+    says "pick All cameras", and All cameras names the property that needs a location."""
+    con = _mixed(tmp_path)
+    s = bare(tmp_path)
+    selfcheck.save(con, selfcheck.run(con, s))
+    own = forecast.build(con, s, cameras={"a1"})
+    assert not own["location_missing"]
+    for a in own["animals"].values():
+        assert a["pct_note"] != forecast.PCT_NOTE_PART and "All cameras" not in (a["pct_note"] or "")
+        assert a["pct_reason"] in ("not_reliable", "more_weeks")      # the check's own verdict on this property
+    assert all("Back forty" in a["pct_note"] for a in forecast.build(con, s)["animals"].values())
+
+
+def test_a_part_of_the_located_cameras_is_told_about_the_location_without_a_name(tmp_path):
+    con = _mixed(tmp_path, third=True)
+    s = bare(tmp_path)
+    selfcheck.save(con, dict(_passed(), checked_props=[1, 3], location_missing=True, setup=selfcheck.setup_mark(con, s),
+                             **selfcheck.photo_mark(con)))
+    part = forecast.build(con, s, cameras=["a1"])["animals"]["deer_all"]
+    assert not part["show_pct"] and part["pct_note"] == forecast.PCT_NOTE_PART_LOC
+    assert "location" in part["pct_note"] and "Back forty" not in part["pct_note"] and "All cameras" not in part["pct_note"]
+    both = forecast.build(con, s, cameras=["a1", "c1"])["animals"]["deer_all"]      # every located property: checked
+    assert both["show_pct"] and both["pct_note"] is None
+    every = forecast.build(con, s)["animals"]["deer_all"]
+    assert not every["show_pct"] and "No location for Back forty" in every["pct_note"] and "Ridge alone" in every["pct_note"]
+
+
+def test_a_check_stored_without_checked_props_keeps_the_old_rule(tmp_path):
+    con = make_db(tmp_path / "forecast.db", two_cameras())
+    s = bare(tmp_path, lat=33.30, lon=-108.45)
+    selfcheck.save(con, dict(_passed(), setup=selfcheck.setup_mark(con, s), **selfcheck.photo_mark(con)))
+    assert forecast.build(con, s)["animals"]["deer_all"]["show_pct"]
+    one = forecast.build(con, s, cameras=["sd"])["animals"]["deer_all"]
+    assert not one["show_pct"] and one["pct_note"] == forecast.PCT_NOTE_PART
+    for junk in ("x", 5, {"a": 1}, None):                              # junk stored: the old rule, never a crash
+        selfcheck.save(con, dict(_passed(), checked_props=junk, setup=selfcheck.setup_mark(con, s), **selfcheck.photo_mark(con)))
+        assert forecast.build(con, s)["animals"]["deer_all"]["show_pct"]
+
+
+def test_the_web_app_shows_the_naming_note_with_the_fix_button():
+    from pathlib import Path
+    js = (Path(forecast.__file__).parent / "webapp" / "app.js").read_text()
+    assert '/^No location for /.test(m.pct_note) ? esc(m.pct_note) + \' <a class="btn bannerbtn" href="#settings/location">Set the location</a>\' : locFixHtml()' in js

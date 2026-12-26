@@ -478,10 +478,15 @@ def run(con, s) -> dict:
     out["setup"] = setup_mark(con, s)              # locations, time zone, cameras, groups: a change checks again (due)
     if not props:
         return out
-    # a property with no location to use has no sun times or weather: its percentages can't be checked, so none
-    # is shown, whatever the scores say (the forecast names the cause: forecast.PCT_NO_LOCATION)
-    located = all(p.pl.has_location for p in props)
-    out["location_missing"] = not located
+    # a property with no location to use has no sun times or weather: its percentages can't be checked. It's left
+    # out of the check, so it doesn't take the percentages away from the properties that have one: the check
+    # scores those together (checked_props), and the forecast shows a % for exactly that selection. With no
+    # located property at all the scores are still worked out, but nothing is shown (forecast.PCT_NO_LOCATION)
+    have = [p for p in props if p.pl.has_location]
+    located = bool(have)
+    out["location_missing"] = len(have) < len(props)
+    out["checked_props"] = sorted(p.pl.property_id for p in have)
+    props = have or props
     flat = flatten(props, groups, gap)
     # what it checked: the latest hour (a camera whose card hasn't been pulled holds its property's later hours
     # back, Prop.until), and the running hours and cameras left out for now. The forecast says so in plain words

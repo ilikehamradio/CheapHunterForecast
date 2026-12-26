@@ -435,7 +435,10 @@ is sent without its old, uncalibrated percentages.
      falls below 8 and the fixed limits apply;
    - with the final calibration, the same holds over every replayed week;
    - the forecast beat a flat rate (Brier skill above 0);
-   - every property with photos has a location to use (its own, the default, or its cameras' spots);
+   - the property has a location to use (its own, the default, or its cameras' spots). A property without one
+     is left out of the check, so it doesn't take the percentages away from the others: the check scores the
+     located properties together (`checked_props`), a selection of exactly those shows the %, and a selection
+     with the other one says which property needs a location ("No location for Back forty: ...");
    - each of the latest 2 checked weeks came close on its own: its sits' average said chance within 8 points of
      what happened, or within 2 standard errors of that week's average if that's wider. Over a season a burst of
      visits (the rut) and the quiet weeks after it can average out, but the coming week is like the latest weeks:

@@ -239,7 +239,8 @@ const LOC_FIX = "Set your cameras’ location in Settings → Location & time fo
 const locFixHtml = () => GUEST ? "The owner hasn’t set the cameras’ location yet, so there are no sunrise, sunset or weather times."
   : esc(LOC_FIX) + ' <a class="btn bannerbtn" href="#settings/location">Set the location</a>';
 // the reason there's no % under the cards and the grid
-const pctNoteHtml = m => m && m.pct_reason === "no_location" ? locFixHtml() : esc((m && m.pct_note) || NO_PCT);
+// (several properties and only some without a location: the server's note names them, and the owner gets the button)
+const pctNoteHtml = m => m && m.pct_reason === "no_location" ? (!GUEST && m.pct_note && /^No location for /.test(m.pct_note) ? esc(m.pct_note) + ' <a class="btn bannerbtn" href="#settings/location">Set the location</a>' : locFixHtml()) : esc((m && m.pct_note) || NO_PCT);
 // a camera's card hasn't been pulled: the day the forecast is checked through and whose newer photos wait, in the
 // server's words (fit_note; none when every camera's photos are in)
 const fitNoteHtml = () => F && F.fit_note ? '<p class="note fitnote">' + esc(F.fit_note) + "</p>" : "";
