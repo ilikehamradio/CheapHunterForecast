@@ -12,11 +12,11 @@ disclaimers: forecast-limits, regs
 2. At the top, **Cameras:** picks what the forecast is for: **All properties**, one property or one camera; the whole
    screen follows it. **Animal** picks the animal, e.g. **Any deer**. Each shows only when there's more than one to
    choose from.
-3. Read the best sits: on the left each card shows the day and its 2-hour window on one line, how much better than
-   usual it is (such as **2 times better than usual**) and the weather; on the right, the rough chance of a visit in
-   big numbers (such as **28%**), or, until the server trusts its percentages, the past record (such as **14 of 28**,
-   *days deer came*: in the last 4 weeks, with the whole season small under it) or a short reason. The whole card is one button (the **›** says so): tap it to jump to those hours in
-   the coming week below.
+3. Read the best sits: one line a day for the next 7 days, with the day's best 2 hours and the weather on the left. On
+   the right, the chance the animal comes by a camera in those 2 hours (such as **35%**) and its margin for error
+   (**give or take 15%**: points up or down, so somewhere from 20% to 50%).
+4. **By day** shows the days in order; **Best first** puts the highest chance on top. The phone remembers it.
+5. Tap a day (the whole row is one button; the **›** says so) to see its hours below and the count behind the %.
 
 ![The app's Forecast screen with the Water hole camera chosen under Cameras: the best sits for any deer at that camera, each with how much better than usual and the weather on the left, and on the right how many of the last 28 days deer came, with the season small under it, and a ›](../images/app-forecast-camera.webp)
 

@@ -494,60 +494,35 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
 
 ### Find the best times to sit this week
 
-*Click This week: the Best sits are the best 2-hour windows in the next 7 days, inside shooting light.*
+*Click This week: the Best sits list the next 7 days, each with its best 2 hours in shooting light and the chance in %.*
 
 1. Choose the [cameras](#choose-which-properties-and-cameras-to-look-at) and the [animal](#choose-the-animal-the-page-is-about).
 2. Click **This week**.
-3. Read the **Best sits**. On the left, each card shows:
-   - the day and its 2 hours, such as *Thu Dec 31 · 7–9am*,
-   - the property (when your selection covers several),
-   - how that compares with a usual stretch of shooting light, in words: *3 times better than usual*,
-     *better than usual*, *about usual*, down to *much worse than usual*,
-   - the forecast weather in a few words, such as *27°F · cloudy · light wind*.
+3. Read the **Best sits**: the next 7 days, one line a day, each with its best 2 hours to sit, the weather, and the
+   property (when your selection covers several). On the right:
+   - **35%** is the chance a deer (or the animal you picked) comes by a camera in those 2 hours;
+   - **give or take 15%** is the margin for error: points up or down, so 35% means somewhere from 20% to 50%. It comes
+     from how far the same count missed on past weeks of your own photos. A big margin is normal: animals don't keep a
+     schedule.
+4. Pick the order: **By day** (the days in order) or **Best first** (the highest chance on top, numbered; days with
+   the same % share a number). This browser remembers it.
+5. Click a day to see it in the grid: it switches to that property, outlines the best 2 hours, and shows the count
+   behind the % (*Deer came 7–9 AM on 8 of the last 28 days your cameras ran.*). Tap **✕** to close it. The last day may not
+   have its hours yet: then those words open right under its row.
 
-   On the right, in its own column, one of these:
-   - **a percent**, such as **45%**: the rough chance of at least one visit in those 2 hours (never more than 99%:
-     nothing is certain), once the server has checked its forecast against a few weeks of your own photos and found
-     it close to what happened. Under it in small text, its past record, such as *seen 4 of 12 past days* (how often it
-     came before, not the working behind the percent);
-   - **a past record**, such as **14 of 28** with *days deer came* under it: on 14 of the last 28 days your
-     cameras were running in those same hours, deer came, with the whole season in small print (*36 of 85 this
-     season*). It counts days your cameras ran, not your own sits, and it's what they saw, not your odds for next
-     week. Early in the season, with too few recent days, the card counts the whole season instead and says so
-     (*days deer came this season*). An older server shows the season count only. When there's no season line and
-     the server has an honest range, it adds that in small text, such as *about 20–55%*;
-   - **a rough range**, such as **15–43%** with *rough chance* under it, when one percent isn't reliable yet but a
-     range is and there's no past record; the note under the cards says why;
-   - **a short reason** when there's none of these: **More weeks needed**, **Not reliable yet** (the check found its
-     percentages off) or **Checking…** (for about a minute while the server first checks).
+Other words you may see there:
 
-   The short notes under the cards:
-   - **with a percent**, what it means: the chance of at least one visit in the 2 hours. **Better than usual**
-     compares it with a usual 2 hours in shooting light;
-   - **with no percent, why** (*No % yet: on your photos, the forecast's percentages were too far off.*). The server
-     replays the past weeks as if each were the coming week, and shows percentages only for animals where they came
-     out close to what happened. It checks again once a day, so they can appear later. Better or worse than usual
-     still works as a rough guide. One camera or property picked on its own never gets a percent: the check covers
-     all your cameras together;
-   - **what the day counts are** (*Day counts are what your cameras saw in the last 4 weeks, through Dec 26, not next
-     week's odds.*): a week has often turned out about 2 days higher or lower;
-   - **a card without a record** says why by its number (*Only 2 past days with your cameras running 5–7 PM this
-     season: a record takes 3.*).
-4. Read **how often it was right**, after what the percent means: *Checked against your last 9 weeks of photos: the sits
-   it rated best had a deer visit 35% of the time, against 21% for a usual sit.* The server checks its forecast
-   against your own photos once a day; the note shows once there's enough checked data.
-   If a camera's card hasn't been pulled for a while, a line under it says the day the forecast is checked
-   through (*Checked through Nov 9, when one camera's photos stop. Newer photos from 1 camera count after its next card
-   pull.*). Usually its card just hasn't been pulled yet: pull it and the newer photos count. Took that camera down for
-   good? Press **Log it**.
+- **No day really stands out this week**: the days are too close to call. Go when it suits you.
+- **Counting photos through Dec 26**: the newest photo the list uses. Pull your cards and it catches up.
+- **No % yet**, with the reason: too few days with your cameras running, or photos too old to say much about this week.
+- **Checked through Nov 9 …**, under the week grid: the grid's hours wait for a camera's next card. Pull it and the newer
+  photos count. Took that camera down for good? Press **Log it**.
 
 ![This week: the note that the odds are a guide and not legal advice, the three best sits, each with its date, time, how it compares with usual and the weather on the left, and its chance or past record in a column on the right, and the week grid](images/web-best-sits-and-week.webp)
 
 - It's a rough guide, not a promise.
-- The math behind the chance and "times better than usual": [how the forecast's odds are worked out](forecast-math.md).
+- The math behind the chance and its margin: [how the forecast's odds are worked out](forecast-math.md).
 - No best sits? See [why there's no forecast yet](#find-out-why-theres-no-forecast-or-no-best-sits).
-- Click a card (the whole card is one button; the **›** on its right says so) to see that sit in the grid: it switches to
-  that property, outlines the two hours and opens the first hour's details. Tap **✕** to close them.
 - For every hour, see [the week grid](#read-the-hour-by-hour-week-grid).
 
 > **Good to know**
@@ -584,14 +559,14 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
 6. Optional: check **show night hours** to rate the hours outside shooting light too.
 7. On **All properties** (in **Cameras:** at the top), the tabs above the grid switch between the properties. On one
    property or camera, the grid has a heading naming it instead: change **Cameras:** to see another place.
-8. Clicked a best sit's card? Its two hours are outlined and the first one's details are open
+8. Clicked a day in the Best sits list? Its best 2 hours are outlined and the first one's details are open
    (on a phone, in that day's hour blocks).
 
 ![The week grid with tabs for each property, one square per hour, numbers in the best hours, the best sits outlined](images/web-best-sits-and-week.webp)
 
 ![On a phone: one day opened from the grid, with ✕ Close, the day before and after, and its shooting-light hours as big colored blocks, each with its hour, word and chance; one hour's words open under its row](images/web-week-day-phone.webp)
 
-- Boxed squares (and boxed hour blocks) are the best sits. Faded squares are outside shooting light.
+- Boxed squares (and boxed hour blocks) are each day's best 2 hours, for the days whose best sit is at the property shown. Faded squares are outside shooting light.
 - A ▼ in the hour labels marks a feeder drop.
 - On a wide screen, each day also gets an overall rating and its weather on the right.
 - With a keyboard: Tab to the grid, move with the arrow keys, press Enter for the bubble and Esc to close it. A
@@ -2639,11 +2614,11 @@ this is the way to add a device from your phone).
 2. At the top, **Cameras:** picks what the forecast is for: **All properties**, one property or one camera; the whole
    screen follows it. **Animal** picks the animal, e.g. **Any deer**. Each shows only when there's more than one to
    choose from.
-3. Read the best sits: on the left each card shows the day and its 2-hour window on one line, how much better than
-   usual it is (such as **2 times better than usual**) and the weather; on the right, the rough chance of a visit in
-   big numbers (such as **28%**), or, until the server trusts its percentages, the past record (such as **14 of 28**,
-   *days deer came*: in the last 4 weeks, with the whole season small under it) or a short reason. The whole card is one button (the **›** says so): tap it to jump to those hours in
-   the coming week below.
+3. Read the best sits: one line a day for the next 7 days, with the day's best 2 hours and the weather on the left. On
+   the right, the chance the animal comes by a camera in those 2 hours (such as **35%**) and its margin for error
+   (**give or take 15%**: points up or down, so somewhere from 20% to 50%).
+4. **By day** shows the days in order; **Best first** puts the highest chance on top. The phone remembers it.
+5. Tap a day (the whole row is one button; the **›** says so) to see its hours below and the count behind the %.
 
 ![The app's Forecast screen with the Water hole camera chosen under Cameras: the best sits for any deer at that camera, each with how much better than usual and the weather on the left, and on the right how many of the last 28 days deer came, with the season small under it, and a ›](images/app-forecast-camera.webp)
 

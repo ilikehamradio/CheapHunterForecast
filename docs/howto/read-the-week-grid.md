@@ -30,14 +30,14 @@ disclaimers: forecast-limits, regs
 6. Optional: check **show night hours** to rate the hours outside shooting light too.
 7. On **All properties** (in **Cameras:** at the top), the tabs above the grid switch between the properties. On one
    property or camera, the grid has a heading naming it instead: change **Cameras:** to see another place.
-8. Clicked a best sit's card? Its two hours are outlined and the first one's details are open
+8. Clicked a day in the Best sits list? Its best 2 hours are outlined and the first one's details are open
    (on a phone, in that day's hour blocks).
 
 ![The week grid with tabs for each property, one square per hour, numbers in the best hours, the best sits outlined](../images/web-best-sits-and-week.webp)
 
 ![On a phone: one day opened from the grid, with ✕ Close, the day before and after, and its shooting-light hours as big colored blocks, each with its hour, word and chance; one hour's words open under its row](../images/web-week-day-phone.webp)
 
-- Boxed squares (and boxed hour blocks) are the best sits. Faded squares are outside shooting light.
+- Boxed squares (and boxed hour blocks) are each day's best 2 hours, for the days whose best sit is at the property shown. Faded squares are outside shooting light.
 - A ▼ in the hour labels marks a feeder drop.
 - On a wide screen, each day also gets an overall rating and its weather on the right.
 - With a keyboard: Tab to the grid, move with the arrow keys, press Enter for the bubble and Esc to close it. A

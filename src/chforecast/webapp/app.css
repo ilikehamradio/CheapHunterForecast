@@ -141,6 +141,25 @@ button.sit:hover .see{text-decoration:underline}
 .sit .chance.wide{max-width:7.6em}.sit .chance .small.wrap{white-space:normal}.sit .chance .small .nw{white-space:nowrap}.sit .chance b.rec.wide{font-size:18px}
 .sit .chance b.nodata{max-width:6.2em;margin-left:auto;font-size:12px;font-weight:600;line-height:1.25;color:var(--text-secondary)}
 @media (max-width:400px){.sit{gap:8px;padding:10px 12px}.sit .rank{font-size:22px}.sit .chance b{font-size:28px}.sit .chance b.rec{font-size:20px}.sit .when{font-size:16px}.sit .sbody>.see{font-size:13px}}
+/* the coming days, one line each (daylist.js): one card, the switch, a row a day with the % in its own column */
+.dayorder{display:inline-flex;max-width:100%;margin:0 0 var(--s3);border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--surface-1)}
+.dayorder button{min-height:40px;padding:8px 18px;border:0;border-radius:0;background:none;color:var(--text-primary);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.dayorder button+button{border-left:1px solid var(--border)}.dayorder button[aria-pressed="true"]{background:var(--btn-primary);color:#fff}
+.dayorder button:focus-visible,.dl:focus-visible{outline:3px solid var(--link);outline-offset:-3px}
+.daysnote{margin:0 0 var(--s3);overflow-wrap:anywhere}
+.days{list-style:none;margin:0 0 var(--s3);padding:0;max-width:640px;background:var(--surface-1);border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.days li+li{border-top:1px solid var(--border)}
+.dl{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;margin:0;padding:10px 14px;border:0;border-radius:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.dl:hover,.dl:active{background:var(--chip)}
+.dlrank{flex:none;min-width:1em;font-size:17px;font-weight:700;text-align:center;color:var(--text-secondary)}
+.dlbody{flex:1;min-width:0;overflow-wrap:anywhere}.dlbody>span{display:block}.dlwhen{font-size:16px}.dlpart{display:inline-block;max-width:100%}
+.dltime,.dlsub,.dlmargin,.dlgo{color:var(--text-secondary)}.dlsub{margin-top:2px;font-size:13px}
+.dlchance{flex:none;max-width:45%;text-align:right}.dlchance>b{display:block;font-size:28px;font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums}
+.dlmargin{display:block;margin-top:2px;font-size:12px}.dlgo{flex:none;font-size:24px;line-height:1}.dlgo.down{transform:rotate(90deg)}.dlgo.up{transform:rotate(-90deg)}
+.dltold{margin:var(--s2) 0 0;padding:0 14px 12px;font-size:14px;overflow-wrap:anywhere}
+.daysfoot span{display:block;text-wrap:pretty}
+@media (hover:none){.dayorder{display:flex}.dayorder button{flex:1;min-height:44px}}
+@media (max-width:400px){.dl{gap:6px;padding:10px}.dlwhen{font-size:15px}.dltold{padding:0 10px 12px}}
 .sit.r5,.sit.r4{border-left-color:var(--up)}.sit.r2,.sit.r1{border-left-color:var(--down)}
 .tag{font-size:12px;padding:2px 8px;border-radius:999px;background:var(--chip);white-space:nowrap}
 .tag.r5,.tag.r4{color:var(--up);font-weight:700}.tag.r1,.tag.r2{color:var(--down)}

@@ -954,7 +954,7 @@ async function guestChecks(browser, problems, check) {
     // F29: a key limited to one property names it in the headline, never "All cameras"
     if (act && /All (cameras|properties)/.test(await page.locator("#title").textContent())) fail(`${what}: a one-property key's headline says "${await page.locator("#title").textContent()}"`);
     if (!(await page.locator("#gout").isVisible())) fail(`${what}: no Sign out button`);
-    if ((await page.locator("#best .sit").count()) < 1) fail(`${what}: no best sits`);
+    if ((await page.locator("#best .sit, #best .dl").count()) < 1) fail(`${what}: no best sits`);
     // compact card: the text column (when, "2 times better than usual", weather, See …) on the left, the chance in its
     // own column on the right, vertically centered: the % big, or the no-% reason as small text (two lines at most)
     const sitBad = await page.evaluate(() => [...document.querySelectorAll("#best .sit")].map((c) => {
@@ -975,6 +975,12 @@ async function guestChecks(browser, problems, check) {
       if (c.scrollWidth > c.clientWidth) return "the card scrolls sideways";
       return "";
     }).filter(Boolean));
+    // a newer server's list, one line a day: the chance in its own column beside the words, never under them
+    sitBad.push(...await page.evaluate(() => [...document.querySelectorAll("#best .dl")].map((c) => {
+      const r = c.getBoundingClientRect(), b = c.querySelector(".dlbody").getBoundingClientRect(), col = c.querySelector(".dlchance"), k = col.getBoundingClientRect();
+      if (!/^(\d{1,2}% chance(give or take \d{1,2}%)?|no %)$/.test(col.textContent)) return `no % in the right column (${col.textContent})`;
+      return k.left < b.right - 0.5 || k.right > r.right + 0.5 || b.bottom > r.bottom + 0.5 ? "the % isn't beside the words" : r.height < 44 ? "the row is under 44 px tall" : "";
+    }).filter(Boolean)));
     if (sitBad.length) fail(`${what}: best sits: ${sitBad.join("; ")}`);
     if ((await page.locator("#weekgrid table.wk td[class^=hq]").count()) < 24) fail(`${what}: no week grid`);
     const tabs = (await page.locator("nav.tabs a:visible").allInnerTexts()).map((t) => t.trim());
@@ -2150,11 +2156,11 @@ async function weekGridChecks(browser, problems) {
     // F7: each best-sit card is a button with a visible "See this … ›" (a later day by name: "See tomorrow morning ›",
     // "See Saturday evening ›", plain.js sitLink); clicking it (or Enter on it) shows that
     // property's grid, outlines its two hours, opens the first one's bubble on screen and gives it the keyboard
-    const sits = page.locator("#best button.sit");
+    const sits = page.locator("#best button.sit, #best button.dl:not([aria-expanded])");
     if (!(await sits.count())) fail("the best sits aren't buttons");
     for (let k = 0; k < await sits.count(); k++) {
-      const s = sits.nth(k), see = s.locator(".see");
-      if (!(await see.isVisible()) || !/^See (this (morning|afternoon|evening)|these hours|(tomorrow|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|that day)( (morning|afternoon|evening))?) ›$/.test((await see.innerText()).trim())) { fail(`best sit ${k + 1}: no "See this … ›" (or "See <day> … ›")`); continue; }
+      const s = sits.nth(k), see = s.locator(".see"), dl = await s.evaluate((e) => e.classList.contains("dl"));
+      if (!dl && (!(await see.isVisible()) || !/^See (this (morning|afternoon|evening)|these hours|(tomorrow|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|that day)( (morning|afternoon|evening))?) ›$/.test((await see.innerText()).trim()))) { fail(`best sit ${k + 1}: no "See this … ›" (or "See <day> … ›")`); continue; }
       const where = ((await s.locator(".where").count()) ? (await s.locator(".where").innerText()).trim() : "").toLowerCase();
       await page.evaluate(() => window.scrollTo(0, 0));
       if (k === 1) { await s.focus(); await page.keyboard.press("Enter"); } else await s.click();
@@ -2239,7 +2245,7 @@ async function weekDayChecks(page, fail) {
   if (await box.isVisible()) fail("Back doesn't close the opened day");
   if (page.url() !== url) fail(`Back left the page (${page.url()})`);
   // a best sit's card: its day opens, its two hours outlined, the first one's words on screen
-  const sits = page.locator("#best button.sit");
+  const sits = page.locator("#best button.sit, #best button.dl:not([aria-expanded])");
   for (let k = 0; k < Math.min(2, await sits.count()); k++) {
     await page.evaluate(() => window.scrollTo(0, 0));
     await sits.nth(k).tap();

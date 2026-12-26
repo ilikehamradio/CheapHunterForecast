@@ -295,7 +295,7 @@ console.log(JSON.stringify([card(false, 0.92, null, {}), card(true, 0.034, null,
     assert "top.some(([p, , , w]) => sitPct(m, p, w))" in APP
     assert '+ (m.accuracy_note ? " " + esc(m.accuracy_note) : "")\n' in APP and '.join("")\n      + "</p>" + fitNoteHtml() : ""));' in APP
     # the grid's legend says it only when there are no cards to say it under
-    assert "(pctOk(m) || top.length ? \"\" : '<p class=\"note pctnote\">' + pctNoteHtml(m)" in APP
+    assert "(rows ? fitNoteHtml() : pctOk(m) || top.length ? \"\" : '<p class=\"note pctnote\">' + pctNoteHtml(m)" in APP
 
 
 def test_tab_bar_has_no_cold_hot_key():
@@ -342,7 +342,7 @@ def test_week_grid_numbers_bubble_keys_and_phone_hours():
     assert "weektip" not in APP and "weektip" not in INDEX and "td.title" not in APP and '"×" + r.toFixed(1)' not in APP
     assert "Red</b> = best time to sit." in APP and """<b>Blue</b> = slow. ' + (pctOk(m) ? "Numbers = chance of a visit that hour. " : "")""" in APP
     # no percentage yet (the server's self-check, p: null): no numbers, and a note under the legend says why
-    assert "(pctOk(m) || top.length ? \"\" : '<p class=\"note pctnote\">' + pctNoteHtml(m)" in APP
+    assert "(rows ? fitNoteHtml() : pctOk(m) || top.length ? \"\" : '<p class=\"note pctnote\">' + pctNoteHtml(m)" in APP
     assert "×2 or more" not in APP and "<b>cold</b>" not in APP
     leg = APP[APP.index('morph($("weeklegend"), (DROPS'):]
     assert leg[:leg.index("\n}\n")].count('class="lrow"') == 2   # the feeder drop (when there is one) and the plain line
@@ -511,7 +511,7 @@ console.log(JSON.stringify([0, 4, 6, 10, 11, 14, 15, 19, 20, 23].map(h => window
     assert "if (pid !== null) weekProp = pid;" in go and "weekGo = i; renderWeek();" in go
     assert "const go = weekGo; weekGo = null;" in APP and "if (go !== null && weekShow) weekShow(go);" in APP   # once, even on an early return
     show = APP[APP.index("weekShow = i => {"):APP.index("close(false);   // a new drawing")]
-    assert 'x.classList.toggle("go", +x.dataset.i === i || +x.dataset.i === i + 1)' in show
+    assert 'x.classList.toggle("go", +x.dataset.i >= i && +x.dataset.i < i + weekGoN)' in show and "weekGoN = n || 2;" in go
     assert "td.focus({preventScroll: true})" in show and "open(i);" in show and "prefers-reduced-motion: reduce" in show
     assert "button.sit{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer;margin:0}" in CSS
     assert "button.sit:focus-visible{outline:3px solid var(--link)" in CSS and ".sit .sbody>span{display:block}" in CSS

@@ -351,6 +351,31 @@ function serverSits(m, weeks) {
   }
   return out;
 }
+// the coming days (a server that sends them) as the grid's best sits, best first: [rank value, first hour's index, the
+// property's week, null, how many of the grid's hours: 6:30–8:30 is in three]
+function daySits(rows, weeks) {
+  return window.chfDays.inOrder(rows, "best").flatMap(r => {
+    const x = weeks.find(y => y.c.pid === null || r.pid === null || y.c.pid === r.pid), i = x ? x.hrs.findIndex(h => h.t === Math.floor(r.start / H) * H) : -1;
+    return i < 0 ? [] : [[0, i, x, null, Math.min(x.hrs.length - i, Math.ceil(r.end / H) - Math.floor(r.start / H)), r]]; });
+}
+// what a day's % and margin mean, and the count behind it, at the property the grid shows ("" without a %): with several
+// properties its own days, else the list's
+function dayBasis(m, pid, multi, date) {
+  const D = window.chfDays, b = multi && F && F.properties ? F.properties.find(p => p.property_id === pid) : null, own = b && b.animals && b.animals[animal] && b.animals[animal].days;
+  const all = D.lines(m && m.days, nowT()); if (!all || D.reason(m, all)) return "";
+  const r = (own && D.lines(own, nowT()) || all).find(x => x.date === date);
+  return r && r.pct !== null && (own || !multi || r.pid === null || r.pid === pid) ? r.opened : "";
+}
+const dayOrder = () => store.get("dayorder") === "best" ? "best" : "day";
+// the list itself, drawn again by its own switch without touching the grid (an opened day stays open)
+// after: more under it (why there are no hours, say). A day without hours to open says its words under its own row
+function renderDays(m, rows, sits, multi, after, told) {
+  const flat = new Set(rows.map(r => r.date).filter(d => !sits.some(x => x[5].date === d)));
+  morph($("best"), "<h3>Best sits for " + esc(nameOf(animal).toLowerCase()) + "</h3>" + window.chfDays.html(m, rows, dayOrder(), nameOf(animal), multi, flat, told) + (after || ""));
+  $("best").querySelectorAll("[data-order]").forEach(b => b.onclick = () => { store.set("dayorder", b.dataset.order); renderDays(m, rows, sits, multi, after, told); });
+  $("best").querySelectorAll("[data-day]").forEach(b => b.onclick = () => { const s = sits.find(x => x[5].date === b.dataset.day); if (s) goSit(s[2].c.pid, s[1], s[4]);
+    else renderDays(m, rows, sits, multi, after, told === b.dataset.day ? null : b.dataset.day); });
+}
 let weekProp = null;   // the property the week grid shows when the selection spans several
 function renderWeek() {
   if (!$("best")) return;   // a shared view without the forecast
@@ -359,14 +384,17 @@ function renderWeek() {
   const m = F && F.animals ? F.animals[animal] : null;
   const ctxs = m ? weekCtxs(m) : [], multi = ctxs.length > 1;
   if (!m || !ctxs.some(c => c.P.length)) {
-    morph($("best"), '<p class="note">' + (!m ? (F && F.skipped && F.skipped[animal] ? esc(F.skipped[animal].note) + " " + esc(FORECAST_NEEDS)
+    const why = '<p class="note">' + (!m ? (F && F.skipped && F.skipped[animal] ? esc(F.skipped[animal].note) + " " + esc(FORECAST_NEEDS)
         : !S.first ? "No forecast yet: it needs photos first. " + esc(FORECAST_NEEDS)
         : (animal === "any" ? "No forecast yet." : "No forecast for " + esc(nameOf(animal).toLowerCase()) + " yet.") + " The season log below still shows every visit. " + esc(FORECAST_NEEDS))
       : F && F.location_missing ? "No odds for the coming week yet: no location is set. " + locFixHtml()
       // the owner turned it off (the server says so: weather_off), not a fetch that failed: named, with the fix
       : F && F.weather_off ? (GUEST ? "The owner turned the weather forecast off, so there are no odds for the coming week."
         : 'The weather forecast is turned off, so there are no odds for the coming week. <a class="btn bannerbtn" href="#settings/location">Turn it on</a>')
-      : "No weather forecast yet, so no odds for the coming week" + (GUEST ? "." : " (keep “Use the weather forecast” checked in Settings → Location &amp; time).")) + "</p>");
+      : "No weather forecast yet, so no odds for the coming week" + (GUEST ? "." : " (keep “Use the weather forecast” checked in Settings → Location &amp; time).")) + "</p>";
+    // a newer server's days come even so: with no weather, and for an animal seen too few times for hourly odds
+    const few = m || (F && F.skipped && F.skipped[animal]), rows = few ? window.chfDays.lines(few.days, nowT()) : null;
+    if (rows && rows.length) renderDays(few, rows, [], (F.properties || []).length > 1, m ? why : ""); else morph($("best"), why);
     weekCtx = null; renderWeekDay();
     morph($("weektabs"), ""); morph($("weekgrid"), ""); morph($("weeklegend"), ""); $("weekgrid").closest(".card").hidden = true; return;
   }
@@ -376,8 +404,11 @@ function renderWeek() {
   // best sits across every property in the selection, each naming its property
   // the server's own windows (each with its p, pct and ratio), so the web app and the CheapHunter app show the same
   // sits and numbers; an older server without them: worked out here from the hours
-  const top = serverSits(m, weeks) || weeks.flatMap(x => bestSits(x.hrs, m.sit_k).map(([p, i]) => [p, i, x])).sort((a, b) => b[0] - a[0]).slice(0, 3);
-  morph($("best"), "<h3>Best sits for " + esc(nameOf(animal).toLowerCase()) + '</h3><div class="sits">' + (top.map(([p, i, x, w], k) => {
+  // a newer server's coming days, one line each, in place of the cards
+  const rows = window.chfDays.lines(m.days, nowT()), sits = rows ? daySits(rows, weeks) : null;
+  const top = sits || serverSits(m, weeks) || weeks.flatMap(x => bestSits(x.hrs, m.sit_k).map(([p, i]) => [p, i, x])).sort((a, b) => b[0] - a[0]).slice(0, 3);
+  if (rows) renderDays(m, rows, sits, multi);
+  else morph($("best"), "<h3>Best sits for " + esc(nameOf(animal).toLowerCase()) + '</h3><div class="sits">' + (top.map(([p, i, x, w], k) => {
     const hx = x.hrs[i], fd = x.c.fd, h = new Date(hx.t).getUTCHours(), r = w ? w.ratio : timesUsual(p, u2, m), cls = rate(r)[1];
     // each card is a button (F7): it shows that sit in the grid below (goSit). A <button> holds only inline content,
     // so the card's parts are <span>s (app.css shows them as blocks)
@@ -403,7 +434,7 @@ function renderWeek() {
       + top.map(([, , , w], k) => { const t = w && "record_period" in w ? (recPeriod(w) ? "" : recNote(w)) : recNote(w);
         return t ? '<span class="recnote">' + (k + 1) + ". " + esc(t) + "</span>" : ""; }).join("")
       + "</p>" + fitNoteHtml() : ""));
-  $("best").querySelectorAll("[data-sit]").forEach(b => b.onclick = () => { const [, i, x] = top[+b.dataset.sit]; goSit(x.c.pid, i); });
+  if (!rows) $("best").querySelectorAll("[data-sit]").forEach(b => b.onclick = () => { const [, i, x] = top[+b.dataset.sit]; goSit(x.c.pid, i); });
   // the grid: one property at a time. The page's one "Cameras:" picker rules it (F6): on "All" (a selection that spans
   // several properties) the grid has a tab for each; on one property or camera it has a plain heading naming it.
   if (multi && !ctxs.some(c => c.pid === weekProp)) weekProp = (top.length ? top[0][2].c : ctxs[0]).pid;
@@ -413,7 +444,7 @@ function renderWeek() {
     : propsWithCams().length > 1 && c.name ? '<h3 class="wkhead">' + esc(c.name) + (camPick ? " · " + esc(camPick.name) : "") + '<span class="wkhow"> · to see another place, change Cameras at the top</span></h3>' : "");
   $("weektabs").querySelectorAll("[data-wp]").forEach(b => b.onclick = () => { weekProp = +b.dataset.wp; renderWeek(); });
   if (!c.P.length) { weekCtx = null; renderWeekDay(); morph($("weekgrid"), '<p class="note">No odds for ' + esc(c.name) + " this week: no weather forecast there, or no " + esc(nameOf(animal).toLowerCase()) + " hours.</p>"); morph($("weeklegend"), ""); return; }
-  const best = new Set(top.filter(x => x[2] === cur).flatMap(([, i]) => [i, i + 1]));
+  const best = new Set(top.filter(x => x[2] === cur).flatMap(([, i, , , n]) => [...Array(n || 2).keys()].map(k => i + k)));
   // a phone shows the daylight hours only (an hour either side of shooting light), so a day fits without scrolling;
   // "Show all 24 hours" (or "show night hours") brings the night columns back (.nh, hidden by app.css on a phone)
   let lo = 24, hi = -1; hrs.forEach(x => { if (x.ok) { const h = new Date(x.t).getUTCHours(); lo = Math.min(lo, h); hi = Math.max(hi, h); } });
@@ -433,7 +464,7 @@ function renderWeek() {
     g += touch ? '<tr data-d="' + d + '"><th class="rh" scope="row"><button type="button" class="wkday" aria-label="' + esc(dayTitle(d, row[0].t)) + ': see its hours">' + dl + "</button></th>"
       : '<tr><th class="rh" scope="row">' + dl + "</th>";
     row.forEach((x, j) => { const idx = d * 24 + j, h = new Date(x.t).getUTCHours(), live = x.ok || night;
-      const q = x.p === null ? 0 : qOfRatio(timesUsual(x.p, u, m)), say = hourWords(x, d, h, q, u, best.has(idx), c, fd, m); words[idx] = say; qs[idx] = q;
+      const q = x.p === null ? 0 : qOfRatio(timesUsual(x.p, u, m)), say = hourWords(x, d, h, q, u, best.has(idx), c, fd, m, rows); words[idx] = say; qs[idx] = q;
       // the good hours (orange and red, in shooting light) show their chance: capped at 99%, it's a guess, not a promise.
       // None while the self-check hasn't found the percentages reliable (pctOk)
       const num = q >= 4 && live && !x.past && pctOk(m) ? Math.max(1, Math.min(99, Math.round(100 * x.p))) : null;
@@ -457,30 +488,33 @@ function renderWeek() {
   else if (go !== null && weekShow) weekShow(go);   // a best-sit card was clicked: its hours, outlined, with the bubble open
   else renderWeekDay();
   morph($("weeklegend"), (DROPS(fd).length ? '<div class="lrow"><i class="dmark">▼</i> feeder drop (' + dropTxt(fd) + ")</div>" : "")
-    + '<div class="lrow"><span><i class="sw hq5"></i><b>Red</b> = best time to sit. <i class="sw hq1"></i><b>Blue</b> = slow. ' + (pctOk(m) ? "Numbers = chance of a visit that hour. " : "") + "Boxed = best sits. Faded = outside shooting light. "
+    + '<div class="lrow"><span><i class="sw hq5"></i><b>Red</b> = best time to sit. <i class="sw hq1"></i><b>Blue</b> = slow. ' + (pctOk(m) ? "Numbers = chance of a visit that hour. " : "") + "Boxed = " + (rows ? "the day’s best 2 hours" : "best sits") + ". Faded = outside shooting light. "
     + (TOUCH() ? "Tap a day to see its hours." : "Click a square for details.") + "</span></div>"
     // the reason there's no % yet, here only when there are no best-sit cards to say it under (their note does)
-    + (pctOk(m) || top.length ? "" : '<p class="note pctnote">' + pctNoteHtml(m) + "</p>"));
+    // the day list says its own reason; a camera's card not in yet is about these colors, so it's said here
+    + (rows ? fitNoteHtml() : pctOk(m) || top.length ? "" : '<p class="note pctnote">' + pctNoteHtml(m) + "</p>"));
 }
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 let weekAll = false, weekScroll = false;   // a phone: all 24 hours (for the visit only); scroll to the first daylight hour once drawn
 // one hour of the grid in plain words: [when, rating, weather and notes], for its bubble and its screen-reader label
-function hourWords(x, d, h, q, u, isBest, c, fd, m) {
+// rows: the coming days (a newer server): the boxed hours are each day's best 2, with the count behind its %
+function hourWords(x, d, h, q, u, isBest, c, fd, m, rows) {
   const P = window.chfPlain, when = (d === 0 ? "Today" : fmtDay(x.t)) + ", " + P.hourSpan(h) + ".";
   if (x.past) return [when, "Already past."];
   if (x.p === null) return [when, "No forecast for this hour."];
   const live = x.ok || night, wx = wxText(x.t, c.W, ", ");
   const r = timesUsual(x.p, u, m);
   return [when, (live ? P.oddsLead(q, r) : cap(P.oddsWords(r))) + (m && !pctOk(m) ? "." : ", about " + Math.max(1, Math.min(99, Math.round(100 * x.p))) + "%."),
-    (wx ? cap(wx) + "." : "") + (live ? "" : " Outside shooting light.") + (isBest ? " One of this week’s best sits." : "")
+    (wx ? cap(wx) + "." : "") + (live ? "" : " Outside shooting light.") + (isBest ? rows ? " The day’s best 2 hours. " + (TOUCH() ? "" : dayBasis(m, c.pid, c.pid !== null, iso(x.t))) : " One of this week’s best sits." : "")
     + (dropHour(x.t, fd) ? " The feeder drops this hour." : "")].map(s => s.trim()).filter(Boolean);
 }
 // the week grid's bubble and keys: a tap, a click or Enter opens one square's words in a small bubble beside it (one
 // at a time, ✕ or Esc closes it, nothing else does); arrow keys move between the squares (one Tab stop for the grid)
-let weekOpen = null, weekGo = null, weekShow = null;
+let weekOpen = null, weekGo = null, weekShow = null, weekGoN = 2;   // weekGoN: how many of the grid's hours it's in
 // a best-sit card clicked (F7): show that property's grid (its tab, on "All"), then that sit's hours (weekShow)
-function goSit(pid, i) {
+function goSit(pid, i, n) {
   if (pid !== null) weekProp = pid;
+  weekGoN = n || 2;
   weekGo = i; renderWeek();
 }
 function weekBind(words, lo) {
@@ -515,7 +549,7 @@ function weekBind(words, lo) {
   // screen (after fit() below has set the grid's own sideways scroll)
   weekShow = i => {
     const td = at(i); if (!td) return;
-    cells.forEach(x => x.classList.toggle("go", +x.dataset.i === i || +x.dataset.i === i + 1));
+    cells.forEach(x => x.classList.toggle("go", +x.dataset.i >= i && +x.dataset.i < i + weekGoN));
     cells.forEach(x => x.tabIndex = -1); td.tabIndex = 0; td.focus({preventScroll: true});
     requestAnimationFrame(() => {
       const calm = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -598,7 +632,7 @@ window.addEventListener("popstate", () => { if (weekDay !== null) closeWeekDay(t
 // a best-sit card clicked on a touch screen: its day, its two hours outlined, the first one's words open, on screen
 function weekDayGo(i) {
   weekNight = weekNight || !(weekCtx.hrs[i].ok || night);
-  weekDayPick = i; weekCtx.go = [i, i + 1];
+  weekDayPick = i; weekCtx.go = [...Array(weekGoN).keys()].map(k => i + k);
   openWeekDay(Math.floor(i / 24)); weekDayPick = i; renderWeekDay();
   const b = document.querySelector('#weekday [data-hb="' + i + '"]'); if (!b) return;
   b.focus({preventScroll: true});
@@ -621,11 +655,13 @@ function renderWeekDay() {
   const rows = list => { let h = ""; for (let k = 0; k < list.length; k += 3) { const r = list.slice(k, k + 3);
     h += '<div class="drow">' + r.map(([x, j]) => blk(x, j)).join("") + "</div>" + (r.some(([, j]) => d * 24 + j === weekDayPick) ? says(weekDayPick) : ""); } return h; };
   const all = row.map((x, j) => [x, j]), lit = all.filter(([x]) => x.ok || night), dark = all.filter(([x]) => !(x.ok || night));
+  const basis = dayBasis(weekCtx.m, weekCtx.pid, weekCtx.pid !== null, iso(row[0].t));   // the count behind the day's %
   const prev = d > 0 ? (d - 1 === 0 ? "Today" : fmtDay(hrs[(d - 1) * 24].t)) : null, next = d < 6 ? fmtDay(hrs[(d + 1) * 24].t) : null;
   morph(box, '<div class="dtop"><h3 class="dtitle">' + esc(dayTitle(d, row[0].t)) + (weekCtx.c.name && weekCtx.pid !== null ? '<span class="dwhere"> · ' + esc(weekCtx.c.name) + "</span>" : "")
     + '</h3><button type="button" class="btn dclose" id="wdclose" aria-label="Close, back to the 7 days">✕ Close</button></div>'
     + '<div class="dnav"><button type="button" class="btn" id="wdprev"' + (prev ? ' aria-label="Day before: ' + esc(prev) + '">‹ ' + esc(prev) : ' disabled>‹ Prev') + "</button>"
     + '<button type="button" class="btn" id="wdnext"' + (next ? ' aria-label="Day after: ' + esc(next) + '">' + esc(next) + " ›" : " disabled>Next ›") + "</button></div>"
+    + (basis ? '<p class="note dbasis">' + esc(basis) + "</p>" : "")
     + (lit.length && dark.length ? '<h4 class="dsub">Shooting light</h4>' : "") + rows(lit)
     + (dark.length && lit.length && !weekNight ? '<button type="button" class="btn dnight" aria-expanded="false">Show ' + dark.length + " hours outside shooting light ▾</button>" : "")
     + (dark.length && (weekNight || !lit.length) ? (lit.length ? '<h4 class="dsub">Outside shooting light</h4>' : "") + rows(dark)
