@@ -846,3 +846,23 @@ def test_the_privacy_wording_says_camera_spots_can_be_the_weather_location():
         text = (ROOT / path).read_text()
         for n in needles:
             assert n in text, (path, n)
+
+
+# ------------------------------------------------------------------ a broken stored range is no range
+def test_a_broken_stored_range_is_no_range_never_a_crash_or_a_number(demo, tmp_path):  # noqa: F811
+    """Junk in the stored check's range (a hand edit, an old backup): no range, with or without a location."""
+    con, s = _demo_copy(demo, tmp_path)
+    m = selfcheck.load(con)
+    m["setup"] = selfcheck.setup_mark(con, s)
+    m["groups"]["deer_all"].update(show_pct=False, recent={"weeks": 2, "said": 0.32, "seen": 0.06, "ok": False})
+    good = m["groups"]["deer_all"]["range"]
+    assert selfcheck.group_model(m, "deer_all")["range"] == good
+    for junk in ({"ok": True, "half": "wide"}, {"ok": True}, {"half": 0.1}, [], "x", 3, {**good, "half": float("nan")},
+                 {**good, "half": -0.2}, {**good, "half": 5}, {**good, "held": None}, {**good, "tested_weeks": "4"},
+                 {**good, "half": True}, None):
+        m3 = dict(m, groups={**m["groups"], "deer_all": {**m["groups"]["deer_all"], "range": junk}})
+        selfcheck.save(con, m3)
+        a = forecast.build(con, s)["animals"]["deer_all"]
+        assert not a["show_range"] and a["range"] is None, junk
+        assert all(w["pct_low"] is None and w["pct_high"] is None for w in a["windows"]), junk
+        assert a["pct_reason"] == "not_reliable" and "Too few checked weeks for a range yet" in a["pct_note"], junk

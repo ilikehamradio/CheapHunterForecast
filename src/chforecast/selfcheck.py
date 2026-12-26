@@ -411,7 +411,18 @@ def group_model(model: dict | None, g: str) -> dict:
     return {"config": gm.get("config") or M.DEFAULT, "cal": gm.get("cal"), "show_pct": bool(gm.get("show_pct")),
             "ratio_power": gm.get("ratio_power") or 1.0,
             "accuracy": gm.get("accuracy"), "checked_hours": gm.get("checked_hours", 0), "recent": gm.get("recent"),
-            "range": gm.get("range"), "pooled_ok": bool(gm.get("pooled_ok"))}
+            "range": _stored_range(gm.get("range")), "pooled_ok": bool(gm.get("pooled_ok"))}
+
+
+def _stored_range(rg) -> dict | None:
+    """A stored range as range_check() writes it, or None: one a hand edit or an old backup left broken (no width,
+    words where numbers go) is no range, never a crash or a made-up number on a card."""
+    def num(v):
+        return type(v) in (int, float) and math.isfinite(v)
+    if not (isinstance(rg, dict) and num(rg.get("half")) and 0 < rg["half"] < 1
+            and all(type(rg.get(k)) is int and rg[k] >= 0 for k in ("tested_weeks", "held"))):
+        return None
+    return rg
 
 
 def accuracy_note(acc: dict | None, name: str) -> str | None:
