@@ -718,7 +718,7 @@ def test_wrong_animal_only_on_cards_with_a_photo():
     text, pic, guest = json.loads(subprocess.run(["node", "-e", run], capture_output=True, text=True, check=True).stdout)
     assert "nophoto" in text and "Wrong animal?" not in text and "fixbtn" not in text
     assert 'data-fixkey="' in text                     # still a box, so a saved fix's Undo note can come back to it
-    assert 'data-pid="7"' in pic and "Wrong animal?" in pic and 'class="linkbtn fixbtn"' in pic
+    assert 'data-pid="7"' in pic and "Wrong animal?" in pic and 'class="btn fixbtn"' in pic and pic.index("</a>") < pic.index("fixbtn")
     assert 'data-pid="8"' in guest and "Wrong animal?" not in guest
 
 

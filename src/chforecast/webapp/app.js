@@ -871,7 +871,7 @@ function shotHtml(v, cap, list, g, ks) {
   const badge = checked(v[6]) ? '<em class="badge ok">Checked by you</em>'
     : '<em class="badge guess" title="The computer’s guess: ' + Math.round(100 * v[5]) + '% sure">' + esc(sureText(v[5], nounOf(g))) + "</em>";
   const key = fixKey(v, g, ks); FIXV[key] = {v, g, ks};
-  const fix = GUEST || v[4] == null ? "" : '<button type="button" class="linkbtn fixbtn" aria-expanded="false" data-fix="' + esc(key) + '">Wrong animal?</button>';
+  const fix = GUEST || v[4] == null ? "" : '<button type="button" class="btn fixbtn" aria-expanded="false" data-fix="' + esc(key) + '">Wrong animal?</button>';
   const box = inner => GUEST ? inner : '<div class="shotbox" data-fixkey="' + esc(key) + '">' + inner + fix + "</div>";
   if (v[4] == null) return box('<div class="shot nophoto">' + badge + "<span>" + cap + "</span></div>");
   list.push({pid: v[4], cap: cap.replace(/<[^>]+>/g, " "), t: v[0], g, k: key});

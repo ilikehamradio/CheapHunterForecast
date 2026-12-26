@@ -814,9 +814,12 @@ table.visitlog td{vertical-align:middle}
 .hero .hout{align-self:flex-end}
 /* "Wrong animal?" (fixanimal.js): a link under each card; its picker opens in the page under the card, a whole row
    of the gallery, never over the page; in the photo viewer, under the photo (the photo gets smaller to make room) */
-.shotbox{display:flex;flex-direction:column;min-width:0}.shotbox>.shot{flex:1 1 auto}
-.shotbox .fixbtn{font-size:13px;min-height:36px;padding:4px 2px;margin-top:8px;text-align:left;align-self:flex-start}
-.shotbox.fixing>.shot{outline:3px solid var(--link);outline-offset:2px}
+/* the owner's card: the border goes round the photo, its text and the button, which sits at the bottom of every card in a row */
+.shotbox{display:flex;flex-direction:column;min-width:0;background:var(--surface-1);border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.shotbox>.shot{flex:1 1 auto;border:0;border-radius:0}.shotbox>.shot:focus-visible{outline-offset:-3px}
+.shotbox .fixbtn{align-self:flex-start;max-width:calc(100% - 14px);margin:5px 7px 8px}
+.shotbox .fixfail{margin:0;padding:0 7px 8px}
+.shotbox.fixing{outline:3px solid var(--link);outline-offset:2px}
 .shotbox.saving .fixspin{position:absolute;top:6px;right:6px;width:16px;height:16px;color:#fff;filter:drop-shadow(0 0 2px #000)}
 .lightbox .fixnote{margin:6px 0 0;display:flex;align-items:center;justify-content:center;gap:8px}.lightbox .fixnote .spinner{width:14px;height:14px}
 /* a row just saved (a camera, a property): a small spinner after its name until the server has it */
