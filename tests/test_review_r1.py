@@ -592,3 +592,49 @@ def test_a_rebuilt_forecast_wakes_the_check(service):
     service.request_forecast()
     service.work_once()
     assert service._selfcheck_wake.is_set()
+
+
+# ------------------------------------------------------------------ F13: a late card after photos went away
+def _mark(con):
+    return {"version": selfcheck.MODEL_VERSION, "checked_at": "2026-11-25T00:00:00", "groups": {},
+            **selfcheck.photo_mark(con)}
+
+
+def test_late_photos_are_seen_after_some_counted_photos_went_away(service):
+    """The reviewer's R4: 3 counted photos turn out to be duplicates, then 2 older photos come in."""
+    t0 = datetime(2026, 11, 1, 6)
+    with service.writer() as con:
+        ids = [add_photo(con, "sd", t0 + timedelta(days=d)) for d in range(20)]
+        m = _mark(con)
+        assert not selfcheck.late_photos(con, m)
+        con.execute("UPDATE photos SET status = 'duplicate' WHERE photo_id IN (?, ?, ?)", ids[:3])
+        assert not selfcheck.late_photos(con, m)                       # photos going away alone isn't a late card
+        add_photo(con, "sd", t0 + timedelta(days=5, hours=3))          # an older photo, in after the check
+        add_photo(con, "sd", t0 + timedelta(days=6, hours=3))
+        assert selfcheck.late_photos(con, m) and selfcheck.outdated(con, m)
+        assert not selfcheck.late_photos(con, _mark(con))              # checked again: up to date
+
+
+def test_late_photos_by_count_and_by_row_on_odd_marks(service):
+    t0 = datetime(2026, 11, 1, 6)
+    with service.writer() as con:
+        ids = [add_photo(con, "sd", t0 + timedelta(days=d)) for d in range(20)]
+        m = _mark(con)
+        # newer photos only: not a late card (grown() looks at those)
+        add_photo(con, "sd", t0 + timedelta(days=30))
+        assert not selfcheck.late_photos(con, m)
+        # a photo that keeps an older row: queued before the check, processed after it (the count sees it)
+        con.execute("UPDATE photos SET status = 'queued' WHERE photo_id = ?", (ids[4],))
+        m2 = _mark(con)
+        con.execute("UPDATE photos SET status = 'done' WHERE photo_id = ?", (ids[4],))
+        assert selfcheck.late_photos(con, m2)
+        # a photo dated in the future (a camera clock never set) with a new row is never a late photo
+        add_photo(con, "sd", datetime(2099, 1, 1))
+        assert not selfcheck.late_photos(con, _mark(con))
+        # junk marks from an old or hand-edited check: no crash, and no check that runs again and again
+        base = _mark(con)
+        for junk in ({"photo_max_id": None}, {"photo_max_id": "7"}, {"photo_max_id": -3}, {"photo_max_id": True},
+                     {"photo_count": None}, {"photo_count": "20"}, {"photo_count": -1}, {"photo_count": 2.5},
+                     {"photo_max_ts": None}, {"photo_max_ts": ""}, {"photo_count": None, "photo_max_id": None}):
+            assert selfcheck.late_photos(con, {**base, **junk}) is False, junk
+        assert selfcheck.late_photos(con, {}) is False

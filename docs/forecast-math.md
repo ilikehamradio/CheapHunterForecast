@@ -383,7 +383,8 @@ weights, before calibration.)
   with no visit, and nothing after its last photo. When photos come in that were taken before the check's newest
   photo (a card pulled late), the check runs again as soon as they're processed, not the next day.
   The check keeps how many photos it saw, so this works for photos that keep an older row too (queued before the
-  check and processed after it, queued again, or brought in by a merge). So does a batch of new photos at least as
+  check and processed after it, queued again, or brought in by a merge), and its newest row, so a late card is
+  still seen after photos it had counted went away (a duplicate found, a camera reset). So does a batch of new photos at least as
   big as what it checked (and 200 or more, `GROW_MIN`): a new server's
   first check runs on no photos at all, and its first import would otherwise wait a day with every card saying
   "More weeks needed". Until it has run, animals without a percentage say "Checking…"; a percentage the last check

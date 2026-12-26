@@ -584,12 +584,15 @@ def late_photos(con, m: dict) -> bool:
     if not m.get("photo_max_ts"):
         return False
     n = _count_of(m)
-    if n is not None:
-        return _counts(con, m)[1] > n
-    if not m.get("photo_max_id"):
+    if n is not None and _counts(con, m)[1] > n:
+        return True
+    # by row too: the count alone misses a late card after anything took counted photos away since the check (a
+    # duplicate found, a camera reset, photos queued again), when fewer are left than it saw
+    mx = m.get("photo_max_id")
+    if type(mx) is not int or mx <= 0:
         return False
     return con.execute("SELECT 1 FROM photos WHERE status = 'done' AND photo_id > ? AND ts IS NOT NULL AND ts < ? "
-                       "LIMIT 1", (m["photo_max_id"], m["photo_max_ts"])).fetchone() is not None
+                       "LIMIT 1", (mx, m["photo_max_ts"])).fetchone() is not None
 
 
 def grown(con, m: dict) -> bool:
