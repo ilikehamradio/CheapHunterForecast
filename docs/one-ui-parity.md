@@ -23,7 +23,8 @@ How the new pages are built and kept safe:
 - **Strict page policy.** Scripts, styles, pictures and requests from this server only; no frames, plugins or
   workers; no service worker; `index.html` never cached.
 - **The shared client.** CheapHunter `src/lib/chf` (typed calls and junk checks, used by both the phone app and the
-  server shell). `tests/test_one_ui.py` checks every route it calls still exists and is gated the same way.
+  server shell). `tests/test_one_ui.py` checks every route it calls still exists and is gated the same way. The
+  owner-only screens' calls are CheapHunter `src/server/admin.ts` (`ADMIN_ROUTES`, checked the same way).
 
 Status: **Done** (works in `/next/`, tested), **Linked** (the row opens the usual page, signed in), **To do**.
 
@@ -40,15 +41,15 @@ Status: **Done** (works in `/next/`, tested), **Linked** (the row opens the usua
 | 7 | Upload photos | upload dialog | **Done** | The app's Upload screen |
 | 8 | Storage view and imports | Settings › Photos | **Done** (view) | The app's Storage screen; Tidy, SFTP and SD card are row 15 |
 | 9 | Needs a look (no location, photos waiting for a camera, new version) | banners | **Done** | Settings tab, each with the one place to fix it |
-| 10 | Settings: Connect your phone | Settings | Linked | |
+| 10 | Settings: Connect your phone | Settings | **Done** (one-time code, added devices) | One button makes a one-time code (QR, 12 characters, countdown); it closes by itself when the device connects; Added devices with Remove. The admin access key is never fetched or shown here: the address and the key are row 16 |
 | 11 | Settings: Status, Updates | Settings | **Done** (Status) / Linked (Updates on/off) | Read-only rows, the number or state on the right, each problem opening its fix |
 | 12 | Settings: Location & time | Settings | Linked | Being reworked on `fix/location-missing`; port after it lands |
-| 13 | Settings: Animals | Settings | Linked | |
+| 13 | Settings: Animals | Settings | **Done** | A switch per animal in a right-hand column; saves by itself; one line about relabeling; a missing model is named with its fix |
 | 14 | Settings: Cameras & properties (names, places, facing) | Settings | Linked | Reconcile `facing.js` with the app's facing editor first |
 | 15 | Settings: Photos (source, cloud sign-in, folders, storage, Tidy, SFTP, SD card) | Settings | Linked | The largest; last |
 | 16 | Settings: Sharing & access (access key, pairing) | Settings | Linked | Share keys themselves are row 6 |
 | 17 | Settings: Backup & restore, merge | Settings | Linked | Needs browser download and upload |
-| 18 | Settings: Advanced | Settings | Linked | |
+| 18 | Settings: Advanced | Settings | **Done** (checking and counting, Recount) / Linked (Detection models, Sync photos with storage) | Every number is picked from a list (nothing typed), within the same limits as `admin_web.SettingsPatch`; saves by itself |
 | 19 | Teach | `#teach` | Linked | |
 | 20 | Photos tab (gallery, download) | `#photos` | Linked | |
 | 21 | First-run setup (claim, wizard steps) | `/setup` | Linked | An unclaimed server sends `/next/` to `/setup` |
