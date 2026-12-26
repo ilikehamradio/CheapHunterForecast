@@ -963,3 +963,35 @@ def test_the_location_card_binds_its_handlers_once_however_often_it_is_drawn():
     assert "addEventListener" not in body
     for h in ("f.onsubmit =", "f.oninput =", "f.onchange =", "f.onfocusout ="):
         assert body.count(h) == 1, h
+
+
+# ------------------------------------------------------------------ release gate: plain words for a number out of range
+def test_a_number_out_of_range_is_said_in_plain_words(service):
+    with service.writer() as con:
+        add_photo(con, "sd", datetime(2026, 11, 1, 6))
+    client = TestClient(create_app(service))
+    for url, body in (("/api/v1/properties/1", {"lat": 91, "lon": 0}), ("/api/v1/properties/1", {"lat": 10, "lon": -181}),
+                      ("/api/v1/cameras/sd", {"lat": -200, "lon": 500}), ("/api/v1/cameras/sd", {"lat": 1e308, "lon": 1})):
+        r = client.patch(url, headers=ADMIN, json=body)
+        assert r.status_code == 422, r.text
+        d = r.json()["detail"]
+        assert d == "Latitude goes from -90 to 90 and longitude from -180 to 180. Check the numbers.", d   # once
+    r = client.put("/web/api/admin/settings", headers=ADMIN, json={"lat": 95, "lon": 3})
+    assert r.status_code == 422 and "Input should" not in r.text and "-90 to 90" in r.text, r.text
+    for url, body, words in (("/api/v1/cameras/sd", {"offset_hours": 99}, "offset_hours: should be 24 or less"),
+                             ("/api/v1/cameras/sd", {"offset_hours": -99}, "offset_hours: should be -24 or more"),
+                             ("/api/v1/cameras/sd", {"fov": 0}, "fov: should be 1 or more"),
+                             ("/api/v1/cameras/sd", {"facing": 400}, "facing: should be 360 or less")):
+        r = client.patch(url, headers=ADMIN, json=body)
+        assert r.status_code == 422 and r.json()["detail"] == words, r.text
+    assert "Input should" not in client.get("/api/v1/forecast?days=99", headers=ADMIN).text
+
+
+def test_plain_errors_on_odd_error_lists():
+    from chforecast.admin_web import plain_errors
+    assert plain_errors([{"type": "less_than_equal", "loc": ("body", "n"), "msg": "Input should be x"}]) == "n: is out of range"
+    assert plain_errors([{"type": "greater_than", "loc": ("body", "n"), "ctx": {"gt": 0.0}}]) == "n: should be more than 0"
+    assert plain_errors([{"type": "less_than", "loc": ("query", "n"), "ctx": {"lt": 2.5}}]) == "n: should be less than 2.5"
+    assert plain_errors([{"type": "finite_number", "loc": ("body", "lat")}]) == "lat: should be an ordinary number"
+    assert plain_errors([{"type": "less_than_equal", "loc": ("body",), "ctx": {}}]) == "body: is out of range"
+    assert plain_errors([]) == "" and plain_errors([{}]) == "body: invalid"
