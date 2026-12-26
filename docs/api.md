@@ -566,6 +566,10 @@ photos with this server's head too (409 without the embedder).
   response doesn't include the token; it's in the `chf_token` cookie it sets (HttpOnly, SameSite=Strict, Secure on
   https). A client that keeps that cookie can then read `GET /web/api/pairing` for the pairing payload
   (`url`, `token`, `role`) the same way the setup page does.
+  A change (anything but GET, HEAD and OPTIONS) signed in only by the `chf_token` or `chf_app` cookie must come
+  from the server's own page: a browser request whose `Sec-Fetch-Site` is `same-site` or `cross-site` gets 403
+  ("This change came from another page..."). A request with the key in `Authorization` or `X-API-Token` isn't
+  affected, nor are `/web/api/login`, `/web/api/setup/claim` and `/app-signin`, whose body holds the key or code.
 - The code works once: after a claim (or any other way of setting the server up) it is deleted, and the claim route
   answers 409.
 - Wrong codes: 5 from one address or 10 from anywhere within 15 minutes lock the code for 5 minutes (429). The

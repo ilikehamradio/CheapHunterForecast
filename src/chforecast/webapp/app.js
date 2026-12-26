@@ -171,8 +171,8 @@ function openCustom() { // a checkbox tree: checking a property checks its camer
 // ------------------------------------------------------------------ animal picker
 function picker() {
   const all = groupsAll(), main = all.filter(g => ["buck", "doe", "deer_all"].includes(g)), more = all.filter(g => !main.includes(g));
-  return '<div class="seg" role="group" aria-label="Animal">' + main.map(g => '<button type="button" data-a="' + g + '" aria-pressed="' + (g === animal) + '">' + esc(nameOf(g)) + "</button>").join("")
-    + (more.length ? '<select id="more" aria-label="Other animals"><option value="">More…</option>' + more.map(g => '<option value="' + g + '"' + (g === animal ? " selected" : "") + ">" + esc(nameOf(g)) + "</option>").join("") + "</select>" : "") + "</div>";
+  return '<div class="seg" role="group" aria-label="Animal">' + main.map(g => '<button type="button" data-a="' + esc(g) + '" aria-pressed="' + (g === animal) + '">' + esc(nameOf(g)) + "</button>").join("")
+    + (more.length ? '<select id="more" aria-label="Other animals"><option value="">More…</option>' + more.map(g => '<option value="' + esc(g) + '"' + (g === animal ? " selected" : "") + ">" + esc(nameOf(g)) + "</option>").join("") + "</select>" : "") + "</div>";
 }
 function bindPicker(root) {
   root.querySelectorAll("[data-a]").forEach(b => b.onclick = () => setAnimal(b.dataset.a));
@@ -763,7 +763,7 @@ function renderNoMonth(m, withData, R, go) {
 // "Probably deer" and "2 deer at once", never "all deer" (plain.js)
 const nounOf = g => chfPlain.animalNoun(nameOf(g));
 const nouns = w => chfPlain.animalNouns(w);
-const atOnce = (n, g) => n > 1 ? " · " + n + " " + nouns(nounOf(g)) + " at once" : "";
+const atOnce = (n, g) => n > 1 ? " · " + n + " " + esc(nouns(nounOf(g))) + " at once" : "";
 const sureText = (p, w) => (p >= 0.9 ? "Very likely " : p >= 0.6 ? "Probably " : "Maybe ") + w;
 // a card: the photo (or the visit as text), and for the owner "Wrong animal?" under it (fixanimal.js). A card with no
 // photo has nothing to judge the animal from, so it gets no "Wrong animal?" (the same rule as the Android app's cards)
@@ -970,7 +970,7 @@ function renderDay(d, byDay, pdays, start, month) {
     + '<div class="legend2"><span>Visits that hour: fewer<span class="ramp">' + [1, 2, 3, 4, 5].map(q => '<i class="hq' + q + '"></i>').join("") + '</span>more ·</span><span class="ltkey"></span><span>shooting light</span>' + (fedDay ? '<span><i class="dmark">▼</i> feeder drop</span>' : "") + "</div>";
   if (cameBy.length) h += '<div class="chips daychips" role="group" aria-label="Animals spotted that day"><span class="lbl">Animals spotted:</span>'
     + '<button type="button" class="chip" data-all="1" aria-pressed="' + all + '" title="Show every animal’s visits that day">All ' + total + "</button>"
-    + cameBy.map(([g, n]) => '<button type="button" class="chip" data-a="' + g + '" aria-pressed="' + (!all && lit(g)) + '" title="Show ' + esc(nameOf(g).toLowerCase()) + ' on the whole page">' + esc(nameOf(g)) + " " + n + "</button>").join("") + "</div>";
+    + cameBy.map(([g, n]) => '<button type="button" class="chip" data-a="' + esc(g) + '" aria-pressed="' + (!all && lit(g)) + '" title="Show ' + esc(nameOf(g).toLowerCase()) + ' on the whole page">' + esc(nameOf(g)) + " " + n + "</button>").join("") + "</div>";
   h += '<div class="daycap' + (shown.length ? "" : " nonethere") + '"><h4>' + headParts(cap.head) + "</h4>" + (cap.note ? '<p class="note">' + esc(cap.note) + "</p>" : "") + "</div>";
   const list = [];
   if (shown.length) h += '<div class="gallery">' + shown.map(([v, g, ks]) => { const st = pt(v[0]), en = pt(v[1]);
@@ -1068,9 +1068,9 @@ function gallery(g, title, minProb, step) {
   const items = ok.slice(0, shown).map(v => { const st = pt(v[0]);
     return shotHtml(v, fmtDay(st) + " · " + clock(st) + (v[7] != null ? " · " + v[7] + "°F" : "") + atOnce(v[2], g), list, g); }).join("");
   const skipped = all.length - ok.length;
-  return '<div data-gal="' + g + '"><h4 class="gal">' + esc(title) + '</h4><div class="gallery">' + items + "</div>"
-    + (ok.length > shown ? '<p class="note">Newest ' + shown + " of " + ok.length + ' shown. <button type="button" class="btn more" data-more="' + g + '" data-step="' + step + '">Show more</button></p>' : "")
-    + (skipped ? '<p class="note">' + skipped + " visit" + (skipped > 1 ? "s" : "") + " left out: the computer wasn’t sure " + (skipped > 1 ? "they were " + nouns(nounOf(g)) : "it was a " + nounOf(g)) + "." + (GUEST ? "" : '<span class="teachlink"' + (TEACH_SHOWN ? "" : " hidden") + '> Check them in <a href="#teach">Teach</a>.</span>') + "</p>" : "") + "</div>";
+  return '<div data-gal="' + esc(g) + '"><h4 class="gal">' + esc(title) + '</h4><div class="gallery">' + items + "</div>"
+    + (ok.length > shown ? '<p class="note">Newest ' + shown + " of " + ok.length + ' shown. <button type="button" class="btn more" data-more="' + esc(g) + '" data-step="' + step + '">Show more</button></p>' : "")
+    + (skipped ? '<p class="note">' + skipped + " visit" + (skipped > 1 ? "s" : "") + " left out: the computer wasn’t sure " + (skipped > 1 ? "they were " + esc(nouns(nounOf(g))) : "it was a " + esc(nounOf(g))) + "." + (GUEST ? "" : '<span class="teachlink"' + (TEACH_SHOWN ? "" : " hidden") + '> Check them in <a href="#teach">Teach</a>.</span>') + "</p>" : "") + "</div>";
 }
 const galleryLists = {};
 function bindGalleries(root) {
@@ -1117,7 +1117,7 @@ function renderCameras() {
   const cams = byName((picked() && !CAMS_ALL ? every.filter(c => inSel.has(c.camera)) : every).map(c => ({...c, name: (S.cameras.find(x => x.camera === c.camera) || c).name})));
   morph($("cameras"), '<h2>Cameras</h2><p class="note">One folder per camera in the photo source. Rename them, ' + (manyProps() ? "move them to another property, " : "") + 'add notes or fix their clocks in <a href="#settings/cameras">Settings</a>.</p>'
     + '<div class="scroll"><table class="summary"><thead><tr><th>Camera</th>' + (manyProps() ? "<th>Property</th>" : "") + '<th>Folder</th><th>Photos</th><th>Newest photo</th><th>Clock</th><th>Note</th></tr></thead><tbody>'
-    + cams.map(c => { const k = S.cameras.find(x => x.camera === c.camera) || c; return "<tr><td>" + esc(k.name) + "</td>" + (manyProps() ? "<td>" + esc(propName(k.property_id)) + "</td>" : "") + "<td><code>" + esc(c.camera) + "</code></td><td>" + (c.photos != null ? c.photos.toLocaleString() : "") + copiesNote(c) + "</td><td>" + (c.last_photo ? esc(longTime(c.last_photo)) : "") + "</td><td>" + esc(clockName(k.clock)) + (k.offset_hours ? " " + (k.offset_hours > 0 ? "+" : "") + k.offset_hours + " h" : "") + "</td><td>" + esc(k.note || "") + "</td></tr>"; }).join("")
+    + cams.map(c => { const k = S.cameras.find(x => x.camera === c.camera) || c; return "<tr><td>" + esc(k.name) + "</td>" + (manyProps() ? "<td>" + esc(propName(k.property_id)) + "</td>" : "") + "<td><code>" + esc(c.camera) + "</code></td><td>" + (c.photos != null ? c.photos.toLocaleString() : "") + copiesNote(c) + "</td><td>" + (c.last_photo ? esc(longTime(c.last_photo)) : "") + "</td><td>" + esc(clockName(k.clock)) + (k.offset_hours ? " " + (k.offset_hours > 0 ? "+" : "") + esc(k.offset_hours) + " h" : "") + "</td><td>" + esc(k.note || "") + "</td></tr>"; }).join("")
     + "</tbody></table></div>"
     + (picked() && every.length > cams.length ? '<p class="note">Showing the ' + cams.length + " camera" + (cams.length === 1 ? "" : "s") + " picked above. "
       + '<button type="button" class="btn" id="camsall">Show all ' + every.length + " cameras</button></p>"
@@ -1431,13 +1431,13 @@ function camCards() {
       + '<table class="form"><tr><td>Name</td><td><input type="text" name="name" maxlength="80" required value="' + esc(c.name) + '"></td></tr>'
       + (many ? '<tr><td>Property</td><td><select name="property_id">' + propOpts(c.property_id) + "</select></td></tr>" : "")
       + '<tr><td>Note</td><td><input type="text" name="note" maxlength="500" value="' + esc(c.note || "") + '"></td></tr>'
-      + '<tr><td>Location</td><td><input class="num" type="number" name="lat" data-ll="lat" step="any" min="-90" max="90" placeholder="lat" aria-label="Latitude" value="' + (c.lat == null ? "" : c.lat) + '"> <input class="num" type="number" name="lon" data-ll="lon" step="any" min="-180" max="180" placeholder="lon" aria-label="Longitude" value="' + (c.lon == null ? "" : c.lon) + '"> <small class="note">optional; filled from photo GPS</small><br>' + window.chfLatLon.hint() + "</td></tr>"
+      + '<tr><td>Location</td><td><input class="num" type="number" name="lat" data-ll="lat" step="any" min="-90" max="90" placeholder="lat" aria-label="Latitude" value="' + (c.lat == null ? "" : esc(c.lat)) + '"> <input class="num" type="number" name="lon" data-ll="lon" step="any" min="-180" max="180" placeholder="lon" aria-label="Longitude" value="' + (c.lon == null ? "" : esc(c.lon)) + '"> <small class="note">optional; filled from photo GPS</small><br>' + window.chfLatLon.hint() + "</td></tr>"
       + '<tr><td>Facing</td><td>' + window.chfFacing.html(c.facing, c.fov) + "</td></tr>"
-      + '<tr><td>Sees up to</td><td><input class="num" type="number" name="range_m" min="3" max="150" step="1" inputmode="numeric" placeholder="' + VIEWS().default_range_m + '" aria-label="How far it sees, in meters" value="' + (c.range_m == null ? "" : c.range_m) + '"> meters <small class="note">how far it notices animals (trigger and flash); blank: ' + VIEWS().default_range_m + " m</small></td></tr>"
+      + '<tr><td>Sees up to</td><td><input class="num" type="number" name="range_m" min="3" max="150" step="1" inputmode="numeric" placeholder="' + VIEWS().default_range_m + '" aria-label="How far it sees, in meters" value="' + (c.range_m == null ? "" : esc(c.range_m)) + '"> meters <small class="note">how far it notices animals (trigger and flash); blank: ' + VIEWS().default_range_m + " m</small></td></tr>"
       + (S.cameras.length > 1 ? '<tr><td>Same spot as</td><td>' + viewSelect(c) + "</td></tr>" : "") + "</table>"
       + '<details class="camtime"' + (store.get("allsec") === "1" ? " open" : "") + '><summary>Photo times wrong?</summary><p class="note">Set the camera’s clock and offset. Changing them updates its photo times in seconds; photos aren’t processed again.</p><table class="form">'
       + '<tr><td>Clock</td><td><select name="clock">' + ["local", "always_dst", "always_std"].map(k => '<option value="' + k + '"' + (k === c.clock ? " selected" : "") + ">" + clockName(k) + "</option>").join("") + "</select></td></tr>"
-      + '<tr><td>Offset</td><td><input class="num" type="number" name="offset_hours" step="0.25" min="-24" max="24" value="' + (c.offset_hours || 0) + '"> hours</td></tr></table></details>'
+      + '<tr><td>Offset</td><td><input class="num" type="number" name="offset_hours" step="0.25" min="-24" max="24" value="' + esc(c.offset_hours || 0) + '"> hours</td></tr></table></details>'
       + '<div class="row"><button class="btn primary" type="submit">Save</button><span class="msg"></span></div></form></details>').join("") || '<p class="note">No cameras yet: they appear when photos are found.</p>';
   const feeder = '<form id="feederform" data-unsaved><p class="note">An automatic feeder’s drop times are shown on the forecast. Record keeping only: check your state’s baiting rules.</p><table class="form">'
     + (many ? '<tr><td><label for="fdprop">Property</label></td><td><select id="fdprop" name="property" data-nodirty>' + propOpts(FEEDER_PID || fd.property_id || 1) + "</select></td></tr>" : "")
@@ -1683,8 +1683,8 @@ async function loadProps() {
 }
 function drawProps(focus) {
   const ps = PROPS, box = $("props");
-  const loc = p => '<input class="num" type="number" name="lat" data-ll="lat" step="any" min="-90" max="90" placeholder="lat" aria-label="Latitude" value="' + (p && p.lat != null ? p.lat : "") + '"> '
-    + '<input class="num" type="number" name="lon" data-ll="lon" step="any" min="-180" max="180" placeholder="lon" aria-label="Longitude" value="' + (p && p.lon != null ? p.lon : "") + '">';
+  const loc = p => '<input class="num" type="number" name="lat" data-ll="lat" step="any" min="-90" max="90" placeholder="lat" aria-label="Latitude" value="' + (p && p.lat != null ? esc(p.lat) : "") + '"> '
+    + '<input class="num" type="number" name="lon" data-ll="lon" step="any" min="-180" max="180" placeholder="lon" aria-label="Longitude" value="' + (p && p.lon != null ? esc(p.lon) : "") + '">';
   const form = p => '<form class="propform" data-unsaved data-id="' + p.property_id + '"><table class="form"><tr><td>Name</td><td><input type="text" name="name" maxlength="80" required value="' + esc(p.name) + '"></td></tr>'
     + '<tr><td>Note</td><td><input type="text" name="note" maxlength="500" value="' + esc(p.note || "") + '"></td></tr>'
     + "<tr><td>Location</td><td>" + loc(p) + (p.lat == null ? ' <small class="note">default location</small>' : "") + "<br>" + window.chfLatLon.hint() + "</td></tr>"

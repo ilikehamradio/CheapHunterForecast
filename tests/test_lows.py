@@ -38,7 +38,7 @@ def test_f23_photo_badges_and_captions_in_plain_words():
              "deer_all": "All deer", "other": "Other animal", "doe": "Doe"}
     defs = ("globalThis.window = globalThis; require(%s); const chfPlain = window.chfPlain;\n" % json.dumps(str(WEB / "plain.js"))
             + "const S = {names: %s}, F = null;\n" % json.dumps(names)
-            + "\n".join(one_liner(n) for n in ("nameOf", "nounOf", "nouns", "atOnce", "sureText")))
+            + "\n".join(one_liner(n) for n in ("esc", "nameOf", "nounOf", "nouns", "atOnce", "sureText")))
     out = run_node(defs, "[atOnce(7, 'raccoon'), atOnce(2, 'fox'), atOnce(3, 'deer'), atOnce(2, 'turkey'),"
                          " atOnce(4, 'deer_all'), atOnce(2, 'other'), atOnce(1, 'doe'),"
                          " sureText(0.93, 'raccoon'), sureText(0.75, 'raccoon'), sureText(0.3, 'raccoon')]")
@@ -99,7 +99,8 @@ def test_f35_every_answer_refuses_framing_and_sniffing(service):
                       ("/static/app.js", {}), ("/nope", {})):
         r = c.get(path, headers=hdr)
         assert r.headers["x-frame-options"] == "DENY", path
-        assert r.headers["content-security-policy"] == "frame-ancestors 'none'", path
+        assert "frame-ancestors 'none'" in r.headers["content-security-policy"], path
+        assert "script-src 'self';" in r.headers["content-security-policy"], path
         assert r.headers["x-content-type-options"] == "nosniff", path
         assert r.headers.get_list("x-content-type-options") == ["nosniff"], path
 

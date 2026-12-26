@@ -19,9 +19,12 @@ If you don't, skip it: `docker compose --profile https up -d` (or the installer,
   `http://` still pairs, with a warning (the token travels unencrypted; the app asks before using http). The warning
   is stronger for anything but a private or local IP such as `http://192.168.1.5`. The pairing QR
   code is built from it, not from what the container sees.
-- **Keep the server's security headers.** Every answer carries `X-Frame-Options: DENY`,
-  `Content-Security-Policy: frame-ancestors 'none'` and `X-Content-Type-Options: nosniff`, so no other site can show
-  the server inside its own page. Pass them through; don't strip or override them at the proxy.
+- **Keep the server's security headers.** Every answer carries `X-Frame-Options: DENY`, a
+  `Content-Security-Policy` (scripts only from the server's own files, no other site may show the server inside its
+  own page), `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`. Pass them through; don't strip or
+  override them at the proxy. Keep the browser's `Sec-Fetch-Site` request header too: a change made with the web
+  app's sign-in cookie is refused unless it comes from the server's own page, so another service on the same domain
+  can't make one for you.
 - **Compression is on already.** The server gzips its large answers itself (the forecast, the season page, visits,
   sightings and the web app's own files) when the browser or app asks for it, and never an answer that can hold a
   key, token or sign-in code. There's no need to turn on compression at the proxy; if you do, leave the API out.

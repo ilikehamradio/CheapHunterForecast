@@ -247,10 +247,18 @@ class SecurityHeaders:
     """Every response: no other site may show this server inside its own page (X-Frame-Options and CSP
     frame-ancestors, against clickjacking), and browsers take each file as the type it's sent as (nosniff). Nothing
     here frames the server: the CheapHunter app opens /app-signin as a page of its own (a WebView screen or a new
-    tab), never in a frame. A header a route set itself is kept."""
+    tab), never in a frame. A header a route set itself is kept.
 
-    HEADERS = ((b"x-frame-options", b"DENY"), (b"content-security-policy", b"frame-ancestors 'none'"),
-               (b"x-content-type-options", b"nosniff"))
+    The Content-Security-Policy also lets a page run scripts only from this server's own files (no inline script, no
+    eval, nothing from another site), so text that got into a page as markup can't run as a script. Images come from
+    here or from blob: (the shared view's photos); styles may be inline (style="" in the pages). No page is sent a
+    referrer."""
+
+    CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; "
+           "connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; "
+           "frame-ancestors 'none'")
+    HEADERS = ((b"x-frame-options", b"DENY"), (b"content-security-policy", CSP.encode()),
+               (b"x-content-type-options", b"nosniff"), (b"referrer-policy", b"no-referrer"))
 
     def __init__(self, app):
         self.app = app
@@ -265,6 +273,43 @@ class SecurityHeaders:
                 msg["headers"] = [*msg.get("headers", ()), *((k, v) for k, v in self.HEADERS if k not in have)]
             await send(msg)
         return await self.app(scope, receive, send_with)
+
+
+class SameSiteOnly:
+    """A change made with the web app's sign-in cookie (the admin's, or the app's Server settings session) must come
+    from this server's own page. The cookies are SameSite=Strict, which keeps other sites out, but not other
+    addresses on the same site: another service on the same domain (forecast.example.com and
+    photos.example.com) or on another port of the same computer. Browsers say where a request came from
+    (Sec-Fetch-Site): a change from anywhere but this page itself is refused with 403. Reads, requests that carry
+    their key in a header (the CheapHunter app, scripts) and the sign-in routes, whose body holds the key or a
+    one-time code itself, are left alone. A browser too old to say lets the request through as before."""
+
+    SAFE = (b"GET", b"HEAD", b"OPTIONS")
+    COOKIES = (web.COOKIE.encode(), appsignin.COOKIE.encode())
+    OPEN = ("/web/api/login", "/app-signin", "/web/api/setup/claim")
+    REFUSED = json.dumps({"detail": "This change came from another page, not this server's own: open the server's "
+                                    "address in the browser and try again there."}).encode()
+
+    def __init__(self, app):
+        self.app = app
+
+    def refused(self, scope) -> bool:
+        if scope["type"] != "http" or scope["method"].encode() in self.SAFE or scope["path"] in self.OPEN:
+            return False
+        h = {}
+        for k, v in scope.get("headers", ()):
+            h.setdefault(k.lower(), v)
+        if h.get(b"sec-fetch-site", b"same-origin").strip().lower() in (b"same-origin", b"none"):
+            return False
+        if h.get(b"authorization") or h.get(b"x-api-token"):
+            return False                     # the key itself was sent: no cookie stands in for it
+        return any(c.strip().split(b"=", 1)[0].strip() in self.COOKIES
+                   for c in h.get(b"cookie", b"").split(b";"))
+
+    async def __call__(self, scope, receive, send):
+        if self.refused(scope):
+            return await _send(send, 403, self.REFUSED, [(b"content-type", b"application/json")])
+        return await self.app(scope, receive, send)
 
 
 class HeadAsGet:
@@ -448,6 +493,7 @@ def create_app(service) -> FastAPI:
     app.add_middleware(StorageCORS, origins=origins)
     app.add_middleware(PeerRecorder)
     app.add_middleware(BodyLimit)
+    app.add_middleware(SameSiteOnly)        # a cookie-signed change only from this server's own page
     app.add_middleware(SecurityHeaders)     # on every answer, errors and the setup gate's included
     app.add_middleware(HeadAsGet)           # outermost: a HEAD is checked and answered as its GET, minus the body
 
@@ -574,10 +620,10 @@ def create_app(service) -> FastAPI:
             raise HTTPException(422, "properties are numbers, comma-separated")
         try:
             return places.resolve(con(), csv(cameras), props, p.allowed(con()))
-        except LookupError as e:
-            raise HTTPException(404, str(e))
-        except PermissionError as e:
-            raise HTTPException(403, str(e))
+        except (LookupError, PermissionError) as e:
+            if p.limited:   # a key learns nothing about cameras it can't see, not even whether they exist (web.py too)
+                raise HTTPException(403, "this share key can't see that camera or property") from None
+            raise HTTPException(404 if isinstance(e, LookupError) else 403, str(e)) from None
 
     SEL_DOC = {"cameras": Query(None, description="camera ids, comma-separated"),
                "properties": Query(None, description="property ids, comma-separated; adds all their cameras")}

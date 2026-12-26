@@ -82,6 +82,11 @@ def open_file(s, upload: Path, password: str | None, out: Path) -> int:
                 for table in DROPPED:
                     con.execute(f"DELETE FROM {table}")
                 con.execute("DELETE FROM meta WHERE key != 'schema_version'")
+            bad = odd_values(con)
+            if bad:
+                con.close()
+                raise MergeError(f"this file has values a CheapHunter Forecast server never writes ({bad}): it was "
+                                 "edited or is damaged, so nothing was merged. Merge an unchanged backup instead")
             con.execute("PRAGMA journal_mode = DELETE")
             con.execute("VACUUM")
             con.close()
@@ -91,6 +96,61 @@ def open_file(s, upload: Path, password: str | None, out: Path) -> int:
             Path(str(copy) + side).unlink(missing_ok=True)
         os.replace(copy, out)
     return version
+
+
+# Values merged in as they are (merge copies rows, so the API's own checks never see them) must be ones a server
+# writes: numbers where numbers go, labels of plain words. Anything else (text in a camera's facing, markup in a
+# label) would reach the web app's pages, so a file holding it is turned down whole (odd_values).
+_NUM = "typeof({c}) NOT IN ('integer', 'real')"
+_RANGES = {
+    "cameras": {"lat": (-90, 90), "lon": (-180, 180), "facing": (0, 360), "fov": (0, 360), "range_m": (0, 10000),
+                "offset_hours": (-48, 48)},
+    "properties": {"lat": (-90, 90), "lon": (-180, 180)},
+    "photos": {"temp_f": (-200, 300), "ir": (0, 1), "persons": (0, 10000)},
+    "detections": {"conf": (0, 1), "x": (-1, 2), "y": (-1, 2), "w": (0, 2), "h": (0, 2), "label_prob": (0, 1),
+                   "alt_prob": (0, 1)},
+}
+_WORDS = {"detections": ("label", "alt_label", "label_source", "label_head")}   # [a-z0-9 _.-], at most 64
+
+
+def odd_values(con) -> str | None:
+    """The first value in a staged file that no server writes, in plain words ("camera 'creek': facing"), or None."""
+    def cols(table):
+        return {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
+    for table, ranges in _RANGES.items():
+        have = cols(table)
+        for c, (lo, hi) in ranges.items():
+            if c not in have:
+                continue
+            r = con.execute(f"SELECT rowid FROM {table} WHERE {c} IS NOT NULL AND ({_NUM.format(c=c)} OR {c} < ? "
+                            f"OR {c} > ?) LIMIT 1", (lo, hi)).fetchone()
+            if r:
+                return _where(con, table, r[0], c)
+    if "clock" in cols("cameras"):
+        r = con.execute("SELECT rowid FROM cameras WHERE clock IS NOT NULL AND clock NOT IN "
+                        "('local', 'always_dst', 'always_std') LIMIT 1").fetchone()
+        if r:
+            return _where(con, "cameras", r[0], "clock")
+    r = con.execute("SELECT rowid FROM detections WHERE cat NOT IN ('animal', 'person', 'vehicle') LIMIT 1").fetchone()
+    if r:
+        return _where(con, "detections", r[0], "cat")
+    for table, words in _WORDS.items():
+        have = cols(table)
+        for c in words:
+            if c not in have:
+                continue
+            r = con.execute(f"SELECT rowid FROM {table} WHERE {c} IS NOT NULL AND (typeof({c}) != 'text' "
+                            f"OR length({c}) > 64 OR {c} GLOB '*[^a-z0-9 _.-]*') LIMIT 1").fetchone()
+            if r:
+                return _where(con, table, r[0], c)
+    return None
+
+
+def _where(con, table: str, rowid: int, col: str) -> str:
+    if table == "cameras":
+        cam = con.execute("SELECT camera FROM cameras WHERE rowid = ?", (rowid,)).fetchone()[0]
+        return f"camera {str(cam)[:40]!r}: {col}"
+    return f"{table.rstrip('s').replace('propertie', 'property')} {rowid}: {col}"
 
 
 def _incoming(path: Path) -> sqlite3.Connection:
