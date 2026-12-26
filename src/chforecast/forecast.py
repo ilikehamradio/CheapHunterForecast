@@ -124,39 +124,68 @@ def range_note(name: str, rg: dict) -> str:
             "is still a rough guide.")
 
 
-RECORD_MIN_SITS = 3
+RECORD_MIN_SITS = 3        # a record (the season's) takes this many countable days
+RECORD_DAYS = 28           # the card's big number counts the last 4 weeks ...
+RECORD_MIN_RECENT = 7      # ... when at least this many of those days can be counted; else the season's count leads
 
 
 def _clock(h0: datetime, width: int) -> str:
+    """The sit's clock hours in words: 6–8 AM, 11 AM–1 PM."""
     a, b = h0, h0 + timedelta(hours=width)
     return f"{a:%-I}–{b:%-I %p}" if a.strftime("%p") == b.strftime("%p") else f"{a:%-I %p}–{b:%-I %p}"
 
 
 def past_record(b, starts: set, h0: datetime, width: int = 2) -> dict:
-    """The sit's past record at its property: of the past days the selection's cameras ran through these clock hours
-    (in the same rut stretch if the property has a peak of the rut), on how many a visit started in them. Photos
-    only: days a camera wasn't running, or after a waiting camera's last photo, don't count."""
+    """The sit's past record at its property, from photos only. A past day counts when the selection's cameras ran
+    through all of the sit's clock hours and none of them is after a waiting camera's last photo (Prop.until: a
+    card not pulled yet adds no "no deer" days). On how many of those days did a visit start in those hours?
+
+    Two counts. The headline (record_hits of record_sits) is the last 4 weeks: the RECORD_DAYS days ending at the
+    last day that counts (so it ends where the photos end, at an unpulled card's last photo or the day the cameras
+    stopped, not at today), whatever the rut stretch. It leads only with RECORD_MIN_RECENT such days and when that
+    last day is within RECORD_DAYS of the sit; otherwise the season's count leads (record_period says which, so a
+    card never calls a season count "the last 4 weeks"). The season's count (season_hits of season_sits) is every
+    such day, in the sit's rut stretch if the property has a peak of the rut."""
     on = set(b.act)
     md = b.dates.get("rut")
     phase = M.rut_bucket(h0.date(), md) if md else None
     hrs = [h0.hour + i for i in range(width)]
-    sits = hits = 0
+    days = []                                           # (day, a visit started in the hours, in the sit's rut stretch)
     for d in sorted({h.date() for h in on}):
-        if d >= h0.date() or (phase and M.rut_bucket(d, md) != phase):
+        if d >= h0.date():
             continue
         hs = [datetime.combine(d, datetime.min.time()).replace(hour=x) for x in hrs if x < 24]
         if len(hs) < width or not all(h in on for h in hs) or (b.until is not None and hs[-1] > b.until):
             continue
-        sits += 1
-        hits += any(h in starts for h in hs)
-    when = f"{_clock(h0, width)} " + ("outside the rut" if phase == "not rut" else f"in the {phase}" if phase
-                                      else "this season")
-    if sits < RECORD_MIN_SITS:
-        return {"record_hits": None, "record_sits": None, "record_basis": None,
-                "record_reason": f"Only {sits} past {'day' if sits == 1 else 'days'} with your cameras running "
-                                 f"{when}: a record takes {RECORD_MIN_SITS}."}
-    return {"record_hits": hits, "record_sits": sits, "record_reason": None,
-            "record_basis": f"Seen on {hits} of the {sits} past days your cameras ran {when}."}
+        days.append((d, any(h in starts for h in hs), not phase or M.rut_bucket(d, md) == phase))
+    clock_words = _clock(h0, width)
+    when = "outside the rut" if phase == "not rut" else f"in the {phase}" if phase else "this season"
+    season = [(d, hit) for d, hit, same in days if same]
+    s_sits, s_hits = len(season), sum(hit for _, hit in season)
+    last = days[-1][0] if days else None
+    recent = [(d, hit) for d, hit, _ in days if (last - d).days < RECORD_DAYS] if last else []
+    out = {"record_hits": None, "record_sits": None, "record_basis": None, "record_reason": None,
+           "record_period": None, "record_through": None, "season_hits": None, "season_sits": None,
+           "season_basis": None}
+    if s_sits >= RECORD_MIN_SITS:
+        out.update(season_hits=s_hits, season_sits=s_sits,
+                   season_basis=f"{when[0].upper()}{when[1:]}: {s_hits} of {s_sits} days.")
+    if len(recent) >= RECORD_MIN_RECENT and (h0.date() - last).days <= RECORD_DAYS:
+        hits = sum(hit for _, hit in recent)
+        out.update(record_hits=hits, record_sits=len(recent), record_period="recent",
+                   record_through=last.isoformat(),
+                   record_basis=f"Seen on {hits} of the {len(recent)} days your cameras ran {clock_words} in the "
+                                f"4 weeks through {last:%b} {last.day}.")
+    elif s_sits >= RECORD_MIN_SITS:
+        through = season[-1][0]
+        out.update(record_hits=s_hits, record_sits=s_sits, record_period="season",
+                   record_through=through.isoformat(),
+                   record_basis=f"Seen on {s_hits} of the {s_sits} past days your cameras ran {clock_words} {when}, "
+                                f"through {through:%b} {through.day}.")
+    else:
+        out["record_reason"] = (f"Only {s_sits} past {'day' if s_sits == 1 else 'days'} with your cameras running "
+                                f"{clock_words} {when}: a record takes {RECORD_MIN_SITS}.")
+    return out
 
 
 def skip_note(name: str, n: int, reason: str) -> str:

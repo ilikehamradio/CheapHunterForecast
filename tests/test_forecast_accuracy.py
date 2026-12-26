@@ -656,12 +656,17 @@ def test_past_record_counts_real_days_only():
     seen = {datetime(2026, 11, d, 7) for d in (2, 5, 9)} | {datetime(2026, 11, 3, 12)}   # noon: another slot
     r = forecast.past_record(p, seen, h0)
     assert (r["record_hits"], r["record_sits"], r["record_reason"]) == (3, 10, None)
-    assert r["record_basis"] == "Seen on 3 of the 10 past days your cameras ran 6–8 AM this season."
+    # 10 days of photos, the last 10 days before the sit: the last 4 weeks lead, the season's count beside it
+    assert r["record_basis"] == "Seen on 3 of the 10 days your cameras ran 6–8 AM in the 4 weeks through Nov 10."
+    assert (r["record_period"], r["record_through"]) == ("recent", "2026-11-10")
+    assert (r["season_hits"], r["season_sits"], r["season_basis"]) == (3, 10, "This season: 3 of 10 days.")
     assert forecast.past_record(p, set(), h0)["record_hits"] == 0                # zero visits: 0 of 10, still shown
     p.act = [h for h in p.act if not (h.day in (4, 6) and h.hour == 7)]          # a camera off for an hour: no sit
     assert forecast.past_record(p, seen, h0)["record_sits"] == 8
     p.until = datetime(2026, 11, 5, 23)                                           # waiting camera: later days wait
-    assert forecast.past_record(p, seen, h0)["record_sits"] == 4                  # Nov 1, 2, 3 and 5
+    r = forecast.past_record(p, seen, h0)                                         # Nov 1, 2, 3 and 5
+    assert r["record_sits"] == 4 and r["record_period"] == "season"               # under 7 recent days: the season's
+    assert r["record_basis"] == "Seen on 2 of the 4 past days your cameras ran 6–8 AM this season, through Nov 5."
     assert forecast.past_record(p, seen, datetime(2026, 11, 3, 6))["record_sits"] is None   # only past days count
 
 
@@ -679,8 +684,11 @@ def test_past_record_keeps_to_the_rut_stretch():
     p.dates = {"rut": (11, 15), "opener": None}
     seen = {datetime(2026, 10, 16, 7), datetime(2026, 11, 14, 7), datetime(2026, 11, 16, 7)}
     r = forecast.past_record(p, seen, datetime(2026, 11, 20, 6))
-    assert (r["record_hits"], r["record_sits"]) == (2, 12)                       # Nov 8-19: the peak rut so far
-    assert r["record_basis"].endswith("6–8 AM in the peak rut.")
+    # the season's count keeps to the stretch (Nov 8-19: the peak rut so far); the last 4 weeks are just the last
+    # 28 countable days (Oct 23 - Nov 19), whatever the stretch
+    assert (r["season_hits"], r["season_sits"]) == (2, 12) and r["season_basis"] == "In the peak rut: 2 of 12 days."
+    assert (r["record_hits"], r["record_sits"], r["record_period"]) == (2, 28, "recent")
+    assert r["record_basis"] == "Seen on 2 of the 28 days your cameras ran 6–8 AM in the 4 weeks through Nov 19."
 
 
 def test_every_sit_carries_its_record_and_headline(demo, tmp_path):
@@ -691,7 +699,9 @@ def test_every_sit_carries_its_record_and_headline(demo, tmp_path):
     wins = [w for a in f["animals"].values() for w in a["windows"]]
     assert wins
     for w in wins:
-        assert {"record_hits", "record_sits", "record_basis", "record_reason", "headline"} <= set(w)
+        assert {"record_hits", "record_sits", "record_basis", "record_reason", "headline", "record_period",
+                "record_through", "season_hits", "season_sits", "season_basis"} <= set(w)
+        assert w["record_period"] in ("recent", "season", None) and (w["record_period"] is None) == (not w["record_sits"])
         assert w["headline"] == ("pct" if w["pct"] is not None else "record" if w["record_sits"] else "reason")
         if w["record_sits"]:
             assert 0 <= w["record_hits"] <= w["record_sits"] and w["record_sits"] >= forecast.RECORD_MIN_SITS

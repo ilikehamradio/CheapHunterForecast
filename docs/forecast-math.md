@@ -488,11 +488,30 @@ once for a setup change.
    only 2-3 of 5 weeks of one real season, because the rut's burst is bigger than anything before it. Otherwise the
    note says why there's no range (too wide to help, didn't hold, too few weeks) and the comparison words stay.
 
-   **The past record.** Every best sit also carries its record at its property: of the past days the selection's
-   cameras ran through the sit's clock hours (in the same rut stretch when the property has a peak of the rut; else
-   the whole season so far), on how many a visit started in them ("Seen on 4 of the 12 past days your cameras ran
-   6–8 AM this season"). Photos only: an hour a camera wasn't running, or after a waiting camera's last photo,
-   doesn't count, and nothing is inferred. It takes 3 such days; with fewer it's left out with the reason. The card
+   **The past record.** Every best sit also carries its record at its property, from photos only. A past day
+   counts when the selection's cameras ran through all of the sit's clock hours; an hour a camera wasn't running
+   doesn't count, and nothing is inferred. On how many of those days did a visit start in those hours?
+
+   - **The big number is the last 4 weeks** (`record_hits` of `record_sits`, `record_period: "recent"`): "Seen on
+     2 of the 28 days your cameras ran 6–8 AM in the 4 weeks through Dec 19." A whole-season count reads far too
+     high once the rut is over (46 of 85 days when the last month had 2), so the season is the small print
+     (`season_hits` of `season_sits`, `season_basis`: "This season: 48 of 110 days."), in the sit's rut stretch
+     when the property has a peak of the rut.
+   - **Where the 4 weeks end.** At the last day that counts, not at today: the 28 days (`RECORD_DAYS`) up to and
+     including it. When a busy camera's card hasn't been pulled, days after its last photo don't count at all (its
+     visits are still on the card, so another camera running there would add "no deer" days that nobody can
+     vouch for): the 4 weeks end at that photo's day, and the words say the day ("through Nov 29",
+     `record_through`). The same when every camera stopped. Chosen over "the 28 days before today" because that
+     window fills with unwatched days exactly when a card is out, and the count would drop for no reason.
+   - **Too few recent days.** The 4 weeks lead only with at least 7 countable days in them (`RECORD_MIN_RECENT`:
+     a week of evidence; fewer and one visit swings the number by 15 points or more) and only when their last day
+     is within 28 days of the sit (older than that isn't "the last 4 weeks"). Otherwise the season's count leads
+     (`record_period: "season"`, "Seen on 1 of the 63 past days your cameras ran 6–8 AM this season, through Dec
+     19."), which takes 3 days (`RECORD_MIN_SITS`); with fewer there's no record and `record_reason` says why. A
+     card words the number from `record_period`, so a season count is never called "the last 4 weeks".
+   - The same rule for a selection of cameras (its own days only) and for a shared view.
+
+   The card
    leads with the % when there is one (the record under it), else with the record (the range under it when there is
    one), else with the plain reason (`headline`). On one real season the record was there for every sit, and it
    missed the next week's rate by 22 points on average for any deer (18 for does and bucks): a record, not a
