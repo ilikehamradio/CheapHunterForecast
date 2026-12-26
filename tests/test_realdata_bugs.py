@@ -382,3 +382,103 @@ def test_a_utc_time_stored_without_its_zone_is_still_utc(tmp_path, process_zone)
     assert not selfcheck.due(con, s=s)
     _stored(con, s, checked_utc=(naive - timedelta(hours=25)).isoformat(timespec="seconds"), checked_at="junk")
     assert selfcheck.due(con, s=s)
+
+
+# ------------------------------------------------------------------ 3. a location change checks again at once
+ADMIN = {"Authorization": "Bearer test-token"}
+HERE = {"lat": 33.30, "lon": -108.45}
+GONE = {"lat": None, "lon": None}
+
+
+@pytest.fixture
+def client(service):
+    from fastapi.testclient import TestClient
+    from chforecast.api import create_app
+    return TestClient(create_app(service))
+
+
+def _calls(service, monkeypatch):
+    calls = []
+    monkeypatch.setattr(service, "request_forecast", lambda *a, **k: calls.append("forecast"))
+    real = service.request_selfcheck
+    monkeypatch.setattr(service, "request_selfcheck",
+                        lambda urgent=False: (calls.append("selfcheck!" if urgent else "selfcheck"), real(urgent)))
+    return calls
+
+
+def _change(client, what, body):
+    if what == "default":
+        return client.put("/web/api/admin/settings", headers=ADMIN, json=body)
+    return client.patch("/api/v1/properties/1", headers=ADMIN, json=body)
+
+
+@pytest.mark.parametrize("what", ["default", "property"])
+def test_setting_moving_and_clearing_a_location_each_ask_for_the_check_at_once(client, service, monkeypatch, what):
+    """From an owner's real start: nothing saved in Location & time. Not only the forecast is built again: the
+    self-check is asked for as urgent (it doesn't wait for queued photos)."""
+    assert not service.settings.has_location
+    calls = _calls(service, monkeypatch)
+    for body in (HERE, {"lat": 33.45, "lon": -108.45}, GONE):          # set, move, clear
+        calls.clear()
+        service._selfcheck_urgent.clear()
+        service._selfcheck_wanted.clear()
+        r = _change(client, what, body)
+        assert r.status_code == 200, r.text
+        assert "forecast" in calls and "selfcheck!" in calls, (what, body, calls)
+        assert service._selfcheck_urgent.is_set() and service._selfcheck_wanted.is_set()
+
+
+@pytest.mark.parametrize("what", ["default", "property"])
+@pytest.mark.parametrize("body", [HERE, GONE], ids=["set", "clear"])
+def test_the_check_really_runs_after_a_location_change_with_photos_queued(client, service, monkeypatch, what, body):
+    import threading
+    from chforecast import pipeline, service as svc_mod
+    if body is GONE:                                                   # something to clear
+        assert _change(client, what, HERE).status_code == 200
+    with service.writer() as con:                                      # a fresh check of this version is stored
+        selfcheck.save(con, {"version": selfcheck.MODEL_VERSION, "checked_at": db.now_local(service.settings.zone),
+                             "checked_utc": _utc(timedelta(0)), "groups": {},
+                             "setup": selfcheck.setup_mark(con, service.settings), **selfcheck.photo_mark(con)})
+        assert not selfcheck.due(con, s=service.settings)
+    service._selfcheck_urgent.clear()
+    service._selfcheck_wanted.clear()
+    monkeypatch.setattr(svc_mod, "SELFCHECK_DELAY", 0)
+    monkeypatch.setattr(svc_mod, "SELFCHECK_WAKE", 600)                # only a request wakes it
+    monkeypatch.setattr(pipeline, "queue_counts", lambda con: {"queued": 500})
+    ran = threading.Event()
+    real_run = selfcheck.run
+    monkeypatch.setattr(selfcheck, "run", lambda con, s: (ran.set(), real_run(con, s))[1])
+    t = threading.Thread(target=service._selfcheck_loop, daemon=True)
+    t.start()
+    try:
+        time.sleep(0.3)
+        assert not ran.is_set()                                        # nothing changed: it waits for its day
+        assert _change(client, what, body).status_code == 200
+        assert ran.wait(10)                                            # at once, with 500 photos still queued
+    finally:
+        service._stop.set()
+        service._selfcheck_wake.set()
+        t.join(10)
+    assert not t.is_alive()
+
+
+def test_a_missed_signal_is_caught_by_the_stored_setup(tmp_path):
+    """Belt and braces: a location that changed while the server was off (a restore, a hand edit, .env) is seen at
+    the check's next look, from the hash of the setup stored with it."""
+    con = make_db(tmp_path / "forecast.db", random_season(days=10))
+    s0 = bare(tmp_path)
+    selfcheck.save(con, selfcheck.run(con, s0))
+    assert not selfcheck.due(con, s=s0)
+    s1 = bare(tmp_path, **HERE)
+    assert selfcheck.due(con, s=s1)                                    # the default location was set
+    selfcheck.save(con, selfcheck.run(con, s1))
+    assert not selfcheck.due(con, s=s1)
+    with con:
+        con.execute("UPDATE properties SET lat = 36.07, lon = -84.87 WHERE property_id = 1")
+    assert selfcheck.due(con, s=s1)                                    # the property got its own
+    selfcheck.save(con, selfcheck.run(con, s1))
+    with con:
+        con.execute("UPDATE properties SET lat = NULL, lon = NULL")
+    assert selfcheck.due(con, s=s1)                                    # ... and lost it
+    selfcheck.save(con, selfcheck.run(con, s1))
+    assert selfcheck.due(con, s=s0)                                    # the default was cleared
