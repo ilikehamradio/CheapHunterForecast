@@ -995,3 +995,10 @@ def test_plain_errors_on_odd_error_lists():
     assert plain_errors([{"type": "finite_number", "loc": ("body", "lat")}]) == "lat: should be an ordinary number"
     assert plain_errors([{"type": "less_than_equal", "loc": ("body",), "ctx": {}}]) == "body: is out of range"
     assert plain_errors([]) == "" and plain_errors([{}]) == "body: invalid"
+
+
+# ------------------------------------------------------------------ release gate: words and their button never touch
+def test_a_banner_or_note_button_keeps_a_gap_from_the_words_when_it_wraps():
+    css = (ROOT / "src/chforecast/webapp/app.css").read_text()
+    assert ".banner .bannerbtn{margin:8px 0 2px 8px;padding:3px 10px;font-size:13px" in css      # the size as before
+    assert ".note .bannerbtn{margin:8px 0 2px 8px}" in css
