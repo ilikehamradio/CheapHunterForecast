@@ -624,7 +624,7 @@ def create_app(service) -> FastAPI:
             fc["animals"] = {animal: fc["animals"][animal]}
             for q in fc.get("properties", []):
                 q["animals"] = {k: v for k, v in q["animals"].items() if k == animal}
-        return fc if p.admin else forecast.for_guest(fc)
+        return forecast.for_owner(fc) if p.admin else forecast.for_guest(fc)
 
     @app.get(v1 + "/properties")
     def get_properties(p: access.Principal = Depends(principal)):
@@ -909,11 +909,13 @@ def create_app(service) -> FastAPI:
         pid = body.property_id
         if body.kind == fcmodel.TAKEN_DOWN and body.camera is None:
             raise HTTPException(422, "pick the camera you took down")
-        # a taken-down visit ends the wait for that camera's card: one dated after now (a typo'd year) would end
-        # it for good, so it's turned down here (and never believed if it's stored anyway: fcmodel.taken_down)
-        if body.kind == fcmodel.TAKEN_DOWN and body.ts and body.ts > db.future_cutoff(service.settings.zone):
+        # a visit hasn't happened yet when it's dated after now (a day of slack for clocks and time zones): a
+        # typo'd year would count as "people were just there" for years, and a taken-down one would end the wait
+        # for that camera's card for good (never believed if it's stored anyway: fcmodel.taken_down)
+        if body.ts > db.future_cutoff(service.settings.zone):
             raise HTTPException(422, "That date is in the future, so the camera can’t have been taken down then. "
-                                     "Check the year.")
+                                     "Check the year." if body.kind == fcmodel.TAKEN_DOWN else
+                                "That date is in the future. A visit is logged once it has happened: check the year.")
         with service.writer() as c:
             if body.camera is not None:
                 row = c.execute("SELECT property_id FROM cameras WHERE camera = ?", (body.camera,)).fetchone()
