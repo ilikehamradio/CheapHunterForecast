@@ -403,6 +403,11 @@ tools/check_version.sh                                        # the version agre
 docker compose -f docker-compose.yml -f compose.dev.yml up -d --build   # the image from this checkout
 ```
 
+**The new pages (preview).** The server can also serve the CheapHunter app itself as its web UI, at `/next/`, next
+to the usual pages: `tools/build_next_ui.sh /path/to/CheapHunter` builds the app's server shell and puts it in the
+package (it isn't in git). Without it, `/next/` says the new pages aren't installed. Progress and the rules they follow
+are in [docs/one-ui-parity.md](docs/one-ui-parity.md).
+
 `compose.dev.yml` only adds `build: .`; everything else is the published `docker-compose.yml`
 ([Building from source](docs/setup-guide.md#building-from-source)). The installer tests run `deploy/install.sh`
 against a fake `docker`; `tests/test_compose.py` runs `docker compose config` and is skipped without Docker.
@@ -637,7 +642,10 @@ Apache-2.0, pulled in by FastAPI, which sends nothing; AsyncSSH, for the built-i
 GPL-2.0-or-later, used here under GPL-2.0-or-later, which is compatible with GPL-3.0-or-later, with
 typing_extensions: PSF-2.0: without an OpenTelemetry SDK and exporter, which this image
 doesn't have, its calls do nothing). No ONNX models are in the image (they're downloaded on request, see Models); the starter classifier heads (90 KB and 140 KB
-JSON files derived from BioCLIP and BioCLIP 2, MIT, see Credits) are. The built-in HTTPS uses the official `caddy:2` image (Apache-2.0) unchanged.
+JSON files derived from BioCLIP and BioCLIP 2, MIT, see Credits) are. When an image includes the new pages (`/next/`,
+built from the CheapHunter app, GPL-3.0-or-later), their JavaScript libraries (Vue, Ionic, Capacitor: MIT; Material
+Design Icons: Apache-2.0; fflate: MIT; and the others the build lists) are named with their license texts in
+`/next/third-party-licenses.txt`, made by the app's build. The built-in HTTPS uses the official `caddy:2` image (Apache-2.0) unchanged.
 
 ## Support the project
 

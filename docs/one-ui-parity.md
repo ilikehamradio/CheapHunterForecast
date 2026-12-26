@@ -1,0 +1,65 @@
+# One UI: parity checklist
+
+The server is moving to one web UI: the CheapHunter app itself, served by the server from its own address under
+`/next/` (`src/chforecast/nextui.py`). The usual web pages at `/` keep working, unchanged, until every row below is
+**Done** and checked side by side. Then `/next/` becomes `/` and the old pages are retired.
+
+How the new pages are built and kept safe:
+
+- **One codebase, two shells.** The forecast screens are the phone app's own views (CheapHunter `src/views`). The
+  server shell (CheapHunter `src/server`, `vite.server.config.ts`) swaps in a few server-only parts: no database (the
+  server is the store; nothing is kept in the browser), its own sign-in and navigation. Build it with
+  `tools/build_next_ui.sh /path/to/CheapHunter`.
+- **Nothing phone-only comes along.** The app's build fails if any map, land, parcel, landowner, contacts or
+  tracks code, SQLite, or a third-party host is in the server shell (CheapHunter
+  `scripts/build/checkServerBundle.mjs`). The server never shows owner data (rule 1) and its pages contact only the
+  server itself (`connect-src 'self'`).
+- **Same sign-in rules.** The owner is signed in by the server's httpOnly, SameSite=Strict cookie (the key never
+  reaches the page). A guest's share key is sent in a header with no cookies, and `access.SHARE_ROUTES` is still the
+  only thing it can reach; trail-camera photos only with the opt-in photos scope, as before.
+- **Strict page policy.** Scripts, styles, pictures and requests from this server only; no frames, plugins or
+  workers; no service worker; `index.html` never cached.
+- **The shared client.** CheapHunter `src/lib/chf` (typed calls and junk checks, used by both the phone app and the
+  server shell). `tests/test_one_ui.py` checks every route it calls still exists and is gated the same way.
+
+Status: **Done** (works in `/next/`, tested), **Linked** (the row opens the usual page, signed in), **To do**.
+
+## Screens
+
+| # | Screen / feature | Usual pages | `/next/` | Notes |
+|---|---|---|---|---|
+| 1 | Sign in (access key, pairing code, share message) | login form | **Done** | One box; the server says which kind it was; plain errors (wrong key, too many tries, offline) |
+| 2 | Guest (share key) view | `guest.js` | **Done** | Key kept in its own slot, sent with no cookies; Season log and Patterns only with the activity scope; Sign out |
+| 3 | This week: best sits, week grid, cameras picker, log a visit | report top | **Done** | The app's Forecast screen |
+| 4 | Season log: calendar, day card, ranges, photos, Wrong animal? | `#log` | **Done** | The app's Season log screen; photos same-origin |
+| 5 | Patterns: totals, when to expect what, time of day, what moves the odds | `#patterns` | **Done** | New screen, one card per animal |
+| 6 | Share keys (create, edit, revoke, photos opt-in warning) | Settings › Sharing | **Done** | The app's Share screen (reached from Settings › Sharing & access for now) |
+| 7 | Upload photos | upload dialog | **Done** | The app's Upload screen |
+| 8 | Storage view and imports | Settings › Photos | **Done** (view) | The app's Storage screen; Tidy, SFTP and SD card are row 15 |
+| 9 | Needs a look (no location, photos waiting for a camera, new version) | banners | **Done** | Settings tab, each with the one place to fix it |
+| 10 | Settings: Connect your phone | Settings | Linked | |
+| 11 | Settings: Status, Updates | Settings | Linked | |
+| 12 | Settings: Location & time | Settings | Linked | Being reworked on `fix/location-missing`; port after it lands |
+| 13 | Settings: Animals | Settings | Linked | |
+| 14 | Settings: Cameras & properties (names, places, facing) | Settings | Linked | Reconcile `facing.js` with the app's facing editor first |
+| 15 | Settings: Photos (source, cloud sign-in, folders, storage, Tidy, SFTP, SD card) | Settings | Linked | The largest; last |
+| 16 | Settings: Sharing & access (access key, pairing) | Settings | Linked | Share keys themselves are row 6 |
+| 17 | Settings: Backup & restore, merge | Settings | Linked | Needs browser download and upload |
+| 18 | Settings: Advanced | Settings | Linked | |
+| 19 | Teach | `#teach` | Linked | |
+| 20 | Photos tab (gallery, download) | `#photos` | Linked | |
+| 21 | First-run setup (claim, wizard steps) | `/setup` | Linked | An unclaimed server sends `/next/` to `/setup` |
+| 22 | How it works | `#method` | To do | |
+| 23 | How to | `/howto` | Linked | Merge the two how-to sets before retiring |
+| 24 | Desktop layout (side menu at 992 px and up) | `app.css` | To do | Needs the look approved first |
+| 25 | Keyboard: Esc closes sheets, focus rings, Enter submits | various | Partly | Sign in: Enter submits; focus rings on the navigation bar |
+
+## Before `/next/` can become `/`
+
+- [ ] Every row above **Done**, each checked side by side with the usual pages on demo data and on a copy that
+      matches a real first-time setup (no location, default time zone, nothing set).
+- [ ] The look of the new pages approved (phone, tablet, desktop; light and dark).
+- [ ] The image builds the new pages itself (a decision is needed: a Node build stage pinned to an app commit, or
+      a pinned prebuilt bundle), and `/api/v1/health` says which app build it serves.
+- [ ] How-tos, user guide, README and install guides re-shot and rewritten for the new pages.
+- [ ] Legal review of the release (rules 1, 3, 6 and 7 above all).
