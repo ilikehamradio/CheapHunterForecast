@@ -35,6 +35,13 @@ PCT_NOTE = ("Needs more weeks of photos for a percentage: the forecast shows one
 # before the first self-check (a new server, or the first start after an upgrade): it runs in the background soon
 PCT_CHECKING = ("Checking the forecast against your photos… (about {n} min). The percentages show once it's done; "
                 "better or worse than usual already works.")
+# the check passed over the season but its latest weeks were off (a burst of visits, or the quiet after it)
+PCT_NOTE_RECENT = ("Not reliable enough yet on your photos: over the last {w} weeks it said about {said}% for a sit "
+                   "and {seen}% happened, further off than it allows. Better or worse than usual is still a rough "
+                   "guide.")
+# a camera or property picked on its own: the check scores every camera together, not this part alone
+PCT_NOTE_PART = ("Percentages are checked on all your cameras together, not on this selection alone: pick All "
+                 "cameras to see them. Better or worse than usual is still a rough guide.")
 PCT_NOTE_OFF = ("Not reliable enough yet on your photos: when the forecast was checked against them, its percentages "
                 "for this animal were further off than it allows. Better or worse than usual is still a rough guide.")
 
@@ -48,6 +55,65 @@ def group_defs(labels_present) -> dict[str, tuple[str, tuple[str, ...]]]:
         groups[lab] = (LABELS.get(lab, lab), (lab,))
     groups["any"] = ("Any animal", tuple(sorted(labels_present - {"none"})))
     return groups
+
+
+def recent_note(recent: dict, rg: dict | None = None) -> str:
+    """Why there's no % when the check's latest weeks were off, with what it said and what happened, and why there's
+    no range either (too wide to help, it didn't hold, or too few checked weeks)."""
+    note = PCT_NOTE_RECENT.format(w=recent.get("weeks", 2), said=round(100 * recent["said"]),
+                                  seen=round(100 * recent["seen"]))
+    if not rg:
+        return note + " Too few checked weeks for a range yet."
+    if rg.get("ok"):
+        return note
+    if 2 * rg["half"] > selfcheck.RANGE_CAP:
+        return note + f" A range would be too wide to help (give or take {round(100 * rg['half'])} points)."
+    return note + (f" A range didn't hold often enough ({rg.get('held', 0)} of the last {rg.get('tested_weeks', 0)} "
+                   "checked weeks).")
+
+
+def range_note(name: str, rg: dict) -> str:
+    """Why a sit shows a range: activity swings, and how often a range this wide held."""
+    what = name.lower().removeprefix("any ")
+    return (f"A range, not one number: {what} activity swings a lot week to week this season, so each sit shows "
+            f"its chance give or take {round(100 * rg['half'])} points. A range that "
+            f"wide held in {rg['held']} of the last {rg['tested_weeks']} checked weeks. Better or worse than usual "
+            "is still a rough guide.")
+
+
+RECORD_MIN_SITS = 3
+
+
+def _clock(h0: datetime, width: int) -> str:
+    a, b = h0, h0 + timedelta(hours=width)
+    return f"{a:%-I}–{b:%-I %p}" if a.strftime("%p") == b.strftime("%p") else f"{a:%-I %p}–{b:%-I %p}"
+
+
+def past_record(b, starts: set, h0: datetime, width: int = 2) -> dict:
+    """The sit's past record at its property: of the past days the selection's cameras ran through these clock hours
+    (in the same rut stretch if the property has a peak of the rut), on how many a visit started in them. Photos
+    only: days a camera wasn't running, or after a waiting camera's last photo, don't count."""
+    on = set(b.act)
+    md = b.dates.get("rut")
+    phase = M.rut_bucket(h0.date(), md) if md else None
+    hrs = [h0.hour + i for i in range(width)]
+    sits = hits = 0
+    for d in sorted({h.date() for h in on}):
+        if d >= h0.date() or (phase and M.rut_bucket(d, md) != phase):
+            continue
+        hs = [datetime.combine(d, datetime.min.time()).replace(hour=x) for x in hrs if x < 24]
+        if len(hs) < width or not all(h in on for h in hs) or (b.until is not None and hs[-1] > b.until):
+            continue
+        sits += 1
+        hits += any(h in starts for h in hs)
+    when = f"{_clock(h0, width)} " + ("outside the rut" if phase == "not rut" else f"in the {phase}" if phase
+                                      else "this season")
+    if sits < RECORD_MIN_SITS:
+        return {"record_hits": None, "record_sits": None, "record_basis": None,
+                "record_reason": f"Only {sits} past {'day' if sits == 1 else 'days'} with your cameras running "
+                                 f"{when}: a record takes {RECORD_MIN_SITS}."}
+    return {"record_hits": hits, "record_sits": sits, "record_reason": None,
+            "record_basis": f"Seen on {hits} of the {sits} past days your cameras ran {when}."}
 
 
 def skip_note(name: str, n: int, reason: str) -> str:
@@ -95,6 +161,9 @@ def build(con, s, cameras=None, days=7) -> dict:
     now = datetime.now(zone).replace(tzinfo=None, minute=0, second=0, microsecond=0)
     cp = places.camera_props(con)
     sel = set(cp) if cameras is None else set(cameras) & set(cp)
+    # the self-check scores every camera together: a part of them (one camera, one property of several) wasn't
+    # checked on its own, so it gets no percentage (its sits are still ranked)
+    whole = sel == set(cp)
     names = {r[0]: r[1] for r in con.execute("SELECT camera, name FROM cameras")}
     model = selfcheck.load(con)
     base = {"built_at": db.now_local(zone), "api_version": 1, "animals": {}, "skipped": {}, "hours": [], "properties": [],
@@ -110,15 +179,23 @@ def build(con, s, cameras=None, days=7) -> dict:
         return base
     base["data_as_of"] = db.parse_ts(last).strftime(ISO)
     blocks = M.gather(con, s, sel)
+    for b in blocks:              # a camera whose photos haven't come in (an SD card not pulled yet)
+        if b.until is not None:
+            base["notes"].append(f"{b.pl.name}: one camera's photos stop on {b.until:%b} {b.until.day}, likely a card not "
+                                 "pulled yet. The forecast learns from the hours up to then and catches up when they "
+                                 "come in.")
+    for b in blocks:              # no peak of the rut for this property (or one that isn't a date): no rut stretch
+        if b.dates.get("rut") is None:
+            base["notes"].append(f"{b.pl.name}: no peak of the rut set, so the forecast leaves the rut out. Enter it "
+                                 "in Settings if you know it.")
     shared = views.shared(con, sel)   # cameras watching the same spot as another property's: count their copies once
     if not blocks:
         base["status"] = "no_data"
         return base
-    dates = M.season_dates(s)
     for b in blocks:
         b.fut = sorted(h for h in b.fc if now <= h < now + timedelta(days=days))
         b.fshoot = [astro.shooting_light(h, b.pl.lat, b.pl.lon, zone) for h in b.fut]
-        b.frows = [M.attrs(b, h, zone, dates, future=True, shoot=sh, known_until=now)
+        b.frows = [M.attrs(b, h, zone, b.dates, future=True, shoot=sh, known_until=now)
                    for h, sh in zip(b.fut, b.fshoot)]
         b.act_days = sorted({h.date() for h in b.act})
 
@@ -155,6 +232,7 @@ def build(con, s, cameras=None, days=7) -> dict:
             starts = Counter(t.replace(minute=0, second=0)
                              for t in group_visits([t for t, lab in b.sightings if lab in labs], gap))
             ys += [1.0 if starts.get(h) else 0.0 for h in b.act]
+            b.starts = set(starts)
             on = set(b.act)
             runs += [(r, b, on) for r in M.visit_runs(b.csight, set(labs), gap)]
         drop = views.copies([r for r, _, _ in runs], [b.pl.property_id for _, b, _ in runs], shared, gap) if shared else ()
@@ -171,7 +249,7 @@ def build(con, s, cameras=None, days=7) -> dict:
             continue
         gm = selfcheck.group_model(model, g)
         cfg = gm["config"]
-        if any(f in M.SEASON_FEATS for f in cfg["feats"]) and not any(dates.values()):
+        if any(f in M.SEASON_FEATS for f in cfg["feats"]) and not any(v for b in blocks for v in b.dates.values()):
             cfg = M.DEFAULT               # the season dates were cleared since the check
         cols = M.columns(cfg, set(props))
         key = M.config_key(cfg)
@@ -196,7 +274,13 @@ def build(con, s, cameras=None, days=7) -> dict:
                      else float(M.sit_p(usual, usual, k)))
         usual, usual_sit = max(usual, 1e-4), max(usual_sit, 1e-4)
         power = float(gm.get("ratio_power") or 1.0)
-        show_pct = bool(gm["show_pct"] and cal)
+        show_pct = bool(gm["show_pct"] and cal and whole)
+        # the latest weeks were off but the season passed: a range (the largest weekly miss either side), if it held
+        # week by week and isn't uselessly wide (selfcheck.range_check); else the comparison words only
+        rg = gm["range"] or {}
+        # no single %: the honest range (the largest weekly miss either side), if it held week by week and is at
+        # most 40 points wide (selfcheck.range_check); else the past record only
+        half = rg["half"] if not show_pct and whole and cal and rg.get("ok") else None
         seen = {f: Counter(r.get(f) for r in rows) for f in cfg["feats"]}
         effects = {}
         for f in cfg["feats"]:
@@ -209,9 +293,13 @@ def build(con, s, cameras=None, days=7) -> dict:
         all_windows = []
         for i, b in enumerate(blocks):
             pf = M.calibrate(M.sigmoid(Xfs[i] @ w + b0), cal) if b.fut else np.array([])
-            win = windows(b.fut, pf, b.fshoot, k=k, usual_sit=usual_sit, show_pct=show_pct, power=power)
+            win = windows(b.fut, pf, b.fshoot, k=k, usual_sit=usual_sit, show_pct=show_pct, power=power, half=half)
             for x in win:
                 x.update(property_id=b.pl.property_id, property=b.pl.name)
+                x.update(past_record(b, b.starts, datetime.strptime(x["start"], ISO)))
+                # what the card's right column leads with: the %, else the past record (with the range under it
+                # when there is one), else the plain reason (pct_reason / record_reason)
+                x["headline"] = ("pct" if x["pct"] is not None else "record" if x["record_sits"] else "reason")
             all_windows += win
             win_out = [{k2: v for k2, v in x.items() if k2 != "_p"} for x in win]
             per_prop[i][g] = {"hours": [hour_out(h, float(p), usual, show_pct, power) for h, p in zip(b.fut, pf)],
@@ -223,7 +311,15 @@ def build(con, s, cameras=None, days=7) -> dict:
             # works a sit out as 1 - (1 - p1)(1 - sit_k p2), and "times better" as that over usual_sit
             "usual_sit": round(usual_sit, 4), "sit_k": round(k, 3), "ratio_power": round(power, 3),
             "calibrated": bool(cal), "show_pct": show_pct,
-            "pct_note": (None if show_pct else PCT_CHECKING.format(n=base["self_check"]["eta_minutes"]) if pending
+            # a range instead of one %: windows[].pct_low..pct_high, how wide and how often it held
+            "show_range": half is not None,
+            "range": ({"half_pts": round(100 * half), "weeks": rg["tested_weeks"], "held": rg["held"]}
+                      if half is not None else None),
+            "pct_note": (None if show_pct else range_note(name, rg) if half is not None
+                         else PCT_CHECKING.format(n=base["self_check"]["eta_minutes"]) if pending
+                         else PCT_NOTE_PART if cal and gm["checked_hours"] and not whole
+                         else recent_note(gm["recent"], rg) if cal and gm["checked_hours"] and gm["recent"]
+                         and not gm["recent"].get("ok", True)
                          else PCT_NOTE_OFF if cal and gm["checked_hours"] else PCT_NOTE),
             # why there's no % in a word, for the cards: checking, more_weeks or not_reliable (None: it's shown)
             "pct_reason": (None if show_pct else "checking" if pending
@@ -294,7 +390,7 @@ def hour_out(h: datetime, p: float, usual: float, show_pct: bool = True, power: 
             "q": M.q_of_ratio(r), "heat": M.heat(r)}
 
 
-def windows(hours, p, shoot, width=2, top=5, k=1.0, usual_sit=None, show_pct=True, power=1.0):
+def windows(hours, p, shoot, width=2, top=5, k=1.0, usual_sit=None, show_pct=True, power=1.0, half=None):
     """Best non-overlapping width-hour windows in shooting light, by P(at least one visit), the hours linked by k
     (fcmodel.sit_p, for 2 hours). Each has its chance p (None, like pct, when the self-check says a percentage
     isn't reliable yet: older apps then drop the window), and with usual_sit its "times better" ratio."""
@@ -318,6 +414,9 @@ def windows(hours, p, shoot, width=2, top=5, k=1.0, usual_sit=None, show_pct=Tru
         if usual_sit:
             x["ratio"] = round(ratio_of(pw, usual_sit, power), 3)
         x["pct"] = max(1, min(99, round(100 * pw))) if show_pct else None
+        # with half (no single % shown): the honest range around it, whole percents 1..99
+        x["pct_low"] = max(1, min(99, round(100 * (pw - half)))) if half is not None else None
+        x["pct_high"] = max(1, min(99, round(100 * (pw + half)))) if half is not None else None
         out.append(x)
         if len(out) >= top:
             break

@@ -249,8 +249,9 @@ console.log(JSON.stringify([card(false, 0.92, null, {}), card(true, 0.034, null,
   card(false, 0.31, {pct: 31, p: 0.31, ratio: 2.4}, on), card(false, 0.31, {pct: null, p: null, ratio: 2.4}, off),
   card(false, 0.31, {pct: 31, p: 0.31, ratio: 2.4}, off), card(false, 0.31, {pct: null, p: null, ratio: 2.4}, checking),
   card(false, 0.31, {pct: null, p: null, ratio: 2.4}, shaky), card(false, 0.31, {pct: null, p: null, ratio: 2.4}, oldsrv),
+  card(false, 0.31, {pct: null, p: null, ratio: 2.4, pct_low: 15, pct_high: 43}, shaky),
   (F = {self_check: {pending: true}}, card(false, 0.31, {pct: null, p: null, ratio: 2.4}, {show_pct: false}))]));""".replace("BODY", body).replace("HELPERS", helpers).replace("PLAIN", json.dumps(str(WEB / "plain.js")))
-    one, two, top, near, srv, gated, stale, checking, shaky, oldsrv, pending = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    one, two, top, near, srv, gated, stale, checking, shaky, oldsrv, ranged, pending = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
     chance = '<span class="chance"><b>92%</b><span class="vh"> chance of a visit</span><span class="rt">3 times better than usual</span></span>'
     assert chance in one and one.count("%") == 1            # one headline %, the words right under it, nothing else
     assert one.index('<span class="when">') < one.index(chance) < one.index('<span class="wx">') < one.index('<span class="see">')
@@ -267,6 +268,9 @@ console.log(JSON.stringify([card(false, 0.92, null, {}), card(true, 0.034, null,
     for c in (gated, stale):
         assert '<span class="chance"><b class="nodata">More weeks needed</b><span class="vh"> for a percentage.</span><span class="rt">2 times better than usual</span></span>' in c
         assert "%" not in c
+    # activity swings week to week: the server's honest range where the % goes, the comparison words under it
+    assert '<b class="range">about 15–43%</b><span class="vh"> chance of a visit</span><span class="rt">2 times better than usual</span>' in ranged
+    assert "Not reliable" not in ranged
     # checked and found off: says so, never "not enough data" (an older server's note is read the same way)
     for c in (shaky, oldsrv):
         assert '<b class="nodata">Not reliable yet</b><span class="vh"> for a percentage.</span>' in c

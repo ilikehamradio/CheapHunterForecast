@@ -38,7 +38,7 @@ so an uptime monitor can check `/` or `/api/v1/health` with either. The token is
 |---|---|---|
 | `GET /api/v1/whoami` | any key | `{"role": "admin"}` or `{"role": "share", "key_id", "label", "scopes", "properties", "cameras"}` (`null` = no limit), so a client can show the right screens |
 | `GET /api/v1/properties` | any key | `[{"property_id", "name", "cameras": [{"camera", "name"}]}]`, only what the key can see (a share key sees a property only if it can see one of its cameras). The admin also gets `note`, `lat`, `lon`, `default` and each camera's `lat`, `lon`, `facing` and `fov` |
-| `POST /api/v1/properties`, `PATCH/DELETE /api/v1/properties/{id}` | admin | add `{name, note?, lat?, lon?}` (lat and lon together or neither), rename or relocate (both `null`: back to the default location), delete (refused for the first property, one with cameras, or one a share key uses) |
+| `POST /api/v1/properties`, `PATCH/DELETE /api/v1/properties/{id}` | admin | add `{name, note?, lat?, lon?}` (lat and lon together or neither), rename or relocate (both `null`: back to the default location), set `rut_peak` (`"11-15"`, this property's peak of the rut; `""`: the server-wide `RUT_PEAK`), delete (refused for the first property, one with cameras, or one a share key uses) |
 | `GET /api/v1/forecast?days=7&animal=buck&cameras=&properties=` | admin, `forecast` | hourly chance per animal, hot/cold heat, best sit windows, weather, for a camera selection (see below) |
 | `GET /api/v1/visits`, `/api/v1/sightings` | admin, `activity` | history, filter with `from`, `to`, `cameras`, `properties`, `label` (`camera=` still works); visits carry `property_id`. With `photos` (and for the admin) each also carries `photo_id`: the photo this caller may open, or `null` (a key without `photos` gets no `photo_id` field at all) |
 | `GET /web/api/season?cameras=&properties=` | any key | the season statistics behind the web page (week, season log, patterns, photos). The admin gets all of it. A share key gets only its own cameras and their properties (naming any other camera or property, even one that doesn't exist, is 403), and never notes, clocks, offsets, camera or property locations, the server version or when people were at the camera (`people` is always `[]`). Without `activity` it gets only what the week needs (`week`, sun times and daily weather from today, feeder times); with `activity` also `log`, `summary`, `tod`, `tiles`, `first`, `last` and the past `days`. Each visit's photo id is `null` unless the key has `photos` and may open that photo (its cameras, no person or vehicle); how it was labeled says only `checked` or `model` |
@@ -86,8 +86,8 @@ GET /api/v1/cameras
 
 GET /api/v1/properties (admin)
 [{"property_id": 2, "name": "Clear Creek", "cameras": [{"camera": "creek", "name": "Creek crossing", "lat": null,
-  "lon": null, "facing": 135, "fov": 50}], "note": "", "lat": null, "lon": null, "default": false,
-  "delete_blocked": "move this property's cameras to another property first"}]
+  "lon": null, "facing": 135, "fov": 50}], "note": "", "lat": null, "lon": null, "rut_peak": "11-15",
+  "default": false, "delete_blocked": "move this property's cameras to another property first"}]
 ```
 
 ### Cameras that watch the same spot (admin)
@@ -243,11 +243,18 @@ Per animal (`animals{g}`, and per property in `properties[].animals{g}` for `hou
 | `windows[].start`, `.end` | local time | The sit |
 | `windows[].p` | 0..1 or `null` | Calibrated chance of at least one visit in the 2 hours (the hours linked by `sit_k`); `null` while `show_pct` is false |
 | `windows[].pct` | 1..99 or `null` | `p` as the whole percent to show; `null` with `p` |
+| `windows[].pct_low`, `.pct_high` | 1..99 or `null` | With `show_range`: the honest range to show instead ("about 15–43%"); else `null` |
+| `windows[].record_hits`, `.record_sits` | int or `null` | The sit's past record at its property: on `record_hits` of `record_sits` past days the selection's cameras ran through these clock hours (the same rut stretch if the property has a peak of the rut, else the season so far) a visit started in them. Photos only. `null` with fewer than 3 such days |
+| `windows[].record_basis` | string or `null` | The record in words ("Seen on 4 of the 12 past days your cameras ran 6–8 AM this season") |
+| `windows[].record_reason` | string or `null` | Why there's no record ("Only 2 past days with your cameras running 5–7 PM this season: a record takes 3.") |
+| `windows[].headline` | `pct`, `record` or `reason` | What the card leads with: the % (record under it), else the record (`pct_low`–`pct_high` under it when sent), else the plain reason (`pct_note` / `record_reason`) |
 | `windows[].ratio` | number | Times a usual 2-hour sit: (P / `usual_sit`) ^ `ratio_power`. Always sent; it ranks the sits when `p` is `null` |
 | `windows[].property_id`, `.property` | | The sit's property (top-level `windows` only) |
 | `hours[]` | list | `ts`, `p` (calibrated hourly chance, or `null` like the windows), `ratio` (times a usual hour, shrunk the same way), `q` (color band 1-5, the web's cut points), `heat` (`cold` for q 1-2, `usual`, `warm`, `hot`, for older apps) |
 | `show_pct` | bool | The self-check found the percentages reliable; false: every `p` and `pct` is `null` |
 | `pct_note` | string or `null` | Why there's no percentage, in plain words ("Needs more weeks of photos for a percentage: …", "Not reliable enough yet on your photos: …", "Checking the forecast…"); `null` when `show_pct` |
+| `show_range` | bool | One % isn't reliable but a range is (it held week by week and is at most 40 points wide): the windows carry `pct_low`/`pct_high`, and `pct_note` explains it. `pct_reason` stays `not_reliable` for older apps |
+| `range` | object or `null` | With `show_range`: `half_pts` (give or take, in points), `weeks` and `held` (how many checked weeks a range that wide held) |
 | `pct_reason` | string or `null` | The same in a word, for a card: `checking`, `more_weeks` or `not_reliable`; `null` when `show_pct` |
 | `usual` | 0..1 | How often a usual hour in shooting light had a visit (recency-weighted) |
 | `usual_sit` | 0..1 | The same for a usual 2-hour sit |

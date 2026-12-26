@@ -134,7 +134,7 @@ Each fact is a category. Each category is a 0/1 column (one-hot encoding).
 | Temperature | below 30°F, 30s, 40s, 50s, 60s, 70s, 80°F+ | Open-Meteo hourly air temperature at the property's point (rounded to 0.1°). For past hours, recorded weather; for the coming week, the forecast. With no weather for a past hour, the median of the cameras' own temperature stamps in that hour |
 | Since people | under 12 h, 12–48 h, 2–5 days, 5+ days | Hours from the start of the last trip (people seen or logged) that began **before this hour started**, to the start of the hour. A person later in the same hour doesn't count for it: the forecast can't know that at the start of the hour, and counting it made a person who came after the deer look like the cause |
 | Property | one per property | Only with more than one property in the selection: each property's own baseline (a busy spot and a quiet one no longer share one) |
-| Rut (optional) | pre-rut (21 to 8 days before the peak), peak rut (7 before to 7 after), post-rut (8 to 21 after), not rut | Days from the nearest "Peak of the rut" date you entered in Settings. Only if you entered it and the self-check finds it helps |
+| Rut (optional) | pre-rut (21 to 8 days before the peak), peak rut (7 before to 7 after), post-rut (8 to 21 after), not rut | Days from the nearest peak of the rut: the property's own date (`rut_peak`), else the server-wide "Peak of the rut" in Settings. A property with neither gets no rut stretch, and the forecast's notes say so. Only if the self-check finds it helps |
 | Season opener (optional) | opening days (days 0–2), first two weeks (3–14), later season (15–89), before the opener (the rest of the year) | Days since the last "Deer season opens" date you entered. Same rule |
 
 **"Since people" for the coming week.** The forecast can't know when you'll go in, so it counts **your sit itself**:
@@ -359,7 +359,10 @@ weights, before calibration.)
 - **The season moves.** Recent weeks count more (the 28-day half-life), so the model follows the season, but it
   only learns a change after the cameras see it. The rut and opener facts help only if you enter the dates, and only
   if the self-check finds they do: on the real season, a rut peak of Nov 1 or Nov 10 helped deer a lot (skill +3.3%
-  to +6.4%), while Nov 20 or Dec 1 made it worse. A wrong date is dropped by the self-check, not used.
+  to +6.4%), while Nov 20 or Dec 1 made it worse. A wrong date is dropped by the self-check, not used. With one
+  season of photos the rut fact helps only a little: the model can't know how big the burst will be before it has
+  seen one, so it still misses the rut week and the quiet weeks after it. A second season gives it a past rut to
+  learn from.
 - **Your sit counts as people at the spot.** In shooting light the coming week assumes you're there. Where people
   mostly come to fill a feeder, "under 12 h since people" can look like a good thing (the deer come for the fresh
   feed, not the person); the model learns whatever your photos show.
@@ -367,7 +370,9 @@ weights, before calibration.)
   2 checked weeks before they're used, and the percentages are shown only after they've come close to what happened
   on at least 2 weeks. Until then you get the comparison words only.
 - **Photos that come in late.** A camera whose photos stop more than 72 h before the property's last photo, but less
-  than 6 weeks (`PENDING_DAYS`), is taken to be waiting (most often an SD card that hasn't been pulled yet). The
+  than 120 days (`PENDING_DAYS`, about a season), and that took at least half the property's photos in its last 4
+  weeks (`MAIN_SHARE`: the busy camera, not a sparse motion-only one that goes quiet), is taken to be waiting (most
+  often an SD card that hasn't been pulled yet). The forecast's notes say so ("one camera's photos stop on Dec 12"). The
   property's hours after its last photo would look watched by the other cameras only, with its visits still on the
   card, so they're left out of the fit (weight 0) and the self-check until its photos arrive. Silent for longer, it
   counts as taken down. A motion-only camera counts the quiet hours between two photos up to 72 h apart as watched
@@ -394,7 +399,7 @@ weights, before calibration.)
 
 Once a day (and soon after you change the season dates), at low priority, the server checks its own forecast against
 your photos (`selfcheck.py`). It waits while photos are being processed. The **first** check (a new server, or the
-first start after an upgrade that changed the check, its `MODEL_VERSION`, now 3) starts 15 seconds after the server does and doesn't wait: on a year of photos from 40
+first start after an upgrade that changed the check, its `MODEL_VERSION`, now 4) starts 15 seconds after the server does and doesn't wait: on a year of photos from 40
 cameras at 3 properties (85,600 photos) it took about 33 seconds. Until it's done, the forecast has no percentages
 (the note says "Checking the forecast against your photos… (about N min)"), and a forecast stored by an older version
 is sent without its old, uncalibrated percentages.
@@ -420,6 +425,33 @@ is sent without its old, uncalibrated percentages.
      falls below 8 and the fixed limits apply;
    - with the final calibration, the same holds over every replayed week;
    - the forecast beat a flat rate (Brier skill above 0).
+   - each of the latest 2 checked weeks came close on its own: its sits' average said chance within 8 points of
+     what happened, or within 2 standard errors of that week's average if that's wider. Over a season a burst of
+     visits (the rut) and the quiet weeks after it can average out, but the coming week is like the latest weeks:
+     on one real season, a check that passed on the pooled weeks said 30-44% for the next weeks' sits while 3-14%
+     happened. The note then says what it said and what happened ("over the last 2 weeks it said about 33% for a
+     sit and 5% happened").
+
+   **A range instead.** When there's no single %, each best sit can show a range: its chance give or take the
+   largest miss of any checked week (that week's sits' average said vs what happened), so a week like the worst one
+   so far still lands inside, in whole percents 1-99 ("about 15–43%"). It's shown only if it would have held week by
+   week (each week's range from the weeks before it only) at least 3 times in 4, over at least 3 tested weeks, and
+   isn't over 40 points wide (give or take 20). Narrower ranges (the 10th to 90th percentile of the misses) held on
+   only 2-3 of 5 weeks of one real season, because the rut's burst is bigger than anything before it. Otherwise the
+   note says why there's no range (too wide to help, didn't hold, too few weeks) and the comparison words stay.
+
+   **The past record.** Every best sit also carries its record at its property: of the past days the selection's
+   cameras ran through the sit's clock hours (in the same rut stretch when the property has a peak of the rut; else
+   the whole season so far), on how many a visit started in them ("Seen on 4 of the 12 past days your cameras ran
+   6–8 AM this season"). Photos only: an hour a camera wasn't running, or after a waiting camera's last photo,
+   doesn't count, and nothing is inferred. It takes 3 such days; with fewer it's left out with the reason. The card
+   leads with the % when there is one (the record under it), else with the record (the range under it when there is
+   one), else with the plain reason (`headline`). On one real season the record was there for every sit, and it
+   missed the next week's rate by 22 points on average for any deer (18 for does and bucks): a record, not a
+   promise. Keeping it to the rut stretch didn't make it closer with one season.
+
+   A selection of part of the cameras (one camera, or one property of several) gets no percentage: the check
+   scores every camera together, not that part alone. Its sits are still ranked.
 
    Otherwise `show_pct` is false and the API sends `p: null` (above).
 

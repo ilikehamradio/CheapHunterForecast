@@ -347,8 +347,11 @@ def test_unpulled_card_is_left_out_then_a_late_dump_checks_again(demo, tmp_path)
     shutil.copy(demo / "forecast.db", tmp_path / "forecast.db")
     con = db.connect(tmp_path / "forecast.db")
     s = _settings(tmp_path)
-    pid, cam = con.execute("SELECT c.property_id, min(c.camera) FROM cameras c GROUP BY c.property_id "
-                           "HAVING count(*) > 1 ORDER BY 1 LIMIT 1").fetchone()
+    pid = con.execute("SELECT property_id FROM cameras GROUP BY property_id HAVING count(*) > 1 ORDER BY 1 "
+                      "LIMIT 1").fetchone()[0]
+    # the SD-card camera is the property's busy one (a sparse motion-only camera going quiet isn't waited for)
+    cam = con.execute("SELECT p.camera FROM photos p JOIN cameras c ON c.camera = p.camera WHERE c.property_id = ? "
+                      "GROUP BY p.camera ORDER BY count(*) DESC LIMIT 1", (pid,)).fetchone()[0]
     last = db.parse_ts(con.execute("SELECT max(ts) FROM photos WHERE camera IN (SELECT camera FROM cameras WHERE "
                                    "property_id = ?)", (pid,)).fetchone()[0])
     cut = (last - timedelta(days=21)).strftime("%Y-%m-%dT%H:%M:%S")
@@ -393,7 +396,7 @@ def test_no_percentage_says_the_real_reason(demo, tmp_path):
     shutil.copy(demo / "forecast.db", tmp_path / "forecast.db")
     con = db.connect(tmp_path / "forecast.db")
     model = selfcheck.load(con)
-    model["groups"]["deer_all"]["show_pct"] = False          # checked, found off
+    model["groups"]["deer_all"].update(show_pct=False, range=None)   # checked, found off, no honest range
     model["groups"].pop("doe", None)                         # not checked yet: too few weeks
     selfcheck.save(con, model)
     a = forecast.build(con, _settings(tmp_path))["animals"]
@@ -539,3 +542,168 @@ def test_photos_done_after_the_check_with_older_row_ids_check_again(demo, tmp_pa
     # a count that is right, and nothing new: not out of date
     selfcheck.save(con, selfcheck.run(con, s))
     assert not selfcheck.outdated(con, selfcheck.load(con)) and not selfcheck.due(con)
+
+
+# ------------------------------------------------------------------ held-out weeks: the latest weeks, parts, sparse cameras
+def _fold(cut, said, seen, n=40):
+    pw = np.full(n, said)
+    yw = np.zeros(n)
+    yw[: round(seen * n)] = 1
+    return {"cut": cut, "pw": pw, "yw": yw}
+
+
+def test_the_latest_weeks_must_each_come_close():
+    d = datetime(2026, 11, 4)
+    good = [_fold(d, .2, .2), _fold(d + timedelta(days=7), .25, .2), _fold(d + timedelta(days=14), .2, .25)]
+    r = selfcheck.recent_check(good)
+    assert r["ok"] and r["weeks"] == 2 and len(r["each"]) == 2
+    # a rut week then the quiet after it average out (said 32, seen 30), but each was far off: hidden
+    burst = good[:1] + [_fold(d + timedelta(days=7), .3, .55), _fold(d + timedelta(days=14), .34, .05)]
+    r = selfcheck.recent_check(burst)
+    assert not r["ok"] and abs(r["said"] - r["seen"]) < selfcheck.MAX_SIT_ECE
+    assert selfcheck.recent_check([]) is None
+    # a short last week (few sits) gets a wider tolerance: chance alone moves its average a lot
+    short = good[:2] + [_fold(d + timedelta(days=14), .2, .4, n=6)]
+    assert selfcheck.recent_check(short)["ok"]
+
+
+def test_a_sparse_motion_only_camera_going_quiet_doesnt_freeze_the_property():
+    t0 = datetime(2026, 10, 1)
+    busy = [(t0 + timedelta(hours=3 * i), {"camera": "sd"}) for i in range(400)]          # every 3 h for 50 days
+    sparse = [(t0 + timedelta(days=d), {"camera": "cell"}) for d in (1, 5, 9)]           # then silent for weeks
+    Pp = sorted(busy + sparse, key=lambda x: x[0])
+    last = {"sd": busy[-1][0], "cell": sparse[-1][0]}
+    main = M.main_cameras(Pp, {}, last)
+    assert main == {"sd"}
+    assert M.waiting_until(busy[-1][0], last, main) is None              # the SD camera's hours stay in
+    # the SD camera stops (card not pulled) while the cellular one keeps sending: that one waits
+    last2 = {"sd": t0 + timedelta(days=20), "cell": busy[-1][0]}
+    Pp2 = [x for x in busy if x[0] <= last2["sd"]] + [(busy[-1][0] - timedelta(days=d), {"camera": "cell"}) for d in range(10)]
+    Pp2.sort(key=lambda x: x[0])
+    assert M.waiting_until(busy[-1][0], last2, M.main_cameras(Pp2, {}, last2)) == last2["sd"]
+
+
+def test_a_selection_of_part_of_the_cameras_gets_no_percentage(demo, tmp_path):
+    import shutil
+    shutil.copy(demo / "forecast.db", tmp_path / "forecast.db")
+    con = db.connect(tmp_path / "forecast.db")
+    s = _settings(tmp_path)
+    assert forecast.build(con, s)["animals"]["deer_all"]["show_pct"]
+    one = con.execute("SELECT min(camera) FROM cameras").fetchone()[0]
+    a = forecast.build(con, s, cameras=[one])["animals"].get("deer_all")
+    if a:                                                   # enough visits on that camera alone for a forecast
+        assert not a["show_pct"] and a["pct_note"] == forecast.PCT_NOTE_PART and a["pct_reason"] == "not_reliable"
+        assert all(w["p"] is None for w in a["windows"])
+
+
+def test_off_lately_says_what_it_said_and_what_happened(demo, tmp_path):
+    import shutil
+    shutil.copy(demo / "forecast.db", tmp_path / "forecast.db")
+    con = db.connect(tmp_path / "forecast.db")
+    model = selfcheck.load(con)
+    rg = dict(model["groups"]["deer_all"]["range"])
+    assert model["groups"]["deer_all"]["pooled_ok"] and rg["ok"]
+    # too wide to help: no range, the note says so
+    model["groups"]["deer_all"].update(show_pct=False, recent={"weeks": 2, "said": 0.32, "seen": 0.06, "ok": False},
+                                       range=dict(rg, half=0.38, ok=False))
+    selfcheck.save(con, model)
+    a = forecast.build(con, _settings(tmp_path))["animals"]["deer_all"]
+    assert a["pct_reason"] == "not_reliable" and "said about 32% for a sit and 6% happened" in a["pct_note"]
+    assert "too wide to help (give or take 38 points)" in a["pct_note"] and not a["show_range"]
+    assert all(w["pct_low"] is None and w["pct"] is None for w in a["windows"])
+    assert "Not enough data" not in a["pct_note"]
+    # a range that held: each sit gets its chance give or take the largest weekly miss, whole percents 1..99
+    model["groups"]["deer_all"]["range"] = rg
+    selfcheck.save(con, model)
+    a = forecast.build(con, _settings(tmp_path))["animals"]["deer_all"]
+    assert a["show_range"] and a["range"]["half_pts"] == round(100 * rg["half"]) and a["pct_reason"] == "not_reliable"
+    assert a["pct_note"].startswith("A range, not one number: deer activity swings a lot week to week")
+    for w in a["windows"]:
+        assert w["p"] is None and w["pct"] is None and 1 <= w["pct_low"] < w["pct_high"] <= 99
+        assert w["pct_high"] - w["pct_low"] <= 2 * a["range"]["half_pts"] + 1
+    # a part of the cameras: no range either (checked together only)
+    one = con.execute("SELECT min(camera) FROM cameras").fetchone()[0]
+    part = forecast.build(con, _settings(tmp_path), cameras=[one])["animals"].get("deer_all")
+    assert part is None or (not part["show_range"] and part["pct_note"] == forecast.PCT_NOTE_PART)
+
+
+def test_range_half_width_and_coverage_on_junk_and_sparse_weeks():
+    d = datetime(2026, 10, 1)
+    fl = [_fold(d + timedelta(days=7 * i), .2, x) for i, x in enumerate((.2, .15, .25, .2, .6, .2))]
+    r = selfcheck.range_check(fl)
+    assert r["weeks"] == 6 and abs(r["half"] - 0.4) < 0.03         # the burst week (60% seen, 20% said)
+    assert r["tested_weeks"] == 2 and r["held"] == 1 and not r["ok"]  # the burst wasn't inside the range before it
+    assert selfcheck.range_check(fl[:3]) is None                   # too few weeks
+    tiny = [_fold(d + timedelta(days=7 * i), .2, .2, n=4) for i in range(8)]
+    assert selfcheck.range_check(tiny) is None                     # weeks with too few sits don't count
+    flat = [_fold(d + timedelta(days=7 * i), .2, .2) for i in range(8)]
+    assert selfcheck.range_check(flat)["half"] == selfcheck.RANGE_FLOOR and selfcheck.range_check(flat)["ok"]
+
+
+# ------------------------------------------------------------------ a sit's past record
+def _ran(days, start=datetime(2026, 11, 1), hours=range(5, 20)):
+    p = _prop()
+    p.act = [start + timedelta(days=d, hours=h) for d in range(days) for h in hours]
+    p.act_days = sorted({h.date() for h in p.act})
+    return p
+
+
+def test_past_record_counts_real_days_only():
+    p = _ran(10)
+    h0 = datetime(2026, 11, 20, 6)
+    seen = {datetime(2026, 11, d, 7) for d in (2, 5, 9)} | {datetime(2026, 11, 3, 12)}   # noon: another slot
+    r = forecast.past_record(p, seen, h0)
+    assert (r["record_hits"], r["record_sits"], r["record_reason"]) == (3, 10, None)
+    assert r["record_basis"] == "Seen on 3 of the 10 past days your cameras ran 6–8 AM this season."
+    assert forecast.past_record(p, set(), h0)["record_hits"] == 0                # zero visits: 0 of 10, still shown
+    p.act = [h for h in p.act if not (h.day in (4, 6) and h.hour == 7)]          # a camera off for an hour: no sit
+    assert forecast.past_record(p, seen, h0)["record_sits"] == 8
+    p.until = datetime(2026, 11, 5, 23)                                           # waiting camera: later days wait
+    assert forecast.past_record(p, seen, h0)["record_sits"] == 4                  # Nov 1, 2, 3 and 5
+    assert forecast.past_record(p, seen, datetime(2026, 11, 3, 6))["record_sits"] is None   # only past days count
+
+
+def test_past_record_needs_three_sits_and_says_why():
+    r = forecast.past_record(_ran(2), {datetime(2026, 11, 1, 7)}, datetime(2026, 11, 20, 17))
+    assert r["record_sits"] is None and r["record_hits"] is None and r["record_basis"] is None
+    assert r["record_reason"] == "Only 2 past days with your cameras running 5–7 PM this season: a record takes 3."
+    assert forecast.past_record(_prop(), set(), datetime(2026, 11, 20, 6))["record_reason"].startswith("Only 0 past")
+    r = forecast.past_record(_ran(1), set(), datetime(2026, 11, 20, 11))
+    assert r["record_reason"] == "Only 1 past day with your cameras running 11 AM–1 PM this season: a record takes 3."
+
+
+def test_past_record_keeps_to_the_rut_stretch():
+    p = _ran(40, start=datetime(2026, 10, 15))
+    p.dates = {"rut": (11, 15), "opener": None}
+    seen = {datetime(2026, 10, 16, 7), datetime(2026, 11, 14, 7), datetime(2026, 11, 16, 7)}
+    r = forecast.past_record(p, seen, datetime(2026, 11, 20, 6))
+    assert (r["record_hits"], r["record_sits"]) == (2, 12)                       # Nov 8-19: the peak rut so far
+    assert r["record_basis"].endswith("6–8 AM in the peak rut.")
+
+
+def test_every_sit_carries_its_record_and_headline(demo, tmp_path):
+    import shutil
+    shutil.copy(demo / "forecast.db", tmp_path / "forecast.db")
+    con = db.connect(tmp_path / "forecast.db")
+    f = forecast.build(con, _settings(tmp_path))
+    wins = [w for a in f["animals"].values() for w in a["windows"]]
+    assert wins
+    for w in wins:
+        assert {"record_hits", "record_sits", "record_basis", "record_reason", "headline"} <= set(w)
+        assert w["headline"] == ("pct" if w["pct"] is not None else "record" if w["record_sits"] else "reason")
+        if w["record_sits"]:
+            assert 0 <= w["record_hits"] <= w["record_sits"] and w["record_sits"] >= forecast.RECORD_MIN_SITS
+        else:
+            assert w["record_reason"]
+        if w["pct_low"] is not None:
+            assert w["pct_high"] - w["pct_low"] <= 41                             # a range only when narrow
+    cams = sorted(r[0] for r in con.execute("SELECT camera FROM cameras"))
+    one = forecast.build(con, _settings(tmp_path), cameras={cams[0]})            # one camera: its own days only
+    for g, a in one["animals"].items():
+        for w in a["windows"]:
+            assert w["headline"] in ("record", "reason") and w["pct"] is None   # a part selection: no %
+            every = {x["start"]: x for x in f["animals"].get(g, {}).get("windows", [])}.get(w["start"])
+            if w["record_sits"] and every and every["record_sits"]:
+                assert w["record_sits"] <= every["record_sits"]                 # its own days, never more
+    nowhere = forecast.build(con, Settings(data_dir=tmp_path, weather_enabled=False))   # no location, default zone
+    assert all(w["headline"] in ("pct", "record", "reason") for a in nowhere["animals"].values() for w in a["windows"])
