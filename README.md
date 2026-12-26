@@ -376,7 +376,7 @@ Settings: Location & time, Sharing & access and Advanced), which overrides the e
 | `WEATHER_ENABLED` | `true` | Fetch weather from Open-Meteo |
 | `UPDATE_CHECK` | `false` | Check for new versions: once a day, ask GitHub's public releases API for the newest version number and show the admin a notice when there's a newer one. Sends nothing about you. Also in Settings → Status → Updates ([data-sources.md](docs/data-sources.md#github-releases-api-update-check)) |
 | `SEASON_OPENER` | none | Optional: the month and day your deer season opens (`11-15`). The forecast uses it only if its daily self-check finds it helps. Also in Settings → Location & time. Check your state's regulations |
-| `RUT_PEAK` | none | Optional: the month and day the rut peaks where you hunt (`11-10`). Used the same way, for every property without its own date |
+| `RUT_PEAK` | none | Optional: the month and day the rut peaks where you hunt (`11-10`). Only a fallback: every property gets its own rut date from its location (Settings → Cameras & properties), and this one is used for a property with none |
 | `SPECIES_OFF` | none | Species that don't live where your cameras are, comma-separated (e.g. `bear,elk,armadillo`): the classifier never picks them. Asked on the setup page and editable in the web app (Settings → Animals). Deer and "not an animal" can't be turned off |
 | `PUBLIC_URL` | none | The address CheapHunter uses to reach this server; goes into the pairing QR code. Use `https://`. Plain `http://` still pairs (the app tries https first and asks before using http) but the web app, `chforecast pair` and the settings warn, more strongly when the host isn't a private/local IP (10.x, 172.16-31.x, 192.168.x, 127.x, 169.254.x, `localhost`, IPv6 `::1`, `fe80::`, `fc00::/7`). No QR code while it's unset |
 | `ALLOWED_ORIGINS` | none | Browser origins (comma-separated) allowed to call `/api/v1` cross-origin (CORS), for a browser build of CheapHunter. Off by default; the phone app doesn't need it. Photos stay out of a browser build: the photo routes never allow other sites. The web app itself stays same-origin |
@@ -613,6 +613,11 @@ This project isn't affiliated with or endorsed by any of the projects or service
   ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), fetched directly by your server under Open-Meteo's
   free, non-commercial terms; running it for a business needs an Open-Meteo subscription
   ([data sources](docs/data-sources.md#open-meteo-weather)).
+- **Typical rut dates** come from a small table built into the server: dates published by state wildlife agencies
+  and researchers (Pennsylvania Game Commission, Virginia DWR, Illinois Natural History Survey, NC Wildlife Resources Commission, South Carolina DNR, Georgia DNR, Florida FWC, Alabama DCNR, Mississippi DWFP, Texas Parks and Wildlife, Arkansas Game and Fish Commission), written down as facts, plus rules of thumb where a state publishes none. No agency
+  map or text is copied, nothing is fetched, and every date is an estimate you can fine-tune. The state outline
+  that finds a property's state is from the US Census Bureau (public domain)
+  ([data sources](docs/data-sources.md#rut-dates-built-into-the-server)).
 - **rclone** (MIT) connects your own servers and storage (SFTP, SMB, WebDAV, Nextcloud, S3, B2, Google Drive,
   OneDrive). **Caddy** (Apache-2.0) provides the built-in HTTPS, with certificates
   from Let's Encrypt, and **sslip.io** the free host names.

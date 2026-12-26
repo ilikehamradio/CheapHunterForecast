@@ -71,6 +71,7 @@ your state's regulations.
 - **[Cameras and properties](#cameras-and-properties)**
   - [Add a property (a place your cameras are)](#add-a-property-a-place-your-cameras-are)
   - [Rename, change or delete a property](#rename-change-or-delete-a-property)
+  - [Fine-tune a property's rut date](#fine-tune-a-propertys-rut-date)
   - [Find and paste your latitude and longitude](#find-and-paste-your-latitude-and-longitude)
   - [Give a camera a friendly name](#give-a-camera-a-friendly-name)
   - [Move a camera to another property](#move-a-camera-to-another-property)
@@ -204,7 +205,8 @@ installed yet? Start with the [step-by-step setup](install/start.md).
 1. Open the setup link in a browser. The setup code is filled in for you: click **Continue**. On the same home
    network as the server you don't need the code: click **Set up this server**.
 2. **Where are your cameras?** Click **📍 Use my location**, or type or paste the latitude and longitude. Click
-   **Save and continue** (or **Skip for now**).
+   **Save and continue**. This step can't be skipped: sunrise, sunset, the weather and the typical rut date all
+   come from it. It's saved for your first property too.
 3. **Your time zone:** type a city and pick it.
 4. **Where will your phone use it?** Pick **Only at home, on my Wi-Fi** (picked for you, with your server's home
    address filled in) or **Anywhere (I have a web address)** and type your `https://` address. Not sure? Pick
@@ -1626,19 +1628,20 @@ format you pick. Details: [The photo drive](setup-guide.md#the-photo-drive).
 
 ### Add a property (a place your cameras are)
 
-*Settings → Cameras & properties → Properties → + Add a property: type a name, optionally its location, and click Add.*
+*Settings → Cameras & properties → Properties → + Add a property: type a name and its location, and click Add. Its typical rut date is filled in from the location.*
 
-A **property** groups cameras by where they are. Each has its own name, note, optional location (for weather and
-sun times), feeder and trip log. With only one place you can ignore properties: everything starts on the first one.
+A **property** groups cameras by where they are. Each has its own name, note, location, rut date, feeder and trip log. With only one place you can ignore properties: everything starts on the first one.
 
 1. Open **Settings → Cameras & properties**. **Properties** is the first card: one line per property.
 2. Click **+ Add a property** at the end of the list, and type a name, like "River farm".
-3. Optional: type or paste its latitude and longitude ([how to find them](#find-and-paste-your-latitude-and-longitude)).
-   Leave both empty to use the default location.
-4. Click **Add**. The new property opens, so you can add a note right away; **Close** folds it back into the list.
+3. **Its location** is needed: sunrise, sunset, the weather and the typical rut date all come from it. Type or
+   paste its latitude and longitude ([how to find them](#find-and-paste-your-latitude-and-longitude)), or tap **📍 Use my
+   location** if you're standing there (the button shows on a secure https:// page). A rough spot is fine.
+4. Click **Add**. The new property opens with its **Rut peak** already filled in, such as "Typical for Tennessee,
+   estimate" and **Nov 15** ([fine-tune it](#fine-tune-a-propertys-rut-date)); **Close** folds it back into the list.
 5. [Move cameras onto it](#move-a-camera-to-another-property): new cameras always land on the first property.
 
-![The Properties card: a short list, one line per property with its cameras and location and an Edit button, one property open with its Name, Note, Location, Cameras, Save, Close and Delete, and + Add a property at the end](images/settings-properties.webp)
+![The Properties card: a short list, one line per property with its cameras, its rut date on the right and an Edit button, one property open with its Name, Note, Location, Rut peak, Cameras, Save, Close and Delete, and + Add a property at the end](images/settings-properties.webp)
 
 A property is only your own label, note and location. Don't type landowners' names or addresses: the server doesn't
 need them and never looks anything up about land or landowners.
@@ -1654,10 +1657,10 @@ need them and never looks anything up about land or landowners.
 *Click Edit on the property's line, change it and click Save, or click Delete and confirm. Many properties? Type in Find a property.*
 
 1. Open **Settings → Cameras & properties → Properties**. Each property is one line: its name, how many cameras
-   and whether it has its own location.
+   and its rut date. A property from before locations were required says **location needed**: open it and add one.
 2. Many properties? Type part of the name in **Find a property** (it shows up past five properties).
 3. Click **Edit** on its line. Just that property opens; the others stay folded.
-4. **Rename it, add a note or change its location:** change the fields and click **Save**. The form closes at once
+4. **Rename it, add a note, change its location or [fine-tune its rut date](#fine-tune-a-propertys-rut-date):** change the fields and click **Save**. A location can be changed but not removed; moving a property to another state brings that state's typical rut date, unless you set your own. The form closes at once
    and the property's line shows the change (a small spinner shows while the server saves it). If the server can't
    save it, the form opens again with what you typed and a message says why.
 5. **Delete it:** click **Delete** in the open property and confirm.
@@ -1673,6 +1676,54 @@ need them and never looks anything up about land or landowners.
 > **Good to know**
 >
 > - **The server holds no landowner data:** A property is only your own label, note and location: the server keeps nothing about landowners or other people. [More](#the-server-holds-no-landowner-data)
+
+[Back to contents](#contents)
+
+### Fine-tune a property's rut date
+
+*Settings → Cameras & properties → Properties → Edit: the Rut peak line shows the typical date for your state. Pick another Month and Day and click Save, or Reset to typical.*
+
+Every property gets a **rut peak** by itself: the typical date of peak breeding for its state or province, looked up
+from the property's location in a table built into your server. Nothing is looked up online and the location goes
+nowhere. It's an **estimate** for a whole state, so adjust it to what you see on your own ground.
+
+1. Open **Settings → Cameras & properties → Properties**. Each property's line shows its rut date on the right.
+2. Click **Edit** on the property. The **Rut peak** line says where the date came from, such as "Typical for
+   Tennessee, estimate", with the date on the right.
+3. Pick another **Month** and **Day**. The line changes to "Your own date".
+4. Click **Save**. Within a few minutes the forecast is checked against your photos again with the new date.
+
+![A property open for editing: the Rut peak line reads Typical for southwestern New Mexico, estimate, with Jan 10 on the right, and Month and Day pickers under it](images/settings-property-rut.webp)
+
+- **Reset to typical** puts the state's date back. It shows once the date is your own; click it, then **Save**.
+- **"Enter yours":** a few places have no typical date (Louisiana, Alaska, Hawaii, or a spot outside the US and
+  Canada). Pick the Month and Day yourself. For Louisiana the note points to the state's parish map.
+- **"Varies a lot by county":** in the Deep South and Texas the rut can be weeks apart from one county to the next.
+  The date shown is the middle of the state's range, which the note gives: look up your county on your state
+  wildlife agency's rut map and set it.
+- **"Rough estimate"** (Arkansas): the date comes from a press report of the state's map, not the map itself.
+- **"Location needed":** a property with no location has no typical date. Add its location in the same form.
+- **Moved the property?** A typical date follows the new location. A date you set yourself stays.
+- The date repeats every year: only the month and day count. It only shapes the odds, and only if the forecast's
+  check against your photos finds it helps. It doesn't tell you when you may hunt: **check your state's
+  regulations**.
+
+<details>
+<summary>More detail</summary>
+
+The date is the peak of **breeding** (conception), as state wildlife agencies publish it. Around it the forecast
+tells three stretches apart: pre-rut (3 to 1 weeks before), peak rut (a week either side) and post-rut (1 to 3 weeks
+after); see [how the forecast's odds are worked out](forecast-math.md#what-the-model-knows-about-each-hour). The
+sources of every date are listed in [data sources](data-sources.md#rut-dates-built-into-the-server). Within about
+a mile of a state or national border the neighbor may be named: the dates there are nearly always the same. The
+server-wide **Peak of the rut** in Location & time is used only for a property with no date of its own.
+
+</details>
+
+> **Good to know**
+>
+> - **Check your state's regulations:** Seasons, bag limits, legal shooting hours, baiting and trail-camera rules are your state's to set: check them; shooting light here is an estimate. [More](#check-your-states-regulations)
+> - **The forecast is a guide, not a promise:** The odds are estimates from your own photos and the weather, a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
 
 [Back to contents](#contents)
 
@@ -1922,7 +1973,8 @@ you did. It has the same form.
    No location here but your cameras have spots on the map? The card says "Using your cameras' location".
 4. **Clock for new cameras**: the clock setting new cameras start with ([camera clocks](#fix-a-cameras-clock-daylight-saving-or-wrong-time)).
 5. **Use the weather forecast**: leave it checked. Without weather there's no week forecast.
-6. Optional: **Deer season opens** and **Peak of the rut** ([add your season dates](#add-your-season-dates)).
+6. Optional: **Deer season opens** ([add your season dates](#add-your-season-dates)). **Peak of the rut** here
+   is only a fallback: each property has [its own rut date](#fine-tune-a-propertys-rut-date).
 Each change saves by itself, with one green "saved" note: there's no Save button on this card.
 
 ![The Location and time zone card: time zone, where your cameras are with a Use my location button, clock for new cameras, use the weather forecast, and the season dates as Month and Day pickers](images/settings-location-time.webp)
@@ -1949,13 +2001,13 @@ Settings here are saved on the server and apply right away, overriding `.env` (w
 
 ### Add your season dates
 
-*Settings → Location & time: optionally enter the day deer season opens and the peak of the rut where you hunt. The forecast uses them only if its check against your photos finds they help.*
+*Settings → Location & time: optionally enter the day deer season opens. Each property's rut date is set on the property itself; the Peak of the rut here is only a fallback. The forecast uses them only if its check against your photos finds they help.*
 
 1. Open **Settings → Location & time**.
 2. **Deer season opens (optional)**: pick the month, then the day.
-3. **Peak of the rut (optional)**: pick the month, then the day the rut peaks where you hunt. Your state wildlife
-   agency often publishes it. Not sure? Leave it **Not set**: the forecast then leaves the rut out and its notes
-   say so.
+3. **Peak of the rut (optional)** is only a fallback. Every property has its own rut date, filled in from its
+   location ([fine-tune the rut date](#fine-tune-a-propertys-rut-date)), and this one is used only for a property that
+   has none. Most people leave it **Not set**.
 
 Each pick saves by itself (a green "saved" note shows); there's no Save button on this card.
 

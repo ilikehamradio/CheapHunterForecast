@@ -19,7 +19,8 @@ disclaimers: privacy, weather-credit
    No location here but your cameras have spots on the map? The card says "Using your cameras' location".
 4. **Clock for new cameras**: the clock setting new cameras start with ([camera clocks](fix-a-camera-clock.md)).
 5. **Use the weather forecast**: leave it checked. Without weather there's no week forecast.
-6. Optional: **Deer season opens** and **Peak of the rut** ([add your season dates](add-your-season-dates.md)).
+6. Optional: **Deer season opens** ([add your season dates](add-your-season-dates.md)). **Peak of the rut** here
+   is only a fallback: each property has [its own rut date](fine-tune-the-rut-date.md).
 Each change saves by itself, with one green "saved" note: there's no Save button on this card.
 
 ![The Location and time zone card: time zone, where your cameras are with a Use my location button, clock for new cameras, use the weather forecast, and the season dates as Month and Day pickers](../images/settings-location-time.webp)

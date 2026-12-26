@@ -9,10 +9,10 @@ image: settings-properties.webp
 disclaimers: owner-data
 ---
 1. Open **Settings → Cameras & properties → Properties**. Each property is one line: its name, how many cameras
-   and whether it has its own location.
+   and its rut date. A property from before locations were required says **location needed**: open it and add one.
 2. Many properties? Type part of the name in **Find a property** (it shows up past five properties).
 3. Click **Edit** on its line. Just that property opens; the others stay folded.
-4. **Rename it, add a note or change its location:** change the fields and click **Save**. The form closes at once
+4. **Rename it, add a note, change its location or [fine-tune its rut date](fine-tune-the-rut-date.md):** change the fields and click **Save**. A location can be changed but not removed; moving a property to another state brings that state's typical rut date, unless you set your own. The form closes at once
    and the property's line shows the change (a small spinner shows while the server saves it). If the server can't
    save it, the form opens again with what you typed and a message says why.
 5. **Delete it:** click **Delete** in the open property and confirm.

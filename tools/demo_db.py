@@ -42,7 +42,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from chforecast import astro, db, forecast, pipeline, places, recount, selfcheck  # noqa: E402
+from chforecast import astro, db, forecast, pipeline, places, recount, rut, selfcheck  # noqa: E402
 from chforecast.config import Settings  # noqa: E402
 from chforecast.sources import camera_of as _folder_of, default_camera  # noqa: E402
 
@@ -187,9 +187,9 @@ def find_ref(a, name: str) -> Path | None:
 # --------------------------------------------------------------------------- --fake
 # (name, lat/lon offset from --lat/--lon or None for the default location, cameras: id -> (name, busyness))
 FAKE_PROPS = [
-    ("West Fork", None, {"water": ("Water hole", 1.0), "trail": ("Trail", 0.5)}),
+    ("West Fork", (0.0, 0.0), {"water": ("Water hole", 1.0), "trail": ("Trail", 0.5)}),
     ("Clear Creek", (0.02, 0.03), {"creek": ("Creek crossing", 0.7), "meadow": ("Meadow", 0.6)}),
-    ("North ridge", None, {"ridge": ("Ridge", 0.4)}),
+    ("North ridge", (0.01, -0.01), {"ridge": ("Ridge", 0.4)}),
 ]
 # made-up camera spots inside the Gila Wilderness (lat, lon, facing): creek and meadow look at the same crossing
 DEMO_PLACES = {"creek": (33.3201, -108.4198, 135), "meadow": (33.32002, -108.41968, 170),
@@ -279,6 +279,8 @@ def fake(a):
                                   (pname, *loc, now)).lastrowid
                 con.execute("INSERT OR IGNORE INTO feeders (property_id) VALUES (?)", (pid,))
             pl = places.place_of(con, s, pid)
+            # its typical rut date, from the location it uses (its own, else the server's)
+            rut.apply(con, pid, (pl.lat, pl.lon) if pl.has_location else None)
             for cam, (cname, busy) in cams.items():
                 con.execute("INSERT INTO cameras (camera, property_id, name, created_at) VALUES (?, ?, ?, ?)",
                             (cam, pid, cname, now))

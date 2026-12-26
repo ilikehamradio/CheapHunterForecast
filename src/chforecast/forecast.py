@@ -195,8 +195,8 @@ def build(con, s, cameras=None, days=7) -> dict:
                                  "come in.")
     for b in blocks:              # no peak of the rut for this property (or one that isn't a date): no rut stretch
         if b.dates.get("rut") is None:
-            base["notes"].append(f"{b.pl.name}: no peak of the rut set, so the forecast leaves the rut out. Enter it "
-                                 "in Settings if you know it.")
+            base["notes"].append(f"{b.pl.name}: no rut date, so the forecast leaves the rut out. Enter one in "
+                                 "Settings → Cameras & properties → Properties if you know it.")
     shared = views.shared(con, sel)   # cameras watching the same spot as another property's: count their copies once
     if not blocks:
         base["status"] = "no_data"

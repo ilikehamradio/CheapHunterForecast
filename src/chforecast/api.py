@@ -27,7 +27,7 @@ from typing import Annotated
 from pydantic import Field, StrictBool, StrictInt, StringConstraints, field_validator
 
 from .body import Body
-from . import (API_VERSION, __version__, access, admin_web, appsignin, db, devices, firstrun, forecast, hashfill, pairing, pipeline,
+from . import (API_VERSION, __version__, access, admin_web, appsignin, db, devices, fcmodel, firstrun, forecast, hashfill, pairing, pipeline, rut,
                places, recheck_web, setup_web, storage_web, teach_web, upload_web, views, web, corrections_web)
 from .pipeline import queue_counts
 
@@ -114,17 +114,20 @@ class Refill(Body):
 class PropertyNew(Body):
     name: Name
     note: str = Field("", max_length=500)
-    lat: float | None = Field(None, ge=-90, le=90)   # None: use the server's default location
-    lon: float | None = Field(None, ge=-180, le=180)
+    # required: sunrise, sunset, the weather and the typical rut date all come from it (left out: a plain 422)
+    lat: float | None = Field(None, ge=-90, le=90, allow_inf_nan=False)
+    lon: float | None = Field(None, ge=-180, le=180, allow_inf_nan=False)
 
 
 class PropertyPatch(Body):
     name: Name | None = None
     note: str | None = Field(None, max_length=500)
-    lat: float | None = Field(None, ge=-90, le=90)   # send both as null to go back to the default location
-    lon: float | None = Field(None, ge=-180, le=180)
-    # this property's peak of the rut ("11-15", the same every year); "" goes back to the server-wide setting
+    lat: float | None = Field(None, ge=-90, le=90, allow_inf_nan=False)   # a location can't be taken away
+    lon: float | None = Field(None, ge=-180, le=180, allow_inf_nan=False)
+    # this property's peak of the rut ("11-15"): the owner's own date (rut_source "manual"). rut_reset (or ""): back
+    # to the typical date for its location (rut.py); where there's none, no date (the server-wide one is used)
     rut_peak: str | None = Field(None, max_length=10)
+    rut_reset: StrictBool | None = None
 
     @field_validator("rut_peak")
     @classmethod
@@ -643,9 +646,9 @@ def create_app(service) -> FastAPI:
                 continue
             d = {"property_id": pl.property_id, "name": pl.name, "cameras": cams.get(pl.property_id, [])}
             if p.admin:
-                r = c.execute("SELECT note, lat, lon, rut_peak FROM properties WHERE property_id = ?",
-                              (pl.property_id,)).fetchone()
-                d.update(note=r["note"], lat=r["lat"], lon=r["lon"], rut_peak=r["rut_peak"],
+                r = c.execute("SELECT note, lat, lon, rut_peak, rut_source, rut_preset, rut_region FROM properties "
+                              "WHERE property_id = ?", (pl.property_id,)).fetchone()
+                d.update(note=r["note"], lat=r["lat"], lon=r["lon"], rut_peak=r["rut_peak"], rut=rut_out(r, pl),
                          default=pl.property_id == places.DEFAULT_PROPERTY)
                 d["delete_blocked"] = why_not_delete(c, pl.property_id)
             out.append(d)
@@ -653,11 +656,13 @@ def create_app(service) -> FastAPI:
 
     @app.post(v1 + "/properties", dependencies=[Depends(admin)], status_code=201)
     def add_property(body: PropertyNew):
-        loc = latlon(body.lat, body.lon)
+        loc = latlon(body.lat, body.lon, required=True)
         with service.writer() as c:
             pid = c.execute("INSERT INTO properties (name, note, lat, lon, created_at) VALUES (?, ?, ?, ?, ?)",
                             (body.name.strip(), body.note, *loc, db.now_local(s.zone))).lastrowid
             c.execute("INSERT OR IGNORE INTO feeders (property_id) VALUES (?)", (pid,))
+            rut.apply(c, pid)                 # its typical rut date, from the table built into the server
+        service.request_forecast()
         return property_out(pid)
 
     @app.patch(v1 + "/properties/{property_id}", dependencies=[Depends(admin)])
@@ -670,18 +675,28 @@ def create_app(service) -> FastAPI:
                 c.execute("UPDATE properties SET name = ? WHERE property_id = ?", (body.name.strip(), property_id))
             if body.note is not None:
                 c.execute("UPDATE properties SET note = ? WHERE property_id = ?", (body.note, property_id))
+            if body.rut_reset and body.rut_peak is not None:
+                raise HTTPException(422, "Send a new rut date or rut_reset, not both.")
+            before = c.execute("SELECT rut_peak FROM properties WHERE property_id = ?", (property_id,)).fetchone()[0]
             if {"lat", "lon"} & got:
                 c.execute("UPDATE properties SET lat = ?, lon = ? WHERE property_id = ?",
-                          (*latlon(body.lat, body.lon), property_id))
+                          (*latlon(body.lat, body.lon, required=True), property_id))
                 cams = [r[0] for r in c.execute("SELECT camera FROM cameras WHERE property_id = ?", (property_id,))]
                 pipeline.relight(c, s, cams)
-            moved = body.rut_peak is not None and c.execute(
-                "UPDATE properties SET rut_peak = ? WHERE property_id = ? AND rut_peak != ?",
-                (body.rut_peak, property_id, body.rut_peak)).rowcount
+                rut.apply(c, property_id)     # the typical date for the new spot (the owner's own date stays)
+            if body.rut_peak:                 # the owner's own date
+                c.execute("UPDATE properties SET rut_peak = ?, rut_source = 'manual' WHERE property_id = ?",
+                          (body.rut_peak, property_id))
+            if body.rut_reset or body.rut_peak == "":   # back to the typical date for where it is (none there: no date)
+                pl = places.place_of(c, s, property_id)
+                c.execute("UPDATE properties SET rut_source = '' WHERE property_id = ?", (property_id,))
+                rut.apply(c, property_id, (pl.lat, pl.lon) if pl.has_location else None)
+            moved = c.execute("SELECT rut_peak FROM properties WHERE property_id = ?",
+                              (property_id,)).fetchone()[0] != before
         if {"lat", "lon"} & got:
             service.setup_changed()       # new sun times and weather: the forecast and its self-check, now
         elif moved:
-            service.request_selfcheck()       # used only if the check finds it helps; it rebuilds the forecast
+            service.request_selfcheck(urgent=True)   # a new rut date: checked again at once; it rebuilds the forecast
         else:
             service.request_forecast()
         return property_out(property_id)
@@ -699,9 +714,16 @@ def create_app(service) -> FastAPI:
             c.execute("DELETE FROM properties WHERE property_id = ?", (property_id,))
         service.request_forecast()
 
-    def latlon(lat, lon) -> tuple:
+    def latlon(lat, lon, required: bool = False) -> tuple:
+        if required and lat is None and lon is None:
+            raise HTTPException(422, "Every property needs its location: sunrise, sunset, the weather and the "
+                                     "typical rut date come from it. Give its latitude and longitude.")
         if (lat is None) != (lon is None):
-            raise HTTPException(422, "give both latitude and longitude, or neither")
+            raise HTTPException(422, "Give both the latitude and the longitude." if required
+                                else "give both latitude and longitude, or neither")
+        if required and lat == 0 and lon == 0:
+            raise HTTPException(422, "0, 0 is in the ocean, not a hunting spot. Give the property's latitude and "
+                                     "longitude.")
         return lat, lon
 
     def why_not_delete(c, pid: int) -> str | None:
@@ -716,9 +738,15 @@ def create_app(service) -> FastAPI:
         return None
 
     def property_out(pid: int) -> dict:
-        r = con().execute("SELECT property_id, name, note, lat, lon, rut_peak FROM properties WHERE property_id = ?",
-                          (pid,)).fetchone()
-        return {**dict(r), "default": pid == places.DEFAULT_PROPERTY}
+        r = con().execute("SELECT property_id, name, note, lat, lon, rut_peak, rut_source, rut_preset, rut_region "
+                          "FROM properties WHERE property_id = ?", (pid,)).fetchone()
+        d = {k: r[k] for k in ("property_id", "name", "note", "lat", "lon", "rut_peak")}
+        return {**d, "rut": rut_out(r, places.place_of(con(), s, pid)), "default": pid == places.DEFAULT_PROPERTY}
+
+    def rut_out(r, pl) -> dict:
+        """The property's rut date for the Properties card (rut.info), with the server-wide date it falls back to
+        when it has none of its own ("": none either)."""
+        return {**rut.info(r, located=pl.has_location), "fallback": fcmodel.md_text(s.rut_peak)}
 
     def need_property(c, pid: int):
         if not c.execute("SELECT 1 FROM properties WHERE property_id = ?", (pid,)).fetchone():
@@ -869,6 +897,8 @@ def create_app(service) -> FastAPI:
             if {"lat", "lon"} & got:
                 c.execute("UPDATE cameras SET lat = ?, lon = ? WHERE camera = ?", (*latlon(body.lat, body.lon), camera))
             moved = spots is not None and service.relight_moved(c, spots)
+            if moved:                 # a property that borrows its cameras' spots: its typical rut date follows
+                rut.apply_all(c, s)
             for k in ("facing", "fov", "range_m"):   # null clears; the view groups follow (views.py)
                 if k in got:
                     c.execute(f"UPDATE cameras SET {k} = ? WHERE camera = ?", (getattr(body, k), camera))

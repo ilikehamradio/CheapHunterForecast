@@ -46,6 +46,10 @@ network at all (`network_mode: none`). Detecting a Raspberry Pi reads the model 
 (`/proc/device-tree/model` or `/proc/cpuinfo`), never its serial number, and sends it nowhere. The how-to steps name
 free SFTP apps as examples only; the server doesn't contact them.
 
+**Rut dates add no service.** Each property's typical rut date comes from a table built into the server, looked up
+from the property's location on your server; nothing is requested and the location goes nowhere. See
+[Rut dates](#rut-dates-built-into-the-server) for the sources.
+
 **First-run setup adds no service.** The setup page, its code and its home-network check run entirely on your
 server. "Use my location" asks your own browser for its position (the browser may use its maker's location service
 for that, under the browser's own terms; the page itself contacts nobody), rounds it to 2 decimals on your device,
@@ -351,6 +355,66 @@ Not contacted by your server, listed for completeness. Building the image (`.git
 `compose.dev.yml` on your own machine) downloads the `python:3.12-slim-bookworm` base from Docker Hub, Debian
 packages (Tesseract OCR) from Debian's mirrors, rclone from `downloads.rclone.org`, and the Python packages from
 PyPI. The release workflow pushes the image to ghcr.io and the release files to GitHub.
+
+## Rut dates (built into the server)
+
+Every property gets a **typical peak of the rut** for its state or province. Nothing is fetched for it and nothing
+is sent: the dates are a small table inside the server (`src/chforecast/data/rut_presets.json`), and the state is
+found from the property's latitude and longitude on your server, with a state outline that ships with it
+(`src/chforecast/data/us_states.json.gz`). See `src/chforecast/rut.py`.
+
+- **What the table holds:** one month-and-day per US state and Canadian province (table version 2026-12): the typical
+  peak of **breeding** (conception) for white-tailed deer. Where a state publishes a map with many dates, the table
+  has the middle of them and the card says "varies a lot by county". No county table, no dates per property, and
+  nothing about any landowner.
+- **Where the dates come from:** state wildlife agencies' own pages and reports, and two published studies, listed
+  below. Only the **dates** were written down by hand, as facts: no agency map, picture, table layout or text is
+  copied or shipped (dates are facts, which copyright doesn't cover; the maps and wording belong to the agencies).
+  No commercial or compiled "rut by state" list is a source.
+- **Terms:** nothing is requested at run time, so no rate limit, API key or usage policy applies. Each agency is
+  named as the source beside the date in the web app, in the README's Credits and here. Naming an agency doesn't
+  mean it endorses this project.
+- **Louisiana has no date.** The Louisiana Department of Wildlife and Fisheries publishes a parish map ("Deer
+  Breeding Periods", wlf.louisiana.gov), but its site turned our automated request away, so we didn't read it and
+  the table has no value: the card says "enter yours" and points to the map.
+- **Arkansas is low confidence.** Its date is the middle of the four county groups of the Arkansas Game and Fish
+  Commission's rut map **as reported in the press** in 2026; we didn't find the map page itself. The card says
+  "rough estimate".
+- **Rules of thumb** fill the states with no published date (most of the North, the Plains and the West): deer north
+  of about 36° N breed in a tight mid-November window set by day length, as the Pennsylvania, Virginia, Illinois
+  and Wisconsin sources agree. Arizona and southwestern New Mexico use January (Coues white-tailed deer). Alaska,
+  Hawaii, Puerto Rico, Newfoundland and Labrador and northern Canada have no date.
+- **Peak movement vs. peak breeding:** Georgia's map is of peak deer **movement** (deer-vehicle collisions); the
+  study behind it found those peaks match conception dates, so its middle is used as the breeding date. Mississippi
+  notes that visible rut activity runs about two weeks **before** its mean conception dates; the table keeps the
+  conception date, like the other states.
+- **The state outline** is made from the US Census Bureau's cartographic boundary file of states (1:20,000,000,
+  2023), a work of the US government in the public domain (17 U.S.C. 105). `tools/build_us_states.py` converts it
+  once (standard library only); the server needs no new package for it. Canada's provinces are rough lines written
+  for this project. Within about a mile of a border the neighbor may be named.
+- **Every date is an estimate**, shown as "typical for <state>, estimate", and the owner fine-tunes it. It only
+  shapes the odds, and only if the forecast's check against your own photos finds it helps. It says nothing about
+  when you may hunt: check your state's regulations.
+
+| Source | Used for | What was taken |
+|---|---|---|
+| Northern rule of thumb | California, Colorado, Connecticut, Idaho, Indiana, Iowa, Kansas, Maine, Massachusetts, Michigan, Minnesota, Montana, Nebraska, Nevada, New Hampshire, New Jersey, New Mexico, New York, North Dakota, Ohio, Oregon, Rhode Island, South Dakota, Utah, Vermont, Washington, Wisconsin, Wyoming | Deer north of about 36 degrees N breed in a tight mid-November window, set by day length: Pennsylvania Game Commission (mid-November), Virginia DWR (Nov 16), Illinois Natural History Survey (Green et al. 2017, Nov 10), USGS and Wisconsin DNR GPS study (2025, Oct 23 to Nov 12). |
+| Upper South rule of thumb | Delaware, District of Columbia, Kentucky, Maryland, Missouri, Oklahoma, Tennessee, West Virginia | States between the northern band and the Deep South with no published statewide date: mid-November, between Virginia DWR (Nov 16) and the northern band. |
+| [Pennsylvania Game Commission](https://www.pa.gov/agencies/pgc/wildlife/discover-pa-wildlife/white-tailed-deer/when-is-the-rut) | Pennsylvania | "When is the rut?": median conception in mid-November. |
+| [Virginia DWR](https://dwr.virginia.gov/blog/virginias-deer-with-justin-folks-fawning-dates-are-key-to-rut-timing/) | Virginia | Peak conception about Nov 16, back-dated from the early-June fawn drop. |
+| [Illinois Natural History Survey](https://wwv.inhs.illinois.edu/files/9714/9012/4498/Reproductive_characteristics_of_female_white-tailed_deer_Odocoileus_virginianus_in_the_Midwestern_USA..pdf) | Illinois | Green et al. 2017: mean conception Nov 10 (3,884 does, 2003-2013). |
+| [NC Wildlife Resources Commission](https://www.ncwildlife.gov/media/4373/download?attachment=) | North Carolina | Estimated Peak Conception Dates, updated 2025: the middle of its county dates (Oct 4 to Dec 19). |
+| [South Carolina DNR](https://www.dnr.sc.gov/wildlife/deer/pdf/2022harvest/2022DeerHarvestReport.pdf) | South Carolina | 2022 Deer Harvest Report: average conception date Oct 30 (historic data); earlier on the coast, later in the mountains. |
+| [Georgia DNR](https://georgiawildlife.com/rut-map) | Georgia | Peak Deer Movement rut map: the middle of its county peak weeks (mid-October to late December). Movement peaks there match conception dates (Stickles et al. 2015). |
+| [Florida FWC](https://myfwc.com/media/18766/statewide-rut-map.pdf) | Florida | White-Tailed Deer Breeding Chronology in Florida (2018): the middle of its county bands; mean conception runs from August in the south to February in the panhandle. |
+| [Alabama DCNR](https://www.outdooralabama.com/node/3171) | Alabama | Alabama rut map (2019): the middle of its county bands (mid-November to early February); dates vary by weeks inside one county. |
+| [Mississippi DWFP](https://www.mdwfp.com/wildlife-hunting/wildlife-species-program/deer-program/deer-breeding-date-map) | Mississippi | Deer Breeding Date Map (mean conception): the middle of its county bands (mid-December to early February). |
+| [Texas Parks and Wildlife](https://tpwd.texas.gov/huntwild/hunt/planning/rut_whitetailed_deer/) | Texas | The Rut in White-tailed Deer (1996 study of 2,436 does): the middle of its regional peaks (Sep 30 on the upper coast to Dec 24 in the western South Texas Plains). |
+| [Arkansas Game and Fish Commission](https://www.agfc.com/) | Arkansas | Rut map with four county groups from Oct 28 to Dec 14 (as reported in the press, 2026); the middle of them. |
+| Coues deer rule of thumb | Arizona, southwestern New Mexico | Coues white-tailed deer in Arizona and southwestern New Mexico breed in January, much later than other whitetails. |
+| Canadian rule of thumb | British Columbia, Alberta, Saskatchewan, Manitoba, Ontario, Quebec, New Brunswick, Nova Scotia, Prince Edward Island | Saskatchewan Hunters' and Trappers' Guide: peak rut in western Canada Nov 10-15; the eastern provinces are in the same mid-November window. |
+
+Checked in December 2026.
 
 ## Keeping this page current
 

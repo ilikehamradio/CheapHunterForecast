@@ -134,7 +134,7 @@ Each fact is a category. Each category is a 0/1 column (one-hot encoding).
 | Temperature | below 30°F, 30s, 40s, 50s, 60s, 70s, 80°F+ | Open-Meteo hourly air temperature at the property's point (rounded to 0.1°). For past hours, recorded weather; for the coming week, the forecast. With no weather for a past hour, the median of the cameras' own temperature stamps in that hour |
 | Since people | under 12 h, 12–48 h, 2–5 days, 5+ days | Hours from the start of the last trip (people seen or logged) that began **before this hour started**, to the start of the hour. A person later in the same hour doesn't count for it: the forecast can't know that at the start of the hour, and counting it made a person who came after the deer look like the cause |
 | Property | one per property | Only with more than one property in the selection: each property's own baseline (a busy spot and a quiet one no longer share one) |
-| Rut (optional) | pre-rut (21 to 8 days before the peak), peak rut (7 before to 7 after), post-rut (8 to 21 after), not rut | Days from the nearest peak of the rut: the property's own date (`rut_peak`), else the server-wide "Peak of the rut" in Settings. A property with neither gets no rut stretch, and the forecast's notes say so. Only if the self-check finds it helps |
+| Rut (optional) | pre-rut (21 to 8 days before the peak), peak rut (7 before to 7 after), post-rut (8 to 21 after), not rut | Days from the nearest peak of the rut: the property's own date (`rut_peak`), else the server-wide "Peak of the rut" in Settings. The property's date is the **peak of breeding** (conception): the typical one for its state or province from the table built into the server ([sources](data-sources.md#rut-dates-built-into-the-server)), or the owner's own. One source, Georgia's, maps peak deer movement instead; the study behind it found it matches conception, so it's used as the breeding date. Mississippi notes that visible rut activity starts about two weeks before its conception dates: the pre-rut stretch covers that. A property with neither date gets no rut stretch, and the forecast's notes say so, naming the screen that sets it. Only if the self-check finds it helps |
 | Season opener (optional) | opening days (days 0–2), first two weeks (3–14), later season (15–89), before the opener (the rest of the year) | Days since the last "Deer season opens" date you entered. Same rule |
 
 **"Since people" for the coming week.** The forecast can't know when you'll go in, so it counts **your sit itself**:
@@ -382,6 +382,8 @@ weights, before calibration.)
   counts as taken down. A motion-only camera counts the quiet hours between two photos up to 72 h apart as watched
   with no visit, and nothing after its last photo. When photos come in that were taken before the check's newest
   photo (a card pulled late), the check runs again within about 10 minutes of them being processed, not the next day.
+  A property's peak of the rut is part of the setup the check remembers: when it changes (you fine-tune it, a
+  property moves to another state, or an upgrade fills in the typical date), the check runs again at once.
   The check keeps how many photos it saw, so this works for photos that keep an older row too (queued before the
   check and processed after it, queued again, or brought in by a merge). So does a batch of new photos at least as
   big as what it checked (and 200 or more, `GROW_MIN`): a new server's

@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import (corrections, db, folders, forecast, forward, hashfill, imports, model_download, models, photocache, photocheck, photosync, places,
+from . import (corrections, db, folders, forecast, forward, hashfill, imports, model_download, models, photocache, photocheck, photosync, places, rut,
                pipeline, progress, recheck, recount, reroot, sdcard, selfcheck, settings_store, sftp, sharelink, storage, storages,
                switch, teach,
                tidy,
@@ -43,6 +43,9 @@ class Service:
             if fixed["moved"]:
                 log.info("folders: %d photos of a folder copy joined its camera (cameras removed: %s)",
                          fixed["moved"], ", ".join(fixed["cameras_removed"]) or "none")
+            # each property's typical rut date for where it is (rut.py): after an upgrade or a newer table; a
+            # property without its own location uses the server's. The first self-check scores the new dates.
+            rut.apply_all(con, settings)
         dsid = storages.default_id(con)
         if dsid is not None:                          # the default storage is "the photo source" (storages.py)
             settings.source = storages.get(con, dsid)["spec"]
@@ -597,6 +600,9 @@ class Service:
             self.request_recount()           # rebuilds the forecast when done
         if {"lat", "lon", "weather_enabled", "visit_gap_minutes", "tz"} & changed:
             self.request_forecast()
+        if {"lat", "lon"} & changed:          # properties without their own location: their typical rut date moves too
+            with self.writer() as con:
+                rut.apply_all(con, s)
         if {"lat", "lon", "visit_gap_minutes", "tz"} & changed:
             # sun times or hour buckets moved: the stored check is about the old ones (a time zone's photo times
             # are updated first: the check runs again when that's done too, _retime)

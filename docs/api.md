@@ -38,7 +38,7 @@ so an uptime monitor can check `/` or `/api/v1/health` with either. The token is
 |---|---|---|
 | `GET /api/v1/whoami` | any key | `{"role": "admin"}` or `{"role": "share", "key_id", "label", "scopes", "properties", "cameras"}` (`null` = no limit), so a client can show the right screens |
 | `GET /api/v1/properties` | any key | `[{"property_id", "name", "cameras": [{"camera", "name"}]}]`, only what the key can see (a share key sees a property only if it can see one of its cameras). The admin also gets `note`, `lat`, `lon`, `default` and each camera's `lat`, `lon`, `facing` and `fov` |
-| `POST /api/v1/properties`, `PATCH/DELETE /api/v1/properties/{id}` | admin | add `{name, note?, lat?, lon?}` (lat and lon together or neither), rename or relocate (both `null`: back to the default location), set `rut_peak` (`"11-15"`, this property's peak of the rut; `""`: the server-wide `RUT_PEAK`), delete (refused for the first property, one with cameras, or one a share key uses) |
+| `POST /api/v1/properties`, `PATCH/DELETE /api/v1/properties/{id}` | admin | add `{name, note?, lat, lon}` (**lat and lon are required**: sun times, weather and the typical rut date come from them; `0, 0` is refused), rename or relocate (a location can't be removed: `null` is a 422), set `rut_peak` (`"11-15"`: the owner's own peak of the rut) or `rut_reset: true` (back to the typical date for its location; `rut_peak: ""` does the same), delete (refused for the first property, one with cameras, or one a share key uses) |
 | `GET /api/v1/forecast?days=7&animal=buck&cameras=&properties=` | admin, `forecast` | hourly chance per animal, hot/cold heat, best sit windows, weather, for a camera selection (see below) |
 | `GET /api/v1/visits`, `/api/v1/sightings` | admin, `activity` | history, filter with `from`, `to`, `cameras`, `properties`, `label` (`camera=` still works); visits carry `property_id`. With `photos` (and for the admin) each also carries `photo_id`: the photo this caller may open, or `null` (a key without `photos` gets no `photo_id` field at all) |
 | `GET /web/api/season?cameras=&properties=` | any key | the season statistics behind the web page (week, season log, patterns, photos). The admin gets all of it. A share key gets only its own cameras and their properties (naming any other camera or property, even one that doesn't exist, is 403), and never notes, clocks, offsets, camera or property locations, the server version or when people were at the camera (`people` is always `[]`). Without `activity` it gets only what the week needs (`week`, sun times and daily weather from today, feeder times); with `activity` also `log`, `summary`, `tod`, `tiles`, `first`, `last` and the past `days`. Each visit's photo id is `null` unless the key has `photos` and may open that photo (its cameras, no person or vehicle); how it was labeled says only `checked` or `model` |
@@ -86,9 +86,22 @@ GET /api/v1/cameras
 
 GET /api/v1/properties (admin)
 [{"property_id": 2, "name": "Clear Creek", "cameras": [{"camera": "creek", "name": "Creek crossing", "lat": null,
-  "lon": null, "facing": 135, "fov": 50}], "note": "", "lat": null, "lon": null, "rut_peak": "11-15",
+  "lon": null, "facing": 135, "fov": 50}], "note": "", "lat": 33.32, "lon": -108.42, "rut_peak": "01-10",
+  "rut": {"peak": "01-10", "peak_text": "Jan 10", "source": "preset", "preset": "01-10", "preset_text": "Jan 10",
+          "region": "NM-SW", "region_name": "southwestern New Mexico", "from": "Coues deer rule of thumb",
+          "from_url": null, "confidence": "low", "varies": null, "note": "...", "label": "typical for southwestern New Mexico, estimate",
+          "advice": "...", "problem": null, "fallback": ""},
   "default": false, "delete_blocked": "move this property's cameras to another property first"}]
 ```
+
+`rut` (admin only) is the property's rut date for the Properties card. `source`: `preset` (the typical date for its
+state or province, from the table built into the server, see [data sources](data-sources.md#rut-dates-built-into-the-server)),
+`manual` (the owner's own) or `""` (none). `preset` is the typical date behind **Reset to typical** (`null`: none
+for that place, such as Louisiana, or a location outside the US and Canada). `label` and `advice` are the card's
+plain words ("typical for Tennessee, estimate", "your own date", "enter yours", "location needed"); `varies` is the
+range of dates inside a state that varies a lot by county; `fallback` is the server-wide `RUT_PEAK`, used while the
+property has no date. Adding or moving a property looks its typical date up again; the owner's own date is kept.
+A changed date runs the forecast's self-check again at once. Share keys never get `rut`, `lat` or `lon`.
 
 ### Cameras that watch the same spot (admin)
 

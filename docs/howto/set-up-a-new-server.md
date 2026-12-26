@@ -14,7 +14,8 @@ installed yet? Start with the [step-by-step setup](../install/start.md).
 1. Open the setup link in a browser. The setup code is filled in for you: click **Continue**. On the same home
    network as the server you don't need the code: click **Set up this server**.
 2. **Where are your cameras?** Click **📍 Use my location**, or type or paste the latitude and longitude. Click
-   **Save and continue** (or **Skip for now**).
+   **Save and continue**. This step can't be skipped: sunrise, sunset, the weather and the typical rut date all
+   come from it. It's saved for your first property too.
 3. **Your time zone:** type a city and pick it.
 4. **Where will your phone use it?** Pick **Only at home, on my Wi-Fi** (picked for you, with your server's home
    address filled in) or **Anywhere (I have a web address)** and type your `https://` address. Not sure? Pick

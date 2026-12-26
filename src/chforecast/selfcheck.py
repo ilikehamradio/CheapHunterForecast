@@ -605,10 +605,12 @@ def outdated(con, m: dict) -> bool:
 
 def setup_mark(con, s) -> str:
     """A short hash of the settings the check's results depend on: every property's location as used (places), the
-    time zone, the visit gap, which property each camera is on and which cameras watch the same spot. When it
+    time zone, the visit gap, which property each camera is on, which cameras watch the same spot and each
+    property's peak of the rut. When it
     differs from the stored check's, the check runs again (due). A hash, so no location is kept with the check."""
     raw = repr((sorted(places.locations(con, s).items()), s.tz, s.visit_gap_minutes,
-                sorted(places.camera_props(con).items()), sorted(views.camera_groups(con).items())))
+                sorted(places.camera_props(con).items()), sorted(views.camera_groups(con).items()),
+                sorted((pid, p.rut_peak) for pid, p in places.places(con, s).items())))
     return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
 
