@@ -16,7 +16,7 @@ linked terms are what count.
 
 | Service | When | What we send |
 |---|---|---|
-| [Open-Meteo](#open-meteo-weather) | While the server runs, with weather on (`WEATHER_ENABLED=true`, the default) | Coordinates rounded to 0.1° (~10 km), a time zone name, a date range, the weather variables and units, and a User-Agent |
+| [Open-Meteo](#open-meteo-weather) | While the server runs, with weather on (`WEATHER_ENABLED=true`, the default) | Coordinates rounded to 0.1° (~10 km): the location you saved, or with none saved the middle of your camera spots (set on the map or filled from photo GPS tags); a time zone name, a date range, the weather variables and units, and a User-Agent |
 | [Your own server or storage, through rclone](#cloud-storage-through-rclone) | While the server runs, only with an `rclone:` storage (one or several; and once when you check an SFTP server's key) | Your own sign-in token, key or password (read-only by default), and list/read requests for your photo folder; new files only when the owner uses Upload photos, or SD-card and SFTP-inbox photos go to the default storage, after accepting its [warning](write-access.md) |
 | [The Nextcloud or ownCloud host of a share link you paste](#share-links) | Only after you paste a link, check it and check the warning; then while it's the photo source | The link's token and its password (if any) to that host only, and list/read requests for that folder |
 | [GitHub (github.com, its release download host)](#github-and-ghcrio) | Installing and updating | Plain anonymous downloads of `install.sh`, `docker-compose.yml`, `env.example` |
@@ -87,9 +87,18 @@ local routing table, without sending anything.
   name from `TZ` (e.g. `America/Denver`), the start and end dates, the names of the weather variables, the units,
   and the User-Agent `cheaphunter-forecast/<version> (self-hosted)`. Open-Meteo also sees your server's IP address,
   like any web request. Nothing about photos, cameras, properties or you.
+- **Which location:** each property's own location if it has one, else the default one in **Settings → Location &
+  time** (`LAT`, `LON`). **With neither saved, the middle of that property's camera spots** (of every camera's,
+  when none of its own has one; `places.places`). A camera's spot is what the owner set on the map, or what the
+  server filled in by itself from the GPS tag (EXIF) of one of that camera's photos when it had no spot
+  (`pipeline.py`). So a server whose owner never typed a location, but whose photos carry GPS tags or whose
+  cameras are on the map, does send a point to Open-Meteo: that middle point, rounded to 0.1° (about 10 km) like
+  any other, never a camera's own spot and never the unrounded middle. The admin sees which location is used on
+  the Location & time card ("Using your cameras' location (about 33.3, -108.45)", shown to 2 decimals); a share key
+  never sees a location. The date range starts at the first photo's day.
 - **Their logging:** Open-Meteo's terms say its web server logs (which can contain the coordinates asked for) are
   deleted after 90 days and not shared with third parties.
-- **Turn it off:** `WEATHER_ENABLED=false` (or **Settings → Location & time**). The forecast then has no weather.
+- **Turn it off:** `WEATHER_ENABLED=false` (or **Settings → Location & time**). The forecast then has no weather, and nothing is sent, whatever location is saved or worked out from camera spots.
 
 ## Cloud storage, through rclone
 

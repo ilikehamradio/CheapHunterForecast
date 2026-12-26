@@ -236,9 +236,11 @@ const pctPending = m => !!(F && F.self_check && F.self_check.pending) || /^Check
 const sitHours = h => { const a = ampm(h), b = ampm((h + 2) % 24); return a.slice(-2) === b.slice(-2) ? a.slice(0, -2) + "–" + b : a + "–" + b; };
 const NO_PCT = "No percentage yet. The comparison with usual still holds.";
 // why a card has no %, in a few words: the server's pct_reason (older servers: from the note)
-const noPctLabel = m => {
-  // no location: the real cause, before "Checking…" (the check can't pass without one)
-  const r = m && m.pct_reason === "no_location" ? "no_location" : (F && F.self_check && F.self_check.pending) ? "checking" : (m && m.pct_reason) || (pctPending(m) ? "checking" : /reliable/.test((m && m.pct_note) || "") ? "not_reliable" : "more_weeks");
+const noPctLabel = (m, w) => {
+  // no location: the real cause, before "Checking…" (the check can't pass without one). The card's own reason when
+  // the server sends one (w.pct_reason): with several properties, only a card at a property that has no location
+  // says "Location needed"
+  const r = w && w.pct_reason ? w.pct_reason : m && m.pct_reason === "no_location" ? "no_location" : (F && F.self_check && F.self_check.pending) ? "checking" : (m && m.pct_reason) || (pctPending(m) ? "checking" : /reliable/.test((m && m.pct_note) || "") ? "not_reliable" : "more_weeks");
   return r === "no_location" ? "Location needed" : r === "checking" ? "Checking…" : r === "not_reliable" ? "Not reliable yet" : "More weeks needed";
 };
 // a sit's past record when it makes sense (whole numbers, 0 <= hits <= days, at least one day), else "": "4 of 12".
@@ -270,7 +272,7 @@ const chanceCol = (m, p, w, g) => {
   if (kind === "pct") return "<b>" + esc(pc) + '%</b><span class="vh"> chance of a visit</span>' + (rec ? '<span class="small wrap"><span class="nw">seen ' + esc(rec) + '</span> <span class="nw">past days</span></span>' : "");
   if (kind === "record") return '<b class="rec' + (w.record_sits >= 100 ? " wide" : "") + '">' + esc(rec) + '</b><span class="cap">' + esc(recWho(g)) + "</span>" + (rg ? '<span class="small">' + esc(sitRange(w)) + "</span>" : "");
   if (kind === "range") return '<b class="rec">' + rg[0] + "–" + rg[1] + '%</b><span class="cap">rough chance</span>';
-  return '<b class="nodata">' + esc(noPctLabel(m)) + '</b><span class="vh"> for a percentage.</span>';
+  return '<b class="nodata">' + esc(noPctLabel(m, w)) + '</b><span class="vh"> for a percentage.</span>';
 };
 // no location for sun times and weather, in plain words with the way to fix it (the owner: a button to the card;
 // a shared view: who can fix it)
@@ -278,7 +280,21 @@ const LOC_FIX = "Set your cameras’ location in Settings → Location & time fo
 const locFixHtml = () => GUEST ? "The owner hasn’t set the cameras’ location yet, so there are no sunrise, sunset or weather times."
   : esc(LOC_FIX) + ' <a class="btn bannerbtn" href="#settings/location">Set the location</a>';
 // the reason there's no % under the cards and the grid
-const pctNoteHtml = m => m && m.pct_reason === "no_location" ? locFixHtml() : esc((m && m.pct_note) || NO_PCT);
+// (several properties and only some without a location: the server's note names them, and the owner gets the button)
+// The owner already has it at the top of the page (the banner names the properties and has the button): said once,
+// so here it's only why there's no % (and, from the server's note, where one can be seen meanwhile)
+const locBanner = () => !GUEST && !!S && !S.location_set;
+const pctNoteHtml = m => m && m.pct_reason === "no_location"
+  ? (locBanner() ? esc("No percentage until " + (/^No location for /.test(m.pct_note || "") ? "that location is" : "the location is") + " set"
+      + ((/; (pick .+? so far)/.exec(m.pct_note || "") || [])[1] ? "; " + /; (pick .+? so far)/.exec(m.pct_note)[1] : "") + ". Better or worse than usual is still a rough guide.")
+    : !GUEST && m.pct_note && /^No location for /.test(m.pct_note) ? esc(m.pct_note) + ' <a class="btn bannerbtn" href="#settings/location">Set the location</a>' : locFixHtml())
+  : esc((m && m.pct_note) || NO_PCT);
+// a camera's card hasn't been pulled: the day the forecast is checked through and whose newer photos wait, in the
+// server's words (fit_note; none when every camera's photos are in)
+// For the owner, what to do when that card will never come (fit_hint; a shared view doesn't get it), with the way
+// to the visit log
+const fitNoteHtml = () => F && F.fit_note ? '<p class="note fitnote">' + esc(F.fit_note)
+  + (!GUEST && F.fit_hint ? " " + esc(F.fit_hint) + ' <a class="btn bannerbtn" href="#settings/cameras">Log it</a>' : "") + "</p>" : "";
 // "times better than usual" of a chance p against usual, shrunk as the server's self-check found (ratio_power)
 const timesUsual = (p, u, m) => Math.pow(p / u, (m && m.ratio_power) || 1);
 function weekHours(c, m) {
@@ -327,6 +343,9 @@ function renderWeek() {
         : !S.first ? "No forecast yet: it needs photos first. " + esc(FORECAST_NEEDS)
         : (animal === "any" ? "No forecast yet." : "No forecast for " + esc(nameOf(animal).toLowerCase()) + " yet.") + " The season log below still shows every visit. " + esc(FORECAST_NEEDS))
       : F && F.location_missing ? "No odds for the coming week yet: no location is set. " + locFixHtml()
+      // the owner turned it off (the server says so: weather_off), not a fetch that failed: named, with the fix
+      : F && F.weather_off ? (GUEST ? "The owner turned the weather forecast off, so there are no odds for the coming week."
+        : 'The weather forecast is turned off, so there are no odds for the coming week. <a class="btn bannerbtn" href="#settings/location">Turn it on</a>')
       : "No weather forecast yet, so no odds for the coming week" + (GUEST ? "." : " (keep “Use the weather forecast” checked in Settings → Location &amp; time).")) + "</p>");
     weekCtx = null; renderWeekDay();
     morph($("weektabs"), ""); morph($("weekgrid"), ""); morph($("weeklegend"), ""); $("weekgrid").closest(".card").hidden = true; return;
@@ -359,7 +378,7 @@ function renderWeek() {
       // each card's past record in full (record_basis: "Seen on 4 of the 12 past days your cameras ran 6–8 AM this
       // season"), or why it has none (record_reason), one line per card, by its number
       + top.map(([, , , w], k) => recNote(w) ? '<span class="recnote">' + (k + 1) + ". " + esc(recNote(w)) + "</span>" : "").join("")
-      + "</p>" : ""));
+      + "</p>" + fitNoteHtml() : ""));
   $("best").querySelectorAll("[data-sit]").forEach(b => b.onclick = () => { const [, i, x] = top[+b.dataset.sit]; goSit(x.c.pid, i); });
   // the grid: one property at a time. The page's one "Cameras:" picker rules it (F6): on "All" (a selection that spans
   // several properties) the grid has a tab for each; on one property or camera it has a plain heading naming it.
@@ -1102,7 +1121,7 @@ function renderPatterns() {
     + tile(T.photos, "photos") + tile(T.visits, "animal visits (one per stop-by)") + tile(T.camera_days, "days the cameras were on")
     + (T.deer_all ? tile(T.deer_all, "deer visits") : "") + (T.buck ? tile(T.buck, "buck visits") : "") + (T.doe ? tile(T.doe, "doe visits") : "") + "</div>");
   if (S.summary.length) {
-    h += '<section><h3>When to expect what</h3><p class="note">“Best” is the time, light, temperature and moon with the most visits for the hours the cameras actually ran in it, so a condition doesn’t win just by being common. Conditions the cameras saw for less than a day are left out. Patterns from your own photos, not a promise.</p>'
+    h += '<section><h3>When to expect what</h3><p class="note">“Best” is the time, light, temperature and moon with the most visits for the hours the cameras actually ran in it, so a condition doesn’t win just by being common. Conditions the cameras saw for less than a day are left out. Patterns from your own photos, not a promise.' + (S.temp_note ? " " + esc(S.temp_note) : "") + "</p>"
       + '<div class="scroll patwide"><table class="summary"><thead><tr><th>Animal</th><th>Visits</th><th>How often</th><th>Most in one photo</th><th>Best time</th><th>Light</th><th>Temperature</th><th>Moon</th><th>Last seen</th></tr></thead><tbody>'
       + S.summary.map(r => "<tr><td>" + esc(r.name) + "</td><td>" + r.visits + "</td><td>" + esc(window.chfPlain.perDay(r.per_day)) + "</td><td>" + r.most + "</td><td>" + window.chfPlain.hourSpan(r.best_2h[0], 2) + "</td><td>" + esc(r.best_light || "–") + "</td><td>" + esc(r.best_temp || "–") + "</td><td>" + esc(r.best_moon || "–") + "</td><td>" + esc(longTime(r.last)) + "</td></tr>").join("")
       + "</tbody></table></div>" + summaryCards() + "</section>";
@@ -1183,7 +1202,7 @@ const clockName = c => ({local: "follows daylight saving", always_dst: "stays on
 function renderMethod() {
   const gap = CFG ? CFG.visit_gap_minutes : S.visit_gap_minutes || 10;
   morph($("method"), '<h2>How it works</h2><ul class="method">'
-    + "<li>“This week” runs a model fitted on every hour the selected cameras ran" + (F && F.fit_hours ? " (" + F.fit_hours.toLocaleString() + " hours over " + F.fit_days + " days)" : "") + ". It weighs time of day, light, air temperature, how long since people were at the spot (people the camera saw, plus visits you log; in the coming week your own sit counts) and, with more than one, the property; recent weeks count more. Once a day the server checks it against your own photos: percentages are shown only where they came out close to what happened. The page leads with “better/worse than usual” because the percentages are still rough.</li>"
+    + "<li>“This week” runs a model fitted on every hour the selected cameras ran" + (F && F.fit_hours ? " (" + (F.fit_hours - (F.fit_hours_left_out || 0)).toLocaleString() + " hours" + (F.fit_hours_left_out ? "" : " over " + F.fit_days + " days") + ")" : "") + ". " + (F && F.fit_note ? esc(F.fit_note) + " " : "") + "It weighs time of day, light, air temperature, how long since people were at the spot (people the camera saw, plus visits you log; in the coming week your own sit counts) and, with more than one, the property; recent weeks count more. Once a day the server checks it against your own photos: percentages are shown only where they came out close to what happened. The page leads with “better/worse than usual” because the percentages are still rough.</li>"
     + "<li>The season log shows only what the cameras recorded.</li>"
     + "<li>Each photo’s time comes from EXIF or the file name, corrected for each camera’s clock setting" + (GUEST ? "" : " (Settings → Cameras &amp; properties)") + ".</li>"
     + "<li>Animals are found with MegaDetector, and each animal box is labeled by the species classifier; “checked” photos were confirmed by eye.</li>"
@@ -1511,7 +1530,8 @@ function camCards() {
 // Settings → Visits to the spot both use this form and send it to api/v1/refills: which camera (or a whole property),
 // what you did, when (Just now is picked, with This morning and Yesterday; the box is filled in and stays for other
 // times) and a note. The CheapHunter app's "I was at a camera" asks the same.
-const VISIT_KINDS = [["card", "Pulled the card"], ["refill", "Filled the feeder"], ["check", "Checked the camera"], ["other", "Something else"]];
+// "removed": the camera is no longer out, so the forecast stops waiting for its photos (it needs the camera picked)
+const VISIT_KINDS = [["card", "Pulled the card"], ["refill", "Filled the feeder"], ["check", "Checked the camera"], ["removed", "Took the camera down"], ["other", "Something else"]];
 const visitKind = k => (VISIT_KINDS.find(x => x[0] === k) || [k, ""])[1];
 const isoMin = t => new Date(t).toISOString().slice(0, 16);
 // the quick times, in the server's time zone: This morning (8 AM today) only once it's past 8 AM
@@ -1559,6 +1579,7 @@ function bindVisitForm(f, after, cancel) {
     if (picked && picked.value === "now") ts.value = isoMin(nowT());    // the form may have been open a while
     if (ts.value > isoMin(nowT() + 3600e3)) { msg.textContent = "That’s in the future: pick when you were there."; ts.focus(); return; }
     const kind = f.querySelector('input[name="kind"]:checked');
+    if (kind && kind.value === "removed" && !where.startsWith("c:")) { msg.textContent = "Pick the camera you took down."; f.elements.where.focus(); return; }
     const body = {ts: ts.value.length === 16 ? ts.value + ":00" : ts.value, note: f.elements.note.value.trim(), kind: kind ? kind.value : ""};
     if (where.startsWith("c:")) body.camera = where.slice(2); else body.property_id = +where.slice(2);
     msg.textContent = "";
@@ -2324,7 +2345,7 @@ const SET_FIELDS = [
   ["min_animal_conf", "Minimum animal confidence", "number", "Detections below this are ignored. Changing it recounts every photo from the stored detections; lowering it below the old value also reprocesses photos with boxes that were never classified."],
   ["repeat_filter", "Ignore repeat detections", "bool", "Don’t count static objects the camera keeps mistaking for animals (a bucket, a stump). Their boxes are kept, just not counted."],
   ["camera_clock", "Clock for new cameras", "clock", ""],
-  ["weather_enabled", "Use the weather forecast", "bool", "Makes the forecast much better. Needs internet; sends only a rough location (about 10 km) to Open-Meteo."],
+  ["weather_enabled", "Use the weather forecast", "bool", "Makes the forecast much better. Needs internet; sends only a rough location (about 10 km) to Open-Meteo: the one above, or with none saved the middle of your camera spots."],
   // optional season dates (month-day): the forecast uses them only if its own check finds they help (selfcheck.py)
   ["season_opener", "Deer season opens (optional)", "md", "Pick the month, then the day. Leave it Not set if you’re not sure. Check your state’s regulations."],
   ["rut_peak", "Peak of the rut (optional)", "md", "When the rut peaks where you hunt. Your state wildlife agency often publishes it. The forecast uses these dates only if its check against your photos finds they help."],
@@ -2375,7 +2396,7 @@ function locUsed(u) {
   const el = $("locused"); if (!el) return;
   const src = u && u.source;
   el.className = src ? "note" : "err";
-  el.textContent = src === "cameras" ? "Using your cameras’ location (about " + u.lat + ", " + u.lon + "), from their spots on the map. Type numbers here to use another spot."
+  el.textContent = src === "cameras" ? "Using your cameras’ location (about " + u.lat + ", " + u.lon + "), from their spots on the map or their photos’ GPS tags. Rounded to about 10 km, it’s what goes to the weather service. Type numbers here to use another spot."
     : src ? "" : "No location yet: the forecast has no sunrise, sunset, weather or week forecast until you set it. Type the numbers, or press and hold your spot in a maps app to copy them and paste them here.";
   el.hidden = src === "default";
 }
@@ -2394,10 +2415,11 @@ function bindLocForm(f, v) {
     }));
   const md = k => { const m = f.elements[k + "_m"].value, d = f.elements[k + "_d"].value;
     return m ? (d ? String(m).padStart(2, "0") + "-" + String(d).padStart(2, "0") : null) : ""; };
-  const ll = () => {
+  // typing: still on the way to the other box (one filled, the other not yet): no error until the pair is left
+  const ll = typing => {
     const a = f.elements.lat.value.trim(), o = f.elements.lon.value.trim();
     if (!a && !o) { llMsg(window.chfLatLon.HINT || "", false); return save({lat: null, lon: null}); }
-    if (!a || !o) { llMsg("Fill in both boxes, or paste “lat, lon” from a maps app into one.", true); return; }
+    if (!a || !o) { if (typing) llMsg(window.chfLatLon.HINT || "", false); else llMsg("Fill in both boxes, or paste “lat, lon” from a maps app into one.", true); return; }
     const lat = Number(a), lon = Number(o);
     if (!isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) { llMsg("Latitude goes from -90 to 90 and longitude from -180 to 180. Check the numbers.", true); return; }
     if (lat === 0 && lon === 0) { llMsg("0, 0 is in the ocean, not where your cameras are. Type your spot’s numbers.", true); return; }
@@ -2406,17 +2428,30 @@ function bindLocForm(f, v) {
   };
   f.onsubmit = e => { e.preventDefault(); ll(); };   // Enter in a box saves it, once
   // both boxes filled at once (a pasted "lat, lon", Use my location: not typing) save straight away
-  f.addEventListener("input", e => { if (!e.isTrusted && e.target.name === "lon") ll(); });
-  f.addEventListener("change", e => {
+  // one handler of each kind, set (not added): the card is drawn again when another Settings card is saved and
+  // keeps its form, so added listeners piled up and each later change was sent once per draw
+  f.oninput = e => { if (!e.isTrusted && e.target.name === "lon") ll(); };
+  // leaving the pair with one box still empty (nothing typed in it, so no change event): now it's said
+  f.onfocusout = e => {
+    const k = e.target.name || "", to = e.relatedTarget && e.relatedTarget.name;
+    if ((k === "lat" || k === "lon") && to !== "lat" && to !== "lon" && !f.elements.lat.value.trim() !== !f.elements.lon.value.trim()) ll();
+  };
+  f.onchange = e => {
     const el = e.target, k = el.name || "";
-    if (k === "lat" || k === "lon") ll();
+    if (k === "lat" || k === "lon") {
+      // one box typed and the focus moved to the other (Tab, a tap): not "Fill in both boxes" yet. Where the
+      // focus went is known only after this event
+      const other = f.elements[k === "lat" ? "lon" : "lat"];
+      if (el.value.trim() && !other.value.trim()) setTimeout(() => ll(document.activeElement === other), 0);
+      else ll();
+    }
     else if (/_m$/.test(k)) { const base = k.slice(0, -2), d = f.elements[base + "_d"], keep = +d.value, m = +el.value;
       d.innerHTML = mdDays(m, Math.min(keep, monthDays(m))); d.disabled = !m; f.querySelector('[data-md="' + base + '"]').hidden = !m;
       const x = md(base); if (x !== null) save({[base]: x}); else d.focus(); }
     else if (/_d$/.test(k)) { const base = k.slice(0, -2), x = md(base); if (x !== null) save({[base]: x}); }
     else if (el.type === "checkbox") save({[k]: el.checked});
     else if (k) save({[k]: el.value});
-  });
+  };
   f.querySelectorAll(".mdclear").forEach(b => b.onclick = () => { const k = b.dataset.md;
     f.elements[k + "_m"].value = ""; f.elements[k + "_d"].innerHTML = mdDays(0); f.elements[k + "_d"].disabled = true; b.hidden = true; save({[k]: ""}); });
 }
@@ -2956,8 +2991,11 @@ function renderBanners() {
   else if (ST && ST.last_poll_error && !(ST.share_link && !ST.share_link.ok)) b.push(["bad", "Can’t read the photo source: " + ST.last_poll_error, null, null, ["Open Photo source", "#settings/photos"]]);
   // the selected properties with no location of their own, no default and no camera spot: named first, at the top
   if (S && !S.location_set) { const nl = S.properties_without_location || [], all = !nl.length || nl.length === propsWithCams().length;
-    b.unshift(["bad", (all ? "No location set: " : "No location for " + nl.join(", ") + ": ") + LOC_FIX.replace(/^Set/, "set")
-      + " Until then there’s no forecast for the coming week.", null, null, ["Set the location", "#settings/location"]]); }
+    // named as the server's note names them ("A and B"); with some properties located there IS a forecast for
+    // those, so "no forecast" is said for the others only
+    const named = nl.length < 2 ? nl.join("") : nl.slice(0, -1).join(", ") + " and " + nl[nl.length - 1];
+    b.unshift(["bad", (all ? "No location set: " : "No location for " + named + ": ") + LOC_FIX.replace(/^Set/, "set")
+      + " Until then there’s no forecast for the coming week" + (all ? "." : " there."), null, null, ["Set the location", "#settings/location"]]); }
   const thin = (pct, label) => pct == null ? "" : '<div class="pbar thin" role="progressbar" aria-label="' + esc(label) + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + Math.max(pct, 1) + '%"></i></div>';
   const act = a => a ? ' <a class="btn bannerbtn" href="' + a[1] + '">' + esc(a[0]) + "</a>" : "";   // the place that fixes it, one click away
   morph($("banners"), start + b.map(([c, t, pct, lines, a, html]) => '<div class="banner ' + c + '">'

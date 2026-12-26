@@ -513,6 +513,9 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
 4. Read **how often it was right**, at the end of that note: *Checked against your last 9 weeks of photos: the sits
    it rated best had a deer visit 35% of the time, against 21% for a usual sit.* The server checks its forecast
    against your own photos once a day; the note shows once there's enough checked data.
+   If a camera's card hasn't been pulled for a while, a line under it says the day the forecast is checked
+   through (*Checked through Nov 9 … Newer photos from 1 camera count after the next card pull.*): pull that card
+   and the newer photos count.
 
 ![This week: the note that the odds are a guide and not legal advice, the three best sits, each with its date, time, how it compares with usual and the weather on the left, and its chance or past record in a column on the right, and the week grid](images/web-best-sits-and-week.webp)
 
@@ -540,8 +543,9 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
    numbers in the orange and red squares are the chance of a visit that hour (such as **25** for about 25%). No
    numbers and a note saying **Needs more weeks of photos** or **Not reliable enough yet**? The server shows a chance only once it has checked its forecast
    against a few weeks of your own photos and found the chances close to what happened. The colors still work.
-   Just updated the server? The note says **Checking the forecast against your photos…** for about a minute; the
-   numbers come back by themselves.
+   Just updated the server, changed a setting or brought in an SD card? The note says **Checking the forecast
+   against your photos…** for about a minute; the numbers come back by themselves. While a card's photos are
+   still being read it says how many it's waiting for, and the most that can take.
 3. On a phone or tablet, **tap a day** (anywhere on its row, marked **›**). That day opens in the grid's place as big
    hour blocks, three to a row: each shows the hour, its word (**quiet**, **usual**, **busy** or **best**, in the
    grid's colors) and the chance, such as **24%** (before the server has checked its percentages: how it compares
@@ -609,6 +613,8 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
 3. **When to expect what:** per animal, the visits, how often it comes ("about 3 visits a day", "about 1 visit every
    4 days"), the most in one photo, its best time
    (the best 2 hours, like "5–7 PM"), and the light, temperature and moon with the most visits.
+   The temperature comes from the weather for your location, not the camera's own reading; with no weather stored
+   the column shows a dash and the note above the table says why.
 4. **Time of day:** when each animal shows up most, by hour, bucks and does included. Bold is its best hour. Point
    at a square to read it in words, like "about 1 visit every 3 days". Every screen says how often animals come the
    same way, in visits a day, counted as the season log counts visits.
@@ -1893,8 +1899,8 @@ missed.
 2. **Which camera?** Pick the camera you were at. When the page shows one camera (the **Cameras:** picker at the
    top), it's picked for you. Went round several cameras? Pick **Several cameras** (with several properties: at
    which property).
-3. **What did you do?** Optional: **Pulled the card**, **Filled the feeder**, **Checked the camera** or
-   **Something else**.
+3. **What did you do?** Optional: **Pulled the card**, **Filled the feeder**, **Checked the camera**, **Took the
+   camera down** or **Something else**.
 4. **When?** **Just now** is picked. Pick **This morning** (8 AM today) or **Yesterday** (this time yesterday), or
    change the date and time in the box.
 5. Optional: a note, like "new batteries".
@@ -1910,6 +1916,14 @@ you did. It has the same form.
 
 - The day gets a **people** tag in the [season log](#look-back-at-what-your-cameras-saw-season-log), and the forecast learns how visits
   change in the hours and days after people were there. A trip counts for the camera's whole property.
+- **Took the camera down** is for a camera that's no longer out (taken in for the year, broken, stolen). The
+  forecast waits for a busy camera's photos when they stop, in case its card just hasn't been pulled yet; this
+  tells it they aren't coming, so it stops waiting at once and learns from your other cameras. It needs the camera
+  picked, not **Several cameras**. If the camera goes back out, its new photos count as usual.
+- A new camera never ends that wait by itself, however busy it is: only you know whether the old card is still
+  out there. When the forecast is waiting, the note under the best sits says so and adds **If you took that camera
+  down, log it and the check catches up**, with a **Log it** button that brings you here. A date in the future
+  isn't taken for **Took the camera down**: check the year.
 - Logged the wrong one? In **Visits to the spot**, click **Delete** on its row: it goes at once, with no question.
 - The CheapHunter app asks the same on its Forecast page: **Activity → I was at a camera**.
 
@@ -1939,6 +1953,10 @@ Each change saves by itself, with one green "saved" note: there's no Save button
 
 - The location is rounded to about 10 km before any weather request. Only that, the time zone and a date range
   are sent to Open-Meteo.
+- No location saved? The server uses the middle of your camera spots instead (spots you set on the map, or filled
+  in from your photos' GPS tags), and the card says **Using your cameras' location**. That middle point, rounded
+  to about 10 km, is then what goes to Open-Meteo. Only you (the admin) see it. To send nothing, uncheck **Use
+  the weather forecast**.
 - Changing the time zone fetches the weather again and updates photo times in seconds; photos aren't processed again.
 
 <details>
@@ -1972,8 +1990,10 @@ Each pick saves by itself (a green "saved" note shows); there's no Save button o
 ![The Location and time zone card with the optional Deer season opens and Peak of the rut pickers under Use the weather forecast](images/settings-location-time.webp)
 
 - The dates repeat every year: only the month and day count.
-- Within a few minutes the server checks its forecast again against your own photos, with and without the dates. It
-  uses them only if the forecast comes out clearly better. A date that doesn't fit your photos is simply not used.
+- As soon as you save a date, the server builds the forecast again and checks it against your own photos, with and
+  without the dates (seconds on a small server, a few minutes on a big one, even while new photos are still being
+  read). It uses them only if the forecast comes out clearly better. A date that doesn't fit your photos is simply
+  not used.
 - To stop using a date, tap its **Clear** button.
 - The dates only shape the odds. They don't tell you when you may hunt: **check your state's regulations**.
 
@@ -3297,7 +3317,9 @@ Every command and option: [Commands in the README](../README.md#commands).
 1. **Your photos and data stay on your server** and in your own storage. No analytics, no telemetry, no account.
 2. **Your photo storages**: listed and read with a login, key or read-only sign-in you can cancel. Written only
    when you upload, import or move photos, after you accept a warning.
-3. **Open-Meteo** for weather: only coordinates rounded to about 10 km, the time zone and a date range.
+3. **Open-Meteo** for weather: only coordinates rounded to about 10 km, the time zone and a date range. With no
+   location saved, that point is the middle of your camera spots (set on the map, or filled in from your photos'
+   GPS tags), rounded the same way.
 4. **GitHub**, only when you press **Download models**: an anonymous download with nothing about you or your photos.
 5. **A share link's host**, only if you paste one and accept its warning.
 6. **GitHub**, once a day, only if you turn on **Check for new versions** (off by default): it asks for the newest
@@ -3502,7 +3524,8 @@ lands. The feeder feature is for record keeping only. Check your state's rules b
 Photos, detections, visits, settings and your Teach labels stay on your server and in your own storage. There's no
 analytics, no telemetry and no account with this project. The server contacts only what its features need: your
 photo storages (to list and read photos, with a login, key or read-only sign-in you can cancel), Open-Meteo for
-weather (only coordinates rounded to about 10 km, the time zone and a date range), and this project's GitHub
+weather (only coordinates rounded to about 10 km, the time zone and a date range; with no location saved, the
+middle of your camera spots, set on the map or filled in from photo GPS tags, rounded the same way), and this project's GitHub
 release when you press **Download models**. Everything it contacts is listed in
 [Outside services and data sources](https://github.com/ilikehamradio/CheapHunterForecast/blob/master/docs/data-sources.md).
 

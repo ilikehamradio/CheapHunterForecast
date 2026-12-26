@@ -5,6 +5,9 @@ web UI has something to show. Needs nothing but this repo:
 
     .venv/bin/python tools/demo_db.py /path/to/demo-data --fake [--photos tools/screenshots/demo-photos]
 
+--now 2026-11-20T09:00 builds it as if it were that moment (in the demo's time zone) instead of today: the tests use
+it, with the forecast's clock (chforecast.clock) pinned to the same moment, so they never depend on the day they run.
+
 With --photos, every made-up sighting shows a real trail-camera photo of that animal from the folder instead (by day
 or by infrared at night, as the made-up photo's hour asks), with the photo's own boxes. The folder holds the photos
 and photos.json (file, label, ir, boxes); see tools/screenshots/demo-photos/README.md.
@@ -42,7 +45,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from chforecast import astro, db, forecast, pipeline, places, recount, selfcheck  # noqa: E402
+from chforecast import astro, clock as fclock, db, forecast, pipeline, places, recount, selfcheck  # noqa: E402
 from chforecast.config import Settings  # noqa: E402
 from chforecast.sources import camera_of as _folder_of, default_camera  # noqa: E402
 
@@ -73,7 +76,18 @@ def main():
     ap.add_argument("--days", type=int, default=60, help="--fake: days of photos")
     ap.add_argument("--photos", type=Path, help="--fake: a folder of real animal photos with photos.json, shown "
                     "for the made-up sightings (tools/screenshots/demo-photos)")
+    ap.add_argument("--now", help="build as if it were this moment (2026-11-20T09:00, in the demo's time zone, or "
+                    "with its own offset) instead of the computer's clock: the tests use it so the made-up season "
+                    "doesn't change with the day they run. Default: now")
     a = ap.parse_args()
+    if a.now:
+        try:
+            moment = datetime.fromisoformat(a.now)
+        except ValueError:
+            ap.error(f"--now: {a.now!r} isn't a date and time like 2026-11-20T09:00")
+        if moment.tzinfo is None:
+            moment = moment.replace(tzinfo=Settings(data_dir=a.data_dir, tz=a.tz or DEMO_TZ).zone)
+        fclock.pin(moment)
     if a.fake:
         return fake(a)
     if a.archive is None:
@@ -150,7 +164,7 @@ def main():
             con.execute("UPDATE feeders SET enabled = 1, since = ?, times = ?, seconds = ? WHERE property_id = 1",
                         (af.get("since"), json.dumps(af["times"]), af.get("seconds")))
         # made-up forecast weather for the next 8 days: a daily temperature swing and a front midweek
-        start = datetime.now(s.zone).replace(tzinfo=None, minute=0, second=0, microsecond=0)
+        start = fclock.now(s.zone).replace(tzinfo=None, minute=0, second=0, microsecond=0)
         fc = []
         for i in range(8 * 24):
             h = start + timedelta(hours=i)
@@ -265,7 +279,7 @@ def fake(a):
     con = db.init(s.db_path)
     real = DemoPhotos(a.photos, a.data_dir / "demo-photo-cache") if a.photos else None
     now = db.now_local(s.zone)
-    today = datetime.now(s.zone).replace(tzinfo=None, minute=0, second=0, microsecond=0)
+    today = fclock.now(s.zone).replace(tzinfo=None, minute=0, second=0, microsecond=0)
     start = (today - timedelta(days=a.days)).replace(hour=0)
     n_photos = n_sight = 0
     with con:

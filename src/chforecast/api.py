@@ -27,7 +27,7 @@ from typing import Annotated
 from pydantic import Field, StrictBool, StrictInt, StringConstraints, field_validator
 
 from .body import Body
-from . import (API_VERSION, __version__, access, admin_web, appsignin, db, devices, firstrun, forecast, hashfill, pairing, pipeline,
+from . import (API_VERSION, __version__, access, admin_web, appsignin, db, devices, fcmodel, firstrun, forecast, hashfill, pairing, pipeline,
                places, recheck_web, setup_web, storage_web, teach_web, upload_web, views, web, corrections_web)
 from .pipeline import queue_counts
 
@@ -105,8 +105,9 @@ class Refill(Body):
     note: str = Field("", max_length=200)
     property_id: int = 1
     camera: str | None = Field(None, min_length=1, max_length=200)
-    # what was done: pulled the card, filled the feeder, checked the camera, something else; "": not said
-    kind: str = Field("", pattern="^(|card|refill|check|other)$")
+    # what was done: pulled the card, filled the feeder, checked the camera, took the camera down (removed: the
+    # forecast stops waiting for its photos, fcmodel.taken_down; needs the camera), something else; "": not said
+    kind: str = Field("", pattern="^(|card|refill|check|removed|other)$")
 
     _date = field_validator("ts")(real_date)
 
@@ -623,7 +624,7 @@ def create_app(service) -> FastAPI:
             fc["animals"] = {animal: fc["animals"][animal]}
             for q in fc.get("properties", []):
                 q["animals"] = {k: v for k, v in q["animals"].items() if k == animal}
-        return fc
+        return fc if p.admin else forecast.for_guest(fc)
 
     @app.get(v1 + "/properties")
     def get_properties(p: access.Principal = Depends(principal)):
@@ -678,10 +679,10 @@ def create_app(service) -> FastAPI:
             moved = body.rut_peak is not None and c.execute(
                 "UPDATE properties SET rut_peak = ? WHERE property_id = ? AND rut_peak != ?",
                 (body.rut_peak, property_id, body.rut_peak)).rowcount
-        if {"lat", "lon"} & got:
-            service.setup_changed()       # new sun times and weather: the forecast and its self-check, now
-        elif moved:
-            service.request_selfcheck()       # used only if the check finds it helps; it rebuilds the forecast
+        if {"lat", "lon"} & got or moved:
+            # new sun times and weather, or a new rut stretch (the notes, each sit's past record): the forecast and
+            # its self-check, now
+            service.setup_changed()
         else:
             service.request_forecast()
         return property_out(property_id)
@@ -702,6 +703,10 @@ def create_app(service) -> FastAPI:
     def latlon(lat, lon) -> tuple:
         if (lat is None) != (lon is None):
             raise HTTPException(422, "give both latitude and longitude, or neither")
+        if lat == 0 and lon == 0:
+            # what an empty GPS or a blank form gives (Settings refuses it too): in the ocean, never a hunting spot
+            raise HTTPException(422, "0, 0 is in the ocean, not where your cameras are. Type your spot's numbers, "
+                                     "or press and hold it in a maps app to copy them.")
         return lat, lon
 
     def why_not_delete(c, pid: int) -> str | None:
@@ -902,6 +907,13 @@ def create_app(service) -> FastAPI:
     @app.post(v1 + "/refills", dependencies=[Depends(admin)], status_code=201)
     def add_refill(body: Refill):
         pid = body.property_id
+        if body.kind == fcmodel.TAKEN_DOWN and body.camera is None:
+            raise HTTPException(422, "pick the camera you took down")
+        # a taken-down visit ends the wait for that camera's card: one dated after now (a typo'd year) would end
+        # it for good, so it's turned down here (and never believed if it's stored anyway: fcmodel.taken_down)
+        if body.kind == fcmodel.TAKEN_DOWN and body.ts and body.ts > db.future_cutoff(service.settings.zone):
+            raise HTTPException(422, "That date is in the future, so the camera can’t have been taken down then. "
+                                     "Check the year.")
         with service.writer() as c:
             if body.camera is not None:
                 row = c.execute("SELECT property_id FROM cameras WHERE camera = ?", (body.camera,)).fetchone()
@@ -913,15 +925,22 @@ def create_app(service) -> FastAPI:
             need_property(c, pid)
             rid = c.execute("INSERT INTO refills (property_id, ts, note, camera, kind) VALUES (?, ?, ?, ?, ?)",
                             (pid, body.ts, body.note, body.camera, body.kind)).lastrowid
-        service.request_forecast()
+        if body.kind == fcmodel.TAKEN_DOWN:
+            service.setup_changed()       # the forecast no longer waits for that camera: built and checked again now
+        else:
+            service.request_forecast()
         return {"refill_id": rid, "property_id": pid, "ts": body.ts, "note": body.note, "camera": body.camera,
                 "kind": body.kind}
 
     @app.delete(v1 + "/refills/{refill_id}", dependencies=[Depends(admin)], status_code=204)
     def del_refill(refill_id: int):
         with service.writer() as c:
+            row = c.execute("SELECT kind FROM refills WHERE refill_id = ?", (refill_id,)).fetchone()
             c.execute("DELETE FROM refills WHERE refill_id = ?", (refill_id,))
-        service.request_forecast()
+        if row and row[0] == fcmodel.TAKEN_DOWN:
+            service.setup_changed()       # that camera is waited for again
+        else:
+            service.request_forecast()
 
     @app.get(v1 + "/feeder", dependencies=[Depends(admin)])
     def get_feeder(property: int = Query(places.DEFAULT_PROPERTY)):

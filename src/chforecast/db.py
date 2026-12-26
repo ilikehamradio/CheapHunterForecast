@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import datetime, timedelta
+
+from . import clock
 from pathlib import Path
 
 SCHEMA_VERSION = 19
@@ -130,7 +132,7 @@ CREATE TABLE IF NOT EXISTS refills (       -- the owner's own trips to the camer
     ts          TEXT NOT NULL,
     note        TEXT NOT NULL DEFAULT '',
     camera      TEXT,                        -- which camera; NULL: not said (older entries: the whole property)
-    kind        TEXT NOT NULL DEFAULT ''     -- what was done: card, refill, check, other; '': not said
+    kind        TEXT NOT NULL DEFAULT ''     -- what was done: card, refill, check, removed, other; '': not said
 );
 CREATE TABLE IF NOT EXISTS feeders (         -- automatic feeder schedule, one per property
     property_id INTEGER PRIMARY KEY,
@@ -332,7 +334,18 @@ def parse_ts(ts: str) -> datetime:
 
 
 def now_local(zone) -> str:
-    return datetime.now(zone).replace(tzinfo=None).isoformat(timespec="seconds")
+    return clock.now(zone).replace(tzinfo=None).isoformat(timespec="seconds")
+
+
+def visit_time(ts) -> datetime | None:
+    """A stored visit time (refills.ts) as a plain local time, or None when it isn't one: "", words, Feb 30, a
+    number, a year the calendar can't hold. A time with an offset loses the offset (the wall time is kept)."""
+    if not isinstance(ts, str):
+        return None
+    try:
+        return datetime.fromisoformat(ts).replace(tzinfo=None)
+    except (ValueError, OverflowError):
+        return None
 
 
 FUTURE_SLACK_DAYS = 1      # a photo dated more than this after now has a wrong camera clock (set to 2099, say)
@@ -342,7 +355,7 @@ def future_cutoff(zone=None) -> str:
     """Photo times after this are in the future: a camera clock set wrong. They're kept and listed (status, the
     forecast's notes) but not counted as the newest data, so one 2099 photo can't make every later photo look
     late or the forecast think the cameras stopped. With no zone, a day more covers any time zone."""
-    now = datetime.now(zone).replace(tzinfo=None) if zone else datetime.now()
+    now = clock.now(zone).replace(tzinfo=None) if zone else clock.now()
     return (now + timedelta(days=FUTURE_SLACK_DAYS + (0 if zone else 1))).isoformat(timespec="seconds")
 
 

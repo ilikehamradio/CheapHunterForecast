@@ -321,14 +321,14 @@ def test_each_property_has_its_own_rut_peak(client, service, source, monkeypatch
     from chforecast import fcmodel as M
     pid = two_properties(client, service, source)
     asked = []
-    monkeypatch.setattr(service, "request_selfcheck", lambda: asked.append(1))
+    monkeypatch.setattr(service, "request_selfcheck", lambda urgent=False: asked.append(urgent))
     assert [p["rut_peak"] for p in client.get("/api/v1/properties", headers=H).json()] == ["", ""]
     for bad in ("13-01", "11/10", "soon", "2-30"):
         assert client.patch(f"/api/v1/properties/{pid}", headers=H, json={"rut_peak": bad}).status_code == 422
     r = client.patch(f"/api/v1/properties/{pid}", headers=H, json={"rut_peak": "2026-11-5"})
-    assert r.status_code == 200 and r.json()["rut_peak"] == "11-05" and asked == [1]
+    assert r.status_code == 200 and r.json()["rut_peak"] == "11-05" and asked == [True]
     assert client.patch(f"/api/v1/properties/{pid}", headers=H, json={"rut_peak": "11-05"}).status_code == 200
-    assert asked == [1]                                   # unchanged: no new check
+    assert asked == [True]                                   # unchanged: no new check
     assert client.patch(f"/api/v1/properties/{pid}", headers=H, json={"name": "River farm"}).status_code == 200
     assert client.get("/api/v1/properties", headers=H).json()[1]["rut_peak"] == "11-05"   # kept when not sent
     con = db.connect(service.settings.db_path)
@@ -336,8 +336,8 @@ def test_each_property_has_its_own_rut_peak(client, service, source, monkeypatch
     assert blocks[pid].dates["rut"] == (11, 5) and blocks[1].dates["rut"] is None
     assert blocks[pid].rows[0]["rut"] == "peak rut" and blocks[1].rows[0]["rut"] is None   # no date: no rut stretch
     f = forecast.build(con, service.settings)
-    assert "Main property: no peak of the rut set, so the forecast leaves the rut out. Enter it in Settings if you " \
-           "know it." in f["notes"] and not [n for n in f["notes"] if n.startswith("River farm: no peak")]
+    assert "Main property: no peak of the rut set, so the forecast leaves the rut out there. Enter it in Settings → " \
+           "Location & time if you know it." in f["notes"] and not [n for n in f["notes"] if n.startswith("River farm")]
     service.settings.rut_peak = "11-20"                   # the server-wide date: the fallback
     blocks = {b.pl.property_id: b for b in M.gather(con, service.settings, {"north", "south", "creek"})}
     assert blocks[pid].dates["rut"] == (11, 5) and blocks[1].dates["rut"] == (11, 20)

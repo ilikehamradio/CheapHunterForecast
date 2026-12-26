@@ -20,14 +20,15 @@ from datetime import datetime, timedelta, timezone
 
 import numpy as np
 
-from . import db, fcmodel as M, places, views
+from . import clock, db, fcmodel as M, places, views
 
 log = logging.getLogger(__name__)
 
 MODEL_META = "forecast_model"
-MODEL_VERSION = 5               # the model's code version: a stored check from another version is ignored, and a new
+MODEL_VERSION = 6               # the model's code version: a stored check from another version is ignored, and a new
                                 # one runs within seconds of start. Bump it whenever the check or the calibration changes
-                                # (3: v0.1.40's slope pull, chance bound and waiting cameras; 4: the latest weeks' guard)
+                                # (3: v0.1.40's slope pull, chance bound and waiting cameras; 4: the latest weeks' guard;
+                                # 6: the camera's thermometer is out of the model, no % without a location, the fit's damped steps)
 WARM_DAYS, STEP_DAYS, HORIZON_DAYS = 28, 7, 7
 MAX_FOLDS = 26                  # the last half year of weeks is enough, and keeps a check to minutes
 MARGIN = 0.005                  # a challenger must cut the Brier score by 0.5% (and not raise the log loss)
@@ -411,17 +412,31 @@ def group_model(model: dict | None, g: str) -> dict:
     return {"config": gm.get("config") or M.DEFAULT, "cal": gm.get("cal"), "show_pct": bool(gm.get("show_pct")),
             "ratio_power": gm.get("ratio_power") or 1.0,
             "accuracy": gm.get("accuracy"), "checked_hours": gm.get("checked_hours", 0), "recent": gm.get("recent"),
-            "range": gm.get("range"), "pooled_ok": bool(gm.get("pooled_ok"))}
+            "range": _stored_range(gm.get("range")), "pooled_ok": bool(gm.get("pooled_ok"))}
 
 
-def accuracy_note(acc: dict | None, name: str) -> str | None:
+def _stored_range(rg) -> dict | None:
+    """A stored range as range_check() writes it, or None: one a hand edit or an old backup left broken (no width,
+    words where numbers go) is no range, never a crash or a made-up number on a card."""
+    def num(v):
+        return type(v) in (int, float) and math.isfinite(v)
+    if not (isinstance(rg, dict) and num(rg.get("half")) and 0 < rg["half"] < 1
+            and all(type(rg.get(k)) is int and rg[k] >= 0 for k in ("tested_weeks", "held"))):
+        return None
+    return rg
+
+
+def accuracy_note(acc: dict | None, name: str, through=None) -> str | None:
     """'How often it was right', in plain words (proposed wording): the sits the forecast rated best (its top fifth)
-    against every sit, over the weeks the self-check checked."""
+    against every sit, over the weeks the self-check checked. through (anything true): newer photos were left out
+    (a camera's card not pulled yet), so the weeks aren't "your last" ones and the note doesn't say so. The day
+    they end is in the sentence shown right after it (fcmodel.cutoff_note), not here too."""
     if not acc or not acc.get("weeks") or acc.get("best_hit") is None or not acc.get("all_hit"):
         return None
     what = name.lower().removeprefix("any ")
     art = "an" if what[:1] in "aeiou" else "a"
-    return (f"Checked against your last {acc['weeks']} weeks of photos: the sits it rated best had {art} {what} "
+    weeks = f"{acc['weeks']} weeks of your photos" if through else f"your last {acc['weeks']} weeks of photos"
+    return (f"Checked against {weeks}: the sits it rated best had {art} {what} "
             f"visit {round(100 * acc['best_hit'])}% of the time, against {round(100 * acc['all_hit'])}% for a "
             "usual sit.")
 
@@ -464,12 +479,26 @@ def run(con, s) -> dict:
     # checked_at: for people (the server's time zone); checked_utc: for due(), which can't trust the process's own
     # clock zone (a Docker container runs in UTC whatever time zone the owner picks in Settings)
     out = {"version": MODEL_VERSION, "checked_at": db.now_local(s.zone),
-           "checked_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"), "groups": {}, "season_dates": dated}
+           "checked_utc": clock.now(timezone.utc).isoformat(timespec="seconds"), "groups": {}, "season_dates": dated}
     out.update(photo_mark(con))
     out["setup"] = setup_mark(con, s)              # locations, time zone, cameras, groups: a change checks again (due)
     if not props:
         return out
+    # a property with no location to use has no sun times or weather: its percentages can't be checked. It's left
+    # out of the check, so it doesn't take the percentages away from the properties that have one: the check
+    # scores those together (checked_props), and the forecast shows a % for exactly that selection. With no
+    # located property at all the scores are still worked out, but nothing is shown (forecast.PCT_NO_LOCATION)
+    have = [p for p in props if p.pl.has_location]
+    located = bool(have)
+    out["location_missing"] = len(have) < len(props)
+    out["checked_props"] = sorted(p.pl.property_id for p in have)
+    props = have or props
     flat = flatten(props, groups, gap)
+    # what it checked: the latest hour (a camera whose card hasn't been pulled holds its property's later hours
+    # back, Prop.until), and the running hours and cameras left out for now. The forecast says so in plain words
+    left = [M.left_out(p) for p in props]
+    out.update(checked_through=flat[0][-1].strftime("%Y-%m-%dT%H:%M:%S") if flat[0] else None,
+               hours_left_out=int(sum(h for h, _ in left)), cameras_left_out=int(sum(c for _, c in left)))
     cuts = folds(flat[0])
     for g, (_name, _labs) in groups.items():
         if int(flat[4][g].sum()) < forecast.MIN_VISITS:
@@ -507,7 +536,7 @@ def run(con, s) -> dict:
                       and sh["ece"] <= sh["max_ece"] and (sh["sits"]["ece"] or 0) <= sh["sits"]["max_ece"]
                       and check["hour_ece"] <= check["max_hour_ece"]
                       and (check["sit_ece"] or 0) <= check["max_sit_ece"])
-        show = pooled and recent is not None and recent["ok"]
+        show = pooled and recent is not None and recent["ok"] and located
         sw = best_e.get("sits") or {}
         out["groups"][g] = {
             "config": best_c, "cal": cal, "show_pct": show, "ratio_power": best_e.get("ratio_power", 1.0),
@@ -538,12 +567,19 @@ def _jsonable(x):
 
 
 FIRST_DELAY_S = 15            # the server's first check (no model yet) starts this soon after start
+QUEUE_WAIT_S = 600            # a check waits this long at most for photos that are being read (service._selfcheck_hold)
 SECONDS_PER_ROW_GROUP = 2e-4  # measured: ~33 s for 26k property-hours x 7 animals (85k photos, a year), at nice 10
 
 
 def eta_minutes(rows: int, groups: int) -> int:
     """About how long the first check takes, in whole minutes (at least 1)."""
     return max(1, math.ceil((FIRST_DELAY_S + SECONDS_PER_ROW_GROUP * rows * max(1, groups)) / 60))
+
+
+def wait_minutes(rows: int, groups: int) -> int:
+    """The most a check that waits for photos being read takes to be done, in whole minutes: the wait, then the
+    run."""
+    return math.ceil(QUEUE_WAIT_S / 60) + eta_minutes(rows, groups)
 
 
 def photo_mark(con) -> dict:
@@ -577,12 +613,15 @@ def late_photos(con, m: dict) -> bool:
     if not m.get("photo_max_ts"):
         return False
     n = _count_of(m)
-    if n is not None:
-        return _counts(con, m)[1] > n
-    if not m.get("photo_max_id"):
+    if n is not None and _counts(con, m)[1] > n:
+        return True
+    # by row too: the count alone misses a late card after anything took counted photos away since the check (a
+    # duplicate found, a camera reset, photos queued again), when fewer are left than it saw
+    mx = m.get("photo_max_id")
+    if type(mx) is not int or mx <= 0:
         return False
     return con.execute("SELECT 1 FROM photos WHERE status = 'done' AND photo_id > ? AND ts IS NOT NULL AND ts < ? "
-                       "LIMIT 1", (m["photo_max_id"], m["photo_max_ts"])).fetchone() is not None
+                       "LIMIT 1", (mx, m["photo_max_ts"])).fetchone() is not None
 
 
 def grown(con, m: dict) -> bool:
@@ -605,16 +644,40 @@ def outdated(con, m: dict) -> bool:
 
 def setup_mark(con, s) -> str:
     """A short hash of the settings the check's results depend on: every property's location as used (places), the
-    time zone, the visit gap, which property each camera is on and which cameras watch the same spot. When it
-    differs from the stored check's, the check runs again (due). A hash, so no location is kept with the check."""
+    time zone, the visit gap, which property each camera is on, which cameras watch the same spot, which cameras
+    the owner logged as taken down (fcmodel.taken_down) and the season dates (the opener, the peak of the rut and
+    each property's own; a date that isn't one counts as none). When it differs from the stored check's, the check
+    runs again (due) and the forecast says it's checking (forecast.build). A hash, so no location is kept with the check."""
+    dates = (M.md_text(getattr(s, "season_opener", None)), M.md_text(getattr(s, "rut_peak", None)),
+             sorted((pid, M.md_text(pl.rut_peak)) for pid, pl in places.places(con, s).items()))
+    down = sorted(tuple(r) for r in con.execute("SELECT camera, ts FROM refills WHERE kind = ? AND camera IS NOT NULL",
+                                                (M.TAKEN_DOWN,)))
     raw = repr((sorted(places.locations(con, s).items()), s.tz, s.visit_gap_minutes,
-                sorted(places.camera_props(con).items()), sorted(views.camera_groups(con).items())))
+                sorted(places.camera_props(con).items()), sorted(views.camera_groups(con).items()), down, dates))
     return hashlib.sha256(raw.encode()).hexdigest()[:16]
+
+
+def last_run(m: dict, s=None) -> datetime:
+    """When the stored check ran, as a UTC time. checked_utc if it has one (a time without a zone there is UTC).
+    A check stored before checked_utc existed has only checked_at, the wall clock in the owner's time zone (s.zone):
+    read in that zone, not the process's (a Docker container runs in UTC whatever zone is picked in Settings, so a
+    Chicago check looked 6 hours older than it was, and one east of UTC looked like the future). Without settings:
+    the process's zone. Raises ValueError, TypeError or KeyError for junk."""
+    if m.get("checked_utc"):
+        t = datetime.fromisoformat(m["checked_utc"])
+        return t.replace(tzinfo=timezone.utc) if t.tzinfo is None else t.astimezone(timezone.utc)
+    t = datetime.fromisoformat(m["checked_at"])
+    if t.tzinfo is None and s is not None:
+        t = t.replace(tzinfo=s.zone)
+    return t.astimezone(timezone.utc)          # no zone still: the process's own
 
 
 def due(con, now: datetime | None = None, s=None) -> bool:
     """The check should run again: none yet, an SD card pulled late, a changed setup since it ran (with s: a new
-    location, time zone, visit gap, camera move or view group, setup_mark), or a day since it ran."""
+    location, time zone, visit gap, camera move or view group, setup_mark), or a day since it ran. The day is
+    counted in UTC on both sides (last_run), so neither the process's zone, the owner's, nor a clock change
+    stretches or shrinks it. now: a UTC or zoned time to count from (default: the clock); a time without a zone is
+    a test's own clock, on the same wall clock as checked_at."""
     m = load(con)
     if m is None:
         return True
@@ -623,13 +686,13 @@ def due(con, now: datetime | None = None, s=None) -> bool:
     if s is not None and m.get("setup") != setup_mark(con, s):
         return True
     try:
-        if now is None and m.get("checked_utc"):
-            last, now = datetime.fromisoformat(m["checked_utc"]), datetime.now(timezone.utc)
-        else:           # a check from before v0.1.43 (or a test's own clock): the server's local time
-            last, now = datetime.fromisoformat(m["checked_at"]), now or datetime.now()
-    except (KeyError, ValueError, TypeError):
+        if now is not None and now.tzinfo is None:
+            last = datetime.fromisoformat(m["checked_at"])
+        else:
+            last, now = last_run(m, s), now or clock.now(timezone.utc)
+        return now - last >= EVERY or now < last
+    except (KeyError, ValueError, TypeError, OverflowError, OSError):
         return True
-    return now - last >= EVERY or now < last
 
 
 def summary(model: dict | None) -> dict | None:
@@ -637,6 +700,8 @@ def summary(model: dict | None) -> dict | None:
     if not model:
         return None
     return {"checked_at": model.get("checked_at"),
+            # the latest hour it checked, and the running hours after a waiting camera's last photo it left out
+            "checked_through": model.get("checked_through"), "hours_left_out": model.get("hours_left_out") or 0,
             "groups": {g: {"show_pct": v.get("show_pct"), "checked_hours": v.get("checked_hours"),
                            "accuracy": v.get("accuracy"), "bss": (v.get("scores") or {}).get("bss")}
                        for g, v in model.get("groups", {}).items()}}

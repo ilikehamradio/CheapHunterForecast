@@ -656,8 +656,9 @@ there's no forecast for the coming week.
 
 Not sure yet? **Skip for now** works, but set it soon in **Settings → Location & time**: until then there's no
 weather, no sunrise or sunset and no week forecast, and a red banner at the top of the forecast says so with a **Set the
-location** button. (If your cameras already have spots on the map, the server uses the middle of them meanwhile, and
-the Location card says "Using your cameras' location".) Each property can have its own location later. For the weather, the server sends Open-Meteo only this point
+location** button. (If your cameras already have spots, set on the map or filled in from your photos' GPS tags, the
+server uses the middle of them meanwhile for sun times and weather, the Location card says "Using your cameras'
+location", and that middle point, rounded to about 10 km, is what goes to the weather service.) Each property can have its own location later. For the weather, the server sends Open-Meteo only this point
 rounded to about 10 km, the time zone and a date range ([weather data by Open-Meteo.com](https://open-meteo.com/),
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), free for non-commercial use:
 [data sources](data-sources.md#open-meteo-weather)).

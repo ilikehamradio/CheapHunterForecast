@@ -19,8 +19,10 @@ Each pick saves by itself (a green "saved" note shows); there's no Save button o
 ![The Location and time zone card with the optional Deer season opens and Peak of the rut pickers under Use the weather forecast](../images/settings-location-time.webp)
 
 - The dates repeat every year: only the month and day count.
-- Within a few minutes the server checks its forecast again against your own photos, with and without the dates. It
-  uses them only if the forecast comes out clearly better. A date that doesn't fit your photos is simply not used.
+- As soon as you save a date, the server builds the forecast again and checks it against your own photos, with and
+  without the dates (seconds on a small server, a few minutes on a big one, even while new photos are still being
+  read). It uses them only if the forecast comes out clearly better. A date that doesn't fit your photos is simply
+  not used.
 - To stop using a date, tap its **Clear** button.
 - The dates only shape the odds. They don't tell you when you may hunt: **check your state's regulations**.
 

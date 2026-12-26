@@ -25,7 +25,7 @@ async function main() {
     const it = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n; (n = it.nextNode());) {
       if (/SHA256:[A-Za-z0-9+/]{20,}/.test(n.nodeValue)) n.nodeValue = n.nodeValue.replace(/SHA256:[A-Za-z0-9+/=]+/g, fp);
-      if (n.nodeValue.includes("127.0.0.1")) n.nodeValue = n.nodeValue.split("127.0.0.1").join("192.168.1.50");   // an example home address
+      if (n.nodeValue.includes("127.0.0.1")) n.nodeValue = n.nodeValue.split("127.0.0.1").join("192.0.2.50");   // an example home address
       if (n.nodeValue.includes(w)) n.nodeValue = n.nodeValue.split(w + "/drive").join("/drive").split(w).join("/data");
     }
     document.querySelectorAll("input").forEach((i) => { if (i.value.includes(w)) i.value = i.value.split(w + "/drive").join("/drive").split(w).join("/data"); });

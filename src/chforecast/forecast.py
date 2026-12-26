@@ -17,7 +17,7 @@ from datetime import datetime, timedelta
 
 import numpy as np
 
-from . import astro, db, fcmodel as M, places, selfcheck, views, weather
+from . import astro, clock, db, fcmodel as M, places, selfcheck, views, weather
 from .fcmodel import (ACTIVE_GAP_H, PHOTOS_SQL, SINCE, TEMP_BANDS, active_hours, group_visits,  # noqa: F401
                       since_bucket, since_people, temp_band)
 from .models import DEER, LABELS
@@ -33,8 +33,24 @@ EFFECT_FEATS = ("block", "light", "temp", "moon", "since")
 PCT_NOTE = ("Needs more weeks of photos for a percentage: the forecast shows one once it has been checked against a "
             "few weeks of your own photos. Better or worse than usual is still a rough guide.")
 # before the first self-check (a new server, or the first start after an upgrade): it runs in the background soon
-PCT_CHECKING = ("Checking the forecast against your photos… (about {n} min). The percentages show once it's done; "
+PCT_CHECKING = ("Checking the forecast against your photos… (about {n} min). The percentages show once it’s done; "
                 "better or worse than usual already works.")
+# the same while a part of the cameras is picked: said as "Checking…" too (the old check's verdict isn't this
+# setup's), without promising a percentage the part never gets on its own
+PCT_CHECKING_PART = ("Checking the forecast against your photos… (about {n} min). Percentages are checked on all the "
+                     "cameras together, not on this selection alone; better or worse than usual already works.")
+# the check is due because photos came in (an SD card pulled late, a first import) and more are still being read: it
+# waits for those first, selfcheck.QUEUE_WAIT_S at most (service._selfcheck_hold), so "about 1 min" would be wrong
+PCT_WAITING = ("Checking the forecast against your photos once {photos} still being read {are} in (within about "
+               "{n} min). The percentages show once it’s done; better or worse than usual already works.")
+
+
+def checking_note(eta: int, queued: int = 0) -> str:
+    """What the check is waiting for and about how long, in plain words. queued: photos it waits for first (0: none)."""
+    if queued <= 0:
+        return PCT_CHECKING.format(n=eta)
+    return PCT_WAITING.format(photos="1 photo" if queued == 1 else f"{queued:,} photos",
+                              are="is" if queued == 1 else "are", n=eta)
 # the check passed over the season but its latest weeks were off (a burst of visits, or the quiet after it)
 PCT_NOTE_RECENT = ("Not reliable enough yet on your photos: over the last {w} weeks it said about {said}% for a sit "
                    "and {seen}% happened, further off than it allows. Better or worse than usual is still a rough "
@@ -45,8 +61,26 @@ PCT_NOTE_PART = ("Percentages are checked on all your cameras together, not on t
 # no location for a property in the selection (none of its own, no default, no camera spot): sun times fall back to a
 # fixed 6 am to 6 pm and there's no weather, so the percentages can't pass the self-check. Said plainly, not
 # "not reliable": the fix is one setting away (the web app and the app link to it; a shared view words it for guests)
-PCT_NO_LOCATION = ("Set your cameras' location in Settings → Location & time for sunrise, sunset and weather. "
-                   "Without it the percentages can't be checked; better or worse than usual is still a rough guide.")
+PCT_NOTE_PART_LOC = ("Percentages are checked on your cameras together, not on this selection alone, and another "
+                     "property has no location yet: set it in Settings → Location & time, or pick every property "
+                     "that has one. Better or worse than usual is still a rough guide.")
+PCT_NO_LOCATION = ("Set your cameras’ location in Settings → Location & time for sunrise, sunset and weather. "
+                   "Until then there’s no percentage here; better or worse than usual is still a rough guide.")
+# what a share key gets instead of the owner's to-dos (for_guest): it can't open Settings, and isn't told about
+# properties outside its view
+GUEST_NO_LOCATION = ("The owner hasn’t set the cameras’ location yet, so there’s no percentage here; better or worse "
+                     "than usual is still a rough guide.")
+GUEST_PART = ("Percentages are checked on all the owner’s cameras together, not on this selection alone. Better or "
+              "worse than usual is still a rough guide.")
+# no hours for the coming week at a property that has a location: the weather forecast is turned off (the owner's
+# setting, named with where to turn it on), or it's on and nothing could be fetched
+NO_WEATHER_OFF = ("The weather forecast is turned off, so there are no odds for the coming week: turn on Use the "
+                  "weather forecast in Settings → Location & time.")
+NO_WEATHER = ("No weather forecast available, so no odds for the coming week: the server couldn’t fetch it and "
+              "tries again by itself.")
+WEATHER_FAILED_META = "weather_fetch_failed"     # when the last weather fetch failed ("": it worked)
+# the owner's own to-do notes: left out of what a share key gets (for_guest)
+RUT_NOTE = "no peak of the rut set"
 PCT_NOTE_OFF = ("Not reliable enough yet on your photos: when the forecast was checked against them, its percentages "
                 "for this animal were further off than it allows. Better or worse than usual is still a rough guide.")
 
@@ -62,6 +96,10 @@ def group_defs(labels_present) -> dict[str, tuple[str, tuple[str, ...]]]:
     return groups
 
 
+def _names(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
 def recent_note(recent: dict, rg: dict | None = None) -> str:
     """Why there's no % when the check's latest weeks were off, with what it said and what happened, and why there's
     no range either (too wide to help, it didn't hold, or too few checked weeks)."""
@@ -73,7 +111,7 @@ def recent_note(recent: dict, rg: dict | None = None) -> str:
         return note
     if 2 * rg["half"] > selfcheck.RANGE_CAP:
         return note + f" A range would be too wide to help (give or take {round(100 * rg['half'])} points)."
-    return note + (f" A range didn't hold often enough ({rg.get('held', 0)} of the last {rg.get('tested_weeks', 0)} "
+    return note + (f" A range didn’t hold often enough ({rg.get('held', 0)} of the last {rg.get('tested_weeks', 0)} "
                    "checked weeks).")
 
 
@@ -86,39 +124,68 @@ def range_note(name: str, rg: dict) -> str:
             "is still a rough guide.")
 
 
-RECORD_MIN_SITS = 3
+RECORD_MIN_SITS = 3        # a record (the season's) takes this many countable days
+RECORD_DAYS = 28           # the card's big number counts the last 4 weeks ...
+RECORD_MIN_RECENT = 7      # ... when at least this many of those days can be counted; else the season's count leads
 
 
 def _clock(h0: datetime, width: int) -> str:
+    """The sit's clock hours in words: 6–8 AM, 11 AM–1 PM."""
     a, b = h0, h0 + timedelta(hours=width)
     return f"{a:%-I}–{b:%-I %p}" if a.strftime("%p") == b.strftime("%p") else f"{a:%-I %p}–{b:%-I %p}"
 
 
 def past_record(b, starts: set, h0: datetime, width: int = 2) -> dict:
-    """The sit's past record at its property: of the past days the selection's cameras ran through these clock hours
-    (in the same rut stretch if the property has a peak of the rut), on how many a visit started in them. Photos
-    only: days a camera wasn't running, or after a waiting camera's last photo, don't count."""
+    """The sit's past record at its property, from photos only. A past day counts when the selection's cameras ran
+    through all of the sit's clock hours and none of them is after a waiting camera's last photo (Prop.until: a
+    card not pulled yet adds no "no deer" days). On how many of those days did a visit start in those hours?
+
+    Two counts. The headline (record_hits of record_sits) is the last 4 weeks: the RECORD_DAYS days ending at the
+    last day that counts (so it ends where the photos end, at an unpulled card's last photo or the day the cameras
+    stopped, not at today), whatever the rut stretch. It leads only with RECORD_MIN_RECENT such days and when that
+    last day is within RECORD_DAYS of the sit; otherwise the season's count leads (record_period says which, so a
+    card never calls a season count "the last 4 weeks"). The season's count (season_hits of season_sits) is every
+    such day, in the sit's rut stretch if the property has a peak of the rut."""
     on = set(b.act)
     md = b.dates.get("rut")
     phase = M.rut_bucket(h0.date(), md) if md else None
     hrs = [h0.hour + i for i in range(width)]
-    sits = hits = 0
+    days = []                                           # (day, a visit started in the hours, in the sit's rut stretch)
     for d in sorted({h.date() for h in on}):
-        if d >= h0.date() or (phase and M.rut_bucket(d, md) != phase):
+        if d >= h0.date():
             continue
         hs = [datetime.combine(d, datetime.min.time()).replace(hour=x) for x in hrs if x < 24]
         if len(hs) < width or not all(h in on for h in hs) or (b.until is not None and hs[-1] > b.until):
             continue
-        sits += 1
-        hits += any(h in starts for h in hs)
-    when = f"{_clock(h0, width)} " + ("outside the rut" if phase == "not rut" else f"in the {phase}" if phase
-                                      else "this season")
-    if sits < RECORD_MIN_SITS:
-        return {"record_hits": None, "record_sits": None, "record_basis": None,
-                "record_reason": f"Only {sits} past {'day' if sits == 1 else 'days'} with your cameras running "
-                                 f"{when}: a record takes {RECORD_MIN_SITS}."}
-    return {"record_hits": hits, "record_sits": sits, "record_reason": None,
-            "record_basis": f"Seen on {hits} of the {sits} past days your cameras ran {when}."}
+        days.append((d, any(h in starts for h in hs), not phase or M.rut_bucket(d, md) == phase))
+    clock_words = _clock(h0, width)
+    when = "outside the rut" if phase == "not rut" else f"in the {phase}" if phase else "this season"
+    season = [(d, hit) for d, hit, same in days if same]
+    s_sits, s_hits = len(season), sum(hit for _, hit in season)
+    last = days[-1][0] if days else None
+    recent = [(d, hit) for d, hit, _ in days if (last - d).days < RECORD_DAYS] if last else []
+    out = {"record_hits": None, "record_sits": None, "record_basis": None, "record_reason": None,
+           "record_period": None, "record_through": None, "season_hits": None, "season_sits": None,
+           "season_basis": None}
+    if s_sits >= RECORD_MIN_SITS:
+        out.update(season_hits=s_hits, season_sits=s_sits,
+                   season_basis=f"{when[0].upper()}{when[1:]}: {s_hits} of {s_sits} days.")
+    if len(recent) >= RECORD_MIN_RECENT and (h0.date() - last).days <= RECORD_DAYS:
+        hits = sum(hit for _, hit in recent)
+        out.update(record_hits=hits, record_sits=len(recent), record_period="recent",
+                   record_through=last.isoformat(),
+                   record_basis=f"Seen on {hits} of the {len(recent)} days your cameras ran {clock_words} in the "
+                                f"4 weeks through {last:%b} {last.day}.")
+    elif s_sits >= RECORD_MIN_SITS:
+        through = season[-1][0]
+        out.update(record_hits=s_hits, record_sits=s_sits, record_period="season",
+                   record_through=through.isoformat(),
+                   record_basis=f"Seen on {s_hits} of the {s_sits} past days your cameras ran {clock_words} {when}, "
+                                f"through {through:%b} {through.day}.")
+    else:
+        out["record_reason"] = (f"Only {s_sits} past {'day' if s_sits == 1 else 'days'} with your cameras running "
+                                f"{clock_words} {when}: a record takes {RECORD_MIN_SITS}.")
+    return out
 
 
 def skip_note(name: str, n: int, reason: str) -> str:
@@ -151,10 +218,16 @@ def update_weather(con, s):
         pt = pls[pid].point if pid in pls else None
         if pt and ts:
             first[pt] = min(first.get(pt, ts), ts)
-    today = datetime.now(s.zone).date()
+    today = clock.now(s.zone).date()
+    ok = True
     for pt, ts in first.items():
-        weather.update_recorded(con, s, pt, datetime.fromisoformat(ts).date(), today)
-        weather.update_forecast(con, s, pt)
+        ok = weather.update_recorded(con, s, pt, datetime.fromisoformat(ts).date(), today) and ok
+        ok = weather.update_forecast(con, s, pt) and ok
+    # a fetch that failed: remembered, so the server tries again in minutes, not at the next hourly rebuild
+    # (service.WEATHER_RETRY); cleared by the next one that works
+    with con:
+        db.set_meta(con, WEATHER_FAILED_META, "" if ok else db.now_local(s.zone))
+    return ok
 
 
 def build(con, s, cameras=None, days=7) -> dict:
@@ -163,12 +236,9 @@ def build(con, s, cameras=None, days=7) -> dict:
     gets its own hourly odds from its own weather and sun times. Photos at different properties are never one
     visit. The model version, its calibration and whether percentages are shown come from the self-check."""
     zone = s.zone
-    now = datetime.now(zone).replace(tzinfo=None, minute=0, second=0, microsecond=0)
+    now = clock.now(zone).replace(tzinfo=None, minute=0, second=0, microsecond=0)
     cp = places.camera_props(con)
     sel = set(cp) if cameras is None else set(cameras) & set(cp)
-    # the self-check scores every camera together: a part of them (one camera, one property of several) wasn't
-    # checked on its own, so it gets no percentage (its sits are still ranked)
-    whole = sel == set(cp)
     names = {r[0]: r[1] for r in con.execute("SELECT camera, name FROM cameras")}
     model = selfcheck.load(con)
     base = {"built_at": db.now_local(zone), "api_version": 1, "animals": {}, "skipped": {}, "hours": [], "properties": [],
@@ -188,21 +258,61 @@ def build(con, s, cameras=None, days=7) -> dict:
         return base
     base["data_as_of"] = db.parse_ts(last).strftime(ISO)
     blocks = M.gather(con, s, sel)
-    for b in blocks:              # a camera whose photos haven't come in (an SD card not pulled yet)
-        if b.until is not None:
-            base["notes"].append(f"{b.pl.name}: one camera's photos stop on {b.until:%b} {b.until.day}, likely a card not "
-                                 "pulled yet. The forecast learns from the hours up to then and catches up when they "
-                                 "come in.")
+    # a camera whose photos haven't come in (an SD card not pulled yet): the fit and the self-check stop at its last
+    # photo, so the newest photo (data_as_of) isn't what the forecast is checked through. Said in the payload
+    # (fit_through, the hours and cameras left out) and in plain words; dates and counts only, never a camera's spot
+    waiting = [b for b in blocks if b.until is not None]
+    left = {b.pl.property_id: M.left_out(b) for b in blocks}
+    base.update(fit_through=min(b.until for b in waiting).strftime(ISO) if waiting else None,
+                # like fit_hours: an hour only copied from another property (same-spot cameras) counts once
+                fit_hours_left_out=sum(1 for b in waiting for h in b.act if h > b.until and h not in b.dup_hours),
+                cameras_left_out=sum(c for _, c in left.values()),
+                fit_note=" ".join((f"{b.pl.name}: " if len(blocks) > 1 else "") + M.cutoff_note(b)
+                                  for b in waiting) or None)
+    # for the owner: what ends a wait that no card pull will (never guessed from a newer camera). The web app and
+    # the app put the way there beside it; a share key doesn't get it (for_guest)
+    base["fit_hint"] = M.WAIT_HINT if waiting else None
+    base["notes"] += [f"{b.pl.name}: {M.cutoff_note(b)}" for b in waiting]
     for b in blocks:              # no peak of the rut for this property (or one that isn't a date): no rut stretch
-        if b.dates.get("rut") is None:
-            base["notes"].append(f"{b.pl.name}: no peak of the rut set, so the forecast leaves the rut out. Enter it "
-                                 "in Settings if you know it.")
+        b.no_rut = b.dates.get("rut") is None
+    # a busy camera that stopped and isn't waited for (logged as taken down): what's true for it
+    base["notes"] += [f"{b.pl.name}: {M.gone_note(b)}" for b in blocks if b.gone]
+    # said once for the selection, not once per property; named only when some properties have a date and others not
+    no_rut = [b.pl.name for b in blocks if b.no_rut]
+    if no_rut:
+        base["notes"].append(("No peak of the rut set" if len(no_rut) == len(blocks)
+                              else f"{', '.join(no_rut)}: {RUT_NOTE}")
+                             + ", so the forecast leaves the rut out" + ("" if len(no_rut) == len(blocks) else " there")
+                             + ". Enter it in Settings → Location & time if you know it.")
     shared = views.shared(con, sel)   # cameras watching the same spot as another property's: count their copies once
     if not blocks:
         base["status"] = "no_data"
         return base
     # properties in the selection with no location to use: no sun times or weather (places.places)
     no_loc = [b.pl.name for b in blocks if not b.pl.has_location]
+    # the self-check scores every camera of the properties that have a location together (checked_props; a check
+    # stored before that: every camera). A part of them (one camera, one property of several) wasn't checked on
+    # its own, so it gets no percentage (its sits are still ranked); neither does a selection with a property the
+    # check left out
+    checked = (model or {}).get("checked_props")
+    if isinstance(checked, list):
+        whole = ({b.pl.property_id for b in blocks} == set(checked)
+                 and all(c in sel for c, q in cp.items() if q in set(checked)))
+    else:
+        whole = sel == set(cp)
+    # the located properties the check did score, when this selection has more than those: where a % can be seen
+    seen_at = [b.pl.name for b in blocks if b.pl.has_location] if isinstance(checked, list) and no_loc and \
+        {b.pl.property_id for b in blocks if b.pl.has_location} == set(checked) else []
+    no_loc_note = PCT_NO_LOCATION if not no_loc or len(no_loc) == len(blocks) else (
+        f"No location for {_names(no_loc)}: set {'it' if len(no_loc) == 1 else 'them'} in Settings → Location & time "
+        "for sunrise, sunset and weather. Until then the percentages can’t be checked there"
+        + (f"; pick {_names(seen_at)} alone to see the percentages checked so far" if seen_at else "")
+        + ". Better or worse than usual is still a rough guide.")
+    # a located part of the cameras, while another property (not named here: a shared view may not see it) has no
+    # location: "pick All cameras" would only lead to "Location needed"
+    part_note = PCT_NOTE_PART_LOC if (model or {}).get("location_missing") and not no_loc else PCT_NOTE_PART
+    if not whole and base["self_check"]:      # the check's cutoff belongs to cameras outside this selection too
+        base["self_check"] = {**base["self_check"], "checked_through": None, "hours_left_out": 0}
     base["location_missing"] = bool(no_loc)      # which ones: properties[].location_set
     for b in blocks:
         b.fut = sorted(h for h in b.fc if now <= h < now + timedelta(days=days))
@@ -231,11 +341,33 @@ def build(con, s, cameras=None, days=7) -> dict:
     # were in (a new server's first import, an SD card pulled late): it runs again soon, so an animal without a %
     # says "Checking…", not "needs more weeks"; a % it already found reliable stays until then
     pending = model is None or selfcheck.outdated(con, model)
+    # the check left newer photos out (a card not pulled yet) and ended before the newest photo's day: its note
+    # says the day its weeks end. (With several properties it can run to the newest day at another one: then the
+    # weeks are still "your last", and fit_note names the property that waits)
+    checked_to = (model or {}).get("checked_through") if (model or {}).get("hours_left_out") else None
+    if not isinstance(checked_to, str) or checked_to[:10] >= base["data_as_of"][:10]:
+        checked_to = None
     if pending:
         eta = selfcheck.eta_minutes(len(rows), len(groups))
         base["self_check"] = {**(base["self_check"] or {"checked_at": None}), "pending": True, "eta_minutes": eta}
     per_prop = [{} for _ in blocks]
     gap = timedelta(minutes=s.visit_gap_minutes)
+    # ... or it ran before a setup change (a location, the time zone, a season date, a camera moved or taken down:
+    # selfcheck.setup_mark): it runs again at once, so that's "Checking…" too, not the old check's "not reliable"
+    late = pending and model is not None
+    moved = model is not None and model.get("setup") != selfcheck.setup_mark(con, s)
+    if moved and not pending:
+        pending = True
+        base["self_check"] = {**(base["self_check"] or {"checked_at": None}), "pending": True,
+                              "eta_minutes": selfcheck.eta_minutes(len(rows), len(groups))}
+    # a check that's due only because photos came in waits for the ones still being read (service._selfcheck_loop;
+    # one after a setup change, or the first, doesn't): the note says so, with the most it can take
+    waiting = 0
+    if late and not moved:
+        waiting = con.execute("SELECT count(*) FROM photos WHERE status = 'queued'").fetchone()[0]
+    if waiting:
+        base["self_check"].update(eta_minutes=selfcheck.wait_minutes(len(rows), len(groups)), waiting_for_photos=waiting)
+    checking = checking_note(base["self_check"]["eta_minutes"], waiting) if pending else None
     encoded = {}
     for g, (name, labs) in groups.items():
         ys, n_all, n_late = [], 0, 0
@@ -286,14 +418,21 @@ def build(con, s, cameras=None, days=7) -> dict:
                      else float(M.sit_p(usual, usual, k)))
         usual, usual_sit = max(usual, 1e-4), max(usual_sit, 1e-4)
         power = float(gm.get("ratio_power") or 1.0)
-        show_pct = bool(gm["show_pct"] and cal and whole)
+        # never with a property that has no location (no sun times or weather): the check can't vouch for it,
+        # even one stored before the location was cleared
+        show_pct = bool(gm["show_pct"] and cal and whole and not no_loc)
         # the latest weeks were off but the season passed: a range (the largest weekly miss either side), if it held
         # week by week and isn't uselessly wide (selfcheck.range_check); else the comparison words only
         rg = gm["range"] or {}
         # no single %: the honest range (the largest weekly miss either side), if it held week by week and is at
         # most 40 points wide (selfcheck.range_check); else the past record only
-        half = rg["half"] if not show_pct and whole and cal and rg.get("ok") else None
+        half = rg["half"] if not show_pct and whole and cal and rg.get("ok") and not no_loc else None
         seen = {f: Counter(r.get(f) for r in rows) for f in cfg["feats"]}
+        if no_loc:
+            # a property in the selection has no location: the card says "set the location", and no range numbers
+            # go next to that (a stored check's range, from before the location was cleared, held with sun times
+            # and weather the forecast no longer has)
+            half = None
         effects = {}
         for f in cfg["feats"]:
             if f not in EFFECT_FEATS:
@@ -308,6 +447,10 @@ def build(con, s, cameras=None, days=7) -> dict:
             win = windows(b.fut, pf, b.fshoot, k=k, usual_sit=usual_sit, show_pct=show_pct, power=power, half=half)
             for x in win:
                 x.update(property_id=b.pl.property_id, property=b.pl.name)
+                # why this card has no %: "no_location" only at a property that has none (the others in a mixed
+                # selection: the reason they'd have without it)
+                x["pct_reason"] = (None if show_pct else "no_location" if not b.pl.has_location else "checking"
+                                   if pending else "not_reliable" if cal and gm["checked_hours"] else "more_weeks")
                 x.update(past_record(b, b.starts, datetime.strptime(x["start"], ISO)))
                 # what the card's right column leads with: the %, else the past record (with the range under it
                 # when there is one), else the plain reason (pct_reason / record_reason)
@@ -328,10 +471,14 @@ def build(con, s, cameras=None, days=7) -> dict:
             "range": ({"half_pts": round(100 * half), "weeks": rg["tested_weeks"], "held": rg["held"]}
                       if half is not None else None),
             # no location comes first: it's the real cause, and the fix is one setting away
-            "pct_note": (None if show_pct else PCT_NO_LOCATION if no_loc
+            "pct_note": (None if show_pct else no_loc_note if no_loc
                          else range_note(name, rg) if half is not None
-                         else PCT_CHECKING.format(n=base["self_check"]["eta_minutes"]) if pending
-                         else PCT_NOTE_PART if cal and gm["checked_hours"] and not whole
+                         # a part of the cameras never gets a %: not "the percentages show once it's done"
+                         # while a check is on its way it's "Checking…" whatever the selection (the stored
+                         # verdict isn't this setup's); a part of the cameras isn't promised a %
+                         else (checking if sel == set(cp) else
+                               PCT_CHECKING_PART.format(n=base["self_check"]["eta_minutes"])) if pending
+                         else part_note if not whole and cal and gm["checked_hours"]
                          else recent_note(gm["recent"], rg) if cal and gm["checked_hours"] and gm["recent"]
                          and not gm["recent"].get("ok", True)
                          else PCT_NOTE_OFF if cal and gm["checked_hours"] else PCT_NOTE),
@@ -340,7 +487,7 @@ def build(con, s, cameras=None, days=7) -> dict:
             "pct_reason": (None if show_pct else "no_location" if no_loc else "checking" if pending
                            else "not_reliable" if cal and gm["checked_hours"] else "more_weeks"),
             # "how often it was right": only once the self-check found the percentages reliable (enough checked weeks)
-            "accuracy": acc, "accuracy_note": selfcheck.accuracy_note(acc, name) if show_pct else None,
+            "accuracy": acc, "accuracy_note": selfcheck.accuracy_note(acc, name, checked_to) if show_pct else None,
             "model": {"version": selfcheck.MODEL_VERSION, "feats": [f for f in cfg["feats"] if f != "prop" or
                                                                     len(set(props)) > 1],
                       "half_life_days": cfg.get("half_life_days"), "c": cfg.get("c", C),
@@ -359,14 +506,16 @@ def build(con, s, cameras=None, days=7) -> dict:
         if b.auto is not None:
             notes.append(f"Automatic feeder in since {b.auto:%Y-%m-%d}: the forecast assumes feed is always out.")
         if not pl.has_location:
-            notes.append("No location set, so no sunrise, sunset or weather: set your cameras' location in "
+            notes.append("No location set, so no sunrise, sunset or weather: set your cameras’ location in "
                          "Settings → Location & time.")
         elif not b.fut:
-            notes.append("No weather forecast available (the weather fetch failed).")
+            notes.append(NO_WEATHER if s.weather_enabled else NO_WEATHER_OFF)
         base["properties"].append({
             "property_id": pl.property_id, "name": pl.name, "location_set": pl.has_location,
             "cameras": [{"camera": c, "name": names.get(c, c)} for c in b.cams],
             "fit_hours": len(b.act), "fit_days": len(b.act_days),
+            "fit_through": b.until.strftime(ISO) if b.until is not None else None,
+            "fit_hours_left_out": left[pl.property_id][0], "cameras_left_out": left[pl.property_id][1],
             "weather_hours_used": len(set(b.act) & set(b.rec)), "notes": notes,
             "hours": [{"ts": h.strftime(ISO), "light": r["light"], "shooting_light": sh,
                        "temp_f": fc[h].get("temp_f"), "wind_mph": fc[h].get("wind_mph"),
@@ -384,9 +533,19 @@ def build(con, s, cameras=None, days=7) -> dict:
         a["hours"] = first["animals"][g]["hours"]
     base["notes"] += [n for p in base["properties"] for n in p["notes"]
                       if len(base["properties"]) == 1 or not n.startswith(("No weather", "No location"))]
+    # several properties: the located ones with no hours for the coming week (the weather is off, or couldn't be
+    # fetched), said once for the selection and named only when it isn't all of them
+    dry = [b.pl.name for b in blocks if b.pl.has_location and not b.fut]
+    if dry and len(blocks) > 1:
+        why = NO_WEATHER if s.weather_enabled else NO_WEATHER_OFF
+        located = sum(1 for b in blocks if b.pl.has_location)
+        base["notes"].append(why if len(dry) == located else f"{_names(dry)}: {why[0].lower()}{why[1:]}")
+    base["notes"] = list(dict.fromkeys(base["notes"]))     # the same note from several properties: once
+    # the owner turned the weather forecast off (not a failed fetch): the pages word it, with the way to turn it on
+    base["weather_off"] = not s.weather_enabled
     if no_loc and len(base["properties"]) > 1:   # once for the selection, without naming them (a shared view reads it)
         base["notes"].append(("No location set" if len(no_loc) == len(blocks) else "Some properties have no location")
-                             + ", so no sunrise, sunset or weather there: set your cameras' location in "
+                             + ", so no sunrise, sunset or weather there: set your cameras’ location in "
                              "Settings → Location & time.")
     base.update(status="ok" if base["animals"] else "not_enough_visits",
                 # calendar days with a camera running anywhere: each property's days added up would say "191
@@ -485,6 +644,36 @@ def get(con, s, cameras=None) -> dict | None:
 def latest(con) -> dict | None:
     r = con.execute("SELECT payload FROM forecasts WHERE selection = '' ORDER BY forecast_id DESC LIMIT 1").fetchone()
     return without_old_pct(json.loads(r[0])) if r else None
+
+
+def for_guest(f: dict) -> dict:
+    """The forecast as a share key gets it: without the owner's own to-dos. A guest can't open Settings and isn't
+    told what's outside its view, so: no rut note, no "log it" hint, no "set it in Settings" (the reason stays, in
+    words for someone who can't fix it), and nothing about "another property"."""
+    def note(a):
+        n = a.get("pct_note")
+        if isinstance(n, str) and ("Settings" in n or "another property" in n or "pick " in n.lower()):
+            a["pct_note"] = GUEST_NO_LOCATION if a.get("pct_reason") == "no_location" else GUEST_PART
+    for a in (f.get("animals") or {}).values():
+        note(a)
+    for pr in f.get("properties") or []:
+        for a in (pr.get("animals") or {}).values():
+            if isinstance(a, dict):
+                note(a)
+        pr["notes"] = [_guest_note(n) for n in pr.get("notes") or [] if RUT_NOTE not in n.lower()]
+    if f.get("notes"):
+        f["notes"] = [_guest_note(n) for n in f["notes"] if RUT_NOTE not in n.lower()]
+    if "fit_hint" in f:
+        f["fit_hint"] = None
+    return f
+
+
+def _guest_note(n: str) -> str:
+    """A note without its "…: do this in Settings → …" half (what's wrong stays; the fix is the owner's)."""
+    if "Settings" not in n:
+        return n
+    head = n[:n.index("Settings")]
+    return head[:head.rindex(":")].rstrip() + "." if ":" in head else "The owner has a setting to finish for this view."
 
 
 def without_old_pct(f: dict) -> dict:

@@ -9,8 +9,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from chforecast import db, fcmodel as M, forecast, selfcheck
+from chforecast import clock, db, fcmodel as M, forecast, selfcheck
 from chforecast.config import Settings
+from tests.conftest import DEMO_NOW
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -26,7 +27,7 @@ def test_since_people_ignores_a_visit_later_in_the_same_hour():
 
 
 def _prop(people=(), auto=None):
-    return M.Prop(pl=None, cams=[], act=[], ncam={}, rec={}, fc={}, cam_temp={}, people=list(people), sightings=[],
+    return M.Prop(pl=None, cams=[], act=[], ncam={}, rec={}, fc={}, people=list(people), sightings=[],
                   auto=auto, cams_now=1)
 
 
@@ -140,7 +141,7 @@ def test_accuracy_note_words():
 @pytest.fixture(scope="module")
 def demo(tmp_path_factory):
     d = tmp_path_factory.mktemp("demo")
-    r = subprocess.run([sys.executable, str(ROOT / "tools" / "demo_db.py"), str(d), "--fake", "--days", "90"],
+    r = subprocess.run([sys.executable, str(ROOT / "tools" / "demo_db.py"), str(d), "--fake", "--days", "90", "--now", DEMO_NOW],
                        capture_output=True, text=True, timeout=600)
     assert r.returncode == 0, r.stderr
     return d
@@ -223,7 +224,7 @@ def test_season_date_settings(service, monkeypatch):
     for bad in ("13-01", "11/10", "soon"):
         assert client.put("/web/api/admin/settings", headers=A, json={"rut_peak": bad}).status_code == 422
     asked = []
-    monkeypatch.setattr(service, "request_selfcheck", lambda: asked.append(1))
+    monkeypatch.setattr(service, "request_selfcheck", lambda urgent=False: asked.append(urgent))
     r = client.put("/web/api/admin/settings", headers=A, json={"rut_peak": "11-5", "season_opener": "2026-11-15"})
     assert r.status_code == 200, r.text
     assert (service.settings.rut_peak, service.settings.season_opener) == ("11-05", "11-15") and asked
@@ -282,9 +283,10 @@ def test_later_checks_wait_for_queued_photos(service, monkeypatch):
     import threading
     from chforecast import pipeline, service as svc_mod
     with service.writer() as con:
-        selfcheck.save(con, {"version": selfcheck.MODEL_VERSION, "checked_at": "2000-01-01T00:00:00", "groups": {}})
-    monkeypatch.setattr(svc_mod, "SELFCHECK_DELAY", 0)
-    monkeypatch.setattr(svc_mod, "SELFCHECK_WAKE", 0.05)
+        selfcheck.save(con, {"version": selfcheck.MODEL_VERSION, "checked_at": "2000-01-01T00:00:00", "groups": {},
+                             "setup": selfcheck.setup_mark(con, service.settings)})
+    monkeypatch.setattr(selfcheck, "FIRST_DELAY_S", 0)
+    monkeypatch.setattr(svc_mod, "SELFCHECK_QUEUE_LOOK", 0.4)
     monkeypatch.setattr(pipeline, "queue_counts", lambda con: {"queued": 500})
     calls = []
     monkeypatch.setattr(selfcheck, "run", lambda con, s: calls.append(1) or {"version": selfcheck.MODEL_VERSION,
@@ -294,7 +296,7 @@ def test_later_checks_wait_for_queued_photos(service, monkeypatch):
     import time
     time.sleep(0.15)
     assert not calls                                                  # waiting for the photos
-    t.join(2)                                                         # it runs anyway after SELFCHECK_MAX_WAITS looks
+    t.join(2)                                    # it runs anyway at its next look: the queue isn't getting shorter
     service._stop.set()
     service._selfcheck_wake.set()
     t.join(5)
@@ -495,11 +497,11 @@ def test_the_daily_check_ignores_the_process_clock_zone(demo, tmp_path, monkeypa
     con = db.connect(tmp_path / "forecast.db")
     model = selfcheck.load(con)
     assert "checked_utc" in selfcheck.run(con, _settings(tmp_path))
-    ahead = datetime.now(ZoneInfo("Pacific/Kiritimati")).replace(tzinfo=None).isoformat(timespec="seconds")
-    utc = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    ahead = clock.now(ZoneInfo("Pacific/Kiritimati")).replace(tzinfo=None).isoformat(timespec="seconds")
+    utc = clock.now(timezone.utc).isoformat(timespec="seconds")
     selfcheck.save(con, dict(model, checked_at=ahead, checked_utc=utc))
     assert not selfcheck.due(con)
-    day_ago = (datetime.now(timezone.utc) - selfcheck.EVERY - timedelta(minutes=1)).isoformat(timespec="seconds")
+    day_ago = (clock.now(timezone.utc) - selfcheck.EVERY - timedelta(minutes=1)).isoformat(timespec="seconds")
     selfcheck.save(con, dict(model, checked_at=ahead, checked_utc=day_ago))
     assert selfcheck.due(con)
     # junk in the stored check: due (runs again), never a crash
@@ -509,7 +511,7 @@ def test_the_daily_check_ignores_the_process_clock_zone(demo, tmp_path, monkeypa
     # a check stored by v0.1.42 (no checked_utc) still works from checked_at
     m = dict(model)
     m.pop("checked_utc", None)
-    m["checked_at"] = datetime.now().isoformat(timespec="seconds")
+    m["checked_at"] = clock.now().isoformat(timespec="seconds")
     selfcheck.save(con, m)
     assert not selfcheck.due(con)
 
@@ -654,12 +656,17 @@ def test_past_record_counts_real_days_only():
     seen = {datetime(2026, 11, d, 7) for d in (2, 5, 9)} | {datetime(2026, 11, 3, 12)}   # noon: another slot
     r = forecast.past_record(p, seen, h0)
     assert (r["record_hits"], r["record_sits"], r["record_reason"]) == (3, 10, None)
-    assert r["record_basis"] == "Seen on 3 of the 10 past days your cameras ran 6–8 AM this season."
+    # 10 days of photos, the last 10 days before the sit: the last 4 weeks lead, the season's count beside it
+    assert r["record_basis"] == "Seen on 3 of the 10 days your cameras ran 6–8 AM in the 4 weeks through Nov 10."
+    assert (r["record_period"], r["record_through"]) == ("recent", "2026-11-10")
+    assert (r["season_hits"], r["season_sits"], r["season_basis"]) == (3, 10, "This season: 3 of 10 days.")
     assert forecast.past_record(p, set(), h0)["record_hits"] == 0                # zero visits: 0 of 10, still shown
     p.act = [h for h in p.act if not (h.day in (4, 6) and h.hour == 7)]          # a camera off for an hour: no sit
     assert forecast.past_record(p, seen, h0)["record_sits"] == 8
     p.until = datetime(2026, 11, 5, 23)                                           # waiting camera: later days wait
-    assert forecast.past_record(p, seen, h0)["record_sits"] == 4                  # Nov 1, 2, 3 and 5
+    r = forecast.past_record(p, seen, h0)                                         # Nov 1, 2, 3 and 5
+    assert r["record_sits"] == 4 and r["record_period"] == "season"               # under 7 recent days: the season's
+    assert r["record_basis"] == "Seen on 2 of the 4 past days your cameras ran 6–8 AM this season, through Nov 5."
     assert forecast.past_record(p, seen, datetime(2026, 11, 3, 6))["record_sits"] is None   # only past days count
 
 
@@ -677,8 +684,11 @@ def test_past_record_keeps_to_the_rut_stretch():
     p.dates = {"rut": (11, 15), "opener": None}
     seen = {datetime(2026, 10, 16, 7), datetime(2026, 11, 14, 7), datetime(2026, 11, 16, 7)}
     r = forecast.past_record(p, seen, datetime(2026, 11, 20, 6))
-    assert (r["record_hits"], r["record_sits"]) == (2, 12)                       # Nov 8-19: the peak rut so far
-    assert r["record_basis"].endswith("6–8 AM in the peak rut.")
+    # the season's count keeps to the stretch (Nov 8-19: the peak rut so far); the last 4 weeks are just the last
+    # 28 countable days (Oct 23 - Nov 19), whatever the stretch
+    assert (r["season_hits"], r["season_sits"]) == (2, 12) and r["season_basis"] == "In the peak rut: 2 of 12 days."
+    assert (r["record_hits"], r["record_sits"], r["record_period"]) == (2, 28, "recent")
+    assert r["record_basis"] == "Seen on 2 of the 28 days your cameras ran 6–8 AM in the 4 weeks through Nov 19."
 
 
 def test_every_sit_carries_its_record_and_headline(demo, tmp_path):
@@ -689,7 +699,9 @@ def test_every_sit_carries_its_record_and_headline(demo, tmp_path):
     wins = [w for a in f["animals"].values() for w in a["windows"]]
     assert wins
     for w in wins:
-        assert {"record_hits", "record_sits", "record_basis", "record_reason", "headline"} <= set(w)
+        assert {"record_hits", "record_sits", "record_basis", "record_reason", "headline", "record_period",
+                "record_through", "season_hits", "season_sits", "season_basis"} <= set(w)
+        assert w["record_period"] in ("recent", "season", None) and (w["record_period"] is None) == (not w["record_sits"])
         assert w["headline"] == ("pct" if w["pct"] is not None else "record" if w["record_sits"] else "reason")
         if w["record_sits"]:
             assert 0 <= w["record_hits"] <= w["record_sits"] and w["record_sits"] >= forecast.RECORD_MIN_SITS

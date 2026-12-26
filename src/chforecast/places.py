@@ -3,7 +3,9 @@
 Every camera belongs to one property; property 1 always exists and is where new cameras land. A property's
 location (lat/lon) drives its weather and sun times; without one it uses the server's LAT/LON, and with neither, the
 middle of its cameras' spots (or of every camera's, when none of its own has one), so a server whose owner set camera
-spots but never the default location still gets sun times and weather. A selection is a set of camera ids: every
+spots but never the default location still gets sun times and weather (a spot is set on the map, or filled in from
+a photo's GPS tag, pipeline.py: so that middle point, rounded like any other, Place.point, goes to the weather
+service without a location ever being typed; the privacy notes and docs/data-sources.md say so). A selection is a set of camera ids: every
 forecast and statistic is for one selection, which can span properties. Camera spots are admin-only: nothing here
 ever goes into a share key's answer but a property's name and whether it has a location.
 """

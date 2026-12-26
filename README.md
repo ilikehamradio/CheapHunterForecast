@@ -216,7 +216,9 @@ REST API (/api/v1, bearer token) + web app ─► CheapHunter
   (elsewhere the card says why, "More weeks needed" or "Not reliable yet", and the API sends
   `p: null`). Photos that come in late (an SD card pulled weeks later) are waited for and trigger a new check, and so
   does a batch at least as big as what was checked (a new server's first import): until then the cards say
-  "Checking…", not "More weeks needed". Every formula:
+  "Checking…", not "More weeks needed". The check starts within seconds of the photos being in, or of a setting
+  that changes the results; while a card is still being read it waits for it, 10 minutes at most, and the note
+  says how many photos it's waiting for. Every formula:
   [How the forecast's odds are worked out](docs/forecast-math.md).
 - **Always current.** SQLite runs in WAL mode, so the API reads while the worker writes. Every response reflects the
   last processed photo.
@@ -363,7 +365,7 @@ Settings: Location & time, Sharing & access and Advanced), which overrides the e
 |---|---|---|
 | `PHOTO_SOURCE` | `local:/photos` | `local:<path>` or `rclone:<remote>:<path>` |
 | `PHOTO_DIR` | empty | Host folder mounted read-only at `/photos`, for `local:/photos` (Docker Compose). An absolute path, or one starting with `./`. Empty (rclone sources): nothing from the host is mounted |
-| `LAT`, `LON` | none | Rough location of your cameras, for weather and sunrise. Rounded to ~10 km before any weather request. |
+| `LAT`, `LON` | none | Rough location of your cameras, for weather and sunrise. Rounded to ~10 km before any weather request. With none saved, the middle of your camera spots (set on the map, or filled from photo GPS tags) is used and sent the same way. |
 | `TZ` | `America/Denver` | Time zone of your cameras. Asked on the setup page (guessed from your browser) and editable in the web app |
 | `POLL_MINUTES` | `5` | How often the source is checked for new photos |
 | `PHOTO_READS` | `0` | Photos read at once from a connected source, over one shared connection (0: automatic, 2 for SFTP and 4 for the others). Pages go first, then the detector, then background thumbnails |
@@ -467,7 +469,12 @@ chforecast recount [--no-requeue]
   overwriting or deleting;
   or the Nextcloud or ownCloud host of a share link you paste, only after you accept its warning), and
   Open-Meteo for weather, sending only coordinates rounded to about
-  10 km, the time zone and a date range. Only when you press **Download models** (or run
+  10 km, the time zone and a date range. The coordinates are the location you saved (the default one, or a
+  property's own). **If you haven't saved one, the server uses the middle of your camera spots instead**: spots
+  you set on the map, or spots it filled in by itself from the GPS tag in a camera's photos. That middle point,
+  rounded to about 10 km the same way, is then what goes to Open-Meteo, without you having typed a location. Only
+  the admin sees it (Settings → Location & time says "Using your cameras' location"); to send nothing, turn off
+  **Use the weather forecast** there. Only when you press **Download models** (or run
   `chforecast models download`, or say yes in the installer) does it fetch the two model files from this project's
   GitHub release (github.com and GitHub's download storage): an ordinary anonymous HTTPS download with a User-Agent
   naming the server and its version, with nothing about you, your location or your photos. If you turn on
