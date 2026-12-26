@@ -443,13 +443,19 @@ console.log(JSON.stringify({
   rangeOnly: c(off, {pct: null, pct_low: 15, pct_high: 43}),
   rangeReason: c(off, {headline: "reason", pct: null, pct_low: 15, pct_high: 43}),
   rangeFrac: c(off, {pct: null, pct_low: 15.3333, pct_high: 43.5}),
-  junkNoRec: [[43, 15], [-5, 150], [20, 20], [20.4, 20.2], [NaN, 40], [10, Infinity], ["15", "43"]].map(([lo, hi]) =>
+  wide: c(off, {headline: "record", pct: null, record_hits: 100, record_sits: 365}),
+  recToPct: c(on, {headline: "record", pct: 40, record_hits: null, record_sits: null}),
+  pctToRec: c(on, {headline: "pct", pct: 150, record_hits: 4, record_sits: 12}),
+  oldP: c(on, {p: 0.49}),
+  notes: [{record_basis: {a: 1}, record_reason: "Only 2 past days"}, {record_basis: 42}, {record_basis: "  Seen on 4  "}, null].map(recNote),
+  reasonEsc: c({show_pct: false, pct_reason: "not_reliable"}, {headline: "reason"}),
+  junkNoRec: [[43, 15], [-5, 150], [0, 100], [0, 40], [20, 100], [20, 20], [20.4, 20.2], [NaN, 40], [10, Infinity], ["15", "43"]].map(([lo, hi]) =>
     c(off, {pct: null, pct_low: lo, pct_high: hi})),
   oldNone: c(off, {pct: null}),
   nothing: c(off, null),
 }));""".replace("HELPERS", helpers)
     o = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
-    assert o["pct"] == '<b>31%</b><span class="vh"> chance of a visit</span><span class="small">4 of 12 days</span>'
+    assert o["pct"] == '<b>31%</b><span class="vh"> chance of a visit</span><span class="small">seen 4 of 12 past days</span>'
     assert o["pctNoRec"] == '<b>31%</b><span class="vh"> chance of a visit</span>'
     assert o["rec"] == '<b class="rec">4 of 12</b><span class="cap">days deer came</span>'
     # F2: a record supplied (headline record) never reads "Not reliable yet", even when the animal's pct_reason says so
@@ -460,20 +466,27 @@ console.log(JSON.stringify({
     assert "days an animal came" in o["recAny"] and "days an otter came" in o["recOtter"]
     assert o["reason"] == '<b class="nodata">Not reliable yet</b><span class="vh"> for a percentage.</span>'
     assert "31%" not in o["reasonWins"] and "4 of 12" not in o["reasonWins"]
-    for b in o["bad"]:   # a bad record: the reason, with the (good) range small under it in the right column (M4)
-        assert b == '<b class="nodata">Not reliable yet</b><span class="vh"> for a percentage.</span><span class="small">about 20–55%</span>'
-    # M4: a range with no record sits small under the reason in the right column; the "reason" headline means no number
-    assert o["rangeOnly"] == '<b class="nodata">Not reliable yet</b><span class="vh"> for a percentage.</span><span class="small">about 15–43%</span>'
-    assert "about" not in o["rangeReason"]
-    assert "about 15–44%" in o["rangeFrac"]      # L1: whole percents
-    for b in o["junkNoRec"]:                     # L1: junk ranges are never shown as sent
+    for b in o["bad"]:   # a bad record: the one rule falls to the (good) range, big with "rough chance" (M1), never a reason too
+        assert b == '<b class="rec">20–55%</b><span class="cap">rough chance</span>'
+    # M1/M4: a range with no record leads the right column; never a reason and a number together; "reason" means no number
+    assert o["rangeOnly"] == '<b class="rec">15–43%</b><span class="cap">rough chance</span>'
+    assert "%" not in o["rangeReason"] and "nodata" in o["rangeReason"]
+    assert "15–44%" in o["rangeFrac"]            # whole percents
+    assert o["wide"].startswith('<b class="rec wide">100 of 365</b>')     # L1: a wider column, a step smaller
+    assert ".sit .chance.wide{max-width:7.6em}.sit .chance b.rec.wide{font-size:18px}" in CSS
+    assert '(/<b class="rec wide"/.test(chanceCol(m, p, w, animal)) ? " wide" : "")' in APP
+    assert o["recToPct"].startswith("<b>40%</b>") and o["pctToRec"].startswith('<b class="rec">4 of 12</b>')   # L2/L4
+    assert o["oldP"].startswith("<b>49%</b>")   # L5: a window without pct, from p, the same as the app
+    assert "THE RULE" in APP
+    assert o["notes"] == ["Only 2 past days", "", "Seen on 4", ""]   # L6: never "[object Object]"
+    for b in o["junkNoRec"]:                     # junk ranges are never shown as sent
         assert b == '<b class="nodata">Not reliable yet</b><span class="vh"> for a percentage.</span>'
     for b in o["badRange"]:
         assert b == '<b class="rec">4 of 12</b><span class="cap">days deer came</span>'
     assert o["noHeadline"].startswith("<b>31%</b>")          # an older server without headline: its % as before
     assert "nodata" in o["oldNone"] and "nodata" in o["nothing"]
     # each card's record in full, or why it has none, in the note under the cards
-    assert '(w.record_basis || w.record_reason) ? \'<span class="recnote">\' + (k + 1) + ". " + esc(w.record_basis || w.record_reason)' in APP
+    assert "top.map(([, , , w], k) => recNote(w) ? '<span class=\"recnote\">' + (k + 1) + \". \" + esc(recNote(w))" in APP
     assert ".sit .chance b.rec{font-size:22px;white-space:nowrap}" in CSS and ".sitnote .recnote{display:block;margin-top:var(--s1)}" in CSS
 
 

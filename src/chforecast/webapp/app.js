@@ -221,7 +221,15 @@ const hourP = (x, m) => x.p != null ? x.p : x.ratio != null && m.usual ? m.usual
 const pctOk = m => m.show_pct !== false;
 // a best sit's percentage as shown, or "" for none: the server's own pct for its window (null while its check hasn't
 // found the percentages reliable); an older server's windows-less sits: the chance worked out here, capped at 99
-const sitPct = (m, p, w) => !pctOk(m) ? "" : w ? (w.pct != null ? String(w.pct) : "") : String(Math.min(99, Math.max(1, Math.round(100 * p))));
+const pctWhole = n => typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 99 ? String(n) : "";
+const sitPct = (m, p, w) => {
+  if (!pctOk(m)) return "";
+  // only a whole 1..99 from the server is a percentage (never "150%", "-3%", "53.7%", "0%" or text); junk means none
+  if (w && w.pct !== undefined) return pctWhole(w.pct);
+  // an older server without pct (and windows-less sits): from p (0..1), capped at 1..99, the same as the app
+  const q = w ? w.p : p;
+  return typeof q === "number" && q >= 0 && q <= 1 ? String(Math.min(99, Math.max(1, Math.round(100 * q)))) : "";
+};
 // the server's first check against the photos is still running (a % may come in a minute), not "too little data"
 const pctPending = m => !!(F && F.self_check && F.self_check.pending) || /^Checking/.test((m && m.pct_note) || "");
 // a sit's two hours, short: "7–9am" ("11am–1pm" across noon), so the day and time fit one line on a phone
@@ -235,22 +243,30 @@ const noPctLabel = m => {
 };
 // a sit's past record when it makes sense (whole numbers, 0 <= hits <= days, at least one day), else "": "4 of 12".
 // It counts past DAYS the cameras ran through those hours this season, not the user's own sits
-const sitRecord = w => w && Number.isInteger(w.record_hits) && Number.isInteger(w.record_sits) && w.record_sits > 0 && w.record_hits >= 0 && w.record_hits <= w.record_sits ? w.record_hits + " of " + w.record_sits : "";
-// the server's honest range, only when it sends both ends (whole percents, 0-100, low under high): "about 20–55%"
-const sitRange = w => { if (!w || !Number.isFinite(w.pct_low) || !Number.isFinite(w.pct_high)) return "";
-  const lo = Math.round(w.pct_low), hi = Math.round(w.pct_high); return lo >= 0 && hi <= 100 && lo < hi ? "about " + lo + "–" + hi + "%" : ""; };
+const sitRecord = w => w && Number.isInteger(w.record_hits) && Number.isInteger(w.record_sits) && w.record_sits > 0 && w.record_sits <= 9999 && w.record_hits >= 0 && w.record_hits <= w.record_sits ? w.record_hits + " of " + w.record_sits : "";
+// the server's honest range, only when it sends both ends (whole percents, 1..99, low under high; "0–100" says nothing): [lo, hi] or null
+const rangeOf = w => { if (!w || !Number.isFinite(w.pct_low) || !Number.isFinite(w.pct_high)) return null;
+  const lo = Math.round(w.pct_low), hi = Math.round(w.pct_high); return lo >= 1 && hi <= 99 && lo < hi ? [lo, hi] : null; };
+const sitRange = w => { const r = rangeOf(w); return r ? "about " + r[0] + "–" + r[1] + "%" : ""; };
+// a sit's past record in full, or why it has none, for the note under the cards: text only
+const recNote = w => { for (const t of [w && w.record_basis, w && w.record_reason]) if (typeof t === "string" && t.trim()) return t.trim(); return ""; };
 // what the record counts, under it: "days deer came", "days a buck came", "days an animal came"
 const recWho = g => { const n = String(nameOf(g) || "").toLowerCase();
   return g === "any" ? "days an animal came" : /deer/.test(g + " " + n) ? "days deer came" : "days " + (/^[aeiou]/.test(n) ? "an " : "a ") + n + " came"; };
-// a card's right column, by the server's headline: "pct" a big % with "4 of 12 days" small under it; "record" a big
-// "4 of 12" with what it counts, and the range small under it when the server sends one; "reason" (or nothing to
-// trust) the short reason. Bad or missing numbers fall through to the next; never a wrong number
+// a card's right column. THE RULE (the same in the app's BestSitCard, and in docs/api.md): the card follows the
+// server's `headline`. "reason" shows the reason. "record" tries the record, then the %, then the range; "pct" (and an
+// older server's none or an unknown kind) tries the %, then the record, then the range. A kind whose numbers are
+// unusable falls through to the next; nothing usable left shows the reason. A reason and a number never share the column.
+// pct: a big % with "seen 4 of 12 past days" small under it; record: a big "4 of 12" with what it counts and the range
+// small under it; range: a big "15–43%" with "rough chance"; reason: the short reason. Everything shown is escaped.
 const chanceCol = (m, p, w, g) => {
-  const pc = sitPct(m, p, w), rec = sitRecord(w), rg = sitRange(w), hd = w && w.headline;
-  if (pc && hd !== "record" && hd !== "reason") return "<b>" + pc + '%</b><span class="vh"> chance of a visit</span>' + (rec ? '<span class="small">' + rec + " days</span>" : "");
-  if (rec && hd !== "reason") return '<b class="rec">' + rec + '</b><span class="cap">' + esc(recWho(g)) + "</span>" + (rg ? '<span class="small">' + rg + "</span>" : "");
-  // a range with no record (and no "reason" headline): small under the reason, in this column
-  return '<b class="nodata">' + noPctLabel(m) + '</b><span class="vh"> for a percentage.</span>' + (rg && hd !== "reason" ? '<span class="small">' + rg + "</span>" : "");
+  const pc = sitPct(m, p, w), rec = sitRecord(w), rg = rangeOf(w), hd = w && w.headline;
+  const ok = {pct: !!pc, record: !!rec, range: !!rg};
+  const kind = hd === "reason" ? "reason" : (hd === "record" ? ["record", "pct", "range"] : ["pct", "record", "range"]).find(k => ok[k]) || "reason";
+  if (kind === "pct") return "<b>" + esc(pc) + '%</b><span class="vh"> chance of a visit</span>' + (rec ? '<span class="small">seen ' + esc(rec) + " past days</span>" : "");
+  if (kind === "record") return '<b class="rec' + (w.record_sits >= 100 ? " wide" : "") + '">' + esc(rec) + '</b><span class="cap">' + esc(recWho(g)) + "</span>" + (rg ? '<span class="small">' + esc(sitRange(w)) + "</span>" : "");
+  if (kind === "range") return '<b class="rec">' + rg[0] + "–" + rg[1] + '%</b><span class="cap">rough chance</span>';
+  return '<b class="nodata">' + esc(noPctLabel(m)) + '</b><span class="vh"> for a percentage.</span>';
 };
 // no location for sun times and weather, in plain words with the way to fix it (the owner: a button to the card;
 // a shared view: who can fix it)
@@ -326,7 +342,7 @@ function renderWeek() {
       + '<span class="rt">' + esc(cap(window.chfPlain.oddsWords(r))) + ((dropHour(hx.t, fd) || dropHour(hx.t + H, fd)) ? ' <span class="dnote">▼ feeder drops ' + ampm(dropHour(hx.t, fd) ? h : (h + 1) % 24) + "</span>" : "")
       + '</span><span class="wx">' + esc(wxText(hx.t, x.c.W) || "typical weather") + '</span><span class="see vh">' + esc(window.chfPlain.sitLink(h, Math.floor((hx.t - today()) / DAY), window.chfPlain.DAYS[dow(hx.t)])) + "</span></span>"
       // the right column, vertically centered, so the card stays short (chanceCol): the %, the past record or the reason
-      + '<span class="chance">' + chanceCol(m, p, w, animal)
+      + '<span class="chance' + (/<b class="rec wide"/.test(chanceCol(m, p, w, animal)) ? " wide" : "") + '">' + chanceCol(m, p, w, animal)
       + '</span><span class="go" aria-hidden="true">›</span></button>';
   }).join("") || '<p class="note">No shooting-light hours left this week.</p>') + "</div>"
     // once under the cards (like the app's note): what the % is and what "better than usual" compares it with, or the
@@ -338,7 +354,7 @@ function renderWeek() {
       + (m.accuracy_note ? " " + esc(m.accuracy_note) : "")
       // each card's past record in full (record_basis: "Seen on 4 of the 12 past days your cameras ran 6–8 AM this
       // season"), or why it has none (record_reason), one line per card, by its number
-      + top.map(([, , , w], k) => w && (w.record_basis || w.record_reason) ? '<span class="recnote">' + (k + 1) + ". " + esc(w.record_basis || w.record_reason) + "</span>" : "").join("")
+      + top.map(([, , , w], k) => recNote(w) ? '<span class="recnote">' + (k + 1) + ". " + esc(recNote(w)) + "</span>" : "").join("")
       + "</p>" : ""));
   $("best").querySelectorAll("[data-sit]").forEach(b => b.onclick = () => { const [, i, x] = top[+b.dataset.sit]; goSit(x.c.pid, i); });
   // the grid: one property at a time. The page's one "Cameras:" picker rules it (F6): on "All" (a selection that spans

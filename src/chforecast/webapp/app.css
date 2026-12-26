@@ -136,6 +136,7 @@ button.sit:hover .see{text-decoration:underline}
    ("4 of 12 days", "about 20–55%"), all inside the right column; each card's record in full in the note */
 .sit .chance b.rec{font-size:22px;white-space:nowrap}.sit .chance .cap,.sit .chance .small{display:block;font-size:12px;font-weight:600;line-height:1.2;color:var(--text-secondary)}.sit .chance .small{margin-top:var(--s1);white-space:nowrap}
 .sitnote .recnote{display:block;margin-top:var(--s1)}
+.sit .chance.wide{max-width:7.6em}.sit .chance b.rec.wide{font-size:18px}
 .sit .chance b.nodata{max-width:6.2em;margin-left:auto;font-size:12px;font-weight:600;line-height:1.25;color:var(--text-secondary)}
 @media (max-width:400px){.sit{gap:8px;padding:10px 12px}.sit .rank{font-size:22px}.sit .chance b{font-size:28px}.sit .chance b.rec{font-size:20px}.sit .when{font-size:16px}.sit .sbody>.see{font-size:13px}}
 .sit.r5,.sit.r4{border-left-color:var(--up)}.sit.r2,.sit.r1{border-left-color:var(--down)}
