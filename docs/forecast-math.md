@@ -499,8 +499,8 @@ once for a setup change.
    - **The big number is the last 4 weeks** (`record_hits` of `record_sits`, `record_period: "recent"`): "Seen on
      2 of the 28 days your cameras ran 6–8 AM in the 4 weeks through Dec 19." A whole-season count reads far too
      high once the rut is over (46 of 85 days when the last month had 2), so the season is the small print
-     (`season_hits` of `season_sits`, `season_basis`: "This season: 48 of 110 days."), in the sit's rut stretch
-     when the property has a peak of the rut.
+     (`season_hits` of `season_sits`, `season_basis`: "This season: 48 of 110 days."): every such day
+     this season, with or without a rut date.
    - **Where the 4 weeks end.** At the last day that counts, not at today: the 28 days (`RECORD_DAYS`) up to and
      including it. When a busy camera's card hasn't been pulled, days after its last photo don't count at all (its
      visits are still on the card, so another camera running there would add "no deer" days that nobody can

@@ -681,14 +681,14 @@ def test_past_record_needs_three_sits_and_says_why():
     assert r["record_reason"] == "Only 1 past day with your cameras running 11 AM–1 PM this season: a record takes 3."
 
 
-def test_past_record_keeps_to_the_rut_stretch():
+def test_past_record_counts_the_whole_season_with_a_rut_date():
     p = _ran(40, start=datetime(2026, 10, 15))
     p.dates = {"rut": (11, 15), "opener": None}
     seen = {datetime(2026, 10, 16, 7), datetime(2026, 11, 14, 7), datetime(2026, 11, 16, 7)}
     r = forecast.past_record(p, seen, datetime(2026, 11, 20, 6))
-    # the season's count keeps to the stretch (Nov 8-19: the peak rut so far); the last 4 weeks are just the last
-    # 28 countable days (Oct 23 - Nov 19), whatever the stretch
-    assert (r["season_hits"], r["season_sits"]) == (2, 12) and r["season_basis"] == "In the peak rut: 2 of 12 days."
+    # the season's count is every countable day before the sit (Oct 15 - Nov 19), not only the peak rut's; the last
+    # 4 weeks are the last 28 of them (Oct 23 - Nov 19)
+    assert (r["season_hits"], r["season_sits"]) == (3, 36) and r["season_basis"] == "This season: 3 of 36 days."
     assert (r["record_hits"], r["record_sits"], r["record_period"]) == (2, 28, "recent")
     assert r["record_basis"] == "Seen on 2 of the 28 days your cameras ran 6–8 AM in the 4 weeks through Nov 19."
 

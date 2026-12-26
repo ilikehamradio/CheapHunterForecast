@@ -125,34 +125,30 @@ def past_record(b, starts: set, h0: datetime, width: int = 2) -> dict:
 
     Two counts. The headline (record_hits of record_sits) is the last 4 weeks: the RECORD_DAYS days ending at the
     last day that counts (so it ends where the photos end, at an unpulled card's last photo or the day the cameras
-    stopped, not at today), whatever the rut stretch. It leads only with RECORD_MIN_RECENT such days and when that
+    stopped, not at today). It leads only with RECORD_MIN_RECENT such days and when that
     last day is within RECORD_DAYS of the sit; otherwise the season's count leads (record_period says which, so a
     card never calls a season count "the last 4 weeks"). The season's count (season_hits of season_sits) is every
-    such day, in the sit's rut stretch if the property has a peak of the rut."""
+    such day this season, with or without a peak of the rut."""
     on = set(b.act)
-    md = b.dates.get("rut")
-    phase = M.rut_bucket(h0.date(), md) if md else None
     hrs = [h0.hour + i for i in range(width)]
-    days = []                                           # (day, a visit started in the hours, in the sit's rut stretch)
+    days = []                                           # (day, a visit started in the hours)
     for d in sorted({h.date() for h in on}):
         if d >= h0.date():
             continue
         hs = [datetime.combine(d, datetime.min.time()).replace(hour=x) for x in hrs if x < 24]
         if len(hs) < width or not all(h in on for h in hs) or (b.until is not None and hs[-1] > b.until):
             continue
-        days.append((d, any(h in starts for h in hs), not phase or M.rut_bucket(d, md) == phase))
+        days.append((d, any(h in starts for h in hs)))
     clock_words = _clock(h0, width)
-    when = "outside the rut" if phase == "not rut" else f"in the {phase}" if phase else "this season"
-    season = [(d, hit) for d, hit, same in days if same]
-    s_sits, s_hits = len(season), sum(hit for _, hit in season)
+    s_sits, s_hits = len(days), sum(hit for _, hit in days)
     last = days[-1][0] if days else None
-    recent = [(d, hit) for d, hit, _ in days if (last - d).days < RECORD_DAYS] if last else []
+    recent = [(d, hit) for d, hit in days if (last - d).days < RECORD_DAYS] if last else []
     out = {"record_hits": None, "record_sits": None, "record_basis": None, "record_reason": None,
            "record_period": None, "record_through": None, "season_hits": None, "season_sits": None,
            "season_basis": None}
     if s_sits >= RECORD_MIN_SITS:
         out.update(season_hits=s_hits, season_sits=s_sits,
-                   season_basis=f"{when[0].upper()}{when[1:]}: {s_hits} of {s_sits} days.")
+                   season_basis=f"This season: {s_hits} of {s_sits} days.")
     if len(recent) >= RECORD_MIN_RECENT and (h0.date() - last).days <= RECORD_DAYS:
         hits = sum(hit for _, hit in recent)
         out.update(record_hits=hits, record_sits=len(recent), record_period="recent",
@@ -160,14 +156,13 @@ def past_record(b, starts: set, h0: datetime, width: int = 2) -> dict:
                    record_basis=f"Seen on {hits} of the {len(recent)} days your cameras ran {clock_words} in the "
                                 f"4 weeks through {last:%b} {last.day}.")
     elif s_sits >= RECORD_MIN_SITS:
-        through = season[-1][0]
         out.update(record_hits=s_hits, record_sits=s_sits, record_period="season",
-                   record_through=through.isoformat(),
-                   record_basis=f"Seen on {s_hits} of the {s_sits} past days your cameras ran {clock_words} {when}, "
-                                f"through {through:%b} {through.day}.")
+                   record_through=last.isoformat(),
+                   record_basis=f"Seen on {s_hits} of the {s_sits} past days your cameras ran {clock_words} this season, "
+                                f"through {last:%b} {last.day}.")
     else:
         out["record_reason"] = (f"Only {s_sits} past {'day' if s_sits == 1 else 'days'} with your cameras running "
-                                f"{clock_words} {when}: a record takes {RECORD_MIN_SITS}.")
+                                f"{clock_words} this season: a record takes {RECORD_MIN_SITS}.")
     return out
 
 

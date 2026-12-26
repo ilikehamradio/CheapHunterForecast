@@ -95,13 +95,18 @@ def test_too_few_recent_days_fall_back_to_the_season_and_say_so():
     assert r["record_basis"] == "Seen on 1 of the 63 past days your cameras ran 6–8 AM this season, through Dec 19."
 
 
-def test_the_season_count_keeps_to_the_rut_stretch_and_the_recent_one_doesnt():
-    p = _ran(110, start=datetime(2026, 9, 1))
-    p.dates = {"rut": (11, 15), "opener": None}
-    r = rec(p, [at(d) for d in range(60, 110, 2)])
-    assert r["record_period"] == "recent" and r["record_sits"] == 28
-    assert r["season_sits"] < 110 and r["season_basis"].split(":")[0] in ("Outside the rut", "In the post-rut",
-                                                                         "In the peak rut", "In the pre-rut")
+@pytest.mark.parametrize("rut", [(9, 20), (11, 15), (12, 18), (2, 1)])         # the sit outside, after and in the rut
+@pytest.mark.parametrize("ran, period", [(110, "recent"), (60, "season")])
+def test_the_season_count_is_the_same_with_and_without_a_rut_date(ran, period, rut):
+    p = _ran(ran, start=datetime(2026, 9, 1))
+    seen = [at(d) for d in range(10, ran, 2)]
+    p.dates = {"rut": None, "opener": None}
+    without = rec(p, seen)
+    p.dates = {"rut": rut, "opener": None}
+    assert rec(p, seen) == without                                        # the counts and every word
+    assert without["record_period"] == period
+    assert (without["season_hits"], without["season_sits"]) == (len(seen), ran)
+    assert without["season_basis"] == f"This season: {len(seen)} of {ran} days."
 
 
 @pytest.mark.parametrize("h0", [datetime(2026, 11, 1, 1), datetime(2027, 3, 14, 1), datetime(2027, 3, 14, 2),
