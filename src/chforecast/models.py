@@ -441,6 +441,8 @@ class Classifier:
             self._off = frozenset(clean_species_off(off))
             self._head = mask_head(self._raw, self._off)
             self._stamp()
+        if getattr(self, "_taught", None) is not None:
+            self.set_examples(*self._taught)              # which of them count depends on what's turned off
 
     def _stamp(self):
         self.fingerprint = head_fingerprint(self._head)
@@ -510,8 +512,11 @@ class Classifier:
 
     def set_examples(self, vecs, labels) -> None:
         """The owner's own labeled boxes (corrections.examples): a box that looks almost the same as one of them
-        (lookalike) takes its label (with_lookalikes). One assignment, like set_head."""
-        self._examples = make_examples(vecs, labels, self._raw[0])
+        (lookalike) takes its label (with_lookalikes). One assignment, like set_head. A box labeled as a species the
+        model has no class for, or one turned off, is no example: the owner's label stays on that box, and the server
+        still never picks that species by itself."""
+        self._taught = (vecs, labels)
+        self._examples = make_examples(vecs, labels, [None if c in self._off else c for c in self._raw[0]])
         self._sim = lookalike_sim(self.embedder_id)
 
     @property

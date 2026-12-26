@@ -33,31 +33,34 @@ log = logging.getLogger(__name__)
 ISO = pipeline.ISO
 
 OTHER = "other"              # "Something else": an animal, not one of the list
-NOT_ANIMAL = "none"          # "No animal": a false trigger (wind, sun, a branch)
+NOT_ANIMAL = "none"          # "Not an animal": a false trigger (a stump, wind, a branch)
 PEOPLE = ("person", "vehicle")
 EXTRA = "extra"              # a box left over when the owner said fewer were there at once
 MAX_COUNT = 50
 MAX_PHOTOS = 2000            # one correction covers at most this many photos (a day card, a long visit)
 AUTO_TRAIN_EVERY = 5         # owner labels since the last training before training again by itself
-NAMES = {**LABELS, "deer": "Deer (not sure if buck or doe)", OTHER: "Something else", NOT_ANIMAL: "No animal",
+NAMES = {**LABELS, "deer": "Deer (not sure if buck or doe)", OTHER: "Something else", NOT_ANIMAL: "Not an animal",
          "person": "Person", "vehicle": "Vehicle"}
 TRAINS_AS = {OTHER: training.NOT_DEER}   # what each pick trains as, if not itself
 
 
+HINT = "stump, salt block, branch"         # what the server most often takes for an animal
 COMMON = ("raccoon", "turkey", "coyote")   # the usual mix-ups, right after the deer
 
 
 def choices(classifier) -> list[dict]:
-    """The picker: buck, doe, deer (not sure), fawn, then the species this server can tell apart (turned-off ones
-    left out; raccoon, turkey and coyote first), then No animal, Something else, Person, Vehicle."""
-    # no species model yet (animals are "animal", unclassified): the usual species, so a fix still counts right
-    classes = list(getattr(classifier, "classes", None) or []) or [c for c in LABELS if c not in ("animal", OTHER)]
-    off = set(getattr(classifier, "species_off", []) or [])
-    species = sorted((c for c in classes if c not in DEER and c not in ("none", "animal", OTHER) and c not in off),
+    """The picker: Not an animal first (with what's usually taken for one), then buck, doe, deer (not sure), fawn, every
+    animal there's a name for and the model's own classes (raccoon, turkey and coyote first), then Something else,
+    Person, Vehicle. Whether the model can tell an
+    animal apart, or it's unchecked in Animals in your area, doesn't matter here: that's about what the server spots
+    by itself, and a person looking at the photo knows what it is."""
+    classes = dict.fromkeys([*LABELS, *(getattr(classifier, "classes", None) or [])])
+    species = sorted((c for c in classes if c not in DEER and c not in ("none", "animal", OTHER)),
                      key=lambda c: (c not in COMMON, COMMON.index(c) if c in COMMON else 0, NAMES.get(c, c)))
-    picks = ["buck", "doe", "deer", "fawn", *species, NOT_ANIMAL, OTHER, *PEOPLE]
+    picks = [NOT_ANIMAL, "buck", "doe", "deer", "fawn", *species, OTHER, *PEOPLE]
     return [{"label": c, "name": NAMES.get(c, c.title()),
-             "group": "deer" if c in DEER else "people" if c in PEOPLE else "none" if c == NOT_ANIMAL else "animal"}
+             "group": "deer" if c in DEER else "people" if c in PEOPLE else "none" if c == NOT_ANIMAL else "animal",
+             **({"hint": HINT} if c == NOT_ANIMAL else {})}
             for c in picks]
 
 

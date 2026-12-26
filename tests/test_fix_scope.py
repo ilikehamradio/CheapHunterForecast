@@ -169,7 +169,7 @@ def test_photos_with_nothing_or_no_label(client, sv):
     fix(client, "turkey", photo_id=sv.ids["unknown"])
     assert counts(sv, "unknown") == {"turkey": 1}
     x = look(client, photo_id=sv.ids["nothing"])
-    assert x["now"] == "none" and x["labels"][0]["name"] == "No animal"
+    assert x["now"] == "none" and x["labels"][0]["name"] == "Not an animal"
     fix(client, "turkey", photo_id=sv.ids["nothing"])
     assert counts(sv, "nothing") == {"turkey": 1}
 
@@ -255,7 +255,8 @@ def test_a_cards_key_has_its_animal(sv):
 
 
 PICKS = [{"label": x, "name": n, "group": g} for x, n, g in (("buck", "Buck", "deer"), ("doe", "Doe", "deer"),
-                                                            ("turkey", "Turkey", "animal"), ("none", "No animal", "none"))]
+                                                            ("turkey", "Turkey", "animal"), ("none", "Not an animal", "none"))]
+PICKS[-1]["hint"] = "stump, salt block, branch"
 
 
 def picker(o):
@@ -294,6 +295,8 @@ def test_the_picker_with_junk():
     empty = {"photos": 1, "start": None, "end": None, "boxes": 1, "most": 1, "now": None, "others": [],
              "labels": [{"label": None, "name": "Not sure", "boxes": 1}]}
     h = picker({"look": empty, "was": "<b>x</b>"})
+    # Not an animal: a wide button of its own above the animals, with what it's for
+    assert h.index("Not an animal") < h.index("stump, salt block, branch") < h.index('class="fixgrid"') < h.index(">Buck")
     assert "This changes this photo only." in h and "<b>x</b>" not in h and "null" not in h and "undefined" not in h
 
 

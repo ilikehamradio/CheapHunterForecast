@@ -807,9 +807,9 @@ Every photo comes through your server: the browser never links to your photo sto
 1. Find the photo: in a **Season log** day, in **Photos**, or opened [full size](#look-at-a-photo-full-size).
 2. Click **Wrong animal?** under it. A picker opens right under the photo, in the page (not a pop-up). A visit
    shown without a photo has no **Wrong animal?**: there's nothing to judge the animal from.
-3. Tap what it really is: **Buck**, **Doe**, **Deer (not sure if buck or doe)**, **Fawn**, **Raccoon**, **Turkey**,
-   **Coyote**, another animal, **No animal** (leaves, a shadow, the feeder), **Something else**, **Person** or
-   **Vehicle**. The line above the buttons says exactly what changes: the animal in **this photo only**, or in
+3. Tap what it really is. A stump, a salt block, a branch or a shadow? **Not an animal**, the wide button at the top.
+   Else **Buck**, **Doe**, **Deer (not sure if buck or doe)**, **Fawn**, **Raccoon**, **Turkey**, **Coyote** or any
+   other animal, **Something else**, **Person** or **Vehicle**. The line above the buttons says exactly what changes: the animal in **this photo only**, or in
    **the whole visit**, with how many photos that is. A button is grayed out (**now**) only when all of that is that
    animal already.
 4. More than one at once? Set **How many at once?** first (two does, not one). Only the number was wrong? Change it,
@@ -821,7 +821,7 @@ Every photo comes through your server: the browser never links to your photo sto
    to what it showed and says **Not saved**, why, and has **Try again**, which sends the same choice.
    **✕ Close** on the open picker leaves the photo as it is.
 
-![A season-log day card with its Wrong animal? picker open under it: What is it really?, It says: Probably doe, a line saying what this changes, big buttons for Buck, Doe (now), Deer (not sure if buck or doe), Fawn, Raccoon, Turkey, Coyote and other animals, Something else, Person and Vehicle, How many at once? and Close](images/web-fix-animal.webp)
+![A season-log day card with its Wrong animal? picker open under it: What is it really?, It says: Probably doe, a line saying what this changes, a wide Not an animal button, big buttons for Buck, Doe (now), Deer (not sure if buck or doe), Fawn, Raccoon, Turkey, Coyote and other animals, Something else, Person and Vehicle, How many at once? and Close](images/web-fix-animal.webp)
 
 ![After a tap: the picker is gone and the card shows Doe, with a Checked by you badge, and Wrong animal? under it](images/web-fix-animal-saved.webp)
 
@@ -832,6 +832,9 @@ Every photo comes through your server: the browser never links to your photo sto
   **Turkey**, and that bird counts with the others.
 - A **Buck + Doe** card (a buck and a doe that came together) asks **Which one is wrong?** first: **Buck**, **Doe**,
   or **All of them**. Picking Buck changes only the buck in that visit.
+- **Every animal is there**, also one you unchecked in [Animals in your
+  area](#choose-the-animals-that-live-where-your-cameras-are) or one the server can't tell apart yet (a dog, a cat). It counts under its
+  own name, and nothing changes it back. The server still never picks an unchecked animal by itself.
 - **The server learns from it.** Photos that look a lot like the one you fixed follow your answer, and the server
   checks your photos again in the background (a line at the top of the page, **Checking your photos again with
   what you taught it**, shows how far it got). After every few fixes it

@@ -208,13 +208,16 @@ def progress(con, classifier, s: Settings) -> dict:
     n = counts(con)
     need = training.RECOMMEND_PER_CLASS
     trained = trained_info(s)
+    classes = list(classifier.head()[0])
     return {"counts": n, "labelled": sum(v for k, v in n.items() if k != SKIP),
             "recommend_per_class": need, "min_per_class": training.MIN_PER_CLASS,
             "good_per_class": training.GOOD_PER_CLASS,
             "ready": n.get("buck", 0) >= need and n.get("doe", 0) >= need,
             "good": n.get("buck", 0) >= training.GOOD_PER_CLASS and n.get("doe", 0) >= training.GOOD_PER_CLASS,
             "model": models.EMBEDDERS.get(models.embedder_of(classifier) or "", {}).get("name"),
-            "can_train": len([k for k, v in n.items() if k != SKIP and v >= training.MIN_PER_CLASS]) >= 2,
+            # kinds the model has a class for (training leaves the others out: training.usable)
+            "can_train": len([k for k, v in n.items() if k != SKIP and v >= training.MIN_PER_CLASS
+                              and training.allowed_set(k, classes) is not None]) >= 2,
             "head": getattr(classifier, "kind", None), "classes": list(classifier.head()[0]),
             "species_off": list(getattr(classifier, "species_off", [])),
             "embedded": con.execute("SELECT count(*) FROM embeddings").fetchone()[0],

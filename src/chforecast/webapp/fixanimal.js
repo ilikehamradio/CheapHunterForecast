@@ -52,9 +52,10 @@ const othersText = o => { const x = o.look && o.look.others || []; if (!x.length
 // show it on the card now, returns what puts the card back; onSaved(result), onFailed(error), onClose()}
 function html(picks, o) {
   const now = nowIs(o), n = most(o);
-  const btn = c => '<button type="button" class="btn fixpick' + (c.group === "deer" ? " deer" : "") + '" data-label="' + esc(c.label) + '"'
+  const btn = c => '<button type="button" class="btn fixpick' + (c.group === "none" ? " fixnone" : "") + (c.group === "deer" ? " deer" : "") + '" data-label="' + esc(c.label) + '"'
     + (c.label === now ? ' disabled data-now title="What it is now"' : "") + ">" + esc(c.name)
-    + (c.label === now ? " <small>(now)</small>" : "") + "</button>";
+    + (c.label === now ? " <small>(now)</small>" : "") + (c.hint ? ' <small class="fixhint">' + esc(c.hint) + "</small>" : "") + "</button>";
+  const none = picks.filter(c => c.group === "none"), rest = picks.filter(c => c.group !== "none");   // a stump isn't one more animal: a row of its own
   // a card with more than one kind ("Buck + Doe": one deer visit): which one is wrong, or the whole visit
   const which = o.kinds && o.kinds.length > 1 ? '<div class="fixwhich" role="group" aria-label="Which one is wrong?"><span class="lbl">Which one is wrong?</span>'
     + o.kinds.map(k => '<button type="button" class="chip" data-kind="' + esc(k.label) + '" aria-pressed="' + (o.kind === k.label) + '">' + esc(k.name) + "</button>").join("")
@@ -68,7 +69,7 @@ function html(picks, o) {
     + '<button type="button" class="btn fixx" aria-label="Close, keep it as it is">✕ Close</button></div>'
     + (o.was ? '<p class="note fixwas">It says: ' + esc(o.was) + "</p>" : "") + which + scope
     + '<p class="fixscope" role="status">' + esc(scopeText(o)) + (also ? " <span>" + esc(also) + "</span>" : "") + "</p>"
-    + '<div class="fixgrid" role="group" aria-labelledby="fixh">' + picks.map(btn).join("") + "</div>"
+    + none.map(btn).join("") + '<div class="fixgrid" role="group" aria-labelledby="fixh">' + rest.map(btn).join("") + "</div>"
     + '<div class="fixcount"><label>How many at once? <select class="fixn" aria-label="How many at once">'
     + [...Array(Math.max(6, n))].map((_, i) => '<option value="' + (i + 1) + '"' + (i + 1 === n ? " selected" : "") + ">" + (i + 1) + "</option>").join("")
     + "</select></label>" + (n > 1 ? ' <span class="note">It counted ' + n + ". If that’s wrong, change it, then tap the animal.</span>" : "") + "</div>"

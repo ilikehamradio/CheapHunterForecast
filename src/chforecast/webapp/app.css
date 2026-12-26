@@ -805,6 +805,9 @@ table.visitlog td{vertical-align:middle}
 .fixfail{margin:8px 0 0;font-size:13px;line-height:1.4;overflow-wrap:anywhere}.fixfail p{margin:0 0 8px;color:var(--up);font-weight:600}
 .lightbox .fixfail{background:var(--surface-1);border-radius:10px;padding:12px}.lightbox .fixfail button{position:static;width:auto;height:auto;font-size:15px;padding:8px 14px;background:var(--chip);color:var(--text-primary);border:1px solid var(--border);border-radius:10px}
 .atonce{font-style:normal}
+.fixpanel .fixnone{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 12px;width:100%;margin:12px 0 0;padding:12px;font-size:16px;text-align:left;border-width:2px}
+.fixpanel .fixnone small{font-weight:400}.fixpanel .fixhint{color:var(--text-secondary)}.fixpanel .fixnone[disabled]{opacity:.55;cursor:default}
+.fixpanel .fixnone+.fixgrid{margin-top:16px}
 .fixgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(132px,calc(50% - 4px)),1fr));gap:8px;margin:10px 0}
 .fixgrid .fixpick{min-height:48px;font-size:16px;white-space:normal;overflow-wrap:anywhere;padding:8px 10px}
 .fixgrid .fixpick.deer{border-width:2px}.fixgrid .fixpick[disabled]{opacity:.55;cursor:default}
