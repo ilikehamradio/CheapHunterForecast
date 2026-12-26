@@ -18,6 +18,24 @@ def client(service):
     return TestClient(create_app(service))
 
 
+@pytest.fixture
+def auth_port(client):
+    """A sign-in with the real rclone: it always listens on 127.0.0.1:53682 (connect.AUTH_PORT, the address its
+    built-in sign-ins send the browser back to, so it can't be moved). Tests run side by side (pytest -n, or another
+    checkout's run) take turns on it through a lock held by this machine, and the sign-in is canceled afterwards
+    even when the test fails, so no rclone is left holding the port for the next one."""
+    import fcntl
+    import tempfile
+    from pathlib import Path
+    from chforecast import connect
+    with open(Path(tempfile.gettempdir()) / f"chforecast-tests-port-{connect.AUTH_PORT}.lock", "w") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            client.post("/web/api/admin/sources/oauth/cancel", headers=A)
+
+
 def visits(service):
     return [tuple(r) for r in service.reader().execute("SELECT start_ts, end_ts FROM visits ORDER BY start_ts")]
 
@@ -81,7 +99,7 @@ def test_local_browse_and_source_test(client, tmp_path, monkeypatch):
 
 
 @needs_rclone
-def test_oauth_start_gives_provider_url_and_cancel_cleans_up(client):
+def test_oauth_start_gives_provider_url_and_cancel_cleans_up(client, auth_port):
     r = client.post("/web/api/admin/sources/oauth/start", headers=A, json={"provider": "drive", "name": "gd"})
     assert r.status_code == 200, r.text
     url = r.json()["auth_url"]
@@ -242,7 +260,7 @@ def test_own_client_secret_stays_out_of_errors(client, fake_rclone, caplog):
 
 
 @needs_rclone
-def test_real_rclone_asks_microsoft_for_read_only_scopes(client):
+def test_real_rclone_asks_microsoft_for_read_only_scopes(client, auth_port):
     """The bundled rclone with the read-only access_scopes: the sign-in address it hands out (read from its own
     local page, never opened) asks only for reading."""
     from urllib.parse import parse_qs, urlsplit
@@ -257,7 +275,7 @@ def test_real_rclone_asks_microsoft_for_read_only_scopes(client):
 
 
 @needs_rclone
-def test_real_rclone_asks_google_for_read_only_drive(client):
+def test_real_rclone_asks_google_for_read_only_drive(client, auth_port):
     from urllib.parse import parse_qs, urlsplit
     r = client.post("/web/api/admin/sources/oauth/start", headers=A, json={"provider": "drive", "name": "gd"})
     assert r.status_code == 200, r.text
@@ -267,7 +285,7 @@ def test_real_rclone_asks_google_for_read_only_drive(client):
 
 
 @needs_rclone
-def test_own_client_goes_into_rclone_conf_only(client, service):
+def test_own_client_goes_into_rclone_conf_only(client, service, auth_port):
     """The real rclone, with a made-up client: its local link is read, Google is never contacted."""
     import configparser
     r = client.post("/web/api/admin/sources/oauth/start", headers=A,
@@ -298,7 +316,7 @@ def seed_conf(service, sections: dict):
 
 
 @needs_rclone
-def test_sign_in_again_starts_beside_the_saved_one(client, service):
+def test_sign_in_again_starts_beside_the_saved_one(client, service, auth_port):
     """Change on a Google Drive sign-in: a new sign-in under another name; canceling it leaves the saved one."""
     tok = '{"access_token":"made-up-old","expiry":"2026-01-01T00:00:00Z"}'
     seed_conf(service, {"gd": {"type": "drive", "scope": "drive.readonly", "token": tok}})

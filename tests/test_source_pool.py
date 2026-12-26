@@ -508,12 +508,13 @@ def test_stopped_when_the_source_changes(nas_service, tmp_path):
 
 def test_stopped_when_the_server_stops(nas_service):
     svc, proxy, root = nas_service
+    others = {s for s in pool._running if s.running()}       # another test's, still stopping: not this server's
     svc.start()
     svc.source.read("creek/IMG_00.JPG")
     pid = serve_of(svc).pid()
     svc.stop()
     assert wait_until(lambda: gone(pid))
-    assert not [s for s in pool._running if s.running()]
+    assert not [s for s in pool._running if s.running() and s not in others]
 
 
 def test_no_orphan_when_the_server_process_dies(tmp_path):
