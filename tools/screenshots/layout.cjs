@@ -960,8 +960,9 @@ async function guestChecks(browser, problems, check) {
     const sitBad = await page.evaluate(() => [...document.querySelectorAll("#best .sit")].map((c) => {
       const r = c.getBoundingClientRect(), rt = c.querySelector(".chance .rt"), pc = c.querySelector(".chance b"), body = c.querySelector(".sbody");
       if (!rt || !body || !/usual/.test(rt.textContent)) return `no "… than usual" words under the % (${rt && rt.textContent})`;
-      // the server's calibrated % or, while it has none yet, "Not enough data yet" in its place
-      if (!pc || !/^(\d{1,2}%|Not enough data yet)$/.test(pc.textContent)) return `no headline % (${pc && pc.textContent})`;
+      // the server's calibrated %; or the sit's record (N of M days); or, for a view of a part of the cameras (a
+      // key for one property: no % by design), the plain reason; or "Not enough data yet"
+      if (!pc || !/^(\d{1,2}%|\d+ of \d+ days|All cameras only|Not enough data yet)$/.test(pc.textContent)) return `no headline % (${pc && pc.textContent})`;
       const pr = pc.getBoundingClientRect(), wr = rt.getBoundingClientRect(), when = c.querySelector(".when");
       if (wr.top < pr.bottom - 1 || wr.top - pr.bottom > 8) return "the words aren't right under the %";
       if (/%$/.test(pc.textContent) && parseFloat(getComputedStyle(pc).fontSize) <= parseFloat(getComputedStyle(when).fontSize)) return "the % isn't the biggest text";

@@ -70,6 +70,7 @@ PCT_NO_LOCATION = ("Set your cameras’ location in Settings → Location & time
 # properties outside its view
 GUEST_NO_LOCATION = ("The owner hasn’t set the cameras’ location yet, so there’s no percentage here; better or worse "
                      "than usual is still a rough guide.")
+GUEST_WEATHER_OFF = "The owner turned the weather forecast off, so there are no odds for the coming week."
 GUEST_PART = ("Percentages are checked on all the owner’s cameras together, not on this selection alone. Better or "
               "worse than usual is still a rough guide.")
 # no hours for the coming week at a property that has a location: the weather forecast is turned off (the owner's
@@ -279,11 +280,21 @@ def build(con, s, cameras=None, days=7) -> dict:
     base["notes"] += [f"{b.pl.name}: {M.gone_note(b)}" for b in blocks if b.gone]
     # said once for the selection, not once per property; named only when some properties have a date and others not
     no_rut = [b.pl.name for b in blocks if b.no_rut]
+    # What a share key gets in place of a text written for the owner (for_guest), kept by the text itself where it's
+    # written: the words to swap in, or None to leave it out. Never worked out from the words afterward (a property
+    # can be called "Settings Creek").
+    gmap = base["_guest"] = {}
+
+    def own(text, guest=None):
+        if text is not None:
+            gmap[text] = guest
+        return text
     if no_rut:
-        base["notes"].append(("No peak of the rut set" if len(no_rut) == len(blocks)
-                              else f"{', '.join(no_rut)}: {RUT_NOTE}")
-                             + ", so the forecast leaves the rut out" + ("" if len(no_rut) == len(blocks) else " there")
-                             + ". Enter it in Settings → Location & time if you know it.")
+        base["notes"].append(own(("No peak of the rut set" if len(no_rut) == len(blocks)
+                                  else f"{', '.join(no_rut)}: {RUT_NOTE}")
+                                 + ", so the forecast leaves the rut out"
+                                 + ("" if len(no_rut) == len(blocks) else " there")
+                                 + ". Enter it in Settings → Location & time if you know it."))
     shared = views.shared(con, sel)   # cameras watching the same spot as another property's: count their copies once
     if not blocks:
         base["status"] = "no_data"
@@ -308,6 +319,9 @@ def build(con, s, cameras=None, days=7) -> dict:
         "for sunrise, sunset and weather. Until then the percentages can’t be checked there"
         + (f"; pick {_names(seen_at)} alone to see the percentages checked so far" if seen_at else "")
         + ". Better or worse than usual is still a rough guide.")
+    own(no_loc_note, GUEST_NO_LOCATION)
+    for t in (PCT_NOTE_PART, PCT_NOTE_PART_LOC):
+        own(t, GUEST_PART)
     # a located part of the cameras, while another property (not named here: a shared view may not see it) has no
     # location: "pick All cameras" would only lead to "Location needed"
     part_note = PCT_NOTE_PART_LOC if (model or {}).get("location_missing") and not no_loc else PCT_NOTE_PART
@@ -421,6 +435,9 @@ def build(con, s, cameras=None, days=7) -> dict:
         # never with a property that has no location (no sun times or weather): the check can't vouch for it,
         # even one stored before the location was cleared
         show_pct = bool(gm["show_pct"] and cal and whole and not no_loc)
+        # the check passed for this animal, and this selection isn't what it checked (a part of the cameras, or
+        # with a property the check left out): no % here by design, and the reason says that, not "not reliable"
+        part_only = bool(gm["show_pct"] and cal and not show_pct)
         # the latest weeks were off but the season passed: a range (the largest weekly miss either side), if it held
         # week by week and isn't uselessly wide (selfcheck.range_check); else the comparison words only
         rg = gm["range"] or {}
@@ -450,7 +467,8 @@ def build(con, s, cameras=None, days=7) -> dict:
                 # why this card has no %: "no_location" only at a property that has none (the others in a mixed
                 # selection: the reason they'd have without it)
                 x["pct_reason"] = (None if show_pct else "no_location" if not b.pl.has_location else "checking"
-                                   if pending else "not_reliable" if cal and gm["checked_hours"] else "more_weeks")
+                                   if pending else "part" if part_only
+                                   else "not_reliable" if cal and gm["checked_hours"] else "more_weeks")
                 x.update(past_record(b, b.starts, datetime.strptime(x["start"], ISO)))
                 # what the card's right column leads with: the %, else the past record (with the range under it
                 # when there is one), else the plain reason (pct_reason / record_reason)
@@ -484,10 +502,17 @@ def build(con, s, cameras=None, days=7) -> dict:
                          else PCT_NOTE_OFF if cal and gm["checked_hours"] else PCT_NOTE),
             # why there's no % in a word, for the cards: no_location (the real cause first: it never passes the
             # check without one), checking, more_weeks or not_reliable (None: it's shown)
+            # ... or part: the check passed, and this selection is only a part of what it checked (a camera or a
+            # property picked alone, a share key for one property): it gets no % by design, which isn't "not
+            # reliable"
             "pct_reason": (None if show_pct else "no_location" if no_loc else "checking" if pending
+                           else "part" if part_only and not no_loc
                            else "not_reliable" if cal and gm["checked_hours"] else "more_weeks"),
             # "how often it was right": only once the self-check found the percentages reliable (enough checked weeks)
-            "accuracy": acc, "accuracy_note": selfcheck.accuracy_note(acc, name, checked_to) if show_pct else None,
+            # (with a cutoff said right under it, the weeks aren't "your last": the day is said once, there)
+            "accuracy": acc, "accuracy_note": own(selfcheck.accuracy_note(acc, name, checked_to or base["fit_through"]),
+                                                  selfcheck.accuracy_note(acc, name, checked_to or base["fit_through"],
+                                                                          guest=True)) if show_pct else None,
             "model": {"version": selfcheck.MODEL_VERSION, "feats": [f for f in cfg["feats"] if f != "prop" or
                                                                     len(set(props)) > 1],
                       "half_life_days": cfg.get("half_life_days"), "c": cfg.get("c", C),
@@ -506,10 +531,10 @@ def build(con, s, cameras=None, days=7) -> dict:
         if b.auto is not None:
             notes.append(f"Automatic feeder in since {b.auto:%Y-%m-%d}: the forecast assumes feed is always out.")
         if not pl.has_location:
-            notes.append("No location set, so no sunrise, sunset or weather: set your cameras’ location in "
-                         "Settings → Location & time.")
+            notes.append(own("No location set, so no sunrise, sunset or weather: set your cameras’ location in "
+                             "Settings → Location & time.", "No location set, so no sunrise, sunset or weather."))
         elif not b.fut:
-            notes.append(NO_WEATHER if s.weather_enabled else NO_WEATHER_OFF)
+            notes.append(NO_WEATHER if s.weather_enabled else own(NO_WEATHER_OFF, GUEST_WEATHER_OFF))
         base["properties"].append({
             "property_id": pl.property_id, "name": pl.name, "location_set": pl.has_location,
             "cameras": [{"camera": c, "name": names.get(c, c)} for c in b.cams],
@@ -539,14 +564,17 @@ def build(con, s, cameras=None, days=7) -> dict:
     if dry and len(blocks) > 1:
         why = NO_WEATHER if s.weather_enabled else NO_WEATHER_OFF
         located = sum(1 for b in blocks if b.pl.has_location)
-        base["notes"].append(why if len(dry) == located else f"{_names(dry)}: {why[0].lower()}{why[1:]}")
+        gwhy = why if s.weather_enabled else GUEST_WEATHER_OFF
+        own(why, gwhy)
+        base["notes"].append(why if len(dry) == located else
+                             own(f"{_names(dry)}: {why[0].lower()}{why[1:]}", f"{_names(dry)}: {gwhy[0].lower()}{gwhy[1:]}"))
     base["notes"] = list(dict.fromkeys(base["notes"]))     # the same note from several properties: once
     # the owner turned the weather forecast off (not a failed fetch): the pages word it, with the way to turn it on
     base["weather_off"] = not s.weather_enabled
     if no_loc and len(base["properties"]) > 1:   # once for the selection, without naming them (a shared view reads it)
-        base["notes"].append(("No location set" if len(no_loc) == len(blocks) else "Some properties have no location")
-                             + ", so no sunrise, sunset or weather there: set your cameras’ location in "
-                             "Settings → Location & time.")
+        head = ("No location set" if len(no_loc) == len(blocks) else "Some properties have no location") \
+            + ", so no sunrise, sunset or weather there"
+        base["notes"].append(own(head + ": set your cameras’ location in Settings → Location & time.", head + "."))
     base.update(status="ok" if base["animals"] else "not_enough_visits",
                 # calendar days with a camera running anywhere: each property's days added up would say "191
                 # days" for a 61-day season at three properties (properties[] keeps each one's own)
@@ -646,34 +674,71 @@ def latest(con) -> dict | None:
     return without_old_pct(json.loads(r[0])) if r else None
 
 
+def for_owner(f: dict) -> dict:
+    """The forecast as the owner gets it: as built, without the share keys' wording (_guest)."""
+    f.pop("_guest", None)
+    return f
+
+
 def for_guest(f: dict) -> dict:
     """The forecast as a share key gets it: without the owner's own to-dos. A guest can't open Settings and isn't
-    told what's outside its view, so: no rut note, no "log it" hint, no "set it in Settings" (the reason stays, in
-    words for someone who can't fix it), and nothing about "another property"."""
-    def note(a):
-        n = a.get("pct_note")
-        if isinstance(n, str) and ("Settings" in n or "another property" in n or "pick " in n.lower()):
-            a["pct_note"] = GUEST_NO_LOCATION if a.get("pct_reason") == "no_location" else GUEST_PART
+    told what's outside its view, so: no rut note, no "log it" hint, no "set it in Settings" (what's wrong stays,
+    in words for someone who can't fix it), nothing about "another property", and "the owner's photos", not
+    "your". Which texts those are was written down where they were made (build's _guest: the text itself, and what
+    to say instead), never guessed from the words: a property may be called "Settings Creek"."""
+    gmap = f.pop("_guest", None)
+    if not isinstance(gmap, dict):
+        return _for_guest_old(f)       # a forecast stored by an older version (rebuilt soon after the upgrade)
+
+    def swap(notes):
+        return [gmap.get(n, n) for n in notes or [] if not (n in gmap and gmap[n] is None)]
+
+    def animal(a):
+        if isinstance(a, dict):
+            for k in ("pct_note", "accuracy_note"):
+                if isinstance(a.get(k), str) and a[k] in gmap:
+                    a[k] = gmap[a[k]]
     for a in (f.get("animals") or {}).values():
-        note(a)
+        animal(a)
     for pr in f.get("properties") or []:
         for a in (pr.get("animals") or {}).values():
-            if isinstance(a, dict):
-                note(a)
-        pr["notes"] = [_guest_note(n) for n in pr.get("notes") or [] if RUT_NOTE not in n.lower()]
+            animal(a)
+        pr["notes"] = swap(pr.get("notes"))
     if f.get("notes"):
-        f["notes"] = [_guest_note(n) for n in f["notes"] if RUT_NOTE not in n.lower()]
+        f["notes"] = swap(f["notes"])
     if "fit_hint" in f:
         f["fit_hint"] = None
     return f
 
 
-def _guest_note(n: str) -> str:
-    """A note without its "…: do this in Settings → …" half (what's wrong stays; the fix is the owner's)."""
-    if "Settings" not in n:
-        return n
-    head = n[:n.index("Settings")]
-    return head[:head.rindex(":")].rstrip() + "." if ":" in head else "The owner has a setting to finish for this view."
+def _for_guest_old(f: dict) -> dict:
+    """for_guest for a forecast stored before texts were marked where they're written (no _guest): by the words,
+    the only way left. It's served only until the first rebuild after the upgrade."""
+    def cut(n):
+        if not isinstance(n, str) or "Settings" not in n:
+            return n
+        head = n[:n.index("Settings")]
+        return head[:head.rindex(":")].rstrip() + "." if ":" in head else None
+
+    def notes(ns):
+        return [c for c in (cut(n) for n in ns or [] if not (isinstance(n, str) and RUT_NOTE in n.lower()))
+                if c is not None]
+
+    def animal(a):
+        n = a.get("pct_note") if isinstance(a, dict) else None
+        if isinstance(n, str) and ("Settings" in n or "another property" in n or "pick " in n.lower()):
+            a["pct_note"] = GUEST_NO_LOCATION if a.get("pct_reason") == "no_location" else GUEST_PART
+    for a in (f.get("animals") or {}).values():
+        animal(a)
+    for pr in f.get("properties") or []:
+        for a in (pr.get("animals") or {}).values():
+            animal(a)
+        pr["notes"] = notes(pr.get("notes"))
+    if f.get("notes"):
+        f["notes"] = notes(f["notes"])
+    if "fit_hint" in f:
+        f["fit_hint"] = None
+    return f
 
 
 def without_old_pct(f: dict) -> dict:

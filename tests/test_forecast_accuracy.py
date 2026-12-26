@@ -594,7 +594,9 @@ def test_a_selection_of_part_of_the_cameras_gets_no_percentage(demo, tmp_path):
     one = con.execute("SELECT min(camera) FROM cameras").fetchone()[0]
     a = forecast.build(con, s, cameras=[one])["animals"].get("deer_all")
     if a:                                                   # enough visits on that camera alone for a forecast
-        assert not a["show_pct"] and a["pct_note"] == forecast.PCT_NOTE_PART and a["pct_reason"] == "not_reliable"
+        # round 4 (R4-3): the whole passed, so the reason is "part" (no % for a part by design), not "not reliable"
+        assert not a["show_pct"] and a["pct_note"] == forecast.PCT_NOTE_PART and a["pct_reason"] == "part"
+        assert all(w["pct_reason"] == "part" for w in a["windows"])
         assert all(w["p"] is None for w in a["windows"])
 
 

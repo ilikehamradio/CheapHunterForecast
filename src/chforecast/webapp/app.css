@@ -724,6 +724,8 @@ table.form input.facing-range{flex:1 1 160px;width:auto;min-width:120px;max-widt
 /* a visible gap between the words and the button, beside them or wrapped under them (never touching) */
 .note .bannerbtn{margin:8px 0 2px 8px}
 .banner .bannerbtn{margin:8px 0 2px 8px;padding:3px 10px;font-size:13px;text-decoration:none;display:inline-block;vertical-align:baseline}
+/* a phone: the button on its own line under the words, so the last word never drops down beside it */
+@media (max-width:520px){.banner .bannerbtn{display:table;margin:8px 0 2px}}
 /* the same button at the end of a note under the best sits: on its own line on a phone, so it gets room above */
 .sitnote .bannerbtn{margin:8px 0 0 8px;display:inline-block;text-decoration:none}
 /* the owner's Log it under a cutoff note: on its own line (the note's lines keep an even gap), the banner button's size */

@@ -560,8 +560,12 @@ def test_the_forecast_words_the_accuracy_with_the_cutoff(tmp_path):
     selfcheck.save(con, m)
     a = forecast.build(con, s)["animals"]["deer_all"]
     assert a["show_pct"] and a["accuracy_note"].startswith("Checked against 6 weeks of your photos:")
-    last = lambda: forecast.build(con, s)["animals"]["deer_all"]["accuracy_note"].startswith("Checked against your last 6 weeks")
-    # the check ran to the newest day at another property: "your last" is still true (fit_note names who waits)
+    # round 4 (R4-7): while a cutoff note is shown right under it (a camera here waits: fit_through), the accuracy
+    # note never says "your last N weeks", whatever the stored check says about its own end (this test expected
+    # "your last 6 weeks" in these cases before)
+    last = lambda: (forecast.build(con, s)["fit_note"] is not None and forecast.build(con, s)["animals"]["deer_all"][
+        "accuracy_note"].startswith("Checked against 6 weeks of your photos:"))
+    # the check ran to the newest day at another property
     m.update(checked_through=forecast.build(con, s)["data_as_of"])
     selfcheck.save(con, m)
     assert last()

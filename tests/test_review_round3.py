@@ -86,7 +86,7 @@ def test_the_oddest_visit_times_the_api_takes_dont_stop_the_forecast(service, ts
     for kind in ("removed", "card"):
         r = client.post("/api/v1/refills", headers=ADMIN, json={"ts": ts, "camera": "sd", "kind": kind})
         # round 3 (R3-7): a taken-down visit dated in the future is refused at entry, in plain words
-        if kind == "removed" and ts.startswith("9999"):
+        if ts.startswith("9999"):              # round 4 (R4-9): any visit dated in the future, not only this kind
             assert r.status_code == 422 and "in the future" in r.json()["detail"], r.text
             with service.writer() as con:      # stored anyway (a hand edit, an older server): still no crash
                 con.execute("INSERT INTO refills (property_id, ts, camera, kind) VALUES (1, ?, 'sd', 'removed')", (ts,))
@@ -111,8 +111,9 @@ def test_a_taken_down_visit_dated_in_the_far_future_doesnt_end_every_later_wait(
     assert r.status_code == 422, r.text
     assert r.json()["detail"] == ("That date is in the future, so the camera can’t have been taken down then. "
                                   "Check the year.")
-    assert client.post("/api/v1/refills", headers=ADMIN,
-                       json={"ts": "2062-01-01T10:00", "camera": "sd", "kind": "card"}).status_code == 201
+    r = client.post("/api/v1/refills", headers=ADMIN, json={"ts": "2062-01-01T10:00", "camera": "sd", "kind": "card"})
+    assert r.status_code == 422 and r.json()["detail"] == (                # round 4 (R4-9): any kind of visit
+        "That date is in the future. A visit is logged once it has happened: check the year.")
     with service.writer() as con:
         con.execute("INSERT INTO refills (property_id, ts, camera, kind) VALUES (1, '2062-01-01T10:00', 'sd', 'removed')")
         assert M.gather(con, service.settings, {"sd", "cell"})[0].until is not None

@@ -233,7 +233,8 @@ const noPctLabel = (m, w) => {
   // the server sends one (w.pct_reason): with several properties, only a card at a property that has no location
   // says "Location needed"
   const r = w && w.pct_reason ? w.pct_reason : m && m.pct_reason === "no_location" ? "no_location" : (F && F.self_check && F.self_check.pending) ? "checking" : (m && m.pct_reason) || (pctPending(m) ? "checking" : /reliable/.test((m && m.pct_note) || "") ? "not_reliable" : "more_weeks");
-  return r === "no_location" ? "Location needed" : r === "checking" ? "Checking…" : r === "not_reliable" ? "Not reliable yet" : "More weeks needed";
+  // part: the forecast passed its check, and a % is shown for all the cameras together only (the note says so)
+  return r === "no_location" ? "Location needed" : r === "checking" ? "Checking…" : r === "part" ? "All cameras only" : r === "not_reliable" ? "Not reliable yet" : "More weeks needed";
 };
 // no location for sun times and weather, in plain words with the way to fix it (the owner: a button to the card;
 // a shared view: who can fix it)

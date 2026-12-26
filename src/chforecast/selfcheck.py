@@ -426,7 +426,7 @@ def _stored_range(rg) -> dict | None:
     return rg
 
 
-def accuracy_note(acc: dict | None, name: str, through=None) -> str | None:
+def accuracy_note(acc: dict | None, name: str, through=None, guest=False) -> str | None:
     """'How often it was right', in plain words (proposed wording): the sits the forecast rated best (its top fifth)
     against every sit, over the weeks the self-check checked. through (anything true): newer photos were left out
     (a camera's card not pulled yet), so the weeks aren't "your last" ones and the note doesn't say so. The day
@@ -435,7 +435,9 @@ def accuracy_note(acc: dict | None, name: str, through=None) -> str | None:
         return None
     what = name.lower().removeprefix("any ")
     art = "an" if what[:1] in "aeiou" else "a"
-    weeks = f"{acc['weeks']} weeks of your photos" if through else f"your last {acc['weeks']} weeks of photos"
+    whose = "the owner’s" if guest else "your"         # a share key reads it too: the photos aren't the guest's
+    weeks = (f"{acc['weeks']} weeks of {whose} photos" if through
+             else f"{whose} last {acc['weeks']} weeks of photos")
     return (f"Checked against {weeks}: the sits it rated best had {art} {what} "
             f"visit {round(100 * acc['best_hit'])}% of the time, against {round(100 * acc['all_hit'])}% for a "
             "usual sit.")

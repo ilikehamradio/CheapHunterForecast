@@ -274,7 +274,7 @@ Per animal (`animals{g}`, and per property in `properties[].animals{g}` for `hou
 | `pct_note` | string or `null` | Why there's no percentage, in plain words ("Needs more weeks of photos for a percentage: …", "Not reliable enough yet on your photos: …", "Checking the forecast…"); `null` when `show_pct` With several properties and only some without a location it names them ("No location for Back forty: set it in Settings → Location & time …") and, when the located ones were checked, says which to pick to see their percentages (the check leaves a property without a location out and scores the others together). A selection of part of the located cameras, while a property outside it has no location, is told so without that property's name |
 | `show_range` | bool | One % isn't reliable but a range is (it held week by week and is at most 40 points wide): the windows carry `pct_low`/`pct_high`, and `pct_note` explains it. `pct_reason` stays `not_reliable` for older apps |
 | `range` | object or `null` | With `show_range`: `half_pts` (give or take, in points), `weeks` and `held` (how many checked weeks a range that wide held) |
-| `pct_reason` | string or `null` | The same in a word, for a card: `no_location` (no location for sunrise, sunset and weather: the owner sets it in Settings → Location & time; it comes first, before `checking`), `checking`, `more_weeks` or `not_reliable`; `null` when `show_pct` |
+| `pct_reason` | string or `null` | The same in a word, for a card: `no_location` (no location for sunrise, sunset and weather: the owner sets it in Settings → Location & time; it comes first, before `checking`), `checking`, `more_weeks` or `not_reliable`; `null` when `show_pct` `part`: the check passed and a % is shown for all the cameras together only; this selection is a part of them (a camera or a property picked alone, a share key for one property), which gets no % by design. Say that (the web app: "All cameras only"), not "not reliable" |
 | `usual` | 0..1 | How often a usual hour in shooting light had a visit (recency-weighted) |
 | `usual_sit` | 0..1 | The same for a usual 2-hour sit |
 | `sit_k` | 0.5..1.5 | How the two hours of a sit are linked |
@@ -329,8 +329,13 @@ never come: "If you took that camera down, log it and the check catches up." Sho
 A share key always gets `null`, and its notes never send it to Settings or mention properties outside its view:
 the reason stays, in words for someone who can't fix it.
 
-`POST /api/v1/refills` with `kind: "removed"` and a `ts` after now (more than a day ahead) answers 422: "That date
-is in the future, so the camera can’t have been taken down then. Check the year."
+`POST /api/v1/refills` with a `ts` after now (more than a day ahead) answers 422, whatever the kind: "That date
+is in the future. A visit is logged once it has happened: check the year." (for `kind: "removed"`: "That date is
+in the future, so the camera can’t have been taken down then. Check the year.")
+
+What a share key gets is worded for someone who can't change the server: "the owner’s last 9 weeks of photos",
+not "your". The texts to swap are marked where the server writes them, never found by their words, so a property
+named "Settings Creek" keeps its notes.
 
 **`p: null`.** While the self-check hasn't found an animal's percentages reliable (`show_pct: false`, for example on a
 new server, before about 4 weeks of photos, or for an animal whose percentages didn't come close to what happened),
