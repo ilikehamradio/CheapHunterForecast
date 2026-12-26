@@ -811,7 +811,8 @@ table.visitlog td{vertical-align:middle}
 .fixgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(132px,calc(50% - 4px)),1fr));gap:8px;margin:10px 0}
 .fixgrid .fixpick{min-height:48px;font-size:16px;white-space:normal;overflow-wrap:anywhere;padding:8px 10px}
 .fixgrid .fixpick.deer{border-width:2px}.fixgrid .fixpick[disabled]{opacity:.55;cursor:default}
-.fixgrid .fixpick small{font-weight:400}
+.fixgrid .fixpick small{font-weight:400}.fixgrid .fixpick[hidden]{display:none}
+.fixgrid .fixmore{min-height:48px;font-size:16px;padding:8px 10px;color:var(--link)}
 .fixcount{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:4px 0}.fixcount select{min-height:40px;margin-left:6px}
 .fixwhich{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:8px 0 0}.fixwhich .lbl{font-size:13px;color:var(--text-secondary);width:100%}.fixwhich .chip{min-height:40px;font-size:15px}
 .lightbox.fixing{overflow-y:auto;justify-content:flex-start;padding-top:56px}.lightbox.fixing img{max-height:38vh}

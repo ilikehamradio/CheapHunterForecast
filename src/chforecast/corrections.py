@@ -45,14 +45,14 @@ TRAINS_AS = {OTHER: training.NOT_DEER}   # what each pick trains as, if not itse
 
 
 HINT = "stump, salt block, branch"         # what the server most often takes for an animal
-COMMON = ("raccoon", "turkey", "coyote")   # the usual mix-ups, right after the deer
+COMMON = ("turkey", "raccoon", "coyote", "squirrel", "rabbit")   # the usual ones, right after the deer
 
 
 def choices(classifier) -> list[dict]:
-    """The picker: Not an animal first (with what's usually taken for one), then buck, doe, deer (not sure), fawn, every
-    animal there's a name for and the model's own classes (raccoon, turkey and coyote first), then Something else,
-    Person, Vehicle. Whether the model can tell an
-    animal apart, or it's unchecked in Animals in your area, doesn't matter here: that's about what the server spots
+    """The picker: Not an animal first (with what's usually taken for one), then buck, doe, deer (not sure), fawn and the
+    usual others (COMMON); then, marked "more" (a picker may keep them behind a "More animals" button; one that doesn't
+    know the mark lists them all), every other animal there's a name for, the model's own classes, Something else,
+    Person and Vehicle. Whether the model can tell an animal apart, or it's unchecked in Animals in your area, doesn't matter here: that's about what the server spots
     by itself, and a person looking at the photo knows what it is."""
     classes = dict.fromkeys([*LABELS, *(getattr(classifier, "classes", None) or [])])
     species = sorted((c for c in classes if c not in DEER and c not in ("none", "animal", OTHER)),
@@ -60,7 +60,8 @@ def choices(classifier) -> list[dict]:
     picks = [NOT_ANIMAL, "buck", "doe", "deer", "fawn", *species, OTHER, *PEOPLE]
     return [{"label": c, "name": NAMES.get(c, c.title()),
              "group": "deer" if c in DEER else "people" if c in PEOPLE else "none" if c == NOT_ANIMAL else "animal",
-             **({"hint": HINT} if c == NOT_ANIMAL else {})}
+             **({"hint": HINT} if c == NOT_ANIMAL else {}),
+             **({} if c in (NOT_ANIMAL, *DEER, *COMMON) else {"more": True})}
             for c in picks]
 
 

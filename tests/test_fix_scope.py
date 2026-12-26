@@ -300,6 +300,25 @@ def test_the_picker_with_junk():
     assert "This changes this photo only." in h and "<b>x</b>" not in h and "null" not in h and "undefined" not in h
 
 
+def test_the_usual_animals_first_and_the_rest_behind_more():
+    more = [{"label": x, "name": x.title(), "group": "animal", "more": True} for x in ("bear", "elk", "other")]
+    draw = lambda **o: node("globalThis.window = globalThis; globalThis.document = {addEventListener() {}};"  # noqa: E731
+                            "require(process.argv[1]); require(process.argv[2]);"
+                            f"console.log(JSON.stringify(window.chfFix.html({json.dumps(PICKS + more)}, {json.dumps(o)})))",
+                            WEB / "plain.js", WEB / "fixanimal.js")
+    away = lambda h: re.findall(r'data-label="(\w+)" data-away hidden', h)  # noqa: E731
+    h = draw()
+    assert away(h) == ["bear", "elk", "other"] and 'aria-expanded="false">More animals<' in h
+    assert h.index(">Turkey") < h.index("fixmore") < h.index(">Bear")
+    h = draw(more=True)                                            # open: nothing taken away, and it can close again
+    assert away(h) == [] and 'aria-expanded="true">Show fewer<' in h and h.count("fixpick") == 7
+    # what it shows now is never behind the button
+    look = {"photos": 1, "most": 1, "now": "elk", "labels": [{"label": "elk", "name": "Elk", "boxes": 1}], "others": []}
+    h = draw(look=look)
+    assert away(h) == ["bear", "other"] and off(h) == ["elk"] and h.index(">Elk") < h.index("fixmore")
+    assert "fixmore" not in picker({})                             # nothing to hide: no button
+
+
 def test_a_busy_server_is_asked_again_and_the_choice_is_kept():
     out = node(r"""
 globalThis.window = globalThis; globalThis.document = {body: null, addEventListener() {}};

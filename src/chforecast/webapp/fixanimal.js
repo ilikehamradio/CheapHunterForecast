@@ -32,6 +32,7 @@ async function look(o) {
 const most = o => Math.max(1, o.look ? o.look.most : o.most || 1);
 const nowIs = o => o.look ? o.look.now : null;
 const clock = ts => { const h = +ts.slice(11, 13); return ((h % 12) || 12) + ":" + ts.slice(14, 16) + (h < 12 ? " AM" : " PM"); };
+const MORE = ["More animals", "Show fewer"];
 const plural = (n, name) => { const w = window.chfPlain.animalNoun(name); return n + " " + (n === 1 ? w : window.chfPlain.animalNouns(w)); };
 const list = xs => xs.length < 2 ? xs.join("") : xs.slice(0, -1).join(", ") + " and " + xs[xs.length - 1];
 // "This changes the doe in the whole visit: 3 photos, 8:00 AM to 8:12 AM."
@@ -52,7 +53,9 @@ const othersText = o => { const x = o.look && o.look.others || []; if (!x.length
 // show it on the card now, returns what puts the card back; onSaved(result), onFailed(error), onClose()}
 function html(picks, o) {
   const now = nowIs(o), n = most(o);
-  const btn = c => '<button type="button" class="btn fixpick' + (c.group === "none" ? " fixnone" : "") + (c.group === "deer" ? " deer" : "") + '" data-label="' + esc(c.label) + '"'
+  // the usual animals and what it shows now; the rest behind More animals, which opens them in the same grid
+  const shows = new Set([now, o.from].concat(o.look ? o.look.labels.map(x => x.label) : [])), away = c => c.more && !shows.has(c.label);
+  const btn = c => '<button type="button" class="btn fixpick' + (c.group === "none" ? " fixnone" : "") + (c.group === "deer" ? " deer" : "") + '" data-label="' + esc(c.label) + '"' + (away(c) ? " data-away" + (o.more ? "" : " hidden") : "")
     + (c.label === now ? ' disabled data-now title="What it is now"' : "") + ">" + esc(c.name)
     + (c.label === now ? " <small>(now)</small>" : "") + (c.hint ? ' <small class="fixhint">' + esc(c.hint) + "</small>" : "") + "</button>";
   const none = picks.filter(c => c.group === "none"), rest = picks.filter(c => c.group !== "none");   // a stump isn't one more animal: a row of its own
@@ -69,7 +72,9 @@ function html(picks, o) {
     + '<button type="button" class="btn fixx" aria-label="Close, keep it as it is">✕ Close</button></div>'
     + (o.was ? '<p class="note fixwas">It says: ' + esc(o.was) + "</p>" : "") + which + scope
     + '<p class="fixscope" role="status">' + esc(scopeText(o)) + (also ? " <span>" + esc(also) + "</span>" : "") + "</p>"
-    + none.map(btn).join("") + '<div class="fixgrid" role="group" aria-labelledby="fixh">' + rest.map(btn).join("") + "</div>"
+    + none.map(btn).join("") + '<div class="fixgrid" role="group" aria-labelledby="fixh">' + rest.filter(c => !away(c)).map(btn).join("")
+    + (rest.some(away) ? '<button type="button" class="btn fixmore" aria-expanded="' + !!o.more + '">' + MORE[+!!o.more] + "</button>" : "")
+    + rest.filter(away).map(btn).join("") + "</div>"
     + '<div class="fixcount"><label>How many at once? <select class="fixn" aria-label="How many at once">'
     + [...Array(Math.max(6, n))].map((_, i) => '<option value="' + (i + 1) + '"' + (i + 1 === n ? " selected" : "") + ">" + (i + 1) + "</option>").join("")
     + "</select></label>" + (n > 1 ? ' <span class="note">It counted ' + n + ". If that’s wrong, change it, then tap the animal.</span>" : "") + "</div>"
@@ -108,6 +113,9 @@ function bind(el, o) {
   el.querySelectorAll("[data-kind]").forEach(b => b.onclick = () => { o.kind = b.dataset.kind || null; press(b, "data-kind"); aim(); again('[data-kind="' + (o.kind || "") + '"]'); });
   el.querySelectorAll("[data-only]").forEach(b => b.onclick = () => { o.only = !!b.dataset.only; press(b, "data-only"); aim(); again('[data-only="' + b.dataset.only + '"]'); });
   el.querySelectorAll(".fixpick").forEach(b => b.onclick = () => save(el, o, b.dataset.label));
+  const more = el.querySelector(".fixmore");         // stays where it is; nothing shown goes away
+  if (more) more.onclick = () => { o.more = !o.more; more.setAttribute("aria-expanded", String(o.more)); more.textContent = MORE[+o.more];
+    el.querySelectorAll("[data-away]").forEach(b => { b.hidden = !o.more; }); };
   // the same animal, only fewer or more of them: its button works once the number is changed
   const n = el.querySelector(".fixn"), now = el.querySelector("[data-now]");
   if (now) n.onchange = () => { now.disabled = +n.value === most(o); };
@@ -163,7 +171,11 @@ function show(el, card, o, picks) {
   el.innerHTML = html(picks, o);
   open = {el, card, opts: o}; bind(el, o);
 }
-const settle = el => { el.scrollIntoView({block: "nearest"}); el.querySelector(".fixpick:not([disabled])").focus({preventScroll: true}); };
+// in view below the page's sticky tabs, from its top when it's taller than what's left
+const settle = el => {
+  const bar = el.closest(".lightbox") ? 0 : Math.max(0, ...[...document.querySelectorAll("nav.tabs")].filter(x => getComputedStyle(x).position === "sticky").map(x => x.offsetHeight));
+  el.style.scrollMarginTop = bar + 8 + "px";
+  el.scrollIntoView({block: el.offsetHeight + bar + 8 > innerHeight ? "start" : "nearest"}); el.querySelector(".fixpick:not([disabled])").focus({preventScroll: true}); };
 // the picker for a card: right after it in its gallery (a whole row), the card outlined
 async function forCard(card, o) {
   if (open && open.card === card) { close(); return; }

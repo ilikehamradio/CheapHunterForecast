@@ -112,10 +112,13 @@ def test_share_keys_and_no_key_get_nothing(client):
 def test_choices_are_the_picker(client):
     r = client.get("/api/v1/corrections/choices", headers=A).json()
     labels = [c["label"] for c in r["choices"]]
-    assert labels[:5] == ["none", "buck", "doe", "deer", "fawn"] and labels[5:8] == ["raccoon", "turkey", "coyote"]
+    assert labels[:5] == ["none", "buck", "doe", "deer", "fawn"] and labels[5:10] == ["turkey", "raccoon", "coyote", "squirrel", "rabbit"]
     assert labels[-3:] == ["other", "person", "vehicle"] and r["learns"] and len(labels) == len(set(labels))
     assert r["choices"][0] == {"label": "none", "name": "Not an animal", "group": "none",
                                "hint": "stump, salt block, branch"}
+    # the usual ones first; the rest, all at the end, are marked for a "More animals" button
+    assert [c["label"] for c in r["choices"] if not c.get("more")] == labels[:10]
+    assert {"other", "person", "vehicle", "bear", "dog"} <= {c["label"] for c in r["choices"] if c.get("more")}
 
 
 def test_photo_fix_counts_at_once_and_undo_puts_it_back(client, svc):
@@ -367,7 +370,7 @@ def test_a_correction_survives_retrain_recheck_backfill_and_reprocessing(client,
 
 def test_choices_without_a_species_model_still_list_the_usual_species():
     labels = [c["label"] for c in corrections.choices(models.Unclassified())]
-    assert labels[:8] == ["none", "buck", "doe", "deer", "fawn", "raccoon", "turkey", "coyote"] and "bear" in labels
+    assert labels[:8] == ["none", "buck", "doe", "deer", "fawn", "turkey", "raccoon", "coyote"] and "bear" in labels
     assert labels[-3:] == ["other", "person", "vehicle"]
 
 

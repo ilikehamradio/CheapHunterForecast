@@ -62,8 +62,8 @@ def draw(path: Path, boxes, rng):
     im.save(path, "JPEG", quality=85)
 
 
-def build(data: Path):
-    real = Path(__file__).resolve().parent / "demo-photos"
+def build(data: Path, drawn: bool = False):
+    real = Path(__file__).resolve().parent / ("no-photos" if drawn else "demo-photos")
     subprocess.run([sys.executable, str(ROOT / "tools" / "demo_db.py"), str(data), "--fake"]
                    + (["--photos", str(real)] if (real / "photos.json").exists() else []), check=True)
     con = db.init(data / "forecast.db")
@@ -101,9 +101,10 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("data_dir", type=Path)
     ap.add_argument("--port", type=int, default=8767)
+    ap.add_argument("--drawn", action="store_true", help="only drawn animals, no trail-camera photos")
     a = ap.parse_args()
     if not (a.data_dir / "forecast.db").exists():
-        build(a.data_dir)
+        build(a.data_dir, a.drawn)
     os.environ.update(DATA_DIR=str(a.data_dir), PHOTO_SOURCE=f"local:{a.data_dir / 'photos'}", API_TOKEN=TOKEN,
                       WEATHER_ENABLED="false", LAT="33.30", LON="-108.45", TZ="America/Denver",
                       PUBLIC_URL="https://forecast.example.com", MODELS_DIR=str(a.data_dir / "no-models"))
