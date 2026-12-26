@@ -547,16 +547,20 @@ def eta_minutes(rows: int, groups: int) -> int:
 def photo_mark(con) -> dict:
     """What the check saw: the newest photo row, the newest photo time and how many photos were done (late_photos
     and grown compare with them). The count catches photos that keep an older row id: queued before the check but
-    processed after it (the worker goes by path, not row), queued again, or brought in by a merge."""
-    r = con.execute("SELECT max(photo_id), max(ts), count(*) FROM photos WHERE status = 'done' AND ts IS NOT NULL"
-                    ).fetchone()
+    processed after it (the worker goes by path, not row), queued again, or brought in by a merge. Photos dated in
+    the future (a camera clock never set) are left out, so one 2099 photo isn't the newest photo and doesn't make
+    the check run again and again."""
+    r = con.execute("SELECT max(photo_id), max(ts), count(*) FROM photos WHERE status = 'done' AND ts IS NOT NULL "
+                    "AND ts <= ?",
+                    (db.future_cutoff(),)).fetchone()
     return {"photo_max_id": r[0], "photo_max_ts": r[1], "photo_count": r[2]}
 
 
 def _counts(con, m: dict) -> tuple[int, int]:
-    """Photos done now, and those of them taken no later than the check's newest photo."""
-    r = con.execute("SELECT count(*), coalesce(sum(ts <= ?), 0) FROM photos WHERE status = 'done' AND ts IS NOT NULL",
-                    (m.get("photo_max_ts") or "",)).fetchone()
+    """Photos done now (not those dated in the future), and those of them taken no later than the check's newest
+    photo."""
+    r = con.execute("SELECT count(*), coalesce(sum(ts <= ?), 0) FROM photos WHERE status = 'done' AND ts IS NOT NULL "
+                    "AND ts <= ?", (m.get("photo_max_ts") or "", db.future_cutoff())).fetchone()
     return r[0], r[1]
 
 

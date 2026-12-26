@@ -23,8 +23,9 @@ from starlette.middleware.gzip import GZipMiddleware
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 from typing import Annotated
 
-from pydantic import BaseModel, Field, StrictBool, StrictInt, StringConstraints, field_validator
+from pydantic import Field, StrictBool, StrictInt, StringConstraints, field_validator
 
+from .body import Body
 from . import (API_VERSION, __version__, access, admin_web, appsignin, db, devices, firstrun, forecast, hashfill, pairing, pipeline,
                places, recheck_web, setup_web, storage_web, teach_web, upload_web, views, web, corrections_web)
 from .pipeline import queue_counts
@@ -63,12 +64,12 @@ def words(items) -> str:
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 
 
-class Redeem(BaseModel):
+class Redeem(Body):
     code: str = Field(max_length=40)
     name: str | None = Field(None, max_length=30)     # "CheapHunter app"; the list adds the system (devices.py)
 
 
-class CameraPatch(BaseModel):
+class CameraPatch(Body):
     name: Name | None = None
     note: str | None = Field(None, max_length=500)
     clock: str | None = Field(None, pattern="^(local|always_dst|always_std)$")
@@ -89,14 +90,14 @@ class CameraPatch(BaseModel):
         return 0 if v == 360 else v
 
 
-class CameraView(BaseModel):
+class CameraView(Body):
     """The owner's "Same view as…" for one camera: auto (worked out from the map), own (on its own) or same (watches
     the same spot as the camera in `with`, and whatever that one is grouped with)."""
     view: str = Field(..., pattern="^(auto|own|same)$")
     with_: str | None = Field(None, alias="with", min_length=1, max_length=200)
 
 
-class Refill(BaseModel):
+class Refill(Body):
     """A trip to the cameras ("I was at a camera"). camera and kind are optional, so older apps that send only ts,
     note and property_id still work. With a camera, the property is that camera's."""
     ts: str = Field(..., pattern=ISO_RE)
@@ -109,14 +110,14 @@ class Refill(BaseModel):
     _date = field_validator("ts")(real_date)
 
 
-class PropertyNew(BaseModel):
+class PropertyNew(Body):
     name: Name
     note: str = Field("", max_length=500)
     lat: float | None = Field(None, ge=-90, le=90)   # None: use the server's default location
     lon: float | None = Field(None, ge=-180, le=180)
 
 
-class PropertyPatch(BaseModel):
+class PropertyPatch(Body):
     name: Name | None = None
     note: str | None = Field(None, max_length=500)
     lat: float | None = Field(None, ge=-90, le=90)   # send both as null to go back to the default location
@@ -130,7 +131,7 @@ class PropertyPatch(BaseModel):
         return admin_web.SettingsPatch._season_date(v)
 
 
-class Feeder(BaseModel):
+class Feeder(Body):
     enabled: bool = False
     since: str | None = Field(None, pattern=ISO_RE)
     times: list[str] = Field(default_factory=list, max_length=12)
@@ -139,19 +140,19 @@ class Feeder(BaseModel):
     _date = field_validator("since")(real_date)
 
 
-class PhotosAck(BaseModel):
+class PhotosAck(Body):
     """The owner accepts access.PHOTOS_DISCLAIMER, once for the server: needed before any key gets photos. Strict
     types: consent is a JSON true, never a string or 1 coerced into one."""
     accept: StrictBool = False
     version: StrictInt = 0
 
 
-class UpdateCheck(BaseModel):
+class UpdateCheck(Body):
     """Check for new versions (updates.py): the same setting as Settings → Status → Updates in the web app."""
     enabled: bool
 
 
-class ShareKeyNew(BaseModel):
+class ShareKeyNew(Body):
     label: Name
     scopes: list[str] = Field(..., min_length=1, max_length=len(access.SCOPES))
     properties: list[int] | None = Field(None, max_length=200)  # every camera on these, now and later
@@ -159,7 +160,7 @@ class ShareKeyNew(BaseModel):
     photos_ack: PhotosAck | None = None                         # with the photos scope: required
 
 
-class ShareKeyPatch(BaseModel):
+class ShareKeyPatch(Body):
     label: Name | None = None
     scopes: list[str] | None = Field(None, min_length=1, max_length=len(access.SCOPES))
     properties: list[int] | None = Field(None, max_length=200)  # left out: unchanged
@@ -466,7 +467,8 @@ def create_app(service) -> FastAPI:
     def resolve(tok: str) -> access.Principal | None:
         if not tok:
             return None
-        if secrets.compare_digest(tok, pairing.get_token(s)):
+        # bytes: compare_digest refuses a str with non-ASCII characters (a pasted emoji or curly quote)
+        if secrets.compare_digest(tok.encode("utf-8", "surrogateescape"), pairing.get_token(s).encode()):
             return access.ADMIN
         if tok.startswith(devices.PREFIX):          # a device added with a pairing code (devices.py)
             dev = devices.lookup(service.reader(), tok)
@@ -549,7 +551,9 @@ def create_app(service) -> FastAPI:
         q = queue_counts(c)
         fc = c.execute("SELECT built_at, data_as_of FROM forecasts WHERE selection = '' "
                        "ORDER BY forecast_id DESC LIMIT 1").fetchone()
-        last = c.execute("SELECT max(ts) FROM photos WHERE status = 'done'").fetchone()[0]
+        last = c.execute("SELECT max(ts) FROM photos WHERE status = 'done' AND ts <= ?",
+                         (db.future_cutoff(s.zone),)).fetchone()[0]
+        future = db.future_photos(c, s.zone)
         cams = [dict(r) for r in c.execute(
             "SELECT c.camera, c.name, c.property_id, c.clock, c.offset_hours, "
             "count(CASE WHEN p.status = 'done' THEN 1 END) AS photos, "
@@ -561,6 +565,7 @@ def create_app(service) -> FastAPI:
         # (admin only, so every property is in scope and its name may be listed)
         missing = places.missing_locations(c, s)
         return {"version": __version__, "api_version": API_VERSION, "data_as_of": last,
+                "future_photos": future, "future_note": db.future_note(future),
                 "forecast_built_at": fc["built_at"] if fc else None,
                 "queue": {"pending": q.get("queued", 0), "done": q.get("done", 0), "errors": q.get("error", 0),
                           "duplicates": q.get("duplicate", 0)},
@@ -1095,6 +1100,7 @@ def create_app(service) -> FastAPI:
     app.include_router(web.router(service, admin, resolve, scope("photos"), principal, signins))
     app.include_router(admin_web.router(service, admin))
     app.add_exception_handler(admin_web.RequestValidationError, admin_web.validation_handler)
+    app.add_exception_handler(OverflowError, admin_web.overflow_handler)
     app.include_router(teach_web.router(service, admin))
     app.include_router(corrections_web.router(service, admin))
     app.include_router(recheck_web.router(service, admin))

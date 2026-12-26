@@ -22,8 +22,9 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.background import BackgroundTask
-from pydantic import BaseModel, Field, field_validator
+from pydantic import Field, field_validator
 
+from .body import Body
 from . import backup, db, fcmodel, firstrun, folders, hostkey, merge, model_download, models, pairing, photocheck, \
     providers, reroot, settings_store, sharelink, species, storages, tidy
 from .connect import OAUTH, REVOKE, ConnectError, Rclone, browse_local, check_name, choices, clean_path, link_name, \
@@ -68,13 +69,25 @@ async def validation_handler(request: Request, exc: RequestValidationError):
                         status_code=400 if request.url.path.startswith(QUIET_PREFIXES) else 422)
 
 
+OVERFLOW = "A number in this request is too big. Check it and try again."
+_HUGE_ID = re.compile(r"/[0-9]{19,}(/|$)")
+
+
+async def overflow_handler(request: Request, exc: OverflowError):
+    """A number too big for the database (an id like 99999999999999999999 in the address or the body) or for a
+    date: a plain answer, never a 500. An id in the address that no item can have is simply not found."""
+    if _HUGE_ID.search(request.url.path):
+        return JSONResponse({"detail": "Not found: nothing has that number."}, status_code=404)
+    return JSONResponse({"detail": OVERFLOW}, status_code=422)
+
+
 def _check_source(v):
     if v is not None and not (v.startswith("local:/") or v.startswith("rclone:")):
         raise ValueError("must start with local:/ or rclone:")
     return v
 
 
-class SettingsPatch(BaseModel):
+class SettingsPatch(Body):
     source: str | None = Field(None, max_length=500)
     lat: float | None = Field(None, ge=-90, le=90)
     lon: float | None = Field(None, ge=-180, le=180)
@@ -138,7 +151,7 @@ class SettingsPatch(BaseModel):
         return v
 
 
-class OAuthStart(BaseModel):
+class OAuthStart(Body):
     provider: str
     name: str = Field("", max_length=32)
     client_id: str = Field("", max_length=300)
@@ -146,27 +159,27 @@ class OAuthStart(BaseModel):
     replace: str = Field("", max_length=32)   # a saved sign-in of this service to sign in again (Change)
 
 
-class OAuthFinish(BaseModel):
+class OAuthFinish(Body):
     url: str = Field(..., max_length=4000)
 
 
-class NewRemote(BaseModel):
+class NewRemote(Body):
     provider: str
     name: str = Field("", max_length=32)
     fields: dict = Field(default_factory=dict)      # checked by providers.build, never echoed
 
 
-class EditRemote(BaseModel):
+class EditRemote(Body):
     provider: str
     fields: dict = Field(default_factory=dict)      # checked by providers.build, never echoed; blank secret: keep it
     clear: list[str] = Field(default_factory=list, max_length=10)   # saved secrets to remove
 
 
-class LinkCheck(BaseModel):
+class LinkCheck(Body):
     url: str                                         # length checked in sharelink: a 422 would echo it
 
 
-class LinkAdd(BaseModel):
+class LinkAdd(Body):
     url: str
     password: str = ""
     accept: bool = False
@@ -174,12 +187,12 @@ class LinkAdd(BaseModel):
     plain_ok: bool = False
 
 
-class LinkPassword(BaseModel):
+class LinkPassword(Body):
     name: str = Field(..., max_length=32)
     password: str = ""                               # checked in connect.set_link_password, never echoed
 
 
-class LinkChange(BaseModel):
+class LinkChange(Body):
     name: str = Field(..., max_length=32)
     url: str = ""                                    # blank: keep the link, change only its password
     password: str = ""
@@ -188,36 +201,36 @@ class LinkChange(BaseModel):
     plain_ok: bool = False
 
 
-class LinkAccept(BaseModel):
+class LinkAccept(Body):
     name: str = Field(..., max_length=32)
     accept: bool = False
     disclaimer_version: int = 0
 
 
-class HostKeyCheck(BaseModel):
+class HostKeyCheck(Body):
     host: str
     port: int | str = 22
 
 
-class ModelsDownload(BaseModel):
+class ModelsDownload(Body):
     replace: bool = False       # also replace model files that aren't the release's (your own export, or damaged)
 
 
-class BackupMake(BaseModel):
+class BackupMake(Body):
     password: str = ""          # empty: not protected. Length checked in the route, never echoed
 
 
-class MergeApply(BaseModel):
+class MergeApply(Body):
     id: str = Field(..., pattern="^[0-9a-f]{32}$")
     add_unseen: bool = False
 
 
-class PhotoCheck(BaseModel):
+class PhotoCheck(Body):
     prebuild: bool = True
     storage: int | None = None        # which storage to check (Folders & cameras); none: the default storage
 
 
-class FolderPick(BaseModel):
+class FolderPick(Body):
     storage: int
     folder: str = Field(..., min_length=1, max_length=255)
     read: bool = True
@@ -225,20 +238,20 @@ class FolderPick(BaseModel):
     new_name: str | None = Field(None, max_length=64)    # a new camera with this name
 
 
-class FolderPicks(BaseModel):
+class FolderPicks(Body):
     folders: list[FolderPick] = Field(..., max_length=2000)
 
 
-class StorageAdd(BaseModel):
+class StorageAdd(Body):
     source: str = Field(..., max_length=500)
     default: bool = False
 
 
-class StorageRemove(BaseModel):
+class StorageRemove(Body):
     photos: str = Field("keep", pattern="^(keep|remove)$")
 
 
-class TidyStart(BaseModel):
+class TidyStart(Body):
     folder: str = Field(..., min_length=1, max_length=200)
     camera: str | None = Field(None, max_length=64)       # a camera there now; none: a new one (new_name)
     new_name: str | None = Field(None, max_length=64)
@@ -246,20 +259,20 @@ class TidyStart(BaseModel):
     existing: bool = False                               # folder is a camera folder there now: they join its camera
 
 
-class TidyResume(BaseModel):
+class TidyResume(Body):
     warning: dict | None = None
 
 
-class PhotoSync(BaseModel):
+class PhotoSync(Body):
     cameras: dict[str, str] = Field(default_factory=dict, max_length=5000)   # folder -> camera id, or "+new"
     remove_all: bool = False
 
 
-class SourceTest(BaseModel):
+class SourceTest(Body):
     source: str = Field(..., max_length=500)
 
 
-class SourceUse(BaseModel):
+class SourceUse(Body):
     source: str = Field(..., max_length=500)
     remap: bool = False         # move the photos already known to their paths in the new folder (reroot.py)
 
@@ -282,7 +295,7 @@ def router(service, admin) -> APIRouter:
         over = settings_store.load(service.reader())
         return {"values": settings_store.snapshot(s), "env": settings_store.snapshot(env),
                 "overridden": sorted(over), "env_names": settings_store.EDITABLE, "tz": s.tz,
-                "warnings": {"public_url": pairing.url_warning(s.public_url)},
+                "warnings": {"public_url": pairing.url_warning(s.public_url), "env": env.env_problems},
                 "recount": {"pending": service.recount_pending,
                             "last": json.loads(db.get_meta(service.reader(), "last_recount") or "null")}}
 
@@ -308,9 +321,16 @@ def router(service, admin) -> APIRouter:
     @r.put("/settings")
     def put_settings(body: SettingsPatch):
         changes = body.model_dump(exclude_unset=True)
+        for k in ("public_url", "season_opener", "rut_peak"):
+            if k in changes and changes[k] is None:
+                changes[k] = ""                  # null clears it, like ""
+        empty = sorted(k for k, v in changes.items() if v is None and k not in ("lat", "lon"))
+        if empty:
+            raise HTTPException(422, f"{empty[0]} can't be empty: pick a value, or use Reset to go back to the "
+                                     "default.")
         if changes.get("source"):
             need_link_ack(changes["source"])
-        if ("lat" in changes) != ("lon" in changes):
+        if ("lat" in changes) != ("lon" in changes) or (changes.get("lat") is None) != (changes.get("lon") is None):
             raise HTTPException(422, "Give both the latitude and the longitude, or leave both empty.")
         if "tz" in changes and not changes["tz"]:
             raise HTTPException(422, "choose a time zone")
@@ -468,7 +488,7 @@ def router(service, admin) -> APIRouter:
             raise HTTPException(413, "that file is too large to be a backup of this server")
         try:
             pw = base64.b64decode(request.headers.get("x-backup-password", ""), validate=True).decode("utf-8")
-        except (binascii.Error, UnicodeDecodeError):
+        except (binascii.Error, ValueError):        # ValueError: not ASCII (UnicodeDecodeError is one too)
             raise HTTPException(400, "the password couldn't be read: type it again")
         if not restore_lock.acquire(blocking=False):
             raise HTTPException(409, "a restore is already running")
@@ -520,7 +540,7 @@ def router(service, admin) -> APIRouter:
             raise HTTPException(413, "that file is too large to be a backup of this server")
         try:
             pw = base64.b64decode(request.headers.get("x-backup-password", ""), validate=True).decode("utf-8")
-        except (binascii.Error, UnicodeDecodeError):
+        except (binascii.Error, ValueError):        # ValueError: not ASCII (UnicodeDecodeError is one too)
             raise HTTPException(400, "the password couldn't be read: type it again")
         upload = s.data_dir / f".merge-upload-{secrets.token_hex(8)}"
         got = 0

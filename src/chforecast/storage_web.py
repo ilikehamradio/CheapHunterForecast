@@ -13,8 +13,9 @@ import tempfile
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import Field
 
+from .body import Body
 from . import hardware, imports, sftp, storage, uploads
 
 WARNING = ("Home network only. Don't forward this port on your router or expose it to the internet: the inbox is "
@@ -28,29 +29,29 @@ LIBRARY_PROBLEM = ("The server couldn't make its own photo folder ({why}), so no
                    "again. Settings → Photos → Keep photos on this server shows the drive.")
 
 
-class CameraPick(BaseModel):
+class CameraPick(Body):
     camera: str = Field(..., min_length=1, max_length=64)
     remember: bool = True
 
 
-class SftpPatch(BaseModel):
+class SftpPatch(Body):
     enabled: bool | None = None
     mode: str | None = Field(None, pattern="^(upload|readwrite)$")
 
 
-class KeyAdd(BaseModel):
+class KeyAdd(Body):
     key: str = Field(..., max_length=16384)
 
 
-class KeyRemove(BaseModel):
+class KeyRemove(Body):
     fingerprint: str = Field(..., max_length=200)
 
 
-class SdPatch(BaseModel):
+class SdPatch(Body):
     enabled: bool
 
 
-class CardForget(BaseModel):
+class CardForget(Body):
     card_key: str = Field(..., max_length=200)
 
 

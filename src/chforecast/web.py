@@ -24,8 +24,9 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from PIL import Image, ImageOps
-from pydantic import BaseModel, Field
+from pydantic import Field
 
+from .body import Body
 from . import (__version__, access, appsignin, astro, db, devices, forecast, model_download, pairing, photocache, places, views,
                weather)
 from .models import DEER, LABELS, inside_crop
@@ -42,7 +43,7 @@ MIN_EXPOSURE_H = 24          # condition buckets with less camera time than this
 MAIN_GROUPS = ["deer_all", "buck", "doe", "fawn", "deer"]
 
 
-class Login(BaseModel):
+class Login(Body):
     token: str = Field(..., max_length=200)
 
 
