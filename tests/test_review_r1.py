@@ -319,7 +319,7 @@ def test_the_rut_note_goes_with_the_date_and_the_check_runs_with_photos_queued(s
                         (f"sd/q{i}.jpg", t0.strftime(ISO)))
         selfcheck.save(con, selfcheck.run(con, service.settings))
         assert not selfcheck.due(con, s=service.settings)
-        note = [n for n in forecast.build(con, service.settings)["notes"] if "peak of the rut" in n]
+        note = [n for n in forecast.build(con, service.settings)["notes"] if "rut date" in n or "peak of the rut" in n]
         assert note
     client = TestClient(create_app(service))
     ran = []
@@ -757,12 +757,12 @@ def test_the_rut_note_is_said_once_and_names_properties_only_when_they_differ(se
     pid = _two_properties(service)
     with service.writer() as con:
         f = forecast.build(con, service.settings)
-        assert rut_notes(f) == ["No peak of the rut set, so the forecast leaves the rut out. Enter it in Settings → "
-                                "Location & time if you know it."]
+        assert rut_notes(f) == ["No rut date, so the forecast leaves the rut out. Enter one in Settings → Cameras & "
+                                "properties → Properties if you know it."]
         con.execute("UPDATE properties SET rut_peak = '11-10' WHERE property_id = 1")
         f = forecast.build(con, service.settings)
-        assert rut_notes(f) == ["Back forty: no peak of the rut set, so the forecast leaves the rut out there. Enter "
-                                "it in Settings → Location & time if you know it."]
+        assert rut_notes(f) == ["Back forty: no rut date, so the forecast leaves the rut out. Enter one in Settings → "
+                                "Cameras & properties → Properties if you know it."]
         con.execute("UPDATE properties SET rut_peak = '11-12' WHERE property_id = ?", (pid,))
         assert rut_notes(forecast.build(con, service.settings)) == []
         # a date that isn't one (a hand edit, an old backup) is no date: the note is back, no crash
@@ -790,6 +790,9 @@ def test_a_share_key_doesnt_get_the_owners_rut_note(service):
     old = {"notes": ["Forecast only.", "Main property: no peak of the rut set, so the forecast leaves the rut out. "
                                        "Enter it in Settings if you know it."]}
     assert forecast.for_guest(old)["notes"] == ["Forecast only."]
+    new = {"notes": ["Forecast only.", "Main property: no rut date, so the forecast leaves the rut out. Enter one in "
+                                       "Settings → Cameras & properties → Properties if you know it."]}
+    assert forecast.for_guest(new)["notes"] == ["Forecast only."]
     for junk in ({}, {"notes": None}, {"notes": []}):
         forecast.for_guest(junk)
 

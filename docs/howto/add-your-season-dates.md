@@ -1,6 +1,6 @@
 ---
 title: Add your season dates
-summary: Settings → Location & time: optionally enter the day deer season opens and the peak of the rut where you hunt. The forecast uses them only if its check against your photos finds they help.
+summary: Settings → Location & time: optionally enter the day deer season opens. Each property's rut date is set on the property itself; the Peak of the rut here is only a fallback. The forecast uses them only if its check against your photos finds they help.
 keywords: season opener, opening day, rut, peak rut, pre-rut, post-rut, season dates, buck odds
 synonyms: when is the rut, add the rut, opening day, season start, rut dates, better buck forecast
 section: Location, weather and animals
@@ -10,9 +10,9 @@ disclaimers: regs, forecast-limits
 ---
 1. Open **Settings → Location & time**.
 2. **Deer season opens (optional)**: pick the month, then the day.
-3. **Peak of the rut (optional)**: pick the month, then the day the rut peaks where you hunt. Your state wildlife
-   agency often publishes it. Not sure? Leave it **Not set**: the forecast then leaves the rut out and its notes
-   say so.
+3. **Peak of the rut (optional)** is only a fallback. Every property has its own rut date, filled in from its
+   location ([fine-tune the rut date](fine-tune-the-rut-date.md)), and this one is used only for a property that
+   has none. Most people leave it **Not set**.
 
 Each pick saves by itself (a green "saved" note shows); there's no Save button on this card.
 

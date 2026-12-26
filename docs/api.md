@@ -38,7 +38,7 @@ so an uptime monitor can check `/` or `/api/v1/health` with either. The token is
 |---|---|---|
 | `GET /api/v1/whoami` | any key | `{"role": "admin"}` or `{"role": "share", "key_id", "label", "scopes", "properties", "cameras"}` (`null` = no limit), so a client can show the right screens |
 | `GET /api/v1/properties` | any key | `[{"property_id", "name", "cameras": [{"camera", "name"}]}]`, only what the key can see (a share key sees a property only if it can see one of its cameras). The admin also gets `note`, `lat`, `lon`, `default` and each camera's `lat`, `lon`, `facing` and `fov` |
-| `POST /api/v1/properties`, `PATCH/DELETE /api/v1/properties/{id}` | admin | add `{name, note?, lat?, lon?}` (lat and lon together or neither; `0, 0` is refused with a 422, as in Settings and for a camera), rename or relocate (both `null`: back to the default location), set `rut_peak` (`"11-15"`, this property's peak of the rut; `""`: the server-wide `RUT_PEAK`; a change builds the forecast again and reruns its self-check at once, as a location change does), delete (refused for the first property, one with cameras, or one a share key uses) |
+| `POST /api/v1/properties`, `PATCH/DELETE /api/v1/properties/{id}` | admin | add `{name, note?, lat, lon}` (**lat and lon are required**: sun times, weather and the typical rut date come from them; `0, 0` is refused), rename or relocate (a location can't be removed: `null` is a 422), set `rut_peak` (`"11-15"`: the owner's own peak of the rut) or `rut_reset: true` (back to the typical date for its location; `rut_peak: ""` does the same), delete (refused for the first property, one with cameras, or one a share key uses) |
 | `GET /api/v1/forecast?days=7&animal=buck&cameras=&properties=` | admin, `forecast` | hourly chance per animal, hot/cold heat, best sit windows, weather, for a camera selection (see below) |
 | `GET /api/v1/visits`, `/api/v1/sightings` | admin, `activity` | history, filter with `from`, `to`, `cameras`, `properties`, `label` (`camera=` still works); visits carry `property_id`. With `photos` (and for the admin) each also carries `photo_id`: the photo this caller may open, or `null` (a key without `photos` gets no `photo_id` field at all) |
 | `GET /web/api/season?cameras=&properties=` | any key | the season statistics behind the web page (week, season log, patterns, photos). The admin gets all of it. A share key gets only its own cameras and their properties (naming any other camera or property, even one that doesn't exist, is 403), and never notes, clocks, offsets, camera or property locations, the server version or when people were at the camera (`people` is always `[]`). Without `activity` it gets only what the week needs (`week`, sun times and daily weather from today, feeder times); with `activity` also `log`, `summary`, `tod`, `tiles`, `first`, `last` and the past `days`. Each visit's photo id is `null` unless the key has `photos` and may open that photo (its cameras, no person or vehicle); how it was labeled says only `checked` or `model` |
@@ -86,9 +86,24 @@ GET /api/v1/cameras
 
 GET /api/v1/properties (admin)
 [{"property_id": 2, "name": "Clear Creek", "cameras": [{"camera": "creek", "name": "Creek crossing", "lat": null,
-  "lon": null, "facing": 135, "fov": 50}], "note": "", "lat": null, "lon": null, "rut_peak": "11-15",
+  "lon": null, "facing": 135, "fov": 50}], "note": "", "lat": 36.07, "lon": -84.87, "rut_peak": "11-24",
+  "rut": {"peak": "11-24", "peak_text": "Nov 24", "source": "preset", "preset": "11-24", "preset_text": "Nov 24",
+          "region": "TN", "region_name": "Tennessee", "from": "University of Tennessee study",
+          "from_url": "https://...", "confidence": "rough", "varies": null, "note": "...", "label": "typical for Tennessee, rough estimate",
+          "advice": "...", "problem": null, "fallback": ""},
   "default": false, "delete_blocked": "move this property's cameras to another property first"}]
 ```
+
+`rut` (admin only) is the property's rut date for the Properties card. `source`: `preset` (the typical date for its
+state or province, from the table built into the server, see [data sources](data-sources.md#rut-dates-built-into-the-server)),
+`manual` (the owner's own) or `""` (none). `preset` is the typical date behind **Reset to typical** (`null`: none
+for that place, such as Louisiana or Florida, a location outside the US and Canada, or a property with no location
+of its own: nothing is borrowed from the server's location or the cameras' spots). `label` and `advice` are the
+card's plain words ("typical for Virginia, estimate", "typical for Tennessee, rough estimate", "your own date",
+"enter yours", "no date yet"); `varies` is no longer used (always `null`); `fallback` is
+the server-wide `RUT_PEAK`, used while the property has no date. Adding or moving a property looks its typical date
+up again; the owner's own date is kept. A changed date runs the forecast's self-check again at once, and the
+forecast's `self_check.pending` is true until it has run. Share keys never get `rut`, `lat` or `lon`.
 
 ### Cameras that watch the same spot (admin)
 
@@ -313,8 +328,8 @@ forecast is turned off, so there are no odds for the coming week: turn on Use th
 Location & time."), not that a fetch failed. With the weather on and nothing fetched the note is "No weather
 forecast available, so no odds for the coming week: the server couldn't fetch it and tries again by itself."
 
-`notes` are said once each. The owner's to-do note about the peak of the rut ("No peak of the rut set, so the
-forecast leaves the rut out. Enter it in Settings → Location & time if you know it.", or naming the properties
+`notes` are said once each. The owner's to-do note about the peak of the rut ("No rut date, so the
+forecast leaves the rut out. Enter one in Settings → Cameras & properties → Properties if you know it.", or naming the properties
 without one when others have it) goes to the admin only, never to a share key. While a check is pending
 `pct_reason` is `checking` whatever the selection (the stored verdict isn't this setup's). A selection of part of
 the cameras then gets a checking note that doesn't promise it a percentage of its own; afterwards it gets the note

@@ -641,10 +641,10 @@ goes to the previous step.
 
 ### Step 1 of 7: where are your cameras?
 
-**Needed for the forecast:** sunrise, sunset, shooting light and the weather all come from this location. Without it
-there's no forecast for the coming week.
+**Needed for the forecast, and it can't be skipped:** sunrise, sunset, shooting light, the weather and the typical
+rut date for your area all come from this location. Without it there's no forecast for the coming week.
 
-<img src="images/setup-location.webp" width="300" alt="Step 1 of 7, Where are your cameras: a Use my location button, latitude 33.30 and longitude -108.45, Save and continue, Skip for now">
+<img src="images/setup-location.webp" width="300" alt="Step 1 of 7, Where are your cameras: a Use my location button, latitude 33.30 and longitude -108.45, Save and continue">
 
 1. Tap **Use my location** if you're near your cameras. Your browser asks for permission: allow it. (The button
    only appears on an `https://` page or on the server itself.) The location is rounded to 2 decimals (about 1 km)
@@ -654,11 +654,9 @@ there's no forecast for the coming week.
    into either box: both fill.
 3. Tap **Save and continue**.
 
-Not sure yet? **Skip for now** works, but set it soon in **Settings → Location & time**: until then there's no
-weather, no sunrise or sunset and no week forecast, and a red banner at the top of the forecast says so with a **Set the
-location** button. (If your cameras already have spots, set on the map or filled in from your photos' GPS tags, the
-server uses the middle of them meanwhile for sun times and weather, the Location card says "Using your cameras'
-location", and that middle point, rounded to about 10 km, is what goes to the weather service.) Each property can have its own location later. For the weather, the server sends Open-Meteo only this point
+Not sure of the exact spot? A rough one is fine (the town nearest your cameras will do), and you can change it later
+in **Settings → Location & time**. It's saved for your first property too, and the last step shows that property's
+typical rut date, an estimate you can fine-tune in **Settings → Cameras & properties**. Each further property gets its own location when you add it. For the weather, the server sends Open-Meteo only this point
 rounded to about 10 km, the time zone and a date range ([weather data by Open-Meteo.com](https://open-meteo.com/),
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), free for non-commercial use:
 [data sources](data-sources.md#open-meteo-weather)).

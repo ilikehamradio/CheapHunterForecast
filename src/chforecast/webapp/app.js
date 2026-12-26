@@ -1233,6 +1233,7 @@ function renderMethod() {
     + "<li>A visit is a run of photos of the same animal no more than " + gap + " minutes apart. “Most in one photo” is the most of that animal in one frame, a minimum head count.</li>"
     + "<li>Light: " + (S.location_set ? (manyProps() ? "sunrise/sunset ±1 h at each property’s location (the default location for properties without one)." : "sunrise/sunset ±1 h for the configured location.") : "day/night from the camera’s IR mode; set your location" + (GUEST ? "" : " (Settings → Location &amp; time)") + " to split out dawn and dusk.") + " Moon phase is computed from the date.</li>"
     + '<li>Weather is hourly model data from <a href="https://open-meteo.com/" rel="noopener">Open-Meteo</a> (CC BY 4.0), fetched by this server for a point rounded to ~10 km.</li>'
+    + '<li>Each property’s rut date is a typical date for its state or province, from a table built into this server (dates published by state wildlife agencies; <a href="howto#fine-tune-the-rut-date">sources and how to fine-tune it</a>). Nothing is looked up online. It’s an estimate: check your state’s regulations.</li>'
     + "<li>Rates divide visits by the camera time spent in each condition. With a few months of data, differences of a few tenths are noise.</li>"
     + "<li>Forecast only: this server never sends live alerts. Check your state’s rules on trail cameras, baiting and shooting hours.</li>"
     + (GUEST ? "<li>This is a read-only view someone shared with you. Forecasts and shooting times are estimates, not legal advice: follow your state’s laws on hunting, trail cameras and sharing game sightings.</li></ul>"
@@ -1772,7 +1773,63 @@ const PROP_FIND_MIN = 5;
 let PROPS = [], PROP_OPEN = null, PROP_FIND = "";   // the last list; the open row (a property_id or "new"); the search
 let PROP_FOCUS = null;   // where the focus goes once the list is drawn again after an add or a delete (their button is gone)
 const camCount = n => n + (n === 1 ? " camera" : " cameras");
-const propSum = p => camCount(p.cameras.length) + " · " + (p.lat == null ? "default location" : "own location") + (p.default ? " · new cameras start here" : "");
+const propSum = p => camCount(p.cameras.length) + (p.default ? " · new cameras start here" : "");
+// Each property's rut date (the server's rut block: a typical date for its state or province, from the table built
+// into the server, or the owner's own). Picked with Month and Day selects (no typed format, no impossible days: the
+// Location & time card's MONTHS, monthDays and mdDays) and saved with the property's one Save button.
+const RUT_MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const rutText = md => { const m = /^(\d\d)-(\d\d)$/.exec(md || ""); return m ? RUT_MON[+m[1] - 1] + " " + +m[2] : ""; };
+// what the line says for a date picked in the form (md), before it's saved: the typical one, or the owner's own
+const rutLabel = (r, md) => !md ? r.label : md === r.preset && r.region_name ? "typical for " + r.region_name + ", " + (r.confidence === "rough" ? "rough " : "") + "estimate" : "your own date";
+const rutCap = t => t.charAt(0).toUpperCase() + t.slice(1);
+const NO_RUT = {peak: null, peak_text: null, preset: null, preset_text: null, source: "", label: "no date yet", advice: null, region_name: null};
+const propRut = p => p.rut || NO_RUT;   // (a server from before the rut table sends none)
+// the list's line under the name; the date itself sits in the right-hand column
+const rutSum = r => "Rut peak: " + (r.peak || r.label === "no date yet" ? "" : "none, ") + r.label;
+function rutRow(p) {
+  const r = propRut(p), mm = /^(\d\d)-(\d\d)$/.exec(r.peak || ""), m = mm ? +mm[1] : 0, d = mm ? +mm[2] : 0;
+  const reset = r.preset ? "Reset to typical (" + esc(r.preset_text) + ")" : "Clear the date";
+  return '<tr class="rutrow"><td>Rut peak</td><td><div class="rutline"><span class="rutwhat">' + esc(rutCap(rutLabel(r, r.peak))) + '</span><b class="rutdate">' + esc(r.peak_text || "None yet") + "</b></div>"
+    + '<div class="mdrow rutpick"><select name="rut_m" aria-label="Month of the rut peak">' + (m ? "" : '<option value="">Month</option>')
+    + MONTHS.map((n, i) => '<option value="' + (i + 1) + '"' + (i + 1 === m ? " selected" : "") + ">" + n + "</option>").join("") + "</select>"
+    + '<select name="rut_d" aria-label="Day of the rut peak"' + (m ? "" : " disabled") + ">" + mdDays(m, d) + "</select>"
+    + '<button class="btn" type="button" data-rutreset' + (r.source === "manual" ? "" : " hidden") + ">" + reset + "</button></div>"
+    + (r.advice ? '<p class="note rutadvice">' + esc(r.advice) + "</p>" : "")
+    + (!r.peak && r.fallback ? '<p class="note">Until you enter one, the forecast uses the server-wide Peak of the rut (' + esc(rutText(r.fallback)) + ", in Location &amp; time).</p>" : "")
+    + '<p class="note">' + (r.from && r.source !== "manual" ? (r.peak ? "Source: " : "Where to look: ") + (r.from_url ? '<a href="' + esc(r.from_url) + '" target="_blank" rel="noopener noreferrer">' + esc(r.from) + "</a>" : esc(r.from)) + ". " : "")
+    + "Check your state’s regulations.</p></td></tr>";
+}
+// the form's rut date as picked: "MM-DD", "" (nothing picked) or null (a month without a day yet)
+function rutPicked(f) { const m = f.elements.rut_m.value, d = f.elements.rut_d.value;
+  return !m ? "" : d ? String(m).padStart(2, "0") + "-" + String(d).padStart(2, "0") : null; }
+function bindRut(f, p) {
+  const r = propRut(p), ms = f.elements.rut_m, ds = f.elements.rut_d, rb = f.querySelector("[data-rutreset]");
+  const show = () => { const md = rutPicked(f);
+    f.querySelector(".rutdate").textContent = md ? rutText(md) : "None yet";
+    f.querySelector(".rutwhat").textContent = rutCap(md ? rutLabel(r, md) : md === null ? "pick the day" : r.preset || !r.peak ? r.label : "enter yours");
+    rb.hidden = r.preset ? md === r.preset : !md; };
+  const setTo = md => { const mm = /^(\d\d)-(\d\d)$/.exec(md || ""), m = mm ? +mm[1] : 0;
+    if (!m && !ms.querySelector('option[value=""]')) ms.insertAdjacentHTML("afterbegin", '<option value="">Month</option>');
+    ms.value = m || ""; ds.innerHTML = mdDays(m, m ? +mm[2] : 0); ds.disabled = !m; };
+  ms.onchange = () => { const m = +ms.value, keep = +ds.value; delete f.dataset.rutreset;
+    ds.innerHTML = mdDays(m, keep ? Math.min(keep, monthDays(m)) : 0); ds.disabled = !m; show(); };
+  ds.onchange = () => { delete f.dataset.rutreset; show(); };
+  // back to the typical date (or to none where there isn't one): saved with the form's Save, like everything on it
+  rb.onclick = () => { setTo(r.preset); f.dataset.rutreset = "1"; show(); ms.dispatchEvent(new Event("input", {bubbles: true})); f.querySelector("[type=submit]").focus(); };
+}
+// 📍 Use my location in a property's form (a secure page only): fills both boxes, rounded to about 1 km
+const GEO_OK = () => window.isSecureContext && !!navigator.geolocation;
+function bindGeo(f, msg) {
+  const b = f.querySelector("[data-geo]"); if (!b) return;
+  b.onclick = () => { const done = () => { b.disabled = false; b.textContent = "📍 Use my location"; };
+    b.disabled = true; b.textContent = "Finding you…";
+    navigator.geolocation.getCurrentPosition(pos => { done(); f.elements.lat.value = Math.round(pos.coords.latitude * 100) / 100; f.elements.lon.value = Math.round(pos.coords.longitude * 100) / 100;
+      for (const x of [f.elements.lat, f.elements.lon]) x.dispatchEvent(new Event("input", {bubbles: true})); },
+      e => { done(); msg.className = "msg err"; msg.textContent = e.code === 1 ? "Location access was turned down. Type the numbers, or press and hold your spot in a maps app to copy them and paste them here." : "Couldn’t get your location. Type the numbers, or press and hold your spot in a maps app to copy them."; },
+      {enableHighAccuracy: false, timeout: 15000, maximumAge: 600000}); };
+}
+// why every property needs its location, in the words used everywhere it's asked for
+const LOC_WHY = "Needed for sunrise, sunset, weather and the rut date. A rough spot is fine.";
 async function loadProps() {
   PROPS = await api("api/v1/properties");
   if (PROP_OPEN !== null && PROP_OPEN !== "new" && !PROPS.some(p => p.property_id === PROP_OPEN)) PROP_OPEN = null;
@@ -1781,26 +1838,30 @@ async function loadProps() {
 }
 function drawProps(focus) {
   const ps = PROPS, box = $("props");
-  const loc = p => '<input class="num" type="number" name="lat" data-ll="lat" step="any" min="-90" max="90" placeholder="lat" aria-label="Latitude" value="' + (p && p.lat != null ? p.lat : "") + '"> '
-    + '<input class="num" type="number" name="lon" data-ll="lon" step="any" min="-180" max="180" placeholder="lon" aria-label="Longitude" value="' + (p && p.lon != null ? p.lon : "") + '">';
+  const loc = p => '<input class="num" type="number" name="lat" data-ll="lat" step="any" min="-90" max="90" placeholder="Latitude" aria-label="Latitude" value="' + (p && p.lat != null ? p.lat : "") + '"> '
+    + '<input class="num" type="number" name="lon" data-ll="lon" step="any" min="-180" max="180" placeholder="Longitude" aria-label="Longitude" value="' + (p && p.lon != null ? p.lon : "") + '">';
+  const geoBtn = GEO_OK() ? '<button class="btn" type="button" data-geo>📍 Use my location</button>' : "";
   const form = p => '<form class="propform" data-unsaved data-id="' + p.property_id + '"><table class="form"><tr><td>Name</td><td><input type="text" name="name" maxlength="80" required value="' + esc(p.name) + '"></td></tr>'
     + '<tr><td>Note</td><td><input type="text" name="note" maxlength="500" value="' + esc(p.note || "") + '"></td></tr>'
-    + "<tr><td>Location</td><td>" + loc(p) + (p.lat == null ? ' <small class="note">default location</small>' : "") + "<br>" + window.chfLatLon.hint() + "</td></tr>"
+    + '<tr><td>Location</td><td><div class="row llrow2">' + loc(p) + geoBtn + "</div>" + (p.lat == null ? '<p class="err locneed">Location needed: add where this property is. You can save other changes without it.</p>' : "")
+    + '<p class="note">' + LOC_WHY + "</p>" + window.chfLatLon.hint() + "</td></tr>" + rutRow(p)
     + '<tr><td>Cameras</td><td class="note">' + (p.cameras.length ? byName(p.cameras).map(c => esc(c.name)).join(", ") : "none: move cameras here in the Cameras card") + "</td></tr></table>"
     + '<div class="row"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" data-propclose>Close</button>' + (p.default ? '<span class="note">The first property can’t be deleted.</span>'
       : p.delete_blocked ? '<button class="btn danger" type="button" data-delprop disabled aria-describedby="delwhy' + p.property_id + '">Delete</button><span class="note" id="delwhy' + p.property_id + '">Can’t delete it yet: ' + esc(p.delete_blocked) + ".</span>"
       : '<button class="btn danger" type="button" data-delprop>Delete</button>') + '<span class="msg"></span></div></form>';
   const row = p => { const open = PROP_OPEN === p.property_id, id = p.property_id;
-    return '<div class="skrow proprow' + (open ? " open" : "") + '" data-id="' + id + '" data-find="' + esc((p.name + " " + (p.note || "")).toLowerCase()) + '"><div class="prophead"><span class="propwho" id="prh' + id + '"><span class="skname">' + esc(p.name) + '</span><span class="sksum">' + esc(propSum(p)) + "</span></span>"
+    return '<div class="skrow proprow' + (open ? " open" : "") + '" data-id="' + id + '" data-find="' + esc((p.name + " " + (p.note || "")).toLowerCase()) + '"><div class="prophead"><span class="propwho" id="prh' + id + '"><span class="skname">' + esc(p.name) + '</span><span class="sksum">' + esc(propSum(p)) + (p.lat == null ? ' · <span class="err">location needed</span>' : "") + '</span><span class="sksum">' + esc(rutSum(propRut(p))) + "</span></span>"
+      + (propRut(p).peak_text ? '<b class="proprut">' + esc(propRut(p).peak_text) + "</b>" : "")
       + '<button class="btn" type="button" data-propedit aria-expanded="' + open + '" aria-controls="prb' + id + '" aria-describedby="prh' + id + '">' + (open ? "Close" : "Edit") + "</button></div>"
       + (open ? '<div class="skbody" id="prb' + id + '" role="region" aria-labelledby="prh' + id + '">' + form(p) + "</div>" : "") + "</div>"; };
-  box.innerHTML = '<p class="note">Group cameras by where they are. Each property has its own location (for weather and sun times), feeder and visit log; visits never span properties. Leave the location empty to use the default location (Location &amp; time). New cameras start on the first property. A property is only your own label, note and location: don’t enter landowners’ names, addresses or other details about people.</p>'
+  box.innerHTML = '<p class="note">Group cameras by where they are. Each property has its own location (needed: sunrise, sunset, weather and its typical rut date come from it), feeder and visit log; visits never span properties. New cameras start on the first property. A property is only your own label, note and location: don’t enter landowners’ names, addresses or other details about people.</p>'
     + (ps.length > PROP_FIND_MIN ? '<div class="row"><input type="search" id="propfind" class="propfind" placeholder="Find a property" aria-label="Find a property" aria-controls="proplist" value="' + esc(PROP_FIND) + '">'
       + '<span class="note" id="propfound" role="status"></span></div>' : "")
     + '<div class="sklist proplist" id="proplist">' + byName(ps).map(row).join("")
     + '<p class="note" id="propnone" hidden>No property matches. <button class="linkbtn" type="button" id="propclear">Show all</button></p>'
-    + (PROP_OPEN === "new" ? '<div class="skrow open new"><div class="skbody" role="region" aria-labelledby="newproph"><form id="newprop"><h4 id="newproph">Add a property</h4><div class="row"><input type="text" name="name" maxlength="80" required placeholder="Name, e.g. River farm" aria-label="Name">' + loc(null)
-      + '<button class="btn primary" type="submit">Add</button><button class="btn" type="button" id="newpropcancel">Cancel</button><span class="msg"></span></div>' + window.chfLatLon.hint() + "</form></div></div>" : "")
+    + (PROP_OPEN === "new" ? '<div class="skrow open new"><div class="skbody" role="region" aria-labelledby="newproph"><form id="newprop"><h4 id="newproph">Add a property</h4><div class="row"><input type="text" name="name" maxlength="80" required placeholder="Name, e.g. River farm" aria-label="Name"></div>'
+      + '<p class="newloc"><b>Its location</b> <span class="note">' + LOC_WHY + '</span></p><div class="row llrow2">' + loc(null) + geoBtn + "</div>" + window.chfLatLon.hint()
+      + '<div class="row"><button class="btn primary" type="submit">Add</button><button class="btn" type="button" id="newpropcancel">Cancel</button><span class="msg" role="alert"></span></div></form></div></div>' : "")
     + "</div>" + (PROP_OPEN === "new" ? "" : '<div class="row"><button class="btn" type="button" id="addprop">+ Add a property</button></div>');
   // an open form with changes not saved asks before it's closed (or another one opened)
   const leaveOk = () => { const f = box.querySelector("form.propform, #newprop");
@@ -1821,15 +1882,35 @@ function drawProps(focus) {
   if (find) find.oninput = () => { PROP_FIND = find.value; filter(); };
   $("propclear").onclick = () => { PROP_FIND = ""; if (find) find.value = ""; filter(); if (find) find.focus(); };
   filter();
-  const latlon = (f, msg) => { const lat = num(f.elements.lat.value), lon = num(f.elements.lon.value);
-    if ((lat === null) !== (lon === null)) { msg.className = "msg err"; msg.textContent = "Give both latitude and longitude, or neither"; return null; } return {lat, lon}; };
+  // optional: a property from before locations were required can still save its other fields (the red line stays)
+  const latlon = (f, msg, optional) => { let lat = num(f.elements.lat.value), lon = num(f.elements.lon.value);
+    // both numbers typed into one box ("36.07, -84.87"): split them, as a paste does
+    const one = (lat === null) !== (lon === null) && window.chfLatLon.parse(f.elements.lat.value.trim() || f.elements.lon.value.trim());
+    if (one && one.typed) { f.elements.lat.value = lat = one.typed.lat; f.elements.lon.value = lon = one.typed.lon; }
+    if (one && one.lat != null) { f.elements.lat.value = lat = one.lat; f.elements.lon.value = lon = one.lon; }
+    if (optional && lat === null && lon === null) return {};
+    const bad = lat === null && lon === null ? "Add the location: sunrise, sunset, the weather and the rut date come from it. Type the numbers, or paste “lat, lon” from a maps app."
+      : lat === null || lon === null ? "Fill in both boxes: latitude and longitude."
+      : !isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180 ? "Latitude goes from -90 to 90 and longitude from -180 to 180. Check the numbers."
+      : lat === 0 && lon === 0 ? "0, 0 is in the ocean, not a hunting spot. Type your spot’s numbers." : "";
+    if (bad) { msg.className = "msg err"; msg.textContent = bad; (lat === null ? f.elements.lat : f.elements.lon).focus(); return null; }
+    // swapped numbers or a lost minus sign (a spot outside the US and Canada that would be inside when fixed): ask first
+    if (!window.chfLatLon.confirmSpot(f.elements.lat, f.elements.lon)) { msg.className = "msg err"; msg.textContent = "Check the location above first."; return null; }
+    return {lat, lon}; };
   box.querySelectorAll("form.propform").forEach(f => {
-    f.onsubmit = async e => { e.preventDefault(); const msg = f.querySelector(".msg"), ll = latlon(f, msg); if (!ll) return; msg.textContent = "";
+    const P = PROPS.find(x => x.property_id === +f.dataset.id) || {};
+    bindRut(f, P); bindGeo(f, f.querySelector(".msg"));
+    f.onsubmit = async e => { e.preventDefault(); const msg = f.querySelector(".msg"), ll = latlon(f, msg, P.lat == null); if (!ll) return; msg.textContent = "";
+      const md = rutPicked(f), r0 = propRut(P);
+      if (md === null) { msg.className = "msg err"; msg.textContent = "Pick the day of the rut peak too."; f.elements.rut_d.focus(); return; }
+      // the rut date goes only when it was changed here: Reset to typical, or a date of the owner's own
+      const rut = f.dataset.rutreset ? {rut_reset: true} : md && md !== r0.peak ? {rut_peak: md} : {};
       // the task is done: the form closes at once, its row showing the new name with a small spinner until the
       // server has it. If it says no, the form opens again as typed, and the toast says why.
-      const id = +f.dataset.id, body = {name: f.elements.name.value.trim(), note: f.elements.note.value.trim(), ...ll};
+      const id = +f.dataset.id, body = {name: f.elements.name.value.trim(), note: f.elements.note.value.trim(), ...ll, ...rut};
       const p = PROPS.find(x => x.property_id === id), was = p && Object.assign({}, p), typed = {name: f.elements.name.value, note: f.elements.note.value, lat: f.elements.lat.value, lon: f.elements.lon.value};
-      if (p) Object.assign(p, body);
+      if (p) { Object.assign(p, {name: body.name, note: body.note, ...ll});   // shown at once; the server's answer follows
+        if (md) p.rut = {...r0, peak: md, peak_text: rutText(md), label: rutLabel(r0, md), source: md === r0.preset ? "preset" : "manual"}; }
       PROP_OPEN = null; drawProps('.proprow[data-id="' + id + '"] [data-propedit]');
       const done = rowSpin(box.querySelector('.proprow[data-id="' + id + '"] .skname'));
       try { await api("api/v1/properties/" + id, {method: "PATCH", body, ok: "Property saved"}); }
@@ -1844,6 +1925,7 @@ function drawProps(focus) {
       try { await api("api/v1/properties/" + f.dataset.id, {method: "DELETE", ok: "Property deleted"}); }
       catch (err) { row.hidden = false; oops(err); return; }
       PROP_OPEN = null; PROP_FOCUS = "#addprop"; afterSave({parts: ["cams", "props", "refills"], forecast: true}); }; });
+  if ($("newprop")) bindGeo($("newprop"), $("newprop").querySelector(".msg"));
   if ($("newprop")) $("newprop").onsubmit = async e => { e.preventDefault(); const f = e.target, msg = f.querySelector(".msg"), ll = latlon(f, msg); if (!ll) return; msg.textContent = "";
     // the new property opens, so its note and cameras are one step away, with the focus on its Close
     try { const p = await api("api/v1/properties", {method: "POST", body: {name: f.elements.name.value.trim(), ...ll}, btn: sub(e), ok: "Property added"});
@@ -2372,7 +2454,7 @@ const SET_FIELDS = [
   ["weather_enabled", "Use the weather forecast", "bool", "Makes the forecast much better. Needs internet; sends only a rough location (about 10 km) to Open-Meteo: the one above, or with none saved the middle of your camera spots."],
   // optional season dates (month-day): the forecast uses them only if its own check finds they help (selfcheck.py)
   ["season_opener", "Deer season opens (optional)", "md", "Pick the month, then the day. Leave it Not set if you’re not sure. Check your state’s regulations."],
-  ["rut_peak", "Peak of the rut (optional)", "md", "When the rut peaks where you hunt. Your state wildlife agency often publishes it. The forecast uses these dates only if its check against your photos finds they help."],
+  ["rut_peak", "Peak of the rut (optional)", "md", "Only a fallback: each property has its own rut date, filled in from its location (Cameras & properties → Properties). This one is used only for a property with none. The forecast uses these dates only if its check against your photos finds they help."],
   // Expert (shown folded): how hard photos are read from a connected photo source (a NAS, cloud storage)
   // both numbers: 0 = automatic (U5); turning background thumbnails off is its own switch
   ["photo_reads", "Photos read at once", "number", "From a connected photo source, over one shared connection; everything that reads photos shares this limit. The rest wait their turn: pages first, then new photos, then background thumbnails. 0 = automatic (2 for SFTP, 4 for the others). Lower it for a slow NAS.", true],

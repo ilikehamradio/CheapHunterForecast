@@ -81,7 +81,8 @@ NO_WEATHER = ("No weather forecast available, so no odds for the coming week: th
               "tries again by itself.")
 WEATHER_FAILED_META = "weather_fetch_failed"     # when the last weather fetch failed ("": it worked)
 # the owner's own to-do notes: left out of what a share key gets (for_guest)
-RUT_NOTE = "no peak of the rut set"
+RUT_NOTE = "no rut date, so the forecast leaves the rut out"
+RUT_NOTE_OLD = "no peak of the rut set"          # its words through v0.1.42, in a stored forecast
 PCT_NOTE_OFF = ("Not reliable enough yet on your photos: when the forecast was checked against them, its percentages "
                 "for this animal were further off than it allows. Better or worse than usual is still a rough guide.")
 
@@ -290,11 +291,9 @@ def build(con, s, cameras=None, days=7) -> dict:
             gmap[text] = guest
         return text
     if no_rut:
-        base["notes"].append(own(("No peak of the rut set" if len(no_rut) == len(blocks)
+        base["notes"].append(own((RUT_NOTE[0].upper() + RUT_NOTE[1:] if len(no_rut) == len(blocks)
                                   else f"{', '.join(no_rut)}: {RUT_NOTE}")
-                                 + ", so the forecast leaves the rut out"
-                                 + ("" if len(no_rut) == len(blocks) else " there")
-                                 + ". Enter it in Settings → Location & time if you know it."))
+                                 + ". Enter one in Settings → Cameras & properties → Properties if you know it."))
     shared = views.shared(con, sel)   # cameras watching the same spot as another property's: count their copies once
     if not blocks:
         base["status"] = "no_data"
@@ -723,7 +722,8 @@ def _for_guest_old(f: dict) -> dict:
         return head[:head.rindex(":")].rstrip() + "." if ":" in head else None
 
     def notes(ns):
-        return [c for c in (cut(n) for n in ns or [] if not (isinstance(n, str) and RUT_NOTE in n.lower()))
+        return [c for c in (cut(n) for n in ns or [] if not (isinstance(n, str)
+                                                  and (RUT_NOTE in n.lower() or RUT_NOTE_OLD in n.lower())))
                 if c is not None]
 
     def animal(a):

@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 from . import clock
 from pathlib import Path
 
-SCHEMA_VERSION = 19
+SCHEMA_VERSION = 20
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -25,7 +25,10 @@ CREATE TABLE IF NOT EXISTS properties (   -- hunting locations; each camera belo
     lat          REAL,                       -- NULL: use the server's LAT/LON
     lon          REAL,
     created_at   TEXT NOT NULL,
-    rut_peak     TEXT NOT NULL DEFAULT ''    -- "MM-DD" peak of the rut here; '': the server's "Peak of the rut"
+    rut_peak     TEXT NOT NULL DEFAULT '',   -- "MM-DD" peak of the rut here; '': the server's "Peak of the rut"
+    rut_source   TEXT NOT NULL DEFAULT '',   -- preset (rut.py's table, from the location) | manual (set by the owner) | ''
+    rut_preset   TEXT NOT NULL DEFAULT '',   -- the table's typical date for its location ("Reset to typical"); '': none
+    rut_region   TEXT NOT NULL DEFAULT ''    -- the table's region it was for (a state or province code); '': none
 );
 CREATE TABLE IF NOT EXISTS cameras (
     camera       TEXT PRIMARY KEY,           -- id: the photo's top folder in the source, or 'main' (or as folder_cameras says)
@@ -639,13 +642,34 @@ def _migrate_18_to_19(con):
         con.execute("ALTER TABLE properties ADD COLUMN rut_peak TEXT NOT NULL DEFAULT ''")
 
 
+def _migrate_19_to_20(con):
+    """Each property's typical rut date from its location (rut.py): where its date came from, the table's value for
+    "Reset to typical" and its region. A date already set by hand stays, marked manual; a property with its own
+    location and no date gets the table's. Safe to run again."""
+    if "properties" not in _tables(con):
+        return
+    for col in ("rut_source", "rut_preset", "rut_region"):
+        if col not in _columns(con, "properties"):
+            con.execute(f"ALTER TABLE properties ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
+    if "rut_peak" not in _columns(con, "properties"):     # skipped 18 -> 19 in an odd copy
+        con.execute("ALTER TABLE properties ADD COLUMN rut_peak TEXT NOT NULL DEFAULT ''")
+    from . import rut
+    for pid, old in con.execute("SELECT property_id, rut_peak FROM properties WHERE rut_peak != ''").fetchall():
+        md = rut.loose_md(old)           # a readable date written loosely ("11-5") stays, tidied; junk goes
+        if md and md != old:
+            con.execute("UPDATE properties SET rut_peak = ? WHERE property_id = ?", (md, pid))
+    con.execute("UPDATE properties SET rut_source = 'manual' WHERE rut_peak != '' AND rut_source = ''")
+    for (pid,) in con.execute("SELECT property_id FROM properties").fetchall():
+        rut.apply(con, pid)
+
+
 PRE7 = "pre7"
 MIGRATIONS = {1: _migrate_1_to_2, 2: _migrate_2_to_3, 3: _migrate_3_to_4, 4: _migrate_4_to_5, 5: _migrate_5_to_6,
               6: _migrate_6_to_7, 7: _migrate_7_to_8, 8: _migrate_8_to_9,
               9: _migrate_9_to_10, 10: _migrate_10_to_11, 11: _migrate_11_to_12,
               12: _migrate_12_to_13, 13: _migrate_13_to_14, 14: _migrate_14_to_15,
               15: _migrate_15_to_16, 16: _migrate_16_to_17, 17: _migrate_17_to_18,
-              18: _migrate_18_to_19}
+              18: _migrate_18_to_19, 19: _migrate_19_to_20}
 
 
 def init(path: Path | str) -> sqlite3.Connection:

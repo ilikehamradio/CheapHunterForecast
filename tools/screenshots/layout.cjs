@@ -1575,6 +1575,8 @@ async function keepPlaceChecks(browser, problems) {
     // a property added (it opens, with the focus on its Close), then deleted
     await page.click("#addprop");
     await page.fill("#newprop [name=name]", "Keep place lease");
+    await page.fill("#newprop [name=lat]", "33.30");      // every property needs its location (the demo spot)
+    await page.fill("#newprop [name=lon]", "-108.45");
     await watch("#newprop button[type=submit]");
     await Promise.all([page.waitForResponse(changed), page.click("#newprop button[type=submit]")]);
     await page.locator('#props form.propform input[name=name][value="Keep place lease"]').waitFor().catch(() => fail("the new property isn't listed"));
@@ -1763,7 +1765,7 @@ async function manyPropsChecks(browser, problems, check) {
   const made = [];
   for (let i = 1; i <= 12; i++) {
     const r = await fetch(base + "/api/v1/properties", { method: "POST", headers: H,
-      body: JSON.stringify({ name: `Layout lease ${i}, the long field behind the equipment shed past the gate` }) });
+      body: JSON.stringify({ name: `Layout lease ${i}, the long field behind the equipment shed past the gate`, lat: 33.30, lon: -108.45 }) });
     if (r.ok) made.push((await r.json()).property_id); else problems.push(`many properties: making one got ${r.status}`);
   }
   try {

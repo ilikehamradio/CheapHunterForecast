@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import (corrections, db, folders, forecast, forward, hashfill, imports, model_download, models, photocache, photocheck, photosync, places,
+from . import (corrections, db, folders, forecast, forward, hashfill, imports, model_download, models, photocache, photocheck, photosync, places, rut,
                pipeline, progress, recheck, recount, reroot, sdcard, selfcheck, settings_store, sftp, sharelink, storage, storages,
                switch, teach,
                tidy,
@@ -45,6 +45,9 @@ class Service:
             if fixed["moved"]:
                 log.info("folders: %d photos of a folder copy joined its camera (cameras removed: %s)",
                          fixed["moved"], ", ".join(fixed["cameras_removed"]) or "none")
+            # each property's typical rut date for where it is (rut.py): after an upgrade or a newer table. The
+            # first self-check scores the new dates.
+            rut.apply_all(con)
         dsid = storages.default_id(con)
         if dsid is not None:                          # the default storage is "the photo source" (storages.py)
             settings.source = storages.get(con, dsid)["spec"]
