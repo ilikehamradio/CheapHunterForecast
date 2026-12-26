@@ -51,8 +51,8 @@ def router(service, admin) -> APIRouter:
     up: uploads.Uploads = service.uploads
 
     def cameras() -> list[dict]:
-        return [{"camera": row[0], "name": row[1]} for row in
-                service.reader().execute("SELECT camera, name FROM cameras ORDER BY name COLLATE NOCASE")]
+        return [{"camera": row[0], "name": row[1], "default": bool(row[2])} for row in
+                service.reader().execute("SELECT camera, name, is_default FROM cameras ORDER BY name COLLATE NOCASE")]
 
     @r.get("/api/v1/admin/uploads")
     def info(storage: int | None = None):

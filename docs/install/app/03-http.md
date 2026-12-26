@@ -7,7 +7,7 @@
 With an `http://` address the app asks once: **Use an unencrypted connection?** On your home network, tap
 **Use http**.
 
-<img src="../../images/app-http-question.webp" width="300" alt="The app asking: Use an unencrypted connection? 192.168.1.50 didn't answer over https, but it does over plain http; usually fine on your home network. Buttons Cancel and Use http">
+<img src="../../images/app-http-question.webp" width="300" alt="The app asking: Use an unencrypted connection? The server didn't answer over https, but it does over plain http; usually fine on your home network. Buttons Cancel and Use http">
 
 **What you'll see:** this question once. With an `https://` address it never appears.
 

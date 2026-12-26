@@ -71,7 +71,9 @@ border-radius:8px;padding:6px 10px;font:13px system-ui,sans-serif;cursor:pointer
 .chip.up{color:var(--up)}.chip.down{color:var(--down)}
 .planner{margin-bottom:16px}.pctl{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-bottom:10px;font-size:14px}
 .pctl input[type=date]{background:var(--page);color:var(--text-primary);border:1px solid var(--border);border-radius:6px;padding:4px 6px;font:inherit}
-.ck{white-space:nowrap}
+.ck{white-space:nowrap}.camdef{white-space:normal}
+.samespot .ck{display:flex;align-items:flex-start;gap:8px;white-space:normal;padding:5px 0;overflow-wrap:anywhere}table.form .samespot .ck input{flex:none;width:18px;height:18px;min-height:0;padding:0;margin:1px 0 0}
+.spotcams:not([hidden]){display:block;margin-left:26px;max-height:260px;overflow:auto}.spotjoin{display:block;color:var(--text-primary)}
 table.pgrid{border:0;background:transparent;border-collapse:separate;border-spacing:2px;font-size:11px;margin-top:6px}
 table.pgrid th{font-weight:400;padding:0 4px;border:0;white-space:nowrap;text-align:right}
 table.pgrid td{min-width:24px;height:20px;padding:0 2px;border:0;border-radius:3px;text-align:center;font-size:11px;color:var(--text-primary)}
@@ -783,7 +785,13 @@ table.visitlog td{vertical-align:middle}
 .todlist{padding-left:20px;margin:0}.todlist li{margin:0 0 var(--s2);line-height:1.5}
 @media (max-width:600px){.patwide{display:none}div.phonecards{display:grid;gap:var(--s3)}ul.phonecards{display:block}}
 /* the Cameras table: photos left out as copies of photos counted already (app.js copiesNote) */
-.copies{color:#8a5a00}
+.copies{color:#8a5a00}.copiesbtn{margin:4px 0 2px;white-space:nowrap}
+/* its dialog (copies.js): the same cards as the things that aren't animals */
+dialog.cpdlg{max-width:min(620px,calc(100vw - 24px));width:100%;box-sizing:border-box;max-height:calc(100dvh - 24px);overflow:auto}
+.cpdlg .samegrid{grid-template-columns:repeat(auto-fill,minmax(min(170px,calc(50% - 4px)),1fr))}.cppic{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:var(--chip)}
+.cpbig{display:block;width:100%;max-height:70dvh;object-fit:contain}
+.cpdlg .samecap b{color:var(--text-primary);font-weight:600}.cpfiles{margin:6px 0;padding-left:20px;font-size:13px;overflow-wrap:anywhere}
+.cpdlg .cpacts{position:sticky;bottom:-16px;background:var(--surface-1);padding:10px 0 14px;margin-bottom:-14px;flex-wrap:wrap}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .copies{color:#e9b45c}}:root[data-theme="dark"] .copies{color:#e9b45c}
 /* can't reach the server (app.js netBanner): the words, and Try now at the end */
 .banner.netban{display:flex;align-items:center;gap:var(--s3);flex-wrap:wrap}.netban .nettext{flex:1 1 240px}
@@ -814,9 +822,12 @@ table.visitlog td{vertical-align:middle}
 .hero .hout{align-self:flex-end}
 /* "Wrong animal?" (fixanimal.js): a link under each card; its picker opens in the page under the card, a whole row
    of the gallery, never over the page; in the photo viewer, under the photo (the photo gets smaller to make room) */
-.shotbox{display:flex;flex-direction:column;min-width:0}.shotbox>.shot{flex:1 1 auto}
-.shotbox .fixbtn{font-size:13px;min-height:36px;padding:4px 2px;margin-top:8px;text-align:left;align-self:flex-start}
-.shotbox.fixing>.shot{outline:3px solid var(--link);outline-offset:2px}
+/* the owner's card: the border goes round the photo, its text and the button, which sits at the bottom of every card in a row */
+.shotbox{display:flex;flex-direction:column;min-width:0;background:var(--surface-1);border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.shotbox>.shot{flex:1 1 auto;border:0;border-radius:0}.shotbox>.shot:focus-visible{outline-offset:-3px}
+.shotbox .fixbtn{align-self:flex-start;max-width:calc(100% - 14px);margin:8px 7px}
+.shotbox .fixfail{margin:0;padding:0 7px 8px}
+.shotbox.fixing{outline:3px solid var(--link);outline-offset:2px}
 .shotbox.saving .fixspin{position:absolute;top:6px;right:6px;width:16px;height:16px;color:#fff;filter:drop-shadow(0 0 2px #000)}
 .lightbox .fixnote{margin:6px 0 0;display:flex;align-items:center;justify-content:center;gap:8px}.lightbox .fixnote .spinner{width:14px;height:14px}
 /* a row just saved (a camera, a property): a small spinner after its name until the server has it */
@@ -850,7 +861,7 @@ table.visitlog td{vertical-align:middle}
 .mchanges img{width:56px;height:56px;object-fit:cover;border-radius:6px;flex:none;background:var(--chip)}
 .mchanges span{overflow-wrap:anywhere}.mchanges s{opacity:.7}
 .viewgroups{border:1px solid var(--border);border-radius:8px;padding:8px 12px;margin:8px 0}.viewgroups ul{margin:4px 0 0;padding-left:20px}.viewgroups li{margin:2px 0}
-@media (pointer:coarse){.camform [name="range_m"],.camform [name="view"]{min-height:44px}.camrow>summary{min-height:44px;padding:10px 0}}
+@media (pointer:coarse){.camform [name="range_m"]{min-height:44px}.samespot .ck{min-height:44px;padding:0;align-items:center}.samespot .ck input{margin:0}.camrow>summary{min-height:44px;padding:10px 0}}
 /* Settings → Connect your phone → Add another device (devices.py): the one-time code beside its QR, the added devices */
 .adddev{margin-top:var(--s3);border-top:1px solid var(--border);padding-top:var(--s3)}
 .pairmore .adddev{margin-top:var(--s2);border-top:0;padding-top:0}
@@ -866,3 +877,34 @@ table.visitlog td{vertical-align:middle}
 .devlist li{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);padding:6px 0;border-top:1px solid var(--border)}
 .devname{min-width:0;overflow-wrap:anywhere}.devname small{display:block;color:var(--text-secondary)}
 .pairmore .adddev>.row .note{display:none}   /* the fold's own title says it */
+/* things that aren't animals (same.js): the offer under a card, and the list in Settings */
+.samepanel{grid-column:1/-1;min-width:0;list-style:none;background:var(--surface-1);border:2px solid var(--link);border-radius:10px;padding:12px;margin:2px 0 6px;color:var(--text-primary);text-align:left}
+.samehead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.samehead h4{margin:0;font-size:16px}.samehead .samex{flex:none}
+.samepanel .note{margin:8px 0 0}.samemaybe{margin:14px 0 0;font-size:14px}
+.samegrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(132px,calc(50% - 4px)),1fr));gap:12px 8px;margin:10px 0 0}
+/* a card: the photo, its words, and its action as a button inside the border, at the bottom (copies.js too) */
+.sametile{display:flex;flex-direction:column;min-width:0;background:var(--surface-1);border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.sametile:has(.samepick[aria-pressed="true"]){border-color:var(--link);box-shadow:0 0 0 2px var(--link)}
+.samepanel .samepick{position:relative;display:block;width:100%;height:auto;padding:0;border:0;border-radius:0;overflow:hidden;background:var(--chip);cursor:pointer;aspect-ratio:1}
+.samepanel .samepick:focus-visible{outline-offset:-3px}
+.samepanel .samepick img{display:block;width:100%;height:100%;max-height:none;object-fit:cover}
+.sametick{position:absolute;top:6px;right:6px;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:16px;font-weight:700;background:rgba(0,0,0,.45);color:transparent;border:2px solid #fff}
+.samepick[aria-pressed="true"] .sametick{background:var(--btn-primary);color:#fff}
+.samepick.bad{opacity:.5;cursor:default}
+.samecap{display:flex;flex-direction:column;flex:1;align-items:flex-start;justify-content:space-between;gap:6px;padding:6px 7px 8px;font-size:13px;color:var(--text-secondary);overflow-wrap:anywhere}
+.sameacts{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;margin-top:14px}
+.lightbox .samepanel{max-width:560px;width:100%;margin:10px auto 0}
+.sameacts .samego{margin-left:auto}
+.lightbox .samepanel button{position:static;width:auto;height:auto}.lightbox .samepanel .btn{font-size:14px;padding:8px 12px}.lightbox .samepanel .samepick{position:relative;width:100%}
+.lightbox .samepanel .btn:not(.primary){background:var(--chip);color:var(--text-primary);border:1px solid var(--border)}
+.lightbox:has(.samepanel){overflow-y:auto;justify-content:flex-start;padding-top:56px}.lightbox:has(.samepanel) .stage img{max-height:38vh}
+.lightbox .lbmsg:has(.samepanel){max-width:min(560px,100%);width:100%}
+.samecam+.samecam{margin-top:20px}.samecamhead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin-top:12px}
+.samecamhead h4{margin:0;font-size:15px;overflow-wrap:anywhere}
+.samelist{list-style:none;margin:8px 0 0;padding:0}
+.samerow{display:flex;align-items:flex-start;gap:12px;padding:10px 0;border-top:1px solid var(--grid)}
+.samepic{flex:none;width:64px;height:64px;border-radius:8px;overflow:hidden;background:var(--chip)}.samepic img{display:block;width:100%;height:100%;object-fit:cover}
+.sameinfo{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:4px}.sameinfo small,.samenum small{color:var(--text-secondary);font-size:12px}
+.sameinfo .linkbtn{text-align:left;margin-top:4px}
+.samenum{flex:none;text-align:right;display:flex;flex-direction:column;align-items:flex-end}.samenum b{font-size:20px;line-height:1.1}.samenum .btn{margin-top:8px}
+.toast .toastundo{flex:none;color:inherit;font-weight:700;margin-left:4px}

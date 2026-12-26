@@ -13,7 +13,7 @@ from contextlib import contextmanager, nullcontext
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import (corrections, db, folders, forecast, forward, hashfill, imports, model_download, models, photocache, photocheck, photosync, places, rut,
+from . import (copies, corrections, statics, db, folders, forecast, forward, hashfill, imports, merge, model_download, models, photocache, photocheck, photosync, places, rut,
                pipeline, progress, recheck, recount, reroot, sdcard, selfcheck, settings_store, sftp, sharelink, storage, storages,
                switch, teach,
                tidy,
@@ -80,10 +80,12 @@ class Service:
         self._wake = threading.Event()
         self._forecast_wanted = threading.Event()
         self._recount_wanted = threading.Event()
+        self._odd = None                              # (what it was looked up for, odd_notice)
         self._reclassify_wanted = threading.Event()
         self._retime_wanted = threading.Event()
         self._learn_wanted = threading.Event()        # a correction came in: learn from it (_recheck_loop)
         self._recheck_wake = threading.Event()
+        self._objects_wanted = threading.Event()      # the remembered objects changed (statics.py, _objects_loop)
         self._selfcheck_wanted = threading.Event()    # check the forecast again now (selfcheck.py): season dates changed
         self._selfcheck_wake = threading.Event()
         self._selfcheck_urgent = threading.Event()    # a setup change (location, time zone…): don't wait for the queue
@@ -120,6 +122,7 @@ class Service:
         self.forward = forward.Forwarder(self)            # imports on their way to the default storage
         self.folders = folders.Overview(self)             # Settings → Photos → Folders & cameras
         self.tidy = tidy.Tidy(self)                       # loose photos at the top moved into a folder (tidy.py)
+        self.copies = copies.Copies(self)                 # exact copies of photos, deleted when the owner asks
         # Check for new versions (opt-in, updates.py): nothing is contacted while the setting is off
         self.updates = updates.UpdateChecker(lambda: self.settings.update_check, self.reader, self.writer,
                                               lambda: self.settings.zone)
@@ -427,6 +430,34 @@ class Service:
         self._learn_wanted.set()                 # the lookalikes too (_learn): the answer to a fix waits for nothing
         self._recheck_wake.set()
         self.request_forecast()
+        self.objects_soon()
+
+    def objects_soon(self):
+        """The owner marked something as no animal, or changed the remembered objects (statics.py): work out what counts
+        again on a thread of its own, soon."""
+        self._objects_wanted.set()
+
+    def objects_now(self) -> int:
+        """What _objects_loop does, here and now. Returns how many photos were counted again."""
+        con = self.reader()
+        statics.remember(con, self.settings)
+        n = statics.settle(con, self.settings, stop=self._stop.is_set)
+        if n:
+            self.request_forecast()
+        return n
+
+    def _objects_loop(self):
+        try:
+            os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 10)   # this thread only (Linux)
+        except (AttributeError, OSError):
+            pass
+        while not self._stop.is_set():
+            self._objects_wanted.clear()
+            try:
+                self.objects_now()
+            except Exception:                         # what's left is kept in the database: again at the next change
+                log.exception("remembered objects")
+            self._objects_wanted.wait(timeout=600)
 
     def recheck_status(self) -> dict | None:
         return recheck.state(self.reader())
@@ -537,6 +568,14 @@ class Service:
     @property
     def reclassify_pending(self) -> bool:
         return self._reclassify_wanted.is_set()
+
+    def odd_notice(self) -> dict | None:
+        """db.odd_notice, looked up again only when the counts changed (the page asks for the status often)."""
+        con = self.reader()
+        key = db.get_meta(con, "counts_changed_at"), db.get_meta(con, db.ODD_SEEN_META)
+        if self._odd is None or self._odd[0] != key:
+            self._odd = key, db.odd_notice(con)
+        return self._odd[1]
 
     @property
     def recount_pending(self) -> bool:
@@ -740,7 +779,7 @@ class Service:
                     stats[k] += st[k]
             if s.repeat_filter:                   # repeats are found within hours of each photo: as after new photos
                 around = [(r[0], r[1]) for r in con.execute(
-                    f"SELECT camera, ts FROM photos WHERE status = 'done' AND ts IS NOT NULL AND camera IN ({q})",
+                    f"SELECT camera, ts FROM photos WHERE status = 'done' AND {db.TS_OK} AND camera IN ({q})",
                     list(pending))]
                 if around:
                     recount.recount(con, s, around=around, requeue=False)
@@ -1095,6 +1134,7 @@ class Service:
                 was_down = sid in self.storages.down
                 st = self.storage_state.setdefault(sid, {})
                 try:
+                    self.copies.recover(sid)         # a copy renamed for its check when the storage went away
                     # the listing (minutes for a big remote storage) is made without the lock, so Save in Folders
                     # & cameras or Sync never waits for it; only queueing what it found holds the lock
                     listed_at, mono = db.now_local(self.settings.zone), time.monotonic()
@@ -1152,6 +1192,11 @@ class Service:
         n = 0
         self.maybe_reload_models()
         con = self.reader()
+        try:
+            if merge.recover(self.settings, con):   # a merge cut short by a crash: taken back before anything else
+                self.request_recount()
+        except Exception:
+            log.exception("a merge that was cut short couldn't be taken back yet")
         started = db.now_local(self.settings.zone)
         retimed = self._retime_safely(con)          # before the queue: a time zone or clock change is quick
         if self.detector is not None and any(not getattr(x, "paused", False) for _, x in self.storages.items()):
@@ -1181,9 +1226,10 @@ class Service:
                 # every count may have changed (min_animal_conf, repeat_filter, a merge, Recount): the stored check
                 # scored the old ones, so it runs again on the new ones
                 self.request_selfcheck()
-            elif n and self.settings.repeat_filter:   # new photos can make (or unmake) repeats around them
+            elif n and (self.settings.repeat_filter or statics.any_remembered(con)):
+                # new photos can make (or unmake) repeats around them, or show a thing the owner said is no animal
                 around = [(r[0], r[1]) for r in con.execute(
-                    "SELECT camera, ts FROM photos WHERE status = 'done' AND ts IS NOT NULL AND processed_at >= ?",
+                    "SELECT camera, ts FROM photos WHERE status = 'done' AND " + db.TS_OK + " AND processed_at >= ?",
                     (started,))]
                 if around:
                     recount.recount(con, self.settings, around=around)
@@ -1312,7 +1358,7 @@ class Service:
         self.check_species_mask(con)
         self.ensure_embedder()
         for name, fn in (("poller", self._poll_loop), ("worker", self._work_loop), ("recheck", self._recheck_loop),
-                         ("selfcheck", self._selfcheck_loop)):
+                         ("selfcheck", self._selfcheck_loop), ("objects", self._objects_loop)):
             t = threading.Thread(target=fn, name=name, daemon=True)
             t.start()
             self._threads.append(t)
@@ -1320,6 +1366,7 @@ class Service:
         self.hasher.start()                           # carries on with the photos not fingerprinted yet
         self.updates.start()                          # waits, and asks nothing, while Check for new versions is off
         self.start_storage()
+        self.copies.recover_soon()                    # a copy a restart left under its passing name
         try:
             self.tidy.resume_all()                    # a move of loose photos that a restart cut short goes on
         except Exception:
@@ -1360,6 +1407,7 @@ class Service:
         self._wake.set()
         self._poll_now.set()
         self._recheck_wake.set()
+        self._objects_wanted.set()
         self._selfcheck_wake.set()
         deadline = time.monotonic() + timeout
         self.warmer.stop(max(0.0, deadline - time.monotonic()))

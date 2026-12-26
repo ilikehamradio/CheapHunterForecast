@@ -52,10 +52,13 @@ class Overview:
         self._cache: dict[int, tuple[float, set[str] | None, str | None]] = {}
         self._lock = threading.Lock()
         self._pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="folders")
-        self._pending: dict[int, object] = {}
+        self._pending: dict[int, tuple[object, int]] = {}
+        self._gen: dict[int, int] = {}          # per storage: bumped by forget, so a listing begun before isn't kept
 
     def forget(self, sid: int | None = None):
         with self._lock:
+            for s in (list(self._gen) if sid is None else [sid]):
+                self._gen[s] = self._gen.get(s, 0) + 1
             if sid is None:
                 self._cache.clear()
             else:
@@ -70,24 +73,34 @@ class Overview:
                 c = self._cache.get(sid)
                 if c and not fresh and now - c[0] < TOP_TTL:
                     continue
-                f = self._pending.get(sid)
-                if f is None or f.done():
-                    f = self._pending[sid] = self._pool.submit(self._list, sid)
+                gen = self._gen.setdefault(sid, 0)
+                f, fgen = self._pending.get(sid, (None, None))
+                if f is None or f.done() or fgen != gen:         # none running, or one begun before a forget
+                    f = self._pool.submit(self._list, sid, gen)
+                    self._pending[sid] = (f, gen)
                 futs[sid] = f
         if futs:
             wait(list(futs.values()), timeout=TOP_WAIT)
         with self._lock:
-            return {sid: (self._cache[sid][1], self._cache[sid][2]) if sid in self._cache else (None, None)
-                    for sid in sids}
+            out = {sid: (self._cache[sid][1], self._cache[sid][2]) if sid in self._cache else (None, None)
+                   for sid in sids}
+        for sid, f in futs.items():
+            # the listing this call waited for, even when a forget (a quick look at the storage ending, another
+            # storage added) dropped it from the cache meanwhile: before, the card then showed no folders at all
+            if f.done() and f.exception() is None:
+                out[sid] = f.result()
+        return out
 
-    def _list(self, sid: int):
+    def _list(self, sid: int, gen: int = 0) -> tuple[set[str] | None, str | None]:
         src = self.service.source_for(sid)
         try:
             keys, err = set(src.top()), None
         except Exception as e:                      # offline, paused: the folders known so far still show
             keys, err = None, str(e)[:300]
         with self._lock:
-            self._cache[sid] = (time.monotonic(), keys, err)
+            if self._gen.get(sid, 0) == gen:        # forgotten meanwhile: not kept for the next look
+                self._cache[sid] = (time.monotonic(), keys, err)
+        return keys, err
 
     def get(self, fresh: bool = False) -> dict:
         svc = self.service

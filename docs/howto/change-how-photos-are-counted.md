@@ -16,6 +16,7 @@ disclaimers: forecast-limits
    - **Minimum animal confidence**: how sure the detector must be (default 0.6). Raise it if leaves and shadows
      count as animals; lower it if animals are missed.
    - **Ignore repeat detections**: leaves out a bucket or stump the camera keeps calling an animal (default on).
+     Still see one? [Say so once](leave-out-a-stump-or-salt-block.md), and the server remembers it.
 3. Click **Save**.
 
 ![The Detection and counting card: check interval, visit gap, minimum animal confidence, ignore repeat detections, the folded expert settings, Save and Recount now](../images/settings-detection.webp)

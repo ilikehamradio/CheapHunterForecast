@@ -287,6 +287,11 @@ class TidyResume(Body):
     warning: dict | None = None
 
 
+class CopiesDelete(Body):
+    ids: list[int] = Field(min_length=1, max_length=20)      # a few at a time: the page shows how far it is
+    warning: dict | None = None
+
+
 class PhotoSync(Body):
     cameras: dict[str, str] = Field(default_factory=dict, max_length=5000)   # folder -> camera id, or "+new"
     remove_all: bool = False
@@ -559,7 +564,7 @@ def router(service, admin) -> APIRouter:
     # ---------------------------------------------------------------- results from another server (merge.py)
     job = {"state": "idle", "id": None, "done": 0, "total": 0, "summary": None, "error": None, "preview": None}
     job_lock = threading.Lock()
-    merge.clear_staged(s)                              # a file checked before a restart: check it again
+    merge.clear_leftovers(s)                           # a file checked before a restart: check it again
 
     def job_out():
         return {k: job[k] for k in ("state", "done", "total", "summary", "error", "preview")} | {"id": job["id"]}
@@ -646,19 +651,25 @@ def router(service, admin) -> APIRouter:
 
         def run():
             try:
-                res = merge.apply(s, staged, add_unseen=body.add_unseen, progress=progress)
-                service.ensure_embedder()                  # vectors from another embedder: kept apart
-                if res["merged"]:
-                    service.request_recount()          # repeat flags at this server's settings, then the forecast
-                else:
-                    service.request_forecast()
-                job.update(state="done", summary=res)
-            except Exception as e:                     # plain words only: never a path or a secret
-                log.exception("merge failed")
-                job.update(state="failed", error="couldn't bring the results in" + (
-                    f": {e}" if isinstance(e, backup.BackupError) else ": the database was busy or damaged") +
-                    ". What was brought in before this stays; checking the file again and running it once more "
-                    "finishes the rest.")
+                try:
+                    res = merge.apply(s, staged, add_unseen=body.add_unseen, progress=progress)
+                except Exception as e:                 # plain words only: never a path or a secret
+                    # all or nothing (merge.apply): whatever stopped it, it was taken back
+                    log.exception("merge failed")
+                    job.update(state="failed", error="Couldn't bring the results in" + (
+                        f": {e}" if isinstance(e, backup.BackupError) else "") + (
+                        "." if isinstance(e, merge.NotTakenBack) else f". So {merge.NOTHING_MERGED}."))
+                    service.request_forecast()         # one built meanwhile saw some of it; also wakes the worker
+                    return
+                job.update(state="done", summary=res)  # the results are in for good, whatever the follow-ups do
+                try:
+                    service.ensure_embedder()          # vectors from another embedder: kept apart
+                    if res["merged"]:
+                        service.request_recount()      # repeat flags at this server's settings, then the forecast
+                    else:
+                        service.request_forecast()
+                except Exception:                      # logged; the results stay
+                    log.exception("after the merge: the recount couldn't be asked for")
             finally:
                 jl.end()
                 staged.unlink(missing_ok=True)
@@ -1042,6 +1053,17 @@ def router(service, admin) -> APIRouter:
         """Leave them where they are: the offer isn't shown by itself again (the box keeps a way back to it)."""
         service.tidy.dismiss(sid, True)
         return {"ok": True, "overview": service.folders.get()}
+
+    # ---------------------------------------------------------------- exact copies of photos (copies.py)
+    @r.get("/copies")
+    def copies_list(camera: str):
+        """The camera's files that are copies of photos already counted: which can be deleted, and why not the rest."""
+        return tidy_call(service.copies.listing, camera)
+
+    @r.post("/copies/delete")
+    def copies_delete(body: CopiesDelete):
+        """The owner's explicit yes: delete these copies, each compared byte for byte right before."""
+        return tidy_call(service.copies.delete, body.ids, body.warning)
 
     @r.post("/storages/note/seen")
     def storage_note_seen():

@@ -185,7 +185,7 @@ def move_photos(con, s, moves, after: bool = True) -> None:
     con.executemany("UPDATE sightings SET camera = ? WHERE photo_id = ?", [(new, r["photo_id"]) for r, new in moves])
     for r, new in moves:            # on a camera with another clock setting: its time as the worker would work it out
         a, b = cams.get(r["camera"]), cams[new]
-        if not r["cam_time"] or a is None or (a["clock"], a["offset_hours"]) == (b["clock"], b["offset_hours"]):
+        if not db.usable_ts(r["cam_time"]) or a is None or (a["clock"], a["offset_hours"]) == (b["clock"], b["offset_hours"]):
             continue
         ts = astro.corrected_time(db.parse_ts(r["cam_time"]), b["clock"], b["offset_hours"],
                                   s.zone).strftime(pipeline.ISO)
@@ -364,6 +364,7 @@ def settle_moves(con, s, listing: dict[str, int], sid: int = 1, listed_at: str |
         return 0
     if drop:
         con.executemany("UPDATE user_labels SET photo_id = ? WHERE photo_id = ?", relabel)
+        con.executemany("UPDATE static_looks SET photo_id = ? WHERE photo_id = ?", relabel)
         con.execute("CREATE TEMP TABLE IF NOT EXISTS sync_merged (photo_id INTEGER PRIMARY KEY)")
         con.execute("DELETE FROM sync_merged")
         con.executemany("INSERT INTO sync_merged VALUES (?)", [(p,) for p in drop])

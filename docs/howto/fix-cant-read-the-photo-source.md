@@ -8,7 +8,7 @@ order: 20
 image: settings-photo-source.webp
 disclaimers: none
 ---
-1. Open **Settings → Photos → Photo source**. Read **Problem** (and the server's own message under **Details**).
+1. Open **Settings → Photos → Photo source**. Read **Problem** (the server's own message follows **Details:**).
 2. Fix what it says:
    - **The NAS or drive is off, or not answering**: turn it on, or plug it back in.
    - **A sign-in expired, or a password changed**: [change the connection](change-or-remove-a-connection.md).

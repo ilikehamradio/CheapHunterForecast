@@ -312,7 +312,7 @@ def test_day_chips_follow_the_one_animal_picker():
     assert "Animals spotted:" in day and "Came by" not in day
     assert 'aria-pressed="\' + (!all && lit(g))' in day and "setAnimal(b.dataset.a)" in day
     # All comes first, is picked each time a day is opened, and filters the day panel only
-    assert day.index('data-all="1"') < day.index('data-a="\' + g')
+    assert day.index('data-all="1"') < day.index('data-a="\' + esc(g)')
     assert 'const all = cameBy.length > 0 && dayMode === "all", units = dayUnits(d), total = units.length;' in day and 'dayMode = "all"; renderLog();' in day
     assert 'selDay = td.dataset.d; dayPicked = true; dayMode = "all"; renderLog();' in js
     assert 'let dayPicked = false, dayMode = "all";' in js
@@ -718,7 +718,7 @@ def test_wrong_animal_only_on_cards_with_a_photo():
     text, pic, guest = json.loads(subprocess.run(["node", "-e", run], capture_output=True, text=True, check=True).stdout)
     assert "nophoto" in text and "Wrong animal?" not in text and "fixbtn" not in text
     assert 'data-fixkey="' in text                     # still a box, so a saved fix's Undo note can come back to it
-    assert 'data-pid="7"' in pic and "Wrong animal?" in pic and 'class="linkbtn fixbtn"' in pic
+    assert 'data-pid="7"' in pic and "Wrong animal?" in pic and 'class="btn fixbtn"' in pic and pic.index("</a>") < pic.index("fixbtn")
     assert 'data-pid="8"' in guest and "Wrong animal?" not in guest
 
 

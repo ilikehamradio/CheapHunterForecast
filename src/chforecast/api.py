@@ -18,7 +18,7 @@ import secrets
 import sqlite3
 from collections import defaultdict
 from datetime import datetime, timedelta
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlsplit
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
@@ -31,7 +31,7 @@ from pydantic import BeforeValidator, Field, StrictBool, StrictInt, StringConstr
 
 from .body import Body
 from . import (API_VERSION, __version__, access, admin_web, appsignin, db, devices, fcmodel, firstrun, forecast, hashfill, nextui, pairing, pipeline, rut,
-               places, recheck_web, setup_web, storage_web, teach_web, upload_web, views, web, corrections_web)
+               places, recheck_web, setup_web, statics, statics_web, storage_web, teach_web, upload_web, views, web, corrections_web)
 from .pipeline import queue_counts
 
 log = logging.getLogger(__name__)
@@ -69,6 +69,10 @@ def words(items) -> str:
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 
 
+class FixesSeen(Body):
+    photo_ids: list[StrictInt] = Field(..., max_length=db.FIXES_MOST)
+
+
 class Redeem(Body):
     code: str = Field(max_length=40)
     name: str | None = Field(None, max_length=30)     # "CheapHunter app"; the list adds the system (devices.py)
@@ -88,6 +92,8 @@ class CameraPatch(Body):
     fov: StrictInt | None = Field(None, ge=1, le=360)
     # how far it sees, in meters (for which cameras watch the same spot, views.py); null: the default (30 m)
     range_m: StrictInt | None = Field(None, ge=views.MIN_RANGE_M, le=views.MAX_RANGE_M)
+    # true: the camera new uploads start with (the one before it stops being it); false: it isn't
+    default: StrictBool | None = None
 
     @field_validator("facing")
     @classmethod
@@ -96,10 +102,13 @@ class CameraPatch(Body):
 
 
 class CameraView(Body):
-    """The owner's "Same view as…" for one camera: auto (worked out from the map), own (on its own) or same (watches
-    the same spot as the camera in `with`, and whatever that one is grouped with)."""
+    """The owner's "Same spot as" for one camera: auto (worked out from the map), own (on its own) or same: the same
+    spot as the cameras in `with`, a list with the whole group (views.set_group), or one camera's id, as older apps
+    send it (that camera and whatever it's grouped with: views.set_view)."""
     view: str = Field(..., pattern="^(auto|own|same)$")
-    with_: str | None = Field(None, alias="with", min_length=1, max_length=200)
+    with_: Annotated[str, StringConstraints(min_length=1, max_length=200)] | Annotated[list[
+        Annotated[str, StringConstraints(min_length=1, max_length=200)]], Field(min_length=1, max_length=500)] | None \
+        = Field(None, alias="with")
 
 
 class Refill(Body):
@@ -292,10 +301,18 @@ class SecurityHeaders:
     """Every response: no other site may show this server inside its own page (X-Frame-Options and CSP
     frame-ancestors, against clickjacking), and browsers take each file as the type it's sent as (nosniff). Nothing
     here frames the server: the CheapHunter app opens /app-signin as a page of its own (a WebView screen or a new
-    tab), never in a frame. A header a route set itself is kept."""
+    tab), never in a frame. A header a route set itself is kept.
 
-    HEADERS = ((b"x-frame-options", b"DENY"), (b"content-security-policy", b"frame-ancestors 'none'"),
-               (b"x-content-type-options", b"nosniff"))
+    The Content-Security-Policy also lets a page run scripts only from this server's own files (no inline script, no
+    eval, nothing from another site), so text that got into a page as markup can't run as a script. Images come from
+    here or from blob: (the shared view's photos); styles may be inline (style="" in the pages). No page is sent a
+    referrer."""
+
+    CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; "
+           "connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; "
+           "frame-ancestors 'none'")
+    HEADERS = ((b"x-frame-options", b"DENY"), (b"content-security-policy", CSP.encode()),
+               (b"x-content-type-options", b"nosniff"), (b"referrer-policy", b"no-referrer"))
 
     def __init__(self, app):
         self.app = app
@@ -310,6 +327,105 @@ class SecurityHeaders:
                 msg["headers"] = [*msg.get("headers", ()), *((k, v) for k, v in self.HEADERS if k not in have)]
             await send(msg)
         return await self.app(scope, receive, send_with)
+
+
+class SameSiteOnly:
+    """A change made with the web app's sign-in cookie (the admin's, or the app's Server settings session) must come
+    from this server's own page. The cookies are SameSite=Strict, which keeps other sites out, but not other
+    addresses on the same site: another service on the same domain (forecast.example.com and
+    photos.example.com) or on another port of the same computer. Browsers say where a request came from
+    (Sec-Fetch-Site): a change from anywhere but this page itself is refused with 403. Reads, requests that carry
+    their key in a header (the CheapHunter app, scripts) and the sign-in routes, whose body holds the key or a
+    one-time code itself, are left alone.
+
+    Browsers leave Sec-Fetch-Site out on plain http to anything but localhost (a server on the home network), and old
+    ones always do. Then the page's address (Origin, else Referer) decides, but only when it is certain (own_page): an
+    owner behind a proxy that hides the address must never be locked out.
+
+    "Carries its key in a header" is exactly what the sign-in check reads (web.token_of): X-API-Token, or
+    Authorization: Bearer with a key after it. Then the cookie isn't used at all, so there is nothing to protect.
+    Any other Authorization header carries no key and the cookie still signs the request in: a proxy's HTTP Basic
+    sign-in (docs/reverse-proxy.md, "Protect everything"), which the browser adds to every request, other sites'
+    too, must not switch this check off. Signing out acts on the cookie whatever key is sent, so it is always
+    checked."""
+
+    SAFE = (b"GET", b"HEAD", b"OPTIONS")
+    COOKIES = (web.COOKIE.encode(), appsignin.COOKIE.encode())
+    OPEN = ("/web/api/login", "/app-signin", "/web/api/setup/claim")
+    COOKIE_ONLY = ("/web/api/logout",)       # reads the cookie itself, even when a key came in a header
+    REFUSED = json.dumps({"detail": "This change came from another page, not this server's own: open the server's "
+                                    "address in the browser and try again there."}).encode()
+
+
+    def __init__(self, app, settings):
+        self.app, self.settings = app, settings
+
+    @staticmethod
+    def address(url: str) -> tuple | None:
+        """(host, port as written or None, the scheme's port) of a web address or a Host header; None: neither."""
+        try:
+            u = urlsplit(url if "://" in url else "//" + url)
+            return (u.hostname.rstrip("."), u.port, {"http": 80, "https": 443}.get(u.scheme)) if u.hostname else None
+        except ValueError:
+            return None
+
+    def own_page(self, h: dict) -> bool:
+        """False only when Origin (or Referer) is certainly not this server's page. The cookies are SameSite=Strict, so
+        no other site gets to use them; what's left is another port or name beside this server. Certain is: the host
+        name the request came to with another port than the one it came to; or, when the server knows its address
+        (PUBLIC_URL, or the X-Forwarded-Host of a proxy), a page that is neither there nor on the host the request
+        came to. So is Origin "null": what a browser sends for a form on a page that hides where it is. This server's
+        pages (the installed one, a shared view and the app's Server settings screen too) save with fetch or
+        XMLHttpRequest, which name the page; the app's one form goes to /app-signin (OPEN).
+        Anything else goes through, as before this check: a proxy may put its own upstream's name in Host, or
+        drop the port from it, and say nothing. (A page can't make a browser send X-Forwarded headers without asking
+        this server first, CORS, so they're good for this whoever sent them.)"""
+        def text(k):
+            return h.get(k, b"").decode("latin-1").split(",")[0].strip()
+        says = text(b"origin") or text(b"referer")
+        if says.lower() == "null":
+            return False
+        page = self.address(says) if "://" in says else None
+        port = page and (page[1] or page[2])
+        if not port:
+            return True
+
+        def at(addr):
+            """True: the page is there. False: it isn't. None: the same name, and no port to compare."""
+            if page[0] != addr[0]:
+                return False
+            if addr[1] or addr[2]:
+                return port == (addr[1] or addr[2])
+            return True if port in (80, 443) else None
+        came = self.address(text(b"host"))
+        known = [a for a in (self.address(self.settings.public_url or ""), self.address(text(b"x-forwarded-host"))) if a]
+        fits = [at(a) for a in (came, *known) if a]
+        fport = text(b"x-forwarded-port")
+        if True in fits or (fport == str(port) and any(page[0] == a[0] for a in (came, *known) if a)):
+            return True
+        if any(page[0] == a[0] and (a[1] or a[2]) for a in (came, *known) if a):
+            return False                     # this server's name, another port
+        return None in fits or not known
+
+    def refused(self, scope) -> bool:
+        if scope["type"] != "http" or scope["method"].encode() in self.SAFE or scope["path"] in self.OPEN:
+            return False
+        h = {}
+        for k, v in scope.get("headers", ()):
+            h.setdefault(k.lower(), v)
+        site = h.get(b"sec-fetch-site")
+        if self.own_page(h) if site is None else site.strip().lower() in (b"same-origin", b"none"):
+            return False
+        if scope["path"] not in self.COOKIE_ONLY and web.token_of(h.get(b"authorization", b"").decode("latin-1"),
+                                                                  h.get(b"x-api-token", b"").decode("latin-1")):
+            return False                     # the key itself was sent: no cookie stands in for it
+        return any(c.strip().split(b"=", 1)[0].strip() in self.COOKIES
+                   for c in h.get(b"cookie", b"").split(b";"))
+
+    async def __call__(self, scope, receive, send):
+        if self.refused(scope):
+            return await _send(send, 403, self.REFUSED, [(b"content-type", b"application/json")])
+        return await self.app(scope, receive, send)
 
 
 class MarkRequest:
@@ -525,6 +641,7 @@ def create_app(service) -> FastAPI:
     app.add_middleware(MarkRequest)
     app.add_middleware(PeerRecorder)
     app.add_middleware(BodyLimit)
+    app.add_middleware(SameSiteOnly, settings=s)        # a cookie-signed change only from this server's own page
     app.add_middleware(SecurityHeaders)     # on every answer, errors and the setup gate's included
     app.add_middleware(HeadAsGet)           # outermost: a HEAD is checked and answered as its GET, minus the body
 
@@ -629,11 +746,15 @@ def create_app(service) -> FastAPI:
             "max(CASE WHEN p.status = 'done' THEN p.ts END) AS last_photo "
             "FROM cameras c LEFT JOIN photos p ON p.camera = c.camera AND p.status IN ('done', 'duplicate') "
             "GROUP BY c.camera")]
+        can = service.copies.cameras_deletable(c) if any(x["copies"] for x in cams) else set()
+        for x in cams:
+            x["copies_deletable"] = x["camera"] in can      # exact copies on a storage the server can write to
         # weather works when every property with cameras has its own location or the server default to fall back on
         # (admin only, so every property is in scope and its name may be listed)
         missing = places.missing_locations(c, s)
         return {"version": __version__, "api_version": API_VERSION, "data_as_of": last,
                 "future_photos": future, "future_note": db.future_note(future),
+                "odd_times": service.odd_notice(), "fixes_to_check": db.fixes_notice(c),
                 "forecast_built_at": fc["built_at"] if fc else None,
                 "queue": {"pending": q.get("queued", 0), "done": q.get("done", 0), "errors": q.get("error", 0),
                           "duplicates": q.get("duplicate", 0)},
@@ -642,6 +763,21 @@ def create_app(service) -> FastAPI:
                 "waiting_for_camera": pipeline.waiting_for_camera(c),
                 "fingerprints": hashfill.progress(c, service.storages.skip()),
                 "activity": service.activity_status(q)}
+
+    @app.post(v1 + "/status/fixes-to-check/seen", dependencies=[Depends(admin)])
+    def fixes_seen(body: FixesSeen):
+        """The owner looked at these photos (db.fixes_notice): off the list. Ones that came since stay on it."""
+        with service.writer() as c:
+            db.set_fixes_to_check(c, [x for x in db.fixes_to_check(c) if x not in set(body.photo_ids)])
+            return {"fixes_to_check": db.fixes_notice(c)}
+
+    @app.post(v1 + "/status/odd-times/seen", dependencies=[Depends(admin)])
+    def odd_times_seen():
+        """The owner closed the notice about photos with a date no camera has: said again only if there are more."""
+        with service.writer() as c:
+            odd = db.odd_photos(c)
+            db.set_meta(c, db.ODD_SEEN_META, odd["photos"] if odd else 0)
+        return {"odd_times": service.odd_notice()}
 
     # ---------------------------------------------------------------- camera selections
     def csv(v: str | None) -> list[str]:
@@ -655,10 +791,10 @@ def create_app(service) -> FastAPI:
             raise HTTPException(422, "properties are numbers, comma-separated")
         try:
             return places.resolve(con(), csv(cameras), props, p.allowed(con()))
-        except LookupError as e:
-            raise HTTPException(404, str(e))
-        except PermissionError as e:
-            raise HTTPException(403, str(e))
+        except (LookupError, PermissionError) as e:
+            if p.limited:   # a key learns nothing about cameras it can't see, not even whether they exist (web.py too)
+                raise HTTPException(403, "this share key can't see that camera or property") from None
+            raise HTTPException(404 if isinstance(e, LookupError) else 403, str(e)) from None
 
     SEL_DOC = {"cameras": Query(None, description="camera ids, comma-separated"),
                "properties": Query(None, description="property ids, comma-separated; adds all their cameras")}
@@ -698,12 +834,12 @@ def create_app(service) -> FastAPI:
         c = con()
         allowed = p.allowed(c)
         cams = defaultdict(list)
-        for r in c.execute("SELECT camera, property_id, name, lat, lon, facing, fov, range_m, view_group FROM cameras "
+        for r in c.execute("SELECT camera, property_id, name, lat, lon, facing, fov, range_m, is_default FROM cameras "
                            "ORDER BY name"):
             if allowed is None or r["camera"] in allowed:
                 cams[r["property_id"]].append({"camera": r["camera"], "name": r["name"],
                                                **({k: r[k] for k in ("lat", "lon", "facing", "fov", "range_m")}
-                                                  if p.admin else {})})
+                                                  | {"default": bool(r["is_default"])} if p.admin else {})})
         out = []
         for pl in places.places(c, s).values():
             if not p.admin and not cams.get(pl.property_id):
@@ -901,7 +1037,8 @@ def create_app(service) -> FastAPI:
         return out
 
     # ---------------------------------------------------------------- cameras, refills, feeders (admin)
-    CAM_COLS = "camera, name, note, clock, offset_hours, property_id, lat, lon, facing, fov, range_m, view_group"
+    CAM_COLS = "camera, name, note, clock, offset_hours, property_id, lat, lon, facing, fov, range_m, " \
+               + views.VIEW_SQL + ", is_default"
 
     def regroup_views():
         """Cameras that watch the same spot count as one (views.py): the forecast is built again, and its self-check
@@ -911,6 +1048,7 @@ def create_app(service) -> FastAPI:
     def cam_out(r) -> dict:
         d = dict(r)
         g = d.pop("view_group")
+        d["default"] = bool(d.pop("is_default"))
         d["view"] = "auto" if g is None else "own" if g == views.OWN else "hand"
         return d
 
@@ -930,7 +1068,10 @@ def create_app(service) -> FastAPI:
         with service.writer() as c:
             before = views.camera_groups(c)
             try:
-                views.set_view(c, camera, body.view, body.with_)
+                if body.view == "same" and isinstance(body.with_, list):
+                    views.set_group(c, camera, body.with_)
+                else:
+                    views.set_view(c, camera, body.view, body.with_ if isinstance(body.with_, str) else None)
             except LookupError as e:
                 raise HTTPException(404, "no such camera" + (f": {e.args[0]}" if e.args and e.args[0] != camera else ""))
             except ValueError as e:
@@ -942,13 +1083,15 @@ def create_app(service) -> FastAPI:
 
     @app.patch(v1 + "/cameras/{camera}", dependencies=[Depends(admin)])
     def patch_camera(camera: str, body: CameraPatch):
-        changes = body.model_dump(exclude_none=True, exclude={"property_id", "lat", "lon", "facing", "fov", "range_m"})
+        changes = body.model_dump(exclude_none=True, exclude={"property_id", "lat", "lon", "facing", "fov", "range_m",
+                                                                   "default"})
         got = body.model_fields_set
         with service.writer() as c:
             cur = c.execute("SELECT name, clock, offset_hours FROM cameras WHERE camera = ?", (camera,)).fetchone()
             if cur is None:
                 raise HTTPException(404, "no such camera")
             before = views.camera_groups(c) if {"lat", "lon", "facing", "fov", "range_m"} & got else None
+            was = c.execute("SELECT lat, lon, facing, fov FROM cameras WHERE camera = ?", (camera,)).fetchone()
             # a property without a location of its own (and no server default) uses its cameras' spots
             spots = places.locations(c, s) if {"lat", "lon"} & got else None
             moved = False
@@ -965,11 +1108,19 @@ def create_app(service) -> FastAPI:
             for k in ("facing", "fov", "range_m"):   # null clears; the view groups follow (views.py)
                 if k in got:
                     c.execute(f"UPDATE cameras SET {k} = ? WHERE camera = ?", (getattr(body, k), camera))
+            if body.default is not None:
+                if body.default:
+                    c.execute("UPDATE cameras SET is_default = 0 WHERE is_default = 1 AND camera != ?", (camera,))
+                c.execute("UPDATE cameras SET is_default = ? WHERE camera = ?", (int(body.default), camera))
+            if statics.view_changed(was, c.execute(
+                    "SELECT lat, lon, facing, fov FROM cameras WHERE camera = ?", (camera,)).fetchone()):
+                statics.end_camera(c, s, camera)      # what stood in its view before isn't there now
             regrouped = before is not None and views.camera_groups(c) != before
             if body.property_id is not None:
                 need_property(c, body.property_id)
                 if places.property_of_camera(c, camera) != body.property_id:
                     pipeline.move_camera(c, camera, body.property_id, s)
+                    statics.end_camera(c, s, camera)
                     moved = True              # its hours are fitted with another property's now
             retime = bool({"clock", "offset_hours"} & changes.keys())
             if retime:
@@ -1232,6 +1383,7 @@ def create_app(service) -> FastAPI:
     app.add_exception_handler(sqlite3.OperationalError, database_busy)
     app.include_router(teach_web.router(service, admin))
     app.include_router(corrections_web.router(service, admin))
+    app.include_router(statics_web.router(service, admin))
     app.include_router(recheck_web.router(service, admin))
     app.include_router(storage_web.router(service, admin))
     app.include_router(upload_web.router(service, admin))

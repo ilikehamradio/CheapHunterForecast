@@ -15,7 +15,8 @@ disclaimers: none
      be processed."
 3. If the new folder is one level above or below the old one, keep **Keep their results** checked to move the
    results over, or pick **Process them again from this folder**.
-4. Press **Use '…' as photo source**.
+4. Press **Use '…' instead of the default storage**. (**Also read '…' (add it as a storage)** reads the new folder
+   as well as the old one instead: see [use several storages](use-several-storages.md).)
 
 ![The folder picker on the folder inside: 2 cameras found, the note that processed photos aren't in this folder, and the choice to keep their results](../images/settings-folder-picker-preview.webp)
 

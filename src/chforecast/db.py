@@ -5,6 +5,7 @@ and compare as strings.
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 import threading
 import time
@@ -15,7 +16,7 @@ from datetime import datetime, timedelta
 from . import clock
 from pathlib import Path
 
-SCHEMA_VERSION = 20
+SCHEMA_VERSION = 21
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -48,7 +49,8 @@ CREATE TABLE IF NOT EXISTS cameras (
     facing       INTEGER,                    -- the way it faces: whole degrees clockwise from true north (0-359)
     fov          INTEGER,                    -- how wide it sees: field of view in whole degrees (1-360); both NULL: unknown
     range_m      INTEGER,                    -- how far it sees, in meters (views.py); NULL: views.DEFAULT_RANGE_M
-    view_group   INTEGER                     -- "same view" set by hand (views.py): NULL from the map; 0 on its own
+    view_group   INTEGER,                    -- "same view" set by hand (views.py): NULL from the map; 0 on its own
+    is_default   INTEGER NOT NULL DEFAULT 0  -- 1: the owner's camera for new uploads; at most one (init: cameras_default)
 );
 CREATE TABLE IF NOT EXISTS photos (
     photo_id     INTEGER PRIMARY KEY,
@@ -85,7 +87,8 @@ CREATE TABLE IF NOT EXISTS detections (
     label_model  TEXT,                       -- which model made it, in words: "starter", "custom+trained", ... (+lookalikes)
     alt_label    TEXT,                       -- the classifier's runner-up class (models.counted_label)
     alt_prob     REAL,
-    flag         TEXT                        -- 'repeat': a static false trigger, not counted (repeats.py)
+    flag         TEXT                        -- not counted: 'repeat', a static false trigger (repeats.py), or 'object',
+                                             -- a thing the owner said is no animal (statics.py)
 );
 CREATE INDEX IF NOT EXISTS detections_photo ON detections(photo_id);
 CREATE TABLE IF NOT EXISTS visits (          -- photos of any animal no more than the visit gap apart
@@ -232,6 +235,28 @@ CREATE TABLE IF NOT EXISTS label_history (   -- every change of a box's label, b
 );
 CREATE INDEX IF NOT EXISTS label_history_det ON label_history(det_id);
 CREATE INDEX IF NOT EXISTS label_history_job ON label_history(job);
+CREATE TABLE IF NOT EXISTS static_objects (  -- things in a camera's view that aren't animals: a stump, a salt block (statics.py)
+    object_id   INTEGER PRIMARY KEY,
+    camera      TEXT NOT NULL,
+    made_at     TEXT NOT NULL,
+    ended_at    TEXT,                        -- set: the camera was moved or turned; later photos aren't compared with it
+    ended_photo INTEGER,                     -- the last photo it's compared with, once it has ended
+    removed_at  TEXT                         -- set: the owner removed it (kept, so the marks don't bring it back)
+);
+CREATE TABLE IF NOT EXISTS static_looks (    -- the photos of an object: the boxes the owner marked or cleared
+    look_id     INTEGER PRIMARY KEY,
+    object_id   INTEGER NOT NULL REFERENCES static_objects(object_id) ON DELETE CASCADE,
+    label_id    INTEGER,                     -- the owner's "Not an animal" (user_labels); NULL: cleared from the offer
+    batch       INTEGER,                     -- the boxes cleared together, for Undo
+    photo_id    INTEGER REFERENCES photos(photo_id) ON DELETE SET NULL,
+    after_photo INTEGER NOT NULL,            -- photos added after this one are compared with it by themselves
+    ir          INTEGER NOT NULL DEFAULT 0,  -- by night (infrared) or by day: only compared with the same
+    ts          TEXT,
+    x REAL, y REAL, w REAL, h REAL,
+    vec         BLOB NOT NULL                -- what it looks like (the box's embedding; '' when it had none)
+);
+CREATE INDEX IF NOT EXISTS static_looks_object ON static_looks(object_id);
+CREATE INDEX IF NOT EXISTS static_looks_photo ON static_looks(photo_id);
 CREATE TABLE IF NOT EXISTS imports (         -- SD-card, SFTP and upload imports (imports.py, uploads.py)
     import_id      TEXT PRIMARY KEY,
     source         TEXT NOT NULL,            -- sd | sftp | upload
@@ -320,6 +345,11 @@ CREATE TABLE IF NOT EXISTS tidy_files (     -- one photo of a tidy job: copied, 
     error  TEXT,
     PRIMARY KEY (job_id, src)
 );
+CREATE TABLE IF NOT EXISTS merge_undo (      -- while results are brought in: how to take each step back (merge.py)
+    seq  INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL,                      -- start, camera, property, fill, photo
+    data TEXT NOT NULL                       -- JSON
+);
 CREATE TABLE IF NOT EXISTS settings (        -- server settings changed in the web app; override .env (settings_store.py)
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL                      -- JSON
@@ -339,6 +369,38 @@ def parse_ts(ts: str) -> datetime:
             and ts[11:13] != "24"):          # fromisoformat reads T24:00 as the next midnight; strptime refuses it
         return datetime.fromisoformat(ts)
     return datetime.strptime(ts, "%Y-%m-%dT%H:%M:%S")
+
+
+# The camera times a server keeps (photos.cam_time): 1970 through 2199. A camera that was never set stamps 2000 or
+# 1970, and a clock set wrong lands within a few years of now; anything outside is a broken EXIF field, not a time.
+# Years under 1000 don't even survive being stored (strftime drops their leading zeros, and parse_ts then can't read
+# them), and years near 9999 overflow as soon as a week is added. One rule for the reader of a photo
+# (extract.read_photo) and for results brought in from another server (merge.odd_values), so they can't disagree.
+CAM_TIME_MIN, CAM_TIME_MAX = datetime(1970, 1, 1), datetime(2200, 1, 1)
+
+
+def cam_time_ok(t: datetime, slack: timedelta = timedelta(0)) -> bool:
+    """Whether t is a camera time a server keeps. slack: room for a corrected time (photos.ts: the camera's clock
+    setting moves it by hours)."""
+    return CAM_TIME_MIN - slack <= t < CAM_TIME_MAX + slack
+
+
+# A stored photo time that can be used (photos.ts, sightings.ts): 'YYYY-MM-DDTHH:MM:SS' exactly, a day the calendar
+# has, in the years above with TS_SLACK of room for a clock correction. One rule in two forms that answer the same for
+# any value: TS_OK in SQL (the recount, the repeat filter, the forecast) and usable_ts in Python.
+TS_SLACK = timedelta(days=4)
+TS_YEARS = f"ts >= '{(CAM_TIME_MIN - TS_SLACK).isoformat()}' AND ts < '{(CAM_TIME_MAX + TS_SLACK).isoformat()}'"
+TS_OK = f"({TS_YEARS} AND strftime('%Y-%m-%dT%H:%M:%S', ts) IS ts)"
+
+
+def usable_ts(ts) -> bool:
+    """Whether a stored photo time can be used (TS_OK, the same rule in SQL). For readers of data that may be older
+    than the checks that keep such values out: they leave such a photo out instead of failing on it."""
+    try:
+        t = parse_ts(ts)
+        return t.isoformat() == ts and cam_time_ok(t, TS_SLACK)
+    except (ValueError, TypeError):
+        return False
 
 
 def now_local(zone) -> str:
@@ -373,6 +435,71 @@ def future_photos(con, zone) -> list[dict]:
         "SELECT p.camera, coalesce(c.name, p.camera) AS name, count(*) AS photos, max(p.ts) AS newest "
         "FROM photos p LEFT JOIN cameras c ON c.camera = p.camera WHERE p.status = 'done' AND p.ts > ? "
         "GROUP BY p.camera ORDER BY p.camera", (future_cutoff(zone),))]
+
+
+ODD_SEEN_META = "odd_times_seen"      # how many the owner has been told about (closed the notice)
+
+
+def odd_photos(con) -> dict | None:
+    """Processed photos whose stored time can't be used (TS_OK): a year no camera has, from before this server left
+    such photos out. {"photos", "cameras": [names], "example": a path, "note"}, or None when there are none."""
+    rows = con.execute(
+        "SELECT coalesce(c.name, p.camera, '') AS name, count(*) AS photos, min(p.path) AS path FROM "
+        f"(SELECT camera, path, ts FROM photos WHERE status = 'done' AND ts IS NOT NULL AND NOT {TS_OK}) p "
+        "LEFT JOIN cameras c ON c.camera = p.camera GROUP BY p.camera ORDER BY p.camera").fetchall()
+    if not rows:
+        return None
+    n, names = sum(r["photos"] for r in rows), [r["name"] for r in rows if r["name"]]
+    where = " from " + ", ".join(names[:3]) + (" and others" if len(names) > 3 else "") if names else ""
+    one = n == 1
+    return {"photos": n, "cameras": names, "example": rows[0]["path"], "note": (
+        f"{n:,} photo{'' if one else 's'}{where} {'has' if one else 'have'} a date no camera has (before 1970, or 2200 "
+        f"and later), so {'it is' if one else 'they are'} left out of the season and the forecast. Nothing was "
+        f"deleted: look in your photo folder, {'at' if one else 'for example at'} {rows[0]['path']}, and check the "
+        "date on that camera.")}
+
+
+def odd_notice(con) -> dict | None:
+    """odd_photos until the owner closes the notice; again only if there are more of them later."""
+    odd = odd_photos(con)
+    try:
+        seen = int(get_meta(con, ODD_SEEN_META) or 0)
+    except ValueError:
+        seen = 0
+    return odd if odd and odd["photos"] > seen else None
+
+
+FIXES_META = "fixes_to_check"        # JSON [photo id, ...]: photos the owner fixed whose file may be another one now
+FIXES_MOST = 500
+
+
+def fixes_to_check(con) -> list[int]:
+    try:
+        v = json.loads(get_meta(con, FIXES_META) or "[]")
+    except ValueError:
+        return []
+    return [x for x in v if isinstance(x, int)] if isinstance(v, list) else []
+
+
+def set_fixes_to_check(con, ids: list[int]) -> None:
+    if ids:
+        set_meta(con, FIXES_META, json.dumps(ids[-FIXES_MOST:]))
+    else:
+        con.execute("DELETE FROM meta WHERE key = ?", (FIXES_META,))
+
+
+def fixes_notice(con) -> dict | None:
+    """The photos on that list for the owner to look at, until closed: {"photos", "list": [{photo_id, path}], "note"}."""
+    ids = fixes_to_check(con)
+    rows = [dict(r) for r in con.execute(
+        f"SELECT photo_id, path FROM photos WHERE photo_id IN ({','.join('?' * len(ids))}) ORDER BY path", ids)] if ids else []
+    if not rows:
+        return None
+    one = len(rows) == 1
+    return {"photos": len(rows), "list": rows, "note": (
+        f"{len(rows):,} photo{'' if one else 's'} you fixed with Wrong animal? {'was' if one else 'were'} read again, and "
+        f"the file{'' if one else 's'} may have changed since. Look at {'it' if one else 'them'}, and fix the animal "
+        "again where it's wrong.")}
 
 
 def future_note(rows: list[dict]) -> str | None:
@@ -788,13 +915,20 @@ def _migrate_19_to_20(con):
         rut.apply(con, pid)
 
 
+def _migrate_20_to_21(con):
+    """One camera can be the default for new uploads (is_default); none is yet. Safe to run again."""
+    if "cameras" in _tables(con) and "is_default" not in _columns(con, "cameras"):
+        con.execute("ALTER TABLE cameras ADD COLUMN is_default INTEGER NOT NULL DEFAULT 0")
+
+
 PRE7 = "pre7"
 MIGRATIONS = {1: _migrate_1_to_2, 2: _migrate_2_to_3, 3: _migrate_3_to_4, 4: _migrate_4_to_5, 5: _migrate_5_to_6,
               6: _migrate_6_to_7, 7: _migrate_7_to_8, 8: _migrate_8_to_9,
               9: _migrate_9_to_10, 10: _migrate_10_to_11, 11: _migrate_11_to_12,
               12: _migrate_12_to_13, 13: _migrate_13_to_14, 14: _migrate_14_to_15,
               15: _migrate_15_to_16, 16: _migrate_16_to_17, 17: _migrate_17_to_18,
-              18: _migrate_18_to_19, 19: _migrate_19_to_20}
+              18: _migrate_18_to_19, 19: _migrate_19_to_20,
+              20: _migrate_20_to_21}
 
 
 def init(path: Path | str) -> sqlite3.Connection:
@@ -815,6 +949,8 @@ def init(path: Path | str) -> sqlite3.Connection:
             MIGRATIONS[version](con)
             version += 1
         con.executescript(SCHEMA)
+        if "is_default" in _columns(con, "cameras"):
+            con.execute("CREATE UNIQUE INDEX IF NOT EXISTS cameras_default ON cameras(is_default) WHERE is_default = 1")
         con.execute("INSERT INTO meta VALUES ('schema_version', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                     (str(SCHEMA_VERSION),))
         con.execute("INSERT OR IGNORE INTO properties (property_id, name, created_at) VALUES (1, 'Main property', ?)",

@@ -1,6 +1,6 @@
 ---
 title: Let a buddy see which days animals came
-summary: Check Which days animals came on their key, read the state-law note, and click Turn on; they then see the season log, patterns and bucks as text.
+summary: Check Which days animals came on their key, read the state-law note, and click Turn on; they then see the season log and patterns as text.
 keywords: which days animals came, activity, share activity, recent visits, sightings, season log, state law, turn on
 synonyms: let my buddy see the season log, share sightings, share what came in, show visits to a friend, activity scope
 section: Sharing

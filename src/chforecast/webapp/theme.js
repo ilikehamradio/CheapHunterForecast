@@ -1,0 +1,3 @@
+// The saved light or dark theme, set before the page draws (no flash of the other theme). A file of its own, not an
+// inline script, so the Content-Security-Policy allows scripts from this server only (api.SecurityHeaders).
+(function(){var s=localStorage.getItem("chf-theme");if(s)document.documentElement.dataset.theme=s;})();

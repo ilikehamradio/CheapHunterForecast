@@ -11,6 +11,7 @@ TOAST = FILES["toast.js"]
 CHANGE = re.compile(r'"(POST|PUT|PATCH|DELETE)"')
 # where the page shows a failed change itself instead of a toast, and why
 TOAST_OFF = {
+    "copies.js": 1,    # deleting copies: the dialog itself ends with what was deleted, what stays and why (doneHtml)
     "app.js": 1,       # signing in: "Wrong token." under the token field
     "setup.js": 1,     # the setup wizard: one alert line on each step (role="alert"), and each step moves on when saved
     "upload.js": 7,    # an upload run (start, the "already there?" check, each photo, finish, Stop) and the summary after a

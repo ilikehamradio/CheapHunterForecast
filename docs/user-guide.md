@@ -43,6 +43,7 @@ your state's regulations.
   - [Look back at what your cameras saw (season log)](#look-back-at-what-your-cameras-saw-season-log)
   - [Look at a photo full size](#look-at-a-photo-full-size)
   - [Fix a wrong animal](#fix-a-wrong-animal)
+  - [Leave out a stump or a salt block it takes for an animal](#leave-out-a-stump-or-a-salt-block-it-takes-for-an-animal)
   - [See when bucks come by, and every buck photo](#see-when-bucks-come-by-and-every-buck-photo)
   - [See the less common visitors (coyotes, bobcats and more)](#see-the-less-common-visitors-coyotes-bobcats-and-more)
   - [Fix photos that won't show or load slowly](#fix-photos-that-wont-show-or-load-slowly)
@@ -162,10 +163,12 @@ Open your server's address in a browser. The tabs along the top take you to each
 
 ![The same report in the dark theme](images/web-report-dark.webp)
 
-Settings shows one section at a time: **Status**, **Photos**, **Cameras & properties**, **Location & time**,
-**Animals**, **Sharing & access**, **Backup & restore**, **Advanced** and **Help**. Pick one in the list on the left
-(on a phone, the buttons above it, all in view). The address follows it (`#settings/location`, say), so you can
-bookmark one. Everything in Settings needs the admin access key.
+Settings shows one section at a time: **Connect your phone**, **Status**, **Photos**, **Cameras & properties**,
+**Location & time**, **Animals**, **Sharing & access**, **Backup & restore**, **Advanced** and **Help**. Pick one in
+the list on the left (on a phone, the buttons above it, all in view). The address follows it (`#settings/location`,
+say), so you can bookmark one. Everything in Settings needs the admin access key.
+
+![Settings on a computer: the list of sections on the left, with Connect your phone open beside it](images/settings-overview.webp)
 
 </details>
 
@@ -180,13 +183,15 @@ bookmark one. Everything in Settings needs the admin access key.
 
 *Tap How to under the title, type what you want to do, and tap the how-to that comes up.*
 
-1. Tap **How to** under the title at the top of the page. It's also on the sign-in page and in **Settings → Help**.
+1. Tap **How to** under the title at the top of the page. It's also in **Settings → Help**, and on the sign-in page as **Help**.
 2. Type what you're trying to do, like "share with my buddy", "camera direction" or "photos not showing". Typos are
    fine.
 3. Tap the how-to you want. It opens with its steps, a picture of the screen and its **Good to know** notes.
 4. **All how-tos** takes you back to the search.
 
 ![The How to page: a search box with "camra direction" typed and the matching how-tos below it](images/web-howto.webp)
+
+![One how-to opened on the How to page: its title, a one-line summary, the numbered steps and a picture of the screen](images/web-howto-article.webp)
 
 - Tap a picture to open it full screen. Pinch or scroll to zoom in, drag to look around, and tap **✕** to close it.
 - The How to page comes from your own server, so it works without internet.
@@ -211,10 +216,10 @@ installed yet? Start with the [step-by-step setup](install/start.md).
 4. **Where will your phone use it?** Pick **Only at home, on my Wi-Fi** (picked for you, with your server's home
    address filled in) or **Anywhere (I have a web address)** and type your `https://` address. Not sure? Pick
    **Only at home**: you can change it later.
-5. **Your photos:** check the camera folders it found and click **Looks right**. No photos yet? Pick how you'll add
+5. **Your photos:** check that the camera folders it found look right and click **Looks right**. No photos yet? Pick how you'll add
    them: **Upload them from this computer or phone**, **Put the cameras' SD cards into the server**, **Copy them over
    your home network**, or **They're on a NAS or in the cloud**. At the end, **Open my forecast** opens that place.
-6. **Which animals live where your cameras are?** Uncheck the ones that don't.
+6. **Which animals live where your cameras are?** Uncheck the ones that don't, then click **Save and continue**.
 7. **Animal detection:** click **Download models** (about 390 MB, once), or do it later.
 8. **You're all set:** click **Save key as a file** or **Print it** ([how](#save-your-admin-access-key)), then click
    **Open my forecast**.
@@ -224,7 +229,8 @@ installed yet? Start with the [step-by-step setup](install/start.md).
 - Moving from another server? On the first question click **Moving from another server? Restore a backup instead**
   ([how](#move-to-a-new-server)).
 - On a keyboard, **Enter** in a box moves on to the next step.
-- A Raspberry Pi with a USB drive gets one more question: whether to keep photos on the drive.
+- A Raspberry Pi, or a server with a USB drive plugged in, gets one more question: **Use an external drive for
+  photos**.
 
 <details>
 <summary>More detail</summary>
@@ -316,17 +322,21 @@ compare against, so there's no forecast for that animal.
 
 ### Sign in to the web app
 
-*Open your server's address, pick This is my server, paste your key and click Sign in.*
+*Open your server's address, pick This is my server, paste your key or type a pairing code, and click Sign in.*
 
 The browser you set the server up with is signed in already. On another browser or device:
 
 1. Open your server's address in the browser.
 2. Pick **This is my server** (it's picked already).
-3. Paste the admin access key you saved at the end of setup in **Paste your key here** and click **Sign in**.
+3. Paste the admin access key you saved at the end of setup in **Paste your key here** (or type a pairing code
+   there) and click **Sign in**.
 4. The report opens. The browser remembers it, so you sign in once per browser.
 
-![The sign-in screen: two big choices, This is my server and A friend shared this with me, one box Paste your key here with Sign in, and the links Lost your key? and Help](images/web-sign-in.webp)
+![The sign-in screen: two big choices, This is my server (paste the key you saved at setup, or type a pairing code) and A friend shared this with me, one box Paste your key here with Sign in, and the links Lost your key? and Help](images/web-sign-in.webp)
 
+- No key at hand, but another device is signed in? On that device, open **Connect your phone**, tap **Add another
+  device**, and type the pairing code it shows (like `ABCD-EFGH-JKMN`) in the same box here. This browser gets its
+  own key ([how](#add-a-tablet-or-another-phone-its-own-key)).
 - A friend gave you a **share key** (it starts with `chs_`)? Pick **A friend shared this with me** and paste it in
   the same box: it opens the read-only shared view ([how](#use-a-share-key-someone-gave-you)).
 - It says **Wrong access key**, or you lost it? Click **Lost your key?** under the box, or see
@@ -369,7 +379,7 @@ The browser you set the server up with is signed in already. On another browser 
 2. Click **Copy** next to **Access key** (or **Show** to see it first).
 3. Paste it on the sign-in screen. Check you didn't copy a space at either end.
 
-![The sign-in screen after a wrong access key: the access key box, the Sign in button and the message Wrong access key in red](images/web-sign-in-error.webp)
+![The sign-in screen after a wrong access key: This is my server (paste the key you saved at setup, or type a pairing code), the key box, the Sign in button and the message Wrong access key in red](images/web-sign-in-error.webp)
 
 - Only signed in on your phone's app? You don't need the key to sign in a tablet: use **Add another device**
   ([how](#add-a-tablet-or-another-phone-its-own-key)).
@@ -697,12 +707,21 @@ last person the cameras saw, or a trip you logged. These are patterns from your 
 3. A camera at **0** that says "all 294 files are copies of photos already counted" isn't broken: the same photos
    are on the server twice (the same card in two folders, say), and each photo counts once. Folders & cameras in
    Settings says the same on the folder's row.
+4. To remove such copies, press **Delete copies** next to that count, look at the list, then **Delete … copies** and
+   confirm. One file of each photo stays, and no count changes.
 
-![The Cameras list: each camera with its property, folder, number of photos, newest photo and clock setting](images/web-cameras.webp)
+![The Cameras list: each camera with its property, folder, number of photos, newest photo and clock setting; Trail has 12 copies, with a Delete copies button](images/web-cameras.webp)
 
 - With a property or camera picked at the top, the list shows only those cameras. Press **Show all … cameras** to
   see every one. A picked property whose cameras haven't sent anything yet says so, with a button back to all of
   them.
+- Deleting copies is final: there's no undo. The server deletes a file only when another file in the same storage,
+  the photo it counted, holds exactly the same bytes. It reads and compares both right before.
+- Copies in another storage stay, since they may be your backup. So does a photo that only has the same time and
+  size: it "looks alike, but isn't the same file".
+- **Show copies** instead of **Delete copies**: the server can only read there (a shared link, Google Drive, OneDrive,
+  a folder or login that's read-only), or nothing there is safe to delete. The list names the files, so you can
+  delete them yourself.
 - To rename a camera or fix its clock, see [rename a camera](#give-a-camera-a-friendly-name) and
   [fix a camera's clock](#fix-a-cameras-clock-daylight-saving-or-wrong-time).
 - No new photos from any camera? [Check that photos are being read](#check-that-the-server-is-reading-your-photos).
@@ -854,7 +873,7 @@ Every photo comes through your server: the browser never links to your photo sto
 
 ![A season-log day card with its Wrong animal? picker open under it: What is it really?, It says: Probably doe, a line saying what this changes, a wide Not an animal button, big buttons for Buck, Doe (now), Deer (not sure if buck or doe), Fawn, Turkey, Raccoon, Coyote, Squirrel, Rabbit and More animals, How many at once? and Close](images/web-fix-animal.webp)
 
-![After a tap: the picker is gone and the card shows Doe, with a Checked by you badge, and Wrong animal? under it](images/web-fix-animal-saved.webp)
+![After a tap: the picker is gone and the card shows Fawn (spotted), with a Checked by you badge and the Wrong animal? button](images/web-fix-animal-saved.webp)
 
 - On a day card, the fix is for that animal in the whole visit, every photo in it. A visit of several photos also
   offers **Only this photo**: the one on the card. In the photo viewer it's always that one photo.
@@ -872,7 +891,8 @@ Every photo comes through your server: the browser never links to your photo sto
   also [trains itself](#train-it-on-your-labels-or-go-back-to-the-starter) again, and keeps the new training unless it does
   worse on photos it didn't train on.
 - **Your answer always wins.** Training, checking again, or new models never change a photo you fixed. Only
-  a new fix does.
+  a new fix does. The one exception: if the photo's file itself is replaced by another one under the same name, your
+  answer was about the old photo and isn't put on the new one. The page then says which photos to look at.
 - **Person** and **Vehicle** photos are never shown to a share key, and they count as people at the camera (the
   forecast's "since people were there").
 - Fixes are for the owner only: a share key, even one with photos, has no **Wrong animal?** button, and the server
@@ -892,6 +912,55 @@ Photos it hasn't fingerprinted yet are checked when the models fill them in.
 
 It learns from what you fix, so a few fixes help with the same camera and the same animal; a different animal or
 a very different spot may need more. Forecasts stay estimates either way.
+
+</details>
+
+> **Good to know**
+>
+> - **Your photos and data stay on your server:** Your photos and data stay on your server; it only contacts your storage, Open-Meteo (rounded coordinates) and GitHub for models. [More](#your-photos-and-data-stay-on-your-server)
+> - **The forecast is a guide, not a promise:** The odds are estimates from your own photos and the weather, a guide to when to sit, not a promise. [More](#the-forecast-is-a-guide-not-a-promise)
+
+[Back to contents](#contents)
+
+### Leave out a stump or a salt block it takes for an animal
+
+*Say Not an animal once and the server remembers that thing on that camera, leaves it out of new photos, and shows you older photos of it to clear.*
+
+1. Under a photo of the stump or salt block, click **Wrong animal?** and pick **Not an animal**. It's fixed at once.
+2. Older photos of the same thing? They open right under it: **10 more photos may show the same thing. Clear them
+   too?** Each picture shows just that spot. **Whole photo** opens it large.
+3. Photos that are almost certainly the same are picked already. Under **Not sure about these**, tap the ones with no
+   animal. Is there an animal on one that's picked? Tap it to leave it as it is.
+4. Click **Clear**. The photos stop counting as an animal. Changed your mind? Click **Undo** on the green message.
+   **✕ No** leaves them all as they are.
+
+![Under a photo fixed to Not an animal: 10 more photos may show the same thing, pictures of a stump with check marks, Show all 10 and Clear 6 photos](images/web-same-offer.webp)
+
+**See or remove what it remembers**: **Settings → Cameras & properties → Things that aren't animals** lists them by
+camera, with how many photos are left out.
+
+![The Things that aren't animals card: a stump on the Water hole camera, 9 photos left out, Remove, and I moved this camera](images/settings-same.webp)
+
+- **Remove** forgets a thing, and its photos count again. Your own **Not an animal** answers stay.
+- **Moved or turned the camera?** Click **I moved this camera**. New photos start fresh; what was left out stays left
+  out. Changing the camera's spot, its facing or its property in Settings does the same by itself.
+- **An animal standing there still counts.** The server leaves a new photo out only when that spot looks just like it
+  does without an animal. When it isn't sure, the photo counts, so now and then you may still see the stump: say **Not
+  an animal** again, and it knows it better.
+- Day and night photos look different, so say it once for a day photo and once for a night photo.
+- A thing it hasn't seen for 30 days isn't looked for any more.
+
+<details>
+<summary>How it decides</summary>
+
+A new photo is left out when a box is on the same spot, about the same size, at the same time of day or night, and
+its fingerprint (the BioCLIP embedding) is almost the same as in a photo you marked or cleared. On one season of real
+photos, a raccoon right beside a bucket never looked that much like the bucket alone. If you pointed out an animal on
+that spot and the box looks more like that, it counts. Servers that use BioCLIP 2 never leave a photo out by
+themselves this way: they only show you the ones that may match. Boxes without a fingerprint always count.
+
+Nothing is deleted: the photos and their boxes stay, and only the counting changes. It all stays on your server, and
+share keys can't see or change it.
 
 </details>
 
@@ -1097,8 +1166,8 @@ A Google Drive or OneDrive sign-in made with more than read access says **needs 
    folder: the **How?** link under the form says how.
 4. Click **Test connection**. The server signs in and lists the top folders. If it fails, it says why and keeps
    nothing.
-5. **SFTP:** compare the server's fingerprint with your NAS's, and click **It matches: trust this server** only if
-   it does.
+5. **SFTP:** the first click shows the server's fingerprint. Compare it with your NAS's, check **It matches: trust
+   this server** only if it does, then click **Trust and test connection**.
 6. [Choose the folder](#choose-the-photo-folder) that holds your camera folders.
 
 ![The SFTP form for a NAS, port 22, a user, and the server's fingerprint to compare, with It matches: trust this server](images/settings-cloud-sftp-fingerprint.webp)
@@ -1180,10 +1249,10 @@ Step by step for each service: [Amazon S3](sources.md#amazon-s3-aws), [Wasabi](s
 
 ### Read photos from a Nextcloud or ownCloud share link
 
-*Click Paste a share link, paste it with its password, read the warning, check it and click Connect.*
+*Click Paste a share link, paste it, click Check link, add its password, read the warning, check it and click Connect.*
 
 1. Open **Settings → Photos → Photo source → Choose your storage**, open **More choices for tech folks** and click **Paste a share link**.
-2. Paste the link, and its **Link password** if it has one.
+2. Paste the link and click **Check link**. Then type its **Link password** if it has one.
 3. Read the warning. Check it only if you accept it.
 4. Click **Connect**, then [choose the folder](#choose-the-photo-folder).
 
@@ -1221,7 +1290,8 @@ details: [Public share links: read this first](sources.md#public-share-links-rea
 3. In the folder that holds your camera folders, press **Use '…' (this folder)**. The button names the folder
    you're in, not one in the list.
 4. Check how it would be read: "2 cameras found: Creek Stand (10,230 photos) · North Ridge (8,610 photos)".
-5. If it looks right, press **Use '…' as photo source**.
+5. If it looks right, press **Use '…' instead of the default storage**. (**Also read '…' (add it as a storage)**
+   keeps reading your other storages too: see [use several storages](#read-photos-from-several-storages-and-pick-the-default).)
 
 ![The folder picker: the path you're in, how many photos and folders it holds, a folder with Open ›, and Use '/photos' (this folder) and Close](images/settings-folder-picker.webp)
 
@@ -1243,7 +1313,8 @@ details: [Public share links: read this first](sources.md#public-share-links-rea
      be processed."
 3. If the new folder is one level above or below the old one, keep **Keep their results** checked to move the
    results over, or pick **Process them again from this folder**.
-4. Press **Use '…' as photo source**.
+4. Press **Use '…' instead of the default storage**. (**Also read '…' (add it as a storage)** reads the new folder
+   as well as the old one instead: see [use several storages](#read-photos-from-several-storages-and-pick-the-default).)
 
 ![The folder picker on the folder inside: 2 cameras found, the note that processed photos aren't in this folder, and the choice to keep their results](images/settings-folder-picker-preview.webp)
 
@@ -1289,16 +1360,19 @@ Moved photos to other storage by hand? Use [Sync photos with storage](#make-the-
 <details>
 <summary>More detail</summary>
 
-![The page banner with three lines, each with a thin bar: spotting animals, checking photo links and bringing in results](images/web-banner-jobs.webp)
+![The page banner with three lines, each with a thin bar: spotting animals, checking storage and bringing in results](images/web-banner-jobs.webp)
 
-Other lines you may see: **Rebuilding thumbnails**, **Making thumbnails** (made ahead in the background),
-**Checking storage** and **Syncing photos with storage** ([sync](#make-the-servers-photos-match-your-storage-sync)), **Copying from SD
-card…** or **Copying from the SFTP inbox**, **Bringing in results** ([bring in results](#bring-in-results-from-another-server-skip-reprocessing)),
-**Updating animal labels**, and **Checking your photos again with what you taught it** (after you
-[fix a wrong animal](#fix-a-wrong-animal)). The time left is a rough guess from the last few minutes; at the start it says
-**working out time left…**. The server looks for new photos every 5 minutes by default
-([change it](#change-how-photos-are-checked-and-counted)). A photo already done never turns failed because its file can't be
-read: it keeps its results.
+![The Photo source card on a server without the models: Waiting for Animal spotting, photos wait until the models are downloaded, with a Go to Download models button](images/settings-photo-source-models.webp)
+
+Other lines you may see: **Rebuilding thumbnails**, **Making thumbnails** (made ahead in the background), **Checking
+storage** and **Syncing photos with storage** ([sync](#make-the-servers-photos-match-your-storage-sync)), **Copying from SD card…** or
+**Copying from the SFTP inbox**, **Bringing in results** ([bring in
+results](#bring-in-results-from-another-server-skip-reprocessing)), **Updating animal labels**, **Updating photo times** (after a
+[clock fix](#fix-a-cameras-clock-daylight-saving-or-wrong-time)), and **Checking your photos again with what you taught it** (after you [fix a
+wrong animal](#fix-a-wrong-animal)). The time left is a rough guess from the last few minutes; at the start it says
+**working out time left…**. The server looks for new photos every 5 minutes by default ([change
+it](#change-how-photos-are-checked-and-counted)). A photo already done never turns failed because its file can't be read: it
+keeps its results.
 
 </details>
 
@@ -1350,11 +1424,13 @@ so they wait unread. The server can move them for you, only with your yes.
 1. **Make a backup** of that storage first.
 2. Open **Settings → Photos → Folders & cameras**. Adding a storage offers it by itself; otherwise press **Look for
    loose photos** in the storage's box.
-3. Pick where they go: a new folder you name (as a camera you pick), or a camera folder you already have.
-4. The first time, read the write warning, check **I've read this…**, and press **Move photos**.
+3. Pick where they go in **Move them into**: **A new folder…** (type its name and pick the **Camera for these
+   photos**), or a camera folder you already have.
+4. Press **Move … photos…** (it counts them). The first time, read the write warning and check **I've read this…**.
+   Press **Move photos**.
 5. Wait for **Done**. It lists anything it couldn't move, with the reason. Press **OK**.
 
-![A storage box: photos and videos found at the top that aren't in a camera folder, Move them into a new folder named Unsorted, the note that each file is copied, checked and then the original deleted, and the Move and Leave them where they are buttons](images/settings-folders-tidy-offer.webp)
+![A storage box: photos and videos found at the top that aren't in a camera folder, Move them into a new folder named Unsorted, the note that each file is copied, checked and then the original deleted, and the Move … photos… and Leave them where they are buttons](images/settings-folders-tidy-offer.webp)
 
 - Each file is copied, checked, then the original deleted, so the login needs delete permission there. Nothing is
   ever overwritten, and nothing is lost if it stops partway (**Stop after this photo**).
@@ -1423,8 +1499,8 @@ wrong. Nothing changes until you press **Sync now**.
 2. Press **Sync photos with storage** to check first. It lists file names and sizes only (no photo is downloaded)
    and empties the thumbnail cache.
    **Cancel** stops it.
-3. Read the result, for example **18,840 photos in storage: 18,838 already here · 2 here but no longer in
-   storage**. Click a count to see the file names.
+3. Read the result, for example **Storage checked. 18,840 photos in storage: 18,838 already here, 0 new, 0 changed
+   size · 2 here but no longer in storage**. Open **Here but no longer in storage** to see the file names.
 4. Next to each folder, pick its camera: one that's here (to keep its name, property and clock), or **New camera
    "…"**.
 5. Read what **Sync now** will do, press it, and confirm.
@@ -1490,7 +1566,8 @@ Remember to cancel the login or key in the service itself too.
 
 1. Open **Settings → Photos → Upload photos** (or **Upload photos** on the Photos tab).
 2. Click **Choose photos**, or **Choose a folder** for a whole SD card's folder (or drag them in).
-3. Pick the **camera** they're from.
+3. Pick the **camera** they're from. Your default camera is picked already, if you
+   [set one](#give-a-camera-a-friendly-name); you can still pick another for this upload.
 4. Click **Upload … photos**.
 5. The first time for a storage, read the warning, check **I've read this…** and press **Upload**. Photos kept on
    this server itself get a short notice (**Photos are saved on this server**), with the full warning under
@@ -1540,8 +1617,10 @@ Step by step: [Upload photos](install/upload/README.md). The full warning:
 1. Connect the app with the admin key ([how](#connect-your-phone-the-cheaphunter-app)).
 2. In the CheapHunter app, tap **Forecast** on the map's toolbar, **Server** at the top right, then **Upload photos**
    under **Server tools**.
-3. Pick the photos (from the gallery or a card reader) and the camera they're from.
-4. Send them. The app sends one or two at a time and tries again when the signal drops.
+3. Under **Which camera are they from?**, pick the **Camera** (or **New camera…**). Tap **Choose photos (one or
+   many)** and pick them (from the gallery or a card reader).
+4. Tap **Upload … photos** and keep the screen open. The app sends two at a time and tries each again when the
+   signal drops.
 
 ![The Upload photos card when it's done: photos added, and being checked for animals now](images/settings-upload-done.webp)
 
@@ -1601,7 +1680,7 @@ turn that off. What the add-on may do, and why: [SD-card import](setup-guide.md#
 
 *Turn on the SFTP inbox, save the password it shows once, then copy photos into one folder per camera with any SFTP app.*
 
-1. Open **Settings → Photos → Keep photos on this server → SFTP inbox** and click **Turn on the SFTP inbox**.
+1. Open **Settings → Photos → Keep photos on this server → SFTP inbox** and check **Turn on the SFTP inbox**.
 2. Press **Copy** and save the password: it's shown **once**.
 3. In any SFTP app, connect to the server's home-network address, port `2222`, user `upload`, with that password.
 4. The first time, the app shows the server's fingerprint (`SHA256:...`): accept it only if it matches the one in
@@ -1711,7 +1790,7 @@ need them and never looks anything up about land or landowners.
 ![The Properties card: a short list with one property open for editing, with Save, Close and Delete](images/settings-properties.webp)
 
 - You can't delete the first property, one that still has cameras (move them first), or one a share key is
-  limited to. Then **Delete** is grayed out and says why.
+  limited to. Then **Delete** is grayed out and says why (the first property shows a note in its place).
 - **Not saved yet:** a property only changes when you press its **Save**. Until then it says **Not saved yet** and
   its **Save** is ringed. Closing it, opening another one or leaving the page with changes not saved asks first.
 
@@ -1817,6 +1896,11 @@ Every camera folder becomes a camera by itself: there's nothing to add.
 
 ![The Cameras card: each camera with its folder id, name, property, note, clock setting, offset, optional location, facing and field of view, and a Save button](images/settings-cameras.webp)
 
+**Default camera.** Check **Use this camera for new uploads** and click **Save**: Upload photos, here and in the
+CheapHunter app, starts with that camera. Only one camera can be the default, so checking another one moves it there;
+clear the box for none. The camera has a small **Default** tag in this card and in the Cameras table. With one
+camera, Upload photos always starts with it.
+
 Notes and locations are never shown to share keys.
 
 [Back to contents](#contents)
@@ -1855,6 +1939,10 @@ Trail cameras are often wrong about the time, and that shifts every visit.
 - To check a camera's clock: take a photo of your phone's clock with it, and compare the time on the photo.
 - Photos dated in the future (a camera whose date was never set, or set to 2099) are left out of the forecast
   until the date is right, and named in the forecast's notes in the Cheap Hunter app.
+- Photos dated before 1970, or in 2200 or later, have a date no camera has: the date in the file is broken. A new one
+  isn't processed ("no time in EXIF or file name"). Ones a server processed before it had this rule are left out of
+  the season and the forecast, and a notice at the top of the page says once how many, from which cameras, and where
+  one of them is in your photo folder. Nothing is deleted.
 - Photo times update in seconds; photos aren't processed again. Visits, dawn, day, dusk and night and the forecast
   follow. The Photo source card shows the progress.
 - New cameras start with **Clock for new cameras** in [Location & time](#set-the-location-time-zone-and-weather).
@@ -1916,14 +2004,17 @@ forecast.
 The server works out which cameras' view cones overlap, and the top of the **Cameras** card lists them, for
 example "Creek crossing and Meadow (from the map)".
 
-**By hand.** Open the camera in **Settings → Cameras & properties → Cameras**, pick in **Same spot as**, and click
+**By hand.** Open the camera in **Settings → Cameras & properties → Cameras**, pick under **Same spot as**, and click
 **Save**:
 
 - **Work it out from the map:** the server decides (the starting setting).
 - **No other camera:** counted on its own, whatever the map says.
-- **The same spot as** *a camera*: they watch the same spot, with whatever that camera is grouped with now.
+- **These cameras:** check every camera that covers the same area, one or more. They all become one group with this
+  camera, and each one's form shows the same group. Clear a check to take that camera out; the others stay together.
+  A camera that's in another group already brings that group along: a line says which cameras join too, before you
+  save. Cameras on another property can be checked as well (each property keeps its own forecast).
 
-![The Cameras card: the cameras that watch the same spot listed at the top, and a camera open with Same spot as set to another camera](images/settings-camera-views.webp)
+![The Cameras card: the cameras that watch the same spot listed at the top, and a camera open with Same spot as: These cameras, one of them checked](images/settings-camera-views.webp)
 
 - A setting by hand always wins over the map. Under the box, a line says what's set now and why.
 - The forecast and its self-check are worked out again after a change; the Season log follows at once.
@@ -1988,8 +2079,8 @@ missed.
    which property).
 3. **What did you do?** Optional: **Pulled the card**, **Filled the feeder**, **Checked the camera**, **Took the
    camera down** or **Something else**.
-4. **When?** **Just now** is picked. Pick **This morning** (8 AM today) or **Yesterday** (this time yesterday), or
-   change the date and time in the box.
+4. **When?** **Just now** is picked. Pick **This morning** (8 AM today, offered once it's past 8:30) or **Yesterday**
+   (this time yesterday), or change the date and time in the box.
 5. Optional: a note, like "new batteries".
 6. Click **Save**. The form folds away and the day gets its **people** tag on the calendar, without the page
    drawing itself again; the forecast follows a few seconds later, once the server has worked it out again. Changed your mind? **Cancel** folds it away.
@@ -2113,7 +2204,7 @@ armadillo. Turn off the animals that don't live there.
 1. Open **Settings → Animals**.
 2. **Uncheck** the animals that don't live where your cameras are. Deer (bucks, does and fawns) and "not an animal"
    are always on.
-3. Click **Save**. It says **Saved**.
+3. Click **Save**. It says **Animals saved: relabeling your photos**.
 
 ![The Animals in your area card: deer and not an animal always on, a checklist of other animals with short hints, two unchecked, and a Save button](images/settings-species.webp)
 
@@ -2300,7 +2391,7 @@ your server it prints the short photos note and needs `--accept-photo-warning`; 
 
 ### Let a buddy see which days animals came
 
-*Check Which days animals came on their key, read the state-law note, and click Turn on; they then see the season log, patterns and bucks as text.*
+*Check Which days animals came on their key, read the state-law note, and click Turn on; they then see the season log and patterns as text.*
 
 1. Open the key's row (or start a [new key](#share-the-forecast-with-a-hunting-buddy-share-key)).
 2. Under **What can they see?**, check **Which days animals came**. The note opens: *Some states restrict sharing recent game sightings or trail-camera data
@@ -2378,8 +2469,8 @@ Safari. See the [legal review of shared photos](legal-review-shared-photos.md).
 *Click the key's row: change it and Save, Make a new key for a lost one, or Revoke to cut it off at once.*
 
 1. Open **Settings → Sharing & access** and click the buddy's row.
-2. **Change it:** change their name, **What can they see?** or **Which places?**, then click **Save** (it says **Saved ✓**). The
-   key stays the same, so they don't pair again.
+2. **Change it:** change their name, **What can they see?** or **Which places?**, then click **Save** (a note says
+   **Share key saved**). The key stays the same, so they don't pair again.
 3. **Lost the key?** Click **Make a new key for** the name and confirm. The new key is shown once; the old one stops
    working at once.
 4. **Revoke:** cuts the key off at once. Its row stays, grayed and marked **Revoked**, with **Restore** (the same key
@@ -2466,7 +2557,8 @@ whole message and tap **Connect**.
   app tap **Forecast**, then **Someone sent me a key**, and paste the whole message. The end of setup has the same
   button.
 - **Rather type it?** Open **Type the address instead**: it shows the address and the access key (**Show**,
-  **Copy**). In the app tap **Forecast**, then **Type the address**.
+  **Copy**). In the app tap **Forecast**, then **Type the address**: type the address, put the key in **Access key or
+  pairing code** and tap **Connect**.
 - The code and the message hold the admin access key: connect only your own phone, and send the message to no one
   else. Give other people a [share key](#share-the-forecast-with-a-hunting-buddy-share-key).
 - No QR code? The server's address isn't set: type it under **Change the server's address** in the same card and
@@ -2513,7 +2605,7 @@ this is the way to add a device from your phone).
 2. Tap **Add another device**. A QR code and a code like `ABCD-EFGH-JKMN` appear. It works once, for 10 minutes.
 3. On the other device:
    - **CheapHunter app:** tap **Forecast**, then **Scan the code**. (Or **Type the address**: the server's address,
-     and the code in the key box.)
+     and the code in the **Access key or pairing code** box.)
    - **A browser:** open the server's address, pick **This is my server** and type the code. Dashes and capitals
      don't matter.
 4. The code closes by itself once it's used, and the device shows under **Added devices**.
@@ -2523,7 +2615,7 @@ this is the way to add a device from your phone).
 - The other device gets **its own key**, never your admin access key. It can do everything the admin can, except
   see or change the admin key.
 - Lost the tablet? Tap **Remove** next to it: it's signed out at once. Signing out of that browser, or
-  **Disconnect** in its app, removes it too.
+  **Disconnect from this server** in its app, removes it too.
 - **New access key** doesn't sign out added devices: remove them one by one.
 - The code ran out or was used? Tap **Add another device** (or **New code**) for a fresh one.
 
@@ -2563,7 +2655,7 @@ this is the way to add a device from your phone).
 - The forecast is text only. Photos show only on the Season log of the Android app
   ([the season log in the app](#see-the-last-14-days-any-range-and-the-season-log-in-the-app)).
 - With a share key, it shows only what that key allows. A key limited to one property sees only that
-  property's cameras under **Cameras:**, and no server tools, visit logging or web control panel link.
+  property's cameras under **Cameras:**, and no server tools or visit logging.
 
 ![The same screen in the dark theme](images/app-forecast-dark.webp)
 
@@ -2674,7 +2766,7 @@ To change or revoke it later, tap the key under **Your share keys**
 3. The web app's **Settings** opens inside the app. Change what you need, as in the browser.
 4. Leave the screen when you're done: that ends the session.
 
-![The app's Forecast server screen when connected: under Connected the server, key Admin (full access) and Connection: Home network only; under Server tools Share with someone, Upload photos, Photos & storage, Server settings, Open web control panel and Check for new versions](images/app-paired.webp)
+![The app's Forecast server screen when connected: under Connected the server, key Admin (full access) and Connection: Home network only; under Server tools Share with someone, Upload photos, Photos & storage, Server settings, Server settings in a browser and Check for new versions](images/app-paired.webp)
 
 - It signs in with a one-time code (60 seconds, single use), not your admin access key, and the access key is never shown
   there.
@@ -2743,7 +2835,7 @@ Admin access key only.
 
 ### Back up your server
 
-*Settings → Backup and restore: leave Protect with a password checked, type a password twice, and click Download a backup.*
+*Settings → Backup & restore: leave Protect with a password checked, type a password twice, and click Download a backup.*
 
 Everything the server keeps (settings, properties, cameras, visits, share keys, your Teach labels, the admin access key
 and your storage sign-ins) fits in one file. Your photos aren't in it, and neither are the models.
@@ -2755,6 +2847,8 @@ and your storage sign-ins) fits in one file. Your photos aren't in it, and neith
 4. Copy it somewhere safe that isn't the server: a USB stick, another computer, or your cloud storage.
 
 ![The Backup and restore card: what's in the file, Protect with a password checked, the password typed twice, the warning This file can unlock your server. Keep it somewhere safe. and Download a backup](images/settings-backup.webp)
+
+![After the download: under the Download a backup button, a green line Saved as forecast-backup-….tar.gz.enc. Copy it off this computer too, e.g. to a USB stick or your cloud storage.](images/settings-backup-downloaded.webp)
 
 - **This file can unlock your server.** With a password it's encrypted (AES-256). Uncheck the password and the
   warning turns red: anyone who gets that file can sign in to your server and your photo storage.
@@ -2847,7 +2941,7 @@ already names.
 
 ### Restore your server from a backup
 
-*Settings → Backup and restore → Restore from a backup: choose the file, type its password, and confirm Replace everything.*
+*Settings → Backup & restore → Restore from a backup: choose the file, type its password, and confirm Replace everything.*
 
 Restoring **replaces everything on this server** with what's in the backup. Your photos aren't touched.
 
@@ -2919,7 +3013,7 @@ More: [Move to a new server](setup-guide.md#move-to-a-new-server).
 
 ### Bring in results from another server (skip reprocessing)
 
-*Settings → Backup and restore → Bring in results from another server: pick that server's backup, Check the file, then Bring in the results.*
+*Settings → Backup & restore → Bring in results from another server: pick that server's backup, Check the file, then Bring in the results.*
 
 Only the results come in (the animals, species and times). This server keeps its own settings, admin access key, app
 pairing, share keys, storage sign-ins and photo source.
@@ -2944,7 +3038,16 @@ yet. Photos this server hasn't found yet are skipped, unless you check **Also ad
 found yet** (only if your photo source really holds the very same files). Cameras and properties are added only if
 this server doesn't have them; yours are never renamed or moved. Running it twice changes nothing the second time.
 *No photos match*: this server hasn't found the photos yet, they're processed here already, or the file is from
-other photos. From a terminal: `chforecast merge-results FILE`.
+other photos. *this file has values a CheapHunter Forecast server never writes*: the file was edited by hand or is
+damaged (for example, text where a camera's facing should be a number, or a photo time that isn't a time), so
+nothing was brought in. The message names what is wrong, such as *a photo's camera time*. Use an unchanged backup
+from the other server. Bringing in results is all or nothing: if anything stops it, the message says *nothing was
+brought in* and this server's data is exactly as it was, so check the file again and bring it in once more. If the
+server itself stops halfway (a power cut), it takes the half back by itself when it starts again. You can go on using
+the server meanwhile: visits you log and other changes are saved as usual, the photos turn up as processed bit by
+bit, and their animals are counted once all of it is in. A photo
+stamped with a year no camera has (before 1970, or 2200 and later) is left for this server to read itself. From a
+terminal: `chforecast merge-results FILE`.
 
 ![Bringing in the results: 600 of 1,812 photos, with a progress bar](images/settings-merge-progress.webp)
 
@@ -3102,6 +3205,7 @@ The labels from the old model are replaced when you relabel; a backup made befor
    - **Minimum animal confidence**: how sure the detector must be (default 0.6). Raise it if leaves and shadows
      count as animals; lower it if animals are missed.
    - **Ignore repeat detections**: leaves out a bucket or stump the camera keeps calling an animal (default on).
+     Still see one? [Say so once](#leave-out-a-stump-or-a-salt-block-it-takes-for-an-animal), and the server remembers it.
 3. Click **Save**.
 
 ![The Detection and counting card: check interval, visit gap, minimum animal confidence, ignore repeat detections, the folded expert settings, Save and Recount now](images/settings-detection.webp)
@@ -3163,12 +3267,12 @@ Everything that reads photos shares the connection: pages first, then new photos
      or let the **Updates** card below it tell you ([how](#get-told-when-a-new-version-is-out)).
    - **Photo source** and **Last check**: where photos come from, and when it last looked (every 5 minutes by default).
    - **Source error**: only when the server can't read the photo source ([fix it](#fix-cant-read-the-photo-source)).
-   - **Photos**: how many are done, waiting and failed.
+   - **Photos**: how many are done, waiting, failed and duplicates (copies counted once).
    - **Animal spotting**: **ready** once the [models](#download-the-animal-spotting-models) are installed.
-   - **Species**: the starter, what you taught it, or your own `classifier.json`.
+   - **Species**: the **built-in species list** or **your own species model**, plus what you taught it (Teach).
    - **Forecast built**: when it was last rebuilt (every hour, and after new photos).
 
-![The Server card: version, photo source, last check, photo counts, animal spotting ready, species from your own species model, forecast built, and a sign-out button](images/settings-server-status.webp)
+![The Server card: version, photo source, last check, photo counts, animal spotting ready, species from the built-in species list, forecast built, and a sign-out button](images/settings-server-status.webp)
 
 From a terminal: `docker compose exec forecast chforecast status`.
 
@@ -3495,7 +3599,7 @@ After a button press, a short message (a toast) says it's saved, or why not, in 
 
 *Open Settings → Photos → Photo source: Problem says why in plain words; fix the sign-in, folder or connection, and it tries again.*
 
-1. Open **Settings → Photos → Photo source**. Read **Problem** (and the server's own message under **Details**).
+1. Open **Settings → Photos → Photo source**. Read **Problem** (the server's own message follows **Details:**).
 2. Fix what it says:
    - **The NAS or drive is off, or not answering**: turn it on, or plug it back in.
    - **A sign-in expired, or a password changed**: [change the connection](#change-a-storage-password-or-remove-a-connection).

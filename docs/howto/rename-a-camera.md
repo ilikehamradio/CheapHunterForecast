@@ -19,4 +19,9 @@ Every camera folder becomes a camera by itself: there's nothing to add.
 
 ![The Cameras card: each camera with its folder id, name, property, note, clock setting, offset, optional location, facing and field of view, and a Save button](../images/settings-cameras.webp)
 
+**Default camera.** Check **Use this camera for new uploads** and click **Save**: Upload photos, here and in the
+CheapHunter app, starts with that camera. Only one camera can be the default, so checking another one moves it there;
+clear the box for none. The camera has a small **Default** tag in this card and in the Cameras table. With one
+camera, Upload photos always starts with it.
+
 Notes and locations are never shown to share keys.

@@ -113,7 +113,8 @@ def test_training_leaves_out_what_the_model_has_no_class_for(client, svc, settin
     labels = ["doe"] * 3 + ["none"] * 3 + ["squirrel"] * 3
     ok = training.usable(labels, CLASSES)
     assert ok == [True] * 6 + [False] * 3 and training.allowed_set("squirrel", CLASSES) is None
-    assert models.make_examples(X, labels, CLASSES)[1].tolist() == [1, 1, 1, 2, 2, 2]
+    # (as lookalikes, "none" is left out too: statics.py compares those by their place, test_statics.py)
+    assert models.make_examples(X, labels, CLASSES)[1].tolist() == [1, 1, 1]
 
 
 def test_examples_follow_what_is_turned_off(clf):

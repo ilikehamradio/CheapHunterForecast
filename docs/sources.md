@@ -175,7 +175,8 @@ server with no photo folder (including Portainer), is in the setup guide:
   **Test connection**. The server signs in and lists the top folders; if that fails it says why in plain words,
   what to do next, and keeps nothing.
 - Then **Open ›** your way to the folder whose subfolders are your cameras, click **Use '…' (this folder)** to see
-  how its photos would be read as cameras, and **Use '…' as photo source**
+  how its photos would be read as cameras, and **Use '…' instead of the default storage** (or **Also read '…' (add it
+  as a storage)** to keep reading your other storages too)
   ([how the picker works](howto/choose-the-photo-folder.md)).
 
 ### Change a connection
@@ -343,7 +344,7 @@ before allowing it: milder for a private or local IP address (your home network)
 (across the internet). It connects only after you check **Send it unencrypted**. Prefer `https://`. The same applies
 to Nextcloud, ownCloud, an `http://` S3 endpoint and an `http://` share link.
 
-![The WebDAV form with the address http://192.168.1.20/photos/: a red notice that the password and photos travel unencrypted on the home network, and the "Send it unencrypted" checkbox](images/settings-cloud-http-plain.webp)
+![The WebDAV form with a plain http:// home address: a red notice that the password and photos travel unencrypted on the home network, and the "Send it unencrypted" checkbox](images/settings-cloud-http-plain.webp)
 
 ### SFTP (SSH)
 
@@ -528,7 +529,7 @@ connection in **Settings → Photos → Photo source** too.
 
 rclone's built-in Google client is shared by every rclone user and gets slowed down at busy times, and rclone's
 docs say it [is being retired and stops working during 2026](https://rclone.org/drive/#making-your-own-client-id).
-Make your own client (below) and paste its client ID and secret under **Recommended: your own Google sign-in app**.
+Make your own client (below) and paste its client ID and secret under **Advanced: your own Google sign-in app**.
 Left empty, rclone's shared client is used for as long as it works.
 
 #### Your own Google OAuth client
@@ -550,14 +551,14 @@ It's free, takes about ten minutes, and is used only by you. Follow
 4. **Audience → Publish app.** While the app is left "In testing", Google makes the sign-in expire after a week.
    Published but unverified is fine for your own use: Google shows a "Google hasn't verified this app" warning on
    the sign-in page, which you can pass (**Advanced → Go to ...**), as it's your own app.
-5. In the web app, pick **Google Drive**, paste the client ID and secret under **Recommended: your own Google
+5. In the web app, pick **Google Drive**, paste the client ID and secret under **Advanced: your own Google
    sign-in app**, and click **Sign in with Google Drive**. The sign-in is still Google's own page in your own
    browser. In your Google Account, the access then shows under your own app's name.
 
 The secret is stored only in `data/rclone/rclone.conf` (mode 0600), as rclone keeps it. The web app shows only
 the start of the client ID and `••••••••` for the secret, and the API never returns it. To move a Drive connection
 made with rclone's shared client to your own: connect again under a new name with your client, pick the same
-folder and **Use '…' as photo source**, then remove the old one.
+folder and **Use '…' instead of the default storage**, then remove the old one.
 
 ### OneDrive (read-only)
 

@@ -110,7 +110,7 @@ function bind(el, o) {
     if (o.kind) { if (t.card) t.card.group = o.kind; else t.from = o.kind; }
     o.target = t;
   };
-  el.querySelectorAll("[data-kind]").forEach(b => b.onclick = () => { o.kind = b.dataset.kind || null; press(b, "data-kind"); aim(); again('[data-kind="' + (o.kind || "") + '"]'); });
+  el.querySelectorAll("[data-kind]").forEach(b => b.onclick = () => { o.kind = b.dataset.kind || null; press(b, "data-kind"); aim(); again('[data-kind="' + CSS.escape(o.kind || "") + '"]'); });
   el.querySelectorAll("[data-only]").forEach(b => b.onclick = () => { o.only = !!b.dataset.only; press(b, "data-only"); aim(); again('[data-only="' + b.dataset.only + '"]'); });
   el.querySelectorAll(".fixpick").forEach(b => b.onclick = () => save(el, o, b.dataset.label));
   const more = el.querySelector(".fixmore");         // stays where it is; nothing shown goes away

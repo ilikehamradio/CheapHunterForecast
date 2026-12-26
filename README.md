@@ -232,7 +232,7 @@ only `docker compose down -v` deletes them.
 **Keep the data volume on a local disk**, not on a NAS share mounted over SMB/CIFS or NFS: SQLite's locking and WAL
 mode aren't reliable on network filesystems and the database can be corrupted. Photos on a NAS are fine.
 
-**Back up** from the web app: **Settings → Backup and restore → Download a backup** saves one file (optionally
+**Back up** from the web app: **Settings → Backup & restore → Download a backup** saves one file (optionally
 password-protected, AES-256) with the database (a consistent snapshot, SQLite's online backup API), the admin access key
 and cloud sign-ins; **Restore from a backup** puts one back and restarts the server by itself. Photos, models,
 thumbnails and `.env` aren't included. The same backups work from the terminal (`chforecast backup` and
@@ -327,7 +327,7 @@ Nothing counts twice:
   there."). Frames that merely share their time (multi-shot mode) are different photos.
 - **One animal, one label.** Two boxes of different species on one animal (IoU at least 0.4, or the smaller at least
   80% inside the bigger and at least 40% of its area) count as one animal, with the better box's label. On the
-  hand-labelled test archive, real animals of different species never overlapped that much.
+  hand-labeled test archive, real animals of different species never overlapped that much.
 - **A burst is one animal.** A camera's photos at most 60 s apart show the same animals. A species the model saw in
   only some of them, never beside the burst's main animal in one photo, in no more photos than it, and under 75%
   sure and less sure than of the main one, is counted as the main animal. One checked by eye never is.
@@ -343,8 +343,12 @@ Two more rules decide what counts:
   (same day or night mode, not the same burst of photos) number at least 10, at least half of them have a box on
   the same spot, and those fall on at least 3 different days. A box the detector is 90% or more sure of is never
   marked. An animal is only there during its own visit, even one that beds in the same place, so it isn't caught;
-  animals that come to the same spot every day stand there in only a fraction of the photos. The boxes stay stored
-  and are only left out of the counts.
+  animals that come to the same spot every day stand there in only a fraction of the photos. A thing that's boxed in
+  fewer photos (15% or more) counts as one too, but only if the detector is mostly unsure there and the box looks the
+  same as on two other days (BioCLIP only). The boxes stay stored and are only left out of the counts.
+- **What you say is no animal is remembered.** Pick **Not an animal** for a stump or a salt block, and the server leaves it
+  out of that camera's new photos when it's beyond doubt, and offers older photos of it for you to clear
+  ([how to](docs/howto/leave-out-a-stump-or-salt-block.md)). An animal standing there still counts.
 
 Sightings and visits are always worked out from the stored boxes, so changing `MIN_ANIMAL_CONF` or `REPEAT_FILTER`
 (in the web app or `.env`) recounts every photo without running the models again (`chforecast recount` does the
@@ -392,10 +396,10 @@ Settings: Location & time, Sharing & access and Advanced), which overrides the e
 | `BACKUP_DIR` | `/data/backups` | Default folder for `chforecast backup` |
 | `DOMAIN` | none | Your domain or `<ip-with-dashes>.sslip.io`, for the built-in HTTPS (`--profile https`) |
 | `DRIVE` | none | `photo-drive`: use the USB drive named `DRIVE_LABEL` (default `CHFPHOTOS`) for the photo library (Docker Compose). `DRIVE_FS`: `exfat` (default), `vfat`, `ntfs3` or `ext4`; `DRIVE_OPTIONS`: its mount options |
-| `SFTP_ENABLED`, `SFTP_MODE` | `false`, `upload` | The built-in SFTP inbox (user `upload`), and whether it's upload-only or `readwrite` inside the inbox. Usually set in Settings → Photos → SFTP inbox |
+| `SFTP_ENABLED`, `SFTP_MODE` | `false`, `upload` | The built-in SFTP inbox (user `upload`), and whether it's upload-only or `readwrite` inside the inbox. Usually set in Settings → Photos → Keep photos on this server → SFTP inbox |
 | `SFTP_PORT`, `SFTP_BIND_ADDR` | `2222`, `0.0.0.0` | Host port and address for the SFTP inbox (Docker Compose). Home network only: never forward it |
 | `SFTP_ALLOW_ANY_ADDRESS` | `false` | Accept SFTP sign-ins from outside the home network's private addresses |
-| `SD_IMPORT` | `false` | Copy camera SD cards by themselves (needs `--profile sdcard`). Usually set in Settings → Photos → SD-card import |
+| `SD_IMPORT` | `false` | Copy camera SD cards by themselves (needs `--profile sdcard`). Usually set in Settings → Photos → Keep photos on this server → SD-card import |
 
 ## Development / running the tests
 
@@ -429,8 +433,9 @@ Run them in the container: `docker compose exec forecast chforecast ...`
 
 ```
 chforecast serve             run the API, poller and worker (what the container runs)
-chforecast setup-link [--base URL]
-                             show the first-run setup link and a QR code of it; exits 3 if set up already
+chforecast setup-link [--base URL] [--no-qr] [--code-only]
+                             show the first-run setup link and a QR code of it (--code-only: just the code);
+                             exits 3 if set up already
 chforecast pair [--rotate]   show the admin token, and the pairing QR code once PUBLIC_URL is set; --rotate issues a new admin token
                              (on a new server, --rotate also skips the browser setup)
 chforecast share [list]      list read-only share keys
@@ -455,10 +460,13 @@ chforecast restore FILE [--force] [--password-file FILE]
 chforecast merge-results FILE [--password-file FILE] [--dry-run] [--add-unseen]
                              bring in only the photo results (boxes, species, times) of another server's backup
                              for photos this server has at the same path and size and hasn't processed yet;
-                             never its settings, tokens, share keys or sign-ins; safe while the server runs
+                             never its settings, tokens, share keys or sign-ins; safe while the server runs;
+                             --add-unseen also adds photos this server hasn't found yet, as processed (only if
+                             its source holds the very same files)
 chforecast models [status|download|check] [--replace] [--json]
                              the detection models: status (exit 2: not installed), download what's missing from
-                             the GitHub release models-v1 (SHA-256 checked; resumes), check: hash the files
+                             the GitHub releases models-v1 and models-v2 (SHA-256 checked; resumes), check: hash
+                             the files
 chforecast recount [--no-requeue]
                              work out sightings and visits again from the stored boxes at the current settings
                              (safe while the server runs; it rebuilds the forecast when it notices). Photos that
@@ -515,8 +523,9 @@ chforecast recount [--no-requeue]
   only your server's own page can ask; the answer isn't kept after the screen closes.
 - **Set a location.** Without one (Settings → Location & time, a property's own, or camera spots) the forecast has
   no sunrise, sunset, weather or week forecast, and says so in a banner with a button to fix it.
-- The CheapHunter API never serves photos. The browser web app's own routes (`/web/api/...`, admin token or its
-  sign-in cookie only) do, so you can look at your photos on your own server. The CheapHunter Android app's Season log
+- The CheapHunter API (`/api/v1`) never serves photos. The web app's own photo routes (`/web/api/photos/...`, for
+  the admin token or its sign-in cookie, and for a share key only as below) do, so you can look at your photos on
+  your own server. The CheapHunter Android app's Season log
   uses the same photo routes, with its key in a header. They allow no other websites (no CORS), on purpose, so the
   CheapHunter web app (iPhone, or any browser) shows no photos; on an iPhone, open this server's web page in Safari.
   A share key never reaches photos
@@ -571,13 +580,14 @@ chforecast recount [--no-requeue]
   model weather. The shooting light shown (sunrise−30 min to sunset+30 min) is an approximation. Neither is legal
   advice; your state's official rules govern.
 - **Giving the server write access is your choice.** Upload photos saves photos into your storage, and moving loose
-  photos into a folder (only when you say yes) copies each one, checks the copy and deletes the original, so the
+  photos into a folder (only when you say yes) copies each one, checks the copy and deletes the original,
+  and Delete copies (only when you ask and confirm) deletes files that are exact copies of counted photos, so the
   server needs to write there. A bug, a wrong setting or a server someone broke into could then change or delete files.
   Keep your own backup, use a separate folder or share for uploads if you're unsure, and remember you alone are
   responsible for your storage, data and backups; the software comes with no warranty (sections 15 and 16 of the
   license) and its authors aren't responsible for lost or damaged files. The server asks you to accept this before
-  it first writes to a storage, records when, never overwrites anything, and deletes only an original it has just
-  copied and checked when you move loose photos. See
+  it first writes to a storage, records when, never overwrites anything, and deletes only a file whose exact copy it
+  has just checked. See
   [Giving the server write access](docs/write-access.md).
 - **Public share links are your choice.** If your photo source is a public share link, anyone who has the link
   (and its password, if it has one) can see those photos, including any locations, people or property in them and

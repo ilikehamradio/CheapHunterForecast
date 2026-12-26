@@ -25,7 +25,7 @@ import logging
 from collections import defaultdict
 from datetime import datetime, timedelta
 
-from . import db, labelhist, models, pipeline, recount, teach, training
+from . import db, labelhist, models, pipeline, recount, statics, teach, training
 from .config import Settings
 from .models import DEER, LABELS
 
@@ -73,7 +73,7 @@ def group_labels(group: str | None) -> tuple[str, ...] | None:
     """The labels a Season log group covers ("deer_all": every deer kind); None: any animal."""
     if not group or group == "any":
         return None
-    return DEER if group == "deer_all" else (group,)
+    return DEER if group == "deer_all" else (models.group_label(group),)
 
 
 # --------------------------------------------------------------------------- what a correction covers
@@ -263,6 +263,7 @@ def _apply(con, s: Settings, target: dict, label: str, count: int | None, by: st
     labelhist.mark_users(con, {b["det_id"]: counted for b, counted, _ in rows}, f"correction:{cid}", s.zone)
     recount_around(con, s, photos)
     log.info("correction %s: %d boxes in %d photos are now %s", cid, len(rows), len(photos), label)
+    statics.remember(con, s)                    # a stump or a salt block: known on this camera from now on
     return cid
 
 
@@ -291,6 +292,7 @@ def undo(con, s: Settings, cid: int) -> dict:
                              p["counted"], p["correction_id"], p["x"], p["y"], p["w"], p["h"], p["model_label"],
                              p["model_prob"]))
         con.execute("UPDATE corrections SET undone_at = ? WHERE correction_id = ?", (db.now_local(s.zone), cid))
+        statics.remember(con, s)
         recount_around(con, s, json.loads(r["photos"]))
     return get(con, cid)
 

@@ -59,7 +59,8 @@ MAX_NAME = 100
 # Accepted once per storage, before the server first writes to it: an upload, or moving loose photos at the top into
 # a folder (tidy.py). The web app and the CheapHunter app show it word for word. Bump the version when a point changes
 # in substance: every storage must be accepted again. (2: moving loose photos, which deletes each original after
-# its copy is checked.)
+# its copy is checked.) Deleting copies (copies.py) isn't in it: that asks by itself, every time, right before it
+# deletes, so a new version here never stops the uploads of an owner who doesn't delete anything.
 WRITE_WARNING_VERSION = 2
 WRITE_WARNING = {
     "version": WRITE_WARNING_VERSION,

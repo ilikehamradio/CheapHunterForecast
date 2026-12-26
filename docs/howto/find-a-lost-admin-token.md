@@ -13,7 +13,7 @@ disclaimers: secrets
 2. Click **Copy** next to **Access key** (or **Show** to see it first).
 3. Paste it on the sign-in screen. Check you didn't copy a space at either end.
 
-![The sign-in screen after a wrong access key: the access key box, the Sign in button and the message Wrong access key in red](../images/web-sign-in-error.webp)
+![The sign-in screen after a wrong access key: This is my server (paste the key you saved at setup, or type a pairing code), the key box, the Sign in button and the message Wrong access key in red](../images/web-sign-in-error.webp)
 
 - Only signed in on your phone's app? You don't need the key to sign in a tablet: use **Add another device**
   ([how](add-another-device.md)).
