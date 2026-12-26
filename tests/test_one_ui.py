@@ -4,10 +4,12 @@ Static files only, with a strict CSP; same sign-in rules as everything else (the
 header limited by access.SHARE_ROUTES); unsafe names refused; works with the pages missing (an older build) and on a
 server that isn't set up yet. The shared client's routes (CheapHunter src/lib/chf/client.ts CLIENT_ROUTES) are
 checked here too, so a rename on either side fails a test."""
+import re
+
 import pytest
 from fastapi.testclient import TestClient
 
-from chforecast import access, nextui
+from chforecast import __version__, access, nextui
 from chforecast.api import create_app
 from tests.conftest import api_routes
 
@@ -261,3 +263,58 @@ def test_advanced_screen_limits_match_the_server(client):
     r = client.put("/web/api/admin/settings", json={"min_animal_conf": 0.3}).json()
     assert r["recount"]["pending"] is True
     assert client.post("/web/api/admin/recount", json={}).json()["recount"]["pending"] is True
+
+
+# CheapHunter src/server/places.ts PLACES_ROUTES, word for word, with the time zone list of Location & time
+# (admin.ts) and src/server/access.ts ACCESS_ROUTES: Cameras & properties, Sharing & access, Backup & restore
+OWNER_ROUTES = [
+    "GET /api/v1/properties", "POST /api/v1/properties", "PATCH /api/v1/properties/{property_id}",
+    "DELETE /api/v1/properties/{property_id}", "GET /api/v1/cameras", "PATCH /api/v1/cameras/{camera}",
+    "GET /api/v1/refills", "POST /api/v1/refills", "DELETE /api/v1/refills/{refill_id}",
+    "GET /web/api/admin/timezones", "GET /web/api/pairing", "POST /web/api/pairing/rotate",
+    "POST /web/api/admin/backup", "POST /web/api/admin/restore",
+]
+
+
+def test_owner_screen_routes_exist_and_a_guest_key_changes_nothing(client, service):
+    have = set(api_routes(create_app(service)))
+    share = {"Authorization": "Bearer " + client.post(
+        "/api/v1/share-keys", headers=ADMIN, json={"label": "Buddy", "scopes": ["forecast", "activity"]}).json()["token"]}
+    for r in OWNER_ROUTES:
+        m, p = r.split(" ", 1)
+        assert (m, p) in have, r
+        assert (m, p) not in access.PUBLIC_ROUTES, r
+        path = re.sub(r"\{\w+\}", "1", p)
+        assert client.request(m, path, json={}).status_code == 401, r
+        if (m, p) in access.SHARE_ROUTES:      # a guest may read the property list, nothing more
+            assert r == "GET /api/v1/properties", r
+        else:
+            assert client.request(m, path, json={}, headers=share).status_code == 403, r
+
+
+def test_the_access_key_is_only_for_the_owner_signed_in_with_it(client, service):
+    """Sharing & access: Show answers the key to the owner's own session only, and never caches it."""
+    assert client.post("/web/api/login", json={"token": "test-token"}).status_code == 200
+    d = client.get("/web/api/pairing").json()
+    assert d["token"] == "test-token" and "rotate_blocked" in d
+    # a restore without the confirm header, or with junk, changes nothing and says why in plain words
+    r = client.post("/web/api/admin/restore", content=b"junk")
+    assert r.status_code == 400 and isinstance(r.json()["detail"], str)
+    r = client.post("/web/api/admin/restore", content=b"junk", headers={"X-Restore-Confirm": "replace-everything"})
+    assert r.status_code == 400 and isinstance(r.json()["detail"], str)
+    assert client.get("/web/api/pairing").json()["token"] == "test-token"
+    # a backup password that is too short is refused before a file is made
+    r = client.post("/web/api/admin/backup", json={"password": "short"})
+    assert r.status_code == 400 and isinstance(r.json()["detail"], str)
+
+
+def test_health_says_which_app_build_the_new_pages_are(client, ui):
+    assert client.get("/api/v1/health").json()["ui_build"] is None          # a build that didn't say
+    for junk in ("", "not a commit", "../../etc/passwd", "zz" * 20, "abc", "a" * 41, "<script>"):
+        (ui / ".app-commit").write_text(junk)
+        assert client.get("/api/v1/health").json()["ui_build"] is None, junk
+    (ui / ".app-commit").write_text("0123456789ABCDEF0123456789abcdef01234567\n")
+    assert client.get("/api/v1/health").json() == {"ok": True, "version": __version__, "api_version": 1,
+                                                    "ui_build": "0123456789ab"}
+    (ui / "index.html").unlink()                                             # no pages: no build to name
+    assert client.get("/api/v1/health").json()["ui_build"] is None

@@ -1,6 +1,34 @@
+# syntax=docker/dockerfile:1
 # CheapHunter Forecast: API, poller and worker in one container. Multi-arch (amd64, arm64):
 #   docker buildx build --platform linux/amd64,linux/arm64 -t ghcr.io/ilikehamradio/cheaphunter-forecast:dev .
 # Releases are built and pushed by .github/workflows/image.yml. For a local build: compose.dev.yml.
+
+# The new pages (/next/, src/chforecast/nextui.py) are the CheapHunter app's server-shell build, made here from one
+# exact app commit: APP_COMMIT is the pin, changed only on purpose. BuildKit fetches that commit from the app's
+# public repository (GPL-3.0-or-later). To build from an app checkout on this machine instead (a commit that isn't
+# published yet):
+#   docker buildx build --build-context appsrc=../CheapHunter \
+#     --build-arg APP_COMMIT=$(git -C ../CheapHunter rev-parse HEAD) .
+# Node is used in this stage only; nothing of it, and no node_modules, is in the final image.
+ARG APP_REPO=https://github.com/ilikehamradio/CheapHunter.git
+ARG APP_COMMIT=8ea50b1487e8c79411634808ba1578aece347af6
+
+FROM scratch AS appsrc
+ARG APP_REPO
+ARG APP_COMMIT
+ADD ${APP_REPO}#${APP_COMMIT} /
+
+FROM --platform=$BUILDPLATFORM node:24-bookworm-slim AS pages
+ARG APP_COMMIT
+WORKDIR /app
+COPY --from=appsrc / /app
+# npm ci: exactly the versions in the app's package-lock.json. build:server fails by itself if any map, land, parcel,
+# contacts or SQLite code, or a third-party host, got into the pages (the app's scripts/build/checkServerBundle.mjs).
+RUN npm ci --no-audit --no-fund \
+ && npm run build:server \
+ && rm -f dist-server/.modules \
+ && printf '%s\n' "$APP_COMMIT" > dist-server/.app-commit
+
 FROM python:3.12-slim-bookworm
 
 # Also set by the release workflow; source links the ghcr.io package to the repo.
@@ -31,6 +59,8 @@ COPY pyproject.toml README.md LICENSE ./
 RUN python -c "import tomllib; print('\n'.join(tomllib.load(open('pyproject.toml', 'rb'))['project']['dependencies']))" > /tmp/deps.txt \
  && pip install --no-cache-dir -r /tmp/deps.txt && rm -rf /root/.cache /tmp/deps.txt
 COPY src ./src
+# the new pages, packaged with the server (pyproject's artifacts); /api/v1/health names their app commit (ui_build)
+COPY --from=pages /app/dist-server ./src/chforecast/webui
 RUN pip install --no-cache-dir --no-deps . && rm -rf /root/.cache /app/src
 
 # /run/chf: the socket shared with the sdcard add-on (a named volume starts as a copy of this folder);

@@ -409,8 +409,12 @@ docker compose -f docker-compose.yml -f compose.dev.yml up -d --build   # the im
 
 **The new pages (preview).** The server can also serve the CheapHunter app itself as its web UI, at `/next/`, next
 to the usual pages: `tools/build_next_ui.sh /path/to/CheapHunter` builds the app's server shell and puts it in the
-package (it isn't in git). Without it, `/next/` says the new pages aren't installed. Progress and the rules they follow
-are in [docs/one-ui-parity.md](docs/one-ui-parity.md).
+package (it isn't in git). Without it, `/next/` says the new pages aren't installed. The image builds them itself, in a
+Node stage of the `Dockerfile`, from one exact app commit (`APP_COMMIT`, fetched from the app's public repository; this
+needs BuildKit, `docker buildx`). To build the image from an app checkout on your machine instead:
+`docker buildx build --build-context appsrc=../CheapHunter --build-arg APP_COMMIT=$(git -C ../CheapHunter rev-parse HEAD) .`
+`/api/v1/health` names the app commit the pages came from (`ui_build`, or `null` without them). Progress and the rules
+they follow are in [docs/one-ui-parity.md](docs/one-ui-parity.md).
 
 `compose.dev.yml` only adds `build: .`; everything else is the published `docker-compose.yml`
 ([Building from source](docs/setup-guide.md#building-from-source)). The installer tests run `deploy/install.sh`
@@ -663,7 +667,9 @@ doesn't have, its calls do nothing). No ONNX models are in the image (they're do
 JSON files derived from BioCLIP and BioCLIP 2, MIT, see Credits) are. When an image includes the new pages (`/next/`,
 built from the CheapHunter app, GPL-3.0-or-later), their JavaScript libraries (Vue, Ionic, Capacitor: MIT; Material
 Design Icons: Apache-2.0; fflate: MIT; and the others the build lists) are named with their license texts in
-`/next/third-party-licenses.txt`, made by the app's build. The built-in HTTPS uses the official `caddy:2` image (Apache-2.0) unchanged.
+`/next/third-party-licenses.txt`, made by the app's build. They are built in a separate stage on the official
+`node:24-bookworm-slim` image (Node.js: MIT; npm: Artistic-2.0), with the versions in the app's `package-lock.json`;
+that stage, Node and `node_modules` are not in the image, only the built pages. The built-in HTTPS uses the official `caddy:2` image (Apache-2.0) unchanged.
 
 ## Support the project
 

@@ -10,3 +10,4 @@ docs
 .env
 **/.venv
 .github
+src/chforecast/webui

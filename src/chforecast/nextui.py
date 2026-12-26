@@ -60,6 +60,16 @@ def installed() -> bool:
     return (ui_dir() / "index.html").is_file()
 
 
+def build() -> str | None:
+    """Which CheapHunter app commit the pages were built from (the first 12 characters; tools/build_next_ui.sh and the
+    image's build write it next to them), or None: no pages here, or a build that didn't say."""
+    try:
+        raw = (ui_dir() / ".app-commit").read_text(encoding="ascii", errors="replace")[:80].strip().lower()
+    except OSError:
+        return None
+    return raw[:12] if re.fullmatch(r"[0-9a-f]{7,40}", raw) and installed() else None
+
+
 def _with(resp: Response, cache: str) -> Response:
     resp.headers.update(HEADERS)
     resp.headers["Cache-Control"] = cache
