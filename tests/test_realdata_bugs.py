@@ -781,8 +781,8 @@ def test_the_located_property_shows_its_percentage_and_the_other_is_named(tmp_pa
     for a in every["animals"].values():
         assert not a["show_pct"] and not a["show_range"] and a["pct_reason"] == "no_location"
         assert a["pct_note"] == (
-            "No location for Back forty: set it in Settings → Location & time for sunrise, sunset and weather. Without "
-            f"it the percentages can't be checked there; pick {name1} alone to see the percentages checked so far. "
+            "No location for Back forty: set it in Settings → Location & time for sunrise, sunset and weather. Until "
+            f"then the percentages can’t be checked there; pick {name1} alone to see the percentages checked so far. "
             "Better or worse than usual is still a rough guide.")
     far = forecast.build(con, s, cameras=["b1"])                       # the one without: the plain single note
     assert all(a["pct_note"] == forecast.PCT_NO_LOCATION and a["pct_reason"] == "no_location" for a in far["animals"].values())
@@ -814,6 +814,10 @@ def test_a_part_of_the_located_cameras_is_told_about_the_location_without_a_name
     assert both["show_pct"] and both["pct_note"] is None
     every = forecast.build(con, s)["animals"]["deer_all"]
     assert not every["show_pct"] and "No location for Back forty" in every["pct_note"] and "Ridge alone" in every["pct_note"]
+    with con:                                                          # two without one: "them", both named
+        con.execute("UPDATE properties SET lat = NULL, lon = NULL WHERE property_id = 3")
+    two = forecast.build(con, s)["animals"]["deer_all"]["pct_note"]
+    assert two.startswith("No location for Back forty and Ridge: set them in Settings → Location & time")
 
 
 def test_a_check_stored_without_checked_props_keeps_the_old_rule(tmp_path):

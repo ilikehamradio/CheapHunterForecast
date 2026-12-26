@@ -228,8 +228,8 @@ def build(con, s, cameras=None, days=7) -> dict:
     seen_at = [b.pl.name for b in blocks if b.pl.has_location] if isinstance(checked, list) and no_loc and \
         {b.pl.property_id for b in blocks if b.pl.has_location} == set(checked) else []
     no_loc_note = PCT_NO_LOCATION if not no_loc or len(no_loc) == len(blocks) else (
-        f"No location for {_names(no_loc)}: set it in Settings → Location & time for sunrise, sunset and weather. "
-        "Without it the percentages can't be checked there"
+        f"No location for {_names(no_loc)}: set {'it' if len(no_loc) == 1 else 'them'} in Settings → Location & time "
+        "for sunrise, sunset and weather. Until then the percentages can’t be checked there"
         + (f"; pick {_names(seen_at)} alone to see the percentages checked so far" if seen_at else "")
         + ". Better or worse than usual is still a rough guide.")
     # a located part of the cameras, while another property (not named here: a shared view may not see it) has no
