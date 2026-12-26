@@ -392,6 +392,7 @@ Settings: Location & time, Sharing & access and Advanced), which overrides the e
 | `SFTP_PORT`, `SFTP_BIND_ADDR` | `2222`, `0.0.0.0` | Host port and address for the SFTP inbox (Docker Compose). Home network only: never forward it |
 | `SFTP_ALLOW_ANY_ADDRESS` | `false` | Accept SFTP sign-ins from outside the home network's private addresses |
 | `SD_IMPORT` | `false` | Copy camera SD cards by themselves (needs `--profile sdcard`). Usually set in Settings → Photos → SD-card import |
+| `OPENBLAS_NUM_THREADS` | `1` | Expert. Threads for the forecast's math (numpy). More only spin on its small matrices and take CPU from the web app and the detector |
 
 ## Development / running the tests
 
@@ -406,7 +407,12 @@ docker compose -f docker-compose.yml -f compose.dev.yml up -d --build   # the im
 `compose.dev.yml` only adds `build: .`; everything else is the published `docker-compose.yml`
 ([Building from source](docs/setup-guide.md#building-from-source)). The installer tests run `deploy/install.sh`
 against a fake `docker`; `tests/test_compose.py` runs `docker compose config` and is skipped without Docker.
-Screenshots for the docs come from made-up data: [tools/screenshots](tools/screenshots/README.md). CI
+Screenshots for the docs come from made-up data: [tools/screenshots](tools/screenshots/README.md).
+For speed work with many photos, `tools/scale_db.py <dir> --photos 300000` makes a made-up database of 30 cameras
+with the mess real ones have (SD cards read weeks late, motion-only and sparse cameras, cameras and a property
+without a location; no photo files, no network), and `tools/bench.py <dir>` times ingest, the worker, visits,
+recount, the forecast and its self-check, and the main web app and API routes on a copy of it (wall and CPU time,
+peak memory). CI
 (`.github/workflows/ci.yml`) runs the tests and the version check on every push, and runs the tests again in the
 Docker image's base (Debian bookworm), so its older SQLite is tested too.
 

@@ -41,8 +41,10 @@ def ingest(con, source, s: Settings, retry_failed: bool = False, sid: int = 1, e
     with con:
         moved = photosync.settle_moves(con, s, {e.path: e.size for e in entries}, sid, listed_at,
                                        hash_of=lambda p: hashlib.sha256(source.read(p)).hexdigest())
-        n = queue_entries(con, entries, s, retry_failed, sid)
-        _note_waiting(con, entries, sid)
+        # read once (a scan of the storage's photos): queueing can't change it, as the top's photos wait
+        waits = main_waits(con, sid)
+        n = queue_entries(con, entries, s, retry_failed, sid, waits)
+        _note_waiting(con, entries, sid, waits)
     if stats is not None:
         stats["moved"] = stats.get("moved", 0) + moved
     if n:
@@ -56,8 +58,10 @@ def waiting_key(sid: int) -> str:
     return f"top_waiting:{sid}"
 
 
-def _note_waiting(con, entries, sid: int) -> None:
-    n = sum(1 for e in entries if camera_of(e.path) == TOP) if main_waits(con, sid) else 0
+def _note_waiting(con, entries, sid: int, waits: bool | None = None) -> None:
+    if waits is None:
+        waits = main_waits(con, sid)
+    n = sum(1 for e in entries if camera_of(e.path) == TOP) if waits else 0
     if str(n) != db.get_meta(con, waiting_key(sid), "0"):
         db.set_meta(con, waiting_key(sid), n)
 
@@ -74,15 +78,16 @@ def waiting_for_camera(con) -> dict:
     return {"total": sum(x["photos"] for x in out), "storages": out}
 
 
-def queue_entries(con, entries, s: Settings, retry_failed: bool = False, sid: int = 1) -> int:
+def queue_entries(con, entries, s: Settings, retry_failed: bool = False, sid: int = 1,
+                  waits: bool | None = None) -> int:
     """ingest's work on a listing of storage sid (entries: path and size), inside the caller's transaction. A photo
     is its storage, path and size: the same listing twice queues nothing new. Folders the owner unchecked
-    (Folders & cameras) are left out."""
+    (Folders & cameras) are left out. waits: main_waits(con, sid) if the caller read it already."""
     known = {r["path"]: r["size"] for r in con.execute("SELECT path, size FROM photos WHERE source_id = ?", (sid,))}
     failed = {r[0] for r in con.execute("SELECT path FROM photos WHERE status = 'error' AND source_id = ?",
                                         (sid,))} if retry_failed else set()
     fmap, skip = folder_map(con, sid), unread_folders(con, sid)
-    if main_waits(con, sid):
+    if main_waits(con, sid) if waits is None else waits:
         skip = skip | {TOP}
     now = db.now_local(s.zone)
     new, again = [], []
@@ -733,7 +738,8 @@ def assign_visit(con, ts: datetime, s: Settings, property_id: int):
     gap = timedelta(minutes=s.visit_gap_minutes)
     lo, hi = (ts - gap).strftime(ISO), (ts + gap).strftime(ISO)
     hits = [r[0] for r in con.execute("SELECT visit_id FROM visits WHERE property_id = ? AND start_ts <= ? "
-                                      "AND end_ts >= ? ORDER BY visit_id", (property_id, hi, lo))]
+                                      "AND end_ts >= ? AND start_ts >= ? ORDER BY visit_id",
+                                      (property_id, hi, lo, earliest_start(con, property_id, ts - gap)))]
     t = ts.strftime(ISO)
     if hits:
         keep = hits[0]
@@ -746,6 +752,22 @@ def assign_visit(con, ts: datetime, s: Settings, property_id: int):
     con.execute("UPDATE sightings SET visit_id = ? WHERE visit_id IS NULL AND ts = ? "
                 "AND camera IN (SELECT camera FROM cameras WHERE property_id = ?)", (keep, t, property_id))
     refresh_visit(con, keep)
+
+
+VISIT_SPAN = "julianday(end_ts) - julianday(start_ts)"     # the visits_span index's expression (db.py)
+
+
+def earliest_start(con, property_id: int, lo: datetime) -> str:
+    """The earliest start a visit of this property ending at lo or later can have: lo less its longest visit (the
+    visits_span index), so assign_visit reads only the visits near a photo instead of every visit before it (which
+    made grouping a season's visits take minutes). '' (no bound) when a visit's times aren't stored times."""
+    # two lookups in the index (one query with both would read all of the property's visits)
+    span = con.execute(f"SELECT max({VISIT_SPAN}) FROM visits WHERE property_id = ?", (property_id,)).fetchone()[0]
+    if span is None or con.execute(f"SELECT 1 FROM visits WHERE property_id = ? AND {VISIT_SPAN} IS NULL LIMIT 1",
+                                   (property_id,)).fetchone():
+        return ""
+    # a second more than the longest visit: julianday's rounding can never leave one out
+    return (lo - timedelta(days=span, seconds=1)).strftime(ISO)
 
 
 def refresh_visit(con, vid):

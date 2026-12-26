@@ -89,6 +89,9 @@ on GitHub (actionlint only), the release job and real release-asset downloads (t
 tools/release.sh in a throwaway clone and the installer against a local server laid out like release assets:
 fresh v0.1.0, pinned and unpinned update via a v0.2.0 installer, git-tree fallback, missing release).
 
+Scale data: `tools/scale_db.py <dir> --photos 300000` (30 made-up cameras, messy: late SD dumps, motion-only and
+sparse cameras, missing locations) and `tools/bench.py <dir>` (timings and peak memory of each server step).
+
 Dev data: `tools/demo_db.py <dir> --fake` builds a made-up database with three properties and five cameras
 (tiny solid-color JPEGs under `<dir>/photos`, made-up weather, no network, no archive): the quickest way to see the
 multi-property web UI. `tools/demo_db.py <dir>` builds a forecast.db from the DeerCam archive (`--archive /path/to/DeerCamArchive`, read

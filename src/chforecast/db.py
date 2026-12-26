@@ -62,6 +62,8 @@ CREATE TABLE IF NOT EXISTS photos (
 CREATE INDEX IF NOT EXISTS photos_status ON photos(status, source_id, path);
 CREATE INDEX IF NOT EXISTS photos_ts ON photos(ts);
 CREATE INDEX IF NOT EXISTS photos_camera ON photos(camera, status, ts);  -- per-camera counts and last photo (status)
+CREATE INDEX IF NOT EXISTS photos_cam_time ON photos(camera, cam_time);   -- the same card read twice (process_one)
+CREATE INDEX IF NOT EXISTS photos_processed ON photos(status, processed_at);   -- the season page's "anything new?" (web.py)
 CREATE TABLE IF NOT EXISTS detections (
     det_id       INTEGER PRIMARY KEY,
     photo_id     INTEGER NOT NULL REFERENCES photos(photo_id) ON DELETE CASCADE,
@@ -92,6 +94,9 @@ CREATE TABLE IF NOT EXISTS visits (          -- photos of any animal no more tha
 );
 CREATE INDEX IF NOT EXISTS visits_start ON visits(property_id, start_ts);
 CREATE INDEX IF NOT EXISTS visits_end ON visits(end_ts);
+CREATE INDEX IF NOT EXISTS visits_best ON visits(best_photo_id);   -- a photo removed: the visits it was best of
+-- the longest visit on a property (pipeline.assign_visit looks only that far back); VISIT_SPAN is this expression
+CREATE INDEX IF NOT EXISTS visits_span ON visits(property_id, julianday(end_ts) - julianday(start_ts));
 CREATE TABLE IF NOT EXISTS sightings (       -- one row per photo x species
     sighting_id INTEGER PRIMARY KEY,
     photo_id    INTEGER NOT NULL REFERENCES photos(photo_id) ON DELETE CASCADE,
@@ -109,6 +114,7 @@ CREATE TABLE IF NOT EXISTS sightings (       -- one row per photo x species
 CREATE INDEX IF NOT EXISTS sightings_ts ON sightings(ts);
 CREATE INDEX IF NOT EXISTS sightings_visit ON sightings(visit_id);
 CREATE INDEX IF NOT EXISTS sightings_label_ts ON sightings(label, ts);
+CREATE INDEX IF NOT EXISTS sightings_photo ON sightings(photo_id);   -- a photo's sightings (processed again, removed)
 CREATE TABLE IF NOT EXISTS weather_hourly (  -- Open-Meteo, recorded
     point     TEXT NOT NULL,                 -- 'lat,lon' rounded to 0.1 degree (weather.point)
     ts        TEXT NOT NULL,                 -- local hour 'YYYY-MM-DDTHH:00'
@@ -198,6 +204,9 @@ CREATE TABLE IF NOT EXISTS user_labels (     -- what the owner said a box is: th
     model_label TEXT,                        -- what the model said when the owner labeled it
     model_prob  REAL
 );
+CREATE INDEX IF NOT EXISTS user_labels_photo ON user_labels(photo_id);
+CREATE INDEX IF NOT EXISTS embeddings_stash_det ON embeddings_stash(det_id);   -- a box removed: its stashed copies
+CREATE INDEX IF NOT EXISTS label_vec_stash_label ON label_vec_stash(label_id);
 CREATE TABLE IF NOT EXISTS corrections (     -- each "Wrong animal?" the owner made, for the list and Undo (corrections.py)
     correction_id INTEGER PRIMARY KEY,
     made_at     TEXT NOT NULL,

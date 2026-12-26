@@ -238,13 +238,19 @@ def gather(con, s, sel: set[str]) -> list[Prop]:
         refills[pid].append(datetime.fromisoformat(ts))
     feeders = {r["property_id"]: r for r in con.execute("SELECT property_id, enabled, since FROM feeders")}
     dates = season_dates(s)
+    # each property's photos and each camera's photo times, in one pass (not one pass per property and camera: a
+    # second or more a build with 300,000 photos and 30 cameras)
+    by_prop, cam_times = defaultdict(list), defaultdict(list)
+    for t, r in photos:
+        by_prop[cp[r["camera"]]].append((t, r))
+        cam_times[r["camera"]].append(t)
     out = []
     for pid in sorted({cp[c] for c in sel}):
         pl = pls[pid]
-        Pp = [(t, r) for t, r in photos if cp[r["camera"]] == pid]
+        Pp = by_prop.get(pid, [])
         cams = sorted({r["camera"] for _, r in Pp})
         keys = sorted({vkey.get(c, c) for c in cams})
-        own = {c: set(active_hours([t for t, r in Pp if r["camera"] == c])) for c in cams}
+        own = {c: set(active_hours(cam_times[c])) for c in cams}
         # a spot watched by several cameras ran whenever one of them did, and counts once
         per_cam = {k: sorted(set().union(*(own[c] for c in cams if vkey.get(c, c) == k))) for k in keys}
         ncam = Counter(h for hs in per_cam.values() for h in hs)

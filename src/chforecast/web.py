@@ -13,6 +13,7 @@ they show wherever the web app is opened, even when the source is only reachable
 from __future__ import annotations
 
 import asyncio
+import gzip
 import io
 import json
 import threading
@@ -80,24 +81,30 @@ def rank(r):
     return checked(r["id_source"]), round(r["confidence"], 2) >= GALLERY_MIN_PROB, r["score"]   # as sent
 
 
-def group_log(sightings, labs, gap: timedelta) -> list[list]:
+def group_log(sightings, labs, gap: timedelta, when: dict | None = None) -> list[list]:
     """Visits of one animal group: runs of its sightings no more than gap apart (any camera).
     Each: [start, end, most at once, cameras, best photo id, its confidence, its id source, its camera temp].
-    The best photo is a hand-checked one if there is any, else the best of the gallery-sure ones (rank)."""
+    The best photo is a hand-checked one if there is any, else the best of the gallery-sure ones (rank).
+    when: stored time -> parsed, shared by the calls for every group (each time is parsed once, not once a group)."""
     out, cur = [], None
+    when = {} if when is None else when
     for r in sightings:
         if r["label"] not in labs:
             continue
-        t = db.parse_ts(r["ts"])
+        ts = r["ts"]
+        t = when.get(ts)
+        if t is None:
+            t = when[ts] = db.parse_ts(ts)
         if cur is None or t - cur["end"] > gap:
             if cur:
                 out.append(cur)
-            cur = {"start": t, "end": t, "per_photo": Counter(), "cams": set(), "best": None}
+            cur = {"start": t, "end": t, "per_photo": Counter(), "cams": set(), "best": None, "rank": None}
         cur["end"] = t
         cur["per_photo"][r["photo_id"]] += r["count"]
         cur["cams"].add(r["camera"])
-        if cur["best"] is None or rank(r) > rank(cur["best"]):
-            cur["best"] = r
+        rk = rank(r)
+        if cur["best"] is None or rk > cur["rank"]:
+            cur["best"], cur["rank"] = r, rk
     if cur:
         out.append(cur)
     return [[v["start"].strftime(ISO), v["end"].strftime(ISO), max(v["per_photo"].values()),
@@ -199,9 +206,21 @@ def season(con, s, cameras=None) -> dict:
     # visits: in a view with both, the copies are dropped, so the spot's deer count once
     sh = views.shared(con, sel)
     by_prop = {q: [r for r in sightings if cp[r["camera"]] == q] for q in pids}
+    # where each label's sightings are in its property's list: a group's log reads only its own labels' sightings,
+    # in the same order (by position), instead of every sighting once per group
+    at = {q: defaultdict(list) for q in pids}
+    for q, rs in by_prop.items():
+        for i, r in enumerate(rs):
+            at[q][r["label"]].append(i)
+    when: dict = {}
+
+    def only(q, labs):
+        pos = [at[q][lab] for lab in labs if lab in at[q]]
+        rs = by_prop[q]
+        return [rs[i] for i in (pos[0] if len(pos) == 1 else sorted(i for p in pos for i in p))]
 
     def log_of(labs):
-        vs = [(q, v) for q, rs in by_prop.items() for v in group_log(rs, labs, gap)]
+        vs = [(q, v) for q in by_prop for v in group_log(only(q, labs), labs, gap, when)]
         if sh:
             drop = views.copies([(db.parse_ts(v[0]), db.parse_ts(v[1]), v[3].split(",")) for _, v in vs],
                                 [q for q, _ in vs], sh, gap)
@@ -251,6 +270,13 @@ def season(con, s, cameras=None) -> dict:
                          **{g: len(logs.get(g, [])) for g in ("deer_all", "buck", "doe")})
     base["days"] = day_info(con, s, cov, first, max(last, today) + timedelta(days=7), focus)
     return base
+
+
+def json_body(data) -> bytes:
+    """data as FastAPI sends a plain dict, without its jsonable_encoder pass over every value (most of the time of
+    a big answer: 115 ms of the season's 2.6 MB). data holds JSON values only (str, int, float, bool, None, lists,
+    tuples and dicts), so the bytes are the same."""
+    return json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
 
 
 def share_season(con, p: access.Principal, full: dict, today: date, gap_minutes: int) -> dict:
@@ -467,7 +493,9 @@ def router(service, admin, resolve, photos, anyone, signins=None) -> APIRouter:
     (share_photo), and /season, which gives a share key only share_season's part of it."""
     s = service.settings
     r = APIRouter(prefix="/web/api", tags=["web app"])
-    cache = {"key": None, "data": {}}       # data: selection key -> season stats, for one fingerprint
+    # data: selection key -> season stats, for one fingerprint; body: (selection key, zipped) -> the admin's
+    # answer as sent (json_body, gzipped when the browser takes it)
+    cache = {"key": None, "data": {}, "body": {}}
     lock = threading.Lock()
     thumbs = photocache.cache_dir(s.data_dir)
     photocache.drop_old(s.data_dir)         # id-named thumbnails from before v0.1.8 could show the wrong photo
@@ -539,7 +567,7 @@ def router(service, admin, resolve, photos, anyone, signins=None) -> APIRouter:
         return {"ok": True}
 
     @r.get("/season")
-    def get_season(cameras: str | None = None, properties: str | None = None,
+    def get_season(request: Request, cameras: str | None = None, properties: str | None = None,
                    p: access.Principal = Depends(anyone)):
         """The season statistics. The admin gets all of it; a share key (the web app's shared view) only its own
         cameras, filtered by share_season."""
@@ -559,11 +587,25 @@ def router(service, admin, resolve, photos, anyone, signins=None) -> APIRouter:
         key, sk = fingerprint(c), ("-none-" if sel == [] else places.selection_key(sel))
         with lock:
             if cache["key"] != key:
-                cache.update(key=key, data={})
+                cache.update(key=key, data={}, body={})
             if sk not in cache["data"]:
                 cache["data"][sk] = season(c, s, sel)
             full = cache["data"][sk]
-        return full if p.admin else share_season(c, p, full, datetime.now(s.zone).date(), s.visit_gap_minutes)
+            zipped = p.admin and "gzip" in request.headers.get("accept-encoding", "")
+            body = None
+            if p.admin:           # a season of many photos is megabytes: encoded (and zipped) once, not every load
+                key_ = (sk, zipped)
+                if key_ not in cache["body"]:
+                    raw = cache["body"].get((sk, False)) or json_body(full)
+                    cache["body"][(sk, False)] = raw
+                    if zipped:
+                        cache["body"][key_] = gzip.compress(raw, compresslevel=6)
+                body = cache["body"][key_]
+        if body is not None:
+            # api.Compress leaves an answer that says its encoding as it is
+            return Response(body, media_type="application/json", headers={
+                "Vary": "Accept-Encoding", **({"Content-Encoding": "gzip"} if zipped else {})})
+        return JSONResponse(share_season(c, p, full, datetime.now(s.zone).date(), s.visit_gap_minutes))
 
     def unavailable(px: int) -> Response:
         # 200 with an image body: every browser shows it in the <img>; the header tells scripts and tests apart
