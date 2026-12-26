@@ -464,7 +464,7 @@ console.log(JSON.stringify({
     for gone in ("visit-hours", "camera days", "Best 2 h", "Most at once", "most at once", "×", "▲", "▼", "Best temp", "Best moon", "Best light"):
         assert gone not in pat, gone
     for said in ('"days the cameras were on"', "<th>Best time</th><th>Light</th><th>Temperature</th><th>Moon</th>",
-                 "<th>Most in one photo</th>", "Estimates, not a promise.", "not a promise.</p>",
+                 "<th>Most in one photo</th>", "Estimates, not a promise.", "not a promise.' + (S.temp_note",
                  "window.chfPlain.hourSpan(r.best_2h[0], 2)", "window.chfPlain.oddsWords(x)"):
         assert said in pat, said
 
