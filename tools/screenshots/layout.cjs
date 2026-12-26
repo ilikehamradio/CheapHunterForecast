@@ -1102,22 +1102,21 @@ async function toastChecks(browser, problems) {
     await page.locator("#setform select[name=tz]").waitFor();
     await page.waitForLoadState("networkidle");
     const before = await page.locator("#setform select[name=tz]").inputValue();
-    const save = async () => {
-      const b = page.locator("#setform button[type=submit]");
-      await b.evaluate((x) => x.scrollIntoView({ block: "center" }));
-      await b.click();
-    };
+    // Location & time has no Save button: each change saves by itself. A picked zone is sent at once; again()
+    // sends the zone that's in the box once more (the card sends a value again as long as it wasn't saved)
+    const again = () => page.locator("#setform select[name=tz]").evaluate((x) => { x.scrollIntoView({ block: "center" }); x.dispatchEvent(new Event("change", { bubbles: true })); });
+    if (await page.locator("#setform button[type=submit]").count()) fail("Location & time has a Save button: each change saves by itself");
     // Runs in the page: where the toasts are, against the sticky bars, the button and the window
     const look = () => page.evaluate(() => {
       const bad = [], hit = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
       const box = document.getElementById("toasts"), ts = [...box.querySelectorAll(".toast")].map((t) => t.getBoundingClientRect());
       if (box.getAttribute("aria-live") !== "polite") bad.push("the toasts aren't in a polite live region");
       const bars = [...document.querySelectorAll("nav.tabs, #setnav")].filter((n) => getComputedStyle(n).position === "sticky").map((n) => n.getBoundingClientRect());
-      const btn = document.querySelector("#setform button[type=submit]"), br = btn && btn.getBoundingClientRect();
+      const btn = document.querySelector("#setform select[name=tz]"), br = btn && btn.getBoundingClientRect();
       for (const r of ts) {
         if (r.left < 0 || r.right > innerWidth || r.bottom > innerHeight || r.top < 0) bad.push(`a toast sticks out of the window (${Math.round(r.left)}..${Math.round(r.right)})`);
         if (bars.some((q) => hit(r, q))) bad.push("a toast covers a sticky bar");
-        if (br && hit(r, br)) bad.push("a toast covers the Save button");
+        if (br && hit(r, br)) bad.push("a toast covers the box that was just changed");
       }
       if (document.documentElement.scrollWidth > innerWidth + 1) bad.push(`page scrolls sideways: ${document.documentElement.scrollWidth} px`);
       return bad;
@@ -1125,10 +1124,10 @@ async function toastChecks(browser, problems) {
     const shot = async (name) => { if (process.env.TOAST_SHOTS) await page.screenshot({ path: `${process.env.TOAST_SHOTS}/toast-${name}-${width}-${scheme}.png` }); };
     // 1. it works: a green toast that names it, announced politely, gone after 6 s or so
     const other = before === "America/Chicago" ? "America/Denver" : "America/Chicago";
+    await page.locator("#setform select[name=tz]").evaluate((x) => x.scrollIntoView({ block: "center" }));
     await page.selectOption("#setform select[name=tz]", other);
-    await save();
     const ok = page.locator("#toasts .toast.ok").last();
-    await ok.waitFor({ timeout: 10000 }).catch(() => fail("no success toast after Save"));
+    await ok.waitFor({ timeout: 10000 }).catch(() => fail("no success toast after a change"));
     if ((await ok.count()) && !(await ok.textContent()).includes("Time zone saved")) fail(`the success toast says "${await ok.textContent()}"`);
     if ((await ok.count()) && (await ok.getAttribute("role")) !== "status") fail("the success toast isn't role=status");
     await page.waitForLoadState("networkidle");
@@ -1154,20 +1153,20 @@ async function toastChecks(browser, problems) {
     if (ms.join() !== "6000,10000,12000") fail(`success toasts stay ${ms.join(", ")} ms for 10, 150 and 400 characters, not 6000, 10000, 12000`);
     // 2. the server turns it down: its own reason, in red, as an alert
     await page.locator("#setform select[name=tz]").evaluate((s) => { const o = document.createElement("option"); o.value = o.textContent = "Not/A_Real_Zone"; s.appendChild(o); s.value = o.value; });
-    await save();
+    await again();
     const bad = page.locator("#toasts .toast.err").last();
     await bad.waitFor({ timeout: 10000 }).catch(() => fail("no error toast when the server turns a save down"));
     const said = (await bad.count()) ? await bad.textContent() : "";
     if (!/zone/i.test(said)) fail(`the error toast doesn't give the server's reason ("${said}")`);
     if ((await bad.count()) && (await bad.getAttribute("role")) !== "alert") fail("the error toast isn't role=alert");
-    if (await page.locator("#setform button[type=submit]").isDisabled()) fail("Save stays off after a failed save");
+    if (await page.locator("#setform select[name=tz]").isDisabled()) fail("the box stays off after a failed save");
     // 3. a made-up server failure with no message of its own, and a made-up lost connection
     await page.route("**/web/api/admin/settings", (r) => (r.request().method() === "PUT" ? r.fulfill({ status: 500, body: "oops" }) : r.continue()));
-    await save();
+    await again();
     await page.locator("#toasts .toast.err:has-text('Couldn’t save: the server had a problem (error 500)')").waitFor({ timeout: 10000 }).catch(() => fail("no \"Couldn’t save\" toast for a 500"));
     await page.unroute("**/web/api/admin/settings");
     await page.route("**/web/api/admin/settings", (r) => (r.request().method() === "PUT" ? r.abort() : r.continue()));
-    await save();
+    await again();
     await page.locator("#toasts .toast.err:has-text('Couldn’t reach the server')").waitFor({ timeout: 10000 }).catch(() => fail("no \"Couldn’t reach the server\" toast when the connection is lost"));
     await page.unroute("**/web/api/admin/settings");
     // they stack, each with a close button, and stay put for a while
@@ -1184,7 +1183,6 @@ async function toastChecks(browser, problems) {
     await page.reload();
     await page.locator("#setform select[name=tz]").waitFor();
     await page.selectOption("#setform select[name=tz]", before);
-    await save();
     await page.locator("#toasts .toast.ok").waitFor({ timeout: 10000 }).catch(() => fail("couldn't put the time zone back"));
     await ctx.close();
   }
@@ -1539,20 +1537,28 @@ async function keepPlaceChecks(browser, problems) {
       if (!moves && !(w.worst <= 3)) fail(`${what}: the card moved ${Number.isNaN(w.worst) ? "away" : Math.round(w.worst) + " px"} on screen`);
     };
     const changed = (r) => r.request().method() !== "GET" && r.url().startsWith(base);
-    // a save: change one field, press Save, check, then put it back the same way
+    // a save: change one field, press Save, check, then put it back the same way. Location & time saves each
+    // change by itself (no Save button): the change is the save, and the focus stays in the box that was changed
     const save = async (what, form, field, value) => {
-      const btn = `${form} button[type=submit]`;
+      const auto = form === "#setform";
+      const btn = auto ? `${form} [name=${field}]` : `${form} button[type=submit]`;
       const old = await page.locator(`${form} [name=${field}]`).first().inputValue();
       for (const v of [value, old]) {
         // typed in another card and not saved: still there afterward
         const other = form === "form.camform" ? "#setform-det [name=visit_gap_minutes]" : "form.camform [name=note]";
         await page.locator(other).first().fill("7" + width);
         const f = page.locator(`${form} [name=${field}]`).first();
-        if ((await f.evaluate((x) => x.tagName)) === "SELECT") await f.selectOption(v); else await f.fill(v);
-        await watch(btn);
-        await Promise.all([page.waitForResponse(changed, { timeout: 10000 }), page.locator(btn).first().click()]).catch(async () => fail(`${what} Save (${v}): nothing was sent: ${await page.locator(form + " .msg").first().textContent()}`));
+        if (auto) {
+          await watch(btn);
+          await f.focus();
+          await Promise.all([page.waitForResponse(changed, { timeout: 10000 }), f.selectOption(v)]).catch(() => fail(`${what} (${v}): nothing was sent`));
+        } else {
+          if ((await f.evaluate((x) => x.tagName)) === "SELECT") await f.selectOption(v); else await f.fill(v);
+          await watch(btn);
+          await Promise.all([page.waitForResponse(changed, { timeout: 10000 }), page.locator(btn).first().click()]).catch(async () => fail(`${what} Save (${v}): nothing was sent: ${await page.locator(form + " .msg").first().textContent()}`));
+        }
         await done(what + " Save");
-        if (!(await page.evaluate((b) => document.activeElement === document.querySelector(b), btn))) fail(`${what} Save: focus isn't on the Save button (${await page.evaluate(() => document.activeElement && document.activeElement.outerHTML.slice(0, 60))})`);
+        if (!(await page.evaluate((b) => document.activeElement === document.querySelector(b), btn))) fail(`${what} Save: focus isn't on ${auto ? "the box that was changed" : "the Save button"} (${await page.evaluate(() => document.activeElement && document.activeElement.outerHTML.slice(0, 60))})`);
         if (!(await page.evaluate(() => document.getElementById("set-advanced").open && document.querySelector("#config-det details.expert").open))) { fail(`${what} Save: a fold the owner opened closed`); await unfold(); }
         if ((await page.locator(other).first().inputValue()) !== "7" + width) fail(`${what} Save: an unsaved value in another card was wiped`);
         await page.locator(other).first().evaluate((x) => { x.value = x.defaultValue; });
@@ -1838,7 +1844,7 @@ async function manyPropsChecks(browser, problems, check) {
 // light and dark. Everything saved is put back.
 async function unsavedChecks(browser, problems, check) {
   const FORMS = [["Cameras", "form.camform", "note", "Unsaved check"], ["Properties", "form.propform", "note", "Unsaved check"],
-    ["Feeder", "#feederform", "seconds", "17"], ["Location and time zone", "#setform", "lat", "33.31"]];
+    ["Feeder", "#feederform", "seconds", "17"]];
   for (const [width, scheme] of [[360, "light"], [360, "dark"], [1280, "light"], [1280, "dark"]]) {
     const fail = (m) => problems.push(`${width} px ${scheme}, not saved yet: ${m}`);
     const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: scheme, locale: "en-US", timezoneId: "America/Denver" });
@@ -1880,17 +1886,15 @@ async function unsavedChecks(browser, problems, check) {
     if (/5:45 AM/.test(await page.locator("#fdchips").textContent())) fail("Feeder: the chip's ✕ didn't take the time off");
     await check(page, `not saved yet, ${scheme}`, "#setgrid .scard");
     const camBack = await page.locator("form.camform [name=note]").first().evaluate((x) => x.defaultValue);
-    await page.locator("#setform [name=lat]").evaluate((x) => { x.value = x.defaultValue; x.dispatchEvent(new Event("input", { bubbles: true })); });
-    if ((await state("#setform")).line) fail("Location and time zone: still says not saved after the value was put back");
+    // Location & time saves each change by itself: no Save button, never a "Not saved yet" line
+    if (await page.locator("#setform [type=submit], #setform .unsaved").count()) fail("Location and time zone: has a Save button or a Not saved yet line");
     // another form's save (the time zone card, a real change) leaves the others' changes and their lines
     const clock = page.locator("#setform [name=camera_clock]"), oldClock = await clock.inputValue();
     for (const c of [oldClock === "local" ? "always_std" : "local", oldClock]) {
       await clock.selectOption(c);
-      await page.click("#setform button[type=submit]");
-      await page.locator("#toasts .toast.ok").last().waitFor({ timeout: 8000 }).catch(() => fail("Location and time zone Save: no toast"));
+      await page.locator("#toasts .toast.ok").last().waitFor({ timeout: 8000 }).catch(() => fail("Location and time zone: no toast after a change"));
       await page.waitForLoadState("networkidle");
       await page.waitForTimeout(600);
-      if ((await state("#setform")).line) fail("Location and time zone: still says not saved after Save");
       for (const [name, form, field, value] of FORMS.slice(0, 3)) {
         if ((await page.locator(`${form} [name=${field}]`).first().inputValue()) !== value) fail(`${name}: the change was lost when another card saved`);
         if (!(await state(form)).line) fail(`${name}: the "Not saved yet" line went when another card saved`);
@@ -1906,6 +1910,8 @@ async function unsavedChecks(browser, problems, check) {
     // Save shows its toast and the form is clean again; then put back
     answer = true;
     for (const note of ["Unsaved check", camBack]) {
+      // a toast with the same words that's still up is shown again, not doubled: start each save with none up
+      await page.locator("#toasts .toast .toastx").evaluateAll((xs) => xs.forEach((x) => x.click()));
       await page.locator("form.camform [name=note]").first().fill(note);
       const toasts = await page.locator("#toasts .toast.ok:has-text('Camera saved')").count();
       await Promise.all([page.waitForResponse((r) => r.url().includes("/web/api/season"), { timeout: 10000 }),
