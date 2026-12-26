@@ -15,8 +15,9 @@ A **property** groups cameras by where they are. Each has its own name, note, lo
 3. **Its location** is needed: sunrise, sunset, the weather and the typical rut date all come from it. Type or
    paste its latitude and longitude ([how to find them](find-your-latitude-and-longitude.md)), or tap **📍 Use my
    location** if you're standing there (the button shows on a secure https:// page). A rough spot is fine.
-4. Click **Add**. The new property opens with its **Rut peak** already filled in, such as "Typical for Tennessee,
-   estimate" and **Nov 15** ([fine-tune it](fine-tune-the-rut-date.md)); **Close** folds it back into the list.
+4. Click **Add**. The new property opens with its **Rut peak** already filled in where there is a typical date,
+   such as "Typical for Tennessee,
+   rough estimate" and **Nov 24** ([fine-tune it](fine-tune-the-rut-date.md)); **Close** folds it back into the list.
 5. [Move cameras onto it](move-a-camera-to-another-property.md): new cameras always land on the first property.
 
 ![The Properties card: a short list, one line per property with its cameras, its rut date on the right and an Edit button, one property open with its Name, Note, Location, Rut peak, Cameras, Save, Close and Delete, and + Add a property at the end](../images/settings-properties.webp)
