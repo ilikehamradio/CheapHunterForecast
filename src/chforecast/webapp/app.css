@@ -117,7 +117,7 @@ button{font:inherit;cursor:pointer;color:var(--text-primary);background:var(--ch
 button.sit{width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer;margin:0}
 button.sit:hover{box-shadow:0 0 0 1px var(--link)}button.sit:focus-visible{outline:3px solid var(--link);outline-offset:2px}
 .sit .sbody>span{display:block}
-.sit .sbody>.see{display:inline-block;margin-top:var(--s1);padding:4px 10px;border-radius:6px;background:var(--btn-primary);color:#fff;font-size:14px;font-weight:700}
+.sit .sbody>.see{display:inline-block;margin-top:var(--s2);padding:4px 10px;border-radius:6px;background:var(--btn-primary);color:#fff;font-size:14px;font-weight:700}
 button.sit:hover .see{text-decoration:underline}
 .sit .rank{font-size:26px;font-weight:800;color:var(--text-secondary);line-height:1}
 .sit .when{font-size:17px;font-weight:700}.sit .rt{margin:2px 0}.sit .wx{font-size:13px;color:var(--text-secondary)}
