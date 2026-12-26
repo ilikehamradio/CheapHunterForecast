@@ -25,7 +25,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, Field, StrictInt, StringConstraints, field_validator
 
-from . import (API_VERSION, __version__, access, admin_web, appsignin, db, devices, firstrun, forecast, hashfill, pairing, pipeline,
+from . import (API_VERSION, __version__, access, admin_web, appsignin, db, devices, firstrun, forecast, hashfill, nextui, pairing, pipeline,
                places, recheck_web, setup_web, storage_web, teach_web, upload_web, views, web, corrections_web)
 from .pipeline import queue_counts
 
@@ -234,8 +234,8 @@ class Compress:
     def wanted(self, scope) -> bool:
         path = scope.get("path", "")
         return (scope["type"] == "http" and scope.get("method") in ("GET", "HEAD")
-                and (path in self.PATHS or path in ("/", "/howto")
-                     or (path.startswith("/static/") and path.endswith(self.FILES))))
+                and (path in self.PATHS or path in ("/", "/howto", "/next/")
+                     or ((path.startswith("/static/") or path.startswith("/next/")) and path.endswith(self.FILES))))
 
     async def __call__(self, scope, receive, send):
         if self.wanted(scope):
@@ -380,7 +380,8 @@ class SetupGate:
         if scope["type"] != "http" or self.fr.claimed():
             return await self.app(scope, receive, send)
         path = scope["path"]
-        if path in SETUP_OPEN or path.startswith("/static/"):
+        # the new pages (nextui.py) are static files too: they read /web/api/setup/status and open /setup themselves
+        if path in SETUP_OPEN or path.startswith("/static/") or path == nextui.PREFIX or path.startswith(nextui.PREFIX + "/"):
             return await self.app(scope, receive, send)
         if path == "/" and scope["method"] in ("GET", "HEAD"):
             q = scope.get("query_string", b"").decode("latin1")
@@ -1117,4 +1118,5 @@ def create_app(service) -> FastAPI:
             raise HTTPException(404)
         return web_file(request, f, "no-cache")
 
+    nextui.register(app, web_file)     # the new pages under /next/ (the CheapHunter app, served from here)
     return app

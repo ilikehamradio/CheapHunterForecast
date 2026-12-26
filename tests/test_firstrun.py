@@ -23,7 +23,9 @@ LAN = ("192.168.1.20", 50000)
 OPEN = {("GET", "/api/v1/health"), ("GET", "/setup"), ("GET", "/web/api/setup/status"),
         ("POST", "/web/api/setup/claim"), ("GET", "/static/{name}"),
         ("GET", "/favicon.ico"),          # a plain icon, no data
-        ("GET", "/howto"), ("GET", "/static/howto/{name}")}   # the How-to help pages: no data
+        ("GET", "/howto"), ("GET", "/static/howto/{name}"),   # the How-to help pages: no data
+        # the new pages (nextui.py): static files that open /setup themselves
+        ("GET", "/next"), ("GET", "/next/"), ("GET", "/next/assets/{name}"), ("GET", "/next/{path:path}")}
 
 
 @pytest.fixture

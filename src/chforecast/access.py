@@ -101,7 +101,10 @@ PUBLIC_ROUTES = {("GET", "/api/v1/health"), ("GET", "/"), ("GET", "/static/{name
                  ("GET", "/setup"), ("POST", "/web/api/login"), ("POST", "/web/api/logout"),
                  ("GET", "/web/api/setup/status"),
                  ("POST", "/app-signin"),           # the app's one-time code in the body (appsignin.py); no token
-                 ("POST", "/api/v1/pair/redeem")}   # a one-time pairing code in the body (devices.py); no token
+                 ("POST", "/api/v1/pair/redeem"),   # a one-time pairing code in the body (devices.py); no token
+                 # the new pages (nextui.py): the CheapHunter app's static files, no data; what they show comes from
+                 # the routes above and SHARE_ROUTES, under the same rules
+                 ("GET", "/next"), ("GET", "/next/"), ("GET", "/next/assets/{name}"), ("GET", "/next/{path:path}")}
 
 
 @dataclass(frozen=True)
