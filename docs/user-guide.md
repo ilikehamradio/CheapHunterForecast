@@ -872,7 +872,8 @@ Every photo comes through your server: the browser never links to your photo sto
   also [trains itself](#train-it-on-your-labels-or-go-back-to-the-starter) again, and keeps the new training unless it does
   worse on photos it didn't train on.
 - **Your answer always wins.** Training, checking again, or new models never change a photo you fixed. Only
-  a new fix does.
+  a new fix does. The one exception: if the photo's file itself is replaced by another one under the same name, your
+  answer was about the old photo and isn't put on the new one. The page then says which photos to look at.
 - **Person** and **Vehicle** photos are never shown to a share key, and they count as people at the camera (the
   forecast's "since people were there").
 - Fixes are for the owner only: a share key, even one with photos, has no **Wrong animal?** button, and the server

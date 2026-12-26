@@ -110,6 +110,7 @@ def queue_entries(con, entries, s: Settings, retry_failed: bool = False, sid: in
             remove_photo(con, pid, s)
             con.execute("UPDATE photos SET size = ?, status = 'queued', attempts = 0, error = NULL, "
                         "processed_at = NULL, queued_at = ? WHERE photo_id = ?", (e.size, now, pid))
+            forget_labels(con, pid)      # another file: what the owner said was about the old one
         else:
             cam = camera_for(e.path, fmap)
             if cam not in seen:
@@ -245,7 +246,7 @@ def process_one(con, source, detector, classifier, s: Settings) -> bool:
             with con:
                 claim(con, pid)
                 remove_photo(con, pid, s)         # a photo processed again: its old results go now
-                hand_over_labels(con, pid, dup[0], s)
+                hand_over_labels(con, pid, dup[0], s, sha)
                 con.execute("UPDATE photos SET status = 'duplicate', cam_time = ?, processed_at = ? WHERE photo_id = ?",
                             (facts.cam_time.strftime(ISO), db.now_local(s.zone), pid))
                 keep_hash(con, pid, row["size"], sha)
@@ -279,8 +280,7 @@ def process_one(con, source, detector, classifier, s: Settings) -> bool:
                 if vec is not None:
                     con.execute("INSERT INTO embeddings (det_id, vec) VALUES (?, ?)", (did, pack(vec)))
             # the owner's labels from before, on the same boxes again
-            old = con.execute("SELECT sha256 FROM photo_hashes WHERE photo_id = ?", (pid,)).fetchone()
-            fixes = relink_labels(con, pid, rows, same_file=old is None or old[0] == sha)
+            fixes = relink_labels(con, pid, rows, same_file=same_file(con, pid, sha))
             for r in rows:
                 r["fix"] = fixes.get(r["det_id"])
             persons = sum(1 for d in dets if d.cat == "person" and d.conf >= PERSON_CONF)
@@ -320,19 +320,52 @@ def process_one(con, source, detector, classifier, s: Settings) -> bool:
 
 
 RELINK_IOU = 0.5      # a box found again after the photo is processed again: overlaps the labeled box this much
+RELINK_SURE = 0.8     # the same when nobody knows whether the file is still the one the owner labeled
 
 
-def relink_labels(con, pid, rows, same_file: bool = True, job: str = "reprocess") -> dict:
-    """The owner's labels of photo pid whose box went when it was processed again (user_labels.det_id NULL, the box
-    kept in x, y, w, h), put back on the new box that overlaps it most (IoU RELINK_IOU and up). An animal the owner
-    named where no box was found this time gets its box back (added to rows), unless the file is another one now
-    (same_file). Every path that replaces a photo's boxes calls this (process_one, merge.py), in the caller's
-    transaction. Returns {det_id: counted label} for the new boxes."""
+def same_file(con, pid, sha: str | None) -> bool | None:
+    """Whether photo pid's file, now with fingerprint sha, is the one its results and labels are from: True, False, or
+    None when that isn't known (no fingerprint of one of them)."""
+    r = con.execute("SELECT h.sha256 FROM photo_hashes h JOIN photos p USING (photo_id) WHERE photo_id = ? AND "
+                    "h.size = p.size", (pid,)).fetchone()
+    return None if r is None or not sha else r[0] == sha
+
+
+def _to_check(con, pid) -> None:
+    ids = db.fixes_to_check(con)
+    if pid not in ids:
+        db.set_fixes_to_check(con, [*ids, pid])
+
+
+def forget_labels(con, pid) -> None:
+    """Photo pid is another file now: the owner's labels without a box don't count on it any more (they stay as
+    examples to learn from), and the photo goes on the list to look at. A person or vehicle the owner saw keeps the
+    photo from share keys (web.shown_photos), but goes on no box. In the caller's transaction."""
+    lost = con.execute("SELECT counted FROM user_labels WHERE photo_id = ? AND det_id IS NULL", (pid,)).fetchall()
+    if any(r[0] is not None for r in lost):
+        _to_check(con, pid)
+    con.execute("UPDATE user_labels SET photo_id = CASE WHEN counted IN ('person', 'vehicle') THEN photo_id END, "
+                "x = NULL, y = NULL, w = NULL, h = NULL WHERE photo_id = ? AND det_id IS NULL", (pid,))
+
+
+def relink_labels(con, pid, rows, same_file: bool | None, job: str = "reprocess") -> dict:
+    """The owner's labels of photo pid whose box went when its boxes were replaced (user_labels.det_id NULL, the box
+    kept in x, y, w, h). Every path that replaces a photo's boxes calls this (process_one, merge.py), in the caller's
+    transaction. same_file (the function above) says how far they go:
+    - True: back on the new box that overlaps the old one most (IoU RELINK_IOU and up); an animal named where no box
+      was found this time gets its box back (added to rows).
+    - None, not known: only onto a box that is clearly the same (RELINK_SURE); the others don't count any more, and
+      the photo goes on the list for the owner to look at (db.fixes_notice).
+    - False, another file: none of them (forget_labels).
+    Returns {det_id: counted label} for the new boxes."""
+    if same_file is False:
+        forget_labels(con, pid)
+        return {}
     lost = con.execute("SELECT label_id, x, y, w, h, counted FROM user_labels WHERE photo_id = ? AND det_id IS NULL "
                        "AND x IS NOT NULL ORDER BY label_id DESC", (pid,)).fetchall()       # the newest word first
     taken, out = set(), {}
     for u in lost:
-        best, bi = None, RELINK_IOU
+        best, bi = None, RELINK_IOU if same_file else RELINK_SURE
         for r in rows:
             if r["cat"] != "animal" or r["det_id"] in taken:
                 continue
@@ -357,18 +390,27 @@ def relink_labels(con, pid, rows, same_file: bool = True, job: str = "reprocess"
         q = ",".join("?" * len(taken))
         out = {r[0]: r[1] for r in con.execute(f"SELECT det_id, counted FROM user_labels WHERE det_id IN ({q})",
                                                 sorted(taken))}
+    if same_file is None:
+        if any(u["counted"] is not None for u in lost):
+            _to_check(con, pid)
+        forget_labels(con, pid)       # what found no box: a later look can't tell which file it was about
     return out
 
 
-def hand_over_labels(con, pid, kept, s: Settings) -> None:
-    """Photo pid turned out to be a copy of kept: what the owner said about pid counts on kept, unless the owner
-    labeled kept too. In the caller's transaction."""
-    if (con.execute("SELECT 1 FROM user_labels WHERE photo_id = ?", (pid,)).fetchone() is None
-            or con.execute("SELECT 1 FROM user_labels WHERE photo_id = ?", (kept,)).fetchone()):
+def hand_over_labels(con, pid, kept, s: Settings, sha: str) -> None:
+    """Photo pid (its file's fingerprint: sha) turned out to be a copy of kept: what the owner said about pid counts on
+    kept, unless the owner labeled kept too. In the caller's transaction."""
+    if con.execute("SELECT 1 FROM user_labels WHERE photo_id = ?", (pid,)).fetchone() is None:
+        return
+    mine, theirs = same_file(con, pid, sha), same_file(con, kept, sha)
+    if mine is False:
+        return forget_labels(con, pid)
+    if con.execute("SELECT 1 FROM user_labels WHERE photo_id = ?", (kept,)).fetchone():
         return
     from . import recount
     con.execute("UPDATE user_labels SET photo_id = ? WHERE photo_id = ?", (kept, pid))
-    relink_labels(con, kept, [dict(r) for r in con.execute("SELECT * FROM detections WHERE photo_id = ?", (kept,))])
+    relink_labels(con, kept, [dict(r) for r in con.execute("SELECT * FROM detections WHERE photo_id = ?", (kept,))],
+                  same_file=True if mine and theirs else None)
     recount.recount_labels(con, s, [kept])
 
 

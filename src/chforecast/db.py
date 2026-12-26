@@ -5,6 +5,7 @@ and compare as strings.
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 import threading
 import time
@@ -442,6 +443,39 @@ def odd_notice(con) -> dict | None:
     except ValueError:
         seen = 0
     return odd if odd and odd["photos"] > seen else None
+
+
+FIXES_META = "fixes_to_check"        # JSON [photo id, ...]: photos the owner fixed whose file may be another one now
+FIXES_MOST = 500
+
+
+def fixes_to_check(con) -> list[int]:
+    try:
+        v = json.loads(get_meta(con, FIXES_META) or "[]")
+    except ValueError:
+        return []
+    return [x for x in v if isinstance(x, int)] if isinstance(v, list) else []
+
+
+def set_fixes_to_check(con, ids: list[int]) -> None:
+    if ids:
+        set_meta(con, FIXES_META, json.dumps(ids[-FIXES_MOST:]))
+    else:
+        con.execute("DELETE FROM meta WHERE key = ?", (FIXES_META,))
+
+
+def fixes_notice(con) -> dict | None:
+    """The photos on that list for the owner to look at, until closed: {"photos", "list": [{photo_id, path}], "note"}."""
+    ids = fixes_to_check(con)
+    rows = [dict(r) for r in con.execute(
+        f"SELECT photo_id, path FROM photos WHERE photo_id IN ({','.join('?' * len(ids))}) ORDER BY path", ids)] if ids else []
+    if not rows:
+        return None
+    one = len(rows) == 1
+    return {"photos": len(rows), "list": rows, "note": (
+        f"{len(rows):,} photo{'' if one else 's'} you fixed with Wrong animal? {'was' if one else 'were'} read again, and "
+        f"the file{'' if one else 's'} may have changed since. Look at {'it' if one else 'them'}, and fix the animal "
+        "again where it's wrong.")}
 
 
 def future_note(rows: list[dict]) -> str | None:

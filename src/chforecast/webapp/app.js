@@ -3110,6 +3110,7 @@ function renderBanners() {
   if (ST && ST.imports_waiting && ST.imports_waiting.problem) b.push(["bad", ST.imports_waiting.problem]);
   const risk = ST && ST.photos_at_risk;   // photos kept inside the container itself: lost on the next update (storage.py)
   if (risk && store.get("photos-at-risk-ok") !== "1") b.push(["bad", null, null, null, null, '<span id="riskban"><b>' + esc(risk.message) + "</b> " + esc(risk.fix) + ': <a href="howto#' + esc(risk.howto) + '">' + esc(risk.howto_title) + '</a></span> <button class="btn" type="button" id="riskok">I understand</button>']);
+  if (ST && ST.fixes_to_check) b.push(["", null, null, null, null, '<span id="fixban">' + esc(ST.fixes_to_check.note) + '</span> <button class="btn" type="button" id="fixlook">Look at ' + (ST.fixes_to_check.photos === 1 ? "it" : "them") + '</button> <button class="btn" type="button" id="fixok">Done</button>']);
   if (ST && ST.odd_times) b.push(["", null, null, null, null, '<span id="oddban">' + esc(ST.odd_times.note) + '</span> <button class="btn" type="button" id="oddok">OK</button>']);
   if (ST && ST.default_note) b.push(["", ST.default_note.message, null, null, ["Open Folders & cameras", "#settings/photos"]]);
   if (pu) b.push(["bad", pu.message.replace(/ Set it in Settings → Photos → Photo source\.?$/, "") + (pu.detail ? " Why: " + pu.detail : ""), null, null, ["Open Photo source", "#settings/photos"]]);
@@ -3128,6 +3129,8 @@ function renderBanners() {
     + (html || (lines ? lines.map(l => '<div class="jobline">' + esc(l.text) + thin(l.pct, l.text) + "</div>").join("") : esc(t) + act(a) + thin(pct, "Photos done this run"))) + "</div>").join(""));
   $("banners").insertAdjacentHTML("beforeend", window.chfUpdates.banner(ST));   // a newer version (opt-in, the owner only: never the shared view, above)
   window.chfUpdates.bindBanner($("banners"), ST, renderBanners);
+  if ($("fixlook")) $("fixlook").onclick = () => openBox(ST.fixes_to_check.list.map(x => ({pid: x.photo_id, cap: x.path})), 0);
+  if ($("fixok")) $("fixok").onclick = async () => { try { const r = await api("api/v1/status/fixes-to-check/seen", {method: "POST", body: {photo_ids: ST.fixes_to_check.list.map(x => x.photo_id)}, btn: $("fixok"), ok: null}); if (ST) ST.fixes_to_check = r.fixes_to_check; renderBanners(); } catch (e) { /* toasted */ } };
   if ($("oddok")) $("oddok").onclick = async () => { try { await api("api/v1/status/odd-times/seen", {method: "POST", body: {}, btn: $("oddok"), ok: null}); if (ST) ST.odd_times = null; renderBanners(); } catch (e) { /* toasted */ } };
   if ($("riskok")) $("riskok").onclick = () => { store.set("photos-at-risk-ok", "1"); renderBanners(); };   // this browser only: Settings → Storage still says it
 }

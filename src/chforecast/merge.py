@@ -528,6 +528,13 @@ def _merge_photo(con, inc, r, q: str, s, stats: Counter) -> tuple | None:
             (loc["photo_id"],)).fetchone():
         stats["needs_models"] += 1                     # it counts from before, or the owner labeled it: the worker settles it
         return None
+    same = None
+    if loc is not None and con.execute("SELECT 1 FROM user_labels WHERE photo_id = ?", (loc["photo_id"],)).fetchone():
+        h = inc.execute("SELECT sha256 FROM photo_hashes WHERE photo_id = ? AND size = ?", (r["photo_id"], r["size"])).fetchone()
+        same = pipeline.same_file(con, loc["photo_id"], h[0] if h else None)
+        if same is False:
+            stats["needs_models"] += 1                 # the results are of another file than the one the owner labeled
+            return None
     processed = r["processed_at"] or db.now_local(s.zone)
     if loc is None:
         cam = pipeline.camera_for(q, pipeline.folder_map(con, sid))
@@ -574,8 +581,7 @@ def _merge_photo(con, inc, r, q: str, s, stats: Counter) -> tuple | None:
         rows.append({**{k: d[k] for k in pipeline.DET_COLS}, "det_id": did})
     stats["boxes"] += len(rows)
     if loc is not None:                                # the owner's word stays, whatever the file says
-        h = con.execute("SELECT size FROM photo_hashes WHERE photo_id = ?", (pid,)).fetchone()
-        pipeline.relink_labels(con, pid, rows, same_file=h is None or h[0] == loc["size"], job=JOB)
+        pipeline.relink_labels(con, pid, rows, same_file=same, job=JOB)
     con.execute("UPDATE photos SET status = 'done', attempts = 0, profile = ?, cam_time = ?, ts = ?, temp_f = ?, "
                 "ir = ?, persons = ?, error = ?, processed_at = ? WHERE photo_id = ?",
                 (r["profile"], r["cam_time"], ts, r["temp_f"], r["ir"], r["persons"] or 0, r["error"], processed,
@@ -640,6 +646,9 @@ def _note_photo(con, pid, added: bool, processed: str) -> None:
             d["labels"] = [list(r) for r in con.execute(f"SELECT label_id, det_id FROM user_labels WHERE {mine}", (pid,))]
         d["seen"] = _seen(con, pid)
         if con.execute("SELECT 1 FROM user_labels WHERE photo_id = ?", (pid,)).fetchone():
+            d["own"] = [list(r) for r in con.execute(
+                "SELECT label_id, x, y, w, h FROM user_labels WHERE photo_id = ?", (pid,))]
+            d["listed"] = pid in db.fixes_to_check(con)
             d["hist"] = con.execute("SELECT coalesce(max(hist_id), 0) FROM label_history").fetchone()[0]
     _note(con, "photo", d)
 
@@ -663,6 +672,10 @@ def _undo_photo(con, d: dict, s) -> None:
     con.execute("DELETE FROM detections WHERE photo_id = ?", (pid,))
     if "hist" in d:
         con.execute("DELETE FROM label_history WHERE hist_id > ? AND job = ? AND photo_id = ?", (d["hist"], JOB, pid))
+        con.executemany("UPDATE user_labels SET photo_id = ?, x = ?, y = ?, w = ?, h = ? WHERE label_id = ? AND "
+                        "(photo_id IS NULL OR x IS NULL)", [(pid, *x[1:], x[0]) for x in d["own"]])
+        if not d["listed"] and pid in (ids := db.fixes_to_check(con)):
+            db.set_fixes_to_check(con, [x for x in ids if x != pid])
     if d["added"] and con.execute("SELECT 1 FROM user_labels WHERE photo_id = ?", (pid,)).fetchone():
         # the owner labeled it meanwhile: the photo stays, without results, for that label to come back on once its
         # file turns up (pipeline.queue_entries) or the results are brought in again

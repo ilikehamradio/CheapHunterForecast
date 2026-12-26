@@ -69,6 +69,10 @@ def words(items) -> str:
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 
 
+class FixesSeen(Body):
+    photo_ids: list[StrictInt] = Field(..., max_length=db.FIXES_MOST)
+
+
 class Redeem(Body):
     code: str = Field(max_length=40)
     name: str | None = Field(None, max_length=30)     # "CheapHunter app"; the list adds the system (devices.py)
@@ -736,7 +740,7 @@ def create_app(service) -> FastAPI:
         missing = places.missing_locations(c, s)
         return {"version": __version__, "api_version": API_VERSION, "data_as_of": last,
                 "future_photos": future, "future_note": db.future_note(future),
-                "odd_times": service.odd_notice(),
+                "odd_times": service.odd_notice(), "fixes_to_check": db.fixes_notice(c),
                 "forecast_built_at": fc["built_at"] if fc else None,
                 "queue": {"pending": q.get("queued", 0), "done": q.get("done", 0), "errors": q.get("error", 0),
                           "duplicates": q.get("duplicate", 0)},
@@ -745,6 +749,13 @@ def create_app(service) -> FastAPI:
                 "waiting_for_camera": pipeline.waiting_for_camera(c),
                 "fingerprints": hashfill.progress(c, service.storages.skip()),
                 "activity": service.activity_status(q)}
+
+    @app.post(v1 + "/status/fixes-to-check/seen", dependencies=[Depends(admin)])
+    def fixes_seen(body: FixesSeen):
+        """The owner looked at these photos (db.fixes_notice): off the list. Ones that came since stay on it."""
+        with service.writer() as c:
+            db.set_fixes_to_check(c, [x for x in db.fixes_to_check(c) if x not in set(body.photo_ids)])
+            return {"fixes_to_check": db.fixes_notice(c)}
 
     @app.post(v1 + "/status/odd-times/seen", dependencies=[Depends(admin)])
     def odd_times_seen():
