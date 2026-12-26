@@ -4,7 +4,7 @@
 // something sticks out sideways, or text and a button touch.
 const { chromium } = require("playwright");
 const [base, token, out] = process.argv.slice(2);
-const SIZES = [["320", 320, 700], ["360", 360, 760], ["390", 390, 844], ["tablet", 820, 1100]];
+const SIZES = [["320", 320, 700], ["360", 360, 760], ["390", 390, 844], ["tablet", 820, 1100]].filter((s) => !process.env.ONLY || s[0] === process.env.ONLY);
 
 (async () => {
   const browser = await chromium.launch({ headless: true });
