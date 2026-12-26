@@ -200,7 +200,7 @@ REST API (/api/v1, bearer token) + web app ─► CheapHunter
 - **One folder per camera.** The top folder name is the camera id (`water/`, `creek/`). Card dumps named by date
   (`10-03-2026/`) or files at the top level wait for the owner to pick their camera (Folders & cameras).
 - **Properties** group cameras by where they are. Each has its own location (for weather and sun times; without
-  one it uses the default `LAT`/`LON`), its own automatic feeder and its own log of visits to the spot. With a single
+  one it uses the default `LAT`/`LON`, and with neither the middle of its cameras' spots on the map), its own automatic feeder and its own log of visits to the spot. With a single
   property you can ignore them.
 - **Visits:** photos with animals no more than `VISIT_GAP_MINUTES` apart form one visit. Photos can arrive in any
   order; visits merge and split as needed. A visit never spans two properties.
@@ -493,7 +493,10 @@ chforecast recount [--no-requeue]
   admin can make codes. Nothing new is contacted: the device talks only to your server.
 - First-run setup contacts nothing outside your server. "Use my location" asks your browser (which may use its
   maker's location service), rounds the position to 2 decimals (about 1 km) on your device, and sends it only to
-  your own server.
+  your own server. In the CheapHunter app's Server settings the app asks first ("Use this phone's location?"), and
+  only your server's own page can ask; the answer isn't kept after the screen closes.
+- **Set a location.** Without one (Settings → Location & time, a property's own, or camera spots) the forecast has
+  no sunrise, sunset, weather or percentages, and says so in a banner with a button to fix it.
 - The CheapHunter API never serves photos. The browser web app's own routes (`/web/api/...`, admin token or its
   sign-in cookie only) do, so you can look at your photos on your own server. The CheapHunter Android app's Season log
   uses the same photo routes, with its key in a header. They allow no other websites (no CORS), on purpose, so the

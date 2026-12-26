@@ -35,6 +35,11 @@ PCT_NOTE = ("Needs more weeks of photos for a percentage: the forecast shows one
 # before the first self-check (a new server, or the first start after an upgrade): it runs in the background soon
 PCT_CHECKING = ("Checking the forecast against your photos… (about {n} min). The percentages show once it's done; "
                 "better or worse than usual already works.")
+# no location for a property in the selection (none of its own, no default, no camera spot): sun times fall back to a
+# fixed 6 am to 6 pm and there's no weather, so the percentages can't pass the self-check. Said plainly, not
+# "not reliable": the fix is one setting away (the web app and the app link to it; a shared view words it for guests)
+PCT_NO_LOCATION = ("Set your cameras' location in Settings → Location & time for sunrise, sunset and weather. "
+                   "Without it the percentages can't be checked; better or worse than usual is still a rough guide.")
 PCT_NOTE_OFF = ("Not reliable enough yet on your photos: when the forecast was checked against them, its percentages "
                 "for this animal were further off than it allows. Better or worse than usual is still a rough guide.")
 
@@ -114,6 +119,9 @@ def build(con, s, cameras=None, days=7) -> dict:
     if not blocks:
         base["status"] = "no_data"
         return base
+    # properties in the selection with no location to use: no sun times or weather (places.places)
+    no_loc = [b.pl.name for b in blocks if not b.pl.has_location]
+    base["location_missing"] = bool(no_loc)      # which ones: properties[].location_set
     dates = M.season_dates(s)
     for b in blocks:
         b.fut = sorted(h for h in b.fc if now <= h < now + timedelta(days=days))
@@ -219,10 +227,12 @@ def build(con, s, cameras=None, days=7) -> dict:
             # works a sit out as 1 - (1 - p1)(1 - sit_k p2), and "times better" as that over usual_sit
             "usual_sit": round(usual_sit, 4), "sit_k": round(k, 3), "ratio_power": round(power, 3),
             "calibrated": bool(cal), "show_pct": show_pct,
-            "pct_note": (None if show_pct else PCT_CHECKING.format(n=base["self_check"]["eta_minutes"]) if model is None
+            "pct_note": (None if show_pct else PCT_NO_LOCATION if no_loc
+                         else PCT_CHECKING.format(n=base["self_check"]["eta_minutes"]) if model is None
                          else PCT_NOTE_OFF if cal and gm["checked_hours"] else PCT_NOTE),
-            # why there's no % in a word, for the cards: checking, more_weeks or not_reliable (None: it's shown)
-            "pct_reason": (None if show_pct else "checking" if model is None
+            # why there's no % in a word, for the cards: no_location (the real cause first: it never passes the
+            # check without one), checking, more_weeks or not_reliable (None: it's shown)
+            "pct_reason": (None if show_pct else "no_location" if no_loc else "checking" if model is None
                            else "not_reliable" if cal and gm["checked_hours"] else "more_weeks"),
             # "how often it was right": only once the self-check found the percentages reliable (enough checked weeks)
             "accuracy": acc, "accuracy_note": selfcheck.accuracy_note(acc, name) if show_pct else None,
@@ -243,8 +253,11 @@ def build(con, s, cameras=None, days=7) -> dict:
         notes = []
         if b.auto is not None:
             notes.append(f"Automatic feeder in since {b.auto:%Y-%m-%d}: the forecast assumes feed is always out.")
-        if not b.fut:
-            notes.append("No weather forecast available (no location set, or the weather fetch failed).")
+        if not pl.has_location:
+            notes.append("No location set, so no sunrise, sunset or weather: set your cameras' location in "
+                         "Settings → Location & time.")
+        elif not b.fut:
+            notes.append("No weather forecast available (the weather fetch failed).")
         base["properties"].append({
             "property_id": pl.property_id, "name": pl.name, "location_set": pl.has_location,
             "cameras": [{"camera": c, "name": names.get(c, c)} for c in b.cams],
@@ -265,7 +278,11 @@ def build(con, s, cameras=None, days=7) -> dict:
     for g, a in base["animals"].items():
         a["hours"] = first["animals"][g]["hours"]
     base["notes"] += [n for p in base["properties"] for n in p["notes"]
-                      if len(base["properties"]) == 1 or not n.startswith("No weather")]
+                      if len(base["properties"]) == 1 or not n.startswith(("No weather", "No location"))]
+    if no_loc and len(base["properties"]) > 1:   # once for the selection, without naming them (a shared view reads it)
+        base["notes"].append(("No location set" if len(no_loc) == len(blocks) else "Some properties have no location")
+                             + ", so no sunrise, sunset or weather there: set your cameras' location in "
+                             "Settings → Location & time.")
     base.update(status="ok" if base["animals"] else "not_enough_visits",
                 # calendar days with a camera running anywhere: each property's days added up would say "191
                 # days" for a 61-day season at three properties (properties[] keeps each one's own)

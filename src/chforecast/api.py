@@ -11,6 +11,7 @@ app's photo routes are under /web/api; a share key reaches them only with the op
 from __future__ import annotations
 
 import json
+import re
 import secrets
 from collections import defaultdict
 from datetime import datetime, timedelta
@@ -659,7 +660,10 @@ def create_app(service) -> FastAPI:
                           (*latlon(body.lat, body.lon), property_id))
                 cams = [r[0] for r in c.execute("SELECT camera FROM cameras WHERE property_id = ?", (property_id,))]
                 pipeline.relight(c, s, cams)
-        service.request_forecast()
+        if {"lat", "lon"} & got:
+            service.setup_changed()       # new sun times and weather: the forecast and its self-check, now
+        else:
+            service.request_forecast()
         return property_out(property_id)
 
     @app.delete(v1 + "/properties/{property_id}", dependencies=[Depends(admin)], status_code=204)
@@ -789,8 +793,7 @@ def create_app(service) -> FastAPI:
     def regroup_views():
         """Cameras that watch the same spot count as one (views.py): the forecast is built again, and its self-check
         runs again on the new counts (the season log follows on its own: its cache key has the cameras' settings)."""
-        service.request_forecast()
-        service.request_selfcheck()
+        service.setup_changed()
 
     def cam_out(r) -> dict:
         d = dict(r)
@@ -833,6 +836,9 @@ def create_app(service) -> FastAPI:
             if cur is None:
                 raise HTTPException(404, "no such camera")
             before = views.camera_groups(c) if {"lat", "lon", "facing", "fov", "range_m"} & got else None
+            # a property without a location of its own (and no server default) uses its cameras' spots
+            spots = places.locations(c, s) if {"lat", "lon"} & got else None
+            moved = False
             # the web form always sends the name, clock and offset: only a real change updates the photo times, or
             # makes the name the owner's
             changes = {k: v for k, v in changes.items() if k not in cur.keys() or v != cur[k]}
@@ -842,14 +848,16 @@ def create_app(service) -> FastAPI:
                 c.execute("UPDATE cameras SET name_set = 1 WHERE camera = ?", (camera,))
             if {"lat", "lon"} & got:
                 c.execute("UPDATE cameras SET lat = ?, lon = ? WHERE camera = ?", (*latlon(body.lat, body.lon), camera))
+            moved = spots is not None and service.relight_moved(c, spots)
             for k in ("facing", "fov", "range_m"):   # null clears; the view groups follow (views.py)
                 if k in got:
                     c.execute(f"UPDATE cameras SET {k} = ? WHERE camera = ?", (getattr(body, k), camera))
             regrouped = before is not None and views.camera_groups(c) != before
             if body.property_id is not None:
                 need_property(c, body.property_id)
-                pipeline.move_camera(c, camera, body.property_id, s)
-                service.request_forecast()
+                if places.property_of_camera(c, camera) != body.property_id:
+                    pipeline.move_camera(c, camera, body.property_id, s)
+                    moved = True              # its hours are fitted with another property's now
             retime = bool({"clock", "offset_hours"} & changes.keys())
             if retime:
                 # photo times depend on the clock setting: worked out again from the stored camera times on the
@@ -859,6 +867,8 @@ def create_app(service) -> FastAPI:
             service.retime_soon()
         if regrouped:                 # which cameras watch the same spot changed: they're counted again
             regroup_views()
+        if moved and not regrouped:   # (regroup_views has asked for both)
+            service.setup_changed()
         service.wake()
         return cam_out(con().execute(f"SELECT {CAM_COLS} FROM cameras WHERE camera = ?", (camera,)).fetchone())
 
@@ -1066,12 +1076,16 @@ def create_app(service) -> FastAPI:
     async def app_signin(request: Request):
         # the code comes in the body of a form POST (WebView.postUrl), so it is never in a web address or a log
         raw = (await request.body())[:1024].decode("latin-1")
-        code = (parse_qs(raw).get("code") or [""])[0]
+        form = parse_qs(raw)
+        code = (form.get("code") or [""])[0]
+        # the Settings section to open (the app's "Set the location": location); a plain word only, else the start
+        section = (form.get("section") or [""])[0]
+        section = section if re.fullmatch(r"[a-z]{1,20}", section) else ""
         sid = signins.exchange(code)
         no_store = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
         if sid is None:
             return HTMLResponse(appsignin.EXPIRED_HTML, 400, headers=no_store)
-        r = RedirectResponse("./#settings", 303, headers=no_store)
+        r = RedirectResponse("./#settings" + ("/" + section if section else ""), 303, headers=no_store)
         r.set_cookie(appsignin.COOKIE, sid, max_age=appsignin.SESSION_TTL, httponly=True, samesite="strict",
                      secure=request.url.scheme == "https", path="/")
         return r

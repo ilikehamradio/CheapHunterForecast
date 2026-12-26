@@ -11,6 +11,7 @@ Nothing leaves the server, and it reads only what the forecast reads.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import math
@@ -19,7 +20,7 @@ from datetime import datetime, timedelta
 
 import numpy as np
 
-from . import db, fcmodel as M
+from . import db, fcmodel as M, places, views
 
 log = logging.getLogger(__name__)
 
@@ -401,6 +402,7 @@ def run(con, s) -> dict:
     dated = any(v is not None for v in M.season_dates(s).values())
     out = {"version": MODEL_VERSION, "checked_at": db.now_local(s.zone), "groups": {}, "season_dates": dated}
     out.update(photo_mark(con))
+    out["setup"] = setup_mark(con, s)              # locations, time zone, cameras, groups: a change checks again (due)
     if not props:
         return out
     flat = flatten(props, groups, gap)
@@ -491,11 +493,24 @@ def late_photos(con, m: dict) -> bool:
                        "LIMIT 1", (m["photo_max_id"], m["photo_max_ts"])).fetchone() is not None
 
 
-def due(con, now: datetime | None = None) -> bool:
+def setup_mark(con, s) -> str:
+    """A short hash of the settings the check's results depend on: every property's location as used (places), the
+    time zone, the visit gap, which property each camera is on and which cameras watch the same spot. When it
+    differs from the stored check's, the check runs again (due). A hash, so no location is kept with the check."""
+    raw = repr((sorted(places.locations(con, s).items()), s.tz, s.visit_gap_minutes,
+                sorted(places.camera_props(con).items()), sorted(views.camera_groups(con).items())))
+    return hashlib.sha256(raw.encode()).hexdigest()[:16]
+
+
+def due(con, now: datetime | None = None, s=None) -> bool:
+    """The check should run again: none yet, an SD card pulled late, a changed setup since it ran (with s: a new
+    location, time zone, visit gap, camera move or view group, setup_mark), or a day since it ran."""
     m = load(con)
     if m is None:
         return True
     if late_photos(con, m):
+        return True
+    if s is not None and m.get("setup") != setup_mark(con, s):
         return True
     try:
         last = datetime.fromisoformat(m["checked_at"])
