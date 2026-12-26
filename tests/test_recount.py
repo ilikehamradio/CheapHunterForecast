@@ -90,10 +90,18 @@ def test_lower_threshold_requeues_photos_with_unclassified_boxes(svc):
 
 
 def test_settings_change_recounts_on_the_worker(svc):
+    svc._selfcheck_wanted.clear()
     svc.update_settings({"min_animal_conf": 0.7})
     assert svc.recount_pending
+    assert not svc._selfcheck_wanted.is_set()             # not before the recount: it would check the old counts
     svc.work_once()
     assert not svc.recount_pending and visits(svc) == [("2026-11-01T06:05:00", "2026-11-01T06:05:00", 1)]
+    # every count may have changed: the self-check runs again, on the new ones
+    assert svc._selfcheck_wanted.is_set()
+    svc._selfcheck_wanted.clear()
+    svc.update_settings({"repeat_filter": not svc.settings.repeat_filter})
+    svc.work_once()
+    assert svc._selfcheck_wanted.is_set()
 
 
 def test_strong_box_overrides_unsure_none(settings, source):

@@ -101,6 +101,8 @@ def test_changing_species_relabels_stored_boxes_and_recounts_only_changed_photos
     assert svc.last_reclassify["boxes"] == 25 and svc.last_reclassify["photos_recounted"] >= 1
     con = svc.reader()
     assert con.execute("SELECT count(*) FROM detections WHERE label = 'raccoon'").fetchone()[0] == 0
+    # the labels changed: the forecast's self-check runs on them again (it had scored the old ones)
+    assert svc._selfcheck_wanted.is_set()
     assert json.loads(con.execute("SELECT value FROM meta WHERE key = ?",
                                   (service_mod.SPECIES_META,)).fetchone()[0]) == ["raccoon"]
     # a box without a stored embedding is classified with the mask by the backfill

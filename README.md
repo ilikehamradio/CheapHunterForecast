@@ -214,7 +214,9 @@ REST API (/api/v1, bearer token) + web app ─► CheapHunter
   and scores the forecast against your photos. It calibrates the percentages from that, keeps a new model setup only
   if it scores better, and shows a percentage only for animals where the percentages came out close to what happened
   (elsewhere the card says why, "More weeks needed" or "Not reliable yet", and the API sends
-  `p: null`). Photos that come in late (an SD card pulled weeks later) are waited for and trigger a new check. Every formula:
+  `p: null`). Photos that come in late (an SD card pulled weeks later) are waited for and trigger a new check, and so
+  does a batch at least as big as what was checked (a new server's first import): until then the cards say
+  "Checking…", not "More weeks needed". Every formula:
   [How the forecast's odds are worked out](docs/forecast-math.md).
 - **Always current.** SQLite runs in WAL mode, so the API reads while the worker writes. Every response reflects the
   last processed photo.

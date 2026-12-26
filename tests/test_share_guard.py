@@ -494,7 +494,12 @@ def test_photos_need_the_owners_acceptance(world, service):
     v = access.PHOTOS_DISCLAIMER_VERSION
     for bad in ({}, {"photos_ack": None}, {"photos_ack": {"accept": False, "version": v}},
                 {"photos_ack": {"accept": True, "version": 0}}, {"photos_ack": {"accept": True, "version": v + 1}},
-                {"photos_ack": {"accept": True}}):
+                {"photos_ack": {"accept": True}},
+                # consent is a JSON true and a whole-number version: strings and 1 were coerced into a yes before
+                {"photos_ack": {"accept": "true", "version": v}}, {"photos_ack": {"accept": 1, "version": v}},
+                {"photos_ack": {"accept": "yes", "version": v}}, {"photos_ack": {"accept": True, "version": str(v)}},
+                {"photos_ack": {"accept": True, "version": float(v)}}, {"photos_ack": "accept"},
+                {"photos_ack": [True, v]}):
         r = client.post("/api/v1/share-keys", headers=ADMIN, json={**base, **bad})
         assert r.status_code == 422, (bad, r.status_code)
         assert client.post("/api/v1/share-keys/sharing-note", headers=ADMIN,

@@ -15,7 +15,7 @@ import json
 import logging
 import math
 from collections import Counter
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import numpy as np
 
@@ -47,6 +47,7 @@ CAL_PRIOR = 0.02                # "shrunk" calibration: L2 strength 1 / (2 * 0.0
 # stretch) can't stretch or squash every percentage; on a real season it came closer on later weeks than plain Platt
 CAL_MODE = "shrunk"
 EVERY = timedelta(days=1)
+GROW_MIN = 200                  # new photos since the check that make it out of date by themselves (grown)
 
 
 # ------------------------------------------------------------------ the backtest
@@ -399,7 +400,10 @@ def run(con, s) -> dict:
     gap = timedelta(minutes=s.visit_gap_minutes)
     old = load(con) or {}
     dated = any(v is not None for v in M.season_dates(s).values())
-    out = {"version": MODEL_VERSION, "checked_at": db.now_local(s.zone), "groups": {}, "season_dates": dated}
+    # checked_at: for people (the server's time zone); checked_utc: for due(), which can't trust the process's own
+    # clock zone (a Docker container runs in UTC whatever time zone the owner picks in Settings)
+    out = {"version": MODEL_VERSION, "checked_at": db.now_local(s.zone),
+           "checked_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"), "groups": {}, "season_dates": dated}
     out.update(photo_mark(con))
     if not props:
         return out
@@ -477,31 +481,71 @@ def eta_minutes(rows: int, groups: int) -> int:
 
 
 def photo_mark(con) -> dict:
-    """What the check saw: the newest photo row and the newest photo time (late_photos compares with them)."""
-    r = con.execute("SELECT max(photo_id), max(ts) FROM photos WHERE status = 'done' AND ts IS NOT NULL").fetchone()
-    return {"photo_max_id": r[0], "photo_max_ts": r[1]}
+    """What the check saw: the newest photo row, the newest photo time and how many photos were done (late_photos
+    and grown compare with them). The count catches photos that keep an older row id: queued before the check but
+    processed after it (the worker goes by path, not row), queued again, or brought in by a merge."""
+    r = con.execute("SELECT max(photo_id), max(ts), count(*) FROM photos WHERE status = 'done' AND ts IS NOT NULL"
+                    ).fetchone()
+    return {"photo_max_id": r[0], "photo_max_ts": r[1], "photo_count": r[2]}
+
+
+def _counts(con, m: dict) -> tuple[int, int]:
+    """Photos done now, and those of them taken no later than the check's newest photo."""
+    r = con.execute("SELECT count(*), coalesce(sum(ts <= ?), 0) FROM photos WHERE status = 'done' AND ts IS NOT NULL",
+                    (m.get("photo_max_ts") or "",)).fetchone()
+    return r[0], r[1]
+
+
+def _count_of(m: dict) -> int | None:
+    n = m.get("photo_count")
+    return n if type(n) is int and n >= 0 else None       # absent (a check before v0.1.43) or junk: by row id
 
 
 def late_photos(con, m: dict) -> bool:
     """Photos added since the check that were taken before its newest photo: an SD card pulled late (or any import
     of older photos). They change the hours already checked, so the check runs again."""
-    if not m.get("photo_max_id") or not m.get("photo_max_ts"):
+    if not m.get("photo_max_ts"):
+        return False
+    n = _count_of(m)
+    if n is not None:
+        return _counts(con, m)[1] > n
+    if not m.get("photo_max_id"):
         return False
     return con.execute("SELECT 1 FROM photos WHERE status = 'done' AND photo_id > ? AND ts IS NOT NULL AND ts < ? "
                        "LIMIT 1", (m["photo_max_id"], m["photo_max_ts"])).fetchone() is not None
+
+
+def grown(con, m: dict) -> bool:
+    """At least as many photos done since the check as it saw (and GROW_MIN or more): the first import on a new
+    server (its first check ran on no photos at all), or a big batch of newer photos. The check is out of date."""
+    n = _count_of(m)
+    if n is not None:
+        return _counts(con, m)[0] - n >= max(GROW_MIN, n)
+    mx = m.get("photo_max_id") or 0
+    before, after = con.execute("SELECT coalesce(sum(photo_id <= ?), 0), coalesce(sum(photo_id > ?), 0) FROM photos "
+                                "WHERE status = 'done' AND ts IS NOT NULL", (mx, mx)).fetchone()
+    return after >= max(GROW_MIN, before)
+
+
+def outdated(con, m: dict) -> bool:
+    """The stored check no longer fits the photos: an SD card pulled late (late_photos) or many new ones (grown).
+    The forecast then says it's checking, not "needs more weeks", and the check runs again soon (due)."""
+    return late_photos(con, m) or grown(con, m)
 
 
 def due(con, now: datetime | None = None) -> bool:
     m = load(con)
     if m is None:
         return True
-    if late_photos(con, m):
+    if outdated(con, m):
         return True
     try:
-        last = datetime.fromisoformat(m["checked_at"])
-    except (KeyError, ValueError):
+        if now is None and m.get("checked_utc"):
+            last, now = datetime.fromisoformat(m["checked_utc"]), datetime.now(timezone.utc)
+        else:           # a check from before v0.1.43 (or a test's own clock): the server's local time
+            last, now = datetime.fromisoformat(m["checked_at"]), now or datetime.now()
+    except (KeyError, ValueError, TypeError):
         return True
-    now = now or datetime.now()
     return now - last >= EVERY or now < last
 
 

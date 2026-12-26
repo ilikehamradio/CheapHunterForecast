@@ -419,3 +419,123 @@ def test_a_check_stored_before_the_calibration_changed_is_run_again(demo, tmp_pa
     assert selfcheck.MODEL_VERSION >= 3 and selfcheck.load(con) is None and selfcheck.due(con)
     a = forecast.build(con, _settings(tmp_path))["animals"]["deer_all"]
     assert a["pct_reason"] == "checking" and not a["show_pct"]
+
+
+def _empty_first_check(con, zone):
+    """What a new server stores: its first check runs within seconds of the first start, on no photos at all."""
+    selfcheck.save(con, {"version": selfcheck.MODEL_VERSION, "checked_at": db.now_local(zone), "groups": {},
+                         "season_dates": False, "photo_max_id": None, "photo_max_ts": None})
+
+
+def test_a_first_import_after_the_empty_first_check_checks_again(demo, tmp_path):
+    """A fresh install: the first check ran on an empty server, then a whole season was imported. Before, the check
+    waited a day (late_photos needs a photo mark) and every card said "More weeks needed" with a season of photos
+    in. Now the check is due at once and the cards say Checking… until it has run."""
+    import shutil
+    shutil.copy(demo / "forecast.db", tmp_path / "forecast.db")
+    con = db.connect(tmp_path / "forecast.db")
+    s = _settings(tmp_path)
+    _empty_first_check(con, s.zone)
+    assert selfcheck.outdated(con, selfcheck.load(con)) and selfcheck.due(con)
+    f = forecast.build(con, s)
+    assert f["self_check"]["pending"] and f["self_check"]["eta_minutes"] >= 1
+    a = f["animals"]["deer_all"]
+    assert a["pct_reason"] == "checking" and not a["show_pct"] and a["pct_note"].startswith("Checking")
+    assert not any(x["pct_reason"] == "more_weeks" for x in f["animals"].values())
+    selfcheck.save(con, selfcheck.run(con, s))
+    assert not selfcheck.due(con)
+    f = forecast.build(con, s)
+    assert not f["self_check"].get("pending") and f["animals"]["deer_all"]["show_pct"]
+
+
+def test_a_few_new_photos_dont_make_the_check_out_of_date(demo, tmp_path):
+    """Photos trickle in every day: the daily check is enough. Only a batch at least as big as what was checked (and
+    GROW_MIN or more) makes it run early; a % found reliable stays shown while it waits."""
+    import shutil
+    shutil.copy(demo / "forecast.db", tmp_path / "forecast.db")
+    con = db.connect(tmp_path / "forecast.db")
+    s = _settings(tmp_path)
+    model = selfcheck.load(con)
+    n = con.execute("SELECT count(*) FROM photos WHERE status = 'done' AND ts IS NOT NULL").fetchone()[0]
+    assert n > selfcheck.GROW_MIN
+    # pretend the check saw only the oldest few photos: everything since is a batch far bigger than what it saw
+    few = con.execute("SELECT photo_id, ts FROM photos WHERE status = 'done' AND ts IS NOT NULL ORDER BY ts, photo_id "
+                      "LIMIT 1 OFFSET 20").fetchone()
+    early = dict(model, photo_max_id=few[0], photo_max_ts=few[1], photo_count=21)
+    assert not selfcheck.grown(con, model)
+    assert selfcheck.grown(con, early)
+    # the same from a check stored before v0.1.43 (no count: by row id)
+    old = {k: v for k, v in early.items() if k != "photo_count"}
+    assert selfcheck.grown(con, dict(old, photo_max_id=min(r[0] for r in con.execute(
+        "SELECT photo_id FROM photos WHERE status = 'done' ORDER BY photo_id LIMIT 21"))))
+    # nearly everything checked: a handful newer is not out of date
+    assert not selfcheck.grown(con, dict(model, photo_count=n - 10))
+    # an empty server's check, then fewer than GROW_MIN photos: not out of date by growth (a first week is honestly
+    # "more weeks needed")
+    con2 = db.init(tmp_path / "small.db")
+    _empty_first_check(con2, s.zone)
+    assert not selfcheck.grown(con2, selfcheck.load(con2))
+    # a check that was out of date but showed a %: the % stays until the check runs again
+    selfcheck.save(con, early)
+    f = forecast.build(con, s)
+    assert f["self_check"]["pending"] and f["animals"]["deer_all"]["show_pct"]
+
+
+def test_the_daily_check_ignores_the_process_clock_zone(demo, tmp_path, monkeypatch):
+    """In Docker the process runs in UTC while the owner picks a time zone in Settings; checked_at is in the owner's
+    zone. due() compared it with the process's local clock, so a zone ahead of the process (or one changed in
+    Settings) made the check run at every look (every 10 minutes) or hours early. It now uses checked_utc."""
+    import shutil
+    from datetime import timezone
+    from zoneinfo import ZoneInfo
+    shutil.copy(demo / "forecast.db", tmp_path / "forecast.db")
+    con = db.connect(tmp_path / "forecast.db")
+    model = selfcheck.load(con)
+    assert "checked_utc" in selfcheck.run(con, _settings(tmp_path))
+    ahead = datetime.now(ZoneInfo("Pacific/Kiritimati")).replace(tzinfo=None).isoformat(timespec="seconds")
+    utc = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    selfcheck.save(con, dict(model, checked_at=ahead, checked_utc=utc))
+    assert not selfcheck.due(con)
+    day_ago = (datetime.now(timezone.utc) - selfcheck.EVERY - timedelta(minutes=1)).isoformat(timespec="seconds")
+    selfcheck.save(con, dict(model, checked_at=ahead, checked_utc=day_ago))
+    assert selfcheck.due(con)
+    # junk in the stored check: due (runs again), never a crash
+    for bad in ("not a date", 12, None):
+        selfcheck.save(con, dict(model, checked_utc=bad, checked_at="Feb 30"))
+        assert selfcheck.due(con)
+    # a check stored by v0.1.42 (no checked_utc) still works from checked_at
+    m = dict(model)
+    m.pop("checked_utc", None)
+    m["checked_at"] = datetime.now().isoformat(timespec="seconds")
+    selfcheck.save(con, m)
+    assert not selfcheck.due(con)
+
+
+def test_photos_done_after_the_check_with_older_row_ids_check_again(demo, tmp_path):
+    """The worker takes queued photos by path, not by row, and a merge or a requeue finishes photos that keep their
+    old rows: photos queued before the check and done after it had row ids below the check's newest, so the row id
+    test never saw them (an SD card's older photos, models installed after the first check). The check now keeps
+    how many photos it saw."""
+    import shutil
+    shutil.copy(demo / "forecast.db", tmp_path / "forecast.db")
+    con = db.connect(tmp_path / "forecast.db")
+    s = _settings(tmp_path)
+    ids = [r[0] for r in con.execute("SELECT photo_id FROM photos WHERE status = 'done' AND ts IS NOT NULL "
+                                     "ORDER BY ts LIMIT 30")]
+    q = ",".join("?" * len(ids))
+    with con:
+        con.execute(f"UPDATE photos SET status = 'queued' WHERE photo_id IN ({q})", ids)
+    model = selfcheck.run(con, s)
+    selfcheck.save(con, model)
+    assert model["photo_count"] > 0 and not selfcheck.due(con)
+    with con:       # processed now: old photos, old rows
+        con.execute(f"UPDATE photos SET status = 'done' WHERE photo_id IN ({q})", ids)
+    assert max(ids) < model["photo_max_id"]
+    assert selfcheck.late_photos(con, model) and selfcheck.due(con)
+    # junk or a missing count (a check before v0.1.43): the row id test, as before, never a crash
+    for bad in (None, -1, "12", 1.5):
+        m = dict(model, photo_count=bad)
+        assert selfcheck.late_photos(con, m) is False and selfcheck.grown(con, m) is False
+    # a count that is right, and nothing new: not out of date
+    selfcheck.save(con, selfcheck.run(con, s))
+    assert not selfcheck.outdated(con, selfcheck.load(con)) and not selfcheck.due(con)
