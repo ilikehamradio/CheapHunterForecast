@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from chforecast import db, forecast, pipeline, places, selfcheck
 from chforecast.api import create_app
 from chforecast.config import Settings
-from test_forecast_accuracy import demo  # noqa: F401  (the module's demo season)
+from tests.test_forecast_accuracy import demo  # noqa: F401  (the module's demo season)
 
 ADMIN = {"Authorization": "Bearer test-token"}
 
