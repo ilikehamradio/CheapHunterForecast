@@ -134,7 +134,7 @@ Each fact is a category. Each category is a 0/1 column (one-hot encoding).
 | Temperature | below 30°F, 30s, 40s, 50s, 60s, 70s, 80°F+ | Open-Meteo hourly air temperature at the property's point (rounded to 0.1°). For past hours, recorded weather; for the coming week, the forecast. With no weather for a past hour, the median of the cameras' own temperature stamps in that hour |
 | Since people | under 12 h, 12–48 h, 2–5 days, 5+ days | Hours from the start of the last trip (people seen or logged) that began **before this hour started**, to the start of the hour. A person later in the same hour doesn't count for it: the forecast can't know that at the start of the hour, and counting it made a person who came after the deer look like the cause |
 | Property | one per property | Only with more than one property in the selection: each property's own baseline (a busy spot and a quiet one no longer share one) |
-| Rut (optional) | pre-rut (21 to 8 days before the peak), peak rut (7 before to 7 after), post-rut (8 to 21 after), not rut | Days from the nearest "Peak of the rut" date you entered in Settings. Only if you entered it and the self-check finds it helps |
+| Rut (optional) | pre-rut (21 to 8 days before the peak), peak rut (7 before to 7 after), post-rut (8 to 21 after), not rut | Days from the nearest peak of the rut: the property's own date (`rut_peak`), else the server-wide "Peak of the rut" in Settings. A property with neither gets no rut stretch, and the forecast's notes say so. Only if the self-check finds it helps |
 | Season opener (optional) | opening days (days 0–2), first two weeks (3–14), later season (15–89), before the opener (the rest of the year) | Days since the last "Deer season opens" date you entered. Same rule |
 
 **"Since people" for the coming week.** The forecast can't know when you'll go in, so it counts **your sit itself**:
@@ -359,7 +359,10 @@ weights, before calibration.)
 - **The season moves.** Recent weeks count more (the 28-day half-life), so the model follows the season, but it
   only learns a change after the cameras see it. The rut and opener facts help only if you enter the dates, and only
   if the self-check finds they do: on the real season, a rut peak of Nov 1 or Nov 10 helped deer a lot (skill +3.3%
-  to +6.4%), while Nov 20 or Dec 1 made it worse. A wrong date is dropped by the self-check, not used.
+  to +6.4%), while Nov 20 or Dec 1 made it worse. A wrong date is dropped by the self-check, not used. With one
+  season of photos the rut fact helps only a little: the model can't know how big the burst will be before it has
+  seen one, so it still misses the rut week and the quiet weeks after it. A second season gives it a past rut to
+  learn from.
 - **Your sit counts as people at the spot.** In shooting light the coming week assumes you're there. Where people
   mostly come to fill a feeder, "under 12 h since people" can look like a good thing (the deer come for the fresh
   feed, not the person); the model learns whatever your photos show.

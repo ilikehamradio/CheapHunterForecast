@@ -121,6 +121,13 @@ class PropertyPatch(BaseModel):
     note: str | None = Field(None, max_length=500)
     lat: float | None = Field(None, ge=-90, le=90)   # send both as null to go back to the default location
     lon: float | None = Field(None, ge=-180, le=180)
+    # this property's peak of the rut ("11-15", the same every year); "" goes back to the server-wide setting
+    rut_peak: str | None = Field(None, max_length=10)
+
+    @field_validator("rut_peak")
+    @classmethod
+    def _rut_peak(cls, v):
+        return admin_web.SettingsPatch._season_date(v)
 
 
 class Feeder(BaseModel):
@@ -630,8 +637,10 @@ def create_app(service) -> FastAPI:
                 continue
             d = {"property_id": pl.property_id, "name": pl.name, "cameras": cams.get(pl.property_id, [])}
             if p.admin:
-                r = c.execute("SELECT note, lat, lon FROM properties WHERE property_id = ?", (pl.property_id,)).fetchone()
-                d.update(note=r["note"], lat=r["lat"], lon=r["lon"], default=pl.property_id == places.DEFAULT_PROPERTY)
+                r = c.execute("SELECT note, lat, lon, rut_peak FROM properties WHERE property_id = ?",
+                              (pl.property_id,)).fetchone()
+                d.update(note=r["note"], lat=r["lat"], lon=r["lon"], rut_peak=r["rut_peak"],
+                         default=pl.property_id == places.DEFAULT_PROPERTY)
                 d["delete_blocked"] = why_not_delete(c, pl.property_id)
             out.append(d)
         return out
@@ -660,7 +669,13 @@ def create_app(service) -> FastAPI:
                           (*latlon(body.lat, body.lon), property_id))
                 cams = [r[0] for r in c.execute("SELECT camera FROM cameras WHERE property_id = ?", (property_id,))]
                 pipeline.relight(c, s, cams)
-        service.request_forecast()
+            moved = body.rut_peak is not None and c.execute(
+                "UPDATE properties SET rut_peak = ? WHERE property_id = ? AND rut_peak != ?",
+                (body.rut_peak, property_id, body.rut_peak)).rowcount
+        if moved:
+            service.request_selfcheck()       # used only if the check finds it helps; it rebuilds the forecast
+        else:
+            service.request_forecast()
         return property_out(property_id)
 
     @app.delete(v1 + "/properties/{property_id}", dependencies=[Depends(admin)], status_code=204)
@@ -693,7 +708,7 @@ def create_app(service) -> FastAPI:
         return None
 
     def property_out(pid: int) -> dict:
-        r = con().execute("SELECT property_id, name, note, lat, lon FROM properties WHERE property_id = ?",
+        r = con().execute("SELECT property_id, name, note, lat, lon, rut_peak FROM properties WHERE property_id = ?",
                           (pid,)).fetchone()
         return {**dict(r), "default": pid == places.DEFAULT_PROPERTY}
 

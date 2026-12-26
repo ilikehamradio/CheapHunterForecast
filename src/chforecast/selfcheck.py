@@ -459,7 +459,7 @@ def run(con, s) -> dict:
     groups = forecast.group_defs(labels)
     gap = timedelta(minutes=s.visit_gap_minutes)
     old = load(con) or {}
-    dated = any(v is not None for v in M.season_dates(s).values())
+    dated = any(v is not None for p in props for v in p.dates.values())
     # checked_at: for people (the server's time zone); checked_utc: for due(), which can't trust the process's own
     # clock zone (a Docker container runs in UTC whatever time zone the owner picks in Settings)
     out = {"version": MODEL_VERSION, "checked_at": db.now_local(s.zone),

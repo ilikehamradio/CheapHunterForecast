@@ -149,15 +149,18 @@ def build(con, s, cameras=None, days=7) -> dict:
             base["notes"].append(f"{b.pl.name}: one camera's photos stop on {b.until:%b} {b.until.day}, likely a card not "
                                  "pulled yet. The forecast learns from the hours up to then and catches up when they "
                                  "come in.")
+    for b in blocks:              # no peak of the rut for this property (or one that isn't a date): no rut stretch
+        if b.dates.get("rut") is None:
+            base["notes"].append(f"{b.pl.name}: no peak of the rut set, so the forecast leaves the rut out. Enter it "
+                                 "in Settings if you know it.")
     shared = views.shared(con, sel)   # cameras watching the same spot as another property's: count their copies once
     if not blocks:
         base["status"] = "no_data"
         return base
-    dates = M.season_dates(s)
     for b in blocks:
         b.fut = sorted(h for h in b.fc if now <= h < now + timedelta(days=days))
         b.fshoot = [astro.shooting_light(h, b.pl.lat, b.pl.lon, zone) for h in b.fut]
-        b.frows = [M.attrs(b, h, zone, dates, future=True, shoot=sh, known_until=now)
+        b.frows = [M.attrs(b, h, zone, b.dates, future=True, shoot=sh, known_until=now)
                    for h, sh in zip(b.fut, b.fshoot)]
         b.act_days = sorted({h.date() for h in b.act})
 
@@ -210,7 +213,7 @@ def build(con, s, cameras=None, days=7) -> dict:
             continue
         gm = selfcheck.group_model(model, g)
         cfg = gm["config"]
-        if any(f in M.SEASON_FEATS for f in cfg["feats"]) and not any(dates.values()):
+        if any(f in M.SEASON_FEATS for f in cfg["feats"]) and not any(v for b in blocks for v in b.dates.values()):
             cfg = M.DEFAULT               # the season dates were cleared since the check
         cols = M.columns(cfg, set(props))
         key = M.config_key(cfg)

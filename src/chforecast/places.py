@@ -18,6 +18,7 @@ class Place:
     lat: float | None
     lon: float | None
     own_location: bool                   # False: borrowed from the server's LAT/LON
+    rut_peak: str = ""                   # this property's peak of the rut ("MM-DD"); "": the server-wide setting
 
     @property
     def has_location(self) -> bool:
@@ -31,10 +32,10 @@ class Place:
 
 def places(con, s) -> dict[int, Place]:
     out = {}
-    for r in con.execute("SELECT property_id, name, lat, lon FROM properties ORDER BY property_id"):
+    for r in con.execute("SELECT property_id, name, lat, lon, rut_peak FROM properties ORDER BY property_id"):
         own = r["lat"] is not None and r["lon"] is not None
         lat, lon = (r["lat"], r["lon"]) if own else (s.lat, s.lon)
-        out[r["property_id"]] = Place(r["property_id"], r["name"], lat, lon, own)
+        out[r["property_id"]] = Place(r["property_id"], r["name"], lat, lon, own, r["rut_peak"] or "")
     return out
 
 

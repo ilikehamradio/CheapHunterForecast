@@ -196,6 +196,7 @@ class Prop:
     rows: list[dict] = field(default_factory=list)
     shoot: list[bool] = field(default_factory=list)
     csight: list[tuple[datetime, str, str]] = field(default_factory=list)   # the sightings with their camera
+    dates: dict = field(default_factory=dict)     # its season dates (season_dates)
     keyhours: dict = field(default_factory=dict)  # running hours of each camera, or same-spot group (views.py)
     # hours that only copy another property's: run only by cameras watching the same spot as that property's
     # cameras, while those ran too. Its own forecast keeps them; a view's combined numbers count them once
@@ -252,10 +253,10 @@ def gather(con, s, sel: set[str]) -> list[Prop]:
     for ts, pid in con.execute("SELECT ts, property_id FROM refills"):
         refills[pid].append(datetime.fromisoformat(ts))
     feeders = {r["property_id"]: r for r in con.execute("SELECT property_id, enabled, since FROM feeders")}
-    dates = season_dates(s)
     out = []
     for pid in sorted({cp[c] for c in sel}):
         pl = pls[pid]
+        dates = season_dates(s, pl)
         Pp = [(t, r) for t, r in photos if cp[r["camera"]] == pid]
         cams = sorted({r["camera"] for _, r in Pp})
         keys = sorted({vkey.get(c, c) for c in cams})
@@ -284,6 +285,7 @@ def gather(con, s, sel: set[str]) -> list[Prop]:
         cams_now = sum(1 for k in keys if end - last_photo[k] <= timedelta(hours=ACTIVE_GAP_H)) or 1
         p = Prop(pl, cams, act, dict(ncam), weather.recorded(con, pl.point), weather.forecast(con, pl.point),
                  cam_temp, people, [(t, lab) for t, c, lab in sightings if cp[c] == pid], auto, cams_now)
+        p.dates = dates
         p.rows = [attrs(p, h, s.zone, dates) for h in act]
         p.shoot = [astro.shooting_light(h, pl.lat, pl.lon, s.zone) for h in act]
         p.csight = [(t, c, lab) for t, c, lab in sightings if cp[c] == pid]
@@ -305,8 +307,11 @@ def gather(con, s, sel: set[str]) -> list[Prop]:
     return out
 
 
-def season_dates(s) -> dict:
-    return {"rut": month_day(getattr(s, "rut_peak", None)), "opener": month_day(getattr(s, "season_opener", None))}
+def season_dates(s, pl=None) -> dict:
+    """The season dates for a property: its own peak of the rut, else the server-wide one (a date that isn't one
+    counts as none: that property gets no rut stretch), and the server's season opener."""
+    rut = month_day(getattr(pl, "rut_peak", None)) or month_day(getattr(s, "rut_peak", None))
+    return {"rut": rut, "opener": month_day(getattr(s, "season_opener", None))}
 
 
 def _temp(p: Prop, h: datetime, wx: dict, fallback: bool):

@@ -1949,7 +1949,7 @@ Settings here are saved on the server and apply right away, overriding `.env` (w
 1. Open **Settings → Location & time**.
 2. **Deer season opens (optional)**: the month and day, like **11-15**.
 3. **Peak of the rut (optional)**: the month and day the rut peaks where you hunt, like **11-10**. Your state wildlife
-   agency often publishes it. Not sure? Leave it empty.
+   agency often publishes it. Not sure? Leave it empty: the forecast then leaves the rut out and its notes say so.
 4. Click **Save**.
 
 ![The Location and time zone card with the optional Deer season opens and Peak of the rut boxes under Use the weather forecast](images/settings-location-time.webp)
