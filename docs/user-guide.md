@@ -496,11 +496,14 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
    On the right, in its own column, one of these:
    - **a percent**, such as **45%**: the rough chance of at least one visit in those 2 hours (never more than 99%:
      nothing is certain), once the server has checked its forecast against a few weeks of your own photos and found
-     it close to what happened. Under it in small text, its past record, such as *4 of 12 days*;
+     it close to what happened. Under it in small text, its past record, such as *seen 4 of 12 past days* (how often it
+     came before, not the working behind the percent);
    - **a past record**, such as **4 of 12** with *days deer came* under it: on 4 of the 12 past days this season
      your cameras were running in those same hours, deer came. It counts days your cameras ran, not your own sits.
      When the server has an honest range it adds it in small text, such as *about 20–55%*;
-   - **a short reason** when there's neither: **More weeks needed**, **Not reliable yet** (the check found its
+   - **a rough range**, such as **15–43%** with *rough chance* under it, when one percent isn't reliable yet but a
+     range is and there's no past record; the note under the cards says why;
+   - **a short reason** when there's none of these: **More weeks needed**, **Not reliable yet** (the check found its
      percentages off) or **Checking…** (for about a minute while the server first checks).
 
    The note under the cards says what the percent is and what it's compared with (a usual 2 hours in shooting
