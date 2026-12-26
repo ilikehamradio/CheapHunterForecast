@@ -132,7 +132,7 @@ def test_localhost_address_message_is_plain_and_keeps_the_suggestion():
 # ------------------------------------------------------------------ sign-in help and "access key"
 def test_sign_in_asks_who_you_are_in_plain_words():
     # F19: two big choices, one box, Lost your key? and Help as links; the Portainer steps live in the how-to
-    login = HTML[HTML.index('<div id="login"'):HTML.index('<div id="app"')]
+    login = HTML[HTML.index('<main id="login"'):HTML.index('<div id="app"')]
     assert "token" not in re.sub(r'(href|id|name|autocomplete)="[^"]*"', "", login).lower()
     assert login.index("<b>This is my server</b><small>Paste the key you saved at setup, or type a pairing code.</small>") \
         < login.index("<b>A friend shared this with me</b><small>Paste the key your friend sent you.</small>") \

@@ -18,7 +18,7 @@
 
 <main id="setup" class="setup" hidden aria-live="polite"></main>
 
-<div id="login" class="login" hidden>
+<main id="login" class="login" hidden>
   <div class="hero hero-sm"><svg class="hero-art" aria-hidden="true" focusable="false"><use href="#chf-art"/></svg><h1>CheapHunter Forecast</h1></div>
   <!-- F19: who's signing in, in plain words; the key decides what opens (a share key always opens the read-only view) -->
   <form id="loginform">
@@ -32,7 +32,7 @@
   <p class="note loginlinks" id="loginowner"><a href="howto#find-a-lost-admin-token" data-test="login-lost-key">Lost your key?</a> · <a href="howto" data-test="login-howto-link">Help</a></p>
   <p class="note loginlinks" id="loginfriend" hidden>It opens a read-only view of what your friend chose to share. Lost the key? Ask your friend to send it again. · <a href="howto#open-a-share-key-you-were-given" data-test="login-friend-help">Help</a></p>
   <p class="note">This browser remembers your key.</p>
-</div>
+</main>
 
 <div id="app" hidden>
 <header class="top hero">
@@ -51,6 +51,8 @@
 <div class="card selcustom" id="selcustom" hidden></div>
 <div id="banners"></div>
 
+<!-- the page's main landmark (screen readers jump to it); the sign-in and setup screens are their own <main> -->
+<main id="main">
 <div id="view-report" class="view">
 <section id="today" class="status" aria-live="polite"></section>
 
@@ -103,8 +105,9 @@
 <div id="view-settings" class="view" hidden>
 <section id="settings"><h2>Settings</h2><div class="setwrap" id="setgrid"></div></section>
 </div>
+</main>
 
-<p class="foot" id="foot"></p>
+<footer><p class="foot" id="foot"></p></footer>
 </div>
 </div>
 
