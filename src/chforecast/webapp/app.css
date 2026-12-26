@@ -126,6 +126,7 @@ button.sit:hover .see{text-decoration:underline}
 .sit .chance{margin:4px 0 2px}.sit .chance>*{display:block}
 .sit .chance b{font-size:30px;font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums}
 .sit .chance .rt{margin:0;font-weight:600}
+.sit .chance b.range{font-size:20px;font-weight:700;line-height:1.2;white-space:nowrap}
 .sit .chance b.nodata{font-size:20px;font-weight:700;line-height:1.2;color:var(--text-secondary)}
 @media (max-width:400px){.sit{gap:10px;padding:12px}.sit .chance b{font-size:28px}}
 .sit.r5,.sit.r4{border-left-color:var(--up)}.sit.r2,.sit.r1{border-left-color:var(--down)}

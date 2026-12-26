@@ -57,10 +57,28 @@ def group_defs(labels_present) -> dict[str, tuple[str, tuple[str, ...]]]:
     return groups
 
 
-def recent_note(recent: dict) -> str:
-    """Why there's no % when the check's latest weeks were off, with what it said and what happened."""
-    return PCT_NOTE_RECENT.format(w=recent.get("weeks", 2), said=round(100 * recent["said"]),
+def recent_note(recent: dict, rg: dict | None = None) -> str:
+    """Why there's no % when the check's latest weeks were off, with what it said and what happened, and why there's
+    no range either (too wide to help, it didn't hold, or too few checked weeks)."""
+    note = PCT_NOTE_RECENT.format(w=recent.get("weeks", 2), said=round(100 * recent["said"]),
                                   seen=round(100 * recent["seen"]))
+    if not rg:
+        return note + " Too few checked weeks for a range yet."
+    if rg.get("ok"):
+        return note
+    if 2 * rg["half"] > selfcheck.RANGE_CAP:
+        return note + f" A range would be too wide to help (give or take {round(100 * rg['half'])} points)."
+    return note + (f" A range didn't hold often enough ({rg.get('held', 0)} of the last {rg.get('tested_weeks', 0)} "
+                   "checked weeks).")
+
+
+def range_note(name: str, rg: dict) -> str:
+    """Why a sit shows a range: activity swings, and how often a range this wide held."""
+    what = name.lower().removeprefix("any ")
+    return (f"A range, not one number: {what} activity swings a lot week to week this season, so each sit shows "
+            f"its chance give or take {round(100 * rg['half'])} points. A range that "
+            f"wide held in {rg['held']} of the last {rg['tested_weeks']} checked weeks. Better or worse than usual "
+            "is still a rough guide.")
 
 
 def skip_note(name: str, n: int, reason: str) -> str:
@@ -218,6 +236,11 @@ def build(con, s, cameras=None, days=7) -> dict:
         usual, usual_sit = max(usual, 1e-4), max(usual_sit, 1e-4)
         power = float(gm.get("ratio_power") or 1.0)
         show_pct = bool(gm["show_pct"] and cal and whole)
+        # the latest weeks were off but the season passed: a range (the largest weekly miss either side), if it held
+        # week by week and isn't uselessly wide (selfcheck.range_check); else the comparison words only
+        rg = gm["range"] or {}
+        half = (rg["half"] if not show_pct and whole and cal and gm["pooled_ok"] and rg.get("ok")
+                and not (gm["recent"] or {}).get("ok", True) else None)
         seen = {f: Counter(r.get(f) for r in rows) for f in cfg["feats"]}
         effects = {}
         for f in cfg["feats"]:
@@ -230,7 +253,7 @@ def build(con, s, cameras=None, days=7) -> dict:
         all_windows = []
         for i, b in enumerate(blocks):
             pf = M.calibrate(M.sigmoid(Xfs[i] @ w + b0), cal) if b.fut else np.array([])
-            win = windows(b.fut, pf, b.fshoot, k=k, usual_sit=usual_sit, show_pct=show_pct, power=power)
+            win = windows(b.fut, pf, b.fshoot, k=k, usual_sit=usual_sit, show_pct=show_pct, power=power, half=half)
             for x in win:
                 x.update(property_id=b.pl.property_id, property=b.pl.name)
             all_windows += win
@@ -244,9 +267,14 @@ def build(con, s, cameras=None, days=7) -> dict:
             # works a sit out as 1 - (1 - p1)(1 - sit_k p2), and "times better" as that over usual_sit
             "usual_sit": round(usual_sit, 4), "sit_k": round(k, 3), "ratio_power": round(power, 3),
             "calibrated": bool(cal), "show_pct": show_pct,
-            "pct_note": (None if show_pct else PCT_CHECKING.format(n=base["self_check"]["eta_minutes"]) if pending
-                         else PCT_NOTE_PART if gm["show_pct"] and cal and not whole
-                         else recent_note(gm["recent"]) if cal and gm["checked_hours"] and gm["recent"]
+            # a range instead of one %: windows[].pct_low..pct_high, how wide and how often it held
+            "show_range": half is not None,
+            "range": ({"half_pts": round(100 * half), "weeks": rg["tested_weeks"], "held": rg["held"]}
+                      if half is not None else None),
+            "pct_note": (None if show_pct else range_note(name, rg) if half is not None
+                         else PCT_CHECKING.format(n=base["self_check"]["eta_minutes"]) if pending
+                         else PCT_NOTE_PART if cal and gm["checked_hours"] and not whole
+                         else recent_note(gm["recent"], rg) if cal and gm["checked_hours"] and gm["recent"]
                          and not gm["recent"].get("ok", True)
                          else PCT_NOTE_OFF if cal and gm["checked_hours"] else PCT_NOTE),
             # why there's no % in a word, for the cards: checking, more_weeks or not_reliable (None: it's shown)
@@ -318,7 +346,7 @@ def hour_out(h: datetime, p: float, usual: float, show_pct: bool = True, power: 
             "q": M.q_of_ratio(r), "heat": M.heat(r)}
 
 
-def windows(hours, p, shoot, width=2, top=5, k=1.0, usual_sit=None, show_pct=True, power=1.0):
+def windows(hours, p, shoot, width=2, top=5, k=1.0, usual_sit=None, show_pct=True, power=1.0, half=None):
     """Best non-overlapping width-hour windows in shooting light, by P(at least one visit), the hours linked by k
     (fcmodel.sit_p, for 2 hours). Each has its chance p (None, like pct, when the self-check says a percentage
     isn't reliable yet: older apps then drop the window), and with usual_sit its "times better" ratio."""
@@ -342,6 +370,9 @@ def windows(hours, p, shoot, width=2, top=5, k=1.0, usual_sit=None, show_pct=Tru
         if usual_sit:
             x["ratio"] = round(ratio_of(pw, usual_sit, power), 3)
         x["pct"] = max(1, min(99, round(100 * pw))) if show_pct else None
+        # with half (no single % shown): the honest range around it, whole percents 1..99
+        x["pct_low"] = max(1, min(99, round(100 * (pw - half)))) if half is not None else None
+        x["pct_high"] = max(1, min(99, round(100 * (pw + half)))) if half is not None else None
         out.append(x)
         if len(out) >= top:
             break

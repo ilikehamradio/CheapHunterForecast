@@ -429,6 +429,14 @@ is sent without its old, uncalibrated percentages.
      happened. The note then says what it said and what happened ("over the last 2 weeks it said about 33% for a
      sit and 5% happened").
 
+   **A range instead.** When only the latest weeks failed, each best sit shows a range: its chance give or take the
+   largest miss of any checked week (that week's sits' average said vs what happened), so a week like the worst one
+   so far still lands inside, in whole percents 1-99 ("about 15–43%"). It's shown only if it would have held week by
+   week (each week's range from the weeks before it only) at least 3 times in 4, over at least 3 tested weeks, and
+   isn't over 60 points wide (give or take 30). Narrower ranges (the 10th to 90th percentile of the misses) held on
+   only 2-3 of 5 weeks of one real season, because the rut's burst is bigger than anything before it. Otherwise the
+   note says why there's no range (too wide to help, didn't hold, too few weeks) and the comparison words stay.
+
    A selection of part of the cameras (one camera, or one property of several) gets no percentage: the check
    scores every camera together, not that part alone. Its sits are still ranked.
 

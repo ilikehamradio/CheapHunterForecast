@@ -496,7 +496,8 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
 
    The note under the cards says what the percent is and what it's compared with: a usual 2 hours in shooting light
    (the "how often it was right" note gives a usual sit's chance in percent). Until the server has checked its forecast against a few weeks of your own
-   photos and found its percentages close to what happened, a card says why where the percent goes: **More weeks needed**, or **Not reliable yet** when the
+   photos and found its percentages close to what happened, a card shows a range such as **about 15–43%** when deer activity swings a lot week to week (the note under the cards
+   says how wide and how often a range that wide held), or says why where the percent goes: **More weeks needed**, or **Not reliable yet** when the
    check found its percentages off (**Checking…** for about a minute while the server first checks), and the note says why; "better than usual" still shows.
 4. Read **how often it was right**, at the end of that note: *Checked against your last 9 weeks of photos: the sits
    it rated best had a deer visit 35% of the time, against 21% for a usual sit.* The server checks its forecast

@@ -44,6 +44,14 @@ CHANCE_DRAWS, CHANCE_Q = 400, 95
 # MAX_SIT_ECE of what happened, or within 2 standard errors of that week's average if that's wider. Pooled over a season, a burst of visits
 # (the rut) and the quiet weeks after it can average out; the coming week is like the latest weeks, not the average
 RECENT_WEEKS = 2
+# When the latest weeks were off, a range instead of one %: the sit's chance plus or minus the largest miss of any
+# checked week (its sits' average said vs what happened), so a week like the worst one so far still lands inside.
+# Narrower quantile ranges missed the rut on a real season (2-3 of 5 weeks inside); this one held 4 of 5. It needs
+# RANGE_MIN_WEEKS weeks with RANGE_MIN_SITS sits each; at least +-RANGE_FLOOR; wider than RANGE_CAP in all: no
+# range, the comparison words only
+RANGE_MIN_WEEKS, RANGE_MIN_SITS = 4, 10
+RANGE_FLOOR, RANGE_CAP = 0.05, 0.60
+RANGE_MIN_COVER = 0.75          # ... and only if, week by week, it held about 80% of the time (3 of 4 weeks at least)
 RATIO_POWER = (0.7, 1.0)        # bounds of the "times better" shrink (ratio_power)
 CAL_HALF_FOLDS = 4              # "recent" calibration: a week's predictions count half after 4 more weeks
 CAL_PRIOR = 0.02                # "shrunk" calibration: L2 strength 1 / (2 * 0.02) = 25 on (b - 1)
@@ -204,6 +212,34 @@ def recent_check(fl, weeks=RECENT_WEEKS) -> dict | None:
     yw = np.concatenate([f["yw"] for f in last])
     return {"weeks": len(last), "sits": int(len(pw)), "said": round(float(pw.mean()), 4),
             "seen": round(float(yw.mean()), 4), "each": each, "ok": all(x["ok"] for x in each)}
+
+
+def week_errors(fl) -> list[float]:
+    """Each checked week's sits, out of sample: how far what happened was from what was said (seen - said, on
+    average over the week's sits), oldest first. Weeks with fewer than RANGE_MIN_SITS sits are left out."""
+    return [float(f["yw"].mean() - f["pw"].mean()) for f in fl if len(f["pw"]) >= RANGE_MIN_SITS]
+
+
+def spread(errs) -> float | None:
+    """The range's half-width from the week errors errs: the largest miss, at least RANGE_FLOOR. None with fewer
+    than RANGE_MIN_WEEKS weeks."""
+    if len(errs) < RANGE_MIN_WEEKS:
+        return None
+    return max(RANGE_FLOOR, max(abs(e) for e in errs))
+
+
+def range_check(fl) -> dict | None:
+    """The range for the coming weeks (from every checked week) and how honest it was, rolling: each week's range
+    from the weeks before it only, and whether that week landed inside (coverage)."""
+    errs = week_errors(fl)
+    d = spread(errs)
+    if d is None:
+        return None
+    hits = [abs(e) <= w for n, e in enumerate(errs) if (w := spread(errs[:n])) is not None]
+    cover = sum(hits) / len(hits) if hits else None
+    return {"half": round(d, 4), "weeks": len(errs), "tested_weeks": len(hits), "held": int(sum(hits)),
+            "coverage": None if cover is None else round(cover, 3),
+            "ok": 2 * d <= RANGE_CAP and len(hits) >= 3 and cover >= RANGE_MIN_COVER}
 
 
 def evaluate(flat, g: str, cfg: dict, cuts, min_visits: int, calibrated=True, linked=True, sit_cal=False,
@@ -373,7 +409,8 @@ def group_model(model: dict | None, g: str) -> dict:
     gm = (model or {}).get("groups", {}).get(g) or {}
     return {"config": gm.get("config") or M.DEFAULT, "cal": gm.get("cal"), "show_pct": bool(gm.get("show_pct")),
             "ratio_power": gm.get("ratio_power") or 1.0,
-            "accuracy": gm.get("accuracy"), "checked_hours": gm.get("checked_hours", 0), "recent": gm.get("recent")}
+            "accuracy": gm.get("accuracy"), "checked_hours": gm.get("checked_hours", 0), "recent": gm.get("recent"),
+            "range": gm.get("range"), "pooled_ok": bool(gm.get("pooled_ok"))}
 
 
 def accuracy_note(acc: dict | None, name: str) -> str | None:
@@ -464,10 +501,11 @@ def run(con, s) -> dict:
         # and it beat a flat "usual" rate (Brier skill above 0): a percentage that ranks hours worse than saying the
         # same number every hour isn't worth showing
         recent = recent_check(best_e["fl"])
-        show = bool(cal and sh.get("weeks", 0) >= MIN_SHOWN_WEEKS and (best_e["hourly"].get("bss") or 0) > 0
-                    and sh["ece"] <= sh["max_ece"] and (sh["sits"]["ece"] or 0) <= sh["sits"]["max_ece"]
-                    and check["hour_ece"] <= check["max_hour_ece"] and (check["sit_ece"] or 0) <= check["max_sit_ece"]
-                    and recent is not None and recent["ok"])
+        pooled = bool(cal and sh.get("weeks", 0) >= MIN_SHOWN_WEEKS and (best_e["hourly"].get("bss") or 0) > 0
+                      and sh["ece"] <= sh["max_ece"] and (sh["sits"]["ece"] or 0) <= sh["sits"]["max_ece"]
+                      and check["hour_ece"] <= check["max_hour_ece"]
+                      and (check["sit_ece"] or 0) <= check["max_sit_ece"])
+        show = pooled and recent is not None and recent["ok"]
         sw = best_e.get("sits") or {}
         out["groups"][g] = {
             "config": best_c, "cal": cal, "show_pct": show, "ratio_power": best_e.get("ratio_power", 1.0),
@@ -475,6 +513,7 @@ def run(con, s) -> dict:
             "weeks": best_e["folds"],
             "scores": best_e["hourly"], "calibration": best_e["calibration"], "ece": best_e["ece"],
             "sits": sw, "ratio": best_e.get("ratio", []), "check": check, "recent": recent,
+            "range": range_check(best_e["fl"]), "pooled_ok": pooled,
             "shown": best_e.get("shown"),
             "accuracy": {"weeks": best_e["folds"], "best_hit": sw.get("top20"), "all_hit": sw.get("seen"),
                          "sits": sw.get("n"), "top_hit": (sw.get("top") or {}).get("hit"),

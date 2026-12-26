@@ -243,11 +243,14 @@ Per animal (`animals{g}`, and per property in `properties[].animals{g}` for `hou
 | `windows[].start`, `.end` | local time | The sit |
 | `windows[].p` | 0..1 or `null` | Calibrated chance of at least one visit in the 2 hours (the hours linked by `sit_k`); `null` while `show_pct` is false |
 | `windows[].pct` | 1..99 or `null` | `p` as the whole percent to show; `null` with `p` |
+| `windows[].pct_low`, `.pct_high` | 1..99 or `null` | With `show_range`: the honest range to show instead ("about 15–43%"); else `null` |
 | `windows[].ratio` | number | Times a usual 2-hour sit: (P / `usual_sit`) ^ `ratio_power`. Always sent; it ranks the sits when `p` is `null` |
 | `windows[].property_id`, `.property` | | The sit's property (top-level `windows` only) |
 | `hours[]` | list | `ts`, `p` (calibrated hourly chance, or `null` like the windows), `ratio` (times a usual hour, shrunk the same way), `q` (color band 1-5, the web's cut points), `heat` (`cold` for q 1-2, `usual`, `warm`, `hot`, for older apps) |
 | `show_pct` | bool | The self-check found the percentages reliable; false: every `p` and `pct` is `null` |
 | `pct_note` | string or `null` | Why there's no percentage, in plain words ("Needs more weeks of photos for a percentage: …", "Not reliable enough yet on your photos: …", "Checking the forecast…"); `null` when `show_pct` |
+| `show_range` | bool | One % isn't reliable (the latest weeks were off) but a range is: the windows carry `pct_low`/`pct_high`, and `pct_note` explains it. `pct_reason` stays `not_reliable` for older apps |
+| `range` | object or `null` | With `show_range`: `half_pts` (give or take, in points), `weeks` and `held` (how many checked weeks a range that wide held) |
 | `pct_reason` | string or `null` | The same in a word, for a card: `checking`, `more_weeks` or `not_reliable`; `null` when `show_pct` |
 | `usual` | 0..1 | How often a usual hour in shooting light had a visit (recency-weighted) |
 | `usual_sit` | 0..1 | The same for a usual 2-hour sit |

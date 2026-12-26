@@ -601,8 +601,40 @@ def test_off_lately_says_what_it_said_and_what_happened(demo, tmp_path):
     shutil.copy(demo / "forecast.db", tmp_path / "forecast.db")
     con = db.connect(tmp_path / "forecast.db")
     model = selfcheck.load(con)
-    model["groups"]["deer_all"].update(show_pct=False, recent={"weeks": 2, "said": 0.32, "seen": 0.06, "ok": False})
+    rg = dict(model["groups"]["deer_all"]["range"])
+    assert model["groups"]["deer_all"]["pooled_ok"] and rg["ok"]
+    # too wide to help: no range, the note says so
+    model["groups"]["deer_all"].update(show_pct=False, recent={"weeks": 2, "said": 0.32, "seen": 0.06, "ok": False},
+                                       range=dict(rg, half=0.38, ok=False))
     selfcheck.save(con, model)
     a = forecast.build(con, _settings(tmp_path))["animals"]["deer_all"]
     assert a["pct_reason"] == "not_reliable" and "said about 32% for a sit and 6% happened" in a["pct_note"]
+    assert "too wide to help (give or take 38 points)" in a["pct_note"] and not a["show_range"]
+    assert all(w["pct_low"] is None and w["pct"] is None for w in a["windows"])
     assert "Not enough data" not in a["pct_note"]
+    # a range that held: each sit gets its chance give or take the largest weekly miss, whole percents 1..99
+    model["groups"]["deer_all"]["range"] = rg
+    selfcheck.save(con, model)
+    a = forecast.build(con, _settings(tmp_path))["animals"]["deer_all"]
+    assert a["show_range"] and a["range"]["half_pts"] == round(100 * rg["half"]) and a["pct_reason"] == "not_reliable"
+    assert a["pct_note"].startswith("A range, not one number: deer activity swings a lot week to week")
+    for w in a["windows"]:
+        assert w["p"] is None and w["pct"] is None and 1 <= w["pct_low"] < w["pct_high"] <= 99
+        assert w["pct_high"] - w["pct_low"] <= 2 * a["range"]["half_pts"] + 1
+    # a part of the cameras: no range either (checked together only)
+    one = con.execute("SELECT min(camera) FROM cameras").fetchone()[0]
+    part = forecast.build(con, _settings(tmp_path), cameras=[one])["animals"].get("deer_all")
+    assert part is None or (not part["show_range"] and part["pct_note"] == forecast.PCT_NOTE_PART)
+
+
+def test_range_half_width_and_coverage_on_junk_and_sparse_weeks():
+    d = datetime(2026, 10, 1)
+    fl = [_fold(d + timedelta(days=7 * i), .2, x) for i, x in enumerate((.2, .15, .25, .2, .6, .2))]
+    r = selfcheck.range_check(fl)
+    assert r["weeks"] == 6 and abs(r["half"] - 0.4) < 0.03         # the burst week (60% seen, 20% said)
+    assert r["tested_weeks"] == 2 and r["held"] == 1 and not r["ok"]  # the burst wasn't inside the range before it
+    assert selfcheck.range_check(fl[:3]) is None                   # too few weeks
+    tiny = [_fold(d + timedelta(days=7 * i), .2, .2, n=4) for i in range(8)]
+    assert selfcheck.range_check(tiny) is None                     # weeks with too few sits don't count
+    flat = [_fold(d + timedelta(days=7 * i), .2, .2) for i in range(8)]
+    assert selfcheck.range_check(flat)["half"] == selfcheck.RANGE_FLOOR and selfcheck.range_check(flat)["ok"]
