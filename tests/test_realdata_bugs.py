@@ -693,3 +693,36 @@ def test_the_web_app_shows_the_cutoff_in_the_servers_words():
     assert '+ "</p>" + fitNoteHtml() : ""));' in js
     assert "(F.fit_hours - (F.fit_hours_left_out || 0)).toLocaleString()" in js
     assert '(F && F.fit_note ? esc(F.fit_note) + " " : "")' in js
+
+
+# ------------------------------------------------------------------ review round 2
+def _weather(con, s, hours, temp):
+    point = M.gather(con, s, all_cams(con))[0].pl.point
+    with con:
+        con.executemany("INSERT OR REPLACE INTO weather_hourly (point, ts, temp_f) VALUES (?, ?, ?)",
+                        [(point, h.strftime(ISO), temp(h)) for h in hours])
+
+
+def test_the_season_logs_best_temperature_uses_stored_weather_only(tmp_path):
+    """R2-2. No weather: no best temperature and a plain reason. Weather for part of the season: worked out on
+    those hours only, whatever the camera's own thermometer said."""
+    from chforecast import web
+    con = make_db(tmp_path / "forecast.db", random_season())          # every photo has a camera temperature
+    for s in (bare(tmp_path), bare(tmp_path, lat=33.30, lon=-108.45)):
+        out = web.season(con, s)
+        assert out["summary"] and all(r["best_temp"] is None for r in out["summary"])
+        assert out["temp_note"].startswith("No best temperature: it needs the weather for the hours your cameras ran")
+        assert "Settings → Location & time" in out["temp_note"]
+    s = bare(tmp_path, lat=33.30, lon=-108.45)
+    hours = [START + timedelta(hours=k) for k in range(30 * 24)]
+    _weather(con, s, hours, lambda h: 45.0 if h.day % 2 else None)    # a null from the provider every other day
+    out = web.season(con, s)
+    assert out["temp_note"] is None and {r["best_temp"] for r in out["summary"]} == {"40s"}
+    empty = web.season(make_db(tmp_path / "empty.db", [], cams={"cam1"}), s)
+    assert empty["summary"] == [] and empty.get("temp_note") is None  # nothing to explain with no photos
+
+
+def test_the_patterns_table_says_why_theres_no_temperature():
+    from pathlib import Path
+    js = (Path(forecast.__file__).parent / "webapp" / "app.js").read_text()
+    assert '(S.temp_note ? " " + esc(S.temp_note) : "") + "</p>"' in js

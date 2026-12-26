@@ -602,6 +602,8 @@ No sun times? The location isn't set: [set it](#set-the-location-time-zone-and-w
 3. **When to expect what:** per animal, the visits, how often it comes ("about 3 visits a day", "about 1 visit every
    4 days"), the most in one photo, its best time
    (the best 2 hours, like "5–7 PM"), and the light, temperature and moon with the most visits.
+   The temperature comes from the weather for your location, not the camera's own reading; with no weather stored
+   the column shows a dash and the note above the table says why.
 4. **Time of day:** when each animal shows up most, by hour, bucks and does included. Bold is its best hour. Point
    at a square to read it in words, like "about 1 visit every 3 days". Every screen says how often animals come the
    same way, in visits a day, counted as the season log counts visits.

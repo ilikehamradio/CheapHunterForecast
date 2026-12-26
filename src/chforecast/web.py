@@ -171,17 +171,13 @@ def season(con, s, cameras=None) -> dict:
 
     # per-hour conditions for "best light / temp / moon"
     rec = weather.recorded(con, focus.point)
-    cam_temp = defaultdict(list)
-    for t, r in P:
-        if r["temp_f"] is not None:
-            cam_temp[t.replace(minute=0, second=0)].append(r["temp_f"])
 
     def hour_temp(h):
+        """The hour's temperature from the stored weather only. Never the camera's own thermometer: it's read only
+        when a photo is taken, so the hours "the cameras ran" at a temperature would be just the hours with a
+        photo, and the band where the wind set the camera off least would win (as in the model: fcmodel._temp)."""
         w = rec.get(h)
-        if w and w.get("temp_f") is not None:
-            return w["temp_f"]
-        v = cam_temp.get(h)
-        return sorted(v)[len(v) // 2] if v else None
+        return w["temp_f"] if w and w.get("temp_f") is not None else None
 
     hour_light = {h: astro.light(h + timedelta(minutes=30), focus.lat, focus.lon, zone, not 6 <= h.hour < 18)
                   for h in act}
@@ -246,6 +242,10 @@ def season(con, s, cameras=None) -> dict:
             "best_2h": [bh, (bh + 2) % 24], "best_light": best(c_light, ex_light, 24, MIN_EXPOSURE_H),
             "best_temp": best(c_temp, ex_temp, 24, MIN_EXPOSURE_H), "best_moon": best(c_moon, ex_moon, 1, 1),
             "last": vs[-1][0]})
+    # no stored weather for any hour the cameras ran: no best temperature, and the reason in plain words
+    base["temp_note"] = (None if ex_temp or not base["summary"] else
+                         "No best temperature: it needs the weather for the hours your cameras ran, and none is "
+                         "stored. Set the location and turn the weather on in Settings → Location & time.")
     # visits of any animal, counted the way the log counts them (cameras that watch the same spot: once)
     n_visits = len(log_of(set(present)))
     base["tiles"].update(visits=n_visits, camera_days=len(cov),
