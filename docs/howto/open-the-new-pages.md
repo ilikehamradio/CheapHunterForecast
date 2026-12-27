@@ -43,15 +43,16 @@ To go back:
   **Custom…** in the older pages is **Pick cameras…** there. The animals are a list too, not buttons.
 - Each camera's photo count and newest photo are in **Settings → Cameras & properties**.
 - Today's sunrise, sunset and moon: tap today under **Next 7 days**.
-- **Photo source** is **Where your photos are**, at the top of **Settings → Photos**. **Detection and counting** is
+- **Photo source** is **Photo storage**, at the top of **Settings → Photos**. **Detection and counting** is
   **Checking and counting**, in **Settings → Advanced**.
 
 <details>
 <summary>More detail</summary>
 
 The new pages are always at your server's address with `/next/` at the end. The switch can also start on from the
-server's `.env` file: `NEW_PAGES=true`. A brand-new server started that way does its first setup in the new pages too;
-that setup doesn't ask about a photo drive or show the phone's code yet, so do those in Settings afterward. The how-tos and their pictures show the older pages, with a line about the new
+server's `.env` file: `NEW_PAGES=true`. A brand-new server started that way does its first setup in the new pages too,
+with the same steps: it asks about a photo drive on a Raspberry Pi or with a drive plugged in, and the last step shows the
+phone's code and prints your access key. The how-tos and their pictures show the older pages, with a line about the new
 pages where the steps differ.
 
 </details>

@@ -215,3 +215,9 @@ def test_long_names_wrap_and_the_picker_keeps_its_photo():
         ln for ln in CSS.splitlines() if ".seltree" in ln)
     assert re.search(r"\.fixphoto\{[^}]*position:sticky", CSS)
     assert "fixphoto" in (WEB / "fixanimal.js").read_text()
+
+
+def test_the_hours_of_a_day_card_stay_on_one_line():
+    """Long names break anywhere they must (.viz-root); the narrow hour labels ("12pm") inherit that and must not."""
+    css = (WEB / "app.css").read_text()
+    assert re.search(r"table\.hstrip tr\.hl td\{[^}]*white-space:nowrap", css)

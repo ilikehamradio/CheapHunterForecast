@@ -317,8 +317,8 @@ visits, the season log and the forecast; a wrong pick is fixed the same way. You
 apart from the model's (`user_labels`, every change logged in `label_history`), so retraining, re-checks, a model
 change or reprocessing never overwrite it. A card stands for a visit, and says how many photos it has when there's
 more than one; opening it goes through all of them, and a fix there changes only the photo on screen (one buck in a
-visit of does makes the card Buck + Doe). Fixes are also examples: boxes that look nearly the same (embedding
-similarity) lean toward your answer, every 5 fixes it retrains (kept only if it doesn't do worse on held-out
+visit of does makes the card Buck + Doe). Fixes are also examples: in photos that come in later, boxes that look nearly the same (embedding
+similarity) lean toward your answer (a fix changes no stored photo but its own), every 5 fixes it retrains (kept only if it doesn't do worse on held-out
 labels), and a low-priority job checks stored photos again in batches, with progress in the page's banner. A
 photo fixed to Person or Vehicle is never shown to a share key ([user guide](docs/howto/fix-a-wrong-animal.md),
 [API](docs/api.md)).

@@ -160,7 +160,7 @@ window.addEventListener("popstate", () => { if (pushed) { pushed = false; window
 function mineHtml() {
   if (!mine) return "";
   return '<div class="banner" role="note" id="tmine">' + (mine.state === "bad" ? "<b>This photo can’t be opened right now</b> (" + esc(mine.cap) + "), so its animals can’t be named here."
-      : mine.state === "done" ? "<b>Done with that photo.</b> It counts as you said right away, and photos that look the same follow."
+      : mine.state === "done" ? "<b>Done with that photo.</b> It counts as you said right away, and photos that come in later and look the same follow."
       : "<b>Fixing the photo you picked</b> (" + esc(mine.cap) + "). Tap what it really is.")
     + ' <a href="' + esc(mine.back) + '" id="tback">‹&nbsp;Back to the photos</a></div>';
 }

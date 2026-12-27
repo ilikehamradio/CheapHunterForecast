@@ -8,7 +8,7 @@
 
 - **The page shows your drive?** Tap **Read photos from the drive**, then **Continue**.
 - **It says "No external drive is set up"?** Open **Use a USB stick or hard disk for photos** for the steps, or tap
-  **Skip for now**: you can add a drive later.
+  **Skip for now**: you can add a drive later. (In the new pages that line is **Use a USB flash drive or hard drive**.)
 
 <img src="../../images/setup-storage.webp" width="320" alt="The setup page on a Raspberry Pi with no drive yet: No external drive is set up, the steps to rename a drive CHFPHOTOS and add it, and Skip for now">
 

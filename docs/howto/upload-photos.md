@@ -35,7 +35,7 @@ disclaimers: file-moves, as-is
 <details>
 <summary>If it can't save</summary>
 
-![The Upload photos card when it's done: 40 added, and the new photos are being checked for animals now](../images/settings-upload-done.webp)
+![The Upload photos card when it's done: 40 added. This server has no animal models yet, so the new photos wait in line until they're downloaded](../images/settings-upload-done.webp)
 
 Google Drive, OneDrive, a shared link and a folder on the server's computer are read-only: it says "Your photos
 live in a folder this server can only read". Press **Keep uploads on this server**: the server makes its own photo

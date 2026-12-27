@@ -12,6 +12,8 @@ Each photo shows a bar while it's sent, and a bar shows the whole upload. At the
   [download them](../../howto/download-the-detection-models.md).
 - **already there:** you uploaded that photo before (or an SD card or the SFTP inbox brought it in): skipped.
 - **not a photo / too big:** left out.
+- **without a date:** not saved, and listed by name. The server has to know when a photo was taken. Edited photos, and ones
+  sent in a message, often lose their date: pick those from the camera's card.
 - **didn't upload:** the connection dropped too often. Press **Try those again**: photos already sent are skipped.
 
 <details>

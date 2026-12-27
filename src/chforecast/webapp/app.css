@@ -249,7 +249,7 @@ table.cal .ptag{position:absolute;top:2.33em;left:4px;padding:0 3px;font-size:9p
 table.hstrip{margin:10px 0 6px;width:100%;table-layout:fixed}
 #daycard{container-type:inline-size}@container (max-width:24ch){table.hstrip tr.hl td:nth-child(6n+4){font-size:0}}
 table.hstrip td{border:0;height:28px;border-radius:3px;text-align:center;font-size:11.5px;font-weight:700;padding:0}
-table.hstrip tr.hl td{height:auto;background:transparent;font-weight:400;color:var(--text-secondary);font-size:10.5px;text-align:left}
+table.hstrip tr.hl td{height:auto;background:transparent;font-weight:400;color:var(--text-secondary);font-size:10.5px;text-align:left;white-space:nowrap}
 table.hstrip tr.lt td{height:4px;background:transparent;border-radius:2px}table.hstrip tr.lt td.on,.ltkey{background:var(--text-secondary)}
 .ltkey{display:inline-block;width:18px;height:4px;border-radius:2px}
 .dmark,.legend2 i.dmark{font-style:normal;color:var(--mark);font-size:9px;margin-left:2px;padding:0}.dnote{color:var(--text-primary);font-size:13px;font-weight:600;margin-left:6px;white-space:nowrap}

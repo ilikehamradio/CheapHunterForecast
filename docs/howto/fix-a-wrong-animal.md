@@ -43,12 +43,11 @@ disclaimers: privacy, forecast-limits
 - **Every animal is there**, also one you unchecked in [Animals in your
   area](choose-the-animals-in-your-area.md) or one the server can't tell apart yet (a dog, a cat). It counts under its
   own name, and nothing changes it back. The server still never picks an unchecked animal by itself.
-- **The server learns from it.** New photos that look a lot like the one you fixed follow your answer. The ones you
-  have already stay as they are, also the photo right beside it. The server also
-  checks your photos again in the background (a line at the top of the page, **Checking your photos again with
-  what you taught it**, shows how far it got). After every few fixes it
-  also [trains itself](train-it-or-go-back-to-the-starter.md) again, and keeps the new training unless it does
-  worse on photos it didn't train on.
+- **The server learns from it.** New photos that look a lot like the one you fixed follow your answer. The fix
+  itself changes only what you fixed, not the photo right beside it. After every few fixes the server
+  [trains itself](train-it-or-go-back-to-the-starter.md) again, keeps the new training unless it does worse on photos it
+  didn't train on, and checks your other photos with it in the background (a line at the top of the page, **Checking
+  your photos again with what you taught it**, shows how far it got).
 - **Your answer always wins.** Training, checking again, or new models never change a photo you fixed. Only
   a new fix does. The one exception: if the photo's file itself is replaced by another one under the same name, your
   answer was about the old photo and isn't put on the new one. The page then says which photos to look at.

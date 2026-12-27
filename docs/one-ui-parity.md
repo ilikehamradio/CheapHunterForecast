@@ -55,7 +55,7 @@ Status: **Done** (works in `/next/`, tested), **Partly**, **To do**. Nothing in 
 | 18 | Settings: Advanced | Settings | **Done** | Checking and counting, Recount, Detection models, Sync photos with storage (which place to check, the lists of files, small pictures or not), your own species model with relabel, the re-check after a model change, and "Open these pages first" |
 | 19 | Teach | `#teach` | **Done** | A tap saves and shows the next animal; Undo, Train, undo training; missing models are named with a button to get them. One photo's animals are fixed with "Wrong animal?" in the photo viewer, as on the older pages |
 | 20 | Photos tab (gallery) | `#photos` | **Done** | The app's own photo card, viewer (all of a visit's photos, one at a time), correction sheet and same-thing offer; Upload is the app's own screen (the reading line, the camera pick); a guest needs the photos scope |
-| 21 | First-run setup (claim, wizard steps) | `/setup` | **Partly** | Every question but one, and a backup to restore instead. Still missing, and needed before the new pages become the default: the drive step (a Raspberry Pi, or a USB drive plugged in), the phone's pairing code at the end, and Print for the access key. Which setup the link opens follows the switch, below |
+| 21 | First-run setup (claim, wizard steps) | `/setup` | **Done** | Every question, the drive step (a Raspberry Pi, or a USB drive plugged in), or a backup to restore instead; at the end the phone's pairing code, and the access key to save, print or copy. Which setup the link opens follows the switch, below |
 | 22 | How it works | `#method` | **Done** | For the owner and a guest; the estimate, Open-Meteo and check-your-state's-regulations notes stay |
 | 23 | How to | `/howto` | **Done** | A screen in the new pages: the server's own how-tos, searched and shown there, pictures zoom. The words and pictures still describe the older pages: see "Before the older pages are retired" |
 | 24 | Desktop layout (side menu at 992 px and up) | `app.css` | **Done**, look approved | The four main screens down the left side of every screen; phones and tablets keep the bottom bar |
@@ -196,9 +196,9 @@ Everything a person can do there, and whether the new pages do it too. `[x]` wor
 - [x] Read how the numbers are made (How it works)
 - [x] Set up a new server from the setup link: the code, location, time zone, the phone's address, photos, animals,
       models, saving the key; or restore a backup instead
-- [ ] The setup's drive step: use the USB drive for photos (a Raspberry Pi, or a drive plugged in)
-- [ ] The phone's pairing code (QR code, or a message to copy) on the last setup step
-- [ ] Print the access key from the last setup step
+- [x] The setup's drive step: use the USB drive for photos (a Raspberry Pi, or a drive plugged in)
+- [x] The phone's pairing code (QR code, or a message to copy) on the last setup step
+- [x] Print the access key from the last setup step
 
 ## Small differences left on purpose or for later
 
@@ -227,6 +227,6 @@ Found side by side on demo data at 1280 and 360 px. The numbers are the same on 
 - [ ] How-tos, user guide, README and install guides re-shot and rewritten for the new pages (they show the older ones,
       with a line for the new pages where the steps differ; the new How to screen shows them as they are).
 - [x] The new day list (the counts, the week, By day | Best first) merged into the new pages.
-- [ ] The new setup has what the older one has: the drive step, the phone's pairing code and Print. Needed before the
-      switch is on by default: until then a new server is set up in the older pages.
+- [x] The new setup has what the older one has: the drive step, the phone's pairing code and Print. While the switch is
+      off by default, a new server is still set up in the older pages.
 - [ ] Legal review of the release (rules 1, 3, 6 and 7 above all).

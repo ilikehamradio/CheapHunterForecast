@@ -219,15 +219,16 @@ To go back:
   **Custom…** in the older pages is **Pick cameras…** there. The animals are a list too, not buttons.
 - Each camera's photo count and newest photo are in **Settings → Cameras & properties**.
 - Today's sunrise, sunset and moon: tap today under **Next 7 days**.
-- **Photo source** is **Where your photos are**, at the top of **Settings → Photos**. **Detection and counting** is
+- **Photo source** is **Photo storage**, at the top of **Settings → Photos**. **Detection and counting** is
   **Checking and counting**, in **Settings → Advanced**.
 
 <details>
 <summary>More detail</summary>
 
 The new pages are always at your server's address with `/next/` at the end. The switch can also start on from the
-server's `.env` file: `NEW_PAGES=true`. A brand-new server started that way does its first setup in the new pages too;
-that setup doesn't ask about a photo drive or show the phone's code yet, so do those in Settings afterward. The how-tos and their pictures show the older pages, with a line about the new
+server's `.env` file: `NEW_PAGES=true`. A brand-new server started that way does its first setup in the new pages too,
+with the same steps: it asks about a photo drive on a Raspberry Pi or with a drive plugged in, and the last step shows the
+phone's code and prints your access key. The how-tos and their pictures show the older pages, with a line about the new
 pages where the steps differ.
 
 </details>
@@ -935,12 +936,11 @@ Every photo comes through your server: the browser never links to your photo sto
 - **Every animal is there**, also one you unchecked in [Animals in your
   area](#choose-the-animals-that-live-where-your-cameras-are) or one the server can't tell apart yet (a dog, a cat). It counts under its
   own name, and nothing changes it back. The server still never picks an unchecked animal by itself.
-- **The server learns from it.** New photos that look a lot like the one you fixed follow your answer. The ones you
-  have already stay as they are, also the photo right beside it. The server also
-  checks your photos again in the background (a line at the top of the page, **Checking your photos again with
-  what you taught it**, shows how far it got). After every few fixes it
-  also [trains itself](#train-it-on-your-labels-or-go-back-to-the-starter) again, and keeps the new training unless it does
-  worse on photos it didn't train on.
+- **The server learns from it.** New photos that look a lot like the one you fixed follow your answer. The fix
+  itself changes only what you fixed, not the photo right beside it. After every few fixes the server
+  [trains itself](#train-it-on-your-labels-or-go-back-to-the-starter) again, keeps the new training unless it does worse on photos it
+  didn't train on, and checks your other photos with it in the background (a line at the top of the page, **Checking
+  your photos again with what you taught it**, shows how far it got).
 - **Your answer always wins.** Training, checking again, or new models never change a photo you fixed. Only
   a new fix does. The one exception: if the photo's file itself is replaced by another one under the same name, your
   answer was about the old photo and isn't put on the new one. The page then says which photos to look at.
@@ -1642,7 +1642,7 @@ Remember to cancel the login or key in the service itself too.
 <details>
 <summary>If it can't save</summary>
 
-![The Upload photos card when it's done: 40 added, and the new photos are being checked for animals now](images/settings-upload-done.webp)
+![The Upload photos card when it's done: 40 added. This server has no animal models yet, so the new photos wait in line until they're downloaded](images/settings-upload-done.webp)
 
 Google Drive, OneDrive, a shared link and a folder on the server's computer are read-only: it says "Your photos
 live in a folder this server can only read". Press **Keep uploads on this server**: the server makes its own photo
@@ -1781,7 +1781,7 @@ All details: [SFTP inbox](setup-guide.md#sftp-inbox-copy-from-your-phone-or-comp
 1. Open **Settings → Photos** and unfold **Keep photos on this server**.
 2. The **Storage** card shows the drive's name and format, how much space is free, and whether it's healthy.
 3. Press **Read photos from the drive** (or **from here**, the server's own disk) to make it a storage and the
-   default for SD cards, the SFTP inbox and uploads. In the new pages the button is **Keep photos on this server**.
+   default for SD cards, the SFTP inbox and uploads. In the new pages the button is **Keep uploads on this server**.
 
 ![Settings, Storage: the drive, its free space and health](images/settings-storage.webp)
 
@@ -2304,18 +2304,18 @@ value.
 The only way to get bucks and does apart: the built-in starter calls every deer just "deer". Before you start, the
 [detection models](#download-the-animal-spotting-models) must be installed and your photos processed.
 
-1. Open **Teach** (the tab shows up once the server has found animals in your photos). It shows your own photos, the ones it's least sure about first, with a light outline around the animal it's asking about.
+1. Open **Teach** (the tab shows up once the server has found animals in your photos). It shows your own photos, the ones it's least sure about first, with a yellow outline around the animal it's asking about.
 2. Tap what the outlined animal is: **Buck** (any antlers, spikes too), **Doe** (head visible, no antlers), **Fawn** (spots),
    **Deer, can't tell**, **Not a deer**, **Not an animal** (leaves, a shadow, the feeder), or pick the right animal
    under **Other species**.
 3. Several animals in the photo? It says **Animal 1 of 5 in this photo**, and after each answer the outline moves to
    the next one. Tap another animal to name that one next, or one with a check mark to change your answer. **Next photo**
-   leaves the rest of them unlabeled.
+   leaves the rest of them unlabeled. Two deer standing close together are two animals: it asks about both.
 4. **Skip** if you're not sure: a wrong label hurts more than a missing one. **Undo** takes back the last few taps.
 5. Watch the bars: **30 of each to start, 100+ for good results.** Label at least 30 bucks and 30 does, then
    [train it](#train-it-on-your-labels-or-go-back-to-the-starter); keep going to 100 or more of each and train again.
 
-![The Teach page on a phone: a photo with several animals, a light outline around the one it asks about, its guess, and big Buck, Doe, Fawn, Deer can't tell, Not a deer, Not an animal, Skip and Next photo buttons, with Other species and Undo](images/web-teach-label.webp)
+![The Teach page on a phone: a photo with several animals, a yellow outline around the one it asks about, its guess, and big Buck, Doe, Fawn, Deer can't tell, Not a deer, Not an animal, Skip and Next photo buttons, with Other species and Undo](images/web-teach-label.webp)
 
 - Can't see enough? Tap the photo to see all of it, large, then zoom in. **✕**, Esc or Back closes it.
 - A photo that can't be opened (its file is gone or damaged) is left out by itself, and nothing is saved for it.
@@ -2323,8 +2323,8 @@ The only way to get bucks and does apart: the built-in starter calls every deer 
   connected, then tap **Try again**.
 - Spotted a wrong animal while looking at a photo? Click **Wrong animal?** under it and tap what it really is, right
   there ([fix a wrong animal](#fix-a-wrong-animal)). It counts at once, and it's a label for training too.
-- Every label here (but **Skip** and **Not a deer**) counts right away too: that box counts as what you said, and
-  photos that look the same follow.
+- Every label here (but **Skip** and **Not a deer**) counts right away too: that animal counts as what you said.
+  Photos that come in later and look the same follow. The ones you have already change only when it trains.
 - Only one photo per camera per hour is shown, so a burst of near-identical frames doesn't use up your taps.
 - **Other species** lists only the animals checked in [Animals in your area](#choose-the-animals-that-live-where-your-cameras-are).
 - *"Teaching needs the animal models first"*: [download the models](#download-the-animal-spotting-models) in
