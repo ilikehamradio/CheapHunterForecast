@@ -1301,7 +1301,8 @@ const clockName = c => ({local: "follows daylight saving", always_dst: "stays on
 function renderMethod() {
   const gap = CFG ? CFG.visit_gap_minutes : S.visit_gap_minutes || 10;
   morph($("method"), '<h2>How it works</h2><ul class="method">'
-    + "<li>“This week” runs a model fitted on every hour the selected cameras ran" + (F && F.fit_hours ? " (" + (F.fit_hours - (F.fit_hours_left_out || 0)).toLocaleString() + " hours" + (F.fit_hours_left_out ? "" : " over " + F.fit_days + " days") + ")" : "") + ". " + (F && F.fit_note ? esc(F.fit_note) + " " : "") + "It weighs time of day, light, air temperature, how long since people were at the spot (people the camera saw, plus visits you log; in the coming week your own sit counts) and, with more than one, the property; recent weeks count more. Once a day the server checks it against your own photos: percentages are shown only where they came out close to what happened. The page leads with “better/worse than usual” because the percentages are still rough.</li>"
+    + "<li>“When deer are moving” is a plain count: on how many of the last 3 weeks’ days a visit started in the first 2 hours of shooting light, in the last 2, or in between. Only days a camera ran through those hours count, from the cameras picked at the top, so a camera that was off never looks like a day without deer. With few such days it looks further back and says so.</li>"
+    + "<li>“Best first” puts the coming days in a rough order by a model that weighs light, air temperature and the time of year against your own photos" + (F && F.fit_hours ? " (" + (F.fit_hours - (F.fit_hours_left_out || 0)).toLocaleString() + " hours of them)" : "") + ". " + (F && F.fit_note ? esc(F.fit_note) + " " : "") + "It’s a guess: no percentage comes with it.</li>"
     + "<li>The season log shows only what the cameras recorded.</li>"
     + "<li>Each photo’s time comes from EXIF or the file name, corrected for each camera’s clock setting" + (GUEST ? "" : " (Settings → Cameras &amp; properties)") + ".</li>"
     + "<li>Animals are found with MegaDetector, and each animal box is labeled by the species classifier; “checked” photos were confirmed by eye.</li>"
@@ -2067,7 +2068,7 @@ async function loadRefills() {
 const pairCard = wait => '<div id="pair">' + wait + "</div>"
   + '<details class="pairmore" id="pairaddr"><summary>Change the server’s address</summary><div id="config-addr" class="pairaddr">' + wait + "</div></details>"
   + '<details class="pairmore pairwhat"><summary>What is this?</summary><p class="note">The CheapHunter app on your phone can show this server’s '
-  + "forecast, best sits, season log and photos, and change its settings. Connecting gives the phone this server’s address and your admin "
+  + "forecast, season log and photos, and change its settings. Connecting gives the phone this server’s address and your admin "
   + "access key, so connect only your own phone. For a hunting buddy, make a read-only key under "
   + '<a href="#settings/sharing">Sharing &amp; access</a> instead. Your photos and data stay on this server: the phone talks only to it. '
   + '<a href="howto#pair-your-phone">Step by step, with pictures</a>.</p></details>';
@@ -2171,7 +2172,7 @@ let PHOTO_WARN = null; // from the server (access.PHOTOS_DISCLAIMER): accepted o
 // What a buddy can see, in plain words (the CheapHunter app's share form uses the same): a title and one line under
 // it. A scope the server adds later falls back to its own description ("Title: line").
 const SCOPE_WORDS = {
-  forecast: ["Best times to hunt", "The forecast and best sits"],
+  forecast: ["Best times to hunt", "When animals are moving, and the coming days"],
   activity: ["Which days animals came", "The season log, without photos"],
   photos: ["Trail-camera photos", "Only if you trust them: some states limit sharing these. Also turns on the row above."],
 };
