@@ -57,16 +57,17 @@
 <section id="week">
   <div class="sechead"><h2>This week</h2>
     <div class="ctl"><label class="ck"><input type="checkbox" id="night"> show night hours</label></div></div>
-  <p class="note">The model’s odds for the next 7 days, from the camera history and the weather forecast. Ratings
+  <p class="note"><span id="weeklead">The model’s odds for the next 7 days, from the camera history and the weather forecast. Ratings
   compare each window with a usual stretch of shooting light this season. It’s a guide, not a promise, and not legal
-  advice: <b>check your state’s regulations: seasons, bag limits, legal shooting hours, and rules on baiting and
+  advice:</span> <b>check your state’s regulations: seasons, bag limits, legal shooting hours, and rules on baiting and
   trail cameras</b> (shooting light here is an estimate: 30 min before sunrise to 30 min after sunset).</p>
   <div id="best" class="best"></div>
-  <div class="card wkcard"><div id="weektabs"></div><div class="scroll"><div id="weekgrid"></div></div>
+  <div class="card wkcard"><h3 id="weekh" hidden>Next 7 days</h3><div id="weektabs"></div><div id="weeklist" class="card nopad" hidden></div><div class="scroll"><div id="weekgrid"></div></div>
     <div id="weekday" class="wkdaybox" role="region" aria-label="One day's hours" hidden></div>
     <div id="weekbub" class="wkbub" role="group" aria-label="Hour details" hidden><button type="button" class="x" aria-label="Close" title="Close">✕</button><div class="bt"></div><div class="bb"></div></div>
     <div id="weekhint" class="wkhint"></div>
     <div class="legend2" id="weeklegend"></div></div>
+  <p class="note" id="weekthru" hidden></p>
 </section>
 
 <section id="log">
@@ -127,6 +128,7 @@
 <script src="static/toast.js"></script>
 <script src="static/species.js"></script>
 <script src="static/plain.js"></script>
+<script src="static/deertimes.js"></script>
 <script src="static/latlon.js"></script>
 <script src="static/facing.js"></script>
 <script src="static/models.js"></script>

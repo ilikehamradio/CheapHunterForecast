@@ -2075,6 +2075,58 @@ async function visitFormChecks(browser, problems, check) {
 // opens that day's hours as big blocks (at least 44 by 44 px, three to a row) with ‹ › and ✕ Close, the phone's
 // Back closing it first; a block shows its words under its row (weekDayChecks). Owner and shared view, 360 and
 // 1280 px, light and dark.
+// What the cameras saw (a newer server's counts, deertimes.js), as the demo server sends it: the share beside its words
+// and never under them, rows and days that open and close, the chart's rows readable and its dots on their track, a
+// chart line opening its day in the season log, and nothing of the chart for a key without the season log
+async function factsChecks(browser, problems) {
+  const who = [["owner", token], ...(process.env.GUEST_KEY ? [["shared view", process.env.GUEST_KEY]] : [])];
+  for (const [width, scheme] of [[320, "light"], [360, "dark"], [1280, "light"]]) for (const [label, key] of who) {
+    const fail = (m) => problems.push(`${width} px ${scheme}, ${label}, deer times: ${m}`);
+    const ctx = await browser.newContext({ viewport: { width, height: 800 }, colorScheme: scheme, locale: "en-US", timezoneId: "America/Denver", hasTouch: width < 641, facts: true });
+    await ctx.route("**/*", (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
+    const page = await ctx.newPage();
+    await page.goto(base + "/");
+    await page.fill("#token", key);
+    await page.click("#loginform button[type=submit]");
+    await page.locator("#app:not([hidden]) #best > *").first().waitFor({ timeout: 15000 });
+    await page.waitForLoadState("networkidle");
+    if (!(await page.locator("#best .mv").count())) { fail("no counts by time of day"); await ctx.close(); continue; }
+    for (const p of await page.evaluate(() => {
+      const out = [], R = (e) => e.getBoundingClientRect();
+      if (document.scrollingElement.scrollWidth > innerWidth) out.push("the page scrolls sideways");
+      for (const c of document.querySelectorAll("#best .mv")) {
+        const n = c.querySelector(".mvnum"), b = c.querySelector(".mvbody"), m = /^(\d+)%(\d+) of (\d+) /.exec(n.textContent);
+        if (!m || Math.round(100 * m[2] / m[3]) !== +m[1]) out.push(`the % isn't its count's share (${n.textContent})`);
+        if (R(n).left < R(b).right - 0.5 || R(n).right > R(c).right) out.push("the % isn't beside the words");
+        if (R(c).height < 44) out.push("a row is under 44 px tall");
+      }
+      if (/chance|odds/i.test(document.querySelector("#best").textContent)) out.push('a count is called "chance" or "odds"');
+      const rows = [...document.querySelectorAll("#best .dtrow")];
+      if (rows.length > 14) out.push(`${rows.length} days in the chart`);
+      for (const r of rows) { const t = R(r.querySelector(".dttrack")); if (R(r).height < 28 || !r.getAttribute("aria-label")) out.push("a chart row is too small or has no words");
+        for (const d of r.querySelectorAll(".dtdot")) { const x = R(d), mid = (x.left + x.right) / 2; if (mid < t.left - 1 || mid > t.right + 1 || x.top < R(r).top - 1 || x.bottom > R(r).bottom + 1) { out.push("a dot sits outside its row"); break; } } }
+      return [...new Set(out)]; })) fail(p);
+    const row = page.locator("#best .mv").first();
+    await row.click();
+    if ((await row.getAttribute("aria-expanded")) !== "true" || !(await page.locator("#best .mvbehind").isVisible())) fail("a row doesn't open");
+    await row.click();
+    if (await page.locator("#best .mvbehind").count()) fail("a row doesn't close");
+    const day = page.locator("#weeklist [data-wd]").first();
+    if (await day.count()) {
+      await day.click();
+      if (!(await page.locator("#weekday .dffacts").isVisible()) || await page.locator("#weeklist").isVisible()) fail("a day doesn't open in the list's place");
+      if (/%|chance|usual/i.test(await page.locator("#weekday").innerText())) fail("an opened day predicts something");
+      await page.locator("#wdclose").click();
+      await page.waitForTimeout(200);
+      if (!(await page.locator("#weeklist").isVisible())) fail("✕ Close doesn't bring the days back");
+      if (!(await page.evaluate(() => !!document.activeElement.dataset.wd))) fail("✕ Close doesn't give the day the keyboard back");
+    }
+    const log = await page.locator("#log").isVisible(), line = page.locator("#best .dtrow").last();
+    if (!log && await page.locator("#best .dtrow, #best .dtlast, #best .dtempty").count()) fail("a key without the season log sees when animals came");
+    if (log && await line.count()) { await line.click(); await page.waitForTimeout(400); if (!(await page.locator("#daycard").isVisible())) fail("a chart line doesn't open its day"); }
+    await ctx.close();
+  }
+}
 async function weekGridChecks(browser, problems) {
   const who = [["owner", token], ...(process.env.GUEST_KEY ? [["shared view", process.env.GUEST_KEY]] : [])];
   for (const [width, scheme] of [[360, "light"], [360, "dark"], [1280, "light"], [1280, "dark"]]) for (const [label, key] of who) {
@@ -2343,6 +2395,23 @@ async function mediumBugChecks(browser, problems) {
 
 async function main() {
   const browser = await chromium.launch({ headless: true });
+  // the best-sit cards and the week grid are what an older server's answer shows (no `odds`): every page but
+  // factsChecks' (facts: true) gets the forecast without them, so both screens stay checked
+  const fresh = browser.newContext.bind(browser);
+  browser.newContext = async ({ facts, ...o } = {}) => {
+    const ctx = await fresh(o);
+    if (!facts) await ctx.addInitScript(() => {
+      const ask = window.fetch.bind(window);
+      window.fetch = async (...x) => {
+        const r = await ask(...x);
+        if (!/api\/v1\/([a-z-]+\/)*forecast(\?|$)/.test(r.url) || !r.ok) return r;
+        const j = await r.json();
+        for (const g of [j.animals, j.skipped, ...(j.properties || []).map((b) => b.animals)]) for (const v of Object.values(g || {})) if (v) delete v.odds;
+        return new Response(JSON.stringify(j), { status: r.status, headers: { "content-type": "application/json" } });
+      };
+    });
+    return ctx;
+  };
   const problems = [];
   let setupState = null;
   const check = async (page, what, sel) => {
@@ -2582,6 +2651,7 @@ async function main() {
   await pasteAndPickerChecks(browser, problems);
   await guestChecks(browser, problems, check);
   await weekGridChecks(browser, problems);
+  await factsChecks(browser, problems);
   await visitFormChecks(browser, problems, check);
   await toastChecks(browser, problems);
   await heroChecks(browser, problems);

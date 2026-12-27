@@ -82,7 +82,7 @@ async function steps(page, shot, settle) {
   await shot("app-http-question");
   await alert.getByRole("button", { name: "Use http" }).click();
   // after connecting the app opens its Forecast screen; wait for the toast to go away
-  await page.getByText(/^Best sits/i).first().waitFor({ timeout: 30000 });
+  await page.getByText(/^(Best sits|When (deer|animals) are moving)/i).first().waitFor({ timeout: 30000 });
   await page.locator("ion-toast").waitFor({ state: "hidden", timeout: 15000 }).catch(() => {});
   await settle(1500);
   await shot("app-forecast");

@@ -21,7 +21,7 @@ async function open(browser, width, k, theme, sel) {
   await page.fill("#token", k);
   await page.click("#loginform button[type=submit]");
   if (k.startsWith("chs_")) await page.locator("#app:not([hidden]) .gbadge").waitFor({ timeout: 15000 });
-  await page.locator("#app:not([hidden]) #best .sit").first().waitFor({ timeout: 15000 });
+  await page.locator("#app:not([hidden]) #best .sit, #app:not([hidden]) #best .mv").first().waitFor({ timeout: 15000 });
   await page.waitForLoadState("networkidle");
   return { ctx, page };
 }
