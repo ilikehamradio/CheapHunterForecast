@@ -816,3 +816,24 @@ def test_the_did_you_mean_answers_sit_on_their_own_line_with_a_gap():
     from chforecast.web import WEB_DIR
     assert ".llask{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}" in CSS
     assert 'row.className = "llask"' in (WEB_DIR / "latlon.js").read_text()
+
+
+def test_setups_last_step_says_the_rut_date_once():
+    """Without a typical date it read "Enter yours. Enter it in Settings"."""
+    import shutil
+    import subprocess
+    from pathlib import Path
+    import pytest
+    if not shutil.which("node"):
+        pytest.skip("node isn't installed")
+    js = (Path(__file__).parents[1] / "src/chforecast/webapp/setup.js").read_text()
+    fn = js[js.index("function rutLine()"):]
+    fn = fn[:fn.index("\n}\n") + 3]
+    run = ("const esc = String; let INFO = {rut: null};" + fn + "const a = rutLine();"
+           "INFO.rut = {label: 'enter yours', peak: null}; const b = rutLine();"
+           "INFO.rut = {label: 'typical for Tennessee', peak: '11-24', peak_text: 'Nov 24'}; const c = rutLine();"
+           "console.log([a, b, c].join('\\n'));")
+    none, enter, typical = subprocess.run(["node", "-e", run], capture_output=True, text=True, check=True).stdout.rstrip("\n").split("\n")
+    assert none == ""
+    assert "No typical date for this area. Enter yours in Settings" in enter and enter.lower().count("enter") == 1
+    assert "Typical for Tennessee. Change it in Settings" in typical and ">Nov 24<" in typical
