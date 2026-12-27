@@ -88,8 +88,9 @@ local routing table, without sending anything.
   keyed by the rounded point, so properties close together share one fetch. CC BY 4.0 allows this; the terms page
   says nothing more specific about caching.
 - **What we send:** latitude and longitude **rounded to 0.1°** (about 10 km; `places.Place.point`), the time zone
-  name from `TZ` (e.g. `America/Denver`), the start and end dates, the names of the weather variables, the units,
-  and the User-Agent `cheaphunter-forecast/<version> (self-hosted)`. Open-Meteo also sees your server's IP address,
+  name from `TZ` (e.g. `America/Denver`), the start and end dates, the names of the weather variables
+  (temperature, precipitation, pressure, cloud cover, wind speed; humidity for recorded days; wind direction,
+  `wind_direction_10m`, for the forecast), the units, and the User-Agent `cheaphunter-forecast/<version> (self-hosted)`. Open-Meteo also sees your server's IP address,
   like any web request. Nothing about photos, cameras, properties or you.
 - **Which location:** each property's own location if it has one, else the default one in **Settings → Location &
   time** (`LAT`, `LON`). **With neither saved, the middle of that property's camera spots** (of every camera's,

@@ -282,59 +282,75 @@ counts only: no camera is named and no location is sent, for share keys too. Bef
 "properties": []}`.
 
 **The odds by time of day** (newer servers; absent on older ones). Each animal, at the top level and in
-`properties[].animals{g}`, also has `odds`: the chance one comes by in the best 2 hours of the morning, of midday and
-of the evening, in shooting light, from what the cameras have seen lately. The same odds stand for the whole coming
-week: no day is said to be better than another, because past weeks don't support it. At the top level each part of the day is the
-best one across the selected properties (`property_id` and `property` name it); in `properties[]` it's that property's
-own. Scoped to a share key's cameras exactly like `windows`. The odds don't wait for the self-check (`show_pct`,
-`pct_note` and `pct_reason` don't apply to them) or for an SD card: they use every camera's newest photos.
+`properties[].animals{g}`, also has `odds`: on how many of the last 3 weeks' days one came in the first 2 hours of
+shooting light, in the last 2, and in between. The % **is** that count, so anyone can check it against the photos. It's
+what was seen, not a forecast: no coming day gets a % of its own. At the top level each part of
+the day is the best one across the selected properties (`property_id` and `property` name it); in `properties[]` it's
+that property's own. Scoped to a share key's cameras exactly like `windows`. The odds don't wait for the self-check
+(`show_pct`, `pct_note` and `pct_reason` don't apply to them) or for an SD card: they use every camera's newest photos.
 
 ```json
 "odds": {
-  "morning": {"start": "2026-12-27T06:30:00", "end": "2026-12-27T08:30:00", "pct": 41, "low": 14, "high": 68,
-              "hits": 6, "days": 14, "basis": "Deer came 6:30–8:30 AM on 6 of the last 14 days your cameras ran.",
-              "trend": "steady", "before_hits": 11, "before_days": 21, "trend_basis": null,
+  "morning": {"start": "2026-12-27T06:45:00", "end": "2026-12-27T08:45:00", "pct": 40, "low": 25, "high": 56,
+              "hits": 6, "days": 15,
+              "basis": "Deer came in the first 2 hours of shooting light on 6 of the 15 days a camera ran, in the 3 weeks through Dec 26.",
+              "trend": "steady", "before_hits": 9, "before_days": 21, "trend_basis": null,
               "property_id": 1, "property": "Main property"},
   "midday": null,
-  "evening": {"start": "2026-12-27T15:00:00", "end": "2026-12-27T17:00:00", "pct": 20, "low": 3, "high": 45,
-              "hits": 1, "days": 14, "basis": "Deer came 3–5 PM on 1 of the last 14 days your cameras ran.",
+  "evening": {"start": "2026-12-27T15:30:00", "end": "2026-12-27T17:30:00", "pct": 0, "low": 1, "high": 8,
+              "hits": 0, "days": 15,
+              "basis": "Deer came in the last 2 hours of shooting light on 0 of the 15 days a camera ran, in the 3 weeks through Dec 26.",
               "trend": "down", "before_hits": 12, "before_days": 21,
-              "trend_basis": "1 of the last 14 evenings, 12 of 21 before that.",
+              "trend_basis": "0 of the last 15 evenings, 12 of 21 before that.",
               "property_id": 1, "property": "Main property"}
 },
+"by_hour": [{"hour": 6, "hits": 3, "days": 16}, {"hour": 7, "hits": 5, "days": 15}],
 "odds_note": "Mornings are clearly better right now.",
 "odds_reason": null,
 "odds_through": "2026-12-26",
+"recent": [
+  {"date": "2026-12-26", "light_start": "2026-12-26T06:44:00", "light_end": "2026-12-26T17:29:00", "running": [[0, 18]],
+   "visits": [{"ts": "2026-12-26T07:12:40", "daylight": true, "property_id": 1}]}
+],
+"last_daylight": {"ts": "2026-12-26T07:12:40", "property_id": 1},
 "days": [
-  {"date": "2026-12-27", "light_start": "2026-12-27T06:47:00", "light_end": "2026-12-27T17:35:00",
-   "temp_low": 31, "temp_high": 46, "wind": 6, "sky": "Mostly cloudy", "flag": null}
+  {"date": "2026-12-27", "light_start": "2026-12-27T06:45:00", "light_end": "2026-12-27T17:30:00",
+   "temp_low": 31, "temp_high": 46, "wind_mph": 6, "wind_dir": "NW", "sky": "Mostly cloudy", "flag": null, "rank": 2}
 ]
 ```
 
 | Field | Type | Meaning |
 |---|---|---|
-| `odds` | object | Always the three keys `morning`, `midday` and `evening`, each an object or `null`. `null`: under 10 days with a camera running through any 2 hours of that part (or no 2 hours of light there): leave the part out. All three `null`: show `odds_reason` |
-| `start`, `end` | local times | The part's best 2 hours, all inside shooting light, on the next day they haven't started yet. Show the clock time: it's the same all week, give or take a few minutes of sunrise |
-| `pct` | 1..99 | The chance, in whole percent, that at least one visit starts in the 2 hours on a day of the coming week, as one camera would see it: the busiest of the ones running now (with several cameras the days are scaled to one, so adding one doesn't look like more animals) |
-| `low`, `high` | 1..99 | Where the real chance lies about 8 times out of 10. **Not the same distance from `pct`** on both sides when the chance is small. Not a promise about how many days something comes |
-| `hits`, `days` | integers | The plain count: a visit started in these 2 hours on `hits` of the last `days` days a camera ran through them (14 at most, none more than 4 weeks older than the newest photo) |
-| `basis` | string | The same in words, to show as sent |
-| `trend` | `up`, `down`, `steady` or `null` | That count against the days before it. `up` and `down` only when chance alone would rarely do it (and not when a camera change explains it); `steady` means no clear change, not proof of none; `null`: too few days to compare |
-| `before_hits`, `before_days` | integers | The count for the days before those (21 at most) |
-| `trend_basis` | string or `null` | Both counts in words, to show as sent with `up` or `down`; else `null` |
+| `odds` | object | Always the three keys `morning`, `midday` and `evening`, each an object or `null`. `null`: a camera ran through those hours on fewer than 7 days (or there's too little light): leave the part out. All three `null`: show `odds_reason` |
+| `start`, `end` | local times | The part's hours on the next day they haven't started yet. Morning: first shooting light and the 2 hours after. Evening: the last 2 hours of shooting light. Midday: all the time between, **far longer than 2 hours, so don't set its % beside the others as if it were one sit** |
+| `pct` | 0..100 | `hits` out of `days`, in whole percent. Nothing is weighted or scaled |
+| `hits`, `days` | integers | A visit started in those hours on `hits` of the `days` days a camera ran through all of them, in the 3 weeks (21 days) up to the newest photo. With several cameras, a visit at any of them counts. Fewer than 7 such days: the last 8 weeks, and `basis` says so |
+| `low`, `high` | 1..99 | For the opened row: how far luck alone can move a count of so few days, 8 times out of 10. Not a forecast. **Not the same distance from `pct`** on both sides. `low` can be 1 over a `pct` of 0, and `high` 99 under 100 |
+| `basis` | string | The count in words, to show as sent. Also says when one often came in the hour just before or after |
+| `trend` | `up`, `down`, `steady` or `null` | That count against the 3 weeks before it. `up` and `down` only when chance alone would do it less than 1 time in 20; `steady` means no clear change, not proof of none; `null`: fewer than 7 days to compare with |
+| `before_hits`, `before_days` | integers or `null` | The count for those 3 weeks before |
+| `trend_basis` | string or `null` | Both counts in words, to show as sent with `up` or `down`; else `null`. Says so when the cameras changed in between |
 | `property_id`, `property` | integer, string | Where |
-| `odds_note` | string or `null` | One plain line, such as "Mornings are clearly better right now." or "Morning and evening are about even.", only when the numbers support it. Also says when the newest photo is more than 3 days old, and when no location is set (daylight is then 6 AM to 6 PM) |
+| `by_hour[]` | list, by `hour` | For a chart of the day: `hour` 0 to 23 on the server's clock; `days`: the days a camera ran through that whole hour, counted like `odds`: the same 3 weeks, or 8 for an hour with fewer than 7 days in those; `hits`: on how many of them a visit started in it. Hours no camera ran are left out; `[]` without photos, or with photos too old. The top level counts every property in the selection together. An hour isn't a part of the day: hits of single hours don't add up to the part's, since one day can have several |
+| `odds_note` | string or `null` | One plain line: "Mornings are clearly better right now." or "Morning and evening are about even.", only when the counts support it. Also says when the newest photo is more than 3 days old, and when no location is set (daylight is then 6 AM to 6 PM) |
 | `odds_reason` | string or `null` | Why there are no odds at all, in plain words (too few days with cameras running, or photos too old). `null` when there are some |
 | `odds_through` | `YYYY-MM-DD` or `null` | The day of the newest photo used |
-| `days[]` | list, in date order | The next 7 days (`days` of them with that parameter), from today while there's shooting light left, else from tomorrow. For the weather and the light only: no %, no rank. The top level has the first property's |
+| `recent[]` | list, newest first | The last 14 days, today included. `[]` for a share key without the `activity` scope |
+| `recent[].running` | list of `[from, to]` | The clock hours any camera ran, `to` not included: `[[0, 24]]` is the whole day, `[]` is none (not "no deer") |
+| `recent[].visits[]` | list, in time order | `ts`: when each visit of this animal started; `daylight`: it was in shooting light; `property_id`. No camera is named |
+| `last_daylight` | `{ts, property_id}` or `null` | The newest visit that started in shooting light. `null` for a share key without the `activity` scope |
+| `days[]` | list, in date order | The next 7 days (fewer with a smaller `days` parameter), from today while there's shooting light left, else from tomorrow. No %. The top level has the first property's |
 | `light_start`, `light_end` | local times or `null` | First and last shooting light: 30 minutes before sunrise, 30 after sunset. `null`: no sunrise that day (the far north) |
-| `temp_low`, `temp_high`, `wind` | integers or `null` | Forecast over those hours: °F, and the average wind in mph. `null` without weather |
+| `temp_low`, `temp_high`, `wind_mph` | integers or `null` | Forecast over those hours: °F, and the average wind. `null` without weather |
+| `wind_dir` | `N`, `NE`, `E`, `SE`, `S`, `SW`, `W`, `NW` or `null` | Where the wind blows **from**, on average. `null`: not known, no wind, or it turns too much for one direction |
 | `sky` | string or `null` | `Clear`, `Partly cloudy`, `Mostly cloudy`, `Cloudy`, `Rain` or `Snow` (some in those hours) |
-| `flag` | string or `null` | Room for a day that differs by an amount past weeks have proven. Nothing (weather, moon) has passed that test, so it's always `null` today |
+| `flag` | string or `null` | Always `null` today |
+| `rank` | integer or `null` | 1 = best: the hourly model's chance for the day's best 2 hours in shooting light, the score behind `windows`, set against the other days (of the 7, before `days` cuts the list). Days that score the same share a rank (1, 2, 2, 4). `null` without a score: an animal in `skipped`, no weather for the day, or no 2 hours of light left today. At the top level each day has its best property's score. For a "Best first" order only: call it a rough guess, show no % with it, and when no two ranks differ say that no day stands out. Absent on older servers |
 
 Animals with too few visits for the hourly forecast have the same fields in `skipped{g}` (a low % is an answer
-too). Why it's built this way, and how it did on past weeks:
-[forecast-math.md](forecast-math.md#the-odds-by-time-of-day).
+too). **Share keys:** `recent` and `last_daylight` need the `activity` scope, the one that opens the season log, and hold
+nothing newer than that log does; the counts are there with `forecast` alone, like `record_hits`. How it's
+counted: [forecast-math.md](forecast-math.md#the-odds-by-time-of-day).
 
 The shooting light is approximate, as everywhere: keep the "check your state's regulations" note on the screen.
 
@@ -361,6 +377,7 @@ Per animal (`animals{g}`, and per property in `properties[].animals{g}` for `hou
 | `windows[].ratio` | number | Times a usual 2-hour sit: (P / `usual_sit`) ^ `ratio_power`. Always sent; it ranks the sits when `p` is `null` |
 | `windows[].property_id`, `.property` | | The sit's property (top-level `windows` only) |
 | `hours[]` | list | `ts`, `p` (calibrated hourly chance, or `null` like the windows), `ratio` (times a usual hour, shrunk the same way), `q` (color band 1-5, the web's cut points), `heat` (`cold` for q 1-2, `usual`, `warm`, `hot`, for older apps) |
+| `hours[].wind_dir` (the shared `hours[]` with the weather, at the top level and in `properties[]`) | string or `null` | Where the wind blows from that hour: `N`, `NE`, `E`, `SE`, `S`, `SW`, `W` or `NW`; `null`: not known |
 | `show_pct` | bool | The self-check found the percentages reliable; false: every `p` and `pct` is `null` |
 | `pct_note` | string or `null` | Why there's no percentage, in plain words ("No % yet: checking it takes a few more weeks of your photos.", "No % yet: on your photos, the forecast’s percentages were too far off.", "Checking the forecast…"); `null` when `show_pct`. With several properties and only some without a location it names them ("No location for Back forty: set it in Settings → Location & time …") and, when the located ones were checked, says which to pick to see their percentages (the check leaves a property without a location out and scores the others together). A selection of part of the located cameras, while a property outside it has no location, is told so without that property's name |
 | `show_range` | bool | One % isn't reliable but a range is (it held week by week and is at most 40 points wide): the windows carry `pct_low`/`pct_high`, and `pct_note` explains it. `pct_reason` stays `not_reliable` for older apps |

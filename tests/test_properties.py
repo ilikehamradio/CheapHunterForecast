@@ -294,7 +294,7 @@ def test_week_weather_comes_from_the_property_with_photos(client, service, sourc
     t0 = datetime.now(service.settings.zone).replace(minute=0, second=0, microsecond=0, tzinfo=None)
     with service.writer() as con:
         con.execute("INSERT INTO cameras (camera, property_id, name, created_at) VALUES ('empty', 1, 'Empty', '2026-11-01T00:00:00')")   # no photos yet
-        con.executemany("INSERT INTO weather_forecast VALUES ('33.3,-108.5', ?, ?, 0, 1015, 50, 8, 'x')",
+        con.executemany("INSERT INTO weather_forecast VALUES ('33.3,-108.5', ?, ?, 0, 1015, 50, 8, 'x', NULL)",
                         [((t0 + timedelta(hours=h)).strftime("%Y-%m-%dT%H:00"), 40 + h % 24) for h in range(24 * 8)])
     season = client.get("/web/api/season", headers=H).json()
     assert season["focus_property"] == pid and season["location_set"]
