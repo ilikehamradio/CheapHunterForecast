@@ -86,6 +86,7 @@ class Service:
         self._learn_wanted = threading.Event()        # a correction came in: learn from it (_recheck_loop)
         self._recheck_wake = threading.Event()
         self._objects_wanted = threading.Event()      # the remembered objects changed (statics.py, _objects_loop)
+        self.offers = statics.Offers(settings)        # more photos of what the owner just said is no animal
         self._selfcheck_wanted = threading.Event()    # check the forecast again now (selfcheck.py): season dates changed
         self._selfcheck_wake = threading.Event()
         self._selfcheck_urgent = threading.Event()    # a setup change (location, time zone…): don't wait for the queue
@@ -1408,6 +1409,7 @@ class Service:
         self._poll_now.set()
         self._recheck_wake.set()
         self._objects_wanted.set()
+        self.offers.cancel()
         self._selfcheck_wake.set()
         deadline = time.monotonic() + timeout
         self.warmer.stop(max(0.0, deadline - time.monotonic()))

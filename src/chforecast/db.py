@@ -389,8 +389,12 @@ def cam_time_ok(t: datetime, slack: timedelta = timedelta(0)) -> bool:
 # has, in the years above with TS_SLACK of room for a clock correction. One rule in two forms that answer the same for
 # any value: TS_OK in SQL (the recount, the repeat filter, the forecast) and usable_ts in Python.
 TS_SLACK = timedelta(days=4)
-TS_YEARS = f"ts >= '{(CAM_TIME_MIN - TS_SLACK).isoformat()}' AND ts < '{(CAM_TIME_MAX + TS_SLACK).isoformat()}'"
-TS_OK = f"({TS_YEARS} AND strftime('%Y-%m-%dT%H:%M:%S', ts) IS ts)"
+# (+ts: these two never pick the index range. Beside "ts BETWEEN ? AND ?" SQLite took them for it and read the camera's
+# whole history for every photo of a visit.)
+TS_YEARS = f"+ts >= '{(CAM_TIME_MIN - TS_SLACK).isoformat()}' AND +ts < '{(CAM_TIME_MAX + TS_SLACK).isoformat()}'"
+# ('+0 seconds': SQLite works the date out anew. Without it, 3.40 (the Docker image's) hands Feb 30 back as it is, and 3.45
+# hour 24.)
+TS_OK = f"({TS_YEARS} AND strftime('%Y-%m-%dT%H:%M:%S', ts, '+0 seconds') IS ts)"
 
 
 def usable_ts(ts) -> bool:
@@ -614,6 +618,18 @@ def transaction(con):
     except BaseException:
         con.rollback()
         raise
+
+
+def at_once(con, sql: str, args=()) -> list[dict]:
+    """The rows of a SELECT as dicts, in no particular order, read in one step. Row by row, Python waits for its turn
+    with the busy threads before every row: 6,000 rows take half a second during a recount instead of 0.02 s. For what
+    the owner waits for. The values are exactly the stored ones (a float is written with 17 digits)."""
+    cols = [c[0] for c in con.execute(f"SELECT * FROM ({sql}) LIMIT 0", args).description]
+    each = ", ".join(f"""CASE typeof("{c}") WHEN 'real' THEN 'r' || printf('%!.17g', "{c}") WHEN 'text' THEN 't' || "{c}" """
+                     f"""WHEN 'blob' THEN 'b' || hex("{c}") ELSE "{c}" END""" for c in cols)
+    kinds = {"r": float, "t": str, "b": bytes.fromhex}
+    js = con.execute(f"SELECT json_group_array(json_array({each})) FROM ({sql})", args).fetchone()[0]
+    return [{c: kinds[v[0]](v[1:]) if isinstance(v, str) else v for c, v in zip(cols, row)} for row in json.loads(js)]
 
 
 @contextmanager

@@ -95,13 +95,32 @@ async function go(st, opts) {
   }
   if (opts.onCleared) opts.onCleared();
 }
+// The fix is saved at once and the server looks for more photos behind it: ask for them (same_id) every second, for 20
+// at most. Quiet: no spinner, no message when there are none, it takes too long or the server can't say.
+const EVERY = 1000, TRIES = 20;
+let asked = 0;                                      // the newest fix's: the wait for the one before ends
+const cancel = () => { asked++; };
+async function found(id, still) {
+  const mine = ++asked, end = Date.now() + EVERY * TRIES;
+  while (Date.now() < end) {
+    await new Promise(done => setTimeout(done, EVERY));
+    if (mine !== asked || !still()) return null;
+    let r;
+    try { r = await send("api/v1/objects/offers/" + id, {toast: false, timeout: 5000}); } catch (e) { return null; }
+    if (mine !== asked || !still()) return null;
+    if (r.state !== "working") return r.state === "ready" ? r.same : null;
+  }
+  return null;
+}
 // after a fix to "Not an animal" (the answer of POST api/v1/corrections): the offer under host (a card: after it in its
 // gallery; the viewer's message area: in it). Quiet when there's nothing to offer, or the page moved on.
-function offer(saved, host, opts) {
+async function offer(saved, host, opts) {
   opts = opts || {};
-  const r = saved && saved.same;
-  if (!r || !host) return;
-  if (!r.total || !host.isConnected || (opts.here && !opts.here())) return;
+  cancel();
+  if (!saved || !host) return;
+  const still = () => host.isConnected && host.getClientRects().length > 0 && (!opts.here || opts.here());
+  const r = saved.same || (saved.same_id ? await found(saved.same_id, still) : null);
+  if (!r || !r.total || !still()) return;
   if (window.chfFix && window.chfFix.isOpen()) return;                  // the owner is fixing the next one already
   const el = document.createElement("div");
   el.className = "samepanel" + (opts.inside ? " inviewer" : "");
@@ -151,5 +170,5 @@ async function settings(el, opts) {
     again();
   });
 }
-window.chfSame = {offer, settings, close, isOpen: () => !!open, html, listHtml};      // html, listHtml: for the tests
+window.chfSame = {offer, cancel, settings, close, isOpen: () => !!open, html, listHtml};      // html, listHtml: for the tests
 })();
