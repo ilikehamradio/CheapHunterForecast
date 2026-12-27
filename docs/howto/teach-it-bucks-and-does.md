@@ -27,6 +27,8 @@ The only way to get bucks and does apart: the built-in starter calls every deer 
   photos that look the same follow.
 - Only one crop per camera per hour is shown, so a burst of near-identical frames doesn't use up your taps.
 - **Other species** lists only the animals checked in [Animals in your area](choose-the-animals-in-your-area.md).
+- *"Teaching needs the animal models first"*: [download the models](download-the-detection-models.md) in
+  **Settings → Advanced → Detection models**.
 - *"Nothing to label yet"*: no photos have been processed with the models yet: check **Settings → Status**.
 - *"Nothing left to label right now"*: you've seen every crop. New photos bring more.
 

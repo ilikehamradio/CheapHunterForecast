@@ -353,14 +353,15 @@ ends in a button that opens the place that fixes it. What they mean:
    installed yet: new photos wait in line."** instead.
 2. **"… photos waiting to be processed."** The models are working through your photos. The page updates by itself.
    A few thousand photos can take an hour or more on a small server.
-3. **"Not enough … visits to forecast yet (… so far; it takes about 12)."** Keep the cameras running: the
+3. **"No forecast yet: it needs photos first."** No photo has been checked for animals yet. Steps 1 and 2 fix it.
+   **"Not enough … visits to forecast yet (… so far; it takes about 12)."** Keep the cameras running: the
    forecast needs about a dozen visits of an animal first: usually 2 to 4 weeks of photos from a camera at a busy
    spot.
 4. **"No location set, so there are no sun times, dawn/dusk or weather there."** (or **"No location for** *a
    property*…**"**). No sunrise, sunset or weather until you [set the location](#set-the-location-time-zone-and-weather):
    press the notice's **Set the location** button, or **Set your location for sun times** on the Today card.
 
-![A brand-new server's report: the Getting started card with its Download models step, today's sun times and moon, and a note that there aren't enough visits to forecast yet](images/web-new-server.webp)
+![A brand-new server's report: the Getting started card with its Download models step, today's sun times and moon, Newest photo none yet, and the start of This week, with no forecast yet](images/web-new-server.webp)
 
 A typical first day: download the models, check the photo count in **Settings → Status**, then come back once the
 photos are done.
@@ -400,6 +401,8 @@ The browser you set the server up with is signed in already. On another browser 
   the same box: it opens the read-only shared view ([how](#use-a-share-key-someone-gave-you)).
 - It says **Wrong access key**, or you lost it? Click **Lost your key?** under the box, or see
   [find a lost admin access key](#find-a-lost-admin-access-key-or-fix-wrong-access-key).
+- **In the [new pages](#open-the-new-pages-first)** there's one box and nothing to pick: paste any key, code or message in it
+  and tap **Sign in**. **Where do I find it?** helps if you lost it.
 - To sign out of a browser (a camp or family computer), click **Sign out** at the top of the page.
 
 > **Good to know**
@@ -644,7 +647,7 @@ Other words you may see there:
    [teach it bucks and does](#teach-it-bucks-and-does).
 4. **Photos still waiting**: the models are still working, or [aren't installed](#download-the-animal-spotting-models).
 
-![A new server's report: the models aren't installed yet, photos are waiting, and there aren't enough visits to forecast yet](images/web-new-server.webp)
+![A new server's report: Getting started with photos added and a Download models button, Newest photo none yet, and the start of This week, with no forecast yet](images/web-new-server.webp)
 
 > **Good to know**
 >
@@ -854,7 +857,7 @@ The month you pick lasts while the page is open. Reloading the page goes back to
 6. Close it with **×**, the Escape key, or a click on the dark background. The keyboard goes back to the photo you
    opened, and Tab only moves between the viewer's own buttons while it's open.
 
-![A photo opened large over the dimmed page: a buck at night, Photo 1 of 3 with its own time and camera, the small pictures of its visit, and the Wrong animal?, Show this day and Download buttons underneath](images/web-lightbox.webp)
+![A photo opened large over the dimmed page: a buck at night, Photo 2 of 3 with its own time and camera, the small pictures of its visit, and the Wrong animal?, Show this day and Download buttons underneath](images/web-lightbox.webp)
 
 - "Very likely buck" (90% sure or more), "Probably buck" (60% or more) or "Maybe buck" is how sure the species
   classifier is; point at it to see the percent. "Checked by you" photos are ones you fixed or labeled on the
@@ -1615,6 +1618,8 @@ Remember to cancel the login or key in the service itself too.
    **Details**; a NAS, bucket or cloud storage shows the full warning.
 6. Keep the page open until it's done. At the end it says, for example, "42 added, 3 already there, 1 not a photo",
    and a new camera's folder shows up in **Folders & cameras** right away.
+   No [animal-spotting models](#download-the-animal-spotting-models) yet? It says the photos wait in line until they're
+   downloaded.
 
 ![The Upload photos card while 40 photos go to one camera: 12 of 40, an orange bar, the size sent, the speed and the time left, a Stop button and Keep this page open until it's done](images/settings-upload-progress.webp)
 
@@ -1665,6 +1670,8 @@ Step by step: [Upload photos](install/upload/README.md). The full warning:
 
 ![The Upload photos card when it's done: photos added, and being checked for animals now](images/settings-upload-done.webp)
 
+- No [animal-spotting models](#download-the-animal-spotting-models) on the server yet? The photos are saved and wait in
+  line until they're downloaded.
 - Photos already there are skipped, so you can simply send them again.
 - The same write warning as on the web page applies the first time, and the same limits: it never overwrites or
   deletes anything.
@@ -2302,6 +2309,8 @@ The only way to get bucks and does apart: the built-in starter calls every deer 
   photos that look the same follow.
 - Only one crop per camera per hour is shown, so a burst of near-identical frames doesn't use up your taps.
 - **Other species** lists only the animals checked in [Animals in your area](#choose-the-animals-that-live-where-your-cameras-are).
+- *"Teaching needs the animal models first"*: [download the models](#download-the-animal-spotting-models) in
+  **Settings → Advanced → Detection models**.
 - *"Nothing to label yet"*: no photos have been processed with the models yet: check **Settings → Status**.
 - *"Nothing left to label right now"*: you've seen every crop. New photos bring more.
 
@@ -3001,7 +3010,8 @@ Restoring **replaces everything on this server** with what's in the backup. Your
 3. If it has a password, type it in **Backup password**.
 4. Click **Restore from a backup…**. Read the red box, then click **Replace everything** (or **Cancel**).
 5. The server checks the whole file first, then restarts by itself and the page reloads.
-6. If the backup came from another server, sign in with **that** server's admin access key.
+6. If the backup came from another server, sign in with **that** server's admin access key. The sign-in page
+   reminds you.
 7. [Download the models](#download-the-animal-spotting-models) if they aren't there yet.
 
 ![The confirm box: This replaces everything on this server, what is replaced, that photos aren't touched, that the server restarts by itself, and Replace everything and Cancel](images/settings-restore-confirm.webp)
@@ -3046,7 +3056,7 @@ From a terminal: `chforecast restore FILE` (stop the server first). Details: [Re
 3. Open the new server's setup link and continue past the first page.
 4. On **Where are your cameras?**, click **Moving from another server? Restore a backup instead**.
 5. Choose the backup file, type its password, click **Restore from a backup…**, then **Replace everything**.
-6. Sign in with the old server's admin access key, then [download the models](#download-the-animal-spotting-models).
+6. When it says **Done**, click **Sign in** and use the old server's admin access key, then [download the models](#download-the-animal-spotting-models).
 
 ![The setup wizard's Restore from a backup page on a phone: choose the backup file, its password, the Restore from a backup button, and Back to setup](images/setup-restore.webp)
 
@@ -3209,7 +3219,7 @@ the [export tool](../tools/export/README.md), install it here.
 3. You'll see "Installed your species model", and **Species model: your own (classifier.json)**. A line at the top
    says **Updating animal labels: X of Y** while every photo is labeled again.
 
-![The Detection models card with its Details: the files, their status and Check the files](images/settings-models.webp)
+![The Detection models card: ready, the species model in use, Install your own species model with its Upload classifier.json… button, and the Details with the files](images/settings-models.webp)
 
 - The one it replaces is kept as `classifier.json.bak`.
 - If the file is wrong, the message says why and nothing changes. It must be the export tool's JSON, made for
@@ -3257,7 +3267,7 @@ The labels from the old model are replaced when you relabel; a backup made befor
      count as animals; lower it if animals are missed.
    - **Ignore repeat detections**: leaves out a bucket or stump the camera keeps calling an animal (default on).
      Still see one? [Say so once](#leave-out-a-stump-or-a-salt-block-it-takes-for-an-animal), and the server remembers it.
-3. Click **Save**.
+3. Click **Save**. Until then it says **Not saved yet**, and leaving Settings asks first.
 
 ![The Detection and counting card: check interval, visit gap, minimum animal confidence, ignore repeat detections, open the new pages first, the folded expert settings, Save and Recount now](images/settings-detection.webp)
 
@@ -3340,7 +3350,8 @@ From a terminal: `docker compose exec forecast chforecast status`.
 3. Use `https://` where you can. Never `localhost` or `127.0.0.1`: those only work on the server itself, so the
    page warns and suggests your server's home-network address when it can see one (on Docker Desktop, use the
    computer's address, like `http://192.168.50.50:8080`).
-4. Click **Save**, then [connect the app again](#connect-your-phone-the-cheaphunter-app).
+4. Click **Save**, then [connect the app again](#connect-your-phone-the-cheaphunter-app). Until you save, it says **Not saved yet**, and
+   leaving Settings asks first.
 
 ![Change the server's address, opened: the public address and a Save button](images/settings-server-address.webp)
 
@@ -3386,7 +3397,7 @@ A plain `http://` address works, with a warning: fine at home; for use away from
    proxy you already run ([reverse proxy guide](reverse-proxy.md)), or a private network such as Tailscale.
 4. Then [change the server's address](#change-the-servers-address-for-the-app) to the `https://` one and pair the app again.
 
-![The pairing card for an http address: a notice that the access key travels unencrypted on the home network and the app will ask before using it](images/settings-pairing-http.webp)
+![The Connect your phone card for an http address: Change the server's address open, with a note under the address that the connection isn't encrypted, fine at home](images/settings-pairing-http.webp)
 
 - An `http://` address that isn't on your home network gets a stronger warning: anyone along the way could read
   your access key and take control of the server.

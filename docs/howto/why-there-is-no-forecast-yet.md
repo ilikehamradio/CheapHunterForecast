@@ -20,4 +20,4 @@ disclaimers: forecast-limits
    [teach it bucks and does](teach-it-bucks-and-does.md).
 4. **Photos still waiting**: the models are still working, or [aren't installed](download-the-detection-models.md).
 
-![A new server's report: the models aren't installed yet, photos are waiting, and there aren't enough visits to forecast yet](../images/web-new-server.webp)
+![A new server's report: Getting started with photos added and a Download models button, Newest photo none yet, and the start of This week, with no forecast yet](../images/web-new-server.webp)

@@ -5,7 +5,8 @@
 1. On the NAS, make a **user that can only read** the camera folder.
 2. **Settings → Photos → Photo source → Choose your storage → More choices for tech folks**, then under **Your own server or NAS** pick **SFTP**, **SMB**
    or **WebDAV**.
-3. Fill in the address, that user and its password, and the folder. Press **Test connection**, then **Save**.
+3. Fill in the address, that user and its password (for SMB, the share too). Press **Test connection**, then
+   [choose the folder](choose-folder.md) that holds your camera folders.
 
 <img src="../../images/settings-cloud-sftp-fingerprint.webp" width="420" alt="The SFTP form for nas.example.lan, port 22, user trailcam, and the server's made-up fingerprint to compare, with It matches: trust this server">
 

@@ -8,7 +8,8 @@ Each photo shows a bar while it's sent, and a bar shows the whole upload. At the
 **42 added, 3 already there, 1 not a photo**.
 
 - **added:** saved, and being checked for animals now. They show up in the forecast and the Photos tab as they're
-  done.
+  done. No animal-spotting models on the server yet? Then the photos are saved and wait in line until you
+  [download them](../../howto/download-the-detection-models.md).
 - **already there:** you uploaded that photo before (or an SD card or the SFTP inbox brought it in): skipped.
 - **not a photo / too big:** left out.
 - **didn't upload:** the connection dropped too often. Press **Try those again**: photos already sent are skipped.

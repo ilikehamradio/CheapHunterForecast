@@ -1,10 +1,10 @@
 # CheapHunter Forecast
 
-**Your trail-camera photos, turned into an hourly hunting forecast, on your own server.**
+**Your trail-camera photos, turned into a hunting forecast, on your own server.**
 
 CheapHunter Forecast watches the folder where your trail-camera photos land, finds and labels the animals in them,
-and learns when each animal shows up at each spot. It then combines that with the weather forecast to rate every hour
-of the coming week, and shows the result in your browser and on the Forecast screen of the
+and counts when each animal shows up at each spot. It shows when deer have been moving, next to the weather, wind and
+shooting light of the coming week, in your browser and on the Forecast screen of the
 [CheapHunter](https://github.com/ilikehamradio/cheapHunter) app.
 
 - **Self-hosted.** It runs on your machine: a $5 cloud VM, a Raspberry Pi 5, a home PC or a NAS.
@@ -32,7 +32,7 @@ of the coming week, and shows the result in your browser and on the Forecast scr
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/web-season-log.webp" alt="The Season log, photos by day: the month and year pickers on this month, a Cameras picker, the animals spotted that month with All picked, a month calendar with each day colored by its visits and a small "people" tag on days someone was at the camera, and beside it the photos from today: the hours, weather and moon, the visits hour by hour, and that day's trail-camera photos"><br><b>Season log: photos by day.</b> The last 14 days to start, any range a click away, or a month's calendar: pick a day to see its photos, hours and weather.</td>
+<td width="50%"><img src="docs/images/web-season-log.webp" alt="The Season log, photos by day: the month and year pickers on this month, a Cameras picker, the animals spotted that month with All picked, a month calendar with each day colored by its visits and a small "people" tag on days someone was at the camera, and beside it the photos from one busy day: the hours, weather and moon, the visits hour by hour, and that day's trail-camera photos"><br><b>Season log: photos by day.</b> The last 14 days to start, any range a click away, or a month's calendar: pick a day to see its photos, hours and weather.</td>
 <td width="50%"><img src="docs/images/web-photos.webp" alt="The Photos tab: a grid of trail-camera photos of coyotes by day and by infrared at night, each cropped to the animal, with the model's guess, the date, time and temperature"><br><b>Photos.</b> The less common visitors, rarest first, cropped to the animal.</td>
 </tr>
 <tr>
@@ -93,7 +93,7 @@ trail-cam photos by the project author ([CC BY 4.0](docs/media.md#demo-trail-cam
 - **Works with your storage, with limited access only:** a local folder, your NAS or server (SFTP, SMB, WebDAV),
   Nextcloud or ownCloud (an app password or a share link), S3 or Backblaze B2 (a key for one bucket), or
   Google Drive and OneDrive (read-only sign-in), connected from the browser. Read-only is the default and the safest
-  choice; only Upload photos needs write access (never delete), and Google Drive and OneDrive stay read-only
+  choice; only Upload photos and moving loose photos need write access, and Google Drive and OneDrive stay read-only
   ([how](docs/sources.md#write-access-for-upload-photos)).
   [Why only these?](docs/sources.md#why-only-these)
 - **Upload photos** from the web page or the CheapHunter app (owner only): pick photos or a whole SD card's folder,
@@ -107,7 +107,7 @@ trail-cam photos by the project author ([CC BY 4.0](docs/media.md#demo-trail-cam
 - **Phone app pairing by QR code**, and **read-only share keys** for hunting partners, made in the web app or the
   CheapHunter app and limited to the properties
   and cameras you choose. A share key works in the CheapHunter app and on the web page, where it opens your own
-  page, read-only: the forecast, and the season log, patterns and bucks if you allow activity. Some states
+  page, read-only: the forecast, and the season log and patterns if you allow activity. Some states
   restrict sharing recent game sightings or trail-camera data during hunting season: activity is off unless you
   turn it on and confirm. Never settings,
   Teach, notes, locations or anything that changes. Photos

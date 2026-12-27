@@ -7,7 +7,8 @@
 Under **Which camera are they from?** pick the camera, or **New camera…** and type its name (for example
 `North feeder`). One upload is one camera: do each camera's photos on their own.
 
-**What you'll see:** the camera you used last is already picked.
+**What you'll see:** **Pick a camera…**, or your default camera if you
+[set one](../../howto/rename-a-camera.md). With one camera, it's picked for you.
 
 <details>
 <summary>Names</summary>

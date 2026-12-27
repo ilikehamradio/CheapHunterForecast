@@ -25,4 +25,6 @@ The browser you set the server up with is signed in already. On another browser 
   the same box: it opens the read-only shared view ([how](open-a-share-key-you-were-given.md)).
 - It says **Wrong access key**, or you lost it? Click **Lost your key?** under the box, or see
   [find a lost admin access key](find-a-lost-admin-token.md).
+- **In the [new pages](open-the-new-pages.md)** there's one box and nothing to pick: paste any key, code or message in it
+  and tap **Sign in**. **Where do I find it?** helps if you lost it.
 - To sign out of a browser (a camp or family computer), click **Sign out** at the top of the page.

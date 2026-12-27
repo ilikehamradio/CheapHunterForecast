@@ -10,7 +10,7 @@ suggestion in brackets:
 1. **Photo source** `[local:/photos]`: Enter.
 2. **Folder that holds the photos** `[/opt/cheaphunter-forecast/photos]`: Enter, or type your own photo folder.
 
-![The installer after Docker: Docker and Compose versions, Release v0.1.5, Settings (Enter accepts the suggestion in brackets), and the question Photo source](../images/linux-03-docker-done.webp)
+![The installer after Docker: Docker and Compose versions, the release number, Settings (Enter accepts the suggestion in brackets), and the question Photo source](../images/linux-03-docker-done.webp)
 
 **What you'll see:** the Docker version, the release it installs, and the first question.
 

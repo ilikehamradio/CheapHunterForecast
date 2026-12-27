@@ -19,14 +19,15 @@ ends in a button that opens the place that fixes it. What they mean:
    installed yet: new photos wait in line."** instead.
 2. **"… photos waiting to be processed."** The models are working through your photos. The page updates by itself.
    A few thousand photos can take an hour or more on a small server.
-3. **"Not enough … visits to forecast yet (… so far; it takes about 12)."** Keep the cameras running: the
+3. **"No forecast yet: it needs photos first."** No photo has been checked for animals yet. Steps 1 and 2 fix it.
+   **"Not enough … visits to forecast yet (… so far; it takes about 12)."** Keep the cameras running: the
    forecast needs about a dozen visits of an animal first: usually 2 to 4 weeks of photos from a camera at a busy
    spot.
 4. **"No location set, so there are no sun times, dawn/dusk or weather there."** (or **"No location for** *a
    property*…**"**). No sunrise, sunset or weather until you [set the location](set-the-location-and-time-zone.md):
    press the notice's **Set the location** button, or **Set your location for sun times** on the Today card.
 
-![A brand-new server's report: the Getting started card with its Download models step, today's sun times and moon, and a note that there aren't enough visits to forecast yet](../images/web-new-server.webp)
+![A brand-new server's report: the Getting started card with its Download models step, today's sun times and moon, Newest photo none yet, and the start of This week, with no forecast yet](../images/web-new-server.webp)
 
 A typical first day: download the models, check the photo count in **Settings → Status**, then come back once the
 photos are done.

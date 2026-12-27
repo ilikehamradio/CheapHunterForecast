@@ -171,7 +171,8 @@ async function main() {
     release: mf.release, title: mf.title, total_size: mf.files.reduce((a, f) => a + f.size, 0), installed: true,
     source: mf.base_url, hosts: mf.hosts,
     files: mf.files.map((f) => ({ ...f, url: mf.base_url.replace(/[^/]+$/, f.release || mf.release) + "/" + f.name, state: "ok", partial: 0 })),
-    job: { state: "idle" }, detector_installed: true, classifier: "Classifier", models_dir: "/data/models" }) }));
+    job: { state: "idle" }, detector_installed: true, classifier: "Classifier", models_dir: "/data/models",
+    embedder: { id: "bioclip2", name: "BioCLIP 2" }, labels: { head: "starter", classified: true, own_model: false } }) }));
   await page.goto(base + "/#settings");
   await page.locator("#srccard dl").waitFor();
   await page.locator("#server dl").waitFor();
@@ -535,6 +536,9 @@ async function main() {
   // and the success message answered inside the browser, so the demo server never restarts.
   const DEMO_PW = "example-password-for-the-docs";
   const bk = card("Backup and restore");
+  await bk.locator("#bkprotect").uncheck();
+  await shot("settings-backup-no-password", bk);
+  await bk.locator("#bkprotect").check();
   await bk.locator("#bkpass").fill(DEMO_PW);
   await bk.locator("#bkpass2").fill(DEMO_PW);
   await shot("settings-backup", bk);
@@ -542,9 +546,6 @@ async function main() {
   await bk.locator("#bkmsg.okmsg").waitFor();
   await shot("settings-backup-downloaded", bk);
   const file = await dl.path();
-  await bk.locator("#bkprotect").uncheck();
-  await shot("settings-backup-no-password", bk);
-  await bk.locator("#bkprotect").check();
   // the download as the browser saved it, under its own name (Playwright keeps it under a random one)
   await bk.locator("#rsfile").setInputFiles({ name: dl.suggestedFilename(), mimeType: "application/octet-stream",
     buffer: require("fs").readFileSync(file) });

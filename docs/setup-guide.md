@@ -139,12 +139,12 @@ also starts the small SD-card add-on ([SD-card import](#sd-card-import) explains
 
 **6. First run.** Open `http://192.168.50.50/` from a phone or computer on the same Wi-Fi and follow the
 [setup page](#first-run-set-it-up-in-the-browser). On a Pi it has one more step, **Use an external drive for
-photos**: with the drive found, press **Read photos from the drive**. Then [pair the app](#5-pair-the-cheaphunter-app),
+photos**: when it shows your drive, press **Read photos from the drive**, then **Continue**. Then [pair the app](#5-pair-the-cheaphunter-app),
 and turn on the [SFTP inbox](#sftp-inbox-copy-from-your-phone-or-computer) or [SD-card import](#sd-card-import) in
 Settings if you want them. Everything about plain `http://` at home in [Route C](#route-c-a-box-on-your-home-network)
 applies here too.
 
-![The setup page on a Raspberry Pi, offering an external drive for photos](images/setup-storage.webp)
+![The setup page on a Raspberry Pi with no drive yet: the steps to rename a USB drive CHFPHOTOS and add it, and Skip for now](images/setup-storage.webp)
 
 ### Route A: a fresh cloud VM, with built-in HTTPS
 
@@ -512,7 +512,7 @@ With Stack 1 or 2, and Nginx Proxy Manager (NPM) on the same Docker network:
 1. **Hosts → Proxy Hosts → Add Proxy Host.** Domain name `forecast.example.com` (point its DNS at your server
    first). Scheme `http`, Forward Hostname / IP **`cheaphunter-forecast`** (the container name from the stack:
    this project's default, or your own if you changed it), Forward Port **`80`**. Turn on **Block Common Exploits**.
-2. **SSL tab:** **Request a new SSL Certificate** (Let's Encrypt), and turn on **Force SSL** and **HTTP/2 Support**.
+2. **SSL tab:** **Request a new Certificate** (Let's Encrypt), and turn on **Force SSL** and **HTTP/2 Support**.
    Save.
 3. Check it: `https://forecast.example.com/api/v1/health` in a browser shows `{"ok":true,...}`.
 
@@ -961,7 +961,7 @@ page ([user guide](howto/teach-it-bucks-and-does.md)).
 
 **The easy way: one tap.** You may have done this already in the setup page's **Animal detection** step. If not:
 
-1. In the web app, open **Settings**, then find the **Detection models** card.
+1. In the web app, open **Settings → Advanced**, then find the **Detection models** card.
 
    ![The Detection models card on a new server: your server needs its animal-spotting brains, a one-time download of about 390 MB, a big Download models button, the credits and a closed Details section](images/settings-models-download.webp)
 

@@ -17,7 +17,7 @@ disclaimers: forecast-limits
      count as animals; lower it if animals are missed.
    - **Ignore repeat detections**: leaves out a bucket or stump the camera keeps calling an animal (default on).
      Still see one? [Say so once](leave-out-a-stump-or-salt-block.md), and the server remembers it.
-3. Click **Save**.
+3. Click **Save**. Until then it says **Not saved yet**, and leaving Settings asks first.
 
 ![The Detection and counting card: check interval, visit gap, minimum animal confidence, ignore repeat detections, open the new pages first, the folded expert settings, Save and Recount now](../images/settings-detection.webp)
 

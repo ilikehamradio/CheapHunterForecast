@@ -18,6 +18,8 @@ disclaimers: file-moves
 
 ![The Upload photos card when it's done: photos added, and being checked for animals now](../images/settings-upload-done.webp)
 
+- No [animal-spotting models](download-the-detection-models.md) on the server yet? The photos are saved and wait in
+  line until they're downloaded.
 - Photos already there are skipped, so you can simply send them again.
 - The same write warning as on the web page applies the first time, and the same limits: it never overwrites or
   deletes anything.

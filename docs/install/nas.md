@@ -13,7 +13,8 @@
    from the Portainer steps: it's the same file.
 3. **Keep the server's data on the NAS's own disks**, in the Docker volumes the stack makes (its data, and
    `photos` for photos kept on the server). Don't point them at a share mounted from another machine.
-4. **Port 80 taken?** NAS web pages often use it. Change `"80:80"` to `"8080:80"`; the address becomes
+4. **Port 80 taken?** NAS web pages often use it. In the stack without a reverse proxy (it's folded under the main one),
+   change `"80:80"` to `"8080:80"`; the address becomes
    `http://192.168.50.50:8080` (your NAS's address).
 
 Then [set it up in the browser](setup/README.md). To update it later: [Update the Portainer stack](portainer/update.md)

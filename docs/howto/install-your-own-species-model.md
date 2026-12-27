@@ -16,7 +16,7 @@ the [export tool](../../tools/export/README.md), install it here.
 3. You'll see "Installed your species model", and **Species model: your own (classifier.json)**. A line at the top
    says **Updating animal labels: X of Y** while every photo is labeled again.
 
-![The Detection models card with its Details: the files, their status and Check the files](../images/settings-models.webp)
+![The Detection models card: ready, the species model in use, Install your own species model with its Upload classifier.json… button, and the Details with the files](../images/settings-models.webp)
 
 - The one it replaces is kept as `classifier.json.bak`.
 - If the file is wrong, the message says why and nothing changes. It must be the export tool's JSON, made for
