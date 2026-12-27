@@ -230,10 +230,10 @@ def _wanted(con, s: Settings, targets, contain) -> dict:
 def _recount_batch(con, s: Settings, part: list, requeue: bool, contain, stats: dict, wanted: dict | None = None):
     q = ",".join("?" * len(part))
     # read in one step each (db.at_once): beside a busy thread, row by row took a whole recount minutes. In the order of
-    # their ids: the order the photos are rewritten in decides the visits' ids
+    # their paths, always: it decides the visits' ids, and which of two equal photos of one second stands for a visit
     photos = {r["photo_id"]: r for r in sorted(db.at_once(
-        con, f"SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND {db.TS_OK} AND photo_id IN ({q})",
-        part), key=lambda r: r["photo_id"])}
+        con, f"SELECT photo_id, camera, ts, ir, source_id, path FROM photos WHERE status = 'done' AND {db.TS_OK} "
+             f"AND photo_id IN ({q})", part), key=lambda r: (r["source_id"], r["path"]))}
     dets, have = defaultdict(list), defaultdict(list)
     for r in sorted(db.at_once(con, pipeline.DET_SELECT + f" WHERE d.photo_id IN ({q})", part), key=lambda r: r["det_id"]):
         dets[r["photo_id"]].append(r)

@@ -367,3 +367,18 @@ def test_a_visit_s_fix_and_a_recount_take_few_database_steps(tmp_path):
     many = [q for q in ran if q.startswith("SELECT") and "photo_id IN (" in q and "photo_hashes" not in q
             and "json_group_array" not in q and "LIMIT 0" not in q]
     assert not many, many[0][:200]
+
+
+def test_a_recount_writes_a_batch_in_the_order_of_the_paths(tmp_path):
+    """Not in whatever order an index gives them: it decides which of two equal photos stands for a visit."""
+    from chforecast import recount
+    con, s = visit_db(tmp_path, "order")
+    with con:
+        for name in ("a/9.jpg", "a/2.jpg", "a/5.jpg", "a/1.jpg"):
+            pid = con.execute("INSERT INTO photos (path, size, status, camera, ts, queued_at) VALUES (?, 1, 'done', 'a', "
+                              "'2026-11-03T06:00:00', '')", (name,)).lastrowid
+            con.execute("INSERT INTO detections (photo_id, cat, conf, x, y, w, h, label, label_prob, label_source) "
+                        "VALUES (?, 'animal', 0.9, 0.1, 0.2, 0.1, 0.1, 'doe', 0.9, 'model')", (pid,))
+    recount.recount(con, s)
+    assert [r[0] for r in con.execute("SELECT path FROM sightings JOIN photos USING (photo_id) ORDER BY sighting_id")] \
+        == ["a/1.jpg", "a/2.jpg", "a/5.jpg", "a/9.jpg"]
