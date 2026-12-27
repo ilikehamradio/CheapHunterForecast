@@ -58,7 +58,7 @@ def test_a_saved_row_closes_at_once_with_a_spinner_and_comes_back_if_refused():
 
 
 def test_sections_are_drawn_again_by_morph():
-    for el in ("today", "best", "weekgrid", "weektabs", "weeklegend", "weekhint", "logsum", "cal", "patterns",
+    for el in ("today", "best", "weekgrid", "weektabs", "weeklegend", "weekhint", "cal", "patterns",
                "cameras", "method", "banners", "subtitle", "foot", "camsbox", "feederbox", "refillbox", "config",
                "config-det", "config-addr"):
         assert f'morph($("{el}"), ' in APP, el

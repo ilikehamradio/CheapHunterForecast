@@ -32,7 +32,7 @@ of the coming week, and shows the result in your browser and on the Forecast scr
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/web-season-log.webp" alt="The Season log, photos by day: the month and year pickers on this month, a Cameras picker, a month calendar with each day colored by deer visits and a small "people" tag on days someone was at the camera, and beside it the photos from today: the hours, weather and moon, the visits hour by hour, the Animals spotted row with All picked, and that day's trail-camera photos"><br><b>Season log: photos by day.</b> The last 14 days to start, any range a click away, or a month's calendar: pick a day to see its photos, hours and weather.</td>
+<td width="50%"><img src="docs/images/web-season-log.webp" alt="The Season log, photos by day: the month and year pickers on this month, a Cameras picker, the animals spotted that month with All picked, a month calendar with each day colored by its visits and a small "people" tag on days someone was at the camera, and beside it the photos from today: the hours, weather and moon, the visits hour by hour, and that day's trail-camera photos"><br><b>Season log: photos by day.</b> The last 14 days to start, any range a click away, or a month's calendar: pick a day to see its photos, hours and weather.</td>
 <td width="50%"><img src="docs/images/web-photos.webp" alt="The Photos tab: a grid of trail-camera photos of coyotes by day and by infrared at night, each cropped to the animal, with the model's guess, the date, time and temperature"><br><b>Photos.</b> The less common visitors, rarest first, cropped to the animal.</td>
 </tr>
 <tr>
@@ -75,8 +75,8 @@ trail-cam photos by the project author ([CC BY 4.0](docs/media.md#demo-trail-cam
   temperature and time of year.
 - **Season log, photos by day:** what your cameras actually recorded. It opens on the last 14 days (the animals
   spotted, counted in visits, then each visit's photo, newest first); Last 7 days, Last 30 days, the whole season and
-  Custom (From and To) are a click each, and so is a month calendar (month, year and camera pickers) where you pick a
-  day for its photos, hours and weather.
+  Custom (From and To) are a click each, and so is a month calendar (month, year and camera pickers) where you pick an
+  animal to count it alone, and a day for its photos, hours and weather.
 - **Patterns:** when each animal shows up, which light, temperature and moon bring it in, and what moves the odds.
 - **Several properties and cameras:** each property with its own location, weather, feeder and trip log. A property is
   only your own label, note and location: the server holds no landowner data. The feeder is for record keeping only

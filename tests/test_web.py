@@ -306,17 +306,22 @@ def test_photos_show_that_they_are_loading():
     assert "/thumb?v=4" in js                                      # browsers drop thumbnails cached before v4
 
 
-def test_day_chips_follow_the_one_animal_picker():
+def test_the_season_logs_animals_rule_everything_below_them():
     js = (Path(__file__).resolve().parents[1] / "src" / "chforecast" / "webapp" / "app.js").read_text()
     day = js[js.index("function renderDay"):js.index("// ------------------------------------------------------------------ patterns")]
-    assert "Animals spotted:" in day and "Came by" not in day
-    assert 'aria-pressed="\' + (!all && lit(g))' in day and "setAnimal(b.dataset.a)" in day
-    # All comes first, is picked each time a day is opened, and filters the day panel only
-    assert day.index('data-all="1"') < day.index('data-a="\' + esc(g)')
-    assert 'const all = cameBy.length > 0 && dayMode === "all", units = dayUnits(d), total = units.length;' in day and 'dayMode = "all"; renderLog();' in day
-    assert 'selDay = td.dataset.d; dayPicked = true; dayMode = "all"; renderLog();' in js
-    assert 'let dayPicked = false, dayMode = "all";' in js
-    assert 'function setAnimal(a) { animal = a; dayMode = "one"; renderReport(); }' in js
+    log = js[js.index("function renderLog"):js.index("function renderNoMonth")]
+    # "Animals spotted" sits right under the month, over the calendar and its sentence, and not again in the day card
+    assert log.index('class="calnav"') < log.index("animalChips(per, all, mName)") < log.index('id="logsum"') < log.index('<table class="cal"')
+    assert "Animals spotted:" not in day and "Animals spotted:" in js
+    # its own pick, one for the calendar and the ranges, which the animal picker at the top doesn't change
+    assert "function setAnimal(a) { animal = a; renderReport(); }" in js
+    assert "nameOf(animal)" not in log + day and "S.log[animal]" not in js
+    assert "animalChips(per, all, words)" in js[js.index("function renderRange"):js.index("function bindRange")]
+    # another day or month keeps the pick; a day without that animal offers all of them
+    assert 'selDay = td.dataset.d; dayPicked = true; dayAuto = ""; renderLog();' in log
+    assert '(all || shown.length ? "" : ALLBTN)' in day and "All animals</button>" in js
+    # a day a camera ran without it shows a quiet 0; a day with no photos at all is striped, whatever is picked
+    assert "off = cov === 0 && !A.n[d]" in log and '<span class="cn zero">0</span>' in log
     # the heading over the photos: the page's own day formatter, and the share key's scope
     assert "chfPlain.dayCaption({day: fmtDay(t)" in day and 'photos: can("photos")' in day
     assert "auto: start, month, today: d === iso(today())" in day
@@ -345,13 +350,15 @@ def test_day_caption_ties_the_photos_to_the_day():
         "picked_one_visit": {"n": 1},
         "picked_buck": {"n": 3, "group": "Buck", "noun": "buck"},
         "none_others": {"others": 4},
+        "latest_buck": {"n": 1, "auto": "latest", "noun": "buck", "group": "Buck"},
         "none_buck_others": {"others": 2, "noun": "buck", "group": "Buck"},
-        "none_alone": {},
+        "none_alone": {"all": True},
+        "none_one_alone": {},
         "none_today": {"today": True},
         "guest_nophotos": {"all": True, "n": 2, "photos": False},
         "guest_nophotos_default": {"n": 2, "auto": "latest", "photos": False},
         "guest_nophotos_none": {"photos": False, "others": 1},
-        "guest_nophotos_alone": {"photos": False},
+        "guest_nophotos_alone": {"all": True, "photos": False},
         # with All, the heading starts with the picked animal's visits (cal, counted as on the calendar), then the rest
         "cal_all": {"all": True, "n": 3, "cal": 2, "others": 1, "auto": "today", "today": True},
         "cal_all_one": {"all": True, "n": 1, "cal": 1},
@@ -365,21 +372,22 @@ def test_day_caption_ties_the_photos_to_the_day():
     assert out["today_all"] == {"title": "Photos from Wed Dec 23 (today)", "head": "7 visits, all animals",
                                 "note": "Today is picked to start. Pick any day on the calendar to see its photos."}
     assert out["latest_one"] == {"title": "Photos from Wed Dec 23", "head": "All deer · 1 visit",
-                                 "note": "Picked to start: the latest day in December with photos. Pick any day on the calendar to see its photos."}
+                                 "note": "Picked to start: the latest day in December with deer photos. Pick any day on the calendar to see its photos."}
     assert out["picked_all"] == {"title": "Photos from Wed Dec 23", "head": "5 visits, all animals", "note": ""}
     assert out["picked_one_visit"]["head"] == "All deer · 1 visit"
     assert out["picked_buck"]["head"] == "Buck · 3 visits"
-    assert out["none_others"] == {"title": "Photos from Wed Dec 23", "head": "No deer photos found for Wed Dec 23",
-                                  "note": "Other animals were spotted that day: pick All or one of them above to see their photos."}
-    assert out["none_buck_others"]["head"] == "No buck photos found for Wed Dec 23"
+    assert out["none_others"] == {"title": "Photos from Wed Dec 23", "head": "No deer on this day", "note": "Other animals were spotted that day."}
+    assert "the latest day in December with buck photos." in out["latest_buck"]["note"]
+    assert out["none_buck_others"]["head"] == "No buck on this day"
     assert out["none_alone"] == {"title": "Photos from Wed Dec 23", "head": "No animal photos found for Wed Dec 23",
                                  "note": "The cameras may have been running but caught no animals, or that day’s photos haven’t been added yet."}
+    assert out["none_one_alone"] == {**out["none_alone"], "head": "No deer on this day"}
     assert out["none_today"]["title"] == "Photos from Wed Dec 23 (today)"
     assert out["guest_nophotos"] == {"title": "Visits on Wed Dec 23", "head": "2 visits, all animals", "note": "Photos aren’t shared with this key."}
-    assert out["guest_nophotos_default"]["note"] == ("Picked to start: the latest day in December with visits. Pick any day on the "
+    assert out["guest_nophotos_default"]["note"] == ("Picked to start: the latest day in December with deer visits. Pick any day on the "
                                                      "calendar to see its visits. Photos aren’t shared with this key.")
-    assert out["guest_nophotos_none"]["head"] == "No deer visits found for Wed Dec 23"
-    assert out["guest_nophotos_none"]["note"].endswith("to see their visits. Photos aren’t shared with this key.")
+    assert out["guest_nophotos_none"]["head"] == "No deer on this day"
+    assert out["guest_nophotos_none"]["note"].endswith("that day. Photos aren’t shared with this key.")
     assert out["guest_nophotos_alone"]["head"] == "No visits found for Wed Dec 23"
     assert out["cal_all"]["head"] == "2 deer visits · 1 other animal visit"
     assert out["cal_all"]["note"] == "Today is picked to start. Pick any day on the calendar to see its photos."
@@ -505,7 +513,7 @@ def test_season_log_opens_on_last_14_days_with_every_range_a_click_away():
     assert "u.slice().reverse()" in rng and "data-see=" in rng and "See this day" in rng
     assert "No animal visits in " in rng and 'data-view="season">Whole season' in rng and 'data-view="calendar">Open the calendar' in rng
     assert "Photos aren’t shared with this key." in rng
-    assert 'if ($("lbday")) $("lbday").onclick' in js and 'seeDay(d, "day")' in js   # the viewer's day opens the calendar
+    assert 'if ($("lbday")) $("lbday").onclick' in js and 'seeDay(d, "day", g === logAnimal)' in js   # the viewer's day opens the calendar
     for el in ('id="logview" class="chips logview" role="group" aria-label="Show" hidden', 'id="logcustom"', 'type="date" id="logfrom"',
                'type="date" id="logto"', 'class="logwrap" id="logwrap"', 'class="card" id="rangecard" hidden'):
         assert el in html, el
@@ -725,7 +733,7 @@ def test_wrong_animal_only_on_cards_with_a_photo():
 def test_season_calendar_has_few_marks_and_plain_words():
     """F8, F28, F29: the season calendar shows a color, a count and a small "people" tag only (no camera mark, no week
     column, no today or day-shown keys), the key says what red and gray mean in one line, the empty month doesn't
-    blame the cameras, and the summary says "deer visits on N of M days the cameras were on"."""
+    blame the cameras, and the summary says "deer visits on N of the M days a camera was on"."""
     web = Path(__file__).resolve().parents[1] / "src" / "chforecast" / "webapp"
     js, html, css = (web / "app.js").read_text(), (web / "index.html").read_text(), (web / "app.css").read_text()
     log = js[js.index("function renderLog"):js.index("function renderNoMonth")]
@@ -734,7 +742,7 @@ def test_season_calendar_has_few_marks_and_plain_words():
                  "● ", "pmark", "blue = few", "selkey", "dnow", "today</span>", "day shown"):
         assert gone not in log, gone
     for word in ("Visits that day (red = busiest):", " = someone was at the camera", "Gray = no photos those days",
-                 '" days the cameras were on in <b>"', 'animal === "deer_all" ? "deer"', "someone was at the camera\""):
+                 'a camera was on in <b>"', " = camera on, no ", "someone was at the camera\""):
         assert word in log, word
     assert '<span class="ptag">people</span>' in js and "table.cal .ptag" in css and "youtag" not in js + css + html and "pmark" not in css + html
     assert "may have been off" not in empty + html and "No photos came in this month, or they haven’t been added to the server yet." in empty
@@ -765,3 +773,40 @@ def test_animal_nouns_say_deer_not_all_deer():
                    ["fox", "foxes"], ["turkey", "turkeys"]]
     app = (WEB_DIR / "app.js").read_text()
     assert "const nounOf = g => chfPlain.animalNoun(nameOf(g));" in app
+
+
+@pytest.mark.skipif(__import__("shutil").which("node") is None, reason="needs node")
+def test_season_log_counts_one_animal_from_the_visits_it_has():
+    """The calendar's numbers for the animal picked come from the visits already in the answer (no new server field, so
+    an older server or a share key without photos works the same), a buck and a doe together are one under All, and
+    junk or missing lists count nothing."""
+    import json
+    import subprocess
+    from chforecast.web import WEB_DIR
+    app = (WEB_DIR / "app.js").read_text()
+    fns = app[app.index("function logCounts(g)"):app.index("function fitChips(root)")]
+    js = ("globalThis.window = globalThis; require(%s); const chfPlain = window.chfPlain, DEER_KINDS = ['buck', 'doe', 'fawn', 'deer'];"
+          "const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'), nameOf = g => S.names[g] || g; let logAnimal = 'all', logAnimalName = '', chipsOpen = false, S;"
+          "const dayUnits = d => chfPlain.dayUnits(S.log, S.groups, DEER_KINDS, d);" % json.dumps(str(WEB_DIR / "plain.js"))
+          + fns + """
+const v = (d, id) => [d + "T06:00:00", d + "T06:05:00", 1, "cam-a", id, 0.9, "model", 40], out = {};
+S = {groups: ["deer_all", "doe", "buck", "gone"], names: {doe: "Doe", buck: "Buck", x: "<b>Hog"},
+  log: {deer_all: [v("2026-12-01", 1), v("2026-12-02", null)], doe: [v("2026-12-01", 1), v("2026-12-02", null)], buck: [v("2026-12-01", 1)]}};
+for (const g of ["all", "doe", "buck", "gone"]) out[g] = logCounts(g);
+out.proto = logCounts("__proto__");
+out.word = [logWord()];
+logAnimal = "x"; logAnimalName = "<b>Hog"; out.chips = animalChips({doe: 2, buck: 1}, 2, "December 2026"); out.word.push(logWord());
+logAnimalName = "Deer (sex unknown)"; out.word.push(logWord());
+S = {groups: [], names: {}, log: {}}; out.empty = logCounts("all");
+out.fit = [chfPlain.chipsThatFit([0, 0], 0, 8, 2, 0, 0), chfPlain.chipsThatFit(Array(9).fill(90), 288, 8, 2, 90, 8), chfPlain.chipsThatFit([], 288, 8, 2, 90, 0)];
+console.log(JSON.stringify(out));""")
+    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    both = {"2026-12-01": 1, "2026-12-02": 1}
+    assert out["all"] == out["doe"] == {"n": both, "ph": {"2026-12-01": 1}}
+    assert out["buck"]["n"] == {"2026-12-01": 1}
+    assert out["gone"] == out["proto"] == out["empty"] == {"n": {}, "ph": {}}
+    assert out["word"][0] == "animal" and out["word"][2] == "unknown-sex deer"
+    chips = out["chips"]
+    assert chips.index(">All 2<") < chips.index(">Doe 2<") < chips.index(">Buck 1<") < chips.index('aria-pressed="true">&lt;b>Hog 0<')
+    assert "Animals spotted in December 2026" in chips
+    assert out["fit"] == [[0, 1], [0, 1, 2, 3, 8], []]
