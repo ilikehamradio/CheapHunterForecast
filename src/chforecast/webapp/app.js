@@ -378,8 +378,13 @@ function renderFacts(m) {
   const td = today(), dayNo = t => Math.round((t - td) / DAY);
   const card = $("weeklist").closest(".card.wkcard"); card.hidden = !list.length; card.classList.add("facts");
   weekTabs(ctxs, multi, c || {name: ""});
-  $("weekh").hidden = $("weeklist").hidden = false; morph($("weeklist"), T.weekHtml(list));
-  $("weeklist").querySelectorAll("[data-wd]").forEach(b => b.onclick = () => openWeekDay(dayNo(Date.parse(b.dataset.wd))));
+  $("weekh").hidden = $("weeklist").hidden = false;
+  const paintDays = () => {
+    morph($("weeklist"), T.weekHtml(list, store.get("dayorder")));
+    $("weeklist").querySelectorAll("[data-order]").forEach(b => b.onclick = () => { store.set("dayorder", b.dataset.order); paintDays(); });
+    $("weeklist").querySelectorAll("[data-wd]").forEach(b => b.onclick = () => openWeekDay(dayNo(Date.parse(b.dataset.wd))));
+  };
+  paintDays();
   morph($("weekgrid"), ""); morph($("weeklegend"), "");
   const thru = T.through(m.odds_through); $("weekthru").hidden = !thru; $("weekthru").textContent = thru;
   $("weeklead").textContent = "What the cameras saw lately, counted from their photos, and the week’s weather. A guide, not a promise, and not legal advice:";

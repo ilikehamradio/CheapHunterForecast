@@ -175,6 +175,11 @@ button.sit:hover .see{text-decoration:underline}
 /* the busiest hours: the bright bar and bold words */
 .dfhours .top{font-weight:700;color:var(--text-primary)}.dfhours .top i{background:var(--link)}
 .wkdaybox table.dfwx{width:100%;border:0;border-collapse:collapse}.dfwx th,.dfwx td{padding:5px 8px 5px 0;border:0;border-top:1px solid var(--border);text-align:left;font-weight:400}.dfwx tbody th{white-space:nowrap;color:var(--text-secondary)}.dfwx td:last-child{padding-right:0;text-align:right}
+.dayorder{display:flex;max-width:360px;margin:12px 12px 0;border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.dayorder button{flex:1;min-width:0;min-height:40px;padding:8px;border:0;border-radius:0;background:none;color:var(--text-primary);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.dayorder button+button{border-left:1px solid var(--border)}.dayorder button[aria-pressed="true"]{background:var(--btn-primary);color:#fff}
+.dayorder button:focus-visible{outline:3px solid var(--link);outline-offset:-3px}@media (hover:none){.dayorder button{min-height:44px}}
+.waguess{margin:0;padding:10px 12px 0;font-size:13px;color:var(--text-secondary)}.warank{flex:none;min-width:1em;font-size:17px;font-weight:700;text-align:center;color:var(--text-secondary)}
 .wahead{padding:10px 34px 8px 12px;font-size:12px;text-align:right;color:var(--text-secondary)}
 .wa{display:flex;align-items:center;gap:8px;box-sizing:border-box;min-height:52px;padding:10px 12px;border-top:1px solid var(--border)!important;font-size:15px}.wa:first-child{border-top:0!important}
 .watop{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0 8px}.walight{font-size:13px}.waflag{color:var(--text-primary)}

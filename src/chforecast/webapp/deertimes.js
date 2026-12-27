@@ -110,9 +110,17 @@ function week(raw, now) {
     const a = time(d.light_start), b = time(d.light_end);
     const lit = a !== null && b !== null && b > a && isoDay(a) === date && isoDay(b) === date;
     by.set(date, {date, t: at(date), day: longDay(day), light: lit ? clock(a) + " – " + clock(b) : "", span: lit ? [hourOf(a), hourOf(b)] : null,
-      weather: [temp(d), sentence(d.sky, 24).toLowerCase(), wind(d)].filter(Boolean).join(" · "), flag: sentence(d.flag, 80)});
+      weather: [temp(d), sentence(d.sky, 24).toLowerCase(), wind(d)].filter(Boolean).join(" · "), flag: sentence(d.flag, 80), ...("rank" in d ? {rank: whole(d.rank, 1, 99)} : {})});
   }
   return [...by.values()].sort((x, y) => x.t - y.t).slice(0, 7);
+}
+// whether there's an order to switch to: a server that ranks the days (an older one doesn't)
+const canRank = rows => rows.length > 1 && rows.some(r => r.rank !== undefined);
+// best first: by the server's rank, then date, days without one last, numbered from 1 among the days shown; null: no day
+// stands out (no ranks, or all the same)
+function bestFirst(rows) {
+  const ranks = rows.map(r => r.rank).filter(x => x != null); if (new Set(ranks).size < 2) return null;
+  return rows.map(r => ({...r, rank: r.rank == null ? null : 1 + ranks.filter(x => x < r.rank).length})).sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999) || a.t - b.t);
 }
 // the clock hours with shooting light in them; 6 AM to 6 PM when the light isn't known
 const litHours = span => [...Array(24).keys()].filter(h => h + 1 > (span || [6])[0] && h < (span || [0, 18])[1]), hourName = h => ((h % 12) || 12) + (h < 12 ? " AM" : " PM");
@@ -164,9 +172,13 @@ function chartHtml(days, name, last) {
     + '<div class="dtkey" aria-hidden="true"><span><i class="dtdot lit"></i>in daylight</span><span><i class="dtdot"></i>at night</span><span><i class="dtsw"></i>shooting light</span>' + (days.some(d => d.off.length) ? '<span><i class="dtsw dtoff"></i>no camera</span>' : "") + "</div></div>")
     + (last ? '<p class="dtlast">Last ' + esc(noun(name)) + " in daylight: <b>" + esc(last) + "</b></p>" : "");
 }
-// the coming days: a row is one button (data-wd: its date) that opens that day
-function weekHtml(rows) {
-  return (rows.some(r => r.light) ? '<p class="wahead" aria-hidden="true">Shooting light</p>' : "") + rows.map(r => '<button type="button" data-wd="' + r.date + '" class="wa"><span class="wabody"><span class="watop"><b>' + r.day + "</b> " + (r.light ? '<span class="walight"><span class="vh">Shooting light </span>' + r.light + "</span>" : "") + "</span>"
+// the coming days: a row is one button (data-wd: its date) that opens that day. order: "best" or by day (the switch,
+// data-order, only with a server that ranks them)
+function weekHtml(days, order) {
+  const can = canRank(days), best = can && order === "best", ranked = best ? bestFirst(days) : null, rows = ranked || days;
+  return (can ? '<div class="dayorder" role="group" aria-label="Order of the days">' + [["day", "By day"], ["best", "Best first"]].map(([k, t]) => '<button type="button" data-order="' + k + '" aria-pressed="' + ((k === "best") === best) + '">' + t + "</button>").join("") + "</div>" : "")
+    + (best ? '<p class="waguess" role="status">' + (ranked ? "A rough guess from the weather, moon and time of year." : "No day stands out") + "</p>" : "")
+    + (rows.some(r => r.light) ? '<p class="wahead" aria-hidden="true">Shooting light</p>' : "") + rows.map(r => '<button type="button" data-wd="' + r.date + '" class="wa">' + (ranked && r.rank ? '<span class="warank"><span class="vh">Number </span>' + r.rank + "</span>" : "") + '<span class="wabody"><span class="watop"><b>' + r.day + "</b> " + (r.light ? '<span class="walight"><span class="vh">Shooting light </span>' + r.light + "</span>" : "") + "</span>"
       + (r.weather ? '<span class="mvsmall">' + esc(r.weather) + "</span>" : "") + (r.flag ? '<span class="mvsmall waflag">' + esc(r.flag) + "</span>" : "") + '</span><span class="wago" aria-hidden="true">›</span></button>').join("");
 }
 // one of them opened: its light, weather, moon (and feeder), deer by hour as counts, the weather hour by hour. x: {prev,
@@ -180,5 +192,5 @@ function dayHtml(d, x, name) {
       + '</span><span class="dfbar" aria-hidden="true"><i style="width:' + (+h.bar.toFixed(2)) + '%"></i></span><span class="dfn">' + h.count + "</span></li>").join("") + "</ul>") : "")
     + (x.weather.length ? '<h4 class="dfsub">Weather by hour</h4><table class="dfwx"><thead class="vh"><tr><th>Hour</th><th>Temperature</th><th>Sky</th><th>Wind</th></tr></thead><tbody>' + x.weather.map(w => '<tr><th scope="row">' + w.label + "</th><td>" + esc(w.temp) + "</td><td>" + esc(w.sky) + "</td><td>" + esc(w.wind) + "</td></tr>").join("") + "</tbody></table>" : "");
 }
-root.chfTimes = {has, parts, midday, chart, empty, summary, lastDaylight, week, reason, through, title, timesTitle, movingHtml, chartHtml, weekHtml, hours, weather, moon, dayHtml, noun};
+root.chfTimes = {has, parts, midday, chart, empty, summary, lastDaylight, week, reason, through, title, timesTitle, movingHtml, chartHtml, weekHtml, canRank, bestFirst, hours, weather, moon, dayHtml, noun};
 })(typeof window !== "undefined" ? window : globalThis);

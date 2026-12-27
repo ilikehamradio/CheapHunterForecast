@@ -71,7 +71,8 @@ trail-cam photos by the project author ([CC BY 4.0](docs/media.md#demo-trail-cam
   of your own photos (*7 of 18 mornings*), and a chart of every visit in the last 14 days. A guide, not a promise or
   legal advice; shooting light is an estimate, so check your state's legal shooting hours.
 - **The next 7 days:** each day's weather, wind and shooting light; click a day for how often deer came in each daylight
-  hour over the last 3 weeks, and its weather hour by hour.
+  hour over the last 3 weeks, and its weather hour by hour. **Best first** sorts them by a rough guess from the weather,
+  moon and time of year.
 - **Season log, photos by day:** what your cameras actually recorded. It opens on the last 14 days (the animals
   spotted, counted in visits, then each visit's photo, newest first); Last 7 days, Last 30 days, the whole season and
   Custom (From and To) are a click each, and so is a month calendar (month, year and camera pickers) where you pick a

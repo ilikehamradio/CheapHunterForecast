@@ -24,6 +24,9 @@ disclaimers: forecast-limits, regs, not-legal-advice
 5. Pick your day under **Next 7 days**: the weather, the wind (*wind NW 5 mph* blows from the northwest) and the shooting
    light. There's no percent on a day: your photos can tell morning from evening, not one day from the next. Click a
    day to [open it](read-the-week-grid.md): deer by hour, and the weather and wind hour by hour.
+   - **Best first** at the top numbers the days, 1 on top. It's a rough guess from the weather, moon and time of year, so
+     don't skip a day you can hunt because of it. *No day stands out* means there's no difference to show. **By day** puts
+     them back in order. Your pick is remembered in this browser.
 
 Other words you may see there:
 

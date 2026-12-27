@@ -33,6 +33,8 @@ console.log(JSON.stringify({
   hours: T.hours([{hour: 5, hits: 9, days: 20}, {hour: 6, hits: 5, days: 20}, {hour: 7, hits: 6, days: 20}, {hour: 8, hits: 2, days: 20}, {hour: 9, hits: 21, days: 20}, null], [6.4, 10]).map(h => [h.label, h.count, h.top]),
   nohours: [undefined, null, [], "x", [{hour: 7, hits: 1, days: 0}]].map(x => T.hours(x, [6, 9])), dayw: T.weather([hr("06"), hr("07", {wind_dir: null}), hr("08", {temp_f: "x", wind_mph: null}), null], "2026-12-27", [6.4, 9]), moon: [T.moon([hr("06")], "2026-12-27"), T.moon("x", "y")],
   opened: T.dayHtml(w[0], {prev: null, next: w[1], moon: "full <moon>", weather: T.weather([hr("06")], "2026-12-27", [6.4, 9]), hours: T.hours([{hour: 7, hits: 6, days: 20}], [6.4, 9]), feeder: "drops 7am"}, "All deer"),
+  best: [[3, 1, 1, null, 4], ["1", 2, -1, 5, 1.5], [null, null], [2, 2], [1, null]].map(q => { const x = T.bestFirst(T.week(q.map((rank, i) => day(String(27 + i), {rank})), now)); return x && x.map(r => [r.date.slice(8), r.rank]); }),
+  orders: [["day", 2, 1], ["best", 2, 1], [null, 2, 1], ["junk", 2, 1], ["best", null, null], ["best"]].map(([k, a, b]) => T.weekHtml(T.week([day("27", a === undefined ? {} : {rank: a}), day("28", b === undefined ? {} : {rank: b})], now), k)),
   thru: ["2026-12-26", null, "2026-02-30"].map(T.through), titles: [T.title("All deer"), T.title("Turkey"), T.timesTitle("Buck")],
 }));""".replace("PLAIN", json.dumps(str(WEB / "plain.js"))).replace("WHERE", json.dumps(str(WEB / "deertimes.js")))
 
@@ -76,6 +78,18 @@ def test_the_days_carry_weather_wind_and_light_only(o):
     assert o["wh"].count("<button") == 4 and o["wh"].count("data-wd") == 4 and "%" not in o["wh"] and "&lt;b&gt;" in o["wh"]
     assert o["thru"] == ["Counted from photos through Dec 26.", "", ""]
     assert o["titles"] == ["When deer are moving · All deer", "When animals are moving · Turkey", "Buck times, last 14 days"]
+
+
+def test_best_first_is_a_rough_order_with_no_percentages(o):
+    assert o["best"] == [[["28", 1], ["29", 1], ["27", 3], ["31", 4], ["30", None]], [["28", 1], ["30", 2], ["27", None], ["29", None], ["31", None]]] + [None] * 3
+    by_day, best, *other, flat, old = o["orders"]
+    assert by_day == other[0] == other[1] and "warank" not in by_day and "rough guess" not in by_day
+    assert by_day.index('data-wd="2026-12-27"') < by_day.index('data-wd="2026-12-28"') and 'data-order="day" aria-pressed="true"' in by_day
+    assert best.index('data-wd="2026-12-28"') < best.index('data-wd="2026-12-27"') and best.count("warank") == 2 and 'data-order="best" aria-pressed="true"' in best
+    assert "A rough guess from the weather, moon and time of year." in best and "%" not in best
+    assert "No day stands out" in flat and "warank" not in flat and flat.index('data-wd="2026-12-27"') < flat.index('data-wd="2026-12-28"')
+    assert "data-order" not in old                       # an older server doesn't rank them
+    assert 'store.set("dayorder", b.dataset.order)' in APP and 'T.weekHtml(list, store.get("dayorder"))' in APP
 
 
 def test_an_opened_day_is_facts_only(o):
