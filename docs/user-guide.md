@@ -699,9 +699,9 @@ last person the cameras saw, or a trip you logged. These are patterns from your 
 1. Click **Season log** (its heading reads **Season log: photos by day**). It opens on **Last 14 days**: the
    animals spotted in those days, counted in visits the way the calendar counts them, then each visit newest first,
    under its day. Click an animal to see only its visits (**All** brings the rest back). **See this day** opens that day on the calendar.
-2. For other days, click one button: **Last 7 days**, **Last 30 days**, **Whole season** (from the first photo to
-   today) or **Custom**. With **Custom**, pick **From** and **To**: the list changes as soon as you pick a date (no
-   Apply button). A long range shows more photos as you scroll.
+2. For other days, click one button: **Last 7 days**, **Last 30 days**, **Whole season** (a season runs
+   from July 1 to June 30) or **Custom**. With **Custom**, pick **From** and **To**, in an earlier season too: the
+   list changes as soon as you pick a date (no Apply button). A long range shows more photos as you scroll.
 3. Click **Calendar** for one month at a time, then pick the month. It opens on **this month**, marked **This month** next to the month and year. Use **‹** and **›**
    for the month before or after, or pick a month and a year from the two lists. **Back to this month** brings you
    back. A month marked **(none)** has no photos. Months after this one can't be picked.

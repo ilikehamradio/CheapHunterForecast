@@ -14,7 +14,7 @@ import functools
 import json
 import math
 from collections import Counter
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import numpy as np
 
@@ -120,7 +120,7 @@ def _clock(h0: datetime, width: int) -> str:
     return f"{a:%-I}–{b:%-I %p}" if a.strftime("%p") == b.strftime("%p") else f"{a:%-I %p}–{b:%-I %p}"
 
 
-def past_record(b, starts: set, h0: datetime, width: int = 2) -> dict:
+def past_record(b, starts: set, h0: datetime, width: int = 2, since: date | None = None) -> dict:
     """The sit's past record at its property, from photos only. A past day counts when the selection's cameras ran
     through all of the sit's clock hours and none of them is after a waiting camera's last photo (Prop.until: a
     card not pulled yet adds no "no deer" days). On how many of those days did a visit start in those hours?
@@ -130,7 +130,7 @@ def past_record(b, starts: set, h0: datetime, width: int = 2) -> dict:
     stopped, not at today). It leads only with RECORD_MIN_RECENT such days and when that
     last day is within RECORD_DAYS of the sit; otherwise the season's count leads (record_period says which, so a
     card never calls a season count "the last 4 weeks"). The season's count (season_hits of season_sits) is every
-    such day this season, with or without a peak of the rut."""
+    such day this season (from since, fcmodel.season_start; None: every day), with or without a peak of the rut."""
     on = set(b.act)
     hrs = [h0.hour + i for i in range(width)]
     days = []                                           # (day, a visit started in the hours)
@@ -142,7 +142,8 @@ def past_record(b, starts: set, h0: datetime, width: int = 2) -> dict:
             continue
         days.append((d, any(h in starts for h in hs)))
     clock_words = _clock(h0, width)
-    s_sits, s_hits = len(days), sum(hit for _, hit in days)
+    season = [hit for d, hit in days if since is None or d >= since]
+    s_sits, s_hits = len(season), sum(season)
     last = days[-1][0] if days else None
     recent = [(d, hit) for d, hit in days if (last - d).days < RECORD_DAYS] if last else []
     out = {"record_hits": None, "record_sits": None, "record_basis": None, "record_reason": None,
@@ -323,6 +324,8 @@ def build(con, s, cameras=None, days=7) -> dict:
     # ran (one day with two properties' cameras on is one day, not two)
     cal_days = sorted(set().union(*(b.act_days for b in blocks)))
     recent_cal = set(cal_days[-RECENT_DAYS:])
+    since = M.season_start(s, fit_end.date())          # what's called "this season" starts here; the model reads it all
+    season_days = [d for d in cal_days if d >= since]
 
     labels_present = {lab for b in blocks for _, lab in b.sightings}
     groups = group_defs(labels_present)
@@ -377,7 +380,7 @@ def build(con, s, cameras=None, days=7) -> dict:
         for i, ((st, _, _), b, on) in enumerate(runs):
             h = st.replace(minute=0, second=0)
             if i not in drop and h in on:
-                n_all += 1
+                n_all += h.date() >= since
                 n_late += h.date() in recent_cal
         y = np.array(ys)
         n = int(y.sum())
@@ -452,7 +455,7 @@ def build(con, s, cameras=None, days=7) -> dict:
                 x["pct_reason"] = (None if show_pct else "no_location" if not b.pl.has_location else "checking"
                                    if pending else "part" if part_only
                                    else "not_reliable" if cal and gm["checked_hours"] else "more_weeks")
-                x.update(past_record(b, b.starts, datetime.strptime(x["start"], ISO)))
+                x.update(past_record(b, b.starts, datetime.strptime(x["start"], ISO), since=since))
                 # what the card's right column leads with: the %, else the past record (with the range under it
                 # when there is one), else the plain reason (pct_reason / record_reason)
                 x["headline"] = ("pct" if x["pct"] is not None else "record" if x["record_sits"] else "reason")
@@ -505,7 +508,7 @@ def build(con, s, cameras=None, days=7) -> dict:
                       "half_life_days": cfg.get("half_life_days"), "c": cfg.get("c", C),
                       "checked_at": (model or {}).get("checked_at")},
             "visits": n_all,
-            "season_per_day": round(n_all / max(1, len(cal_days)), 2),
+            "season_per_day": round(n_all / max(1, len(season_days)), 2),
             "recent_per_day": round(n_late / max(1, len(recent_cal)), 2),
             "effects": effects,
             # best sits across every property in the selection, each naming its property

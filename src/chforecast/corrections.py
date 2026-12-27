@@ -141,9 +141,10 @@ def resolve(con, s: Settings, target: dict) -> dict:
             raise LookupError("no animal was found in this photo, so there's nothing to fix")
         return {pid: boxes}
     if target.get("visit_id") is not None:
-        pids = [r[0] for r in con.execute("SELECT DISTINCT photo_id FROM sightings WHERE visit_id = ? "
-                                          + ("" if labels is None else f"AND label IN ({','.join('?' * len(labels))})"),
-                                          (int(target["visit_id"]), *(labels or ())))]
+        pids = [r["photo_id"] for r in db.at_once(con, "SELECT DISTINCT photo_id FROM sightings WHERE visit_id = ? "
+                                                  + ("" if labels is None else
+                                                     f"AND label IN ({','.join('?' * len(labels))})"),
+                                                  (int(target["visit_id"]), *(labels or ())))]
     elif target.get("card"):
         c = target["card"]
         labels = group_labels(c.get("group")) if c.get("group") else labels
@@ -153,7 +154,8 @@ def resolve(con, s: Settings, target: dict) -> dict:
             where.append(f"camera IN ({','.join('?' * len(cams))})"); args += cams
         if labels is not None:
             where.append(f"label IN ({','.join('?' * len(labels))})"); args += list(labels)
-        pids = [r[0] for r in con.execute(f"SELECT DISTINCT photo_id FROM sightings WHERE {' AND '.join(where)}", args)]
+        pids = [r["photo_id"] for r in db.at_once(
+            con, f"SELECT DISTINCT photo_id FROM sightings WHERE {' AND '.join(where)}", args)]
     else:
         raise ValueError("say which photo, visit, day card or fix to change")
     if len(pids) > MAX_PHOTOS:
@@ -239,8 +241,8 @@ def _apply(con, s: Settings, target: dict, label: str, count: int | None, by: st
             rows.append((b, EXTRA if extra else label, EXTRA if extra else trains))
     det_ids = [b["det_id"] for b, _, _ in rows]
     q = ",".join("?" * len(det_ids))
-    old = {r["det_id"]: dict(r) for r in con.execute(
-        f"SELECT det_id, photo_id, label, vec, labeled_at, counted, correction_id, x, y, w, h, model_label, model_prob "
+    old = {r["det_id"]: r for r in db.at_once(
+        con, f"SELECT det_id, photo_id, label, vec, labeled_at, counted, correction_id, x, y, w, h, model_label, model_prob "
         f"FROM user_labels WHERE det_id IN ({q})", det_ids)}
     for d in det_ids:
         if d in old:

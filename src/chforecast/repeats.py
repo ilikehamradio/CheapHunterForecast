@@ -47,6 +47,8 @@ SAME_LOOK, SAME_LOOK_NIGHT = 0.93, 0.95      # dark, grainy photos all look more
 LOOK_SIZE = 512       # BioCLIP's embeddings only: BioCLIP 2's are all much closer together
 LOOK_IOU = 0.6
 LOOK_DAYS = 2
+READ_PHOTOS = 20000   # photos whose boxes are read in one step
+BOXES = "SELECT photo_id, det_id, x, y, w, h, conf, label FROM detections WHERE cat = 'animal' "
 
 
 def _iou(boxes: np.ndarray, ref: np.ndarray) -> np.ndarray:
@@ -81,8 +83,9 @@ def _near(con, want: set, window: float) -> list:
         # a DST hour; the bisect there takes the exact window from what's read
         lo = (db.parse_ts(lo) - w - timedelta(hours=1, seconds=1)).isoformat()
         hi = (db.parse_ts(hi) + w + timedelta(hours=1, seconds=1)).isoformat()
-        out += con.execute("SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND " + db.TS_OK + " "
-                           "AND camera IS ? AND ts BETWEEN ? AND ? ORDER BY ts, photo_id", (cam, lo, hi)).fetchall()
+        out += sorted(db.at_once(con, "SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND " + db.TS_OK
+                                 + " AND camera IS ? AND ts BETWEEN ? AND ?", (cam, lo, hi)),
+                      key=lambda r: (r["ts"], r["photo_id"]))
     return out
 
 
@@ -92,10 +95,11 @@ def _same_look(con, cache: dict, det: int, others: list, sim: float) -> set[int]
     for i in range(0, len(need), 500):
         part = need[i:i + 500]
         cache.update(dict.fromkeys(part))
-        for r in con.execute(f"SELECT det_id, vec FROM embeddings WHERE det_id IN ({','.join('?' * len(part))})", part):
-            v = np.frombuffer(r[1], np.float16).astype(np.float32) if len(r[1]) % 2 == 0 else np.zeros(0)
+        for r in db.at_once(con, f"SELECT det_id, vec FROM embeddings WHERE det_id IN ({','.join('?' * len(part))})", part):
+            b = r["vec"]
+            v = np.frombuffer(b, np.float16).astype(np.float32) if len(b) % 2 == 0 else np.zeros(0)
             n = float(np.linalg.norm(v))
-            cache[r[0]] = v / n if np.isfinite(n) and n > 0 else None
+            cache[r["det_id"]] = v / n if np.isfinite(n) and n > 0 else None
     a = cache[det]
     if a is None or len(a) != LOOK_SIZE:
         return set()
@@ -110,18 +114,22 @@ def find(con, s: Settings, photo_ids=None) -> set[int]:
     window = WINDOW_HOURS * 3600
     boxes = defaultdict(list)
     if want is None:
-        photos = con.execute("SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND " + db.TS_OK + " "
-                             "ORDER BY camera, ts, photo_id").fetchall()
-        for r in con.execute("SELECT photo_id, det_id, x, y, w, h, conf, label FROM detections WHERE cat = 'animal'"):
-            boxes[r[0]].append(r)
+        # read in one step each (db.at_once), so a whole recount doesn't wait for a busy thread after every row
+        photos = sorted(db.at_once(con, "SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND " + db.TS_OK),
+                        key=lambda r: (r["camera"] is not None, r["camera"] or "", r["ts"], r["photo_id"]))
+        last = con.execute("SELECT COALESCE(max(photo_id), 0) FROM photos").fetchone()[0]
+        for lo in range(0, last + 1, READ_PHOTOS):
+            for r in sorted(db.at_once(con, BOXES + "AND photo_id BETWEEN ? AND ?", (lo, lo + READ_PHOTOS - 1)),
+                            key=lambda r: r["det_id"]):
+                boxes[r["photo_id"]].append(r)
     else:
         photos = _near(con, want, window)
         ids = [p["photo_id"] for p in photos]
         for i in range(0, len(ids), 500):
             part = ids[i:i + 500]
-            for r in con.execute("SELECT photo_id, det_id, x, y, w, h, conf, label FROM detections WHERE cat = 'animal' "
-                                 f"AND photo_id IN ({','.join('?' * len(part))})", part):
-                boxes[r[0]].append(r)
+            for r in sorted(db.at_once(con, BOXES + f"AND photo_id IN ({','.join('?' * len(part))})", part),
+                            key=lambda r: r["det_id"]):
+                boxes[r["photo_id"]].append(r)
     out: set[int] = set()
     by_cam = defaultdict(list)
     for p in photos:

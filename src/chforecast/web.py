@@ -13,6 +13,7 @@ they show wherever the web app is opened, even when the source is only reachable
 from __future__ import annotations
 
 import asyncio
+import gzip
 import io
 import json
 import threading
@@ -27,8 +28,8 @@ from PIL import Image, ImageOps
 from pydantic import Field
 
 from .body import Body
-from . import (__version__, access, appsignin, astro, clock, db, devices, forecast, model_download, pairing, photocache, places, views,
-               weather)
+from . import (__version__, access, appsignin, astro, clock, db, devices, fcmodel, forecast, model_download, pairing,
+               photocache, places, views, weather)
 from .models import DEER, LABELS, group_key, inside_crop
 from .sources import pool
 
@@ -91,24 +92,30 @@ def rank(r):
     return checked(r["id_source"]), round(r["confidence"], 2) >= GALLERY_MIN_PROB, r["score"]   # as sent
 
 
-def group_log(sightings, labs, gap: timedelta) -> list[list]:
+def group_log(sightings, labs, gap: timedelta, when: dict | None = None) -> list[list]:
     """Visits of one animal group: runs of its sightings no more than gap apart (any camera).
     Each: [start, end, most at once, cameras, best photo id, its confidence, its id source, its camera temp].
-    The best photo is a hand-checked one if there is any, else the best of the gallery-sure ones (rank)."""
+    The best photo is a hand-checked one if there is any, else the best of the gallery-sure ones (rank).
+    when: stored time -> parsed, shared by the calls for every group (each time is parsed once, not once a group)."""
     out, cur = [], None
+    when = {} if when is None else when
     for r in sightings:
         if r["label"] not in labs:
             continue
-        t = db.parse_ts(r["ts"])
+        ts = r["ts"]
+        t = when.get(ts)
+        if t is None:
+            t = when[ts] = db.parse_ts(ts)
         if cur is None or t - cur["end"] > gap:
             if cur:
                 out.append(cur)
-            cur = {"start": t, "end": t, "per_photo": Counter(), "cams": set(), "best": None}
+            cur = {"start": t, "end": t, "per_photo": Counter(), "cams": set(), "best": None, "rank": None}
         cur["end"] = t
         cur["per_photo"][r["photo_id"]] += r["count"]
         cur["cams"].add(r["camera"])
-        if cur["best"] is None or rank(r) > rank(cur["best"]):
-            cur["best"] = r
+        rk = rank(r)
+        if cur["best"] is None or rk > cur["rank"]:
+            cur["best"], cur["rank"] = r, rk
     if cur:
         out.append(cur)
     return [[v["start"].strftime(ISO), v["end"].strftime(ISO), max(v["per_photo"].values()),
@@ -153,13 +160,17 @@ def season(con, s, cameras=None) -> dict:
             "location_set": not (missing := places.missing_locations(con, s, sel)),
             "properties_without_location": missing,
             "groups": [], "names": {"any": "Any animal"}, "log": {}, "days": {}, "people": [], "summary": [], "tod": {},
-            "first": None, "last": None, "tiles": {"photos": len(photos)}}
+            "first": None, "last": None, "season_start": None, "tiles": {"photos": len(photos)}}
     if not photos:
         base["days"] = day_info(con, s, {}, today, today + timedelta(days=7), focus)
         return base
     P = [(db.parse_ts(r["ts"]), r) for r in photos]
     first, last = P[0][0].date(), P[-1][0].date()
-    base.update(first=first.isoformat(), last=last.isoformat())
+    # "this season" (the tiles, Patterns, the log's Whole season) starts here; the log and the calendar have every photo
+    cut = db.future_cutoff(zone)
+    since = fcmodel.season_start(s, next((t.date() for t, r in reversed(P) if r["ts"] <= cut), today))
+    base.update(first=first.isoformat(), last=last.isoformat(), season_start=since.isoformat())
+    base["tiles"]["photos"] = sum(t.date() >= since for t, _ in P)
 
     # camera coverage: hours inside stretches with photos at least every 72 h, on any camera
     by_cam = defaultdict(list)
@@ -167,6 +178,8 @@ def season(con, s, cameras=None) -> dict:
         by_cam[r["camera"]].append(t)
     act = sorted(set().union(*(forecast.active_hours(ts) for ts in by_cam.values())))
     cov = Counter(h.date() for h in act)
+    act = [h for h in act if h.date() >= since]
+    season_days = {h.date() for h in act}
     hour_days = defaultdict(set)
     for h in act:
         hour_days[h.hour].add(h.date())
@@ -196,7 +209,7 @@ def season(con, s, cameras=None) -> dict:
                   for h in act}
     hour_band = {h: forecast.temp_band(hour_temp(h)) for h in act}
     ex_light, ex_temp = Counter(hour_light.values()), Counter(b for b in hour_band.values() if b)
-    ex_moon = Counter(astro.moon_bucket(d) for d in cov)
+    ex_moon = Counter(astro.moon_bucket(d) for d in season_days)
 
     sightings = [r for r in con.execute("SELECT s.photo_id, s.ts, s.camera, s.label, s.count, s.confidence, "
                                         "s.score, s.id_source, s.light, p.temp_f FROM sightings s "
@@ -210,9 +223,21 @@ def season(con, s, cameras=None) -> dict:
     # visits: in a view with both, the copies are dropped, so the spot's deer count once
     sh = views.shared(con, sel)
     by_prop = {q: [r for r in sightings if cp[r["camera"]] == q] for q in pids}
+    # where each label's sightings are in its property's list: a group's log reads only its own labels' sightings,
+    # in the same order (by position), instead of every sighting once per group
+    at = {q: defaultdict(list) for q in pids}
+    for q, rs in by_prop.items():
+        for i, r in enumerate(rs):
+            at[q][r["label"]].append(i)
+    when: dict = {}
+
+    def only(q, labs):
+        pos = [at[q][lab] for lab in labs if lab in at[q]]
+        rs = by_prop[q]
+        return [rs[i] for i in (pos[0] if len(pos) == 1 else sorted(i for p in pos for i in p))]
 
     def log_of(labs):
-        vs = [(q, v) for q, rs in by_prop.items() for v in group_log(rs, labs, gap)]
+        vs = [(q, v) for q in by_prop for v in group_log(only(q, labs), labs, gap, when)]
         if sh:
             drop = views.copies([(db.parse_ts(v[0]), db.parse_ts(v[1]), v[3].split(",")) for _, v in vs],
                                 [q for q, _ in vs], sh, gap)
@@ -233,12 +258,14 @@ def season(con, s, cameras=None) -> dict:
         return max(rates)[1] if rates else None
 
     for g in order:
-        vs = logs[g]
+        vs = [v for v in logs[g] if v[0] >= since.isoformat()]
         starts = [db.parse_ts(v[0]) for v in vs]
         # visits a day that start in each hour (as the season log counts visits), over the days the cameras ran then
         hn = Counter(t.hour for t in starts)
         tod = [round(hn[h] / len(hour_days[h]), 3) if hour_days[h] else 0 for h in range(24)]
         base["tod"][g] = tod
+        if not vs:                               # only in an earlier season
+            continue
         bh = max(range(24), key=lambda h: tod[h] + tod[(h + 1) % 24])
         c_light, c_temp, c_moon = Counter(), Counter(), Counter()
         for t, v in zip(starts, vs):
@@ -252,7 +279,7 @@ def season(con, s, cameras=None) -> dict:
         days_seen = len({t.date() for t in starts})
         base["summary"].append({
             "group": g, "name": defs[g][0], "visits": len(vs), "days_seen": days_seen,
-            "per_day": round(len(vs) / max(1, len(cov)), 3), "most": max(v[2] for v in vs),
+            "per_day": round(len(vs) / max(1, len(season_days)), 3), "most": max(v[2] for v in vs),
             "best_2h": [bh, (bh + 2) % 24], "best_light": best(c_light, ex_light, 24, MIN_EXPOSURE_H),
             "best_temp": best(c_temp, ex_temp, 24, MIN_EXPOSURE_H), "best_moon": best(c_moon, ex_moon, 1, 1),
             "last": vs[-1][0]})
@@ -261,9 +288,9 @@ def season(con, s, cameras=None) -> dict:
                          "No best temperature: it needs the weather for the hours your cameras ran, and none is "
                          "stored. Set the location and turn the weather on in Settings → Location & time.")
     # visits of any animal, counted the way the log counts them (cameras that watch the same spot: once)
-    n_visits = len(log_of(set(present)))
-    base["tiles"].update(visits=n_visits, camera_days=len(cov),
-                         **{g: len(logs.get(g, [])) for g in ("deer_all", "buck", "doe")})
+    n = lambda vs: sum(v[0] >= since.isoformat() for v in vs)
+    base["tiles"].update(visits=n(log_of(set(present))), camera_days=len(season_days),
+                         **{g: n(logs.get(g, [])) for g in ("deer_all", "buck", "doe")})
     # the day table runs a week past the newest photo, and never more than DAYS_AHEAD past today: a camera whose
     # clock is years ahead doesn't make the answer years long (its visits stay in the log; those days just have no
     # weather or sun times, which the pages take as "not known")
@@ -271,6 +298,13 @@ def season(con, s, cameras=None) -> dict:
     base["days"] = day_info(con, s, cov, first if first <= ahead else today, min(max(last, today), ahead)
                             + timedelta(days=7), focus)
     return base
+
+
+def json_body(data) -> bytes:
+    """data as FastAPI sends a plain dict, without its jsonable_encoder pass over every value (most of the time of
+    a big answer: 115 ms of the season's 2.6 MB). data holds JSON values only (str, int, float, bool, None, lists,
+    tuples and dicts), so the bytes are the same."""
+    return json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
 
 
 def share_season(con, p: access.Principal, full: dict, today: date, gap_minutes: int) -> dict:
@@ -300,7 +334,7 @@ def share_season(con, p: access.Principal, full: dict, today: date, gap_minutes:
            "location_set": full["location_set"], "properties_without_location": [], "people": [],
            "visit_gap_minutes": gap_minutes,
            "groups": [], "names": {"any": "Any animal"}, "log": {}, "summary": [], "tod": {}, "first": None,
-           "last": None, "tiles": {}}
+           "last": None, "season_start": None, "tiles": {}}
     if not p.can("activity"):
         t = today.isoformat()
         out["days"] = {d: [0, *v[1:]] for d, v in full["days"].items() if d >= t}
@@ -308,7 +342,7 @@ def share_season(con, p: access.Principal, full: dict, today: date, gap_minutes:
     log = full["log"]
     ids = shown_photos(con, p, [v[4] for vs in log.values() for v in vs]) or set()
     coarse = lambda src: "checked" if checked(src) else "model"
-    out.update({k: full[k] for k in ("groups", "names", "summary", "tod", "first", "last", "tiles", "days")})
+    out.update({k: full[k] for k in ("groups", "names", "summary", "tod", "first", "last", "season_start", "tiles", "days")})
     out["log"] = {g: [[v[0], v[1], v[2], v[3], v[4] if v[4] in ids else None, v[5], coarse(v[6]), v[7]] for v in vs]
                   for g, vs in log.items()}
     return out
@@ -487,7 +521,9 @@ def router(service, admin, resolve, photos, anyone, signins=None) -> APIRouter:
     (share_photo), and /season, which gives a share key only share_season's part of it."""
     s = service.settings
     r = APIRouter(prefix="/web/api", tags=["web app"])
-    cache = {"key": None, "data": {}}       # data: selection key -> season stats, for one fingerprint
+    # data: selection key -> season stats, for one fingerprint; body: (selection key, zipped) -> the admin's
+    # answer as sent (json_body, gzipped when the browser takes it)
+    cache = {"key": None, "data": {}, "body": {}}
     lock = threading.Lock()
     thumbs = photocache.cache_dir(s.data_dir)
     photocache.drop_old(s.data_dir)         # id-named thumbnails from before v0.1.8 could show the wrong photo
@@ -510,7 +546,7 @@ def router(service, admin, resolve, photos, anyone, signins=None) -> APIRouter:
                           "FROM properties").fetchone()[0],
                 c.execute("SELECT group_concat(property_id || enabled || ifnull(since, '') || times) "
                           "FROM feeders").fetchone()[0],
-                (s.lat, s.lon),
+                (s.lat, s.lon, s.season_opener),
                 c.execute("SELECT max(fetched_at) FROM weather_forecast").fetchone()[0],
                 clock.now(s.zone).date())
 
@@ -559,7 +595,7 @@ def router(service, admin, resolve, photos, anyone, signins=None) -> APIRouter:
         return {"ok": True}
 
     @r.get("/season")
-    def get_season(cameras: str | None = None, properties: str | None = None,
+    def get_season(request: Request, cameras: str | None = None, properties: str | None = None,
                    p: access.Principal = Depends(anyone)):
         """The season statistics. The admin gets all of it; a share key (the web app's shared view) only its own
         cameras, filtered by share_season."""
@@ -579,11 +615,25 @@ def router(service, admin, resolve, photos, anyone, signins=None) -> APIRouter:
         key, sk = fingerprint(c), ("-none-" if sel == [] else places.selection_key(sel))
         with lock:
             if cache["key"] != key:
-                cache.update(key=key, data={})
+                cache.update(key=key, data={}, body={})
             if sk not in cache["data"]:
                 cache["data"][sk] = season(c, s, sel)
             full = cache["data"][sk]
-        return full if p.admin else share_season(c, p, full, clock.now(s.zone).date(), s.visit_gap_minutes)
+            zipped = p.admin and "gzip" in request.headers.get("accept-encoding", "")
+            body = None
+            if p.admin:           # a season of many photos is megabytes: encoded (and zipped) once, not every load
+                key_ = (sk, zipped)
+                if key_ not in cache["body"]:
+                    raw = cache["body"].get((sk, False)) or json_body(full)
+                    cache["body"][(sk, False)] = raw
+                    if zipped:
+                        cache["body"][key_] = gzip.compress(raw, compresslevel=6)
+                body = cache["body"][key_]
+        if body is not None:
+            # api.Compress leaves an answer that says its encoding as it is, and adds its own Vary to any other
+            return Response(body, media_type="application/json", headers={
+                "Vary": "Accept-Encoding", "Content-Encoding": "gzip"} if zipped else None)
+        return share_season(c, p, full, clock.now(s.zone).date(), s.visit_gap_minutes)
 
     def unavailable(px: int) -> Response:
         # 200 with an image body: every browser shows it in the <img>; the header tells scripts and tests apart

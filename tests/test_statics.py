@@ -714,3 +714,98 @@ const W = {state: "working"}, R = {state: "ready", same};
     assert out == [[3, 1], [20, 0], [1, 0], [1, 0], [0, 0], [0, 0], [0, 1], [2, 0], [2, 0], [0, 0]]
     fix = (web / "fixanimal.js").read_text()
     assert fix.index("window.chfSame.cancel()") < fix.index('send("api/v1/corrections"')
+
+
+# --------------------------------------------------------------------------- many things at once
+def _slow_hidden(con):
+    """hidden() one thing and one box at a time: what it has to equal."""
+    out = set()
+    for looks in statics._looks(con).values():
+        cam, end = looks[0]["camera"], looks[0]["ended_photo"]
+        boxes = con.execute("SELECT d.*, p.ts, p.ir, e.vec FROM detections d JOIN photos p USING (photo_id) LEFT JOIN "
+                            f"embeddings e USING (det_id) WHERE p.camera = ? AND p.status = 'done' AND {db.TS_OK} AND "
+                            "d.cat = 'animal' AND d.label IS NOT NULL", (cam,)).fetchall()
+        for k in looks:
+            if k["label_id"] is None:
+                out |= {r["det_id"] for r in boxes if r["photo_id"] == k["photo_id"]
+                        and statics._iou(statics._box(k), statics._box(r)) >= statics.SAME_BOX}
+        seen, same, others = [k for k in looks if k["vec"] is not None], [], statics._animals(con, cam)
+        for r in boxes:
+            v = statics._vec(r["vec"])
+            if v is None or (end is not None and r["photo_id"] > end):
+                continue
+            c = statics._best(r, v, [k for k in seen if k["after_photo"] < r["photo_id"]], statics.AUTO_PLACE)
+            if c >= statics._bars(v, r)[0] and c > statics._like_animal(r, v, others):
+                same.append(r)
+        out |= {r["det_id"] for r in statics._not_stale(same, [k["ts"] for k in looks if db.usable_ts(k["ts"])])}
+    return out
+
+
+def test_many_things_at_once_are_told_apart_as_one_by_one(svc, shots):
+    """A long visit marked "Not an animal" leaves hundreds of things: all are looked for in one pass, with the answer
+    each would get by itself."""
+    con, s, rnd = svc.reader(), svc.settings, np.random.default_rng(3)
+    spots = [(float(x), float(y), 0.1, 0.12) for x, y in rnd.uniform(0, 0.8, (30, 2))]
+
+    def shoot(n, day):
+        out = []
+        for i in range(n):
+            x, y, w, h = spots[rnd.integers(30)]
+            box = (x + float(rnd.normal(0, 0.012)), y + float(rnd.normal(0, 0.012)), w, h)
+            t = T0 + timedelta(days=day, minutes=int(rnd.integers(0, 40 * 1440)) if day else i)
+            vec = look(float(rnd.choice([1, 0.999, 0.99, 0.985, 0.97, 0.9])), int(rnd.integers(3)))
+            out.append(shots.add(t, box, None if rnd.random() < 0.05 else vec, cam=str(rnd.choice(["cam", "two"])),
+                                 ir=int(rnd.random() < 0.4)))
+        return out
+    first = shoot(120, 0)
+    for i in range(0, 120, 8):
+        corrections.apply(con, s, svc.classifier, {"photo_id": first[i][0]}, "raccoon" if i % 40 == 0 else "none")
+    with con:
+        statics.end_camera(con, s, "two")
+    for i in range(4, 60, 8):
+        corrections.apply(con, s, svc.classifier, {"photo_id": first[i][0]}, "none")
+    shoot(900, 1)
+    shots.add(T0 + timedelta(days=9), spots[0], look(0.99))
+    with con:                                    # junk: a time no camera has, an embedding of another size
+        con.execute("UPDATE photos SET ts = '0001-01-01T00:00:00' WHERE photo_id = 500")
+        con.execute("UPDATE embeddings SET vec = ? WHERE det_id = 510", (look(0.99)[:512],))
+    things = [r[0] for r in con.execute("SELECT object_id FROM static_objects")]
+    offered = [statics.offer(con, s, [o]) for o in things]
+    clear = next((o, f["photos"]) for o, f in zip(things, offered) if f["total"] > 3)
+    statics.clear(con, s, clear[0], [p["det_id"] for p in clear[1][:3]])
+    want = _slow_hidden(con)
+    assert len(things) > 15 and len(want) > 40
+    assert statics.hidden(con) == want
+    some = set(range(300, 800))
+    of = {r[0] for r in con.execute("SELECT det_id FROM detections WHERE photo_id BETWEEN 300 AND 799")}
+    assert statics.hidden(con, some) == want & of
+    count(svc)                                   # the whole recount flags the very same boxes
+    assert {r[0] for r in con.execute("SELECT det_id FROM detections WHERE flag = 'object'")} == want
+    rows = {o["object_id"]: o for c in statics.listing(con, s) for o in c["objects"]}
+    assert {o: rows[o]["more"] for o in things} == {o: statics.offer(con, s, [o])["total"] for o in things}
+    assert sum(o["more"] for o in rows.values()) > 0 and sum(o["left_out"] for o in rows.values()) > 40
+
+
+def test_a_whole_recount_looks_for_the_things_once_unless_the_owner_changes_them(svc, shots, monkeypatch):
+    con, s = svc.reader(), svc.settings
+    pid, _ = shots.add(T0, vec=look(0.99))
+    corrections.apply(con, s, svc.classifier, {"photo_id": pid}, "none")
+    for i in range(1600):
+        shots.add(T0 + timedelta(minutes=30 * (i + 1)), vec=look(0.99) if i % 2 else None)
+    n, real = [], statics.hidden
+    monkeypatch.setattr(statics, "hidden", lambda *a: n.append(1) or real(*a))
+    count(svc)
+    assert len(n) == 1
+    # the owner takes the thing back while a recount is on its way: the photos after that count
+    chunks, marks = recount._chunks, statics.stamp
+
+    def taken_back(con):
+        if len(n) == 2 and not con.execute("SELECT 1 FROM static_objects WHERE removed_at IS NOT NULL").fetchone():
+            statics.remove(con, s, 1)
+        return marks(con)
+    monkeypatch.setattr(statics, "stamp", taken_back)
+    assert chunks is recount._chunks
+    count(svc)
+    assert len(n) == 3
+    count(svc)
+    assert not con.execute("SELECT 1 FROM detections WHERE flag = 'object'").fetchone()
