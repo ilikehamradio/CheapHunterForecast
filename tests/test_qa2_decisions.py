@@ -212,6 +212,6 @@ def test_long_camera_names_wrap_in_the_picker_and_folders_keep_whole_words():
     i = APP.index("function openCustom() {")
     body = APP[i:i + 1200]
     assert '<label class="ck" title="\' + esc(c.name) + \'">' in body and '<span class="nm">\' + esc(c.name) + "</span>' in body
-    assert ".seltree .nm{min-width:0;overflow-wrap:break-word;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;" in CSS
+    assert ".seltree .nm{min-width:0;overflow-wrap:break-word}" in CSS      # whole names, however long: never cut
     assert ".seltree label.ck{white-space:normal;" in CSS
     assert "table.summary td code{overflow-wrap:normal;word-break:normal}" in CSS
