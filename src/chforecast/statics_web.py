@@ -3,6 +3,7 @@ share keys get 403 on every route.
 
     GET    /api/v1/objects                       the remembered objects, by camera
     POST   /api/v1/objects/offer                 {correction_id} or {object_id}: photos that may show the same thing
+    GET    /api/v1/objects/offers/{same_id}      the same after a fix, looked for in the background: {state, same?}
     POST   /api/v1/objects/{id}/clear            {det_ids}: the owner looked, these are it; 201 with the batch
     DELETE /api/v1/objects/cleared/{batch}       Undo
     DELETE /api/v1/objects/{id}                  Remove: its photos count again
@@ -64,6 +65,11 @@ def router(service, admin) -> APIRouter:
         else:
             ids = [body.object_id]
         return statics.offer(con, s, ids)
+
+    @r.get("/offers/{same_id}")
+    def offers(same_id: int):
+        """same_id: from the answer of the fix (POST /api/v1/corrections). Answers at once, whatever the state."""
+        return service.offers.get(same_id)
 
     @r.post("/{object_id}/clear", status_code=201)
     def clear(object_id: int, body: ClearIn):

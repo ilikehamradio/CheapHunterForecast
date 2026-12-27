@@ -4,7 +4,8 @@ card shows. Admin token only: share keys get 403 on every route (they can't corr
     GET    /api/v1/corrections/choices   the picker (and whether the server can learn: has a species model)
     POST   /api/v1/corrections/look      what one would change: {target}; changes nothing
     POST   /api/v1/corrections           make one: {target, label, count?}; 201 with the correction, and for
-                                         "none" the older photos that may show the same thing (same)
+                                         "none" same_id: ask for the older photos that may show the same thing
+                                         with it (GET /api/v1/objects/offers/{same_id})
     GET    /api/v1/corrections           the newest ones (?limit=)
     DELETE /api/v1/corrections/{id}      Undo
 """
@@ -17,7 +18,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import Field, model_validator
 
 from .body import Body
-from . import corrections, recheck, statics, teach
+from . import corrections, recheck, teach
 
 log = logging.getLogger(__name__)
 GROUP_MAX = 1000        # a Season log group is a species label, and a species list may hold long ones
@@ -74,17 +75,17 @@ def router(service, admin) -> APIRouter:
         return {"learns": teach.has_embedder(clf), "recheck": recheck.state(service.reader()),
                 "last": getattr(service, "last_learn", None)}
 
-    def same(out: dict) -> dict:
-        """After "Not an animal": the older photos that may show the same thing, to offer (statics.offer). The fix is
-        saved, so whatever goes wrong here never makes it look as if it weren't."""
-        if out["label"] != corrections.NOT_ANIMAL:
-            return {}
+    def same_id(out: dict) -> int | None:
+        """After "Not an animal": what to ask for the older photos that may show the same thing with (statics.Offers).
+        They're looked for in the background: the fix is saved, and its answer never waits for them or fails with them.
+        Any other fix ends the search for the one before."""
         try:
-            con = service.reader()
-            return {"same": statics.offer(con, s, statics.objects_of(con, out["correction_id"]))}
+            if out["label"] == corrections.NOT_ANIMAL:
+                return service.offers.start(out["correction_id"])
+            service.offers.cancel()
         except Exception:
             log.exception("looking for more photos of the same thing")
-            return {}
+        return None
 
     @r.get("/choices")
     def get_choices(p=Depends(admin)):
@@ -116,7 +117,7 @@ def router(service, admin) -> APIRouter:
         except ValueError as e:
             raise HTTPException(422, str(e))
         request_learning(service)
-        return {**out, **same(out), **learning()}
+        return {**out, "same_id": same_id(out), **learning()}
 
     @r.delete("/{cid}")
     def delete(cid: int, p=Depends(admin)):

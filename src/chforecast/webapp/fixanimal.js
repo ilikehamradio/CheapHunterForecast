@@ -129,6 +129,7 @@ async function save(el, o, label) {
 }
 async function put(o, card, p) {
   const back = o.onPick ? o.onPick(p.label, p.name, p.count) : null;    // the card shows it now, with its spinner
+  if (window.chfSame) window.chfSame.cancel();                          // no offer any more for the fix before
   let r;
   try {
     r = await send("api/v1/corrections", {method: "POST", body: {target: p.target, label: p.label, count: p.count}, ok: null, toast: false, keepalive: true});

@@ -127,8 +127,8 @@ def recount_labels(con, s: Settings, photo_ids, contain: float | None = models.C
     gap = timedelta(seconds=pipeline.BURST_SECONDS)
     spots = defaultdict(set)
     for part in _chunks(ids, 500):
-        for r in con.execute(f"SELECT photo_id, camera, ts FROM photos WHERE status = 'done' AND {db.TS_OK} AND "
-                             f"photo_id IN ({','.join('?' * len(part))})", part):
+        for r in db.at_once(con, f"SELECT photo_id, camera, ts FROM photos WHERE status = 'done' AND {db.TS_OK} AND "
+                                 f"photo_id IN ({','.join('?' * len(part))})", part):
             spots[r["camera"]].add(r["ts"])
     for cam, times in spots.items():
         done = None                              # everything up to here on this camera is read already
@@ -141,9 +141,9 @@ def recount_labels(con, s: Settings, photo_ids, contain: float | None = models.C
     targets = sorted(near.values(), key=lambda r: (r["ts"], r["photo_id"]))
     want, have = _wanted(con, s, targets, contain), defaultdict(list)
     for part in _chunks(list(near), 500):
-        for r in con.execute("SELECT photo_id, label, count, confidence, score, id_source FROM sightings WHERE "
-                             f"photo_id IN ({','.join('?' * len(part))})", part):
-            have[r["photo_id"]].append(tuple(r)[1:])
+        for r in db.at_once(con, "SELECT photo_id, label, count, confidence, score, id_source FROM sightings WHERE "
+                                 f"photo_id IN ({','.join('?' * len(part))})", part):
+            have[r["photo_id"]].append(tuple(r.values())[1:])
     changed = [r for r in targets if _key(want.get(r["photo_id"], [])) != _key(have.get(r["photo_id"], []))]
     mine = set(ids)                              # another photo of the burst that waits for the models: left as it is
     changed = [r for r in changed if r["photo_id"] in mine or not pipeline.needs_models(con.execute(
@@ -172,8 +172,9 @@ def _run_of(con, camera, ts: str, gap) -> list:
     t, span = db.parse_ts(ts), timedelta(minutes=30)
     while True:
         lo, hi = t - span, t + span
-        rows = con.execute("SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND " + db.TS_OK + " AND "
-                           "camera IS ? AND ts BETWEEN ? AND ? ORDER BY ts, photo_id", (camera, lo.strftime(ISO), hi.strftime(ISO))).fetchall()
+        rows = sorted(db.at_once(con, "SELECT photo_id, camera, ts, ir FROM photos WHERE status = 'done' AND " + db.TS_OK
+                                 + " AND camera IS ? AND ts BETWEEN ? AND ?", (camera, lo.strftime(ISO), hi.strftime(ISO))),
+                      key=lambda r: (r["ts"], r["photo_id"]))
         times = [db.parse_ts(r["ts"]) for r in rows]
         a = b = next((i for i, x in enumerate(times) if x == t), None)
         if a is None:
@@ -195,7 +196,8 @@ def _wanted(con, s: Settings, targets, contain) -> dict:
     for part in _chunks([r["photo_id"] for r in targets], 500):
         q = ",".join("?" * len(part))
         dets = defaultdict(list)
-        for r in con.execute(pipeline.DET_SELECT + f" WHERE d.photo_id IN ({q}) ORDER BY d.det_id", part):
+        for r in sorted(db.at_once(con, pipeline.DET_SELECT + f" WHERE d.photo_id IN ({q})", part),
+                        key=lambda r: r["det_id"]):
             dets[r["photo_id"]].append(r)
         for pid in part:
             raw[pid] = pipeline.sighting_values(pipeline.labeled_from_rows(dets.get(pid, []), s), contain)

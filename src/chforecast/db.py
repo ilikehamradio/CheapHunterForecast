@@ -616,6 +616,18 @@ def transaction(con):
         raise
 
 
+def at_once(con, sql: str, args=()) -> list[dict]:
+    """The rows of a SELECT as dicts, in no particular order, read in one step. Row by row, Python waits for its turn
+    with the busy threads before every row: 6,000 rows take half a second during a recount instead of 0.02 s. For what
+    the owner waits for. The values are exactly the stored ones (a float is written with 17 digits)."""
+    cols = [c[0] for c in con.execute(f"SELECT * FROM ({sql}) LIMIT 0", args).description]
+    each = ", ".join(f"""CASE typeof("{c}") WHEN 'real' THEN 'r' || printf('%!.17g', "{c}") WHEN 'text' THEN 't' || "{c}" """
+                     f"""WHEN 'blob' THEN 'b' || hex("{c}") ELSE "{c}" END""" for c in cols)
+    kinds = {"r": float, "t": str, "b": bytes.fromhex}
+    js = con.execute(f"SELECT json_group_array(json_array({each})) FROM ({sql})", args).fetchone()[0]
+    return [{c: kinds[v[0]](v[1:]) if isinstance(v, str) else v for c, v in zip(cols, row)} for row in json.loads(js)]
+
+
 @contextmanager
 def no_wait(con):
     """For writes that may be skipped (a "last used" time, a cached answer): if the database is busy, they are."""
