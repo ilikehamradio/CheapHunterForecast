@@ -190,7 +190,15 @@ function visitPhotos(rows, labels) {
     if (p.labels.some(x => x.label === r.label)) continue;
     p.labels.push({label: r.label, count: Number.isInteger(r.count) && r.count > 0 ? r.count : 1, conf: Number.isFinite(r.confidence) ? r.confidence : 0, checked: typeof r.id_source === "string" && !GUESSES.includes(r.id_source)});
   }
-  return [...by.values()].sort((a, b) => a.t < b.t ? -1 : a.t > b.t ? 1 : a.id - b.id);
+  return [...by.values()].sort(byTime);
+}
+const byTime = (a, b) => a.t < b.t ? -1 : a.t > b.t ? 1 : a.id - b.id;
+// the list, asked for again after the photo on screen (own) was fixed: the server has it as another animal now, or as
+// none, so it's put back with what was picked, at its own time (own.t when no row has it)
+function withFixed(photos, rows, own) {
+  const p = visitPhotos(rows, null).find(x => x.id === own.id);
+  if (p) Object.assign(own, {t: p.t, cam: p.cam});
+  return photos.filter(x => x.id !== own.id).concat(own).sort(byTime);
 }
 // one photo's animals after a fix: kind (one of them; null: all of them) is label now; count: how many, if said. "Not an
 // animal", a person or a vehicle: that animal goes
@@ -392,6 +400,6 @@ const perDayShort = x => { const v = Number(x) || 0; return v <= 0 ? "" : v >= 1
 // a doe in one visit) and "Any deer" are just "deer"; "Bird (other)" is "bird".
 const animalNoun = name => String(name || "").replace(/\s*\(.*\)$/, "").replace(/^(Any|All) /i, "").toLowerCase();
 const animalNouns = w => /(deer|elk|moose|sheep)$/.test(w) ? w : /(s|x|z|ch|sh)$/.test(w) ? w + "es" : /[^aeiou]y$/.test(w) ? w.slice(0, -1) + "ies" : w + "s";
-root.chfPlain = {animalNoun, animalWord, chipsThatFit, animalNouns, pairingText, US_ZONES, zoneOptions, urlMessage, dayCaption, dayUnits, onDay, groupLabels, visitQuery, visitPhotos, fixedLabels, kindsIn, inView, RANGE, CAL, showIfHidden, GUIDE, copyText, selectText, copyButton, footer, heroArt, heroLine,
+root.chfPlain = {animalNoun, animalWord, chipsThatFit, animalNouns, pairingText, US_ZONES, zoneOptions, urlMessage, dayCaption, dayUnits, onDay, groupLabels, visitQuery, visitPhotos, withFixed, fixedLabels, kindsIn, inView, RANGE, CAL, showIfHidden, GUIDE, copyText, selectText, copyButton, footer, heroArt, heroLine,
   oddsWords, oddsLead, weatherWords, hourSpan, saveKeyFile, printKey, keyText, sitLink, DAYS, perDay, perDayShort, own, bare};
 })(typeof window !== "undefined" ? window : globalThis);

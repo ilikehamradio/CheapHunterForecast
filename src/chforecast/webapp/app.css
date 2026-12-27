@@ -291,8 +291,12 @@ code.tok{font-size:12.5px;background:var(--chip);padding:3px 6px;border-radius:5
 ol.note li+li{margin-top:var(--s1)}
 .shot{cursor:zoom-in}
 .lightbox{position:fixed;inset:0;background:rgba(0,0,0,.88);display:flex;flex-direction:column;align-items:center;
-justify-content:center;z-index:50;padding:20px}
+z-index:50;padding:20px;overflow-y:auto}
 .lightbox[hidden]{display:none}
+/* in the middle when there's room; with large text it scrolls from its top instead of losing both ends */
+.lightbox::before,.lightbox::after{content:"";flex:none;margin:auto}.lightbox .stage{flex:none}
+/* the buttons over the photo: above it, and dark enough to read on a bright one */
+.lightbox>.x,.lightbox>.prev,.lightbox>.next,.lbvisit{z-index:2}.lightbox>.x,.lightbox>.prev,.lightbox>.next,.lbvisit button{padding:0;line-height:1}
 .lightbox .stage{position:relative;display:flex;align-items:center;justify-content:center;max-width:100%;
 min-width:min(100%,480px);min-height:min(calc(100vh - 170px),360px)}
 .lightbox img{max-width:100%;max-height:calc(100vh - 170px);border-radius:6px;background:#222}
@@ -302,7 +306,7 @@ color:#eee;font-size:14px;text-align:center;padding:0 60px}.lbwait[hidden],.lbwa
 .lbwait .spinner{width:30px;height:30px;border-width:3px}.lbwait .slow{color:#bbb;font-size:13px}
 .lightbox.bad .stage::after{content:"Photo not available";color:#e1e4de;background:#464a46;border-radius:6px;padding:60px 40px}
 .lightbox .cap{color:#eee;font-size:14px;margin-top:10px;text-align:center}
-.lightbox button{position:absolute;background:rgba(255,255,255,.12);color:#fff;border:0;border-radius:8px;
+.lightbox button{position:absolute;background:rgba(48,48,48,.86);color:#fff;border:0;border-radius:8px;
 font-size:22px;width:44px;height:44px;cursor:pointer}
 .lightbox .lbacts{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:12px}
 .lightbox .lbacts .btn{position:static;width:auto;height:auto;min-height:40px;font-size:15px;padding:8px 14px;
@@ -315,8 +319,8 @@ background:#f1f2ee;color:#1d211d;border:1px solid #f1f2ee;border-radius:8px}
    small pictures under the caption (a short window has no room for them: ‹ › and the arrow keys go through them) */
 .nphotos{position:absolute;right:6px;bottom:6px;z-index:1;font-style:normal;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:rgba(0,0,0,.72);color:#fff}
 .lightbox .cap b{font-weight:600}.lightbox .cap small{display:block;margin-top:2px;color:#c9ccc6;font-size:13px}
-.lbvisit{position:absolute;top:14px;left:14px;display:flex;align-items:center;gap:8px;color:#eee;font-size:14px;background:rgba(255,255,255,.12);border-radius:8px}.lbvisit[hidden]{display:none}
-.lightbox .lbvisit button{position:static;background:none}.lightbox .lbvisit button:disabled{opacity:.35;cursor:default}
+.lbvisit{position:fixed;top:14px;left:14px;display:flex;align-items:center;gap:8px;color:#eee;font-size:14px;background:rgba(48,48,48,.86);border-radius:8px;max-width:calc(100% - 82px);line-height:1.2}.lbvisit[hidden]{display:none}
+.lightbox .lbvisit button{position:static;background:none;flex:none}.lightbox .lbvisit button:disabled{opacity:.35;cursor:default}
 .lbstrip{flex:none;position:relative;width:min(720px,100%);height:64px;margin-top:10px;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}.lbstrip[hidden]{display:none}
 .lbstrip>div{position:relative;height:56px;margin:0 auto}
 .lightbox .lbstrip button{position:absolute;top:0;width:56px;height:56px;padding:0;border:2px solid transparent;border-radius:8px;overflow:hidden;background:#222;opacity:.75}
@@ -329,7 +333,7 @@ background:#f1f2ee;color:#1d211d;border:1px solid #f1f2ee;border-radius:8px}
 .lightbox.many .stage{min-height:min(calc(100vh - 290px),360px)}.lightbox.many img{max-height:calc(100vh - 290px)}
 .lightbox.fixing .lbstrip,.lightbox.fixing .lbonly,.lightbox.fixing .lbvisit{display:none}
 @media (max-height:520px){.lightbox .lbstrip,.lightbox .lbonly{display:none}.lightbox.many img{max-height:calc(100vh - 170px)}}
-.lightbox .x{top:14px;right:14px}.lightbox .prev{left:14px;top:50%}.lightbox .next{right:14px;top:50%}
+.lightbox>.x{position:fixed;top:14px;right:14px}.lightbox .prev{left:14px;top:50%}.lightbox .next{right:14px;top:50%}
 .foot{margin-top:40px;font-size:12px;color:var(--text-secondary)}
 .spin{color:var(--text-secondary);padding:40px 0}
 .crumbs a{text-decoration:none}#srcwizard .card{margin-top:12px;background:var(--page)}
@@ -902,7 +906,7 @@ dialog.cpdlg{max-width:min(620px,calc(100vw - 24px));width:100%;box-sizing:borde
 /* a row just saved (a camera, a property): a small spinner after its name until the server has it */
 .rowspin{display:inline-block;width:12px;height:12px;margin-left:8px;vertical-align:-1px;opacity:.7}
 .fixpanel{grid-column:1/-1;min-width:0;background:var(--surface-1);border:2px solid var(--link);border-radius:10px;padding:12px;margin:2px 0 6px}
-.fixhead{display:flex;align-items:center;justify-content:space-between;gap:8px}.fixhead h4{margin:0;font-size:16px}
+.fixhead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}.fixhead h4{margin:0;font-size:16px}
 .fixhead .fixx{flex:none;min-height:40px}
 .fixpanel .fixwas{margin:4px 0 0;overflow-wrap:anywhere}
 .fixpanel .fixscope{margin:12px 0 0;font-size:15px;line-height:1.4;overflow-wrap:anywhere}.fixpanel .fixscope span{color:var(--text-secondary)}
@@ -920,7 +924,7 @@ dialog.cpdlg{max-width:min(620px,calc(100vw - 24px));width:100%;box-sizing:borde
 .fixgrid .fixmore{min-height:48px;font-size:16px;padding:8px 10px;color:var(--link)}
 .fixcount{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:4px 0}.fixcount select{min-height:40px;margin-left:6px}
 .fixwhich{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:8px 0 0}.fixwhich .lbl{font-size:13px;color:var(--text-secondary);width:100%}.fixwhich .chip{min-height:40px;font-size:15px}
-.lightbox.fixing{overflow-y:auto;justify-content:flex-start;padding-top:56px}.lightbox.fixing img{max-height:38vh}
+.lightbox.fixing{padding-top:56px}.lightbox.fixing::before,.lightbox:has(.samepanel)::before{display:none}.lightbox.fixing img{max-height:38vh}
 .lightbox .fixpanel{position:static;text-align:left;color:var(--text-primary);max-width:560px;width:100%;margin:0 auto}
 .lightbox .fixpanel button{position:static;width:auto;height:auto;background:var(--chip);color:var(--text-primary);border:1px solid var(--border)}
 .lightbox .lbmsg:has(.fixpanel){max-width:min(560px,100%);width:100%}
@@ -966,7 +970,7 @@ dialog.cpdlg{max-width:min(620px,calc(100vw - 24px));width:100%;box-sizing:borde
 .sameacts .samego{margin-left:auto}
 .lightbox .samepanel button{position:static;width:auto;height:auto}.lightbox .samepanel .btn{font-size:14px;padding:8px 12px}.lightbox .samepanel .samepick{position:relative;width:100%}
 .lightbox .samepanel .btn:not(.primary){background:var(--chip);color:var(--text-primary);border:1px solid var(--border)}
-.lightbox:has(.samepanel){overflow-y:auto;justify-content:flex-start;padding-top:56px}.lightbox:has(.samepanel) .stage img{max-height:38vh}
+.lightbox:has(.samepanel){padding-top:56px}.lightbox:has(.samepanel) .stage img{max-height:38vh}
 .lightbox .lbmsg:has(.samepanel){max-width:min(560px,100%);width:100%}
 .samecam+.samecam{margin-top:20px}.samecamhead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin-top:12px}
 .samecamhead h4{margin:0;font-size:15px;overflow-wrap:anywhere}

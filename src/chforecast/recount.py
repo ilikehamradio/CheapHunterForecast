@@ -20,7 +20,7 @@ from . import db, models, pipeline, repeats, statics
 from .config import Settings
 
 log = logging.getLogger(__name__)
-RULES_VERSION = 4      # bump when the counting rules change: the service recounts everything once on start
+RULES_VERSION = 5      # bump when the counting rules change: the service recounts everything once on start
 BATCH = 40             # photos per write transaction: about 0.1 s, so an owner's change in between waits no longer
 ISO = pipeline.ISO
 
@@ -198,7 +198,7 @@ def _wanted(con, s: Settings, targets, contain) -> dict:
     """{photo id: sighting values} each target photo should have, from its stored boxes, with its burst's frames
     counted together (pipeline.fold_burst). Bursts are made of the target photos with animals (a recount around
     some photos spans hours on each side: a burst lasts seconds to minutes)."""
-    raw: dict = {}
+    raw, before = {}, {}                         # before: without the owner's fixes of one photo, which stay that photo's
     for part in _chunks([r["photo_id"] for r in targets], 500):
         q = ",".join("?" * len(part))
         dets = defaultdict(list)
@@ -207,11 +207,12 @@ def _wanted(con, s: Settings, targets, contain) -> dict:
             dets[r["photo_id"]].append(r)
         for pid in part:
             raw[pid] = pipeline.sighting_values(pipeline.labeled_from_rows(dets.get(pid, []), s), contain)
+        before.update(pipeline.values_before(con, dets, s, contain))
     want = dict(raw)
     gap = timedelta(seconds=pipeline.BURST_SECONDS)
     by_cam = defaultdict(list)
     for r in targets:
-        if raw.get(r["photo_id"]):
+        if before.get(r["photo_id"], raw.get(r["photo_id"])):
             by_cam[r["camera"]].append((db.parse_ts(r["ts"]), r["photo_id"]))
     for frames in by_cam.values():
         frames.sort()
@@ -219,7 +220,7 @@ def _wanted(con, s: Settings, targets, contain) -> dict:
         for t, pid in frames + [(None, None)]:
             if t is None or (last is not None and t - last > gap):
                 if len(burst) > 1:
-                    want.update(pipeline.fold_burst([(p, raw[p]) for p in burst]))
+                    want.update(pipeline.fold_burst([(p, raw[p]) for p in burst], before))
                 burst = []
             if t is not None:
                 burst.append(pid)

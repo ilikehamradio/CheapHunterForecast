@@ -59,3 +59,29 @@ def test_title_keeps_clear_of_the_theme_button_once():
     phone = CSS[CSS.index("@media (max-width:640px){.hero{"):]
     assert ".hero h1::before{display:none}" in phone[:700]
     assert re.search(r"\.hero-text::before\{[^}]*width:[\d.]+em;height:[\d.]+em\}", phone[:700])
+
+
+def over_white(rgba: str) -> str:
+    """What a see-through color looks like over a white photo, the hardest one to read on."""
+    *c, a = (float(x) for x in rgba.split(","))
+    return "#" + "".join(f"{round(x * a + 255 * (1 - a)):02x}" for x in c)
+
+
+def test_the_photo_viewers_words_over_a_bright_photo():
+    """The buttons and "Visit 3 of 24" sit over the photo itself (light and dark look the same there)."""
+    box = re.search(r"\.lbvisit\{[^}]*?color:(#\w+)[^}]*?background:rgba\(([^)]*)\)", CSS)
+    button = re.search(r"\.lightbox button\{[^}]*?background:rgba\(([^)]*)\);color:(#\w+)", CSS)
+    assert ratio(box[1], over_white(box[2])) >= 4.5 and ratio(button[2], over_white(button[1])) >= 4.5
+    assert ".lightbox>.x,.lightbox>.prev,.lightbox>.next,.lbvisit{z-index:2}" in CSS       # never under the photo
+    # the words under the photo are on the viewer's own background: nearly black, whatever the page behind it is
+    back = over_white(re.search(r"\.lightbox\{[^}]*?background:rgba\(([^)]*)\)", CSS)[1])
+    for sel in (r"\.lightbox \.cap", r"\.lightbox \.cap small", r"\.lbmore,\.lbonly", r"\.lbonly", r"\.lightbox \.lbmsg"):
+        assert ratio(re.search(r"(?:^|\})" + sel + r"\{[^}]*?color:(#\w+)", CSS, re.M)[1], back) >= 4.5, sel
+
+
+def test_the_photo_viewer_with_large_text():
+    """At twice the text size the viewer is taller than a phone: it scrolls from its top, so nothing is out of reach."""
+    assert re.search(r"\.lightbox\{[^}]*overflow-y:auto\}", CSS) and "justify-content:center;z-index:50" not in CSS
+    assert ".lightbox::before,.lightbox::after{content:\"\";flex:none;margin:auto}" in CSS and ".lightbox .stage{flex:none}" in CSS
+    assert re.search(r"\.lbvisit\{position:fixed;[^}]*max-width:calc\(100% - 82px\)", CSS)      # clear of the ×
+    assert re.search(r"\.lightbox>\.x\{position:fixed;", CSS)

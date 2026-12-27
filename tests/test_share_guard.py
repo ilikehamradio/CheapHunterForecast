@@ -433,7 +433,7 @@ def test_photos_with_a_person_or_vehicle_are_never_shared(client, service, sourc
         assert client.get(f"/web/api/photos/{photo}/thumb", headers=hdr).status_code == 403
         assert client.get(f"/web/api/photos/{photo}/thumb", headers=ADMIN).status_code == 200   # the owner sees all
     sig = client.get("/api/v1/sightings", headers=hdr).json()
-    assert {s["photo_id"] for s in sig} == {None}                 # listed as text, with no photo
+    assert sig == [] and client.get("/api/v1/visits", headers=hdr).json() == []       # nothing says there are any
     assert {s["photo_id"] for s in client.get("/api/v1/sightings", headers=ADMIN).json()} >= {person, deer}
 
 

@@ -1449,7 +1449,16 @@ function enterVisit() {
 async function loadVisit(V) {
   const {v, g, ks} = V.f;
   let photos = null;
-  try { photos = chfPlain.visitPhotos(await api("api/v1/sightings?" + chfPlain.visitQuery(v)), chfPlain.groupLabels(g, DEER_KINDS)); } catch (e) { /* said below */ }
+  try {
+    const rows = await api("api/v1/sightings?" + chfPlain.visitQuery(v)), own = V.photos && V.photos[0];
+    photos = chfPlain.visitPhotos(rows, chfPlain.groupLabels(g, DEER_KINDS));
+    if (own && own.fixed && Array.isArray(rows)) {                 // fixed while the list was missing
+      // "Not an animal": in no list any more, so its time is asked for
+      if (!own.t && !rows.some(r => r && r.photo_id === own.id)) await api("web/api/photos/" + own.id + "/info").then(p => { if (p && !isNaN(Date.parse(p.ts))) Object.assign(own, {t: p.ts, cam: p.camera || ""}); }, () => {});
+      photos = chfPlain.withFixed(photos, rows, own);
+    }
+  } catch (e) { /* said below */ }
+  V.loading = false;
   if (!BOX || BOX.seen.get(V.x) !== V) return;                     // closed meanwhile
   const pid = V.photos ? V.photos[V.j].id : V.x.pid, j = photos ? photos.findIndex(p => p.id === pid) : -1;
   V.partial = j < 0;
@@ -1475,9 +1484,9 @@ const visitCards = f => { const deer = g => g === "deer_all" || DEER_KINDS.inclu
 const THUMB_STEP = 62;
 function drawStrip() {
   const el = $("lbstrip"), V = BOX && BOX.vis, more = !!(V && V.photos && !V.partial), msg = $("lbmore");
-  msg.hidden = !(V && !more); msg.innerHTML = !V || more ? "" : V.partial ? 'The visit’s other photos couldn’t be loaded. <button type="button" class="btn">Try again</button>'
+  msg.hidden = !(V && !more); msg.innerHTML = !V || more ? "" : V.partial && !V.loading ? 'The visit’s other photos couldn’t be loaded. <button type="button" class="btn">Try again</button>'
     : '<i class="spinner" aria-hidden="true"></i> Loading the visit’s ' + V.f.v[8].toLocaleString() + " photos…";
-  if (V && V.partial) msg.querySelector("button").onclick = () => { V.partial = false; drawStrip(); loadVisit(V); };
+  if (V && V.partial && !V.loading) msg.querySelector("button").onclick = () => { V.loading = true; drawStrip(); loadVisit(V); };
   $("lightbox").classList.toggle("many", !!V);
   el.hidden = !more;
   if (!more) { el.innerHTML = ""; el._V = null; return; }
@@ -1495,7 +1504,7 @@ function fillStrip() {
       x.innerHTML = '<div class="frame busy"><img alt=""><div class="ph"></div></div>'; x.onclick = () => { if (BOX && BOX.vis === V) { V.j = j; showBox(); } }; row.appendChild(x);
       const im = x.querySelector("img"), go = () => { if (!im.isConnected) return; if (GUEST && !GSEEN.has(src)) { im.dataset.gsrc = src; im.dataset.gq = "1"; GQ.unshift(im); gPump(); } else im.src = GUEST ? GSEEN.get(src) : src; };
       if (SEEN.has(src) || GSEEN.has(src)) go(); else setTimeout(go, 120); }
-    x.setAttribute("aria-label", "Photo " + (j + 1) + " of " + V.photos.length + ", " + clock(pt(P.t))); x.tabIndex = j === V.j ? 0 : -1;
+    x.setAttribute("aria-label", "Photo " + (j + 1) + " of " + V.photos.length + (P.t ? ", " + clock(pt(P.t)) : "")); x.tabIndex = j === V.j ? 0 : -1;
     if (j === V.j) x.setAttribute("aria-current", "true"); else x.removeAttribute("aria-current");
     x.classList.toggle("fixed", !!P.fixed);
   }
@@ -1585,7 +1594,7 @@ if ($("lbwrong")) $("lbwrong").onclick = () => {
 const AT_ONCE = / · \d+ [^·]*? at once/;     // the most in one photo of the visit: not about this photo
 function boxCap() {
   const x = BOX.list[BOX.i], V = BOX.vis, P = boxPhoto(), el = $("lightbox").querySelector(".cap");
-  if (P && !V.partial) el.innerHTML = "<b>Photo " + (V.j + 1).toLocaleString() + " of " + V.photos.length.toLocaleString() + "</b> · " + esc(clock(pt(P.t))) + " · " + esc(photoWords(P)) + "<small>" + esc(fmtDay(pt(P.t))) + " · " + esc(camName(P.cam)) + "</small>";
+  if (P && !V.partial) el.innerHTML = "<b>Photo " + (V.j + 1).toLocaleString() + " of " + V.photos.length.toLocaleString() + "</b>" + (P.t ? " · " + esc(clock(pt(P.t))) : "") + " · " + esc(photoWords(P)) + "<small>" + (P.t ? esc(fmtDay(pt(P.t))) + " · " : "") + esc(camName(P.cam || V.f.v[3].split(",")[0])) + "</small>";
   else if (P && P.fixed) el.textContent = photoWords(P);
   else el.textContent = x.cap + (visitN(x) ? "" : "  (" + (BOX.i + 1) + " of " + BOX.list.length + ")");
 }

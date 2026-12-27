@@ -158,6 +158,53 @@ def test_a_key_with_photos_counts_only_what_it_may_open(client, sv):
     assert v[4] is None and v[8] is None and best not in listed(client, v, ["doe"], h)
 
 
+def rows(client, what, h=A, **params):
+    r = client.get("/api/v1/" + what, headers=h, params=params)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_a_key_cant_tell_that_a_photo_is_held_back(client, sv):
+    """What a key gets with a person in some photos is exactly what it would get had those photos never been taken."""
+    ids, h, text = sv.ids, key(client, "activity", "photos"), key(client, "activity")
+    owner = rows(client, "visits"), rows(client, "sightings")
+    assert owner[0][0]["photos"] == 5 and rows(client, "visits", h) == owner[0] and rows(client, "sightings", h) == owner[1]
+    assert "photos" not in rows(client, "visits", text)[0] and "photo_id" not in rows(client, "visits", text)[0]
+    con = sv.reader()
+    best = owner[0][0]["photo_id"]
+    held = {best, ids["d1"], ids["buck"]}                  # its best photo, its first (four does at once) and its last
+    with con:
+        con.executemany("UPDATE photos SET persons = 1 WHERE photo_id = ?", [(x,) for x in held])
+    assert (rows(client, "visits"), rows(client, "sightings")) == owner        # the owner's answers: as they were
+    v, = rows(client, "visits", h)
+    s = rows(client, "sightings", h)
+    left = {ids[k] for k in ("d1", "d2", "d3", "d4", "buck")} - held
+    assert {x["photo_id"] for x in s} == left and v["photo_id"] in left and v["photos"] == len(left)
+    assert (v["start_ts"], v["end_ts"]) == (min(x["ts"] for x in s), max(x["ts"] for x in s))
+    assert v["animals_max"] == {"doe": max(x["count"] for x in s)} and v["does"] == v["animals_max"]["doe"]
+    # a short list isn't shorter for them either
+    assert len(rows(client, "sightings", h, limit=2)) == 2
+    # nothing in the text of either answer for a key without photos changed, and no count
+    assert all("photos" not in x and "photo_id" not in x for x in rows(client, "visits", text))
+    # every photo of the visit held back: neither lists it
+    with con:
+        con.execute("UPDATE photos SET persons = 1")
+    assert rows(client, "visits", h) == rows(client, "sightings", h) == [] and rows(client, "visits", h, limit=1) == []
+    assert (rows(client, "visits"), rows(client, "sightings")) == owner
+
+
+def test_a_vehicle_or_the_owners_word_holds_a_photo_back_too(client, sv):
+    ids, h, con = sv.ids, key(client, "activity", "photos"), sv.reader()
+    with con:
+        con.execute("INSERT INTO detections (photo_id, cat, conf, x, y, w, h) VALUES (?, 'vehicle', 0.35, .1, .1, .2, .2)",
+                    (ids["d2"],))
+    det = con.execute("SELECT min(det_id) FROM detections WHERE photo_id = ?", (ids["d1"],)).fetchone()[0]
+    fix(client, target={"photo_id": ids["d1"], "det_ids": [det]}, label="person")       # three does are left in it
+    assert {ids["d1"], ids["d2"]} <= {x["photo_id"] for x in rows(client, "sightings")}
+    assert {x["photo_id"] for x in rows(client, "sightings", h)} == {ids[k] for k in ("d3", "d4", "buck")}
+    assert rows(client, "visits", h)[0]["photos"] == 3 and rows(client, "visits")[0]["photos"] == 5
+
+
 def test_a_photo_fixed_to_a_person_is_gone_for_a_key(client, sv):
     h = key(client, "activity", "photos")
     fix(client, target={"photo_id": sv.ids["d3"]}, label="person")
@@ -294,6 +341,42 @@ def test_a_visit_gone_back_to_is_as_it_was_left():
         console.log(JSON.stringify(out));
       })();""")
     assert got == {"single": None, "back": [False, 0, 3, ["buck"], 1], "none": [None, 1], "late": [False, 2, 1]}
+
+
+def test_try_again_after_the_photo_was_fixed():
+    """The visit's list can't be had, the owner fixes the photo on screen, then Try again: the server lists it as another
+    animal now (or, Not an animal, not at all), and the page said the list couldn't be loaded for good."""
+    part = app_js("const visitN = ", "// what the server took a photo for")
+    got = run_js(f"globalThis.window = globalThis; globalThis.document = {{addEventListener() {{}}}}; require({json.dumps(str(WEB / 'plain.js'))});" + """
+      let BOX = null, rows = null, asked = [], info = null; const chfPlain = window.chfPlain;
+      const DEER_KINDS = ["buck", "doe"], checked = () => false, boxCap = () => {}, boxNav = () => {}, drawStrip = () => {};
+      const FIXV = {a: {v: ["2026-11-14T00:15:00", "2026-11-14T00:24:00", 1, "creek", 2, .9, "model", null, 3], g: "doe", ks: null}};
+      const row = (id, m, label) => ({photo_id: id, ts: "2026-11-14T00:" + m + ":00", camera: "creek", label, count: 1, confidence: .9, id_source: "model"});
+      const api = async p => { asked.push(p); if (p.includes("/info")) { if (info) return info; throw new Error("gone"); } if (rows) return rows; throw new Error("down"); };
+      """ + part + """
+      const wait = () => new Promise(r => setTimeout(r, 5)), out = [];
+      (async () => {
+        for (const [label, list, i] of [["turkey", [row(3, 24, "doe"), row(2, 19, "turkey"), row(1, 15, "doe")], null],
+                                        ["buck", [row(3, 24, "doe"), row(2, 19, "buck"), row(1, 15, "doe")], null],
+                                        ["none", [row(3, 24, "doe"), row(1, 15, "doe")], {ts: "2026-11-14T00:19:00", camera: "creek"}],
+                                        ["none", [], {ts: "2026-11-14T00:19:00", camera: "creek"}],
+                                        ["none", [row(1, 15, "doe")], null], ["doe", "junk", null], ["", [row(1, 15, "doe")], null]]) {
+          rows = null; info = i; BOX = {list: [{k: "a", pid: 2}], i: 0, vis: null, seen: new Map()};
+          enterVisit(); await wait();
+          const V = BOX.vis, P = V.photos[0], failed = V.partial;
+          if (label) Object.assign(P, {labels: label === "none" ? [] : [{label, count: 1, conf: 1, checked: true}], now: label, fixed: true});
+          V.loading = true; loadVisit(V); await wait();                       // still down: as it was
+          const down = V.partial && V.photos.length === 1 && V.photos[0] === P && !V.loading;
+          rows = list; loadVisit(V); await wait();
+          out.push([failed && down, V.partial, V.photos.map(p => p.id), V.j, V.photos[V.j] === P, P.t.slice(11, 16), P.labels.map(l => l.label)]);
+        }
+        console.log(JSON.stringify(out));
+      })();""")
+    assert got == [
+        [True, False, [1, 2, 3], 1, True, "00:19", ["turkey"]], [True, False, [1, 2, 3], 1, True, "00:19", ["buck"]],
+        [True, False, [1, 2, 3], 1, True, "00:19", []], [True, False, [2], 0, True, "00:19", []],
+        [True, False, [2, 1], 0, True, "", []],                    # its time can't be had either: first, without one
+        [True, True, [2], 0, True, "", ["doe"]], [True, True, [2], 0, True, "", ["doe"]]]     # junk; not fixed and not listed
 
 
 def test_the_cards_follow_a_fix_however_the_others_end():

@@ -430,6 +430,15 @@ HIDDEN_CATS = ("person", "vehicle")
 HIDE_CONF = 0.3          # lower than the person count's 0.5 (pipeline.PERSON_CONF): when unsure, it's held back
 
 
+# a photo (photos p) a share key with photos may open: read, and with no person or vehicle in it, nor one the owner said
+# shows a person or a vehicle ("Wrong animal?", corrections.py). Its camera is checked apart (Principal.allowed)
+_CATS = ",".join("?" * len(HIDDEN_CATS))
+OPEN_PHOTO = ("p.status = 'done' AND p.persons = 0 AND NOT EXISTS (SELECT 1 FROM detections d WHERE d.photo_id = p.photo_id "
+              f"AND d.cat IN ({_CATS}) AND d.conf >= ?) AND NOT EXISTS (SELECT 1 FROM user_labels u WHERE "
+              f"u.photo_id = p.photo_id AND u.counted IN ({_CATS}))")
+OPEN_ARGS = (*HIDDEN_CATS, HIDE_CONF, *HIDDEN_CATS)
+
+
 def shown_photos(con, p: access.Principal, ids) -> set[int] | None:
     """Of these photo ids, the ones this caller may open. None: a caller without photos (it gets no photo ids at
     all). The admin may open every one; a share key only those of its cameras with no person or vehicle."""
@@ -443,12 +452,7 @@ def shown_photos(con, p: access.Principal, ids) -> set[int] | None:
         part = ids[i:i + 500]
         for r in con.execute(
                 f"SELECT p.photo_id, p.camera FROM photos p WHERE p.photo_id IN ({','.join('?' * len(part))}) "
-                "AND p.status = 'done' AND p.persons = 0 AND NOT EXISTS (SELECT 1 FROM detections d "
-                f"WHERE d.photo_id = p.photo_id AND d.cat IN ({','.join('?' * len(HIDDEN_CATS))}) AND d.conf >= ?) "
-                # nor one the owner said shows a person or a vehicle ("Wrong animal?", corrections.py)
-                "AND NOT EXISTS (SELECT 1 FROM user_labels u WHERE u.photo_id = p.photo_id "
-                f"AND u.counted IN ({','.join('?' * len(HIDDEN_CATS))}))",
-                (*part, *HIDDEN_CATS, HIDE_CONF, *HIDDEN_CATS)):
+                f"AND {OPEN_PHOTO}", (*part, *OPEN_ARGS)):
             if allowed is None or r["camera"] in allowed:
                 out.add(r["photo_id"])
     return out
