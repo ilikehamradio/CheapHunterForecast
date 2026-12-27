@@ -12,11 +12,10 @@ http://trailcam.local
 
 (or `http://192.168.50.50`, its address on your network).
 
-![A browser at http://192.168.50.50/setup: Welcome. You're on the same home network as the server, so you don't need a setup code. A Set up this server button](../images/pi-setup-page.webp)
+![A browser at http://192.168.50.50/setup: Welcome to CheapHunter Forecast. You're on the same home network as the server, so you don't need a setup code. A Set up this server button](../images/pi-setup-page.webp)
 
-**What you'll see:** "Welcome" and a **Set up this server** button. From your home
-network, no code is needed. Setup doesn't ask about
-the photo drive: right after it, [tell the server to use the drive](../photos/drive.md).
+**What you'll see:** "Welcome to CheapHunter Forecast" and a **Set up this server** button. From your home
+network, no code is needed.
 
 <details>
 <summary>If it doesn't work</summary>

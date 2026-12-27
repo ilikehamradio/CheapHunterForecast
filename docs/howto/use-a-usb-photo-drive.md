@@ -8,8 +8,6 @@ order: 50
 image: settings-storage.webp
 disclaimers: none
 ---
-On a new Raspberry Pi with a photo drive, do this right after setup: setup doesn't ask about the drive.
-
 1. Open **Settings → Photos** and unfold **Keep photos on this server**.
 2. The **Storage** card shows the drive's name and format, how much space is free, and whether it's healthy.
 3. Press **Read photos from the drive** (or **from here**, the server's own disk) to make it a storage and the

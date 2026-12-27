@@ -73,6 +73,7 @@ setup/01-open.md
 setup/02-location.md
 setup/03-time-zone.md
 setup/04-address.md
+setup/05-drive.md
 setup/06-photos.md
 setup/07-animals.md
 setup/08-models.md

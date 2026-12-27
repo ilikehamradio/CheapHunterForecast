@@ -120,7 +120,7 @@ trail-cam photos by the project author ([CC BY 4.0](docs/media.md#demo-trail-cam
   [Storage on the server](docs/setup-guide.md#7-storage-on-the-server-drive-sftp-inbox-sd-cards).
 - **Two sets of web pages, your choice:** the usual report opens first. The new pages, with the same screens as the
   CheapHunter app, are one click away, and a switch in Settings makes them open first
-  ([how](docs/howto/open-the-new-pages.md)). A new server's setup already uses them.
+  ([how](docs/howto/open-the-new-pages.md)).
 - **Simple to run:** one container, one data volume, automatic HTTPS on a fresh VM.
 
 ## Quick start
@@ -560,7 +560,7 @@ chforecast recount [--no-requeue]
   data), and has no mailing or export features for people (protected-person address laws, such as New Jersey's
   Daniel's Law, apply to data about other people).
 - **Plain `http://` isn't encrypted.** Fine on your home network; away from home, anyone along the way could read
-  your admin token. The web app, the setup page and the CheapHunter app warn about it; use `https://` over the
+  your admin token. The web app, the setup wizard and the CheapHunter app warn about it; use `https://` over the
   internet ([reverse proxies](docs/reverse-proxy.md)).
 - The optional tip link in the web app's footer is a plain link: the page loads nothing from Ko-fi (no widget,
   script, iframe or tracking parameters) and the server never contacts it. Only if you click it does your browser

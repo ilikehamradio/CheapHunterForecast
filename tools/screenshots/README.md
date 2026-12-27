@@ -9,8 +9,8 @@ tools/screenshots/shoot.sh /tmp/shots      # or somewhere else, to compare first
 SHOTS_ONLY="setup phone" tools/screenshots/shoot.sh /tmp/shots   # only some parts: web howto guest new setup phone
 ```
 
-Build the new pages first (`tools/build_next_ui.sh /path/to/cheapHunter`): first-run setup opens in them, as in the
-released image, and the script stops without them.
+Build the new pages first (`tools/build_next_ui.sh /path/to/cheapHunter`): the released image has them, and the links
+to them are in the pictures. The script stops without them.
 
 What it does:
 
@@ -35,15 +35,21 @@ What it does:
    key's text is replaced with an obviously made-up one.
 5. For the first-run setup shots (`setup-*.webp`, `setup.cjs`), starts a second server on `127.0.0.1:8766`
    (`SHOTS_SETUP_PORT`) that is new and unclaimed: an empty data folder, no admin token, no models, no location or
-   address, reading the same made-up photos. `/setup` opens the setup of the new pages (`/next/setup`), so that is
-   what the pictures show, at phone size (390 px wide, 2x); the older wizard (`/setup?old=1`) is only layout-checked.
-   It uses that server's own setup code, the demo location and the example address `http://192.168.50.50`, which the
-   browser puts in place of the computer's own addresses (`setup_shots.cjs`).
+   address, reading the same made-up photos. It walks the older setup page, the one `/setup`
+   opens while the new pages' switch is off (the default), with that server's own setup code, at phone size (390 px
+   wide, 2x) and desktop size, and enters the demo location. The example address `http://192.168.50.50` takes the
+   place of the computer's own addresses inside the browser (`setup_steps.cjs`). `/next/setup` isn't pictured.
+   On a Raspberry Pi, or with a drive at `/drive`, the wizard would ask about an external drive before the photos
+   step and count eight steps. The guides show the seven steps every server has, so the script changes the
+   wizard's info answer inside the browser to "not a Raspberry Pi, no drive" (`setup_steps.cjs`): the shots read
+   "of 7" on any computer, and the run stops if the drive question shows up anyway (`setup-storage` comes from
+   `storage.sh`). It waits as long as the page does (300 s, from the moment the step opens) for a slow photo
+   check, and says what was on screen if the photos step never comes.
    The "home network" shot pretends to come through a proxy from `192.168.50.20` and is only looked at, never
    pressed. The models step is shot as it is (no models: the Download button, never pressed), and
    `setup-models-progress` with made-up download progress that the browser answers itself for the page's model
-   status calls: no model is downloaded and GitHub is never contacted. After the last step come
-   the new pages as they open (`setup-finished`), the older report (`web-new-server`, with its "models aren't
+   status calls: no model is downloaded and GitHub is never contacted. After the last step it opens the new server's
+   report (`web-new-server`, with its "models aren't
    installed" notice) and two of its Settings cards: Detection models with the Download button
    (`settings-models-download`, never pressed) and pairing with its plain-http notice (`settings-pairing-http`).
    `newpages.cjs` takes the new pages of the demo server (`new-pages`, `new-pages-phone`) and the way back in their
@@ -199,11 +205,12 @@ Run `shoot.sh` once first (it installs Playwright). Its port: `SHOTS_TEACH_PORT`
 ## Storage shots (Raspberry Pi)
 
 `tools/screenshots/storage.sh [OUT_DIR]` makes `settings-storage`, `settings-sftp-password`, `settings-sftp-connect`,
-`settings-sdcard`, `import-card-found`, `import-copying` and `import-done` at phone size, and checks each card's layout. It pretends to be a Raspberry Pi with an exFAT drive named CHFPHOTOS through a made-up `/proc`
+`settings-sdcard`, `import-card-found`, `import-copying`, `import-done` and `setup-storage` (the wizard's drive step)
+at phone size, and checks each card's layout. It pretends to be a Raspberry Pi with an exFAT drive named CHFPHOTOS through a made-up `/proc`
 tree (`CHF_HOST_ROOT`), and runs the real SD-card helper in its demo mode, where a folder of made-up files plays the
 card: no real drive, card or device is touched. The SFTP password and fingerprint in the pictures are replaced with
 made-up ones, and the address with `192.168.50.50`. Run `shoot.sh` once first (it installs Playwright). Its ports:
-`SHOTS_STORAGE_PORT` (8769), `SHOTS_STORAGE_SFTP_PORT` (8771).
+`SHOTS_STORAGE_PORT` (8769), `SHOTS_STORAGE_SETUP_PORT` (8770), `SHOTS_STORAGE_SFTP_PORT` (8771).
 
 ## Layout check
 

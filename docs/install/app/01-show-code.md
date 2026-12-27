@@ -5,6 +5,7 @@
 # Show the code
 
 In the web app, click **Connect your phone** at the top of the page (it's also the first item in **Settings**).
+(Right after setup, the last setup page shows the same QR code.)
 
 <img src="../../images/settings-pairing-http.webp" width="480" alt="The Connect your phone card: a big QR code with the line Open CheapHunter on your phone, tap Forecast, then Scan the code, and Change the server's address opened: the Public address with a note that the connection isn't encrypted (fine at home) and Save">
 

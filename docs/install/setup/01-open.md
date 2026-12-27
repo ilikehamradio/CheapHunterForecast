@@ -1,5 +1,5 @@
 <!-- nav -->
-[Start](../start.md) › [Set it up in the browser](README.md) › **Step 1 of 8**
+[Start](../start.md) › [Set it up in the browser](README.md) › **Step 1 of 9**
 <!-- /nav -->
 
 # Open the setup page
@@ -11,19 +11,20 @@ Pick **one**:
 - **From your home network:** open the server's address (e.g. `http://192.168.50.50`) on a phone or computer on
   the same Wi-Fi, and click **Set up this server**. No code needed.
 
-![A browser at the setup link: Welcome, the setup code filled in, and Continue](../images/browser-setup-code.webp)
+![A browser at http://192.168.50.50/setup?code=VT1-FVK-8RG: Welcome to CheapHunter Forecast, the setup code filled in, and Continue](../images/browser-setup-code.webp)
 
-![The same page opened from the home network: no code needed, just a Set up this server button](../images/browser-home-network.webp)
+![The same page opened from the home network at http://192.168.50.50/setup: no code needed, just a Set up this server button](../images/browser-home-network.webp)
 
-**What you'll see:** "Welcome", with the code filled in or a **Set up this server** button.
+**What you'll see:** "Welcome to CheapHunter Forecast", with the code filled in or a **Set up this server**
+button.
 
 <details>
 <summary>If it doesn't work</summary>
 
 - **It asks for a code you don't have:** the server couldn't tell you're at home. Use the setup link from its
   log (`docker compose logs forecast`, or in Portainer **Containers → cheaphunter-forecast → Logs**).
-- **Too many wrong codes:** wait until the time it names is up, then open the setup link instead of typing the
-  code.
+- **"Too many wrong codes. Try again in 5 minutes."** Wait until the time it names is up, then open the setup link
+  instead of typing the code.
 - **The code works once.** It isn't your admin access key: that comes at the end.
 </details>
 

@@ -42,8 +42,8 @@ page, with GET or HEAD). On a new server, open the setup link from
 `docker compose logs forecast` (`https://forecast.example.com/setup?code=...`; with `PUBLIC_URL` set it's the whole
 link): see [First run](setup-guide.md#first-run-set-it-up-in-the-browser). A visitor on your home network coming
 through a proxy in Docker can set it up without the code; one coming through a proxy installed on the host itself
-can't (Docker's gateway address is never proof of home), so use the link. Afterward, pair CheapHunter from
-Settings → Phone & sharing.
+can't (Docker's gateway address is never proof of home), so use the link. Afterward, pair CheapHunter from the end
+of setup or Settings.
 
 ## Nginx Proxy Manager
 

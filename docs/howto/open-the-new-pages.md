@@ -28,8 +28,6 @@ To go back:
 
 ![The new pages' Settings on a phone, scrolled down to The older pages: Open the older pages. You stay signed in.](../images/new-pages-back.webp)
 
-- **Just set up a new server?** Setup ends in the new pages, even with the switch off. Your server's own address opens
-  the older ones.
 - The switch is **off** until you turn it on. Only the owner can change it.
 - **What changes:** the address of your server, your bookmarks and **Server settings** in the CheapHunter app open the
   new pages. A bookmark to one part, like Settings or the Season log, opens the same part there.
@@ -52,7 +50,8 @@ To go back:
 <summary>More detail</summary>
 
 The new pages are always at your server's address with `/next/` at the end. The switch can also start on from the
-server's `.env` file: `NEW_PAGES=true`. The how-tos and their pictures show the older pages, with a line about the new
+server's `.env` file: `NEW_PAGES=true`. A brand-new server started that way does its first setup in the new pages too;
+that setup doesn't ask about a photo drive or show the phone's code yet, so do those in Settings afterward. The how-tos and their pictures show the older pages, with a line about the new
 pages where the steps differ.
 
 </details>

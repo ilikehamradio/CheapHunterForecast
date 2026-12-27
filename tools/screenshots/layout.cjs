@@ -2585,11 +2585,11 @@ async function main() {
       const res = await r.fetch(), j = await res.json(); j.home_addresses = ["192.168.50.50"]; await r.fulfill({ response: res, json: j }); });
     const sp = await sctx.newPage();
     if (!setupState) {
-      await sp.goto(`${setupBase}/setup?old=1&code=${code}`);
+      await sp.goto(`${setupBase}/setup?code=${code}`);
       await sp.locator("#scode").waitFor();
       await check(sp, "setup: code", "#setup");
       await sp.click("#sclaim");
-    } else await sp.goto(setupBase + "/setup?old=1");
+    } else await sp.goto(setupBase + "/setup");
     await sp.locator("#slat").waitFor();
     setupState = await sctx.storageState();
     await sp.fill("#slat", "33.30");

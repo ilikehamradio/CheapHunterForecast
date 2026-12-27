@@ -18,7 +18,7 @@ disclaimers: privacy
 - Two decimals is plenty: weather is fetched for a point rounded to about 10 km anyway.
 - It takes `33.30, -108.45`, `33.30 -108.45`, `33.3° N, 108.45° W`, `33°18'00.0"N 108°27'00.0"W`, a `geo:` link or a
   map link with the spot in it.
-- Works for properties, camera locations, the default location and the setup page (one box there).
+- Works for properties, camera locations, the default location and the setup wizard.
 - If the numbers look swapped (longitude first) or a minus sign is missing, the spot lands outside the United
   States and Canada and the box asks **Did you mean 33.30, -108.45?** Tap **Use** to take it, or **Keep** if you
   really hunt there. A paste that can't be read changes nothing and says so.

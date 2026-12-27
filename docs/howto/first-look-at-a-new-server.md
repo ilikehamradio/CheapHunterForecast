@@ -8,9 +8,7 @@ order: 40
 image: web-new-server.webp
 disclaimers: forecast-limits
 ---
-That's normal: nothing has been counted yet. Setup ends in the server's new pages, where the forecast says **The
-server hasn't processed any photos yet**. The older pages (**Settings → Open the older pages**) show what's left to
-do: a **Getting started** card at the top lists the steps and checks
+That's normal: nothing has been counted yet. A **Getting started** card at the top lists the steps and checks
 them off: **Add your trail-camera photos** (with **Upload photos** and **Other ways to add photos**), **Download the
 animal-spotting models** (a **Download models** button), then **Wait for the forecast**. Each notice under the tabs
 ends in a button that opens the place that fixes it. What they mean:

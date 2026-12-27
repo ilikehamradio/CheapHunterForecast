@@ -4,7 +4,7 @@
 #   tools/screenshots/shoot.sh [OUT_DIR]          (default: docs/images)
 #
 # SHOTS_ONLY="setup phone" runs only these parts (web, howto, guest, new, setup, phone), without the layout check.
-# The setup and new-pages shots need the new pages: tools/build_next_ui.sh /path/to/cheapHunter first.
+# The new-pages shots, and the "Open the new pages" links, need the new pages: tools/build_next_ui.sh /path/to/cheapHunter first.
 #
 # Optional phone shots: CHEAPHUNTER_APP=/path/to/cheapHunter (a checkout with a built web app in dist/, from
 # `npm run build:web`) also serves that build locally with `vite preview` and pairs it with the demo server.
@@ -132,7 +132,7 @@ if [[ $ONLY == "  " ]]; then
 LAYOUT_PORT=${SHOTS_LAYOUT_PORT:-8768}
 mkdir -p "$WORK/layout-data" "$WORK/layout-models"
 echo "==> Layout check (unclaimed server on 127.0.0.1:$LAYOUT_PORT)"
-env -u API_TOKEN -u PUBLIC_URL -u LAT -u LON -u TZ DATA_DIR="$WORK/layout-data" MODELS_DIR="$WORK/layout-models" \
+env -u API_TOKEN -u NEW_PAGES -u PUBLIC_URL -u LAT -u LON -u TZ DATA_DIR="$WORK/layout-data" MODELS_DIR="$WORK/layout-models" \
     "$PY" -m chforecast.cli serve --host 127.0.0.1 --port "$LAYOUT_PORT" >"$WORK/layout-server.log" 2>&1 &
 SERVER="$SERVER $!"
 for _ in $(seq 60); do
@@ -177,7 +177,7 @@ fi
 SETUP_PORT=${SHOTS_SETUP_PORT:-8766}
 mkdir -p "$WORK/setup-data" "$WORK/setup-models"
 echo "==> Unclaimed server for the setup shots on 127.0.0.1:$SETUP_PORT"
-env -u API_TOKEN -u PUBLIC_URL -u LAT -u LON -u TZ DATA_DIR="$WORK/setup-data" MODELS_DIR="$WORK/setup-models" \
+env -u API_TOKEN -u NEW_PAGES -u PUBLIC_URL -u LAT -u LON -u TZ DATA_DIR="$WORK/setup-data" MODELS_DIR="$WORK/setup-models" \
     "$PY" -m chforecast.cli serve --host 127.0.0.1 --port "$SETUP_PORT" >"$WORK/setup-server.log" 2>&1 &
 SERVER="$SERVER $!"
 for _ in $(seq 60); do
