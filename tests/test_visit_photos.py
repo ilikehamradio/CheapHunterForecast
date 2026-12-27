@@ -248,3 +248,91 @@ def test_the_viewer_says_it_is_one_photo():
     html, app = (WEB / "index.html").read_text(), (WEB / "app.js").read_text()
     assert "changes only this photo" in html and 'id="lbvisit"' in html and 'id="lbstrip"' in html
     assert re.search(r"photos</em>", app)
+
+
+# --------------------------------------------------------------------------- the viewer and the cards behind it (app.js)
+def app_js(first: str, last: str) -> str:
+    src = (WEB / "app.js").read_text()
+    a = src.index(first)
+    return src[a:src.index(last, a)]
+
+
+def run_js(js: str):
+    if not shutil.which("node"):
+        pytest.skip("needs node")
+    r = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout)
+
+
+def test_a_visit_gone_back_to_is_as_it_was_left():
+    """The best photo of a doe visit fixed to Buck, then the next visit and back: the buck isn't in the list of does any
+    more, so asking for it again said "The visit's other photos couldn't be loaded" for good, and that it's a doe."""
+    part = app_js("const visitN = ", "// what the server took a photo for")
+    got = run_js("""
+      let BOX = null, calls = 0, list = () => [{id: 1}, {id: 2}, {id: 3}], hold = null;
+      const DEER_KINDS = ["buck", "doe"], checked = () => false, boxCap = () => {}, boxNav = () => {}, drawStrip = () => {};
+      const row = (g, n) => ({v: ["s", "e", 1, "creek", 1, .9, "model", null, n], g, ks: null});
+      const FIXV = {a: row("doe", 3), b: row("turkey", 1), gone: row("none", 3)};
+      const chfPlain = {visitQuery: () => "", groupLabels: () => [], visitPhotos: x => x};
+      const api = async () => { calls++; if (hold) await hold; return list(); };
+      """ + part + """
+      const wait = () => new Promise(r => setTimeout(r, 5)), out = {};
+      (async () => {
+        BOX = {list: [{k: "a", pid: 1}, {k: "b", pid: 9}, {k: "gone", pid: 1}], i: 0, vis: null, seen: new Map()};
+        enterVisit(); await wait();
+        BOX.vis.photos[0].labels = ["buck"]; BOX.vis.j = 2; list = () => [{id: 2}, {id: 3}];
+        BOX.i = 1; enterVisit(); out.single = BOX.vis;
+        BOX.i = 0; enterVisit(); await wait();
+        out.back = [BOX.vis.partial, BOX.vis.j, BOX.vis.photos.length, BOX.vis.photos[0].labels, calls];
+        BOX.i = 2; enterVisit(); out.none = [BOX.vis, visitN(BOX.list[2])];       // a visit marked Not an animal
+        // left while its list is on its way: it's there when it's gone back to, asked for once
+        let go; hold = new Promise(r => { go = r; }); calls = 0; list = () => [{id: 1}, {id: 2}];
+        BOX = {list: BOX.list, i: 0, vis: null, seen: new Map()};
+        enterVisit(); BOX.i = 1; enterVisit(); go(); await wait(); BOX.i = 0; enterVisit(); await wait();
+        out.late = [BOX.vis.partial, BOX.vis.photos.length, calls];
+        console.log(JSON.stringify(out));
+      })();""")
+    assert got == {"single": None, "back": [False, 0, 3, ["buck"], 1], "none": [None, 1], "late": [False, 2, 1]}
+
+
+def test_the_cards_follow_a_fix_however_the_others_end():
+    """The cards are drawn from a log at least as new as the last fix, once nothing is open or on its way: also when the
+    fix it waited for wasn't saved, or a newer refresh overtook this one. A card's "Not saved" and the keyboard stay."""
+    part = app_js("let drawDue = false", "// A redraw of a gallery keeps the cards")
+    got = run_js("""
+      let S = {n: 0}, ST, GUEST = null, busy = true, drawn = [], n = 0, gates = [];
+      const FIXV = {k: {}}, selQuery = () => "", keyed = s => s, byName = x => x;
+      const node = kind => ({kind, isConnected: true, kids: [], appendChild(x) { this.kids.push(x); }, matches: () => false, closest: () => null, focus() { document.activeElement = this; }});
+      const link = node("link"), card = node("card"), box = {dataset: {fixkey: "k"}, parentElement: {closest: () => ({contains: () => true})}};
+      card.querySelector = () => link;
+      const said = node("fixfail"), old = node("oldlink"); said.closest = old.closest = () => box;
+      const visitCards = () => [card];
+      globalThis.document = {activeElement: old, querySelector: s => busy && s.includes("saving") ? {} : null, querySelectorAll: () => [said]};
+      const renderLog = () => { drawn.push(S.n); said.isConnected = old.isConnected = false; document.activeElement = null; }, renderGalleries = () => {};
+      const api = p => p.includes("status") ? Promise.resolve({}) : new Promise((ok, no) => gates.push({ok: () => ok({n: ++n}), no}));
+      """ + part + """
+      const wait = ms => new Promise(r => setTimeout(r, ms || 5)), out = {};
+      (async () => {
+        afterPhotoFix(); gates[0].ok(); await wait(); out.waits = drawn.length;
+        busy = false; await wait(600); out.then = drawn.slice();                   // the other fix failed: nothing else asks
+        out.kept = [card.kids.map(x => x.kind), document.activeElement.kind];
+        drawn = []; afterPhotoFix(); refreshQuiet(); gates[1].ok(); await wait(); out.overtaken = drawn.length;
+        gates[2].ok(); await wait(); out.newest = drawn.slice();
+        drawn = []; afterPhotoFix(); gates[3].no(new Error("down")); await wait(600); out.down = drawn.length;
+        refreshQuiet(); gates[4].ok(); await wait(); out.up = drawn.length;
+        console.log(JSON.stringify(out));
+      })();""")
+    assert got == {"waits": 0, "then": [1], "kept": [["fixfail"], "link"], "overtaken": 0, "newest": [3], "down": 0, "up": 1}
+
+
+def test_the_first_buck_of_the_season_has_its_name_on_the_card():
+    part = app_js("const deerNames = ", "// after a fix of one photo in a visit")
+    got = run_js("""const DEER_KINDS = ["buck", "doe"], S = {names: {doe: "Doe"}}, nameOf = g => S.names[g] || g;""" + part
+                 + """console.log(JSON.stringify([deerNames(["doe"], "doe", "buck", "Buck"), deerNames(["doe"], "doe", "none", "Not an animal"), deerNames(["turkey"], "turkey", "buck", "Buck")]))""")
+    assert got == ["Buck + Doe", "Doe", None]
+
+
+def test_only_this_photo_offers_the_same_thing_under_the_card_drawn_again():
+    # the card it was picked on is replaced by the redraw: the offer (Not an animal) goes under the new one
+    assert "afterPhotoFix().then(() => sameOffer(r, visitCards(x)[0]))" in (WEB / "app.js").read_text()

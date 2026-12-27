@@ -1006,8 +1006,8 @@ function bindFix(root) {
       const sel = '.shotbox[data-fixkey="' + CSS.escape(b.dataset.fix) + '"]';
       if (o.only && v[8] > 1) {        // one photo of a longer visit: the rest of it stays what it was
         FIXV[b.dataset.fix] = before;
-        const one = pickedOnVisit([b.closest(".shotbox")], deerNames(ks && ks.length ? ks : [g], g, label));
-        o.onSaved = r => { one.done(); afterPhotoFix(); sameOffer(r, b.closest(".shotbox")); };
+        const one = pickedOnVisit([b.closest(".shotbox")], deerNames(ks && ks.length ? ks : [g], g, label, name));
+        o.onSaved = r => { one.done(); afterPhotoFix().then(() => sameOffer(r, visitCards(x)[0])); };   // under its card as drawn again
         return one.back;
       }
       const card = pickedOnCards(sel, kind ? null : name, kind ? null : [most, label, name]);
@@ -1059,25 +1059,38 @@ function pickedOnVisit(boxes, names) {
   return {done, back: () => { done(); undo.forEach(f => f()); }};
 }
 // what a deer card is called with these kinds in it, label added when it's a deer too: "Buck + Doe"; null: not a deer card
-const deerNames = (kinds, g, label) => g !== "deer_all" && !DEER_KINDS.includes(g) ? null
-  : DEER_KINDS.filter(k => kinds.includes(k) || k === label).map(nameOf).join(" + ") || null;
+const deerNames = (kinds, g, label, name) => g !== "deer_all" && !DEER_KINDS.includes(g) ? null
+  : DEER_KINDS.filter(k => kinds.includes(k) || k === label).map(k => S.names[k] || (k === label ? name : nameOf(k))).join(" + ") || null;   // the season's first buck has no name in S yet
 // after a fix of one photo in a visit: the server's log, then the cards and counts from it (only the cards that changed
-// are drawn again, setKeeping), unless a picker is open on a card or another fix is on its way (that one does it)
-async function afterPhotoFix() {
-  await refreshQuiet();
-  if (document.querySelector(".gallery .fixpanel, .shotbox.saving")) return;
+// are drawn again, setKeeping). Not while a picker or an offer is open under a card or another fix is on its way (it waits
+// for them), and never from a log older than the last fix. A card drawn again keeps the keyboard, and what it says about
+// a fix that wasn't saved.
+let drawDue = false, drawWait = 0;
+const afterPhotoFix = () => { drawDue = true; return refreshQuiet(); };
+function drawIfDue() {
+  clearTimeout(drawWait);
+  if (!drawDue || quietBusy || quietOld) return;                     // the newest refresh draws it
+  if (document.querySelector(".gallery .fixpanel, .gallery .samepanel, .shotbox.saving")) { drawWait = setTimeout(drawIfDue, 500); return; }
+  drawDue = false;
+  const again = el => { const box = el && el.closest(".shotbox[data-fixkey]"), f = box && FIXV[box.dataset.fixkey], part = box && box.parentElement.closest("[id]");
+    return () => { if (!f) return null; const cards = visitCards(f); return cards.find(b => part && part.contains(b)) || cards[0]; }; };
+  const act = document.activeElement, onCard = again(act), fails = [...document.querySelectorAll(".shotbox .fixfail")].map(d => [d, again(d)]);
   renderLog(); renderGalleries();
+  fails.forEach(([d, card]) => { const c = d.isConnected ? null : card(); if (c) c.appendChild(d); });
+  if (document.activeElement === act) return;
+  const c = onCard(), to = act.isConnected ? act : c && c.querySelector(act.matches(".fixbtn") ? ".fixbtn" : "a.shot");
+  if (to && c) to.focus({preventScroll: true});
 }
 // the page's data again, without drawing anything: a later redraw (another day, animal or month, new photos) shows
 // the fixed counts. The newest call wins.
-let quietSeq = 0;
+let quietSeq = 0, quietBusy = 0, quietOld = false;     // calls on their way; S is older than the last fix
 async function refreshQuiet() {
-  const seq = ++quietSeq, q = selQuery();
+  const seq = ++quietSeq, q = selQuery(); quietBusy++; quietOld = true;
   try {
     const [s, st] = await Promise.all([api("web/api/season" + (q ? "?" + q : "")), api("api/v1/status")]);
     if (seq !== quietSeq || GUEST) return;
-    S = keyed(s); S.cameras = byName(S.cameras); S.properties = byName(S.properties); ST = st;
-  } catch (e) { /* the next load gets it */ }
+    S = keyed(s); S.cameras = byName(S.cameras); S.properties = byName(S.properties); ST = st; quietOld = false;
+  } catch (e) { /* the next load gets it */ } finally { quietBusy--; drawIfDue(); }
 }
 // A redraw of a gallery keeps the cards that didn't change (the same node, its photo already there: no "Loading…"
 // flash, no second request), found by their HTML with the frame's loading state left out
@@ -1414,7 +1427,7 @@ function boxBusy(on, seq) {
 window.chfOpenBox = (list, i) => openBox(list, i);   // the photo viewer, for the models card's "See what changed"
 function openBox(list, i) {
   if (BOX && BOX.list[BOX.i].pid === list[i].pid) return;          // a second click on the same photo: it's coming
-  boxFrom = document.activeElement; BOX = {list, i, at: Date.now(), vis: null}; $("lightbox").hidden = false; enterVisit(); showBox(); $("lightbox").querySelector(".x").focus();
+  boxFrom = document.activeElement; BOX = {list, i, at: Date.now(), vis: null, seen: new Map()}; $("lightbox").hidden = false; enterVisit(); showBox(); $("lightbox").querySelector(".x").focus();
 }
 // Every photo of a visit. A card (an entry with a key, k) stands for a visit of FIXV[k].v[8] photos: it opens on its best
 // photo, and ‹ › , the arrow keys and the strip of small pictures go through that visit's photos only, oldest first
@@ -1422,23 +1435,27 @@ function openBox(list, i) {
 // it's always clear which of the two a step is. Entries without a key (more photos of the same stump, what a new model
 // changed) are single photos: ‹ › go through the list. BOX.vis: {f: the card, photos (null until they're in), j: the one
 // shown, partial: they couldn't be loaded, only the card's own photo is there}. The list is asked for only when the
-// visit is opened; the server leaves out what this viewer may not open.
-const visitN = x => { const f = x && x.k && FIXV[x.k]; return f && Number.isInteger(f.v[8]) ? f.v[8] : 0; };
+// visit is opened; the server leaves out what this viewer may not open. BOX.seen: the visits opened so far, so one gone
+// back to is as it was left, with the photos fixed in it (they aren't of the card's animal any more). A visit marked as no
+// animal has no photos to list: only the card's own.
+const visitN = x => { const f = x && x.k && FIXV[x.k]; return f && Number.isInteger(f.v[8]) ? (["none", "person", "vehicle"].includes(f.g) ? 1 : f.v[8]) : 0; };
 const boxPhoto = () => BOX && BOX.vis && BOX.vis.photos ? BOX.vis.photos[BOX.vis.j] : null;
 const boxPid = () => { const P = boxPhoto(); return P ? P.id : BOX.list[BOX.i].pid; };
 function enterVisit() {
-  const x = BOX.list[BOX.i]; BOX.vis = null;
-  if (visitN(x) > 1) { BOX.vis = {x, f: FIXV[x.k], photos: null, j: 0, partial: false}; loadVisit(BOX.vis); }
+  const x = BOX.list[BOX.i], had = BOX.seen.get(x); BOX.vis = null;
+  if (had && !(had.partial && !had.photos[0].fixed)) { BOX.vis = had; had.j = had.photos ? Math.max(0, had.photos.findIndex(p => p.id === x.pid)) : 0; return; }
+  if (visitN(x) > 1) { BOX.vis = {x, f: FIXV[x.k], photos: null, j: 0, partial: false}; BOX.seen.set(x, BOX.vis); loadVisit(BOX.vis); }
 }
 async function loadVisit(V) {
   const {v, g, ks} = V.f;
   let photos = null;
   try { photos = chfPlain.visitPhotos(await api("api/v1/sightings?" + chfPlain.visitQuery(v)), chfPlain.groupLabels(g, DEER_KINDS)); } catch (e) { /* said below */ }
-  if (!BOX || BOX.vis !== V) return;                               // on to another visit, or closed
+  if (!BOX || BOX.seen.get(V.x) !== V) return;                     // closed meanwhile
   const pid = V.photos ? V.photos[V.j].id : V.x.pid, j = photos ? photos.findIndex(p => p.id === pid) : -1;
   V.partial = j < 0;
   if (j >= 0) { V.photos = photos; V.j = j; }
   else if (!V.photos) V.photos = [{id: V.x.pid, t: "", cam: "", labels: (g === "deer_all" && ks && ks.length ? ks : [g]).map(label => ({label, count: 1, conf: v[5], checked: checked(v[6])}))}];
+  if (BOX.vis !== V) return;                                       // on to another visit: it's there when it's gone back to
   boxCap(); boxNav(); drawStrip();
 }
 // what the server took a photo for: "Probably doe", "Buck + Doe", "Checked by you: buck"
@@ -1512,7 +1529,7 @@ function fixVisitPhoto() {
       P.labels = chfPlain.fixedLabels(P.labels, kind, label, count); P.labels.forEach(l => { if (l.label === label) l.name = name; });
       Object.assign(P, {now: name, cid: null, saving: true, fixed: true});
       const left = V.partial ? (V.f.ks || [V.f.g]) : chfPlain.kindsIn(V.photos, DEER_KINDS);
-      const card = pickedOnVisit(visitCards(V.f), deerNames(left, V.f.g, label));
+      const card = pickedOnVisit(visitCards(V.f), deerNames(left, V.f.g, label, name));
       if (here()) { boxCap(); fillStrip(); boxNote("Saving: this photo counts as " + name.toLowerCase() + "…", true); }
       saved = r => { P.saving = false; if (!kind && r && r.correction_id) P.cid = r.correction_id;
         card.done(); if (here()) { boxNote("This photo counts as " + name.toLowerCase() + " now. The visit’s other photos stay as they were."); sameOffer(r, $("lbmsg"), here); } afterPhotoFix(); };
