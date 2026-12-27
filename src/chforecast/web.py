@@ -317,9 +317,9 @@ def share_season(con, p: access.Principal, full: dict, today: date, gap_minutes:
     properties; no notes, clocks, offsets, camera or property locations, server version or missing-location names;
     no people at the camera (person detections and logged trips) ever. The history (log, patterns, coverage,
     newest photo) only with the activity scope; without it, just what the week's forecast needs (sun times, daily
-    weather, the feeder's drop times). A visit's best photo id only with the photos scope, and only for a photo this
-    key may open (shown_photos: its cameras, nothing with a person or a vehicle in it); otherwise None. The same for
-    how many photos the visit has (open_counts). How a
+    weather, the feeder's drop times). A visit's photo, and how many it has, only with the photos scope, and only from
+    the photos this key may open (shown_photos: its cameras, nothing with a person or a vehicle in it): the best of
+    those, or None when there are none (open_visits). The total of photos counts the same ones (open_total). How a
     sighting was labeled says only "checked" (by eye) or "model", never the label head behind it."""
     allowed = p.allowed(con)
     cams = [{"camera": c["camera"], "name": c["name"], "property_id": c["property_id"]} for c in full["cameras"]
@@ -345,37 +345,62 @@ def share_season(con, p: access.Principal, full: dict, today: date, gap_minutes:
         out["days"] = {d: [0, *v[1:]] for d, v in full["days"].items() if d >= t}
         return out
     log = full["log"]
-    ids = shown_photos(con, p, [v[4] for vs in log.values() for v in vs]) or set()
-    # how many photos a visit has: only with the photos scope, and only the ones this key may open (one held back for a
-    # person in it isn't even counted). Without it a row ends before the count, as it always did
-    count = open_counts(con, p, shown) if p.can("photos") else None
+    # a visit's photo and how many it has: only with the photos scope, and only the ones this key may open (one held back
+    # for a person in it isn't even counted). Without it a row has no photo and ends before the count, as it always did
+    seen = open_visits(con, p, shown) if p.can("photos") else None
     coarse = lambda src: "checked" if checked(src) else "model"
     out.update({k: full[k] for k in ("groups", "names", "summary", "tod", "first", "last", "season_start", "tiles", "days")})
-    out["log"] = {g: [[v[0], v[1], v[2], v[3], v[4] if v[4] in ids else None, v[5], coarse(v[6]), v[7],
-                       *([count(g, v) if v[4] in ids else None] if count else [])] for v in vs]
-                  for g, vs in log.items()}
+    out["tiles"] = {k: v for k, v in full["tiles"].items() if k != "photos"}
+    if seen:
+        out["tiles"]["photos"] = open_total(con, p, shown, full["season_start"]) if full["season_start"] else 0
+    row = lambda g, v: seen(g, v) if seen else [None, *v[5:8]]
+    out["log"] = {g: [[*v[:4], x[0], x[1], coarse(x[2]), *x[3:]] for v in vs for x in [row(g, v)]] for g, vs in log.items()}
     return out
 
 
-def open_counts(con, p: access.Principal, cameras):
-    """count(group, visit): how many of a season log visit's photos this caller may open (shown_photos)."""
-    at = defaultdict(list)                                   # (camera, label) -> [(ts, photo id)], by time
+def open_visits(con, p: access.Principal, cameras):
+    """seen(group, visit): a season log visit's photo as this caller may see it: [best photo id, its confidence, its id
+    source, its camera temp, how many of the visit's photos the caller may open] (shown_photos). The best one is picked
+    as group_log picks it, among those photos only. No photo of it to open: no id and no count, the visit stays."""
+    at = defaultdict(list)                                   # (camera, label) -> [(ts, photo id, sighting)], by time
     for i in range(0, len(cameras), 500):
         part = cameras[i:i + 500]
-        for r in con.execute("SELECT DISTINCT camera, label, ts, photo_id FROM sightings WHERE camera IN "
-                             f"({','.join('?' * len(part))}) ORDER BY ts", part):
-            at[r["camera"], r["label"]].append((r["ts"], r["photo_id"]))
-    mine = shown_photos(con, p, [pid for xs in at.values() for _, pid in xs]) or set()
+        for r in con.execute("SELECT s.camera, s.label, s.ts, s.photo_id, s.confidence, s.score, s.id_source, p.temp_f "
+                             "FROM sightings s JOIN photos p USING (photo_id) WHERE s.camera IN "
+                             f"({','.join('?' * len(part))}) ORDER BY s.ts, s.photo_id", part):
+            at[r["camera"], r["label"]].append((r["ts"], r["photo_id"], r))
+    mine = shown_photos(con, p, [x[1] for xs in at.values() for x in xs]) or set()
     defs = group_defs({lab for _, lab in at})
 
-    def count(g: str, v) -> int:
-        got = set()
+    def seen(g: str, v) -> list:
+        got, best, top = set(), None, None
         for cam in v[3].split(","):
             for lab in defs[g][1] if g in defs else ():
                 xs = at.get((cam, lab), ())
-                got |= {pid for _, pid in xs[bisect_left(xs, (v[0],)):bisect_right(xs, (v[1], INF))] if pid in mine}
-        return len(got)
-    return count
+                for _, pid, r in xs[bisect_left(xs, (v[0],)):bisect_right(xs, (v[1], INF))]:
+                    if pid not in mine:
+                        continue
+                    got.add(pid)
+                    rk = rank(r)
+                    if best is None or rk > top or (rk == top and pid == v[4]):
+                        best, top = r, rk
+        if best is None:
+            return [None, v[5], v[6], v[7], None]
+        if v[4] in mine:                                     # the visit's own: as the owner sees it
+            return [*v[4:8], len(got)]
+        return [best["photo_id"], round(best["confidence"], 2), best["id_source"], best["temp_f"], len(got)]
+    return seen
+
+
+def open_total(con, p: access.Principal, cameras, since: str) -> int:
+    """How many photos of these cameras since this day the share key may open."""
+    n = 0
+    for i in range(0, len(cameras), 500):
+        part = cameras[i:i + 500]
+        n += sum(db.usable_ts(r["ts"]) for r in con.execute(
+            f"SELECT p.ts FROM photos p WHERE p.camera IN ({','.join('?' * len(part))}) AND p.ts >= ? AND {OPEN_PHOTO}",
+            (*part, since, *OPEN_ARGS)))
+    return n
 
 
 def day_info(con, s, cov, first: date, last: date, place) -> dict:

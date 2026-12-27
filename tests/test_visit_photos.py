@@ -150,12 +150,40 @@ def test_a_key_with_photos_counts_only_what_it_may_open(client, sv):
     got = listed(client, v, ["doe"], h)
     assert v[8] == len(got) == 4 and ids["d2"] not in got and not may(ids["d2"]) and all(map(may, got))
     assert log(client)["doe"][0][8] == 5                          # the owner still sees all five
-    # its best photo held back too: the card has no photo to open, and no count
+    # its best photo held back too: the card shows the best of the rest, with that photo's own numbers
     best = v[4]
     with con:
         con.execute("UPDATE photos SET persons = 1 WHERE photo_id = ?", (best,))
     v, = log(client, h)["doe"]
-    assert v[4] is None and v[8] is None and best not in listed(client, v, ["doe"], h)
+    got = listed(client, v, ["doe"], h)
+    assert best not in got and v[4] in got and may(v[4]) and v[8] == len(got) == 3
+    sure = {r["photo_id"]: r["confidence"] for r in rows(client, "sightings", h)}
+    assert v[5] == round(max(sure.values()), 2) == round(sure[v[4]], 2) and v[6] == "model"
+
+
+def test_the_season_log_of_a_key_has_the_visit_but_nothing_of_a_photo_held_back(client, sv):
+    ids, h, text = sv.ids, key(client, "activity", "photos"), key(client, "activity")
+    season = lambda k: client.get("/web/api/season", headers=k).json()  # noqa: E731
+    owner, con = season(A), sv.reader()
+    assert owner["tiles"]["photos"] == 7 and season(h)["tiles"]["photos"] == 6      # one has a person in it
+    assert "photos" not in season(text)["tiles"] and season(text)["tiles"]["visits"] == owner["tiles"]["visits"]
+    assert season(h)["log"] == {g: [[*v[:6], "model", *v[7:]] for v in vs] for g, vs in owner["log"].items()}
+    # the owner's word holds its best photo back: another one shows, checked ones first, in every group it's in
+    fix(client, target={"photo_id": ids["d4"]}, label="doe")
+    assert log(client, h)["doe"][0][4] == ids["d4"] and log(client, h)["doe"][0][6] == "checked"
+    with con:
+        con.execute("UPDATE photos SET persons = 1 WHERE photo_id = ?", (ids["d4"],))
+    now = season(h)
+    assert [now["log"][g][0][4] != ids["d4"] and now["log"][g][0][8] for g in ("doe", "deer_all")] == [4, 4]
+    assert now["log"]["doe"][0][6] == "model" and now["tiles"]["photos"] == 5
+    assert str(ids["d4"]) not in {str(v[4]) for vs in now["log"].values() for v in vs}
+    # nothing left to open: the visit stays, without a photo or a count
+    before = season(A)
+    with con:
+        con.execute("UPDATE photos SET persons = 1")
+    v, = season(h)["log"]["doe"]
+    assert v[:4] == before["log"]["doe"][0][:4] and v[4] is None and v[8] is None and season(h)["tiles"]["photos"] == 0
+    assert season(A)["log"] == before["log"] and season(A)["tiles"] == before["tiles"]
 
 
 def rows(client, what, h=A, **params):
