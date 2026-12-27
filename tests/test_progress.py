@@ -359,3 +359,16 @@ def test_short_time_left_never_says_about_under_a_minute():
     assert "<dd>under a minute (rough)</dd>" in out["html"] and "about under" not in out["html"]
     models = (WEB_DIR / "models.js").read_text()
     assert '(s < 60 ? "" : "about ") + ago(s) + " left"' in models and '"about " + ago(' not in models
+
+
+def test_the_last_check_follows_a_changed_time_zone(service, monkeypatch):
+    """Setup changes the time zone minutes after the first check: it read "2 h ago"."""
+    from datetime import datetime, timezone
+    from chforecast import clock, db
+    assert service.last_poll is None
+    now = datetime(2026, 10, 1, 18, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(clock, "now", lambda zone=None: now.astimezone(zone))
+    service.poll_once()
+    assert service.last_poll == "2026-10-01T12:00:00"      # Denver
+    service.settings.tz = "America/New_York"
+    assert service.last_poll == "2026-10-01T14:00:00" == db.now_local(service.settings.zone)

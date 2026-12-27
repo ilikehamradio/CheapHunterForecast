@@ -353,7 +353,8 @@ ends in a button that opens the place that fixes it. What they mean:
    installed yet: new photos wait in line."** instead.
 2. **"… photos waiting to be processed."** The models are working through your photos. The page updates by itself.
    A few thousand photos can take an hour or more on a small server.
-3. **"No forecast yet: it needs photos first."** No photo has been checked for animals yet. Steps 1 and 2 fix it.
+3. **"No forecast yet: it needs photos first,"** or **"your photos haven't been checked for animals yet."** Steps 1
+   and 2 fix it.
    **"Not enough … visits to forecast yet (… so far; it takes about 12)."** Keep the cameras running: the
    forecast needs about a dozen visits of an animal first: usually 2 to 4 weeks of photos from a camera at a busy
    spot.
@@ -639,8 +640,9 @@ Other words you may see there:
    Keep the cameras running. **"No %: the newest photo is from …"** means your photos are over 4 weeks old: pull your
    cards.
    **"Not enough … visits"** (an older server or a new animal): that animal needs about a dozen visits first.
-   **"No forecast yet: it needs photos first"** means no photo has been checked yet: add photos and
-   [download the models](#download-the-animal-spotting-models).
+   **"No forecast yet: it needs photos first"**: [add photos](#upload-photos-from-your-computer). **"No forecast yet: your photos
+   haven't been checked for animals yet"**: [download the models](#download-the-animal-spotting-models), or wait while
+   they work.
 2. **"No weather forecast yet"**: the default location isn't set, or **Use the weather forecast** is unchecked. Fix
    both in **Settings → Location & time** ([how](#set-the-location-time-zone-and-weather)).
 3. **No Buck or Doe forecast** at all: every deer is just "deer" until you

@@ -355,6 +355,7 @@ function serverSits(m, weeks) {
 let weekProp = null;   // the property the week grid shows when the selection spans several
 let weekFacts = null;  // what an opened day shows when the page has counts (renderFactDay); null: the grid's hours
 let partOpen = null;   // the part of the day whose words are open
+const FACTS_LEAD = "What the cameras saw lately, counted from their photos, and the week’s weather. A guide, not a promise, and not legal advice:";
 const WEEK_LEAD = $("weeklead") ? $("weeklead").innerHTML : "";
 // what the cameras saw, as plain counts (a newer server; deertimes.js), in place of the best sits and the week grid:
 // the parts of the day, the last 14 days' visits, then the coming days' weather and light. m: the animal's block (one
@@ -388,7 +389,7 @@ function renderFacts(m) {
   paintDays();
   morph($("weekgrid"), ""); morph($("weeklegend"), "");
   const thru = T.through(m.odds_through); $("weekthru").hidden = !thru; $("weekthru").textContent = thru;
-  $("weeklead").textContent = "What the cameras saw lately, counted from their photos, and the week’s weather. A guide, not a promise, and not legal advice:";
+  $("weeklead").textContent = FACTS_LEAD;
   $("night").closest("label").hidden = true;
   renderWeekDay();
 }
@@ -422,8 +423,9 @@ function renderWeek() {
   weekFacts = null; $("weekh").hidden = $("weeklist").hidden = $("weekthru").hidden = true; $("weeklist").closest(".wkcard").classList.remove("facts"); $("weeklead").innerHTML = WEEK_LEAD; $("night").closest("label").hidden = false;
   const ctxs = m ? weekCtxs(m) : [], multi = ctxs.length > 1;
   if (!m || !ctxs.some(c => c.P.length)) {
+    if (!m) { $("weeklead").textContent = FACTS_LEAD; $("night").closest("label").hidden = true; }   // no odds or hours shown, so no words about them
     morph($("best"), '<p class="note">' + (!m ? (F && F.skipped && F.skipped[animal] ? esc(F.skipped[animal].note) + " " + esc(FORECAST_NEEDS)
-        : !S.first ? "No forecast yet: it needs photos first. " + esc(FORECAST_NEEDS)
+        : !S.first ? (photosWait() ? "No forecast yet: your photos haven’t been checked for animals yet. " : "No forecast yet: it needs photos first. ") + esc(FORECAST_NEEDS)
         : (animal === "any" ? "No forecast yet." : "No forecast for " + esc(nameOf(animal).toLowerCase()) + " yet.") + " The season log below still shows every visit. " + esc(FORECAST_NEEDS))
       : F && F.location_missing ? "No odds for the coming week yet: no location is set. " + locFixHtml()
       // the owner turned it off (the server says so: weather_off), not a fetch that failed: named, with the fix
@@ -3396,10 +3398,13 @@ async function pickFolder(remote, path, preview) {
 const FORECAST_NEEDS = "Each animal needs about a dozen visits before it gets a forecast: usually 2 to 4 weeks of photos from a camera at a busy spot.";
 // the next steps on a new server: add photos (upload here, or the other ways in Settings → Photos)
 const nextButtons = () => '<div class="row startbtns"><button class="btn primary" type="button" data-upload>Upload photos</button><a class="btn" href="#settings/photos">Other ways to add photos</a></div>';
+// photos are here, checked or in line (the owner's page only: a shared view doesn't know the line)
+let weekWaits = false;
+const photosWait = () => !GUEST && !!(ST && ST.queue) && (ST.queue.done + ST.queue.pending) > 0;
 // a new server (no photo processed yet): one card with the steps to a first forecast, checked off as they're done
 function startCard() {
   if (GUEST || !S || S.first || !ST || picked()) return "";   // a picked camera with no photos isn't a new server
-  const photos = (ST.queue.done + ST.queue.pending) > 0, models = ST.detector_installed;
+  const photos = photosWait(), models = ST.detector_installed;
   const step = (done, title, body) => '<li class="' + (done ? "done" : "") + '"><b>' + (done ? "✓ " : "") + esc(title) + "</b> " + body + "</li>";
   return '<div class="card startcard" data-test="start-card"><h2>Getting started</h2><ol>'
     + step(photos, "Add your trail-camera photos.", photos ? '<span class="note">' + (ST.queue.done + ST.queue.pending).toLocaleString() + " so far.</span>" : nextButtons())
@@ -3413,6 +3418,7 @@ function renderBanners() {
   const jobs = ST && ST.activity ? window.chfActivity.jobLines(ST.activity) : [];   // every job running now, stacked
   // while the Getting started card shows, its step 2 is the one Download models (no second one in a banner)
   const start = startCard();
+  if (S && !S.first && photosWait() !== weekWaits) { weekWaits = photosWait(); renderWeek(); }   // the first photos came in: This week says so too
   if (ST && !ST.detector_installed && !start) b.push(["", "The animal-spotting models aren’t installed yet: new photos wait in line" + (ST.queue.pending ? " (" + ST.queue.pending.toLocaleString() + " waiting)" : "") + ". It’s a one-time download.", null, null, ["Download models", "#settings/advanced"]]);
   if (jobs.length && ST.detector_installed && ST.queue.pending && !jobs.some(j => j.kind === "spotting")) { const w = window.chfActivity.banner(ST.activity); if (w) jobs.unshift({text: w.text, pct: null}); }
   if (jobs.length) b.push(["jobs", null, null, jobs]);

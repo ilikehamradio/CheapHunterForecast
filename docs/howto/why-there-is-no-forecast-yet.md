@@ -12,8 +12,9 @@ disclaimers: forecast-limits
    Keep the cameras running. **"No %: the newest photo is from …"** means your photos are over 4 weeks old: pull your
    cards.
    **"Not enough … visits"** (an older server or a new animal): that animal needs about a dozen visits first.
-   **"No forecast yet: it needs photos first"** means no photo has been checked yet: add photos and
-   [download the models](download-the-detection-models.md).
+   **"No forecast yet: it needs photos first"**: [add photos](upload-photos.md). **"No forecast yet: your photos
+   haven't been checked for animals yet"**: [download the models](download-the-detection-models.md), or wait while
+   they work.
 2. **"No weather forecast yet"**: the default location isn't set, or **Use the weather forecast** is unchecked. Fix
    both in **Settings → Location & time** ([how](set-the-location-and-time-zone.md)).
 3. **No Buck or Doe forecast** at all: every deer is just "deer" until you

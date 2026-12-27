@@ -13,7 +13,7 @@ from contextlib import contextmanager, nullcontext
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import (copies, corrections, statics, db, folders, forecast, forward, hashfill, imports, merge, model_download, models, photocache, photocheck, photosync, places, rut,
+from . import (clock, copies, corrections, statics, db, folders, forecast, forward, hashfill, imports, merge, model_download, models, photocache, photocheck, photosync, places, rut,
                pipeline, progress, recheck, recount, reroot, sdcard, selfcheck, settings_store, sftp, sharelink, storage, storages,
                switch, teach,
                tidy,
@@ -99,7 +99,7 @@ class Service:
         self._backfill_failed: set[int] = set()
         self.last_reclassify: dict | None = None
         self._threads: list[threading.Thread] = []
-        self.last_poll: str | None = None
+        self._last_poll: datetime | None = None      # the moment itself: last_poll says it in today's time zone setting
         self.last_poll_error: str | None = None
         self.activity = progress.Tracker()           # what the loops are doing, for the Photo source card
         self.photo_trouble = photocache.PhotoTrouble()   # the web app's last failed photo read (its banner)
@@ -1185,7 +1185,14 @@ class Service:
                 self.forward.run_once()              # the default storage answers again: send what waits now
         finally:
             self.activity.check_ended()
-        self.last_poll = db.now_local(self.settings.zone)
+        self._last_poll = clock.now(timezone.utc)
+
+    @property
+    def last_poll(self) -> str | None:
+        """When the photo source was last checked, in the server's local time. Kept as a moment, not as text: after
+        the time zone changed (first-run setup), a check minutes old read "2 h ago"."""
+        at = self._last_poll
+        return at and at.astimezone(self.settings.zone).replace(tzinfo=None).isoformat(timespec="seconds")
 
     def work_once(self) -> int:
         """Drain the queue, then recount what needs it. Returns photos processed. Rebuilds the forecast when
