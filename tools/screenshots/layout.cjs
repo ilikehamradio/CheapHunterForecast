@@ -2114,7 +2114,8 @@ async function factsChecks(browser, problems) {
     const day = page.locator("#weeklist [data-wd]").first();
     if (await day.count()) {
       await day.click();
-      if (!(await page.locator("#weekday [data-hb]").first().isVisible()) || await page.locator("#weeklist").isVisible()) fail("a day doesn't open in the list's place");
+      if (!(await page.locator("#weekday .dffacts").isVisible()) || await page.locator("#weeklist").isVisible()) fail("a day doesn't open in the list's place");
+      if (/%|chance|usual/i.test(await page.locator("#weekday").innerText())) fail("an opened day predicts something");
       await page.locator("#wdclose").click();
       await page.waitForTimeout(200);
       if (!(await page.locator("#weeklist").isVisible())) fail("✕ Close doesn't bring the days back");

@@ -108,11 +108,33 @@ function week(raw, now) {
     const day = d && typeof d === "object" ? at(d.date) : null; if (day === null) continue;
     const date = isoDay(day); if (date < isoDay(now) || by.has(date)) continue;
     const a = time(d.light_start), b = time(d.light_end);
-    by.set(date, {date, t: at(date), day: longDay(day), light: a !== null && b !== null && b > a && isoDay(a) === date && isoDay(b) === date ? clock(a) + " – " + clock(b) : "",
+    const lit = a !== null && b !== null && b > a && isoDay(a) === date && isoDay(b) === date;
+    by.set(date, {date, t: at(date), day: longDay(day), light: lit ? clock(a) + " – " + clock(b) : "", span: lit ? [hourOf(a), hourOf(b)] : null,
       weather: [temp(d), sentence(d.sky, 24).toLowerCase(), wind(d)].filter(Boolean).join(" · "), flag: sentence(d.flag, 80)});
   }
   return [...by.values()].sort((x, y) => x.t - y.t).slice(0, 7);
 }
+// the clock hours with shooting light in them; 6 AM to 6 PM when the light isn't known
+const litHours = span => [...Array(24).keys()].filter(h => h + 1 > (span || [6])[0] && h < (span || [0, 18])[1]), hourName = h => ((h % 12) || 12) + (h < 12 ? " AM" : " PM");
+// deer by hour over the last 3 weeks, for a day's daylight hours; null when the server doesn't send them.
+// top: at least three quarters of the busiest hour's share (small counts can't tell those apart)
+function hours(raw, span) {
+  if (!Array.isArray(raw)) return null;
+  const by = new Map();
+  for (const x of raw) { const h = whole(x && x.hour, 0, 23), days = whole(x && x.days, 1, 999), hits = whole(x && x.hits, 0, days || 0); if (h !== null && days !== null && hits !== null && !by.has(h)) by.set(h, [hits, days]); }
+  const list = litHours(span); if (!list.some(h => by.has(h))) return null;
+  const share = h => by.has(h) ? by.get(h)[0] / by.get(h)[1] : 0, most = Math.max(...list.map(share));
+  return list.map(h => { const c = by.get(h); return {hour: h, label: hourName(h), count: c ? c[0] + " of " + c[1] + (c[1] === 1 ? " day" : " days") : "no camera", bar: most ? 100 * share(h) / most : 0, top: most > 0 && share(h) >= 0.75 * most}; });
+}
+// a day's weather hour by hour through its shooting light, and its moon, from the forecast's own hours
+function weather(raw, date, span) {
+  const by = new Map(), words = root.chfPlain.weatherWords;
+  for (const x of Array.isArray(raw) ? raw : []) { const t = time(x && x.ts); if (t !== null && isoDay(t) === date && !by.has(new Date(t).getUTCHours())) by.set(new Date(t).getUTCHours(), x); }
+  return litHours(span).flatMap(h => { const x = by.get(h); if (!x) return [];
+    const w = words({temp_f: num(x.temp_f, -100, 150), precip_in: num(x.precip_in, 0, 50), cloud_pct: num(x.cloud_pct, 0, 100), wind_mph: null}) || [], r = {label: hourName(h), temp: w[0] || "", sky: w[1] || "", wind: wind(x).replace(/^wind /, "")};
+    return r.temp || r.wind ? [r] : []; });
+}
+const moon = (raw, date) => { for (const x of Array.isArray(raw) ? raw : []) if (x && typeof x.ts === "string" && x.ts.startsWith(date)) { const m = sentence(x.moon, 40); if (m) return m.toLowerCase(); } return ""; };
 const reason = m => sentence(m && m.odds_reason, 600) || "Not enough days with a camera running to count yet.";
 const through = v => { const t = at(v); return t === null ? "" : "Counted from photos through " + MO[new Date(t).getUTCMonth()] + " " + new Date(t).getUTCDate() + "."; };
 // ------------------------------------------------------------------ drawn (everything from the server is escaped)
@@ -142,11 +164,21 @@ function chartHtml(days, name, last) {
     + '<div class="dtkey" aria-hidden="true"><span><i class="dtdot lit"></i>in daylight</span><span><i class="dtdot"></i>at night</span><span><i class="dtsw"></i>shooting light</span>' + (days.some(d => d.off.length) ? '<span><i class="dtsw dtoff"></i>no camera</span>' : "") + "</div></div>")
     + (last ? '<p class="dtlast">Last ' + esc(noun(name)) + " in daylight: <b>" + esc(last) + "</b></p>" : "");
 }
-// the coming days (data-wd: the date of one whose hours can be opened); a day without hours isn't a button
-function weekHtml(rows, opens) {
-  return (rows.some(r => r.light) ? '<p class="wahead" aria-hidden="true">Shooting light</p>' : "") + rows.map(r => { const go = opens.has(r.date), tag = go ? "button" : "div";
-    return "<" + tag + (go ? ' type="button" data-wd="' + r.date + '"' : "") + ' class="wa"><span class="wabody"><span class="watop"><b>' + r.day + "</b> " + (r.light ? '<span class="walight"><span class="vh">Shooting light </span>' + r.light + "</span>" : "") + "</span>"
-      + (r.weather ? '<span class="mvsmall">' + esc(r.weather) + "</span>" : "") + (r.flag ? '<span class="mvsmall waflag">' + esc(r.flag) + "</span>" : "") + '</span><span class="wago" aria-hidden="true">' + (go ? "›" : "") + "</span></" + tag + ">"; }).join("");
+// the coming days: a row is one button (data-wd: its date) that opens that day
+function weekHtml(rows) {
+  return (rows.some(r => r.light) ? '<p class="wahead" aria-hidden="true">Shooting light</p>' : "") + rows.map(r => '<button type="button" data-wd="' + r.date + '" class="wa"><span class="wabody"><span class="watop"><b>' + r.day + "</b> " + (r.light ? '<span class="walight"><span class="vh">Shooting light </span>' + r.light + "</span>" : "") + "</span>"
+      + (r.weather ? '<span class="mvsmall">' + esc(r.weather) + "</span>" : "") + (r.flag ? '<span class="mvsmall waflag">' + esc(r.flag) + "</span>" : "") + '</span><span class="wago" aria-hidden="true">›</span></button>').join("");
 }
-root.chfTimes = {has, parts, midday, chart, empty, summary, lastDaylight, week, reason, through, title, timesTitle, movingHtml, chartHtml, weekHtml, noun};
+// one of them opened: its light, weather, moon (and feeder), deer by hour as counts, the weather hour by hour. x: {prev,
+// next: the days beside it, moon, weather, hours, feeder}
+function dayHtml(d, x, name) {
+  const n = noun(name), fact = (k, t) => t ? "<div><dt>" + k + "</dt><dd>" + esc(t) + "</dd></div>" : "", top = (x.hours || []).some(h => h.top);
+  return '<div class="dtop"><h3 class="dtitle">' + d.day + '</h3><button type="button" class="btn dclose" id="wdclose" aria-label="Close, back to the 7 days">✕ Close</button></div>'
+    + '<div class="dnav"><button type="button" class="btn" id="wdprev"' + (x.prev ? ' aria-label="Day before: ' + x.prev.day + '">‹ ' + x.prev.day : " disabled>‹ Prev") + '</button><button type="button" class="btn" id="wdnext"' + (x.next ? ' aria-label="Day after: ' + x.next.day + '">' + x.next.day + " ›" : " disabled>Next ›") + "</button></div>"
+    + '<dl class="dffacts">' + fact("Shooting light", d.light) + fact("Weather", d.weather) + fact("Moon", x.moon) + fact("Feeder", x.feeder) + "</dl>"
+    + (x.hours ? '<h4 class="dfsub">' + esc(n.charAt(0).toUpperCase() + n.slice(1)) + " by hour, last 3 weeks</h4>" + (!top ? "<p>No " + esc(n) + " in these hours.</p>" : '<ul class="dfhours">' + x.hours.map(h => "<li" + (h.top ? ' class="top"' : "") + '><span class="dfh">' + h.label
+      + '</span><span class="dfbar" aria-hidden="true"><i style="width:' + (+h.bar.toFixed(2)) + '%"></i></span><span class="dfn">' + h.count + "</span></li>").join("") + "</ul>") : "")
+    + (x.weather.length ? '<h4 class="dfsub">Weather by hour</h4><table class="dfwx"><thead class="vh"><tr><th>Hour</th><th>Temperature</th><th>Sky</th><th>Wind</th></tr></thead><tbody>' + x.weather.map(w => '<tr><th scope="row">' + w.label + "</th><td>" + esc(w.temp) + "</td><td>" + esc(w.sky) + "</td><td>" + esc(w.wind) + "</td></tr>").join("") + "</tbody></table>" : "");
+}
+root.chfTimes = {has, parts, midday, chart, empty, summary, lastDaylight, week, reason, through, title, timesTitle, movingHtml, chartHtml, weekHtml, hours, weather, moon, dayHtml, noun};
 })(typeof window !== "undefined" ? window : globalThis);

@@ -352,6 +352,7 @@ function serverSits(m, weeks) {
   return out;
 }
 let weekProp = null;   // the property the week grid shows when the selection spans several
+let weekFacts = null;  // what an opened day shows when the page has counts (renderFactDay); null: the grid's hours
 let partOpen = null;   // the part of the day whose words are open
 const WEEK_LEAD = $("weeklead") ? $("weeklead").innerHTML : "";
 // what the cameras saw, as plain counts (a newer server; deertimes.js), in place of the best sits and the week grid:
@@ -371,20 +372,32 @@ function renderFacts(m) {
     $("best").querySelectorAll("[data-dt]").forEach(b => b.onclick = () => { if (location.hash !== "#log") history.replaceState(null, "", "#log"); seeDay(b.dataset.dt, "day"); $("log").scrollIntoView({block: "start"}); });
   };
   paint();
-  // the hours behind each day, for the opened day (the same words as the grid's)
-  const u = m.usual, hrs = c && c.P.length && u ? weekHours(c, m) : [], words = {}, qs = {};
-  hrs.forEach((x, i) => { qs[i] = x.p === null ? 0 : qOfRatio(timesUsual(x.p, u, m)); words[i] = hourWords(x, Math.floor(i / 24), i % 24, qs[i], u, false, c, c.fd, m); });
-  weekCtx = hrs.length ? {hrs, words, qs, best: new Set(), c, m, pid: c.pid} : null;
-  const td = today(), dayNo = t => Math.round((t - td) / DAY), open = new Set(list.filter(r => { const d = dayNo(r.t); return hrs.slice(d * 24, d * 24 + 24).some(x => x.p !== null); }).map(r => r.date));
+  // the opened day (renderFactDay): counts for the property shown (several: its own), and its weather by hour
+  const block = (F.properties || []).find(p => !c || c.pid === null || p.property_id === c.pid), mine = own && own.animals && own.animals[animal];
+  weekCtx = null; weekFacts = {list, name, hours: block && block.hours && block.hours.length ? block.hours : F.hours, byHour: mine && Array.isArray(mine.by_hour) ? mine.by_hour : m.by_hour, fd: c ? c.fd : null};
+  const td = today(), dayNo = t => Math.round((t - td) / DAY);
   const card = $("weeklist").closest(".card.wkcard"); card.hidden = !list.length; card.classList.add("facts");
   weekTabs(ctxs, multi, c || {name: ""});
-  $("weekh").hidden = $("weeklist").hidden = false; morph($("weeklist"), T.weekHtml(list, open));
+  $("weekh").hidden = $("weeklist").hidden = false; morph($("weeklist"), T.weekHtml(list));
   $("weeklist").querySelectorAll("[data-wd]").forEach(b => b.onclick = () => openWeekDay(dayNo(Date.parse(b.dataset.wd))));
-  morph($("weekgrid"), ""); morph($("weeklegend"), fitNoteHtml());
+  morph($("weekgrid"), ""); morph($("weeklegend"), "");
   const thru = T.through(m.odds_through); $("weekthru").hidden = !thru; $("weekthru").textContent = thru;
   $("weeklead").textContent = "What the cameras saw lately, counted from their photos, and the week’s weather. A guide, not a promise, and not legal advice:";
   $("night").closest("label").hidden = true;
   renderWeekDay();
+}
+// one of the coming days opened in the list's place: facts only (deertimes.js dayHtml)
+function renderFactDay() {
+  const box = $("weekday"), T = window.chfTimes, W = weekFacts, no = r => Math.round((r.t - today()) / DAY), i = W.list.findIndex(r => no(r) === weekDay), d = W.list[i];
+  if (weekDay !== null && !d) weekDay = null;
+  box.hidden = !d; box.closest(".card.wkcard").classList.toggle("dayopen", !!d);
+  if (!d) { morph(box, ""); return; }
+  const prev = W.list[i - 1], next = W.list[i + 1];
+  morph(box, T.dayHtml(d, {prev, next, moon: T.moon(W.hours, d.date), weather: T.weather(W.hours, d.date, d.span), hours: T.hours(W.byHour, d.span), feeder: W.fd && DROPS(W.fd).length ? "drops " + dropTxt(W.fd) : ""}, W.name));
+  $("wdclose").onclick = () => closeWeekDay(false);
+  $("wdprev").onclick = () => { if (prev) openWeekDay(no(prev)); };
+  $("wdnext").onclick = () => { if (next) openWeekDay(no(next)); };
+  box.onkeydown = e => { if (e.key === "Escape") { e.preventDefault(); closeWeekDay(false); } };
 }
 // the grid's tabs (several properties) or its heading (one of them)
 function weekTabs(ctxs, multi, c) {
@@ -400,7 +413,7 @@ function renderWeek() {
   const m = F && F.animals ? F.animals[animal] : null;
   const facts = m || (F && F.skipped && F.skipped[animal]);
   if (window.chfTimes.has(facts)) { renderFacts(facts); return; }
-  $("weekh").hidden = $("weeklist").hidden = $("weekthru").hidden = true; $("weeklist").closest(".wkcard").classList.remove("facts"); $("weeklead").innerHTML = WEEK_LEAD; $("night").closest("label").hidden = false;
+  weekFacts = null; $("weekh").hidden = $("weeklist").hidden = $("weekthru").hidden = true; $("weeklist").closest(".wkcard").classList.remove("facts"); $("weeklead").innerHTML = WEEK_LEAD; $("night").closest("label").hidden = false;
   const ctxs = m ? weekCtxs(m) : [], multi = ctxs.length > 1;
   if (!m || !ctxs.some(c => c.P.length)) {
     morph($("best"), '<p class="note">' + (!m ? (F && F.skipped && F.skipped[animal] ? esc(F.skipped[animal].note) + " " + esc(FORECAST_NEEDS)
@@ -649,6 +662,7 @@ function weekDayGo(i) {
 }
 function renderWeekDay() {
   const box = $("weekday"); if (!box) return;
+  if (weekFacts) { renderFactDay(); return; }
   const card = box.closest(".card"), on = weekDay !== null && !!weekCtx;
   box.hidden = !on; card.classList.toggle("dayopen", on);
   if (!on) { morph(box, ""); return; }

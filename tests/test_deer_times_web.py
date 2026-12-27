@@ -12,12 +12,13 @@ WEB = Path(__file__).parents[1] / "src/chforecast/webapp"
 APP, CSS, INDEX = ((WEB / f).read_text() for f in ("app.js", "app.css", "index.html"))
 
 JS = r"""
-globalThis.window = globalThis; require(WHERE); const T = window.chfTimes;
+globalThis.window = globalThis; require(PLAIN); require(WHERE); const T = window.chfTimes;
 const part = o => ({start: "2026-12-27T06:30:00", end: "2026-12-27T08:30:00", hits: 7, days: 18, pct: 44, low: 20, high: 55, basis: "Deer <b>came</b>.", trend: "steady", property_id: 1, property: "West <Fork>", ...o});
 const eve = o => part({start: "2026-12-27T15:00:00", end: "2026-12-27T17:00:00", hits: 1, trend: "down", trend_basis: "1 of 18, 12 of 21 before.", ...o});
 const r = (d, visits, running, o) => ({date: "2026-12-" + d, light_start: "2026-12-" + d + "T06:25:00", light_end: "2026-12-" + d + "T17:05:00", running: running === undefined ? [[0, 24]] : running, visits: visits || [], ...o});
 const v = (d, t, daylight) => ({ts: "2026-12-" + d + "T" + t + ":00", daylight});
 const day = (d, o) => ({date: "2026-12-" + d, light_start: "2026-12-" + d + "T06:25:00", light_end: "2026-12-" + d + "T17:05:00", temp_low: 31, temp_high: 40, sky: "Cloudy", wind_mph: 5, wind_dir: "NW", flag: null, ...o});
+const hr = (t, o) => ({ts: "2026-12-27T" + t + ":00:00", temp_f: 30.4, cloud_pct: 90, precip_in: 0, wind_mph: 5.2, wind_dir: "NW", moon: "Waning gibbous", ...o});
 const m = {odds: {morning: part(), midday: part({hits: 4}), evening: eve()}, odds_note: "Mornings <i>are</i> better.", odds_reason: null}, rows = T.parts(m.odds), now = Date.UTC(2026, 11, 27, 9);
 const c = T.chart([r("25", [], []), r("26", [v("26", "06:38", true), v("26", "06:45", true), v("26", "07:00", true), v("26", "23:24", false)], [[0, 17]]), r("24", [], [[0, 6], [14, 24]]), r("23", [], "x")], "All deer");
 const w = T.week([day("28", {temp_low: null, temp_high: 36, wind_mph: 0}), day("27"), day("27", {sky: "Rain"}), day("26"), null, day("29", {temp_low: "x", temp_high: {}, sky: 4, wind_mph: "5", light_end: "x"}), day("30", {wind_dir: "up", flag: "<b>"})], now);
@@ -28,9 +29,12 @@ console.log(JSON.stringify({
   closed: T.movingHtml(m, rows, null, true, "All deer"), open: T.movingHtml(m, rows, "morning", false, "All deer"), none: T.movingHtml({odds: {}, odds_reason: "No count yet: <5> days."}, [], null, false, "Buck"),
   labels: c.map(d => d.label), nones: c.map(d => d.none), off: c.map(d => d.off), lanes: c[0].dots.map(d => [d.lane, d.day]), said: c.map(d => d.said), sum: T.summary(c, "All deer"), html: T.chartHtml(c, "All deer", "Sat, Dec 26, 6:38 AM"),
   hide: [undefined, null, [], "x", [null, {}, {date: "2026-02-30"}]].map(x => T.chart(x)), quiet: T.chartHtml(T.chart([r("26"), r("25", [], [])]), "Buck", ""), off14: T.empty(T.chart([r("26", [], [])])),
-  last: [{ts: "2026-12-23T06:38:00", property_id: 1}, null, {}, {ts: 5}, "x"].map(T.lastDaylight), week: w.map(x => [x.date.slice(8), x.weather, x.light]), wh: T.weekHtml(w, new Set(["2026-12-27"])),
+  last: [{ts: "2026-12-23T06:38:00", property_id: 1}, null, {}, {ts: 5}, "x"].map(T.lastDaylight), week: w.map(x => [x.date.slice(8), x.weather, x.light]), wh: T.weekHtml(w),
+  hours: T.hours([{hour: 5, hits: 9, days: 20}, {hour: 6, hits: 5, days: 20}, {hour: 7, hits: 6, days: 20}, {hour: 8, hits: 2, days: 20}, {hour: 9, hits: 21, days: 20}, null], [6.4, 10]).map(h => [h.label, h.count, h.top]),
+  nohours: [undefined, null, [], "x", [{hour: 7, hits: 1, days: 0}]].map(x => T.hours(x, [6, 9])), dayw: T.weather([hr("06"), hr("07", {wind_dir: null}), hr("08", {temp_f: "x", wind_mph: null}), null], "2026-12-27", [6.4, 9]), moon: [T.moon([hr("06")], "2026-12-27"), T.moon("x", "y")],
+  opened: T.dayHtml(w[0], {prev: null, next: w[1], moon: "full <moon>", weather: T.weather([hr("06")], "2026-12-27", [6.4, 9]), hours: T.hours([{hour: 7, hits: 6, days: 20}], [6.4, 9]), feeder: "drops 7am"}, "All deer"),
   thru: ["2026-12-26", null, "2026-02-30"].map(T.through), titles: [T.title("All deer"), T.title("Turkey"), T.timesTitle("Buck")],
-}));""".replace("WHERE", json.dumps(str(WEB / "deertimes.js")))
+}));""".replace("PLAIN", json.dumps(str(WEB / "plain.js"))).replace("WHERE", json.dumps(str(WEB / "deertimes.js")))
 
 
 @pytest.fixture(scope="module")
@@ -69,9 +73,19 @@ def test_the_chart_says_no_camera_only_when_none_ran(o):
 def test_the_days_carry_weather_wind_and_light_only(o):
     lt = "6:25 AM – 5:05 PM"
     assert o["week"] == [["27", "31–40°F · cloudy · wind NW 5 mph", lt], ["28", "36°F · cloudy · calm", lt], ["29", "", ""], ["30", "31–40°F · cloudy · wind 5 mph", lt]]
-    assert o["wh"].count("<button") == 1 and o["wh"].count("data-wd") == 1 and "%" not in o["wh"] and "&lt;b&gt;" in o["wh"]
+    assert o["wh"].count("<button") == 4 and o["wh"].count("data-wd") == 4 and "%" not in o["wh"] and "&lt;b&gt;" in o["wh"]
     assert o["thru"] == ["Counted from photos through Dec 26.", "", ""]
     assert o["titles"] == ["When deer are moving · All deer", "When animals are moving · Turkey", "Buck times, last 14 days"]
+
+
+def test_an_opened_day_is_facts_only(o):
+    assert o["hours"] == [["6 AM", "5 of 20 days", True], ["7 AM", "6 of 20 days", True], ["8 AM", "2 of 20 days", False], ["9 AM", "no camera", False]]
+    assert o["nohours"] == [None] * 5 and o["moon"] == ["waning gibbous", ""]
+    assert [[w["label"], w["temp"], w["sky"], w["wind"]] for w in o["dayw"]] == [["6 AM", "30°F", "cloudy", "NW 5 mph"], ["7 AM", "30°F", "cloudy", "5 mph"]]
+    h = re.sub(r'style="[^"]*"', "", o["opened"])
+    assert "Deer by hour, last 3 weeks" in h and "6 of 20 days" in h and "full &lt;moon&gt;" in h and "drops 7am" in h and "disabled>‹ Prev" in h
+    assert not re.search(r"%|chance|odds|usual|quiet", h)
+    assert "if (weekFacts) { renderFactDay(); return; }" in APP
 
 
 def test_it_is_wired_in_and_older_servers_keep_the_cards():

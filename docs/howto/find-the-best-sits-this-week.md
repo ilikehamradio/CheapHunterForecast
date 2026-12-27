@@ -23,18 +23,16 @@ disclaimers: forecast-limits, regs, not-legal-advice
    Click a line to open that day in the [season log](look-back-at-the-season-log.md).
 5. Pick your day under **Next 7 days**: the weather, the wind (*wind NW 5 mph* blows from the northwest) and the shooting
    light. There's no percent on a day: your photos can tell morning from evening, not one day from the next. Click a
-   day for its [hours](read-the-week-grid.md). A day without a **›** has no hours yet.
+   day to [open it](read-the-week-grid.md): deer by hour, and the weather and wind hour by hour.
 
 Other words you may see there:
 
 - **Counted from photos through Dec 26**: the newest photo counted. Pull your cards and it catches up.
 - **A reason instead of the rows**: too few days with your cameras running, or photos too old. The days still show.
-- **Checked through Nov 9 …**, under the days: the hours wait for a camera's next card. Pull it and the newer photos
-  count. Took that camera down for good? Press **Log it**.
 
 ![This week: the note that the odds are a guide and not legal advice, the three best sits, each with its date, time, how it compares with usual and the weather on the left, and its chance or past record in a column on the right, and the week grid](../images/web-best-sits-and-week.webp)
 
 - It's a guide, not a promise.
-- How the counts and the hours' chances are worked out: [the forecast's math](../forecast-math.md).
+- How the counts are worked out: [the forecast's math](../forecast-math.md).
 - Nothing there? See [why there's no forecast yet](why-there-is-no-forecast-yet.md).
 - With a share key, the 14 days show only if the key may see the season log.

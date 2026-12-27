@@ -1,7 +1,7 @@
 ---
 title: Use the forecast in the CheapHunter app
 summary: The app's Forecast screen shows the same forecast as the web app: pick the cameras and the animal.
-keywords: app forecast, phone, best sits, cameras picker, property drop-down, camera drop-down, chance of a visit, mobile
+keywords: app forecast, phone, best sits, cameras picker, property drop-down, camera drop-down, when are deer moving, mobile
 synonyms: forecast on my phone, see best times on phone, app shows nothing, mobile forecast, pick camera in app
 section: The CheapHunter app
 order: 20
@@ -15,7 +15,8 @@ disclaimers: forecast-limits, regs
 3. Read **When deer are moving**: how often one came lately, morning and evening, such as **39%**, *7 of 18 mornings*. It's a
    count of your photos, not a prediction. Tap a row for what's behind it.
 4. **Deer times, last 14 days** shows every visit: big dots in daylight, small rings at night. Tap a line for that day.
-5. **Next 7 days** shows each day's weather, wind and shooting light. Tap a day to see its hours.
+5. **Next 7 days** shows each day's weather, wind and shooting light. Tap a day for deer by hour and its weather hour by
+   hour.
 
 ![The app's Forecast screen with the Water hole camera chosen under Cameras: the best sits for any deer at that camera, each with how much better than usual and the weather on the left, and on the right how many of the last 28 days deer came, with the season small under it, and a ›](../images/app-forecast-camera.webp)
 
