@@ -45,3 +45,16 @@ def test_odd_times_and_broken_files_never_stop_the_queue(service, source):
     c = TestClient(create_app(service))
     for path in ("/api/v1/forecast", "/api/v1/visits", "/api/v1/sightings", "/web/api/season"):
         assert c.get(path, headers=ADMIN).status_code == 200, path
+
+
+def test_a_cameras_newest_photo_is_its_newest_real_date(service, source):
+    # an older server kept dates no camera has; the camera list said "undefined NaN" for one of them
+    source.add("a/1.JPG", datetime(2026, 11, 2, 7, 0))
+    source.add("a/2.JPG", datetime(2026, 11, 3, 7, 0))
+    source.add("b/1.JPG", datetime(2026, 11, 4, 7, 0))
+    work(service)
+    with service.reader() as con:
+        con.execute("UPDATE photos SET ts = 'garbage' WHERE path = 'a/2.JPG'")
+        con.execute("UPDATE photos SET ts = '9999-12-31T23:59:59' WHERE path = 'b/1.JPG'")
+    cams = {x["camera"]: x for x in TestClient(create_app(service)).get("/api/v1/status", headers=ADMIN).json()["cameras"]}
+    assert cams["a"]["last_photo"] == "2026-11-02T07:00:00" and cams["b"]["last_photo"] is None

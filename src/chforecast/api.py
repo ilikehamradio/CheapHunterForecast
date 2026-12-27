@@ -750,6 +750,9 @@ def create_app(service) -> FastAPI:
         can = service.copies.cameras_deletable(c) if any(x["copies"] for x in cams) else set()
         for x in cams:
             x["copies_deletable"] = x["camera"] in can      # exact copies on a storage the server can write to
+            if x["last_photo"] is not None and not db.usable_ts(x["last_photo"]):     # a date no camera has: the newest real one
+                x["last_photo"] = c.execute("SELECT max(ts) FROM photos WHERE camera = ? AND status = 'done' AND " + db.TS_OK,
+                                            (x["camera"],)).fetchone()[0]
         # weather works when every property with cameras has its own location or the server default to fall back on
         # (admin only, so every property is in scope and its name may be listed)
         missing = places.missing_locations(c, s)

@@ -1,4 +1,4 @@
-// Settings forms that each have their own Save (Cameras, Properties, Feeder, Location and time zone): while one has
+// Settings forms that each have their own Save (Cameras, Properties, Feeder, the address, Detection and counting): while one has
 // changes that aren't saved, its Save button is ringed and a line under it says so, like Folders & cameras. Leaving
 // Settings (another tab, a reload, closing the page) with changes in any of them asks first.
 // A form takes part with data-unsaved; a field that only picks what the form shows (the feeder's property) has

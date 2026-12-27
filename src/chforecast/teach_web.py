@@ -37,7 +37,7 @@ def router(service, admin) -> APIRouter:
     def clf():
         c = service.classifier
         if not teach.has_embedder(c):
-            raise HTTPException(409, "install the detector and embedder first (see the setup guide's models step)")
+            raise HTTPException(409, "Teaching needs the animal models first: get them in Settings → Advanced → Detection models")
         return c
 
     def state():

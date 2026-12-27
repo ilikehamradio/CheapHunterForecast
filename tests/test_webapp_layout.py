@@ -49,6 +49,13 @@ def test_settings_have_no_use_env_button():
     assert "Use .env" not in JS and "data-reset" not in JS and "spreset" not in JS
 
 
+def test_the_season_log_adds_no_cards_above_the_heading_a_tab_jumped_to():
+    # cards added above a heading the Patterns or Photos tab jumped to push it thousands of pixels away
+    # (tools/screenshots/layout.cjs rangeChecks does it in a browser)
+    margin = re.search(r'rangeObs = new IntersectionObserver\(.*?rootMargin: "([^"]+)"\}', JS).group(1).split()
+    assert int(margin[0].rstrip("%")) <= -25 and margin[2] == "800px", margin
+
+
 @pytest.mark.skipif(os.environ.get("CHF_LAYOUT") != "1", reason="browser layout check: set CHF_LAYOUT=1 (needs node, magick, Playwright)")
 def test_browser_layout_check():
     tools = Path(os.environ.get("SHOTS_TOOLS", Path.home() / ".cache" / "chforecast-screenshots"))
@@ -170,7 +177,8 @@ def test_settings_forms_say_when_changes_arent_saved():
     # "Not saved yet" above it, leaving Settings asks); the feeder's property picker only picks what's shown
     page = (WEB / "index.html").read_text()
     assert page.index("static/unsaved.js") < page.index("static/app.js")
-    for form in ('<form class="camform" data-unsaved', '<form class="propform" data-unsaved', '<form id="feederform" data-unsaved'):
+    for form in ('<form class="camform" data-unsaved', '<form class="propform" data-unsaved', '<form id="feederform" data-unsaved',
+                 '<form id="setform-addr" data-unsaved', '<form id="setform-det" data-unsaved'):
         assert form in APP, form
     # Location & time saves each change by itself (one save model on the card): nothing to leave unsaved there
     assert '<form id="setform" data-group="loc">' in APP and 'bindLocForm($("setform"), v)' in APP

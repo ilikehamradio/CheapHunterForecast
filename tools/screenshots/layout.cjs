@@ -555,6 +555,14 @@ async function rangeChecks(browser, problems) {
       await card.locator("#rangemore").scrollIntoViewIfNeeded();
       await page.waitForFunction((n) => document.querySelectorAll("#rangecard .gallery .shot").length > n, before, { timeout: 5000 }).catch(() => fail("no more cards as the list's end came near"));
       if (!(await card.locator('.shotbox[data-mark="1"]').count())) fail("the cards already shown were drawn again");
+      // a tab further down jumps past the log: nothing is added above it, so its heading stays where it stopped
+      const had = await card.locator(".gallery .shot").count();
+      if (await card.locator("#rangemore").count()) for (const id of ["patterns", "photos"]) {
+        await page.locator(`nav.tabs a[href="#${id}"]`).click();
+        await page.waitForTimeout(700);
+        const top = await page.locator("#" + id).evaluate((s) => Math.round(s.getBoundingClientRect().top));
+        if (top < 0 || top > 300 || (await card.locator(".gallery .shot").count()) !== had) fail(`the ${id} tab doesn't stop at its heading (${top} px)`);
+      }
     }
     // See this day: that day on the calendar
     const see = card.locator("[data-see]").first(), d = await see.getAttribute("data-see");

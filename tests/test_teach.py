@@ -163,7 +163,7 @@ def test_teach_needs_the_embedder(service):
     c = TestClient(create_app(service))                             # FakeClassifier: no embeddings
     assert c.get("/web/api/teach", headers=A).status_code == 409
     r = c.get("/web/api/teach/photo/1", headers=A)                  # the photo viewer's "Wrong animal?" says why
-    assert r.status_code == 409 and "install the detector and embedder" in r.json()["detail"]
+    assert r.status_code == 409 and "needs the animal models" in r.json()["detail"]
 
 
 def test_wrong_animal_gives_that_photos_boxes_labeled_or_not(client, svc):

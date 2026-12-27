@@ -945,7 +945,9 @@ function bindRange(lst) {
   if (rangeObs) rangeObs.disconnect();
   if (!more) return;
   more.querySelector("button").onclick = next;
-  if (window.IntersectionObserver) { rangeObs = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting) && !$("rangecard").hidden) next(); }, {rootMargin: "800px 0px"}); rangeObs.observe(more); }
+  // never while its end is at the top of the window (-30%, the tab bar and more): a tab further down (Patterns, Photos)
+  // jumps past the log, and cards added above it would push that heading away again
+  if (window.IntersectionObserver) { rangeObs = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting) && !$("rangecard").hidden) next(); }, {rootMargin: "-30% 0px 800px"}); rangeObs.observe(more); }
 }
 // a month without a single photo: say so, and offer the nearest months with photos (never a dead end)
 function renderNoMonth(m, withData, R, go) {
@@ -2918,8 +2920,8 @@ async function loadAdminSettings() {
   // Location & time saves each change by itself (one toast each): no Save button, nothing left "not saved"
   morph($("config"), '<form id="setform" data-group="loc"><p class="note">Each change saves by itself and applies right away.</p><table class="form">' + rows("loc") + "</table></form>");
   locUsed(r.location_used);
-  morph($("config-addr"), '<form id="setform-addr" data-group="addr"><table class="form">' + rows("addr") + "</table>" + save);
-  morph($("config-det"), '<form id="setform-det" data-group="det"><table class="form">' + rows("det") + "</table>"
+  morph($("config-addr"), '<form id="setform-addr" data-unsaved data-group="addr"><table class="form">' + rows("addr") + "</table>" + save);
+  morph($("config-det"), '<form id="setform-det" data-unsaved data-group="det"><table class="form">' + rows("det") + "</table>"
     + '<details class="expert"><summary>Expert settings</summary><table class="form">' + rows("det", true) + "</table></details>" + save
     + '<h4>Recount</h4><p class="note">Works out sightings and visits again from the boxes already stored, at the settings above. No models needed; the server keeps running. It happens by itself when you change the confidence or the repeat filter.</p>'
     + '<div class="row"><button class="btn" type="button" id="recount"' + (r.recount && r.recount.pending ? " disabled" : "") + ">Recount now</button>"
