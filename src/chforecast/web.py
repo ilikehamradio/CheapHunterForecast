@@ -16,6 +16,7 @@ import asyncio
 import io
 import json
 import threading
+from bisect import bisect_left, bisect_right
 from concurrent.futures import ThreadPoolExecutor
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
@@ -63,6 +64,7 @@ def request_token(request: Request) -> str:
 
 
 # --------------------------------------------------------------------------- season statistics
+INF = float("inf")
 DAYS_AHEAD = 366        # how far past today the season's day table goes (a camera set a year ahead still fits)
 
 
@@ -93,7 +95,8 @@ def rank(r):
 
 def group_log(sightings, labs, gap: timedelta) -> list[list]:
     """Visits of one animal group: runs of its sightings no more than gap apart (any camera).
-    Each: [start, end, most at once, cameras, best photo id, its confidence, its id source, its camera temp].
+    Each: [start, end, most at once, cameras, best photo id, its confidence, its id source, its camera temp, how many
+    photos are counted in it].
     The best photo is a hand-checked one if there is any, else the best of the gallery-sure ones (rank)."""
     out, cur = [], None
     for r in sightings:
@@ -113,7 +116,7 @@ def group_log(sightings, labs, gap: timedelta) -> list[list]:
         out.append(cur)
     return [[v["start"].strftime(ISO), v["end"].strftime(ISO), max(v["per_photo"].values()),
              ",".join(sorted(v["cams"])), v["best"]["photo_id"], round(v["best"]["confidence"], 2),
-             v["best"]["id_source"], v["best"]["temp_f"]] for v in out]
+             v["best"]["id_source"], v["best"]["temp_f"], len(v["per_photo"])] for v in out]
 
 
 def season(con, s, cameras=None) -> dict:
@@ -148,6 +151,7 @@ def season(con, s, cameras=None) -> dict:
             # the coming week at each selected property (sun times, daily weather) for the week grid's tabs
             "week": {q: day_info(con, s, {}, today, today + timedelta(days=7), allp[q]) for q in pids},
             "selection": {"all": cameras is None, "cameras": sorted(sel), "properties": pids},
+            "visit_gap_minutes": s.visit_gap_minutes,       # as a share key gets it: a fix shows at once with it
             "focus_property": focus.property_id,
             # weather and sun times need a location at every selected property (its own, or the server default)
             "location_set": not (missing := places.missing_locations(con, s, sel)),
@@ -280,7 +284,8 @@ def share_season(con, p: access.Principal, full: dict, today: date, gap_minutes:
     no people at the camera (person detections and logged trips) ever. The history (log, patterns, coverage,
     newest photo) only with the activity scope; without it, just what the week's forecast needs (sun times, daily
     weather, the feeder's drop times). A visit's best photo id only with the photos scope, and only for a photo this
-    key may open (shown_photos: its cameras, nothing with a person or a vehicle in it); otherwise None. How a
+    key may open (shown_photos: its cameras, nothing with a person or a vehicle in it); otherwise None. The same for
+    how many photos the visit has (open_counts). How a
     sighting was labeled says only "checked" (by eye) or "model", never the label head behind it."""
     allowed = p.allowed(con)
     cams = [{"camera": c["camera"], "name": c["name"], "property_id": c["property_id"]} for c in full["cameras"]
@@ -307,11 +312,36 @@ def share_season(con, p: access.Principal, full: dict, today: date, gap_minutes:
         return out
     log = full["log"]
     ids = shown_photos(con, p, [v[4] for vs in log.values() for v in vs]) or set()
+    # how many photos a visit has: only with the photos scope, and only the ones this key may open (one held back for a
+    # person in it isn't even counted). Without it a row ends before the count, as it always did
+    count = open_counts(con, p, shown) if p.can("photos") else None
     coarse = lambda src: "checked" if checked(src) else "model"
     out.update({k: full[k] for k in ("groups", "names", "summary", "tod", "first", "last", "tiles", "days")})
-    out["log"] = {g: [[v[0], v[1], v[2], v[3], v[4] if v[4] in ids else None, v[5], coarse(v[6]), v[7]] for v in vs]
+    out["log"] = {g: [[v[0], v[1], v[2], v[3], v[4] if v[4] in ids else None, v[5], coarse(v[6]), v[7],
+                       *([count(g, v) if v[4] in ids else None] if count else [])] for v in vs]
                   for g, vs in log.items()}
     return out
+
+
+def open_counts(con, p: access.Principal, cameras):
+    """count(group, visit): how many of a season log visit's photos this caller may open (shown_photos)."""
+    at = defaultdict(list)                                   # (camera, label) -> [(ts, photo id)], by time
+    for i in range(0, len(cameras), 500):
+        part = cameras[i:i + 500]
+        for r in con.execute("SELECT DISTINCT camera, label, ts, photo_id FROM sightings WHERE camera IN "
+                             f"({','.join('?' * len(part))}) ORDER BY ts", part):
+            at[r["camera"], r["label"]].append((r["ts"], r["photo_id"]))
+    mine = shown_photos(con, p, [pid for xs in at.values() for _, pid in xs]) or set()
+    defs = group_defs({lab for _, lab in at})
+
+    def count(g: str, v) -> int:
+        got = set()
+        for cam in v[3].split(","):
+            for lab in defs[g][1] if g in defs else ():
+                xs = at.get((cam, lab), ())
+                got |= {pid for _, pid in xs[bisect_left(xs, (v[0],)):bisect_right(xs, (v[1], INF))] if pid in mine}
+        return len(got)
+    return count
 
 
 def day_info(con, s, cov, first: date, last: date, place) -> dict:

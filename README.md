@@ -37,7 +37,7 @@ of the coming week, and shows the result in your browser and on the Forecast scr
 </tr>
 <tr>
 <td><img src="docs/images/web-bucks.webp" alt="The top of Photos: a line saying when bucks show up, with a link to compare with does in Patterns, and a row of buck photos with racks, by day and at night"><br><b>Photos.</b> Every buck visit first, with when bucks show up, then the less common visitors.</td>
-<td><img src="docs/images/web-lightbox.webp" alt="The photo viewer over the page: a big infrared photo of a buck with a wide rack at night, its time and cameras, and arrows to the next photo"><br><b>Photo viewer.</b> Any photo full size, with the arrow keys to step through a visit.</td>
+<td><img src="docs/images/web-lightbox.webp" alt="The photo viewer over the page: a big infrared photo of a buck with a wide rack at night, its time and camera, the small pictures of its visit, and arrows to the next photo"><br><b>Photo viewer.</b> Any photo full size, with the arrow keys to step through all of a visit's photos.</td>
 </tr>
 <tr>
 <td><img src="docs/images/web-season-log-dark.webp" alt="The Season log in the dark theme, a busy day opened with its photos"><br><b>Dark theme,</b> or follow the device.</td>
@@ -308,7 +308,9 @@ visit shown without a photo has nothing to judge from, so it has no button), **W
 big buttons (Not an animal, Buck, Doe, Deer, Turkey, Raccoon and the other usual ones; More animals has the rest, Something else, Person and Vehicle). The fix counts at once in the
 visits, the season log and the forecast; a wrong pick is fixed the same way. Your answer is kept
 apart from the model's (`user_labels`, every change logged in `label_history`), so retraining, re-checks, a model
-change or reprocessing never overwrite it. Fixes are also examples: boxes that look nearly the same (embedding
+change or reprocessing never overwrite it. A card stands for a visit, and says how many photos it has when there's
+more than one; opening it goes through all of them, and a fix there changes only the photo on screen (one buck in a
+visit of does makes the card Buck + Doe). Fixes are also examples: boxes that look nearly the same (embedding
 similarity) lean toward your answer, every 5 fixes it retrains (kept only if it doesn't do worse on held-out
 labels), and a low-priority job checks stored photos again in batches, with progress in the page's banner. A
 photo fixed to Person or Vehicle is never shown to a share key ([user guide](docs/howto/fix-a-wrong-animal.md),

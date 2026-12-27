@@ -373,14 +373,14 @@ async function photoChecks(browser, problems) {
     await gal.locator("a.shot").first().scrollIntoViewIfNeeded();
     await gal.locator("a.shot").first().click();
     await page.waitForFunction(() => !document.getElementById("lightbox").classList.contains("busy"), null, { timeout: 15000 });
-    await lb.locator(".next").click();
+    await lb.locator("#lbvisit .nv").click();     // the next card (‹ › on the photo stay in this one's visit)
     await lb.locator(".lbwait .slow").waitFor({ state: "visible", timeout: 12000 }).catch(() => fail("no \"Still fetching\" hint after 8 s"));
-    await lb.locator(".next").click();
+    await lb.locator("#lbvisit .nv").click();     // the next card (‹ › on the photo stay in this one's visit)
     await page.waitForFunction(() => !document.getElementById("lightbox").classList.contains("busy"), null, { timeout: 15000 });
     await page.waitForTimeout(2500);                 // the slow one comes in now
     const shown = await lb.locator(".stage img").evaluate((im) => new URL(im.src).pathname);
     if (shown !== hrefs[2]) fail(`a stale photo was shown (${shown}, wanted ${hrefs[2]})`);
-    if (!(await lb.locator(".cap").textContent()).includes("(3 of")) fail("the caption isn't the newest photo's");
+    if (!(await lb.locator("#lbvisit").textContent()).includes("Visit 3 of")) fail("the viewer doesn't say it's on the third visit");
     if (await lb.locator(".lbwait").isVisible()) fail("Loading photo still shows after the photo came");
     await page.keyboard.press("Escape");
   }
@@ -1036,7 +1036,7 @@ async function guestChecks(browser, problems, check) {
     await page.reload();
     await ready(page);
     if (photos) await scrollThrough(page);
-    const ok = (p) => PAGE_PATHS(p) || ["/api/v1/whoami", "/web/api/season", "/api/v1/forecast"].includes(p) || (photos && PHOTO_PATH.test(p));
+    const ok = (p) => PAGE_PATHS(p) || ["/api/v1/whoami", "/web/api/season", "/api/v1/forecast"].includes(p) || (photos && (PHOTO_PATH.test(p) || p === "/api/v1/sightings"));   // a visit's photos, when one is opened
     const bad = [...new Set(seen.filter((p) => !ok(p)))];
     if (bad.length) fail(`${what}: the page asked for ${bad.join(", ")}`);
     if (seen.some((p) => (!photos && p.startsWith("/web/api/photos")) || p.startsWith("/web/api/admin") || p === "/api/v1/status")) fail(`${what}: a photo, status or admin route was called`);
